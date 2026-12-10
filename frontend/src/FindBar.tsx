@@ -34,8 +34,14 @@ function editingElsewhere(target: EventTarget | null, own: HTMLElement | null): 
  * a collapsed diff file has no rows in the DOM and cannot match.
  */
 /** `openRequest` opens the bar each time it changes, for a Find chosen from a menu. */
-export default function FindBar({ browserTabId, openRequest = 0 }: { browserTabId?: string; openRequest?: number }) {
+/**
+ * `shortcutHere`: whether ⌘F belongs to this bar now; a page beside the app takes it only while focus is on its side, and the
+ * app's own bar takes it otherwise.
+ */
+export default function FindBar({ browserTabId, openRequest = 0, shortcutHere }: { browserTabId?: string; openRequest?: number; shortcutHere?: () => boolean }) {
   const [open, setOpen] = useState(false);
+  const shortcutHereNow = useRef(shortcutHere);
+  shortcutHereNow.current = shortcutHere;
   const [text, setText] = useState('');
   const [searched, setSearched] = useState('');
   const [result, setResult] = useState(NO_MATCHES);
@@ -85,7 +91,7 @@ export default function FindBar({ browserTabId, openRequest = 0 }: { browserTabI
       if ((isFindShortcut(event) || event.key === 'Enter' || event.key === 'Escape')
         && [...document.querySelectorAll('dialog:modal, [aria-modal="true"]:not(dialog):not([data-navigation-layer])')].some(dialog => dialog.checkVisibility())) return;
       // The code editor searches its own document, because find-in-page only sees the lines it has rendered.
-      if (isFindShortcut(event) && !event.defaultPrevented) {
+      if (isFindShortcut(event) && !event.defaultPrevented && (shortcutHereNow.current?.() ?? true)) {
         event.preventDefault();
         setOpen(true);
         inputRef.current?.select();

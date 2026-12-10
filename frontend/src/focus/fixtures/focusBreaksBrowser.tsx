@@ -70,7 +70,7 @@ function mountBrowser(capture: (tabId: string | null, url: string, loading: bool
     captureFocusBreakBackground: () => capture(nativeTab, currentUrl, loadingPage),
     mountInAppBrowser: async (id: string) => { nativeTab = id; },
     unmountInAppBrowser: async (id: string) => { if (nativeTab === id) nativeTab = null; }, setInAppBrowserBounds: async () => {},
-    onFindResult: () => () => {}, onInAppBrowserFind: () => () => {}, onInAppBrowserAddress: () => () => {}, onInAppBrowserFill: () => () => {}, onInAppBrowserBookmark: () => () => {}, onInAppBrowserAsk: () => () => {}, getWebDownloads: async () => [], onWebDownloads: () => () => {}, stopFindInPage: async () => {},
+    onFindResult: () => () => {}, onInAppBrowserFind: () => () => {}, onInAppBrowserAddress: () => () => {}, onInAppBrowserFill: () => () => {}, onInAppBrowserBookmark: () => () => {}, setInAppBrowserAppFocus: async () => {}, onInAppBrowserAsk: () => () => {}, getWebDownloads: async () => [], onWebDownloads: () => () => {}, stopFindInPage: async () => {},
   } });
   function BrowserPage() {
     const [tabId, setTabId] = useState<string | null>('first');
@@ -86,7 +86,7 @@ function mountBrowser(capture: (tabId: string | null, url: string, loading: bool
         <button type="button" style={{ position: 'fixed', left: 320, top: 220, width: 180, height: 40 }} onClick={() => { workClicks++; }}>Current app action</button>
       </div>
       {tabId !== null && <InAppBrowser tab={{ id: tabId, url, title: tabId, canGoBack: false, canGoForward: false,
-        loading, pinned: false, name: null, favicon: null, error: null, audible: false, muted: false, spaceId: 'default', history: false, zoom: 1 }} tabs={[]} spaces={[{ id: 'default', name: 'Work' }]} railPeek={false} error={null} onError={onError} onBack={() => setTabId(null)} assistantOn onStartTask={() => {}} />}
+        loading, pinned: false, name: null, favicon: null, error: null, audible: false, muted: false, spaceId: 'default', history: false, zoom: 1 }} tabs={[]} spaces={[{ id: 'default', name: 'Work' }]} railPeek={false} beside={false} besideFits onBeside={() => {}} error={null} onError={onError} onBack={() => setTabId(null)} assistantOn onStartTask={() => {}} />}
     </>;
   }
   flushSync(() => view.root.render(<FocusBreakProvider><BrowserPage /></FocusBreakProvider>));

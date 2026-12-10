@@ -89,7 +89,7 @@ function installBridge(overrides: Partial<Bridge> = {}) {
     onPrNotificationOpen: () => () => {},
     onCompanionOpenTask: () => () => {},
     onFindResult: () => () => {},
-    onInAppBrowserFind: () => () => {}, onInAppBrowserAddress: () => () => {}, onInAppBrowserFill: () => () => {}, onInAppBrowserBookmark: () => () => {}, onInAppBrowserAsk: () => () => {}, getWebDownloads: async () => [], onWebDownloads: () => () => {},
+    onInAppBrowserFind: () => () => {}, onInAppBrowserAddress: () => () => {}, onInAppBrowserFill: () => () => {}, onInAppBrowserBookmark: () => () => {}, setInAppBrowserAppFocus: async () => {}, onInAppBrowserAsk: () => () => {}, getWebDownloads: async () => [], onWebDownloads: () => () => {},
     stopFindInPage: async () => {},
     listJiraConnections: async () => [connection],
     refreshJiraIssueByKey: async (_connection: string, _cloud: string, key: string) => {
@@ -134,6 +134,37 @@ async function withApp(hash: string, scenario: () => Promise<void>, bridge: Part
   flushSync(() => root.render(<App />));
   try { await scenario(); }
   finally { disposeRoot(); await settle(); }
+}
+
+async function pageBesideTheApp(): Promise<void> {
+  await withApp('#/home', async () => {
+    await until(() => document.querySelector('main.app-content') !== null, 'The app shows');
+    await window.bridge.openInAppBrowser('https://jira.example.com/browse/ENG-1007');
+    await until(() => document.querySelector('.inapp-browser') !== null, 'A page opens over the app');
+    const app = () => element<HTMLElement>('main.app-content');
+    assert(app().inert, 'Over the app, the app waits behind the page');
+    if (button('Show beside the app').disabled) element<HTMLButtonElement>('.work-toggle').click();
+    await until(() => !button('Show beside the app').disabled, 'With the work list folded, both sides fit');
+    button('Show beside the app').click();
+    await until(() => document.querySelector('.browser-workspace.is-beside') !== null, 'The page moves beside the app');
+    const page = () => element('.inapp-browser-overlay').getBoundingClientRect();
+    const sides = `app ${JSON.stringify(app().getBoundingClientRect())}, page ${JSON.stringify(page())}, window ${window.innerWidth}`;
+    assert(!app().inert && app().getBoundingClientRect().right <= page().left + 1 && Math.round(page().right) === window.innerWidth,
+      `The app is live on the left and the page on the right: ${sides}`);
+    assert(page().width >= 480 && app().getBoundingClientRect().width >= 560, `Both sides keep their minimums: ${sides}`);
+    assert(window.localStorage.getItem('shifting.browser.beside') === '1', 'The choice is remembered');
+    assert(document.querySelector('.inapp-browser__size') === null, 'The zoom view has no place beside the app');
+    const layer = document.createElement('div');
+    layer.className = 'zoom-card zoom-card is-full';
+    element('.browser-workspace').append(layer);
+    assert(Math.round(parseFloat(getComputedStyle(layer).right)) === Math.round(page().width), 'A layer ends where the page starts');
+    layer.remove();
+    const before = Math.round(page().width);
+    element('[aria-label="Resize the page beside the app"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    await until(() => Math.round(page().width) === before + 10, 'The edge widens the page');
+    button('Show over the app').click();
+    await until(() => document.querySelector('.browser-workspace.is-beside') === null && app().inert, 'The page goes back over the app');
+  });
 }
 
 async function ticketLinksOverThePage(): Promise<void> {
@@ -440,6 +471,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['a Home door opens the dock without an agent', panelOpensWithoutAnAgent],
     ['a Home door opens the dock with the Assistant off', panelOpensWithTheAssistantOff],
     ['Local Epic cards and task links retain the underlying layers', localWorkAndTasksOverEpic],
+    ['a page shows beside the app, which stays live, and goes back over it', pageBesideTheApp],
   ]);
   return results;
 }

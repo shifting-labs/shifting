@@ -301,6 +301,7 @@ const bridge: Bridge = {
   clearRecentWebPages: invoke('inapp:recent:clear'),
   openInAppHistory: invoke('inapp:history'),
   openInAppBookmarks: invoke('inapp:bookmarks'),
+  setInAppBrowserAppFocus: invoke('inapp:app-focus'),
   clearBrowsingData: invoke('inapp:data:clear'),
   clearSiteData: invoke('inapp:site:clear'),
   captureInAppPage: invoke('inapp:capture'),

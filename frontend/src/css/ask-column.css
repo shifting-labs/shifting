@@ -7,9 +7,9 @@
   background: var(--background); color: var(--foreground); font-size: 14px; }
 .ask.is-takeover { flex: 1 1 auto; border-left: 0; }
 .ask-handle { position: absolute; z-index: 2; top: 0; bottom: 0; left: -4px; width: 8px; display: grid; place-items: center; cursor: col-resize; touch-action: none; }
-.ask-handle > i { width: 4px; height: 40px; border-radius: 2px; background: var(--muted-foreground); opacity: 0; }
-.ask-handle:hover > i, .ask-handle.is-dragging > i, .ask-handle:focus-visible > i { opacity: 1; }
-.ask-handle:focus-visible { outline: none; }
+:is(.ask-handle, .beside-edge) > i { width: 4px; height: 40px; border-radius: 2px; background: var(--muted-foreground); opacity: 0; }
+:is(.ask-handle, .beside-edge):is(:hover, .is-dragging, :focus-visible) > i { opacity: 1; }
+:is(.ask-handle, .beside-edge):focus-visible { outline: none; }
 
 /* Buttons here start bare; each class adds its own look. */
 :is(.ask-icon, .ask-model, .ask-backpage, .ask-x, .ask-link, .ask-add, .ask-send, .ask-starter, .ask-picker__row, .ask-hrow) {

@@ -2857,6 +2857,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   onInAppBrowserBookmark: (callback: (id: string) => void) => () => void;
   bookmarkInAppPage: (id: string) => Promise<Bookmark>;
   openInAppBookmarks: () => Promise<void>;
+  /** Beside a page, focus is in the app, which then keeps ⌘[ and ⌘]; other page keys still go to the page. */
+  setInAppBrowserAppFocus: (focused: boolean) => Promise<void>;
   listPasswords: () => Promise<{ logins: SavedLogin[]; never: string[]; trusted: string[]; offers: boolean }>;
   getPasswordCheckUp: () => Promise<PasswordCheckUp>;
   listBookmarks: () => Promise<BookmarkList>;

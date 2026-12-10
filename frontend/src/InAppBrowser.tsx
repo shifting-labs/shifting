@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppWindow, ArrowLeft, ArrowRight, Check, Ellipsis, Globe, KeyRound, Link, Maximize2, Minimize2, Pin, RotateCw, Sparkles, Star, X } from 'lucide-react';
+import { AppWindow, ArrowLeft, ArrowRight, Check, Columns2, Ellipsis, Globe, KeyRound, Link, Maximize2, Minimize2, Pin, RotateCw, Sparkles, Star, X } from 'lucide-react';
 import { readBrowserDisplayMode } from './browserPreferences';
 import type { BrowserSpace, InAppBrowserTab } from './types';
 import { SpaceTile } from './BrowserRail';
@@ -24,6 +24,7 @@ import PageMenu from './PageMenu';
 import { PermissionBar, SiteButton, SitePanel } from './SitePanel';
 import { FillList, PasswordBar, PasswordWarningBar } from './WebPasswords';
 import WebBookmarksPage, { BookmarkBox } from './WebBookmarks';
+import { useAppOverPage } from './PageBeside';
 import { CertificateWarning, PasskeyPicker, SiteSignIn } from './PageDialogs';
 import AskColumn, { ASK_MIN_WIDTH, PAGE_MIN_WIDTH, clampAskWidth, readAskWidth } from './AskColumn';
 import { DownloadsButton, DownloadsPanel, useWebDownloads } from './WebDownloads';
@@ -37,6 +38,11 @@ type Props = {
   spaces: BrowserSpace[];
   /** The column of places is popped out over the page, so the live page gives way to its picture. */
   railPeek: boolean;
+  /** The page shows beside the app, which stays live on its left; otherwise it shows over the app. */
+  beside: boolean;
+  /** The window is wide enough for the page beside the app. */
+  besideFits: boolean;
+  onBeside: (beside: boolean) => void;
   error: string | null;
   onError: (message: string | null) => void;
   onBack: () => void;
@@ -65,12 +71,25 @@ function coveredByModal(slot: HTMLElement | null): boolean {
     .some(dialog => !dialog.contains(slot) && !browser?.contains(dialog) && dialog.checkVisibility());
 }
 
-export default function InAppBrowser({ tab, tabs, spaces, railPeek, error, onError, onBack, assistantOn, onStartTask }: Props) {
+export default function InAppBrowser({ tab, tabs, spaces, railPeek, beside, besideFits, onBeside, error, onError, onBack, assistantOn, onStartTask }: Props) {
   // One space needs no mark; with more, the page's own sign-ins are worth knowing.
   const space = spaces.length > 1 ? spaces.find(other => other.id === tab.spaceId) : undefined;
   useFocusBreakSurface(JSON.stringify([tab.id, tab.url, tab.loading]));
   const [displayMode, setDisplayMode] = useState(readBrowserDisplayMode);
-  const zoomed = displayMode === 'zoom';
+  const zoomed = displayMode === 'zoom' && !beside;
+  const overlayRef = useRef<HTMLDivElement>(null);
+  /** Beside the app, ⌘F, ⌘[, ⌘] and ⇧⌘A belong to the side that has focus. */
+  const pageHasFocus = useCallback(() => !beside || overlayRef.current?.contains(document.activeElement) === true, [beside]);
+  useEffect(() => {
+    const tell = () => void window.bridge.setInAppBrowserAppFocus(!pageHasFocus()).catch(() => {});
+    tell();
+    if (!beside) return;
+    document.addEventListener('focusin', tell);
+    return () => {
+      document.removeEventListener('focusin', tell);
+      void window.bridge.setInAppBrowserAppFocus(false).catch(() => {});
+    };
+  }, [beside, pageHasFocus]);
   const slotRef = useRef<HTMLDivElement>(null);
   const keepDomFocus = useRef<string | null>(null);
   const [menu, setMenu] = useState(false);
@@ -134,16 +153,17 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, error, onErr
   // ⇧⌘A in Shifting's own window; in the page, main sends it as an ask that toggles.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!event.metaKey || !event.shiftKey || event.altKey || event.ctrlKey || event.code !== 'KeyA') return;
+      if (!event.metaKey || !event.shiftKey || event.altKey || event.ctrlKey || event.code !== 'KeyA' || !pageHasFocus()) return;
       event.preventDefault();
       toggleAsk();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [toggleAsk]);
+  }, [toggleAsk, pageHasFocus]);
   useEffect(() => window.bridge.onInAppBrowserFill(id => { if (id === tabId) setFillOpen(true); }), [tabId]);
   useEffect(() => window.bridge.onInAppBrowserBookmark(id => { if (id === tabId) setMarkOpen(true); }), [tabId]);
-  const covered = menu || suggesting || downloadsOpen || siteOpen || fillOpen || markOpen || railPeek || Boolean(tab.passkeyPick) || Boolean(tab.loginPrompt);
+  const appOver = useAppOverPage(beside, slotRef);
+  const covered = menu || suggesting || downloadsOpen || siteOpen || fillOpen || markOpen || railPeek || appOver || Boolean(tab.passkeyPick) || Boolean(tab.loginPrompt);
   useEffect(() => {
     if (!covered) {
       setFrozen(null);
@@ -226,7 +246,7 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, error, onErr
   }, [tabId, pageError, displayMode, onError, isFrozen, takeover]);
 
   return (
-    <div className={`inapp-browser-overlay${zoomed ? ' is-zoomed' : ''}`}>
+    <div ref={overlayRef} className={`inapp-browser-overlay${zoomed ? ' is-zoomed' : ''}`}>
       {zoomed && <button type="button" className="inapp-browser__backdrop" aria-label="Back to Shifting" onClick={onBack} />}
     <section className="inapp-browser" role="dialog" aria-label={tab.title || 'Web browser'}>
       <div className="inapp-browser__toolbar">
@@ -290,12 +310,15 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, error, onErr
           <button type="button" className={`inapp-browser__nav-btn${menu ? ' is-open' : ''}`} aria-label="Page menu" aria-haspopup="menu" aria-expanded={menu}
             title="Page menu" onClick={() => setMenu(open => !open)}><Ellipsis size={16} /></button>
           {menu && <PageMenu tab={tab} spaces={spaces} run={run} onClose={closeMenu} onFind={() => setFindRequest(count => count + 1)}
-            onDownloads={() => setDownloadsOpen(true)} onSettings={browserSettings} />}
+            onDownloads={() => setDownloadsOpen(true)} onSettings={browserSettings} beside={beside} besideFits={besideFits} onBeside={onBeside} />}
         </span>
-        <button type="button" className="inapp-browser__nav-btn inapp-browser__size" onClick={() => setDisplayMode(zoomed ? 'fullscreen' : 'zoom')}
+        <button type="button" className={`inapp-browser__nav-btn${beside ? ' is-on' : ''}`} aria-pressed={beside} disabled={!beside && !besideFits}
+          title={beside ? 'Show over the app' : besideFits ? 'Show beside the app' : 'Showing beside the app needs a wider window'}
+          aria-label={beside ? 'Show over the app' : 'Show beside the app'} onClick={() => onBeside(!beside)}><Columns2 size={16} /></button>
+        {!beside && <button type="button" className="inapp-browser__nav-btn inapp-browser__size" onClick={() => setDisplayMode(zoomed ? 'fullscreen' : 'zoom')}
           title={zoomed ? 'Full screen' : 'Restore zoom view'} aria-label={zoomed ? 'Full screen' : 'Restore zoom view'}>
           {zoomed ? <Maximize2 size={16} /> : <Minimize2 size={16} />}
-        </button>
+        </button>}
         <button type="button" className="inapp-browser__nav-btn" onClick={() => run(window.bridge.closeInAppBrowserTab(tab.id))}
           title={tab.pinned ? 'Minimize page and keep pin' : 'Close page'} aria-label={tab.pinned ? 'Minimize page' : 'Close page'}><X size={16} /></button>
       </div>
@@ -305,7 +328,7 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, error, onErr
       <PermissionBar tab={tab} run={run} />
       <PasswordBar tab={tab} run={run} />
       <PasswordWarningBar tab={tab} run={run} />
-      <FindBar key={`${tab.id}:${tab.url}`} browserTabId={tab.id} openRequest={findRequest} />
+      <FindBar key={`${tab.id}:${tab.url}`} browserTabId={tab.id} openRequest={findRequest} shortcutHere={pageHasFocus} />
       {error && <div className="inapp-browser__error" role="alert">{error}</div>}
       <div className="inapp-browser__slot" ref={slotRef}>
         {frozen && <img className="inapp-browser__frozen" src={frozen} alt="" />}

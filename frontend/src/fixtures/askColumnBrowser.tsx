@@ -56,7 +56,7 @@ function mount({ front = DOCS, assistantOn = true, ready = true, summaries = [] 
     onWebDownloads: () => () => {},
     onInAppBrowserFind: () => () => {},
     onInAppBrowserAddress: () => () => {},
-    onInAppBrowserFill: () => () => {}, onInAppBrowserBookmark: () => () => {},
+    onInAppBrowserFill: () => () => {}, onInAppBrowserBookmark: () => () => {}, setInAppBrowserAppFocus: async () => {},
     onInAppBrowserAsk: listener => { askRequested = listener; return () => { askRequested = () => {}; }; },
     onFindResult: () => () => {},
     getPageSelection: async () => QUOTE,
@@ -82,7 +82,7 @@ function mount({ front = DOCS, assistantOn = true, ready = true, summaries = [] 
   window.bridge = bridge as unknown as Bridge;
   window.localStorage.setItem('shifting.browser-display-mode', 'fullscreen');
   const render = (on = assistantOn) => flushSync(() => fixture.root.render(<InAppBrowser tab={front} tabs={tabs} spaces={[{ id: 'default', name: 'Work' }]}
-    railPeek={false} error={null} onError={message => { if (message !== null) throw new Error(message); }} onBack={() => actions.push('back')} assistantOn={on}
+    railPeek={false} beside={false} besideFits onBeside={() => {}} error={null} onError={message => { if (message !== null) throw new Error(message); }} onBack={() => actions.push('back')} assistantOn={on}
     onStartTask={draft => actions.push(`task ${draft}`)} />));
   render();
   return {

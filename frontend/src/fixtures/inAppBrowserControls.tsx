@@ -31,6 +31,9 @@ const page: InAppBrowserTab = {
 type Bounds = Parameters<Bridge['mountInAppBrowser']>[1];
 /** Pages open beside the one shown, for the address bar's suggestions. */
 let otherTabs: InAppBrowserTab[] = [];
+/** Whether the page shows beside the app, and whether focus is in the app beside it. */
+let besideNow = false;
+let appFocused = false;
 /** Downloads the browser starts with. */
 let downloads: WebDownload[] = [];
 
@@ -55,7 +58,8 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
   const onError = (message: string | null) => { if (message !== null) throw new Error(message); };
   const render = (next: InAppBrowserTab) => {
     tab = next;
-    flushSync(() => fixture.root.render(<InAppBrowser tab={tab} tabs={[tab, ...otherTabs]} spaces={spaces} railPeek={false} error={null} onError={onError} onBack={onBack}
+    flushSync(() => fixture.root.render(<InAppBrowser tab={tab} tabs={[tab, ...otherTabs]} spaces={spaces} railPeek={false} beside={besideNow} besideFits
+      onBeside={on => { actions.push(`beside ${on}`); }} error={null} onError={onError} onBack={onBack}
       assistantOn onStartTask={draft => actions.push(`task ${draft}`)} />));
   };
   const bridge = {
@@ -94,6 +98,7 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
     onInAppBrowserAsk: listener => { askRequested = listener; return () => { askRequested = () => {}; }; },
     onInAppBrowserFill: listener => { fillRequested = listener; return () => { fillRequested = () => {}; }; },
     onInAppBrowserBookmark: listener => { bookmarkRequested = listener; return () => { bookmarkRequested = () => {}; }; },
+    setInAppBrowserAppFocus: async focused => { appFocused = focused; },
     bookmarkInAppPage: async id => { actions.push(`bookmark ${id}`); return BOOKMARKS.items[1]; },
     listBookmarks: async () => BOOKMARKS,
     editBookmark: async (id, changes) => { actions.push(`edit ${id} ${JSON.stringify(changes)}`); },
@@ -601,6 +606,42 @@ async function bookmarksPage() {
   finally { browser.dispose(); }
 }
 
+async function besideTheApp() {
+  besideNow = true;
+  const outside = document.createElement('button');
+  outside.textContent = 'App control';
+  document.body.append(outside);
+  const browser = mount({ ...page });
+  try {
+    await until(() => browser.mounted(), 'The page shows');
+    assert(button('Show over the app').getAttribute('aria-pressed') === 'true' && document.querySelector('.inapp-browser__size') === null,
+      'Beside the app, the button says so and the zoom view is gone');
+    // The fixture's window never has system focus, so focus() moves focus without firing focusin; send it as the app would.
+    const focusOn = (target: HTMLElement) => { target.focus(); target.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); };
+    focusOn(outside);
+    await until(() => appFocused, 'Main hears that focus is in the app');
+    focusOn(element<HTMLInputElement>('[aria-label="Web address"]'));
+    await until(() => !appFocused, 'Main hears that focus is on the page\'s side');
+    focusOn(outside);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', metaKey: true, bubbles: true, cancelable: true }));
+    await settle();
+    assert(document.querySelector('.find-bar') === null, '⌘F in the app leaves the page\'s Find closed');
+    const menu = document.createElement('div');
+    menu.setAttribute('role', 'menu');
+    const slot = element('.inapp-browser__slot').getBoundingClientRect();
+    Object.assign(menu.style, { position: 'fixed', left: `${slot.left - 40}px`, top: `${slot.top + 20}px`, width: '120px', height: '80px' });
+    document.body.append(menu);
+    await until(() => !browser.mounted() && document.querySelector('.inapp-browser__frozen') !== null, 'An app menu over the page pictures it');
+    menu.remove();
+    await until(() => browser.mounted(), 'The live page comes back when the menu goes');
+    button('Page menu').click();
+    await until(() => document.querySelector('.page-menu') !== null, 'The page menu opens');
+    button('Show over the app').click();
+    await until(() => browser.actions.includes('beside false'), 'The page menu switches back over the app');
+  }
+  finally { besideNow = false; outside.remove(); browser.dispose(); }
+}
+
 async function pageDialogs() {
   const browser = mount({ ...page, url: 'https://accounts.example.com/signin',
     passkeyPick: { site: 'accounts.example.com', space: 'Work', accounts: [{ id: 'k1', name: 'dev@example.com', detail: '' }, { id: 'k2', name: 'release-bot', detail: '' }] } });
@@ -645,6 +686,7 @@ export const run = () => runScenarios([
   ['The passkey picker, a site\'s sign-in box and the certificate warning show in the page area and answer through main', pageDialogs],
   ['A sign-in offers to save it in a bar, a changed one offers Update, and the key fills a saved one', passwords],
   ['The star bookmarks a page at once, and its box renames, moves and removes it', bookmarks],
+  ['Beside the app, keys and Find follow focus, an app menu over the page pictures it, and the menu switches back', besideTheApp],
   ['The Bookmarks page opens folders, searches, opens in a space, edits, deletes, imports from Chrome and makes folders', bookmarksPage],
   ['A site\'s question is a bar that pushes the page down; the site button shows and changes its answers', sitePermissions],
   ['The downloads button shows progress; its panel opens, cancels, retries, shows and opens files over a picture of the page', downloadsPanel],

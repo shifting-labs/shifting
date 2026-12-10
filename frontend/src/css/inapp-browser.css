@@ -360,6 +360,14 @@
 }
 
 .app-surfaces { margin-left: var(--browser-rail-width); }
+/* A page beside the app: the app keeps the left and stays live, the page takes the right. */
+.browser-workspace.is-beside .app-surfaces { margin-right: var(--page-beside-width); }
+.browser-workspace.is-beside .inapp-browser-overlay { left: auto; width: var(--page-beside-width); border-left: 1px solid var(--border); }
+.beside-edge {
+  position: fixed; z-index: 1102; top: 0; bottom: 0; right: calc(var(--page-beside-width) - 4px); width: 8px;
+  display: grid; place-items: center; cursor: col-resize; touch-action: none;
+}
+.inapp-browser__nav-btn.is-on { background: var(--fill); color: var(--foreground); }
 /* While a web page shows, the work list stays above what the page covers, so it stays in reach. */
 .browser-workspace.is-browsing .app-sidebar { z-index: 1101; }
 .browser-rail {
@@ -405,7 +413,7 @@
 .browser-workspace.is-banded :is(.ws-bar, .pulls-toolbar, .gw-head, .jira-header) { min-height: 40px; padding-block: 4px; padding-left: var(--window-row-inset); }
 .browser-workspace.is-banded .jira-header { height: 40px; }
 /* So do the top bars of a web page shown in place and of a layer made full size. */
-.browser-workspace.is-banded .inapp-browser-overlay:not(.is-zoomed) .inapp-browser__toolbar { padding-left: var(--window-row-inset); }
+.browser-workspace.is-banded:not(.is-beside) .inapp-browser-overlay:not(.is-zoomed) .inapp-browser__toolbar { padding-left: var(--window-row-inset); }
 .browser-workspace.is-banded .zoom-card.is-full :is(.agt-screen-head, .pull-detail__header) { padding-left: var(--window-row-inset); }
 /* A page whose title sits in its own padding starts that title under the row instead. */
 .browser-workspace.is-banded :is(.ws-page, .rs-page) { padding-top: 48px; }

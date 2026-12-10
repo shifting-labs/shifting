@@ -318,6 +318,8 @@ export class BrowserTabs {
   private readonly asking = new Map<string, (allowed: boolean) => void>();
   /** "Allow this time": until the page closes or leaves the site. */
   private readonly allowedOnce = new Map<string, Set<string>>();
+  /** Focus is in the app beside a page, so the app keeps ⌘[ and ⌘]. */
+  private appFocused = false;
   /** Sites whose https failed in place of http, until Shifting quits. */
   private readonly httpOnly = new Set<string>();
   /** A page's https address tried in place of the http one it asked for, by its contents id, until it answers. */
@@ -1099,10 +1101,18 @@ export class BrowserTabs {
    */
   appKey(input: Electron.Input): boolean {
     const key = pageKey(input);
+    // Beside the app with focus in it, the app keeps the keys it uses itself; ⌘W or ⌘R would otherwise close or reload Shifting.
+    if (this.appFocused && (key === 'back' || key === 'forward')) return false;
     const tab = this.activeTabId === null ? undefined : this.tabs.get(this.activeTabId);
     if (!key || key === 'find' || !tab) return false;
     if (!input.isAutoRepeat) this.runKey(key, tab);
     return true;
+  }
+
+  /** Whether focus is in the app beside a page rather than on the page's side. */
+  setAppFocused(focused: unknown): void {
+    if (typeof focused !== 'boolean') throw new Error('Invalid choice.');
+    this.appFocused = focused;
   }
 
   /** A trackpad swipe between pages, when macOS is set to swipe with three fingers. */
@@ -1668,6 +1678,7 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('inapp:site:clear', (event, id: string) => { trusted(event); return tabs.clearSiteData(id); });
   ipcMain.handle('inapp:history', event => { trusted(event); tabs.openHistory(); });
   ipcMain.handle('inapp:bookmarks', event => { trusted(event); tabs.openBookmarks(); });
+  ipcMain.handle('inapp:app-focus', (event, focused: unknown) => { trusted(event); tabs.setAppFocused(focused); });
   ipcMain.handle('inapp:capture', (event, id: string) => { trusted(event); return tabs.capture(id); });
   ipcMain.handle('inapp:print', (event, id: string) => { trusted(event); tabs.print(id); });
   ipcMain.handle('inapp:zoom', (event, id: string, direction: unknown) => { trusted(event); tabs.setZoom(id, direction); });

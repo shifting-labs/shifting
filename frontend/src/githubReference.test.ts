@@ -312,6 +312,13 @@ describe('pull request links from web pages and other apps', () => {
     expect(web).not.toHaveBeenCalled();
   });
 
+  it('keeps a page beside the app open while the pull request opens on the app side', async () => {
+    const { bridge, dispatchEvent, web } = stub({ repo: 'owner/repo', number: 7 }, null);
+    await openPullRequestLink('https://github.com/owner/repo/pull/7', web, true);
+    expect(bridge.hideInAppBrowser).not.toHaveBeenCalled();
+    expect(zoomed(dispatchEvent)).toEqual([{ kind: 'pull', repo: 'owner/repo', number: 7 }]);
+  });
+
   it('asks GitHub for one not stored, and shows GitHub\'s page when Shifting can\'t read it', async () => {
     const found = stub(null, { repo: 'owner/repo', number: 8 });
     await openPullRequestLink('https://github.com/owner/repo/pull/8', found.web);

@@ -1144,6 +1144,13 @@ it('runs page keys from the page and from the app, never closing or reloading Sh
   expect(tabs.appKey({ ...key('KeyF'), key: 'f', isAutoRepeat: false } as Electron.Input)).toBe(false);
   expect(tabs.appKey({ ...key('KeyT'), key: 't', isAutoRepeat: false } as Electron.Input)).toBe(true);
   expect(tabs.getState().tabs.at(-1)?.url).toBe('');
+  // Beside the app with focus in it, the app keeps ⌘[ and ⌘]; ⌘W still closes the page, not Shifting.
+  tabs.setAppFocused(true);
+  expect(tabs.appKey({ ...key('BracketLeft'), key: '[', isAutoRepeat: false } as Electron.Input)).toBe(false);
+  expect(tabs.appKey({ ...key('KeyL'), key: 'l', isAutoRepeat: false } as Electron.Input)).toBe(true);
+  tabs.setAppFocused(false);
+  expect(tabs.appKey({ ...key('BracketLeft'), key: '[', isAutoRepeat: true } as Electron.Input)).toBe(true);
+  expect(() => tabs.setAppFocused('yes')).toThrow('Invalid choice.');
   tabs.hide();
   expect(tabs.appKey({ ...key('KeyW'), key: 'w', isAutoRepeat: false } as Electron.Input)).toBe(false);
 });

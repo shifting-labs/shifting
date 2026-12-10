@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Bookmark, Clock, Copy, Download, ExternalLink, FileText, Minus, PanelsTopLeft, Plus, Printer, RotateCcw, Search, Settings } from 'lucide-react';
+import { Bookmark, Clock, Columns2, Copy, Download, ExternalLink, FileText, Minus, PanelsTopLeft, Plus, Printer, RotateCcw, Search, Settings } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { SpaceTile } from './BrowserRail';
@@ -28,13 +28,16 @@ function Item({ icon, label, keys, disabled, onSelect }: { icon: ReactNode; labe
 }
 
 /** The page menu (⋯): actions for the page that don't need a toolbar button of their own. */
-export default function PageMenu({ tab, spaces, run, onFind, onDownloads, onSettings, onClose }: {
+export default function PageMenu({ tab, spaces, run, onFind, onDownloads, onSettings, beside, besideFits, onBeside, onClose }: {
   tab: InAppBrowserTab;
   spaces: BrowserSpace[];
   run: (action: Promise<void>) => void;
   onFind: () => void;
   onDownloads: () => void;
   onSettings: () => void;
+  beside: boolean;
+  besideFits: boolean;
+  onBeside: (beside: boolean) => void;
   onClose: () => void;
 }) {
   const host = usePopoverDismiss<HTMLDivElement>(onClose, true);
@@ -57,6 +60,8 @@ export default function PageMenu({ tab, spaces, run, onFind, onDownloads, onSett
       onSelect={pick(() => navigator.clipboard.writeText(markdownLink(tab.name ?? tab.title, tab.url)))} />
     <div className="page-menu__sep" role="separator" />
     <Item icon={<PanelsTopLeft size={14} />} label="Pop out" disabled={!web} onSelect={pick(() => window.bridge.inAppPopOut(tab.id))} />
+    <Item icon={<Columns2 size={14} />} label={beside ? 'Show over the app' : 'Show beside the app'} disabled={!beside && !besideFits}
+      onSelect={pick(() => onBeside(!beside))} />
     {others.map(space => <Item key={space.id} icon={<SpaceTile space={space} spaces={spaces} />} label={`Open in ${space.name}`} disabled={!web}
       onSelect={pick(() => window.bridge.openInAppBrowser(tab.url, space.id))} />)}
     {browsers !== null && browsers.length > 0 && <div className="page-menu__heading" role="presentation">Open in another browser</div>}

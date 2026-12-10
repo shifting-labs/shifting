@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent,
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent,
   type ReactNode } from 'react';
 import { ArrowLeft, ArrowUp, AtSign, Bot, Check, Copy, FileText, GitPullRequest, Globe, History, ListChecks, Loader, Lock, MessageSquare, Plug, Power,
   Quote, Search, Settings, Sparkles, Square, SquarePen, TriangleAlert, X } from 'lucide-react';
@@ -23,6 +23,7 @@ import { settingsRoute } from './settings/routes';
 import { host } from './webAddress';
 import { signInAddress } from './webPageRules';
 import { ContextChip } from './ContextChip';
+import { DragEdge } from './DragEdge';
 import type { AgendaTargetDto, AssistantAskDto, AssistantItemDto, AssistantPageDto, AssistantSummaryDto, BrowserSpace, InAppBrowserTab,
   WebPageRead } from './types';
 
@@ -219,7 +220,7 @@ export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover,
 
   return (
     <aside className={`ask${takeover ? ' is-takeover' : ''}`} style={takeover ? undefined : { flexBasis: width }} aria-label="Ask about this page" onKeyDown={columnKey}>
-      {!takeover && <ResizeHandle width={width} onWidth={onWidth} />}
+      {!takeover && <DragEdge label="Resize Ask" className="ask-handle" width={width} min={ASK_MIN_WIDTH} max={ASK_MAX_WIDTH} onWidth={onWidth} onDone={saveAskWidth} />}
       <div className="ask-head">
         {takeover && <button type="button" className="ask-backpage" onClick={onClose}><ArrowLeft size={14} aria-hidden="true" />Back to page</button>}
         {history && <button type="button" className="ask-icon" aria-label="Back to the conversation" title="Back to the conversation" onClick={() => setHistory(false)}>
@@ -304,42 +305,6 @@ export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover,
           </>}
     </aside>
   );
-}
-
-/** The column's left edge: drag it, or use ← and →, between 360 and 640 px. */
-function ResizeHandle({ width, onWidth }: { width: number; onWidth: (width: number) => void }) {
-  const [dragging, setDragging] = useState(false);
-  const start = (event: ReactPointerEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    const edge = event.currentTarget;
-    try { edge.setPointerCapture(event.pointerId); } catch { /* a pointer the browser no longer tracks */ }
-    const from = event.clientX;
-    let last = width;
-    setDragging(true);
-    const move = (moved: PointerEvent) => {
-      last = clampAskWidth(width + from - moved.clientX);
-      onWidth(last);
-    };
-    const end = () => {
-      edge.removeEventListener('pointermove', move);
-      edge.removeEventListener('pointerup', end);
-      edge.removeEventListener('pointercancel', end);
-      setDragging(false);
-      saveAskWidth(last);
-    };
-    edge.addEventListener('pointermove', move);
-    edge.addEventListener('pointerup', end);
-    edge.addEventListener('pointercancel', end);
-  };
-  const key = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-    event.preventDefault();
-    const next = clampAskWidth(width + (event.key === 'ArrowLeft' ? 10 : -10));
-    onWidth(next);
-    saveAskWidth(next);
-  };
-  return <div className={`ask-handle${dragging ? ' is-dragging' : ''}`} role="separator" aria-orientation="vertical" aria-label="Resize Ask"
-    aria-valuemin={ASK_MIN_WIDTH} aria-valuemax={ASK_MAX_WIDTH} aria-valuenow={width} tabIndex={0} title="Drag to resize" onPointerDown={start} onKeyDown={key}><i /></div>;
 }
 
 function PageIcon({ tab }: { tab: Pick<InAppBrowserTab, 'favicon' | 'url'> }) {

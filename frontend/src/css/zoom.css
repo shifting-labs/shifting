@@ -31,6 +31,10 @@
   box-shadow: none;
 }
 
+/* Beside a web page, layers stay on the app's side of it. */
+.browser-workspace.is-beside .zoom-card.zoom-card { right: calc(var(--page-beside-width) + 5%); }
+.browser-workspace.is-beside :is(.zoom-card.zoom-card.is-full, .zoom-scrim) { right: var(--page-beside-width); }
+
 .zoom-scrim {
   position: fixed;
   z-index: 70;

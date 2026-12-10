@@ -35,6 +35,7 @@ import { loadPinned } from './home/pinned';
 import { openArtifact } from './artifacts/ArtifactsPage';
 import { openPullRequestLink, pullRequestFromRoute, pullRequestRoute, zoomReference, ZOOM_REFERENCE, type ZoomedReference } from './githubReference';
 import InAppBrowser from './InAppBrowser';
+import { BesideEdge, besideFits, besideWidth, readBeside, readBesideWidth, saveBeside, useWindowWidth } from './PageBeside';
 import LogoLoading from './LogoLoading';
 import { navigationShortcutDirection, type NavigationMode } from './navigationHistory';
 import HostingOnboarding from './hosting/HostingOnboarding';
@@ -112,6 +113,8 @@ const rememberWorkspace = (id: string) => { try { localStorage.setItem(LAST_WORK
 const lastWorkspace = () => { try { return localStorage.getItem(LAST_WORKSPACE); } catch { return null; } };
 
 /** Whether the user left Home's Assistant dock open; it opens by default. */
+/** The column of places and web pages at the window's left. */
+const RAIL_WIDTH = 40;
 const DOCK_OPEN_KEY = 'shifting.home.panel-open';
 const TASK_COMPOSER = 'textarea[aria-label="Describe a task"]';
 // A page's own composer, never one in a layer over the page or the Assistant's.
@@ -196,13 +199,23 @@ function AppContent() {
   const assistantAccessible = assistantAvailable || notices.length > 0 || dockAsked || assistantEnabled && (assistantHasHistory || assistantOpen);
   const browserTab = browser.tabs.find(tab => tab.id === browser.activeTabId) ?? null;
   const browserOpen = browserTab !== null;
+  // A page shows over the app, or beside it when chosen and both sides fit right of the rail and the work list.
+  const [beside, setBeside] = useState(readBeside);
+  const [wantedBesideWidth, setWantedBesideWidth] = useState(readBesideWidth);
+  const room = useWindowWidth() - (page === 'settings' ? 0 : RAIL_WIDTH) - ((page === 'settings' ? settingsNavHidden : workListHidden) ? 0 : workListPane.width);
+  const besideShown = browserOpen && beside && besideFits(room);
+  const pageBesideWidth = besideWidth(wantedBesideWidth, room);
+  /** A page over the app covers it; one beside it leaves the app live. */
+  const appCovered = browserOpen && !besideShown;
+  const besideNow = useRef(besideShown);
+  besideNow.current = besideShown;
   const browserAction = useCallback((action: Promise<void>) => {
     setBrowserError(null);
     void action.catch(cause => setBrowserError(cause instanceof Error ? cause.message : 'Unable to update web pages.'));
   }, []);
   // A pull request link from a page or another app opens Shifting's pull request page when it can.
   useEffect(() => window.bridge.onInAppBrowserPull(({ url, tabId }) => browserAction(openPullRequestLink(url,
-    () => tabId === null ? window.bridge.openInAppBrowser(url, undefined, true) : window.bridge.inAppNavigate(tabId, url, true)))), [browserAction]);
+    () => tabId === null ? window.bridge.openInAppBrowser(url, undefined, true) : window.bridge.inAppNavigate(tabId, url, true), besideNow.current))), [browserAction]);
   const backToApp = useCallback(() => {
     browserAction(window.bridge.hideInAppBrowser());
   }, [browserAction]);
@@ -424,7 +437,7 @@ function AppContent() {
 
   // A web page is a native view the Assistant cannot cover: opening the Assistant goes back to the app, and opening a page closes it.
   useEffect(() => { if (assistantShown) backToApp(); }, [assistantShown, backToApp]);
-  useEffect(() => { if (browserOpen && !assistantCovered) setAssistantOpen(false); }, [browserOpen, assistantCovered]);
+  useEffect(() => { if (appCovered && !assistantCovered) setAssistantOpen(false); }, [appCovered, assistantCovered]);
 
   useEffect(() => {
     let received = false;
@@ -563,7 +576,7 @@ function AppContent() {
   }, [replaceCurrentRoute, status, updateWorkspace]);
 
   useEffect(() => {
-    if (status !== 'ready' || browserOpen) return;
+    if (status !== 'ready' || appCovered) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey && !event.ctrlKey && !event.altKey && event.key.toLowerCase() === 'k') {
         event.preventDefault();
@@ -572,10 +585,10 @@ function AppContent() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [status, browserOpen]);
+  }, [status, appCovered]);
 
   useEffect(() => {
-    if (status !== 'ready' || browserOpen) return;
+    if (status !== 'ready' || appCovered) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       const direction = navigationShortcutDirection(event);
       // Inside a code editor or terminal these keys belong to it (indent, outdent).
@@ -586,7 +599,7 @@ function AppContent() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [browserOpen, status]);
+  }, [appCovered, status]);
 
   const selectGlobalPullRequest = useCallback((reference: { repo: string; number: number }, mode: NavigationMode) => {
     const slash = reference.repo.indexOf('/');
@@ -850,9 +863,9 @@ function AppContent() {
   }), [backToApp, initialAgentTaskId, layers, navigatePage, navigateTo, openTaskComposer, status, taskSwitcher, toggleList, workspace]);
 
   const inWorkspace = page === 'workspaces' && workspace !== null;
-  const currentPlace: AppPage | null = browserOpen ? null : page === 'work' ? 'home' : page;
+  const currentPlace: AppPage | null = appCovered ? null : page === 'work' ? 'home' : page;
   const openPlace = (next: AppPage) => {
-    if (browserOpen) backToApp();
+    if (appCovered) backToApp();
     navigatePage(next);
   };
   const taskAttention = useTaskAttention(status === 'ready' && inWorkspace
@@ -916,8 +929,9 @@ function AppContent() {
 
   return (
     <FocusBreakProvider>
-    <div className={`browser-workspace${browserOpen ? ' is-browsing' : ''}${listHidden && !inSettings ? ' is-banded' : ''}${windowState.fullScreen ? ' is-full-screen' : ''}${windowState.focused ? '' : ' is-inactive'}`} style={{
-      '--browser-rail-width': inSettings ? '0px' : '40px',
+    <div className={`browser-workspace${browserOpen ? ' is-browsing' : ''}${besideShown ? ' is-beside' : ''}${listHidden && !inSettings ? ' is-banded' : ''}${windowState.fullScreen ? ' is-full-screen' : ''}${windowState.focused ? '' : ' is-inactive'}`} style={{
+      '--browser-rail-width': inSettings ? '0px' : `${RAIL_WIDTH}px`,
+      '--page-beside-width': `${besideShown ? pageBesideWidth : 0}px`,
       '--work-list-width': listHidden ? '0px' : `${workListPane.width}px`,
     } as CSSProperties}>
       {!inSettings && <BrowserRail state={browser} peek={railPeek} onPeek={setRailPeek} error={browserError}
@@ -931,11 +945,11 @@ function AppContent() {
         onMove={(id, before, pinned) => browserAction(window.bridge.moveInAppBrowserTab(id, before, pinned))}
         onMute={(id, muted) => browserAction(window.bridge.muteInAppBrowserTab(id, muted))} />}
       <div className="app-surfaces">
-    <LayerCovered.Provider value={browserOpen || assistantShown || layers.length > 0}>
+    <LayerCovered.Provider value={appCovered || assistantShown || layers.length > 0}>
     <div className="app-shell" inert={layers.length > 0}>
-        {/* A web page sits beside the work list; a row picked there brings the app back first. */}
+        {/* A web page over the app sits beside the work list; a row picked there brings the app back first. */}
         {!listHidden && <div style={{ display: 'contents' }} onClickCapture={event => {
-          if (browserOpen && (event.target as Element).closest('.app-sidebar__item, .setw-menu-item')) backToApp();
+          if (appCovered && (event.target as Element).closest('.app-sidebar__item, .setw-menu-item')) backToApp();
         }}><AppSidebar
           pane={workListPane}
           settings={settingsPage === null ? undefined : {
@@ -948,9 +962,9 @@ function AppContent() {
             onExit: () => { window.location.hash = '#/home'; },
           }}
           workspace={inWorkspace ? workspace : null}
-          onOpenRecent={row => { if (browserOpen) backToApp(); openRecentRow(row); }}
+          onOpenRecent={row => { if (appCovered) backToApp(); openRecentRow(row); }}
         /></div>}
-        <main className="app-content" inert={browserOpen}>
+        <main className="app-content" inert={appCovered}>
           {githubConnected && (page === 'home' || page === 'work') && (
             <HomePage
               allWork={page === 'work'}
@@ -971,7 +985,7 @@ function AppContent() {
           {page === 'pulls' && (
             <PullsScreen
               initialPr={initialPr}
-              browserOpen={browserOpen}
+              browserOpen={appCovered}
               onSelectPullRequest={selectGlobalPullRequest}
             />
           )}
@@ -1004,7 +1018,7 @@ function AppContent() {
               mcpDraft={mcpLaunch?.workspaceId === workspace.id ? mcpLaunch.draft : undefined}
               mcpAbout={mcpLaunch?.workspaceId === workspace.id ? mcpLaunch.about : undefined}
               onMcpLaunchTaken={takeMcpLaunch}
-              browserOpen={browserOpen}
+              browserOpen={appCovered}
               onSelectPullRequest={selectWorkspacePullRequest}
               onSelectAgentTask={selectAgentTask}
               onSelectIssue={selectWorkspaceIssue}
@@ -1026,8 +1040,8 @@ function AppContent() {
         const key = layerKey(layer);
         const covered = index < layers.length - 1;
         return (
-          <LayerCovered.Provider key={key} value={browserOpen || assistantShown || covered}>
-            <div style={{ display: 'contents' }} inert={covered || browserOpen}>
+          <LayerCovered.Provider key={key} value={appCovered || assistantShown || covered}>
+            <div style={{ display: 'contents' }} inert={covered || appCovered}>
               {layer.kind === 'pull' && (
                 <AccountPullRequestScope accountId={layer.workspaceId === undefined ? layer.accountId : undefined}>
                 <PullsScreen
@@ -1036,7 +1050,7 @@ function AppContent() {
                   repositoryScope={layer.workspaceId === undefined
                     ? undefined
                     : { workspaceId: layer.workspaceId, repository: layer.repo, ...workspacePresentation(layer.workspaceId) }}
-                  browserOpen={browserOpen}
+                  browserOpen={appCovered}
                   onClose={() => closeLayer(key)}
                 />
                 </AccountPullRequestScope>
@@ -1069,8 +1083,8 @@ function AppContent() {
           onOpenWordHit={openRecentWordHit}
         />
       )}
-      {!browserOpen && <FindBar />}
-      {taskSwitcher !== null && !browserOpen && <TaskOverview workspaceId={taskSwitcher.workspaceId} activeTaskId={taskSwitcher.activeTaskId}
+      {!appCovered && <FindBar />}
+      {taskSwitcher !== null && !appCovered && <TaskOverview workspaceId={taskSwitcher.workspaceId} activeTaskId={taskSwitcher.activeTaskId}
         onOpenTask={(taskId, workspaceId) => {
           setTaskSwitcher(null);
           setLayers([]);
@@ -1080,7 +1094,9 @@ function AppContent() {
       </div>
       <WindowBar fullScreen={windowState.fullScreen} settings={inSettings} folded={listHidden} onToggleWorkList={toggleList} canGoBack={navigation.canGoBack} canGoForward={navigation.canGoForward}
         onBack={() => window.history.back()} onForward={() => window.history.forward()} />
-      {browserTab && <InAppBrowser tab={browserTab} tabs={browser.tabs} spaces={browser.spaces} railPeek={railPeek && !inSettings}
+      {besideShown && <BesideEdge width={pageBesideWidth} room={room} onWidth={setWantedBesideWidth} />}
+      {browserTab && <InAppBrowser tab={browserTab} tabs={browser.tabs} spaces={browser.spaces} railPeek={railPeek && !inSettings} beside={besideShown}
+        besideFits={besideFits(room)} onBeside={on => { setBeside(on); saveBeside(on); }}
         error={browserError} onError={setBrowserError} onBack={backToApp}
         assistantOn={assistantEnabled} onStartTask={draft => void startTaskWithDraft(draft)} />}
       <AssistantPanel open={homeDock ? dockShown : assistantOpen} covered={assistantCovered} docked={homeDock} raised={homeDock && dockRaised} beneath={homeDock && layers.length > 0 && !dockRaised} chatEnabled={assistantAvailable} notices={notices}
