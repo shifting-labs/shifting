@@ -775,7 +775,6 @@ public class ServerSocket
         }
     }
 
-    /** One send at a time per connection, which the container requires. */
     private static String text(ServerFrame frame)
     {
         try {
@@ -786,6 +785,7 @@ public class ServerSocket
         }
     }
 
+    /** One send at a time per connection, which the container requires. */
     private static void send(Connection connection, ServerFrame frame)
     {
         try {

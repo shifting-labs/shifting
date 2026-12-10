@@ -26,8 +26,6 @@ public interface MemberRepository
 {
     List<MemberEntity> findByPhoneIdAndExpiresAtGreaterThan(String phoneId, long now);
 
-    List<MemberEntity> findByMacIdAndExpiresAtGreaterThan(String macId, long now);
-
     List<MemberEntity> findByMacIdInAndExpiresAtGreaterThan(Collection<String> macIds, long now);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)

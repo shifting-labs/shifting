@@ -280,13 +280,6 @@ final class TestDevice
         }
     }
 
-    /** Null when no word of the account arrives within the wait. */
-    Account pollAccount(long milliseconds)
-            throws InterruptedException
-    {
-        return accounts.poll(milliseconds, TimeUnit.MILLISECONDS);
-    }
-
     /** The next word of where a peer is. */
     Presence presence()
             throws InterruptedException

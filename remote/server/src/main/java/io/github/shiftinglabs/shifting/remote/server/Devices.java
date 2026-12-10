@@ -438,8 +438,8 @@ public class Devices
         if (account.isPresent() && !macs.findByAccountIdOrderByJoinedAt(account.get().getId()).isEmpty()) {
             return Optional.empty();
         }
+        uninvite(person);
         long now = clock.millis();
-        invites.findByEmail(person).stream().filter(invite -> invite.open(now)).forEach(invites::delete);
         String code = code();
         invites.save(new InviteEntity(hash(code), person, madeBy, now, now + INVITE_LIFETIME));
         return Optional.of(new Invited(person, code, now + INVITE_LIFETIME));
@@ -512,8 +512,7 @@ public class Devices
     }
 
     /** The account a Mac, host or phone belongs to. */
-    @Transactional(readOnly = true)
-    public Optional<String> accountOf(UUID deviceId)
+    private Optional<String> accountOf(UUID deviceId)
     {
         Optional<MacEntity> mac = macs.findById(deviceId.toString());
         if (mac.isPresent()) {

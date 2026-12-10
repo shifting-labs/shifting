@@ -111,7 +111,7 @@ public sealed interface ServerFrame
     {
         public Check
         {
-            checkArgument(code != null && JOIN_CODE.matcher(code).matches(), "Invalid code");
+            checkCode(code);
         }
     }
 
@@ -142,7 +142,7 @@ public sealed interface ServerFrame
     {
         public Join
         {
-            checkArgument(code != null && JOIN_CODE.matcher(code).matches(), "Invalid code");
+            checkCode(code);
             checkName(name);
             pairingKey(requireNonNull(publicKey, "publicKey is null"));
             requireNonNull(hello, "hello is null");
@@ -359,7 +359,7 @@ public sealed interface ServerFrame
         public Invited
         {
             checkEmail(email);
-            checkArgument(code != null && JOIN_CODE.matcher(code).matches(), "Invalid code");
+            checkCode(code);
         }
     }
 
@@ -646,9 +646,19 @@ public sealed interface ServerFrame
     }
 
     /** An email of at most 254 characters with one @. */
+    static boolean isEmail(String email)
+    {
+        return email != null && email.length() <= 254 && EMAIL.matcher(email).matches();
+    }
+
     static void checkEmail(String email)
     {
-        checkArgument(email != null && email.length() <= 254 && EMAIL.matcher(email).matches(), "Invalid email");
+        checkArgument(isEmail(email), "Invalid email");
+    }
+
+    static void checkCode(String code)
+    {
+        checkArgument(code != null && JOIN_CODE.matcher(code).matches(), "Invalid code");
     }
 
     /** A device's name: 1 to 64 characters with no control characters. */

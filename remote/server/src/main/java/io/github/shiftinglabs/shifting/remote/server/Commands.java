@@ -49,7 +49,7 @@ public class Commands
     /** Runs one command and returns its exit status. */
     public int run(String[] arguments, PrintStream out)
     {
-        Optional<String> email = arguments.length == 2 ? Optional.of(arguments[1]).filter(Commands::isEmail) : Optional.empty();
+        Optional<String> email = arguments.length == 2 ? Optional.of(arguments[1]).filter(ServerFrame::isEmail) : Optional.empty();
         switch (arguments[0]) {
             case "setup" -> {
                 if (arguments.length == 1) {
@@ -119,11 +119,6 @@ public class Commands
                 return 2;
             }
         }
-    }
-
-    private static boolean isEmail(String value)
-    {
-        return value.length() <= 254 && ServerFrame.EMAIL.matcher(value).matches();
     }
 
     private static Optional<UUID> deviceId(String value)
