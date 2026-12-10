@@ -226,7 +226,7 @@ async function passwordsSettings() {
   let saved = {
     logins: [{ id: 'l1', origin: 'https://wiki.example.com', username: 'dev@example.com', savedAt: '2026-11-30T10:00:00Z', usedAt: null },
       { id: 'l2', origin: 'https://sso.example.com', username: 'admin@example.com', savedAt: '2026-10-12T10:00:00Z', usedAt: null }],
-    never: ['https://intranet.example.com'], offers: true,
+    never: ['https://intranet.example.com'], trusted: [] as string[], offers: true,
   };
   window.bridge = {
     listPasswords: async () => saved,

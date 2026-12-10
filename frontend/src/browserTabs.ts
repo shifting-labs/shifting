@@ -1672,7 +1672,12 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('inapp:password:warning', (event, id: string, choice: unknown) => { trusted(event); tabs.answerPasswordWarning(id, choice); });
   ipcMain.handle('inapp:password:logins', (event, id: string) => { trusted(event); return tabs.pageLogins(id); });
   ipcMain.handle('inapp:password:fill', (event, id: string, loginId: unknown) => { trusted(event); return tabs.fill(id, loginId); });
-  ipcMain.handle('passwords:list', event => { trusted(event); return { logins: tabs.passwords.list(), never: tabs.passwords.never(), offers: tabs.passwords.offers() }; });
+  ipcMain.handle('passwords:list', event => {
+    trusted(event);
+    return { logins: tabs.passwords.list(), never: tabs.passwords.never(), trusted: tabs.passwords.trustedSites(), offers: tabs.passwords.offers() };
+  });
+  ipcMain.handle('passwords:check-up', event => { trusted(event); return tabs.passwords.checkUp(); });
+  ipcMain.handle('passwords:trusted:remove', (event, origin: unknown) => { trusted(event); tabs.passwords.untrust(origin); });
   ipcMain.handle('passwords:reveal', (event, id: unknown) => { trusted(event); return tabs.revealPassword(id); });
   ipcMain.handle('passwords:copy', (event, id: unknown) => { trusted(event); return tabs.copyPassword(id); });
   ipcMain.handle('passwords:edit', (event, id: unknown, username: unknown, password: unknown) => { trusted(event); tabs.passwords.edit(id, username, password); });

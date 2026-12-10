@@ -741,6 +741,9 @@ export type InAppBrowserTab = InAppNavState & {
 /** A saved sign-in as the app sees it: never its password. */
 export type SavedLogin = { id: string; origin: string; username: string; savedAt: string; usedAt: string | null };
 
+/** Each saved sign-in's marks, by id: how many sites share its password (0 when none other does), weak, leaked. */
+export type PasswordCheckUp = { marks: Record<string, { reusedOn: number; weak: boolean; leaked: boolean }>; leaksCheckedAt: string | null };
+
 /** A permission a site asks for, which the user answers per site. */
 export type SitePermission = 'notifications' | 'geolocation';
 export type PermissionChoice = 'ask' | 'allow' | 'block';
@@ -2825,7 +2828,9 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   fillPassword: (id: string, loginId: string) => Promise<void>;
   /** ⌥⌘\ in a page: the fill list opens. */
   onInAppBrowserFill: (callback: (id: string) => void) => () => void;
-  listPasswords: () => Promise<{ logins: SavedLogin[]; never: string[]; offers: boolean }>;
+  listPasswords: () => Promise<{ logins: SavedLogin[]; never: string[]; trusted: string[]; offers: boolean }>;
+  getPasswordCheckUp: () => Promise<PasswordCheckUp>;
+  removeTrustedSite: (origin: string) => Promise<void>;
   revealPassword: (id: string) => Promise<string>;
   copyPassword: (id: string) => Promise<void>;
   /** An empty password keeps the saved one. */

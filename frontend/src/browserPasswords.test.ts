@@ -17,7 +17,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({ safeStorage: {} }));
-import { BrowserPasswords, type Cipher } from './browserPasswords';
+import { BrowserPasswords, weakPassword, type Cipher } from './browserPasswords';
 
 // Reverses the text, so a test can see a stored password is not the plain one.
 const cipher: Cipher = { available: () => true, encrypt: text => `enc:${[...text].reverse().join('')}`, decrypt: data => [...data.slice(4)].reverse().join('') };
@@ -86,4 +86,32 @@ it('finds a password sent to another site among the saved ones, most recently us
   passwords.trust('https://github-login.example');
   expect(new BrowserPasswords(() => file, cipher).reusedOn('https://github-login.example', 'correct horse')).toEqual([]);
   expect(new BrowserPasswords(() => file, { ...cipher, available: () => false }).reusedOn('https://other.example', 'correct horse')).toEqual([]);
+});
+
+it('calls a password weak when short, or not long enough for one kind of character', () => {
+  for (const weak of ['', 'Tr0ub4dor', 'abcdefghijklmno', 'ABCDEFGHIJKLMNO', '123456789012345']) expect(weakPassword(weak), weak).toBe(true);
+  for (const strong of ['Tr0ub4dor&3', 'correct horse', 'abcdefghijklmnop', '1234567890123456', 'pässwörd-äöü']) expect(weakPassword(strong), strong).toBe(false);
+});
+
+it('marks reused and weak passwords across sites, not within one, and remembers allowed sites until removed', () => {
+  const passwords = new BrowserPasswords(() => file, cipher);
+  passwords.save('https://github.com', 'dev', 'correct horse');
+  passwords.save('https://accounts.github.com', 'dev', 'correct horse');
+  passwords.save('https://wiki.example.com', 'dev', 'correct horse');
+  passwords.save('https://jira.example.org', 'dev', 'short');
+  passwords.save('https://mail.example.net', 'dev', 'another long one');
+  const id = (origin: string) => passwords.list().find(login => login.origin === origin)?.id ?? '';
+  const { marks, leaksCheckedAt } = passwords.checkUp();
+  expect(leaksCheckedAt).toBeNull();
+  expect(marks[id('https://github.com')]).toEqual({ reusedOn: 2, weak: false, leaked: false });
+  expect(marks[id('https://accounts.github.com')]).toEqual({ reusedOn: 2, weak: false, leaked: false });
+  expect(marks[id('https://wiki.example.com')]).toEqual({ reusedOn: 2, weak: false, leaked: false });
+  expect(marks[id('https://jira.example.org')]).toEqual({ reusedOn: 0, weak: true, leaked: false });
+  expect(marks[id('https://mail.example.net')]).toEqual({ reusedOn: 0, weak: false, leaked: false });
+  passwords.edit(id('https://wiki.example.com'), 'dev', 'a new long password');
+  expect(passwords.checkUp().marks[id('https://github.com')].reusedOn).toBe(0);
+  passwords.trust('https://github-login.example');
+  expect(new BrowserPasswords(() => file, cipher).trustedSites()).toEqual(['https://github-login.example']);
+  passwords.untrust('https://github-login.example');
+  expect(passwords.trustedSites()).toEqual([]);
 });
