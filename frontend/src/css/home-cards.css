@@ -293,6 +293,9 @@
 .private-comment__badge.is-posted { border-color: transparent; background: color-mix(in oklab, var(--success-text) 12%, transparent); color: var(--success-text); }
 .private-comment__badge.is-outdated { border-color: transparent; background: var(--warning-subtle); color: var(--warning-text); }
 .private-comment__words { min-width: 0; overflow-wrap: anywhere; }
+/* Its words sit right under its head, with no Markdown page padding, and nothing in them is bold. */
+.private-comment__words > .markdown-body { padding: 0; font-size: 14px; line-height: 22px; }
+.private-comment__words > .markdown-body :is(strong, b, th, h1, h2, h3, h4, h5, h6) { font-size: inherit; font-weight: inherit; line-height: inherit; }
 .private-comment__note { color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
 .private-comment__status { color: var(--muted-foreground); font-size: 12px; }
 .private-comment__error { color: var(--destructive); font-size: 12px; }
