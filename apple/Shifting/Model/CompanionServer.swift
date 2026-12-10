@@ -130,7 +130,7 @@ final class CompanionServer {
     var peers: [String: (address: ServerAddress, macs: [ServerLink.Peer])] = [:]
     for grant in grants where grant.status == .active && grant.phoneID == phone.id {
       guard let address = addresses[grant.macID] else { continue }
-      let peer = ServerLink.Peer(id: grant.macID, publicKey: grant.macPublicKey, grants: [grant.grantID], expiresAt: grant.expiresAt)
+      let peer = ServerLink.Peer(id: grant.macID, name: grant.macName, publicKey: grant.macPublicKey, grants: [grant.grantID], expiresAt: grant.expiresAt)
       peers[Self.key(address), default: (address, [])].macs.append(peer)
     }
     macServers = Dictionary(peers.flatMap { key, server in server.macs.map { ($0.id, key) } }, uniquingKeysWith: { $1 })

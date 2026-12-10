@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.remote.server.entity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
@@ -23,9 +24,9 @@ import java.util.UUID;
 
 import static java.util.Objects.requireNonNull;
 
-/** A Mac on this server, by its pairing key: the admin's own, set up with the setup line, or one the admin approved. */
+/** A Mac or a task host on this server, by its pairing key, in one person's account. */
 @Entity
-@Table(name = "mac")
+@Table(name = "mac", indexes = @Index(name = "ix_mac_account", columnList = "account_id"))
 @Getter
 public class MacEntity
 {
@@ -36,26 +37,22 @@ public class MacEntity
     private byte[] publicKey;
 
     @Column(nullable = false)
-    private String email;
-
-    @Column(nullable = false)
     private String name;
 
-    @Column(nullable = false)
-    private boolean admin;
+    @Column(name = "account_id", nullable = false)
+    private String accountId;
 
     @Column(name = "joined_at", nullable = false)
     private long joinedAt;
 
     protected MacEntity() {}
 
-    public MacEntity(UUID id, byte[] publicKey, String email, String name, boolean admin, long joinedAt)
+    public MacEntity(UUID id, byte[] publicKey, String name, String accountId, long joinedAt)
     {
         this.id = id.toString();
         this.publicKey = requireNonNull(publicKey, "publicKey is null").clone();
-        this.email = requireNonNull(email, "email is null");
         this.name = requireNonNull(name, "name is null");
-        this.admin = admin;
+        this.accountId = requireNonNull(accountId, "accountId is null");
         this.joinedAt = joinedAt;
     }
 }

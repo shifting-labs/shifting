@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.remote.server.entity;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -20,7 +21,10 @@ import lombok.Getter;
 
 import static java.util.Objects.requireNonNull;
 
-/** The code of the server's setup line, by its SHA-256 only; a new line replaces it, and the admin's Mac uses it up. */
+/**
+ * The code of a setup line, by its SHA-256 only, and the admin's email it's for: it makes that admin's account, or starts it
+ * again with a new first device. A new line replaces it, and a device joining with it uses it up.
+ */
 @Entity
 @Table(name = "setup_code")
 @Getter
@@ -29,10 +33,14 @@ public class SetupCodeEntity
     @Id
     private String hash;
 
+    @Column(nullable = false)
+    private String email;
+
     protected SetupCodeEntity() {}
 
-    public SetupCodeEntity(String hash)
+    public SetupCodeEntity(String hash, String email)
     {
         this.hash = requireNonNull(hash, "hash is null");
+        this.email = AccountEntity.normalized(email);
     }
 }

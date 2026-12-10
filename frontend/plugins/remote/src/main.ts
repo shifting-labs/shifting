@@ -13,30 +13,45 @@
  */
 
 import type { IpcMain } from 'electron';
-import { EMAIL, FINGERPRINT, HOST, MAC_NAME, SETUP_CODE, type RemoteServerJoin, type RemoteServerStatus } from './contracts';
+import { CODE, EMAIL, FINGERPRINT, HOST, MAC_NAME, type RemoteInvitation, type RemoteServerCode, type RemoteServerJoin, type RemoteServerStatus } from './contracts';
 
-export type RemoteOperation = 'configureServer' | 'serverStatus' | 'serverRetry' | 'serverDecide';
+export type RemoteOperation = 'configureServer' | 'checkServerCode' | 'serverStatus' | 'serverRetry' | 'serverCompare' | 'serverDecide' | 'serverManage';
 export type RemoteMainHost = {
   ipc: Pick<IpcMain, 'handle'>;
   /** One operation on this Mac's iPhone connection helper, which keeps the server connection. */
-  helper: (operation: RemoteOperation, payload?: object) => Promise<{ server?: unknown }>;
+  helper: (operation: RemoteOperation, payload?: object) => Promise<{ server?: unknown; serverInvitation?: unknown }>;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const invalid = () => new Error('Invalid Remote server request.');
 const text = (value: unknown, pattern: RegExp, most: number) => typeof value === 'string' && value.length <= most && pattern.test(value);
+const oneOf = (value: unknown, values: string[]) => typeof value === 'string' && values.includes(value);
 
-/** Only what the page may ask the helper for, field by field; the helper checks it again. */
+/** Only these fields, each checked below; the helper reads a field left out as absent and checks them all again. */
+function fields(value: unknown, names: string[]): Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !names.includes(key))) throw invalid();
+  return Object.fromEntries(Object.entries(value).filter(([, field]) => field !== undefined));
+}
+
+function checkedCode(value: unknown): RemoteServerCode {
+  const code = fields(value, ['host', 'fingerprint', 'code']);
+  if (!text(code.host, HOST, 253) || 'fingerprint' in code && !text(code.fingerprint, FINGERPRINT, 9) || !text(code.code, CODE, 19)) throw invalid();
+  return code as RemoteServerCode;
+}
+
+/** A code to join with as an account's first device, or the email of the account to ask; null leaves the server. */
 function checkedJoin(value: unknown): RemoteServerJoin | null {
   if (value === null) return null;
-  if (typeof value !== 'object' || Array.isArray(value)) throw invalid();
-  const join = value as Record<string, unknown>;
-  const { host, fingerprint, setupCode, email, name } = join;
-  if (Object.keys(join).some(key => !['host', 'fingerprint', 'setupCode', 'email', 'name'].includes(key))
-    || !text(host, HOST, 253) || !text(email, EMAIL, 254) || !text(name, MAC_NAME, 256) || (name as string).trim() === ''
-    || fingerprint !== undefined && !text(fingerprint, FINGERPRINT, 9) || setupCode !== undefined && !text(setupCode, SETUP_CODE, 19)) throw invalid();
-  return { host: host as string, email: email as string, name: name as string,
-    ...(fingerprint === undefined ? {} : { fingerprint: fingerprint as string }), ...(setupCode === undefined ? {} : { setupCode: setupCode as string }) };
+  const join = fields(value, ['host', 'fingerprint', 'code', 'email', 'name']);
+  if (!text(join.host, HOST, 253) || !text(join.name, MAC_NAME, 256) || (join.name as string).trim() === ''
+    || 'fingerprint' in join && !text(join.fingerprint, FINGERPRINT, 9) || 'code' in join && !text(join.code, CODE, 19)
+    || 'email' in join && !text(join.email, EMAIL, 254) || !('code' in join || 'email' in join)) throw invalid();
+  return join as RemoteServerJoin;
+}
+
+function checkedDevice(deviceID: unknown): string {
+  if (!text(deviceID, UUID, 36)) throw invalid();
+  return deviceID as string;
 }
 
 export function registerRemoteIpc({ ipc, helper }: RemoteMainHost): void {
@@ -44,8 +59,14 @@ export function registerRemoteIpc({ ipc, helper }: RemoteMainHost): void {
   ipc.handle('remote:status', () => status('serverStatus'));
   ipc.handle('remote:set', (_event, join: unknown) => status('configureServer', checkedJoin(join) ?? {}));
   ipc.handle('remote:retry', () => status('serverRetry'));
-  ipc.handle('remote:decide', (_event, macID: unknown, choice: unknown) => {
-    if (!text(macID, UUID, 36) || !['approve', 'decline', 'remove'].includes(String(choice))) throw invalid();
-    return status('serverDecide', { macID, choice });
+  ipc.handle('remote:check', async (_event, code: unknown) => ((await helper('checkServerCode', checkedCode(code))).serverInvitation ?? null) as RemoteInvitation | null);
+  ipc.handle('remote:compare', (_event, deviceID: unknown) => status('serverCompare', { deviceID: checkedDevice(deviceID) }));
+  ipc.handle('remote:decide', (_event, deviceID: unknown, choice: unknown) => {
+    if (!oneOf(choice, ['approve', 'decline', 'remove'])) throw invalid();
+    return status('serverDecide', { deviceID: checkedDevice(deviceID), choice });
+  });
+  ipc.handle('remote:manage', (_event, action: unknown, email: unknown) => {
+    if (!oneOf(action, ['invite', 'uninvite', 'admin', 'member', 'remove']) || !text(email, EMAIL, 254)) throw invalid();
+    return status('serverManage', { action, email });
   });
 }

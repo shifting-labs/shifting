@@ -149,7 +149,7 @@ private struct Connected {
     let sockets = sockets
     link = ServerLink(host: host, identity: mac, isMac: true, sealing: [macSealing], socket: { sockets.make($0, $1) }, onAlertKinds: onAlertKinds,
                       onFollows: onFollows)
-    try link.trust([ServerLink.Peer(id: phone.id, publicKey: phone.publicIdentity.publicKey, grants: [grant], expiresAt: Int64.max)])
+    try link.trust([ServerLink.Peer(id: phone.id, name: "iPhone", publicKey: phone.publicIdentity.publicKey, grants: [grant], expiresAt: Int64.max)])
     link.start()
     try await eventually { sockets.all.count == 1 }
     let socket = sockets.all[0]
@@ -178,28 +178,29 @@ private struct Connected {
   }
 }
 
-@Test func theAdminsMacSetsUpOnceThenSaysHello() async throws {
+@Test func aFirstDeviceJoinsWithItsCodeOnceThenSaysHello() async throws {
   let mac = DeviceIdentity()
   let sockets = Sockets()
   let link = ServerLink(host: host, identity: mac, isMac: true, sealing: [SealingKeyPair(key: .init(), createdAt: .now)],
-                        join: .setup(code: "ABCD-EFGH-JKLM-NPQR", email: "admin@example.com", name: "Studio Mac"),
-                        socket: { sockets.make($0, $1) })
+                        join: .code(code: "ABCD-EFGH-JKLM-NPQR", name: "Studio Mac"), socket: { sockets.make($0, $1) })
   link.start()
   try await eventually { sockets.all.count == 1 }
   try sockets.all[0].deliver(.challenge(nonce: nonce))
   try await eventually { !sockets.all[0].sent.isEmpty }
-  guard case let .setup(code, email, name, publicKey, signed) = sockets.all[0].sent[0] else { throw PairingError.invalidData }
+  guard case let .join(code, name, publicKey, signed) = sockets.all[0].sent[0] else { throw PairingError.invalidData }
   let hello = try ServerHello.open(signed, publicKey: publicKey)
   let macKey = try mac.publicIdentity.publicKey
-  #expect(code == "ABCD-EFGH-JKLM-NPQR" && email == "admin@example.com" && name == "Studio Mac" && publicKey == macKey)
+  #expect(code == "ABCD-EFGH-JKLM-NPQR" && name == "Studio Mac" && publicKey == macKey)
   #expect(hello.server == host && hello.deviceID == mac.id && hello.nonce == nonce)
 
   try sockets.all[0].deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], peers: [], admin: false))
   try await eventually { link.currentState == .connected(admin: false) && sockets.all[0].sent.count == 2 }
   guard case let .key(note) = sockets.all[0].sent[1] else { throw PairingError.invalidData }
   #expect(try SealingKey.open(note, publicKey: mac.publicIdentity.publicKey).deviceID == mac.id)
+  // Its account's list leads back to it.
+  #expect(link.currentRoot == .init(id: mac.id, publicKey: macKey))
 
-  // Dropped, it connects again and says hello: the setup is done.
+  // Dropped, it connects again and says hello: the join is done.
   sockets.all[0].end(code: 1006)
   try await eventually { sockets.all.count == 2 }
   try sockets.all[1].deliver(.challenge(nonce: nonce))
@@ -241,7 +242,8 @@ private struct Connected {
       false
     }
   }) else { return }
-  #expect(try ServerMember.open(member, macPublicKey: connected.mac.publicIdentity.publicKey).phoneID == connected.phone.id)
+  let note = try ServerMember.open(member, macPublicKey: connected.mac.publicIdentity.publicKey)
+  #expect(note.phoneID == connected.phone.id && note.phoneName == "iPhone")
 
   let id = UUID()
   try connected.socket.deliver(connected.envelope(grant: connected.grant, id: id))
@@ -362,8 +364,8 @@ private func asking(_ sockets: Sockets) async throws -> ServerLink {
   link.start()
   try await eventually { sockets.all.count == 1 }
   try sockets.all[0].deliver(.challenge(nonce: nonce))
-  try sockets.all[0].deliver(.request(.init(state: .waiting, code: "482913", expiresAt: 2_000_086_400_000)))
-  try await eventually { link.currentState == .waiting(code: "482913", expiresAt: 2_000_086_400_000) }
+  try sockets.all[0].deliver(.request(.init(state: .waiting, expiresAt: 2_000_086_400_000)))
+  try await eventually { link.currentState == .waiting(expiresAt: 2_000_086_400_000) }
   return link
 }
 
@@ -373,7 +375,7 @@ private func asking(_ sockets: Sockets) async throws -> ServerLink {
   #expect(link.currentJoin == .ask(email: "jane@example.com", name: "Jane’s MacBook Pro", again: false))
   try sockets.all[0].deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], peers: [], admin: false))
   try await eventually { link.currentState == .connected(admin: false) }
-  #expect(link.currentJoin == nil && link.currentRoster == nil)
+  #expect(link.currentJoin == nil && link.currentAccount == nil)
 }
 
 @Test func anAnswerIsFinalAndLeavingTellsTheServer() async throws {
@@ -392,25 +394,139 @@ private func asking(_ sockets: Sockets) async throws -> ServerLink {
   #expect(leaving.currentState == .stopped)
 }
 
-@Test func theAdminHearsTheRosterAndDecides() async throws {
-  let sockets = Sockets()
-  let link = ServerLink(host: host, identity: DeviceIdentity(), isMac: true, sealing: [SealingKeyPair(key: .init(), createdAt: .now)],
-                        join: .setup(code: "ABCD-EFGH-JKLM-NPQR", email: "admin@example.com", name: "Studio Mac"), socket: { sockets.make($0, $1) })
-  link.start()
-  try await eventually { sockets.all.count == 1 }
-  try sockets.all[0].deliver(.challenge(nonce: nonce))
-  try sockets.all[0].deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], peers: [], admin: true))
-  let asker = UUID()
-  let roster = try JSONDecoder().decode(ServerRoster.self, from: Data(#"""
-  {"requests":[{"macID":"\#(asker)","name":"Jane’s MacBook Pro","email":"jane@example.com","code":"482913","askedAt":1,"expiresAt":2}],"members":[]}
-  """#.utf8))
-  try sockets.all[0].deliver(.roster(roster))
-  try await eventually { link.currentRoster == roster }
-  #expect(link.currentState == .connected(admin: true) && link.decide(asker, .approve))
-  try await eventually { sockets.all[0].sent.contains(.decide(macID: asker, choice: .approve)) }
+/// A code is checked on a connection of its own: the server says what it's for, or turns it away; a server that doesn't answer is
+/// neither.
+@Test func aCodeIsCheckedWithoutUsingItUp() async throws {
+  let invitation = ServerInvitation(email: "sam@example.com", admin: false, invitedBy: "admin@example.com", expiresAt: 2_000_605_000_000)
+  for (ending, expected) in [(ServerFrame.invitation(invitation), Optional(invitation)), (nil, nil)] {
+    let sockets = Sockets()
+    let checked = Task { try await ServerLink.check(code: "WXYZ-2345-6789-ABCD", host: host, pin: nil, socket: { sockets.make($0, $1) }) }
+    try await eventually { sockets.all.count == 1 }
+    try sockets.all[0].deliver(.challenge(nonce: nonce))
+    try await eventually { sockets.all[0].sent == [.check(code: "WXYZ-2345-6789-ABCD")] }
+    if let ending {
+      try sockets.all[0].deliver(ending)
+    } else {
+      sockets.all[0].end(code: 4403)
+    }
+    #expect(try await checked.value == expected)
+  }
+  let silent = Sockets()
+  let unanswered = Task { try await ServerLink.check(code: "WXYZ-2345-6789-ABCD", host: host, pin: nil, within: 0.2, socket: { silent.make($0, $1) }) }
+  await #expect(throws: (any Error).self) { try await unanswered.value }
+  let dropped = Sockets()
+  let lost = Task { try await ServerLink.check(code: "WXYZ-2345-6789-ABCD", host: host, pin: nil, socket: { dropped.make($0, $1) }) }
+  try await eventually { dropped.all.count == 1 }
+  dropped.all[0].end(code: 1006)
+  await #expect(throws: (any Error).self) { try await lost.value }
+}
 
-  // Only the admin's Mac decides.
-  #expect(try await !Connected().link.decide(asker, .decline))
+/// The exchanges one side sent, in order.
+private func exchanges(_ socket: FakeSocket) -> [Data] {
+  socket.sent.compactMap { frame -> Data? in
+    if case let .exchange(_, document) = frame {
+      return document
+    }
+    return nil
+  }
+}
+
+/// A device of the account and a device asking to join it compare six digits through the server, which only passes their steps
+/// on; once they match, the approver lets the asker in with an entry it signs, and the asker learns the account's first device.
+@Test func aDeviceApprovesTheNextOneOnceTheirDigitsMatch() async throws {
+  let studio = DeviceIdentity()
+  let studioKey = try studio.publicIdentity.publicKey
+  let studioSockets = Sockets()
+  let approver = ServerLink(host: host, name: "Studio Mac", identity: studio, isMac: true, sealing: [SealingKeyPair(key: .init(), createdAt: .now)],
+                            join: .code(code: "ABCD-EFGH-JKLM-NPQR", name: "Studio Mac"), socket: { studioSockets.make($0, $1) })
+  approver.start()
+  try await eventually { studioSockets.all.count == 1 }
+  let studioSocket = studioSockets.all[0]
+  try studioSocket.deliver(.challenge(nonce: nonce))
+  try studioSocket.deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], peers: [], admin: true))
+  try await eventually { approver.currentRoot?.id == studio.id }
+
+  let travel = DeviceIdentity()
+  let travelKey = try travel.publicIdentity.publicKey
+  let travelSockets = Sockets()
+  let asker = ServerLink(host: host, identity: travel, isMac: true, sealing: [SealingKeyPair(key: .init(), createdAt: .now)],
+                         join: .ask(email: "admin@example.com", name: "Travel Mac", again: true), socket: { travelSockets.make($0, $1) })
+  asker.start()
+  try await eventually { travelSockets.all.count == 1 }
+  let travelSocket = travelSockets.all[0]
+  try travelSocket.deliver(.challenge(nonce: nonce))
+  try travelSocket.deliver(.request(.init(state: .waiting, expiresAt: 2_000_086_400_000)))
+  try await eventually { asker.currentState == .waiting(expiresAt: 2_000_086_400_000) }
+
+  let account = ServerAccount(email: "admin@example.com", admin: true, rootID: studio.id,
+                              waiting: [.init(deviceID: travel.id, name: "Travel Mac", publicKey: travelKey, askedAt: 1, expiresAt: 2)],
+                              devices: [.init(deviceID: studio.id, name: "Studio Mac", kind: .mac, joinedAt: 1)], entries: [], removed: [])
+  try studioSocket.deliver(.account(account))
+  try await eventually { approver.currentAccount == account }
+  #expect(!approver.approve(travel.id) && approver.compare(travel.id))
+
+  // The server's part: each step goes to the other side, named by who sent it.
+  func pass(_ step: Int, from sender: FakeSocket, _ senderID: UUID, to receiver: FakeSocket) async throws {
+    try await eventually { exchanges(sender).count > step }
+    try receiver.deliver(.exchange(deviceID: senderID, document: exchanges(sender)[step]))
+  }
+  try await pass(0, from: studioSocket, studio.id, to: travelSocket)
+  try await pass(0, from: travelSocket, travel.id, to: studioSocket)
+  try await pass(1, from: studioSocket, studio.id, to: travelSocket)
+  try await eventually { asker.currentDigits != nil }
+  // A nonce other than the one the asker committed to shows no digits.
+  try studioSocket.deliver(.exchange(deviceID: travel.id, document: ApprovalStep.reveal(ApprovalStep.nonce()).document()))
+  try await Task.sleep(for: .milliseconds(100))
+  #expect(approver.digits(of: travel.id) == nil)
+  try await pass(1, from: travelSocket, travel.id, to: studioSocket)
+  try await eventually { approver.digits(of: travel.id) != nil }
+  let digits = try #require(asker.currentDigits)
+  #expect(digits.digits == approver.digits(of: travel.id) && digits.digits.count == 6 && digits.approver == "Studio Mac")
+
+  #expect(approver.approve(travel.id))
+  try await eventually {
+    guard case .decide = studioSocket.sent.last else { return false }
+    return true
+  }
+  guard case let .decide(decided, .approve, entry?) = studioSocket.sent.last else { throw PairingError.invalidData }
+  let approved = try AccountEntry.open(entry, approverKey: studioKey)
+  #expect(decided == travel.id && approved.deviceID == travel.id && approved.publicKey == travelKey && approved.rootID == studio.id
+    && approved.approvedBy == studio.id && approved.name == "Travel Mac")
+  try await pass(2, from: studioSocket, studio.id, to: travelSocket)
+  try await eventually { asker.currentRoot == .init(id: studio.id, publicKey: studioKey) }
+  try travelSocket.deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], peers: [], admin: true))
+  try await eventually { asker.currentState == .connected(admin: true) }
+  #expect(asker.currentRoot?.id == studio.id)
+
+  // Only an admin's device changes who may use the server.
+  #expect(approver.manage(.invite, email: "sam@example.com"))
+  try await eventually { studioSocket.sent.last == .manage(action: .invite, email: "sam@example.com") }
+  #expect(try await !Connected().link.manage(.invite, email: "sam@example.com"))
+}
+
+/// The account's list counts only entries that lead back to its first device, and phones a Mac in it notes.
+@Test func theAccountListCountsOnlyWhatLeadsBackToItsFirstDevice() throws {
+  let studio = DeviceIdentity()
+  let travel = DeviceIdentity()
+  let stranger = DeviceIdentity()
+  let phone = try DeviceIdentity().publicIdentity
+  let studioKey = try studio.publicIdentity.publicKey
+  let travelKey = try travel.publicIdentity.publicKey
+  let entry = try AccountEntry(rootID: studio.id, deviceID: travel.id, name: "Travel Mac", publicKey: travelKey, approvedBy: studio.id, approvedAt: 1)
+    .signed(by: studio)
+  // The phone is noted by the Travel Mac, which comes after it in the list.
+  let note = try ServerMember(macID: travel.id, phoneID: phone.id, phoneName: "iPhone", phonePublicKey: phone.publicKey, issuedAt: 1, expiresAt: 100)
+    .signed(by: travel)
+  let made = try AccountEntry(rootID: studio.id, deviceID: UUID(), name: "Made up", publicKey: travelKey, approvedBy: stranger.id, approvedAt: 1)
+    .signed(by: stranger)
+  let forged = try AccountEntry(rootID: studio.id, deviceID: UUID(), name: "Forged", publicKey: travelKey, approvedBy: studio.id, approvedAt: 1)
+    .signed(by: stranger)
+  let members = AccountList.verify(rootID: studio.id, rootKey: studioKey, entries: [note, made, entry, forged], now: 50)
+  #expect(Set(members.keys) == [studio.id, travel.id, phone.id])
+  #expect(members[travel.id]?.approvedBy == studio.id && members[phone.id]?.kind == .phone && members[phone.id]?.approvedBy == travel.id)
+  // An expired note lets no phone in, and another first device none of them.
+  #expect(AccountList.verify(rootID: studio.id, rootKey: studioKey, entries: [entry, note], now: 100).count == 2)
+  #expect(AccountList.verify(rootID: travel.id, rootKey: travelKey, entries: [entry, note], now: 50).keys.sorted() == [travel.id, phone.id].sorted())
 }
 
 @Test func aDropShowsTheNextTryAndTryNowConnectsAtOnce() async throws {
@@ -503,7 +619,7 @@ private final class Heard: @unchecked Sendable {
   let heard = Heard()
   let link = ServerLink(host: host, identity: phone, isMac: false, sealing: [phoneSealing], socket: { sockets.make($0, $1) },
                         onMessage: { heard.message($0, $1) }, onReach: { heard.reached($0) }, onPresence: { heard.saw($0) })
-  try link.trust([ServerLink.Peer(id: mac.id, publicKey: mac.publicIdentity.publicKey, grants: [UUID()], expiresAt: Int64.max)])
+  try link.trust([ServerLink.Peer(id: mac.id, name: "iPhone", publicKey: mac.publicIdentity.publicKey, grants: [UUID()], expiresAt: Int64.max)])
   link.start()
   try await eventually { sockets.all.count == 1 }
   let socket = sockets.all[0]
@@ -819,7 +935,7 @@ private final class KeptKinds: @unchecked Sendable {
   // longer trusted, doesn't.
   #expect(kept.value.count == 1)
   let restarted = ServerLink(host: host, identity: connected.mac, isMac: true, sealing: [connected.macSealing], socket: { _, _ in FakeSocket() })
-  try restarted.trust([ServerLink.Peer(id: connected.phone.id, publicKey: connected.phone.publicIdentity.publicKey, grants: [connected.grant],
+  try restarted.trust([ServerLink.Peer(id: connected.phone.id, name: "iPhone", publicKey: connected.phone.publicIdentity.publicKey, grants: [connected.grant],
                                        expiresAt: Int64.max)])
   let forged = try AlertKinds(phoneID: connected.phone.id, kinds: [.stopped], issuedAt: 9000).signed(by: DeviceIdentity())
   restarted.restore(alertKinds: kept.value + [forged])
@@ -911,7 +1027,7 @@ private final class KeptKinds: @unchecked Sendable {
   // Kept, they come back after a restart, each checked against its phone's key; not to a Mac that no longer trusts the phone.
   #expect(kept.value.count == 2)
   let restarted = ServerLink(host: host, identity: connected.mac, isMac: true, sealing: [connected.macSealing], socket: { _, _ in FakeSocket() })
-  try restarted.trust([ServerLink.Peer(id: connected.phone.id, publicKey: connected.phone.publicIdentity.publicKey, grants: [connected.grant],
+  try restarted.trust([ServerLink.Peer(id: connected.phone.id, name: "iPhone", publicKey: connected.phone.publicIdentity.publicKey, grants: [connected.grant],
                                        expiresAt: Int64.max)])
   try restarted.restore(follows: kept.value + [follow("forged").signed(by: DeviceIdentity())])
   #expect(Set(restarted.currentFollows.map(\.taskID)) == ["task-41", "task-42"])

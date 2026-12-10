@@ -98,27 +98,35 @@ private actor Answers {
   func operation(_ name: String, _ payload: String? = nil) throws -> HelperRequest.Operation {
     try decode(#"{"id":"\#(UUID())","operation":"\#(name)""# + (payload.map { #","payload":\#($0)}"# } ?? "}"))
   }
-  let setup = #"{"host":"10.0.4.20","fingerprint":"7F3A-91C2","setupCode":"ABCD-EFGH-JKLM-NPQR","email":"admin@example.com","name":"Studio Mac"}"#
-  guard case let .configureServer(host, fingerprint, setupCode, email, name) = try operation("configureServer", setup) else { throw HelperError.invalidRequest }
-  #expect(host == "10.0.4.20" && fingerprint == "7F3A-91C2" && setupCode == "ABCD-EFGH-JKLM-NPQR" && email == "admin@example.com" && name == "Studio Mac")
-  let mac = UUID()
+  let joining = #"{"host":"10.0.4.20","fingerprint":"7F3A-91C2","code":"ABCD-EFGH-JKLM-NPQR","name":"Studio Mac"}"#
+  guard case let .configureServer(host, fingerprint, code, email, name) = try operation("configureServer", joining) else { throw HelperError.invalidRequest }
+  #expect(host == "10.0.4.20" && fingerprint == "7F3A-91C2" && code == "ABCD-EFGH-JKLM-NPQR" && email == nil && name == "Studio Mac")
+  let device = UUID()
   guard case .configureServer("localhost:8443", nil, nil, "jane@example.com", "Jane’s MacBook Pro") =
     try operation("configureServer", #"{"host":"localhost:8443","email":"jane@example.com","name":"Jane’s MacBook Pro"}"#),
     case .configureServer(nil, nil, nil, nil, nil) = try operation("configureServer", "{}"),
+    case .checkServerCode("shifting.example.com", nil, "WXYZ-2345-6789-ABCD") =
+    try operation("checkServerCode", #"{"host":"shifting.example.com","code":"WXYZ-2345-6789-ABCD"}"#),
     case .serverStatus = try operation("serverStatus"), case .serverRetry = try operation("serverRetry"),
-    case .serverDecide(mac, "remove") = try operation("serverDecide", #"{"macID":"\#(mac)","choice":"remove"}"#)
+    case .serverCompare(device) = try operation("serverCompare", #"{"deviceID":"\#(device)"}"#),
+    case .serverDecide(device, "remove") = try operation("serverDecide", #"{"deviceID":"\#(device)","choice":"remove"}"#),
+    case .serverManage("admin", "jane@example.com") = try operation("serverManage", #"{"action":"admin","email":"jane@example.com"}"#)
   else { throw HelperError.invalidRequest }
-  #expect(try operation("serverRetry").isLink && operation("serverDecide", #"{"macID":"\#(mac)","choice":"approve"}"#).isLink)
+  #expect(try operation("serverRetry").isLink && operation("serverDecide", #"{"deviceID":"\#(device)","choice":"approve"}"#).isLink)
   for payload in [#"{"host":"Shifting.Example.com","email":"a@b","name":"Mac"}"#, #"{"email":"a@b"}"#, #"{"host":"a.example","name":"Mac"}"#,
                   #"{"host":"a.example","email":"a.b","name":"Mac"}"#, #"{"host":"a.example","email":"a@b","name":" "}"#,
-                  #"{"host":"a.example","email":"a@b","name":"Mac","setupCode":"ABCD-EFGH-JKLM-NPQ1"}"#,
+                  #"{"host":"a.example","name":"Mac","code":"ABCD-EFGH-JKLM-NPQ1"}"#,
                   #"{"host":"a.example","email":"a@b","name":"Mac","fingerprint":"7f3a-91c2"}"#, #"{"fingerprint":"7F3A-91C2"}"#,
                   #"{"host":"a.example","email":"a@b","name":"Mac","more":1}"#]
   {
     #expect(throws: (any Error).self) { try operation("configureServer", payload) }
   }
-  for (name, payload) in [("serverStatus", "{}"), ("serverRetry", "{}"), ("serverDecide", #"{"macID":"\#(mac)","choice":"ban"}"#),
-                          ("serverDecide", #"{"macID":"\#(mac)"}"#), ("serverDecide", #"{"macID":"\#(mac)","choice":"approve","more":1}"#)]
+  for (name, payload) in [("serverStatus", "{}"), ("serverRetry", "{}"), ("serverDecide", #"{"deviceID":"\#(device)","choice":"ban"}"#),
+                          ("serverDecide", #"{"deviceID":"\#(device)"}"#), ("serverDecide", #"{"deviceID":"\#(device)","choice":"approve","more":1}"#),
+                          ("serverDecide", #"{"macID":"\#(device)","choice":"approve"}"#), ("serverCompare", #"{"deviceID":"me"}"#),
+                          ("serverManage", #"{"action":"promote","email":"jane@example.com"}"#), ("serverManage", #"{"action":"admin","email":"jane"}"#),
+                          ("checkServerCode", #"{"host":"shifting.example.com","code":"abcd-efgh-jklm-npqr"}"#),
+                          ("checkServerCode", #"{"code":"WXYZ-2345-6789-ABCD"}"#)]
   {
     #expect(throws: (any Error).self) { try operation(name, payload) }
   }

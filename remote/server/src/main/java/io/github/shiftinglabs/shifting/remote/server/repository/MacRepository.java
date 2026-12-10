@@ -16,8 +16,10 @@ package io.github.shiftinglabs.shifting.remote.server.repository;
 import io.github.shiftinglabs.shifting.remote.server.entity.MacEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.List;
+
 public interface MacRepository
         extends JpaRepository<MacEntity, String>
 {
-    boolean existsByAdminTrue();
+    List<MacEntity> findByAccountIdOrderByJoinedAt(String accountId);
 }

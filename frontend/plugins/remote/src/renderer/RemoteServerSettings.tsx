@@ -12,11 +12,14 @@
  * limitations under the License.
  */
 
-import { SettingsCard } from '@shifting/ui/settings';
+import { SettingsCard, SettingsRow } from '@shifting/ui/settings';
 import { Button } from '@shifting/ui/slate';
-import { ArrowUpRight, CircleAlert, CircleX, Clock, Copy, Laptop, LoaderCircle, Pause, Server, TriangleAlert } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
-import { EMAIL, addressText, parseAddress, type RemoteChoice, type RemoteRoster, type RemoteServerJoin, type RemoteServerStatus } from '../contracts';
+import { ArrowUpRight, ChevronDown, CircleAlert, CircleX, Clock, Copy, Laptop, LoaderCircle, Mail, Pause, Server, Smartphone, TriangleAlert, User, X } from 'lucide-react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  EMAIL, addressText, parseAddress, type RemoteChoice, type RemoteDeviceKind, type RemoteInvitation, type RemotePeople, type RemotePeopleAction,
+  type RemoteServerCode, type RemoteServerJoin, type RemoteServerStatus,
+} from '../contracts';
 import { useRemoteHost } from './host';
 
 const GUIDE = 'https://github.com/shifting-labs/shifting/tree/main/remote';
@@ -27,10 +30,22 @@ export type RemoteActions = {
   join: (join: RemoteServerJoin) => Promise<boolean>;
   leave: () => Promise<boolean>;
   retry: () => Promise<boolean>;
-  decide: (macID: string, choice: RemoteChoice) => Promise<boolean>;
+  /** What a code is for, or null when the server won't take it, which shows under the field instead. */
+  /** Null when the server turns the code away; undefined when it couldn't be asked, which the page shows as an error. */
+  check: (code: RemoteServerCode) => Promise<RemoteInvitation | null | undefined>;
+  /** Starts comparing digits with a device asking to join, quietly: false when it couldn't. */
+  compare: (deviceID: string) => Promise<boolean>;
+  decide: (deviceID: string, choice: RemoteChoice) => Promise<boolean>;
+  manage: (action: RemotePeopleAction, email: string) => Promise<boolean>;
 };
 
-type Member = RemoteRoster['members'][number];
+/** A code the server took, and what joining with it makes this Mac. */
+export type RemoteReview = RemoteServerCode & { invitation: RemoteInvitation };
+
+/** An invite asked for, and the invite this Mac had before, so a link shows only once it's the new one. */
+type Asked = { email: string; before?: string };
+type Asking = { kind: 'server' } | { kind: 'device'; deviceID: string; name: string } | { kind: 'admin'; email: string }
+  | { kind: 'person'; email: string; devices: number } | { kind: 'invite'; email: string; asked: Asked | null };
 
 function Tile({ tone, spin, children }: { tone?: 'good' | 'warning' | 'bad'; spin?: boolean; children: ReactNode }) {
   return <span className={`setw-tile${tone === undefined ? '' : ` is-${tone}`}`} aria-hidden="true">
@@ -38,9 +53,11 @@ function Tile({ tone, spin, children }: { tone?: 'good' | 'warning' | 'bad'; spi
   </span>;
 }
 
-/** A row led by a tile: the server, a request or a Mac. */
-function TileRow({ tile, title, sub, live, children }: { tile: ReactNode; title: ReactNode; sub: ReactNode; live?: boolean; children?: ReactNode }) {
-  return <div className="setw-row">
+/** A row led by a tile: the server, a device or a person. Devices under a person sit indented. */
+function TileRow({ tile, title, sub, live, indent, children }: {
+  tile: ReactNode; title: ReactNode; sub: ReactNode; live?: boolean; indent?: boolean; children?: ReactNode;
+}) {
+  return <div className={`setw-row${indent === true ? ' remote-indent' : ''}`}>
     {tile}
     <div className="setw-row-main">
       <div className="setw-row-title">{title}</div>
@@ -50,11 +67,28 @@ function TileRow({ tile, title, sub, live, children }: { tile: ReactNode; title:
   </div>;
 }
 
-function Outline({ children, disabled, onClick }: { children: ReactNode; disabled?: boolean; onClick: () => void }) {
+/** A labelled field, with what's wrong with it in place of the line under the label. */
+function FieldRow({ id, label, sub, note, children }: { id: string; label: string; sub: string; note: string | null; children: ReactNode }) {
+  return <div className="setw-row">
+    <div className="setw-row-main">
+      <label className="setw-row-title" htmlFor={id}>{label}</label>
+      {note === null ? <div className="setw-row-sub">{sub}</div> : <Note>{note}</Note>}
+    </div>
+    <div className="setw-row-controls">{children}</div>
+  </div>;
+}
+
+type Press = { children: ReactNode; disabled?: boolean; onClick: () => void };
+
+function Outline({ children, disabled, onClick }: Press) {
   return <Button variant="outline" type="button" className="setw-btn" disabled={disabled} onClick={onClick}>{children}</Button>;
 }
 
-function Danger({ children, disabled, onClick }: { children: ReactNode; disabled?: boolean; onClick: () => void }) {
+function Primary({ children, disabled, onClick }: Press) {
+  return <Button type="button" className="setw-btn-primary" disabled={disabled} onClick={onClick}>{children}</Button>;
+}
+
+function Danger({ children, disabled, onClick }: Press) {
   return <Button variant="destructive" type="button" className="setw-btn is-danger" disabled={disabled} onClick={onClick}>{children}</Button>;
 }
 
@@ -64,6 +98,14 @@ function Foot({ children }: { children: ReactNode }) {
 
 function Note({ children }: { children: ReactNode }) {
   return <div className="setw-row-sub setw-note is-bad"><CircleAlert size={14} aria-hidden="true" /><span>{children}</span></div>;
+}
+
+function Section({ children }: { children: ReactNode }) {
+  return <div className="setw-section"><span className="setw-section-title">{children}</span></div>;
+}
+
+function DeviceIcon({ kind }: { kind: RemoteDeviceKind }) {
+  return kind === 'phone' ? <Smartphone {...icon} /> : <Laptop {...icon} />;
 }
 
 /** "just now", "2 min ago", "3 h ago", then the day. */
@@ -84,6 +126,136 @@ function spaced(code: string): string {
   return `${code.slice(0, 3)} ${code.slice(3)}`;
 }
 
+function devicesText(count: number): string {
+  return count === 0 ? 'no devices' : count === 1 ? '1 device' : `${count} devices`;
+}
+
+/** The server keeps emails as people type them; the same person may come back in other capitals. */
+function same(one: string, other: string): boolean {
+  return one.toLowerCase() === other.toLowerCase();
+}
+
+/** What joining with a code the server took means, before anything is sent: an invite's, or the setup line that makes the first admin. */
+export function JoinReview({ review, macName, busy, onCancel, onJoin }: {
+  review: RemoteReview; macName: string; busy: boolean; onCancel: () => void; onJoin: () => void;
+}) {
+  const { email, admin, invitedBy } = review.invitation;
+  return <SettingsCard footer={<Foot>
+    <span>Your iPhones join through this Mac. Nothing to type on them.</span>
+    <Outline disabled={busy} onClick={onCancel}>Cancel</Outline>
+    <Primary disabled={busy} onClick={onJoin}>{admin ? 'Set up' : 'Join'}</Primary>
+  </Foot>}>
+    <TileRow tile={<Tile><Server {...icon} /></Tile>} title={addressText(review)}
+      sub={admin ? `From the setup line. You become its first admin, ${email}, with ${macName} as your first device.`
+        : `${macName} joins as ${email}${invitedBy === undefined ? '' : `, invited by ${invitedBy}`}.`} />
+    {admin && <SettingsRow title="Who gets in" subtitle="Only people you or another admin invite. Knowing the address lets nobody in." />}
+    <SettingsRow title="What goes through it" subtitle="Messages between your devices, sealed so only the device each is for can open it." />
+    <SettingsRow title="What the server can see" subtitle="Your email, your devices’ names, which devices talk, when, and how big each message is. It can’t read them." />
+    <SettingsRow title="Where the work runs" subtitle="On this Mac. What the iPhone shows travels through the server sealed, as it travels through iCloud today." />
+    <SettingsRow title="Stopping" subtitle="Any time, with Remove. iCloud keeps working." />
+  </SettingsCard>;
+}
+
+/** Everyone with an account here, a person's devices when opened, and the open invites, for an admin. */
+function People({ people, you, now, busy, act, ask, newLink }: {
+  people: RemotePeople; you: string; now: number; busy: boolean; act: RemoteActions; ask: (asking: Asking) => void; newLink: (email: string) => void;
+}) {
+  const [opened, setOpened] = useState<string | null>(null);
+  // The server always keeps one admin, so the last one can't step down.
+  const admins = people.people.filter(person => person.admin).length;
+  return <>
+    <Section>People</Section>
+    <SettingsCard footer={<Foot>
+      <span>Invites work once, for 7 days, for the email you name. Admins never see anyone’s tasks, prompts or code.</span>
+      <Primary disabled={busy} onClick={() => ask({ kind: 'invite', email: '', asked: null })}>Invite someone</Primary>
+    </Foot>}>
+      {people.people.map(person => {
+        const me = same(person.email, you);
+        const opens = !me && person.devices.length > 0;
+        const open = opens && opened === person.email;
+        return <Fragment key={person.email}>
+          <TileRow tile={<Tile><User {...icon} /></Tile>}
+            title={opens ? <button type="button" className="remote-person" aria-expanded={open} onClick={() => setOpened(open ? null : person.email)}>
+              {person.email}{open && <ChevronDown {...icon} />}
+            </button> : person.email}
+            sub={me ? `You · ${person.admin ? 'admin' : 'member'} · ${devicesText(person.devices.length)}`
+              : `${person.admin ? 'Admin' : 'Member'} · ${devicesText(person.devices.length)} · joined ${day(person.joinedAt)}`}>
+            {me ? person.admin && admins > 1 ? <Outline disabled={busy} onClick={() => void act.manage('member', person.email)}>Step down</Outline> : undefined : <>
+              {person.admin ? <Outline disabled={busy} onClick={() => void act.manage('member', person.email)}>Make member</Outline>
+                : <Outline disabled={busy} onClick={() => ask({ kind: 'admin', email: person.email })}>Make admin</Outline>}
+              <Outline disabled={busy} onClick={() => ask({ kind: 'person', email: person.email, devices: person.devices.length })}>Remove</Outline>
+            </>}
+          </TileRow>
+          {open && person.devices.map(device => <TileRow key={device.deviceID} indent tile={<Tile><DeviceIcon kind={device.kind} /></Tile>} title={device.name}
+            sub={`Joined ${day(device.joinedAt)}`}>
+            <Outline disabled={busy} onClick={() => ask({ kind: 'device', deviceID: device.deviceID, name: device.name })}>Remove</Outline>
+          </TileRow>)}
+        </Fragment>;
+      })}
+      {people.invites.filter(invite => invite.usedAt === undefined && invite.expiresAt > now).map(invite =>
+        <TileRow key={invite.email} tile={<Tile><Mail {...icon} /></Tile>} title={invite.email} sub={`Invited ${day(invite.madeAt)} · ends ${day(invite.expiresAt)}`}>
+          <Outline disabled={busy} onClick={() => newLink(invite.email)}>New link</Outline>
+          <Outline disabled={busy} onClick={() => void act.manage('uninvite', invite.email)}>Cancel invite</Outline>
+        </TileRow>)}
+    </SettingsCard>
+  </>;
+}
+
+/**
+ * Makes an invite for an email, then shows its link to send. Only this Mac ever has the link: the server keeps a hash. Its own
+ * dialog, since once the invite is made the only way on is Done, and a Cancel there would read as cancelling the invite.
+ */
+function InviteDialog({ start, people, invited, busy, act, onClose }: {
+  start: { email: string; asked: Asked | null }; people?: RemotePeople; invited: RemoteServerStatus['invited']; busy: boolean; act: RemoteActions; onClose: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [email, setEmail] = useState(start.email);
+  const [asked, setAsked] = useState(start.asked);
+  const [note, setNote] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    const shown = dialog.current;
+    shown?.showModal();
+    return () => shown?.close();
+  }, []);
+  const made = asked !== null && invited !== undefined && same(invited.email, asked.email) && invited.code !== asked.before ? invited : null;
+  const make = () => {
+    const mail = email.trim();
+    if (mail.length > 254 || !EMAIL.test(mail)) return setNote('Enter their email, like name@example.com.');
+    // The server makes no invite for someone with devices here already; they add a device by asking instead.
+    if (people?.people.some(person => same(person.email, mail) && person.devices.length > 0)) return setNote(`${mail} has an account here already.`);
+    setNote(null);
+    const before = invited?.code;
+    void act.manage('invite', mail).then(sent => sent ? setAsked({ email: mail, before }) : setNote('That invite wasn’t made. Try again.'));
+  };
+  return <dialog ref={dialog} className="setw-dialog remote-dialog" aria-labelledby="remote-invite-title" onCancel={event => { event.preventDefault(); onClose(); }}>
+    <div className="setw-dialog-head">
+      <span id="remote-invite-title">Invite someone</span>
+      <button type="button" className="setw-dialog-close" aria-label="Close" onClick={onClose}><X size={16} color="var(--muted-foreground)" /></button>
+    </div>
+    <div className="setw-dialog-body">
+      <label className="setw-field-label" htmlFor="remote-invite-email">Their email</label>
+      <input id="remote-invite-email" type="email" placeholder="name@example.com" value={email} readOnly={asked !== null} spellCheck={false} aria-invalid={note !== null}
+        onChange={event => { setEmail(event.target.value); setNote(null); }} onKeyDown={event => { if (event.key === 'Enter' && asked === null && !busy) make(); }} />
+      {note !== null && <Note>{note}</Note>}
+      {made !== null && <>
+        <label className="setw-field-label" htmlFor="remote-invite-link">Invite link</label>
+        <div className="remote-invite-link">
+          <input id="remote-invite-link" className="remote-mono" readOnly value={made.link} />
+          <Outline onClick={() => void navigator.clipboard.writeText(made.link).then(() => setCopied(true), () => setCopied(false))}>{copied ? 'Copied' : 'Copy'}</Outline>
+        </div>
+        <p className="remote-text remote-quiet">Works once, for 7 days, for {made.email}. Send it however you like; Shifting sends no email.</p>
+      </>}
+    </div>
+    <div className="setw-dialog-foot">
+      {made !== null ? <Primary onClick={onClose}>Done</Primary> : <>
+        <Outline onClick={onClose}>Cancel</Outline>
+        <Primary disabled={busy || asked !== null} onClick={make}>Make invite</Primary>
+      </>}
+    </div>
+  </dialog>;
+}
+
 /**
  * The Remote server page for one helper status. `retrying` says the Mac has failed to connect since its last answer, so a
  * connection in progress reads "trying now" rather than "Connecting".
@@ -92,94 +264,118 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
   status: RemoteServerStatus | null; now: number; macName: string; busy: boolean; retrying: boolean; act: RemoteActions;
 }) {
   const { Dialog, openExternal, openIPhoneAccess } = useRemoteHost();
+  const [form, setForm] = useState<'invite' | 'device' | null>(null);
+  const [entry, setEntry] = useState('');
   const [address, setAddress] = useState('');
   const [email, setEmail] = useState('');
-  const [note, setNote] = useState<'address' | 'email' | null>(null);
-  const [review, setReview] = useState<RemoteServerJoin | null>(null);
-  const [removing, setRemoving] = useState<{ member?: Member } | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [note, setNote] = useState<'entry' | 'code' | 'address' | 'email' | null>(null);
+  const [review, setReview] = useState<RemoteReview | null>(null);
+  const [asking, setAsking] = useState<Asking | null>(null);
   // A server set before, such as one whose key didn't match, fills the form to correct.
   const savedAddress = status === null ? null : addressText(status);
-  const savedEmail = status?.email ?? null;
+  const savedEmail = status?.email || null;
   useEffect(() => {
     if (savedAddress !== null) setAddress(savedAddress);
     if (savedEmail !== null) setEmail(savedEmail);
   }, [savedAddress, savedEmail]);
 
-  const setupRefused = status?.state === 'refused' && status.closeCode === 4403 && status.setup;
-  const shown = status === null ? '' : addressText(status);
-  const again = () => {
-    if (status === null) return;
-    void act.join({ host: status.host, ...(status.fingerprint === undefined ? {} : { fingerprint: status.fingerprint }), email: status.email, name: status.name });
-  };
-  const remove = <Danger disabled={busy} onClick={() => setRemoving({})}>Remove</Danger>;
-  const plainRemove = <Outline disabled={busy} onClick={() => setRemoving({})}>Remove</Outline>;
-  const onICloud = <Foot><span>Your iPhones still reach this Mac through iCloud meanwhile.</span></Foot>;
+  // A device asking to join starts comparing digits once it shows here; one that couldn't start tries again at the next read.
+  const waiting = status?.state === 'connected' ? status.account?.waiting ?? [] : [];
+  const compared = useRef(new Set<string>());
+  useEffect(() => {
+    for (const device of waiting) {
+      if (device.digits !== undefined || compared.current.has(device.deviceID)) continue;
+      compared.current.add(device.deviceID);
+      void act.compare(device.deviceID).then(started => { if (!started) compared.current.delete(device.deviceID); });
+    }
+  });
 
-  const next = () => {
+  const codeRefused = status?.state === 'refused' && status.closeCode === 4403 && status.joining === 'code';
+  const shown = status === null ? '' : addressText(status);
+  const close = () => setAsking(null);
+  const remove = <Danger disabled={busy} onClick={() => setAsking({ kind: 'server' })}>Remove</Danger>;
+  const plainRemove = <Outline disabled={busy} onClick={() => setAsking({ kind: 'server' })}>Remove</Outline>;
+  const askAgain = status !== null && status.email !== '' && <Outline disabled={busy} onClick={() => void act.join({ host: status.host,
+    ...(status.fingerprint === undefined ? {} : { fingerprint: status.fingerprint }), email: status.email, name: status.name })}>Ask again</Outline>;
+  const onICloud = <Foot><span>Your iPhones still reach this Mac through iCloud meanwhile.</span></Foot>;
+  const show = (next: 'invite' | 'device') => { setForm(next); setNote(null); };
+
+  const check = () => {
+    const parsed = parseAddress(entry);
+    if (parsed === null || parsed.code === undefined) return setNote('entry');
+    const code = { ...parsed, code: parsed.code };
+    setNote(null);
+    void act.check(code).then(invitation => {
+      if (invitation === null) setNote('code');
+      else if (invitation !== undefined) setReview({ ...code, invitation });
+    });
+  };
+  const ask = () => {
     const parsed = parseAddress(address);
     const mail = email.trim();
-    if (parsed === null) return setNote('address');
+    if (parsed === null || parsed.code !== undefined) return setNote('address');
     if (mail.length > 254 || !EMAIL.test(mail)) return setNote('email');
     setNote(null);
-    setReview({ ...parsed, email: mail, name: macName });
+    void act.join({ ...parsed, email: mail, name: macName });
+  };
+  const newLink = (mail: string) => {
+    setAsking({ kind: 'invite', email: mail, asked: { email: mail, before: status?.invited?.code } });
+    void act.manage('invite', mail).then(sent => { if (!sent) close(); });
   };
 
   let body: ReactNode;
   if (review !== null) {
-    const admin = review.setupCode !== undefined;
-    body = <SettingsCard footer={<Foot>
-      <span>Your iPhones join through this Mac. Nothing to type on them.</span>
-      <Outline disabled={busy} onClick={() => setReview(null)}>Cancel</Outline>
-      <Button type="button" className="setw-btn-primary" disabled={busy} onClick={() => void act.join(review).then(joined => { if (joined) setReview(null); })}>
-        {admin ? 'Set up' : 'Ask to join'}
-      </Button>
-    </Foot>}>
-      <TileRow tile={<Tile><Server {...icon} /></Tile>} title={addressText(review)}
-        sub={admin ? `From the setup line. ${review.name} becomes the admin, ${review.email}.` : `${review.name} asks to join as ${review.email}. The admin decides.`} />
-      {admin && <TextRow title="Who gets in" sub="Only Macs you approve here. Anyone with the address can ask; nobody joins by themselves." />}
-      <TextRow title="What goes through it" sub={`Messages between ${review.name} and its paired iPhones, sealed so only the device each is for can open it.`} />
-      <TextRow title="What the server can see" sub="Your email, this Mac’s name, which devices talk, when, and how big each message is. It can’t read them." />
-      <TextRow title="Where the work runs" sub="On this Mac. What the iPhone shows travels through the server sealed, as it travels through iCloud today." />
-      <TextRow title="Stopping" sub="Any time, with Remove. iCloud keeps working." />
-    </SettingsCard>;
+    body = <JoinReview review={review} macName={macName} busy={busy} onCancel={() => setReview(null)} onJoin={() => {
+      const { invitation: _invitation, ...code } = review;
+      void act.join({ ...code, name: macName }).then(joined => { if (joined) { setReview(null); setEntry(''); } });
+    }} />;
   }
-  else if (status === null || status.state === 'wrongKey' || setupRefused) {
-    const addressNote = note === 'address' ? 'Enter the address your admin gave you, like shifting.example.com or 10.0.4.20 · 7F3A-91C2.'
-      : status?.state === 'wrongKey' ? `The server at ${status.host} isn’t ${status.fingerprint ?? 'the one named'}. Check the address with your admin.`
-        : setupRefused ? 'That setup line or email isn’t this server’s. Check both with whoever runs it.' : null;
-    body = <form noValidate onSubmit={event => { event.preventDefault(); next(); }}>
-      <SettingsCard footer={<Foot>
-        <span>With a server, your iPhone and this Mac reach each other in under a second instead of several. iCloud keeps working underneath.</span>
-        <a className="setw-link remote-guide" href={GUIDE} onClick={event => { event.preventDefault(); void openExternal(GUIDE); }}>
-          Run your own server<ArrowUpRight size={12} aria-hidden="true" />
-        </a>
-        <Button type="submit" className="setw-btn-primary" disabled={busy}>Continue</Button>
-      </Foot>}>
-        <div className="setw-row">
-          <div className="setw-row-main">
-            <label className="setw-row-title" htmlFor="remote-address">Server address</label>
-            {addressNote === null ? <div className="setw-row-sub">From whoever runs the server. If that’s you, paste the setup line it printed.</div> : <Note>{addressNote}</Note>}
-          </div>
-          <div className="setw-row-controls">
-            <input id="remote-address" className={`setw-input remote-address${addressNote === null ? '' : ' is-invalid'}`} aria-invalid={addressNote !== null}
+  else if (status === null || status.state === 'wrongKey' || codeRefused) {
+    const wrongKey = status?.state === 'wrongKey' ? `The server at ${status.host} isn’t ${status.fingerprint ?? 'the one named'}. Check the address with your admin.` : null;
+    const spoilt = 'That invite or setup line isn’t good any more. Ask an admin for a new one.';
+    if ((form ?? (status?.joining === 'ask' ? 'device' : 'invite')) === 'invite') {
+      const entryNote = note === 'entry' ? 'Paste the whole invite link or setup line.' : note === 'code' ? spoilt : wrongKey ?? (codeRefused ? spoilt : null);
+      body = <form noValidate onSubmit={event => { event.preventDefault(); check(); }}>
+        <SettingsCard footer={<Foot>
+          <span>With a server, your iPhone and this Mac reach each other in under a second instead of several. iCloud keeps working underneath.</span>
+          <a className="setw-link remote-link" href={GUIDE} onClick={event => { event.preventDefault(); void openExternal(GUIDE); }}>
+            Run your own server<ArrowUpRight size={12} aria-hidden="true" />
+          </a>
+          <Button type="submit" className="setw-btn-primary" disabled={busy}>Continue</Button>
+        </Foot>}>
+          <FieldRow id="remote-invite" label="Invite or setup line" sub="From an admin of the server. If you run it, paste the setup line it printed." note={entryNote}>
+            <input id="remote-invite" className={`setw-input remote-mono${entryNote === null ? '' : ' is-invalid'}`} aria-invalid={entryNote !== null}
+              placeholder="shifting://join?server=…" value={entry} spellCheck={false} autoCapitalize="off" autoCorrect="off"
+              onChange={event => { setEntry(event.target.value); setNote(null); }} />
+          </FieldRow>
+          <SettingsRow title="Joined already, on another Mac or your iPhone?" subtitle="Add this Mac to your account; a device you have approves it.">
+            <Outline onClick={() => show('device')}>Add this Mac</Outline>
+          </SettingsRow>
+        </SettingsCard>
+      </form>;
+    }
+    else {
+      const addressNote = note === 'address' ? 'Enter the server’s address, like shifting.example.com or 10.0.4.20 · 7F3A-91C2.' : wrongKey;
+      const emailNote = note === 'email' ? 'Enter your email, like you@example.com.' : null;
+      body = <form noValidate onSubmit={event => { event.preventDefault(); ask(); }}>
+        <SettingsCard footer={<Foot>
+          <span>A device already in your account approves this Mac. Nobody else can.</span>
+          <a className="setw-link remote-link" href="#" onClick={event => { event.preventDefault(); show('invite'); }}>Join with an invite instead</a>
+          <Button type="submit" className="setw-btn-primary" disabled={busy}>Continue</Button>
+        </Foot>}>
+          <FieldRow id="remote-address" label="Server address" sub="The server your account is on." note={addressNote}>
+            <input id="remote-address" className={`setw-input remote-mono${addressNote === null ? '' : ' is-invalid'}`} aria-invalid={addressNote !== null}
               placeholder="shifting.example.com" value={address} spellCheck={false} autoCapitalize="off" autoCorrect="off"
               onChange={event => { setAddress(event.target.value); if (note === 'address') setNote(null); }} />
-          </div>
-        </div>
-        <div className="setw-row">
-          <div className="setw-row-main">
-            <label className="setw-row-title" htmlFor="remote-email">Your email</label>
-            {note === 'email' ? <Note>Enter your email, like you@example.com.</Note> : <div className="setw-row-sub">Your admin sees it with your request.</div>}
-          </div>
-          <div className="setw-row-controls">
-            <input id="remote-email" type="email" className={`setw-input remote-email${note === 'email' ? ' is-invalid' : ''}`} aria-invalid={note === 'email'}
+          </FieldRow>
+          <FieldRow id="remote-email" label="Your email" sub="The email you joined with." note={emailNote}>
+            <input id="remote-email" type="email" className={`setw-input${emailNote === null ? '' : ' is-invalid'}`} aria-invalid={emailNote !== null}
               placeholder="you@example.com" value={email} spellCheck={false}
               onChange={event => { setEmail(event.target.value); if (note === 'email') setNote(null); }} />
-          </div>
-        </div>
-      </SettingsCard>
-    </form>;
+          </FieldRow>
+        </SettingsCard>
+      </form>;
+    }
   }
   else if (status.state === 'paused') {
     body = <SettingsCard>
@@ -200,31 +396,29 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
       </SettingsCard>;
   }
   else if (status.state === 'waiting') {
-    body = <SettingsCard footer={<Foot><span>Requests last 24 hours. This page moves on by itself once the admin answers.</span></Foot>}>
-      <TileRow tile={<Tile spin><LoaderCircle {...icon} /></Tile>} title={shown} sub="Waiting for the admin to approve" live>
+    // The digits come once a device of the account starts comparing with this Mac.
+    body = <SettingsCard footer={<Foot><span>Requests last 24 hours. This page moves on by itself once you approve.</span></Foot>}>
+      <TileRow tile={<Tile spin><LoaderCircle {...icon} /></Tile>} title={shown} sub={`Waiting for you to approve it on ${status.approver ?? 'one of your devices'}`} live>
         <Outline disabled={busy} onClick={() => void act.leave()}>Cancel request</Outline>
       </TileRow>
-      <div className="setw-row">
-        <div className="setw-row-main">
-          <div className="setw-row-title">Your code</div>
-          <div className="setw-row-sub">The admin sees the same code with your request.</div>
-        </div>
-        <div className="setw-row-controls"><output aria-label="Request code" className="remote-code">{spaced(status.requestCode ?? '')}</output></div>
-      </div>
+      <SettingsRow title="Your code" subtitle={status.digits === undefined ? 'Open Settings → Remote server on one of your devices.'
+        : 'Your other device shows the same digits. Approve there only if they match.'}>
+        {status.digits === undefined ? undefined : <output aria-label="Request code" className="remote-code">{spaced(status.digits)}</output>}
+      </SettingsRow>
     </SettingsCard>;
   }
   else if (status.state === 'declined' || status.state === 'expired') {
     body = <SettingsCard>
       <TileRow tile={status.state === 'declined' ? <Tile tone="bad"><CircleX {...icon} /></Tile> : <Tile tone="warning"><Clock {...icon} /></Tile>} title={shown}
-        sub={status.state === 'declined' ? 'The admin declined this request.' : 'No answer within 24 hours.'}>
-        <Outline disabled={busy} onClick={again}>Ask again</Outline>{plainRemove}
+        sub={status.state === 'expired' ? 'No answer within 24 hours.' : status.approver === undefined ? 'This request was declined.' : `${status.approver} declined this request.`}>
+        {askAgain}{plainRemove}
       </TileRow>
     </SettingsCard>;
   }
   else if (status.state === 'removed') {
     body = <SettingsCard footer={<Foot><span>Your iPhones still reach this Mac through iCloud.</span></Foot>}>
-      <TileRow tile={<Tile tone="bad"><CircleX {...icon} /></Tile>} title={shown} sub="The admin removed this Mac.">
-        <Outline disabled={busy} onClick={again}>Ask again</Outline>{plainRemove}
+      <TileRow tile={<Tile tone="bad"><CircleX {...icon} /></Tile>} title={shown} sub="This Mac was removed from your account.">
+        {askAgain}{plainRemove}
       </TileRow>
     </SettingsCard>;
   }
@@ -235,63 +429,69 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
         ? <TileRow tile={<Tile tone="warning"><Copy {...icon} /></Tile>} title={shown} sub="Another copy of Shifting on this Mac is using this server">{remove}</TileRow>
         : status.closeCode === 4429
           ? <TileRow tile={<Tile tone="warning"><Clock {...icon} /></Tile>} title={shown} sub="Too many requests from here. Ask again in an hour.">
-            <Outline disabled={busy} onClick={again}>Ask again</Outline>{plainRemove}
+            {askAgain}{plainRemove}
           </TileRow>
           : <TileRow tile={<Tile tone="bad"><CircleX {...icon} /></Tile>} title={shown} sub="That server didn’t accept this Mac">{remove}</TileRow>}
     </SettingsCard>;
   }
   else {
-    const roster = status.admin === true ? status.roster ?? { requests: [], members: [] } : null;
-    const members = roster === null ? [] : [...roster.members].sort((a, b) => Number(b.admin) - Number(a.admin) || a.joinedAt - b.joinedAt);
+    const account = status.account;
+    const you = account?.email ?? status.email;
+    const admin = account?.admin ?? status.admin === true;
     body = <>
       <SettingsCard>
-        <TileRow tile={<Tile tone="good"><Server {...icon} /></Tile>} title={shown} sub={roster === null ? 'Connected' : 'Connected · you’re the admin'}>{remove}</TileRow>
+        <TileRow tile={<Tile tone="good"><Server {...icon} /></Tile>} title={shown} sub={`Connected as ${you}${admin ? ' · you’re an admin' : ''}`}>{remove}</TileRow>
       </SettingsCard>
-      {roster !== null && <>
-        <div className="setw-section"><span className="setw-section-title">Requests</span></div>
-        <SettingsCard>
-          {roster.requests.length === 0 ? <div className="setw-row-empty">No requests waiting.</div> : roster.requests.map(request =>
-            <TileRow key={request.macID} tile={<Tile><Laptop {...icon} /></Tile>} title={request.name}
-              sub={`${request.email} · code ${spaced(request.code)} · ${ago(request.askedAt, now)}`}>
-              <Outline disabled={busy} onClick={() => void act.decide(request.macID, 'decline')}>Decline</Outline>
-              <Button type="button" className="setw-btn-primary" disabled={busy} onClick={() => void act.decide(request.macID, 'approve')}>Approve</Button>
+      {waiting.length > 0 && <>
+        <Section>Waiting for you</Section>
+        <SettingsCard>{waiting.map(device => <TileRow key={device.deviceID} tile={<Tile><Laptop {...icon} /></Tile>} title={`${device.name} wants to join your account`}
+          sub={`Approve only if ${device.name} shows these digits · asked ${ago(device.askedAt, now)}`}>
+          {device.digits !== undefined && <output aria-label="Code" className="remote-code">{spaced(device.digits)}</output>}
+          <Outline disabled={busy} onClick={() => void act.decide(device.deviceID, 'decline')}>Decline</Outline>
+          <Primary disabled={busy || device.digits === undefined} onClick={() => void act.decide(device.deviceID, 'approve')}>Approve</Primary>
+        </TileRow>)}</SettingsCard>
+      </>}
+      {account !== undefined && <>
+        <Section>Your devices</Section>
+        <SettingsCard footer={<Foot><span>Every device here reaches every computer in your account. Removing one cuts it off at once.</span></Foot>}>
+          {[...account.devices].sort((a, b) => Number(b.thisDevice) - Number(a.thisDevice)).map(device =>
+            <TileRow key={device.deviceID} tile={<Tile><DeviceIcon kind={device.kind} /></Tile>} title={device.name}
+              sub={device.thisDevice ? `This Mac · ${device.approvedBy === undefined ? 'first device' : `joined ${day(device.joinedAt)}`}`
+                : `${device.approvedBy === undefined ? 'First device' : `Approved by ${device.approvedBy}`} · joined ${day(device.joinedAt)}`}>
+              {device.thisDevice ? undefined : <Outline disabled={busy} onClick={() => setAsking({ kind: 'device', deviceID: device.deviceID, name: device.name })}>Remove</Outline>}
             </TileRow>)}
         </SettingsCard>
-        <div className="setw-section"><span className="setw-section-title">Members</span></div>
-        <SettingsCard footer={<Foot>
-          <span>Share the address so people can ask: {shown}. Only you let them in.</span>
-          <Outline onClick={() => void navigator.clipboard.writeText(shown).then(() => setCopied(true), () => setCopied(false))}>{copied ? 'Copied' : 'Copy address'}</Outline>
-        </Foot>}>
-          {members.map(member => <TileRow key={member.macID} tile={<Tile><Laptop {...icon} /></Tile>} title={member.name}
-            sub={member.admin ? `${member.email} · this Mac · admin` : `${member.email} · joined ${day(member.joinedAt)}`}>
-            {member.admin ? undefined : <Outline disabled={busy} onClick={() => setRemoving({ member })}>Remove</Outline>}
-          </TileRow>)}
-        </SettingsCard>
       </>}
+      {admin && status.people !== undefined
+        && <People people={status.people} you={you} now={now} busy={busy} act={act} ask={setAsking} newLink={newLink} />}
     </>;
   }
 
-  const member = removing?.member;
   return <>
     {body}
-    {removing !== null && (member === undefined
-      ? <Dialog title={`Remove ${shown}?`} confirmLabel="Remove server" danger onCancel={() => setRemoving(null)}
-        onConfirm={() => void act.leave().then(() => setRemoving(null))}>
-        <p className="remote-text">{status?.name ?? macName} stops using this server and forgets it. Your iPhones keep reaching it through iCloud and the Wi-Fi link.</p>
-        <p className="remote-text remote-quiet">{status?.admin === true ? 'To use it again, set it up with a new setup line from the server.'
-          : 'To join again, ask again and wait for the admin to approve.'}</p>
-      </Dialog>
-      : <Dialog title={`Remove ${member.name}?`} confirmLabel="Remove Mac" danger onCancel={() => setRemoving(null)}
-        onConfirm={() => void act.decide(member.macID, 'remove').then(() => setRemoving(null))}>
-        <p className="remote-text">It can’t use this server any more, and its iPhones go back to iCloud.</p>
-        <p className="remote-text remote-quiet">To come back, {member.email} asks again and you approve.</p>
-      </Dialog>)}
+    {asking?.kind === 'server' && <Dialog title={`Remove ${shown}?`} confirmLabel="Remove server" danger confirmDisabled={busy} onCancel={close}
+      onConfirm={() => void act.leave().then(close)}>
+      <p className="remote-text">{status?.name ?? macName} stops using this server and forgets it. Your iPhones keep reaching it through iCloud and the Wi-Fi link.</p>
+      <p className="remote-text remote-quiet">To join again, add this Mac to your account, or use a new invite.</p>
+    </Dialog>}
+    {asking?.kind === 'device' && <Dialog title={`Remove ${asking.name}?`} confirmLabel="Remove device" danger confirmDisabled={busy} onCancel={close}
+      onConfirm={() => void act.decide(asking.deviceID, 'remove').then(close)}>
+      <p className="remote-text">It’s cut off at once.</p>
+    </Dialog>}
+    {asking?.kind === 'admin' && <Dialog title={`Make ${asking.email} an admin?`} confirmLabel="Make admin" confirmDisabled={busy} onCancel={close}
+      onConfirm={() => void act.manage('admin', asking.email).then(close)}>
+      <p className="remote-text">Admins invite and remove people, make other admins, and see everyone’s devices here.</p>
+      <p className="remote-text remote-quiet">They never see anyone’s tasks, prompts or code through Shifting.</p>
+    </Dialog>}
+    {asking?.kind === 'person' && <Dialog title={`Remove ${asking.email}?`} confirmLabel="Remove person" danger confirmDisabled={busy} onCancel={close}
+      onConfirm={() => void act.manage('remove', asking.email).then(close)}>
+      <p className="remote-text">{asking.devices === 0 ? 'Their account is removed at once.' : asking.devices === 1 ? 'Their device is cut off at once, and their iPhones go back to iCloud.'
+        : `Their ${asking.devices} devices are cut off at once, and their iPhones go back to iCloud.`}</p>
+      <p className="remote-text remote-quiet">To come back, they need a new invite.</p>
+    </Dialog>}
+    {asking?.kind === 'invite'
+      && <InviteDialog start={asking} people={status?.people} invited={status?.invited} busy={busy} act={act} onClose={close} />}
   </>;
-}
-
-/** A row with only a title and one line under it. */
-function TextRow({ title, sub }: { title: string; sub: string }) {
-  return <div className="setw-row"><div className="setw-row-main"><div className="setw-row-title">{title}</div><div className="setw-row-sub">{sub}</div></div></div>;
 }
 
 /** Still failing to connect since the last answer, so a new try reads "trying now". */
@@ -343,7 +543,14 @@ export default function RemoteServerSettings() {
     join: join => run(() => bridge.setRemoteServer(join)),
     leave: () => run(() => bridge.setRemoteServer(null)),
     retry: () => run(() => bridge.retryRemoteServer()),
-    decide: (macID, choice) => run(() => bridge.decideRemoteServer(macID, choice)),
+    check: code => {
+      setBusy(true);
+      setActionError(null);
+      return bridge.checkRemoteCode(code).catch(failure => { setActionError(failureText(failure)); return undefined; }).finally(() => setBusy(false));
+    },
+    compare: deviceID => bridge.compareRemoteDevice(deviceID).then(() => true, () => false),
+    decide: (deviceID, choice) => run(() => bridge.decideRemoteDevice(deviceID, choice)),
+    manage: (action, email) => run(() => bridge.manageRemotePerson(action, email)),
   };
   const error = actionError ?? readError;
   return <div className="setw-page remote-page">

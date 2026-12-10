@@ -28,11 +28,12 @@ private struct Devices: Decodable {
   struct Device: Decodable { let id: UUID; let publicKey: Data }
   let mac: Device
   let phone: Device
+  let travelMac: Device
 }
 
 @Test func everyExampleReadsAndWritesBack() throws {
   let names = try FileManager.default.contentsOfDirectory(atPath: examples.path).filter { $0.hasSuffix(".json") && $0 != "devices.json" }
-  #expect(names.count == 26)
+  #expect(names.count == 32)
   for name in names {
     let value = try frame(String(name.dropLast(5)))
     if case .unknown = value {
@@ -45,21 +46,28 @@ private struct Devices: Decodable {
 @Test func signedExamplesOpenOnlyWithTheirSignersKeys() throws {
   let devices = try JSONDecoder().decode(Devices.self, from: Data(contentsOf: examples.appendingPathComponent("devices.json")))
   guard case let .challenge(nonce) = try frame("challenge"), case let .hello(signed) = try frame("hello"),
-        case let .setup(setupCode, email, name, publicKey, macHello) = try frame("setup"), case let .member(member) = try frame("member"),
-        case let .ask(_, _, askKey, askHello, again) = try frame("ask"), case let .key(phoneKey) = try frame("key"),
+        case let .join(code, name, publicKey, macHello) = try frame("join"), case let .member(member) = try frame("member"),
+        case let .ask(email, askName, askKey, askHello, again) = try frame("ask"), case let .key(phoneKey) = try frame("key"),
         case let .welcome(_, _, _, keys, peers, admin) = try frame("welcome"), case let .request(request) = try frame("request"),
-        case let .roster(roster) = try frame("roster"), case let .decide(decided, choice) = try frame("decide")
+        case let .account(account) = try frame("account"), case let .decide(decided, choice, entry?) = try frame("decide"),
+        case let .exchange(other, document) = try frame("exchange")
   else { throw PairingError.invalidData }
   let hello = try ServerHello.open(signed, publicKey: devices.phone.publicKey)
   #expect(hello.deviceID == devices.phone.id && hello.nonce == nonce && hello.server == "shifting.example.com")
   #expect(throws: (any Error).self) { try ServerHello.open(signed, publicKey: devices.mac.publicKey) }
-  #expect(setupCode == "ABCD-EFGH-JKLM-NPQR" && email == "admin@example.com" && name == "Studio Mac" && publicKey == devices.mac.publicKey)
+  #expect(code == "ABCD-EFGH-JKLM-NPQR" && name == "Studio Mac" && publicKey == devices.mac.publicKey)
   #expect(try ServerHello.open(macHello, publicKey: publicKey).deviceID == devices.mac.id)
-  #expect(try ServerHello.open(askHello, publicKey: askKey).deviceID == devices.mac.id && !again && !admin)
-  #expect(request == ServerFrame.Request(state: .waiting, code: "482913", expiresAt: 2_000_086_400_000))
-  #expect(roster.requests.map(\.macID) == [decided] && roster.members.map(\.admin) == [true] && choice == .approve)
+  #expect(try ServerHello.open(askHello, publicKey: askKey).deviceID == devices.travelMac.id && email == "admin@example.com" && askName == "Travel Mac")
+  #expect(!again && !admin && request == ServerFrame.Request(state: .waiting, expiresAt: 2_000_086_400_000))
+  // The Studio Mac compares digits with the Travel Mac asking to join its account, then lets it in with an entry it signs.
+  #expect(other == devices.travelMac.id && ApprovalStep.read(document) == .start(publicKey: devices.mac.publicKey, name: "Studio Mac"))
+  #expect(account.rootID == devices.mac.id && account.waiting.map(\.deviceID) == [decided] && account.entries == [member] && choice == .approve)
+  let approved = try AccountEntry.open(entry, approverKey: devices.mac.publicKey)
+  #expect(approved.deviceID == decided && approved.publicKey == devices.travelMac.publicKey && approved.rootID == devices.mac.id)
+  let members = AccountList.verify(rootID: devices.mac.id, rootKey: devices.mac.publicKey, entries: account.entries + [entry], now: 2_000_000_000_000)
+  #expect(Set(members.keys) == [devices.mac.id, devices.phone.id, devices.travelMac.id])
   let note = try ServerMember.open(member, macPublicKey: devices.mac.publicKey)
-  #expect(note.phoneID == devices.phone.id && note.phonePublicKey == devices.phone.publicKey)
+  #expect(note.phoneID == devices.phone.id && note.phoneName == "iPhone" && note.phonePublicKey == devices.phone.publicKey)
   // A signature for one purpose never passes for another.
   #expect(throws: (any Error).self) { try ServerHello.open(member, publicKey: devices.mac.publicKey) }
   #expect(try SealingKey.open(phoneKey, publicKey: devices.phone.publicKey).deviceID == devices.phone.id)
@@ -71,7 +79,7 @@ private struct Devices: Decodable {
   #expect(try JSONDecoder().decode(ServerFrame.self, from: Data(#"{"type":"later","more":1}"#.utf8)) == .unknown("later"))
   let mac = DeviceIdentity()
   let phone = try DeviceIdentity().publicIdentity
-  let tooLong = try ServerMember(macID: mac.id, phoneID: phone.id, phonePublicKey: phone.publicKey, issuedAt: 0,
+  let tooLong = try ServerMember(macID: mac.id, phoneID: phone.id, phoneName: "iPhone", phonePublicKey: phone.publicKey, issuedAt: 0,
                                  expiresAt: ServerMember.maximumLifetime + 1).signed(by: mac)
   #expect(throws: PairingError.invalidData) { try ServerMember.open(tooLong, macPublicKey: mac.publicIdentity.publicKey) }
 }
@@ -87,7 +95,7 @@ private struct Devices: Decodable {
   let good = ServerAddress(macID: mac.id, host: "shifting.example.com", pin: nil, issuedAt: 1000, expiresAt: 2000)
   #expect(throws: (any Error).self) { try ServerAddress.open(good.signed(by: DeviceIdentity()), macPublicKey: macKey) }
   // A member note never passes for an address.
-  let member = try ServerMember(macID: mac.id, phoneID: UUID(), phonePublicKey: macKey, issuedAt: 1000, expiresAt: 2000).signed(by: mac)
+  let member = try ServerMember(macID: mac.id, phoneID: UUID(), phoneName: "iPhone", phonePublicKey: macKey, issuedAt: 1000, expiresAt: 2000).signed(by: mac)
   #expect(throws: (any Error).self) { try ServerAddress.open(member, macPublicKey: macKey) }
   for bad in [ServerAddress(macID: mac.id, host: "Shifting.Example.com", pin: nil, issuedAt: 1000, expiresAt: 2000),
               ServerAddress(macID: mac.id, host: "a b", pin: nil, issuedAt: 1000, expiresAt: 2000),

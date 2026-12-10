@@ -1,0 +1,6 @@
+{
+  "code" : "WXYZ-2345-6789-ABCD",
+  "email" : "sam@example.com",
+  "expiresAt" : 2000605000000,
+  "type" : "invited"
+}

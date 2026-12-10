@@ -26,18 +26,21 @@ import java.security.MessageDigest;
 import java.security.cert.Certificate;
 import java.util.Collections;
 import java.util.HexFormat;
+import java.util.Optional;
 
 import static java.util.Objects.requireNonNull;
 
 /**
- * The line the admin's Mac takes, as {@code shifting.example.com/ABCD-EFGH-JKLM-NPQR}. A server on a private address serves TLS
- * with its own key instead of a public certificate, so its address carries that key's fingerprint, as
- * {@code 10.0.4.20 · 7F3A-91C2}, which a Mac checks on first contact.
+ * The setup line the first admin's Mac takes, as {@code shifting.example.com/ABCD-EFGH-JKLM-NPQR}, and the link an invite sends,
+ * as {@code shifting://join?server=shifting.example.com&invite=ABCD-EFGH-JKLM-NPQR}. A server on a private address serves TLS
+ * with its own key instead of a public certificate, so both carry that key's fingerprint, as {@code 10.0.4.20 · 7F3A-91C2} in a
+ * line and {@code key=7F3A-91C2} in a link, which a device checks on first contact.
  */
 @Component
 public class SetupLine
 {
-    private final String address;
+    private final String host;
+    private final Optional<String> fingerprint;
 
     public SetupLine(
             RemoteServerProperties properties,
@@ -46,12 +49,18 @@ public class SetupLine
             @Value("${server.ssl.key-store-type:PKCS12}") String type)
     {
         requireNonNull(properties, "properties is null");
-        address = keyStore.isEmpty() ? properties.host() : properties.host() + " · " + fingerprint(Path.of(keyStore.replaceFirst("^file:", "")), password, type);
+        host = properties.host();
+        fingerprint = keyStore.isEmpty() ? Optional.empty() : Optional.of(fingerprint(Path.of(keyStore.replaceFirst("^file:", "")), password, type));
     }
 
     public String line(String setupCode)
     {
-        return address + "/" + setupCode;
+        return host + fingerprint.map(key -> " · " + key).orElse("") + "/" + setupCode;
+    }
+
+    public String invite(String code)
+    {
+        return "shifting://join?server=" + host + fingerprint.map(key -> "&key=" + key).orElse("") + "&invite=" + code;
     }
 
     /**

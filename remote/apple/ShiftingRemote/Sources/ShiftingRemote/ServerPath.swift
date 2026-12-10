@@ -24,10 +24,12 @@ public final class ServerPath {
     public var host: String
     /// The server's key hash in hex: the address's fingerprint at first, the whole hash once the server answered on it.
     public var pin: String?
+    /// Empty until a computer that joins with a code hears its account.
     public var email: String
     public var name: String
-    /// The setup code or the ask, until the server welcomes this computer.
+    /// The code or the ask, until the server welcomes this computer.
     public var join: ServerLink.Join?
+    public var root: ServerLink.Root?
   }
 
   /// The connection while one runs.
@@ -37,7 +39,7 @@ public final class ServerPath {
   private var peers: [ServerLink.Peer] = []
   private var sealingCreatedAt: Date?
   /// Where the connection goes, when not at the server's own address.
-  private let endpoint: URL?
+  public let endpoint: URL?
   private let load: @Sendable () -> Settings?
   private let save: @Sendable (Settings?) -> Void
   private let signed: SignedFiles
@@ -67,7 +69,8 @@ public final class ServerPath {
   /// Phone access is on: the phones the active grants name are trusted, and a server that is set may run.
   public func trust(_ grants: [PairingGrant], now: Int64) {
     peers = Dictionary(grouping: grants.filter { $0.status == .active && $0.expiresAt > now }, by: \.phoneID).compactMap { phone, grants in
-      grants.first.map { ServerLink.Peer(id: phone, publicKey: $0.phonePublicKey, grants: Set(grants.map(\.grantID)), expiresAt: grants.map(\.expiresAt).max() ?? $0.expiresAt) }
+      grants.first.map { ServerLink.Peer(id: phone, name: $0.phoneName, publicKey: $0.phonePublicKey, grants: Set(grants.map(\.grantID)),
+                                         expiresAt: grants.map(\.expiresAt).max() ?? $0.expiresAt) }
     }
     serving = true
   }
@@ -86,22 +89,45 @@ public final class ServerPath {
     }
   }
 
-  /// A new server, joined by setting up as its admin or by asking, or none: this computer leaves the old one first. While phone
-  /// access is off, the new one waits for it; while it's on, the owner starts it.
-  public func configure(host: String?, fingerprint: String?, setupCode: String?, email: String?, name: String?) {
-    guard let host, let email, let name else {
+  /// A new server, joined with a setup line's or an invite's code, or by asking to join a person's account; or none: this computer
+  /// leaves the old one first. While phone access is off, the new one waits for it; while it's on, the owner starts it.
+  public func configure(host: String?, fingerprint: String?, code: String?, email: String?, name: String?) {
+    guard let host, let name, let join = code.map({ ServerLink.Join.code(code: $0, name: name) }) ?? email.map({ .ask(email: $0, name: name, again: true) })
+    else {
       link?.leave()
       link = nil
       save(nil)
       return
     }
     stop()
-    save(Settings(host: host, pin: fingerprint?.replacingOccurrences(of: "-", with: ""), email: email, name: name,
-                  join: setupCode.map { .setup(code: $0, email: email, name: name) } ?? .ask(email: email, name: name, again: true)))
+    save(Settings(host: host, pin: fingerprint?.replacingOccurrences(of: "-", with: ""), email: email ?? "", name: name, join: join))
+  }
+
+  /// What a code is for, before a computer uses it: nil when the server turns it away. Throws when the server doesn't answer.
+  public static func check(code: String, host: String, fingerprint: String?, endpoint: URL?) async throws -> ServerInvitation? {
+    try await ServerLink.check(code: code, host: host, endpoint: endpoint, pin: fingerprint?.replacingOccurrences(of: "-", with: ""))
+  }
+
+  /// Starts comparing digits with a device asking to join this computer's account, approves it once they matched, turns it down, or
+  /// removes a device; false when that can't be done now.
+  public func decide(_ deviceID: UUID, _ choice: String) -> Bool {
+    guard let link else { return false }
+    return switch choice {
+    case "compare": link.compare(deviceID)
+    case "approve": link.approve(deviceID)
+    default: ServerFrame.Choice(rawValue: choice).map { link.decide(deviceID, $0) } ?? false
+    }
+  }
+
+  /// An admin's change to who may use the server.
+  public func manage(_ action: String, email: String) -> Bool {
+    guard let action = ServerFrame.Action(rawValue: action) else { return false }
+    return link?.manage(action, email: email) ?? false
   }
 
   public func start(_ settings: Settings, identity: DeviceIdentity, keys: [SealingKeyPair]) {
-    let started = ServerLink(host: settings.host, endpoint: endpoint, identity: identity, isMac: true, sealing: keys, join: settings.join, pin: settings.pin,
+    let started = ServerLink(host: settings.host, name: settings.name, endpoint: endpoint, identity: identity, isMac: true, sealing: keys, join: settings.join,
+                             pin: settings.pin, root: settings.root,
                              onInput: onInput, onState: { [onChange] _ in onChange() },
                              // The owner learns a phone is on the server, and sends it each change while it is.
                              onReach: { [onInput] _ in onInput() },
@@ -130,6 +156,10 @@ public final class ServerPath {
     let before = settings
     settings.join = link.currentJoin
     settings.pin = link.currentPin
+    settings.root = link.currentRoot
+    if let email = link.currentAccount?.email {
+      settings.email = email
+    }
     if settings != before {
       save(settings)
     }
@@ -149,27 +179,35 @@ public final class ServerPath {
 
   public func status() -> HelperServerStatus? {
     guard let settings else { return nil }
-    let fingerprint = settings.pin.map { "\($0.prefix(4))-\($0.dropFirst(4).prefix(4))" }
-    let setup = if case .setup = settings.join {
-      true
-    } else {
-      false
+    let fingerprint = settings.pin.map { "\($0.prefix(4))-\($0.dropFirst(4).prefix(4))".uppercased() }
+    let joining: String? = switch settings.join {
+    case .code: "code"
+    case .ask: "ask"
+    case nil: nil
     }
-    var status = HelperServerStatus(host: settings.host, fingerprint: fingerprint, email: settings.email, name: settings.name, setup: setup)
+    var status = HelperServerStatus(host: settings.host, fingerprint: fingerprint, email: settings.email, name: settings.name, joining: joining)
     switch link?.currentState ?? .stopped {
     // Just after the owner starts, it doesn't know yet whether phone access is on.
     case .stopped: status.state = serving == false ? "paused" : "connecting"
     case let .connecting(nextTry):
       status.state = "connecting"
       status.nextTryAt = nextTry.map { Int64($0.timeIntervalSince1970 * 1000) }
-    case let .waiting(code, expiresAt):
+    case let .waiting(expiresAt):
       status.state = "waiting"
-      status.requestCode = code
       status.expiresAt = expiresAt
+      status.digits = link?.currentDigits?.digits
+      status.approver = link?.currentDigits?.approver
     case let .connected(admin):
       status.state = "connected"
       status.admin = admin
-      status.roster = admin ? link?.currentRoster : nil
+      if let link {
+        status.account = Self.account(link, now: Int64(Date.now.timeIntervalSince1970 * 1000))
+        status.people = admin ? link.currentPeople : nil
+        status.invited = link.currentInvited.map {
+          let key = fingerprint.map { "&key=\($0)" } ?? ""
+          return HelperServerInvite(email: $0.email, code: $0.code, expiresAt: $0.expiresAt, link: "shifting://join?server=\(settings.host)\(key)&invite=\($0.code)")
+        }
+      }
     case let .answered(answer): status.state = answer.rawValue
     case .wrongKey: status.state = "wrongKey"
     case let .refused(code):
@@ -177,6 +215,22 @@ public final class ServerPath {
       status.closeCode = code
     }
     return status
+  }
+
+  /// The account as the settings page shows it: each device with the one that let it in, as the signed list says.
+  private static func account(_ link: ServerLink, now: Int64) -> HelperServerAccount? {
+    guard let account = link.currentAccount else { return nil }
+    let names = Dictionary(account.devices.map { ($0.deviceID, $0.name) }, uniquingKeysWith: { first, _ in first })
+    let members = link.currentRoot.map { AccountList.verify(rootID: $0.id, rootKey: $0.publicKey, entries: account.entries, now: now) } ?? [:]
+    return HelperServerAccount(email: account.email, admin: account.admin,
+                               waiting: account.waiting.map {
+                                 .init(deviceID: $0.deviceID, name: $0.name, askedAt: $0.askedAt, expiresAt: $0.expiresAt, address: $0.address,
+                                       digits: link.digits(of: $0.deviceID))
+                               },
+                               devices: account.devices.map {
+                                 .init(deviceID: $0.deviceID, name: $0.name, kind: $0.kind, joinedAt: $0.joinedAt,
+                                       approvedBy: members[$0.deviceID]?.approvedBy.flatMap { names[$0] }, thisDevice: $0.deviceID == link.deviceID)
+                               })
   }
 
   /// Pushes each new alert, sealed and signed, to each phone on the server that said it wants its kind, and waits for Apple's

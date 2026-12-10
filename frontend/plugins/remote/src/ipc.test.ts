@@ -17,6 +17,8 @@ import { expect, it, vi } from 'vitest';
 import { registerRemoteIpc, type RemoteMainHost } from './main';
 import { createRemoteBridge } from './preload';
 
+const DEVICE = '0F8FAD5B-D9CB-469F-A165-70867728950E';
+
 function connect() {
   const handlers = new Map<string, Parameters<RemoteMainHost['ipc']['handle']>[1]>();
   const helper = vi.fn<Parameters<RemoteMainHost['helper']>, ReturnType<RemoteMainHost['helper']>>(
@@ -34,29 +36,59 @@ it('passes each server operation to the helper as it expects', async () => {
   const { bridge, helper } = connect();
   expect(await bridge.getRemoteServer()).toEqual({ host: 'shifting.example.com', state: 'connecting' });
   expect(helper).toHaveBeenLastCalledWith('serverStatus', undefined);
-  await bridge.setRemoteServer({ host: '10.0.4.20', fingerprint: '7F3A-91C2', setupCode: 'ABCD-EFGH-JKMN-PQRS', email: 'admin@example.com', name: 'Studio Mac' });
-  expect(helper).toHaveBeenLastCalledWith('configureServer',
-    { host: '10.0.4.20', fingerprint: '7F3A-91C2', setupCode: 'ABCD-EFGH-JKMN-PQRS', email: 'admin@example.com', name: 'Studio Mac' });
-  await bridge.setRemoteServer({ host: 'shifting.example.com', email: 'jane@example.com', name: 'Jane’s MacBook Pro' });
-  expect(helper).toHaveBeenLastCalledWith('configureServer', { host: 'shifting.example.com', email: 'jane@example.com', name: 'Jane’s MacBook Pro' });
+  // The first admin's Mac joins with the setup line's code, the fields it doesn't have left out.
+  await bridge.setRemoteServer({ host: '10.0.4.20', fingerprint: '7F3A-91C2', code: 'ABCD-EFGH-JKLM-NPQR', name: 'Studio Mac' });
+  expect(helper).toHaveBeenLastCalledWith('configureServer', { host: '10.0.4.20', fingerprint: '7F3A-91C2', code: 'ABCD-EFGH-JKLM-NPQR', name: 'Studio Mac' });
+  await bridge.setRemoteServer({ host: 'shifting.example.com', fingerprint: undefined, code: 'K7QF-2M9D-XW4H-PT6R', name: 'Studio Mac' });
+  expect(helper).toHaveBeenLastCalledWith('configureServer', { host: 'shifting.example.com', code: 'K7QF-2M9D-XW4H-PT6R', name: 'Studio Mac' });
+  // A next device asks its account by email.
+  await bridge.setRemoteServer({ host: 'shifting.example.com', email: 'jane@example.com', name: 'Travel Mac' });
+  expect(helper).toHaveBeenLastCalledWith('configureServer', { host: 'shifting.example.com', email: 'jane@example.com', name: 'Travel Mac' });
   await bridge.setRemoteServer(null);
   expect(helper).toHaveBeenLastCalledWith('configureServer', {});
   await bridge.retryRemoteServer();
   expect(helper).toHaveBeenLastCalledWith('serverRetry', undefined);
-  await bridge.decideRemoteServer('0F8FAD5B-D9CB-469F-A165-70867728950E', 'approve');
-  expect(helper).toHaveBeenLastCalledWith('serverDecide', { macID: '0F8FAD5B-D9CB-469F-A165-70867728950E', choice: 'approve' });
+
+  const invitation = { email: 'jane@example.com', admin: false, invitedBy: 'admin@example.com', expiresAt: 1_800_000_000_000 };
+  helper.mockResolvedValueOnce({ serverInvitation: invitation });
+  expect(await bridge.checkRemoteCode({ host: '10.0.4.20', fingerprint: '7F3A-91C2', code: 'K7QF-2M9D-XW4H-PT6R' })).toEqual(invitation);
+  expect(helper).toHaveBeenLastCalledWith('checkServerCode', { host: '10.0.4.20', fingerprint: '7F3A-91C2', code: 'K7QF-2M9D-XW4H-PT6R' });
+  expect(await bridge.checkRemoteCode({ host: 'shifting.example.com', code: 'K7QF-2M9D-XW4H-PT6R' })).toBeNull();
+  expect(helper).toHaveBeenLastCalledWith('checkServerCode', { host: 'shifting.example.com', code: 'K7QF-2M9D-XW4H-PT6R' });
+
+  await bridge.compareRemoteDevice(DEVICE);
+  expect(helper).toHaveBeenLastCalledWith('serverCompare', { deviceID: DEVICE });
+  await bridge.decideRemoteDevice(DEVICE, 'approve');
+  expect(helper).toHaveBeenLastCalledWith('serverDecide', { deviceID: DEVICE, choice: 'approve' });
+  await bridge.decideRemoteDevice(DEVICE.toLowerCase(), 'remove');
+  expect(helper).toHaveBeenLastCalledWith('serverDecide', { deviceID: DEVICE.toLowerCase(), choice: 'remove' });
+  for (const action of ['invite', 'uninvite', 'admin', 'member', 'remove'] as const) {
+    await bridge.manageRemotePerson(action, 'jane@example.com');
+    expect(helper).toHaveBeenLastCalledWith('serverManage', { action, email: 'jane@example.com' });
+  }
   helper.mockResolvedValueOnce({});
   expect(await bridge.getRemoteServer()).toBeNull();
 });
 
 it('refuses anything else before it reaches the helper', async () => {
   const { bridge, helper } = connect();
+  const refused = (request: Promise<unknown>, what: unknown) => expect(request, JSON.stringify(what)).rejects.toThrow('Invalid Remote server request.');
   const join = { host: 'shifting.example.com', email: 'jane@example.com', name: 'Studio Mac' };
   for (const bad of [{ ...join, host: 'Shifting.Example.com' }, { ...join, host: 'a b' }, { ...join, email: 'jane' }, { ...join, name: ' ' },
-    { ...join, name: 'Studio\nMac' }, { ...join, fingerprint: '7f3a-91c2' }, { ...join, setupCode: 'ABCD' }, { ...join, more: 1 }, 'shifting.example.com', []]) {
-    await expect(bridge.setRemoteServer(bad as never), JSON.stringify(bad)).rejects.toThrow('Invalid Remote server request.');
+    { ...join, name: 'Studio\nMac' }, { ...join, fingerprint: '7f3a-91c2' }, { ...join, code: 'ABCD' }, { ...join, code: null }, { ...join, more: 1 },
+    { host: 'shifting.example.com', name: 'Studio Mac' }, { host: 'shifting.example.com', setupCode: 'ABCD-EFGH-JKLM-NPQR', name: 'Studio Mac' },
+    'shifting.example.com', []]) {
+    await refused(bridge.setRemoteServer(bad as never), bad);
   }
-  await expect(bridge.decideRemoteServer('not-a-mac', 'approve')).rejects.toThrow('Invalid Remote server request.');
-  await expect(bridge.decideRemoteServer('0F8FAD5B-D9CB-469F-A165-70867728950E', 'ban' as never)).rejects.toThrow('Invalid Remote server request.');
+  const code = { host: 'shifting.example.com', code: 'K7QF-2M9D-XW4H-PT6R' };
+  for (const bad of [{ host: 'shifting.example.com' }, { ...code, code: 'k7qf-2m9d-xw4h-pt6r' }, { ...code, host: 'https://shifting.example.com' },
+    { ...code, fingerprint: '7F3A' }, { ...code, email: 'jane@example.com' }, null, 'K7QF-2M9D-XW4H-PT6R']) {
+    await refused(bridge.checkRemoteCode(bad as never), bad);
+  }
+  await refused(bridge.compareRemoteDevice('not-a-device'), 'compare');
+  await refused(bridge.decideRemoteDevice('not-a-device', 'approve'), 'decide id');
+  for (const choice of ['ban', ['approve'], undefined]) await refused(bridge.decideRemoteDevice(DEVICE, choice as never), choice);
+  for (const action of ['ban', ['invite'], undefined]) await refused(bridge.manageRemotePerson(action as never, 'jane@example.com'), action);
+  for (const email of ['jane', '', ['jane@example.com']]) await refused(bridge.manageRemotePerson('invite', email as never), email);
   expect(helper).not.toHaveBeenCalled();
 });

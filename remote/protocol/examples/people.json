@@ -1,0 +1,44 @@
+{
+  "invites" : [
+    {
+      "email" : "sam@example.com",
+      "expiresAt" : 2000605000000,
+      "madeAt" : 2000000200000
+    }
+  ],
+  "people" : [
+    {
+      "admin" : true,
+      "devices" : [
+        {
+          "deviceID" : "551473EB-4F3D-41B0-BA1A-E5CCB2A5D649",
+          "joinedAt" : 1999990000000,
+          "kind" : "mac",
+          "name" : "Studio Mac"
+        },
+        {
+          "deviceID" : "E5D84653-C3E1-48E6-AE9F-DF130F475CF3",
+          "joinedAt" : 2000000000000,
+          "kind" : "phone",
+          "name" : "iPhone"
+        }
+      ],
+      "email" : "admin@example.com",
+      "joinedAt" : 1999990000000
+    },
+    {
+      "admin" : false,
+      "devices" : [
+        {
+          "deviceID" : "8C1F6A52-3B7E-4D19-9A0C-5E2F7B4D1C88",
+          "joinedAt" : 2000000100000,
+          "kind" : "mac",
+          "name" : "Jane’s MacBook Pro"
+        }
+      ],
+      "email" : "jane@example.com",
+      "joinedAt" : 2000000100000
+    }
+  ],
+  "type" : "people"
+}

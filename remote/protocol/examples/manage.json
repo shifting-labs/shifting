@@ -1,0 +1,5 @@
+{
+  "action" : "invite",
+  "email" : "sam@example.com",
+  "type" : "manage"
+}

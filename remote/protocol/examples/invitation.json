@@ -1,0 +1,7 @@
+{
+  "admin" : false,
+  "email" : "sam@example.com",
+  "expiresAt" : 2000605000000,
+  "invitedBy" : "admin@example.com",
+  "type" : "invitation"
+}

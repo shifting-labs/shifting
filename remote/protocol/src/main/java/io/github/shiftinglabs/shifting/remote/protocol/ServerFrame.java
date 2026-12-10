@@ -31,20 +31,27 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * One message between a device and a Shifting Remote server: a JSON text frame named by {@code type}. A device proves itself
- * with a signed hello before anything else; a Mac the server doesn't know yet sets up as its admin or asks to join, and waits
- * for the admin's answer. Envelopes carry what devices seal for each other, which the server passes on without opening.
- * {@code remote/protocol/examples} holds one of each, which the Swift side reads too.
+ * with a signed hello before anything else. One the server doesn't know yet joins with a code, from the setup line or an
+ * admin's invite, or asks to join its person's account and waits until one of that account's devices approves it. Envelopes
+ * carry what devices seal for each other, which the server passes on without opening. {@code remote/protocol/examples} holds
+ * one of each, which the Swift side reads too.
  */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
 @JsonSubTypes({
         @JsonSubTypes.Type(value = ServerFrame.Challenge.class, name = "challenge"),
         @JsonSubTypes.Type(value = ServerFrame.Hello.class, name = "hello"),
-        @JsonSubTypes.Type(value = ServerFrame.Setup.class, name = "setup"),
+        @JsonSubTypes.Type(value = ServerFrame.Check.class, name = "check"),
+        @JsonSubTypes.Type(value = ServerFrame.Invitation.class, name = "invitation"),
+        @JsonSubTypes.Type(value = ServerFrame.Join.class, name = "join"),
         @JsonSubTypes.Type(value = ServerFrame.Ask.class, name = "ask"),
         @JsonSubTypes.Type(value = ServerFrame.Request.class, name = "request"),
         @JsonSubTypes.Type(value = ServerFrame.Leave.class, name = "leave"),
-        @JsonSubTypes.Type(value = ServerFrame.Roster.class, name = "roster"),
+        @JsonSubTypes.Type(value = ServerFrame.Exchange.class, name = "exchange"),
+        @JsonSubTypes.Type(value = ServerFrame.Account.class, name = "account"),
         @JsonSubTypes.Type(value = ServerFrame.Decide.class, name = "decide"),
+        @JsonSubTypes.Type(value = ServerFrame.People.class, name = "people"),
+        @JsonSubTypes.Type(value = ServerFrame.Manage.class, name = "manage"),
+        @JsonSubTypes.Type(value = ServerFrame.Invited.class, name = "invited"),
         @JsonSubTypes.Type(value = ServerFrame.Welcome.class, name = "welcome"),
         @JsonSubTypes.Type(value = ServerFrame.Member.class, name = "member"),
         @JsonSubTypes.Type(value = ServerFrame.Revoke.class, name = "revoke"),
@@ -67,10 +74,12 @@ public sealed interface ServerFrame
 {
     int PROTOCOL = 1;
     int MAX_ENVELOPE_BYTES = 4 * 1024 * 1024;
-    Pattern SETUP_CODE = Pattern.compile("[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){3}");
-    Pattern REQUEST_CODE = Pattern.compile("[0-9]{6}");
+    /** An exchange's document at most: an approval's steps and a phone's grant are a few hundred bytes. */
+    int MAX_EXCHANGE_BYTES = 16 * 1024;
+    /** A setup line's or an invite's code. */
+    Pattern JOIN_CODE = Pattern.compile("[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){3}");
     Pattern EMAIL = Pattern.compile("[^@\\s]+@[^@\\s]+");
-    Pattern MAC_NAME = Pattern.compile("[^\\p{Cc}]{1,64}");
+    Pattern DEVICE_NAME = Pattern.compile("[^\\p{Cc}]{1,64}");
     Pattern FEATURE = Pattern.compile("[a-z0-9-]{1,40}");
     Pattern COLLAPSE = Pattern.compile("[A-Za-z0-9:._-]{1,64}");
     Pattern PUSH_TOPIC = Pattern.compile("[A-Za-z0-9.-]{1,155}");
@@ -96,57 +105,86 @@ public sealed interface ServerFrame
         }
     }
 
-    /** The admin's own Mac, once: the code from the server's setup line, the admin's email, this Mac's name and the key that signed the hello. */
-    record Setup(String setupCode, String email, String name, byte[] publicKey, SignedPayload hello)
+    /** A device the server doesn't know, instead of a hello: what a setup line's or an invite's code is for, without using it up. */
+    record Check(String code)
             implements ServerFrame
     {
-        public Setup
+        public Check
         {
-            checkArgument(setupCode != null && SETUP_CODE.matcher(setupCode).matches(), "Invalid setup code");
-            checkMac(email, name);
+            checkArgument(code != null && JOIN_CODE.matcher(code).matches(), "Invalid code");
+        }
+    }
+
+    /**
+     * Server to a checking device, before it closes: whose account the code makes, whether that's an admin's, who invited them,
+     * and when an invite ends; a setup line has no inviter and doesn't end.
+     */
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
+    record Invitation(String email, boolean admin, Optional<String> invitedBy, OptionalLong expiresAt)
+            implements ServerFrame
+    {
+        public Invitation
+        {
+            checkEmail(email);
+            requireNonNull(invitedBy, "invitedBy is null");
+            invitedBy.ifPresent(ServerFrame::checkEmail);
+            requireNonNull(expiresAt, "expiresAt is null");
+        }
+    }
+
+    /**
+     * A device that joins with a code, which it uses up: the setup line's makes the admin's account, or starts it again with this
+     * device alone; an invite's makes the invited person's. It comes in as its account's first device, with its name and the key
+     * that signed the hello.
+     */
+    record Join(String code, String name, byte[] publicKey, SignedPayload hello)
+            implements ServerFrame
+    {
+        public Join
+        {
+            checkArgument(code != null && JOIN_CODE.matcher(code).matches(), "Invalid code");
+            checkName(name);
             pairingKey(requireNonNull(publicKey, "publicKey is null"));
             requireNonNull(hello, "hello is null");
         }
     }
 
     /**
-     * Any other Mac the server doesn't know: who asks, this Mac's name and the key that signed the hello. It waits on the same
-     * connection for the admin's answer; {@code again} starts a new request where the last one was answered.
+     * A person's next device: the email of the account it asks to join, its name and the key that signed the hello. It waits on
+     * the same connection until a device of that account approves it; {@code again} starts a new request where the last one was answered.
      */
     record Ask(String email, String name, byte[] publicKey, SignedPayload hello, boolean again)
             implements ServerFrame
     {
         public Ask
         {
-            checkMac(email, name);
+            checkEmail(email);
+            checkName(name);
             pairingKey(requireNonNull(publicKey, "publicKey is null"));
             requireNonNull(hello, "hello is null");
         }
     }
 
-    /** Server to an asking Mac: its request waits, with the code both sides show and its expiry, or how it was answered. */
+    /** Server to an asking device: its request waits until its expiry, or how it was answered. */
     @JsonInclude(JsonInclude.Include.NON_ABSENT)
-    record Request(State state, Optional<String> code, OptionalLong expiresAt)
+    record Request(State state, OptionalLong expiresAt)
             implements ServerFrame
     {
         public Request
         {
             requireNonNull(state, "state is null");
-            requireNonNull(code, "code is null");
             requireNonNull(expiresAt, "expiresAt is null");
-            boolean waiting = state == State.WAITING;
-            checkArgument(code.isPresent() == waiting && expiresAt.isPresent() == waiting, "Only a waiting request has a code and an expiry");
-            checkArgument(code.map(value -> REQUEST_CODE.matcher(value).matches()).orElse(true), "Invalid request code");
+            checkArgument(expiresAt.isPresent() == (state == State.WAITING), "Only a waiting request has an expiry");
         }
 
-        public static Request waiting(String code, long expiresAt)
+        public static Request waiting(long expiresAt)
         {
-            return new Request(State.WAITING, Optional.of(code), OptionalLong.of(expiresAt));
+            return new Request(State.WAITING, OptionalLong.of(expiresAt));
         }
 
         public static Request answered(State state)
         {
-            return new Request(state, Optional.empty(), OptionalLong.empty());
+            return new Request(state, OptionalLong.empty());
         }
 
         public enum State
@@ -158,48 +196,96 @@ public sealed interface ServerFrame
         }
     }
 
-    /** Mac to server: stop asking, or leave the server. */
+    /** Device to server: stop asking, or leave its account. */
     record Leave()
             implements ServerFrame {}
 
-    /** Server to the admin's Mac, on connecting and whenever it changes: the waiting requests and the Macs in. */
-    record Roster(List<Pending> requests, List<Joined> members)
+    /**
+     * Between a device asking to join an account and one of that account's devices, or between two devices of one account: a
+     * document the server passes on as it is. {@code deviceID} names the other side: to the server, where it goes; from it, where
+     * it came from.
+     */
+    record Exchange(@JsonProperty("deviceID") UUID deviceId, byte[] document)
             implements ServerFrame
     {
-        public Roster
+        public Exchange
         {
-            requests = ImmutableList.copyOf(requests);
-            members = ImmutableList.copyOf(members);
+            requireNonNull(deviceId, "deviceId is null");
+            checkArgument(document != null && document.length > 0 && document.length <= MAX_EXCHANGE_BYTES, "Invalid exchange document");
+        }
+    }
+
+    /**
+     * Server to each device of an account, on connecting and whenever it changes: the account's email and whether it's an admin's,
+     * its first device, the devices asking to join it, its devices, the signed entries that let them in, approvals and the notes
+     * that let phones in, and the devices removed from it this past week, so a phone's Mac forgets one someone else removed.
+     */
+    record Account(
+            String email,
+            boolean admin,
+            @JsonProperty("rootID") UUID rootId,
+            List<Waiting> waiting,
+            List<Device> devices,
+            List<SignedPayload> entries,
+            List<UUID> removed)
+            implements ServerFrame
+    {
+        public Account
+        {
+            checkEmail(email);
+            requireNonNull(rootId, "rootId is null");
+            waiting = ImmutableList.copyOf(waiting);
+            devices = ImmutableList.copyOf(devices);
+            entries = ImmutableList.copyOf(entries);
+            removed = ImmutableList.copyOf(removed);
+            checkArgument(waiting.size() <= 16 && devices.size() <= 64 && entries.size() <= 128 && removed.size() <= 64, "Too many devices");
         }
 
-        public record Pending(@JsonProperty("macID") UUID macId, String name, String email, String code, long askedAt, long expiresAt)
+        /** A device asking to join, the key it asked with, and the address it asked from. */
+        @JsonInclude(JsonInclude.Include.NON_ABSENT)
+        public record Waiting(@JsonProperty("deviceID") UUID deviceId, String name, byte[] publicKey, long askedAt, long expiresAt, Optional<String> address)
         {
-            public Pending
+            public Waiting
             {
-                requireNonNull(macId, "macId is null");
-                checkMac(email, name);
-                checkArgument(code != null && REQUEST_CODE.matcher(code).matches(), "Invalid request code");
+                requireNonNull(deviceId, "deviceId is null");
+                checkName(name);
+                pairingKey(requireNonNull(publicKey, "publicKey is null"));
+                requireNonNull(address, "address is null");
             }
         }
 
-        public record Joined(@JsonProperty("macID") UUID macId, String name, String email, long joinedAt, boolean admin)
+        public record Device(@JsonProperty("deviceID") UUID deviceId, String name, Kind kind, long joinedAt)
         {
-            public Joined
+            public Device
             {
-                requireNonNull(macId, "macId is null");
-                checkMac(email, name);
+                requireNonNull(deviceId, "deviceId is null");
+                checkName(name);
+                requireNonNull(kind, "kind is null");
+            }
+
+            /** A Mac or a task host, which run work; or a phone, which a Mac's note lets in. */
+            public enum Kind
+            {
+                @JsonProperty("mac") MAC,
+                @JsonProperty("phone") PHONE
             }
         }
     }
 
-    /** Admin's Mac to server: approve or decline a Mac's request, or remove a Mac. */
-    record Decide(@JsonProperty("macID") UUID macId, Choice choice)
+    /**
+     * Device to server: approve a device asking to join its account, with the {@link AccountEntry} that lets it in, or decline it;
+     * or remove one of its account's devices. An admin may remove anyone's.
+     */
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
+    record Decide(@JsonProperty("deviceID") UUID deviceId, Choice choice, Optional<SignedPayload> entry)
             implements ServerFrame
     {
         public Decide
         {
-            requireNonNull(macId, "macId is null");
+            requireNonNull(deviceId, "deviceId is null");
             requireNonNull(choice, "choice is null");
+            requireNonNull(entry, "entry is null");
+            checkArgument(entry.isPresent() == (choice == Choice.APPROVE), "Only an approval carries an entry");
         }
 
         public enum Choice
@@ -210,9 +296,71 @@ public sealed interface ServerFrame
         }
     }
 
+    /** Server to an admin's devices, on connecting and whenever it changes: everyone with an account here, and the invites. */
+    record People(List<Person> people, List<Invite> invites)
+            implements ServerFrame
+    {
+        public People
+        {
+            people = ImmutableList.copyOf(people);
+            invites = ImmutableList.copyOf(invites);
+            checkArgument(people.size() <= 256 && invites.size() <= 256, "Too many people");
+        }
+
+        public record Person(String email, boolean admin, long joinedAt, List<Account.Device> devices)
+        {
+            public Person
+            {
+                checkEmail(email);
+                devices = ImmutableList.copyOf(devices);
+            }
+        }
+
+        @JsonInclude(JsonInclude.Include.NON_ABSENT)
+        public record Invite(String email, long madeAt, long expiresAt, OptionalLong usedAt)
+        {
+            public Invite
+            {
+                checkEmail(email);
+                requireNonNull(usedAt, "usedAt is null");
+            }
+        }
+    }
+
+    /** An admin's device to server: invite someone or cancel their invite, make them an admin or a member, or remove them and their devices. */
+    record Manage(Action action, String email)
+            implements ServerFrame
+    {
+        public Manage
+        {
+            requireNonNull(action, "action is null");
+            checkEmail(email);
+        }
+
+        public enum Action
+        {
+            @JsonProperty("invite") INVITE,
+            @JsonProperty("uninvite") UNINVITE,
+            @JsonProperty("admin") ADMIN,
+            @JsonProperty("member") MEMBER,
+            @JsonProperty("remove") REMOVE
+        }
+    }
+
+    /** Server to the admin's device that invited someone, once: the invite's code; the server keeps only its hash. */
+    record Invited(String email, String code, long expiresAt)
+            implements ServerFrame
+    {
+        public Invited
+        {
+            checkEmail(email);
+            checkArgument(code != null && JOIN_CODE.matcher(code).matches(), "Invalid code");
+        }
+    }
+
     /**
      * Server to device once its hello checks out: the server's run, the sealing-key notes of its own devices, the presence frame of
-     * each of those devices as it stands, and whether it's the admin's Mac.
+     * each of those devices as it stands, and whether its account is an admin's.
      */
     record Welcome(int protocol, List<String> features, UUID run, List<SignedPayload> keys, List<Presence> peers, boolean admin)
             implements ServerFrame
@@ -492,11 +640,16 @@ public sealed interface ServerFrame
         }
     }
 
-    /** An email of at most 254 characters with one @, and a Mac name of 1 to 64 characters with no control characters. */
-    static void checkMac(String email, String name)
+    /** An email of at most 254 characters with one @. */
+    static void checkEmail(String email)
     {
         checkArgument(email != null && email.length() <= 254 && EMAIL.matcher(email).matches(), "Invalid email");
-        checkArgument(name != null && !name.isBlank() && MAC_NAME.matcher(name).matches(), "Invalid Mac name");
+    }
+
+    /** A device's name: 1 to 64 characters with no control characters. */
+    static void checkName(String name)
+    {
+        checkArgument(name != null && !name.isBlank() && DEVICE_NAME.matcher(name).matches(), "Invalid device name");
     }
 
     static List<String> checkFeatures(List<String> features)

@@ -1,0 +1,39 @@
+{
+  "admin" : true,
+  "devices" : [
+    {
+      "deviceID" : "551473EB-4F3D-41B0-BA1A-E5CCB2A5D649",
+      "joinedAt" : 1999990000000,
+      "kind" : "mac",
+      "name" : "Studio Mac"
+    },
+    {
+      "deviceID" : "E5D84653-C3E1-48E6-AE9F-DF130F475CF3",
+      "joinedAt" : 2000000000000,
+      "kind" : "phone",
+      "name" : "iPhone"
+    }
+  ],
+  "email" : "admin@example.com",
+  "entries" : [
+    {
+      "payload" : "eyJleHBpcmVzQXQiOjIwMDI1OTIwMDAwMDAsImlzc3VlZEF0IjoyMDAwMDAwMDAwMDAwLCJtYWNJRCI6IjU1MTQ3M0VCLTRGM0QtNDFCMC1CQTFBLUU1Q0NCMkE1RDY0OSIsInBob25lSUQiOiJFNUQ4NDY1My1DM0UxLTQ4RTYtQUU5Ri1ERjEzMEY0NzVDRjMiLCJwaG9uZU5hbWUiOiJpUGhvbmUiLCJwaG9uZVB1YmxpY0tleSI6Ik1Ga3dFd1lIS29aSXpqMENBUVlJS29aSXpqMERBUWNEUWdBRUhTSDNJK1RBQ0ZhMXR3Tmo1blo5Q0FGejFNZHZjd29XTDNMdnFGSTVuRVZFVTZDdU9UVkpSY2RtRUFxTEZ3QTlzbk1IbG9MUXRSMTk4NFgrMmlhU2tRPT0iLCJ2ZXJzaW9uIjoxfQ==",
+      "signature" : "MEUCID4aPk1jW3ACv17TE8ro3+QGa0iU9jvjOXonV8OjrqxaAiEAqvggXCaf9/XooQ9VN355GKB5EzSACbSLw0jjYR4JizI="
+    }
+  ],
+  "removed" : [
+    "9B2E4C71-6D3A-4F85-B1E0-2C7D8A9F4E36"
+  ],
+  "rootID" : "551473EB-4F3D-41B0-BA1A-E5CCB2A5D649",
+  "type" : "account",
+  "waiting" : [
+    {
+      "address" : "203.0.113.7",
+      "askedAt" : 2000000000000,
+      "deviceID" : "DB959967-1528-4349-ABC3-2E18300CF96E",
+      "expiresAt" : 2000086400000,
+      "name" : "Travel Mac",
+      "publicKey" : "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEdlm/1Qf/OO/mDET/mOIxu4yMvfE7YL2+ZkRXT3KWSJZawfEhxwF5hPQhrgwfGZiKypB497KrjdWAlRsJr5ktUw=="
+    }
+  ]
+}

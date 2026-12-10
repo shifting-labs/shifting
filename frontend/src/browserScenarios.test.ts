@@ -78,7 +78,7 @@ testBrowserScenarios([
     fixture: { prefix: 'shifting-google-', entry: 'src/integrations/fixtures/googleBrowser.tsx', global: 'GoogleTests', styles: true, width: 1120, height: 820 },
   },
   {
-    name: 'joins a Remote server by asking or with the setup line, and lets its admin answer and remove Macs in Chromium',
+    name: 'joins a Remote server with a code or by asking, and lets a device approve the next one and an admin manage people in Chromium',
     expected: 5, timeout: 30_000,
     fixture: { prefix: 'shifting-remote-server-', entry: 'src/settings/fixtures/remoteServerBrowser.tsx', global: 'RemoteServerTests', styles: true, width: 1000, height: 800 },
   },

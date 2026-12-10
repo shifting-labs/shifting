@@ -12,25 +12,39 @@
  * limitations under the License.
  */
 
+import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
-import type { RemoteServerStatus } from './contracts';
+import type { RemoteAccount, RemoteServerStatus } from './contracts';
 import { createRemoteBridge } from './preload';
 import { RemoteServerContents, RemoteServerSettings, type RemoteActions, type RemoteHost } from './renderer';
 import { RemoteHostProvider } from './renderer/host';
+import { JoinReview } from './renderer/RemoteServerSettings';
 
 const invoke = vi.fn();
 const host: RemoteHost = {
   bridge: createRemoteBridge({ invoke }), macName: vi.fn(), openIPhoneAccess: vi.fn(), openExternal: vi.fn(), Dialog: () => null,
 };
-const act: RemoteActions = { join: vi.fn(), leave: vi.fn(), retry: vi.fn(), decide: vi.fn() };
-const now = Date.UTC(2026, 11, 7, 12);
-const base: RemoteServerStatus = { host: 'shifting.example.com', email: 'jane@example.com', name: 'Jane’s MacBook Pro', setup: false, state: 'paused' };
+const act: RemoteActions = { join: vi.fn(), leave: vi.fn(), retry: vi.fn(), check: vi.fn(), compare: vi.fn(), decide: vi.fn(), manage: vi.fn() };
+const now = Date.UTC(2026, 11, 10, 12);
+const at = (day: number) => Date.UTC(2026, 11, day, 12);
+const base: RemoteServerStatus = { host: 'shifting.example.com', email: 'jane@example.com', name: 'Studio Mac', state: 'paused' };
+const TRAVEL = '0F8FAD5B-D9CB-469F-A165-70867728950E';
+
+function markup(content: ReactNode): string {
+  return renderToStaticMarkup(<RemoteHostProvider host={host}>{content}</RemoteHostProvider>);
+}
+
+const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
 function page(status: RemoteServerStatus | null, retrying = false): string {
-  return renderToStaticMarkup(<RemoteHostProvider host={host}>
-    <RemoteServerContents status={status} now={now} macName="Jane’s MacBook Pro" busy={false} retrying={retrying} act={act} />
-  </RemoteHostProvider>).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  return words(markup(<RemoteServerContents status={status} now={now} macName="Studio Mac" busy={false} retrying={retrying} act={act} />));
+}
+
+/** The buttons drawn, each as its label, marked when it can't be pressed. */
+function buttons(status: RemoteServerStatus): string[] {
+  const html = markup(<RemoteServerContents status={status} now={now} macName="Studio Mac" busy={false} retrying={false} act={act} />);
+  return [...html.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map(([, attributes, label]) => `${words(label).trim()}${/ disabled=""/.test(attributes) ? ' (off)' : ''}`);
 }
 
 it('reads nothing until the page opens on the desktop', () => {
@@ -38,39 +52,121 @@ it('reads nothing until the page opens on the desktop', () => {
   expect(invoke).not.toHaveBeenCalled();
 });
 
-it('draws each state the helper reports', () => {
-  expect(page(null)).toContain('Server address From whoever runs the server. If that’s you, paste the setup line it printed.');
-  expect(page({ ...base, host: '10.0.4.20', fingerprint: '7F3A-91C2', state: 'wrongKey' }))
-    .toContain('The server at 10.0.4.20 isn’t 7F3A-91C2. Check the address with your admin.');
-  expect(page({ ...base, setup: true, state: 'refused', closeCode: 4403 })).toContain('That setup line or email isn’t this server’s.');
+it('joins with an invite or a setup line, or adds this Mac to an account it has', () => {
+  expect(page(null)).toContain('Invite or setup line From an admin of the server. If you run it, paste the setup line it printed. '
+    + 'Joined already, on another Mac or your iPhone? Add this Mac to your account; a device you have approves it. Add this Mac '
+    + 'With a server, your iPhone and this Mac reach each other in under a second instead of several. iCloud keeps working underneath. Run your own server Continue');
+  expect(markup(<RemoteServerContents status={null} now={now} macName="Studio Mac" busy={false} retrying={false} act={act} />))
+    .toContain('placeholder="shifting://join?server=…"');
+  // A code that stopped being good between checking and joining says so where it was pasted.
+  expect(page({ ...base, email: '', joining: 'code', state: 'refused', closeCode: 4403 }))
+    .toContain('Invite or setup line That invite or setup line isn’t good any more. Ask an admin for a new one.');
+  expect(page({ ...base, host: '10.0.4.20', fingerprint: '7F3A-91C2', joining: 'code', state: 'wrongKey' }))
+    .toContain('Invite or setup line The server at 10.0.4.20 isn’t 7F3A-91C2. Check the address with your admin.');
+  // Asking as a next device goes back to its own form, the address and email filled to correct.
+  expect(page({ ...base, host: '10.0.4.20', fingerprint: '7F3A-91C2', joining: 'ask', state: 'wrongKey' }))
+    .toContain('Server address The server at 10.0.4.20 isn’t 7F3A-91C2. Check the address with your admin. Your email The email you joined with. '
+      + 'A device already in your account approves this Mac. Nobody else can. Join with an invite instead Continue');
+});
+
+it('shows what joining means before anything is sent', () => {
+  const review = (admin: boolean) => words(markup(<JoinReview macName="Studio Mac" busy={false} onCancel={vi.fn()} onJoin={vi.fn()} review={{
+    host: 'shifting.example.com', code: 'K7QF-2M9D-XW4H-PT6R',
+    invitation: admin ? { email: 'admin@example.com', admin } : { email: 'jane@example.com', admin, invitedBy: 'admin@example.com', expiresAt: at(17) },
+  }} />));
+  const invited = review(false);
+  expect(invited).toContain('shifting.example.com Studio Mac joins as jane@example.com, invited by admin@example.com. What goes through it');
+  expect(invited).toContain('What the server can see Your email, your devices’ names, which devices talk, when, and how big each message is. It can’t read them.');
+  expect(invited).toContain('Your iPhones join through this Mac. Nothing to type on them. Cancel Join');
+  expect(invited).not.toContain('Who gets in');
+  const setup = review(true);
+  expect(setup).toContain('From the setup line. You become its first admin, admin@example.com, with Studio Mac as your first device. '
+    + 'Who gets in Only people you or another admin invite. Knowing the address lets nobody in.');
+  expect(setup).toContain('Cancel Set up');
+});
+
+it('waits for one of your devices, showing the digits once it compares', () => {
+  const waiting: RemoteServerStatus = { ...base, email: 'jane@example.com', name: 'Travel Mac', joining: 'ask', state: 'waiting', expiresAt: now + 86_400_000 };
+  const before = page(waiting);
+  expect(before).toContain('shifting.example.com Waiting for you to approve it on one of your devices Cancel request '
+    + 'Your code Open Settings → Remote server on one of your devices. Requests last 24 hours. This page moves on by itself once you approve.');
+  expect(before).not.toMatch(/\d{3} \d{3}/);
+  expect(page({ ...waiting, digits: '482913', approver: 'Studio Mac' })).toContain('Waiting for you to approve it on Studio Mac Cancel request '
+    + 'Your code Your other device shows the same digits. Approve there only if they match. 482 913');
+});
+
+it('draws the states that stay as they were', () => {
   expect(page({ ...base, state: 'connecting' })).toContain('shifting.example.com Connecting… Remove');
   expect(page({ ...base, state: 'connecting', nextTryAt: now + 7_400 })).toContain('Can’t reach it · trying again in 8 s Try now Remove');
   expect(page({ ...base, state: 'connecting' }, true)).toContain('Can’t reach it · trying now');
-  expect(page({ ...base, state: 'waiting', requestCode: '482913', expiresAt: now + 86_400_000 }))
-    .toContain('Waiting for the admin to approve Cancel request Your code The admin sees the same code with your request. 482 913');
-  expect(page({ ...base, state: 'declined' })).toContain('The admin declined this request. Ask again Remove');
+  expect(page({ ...base, state: 'declined', approver: 'Studio Mac' })).toContain('Studio Mac declined this request. Ask again Remove');
   expect(page({ ...base, state: 'expired' })).toContain('No answer within 24 hours. Ask again Remove');
-  expect(page({ ...base, state: 'removed' })).toContain('The admin removed this Mac. Ask again Remove Your iPhones still reach this Mac through iCloud.');
+  expect(page({ ...base, state: 'removed' })).toContain('This Mac was removed from your account. Ask again Remove Your iPhones still reach this Mac through iCloud.');
+  expect(page({ ...base, email: '', state: 'removed' })).not.toContain('Ask again');
   expect(page({ ...base, state: 'refused', closeCode: 4426 })).toContain('Update Shifting or the server so they match Remove');
   expect(page({ ...base, state: 'refused', closeCode: 4409 })).toContain('Another copy of Shifting on this Mac is using this server Remove');
   expect(page({ ...base, state: 'refused', closeCode: 4401 })).toContain('That server didn’t accept this Mac Remove');
   expect(page({ ...base, state: 'refused', closeCode: 4429 })).toContain('Too many requests from here. Ask again in an hour. Ask again Remove');
   expect(page(base)).toContain('Paused while iPhone access is off Open iPhone access Remove');
-  expect(page({ ...base, state: 'connected', admin: false })).toContain('shifting.example.com Connected Remove');
-  expect(page({ ...base, state: 'connected', admin: false })).not.toContain('Requests');
 });
 
-it('shows the admin the requests and members, with the address to share', () => {
-  const admin = page({ ...base, host: '10.0.4.20', fingerprint: '7F3A-91C2', email: 'admin@example.com', name: 'Studio Mac', state: 'connected', admin: true, roster: {
-    requests: [{ macID: 'mac-2', name: 'Jane’s MacBook Pro', email: 'jane@example.com', code: '482913', askedAt: now - 120_000, expiresAt: now + 86_000_000 }],
-    members: [
-      { macID: 'mac-3', name: 'Sam’s Mac mini', email: 'sam@example.com', joinedAt: Date.UTC(2026, 11, 4, 12), admin: false },
-      { macID: 'mac-1', name: 'Studio Mac', email: 'admin@example.com', joinedAt: Date.UTC(2026, 11, 1, 12), admin: true },
+it('lets you approve your own next devices, once the digits show', () => {
+  const account: RemoteAccount = {
+    email: 'jane@example.com', admin: false,
+    waiting: [{ deviceID: TRAVEL, name: 'Travel Mac', askedAt: now - 60_000, expiresAt: now + 86_000_000, digits: '482913' }],
+    devices: [
+      { deviceID: '7C9E6679-7425-40DE-944B-E07FC1F90AE7', name: 'Jane’s iPhone', kind: 'phone', joinedAt: at(9), approvedBy: 'Studio Mac', thisDevice: false },
+      { deviceID: '16FD2706-8BAF-433B-82EB-8C7FADA847DA', name: 'Studio Mac', kind: 'mac', joinedAt: at(8), thisDevice: true },
     ],
-  } });
-  expect(admin).toContain('10.0.4.20 · 7F3A-91C2 Connected · you’re the admin Remove');
-  expect(admin).toContain('Requests Jane’s MacBook Pro jane@example.com · code 482 913 · 2 min ago Decline Approve');
-  expect(admin).toContain('Members Studio Mac admin@example.com · this Mac · admin Sam’s Mac mini sam@example.com · joined Dec 4 Remove');
-  expect(admin).toContain('Share the address so people can ask: 10.0.4.20 · 7F3A-91C2. Only you let them in. Copy address');
-  expect(page({ ...base, state: 'connected', admin: true, roster: { requests: [], members: [] } })).toContain('No requests waiting.');
+  };
+  const member: RemoteServerStatus = { ...base, joining: null, state: 'connected', admin: false, account };
+  const connected = page(member);
+  expect(connected).toContain('shifting.example.com Connected as jane@example.com Remove Waiting for you Travel Mac wants to join your account '
+    + 'Approve only if Travel Mac shows these digits · asked 1 min ago 482 913 Decline Approve');
+  expect(connected).toContain('Your devices Studio Mac This Mac · first device Jane’s iPhone Approved by Studio Mac · joined Dec 9 Remove '
+    + 'Every device here reaches every computer in your account. Removing one cuts it off at once.');
+  expect(connected).not.toContain('People');
+  expect(buttons(member)).toEqual(['Remove', 'Decline', 'Approve', 'Remove']);
+  // Until this Mac and Travel Mac have compared, there's nothing to check, so nothing to approve.
+  expect(buttons({ ...member, account: { ...account, waiting: [{ ...account.waiting[0], digits: undefined }] } })).toEqual(['Remove', 'Decline', 'Approve (off)', 'Remove']);
+  const settled = page({ ...member, account: { ...account, waiting: [], devices: [{ ...account.devices[1], approvedBy: 'Jane’s iPhone' }, account.devices[0]] } });
+  expect(settled).not.toContain('Waiting for you');
+  expect(settled).toContain('Your devices Studio Mac This Mac · joined Dec 8');
+});
+
+it('shows an admin the people, their devices and the open invites', () => {
+  const studio = { deviceID: '16FD2706-8BAF-433B-82EB-8C7FADA847DA', name: 'Studio Mac', kind: 'mac', joinedAt: at(1) } as const;
+  const iphone = { deviceID: '7C9E6679-7425-40DE-944B-E07FC1F90AE7', name: 'iPhone 15', kind: 'phone', joinedAt: at(2) } as const;
+  const you = { email: 'admin@example.com', admin: true, joinedAt: at(1), devices: [studio, iphone] };
+  const jane = { email: 'jane@example.com', admin: false, joinedAt: at(8), devices: [
+    { deviceID: TRAVEL, name: 'Travel Mac', kind: 'mac', joinedAt: at(8) } as const,
+    { deviceID: 'A1B2C3D4-0000-4000-8000-000000000002', name: 'Jane’s iPhone', kind: 'phone', joinedAt: at(9) } as const] };
+  const sam = { email: 'sam@example.com', admin: true, joinedAt: at(4),
+    devices: [{ deviceID: 'A1B2C3D4-0000-4000-8000-000000000001', name: 'Sam’s Mac mini', kind: 'mac', joinedAt: at(4) } as const] };
+  const invites = [
+    { email: 'kim@example.com', madeAt: at(10) - 3_600_000, expiresAt: at(17) },
+    { email: 'jane@example.com', madeAt: at(6), expiresAt: at(13), usedAt: at(8) },
+    { email: 'lee@example.com', madeAt: at(1), expiresAt: at(8) },
+  ];
+  const account: RemoteAccount = { email: 'admin@example.com', admin: true, waiting: [],
+    devices: [{ ...studio, thisDevice: true }, { ...iphone, approvedBy: 'Studio Mac', thisDevice: false }] };
+  const admin: RemoteServerStatus = { ...base, email: 'admin@example.com', state: 'connected', admin: true, account, people: { people: [you, sam, jane], invites } };
+  const people = page(admin);
+  expect(people).toContain('shifting.example.com Connected as admin@example.com · you’re an admin Remove');
+  expect(people).toContain('Your devices Studio Mac This Mac · first device iPhone 15 Approved by Studio Mac · joined Dec 2 Remove');
+  expect(people).toContain('People admin@example.com You · admin · 2 devices Step down sam@example.com Admin · 1 device · joined Dec 4 Make member Remove '
+    + 'jane@example.com Member · 2 devices · joined Dec 8 Make admin Remove kim@example.com Invited Dec 10 · ends Dec 17 New link Cancel invite '
+    + 'Invites work once, for 7 days, for the email you name. Admins never see anyone’s tasks, prompts or code. Invite someone');
+  // Used and ended invites go; a person's devices stay folded until their email is pressed.
+  expect(people).not.toContain('lee@example.com');
+  expect(people).not.toContain('Invited Dec 6');
+  expect(people).not.toContain('Travel Mac');
+  expect(markup(<RemoteServerContents status={admin} now={now} macName="Studio Mac" busy={false} retrying={false} act={act} />))
+    .toContain('<button type="button" class="remote-person" aria-expanded="false">jane@example.com');
+  // The last admin can't step down.
+  const alone = page({ ...admin, people: { people: [you, jane], invites } });
+  expect(alone).toContain('You · admin · 2 devices jane@example.com');
+  expect(alone).not.toContain('Step down');
+  // A member sees no People, even if the helper still has them.
+  expect(page({ ...admin, admin: false, account: { ...account, admin: false } })).not.toContain('People');
 });

@@ -20,16 +20,13 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
-import java.util.Optional;
 
 public interface JoinRequestRepository
         extends JpaRepository<JoinRequestEntity, String>
 {
-    List<JoinRequestEntity> findByStateAndExpiresAtGreaterThanOrderByAskedAt(Request.State state, long now);
+    List<JoinRequestEntity> findByEmailAndStateAndExpiresAtGreaterThanOrderByAskedAt(String email, Request.State state, long now);
 
-    Optional<JoinRequestEntity> findByCodeAndStateAndExpiresAtGreaterThan(String code, Request.State state, long now);
-
-    boolean existsByCodeAndStateAndExpiresAtGreaterThan(String code, Request.State state, long now);
+    long countByEmailAndStateAndExpiresAtGreaterThan(String email, Request.State state, long now);
 
     long countByStateAndExpiresAtGreaterThan(Request.State state, long now);
 

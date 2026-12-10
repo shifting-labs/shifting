@@ -22,11 +22,15 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static io.github.shiftinglabs.shifting.support.DeviceSignatures.pairingKey;
 import static java.util.Objects.requireNonNull;
 
-/** A Mac's note that one phone, with this pairing key, may use the server, for at most 30 days. */
+/**
+ * A Mac's note that one phone, by this name and pairing key, may use the server, for at most 30 days. The phone belongs to the
+ * Mac's account, and the note is the phone's entry in that account's list.
+ */
 public record ServerMember(
         int version,
         @JsonProperty("macID") UUID macId,
         @JsonProperty("phoneID") UUID phoneId,
+        String phoneName,
         byte[] phonePublicKey,
         long issuedAt,
         long expiresAt)
@@ -39,6 +43,7 @@ public record ServerMember(
         checkArgument(version == 1, "Unsupported member version");
         requireNonNull(macId, "macId is null");
         requireNonNull(phoneId, "phoneId is null");
+        ServerFrame.checkName(phoneName);
         pairingKey(requireNonNull(phonePublicKey, "phonePublicKey is null"));
         checkArgument(issuedAt >= 0 && expiresAt > issuedAt && expiresAt - issuedAt <= MAX_LIFETIME, "Invalid member lifetime");
     }

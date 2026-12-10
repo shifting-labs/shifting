@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-import type { RemoteServerJoin, RemoteServerStatus } from '@shifting/remote/contracts';
+import type { RemoteAccount, RemoteInvitation, RemotePeople, RemoteServerJoin, RemoteServerStatus } from '@shifting/remote/contracts';
 import { createRoot, type Root } from 'react-dom/client';
 import { assert, button, changeInput, element, runScenarios, settle, until } from '../../fixtures/harness';
 import type { Bridge } from '../../types';
@@ -20,28 +20,48 @@ import RemoteServerPage from '../RemoteServerPage';
 import '../../index.css';
 import '../../css/settings-window.css';
 
+/** What the stand-in helper does beside recording each request; each scenario gives the parts it uses. */
+type Helper = {
+  join: (join: RemoteServerJoin) => RemoteServerStatus | null;
+  /** Null turns the code away. */
+  check: (code: string) => RemoteInvitation | null;
+  decide: (deviceID: string, choice: string) => void;
+  manage: (action: string, email: string) => void;
+};
+
 let root: Root | null = null;
 let status: RemoteServerStatus | null;
 let calls: string[];
-const JANE = '0f8fad5b-d9cb-469f-a165-70867728950e';
-const SAM = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+const DAY = 86_400_000;
+const INVITE = 'K7QF-2M9D-XW4H-PT6R';
+const SETUP = 'ABCD-EFGH-JKLM-NPQR';
 const STUDIO = '16fd2706-8baf-433b-82eb-8c7fada847da';
-const member = { host: 'shifting.example.com', email: 'jane@example.com', name: 'Jane’s MacBook Pro', setup: false } as const;
+const TRAVEL = '0f8fad5b-d9cb-469f-a165-70867728950e';
+const PHONE = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+const SAM_MAC = 'a1b2c3d4-0000-4000-8000-000000000001';
+const JANE_PHONE = 'a1b2c3d4-0000-4000-8000-000000000002';
+const server = { host: 'shifting.example.com', email: 'jane@example.com', name: 'Studio Mac' } as const;
 
 /** The settings window's page column at the narrowest window: 1000 wide less the 320 px sidebar. */
-async function mount(initial: RemoteServerStatus | null, joined: (join: RemoteServerJoin) => RemoteServerStatus | null = () => null) {
+async function mount(initial: RemoteServerStatus | null, helper: Partial<Helper> = {}, macName = 'Studio Mac') {
   root?.unmount();
   document.body.innerHTML = '<div id="root" style="width:680px;height:100vh;overflow:auto;padding:34px 44px;box-sizing:border-box"></div>';
   status = initial === null ? null : structuredClone(initial);
   calls = [];
   const answer = async () => structuredClone(status);
   const bridge: Partial<Bridge> = {
-    readCompanion: async () => ({ macName: 'Jane’s MacBook Pro' }) as Awaited<ReturnType<Bridge['readCompanion']>>,
-    openExternal: async url => { calls.push(`open ${url}`); },
+    readCompanion: async () => ({ macName }) as Awaited<ReturnType<Bridge['readCompanion']>>,
+    openInAppBrowser: async url => { calls.push(`open ${url}`); },
     getRemoteServer: answer,
-    setRemoteServer: async join => { calls.push(join === null ? 'leave' : `join ${JSON.stringify(join)}`); status = join === null ? null : joined(join); return answer(); },
+    setRemoteServer: async join => { calls.push(join === null ? 'leave' : `join ${JSON.stringify(join)}`); status = join === null ? null : helper.join?.(join) ?? null; return answer(); },
     retryRemoteServer: async () => { calls.push('retry'); return answer(); },
-    decideRemoteServer: async (macID, choice) => { calls.push(`${choice} ${macID}`); return answer(); },
+    checkRemoteCode: async code => {
+      calls.push(`check ${JSON.stringify(code)}`);
+      return helper.check?.(code.code) ?? null;
+    },
+    compareRemoteDevice: async deviceID => { calls.push(`compare ${deviceID}`); return answer(); },
+    decideRemoteDevice: async (deviceID, choice) => { calls.push(`${choice} ${deviceID}`); helper.decide?.(deviceID, choice); return answer(); },
+    manageRemotePerson: async (action, email) => { calls.push(`${action} ${email}`); helper.manage?.(action, email); return answer(); },
   };
   window.bridge = bridge as Bridge;
   root = createRoot(element('#root'));
@@ -49,83 +69,237 @@ async function mount(initial: RemoteServerStatus | null, joined: (join: RemoteSe
   await until(() => document.querySelector('.setw-card') !== null, `The page reads the helper: ${text()}`);
 }
 
-const text = () => document.body.textContent?.replace(/\s+/g, ' ') ?? '';
+/** As drawn, so a row's title and the line under it read apart. */
+const text = () => document.body.innerText.replace(/\s+/g, ' ');
+const has = (label: string) => [...document.querySelectorAll('button')].some(candidate => candidate.textContent?.trim() === label);
 
-function fill(address: string, email: string) {
-  changeInput(element<HTMLInputElement>('#remote-address'), address);
-  changeInput(element<HTMLInputElement>('#remote-email'), email);
+/** The row that says this, for the buttons in it. */
+function row(words: string): HTMLElement {
+  const found = [...document.querySelectorAll<HTMLElement>('.setw-row')].find(candidate => candidate.textContent?.includes(words));
+  assert(found !== undefined, `Missing row: ${words}`);
+  return found;
+}
+
+function link(label: string): HTMLAnchorElement {
+  const found = [...document.querySelectorAll<HTMLAnchorElement>('a')].find(candidate => candidate.textContent?.trim() === label);
+  assert(found !== undefined, `Missing link: ${label}`);
+  return found;
+}
+
+const dialog = () => document.querySelector<HTMLDialogElement>('dialog[open]');
+
+function connected(account: RemoteAccount, more: Partial<RemoteServerStatus> = {}): RemoteServerStatus {
+  return { ...server, email: account.email, joining: null, state: 'connected', admin: account.admin, account, ...more };
 }
 
 export async function run() {
   const scenarios: Record<string, () => Promise<void>> = {
-    async 'asks to join after showing what moves, then waits with its code'() {
-      await mount(null, join => ({ ...member, ...join, state: 'waiting', requestCode: '482913', expiresAt: Date.now() + 86_400_000 }));
-      fill('shifting example', 'jane@example.com');
+    async 'joins with an invite link or the setup line after showing what moves'() {
+      await mount(null, {
+        check: code => code === INVITE ? { email: 'jane@example.com', admin: false, invitedBy: 'admin@example.com', expiresAt: Date.now() + 6 * DAY }
+          : code === SETUP ? { email: 'admin@example.com', admin: true } : null,
+        join: join => ({ ...server, ...join, email: '', joining: 'code', state: 'connecting' }),
+      });
+      const field = () => element<HTMLInputElement>('#remote-invite');
+      changeInput(field(), 'shifting.example.com');
       button('Continue').click(); await settle();
-      assert(text().includes('Enter the address your admin gave you') && element('#remote-address').getAttribute('aria-invalid') === 'true',
-        'An address it can’t read says so beside the field');
-      fill(' shifting.example.com ', 'jane');
-      button('Continue').click(); await settle();
-      assert(text().includes('Enter your email') && calls.length === 0, 'A wrong email says so too, and nothing is sent');
-      fill('shifting.example.com', 'jane@example.com');
-      button('Continue').click(); await settle();
-      assert(text().includes('Jane’s MacBook Pro asks to join as jane@example.com. The admin decides.') && text().includes('What the server can see')
-        && !text().includes('Who gets in') && calls.length === 0, 'Continue shows what moves before anything is sent');
-      button('Ask to join').click();
-      await until(() => text().includes('482 913'), 'The request waits with its code');
-      assert(calls.join() === `join ${JSON.stringify({ host: 'shifting.example.com', email: 'jane@example.com', name: 'Jane’s MacBook Pro' })}`, 'It asks once, as this Mac');
-      status = { ...member, state: 'connected', admin: false };
-      await until(() => text().includes('Connected') && !text().includes('482 913'), 'The page moves on by itself once the admin approves');
-    },
-    async 'sets up the admin’s Mac from the setup line'() {
-      await mount(null, join => ({ ...member, ...join, setup: true, state: 'connecting' }));
-      fill('10.0.4.20 · 7F3A-91C2/ABCD-EFGH-JKMN-PQRS', 'admin@example.com');
-      button('Continue').click(); await settle();
-      assert(text().includes('From the setup line. Jane’s MacBook Pro becomes the admin, admin@example.com.') && text().includes('Who gets in'),
-        'The setup line makes this Mac the admin');
+      assert(text().includes('Paste the whole invite link or setup line.') && field().getAttribute('aria-invalid') === 'true' && calls.length === 0,
+        'Something without a code says so beside the field, and nothing is sent');
+      changeInput(field(), 'shifting://join?server=shifting.example.com&invite=WXYZ-2345-6789-ABCD');
+      button('Continue').click();
+      await until(() => text().includes('That invite or setup line isn’t good any more. Ask an admin for a new one.'), 'A code the server turns away says so beside the field');
+      changeInput(field(), `  shifting://join?server=shifting.example.com&invite=${INVITE.toLowerCase()}  `);
+      button('Continue').click();
+      await until(() => text().includes('Studio Mac joins as jane@example.com, invited by admin@example.com.'), 'An invite says whose account it joins');
+      assert(text().includes('What the server can see') && !text().includes('Who gets in') && calls.at(-1) === `check ${JSON.stringify({ host: 'shifting.example.com', code: INVITE })}`,
+        'Continue checks the code and shows what moves before joining');
+      button('Cancel').click(); await settle();
+      assert(field().value.includes(INVITE.toLowerCase()), 'Cancel goes back with the invite still pasted');
+      button('Continue').click();
+      await until(() => has('Join'), 'Continue shows it again');
+      button('Join').click();
+      await until(() => text().includes('Connecting…'), 'Join connects');
+      assert(calls.at(-1) === `join ${JSON.stringify({ host: 'shifting.example.com', code: INVITE, name: 'Studio Mac' })}`, 'It joins once, with the code, as this Mac');
+      status = null;
+      await until(() => document.querySelector('#remote-invite') !== null, 'A server forgotten elsewhere shows the form again');
+      assert(field().value === '', 'The used invite is gone from the field');
+      changeInput(field(), `10.0.4.20 · 7F3A-91C2/${SETUP}`);
+      button('Continue').click();
+      await until(() => text().includes('From the setup line. You become its first admin, admin@example.com, with Studio Mac as your first device.') && text().includes('Who gets in'),
+        'The setup line makes this Mac its first admin');
       button('Set up').click();
-      await until(() => text().includes('Connecting…'), 'It connects to set up');
-      assert(calls.join() === `join ${JSON.stringify({ host: '10.0.4.20', fingerprint: '7F3A-91C2', setupCode: 'ABCD-EFGH-JKMN-PQRS', email: 'admin@example.com',
-        name: 'Jane’s MacBook Pro' })}`, 'The fingerprint and setup code go with it');
+      await until(() => text().includes('Connecting…'), 'Set up connects');
+      assert(calls.at(-1) === `join ${JSON.stringify({ host: '10.0.4.20', fingerprint: '7F3A-91C2', code: SETUP, name: 'Studio Mac' })}`, 'The fingerprint goes with the code');
     },
-    async 'answers requests and asks before removing a member or the server'() {
-      await mount({ host: '10.0.4.20', fingerprint: '7F3A-91C2', email: 'admin@example.com', name: 'Studio Mac', setup: false, state: 'connected', admin: true, roster: {
-        requests: [{ macID: JANE, name: 'Jane’s MacBook Pro', email: 'jane@example.com', code: '482913', askedAt: Date.now() - 120_000, expiresAt: Date.now() + 86_000_000 }],
-        members: [{ macID: STUDIO, name: 'Studio Mac', email: 'admin@example.com', joinedAt: Date.now() - 86_400_000, admin: true },
-          { macID: SAM, name: 'Sam’s Mac mini', email: 'sam@example.com', joinedAt: Date.now() - 3_600_000, admin: false }],
-      } });
-      button('Approve').click(); await settle();
-      await until(() => calls.includes(`approve ${JANE}`) && !button('Approve').disabled, 'Approve answers that request');
-      const sam = [...document.querySelectorAll<HTMLElement>('.setw-row')].find(row => row.textContent?.includes('Sam’s Mac mini'));
-      assert(sam !== undefined, 'Sam’s Mac is a member');
-      button('Remove', sam).click(); await settle();
-      assert(text().includes('Remove Sam’s Mac mini?') && text().includes('To come back, sam@example.com asks again and you approve.') && calls.length === 1,
-        'Removing a member asks first');
-      button('Remove Mac').click();
-      await until(() => calls.includes(`remove ${SAM}`), 'Confirming removes it');
-      await until(() => document.querySelector('dialog[open]') === null, 'The question closes');
-      button('Remove').click(); await settle();
-      assert(text().includes('Remove 10.0.4.20 · 7F3A-91C2?') && text().includes('set it up with a new setup line'), 'Removing the server asks first');
+    async 'adds this Mac to its account and waits for the digits'() {
+      await mount(null, { join: join => ({ ...server, ...join, email: join.email ?? '', joining: 'ask', state: 'waiting', expiresAt: Date.now() + DAY }) }, 'Travel Mac');
+      button('Add this Mac').click(); await settle();
+      link('Join with an invite instead').click(); await settle();
+      assert(document.querySelector('#remote-invite') !== null, 'It can go back to the invite');
+      button('Add this Mac').click(); await settle();
+      const address = element<HTMLInputElement>('#remote-address');
+      const email = element<HTMLInputElement>('#remote-email');
+      changeInput(address, 'shifting example');
+      changeInput(email, 'jane@example.com');
+      button('Continue').click(); await settle();
+      assert(text().includes('Enter the server’s address') && address.getAttribute('aria-invalid') === 'true' && calls.length === 0, 'An address it can’t read says so');
+      changeInput(address, ' shifting.example.com ');
+      changeInput(email, 'jane');
+      button('Continue').click(); await settle();
+      assert(text().includes('Enter your email, like you@example.com.') && calls.length === 0, 'A wrong email says so too, and nothing is sent');
+      changeInput(email, 'jane@example.com');
+      button('Continue').click();
+      await until(() => text().includes('Waiting for you to approve it on one of your devices'), 'It asks, then waits for one of your devices');
+      assert(text().includes('Open Settings → Remote server on one of your devices.') && document.querySelector('output') === null, 'No digits show until a device compares');
+      assert(calls.join() === `join ${JSON.stringify({ host: 'shifting.example.com', email: 'jane@example.com', name: 'Travel Mac' })}`, 'It asks once, by email, as this Mac');
+      status = { ...server, name: 'Travel Mac', joining: 'ask', state: 'waiting', digits: '482913', approver: 'Studio Mac' };
+      await until(() => text().includes('482 913') && text().includes('Waiting for you to approve it on Studio Mac'), 'The digits show once Studio Mac compares');
+      status = connected({ email: 'jane@example.com', admin: false, waiting: [], devices: [
+        { deviceID: TRAVEL, name: 'Travel Mac', kind: 'mac', joinedAt: Date.now(), approvedBy: 'Studio Mac', thisDevice: true },
+        { deviceID: STUDIO, name: 'Studio Mac', kind: 'mac', joinedAt: Date.now() - DAY, thisDevice: false }] }, { name: 'Travel Mac' });
+      await until(() => text().includes('Connected as jane@example.com') && !text().includes('482 913'), 'The page moves on by itself once approved');
+      assert(text().includes('Travel Mac This Mac · joined') && text().includes('Studio Mac First device · joined'), 'It lists your devices, this Mac first');
+    },
+    async 'approves its own next device once the digits show, and asks before removing'() {
+      const account: RemoteAccount = { email: 'jane@example.com', admin: false,
+        waiting: [{ deviceID: TRAVEL, name: 'Travel Mac', askedAt: Date.now() - 60_000, expiresAt: Date.now() + DAY }],
+        devices: [{ deviceID: STUDIO, name: 'Studio Mac', kind: 'mac', joinedAt: Date.now() - 2 * DAY, thisDevice: true },
+          { deviceID: PHONE, name: 'Jane’s iPhone', kind: 'phone', joinedAt: Date.now() - DAY, approvedBy: 'Studio Mac', thisDevice: false }] };
+      await mount(connected(account), {
+        decide: (deviceID, choice) => {
+          const mine = status?.account;
+          if (mine === undefined) return;
+          const asking = mine.waiting.find(device => device.deviceID === deviceID);
+          mine.waiting = mine.waiting.filter(device => device.deviceID !== deviceID);
+          if (choice === 'approve' && asking !== undefined) mine.devices.push({ deviceID, name: asking.name, kind: 'mac', joinedAt: Date.now(), approvedBy: 'Studio Mac', thisDevice: false });
+          if (choice === 'remove') mine.devices = mine.devices.filter(device => device.deviceID !== deviceID);
+        },
+      });
+      await until(() => calls.includes(`compare ${TRAVEL}`), 'A device asking to join starts comparing at once');
+      assert(text().includes('Travel Mac wants to join your account') && button('Approve').disabled, 'Approve waits for the digits');
+      const waiting = status?.account?.waiting[0];
+      assert(waiting !== undefined, 'Travel Mac is waiting');
+      waiting.digits = '731204';
+      await until(() => text().includes('731 204') && !button('Approve').disabled, 'Approve opens once the digits show');
+      assert(calls.filter(call => call === `compare ${TRAVEL}`).length === 1, 'It compares once, not at every read');
+      button('Approve').click();
+      await until(() => calls.includes(`approve ${TRAVEL}`) && !text().includes('Waiting for you') && text().includes('Travel Mac Approved by Studio Mac'),
+        'Approving lets it in');
+      button('Remove', row('Jane’s iPhone')).click(); await settle();
+      assert(text().includes('Remove Jane’s iPhone?') && text().includes('It’s cut off at once.') && !calls.includes(`remove ${PHONE}`), 'Removing a device asks first');
+      button('Remove device').click();
+      await until(() => calls.includes(`remove ${PHONE}`) && dialog() === null && !text().includes('Jane’s iPhone'), 'Confirming removes it');
+      button('Remove', row('Connected as jane@example.com')).click(); await settle();
+      assert(text().includes('Remove shifting.example.com?') && text().includes('To join again, add this Mac to your account, or use a new invite.'), 'Removing the server asks first');
       button('Remove server').click();
-      await until(() => calls.includes('leave') && document.querySelector('#remote-address') !== null, 'Confirming leaves and forgets it');
+      await until(() => calls.includes('leave') && document.querySelector('#remote-invite') !== null, 'Confirming leaves and forgets it');
     },
-    async 'counts down to the next try, and tries now'() {
-      await mount({ ...member, state: 'connecting', nextTryAt: Date.now() + 5_500 });
+    async 'lets an admin invite, promote and remove people'() {
+      const device = (deviceID: string, name: string, kind: 'mac' | 'phone', days: number) => ({ deviceID, name, kind, joinedAt: Date.now() - days * DAY });
+      const people: RemotePeople = {
+        people: [
+          { email: 'admin@example.com', admin: true, joinedAt: Date.now() - 9 * DAY, devices: [device(STUDIO, 'Studio Mac', 'mac', 9), device(PHONE, 'iPhone 15', 'phone', 8)] },
+          { email: 'sam@example.com', admin: true, joinedAt: Date.now() - 6 * DAY, devices: [device(SAM_MAC, 'Sam’s Mac mini', 'mac', 6)] },
+          { email: 'jane@example.com', admin: false, joinedAt: Date.now() - 2 * DAY, devices: [device(TRAVEL, 'Travel Mac', 'mac', 2), device(JANE_PHONE, 'Jane’s iPhone', 'phone', 1)] },
+        ],
+        invites: [{ email: 'kim@example.com', madeAt: Date.now() - 3_600_000, expiresAt: Date.now() + 6 * DAY }],
+      };
+      let made = 0;
+      const ofPeople = () => {
+        const current = status?.people;
+        assert(current !== undefined, 'The admin sees People');
+        return current;
+      };
+      await mount(connected({ email: 'admin@example.com', admin: true, waiting: [], devices: [
+        { ...device(STUDIO, 'Studio Mac', 'mac', 9), thisDevice: true }, { ...device(PHONE, 'iPhone 15', 'phone', 8), approvedBy: 'Studio Mac', thisDevice: false }] },
+      { host: '10.0.4.20', fingerprint: '7F3A-91C2', people }), {
+        manage: (action, email) => {
+          const current = ofPeople();
+          if (action === 'invite') {
+            const code = `NEW${++made}-AAAA-BBBB-CCCC`;
+            current.invites = [...current.invites.filter(invite => invite.email !== email), { email, madeAt: Date.now(), expiresAt: Date.now() + 7 * DAY }];
+            if (status !== null) status.invited = { email, code, expiresAt: Date.now() + 7 * DAY, link: `shifting://join?server=10.0.4.20&key=7F3A-91C2&invite=${code}` };
+          }
+          if (action === 'uninvite') current.invites = current.invites.filter(invite => invite.email !== email);
+          if (action === 'admin' || action === 'member') current.people = current.people.map(person => person.email === email ? { ...person, admin: action === 'admin' } : person);
+          if (action === 'remove') current.people = current.people.filter(person => person.email !== email);
+        },
+        decide: (deviceID, choice) => {
+          if (choice === 'remove') ofPeople().people = ofPeople().people.map(person => ({ ...person, devices: person.devices.filter(one => one.deviceID !== deviceID) }));
+        },
+      });
+      assert(text().includes('Connected as admin@example.com · you’re an admin') && text().includes('admin@example.com You · admin · 2 devices Step down'),
+        'An admin sees People, themselves first');
+
+      button('Invite someone').click(); await settle();
+      const email = element<HTMLInputElement>('#remote-invite-email');
+      changeInput(email, 'jane@example.com');
+      button('Make invite').click(); await settle();
+      assert(text().includes('jane@example.com has an account here already.') && !calls.some(call => call.startsWith('invite')), 'Someone with devices here gets no invite');
+      changeInput(email, 'lee@example.com');
+      button('Make invite').click();
+      await until(() => document.querySelector('#remote-invite-link') !== null, 'Make invite shows the link');
+      assert(element<HTMLInputElement>('#remote-invite-link').value === 'shifting://join?server=10.0.4.20&key=7F3A-91C2&invite=NEW1-AAAA-BBBB-CCCC'
+        && text().includes('Works once, for 7 days, for lee@example.com. Send it however you like; Shifting sends no email.') && calls.includes('invite lee@example.com'),
+        'The link is the new invite’s');
+      button('Done').click();
+      await until(() => dialog() === null && text().includes('lee@example.com Invited'), 'Done closes it, and the invite waits in People');
+
+      button('New link', row('kim@example.com')).click();
+      await until(() => document.querySelector<HTMLInputElement>('#remote-invite-link')?.value.endsWith('invite=NEW2-AAAA-BBBB-CCCC') === true,
+        'New link makes a fresh invite and shows its link');
+      assert(element<HTMLInputElement>('#remote-invite-email').value === 'kim@example.com' && calls.includes('invite kim@example.com'), 'It’s for the same email');
+      button('Done').click(); await settle();
+      button('Cancel invite', row('kim@example.com')).click();
+      await until(() => calls.includes('uninvite kim@example.com') && !text().includes('kim@example.com'), 'Cancel invite takes it back');
+
+      button('Make admin', row('jane@example.com')).click(); await settle();
+      assert(text().includes('Make jane@example.com an admin?') && text().includes('They never see anyone’s tasks, prompts or code through Shifting.')
+        && !calls.includes('admin jane@example.com'), 'Making an admin asks first');
+      button('Make admin', element('dialog[open]')).click();
+      await until(() => calls.includes('admin jane@example.com') && dialog() === null && text().includes('jane@example.com Admin · 2 devices'), 'Confirming makes them an admin');
+
+      assert(!text().includes('Sam’s Mac mini'), 'A person’s devices stay folded');
+      button('sam@example.com').click();
+      await until(() => text().includes('Sam’s Mac mini'), 'Pressing their email shows their devices');
+      button('Remove', row('Sam’s Mac mini')).click(); await settle();
+      assert(text().includes('Remove Sam’s Mac mini?'), 'Removing one of their devices asks first');
+      button('Remove device').click();
+      await until(() => calls.includes(`remove ${SAM_MAC}`) && !text().includes('Sam’s Mac mini'), 'Confirming removes it');
+
+      button('Remove', row('jane@example.com')).click(); await settle();
+      assert(text().includes('Remove jane@example.com?') && text().includes('Their 2 devices are cut off at once, and their iPhones go back to iCloud.'),
+        'Removing a person asks first, saying what goes');
+      button('Remove person').click();
+      await until(() => calls.includes('remove jane@example.com') && !text().includes('jane@example.com'), 'Confirming removes them');
+
+      button('Make member', row('sam@example.com')).click();
+      await until(() => calls.includes('member sam@example.com') && text().includes('sam@example.com Member') && !text().includes('Step down'),
+        'Making the other admin a member leaves you the last admin, who can’t step down');
+    },
+    async 'counts down to the next try, opens iPhone access while paused, and fits real-length names'() {
+      await mount({ ...server, state: 'connecting', nextTryAt: Date.now() + 5_500 });
       assert(/trying again in [56] s/.test(text()) && text().includes('Your iPhones still reach this Mac through iCloud meanwhile.'), 'It shows when it tries next');
       button('Try now').click();
       await until(() => calls.includes('retry'), 'Try now asks the helper to connect now');
-      status = { ...member, state: 'connecting' };
+      status = { ...server, state: 'connecting' };
       await until(() => text().includes('Can’t reach it · trying now'), 'A try in progress after a failure says so');
-    },
-    async 'opens iPhone access while paused and fits real-length names'() {
-      await mount({ ...member, host: 'shifting.engineering-infrastructure.example-company.com', state: 'paused' });
+      await mount({ ...server, host: 'shifting.engineering-infrastructure.example-company.com', state: 'paused' });
       button('Open iPhone access').click(); await settle();
       assert(window.location.hash === '#/settings/app/iphone', 'Open iPhone access goes to its settings');
-      await mount({ ...member, email: 'jane.alexandra.montgomery-smithson@engineering.example-company.com', state: 'connected', admin: true, roster: {
-        requests: [{ macID: JANE, name: 'Jane Alexandra Montgomery-Smithson’s MacBook Pro (16-inch, 2026)', email: 'jane.alexandra.montgomery-smithson@engineering.example-company.com',
-          code: '482913', askedAt: Date.now(), expiresAt: Date.now() + 86_000_000 }],
-        members: [{ macID: STUDIO, name: 'Studio Mac', email: 'admin@example.com', joinedAt: Date.now(), admin: true }],
-      } });
+
+      const long = 'jane.alexandra.montgomery-smithson@engineering.example-company.com';
+      const name = 'Jane Alexandra Montgomery-Smithson’s MacBook Pro (16-inch, 2026)';
+      await mount(connected({ email: long, admin: true,
+        waiting: [{ deviceID: TRAVEL, name, askedAt: Date.now(), expiresAt: Date.now() + DAY, digits: '482913' }],
+        devices: [{ deviceID: STUDIO, name, kind: 'mac', joinedAt: Date.now(), thisDevice: true }] },
+      { host: 'shifting.engineering-infrastructure.example-company.com', people: {
+        people: [{ email: long, admin: true, joinedAt: Date.now(), devices: [{ deviceID: STUDIO, name, kind: 'mac', joinedAt: Date.now() }] },
+          { email: `sam.${long}`, admin: false, joinedAt: Date.now(), devices: [{ deviceID: SAM_MAC, name: `Sam’s ${name}`, kind: 'mac', joinedAt: Date.now() }] }],
+        invites: [{ email: `kim.${long}`, madeAt: Date.now(), expiresAt: Date.now() + 7 * DAY }],
+      } }));
+      button(`sam.${long}`).click();
+      await until(() => text().includes(`Sam’s ${name}`), 'The person opens');
       const page = element('#root');
       assert(page.scrollWidth <= page.clientWidth && [...document.querySelectorAll('.setw-card')].every(card => card.scrollWidth <= card.clientWidth),
         'Nothing is wider than the page at the narrowest window');

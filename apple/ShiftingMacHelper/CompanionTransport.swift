@@ -177,7 +177,8 @@ actor CompanionTransport {
           response.message = note
           presence(&response, authorized: true)
         }
-      case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .activityUpdates, .configureServer, .serverStatus, .serverRetry, .serverDecide:
+      case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .activityUpdates, .configureServer, .checkServerCode, .serverStatus, .serverRetry,
+           .serverCompare, .serverDecide, .serverManage:
         throw HelperError.invalidRequest
       }
     } catch let error as CloudKitConnectionError {
@@ -239,16 +240,29 @@ actor CompanionTransport {
       case let .activityUpdates(state, updates):
         _ = try await validateLink(state)
         updates.forEach { server.link?.update(activity: $0) }
-      case let .configureServer(host, fingerprint, setupCode, email, name):
-        try await configureServer(host: host, fingerprint: fingerprint, setupCode: setupCode, email: email, name: name)
+      case let .configureServer(host, fingerprint, code, email, name):
+        try await configureServer(host: host, fingerprint: fingerprint, code: code, email: email, name: name)
         response.server = server.status()
+      // No invitation when the server turns the code away.
+      case let .checkServerCode(host, fingerprint, code):
+        do {
+          response.serverInvitation = try await ServerPath.check(code: code, host: host, fingerprint: fingerprint, endpoint: server.endpoint)
+        } catch {
+          response = HelperResponse(id: request.id, status: .unavailable, message: "Can’t reach \(host). Check the address, then try again.")
+        }
       case .serverStatus:
         response.server = server.status()
       case .serverRetry:
         server.link?.retryNow()
         response.server = server.status()
-      case let .serverDecide(macID, choice):
-        guard let choice = ServerFrame.Choice(rawValue: choice), server.link?.decide(macID, choice) == true else { throw HelperError.invalidRequest }
+      case let .serverCompare(deviceID):
+        guard server.decide(deviceID, "compare") else { throw HelperError.invalidRequest }
+        response.server = server.status()
+      case let .serverDecide(deviceID, choice):
+        guard server.decide(deviceID, choice) else { throw HelperError.invalidRequest }
+        response.server = server.status()
+      case let .serverManage(action, email):
+        guard server.manage(action, email: email) else { throw HelperError.invalidRequest }
         response.server = server.status()
       default:
         throw HelperError.invalidRequest
@@ -474,10 +488,10 @@ actor CompanionTransport {
     server.changed()
   }
 
-  /// A new server, joined by setting up as its admin or by asking, or none: this Mac leaves the old one first. While iPhone
-  /// access is off, the new one waits for it.
-  private func configureServer(host: String?, fingerprint: String?, setupCode: String?, email: String?, name: String?) async throws {
-    server.configure(host: host, fingerprint: fingerprint, setupCode: setupCode, email: email, name: name)
+  /// A new server, joined with a code or by asking to join a person's account, or none: this Mac leaves the old one first. While
+  /// iPhone access is off, the new one waits for it.
+  private func configureServer(host: String?, fingerprint: String?, code: String?, email: String?, name: String?) async throws {
+    server.configure(host: host, fingerprint: fingerprint, code: code, email: email, name: name)
     if server.serving == true, let settings = server.settings {
       try await server.start(settings, identity: identities.loadOrCreate(), keys: identities.sealingKeys())
     }

@@ -15,18 +15,22 @@ package io.github.shiftinglabs.shifting.remote.server;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.remote.protocol.AccountEntry;
 import io.github.shiftinglabs.shifting.remote.protocol.SealingKey;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Account;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Ask;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.CaughtUp;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Challenge;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Check;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Decide;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Hello;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Join;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Key;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Member;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.People;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Presence;
-import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Roster;
-import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Setup;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Welcome;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerHello;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerMember;
@@ -50,6 +54,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
@@ -69,6 +74,8 @@ final class TestDevice
     private final BlockingQueue<ServerFrame> frames = new LinkedBlockingQueue<>();
     private final BlockingQueue<Presence> presences = new LinkedBlockingQueue<>();
     private final BlockingQueue<CaughtUp> caughtUps = new LinkedBlockingQueue<>();
+    private final BlockingQueue<Account> accounts = new LinkedBlockingQueue<>();
+    private final BlockingQueue<People> people = new LinkedBlockingQueue<>();
     final List<ServerFrame> log = Collections.synchronizedList(new ArrayList<>());
     private final CompletableFuture<Integer> closed = new CompletableFuture<>();
     private final StringBuilder partial = new StringBuilder();
@@ -134,11 +141,26 @@ final class TestDevice
         return sign(ServerHello.PURPOSE, MAPPER.writeValueAsBytes(new ServerHello(1, server, id, nonce, 1, ImmutableList.of())));
     }
 
-    Welcome setUp(String setupCode, String email, String server)
+    /** Joins as the first device of the account a setup line's or an invite's code makes. */
+    Welcome join(String code, String server)
             throws Exception
     {
-        send(new Setup(setupCode, email, "Studio Mac", keys.getPublic().getEncoded(), hello(server)));
+        joins(code, server);
         return (Welcome) next();
+    }
+
+    void joins(String code, String server)
+            throws Exception
+    {
+        send(new Join(code, "Studio Mac", keys.getPublic().getEncoded(), hello(server)));
+    }
+
+    /** What a code is for, or nothing for one nobody holds; the server closes the connection either way. */
+    ServerFrame check(String code)
+            throws Exception
+    {
+        send(new Check(code));
+        return poll(2_000);
     }
 
     /** The request while it waits or once answered, or a {@link Welcome} once approved. */
@@ -152,7 +174,21 @@ final class TestDevice
     void asks(String email, boolean again, String server)
             throws Exception
     {
-        send(new Ask(email, email.replaceFirst("@.*", "") + "’s Mac", keys.getPublic().getEncoded(), hello(server), again));
+        send(new Ask(email, name(email), keys.getPublic().getEncoded(), hello(server), again));
+    }
+
+    /** The name a device asking with this email gives. */
+    static String name(String email)
+    {
+        return email.replaceFirst("@.*", "") + "’s Mac";
+    }
+
+    /** This device's approval of one asking to join its account, signed as the account's first device's entry list holds it. */
+    Decide approve(TestDevice asking, String name, UUID root, long now)
+            throws Exception
+    {
+        AccountEntry entry = new AccountEntry(1, root, asking.id, name, asking.keys.getPublic().getEncoded(), id, now);
+        return new Decide(asking.id, Decide.Choice.APPROVE, Optional.of(sign(AccountEntry.PURPOSE, MAPPER.writeValueAsBytes(entry))));
     }
 
     Welcome greet(String server)
@@ -165,7 +201,7 @@ final class TestDevice
     Member member(TestDevice phone, long now)
             throws Exception
     {
-        ServerMember note = new ServerMember(1, id, phone.id, phone.keys.getPublic().getEncoded(), now, now + 86_400_000);
+        ServerMember note = new ServerMember(1, id, phone.id, "iPhone", phone.keys.getPublic().getEncoded(), now, now + 86_400_000);
         return new Member(sign(ServerMember.PURPOSE, MAPPER.writeValueAsBytes(note)));
     }
 
@@ -211,26 +247,35 @@ final class TestDevice
         return requireNonNull(frames.poll(5, TimeUnit.SECONDS), "no frame within 5 seconds");
     }
 
-    /** The next frame on an admin's Mac that isn't a roster. */
-    ServerFrame nextBesidesRoster()
+    /** The account as it stands once it matches, from what this device heard. */
+    Account account(Predicate<Account> matches)
             throws InterruptedException
     {
-        ServerFrame frame = next();
-        while (frame instanceof Roster) {
-            frame = next();
+        while (true) {
+            Account account = requireNonNull(accounts.poll(5, TimeUnit.SECONDS), "no matching account within 5 seconds");
+            if (matches.test(account)) {
+                return account;
+            }
         }
-        return frame;
     }
 
-    /** The next roster on an admin's Mac. */
-    Roster roster()
+    /** The people as they stand once they match, on an admin's device. */
+    People people(Predicate<People> matches)
             throws InterruptedException
     {
-        ServerFrame frame = next();
-        while (!(frame instanceof Roster roster)) {
-            frame = next();
+        while (true) {
+            People heard = requireNonNull(people.poll(5, TimeUnit.SECONDS), "no matching people within 5 seconds");
+            if (matches.test(heard)) {
+                return heard;
+            }
         }
-        return roster;
+    }
+
+    /** Null when no word of the account arrives within the wait. */
+    Account pollAccount(long milliseconds)
+            throws InterruptedException
+    {
+        return accounts.poll(milliseconds, TimeUnit.MILLISECONDS);
     }
 
     /** The next word of where a peer is. */
@@ -288,6 +333,8 @@ final class TestDevice
                 switch (read) {
                     case Presence presence -> presences.add(presence);
                     case CaughtUp caughtUp -> caughtUps.add(caughtUp);
+                    case Account account -> accounts.add(account);
+                    case People heard -> people.add(heard);
                     case ServerFrame frame -> frames.add(frame);
                 }
             }

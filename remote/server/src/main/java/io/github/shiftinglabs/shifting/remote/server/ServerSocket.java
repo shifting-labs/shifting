@@ -26,15 +26,20 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Ask;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Asleep;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.CaughtUp;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Challenge;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Check;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.CloseCode;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Decide;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Delivered;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Exchange;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Full;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Hello;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Join;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Key;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Leave;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Manage;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Member;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.People;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Presence;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushFailed;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushToken;
@@ -42,8 +47,6 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Pushed;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Received;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Request;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Revoke;
-import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Roster;
-import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Setup;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Taken;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Wake;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Welcome;
@@ -66,6 +69,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.security.SecureRandom;
 import java.security.interfaces.ECPublicKey;
@@ -78,6 +82,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PROTOCOL;
@@ -101,6 +106,10 @@ public class ServerSocket
     /** Where the handshake leaves the address a connection comes from, when the server sits behind its proxy. */
     static final String ADDRESS = "shifting.address";
     private static final int MAX_HELLO_BYTES = 16 * 1024;
+    /** An exchange's text: its document, base64, and the rest. */
+    private static final int MAX_EXCHANGE_TEXT = 32 * 1024;
+    /** Documents a waiting device may pass on in all: an approval takes four. */
+    private static final int MAX_WAITING_EXCHANGES = 16;
     private static final int DELIVERIES = 10_000;
     private static final Logger log = LoggerFactory.getLogger(ServerSocket.class);
     private static final ObjectMapper MAPPER = JsonContracts.mapper();
@@ -117,7 +126,7 @@ public class ServerSocket
     private final SecureRandom random = new SecureRandom();
     private final Map<String, Connection> connections = Maps.newConcurrentMap();
     private final Map<UUID, Connection> admitted = Maps.newConcurrentMap();
-    /** Macs waiting on their requests to join, by Mac ID. */
+    /** Devices waiting on their requests to join, by device ID. */
     private final Map<UUID, Connection> asking = Maps.newConcurrentMap();
     /** Envelopes taken, by ID, so a resent one is kept once and its recipient's {@code received} reaches its sender. */
     private final Map<UUID, Delivery> deliveries = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, false)
@@ -135,8 +144,6 @@ public class ServerSocket
      * sent twice. ponytail: never dropped; fine for a personal or team server.
      */
     private final Map<UUID, Object> mailLocks = Maps.newConcurrentMap();
-    /** The roster the admin's Macs have, so they hear only changes. */
-    private Roster roster;
 
     public ServerSocket(RemoteServerProperties properties, Devices devices, Presences presences, Mailboxes mailboxes, Pushes pushes, Clock clock)
     {
@@ -178,6 +185,11 @@ public class ServerSocket
         private volatile UUID askingFor;
         /** What waited for it has been sent, so envelopes go to it as they come. */
         private volatile boolean caughtUp;
+        /** Documents it passed on while waiting. */
+        private final AtomicInteger exchanges = new AtomicInteger();
+        /** Its account and, for an admin's device, the people, as it last heard them, so it hears only changes. */
+        private volatile String account;
+        private volatile String people;
 
         Connection(Session session, byte[] nonce, long now, Optional<String> address)
         {
@@ -249,8 +261,9 @@ public class ServerSocket
     }
 
     /**
-     * Closes connections that never said hello in time or went silent, and pings the rest; moves waiting Macs on once their
-     * requests are answered, from the command line too; and tells the admin's Macs when the roster changes.
+     * Closes connections that never said hello in time or went silent, and pings the rest; moves waiting devices on once their
+     * requests are answered; cuts off removed devices; and tells each device when its account changes, from the command line too,
+     * and admins' devices when the people do.
      */
     @Scheduled(fixedDelayString = "${shifting.server.tick:1000}")
     public void tick()
@@ -277,9 +290,10 @@ public class ServerSocket
                 }
             }
         }
-        // ponytail: reads each waiting Mac's request and the roster every tick; fine for a personal or team server.
+        // ponytail: reads each waiting device's request and every connected device's account each tick; fine for a personal or team server.
         asking.values().forEach(this::settle);
-        shareRoster(Optional.empty());
+        sweep();
+        share();
         devices.tidy();
         mailboxes.tidy(now);
     }
@@ -296,7 +310,13 @@ public class ServerSocket
         }
         switch (read(text, CloseCode.BAD_HELLO)) {
             case Hello hello -> admit(connection, greet(connection, hello.signed()));
-            case Setup setup -> admit(connection, setUp(connection, setup));
+            case Check check -> checkCode(connection, check);
+            case Join join -> {
+                Admitted joined = join(connection, join);
+                // An account started again leaves its old devices behind.
+                sweep();
+                admit(connection, joined);
+            }
             case Ask ask -> ask(connection, ask);
             default -> throw new Refused(CloseCode.BAD_HELLO);
         }
@@ -318,6 +338,8 @@ public class ServerSocket
             previous = admitted.put(device.id(), connection);
             present(device.id(), Presence.State.CONNECTED);
         }
+        // Its account before what waited, so it knows its devices when their envelopes come.
+        share(connection);
         if (previous != null && previous != connection) {
             close(previous, CloseCode.CONNECTED_ELSEWHERE);
         }
@@ -325,9 +347,6 @@ public class ServerSocket
             mailboxes.waiting(device.id(), clock.millis()).forEach(envelope -> send(connection, envelope));
             send(connection, new CaughtUp());
             connection.caughtUp = true;
-        }
-        if (device.admin()) {
-            shareRoster(Optional.of(connection));
         }
         log.info("{} {} connected", device.role(), device.id());
     }
@@ -350,12 +369,18 @@ public class ServerSocket
         return device.get();
     }
 
-    private Admitted setUp(Connection connection, Setup setup)
+    /** Says what a code is for, then closes; a code nobody holds closes it as not admitted. */
+    private void checkCode(Connection connection, Check check)
     {
-        ServerHello hello = open(setup.hello(), pairingKey(setup.publicKey()));
+        send(connection, devices.invitation(check.code()).orElseThrow(() -> new Refused(CloseCode.NOT_ADMITTED)));
+        close(connection, CloseReason.CloseCodes.NORMAL_CLOSURE);
+    }
+
+    private Admitted join(Connection connection, Join join)
+    {
+        ServerHello hello = open(join.hello(), pairingKey(join.publicKey()));
         check(connection, hello);
-        return devices.setUp(hello.deviceId(), setup.publicKey(), setup.setupCode(), setup.email(), setup.name())
-                .orElseThrow(() -> new Refused(CloseCode.NOT_ADMITTED));
+        return devices.join(hello.deviceId(), join.publicKey(), join.code(), join.name()).orElseThrow(() -> new Refused(CloseCode.NOT_ADMITTED));
     }
 
     private void ask(Connection connection, Ask ask)
@@ -364,14 +389,14 @@ public class ServerSocket
         check(connection, hello);
         Optional<Admitted> known = devices.admitted(hello.deviceId());
         if (known.isPresent()) {
-            // An approved Mac that wasn't connected when it was let in.
+            // A device approved while it wasn't connected.
             if (known.get().role() == Role.MAC && Arrays.equals(known.get().key().getEncoded(), ask.publicKey())) {
                 admit(connection, known.get());
                 return;
             }
             throw new Refused(CloseCode.NOT_ADMITTED);
         }
-        // Another key can't take over a Mac's request.
+        // Another key can't take over a device's request.
         if (devices.joining(hello.deviceId()).filter(joining -> !Arrays.equals(joining.key().getEncoded(), ask.publicKey())).isPresent()) {
             throw new Refused(CloseCode.NOT_ADMITTED);
         }
@@ -386,18 +411,30 @@ public class ServerSocket
         if (previous != null && previous != connection) {
             close(previous, CloseCode.CONNECTED_ELSEWHERE);
         }
-        shareRoster(Optional.empty());
+        share();
     }
 
-    /** A waiting Mac may only stop asking. */
+    /** A waiting device may only stop asking, or pass a few documents to devices of the account it asks to join. */
     private void waiting(Connection connection, String text)
     {
-        if (text.length() > MAX_HELLO_BYTES || !(read(text, CloseCode.BAD_FRAME) instanceof Leave)) {
+        if (text.length() > MAX_EXCHANGE_TEXT) {
             throw new Refused(CloseCode.BAD_FRAME);
         }
-        devices.leave(connection.askingFor);
-        close(connection, CloseReason.CloseCodes.NORMAL_CLOSURE);
-        shareRoster(Optional.empty());
+        switch (read(text, CloseCode.BAD_FRAME)) {
+            case Leave ignored -> {
+                devices.leave(connection.askingFor);
+                close(connection, CloseReason.CloseCodes.NORMAL_CLOSURE);
+                share();
+            }
+            case Exchange exchange when connection.exchanges.incrementAndGet() <= MAX_WAITING_EXCHANGES -> {
+                UUID asker = connection.askingFor;
+                Connection to = admitted.get(exchange.deviceId());
+                if (to != null && devices.askingFor(asker).filter(to.device.accountId()::equals).isPresent()) {
+                    send(to, new Exchange(asker, exchange.document()));
+                }
+            }
+            default -> throw new Refused(CloseCode.BAD_FRAME);
+        }
     }
 
     /** Moves a waiting Mac on once its request is answered: in when approved, told and closed otherwise. */
@@ -433,16 +470,20 @@ public class ServerSocket
 
     private void frame(Connection connection, String text)
     {
-        Admitted sender = connection.device;
-        // A Mac removed or a phone revoked meanwhile is cut off at its next frame.
-        if (devices.admitted(sender.id()).isEmpty()) {
+        // A device removed meanwhile is cut off at its next frame; one that stays acts as its account stands now.
+        Optional<Admitted> current = devices.admitted(connection.device.id());
+        if (current.isEmpty()) {
             cutOff(connection);
             return;
         }
+        Admitted sender = current.get();
+        connection.device = sender;
         switch (read(text, CloseCode.BAD_FRAME)) {
             case Member member when sender.role() == Role.MAC -> member(sender, member);
             case Revoke revoke when sender.role() == Role.MAC -> revoke(sender, revoke);
-            case Decide decide when sender.admin() -> decide(sender, decide);
+            case Decide decide -> decide(sender, decide);
+            case Manage manage when sender.admin() -> manage(connection, sender, manage);
+            case Exchange exchange -> exchange(sender, exchange);
             case Leave ignored when sender.role() == Role.MAC -> leave(connection, sender);
             case Asleep ignored when sender.role() == Role.MAC -> asleep(connection, sender);
             case Key key -> key(sender, key);
@@ -468,31 +509,64 @@ public class ServerSocket
         if (!note.macId().equals(mac.id()) || note.expiresAt() <= clock.millis()) {
             throw new Refused(CloseCode.BAD_FRAME);
         }
-        devices.saveMember(note);
+        // A note for a phone someone removed from the Mac's account is dropped; the Mac hears of the removal with its account.
+        if (devices.saveMember(note, member.signed())) {
+            share();
+        }
     }
 
     private void revoke(Admitted mac, Revoke revoke)
     {
         devices.revoke(mac.id(), revoke.phoneId());
         sweep();
+        share();
     }
 
-    private void decide(Admitted admin, Decide decide)
+    /** Approve or decline a device asking to join the sender's account, or remove a device; one it may not answer changes nothing. */
+    private void decide(Admitted sender, Decide decide)
     {
         switch (decide.choice()) {
-            case APPROVE -> devices.approve(decide.macId());
-            case DECLINE -> devices.decline(decide.macId());
+            case APPROVE -> devices.approve(sender, decide.deviceId(), decide.entry().orElseThrow());
+            case DECLINE -> devices.decline(sender, decide.deviceId());
             case REMOVE -> {
-                // The admin's own Mac leaves with leave, never by removing itself.
-                if (decide.macId().equals(admin.id())) {
-                    throw new Refused(CloseCode.BAD_FRAME);
-                }
-                devices.remove(decide.macId());
+                devices.remove(sender, decide.deviceId());
                 sweep();
             }
         }
-        Optional.ofNullable(asking.get(decide.macId())).ifPresent(this::settle);
-        shareRoster(Optional.empty());
+        Optional.ofNullable(asking.get(decide.deviceId())).ifPresent(this::settle);
+        share();
+    }
+
+    /** An admin invites someone, cancels an invite, makes someone an admin or a member, or removes them. */
+    private void manage(Connection connection, Admitted admin, Manage manage)
+    {
+        switch (manage.action()) {
+            case INVITE -> devices.invite(devices.email(admin.accountId()), manage.email()).ifPresent(invited -> send(connection, invited));
+            case UNINVITE -> devices.uninvite(manage.email());
+            case ADMIN -> devices.setAdmin(manage.email(), true);
+            case MEMBER -> devices.setAdmin(manage.email(), false);
+            case REMOVE -> {
+                devices.removePerson(manage.email());
+                sweep();
+            }
+        }
+        share();
+    }
+
+    /** A document for a device waiting to join the sender's account, or for another device of that account. */
+    private void exchange(Admitted sender, Exchange exchange)
+    {
+        Connection waiting = asking.get(exchange.deviceId());
+        if (waiting != null) {
+            if (devices.askingFor(exchange.deviceId()).filter(sender.accountId()::equals).isPresent()) {
+                send(waiting, new Exchange(sender.id(), exchange.document()));
+            }
+            return;
+        }
+        Connection to = admitted.get(exchange.deviceId());
+        if (to != null && to.device.accountId().equals(sender.accountId())) {
+            send(to, new Exchange(sender.id(), exchange.document()));
+        }
     }
 
     private void leave(Connection connection, Admitted mac)
@@ -500,7 +574,7 @@ public class ServerSocket
         devices.leave(mac.id());
         close(connection, CloseReason.CloseCodes.NORMAL_CLOSURE);
         sweep();
-        shareRoster(Optional.empty());
+        share();
     }
 
     /** The Mac closes its connection next; its phones hear it's asleep now rather than away once that closes. */
@@ -641,20 +715,33 @@ public class ServerSocket
         close(connection, CloseCode.NOT_ADMITTED);
     }
 
-    /** The admin's Macs hear the roster when it changes, and one that just connected hears it as it is. */
-    private synchronized void shareRoster(Optional<Connection> connected)
+    /** Every connected device hears its account when it changed since it last heard, and an admin's devices the people too. */
+    private synchronized void share()
     {
-        List<Connection> admins = admitted.values().stream().filter(connection -> connection.device.admin()).collect(toImmutableList());
-        if (admins.isEmpty()) {
+        admitted.values().forEach(this::share);
+    }
+
+    /** One device hears its account, and the people for an admin's device, as they stand, unless it heard them so already. */
+    private synchronized void share(Connection connection)
+    {
+        Optional<Admitted> device = devices.admitted(connection.device.id());
+        if (device.isEmpty()) {
             return;
         }
-        Roster current = devices.roster();
-        if (!current.equals(roster)) {
-            roster = current;
-            admins.forEach(admin -> send(admin, current));
-        }
-        else {
-            connected.ifPresent(admin -> send(admin, current));
+        devices.account(device.get().accountId()).ifPresent(account -> {
+            String text = text(account);
+            if (!text.equals(connection.account)) {
+                connection.account = text;
+                send(connection, account);
+            }
+        });
+        if (device.get().admin()) {
+            People people = devices.people();
+            String text = text(people);
+            if (!text.equals(connection.people)) {
+                connection.people = text;
+                send(connection, people);
+            }
         }
     }
 
@@ -689,6 +776,16 @@ public class ServerSocket
     }
 
     /** One send at a time per connection, which the container requires. */
+    private static String text(ServerFrame frame)
+    {
+        try {
+            return WRITER.writeValueAsString(frame);
+        }
+        catch (IOException impossible) {
+            throw new UncheckedIOException(impossible);
+        }
+    }
+
     private static void send(Connection connection, ServerFrame frame)
     {
         try {

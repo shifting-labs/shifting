@@ -31,32 +31,31 @@ import static com.google.common.base.Preconditions.checkState;
 import static java.util.Objects.requireNonNull;
 
 /**
- * A Mac's latest request to join, by the pairing key it asked with: waiting with its code until the admin answers or it
- * expires, declined, or removed by the admin later. Approved requests become Macs. Each stays a week past its expiry, so a Mac
- * that was away still hears how it was answered.
+ * A device's latest request to join a person's account, by the pairing key it asked with: waiting until one of that account's
+ * devices answers or it expires, declined, or removed later. An approved request becomes a device of the account. Each stays a
+ * week past its expiry, so a device that was away still hears how it was answered.
  */
 @Entity
 @Table(name = "join_request", indexes = {
         @Index(name = "ix_join_request_state", columnList = "state, expires_at"),
+        @Index(name = "ix_join_request_email", columnList = "email, state"),
         @Index(name = "ix_join_request_address", columnList = "address, asked_at")})
 @Getter
 public class JoinRequestEntity
 {
     @Id
-    @Column(name = "mac_id")
-    private String macId;
+    @Column(name = "device_id")
+    private String deviceId;
 
     @Column(name = "public_key", nullable = false)
     private byte[] publicKey;
 
+    /** The account it asks to join. */
     @Column(nullable = false)
     private String email;
 
     @Column(nullable = false)
     private String name;
-
-    @Getter(AccessLevel.NONE)
-    private String code;
 
     @Column(name = "asked_at", nullable = false)
     private long askedAt;
@@ -73,35 +72,33 @@ public class JoinRequestEntity
 
     protected JoinRequestEntity() {}
 
-    private JoinRequestEntity(
-            UUID macId, byte[] publicKey, String email, String name, Optional<String> code, long askedAt, long expiresAt, Request.State state, Optional<String> address)
+    private JoinRequestEntity(UUID deviceId, byte[] publicKey, String email, String name, long askedAt, long expiresAt, Request.State state, Optional<String> address)
     {
-        this.macId = macId.toString();
+        this.deviceId = deviceId.toString();
         this.publicKey = requireNonNull(publicKey, "publicKey is null").clone();
-        this.email = requireNonNull(email, "email is null");
+        this.email = AccountEntity.normalized(email);
         this.name = requireNonNull(name, "name is null");
-        this.code = code.orElse(null);
         this.askedAt = askedAt;
         this.expiresAt = expiresAt;
         this.state = requireNonNull(state, "state is null");
         this.address = address.orElse(null);
     }
 
-    public static JoinRequestEntity waiting(UUID macId, byte[] publicKey, String email, String name, String code, long askedAt, long expiresAt, Optional<String> address)
+    public static JoinRequestEntity waiting(UUID deviceId, byte[] publicKey, String email, String name, long askedAt, long expiresAt, Optional<String> address)
     {
-        return new JoinRequestEntity(macId, publicKey, email, name, Optional.of(code), askedAt, expiresAt, Request.State.WAITING, address);
+        return new JoinRequestEntity(deviceId, publicKey, email, name, askedAt, expiresAt, Request.State.WAITING, address);
     }
 
-    /** What a Mac the admin removed hears when it comes back. */
-    public static JoinRequestEntity removed(MacEntity mac, long now)
+    /** What a removed Mac or host hears when it comes back. */
+    public static JoinRequestEntity removed(MacEntity mac, String email, long now)
     {
-        UUID macId = UUID.fromString(mac.getId());
-        return new JoinRequestEntity(macId, mac.getPublicKey(), mac.getEmail(), mac.getName(), Optional.empty(), now, now, Request.State.REMOVED, Optional.empty());
+        return removed(UUID.fromString(mac.getId()), mac.getPublicKey(), email, mac.getName(), now);
     }
 
-    public Optional<String> getCode()
+    /** A device removed from the account with this email: a Mac or host hears so when it comes back, and a phone's Macs stop noting it. */
+    public static JoinRequestEntity removed(UUID deviceId, byte[] publicKey, String email, String name, long now)
     {
-        return Optional.ofNullable(code);
+        return new JoinRequestEntity(deviceId, publicKey, email, name, now, now, Request.State.REMOVED, Optional.empty());
     }
 
     /** Where it asked from, when the server sits behind its proxy. */

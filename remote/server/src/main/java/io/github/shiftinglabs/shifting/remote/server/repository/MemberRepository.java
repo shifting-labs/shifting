@@ -18,6 +18,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
+import java.util.Collection;
 import java.util.List;
 
 public interface MemberRepository
@@ -26,6 +27,8 @@ public interface MemberRepository
     List<MemberEntity> findByPhoneIdAndExpiresAtGreaterThan(String phoneId, long now);
 
     List<MemberEntity> findByMacIdAndExpiresAtGreaterThan(String macId, long now);
+
+    List<MemberEntity> findByMacIdInAndExpiresAtGreaterThan(Collection<String> macIds, long now);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM MemberEntity m WHERE m.macId = :deviceId OR m.phoneId = :deviceId")

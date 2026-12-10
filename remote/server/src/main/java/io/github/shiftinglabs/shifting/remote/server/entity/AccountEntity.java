@@ -1,0 +1,79 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.shiftinglabs.shifting.remote.server.entity;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.Table;
+import lombok.Getter;
+
+import java.util.Locale;
+import java.util.UUID;
+
+import static java.util.Objects.requireNonNull;
+
+/**
+ * One person on this server, by email: whether they're an admin, and their account's first device, which every entry in the
+ * account's list leads back to. Starting the account again, from an invite or the setup line, makes a new first device.
+ */
+@Entity
+@Table(name = "account", indexes = @Index(name = "ux_account_email", columnList = "email", unique = true))
+@Getter
+public class AccountEntity
+{
+    @Id
+    private String id;
+
+    @Column(nullable = false)
+    private String email;
+
+    @Column(nullable = false)
+    private boolean admin;
+
+    @Column(name = "root_id", nullable = false)
+    private String rootId;
+
+    @Column(name = "joined_at", nullable = false)
+    private long joinedAt;
+
+    protected AccountEntity() {}
+
+    public AccountEntity(UUID id, String email, boolean admin, UUID rootId, long joinedAt)
+    {
+        this.id = id.toString();
+        this.email = normalized(email);
+        this.admin = admin;
+        this.rootId = rootId.toString();
+        this.joinedAt = joinedAt;
+    }
+
+    /** Emails match whatever their letter case. */
+    public static String normalized(String email)
+    {
+        return requireNonNull(email, "email is null").toLowerCase(Locale.ROOT);
+    }
+
+    public void admin(boolean admin)
+    {
+        this.admin = admin;
+    }
+
+    /** The account starts again with this device first; the caller removes the devices it had. */
+    public void restart(UUID rootId)
+    {
+        this.rootId = rootId.toString();
+    }
+}

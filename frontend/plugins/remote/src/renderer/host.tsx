@@ -17,13 +17,13 @@ import type { RemoteBridge } from '../contracts';
 
 export type RemoteHost = {
   bridge: RemoteBridge;
-  /** This Mac's name as iPhone access keeps it; the server shows it to its admin. */
+  /** This Mac's name as iPhone access keeps it; the server shows it to the account's other devices and its admins. */
   macName: () => Promise<string | null>;
   /** Opens Settings → iPhone access, which a paused server waits on. */
   openIPhoneAccess: () => void;
   openExternal: (url: string) => Promise<void>;
   /** The settings window's dialog, so removing asks first the way other settings do. */
-  Dialog: ComponentType<{ title: string; children: ReactNode; confirmLabel: string; danger?: boolean; onConfirm: () => void; onCancel: () => void }>;
+  Dialog: ComponentType<{ title: string; children: ReactNode; confirmLabel: string; confirmDisabled?: boolean; danger?: boolean; onConfirm: () => void; onCancel: () => void }>;
 };
 
 const Host = createContext<RemoteHost | null>(null);

@@ -14,7 +14,9 @@
 package io.github.shiftinglabs.shifting.remote.server;
 
 import com.google.common.collect.ImmutableSet;
-import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Roster;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Invited;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.People;
 import org.springframework.stereotype.Component;
 
 import java.io.PrintStream;
@@ -23,18 +25,17 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-import static io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.REQUEST_CODE;
 import static java.util.Objects.requireNonNull;
 
 /**
- * {@code shifting-server setup}, {@code requests}, {@code approve <code>}, {@code decline <code>}, {@code devices} and
- * {@code remove <id>}, run beside the server against the same database. The admin's Mac does the same in its settings.
+ * {@code shifting-server setup [email]}, {@code invite <email>}, {@code invites}, {@code people} and {@code remove <email or id>},
+ * run beside the server against the same database. An admin's Mac does the same in its settings.
  */
 @Component
 public class Commands
 {
-    public static final Set<String> NAMES = ImmutableSet.of("setup", "requests", "approve", "decline", "devices", "remove");
-    private static final String USAGE = "Usage: shifting-server [setup | requests | approve <code> | decline <code> | devices | remove <id>]";
+    public static final Set<String> NAMES = ImmutableSet.of("setup", "invite", "invites", "people", "remove");
+    private static final String USAGE = "Usage: shifting-server [setup [email] | invite <email> | invites | people | remove <email or device id>]";
 
     private final Devices devices;
     private final SetupLine setupLine;
@@ -48,54 +49,90 @@ public class Commands
     /** Runs one command and returns its exit status. */
     public int run(String[] arguments, PrintStream out)
     {
+        Optional<String> email = arguments.length == 2 ? Optional.of(arguments[1]).filter(Commands::isEmail) : Optional.empty();
         switch (arguments[0]) {
             case "setup" -> {
-                // A new line for the admin's Mac; the one before stops working.
-                out.println(setupLine.line(devices.setupCode()));
-                return 0;
-            }
-            case "requests" -> {
-                for (Roster.Pending request : devices.roster().requests()) {
-                    out.println(request.code() + "  " + request.email() + "  " + request.name() + "  asked " + Instant.ofEpochMilli(request.askedAt()));
-                }
-                return 0;
-            }
-            case "approve", "decline" -> {
-                String code = arguments.length == 2 ? arguments[1].replace(" ", "") : "";
-                Optional<Roster.Pending> request = REQUEST_CODE.matcher(code).matches() ? devices.waitingWithCode(code) : Optional.empty();
-                if (request.isEmpty()) {
-                    out.println("No waiting request with code " + code + "; shifting-server requests lists them");
-                    return 1;
-                }
-                boolean approve = arguments[0].equals("approve");
-                if (approve ? devices.approve(request.get().macId()) : devices.decline(request.get().macId())) {
-                    out.println((approve ? "Approved " : "Declined ") + request.get().name() + " (" + request.get().email() + ")");
+                if (arguments.length == 1) {
+                    // A new line for the admin's email from the settings; the one before stops working.
+                    out.println(setupLine.line(devices.setupCode()));
                     return 0;
                 }
-                out.println("That request was answered meanwhile");
-                return 1;
+                if (email.isEmpty()) {
+                    out.println("Usage: shifting-server setup [email]");
+                    return 2;
+                }
+                // An admin who lost every device starts their account again from a new line.
+                Optional<String> code = devices.setupCodeFor(email.get());
+                if (code.isEmpty()) {
+                    out.println(email.get() + " has an account and isn't an admin; an admin removes their devices and invites them again");
+                    return 1;
+                }
+                out.println(setupLine.line(code.get()));
+                out.println("Opening it starts " + email.get() + "'s account again with that device alone.");
+                return 0;
             }
-            case "devices" -> {
+            case "invite" -> {
+                if (email.isEmpty()) {
+                    out.println("Usage: shifting-server invite <email>");
+                    return 2;
+                }
+                Optional<Invited> invited = devices.invite(Optional.empty(), email.get());
+                if (invited.isEmpty()) {
+                    out.println(email.get() + " already has devices here; they add another by asking from it");
+                    return 1;
+                }
+                out.println(setupLine.invite(invited.get().code()));
+                out.println("Works once, for 7 days, for " + invited.get().email() + ". Send it however you like.");
+                return 0;
+            }
+            case "invites" -> {
+                for (People.Invite invite : devices.people().invites()) {
+                    out.println(invite.email() + "  " + (invite.usedAt().isPresent()
+                            ? "used " + Instant.ofEpochMilli(invite.usedAt().getAsLong())
+                            : "open until " + Instant.ofEpochMilli(invite.expiresAt())));
+                }
+                return 0;
+            }
+            case "people" -> {
                 devices.describe().forEach(out::println);
                 return 0;
             }
             case "remove" -> {
-                UUID id;
-                try {
-                    id = UUID.fromString(arguments.length == 2 ? arguments[1] : "");
+                String target = arguments.length == 2 ? arguments[1] : "";
+                Optional<UUID> device = deviceId(target);
+                boolean removed;
+                if (device.isPresent()) {
+                    removed = devices.remove(device.get());
                 }
-                catch (IllegalArgumentException invalid) {
-                    out.println("Usage: shifting-server remove <device id from shifting-server devices>");
+                else if (email.isPresent()) {
+                    removed = devices.removePerson(email.get());
+                }
+                else {
+                    out.println("Usage: shifting-server remove <email, or a device id from shifting-server people>");
                     return 2;
                 }
-                boolean removed = devices.remove(id);
-                out.println(removed ? "Removed " + id : "No device " + id);
+                out.println(removed ? "Removed " + target : "Nothing removed: no " + target + " here, or it's the last admin");
                 return removed ? 0 : 1;
             }
             default -> {
                 out.println(USAGE);
                 return 2;
             }
+        }
+    }
+
+    private static boolean isEmail(String value)
+    {
+        return value.length() <= 254 && ServerFrame.EMAIL.matcher(value).matches();
+    }
+
+    private static Optional<UUID> deviceId(String value)
+    {
+        try {
+            return Optional.of(UUID.fromString(value));
+        }
+        catch (IllegalArgumentException notAnId) {
+            return Optional.empty();
         }
     }
 }

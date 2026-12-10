@@ -46,12 +46,12 @@ const companion = new CompanionHost({
 helper.onCloudChange = () => companion.cloudHint();
 helper.onLinkChange = () => companion.linkHint();
 
-/** Where joining the server stands, said once each time it changes, so the admin learns the code to approve. */
+/** Where joining the server stands, said once each time it changes, so its owner sees the digits their device compares. */
 let said = '';
 async function sayServerState(): Promise<void> {
-  const status = (await helper.request('serverStatus')).server as { host?: string; state?: string; requestCode?: string } | undefined;
-  const line = status?.state === 'waiting' ? `Asked to join ${server.host} as ${server.email}. Approve request ${status.requestCode} on the admin's Mac, `
-    + `or with: docker compose exec server shifting-server approve ${status.requestCode}`
+  const status = (await helper.request('serverStatus')).server as { state?: string; digits?: string } | undefined;
+  const line = status?.state === 'waiting' ? `Asked to join ${server.host} as ${server.email}. ` + (status.digits === undefined
+    ? 'Open Settings → Remote server on one of your devices.' : `Approve it there only if it shows ${status.digits.slice(0, 3)} ${status.digits.slice(3)}.`)
     : status?.state === 'connected' ? `Connected to ${server.host}.` : `Joining ${server.host}: ${status?.state ?? 'not set'}.`;
   if (line !== said) console.log(line);
   said = line;

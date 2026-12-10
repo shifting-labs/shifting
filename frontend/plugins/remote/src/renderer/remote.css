@@ -25,8 +25,13 @@
 :root:root:root .remote-page .setw-section { margin: 0 0 10px 2px; font-size: 14px; line-height: 20px; letter-spacing: normal; }
 .remote-page .setw-row-main { overflow-wrap: anywhere; }
 .remote-page .setw-input { width: 300px; max-width: 100%; }
-:root:root .setw-input.remote-address { font-family: var(--font-mono); font-size: 13px; line-height: 20px; }
-.remote-address::placeholder { font-family: var(--font-sans); font-size: 14px; }
+/* Addresses, invites and links, as typed or pasted. */
+:root:root:root .remote-mono { font-family: var(--font-mono); font-size: 13px; line-height: 20px; }
+.remote-mono::placeholder { font-family: var(--font-sans); font-size: 14px; }
+/* A person's devices, opened under them. */
+:root:root .remote-page .setw-row.remote-indent { padding-left: 72px; }
+/* A person's email opens their devices; it reads as the row's title. */
+.remote-person { display: inline-flex; align-items: center; gap: 8px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 
 /* Read aloud between the two Macs, so it reads large. */
 .remote-code {
@@ -39,13 +44,24 @@
   white-space: nowrap;
 }
 
-:root .setw-link.remote-guide { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 0; font-size: 12px; }
+:root .setw-link.remote-link { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 0; font-size: 12px; }
 
-/* Its removal questions, as the design draws them. */
-:root:root .setw-dialog:has(.remote-text) { border: 0; border-radius: var(--radius-xl); box-shadow: var(--shadow-xl); }
-:root:root .setw-dialog:has(.remote-text) .setw-dialog-head { padding: 16px 18px; border-bottom: 1px solid var(--border); font-size: 16px; line-height: 20px; }
-:root:root .setw-dialog:has(.remote-text) .setw-dialog-body { padding: 16px 18px 18px; }
-:root:root .setw-dialog:has(.remote-text) .setw-dialog-foot { padding: 12px 18px; border-top: 1px solid var(--border); background: var(--fill); }
+/* Its questions and the invite, as the design draws them. */
+:root:root :is(.setw-dialog:has(.remote-text), .setw-dialog.remote-dialog) { border: 0; border-radius: var(--radius-xl); box-shadow: var(--shadow-xl); }
+:root:root :is(.setw-dialog:has(.remote-text), .setw-dialog.remote-dialog) .setw-dialog-head {
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--border);
+  font-size: 16px;
+  line-height: 20px;
+}
+:root:root :is(.setw-dialog:has(.remote-text), .setw-dialog.remote-dialog) .setw-dialog-body { padding: 16px 18px 18px; }
+:root:root :is(.setw-dialog:has(.remote-text), .setw-dialog.remote-dialog) .setw-dialog-foot { padding: 12px 18px; border-top: 1px solid var(--border); background: var(--fill); }
 .setw-dialog-body .remote-text { margin: 0; }
 .setw-dialog-body .remote-text + .remote-text { margin-top: 8px; }
 .remote-quiet { color: var(--muted-foreground); }
+:root:root .remote-dialog .setw-field-label { margin-bottom: 6px; line-height: 20px; }
+:root:root .remote-dialog .setw-dialog-body > * + .setw-field-label { margin-top: 16px; }
+:root:root .remote-page .remote-dialog .setw-note { margin-top: 8px; }
+.remote-invite-link { display: flex; gap: 8px; }
+.remote-invite-link input { flex: 1; min-width: 0; }
+.remote-invite-link + .remote-text { margin-top: 8px; }

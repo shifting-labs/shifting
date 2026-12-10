@@ -59,20 +59,23 @@ public struct ServerHello: Codable, Equatable, Sendable {
   }
 }
 
-/// A Mac's note that one phone, with this pairing key, may use the server, for at most 30 days.
+/// A Mac's note that one phone, by this name and pairing key, may use the server, for at most 30 days. The phone belongs to the
+/// Mac's account, and the note is the phone's entry in that account's list.
 public struct ServerMember: Codable, Equatable, Sendable {
   public static let maximumLifetime: Int64 = 30 * 86_400_000
   public let version: Int
   public let macID: UUID
   public let phoneID: UUID
+  public let phoneName: String
   public let phonePublicKey: Data
   public let issuedAt: Int64
   public let expiresAt: Int64
 
-  public init(macID: UUID, phoneID: UUID, phonePublicKey: Data, issuedAt: Int64, expiresAt: Int64) {
+  public init(macID: UUID, phoneID: UUID, phoneName: String, phonePublicKey: Data, issuedAt: Int64, expiresAt: Int64) {
     version = 1
     self.macID = macID
     self.phoneID = phoneID
+    self.phoneName = phoneName
     self.phonePublicKey = phonePublicKey
     self.issuedAt = issuedAt
     self.expiresAt = expiresAt

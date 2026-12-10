@@ -134,19 +134,32 @@ actor HostTransport {
       case let .activityUpdates(state, updates):
         _ = try await validate(state)
         updates.forEach { server.link?.update(activity: $0) }
-      case let .configureServer(host, fingerprint, setupCode, email, name):
-        server.configure(host: host, fingerprint: fingerprint, setupCode: setupCode, email: email, name: name)
+      case let .configureServer(host, fingerprint, code, email, name):
+        server.configure(host: host, fingerprint: fingerprint, code: code, email: email, name: name)
         if server.serving == true, let settings = server.settings {
           try await server.start(settings, identity: identities.loadOrCreate(), keys: identities.sealingKeys())
         }
         response.server = server.status()
+      // No invitation when the server turns the code away.
+      case let .checkServerCode(host, fingerprint, code):
+        do {
+          response.serverInvitation = try await ServerPath.check(code: code, host: host, fingerprint: fingerprint, endpoint: server.endpoint)
+        } catch {
+          response = HelperResponse(id: request.id, status: .unavailable, message: "Can’t reach \(host). Check the address, then try again.")
+        }
       case .serverStatus:
         response.server = server.status()
       case .serverRetry:
         server.link?.retryNow()
         response.server = server.status()
-      case let .serverDecide(macID, choice):
-        guard let choice = ServerFrame.Choice(rawValue: choice), server.link?.decide(macID, choice) == true else { throw HelperError.invalidRequest }
+      case let .serverCompare(deviceID):
+        guard server.decide(deviceID, "compare") else { throw HelperError.invalidRequest }
+        response.server = server.status()
+      case let .serverDecide(deviceID, choice):
+        guard server.decide(deviceID, choice) else { throw HelperError.invalidRequest }
+        response.server = server.status()
+      case let .serverManage(action, email):
+        guard server.manage(action, email: email) else { throw HelperError.invalidRequest }
         response.server = server.status()
       // A phone pairs with a host through the server, not by an invitation an iCloud record carries.
       case .createInvitation:

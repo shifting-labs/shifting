@@ -12,36 +12,63 @@
  * limitations under the License.
  */
 
-/** The admin's view of the server: the Macs waiting for an answer and the Macs in. Times are milliseconds since the epoch. */
-export type RemoteRoster = {
-  requests: { macID: string; name: string; email: string; code: string; askedAt: number; expiresAt: number }[];
-  members: { macID: string; name: string; email: string; joinedAt: number; admin: boolean }[];
+export type RemoteDeviceKind = 'mac' | 'phone';
+
+/**
+ * This Mac's account: the devices asking to join it, with the six digits once this Mac compares with one, and its devices. Times are
+ * milliseconds since the epoch.
+ */
+export type RemoteAccount = {
+  email: string;
+  admin: boolean;
+  waiting: { deviceID: string; name: string; askedAt: number; expiresAt: number; address?: string; digits?: string }[];
+  devices: { deviceID: string; name: string; kind: RemoteDeviceKind; joinedAt: number; approvedBy?: string; thisDevice: boolean }[];
+};
+
+/** What an admin's Mac sees: everyone with an account and their devices, and the invites. */
+export type RemotePeople = {
+  people: { email: string; admin: boolean; joinedAt: number; devices: { deviceID: string; name: string; kind: RemoteDeviceKind; joinedAt: number }[] }[];
+  invites: { email: string; madeAt: number; expiresAt: number; usedAt?: number }[];
 };
 
 /**
  * Where this Mac stands with its Remote server, as the helper reports it. `paused` while iPhone access is off; `connecting`, with
- * the next try's time after a failure; `waiting` for the admin with the request's code; `connected`, with the roster on the admin's
- * Mac; `declined`, `expired` or `removed`; `wrongKey` when the server's key isn't the fingerprint's; `refused` with a close code.
+ * the next try's time after a failure; `waiting` for a device of the account to approve this Mac, with the six digits once one
+ * compares; `connected`, with the account and, on an admin's Mac, the people; `declined`, `expired` or `removed`; `wrongKey` when
+ * the server's key isn't the fingerprint's; `refused` with a close code.
  */
 export type RemoteServerStatus = {
   host: string;
   fingerprint?: string;
+  /** Empty until the server says whose account a code joins. */
   email: string;
   name: string;
-  /** Joining as the admin with a setup line, until the server welcomes this Mac. */
-  setup: boolean;
+  /** How this Mac joins until the server welcomes it: with a setup line's or an invite's code, or by asking its account. */
+  joining?: 'code' | 'ask' | null;
   state: 'paused' | 'connecting' | 'waiting' | 'connected' | 'declined' | 'expired' | 'removed' | 'wrongKey' | 'refused';
   admin?: boolean;
-  requestCode?: string;
   expiresAt?: number;
+  digits?: string;
+  /** The device comparing the digits with this Mac. */
+  approver?: string;
   nextTryAt?: number;
   closeCode?: number;
-  roster?: RemoteRoster;
+  account?: RemoteAccount;
+  people?: RemotePeople;
+  /** The invite this Mac made last, with its link; the server keeps only its hash. */
+  invited?: { email: string; code: string; expiresAt: number; link: string };
 };
 
-/** A server to join: the admin's own Mac brings the setup line's code, any other Mac asks. */
-export type RemoteServerJoin = { host: string; fingerprint?: string; setupCode?: string; email: string; name: string };
+/** What a setup line's or an invite's code is for: whose account, whether an admin's, who invited them. */
+export type RemoteInvitation = { email: string; admin: boolean; invitedBy?: string; expiresAt?: number };
+
+/** A setup line's or an invite's code, with the server it's for. */
+export type RemoteServerCode = { host: string; fingerprint?: string; code: string };
+
+/** Joins with a code as an account's first device, or asks to join the account with this email as its next device. */
+export type RemoteServerJoin = { host: string; fingerprint?: string; code?: string; email?: string; name: string };
 export type RemoteChoice = 'approve' | 'decline' | 'remove';
+export type RemotePeopleAction = 'invite' | 'uninvite' | 'admin' | 'member' | 'remove';
 
 export type RemoteBridge = {
   getRemoteServer: () => Promise<RemoteServerStatus | null>;
@@ -49,29 +76,44 @@ export type RemoteBridge = {
   setRemoteServer: (join: RemoteServerJoin | null) => Promise<RemoteServerStatus | null>;
   /** Connects at once instead of waiting for the next try. */
   retryRemoteServer: () => Promise<RemoteServerStatus | null>;
-  decideRemoteServer: (macID: string, choice: RemoteChoice) => Promise<RemoteServerStatus | null>;
+  /** Fails when the server won't take the code. */
+  checkRemoteCode: (code: RemoteServerCode) => Promise<RemoteInvitation | null>;
+  /** Starts comparing six digits with a device asking to join this Mac's account. */
+  compareRemoteDevice: (deviceID: string) => Promise<RemoteServerStatus | null>;
+  decideRemoteDevice: (deviceID: string, choice: RemoteChoice) => Promise<RemoteServerStatus | null>;
+  manageRemotePerson: (action: RemotePeopleAction, email: string) => Promise<RemoteServerStatus | null>;
 };
 
 export const HOST = /^[a-z0-9.-]+(:[0-9]{1,5})?$/;
 export const FINGERPRINT = /^[0-9A-F]{4}-[0-9A-F]{4}$/;
-export const SETUP_CODE = /^[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){3}$/;
+export const CODE = /^[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){3}$/;
 export const EMAIL = /^[^@\s]+@[^@\s]+$/;
 export const MAC_NAME = /^[^\p{Cc}]{1,64}$/u;
 
 /**
- * An address as an admin shares it, `shifting.example.com` or `10.0.4.20 · 7F3A-91C2`, or the setup line a new server prints,
- * which adds `/ABCD-EFGH-JKLM-NPQR`. A private address needs its fingerprint; this Mac's own address may go without.
+ * What people paste: an address as an admin shares it, `shifting.example.com` or `10.0.4.20 · 7F3A-91C2`; the setup line a new
+ * server prints, which adds `/ABCD-EFGH-JKLM-NPQR`; or an invite link, `shifting://join?server=…&key=7F3A-91C2&invite=…`. A private
+ * address needs its fingerprint; this Mac's own address may go without.
  */
-export function parseAddress(text: string): { host: string; fingerprint?: string; setupCode?: string } | null {
-  const match = /^([^\s·/]+)(?:\s*·\s*|\s+)?([0-9a-f]{4}-[0-9a-f]{4})?(?:\/([a-z0-9]{4}(?:-[a-z0-9]{4}){3}))?$/i.exec(text.trim());
-  if (match === null) return null;
-  const host = match[1].toLowerCase();
-  const fingerprint = match[2]?.toUpperCase();
-  const setupCode = match[3]?.toUpperCase();
+export function parseAddress(text: string): { host: string; fingerprint?: string; code?: string } | null {
+  const trimmed = text.trim();
+  let parts: (string | null | undefined)[];
+  if (/^shifting:\/\/join\?/i.test(trimmed)) {
+    const query = new URLSearchParams(trimmed.slice(trimmed.indexOf('?') + 1));
+    parts = [query.get('server'), query.get('key'), query.get('invite')];
+  } else {
+    const match = /^([^\s·/]+)(?:\s*·\s*|\s+)?([0-9a-f]{4}-[0-9a-f]{4})?(?:\/(\S+))?$/i.exec(trimmed);
+    if (match === null) return null;
+    parts = match.slice(1);
+  }
+  const host = parts[0]?.toLowerCase();
+  const fingerprint = parts[1]?.toUpperCase();
+  const code = parts[2]?.toUpperCase();
+  if (host === undefined || !HOST.test(host) || host.length > 253 || fingerprint !== undefined && !FINGERPRINT.test(fingerprint)
+    || code !== undefined && !CODE.test(code)) return null;
   const name = host.split(':')[0];
-  if (!HOST.test(host) || host.length > 253 || setupCode !== undefined && !SETUP_CODE.test(setupCode)) return null;
   if (fingerprint === undefined && /^[0-9.]+$/.test(name) && name !== '127.0.0.1') return null;
-  return { host, ...(fingerprint === undefined ? {} : { fingerprint }), ...(setupCode === undefined ? {} : { setupCode }) };
+  return { host, ...(fingerprint === undefined ? {} : { fingerprint }), ...(code === undefined ? {} : { code }) };
 }
 
 /** The address as people share it: the host, and a private address's fingerprint after a dot. */

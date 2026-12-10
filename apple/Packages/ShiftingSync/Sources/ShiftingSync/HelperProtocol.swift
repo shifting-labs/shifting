@@ -45,14 +45,21 @@ public struct HelperRequest: Decodable, Sendable {
     case linkStatus(HelperState, SnapshotProjection, SourceRevision)
     /// New states of Live Activities phones follow this Mac's tasks with, for the Remote server to push through Apple.
     case activityUpdates(HelperState, [ActivityUpdate])
-    /// The Remote server this Mac joins, as whose email and with which name: the admin's own Mac with the setup line's code, any
-    /// other Mac by asking. A private address names its key's fingerprint. No host leaves the server and forgets it.
-    case configureServer(host: String?, fingerprint: String?, setupCode: String?, email: String?, name: String?)
+    /// The Remote server this Mac joins, with which name: with a setup line's or an invite's code as its account's first device, or
+    /// by asking to join the account with this email as its next device. A private address names its key's fingerprint. No host
+    /// leaves the server and forgets it.
+    case configureServer(host: String?, fingerprint: String?, code: String?, email: String?, name: String?)
+    /// What a setup line's or an invite's code is for, before joining with it.
+    case checkServerCode(host: String, fingerprint: String?, code: String)
     case serverStatus
     /// Connect at once instead of waiting for the next try.
     case serverRetry
-    /// The admin's answer to a Mac's request, or removing a Mac: approve, decline or remove.
-    case serverDecide(macID: UUID, choice: String)
+    /// Start comparing six digits with a device asking to join this Mac's account.
+    case serverCompare(deviceID: UUID)
+    /// Approve or decline a device asking to join this Mac's account, or remove one of its devices; an admin may remove anyone's.
+    case serverDecide(deviceID: UUID, choice: String)
+    /// An admin invites someone or cancels their invite, makes them an admin or a member, or removes them.
+    case serverManage(action: String, email: String)
 
     public var isControl: Bool {
       switch self {
@@ -65,7 +72,8 @@ public struct HelperRequest: Decodable, Sendable {
     /// Link and server operations never wait behind an iCloud turn.
     public var isLink: Bool {
       switch self {
-      case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .activityUpdates, .configureServer, .serverStatus, .serverRetry, .serverDecide: true
+      case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .activityUpdates, .configureServer, .checkServerCode, .serverStatus, .serverRetry,
+           .serverCompare, .serverDecide, .serverManage: true
       default: false
       }
     }
@@ -74,6 +82,29 @@ public struct HelperRequest: Decodable, Sendable {
   public init(id: UUID, operation: Operation) {
     self.id = id
     self.operation = operation
+  }
+
+  /// A server's host as shifting.example.com or localhost:8080.
+  static func isHost(_ host: String) -> Bool {
+    host.utf8.count <= 253 && host.range(of: #"^[a-z0-9.-]+(:[0-9]{1,5})?$"#, options: .regularExpression) != nil
+  }
+
+  static func isFingerprint(_ fingerprint: String) -> Bool {
+    fingerprint.range(of: #"^[0-9A-F]{4}-[0-9A-F]{4}$"#, options: .regularExpression) != nil
+  }
+
+  /// A device's name, as the server takes it.
+  static func isName(_ name: String) -> Bool {
+    name.range(of: #"^[^\p{Cc}]{1,64}$"#, options: .regularExpression) != nil && !name.allSatisfy(\.isWhitespace)
+  }
+
+  /// A setup line's or an invite's code.
+  static func isCode(_ code: String) -> Bool {
+    code.range(of: #"^[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){3}$"#, options: .regularExpression) != nil
+  }
+
+  static func isEmail(_ email: String) -> Bool {
+    email.count <= 254 && email.range(of: #"^[^@\s]+@[^@\s]+$"#, options: .regularExpression) != nil
   }
 
   public init(from decoder: any Decoder) throws {
@@ -143,29 +174,42 @@ public struct HelperRequest: Decodable, Sendable {
       guard keys == ["state"] else { throw HelperError.invalidRequest }
       operation = try .linkInbox(payload.decode(HelperState.self, forKey: Field("state")))
     case "configureServer":
-      guard keys.isSubset(of: ["host", "fingerprint", "setupCode", "email", "name"]) else { throw HelperError.invalidRequest }
+      guard keys.isSubset(of: ["host", "fingerprint", "code", "email", "name"]) else { throw HelperError.invalidRequest }
       let host = try payload.decodeIfPresent(String.self, forKey: Field("host"))
       let fingerprint = try payload.decodeIfPresent(String.self, forKey: Field("fingerprint"))
-      let setupCode = try payload.decodeIfPresent(String.self, forKey: Field("setupCode"))
+      let code = try payload.decodeIfPresent(String.self, forKey: Field("code"))
       let email = try payload.decodeIfPresent(String.self, forKey: Field("email"))
       let name = try payload.decodeIfPresent(String.self, forKey: Field("name"))
-      // A host as shifting.example.com or localhost:8080, with the email and Mac name the server checks; nothing without a host.
+      // A host with this Mac's name, and a code to join with or the email of the account to ask; nothing without a host.
       if host == nil {
         guard keys.isEmpty else { throw HelperError.invalidRequest }
       } else {
-        guard let host, host.utf8.count <= 253, host.range(of: #"^[a-z0-9.-]+(:[0-9]{1,5})?$"#, options: .regularExpression) != nil,
-              let email, email.count <= 254, email.range(of: #"^[^@\s]+@[^@\s]+$"#, options: .regularExpression) != nil,
-              let name, name.range(of: #"^[^\p{Cc}]{1,64}$"#, options: .regularExpression) != nil, !name.allSatisfy(\.isWhitespace),
-              fingerprint.map({ $0.range(of: #"^[0-9A-F]{4}-[0-9A-F]{4}$"#, options: .regularExpression) != nil }) ?? true,
-              setupCode.map({ $0.range(of: #"^[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){3}$"#, options: .regularExpression) != nil }) ?? true
+        guard let host, Self.isHost(host), fingerprint.map(Self.isFingerprint) ?? true, let name, Self.isName(name),
+              code.map(Self.isCode) ?? (email.map(Self.isEmail) ?? false), email.map(Self.isEmail) ?? true
         else { throw HelperError.invalidRequest }
       }
-      operation = .configureServer(host: host, fingerprint: fingerprint, setupCode: setupCode, email: email, name: name)
+      operation = .configureServer(host: host, fingerprint: fingerprint, code: code, email: email, name: name)
+    case "checkServerCode":
+      guard keys.isSubset(of: ["host", "fingerprint", "code"]) else { throw HelperError.invalidRequest }
+      let host = try payload.decode(String.self, forKey: Field("host"))
+      let fingerprint = try payload.decodeIfPresent(String.self, forKey: Field("fingerprint"))
+      let code = try payload.decode(String.self, forKey: Field("code"))
+      guard Self.isHost(host), fingerprint.map(Self.isFingerprint) ?? true, Self.isCode(code) else { throw HelperError.invalidRequest }
+      operation = .checkServerCode(host: host, fingerprint: fingerprint, code: code)
+    case "serverCompare":
+      guard keys == ["deviceID"] else { throw HelperError.invalidRequest }
+      operation = try .serverCompare(deviceID: payload.decode(UUID.self, forKey: Field("deviceID")))
     case "serverDecide":
-      guard keys == ["macID", "choice"] else { throw HelperError.invalidRequest }
+      guard keys == ["deviceID", "choice"] else { throw HelperError.invalidRequest }
       let choice = try payload.decode(String.self, forKey: Field("choice"))
       guard ["approve", "decline", "remove"].contains(choice) else { throw HelperError.invalidRequest }
-      operation = try .serverDecide(macID: payload.decode(UUID.self, forKey: Field("macID")), choice: choice)
+      operation = try .serverDecide(deviceID: payload.decode(UUID.self, forKey: Field("deviceID")), choice: choice)
+    case "serverManage":
+      guard keys == ["action", "email"] else { throw HelperError.invalidRequest }
+      let action = try payload.decode(String.self, forKey: Field("action"))
+      let email = try payload.decode(String.self, forKey: Field("email"))
+      guard ["invite", "uninvite", "admin", "member", "remove"].contains(action), Self.isEmail(email) else { throw HelperError.invalidRequest }
+      operation = .serverManage(action: action, email: email)
     default: throw HelperError.invalidRequest
     }
   }
@@ -351,6 +395,8 @@ public struct HelperResponse: Encodable, Sendable {
   public var sessions: Int?
   /// The Remote server this Mac uses, and where joining it stands.
   public var server: HelperServerStatus?
+  /// What a server's code checked is for.
+  public var serverInvitation: ServerInvitation?
 
   public enum Status: String, Encodable, Sendable { case ok, error, unavailable, invalidRequest, requestTooLarge }
 
@@ -400,54 +446,218 @@ public struct HelperResponse: Encodable, Sendable {
   }
 }
 
-/// The Remote server a Mac uses and where joining it stands. `state` is `paused` while iPhone access is off; `connecting`, with
-/// the next try's time after a failure; `waiting` for the admin, with the request's code and expiry; `connected`, with the
-/// admin's roster on the admin's Mac; `declined`, `expired` or `removed`; `wrongKey` when the server's key isn't the
-/// fingerprint's; or `refused` with the server's close code.
+/// The Remote server a Mac uses and where joining it stands. `state` is `paused` while iPhone access is off; `connecting`, with the
+/// next try's time after a failure; `waiting` until a device of its account approves it, with the six digits once one compares;
+/// `connected`, with its account, and the people on an admin's Mac; `declined`, `expired` or `removed`; `wrongKey` when the
+/// server's key isn't the fingerprint's; or `refused` with the server's close code.
 public struct HelperServerStatus: Encodable, Equatable, Sendable {
   public let host: String
   /// `7F3A-91C2`, for a private address.
   public let fingerprint: String?
   public let email: String
   public let name: String
-  /// Joining as the admin with a setup line, until the server welcomes this Mac.
-  public let setup: Bool
+  /// How it joins until the server welcomes this Mac: `code` with a setup line's or an invite's code, `ask` as a next device.
+  public let joining: String?
   public var state = "paused"
   public var admin: Bool?
-  public var requestCode: String?
   public var expiresAt: Int64?
+  /// While waiting, once a device of the account compares: the six digits, and that device's name.
+  public var digits: String?
+  public var approver: String?
   public var nextTryAt: Int64?
   public var closeCode: Int?
-  public var roster: ServerRoster?
+  public var account: HelperServerAccount?
+  public var people: ServerPeople?
+  /// The invite this Mac made last, with its link, which the server keeps only as a hash.
+  public var invited: HelperServerInvite?
 
-  public init(host: String, fingerprint: String?, email: String, name: String, setup: Bool) {
+  public init(host: String, fingerprint: String?, email: String, name: String, joining: String?) {
     self.host = host
     self.fingerprint = fingerprint
     self.email = email
     self.name = name
-    self.setup = setup
+    self.joining = joining
   }
 }
 
-/// What the admin's Mac hears from its Remote server: the requests waiting for an answer and the Macs in.
-public struct ServerRoster: Codable, Equatable, Sendable {
-  public struct Pending: Codable, Equatable, Sendable {
-    public let macID: UUID
+/// This Mac's account as its settings show it: the devices asking to join, with the six digits once compared, and its devices.
+public struct HelperServerAccount: Encodable, Equatable, Sendable {
+  public struct Waiting: Encodable, Equatable, Sendable {
+    public let deviceID: UUID
     public let name: String
-    public let email: String
-    public let code: String
     public let askedAt: Int64
     public let expiresAt: Int64
+    public let address: String?
+    public let digits: String?
+
+    public init(deviceID: UUID, name: String, askedAt: Int64, expiresAt: Int64, address: String?, digits: String?) {
+      self.deviceID = deviceID
+      self.name = name
+      self.askedAt = askedAt
+      self.expiresAt = expiresAt
+      self.address = address
+      self.digits = digits
+    }
   }
 
-  public struct Joined: Codable, Equatable, Sendable {
-    public let macID: UUID
+  public struct Device: Encodable, Equatable, Sendable {
+    public let deviceID: UUID
     public let name: String
-    public let email: String
+    public let kind: ServerAccount.Device.Kind
     public let joinedAt: Int64
-    public let admin: Bool
+    /// The device that let it in, by name.
+    public let approvedBy: String?
+    public let thisDevice: Bool
+
+    public init(deviceID: UUID, name: String, kind: ServerAccount.Device.Kind, joinedAt: Int64, approvedBy: String?, thisDevice: Bool) {
+      self.deviceID = deviceID
+      self.name = name
+      self.kind = kind
+      self.joinedAt = joinedAt
+      self.approvedBy = approvedBy
+      self.thisDevice = thisDevice
+    }
   }
 
-  public let requests: [Pending]
-  public let members: [Joined]
+  public let email: String
+  public let admin: Bool
+  public let waiting: [Waiting]
+  public let devices: [Device]
+
+  public init(email: String, admin: Bool, waiting: [Waiting], devices: [Device]) {
+    self.email = email
+    self.admin = admin
+    self.waiting = waiting
+    self.devices = devices
+  }
+}
+
+public struct HelperServerInvite: Encodable, Equatable, Sendable {
+  public let email: String
+  public let code: String
+  public let expiresAt: Int64
+  /// `shifting://join?server=…&invite=…`, with `key=` for a private address.
+  public let link: String
+
+  public init(email: String, code: String, expiresAt: Int64, link: String) {
+    self.email = email
+    self.code = code
+    self.expiresAt = expiresAt
+    self.link = link
+  }
+}
+
+/// What a setup line's or an invite's code is for: whose account it makes, whether that's an admin's, who invited them, and when
+/// an invite ends.
+public struct ServerInvitation: Codable, Equatable, Sendable {
+  public let email: String
+  public let admin: Bool
+  public let invitedBy: String?
+  public let expiresAt: Int64?
+
+  public init(email: String, admin: Bool, invitedBy: String? = nil, expiresAt: Int64? = nil) {
+    self.email = email
+    self.admin = admin
+    self.invitedBy = invitedBy
+    self.expiresAt = expiresAt
+  }
+}
+
+/// What the server tells each device of an account: its email and whether it's an admin's, its first device, the devices asking to
+/// join it, its devices, the signed entries that let them in (approvals and the notes that let phones in), and the devices removed
+/// from it this past week.
+public struct ServerAccount: Codable, Equatable, Sendable {
+  public struct Waiting: Codable, Equatable, Sendable {
+    public let deviceID: UUID
+    public let name: String
+    public let publicKey: Data
+    public let askedAt: Int64
+    public let expiresAt: Int64
+    public let address: String?
+
+    public init(deviceID: UUID, name: String, publicKey: Data, askedAt: Int64, expiresAt: Int64, address: String? = nil) {
+      self.deviceID = deviceID
+      self.name = name
+      self.publicKey = publicKey
+      self.askedAt = askedAt
+      self.expiresAt = expiresAt
+      self.address = address
+    }
+  }
+
+  public struct Device: Codable, Equatable, Sendable {
+    /// A Mac or a task host, which run work; or a phone, which a Mac's note lets in.
+    public enum Kind: String, Codable, Sendable {
+      case mac, phone
+    }
+
+    public let deviceID: UUID
+    public let name: String
+    public let kind: Kind
+    public let joinedAt: Int64
+
+    public init(deviceID: UUID, name: String, kind: Kind, joinedAt: Int64) {
+      self.deviceID = deviceID
+      self.name = name
+      self.kind = kind
+      self.joinedAt = joinedAt
+    }
+  }
+
+  public let email: String
+  public let admin: Bool
+  public let rootID: UUID
+  public let waiting: [Waiting]
+  public let devices: [Device]
+  public let entries: [SignedPayload]
+  public let removed: [UUID]
+
+  public init(email: String, admin: Bool, rootID: UUID, waiting: [Waiting], devices: [Device], entries: [SignedPayload], removed: [UUID]) {
+    self.email = email
+    self.admin = admin
+    self.rootID = rootID
+    self.waiting = waiting
+    self.devices = devices
+    self.entries = entries
+    self.removed = removed
+  }
+}
+
+/// What an admin's devices hear: everyone with an account on the server and their devices, and the invites.
+public struct ServerPeople: Codable, Equatable, Sendable {
+  public struct Person: Codable, Equatable, Sendable {
+    public let email: String
+    public let admin: Bool
+    public let joinedAt: Int64
+    public let devices: [ServerAccount.Device]
+
+    public init(email: String, admin: Bool, joinedAt: Int64, devices: [ServerAccount.Device]) {
+      self.email = email
+      self.admin = admin
+      self.joinedAt = joinedAt
+      self.devices = devices
+    }
+  }
+
+  public struct Invite: Codable, Equatable, Sendable {
+    public let email: String
+    public let madeAt: Int64
+    public let expiresAt: Int64
+    public let usedAt: Int64?
+
+    public init(email: String, madeAt: Int64, expiresAt: Int64, usedAt: Int64? = nil) {
+      self.email = email
+      self.madeAt = madeAt
+      self.expiresAt = expiresAt
+      self.usedAt = usedAt
+    }
+  }
+
+  public let people: [Person]
+  public let invites: [Invite]
+
+  public init(people: [Person], invites: [Invite]) {
+    self.people = people
+    self.invites = invites
+  }
 }

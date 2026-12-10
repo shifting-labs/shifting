@@ -1,10 +1,14 @@
 {
   "mac" : {
-    "id" : "4DA45C0E-5226-4677-BE38-A8F27063D600",
-    "publicKey" : "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEFwVUpvMtuJCuEEonMAyriEBnc9drsPPzlARqevhyeW5NMJGNhEGjbjeTGWzRUtnp238+fvho993R9JLlROQ3ZA=="
+    "id" : "551473EB-4F3D-41B0-BA1A-E5CCB2A5D649",
+    "publicKey" : "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAETT55KH9CETpB3U7pxvLPpZy4Z+DXwHUZ1wknYTQNwspcqnOF7FbhesaRBmy80oaOJNNo4xe1m5Nc3cqZrVT0bA=="
   },
   "phone" : {
     "id" : "E5D84653-C3E1-48E6-AE9F-DF130F475CF3",
     "publicKey" : "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHSH3I+TACFa1twNj5nZ9CAFz1MdvcwoWL3LvqFI5nEVEU6CuOTVJRcdmEAqLFwA9snMHloLQtR1984X+2iaSkQ=="
+  },
+  "travelMac" : {
+    "id" : "DB959967-1528-4349-ABC3-2E18300CF96E",
+    "publicKey" : "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEdlm/1Qf/OO/mDET/mOIxu4yMvfE7YL2+ZkRXT3KWSJZawfEhxwF5hPQhrgwfGZiKypB497KrjdWAlRsJr5ktUw=="
   }
 }

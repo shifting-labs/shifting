@@ -15,14 +15,17 @@ package io.github.shiftinglabs.shifting.remote.protocol;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Account;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Ask;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Challenge;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Decide;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Exchange;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Hello;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Join;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Key;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Member;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Presence;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Request;
-import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Setup;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Welcome;
 import io.github.shiftinglabs.shifting.support.JsonContracts;
 import org.junit.jupiter.api.Test;
@@ -55,7 +58,7 @@ class TestExamples
         try (Stream<Path> listed = Files.list(EXAMPLES)) {
             files = listed.filter(path -> !path.getFileName().toString().equals("devices.json")).collect(toImmutableList());
         }
-        assertThat(files).hasSize(26);
+        assertThat(files).hasSize(32);
         for (Path file : files) {
             ServerFrame frame = frame(file);
             JsonNode written = MAPPER.readTree(MAPPER.writerFor(ServerFrame.class).writeValueAsBytes(frame));
@@ -72,6 +75,8 @@ class TestExamples
         JsonNode devices = MAPPER.readTree(EXAMPLES.resolve("devices.json").toFile());
         UUID macId = UUID.fromString(devices.at("/mac/id").asText());
         UUID phoneId = UUID.fromString(devices.at("/phone/id").asText());
+        UUID travelId = UUID.fromString(devices.at("/travelMac/id").asText());
+        byte[] travelKeyBytes = Base64.getDecoder().decode(devices.at("/travelMac/publicKey").asText());
         byte[] phoneKeyBytes = Base64.getDecoder().decode(devices.at("/phone/publicKey").asText());
         ECPublicKey macKey = pairingKey(Base64.getDecoder().decode(devices.at("/mac/publicKey").asText()));
         ECPublicKey phoneKey = pairingKey(phoneKeyBytes);
@@ -84,15 +89,32 @@ class TestExamples
         assertThatThrownBy(() -> ServerHello.open(((Hello) frame(EXAMPLES.resolve("hello.json"))).signed(), macKey))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        Setup setup = (Setup) frame(EXAMPLES.resolve("setup.json"));
-        assertThat(ServerHello.open(setup.hello(), pairingKey(setup.publicKey())).deviceId()).isEqualTo(macId);
+        Join join = (Join) frame(EXAMPLES.resolve("join.json"));
+        assertThat(ServerHello.open(join.hello(), pairingKey(join.publicKey())).deviceId()).isEqualTo(macId);
         Ask ask = (Ask) frame(EXAMPLES.resolve("ask.json"));
-        assertThat(ServerHello.open(ask.hello(), pairingKey(ask.publicKey())).deviceId()).isEqualTo(macId);
+        assertThat(ServerHello.open(ask.hello(), pairingKey(ask.publicKey())).deviceId()).isEqualTo(travelId);
+        assertThat(ask.publicKey()).isEqualTo(travelKeyBytes);
 
         SignedPayload member = ((Member) frame(EXAMPLES.resolve("member.json"))).signed();
         ServerMember note = ServerMember.open(member, macKey);
         assertThat(note.phoneId()).isEqualTo(phoneId);
+        assertThat(note.phoneName()).isEqualTo("iPhone");
         assertThat(note.phonePublicKey()).isEqualTo(phoneKeyBytes);
+
+        // The Studio Mac compares digits with the Travel Mac asking to join its account, then lets it in with an entry it signs.
+        Account account = (Account) frame(EXAMPLES.resolve("account.json"));
+        assertThat(account.rootId()).isEqualTo(macId);
+        assertThat(account.entries()).singleElement().satisfies(entry -> assertThat(entry.payload()).isEqualTo(member.payload()));
+        assertThat(((Exchange) frame(EXAMPLES.resolve("exchange.json"))).deviceId()).isEqualTo(travelId);
+        Decide decide = (Decide) frame(EXAMPLES.resolve("decide.json"));
+        assertThat(account.waiting().getFirst().deviceId()).isEqualTo(decide.deviceId());
+        AccountEntry entry = AccountEntry.open(decide.entry().orElseThrow(), macKey);
+        assertThat(entry.deviceId()).isEqualTo(travelId);
+        assertThat(entry.rootId()).isEqualTo(macId);
+        assertThat(entry.approvedBy()).isEqualTo(macId);
+        assertThat(entry.publicKey()).isEqualTo(travelKeyBytes);
+        assertThatThrownBy(() -> AccountEntry.open(decide.entry().orElseThrow(), pairingKey(travelKeyBytes))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> AccountEntry.open(member, macKey)).isInstanceOf(IllegalArgumentException.class);
         // A signature for one purpose never passes for another.
         assertThatThrownBy(() -> ServerHello.open(member, macKey)).isInstanceOf(IllegalArgumentException.class);
 
@@ -121,17 +143,22 @@ class TestExamples
         String activityUpdate = Files.readString(EXAMPLES.resolve("activityUpdate.json"));
         assertThatThrownBy(() -> MAPPER.readValue(activityUpdate.replace("needsYou", "thinking"), ServerFrame.class)).isInstanceOf(IOException.class);
         assertThatThrownBy(() -> MAPPER.readValue(activityUpdate.replace(": 12", ": -1"), ServerFrame.class)).isInstanceOf(IOException.class);
-        String setup = Files.readString(EXAMPLES.resolve("setup.json"));
-        assertThatThrownBy(() -> MAPPER.readValue(setup.replace("ABCD-EFGH-JKLM-NPQR", "ABCD-EFGH-JKLM-NPQ1"), ServerFrame.class))
+        String join = Files.readString(EXAMPLES.resolve("join.json"));
+        assertThatThrownBy(() -> MAPPER.readValue(join.replace("ABCD-EFGH-JKLM-NPQR", "ABCD-EFGH-JKLM-NPQ1"), ServerFrame.class))
                 .isInstanceOf(IOException.class);
-        assertThatThrownBy(() -> MAPPER.readValue(setup.replace("admin@example.com", "admin.example.com"), ServerFrame.class))
+        assertThatThrownBy(() -> MAPPER.readValue(join.replace("Studio Mac", "Studio\\nMac"), ServerFrame.class))
                 .isInstanceOf(IOException.class);
-        assertThatThrownBy(() -> MAPPER.readValue(setup.replace("Studio Mac", "Studio\\nMac"), ServerFrame.class))
+        String ask = Files.readString(EXAMPLES.resolve("ask.json"));
+        assertThatThrownBy(() -> MAPPER.readValue(ask.replace("admin@example.com", "admin.example.com"), ServerFrame.class))
                 .isInstanceOf(IOException.class);
-        // Only a waiting request carries a code, and an answered one none.
+        String manage = Files.readString(EXAMPLES.resolve("manage.json"));
+        assertThatThrownBy(() -> MAPPER.readValue(manage.replace("\"invite\"", "\"promote\""), ServerFrame.class)).isInstanceOf(IOException.class);
+        // An approval carries the entry that lets the device in, and nothing else does.
+        String decide = Files.readString(EXAMPLES.resolve("decide.json"));
+        assertThatThrownBy(() -> MAPPER.readValue(decide.replace("\"approve\"", "\"decline\""), ServerFrame.class)).isInstanceOf(IOException.class);
+        // Only a waiting request carries an expiry.
         String request = Files.readString(EXAMPLES.resolve("request.json"));
         assertThatThrownBy(() -> MAPPER.readValue(request.replace("\"waiting\"", "\"declined\""), ServerFrame.class)).isInstanceOf(IOException.class);
-        assertThatThrownBy(() -> MAPPER.readValue(request.replace("482913", "48291"), ServerFrame.class)).isInstanceOf(IOException.class);
         assertThat(MAPPER.readValue("{\"type\":\"request\",\"state\":\"removed\"}", ServerFrame.class)).isEqualTo(Request.answered(Request.State.REMOVED));
     }
 

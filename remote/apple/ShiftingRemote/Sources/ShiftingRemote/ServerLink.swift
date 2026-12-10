@@ -28,10 +28,10 @@ public final class ServerLink: @unchecked Sendable {
     case stopped
     /// Opening a connection; after one failed, when the next try starts.
     case connecting(nextTry: Date?)
-    /// Asked to join: the server's admin hasn't answered the request with this code yet.
-    case waiting(code: String, expiresAt: Int64)
+    /// Asked to join a person's account: none of its devices has answered yet.
+    case waiting(expiresAt: Int64)
     case connected(admin: Bool)
-    /// The request was declined, went unanswered for 24 hours, or the admin removed this Mac: final until it asks again.
+    /// The request was declined, went unanswered for 24 hours, or this device was removed: final until it asks again.
     case answered(ServerFrame.Request.State)
     /// The server's key isn't the one its address names: final.
     case wrongKey
@@ -46,25 +46,51 @@ public final class ServerLink: @unchecked Sendable {
     }
   }
 
-  /// A device this one may exchange envelopes with: the other side of an active grant, with its pairing key.
+  /// A device this one may exchange envelopes with: the other side of an active grant, with its name and pairing key.
   public struct Peer: Equatable, Sendable {
     public let id: UUID
+    public let name: String
     public let publicKey: Data
     public let grants: Set<UUID>
     public let expiresAt: Int64
 
-    public init(id: UUID, publicKey: Data, grants: Set<UUID>, expiresAt: Int64) {
+    public init(id: UUID, name: String, publicKey: Data, grants: Set<UUID>, expiresAt: Int64) {
       self.id = id
+      self.name = name
       self.publicKey = publicKey
       self.grants = grants
       self.expiresAt = expiresAt
     }
   }
 
-  /// How a Mac the server doesn't know yet gets in: the admin's own Mac sets up with the setup line's code; any other Mac asks.
+  /// How a device the server doesn't know yet gets in: with a setup line's or an invite's code as its account's first device, or
+  /// by asking to join a person's account as its next device.
   public enum Join: Codable, Equatable, Sendable {
-    case setup(code: String, email: String, name: String)
+    case code(code: String, name: String)
     case ask(email: String, name: String, again: Bool)
+  }
+
+  /// The account's first device, which every entry in its list leads back to, as this device learned it where the server couldn't
+  /// change it: itself, joining with a code, or from the device that approved it.
+  public struct Root: Codable, Equatable, Sendable {
+    public let id: UUID
+    public let publicKey: Data
+
+    public init(id: UUID, publicKey: Data) {
+      self.id = id
+      self.publicKey = publicKey
+    }
+  }
+
+  /// Comparing six digits with one other device: its key, this device's nonce, the asker's commitment, and the digits once both
+  /// nonces are in.
+  private struct Comparing {
+    let other: UUID
+    let otherKey: Data
+    let otherName: String
+    let nonce: Data
+    var commitment: Data?
+    var digits: String?
   }
 
   public static let pingInterval: TimeInterval = 25
@@ -72,6 +98,8 @@ public final class ServerLink: @unchecked Sendable {
   public static let finalCodes: Set<Int> = [4401, 4403, 4409, 4426, 4429]
 
   public let host: String
+  /// This device's name, as a device asking to join hears it when this one starts comparing digits.
+  private let name: String
   /// Where to connect, when not at the host's own address: a task host reaches its server inside Docker's network, while its
   /// hello still names the host.
   private let endpoint: URL?
@@ -93,7 +121,16 @@ public final class ServerLink: @unchecked Sendable {
   private var join: Join?
   /// The server's key hash in hex: the address's fingerprint at first, the whole hash once the server answered on it.
   private var pin: String?
-  private var roster: ServerRoster?
+  private var root: Root?
+  /// What the server says of this device's account, and of everyone for an admin's device, while connected.
+  private var account: ServerAccount?
+  private var people: ServerPeople?
+  /// The invite this device made last, whose code only this answer held.
+  private var invited: (email: String, code: String, expiresAt: Int64)?
+  /// While asking to join: the comparison a device of the account started. While in: the comparisons this device started, by the
+  /// device asking.
+  private var asked: Comparing?
+  private var comparing: [UUID: Comparing] = [:]
   private var sealing: [SealingKeyPair]
   private var socket: (any ServerSocket)?
   /// Callbacks from a socket that was replaced are ignored.
@@ -128,8 +165,9 @@ public final class ServerLink: @unchecked Sendable {
   /// On a Mac: the Live Activities its phones started for its tasks, by activity, and as each phone signed it.
   private var follows: [UUID: (follow: ActivityFollow, signed: SignedPayload)] = [:]
 
-  public init(host: String, endpoint: URL? = nil, identity: DeviceIdentity, isMac: Bool, sealing: [SealingKeyPair], join: Join? = nil,
-              pin: String? = nil, socket: @escaping @Sendable (URL, String?) -> any ServerSocket = { WebSocketTaskSocket(url: $0, pin: $1) },
+  public init(host: String, name: String = "", endpoint: URL? = nil, identity: DeviceIdentity, isMac: Bool, sealing: [SealingKeyPair], join: Join? = nil,
+              pin: String? = nil, root: Root? = nil,
+              socket: @escaping @Sendable (URL, String?) -> any ServerSocket = { WebSocketTaskSocket(url: $0, pin: $1) },
               onInput: @escaping @Sendable () -> Void = {}, onState: @escaping @Sendable (State) -> Void = { _ in },
               onMessage: @escaping @Sendable (UUID, LinkMessage) -> Void = { _, _ in }, onReach: @escaping @Sendable (Set<UUID>) -> Void = { _ in },
               onPresence: @escaping @Sendable ([UUID: ServerFrame.Presence]) -> Void = { _ in },
@@ -138,12 +176,14 @@ public final class ServerLink: @unchecked Sendable {
               onFollows: @escaping @Sendable ([SignedPayload]) -> Void = { _ in })
   {
     self.host = host
+    self.name = name
     self.endpoint = endpoint
     self.identity = identity
     self.isMac = isMac
     self.sealing = sealing
     self.join = join
     self.pin = pin
+    self.root = root
     socketFor = socket
     self.onInput = onInput
     self.onState = onState
@@ -230,9 +270,95 @@ public final class ServerLink: @unchecked Sendable {
     queue.sync { published }
   }
 
-  /// The requests and Macs, on the admin's Mac while it's connected.
-  public var currentRoster: ServerRoster? {
-    queue.sync { roster }
+  /// This device's account as the server tells it, while connected.
+  public var currentAccount: ServerAccount? {
+    queue.sync { account }
+  }
+
+  /// Everyone on the server, on an admin's device while it's connected.
+  public var currentPeople: ServerPeople? {
+    queue.sync { people }
+  }
+
+  /// The invite this device made last, with its code.
+  public var currentInvited: (email: String, code: String, expiresAt: Int64)? {
+    queue.sync { invited }
+  }
+
+  /// The account's first device, once this device knows it.
+  public var currentRoot: Root? {
+    queue.sync { root }
+  }
+
+  /// While asking to join: the six digits once a device of the account compared, and that device's name.
+  public var currentDigits: (digits: String, approver: String)? {
+    queue.sync { asked.flatMap { compared in compared.digits.map { ($0, compared.otherName) } } }
+  }
+
+  /// This device's ID on the server.
+  public var deviceID: UUID {
+    identity.id
+  }
+
+  /// The six digits this device compared with a device asking to join its account, once both nonces are in.
+  public func digits(of asking: UUID) -> String? {
+    queue.sync { comparing[asking]?.digits }
+  }
+
+  /// What a setup line's or an invite's code is for, asked on a connection of its own that closes after the answer, without using
+  /// the code up: nil when the server turns the code away. Throws when no answer came within `within`.
+  public static func check(code: String, host: String, endpoint: URL? = nil, pin: String?, within: TimeInterval = 10,
+                           socket: @escaping @Sendable (URL, String?) -> any ServerSocket = { WebSocketTaskSocket(url: $0, pin: $1) }) async throws
+    -> ServerInvitation?
+  {
+    guard let url = endpoint ?? URL(string: (pin == nil && isLoopback(host) ? "ws://" : "wss://") + host + "/v1/connect"),
+          let text = text(.check(code: code)) else { throw URLError(.badURL) }
+    let opened = socket(url, pin)
+    let answer = Answer()
+    let unanswered = Result<ServerInvitation?, any Error>.failure(URLError(.cannotConnectToHost))
+    let answered = await withCheckedContinuation { continuation in
+      answer.set(continuation)
+      @Sendable func next() {
+        opened.receive { result in
+          guard case let .success(received) = result else {
+            // The server closes on a code it doesn't hold as on any device it won't let in.
+            return answer.give(opened.closeCode == 4403 ? .success(nil) : unanswered)
+          }
+          switch try? JSONDecoder().decode(ServerFrame.self, from: Data(received.utf8)) {
+          case .challenge?:
+            opened.send(text) { error in
+              if error != nil {
+                answer.give(unanswered)
+              }
+            }
+            next()
+          case let .invitation(invitation)?: answer.give(.success(invitation))
+          default: next()
+          }
+        }
+      }
+      next()
+      DispatchQueue.global().asyncAfter(deadline: .now() + within) { answer.give(unanswered) }
+    }
+    opened.close()
+    return try answered.get()
+  }
+
+  /// One answer, given once, to whoever waits for it.
+  private final class Answer: @unchecked Sendable {
+    private let lock = NSLock()
+    private var waiting: CheckedContinuation<Result<ServerInvitation?, any Error>, Never>?
+
+    func set(_ continuation: CheckedContinuation<Result<ServerInvitation?, any Error>, Never>) {
+      lock.withLock { waiting = continuation }
+    }
+
+    func give(_ answer: Result<ServerInvitation?, any Error>) {
+      lock.withLock {
+        waiting?.resume(returning: answer)
+        waiting = nil
+      }
+    }
   }
 
   /// "Try now": connects at once instead of waiting for the next try.
@@ -257,11 +383,55 @@ public final class ServerLink: @unchecked Sendable {
     }
   }
 
-  /// The admin's answer to a request, or removing a Mac; false unless this is the admin's Mac and it's connected.
-  public func decide(_ macID: UUID, _ choice: ServerFrame.Choice) -> Bool {
+  /// Starts comparing six digits with a device asking to join this device's account; false unless it's connected and the device
+  /// is waiting. Starting again begins a new comparison.
+  @discardableResult
+  public func compare(_ asking: UUID) -> Bool {
+    queue.sync {
+      guard isConnected, let waiting = account?.waiting.first(where: { $0.deviceID == asking }),
+            let publicKey = try? identity.publicIdentity.publicKey,
+            let document = try? ApprovalStep.start(publicKey: publicKey, name: name).document() else { return false }
+      comparing[asking] = Comparing(other: asking, otherKey: waiting.publicKey, otherName: waiting.name, nonce: ApprovalStep.nonce())
+      write(.exchange(deviceID: asking, document: document))
+      return true
+    }
+  }
+
+  /// Lets a device asking to join this device's account in, once their digits matched on both screens: it hears the account's first
+  /// device, and the server gets the entry this device signs for it. False until the digits are in.
+  public func approve(_ asking: UUID) -> Bool {
+    queue.sync {
+      guard isConnected, let root, let compared = comparing[asking], compared.digits != nil,
+            let waiting = account?.waiting.first(where: { $0.deviceID == asking }), waiting.publicKey == compared.otherKey,
+            let word = try? AccountRoot(rootID: root.id, publicKey: root.publicKey, deviceID: asking).signed(by: identity),
+            let document = try? ApprovalStep.approved(word).document(),
+            let entry = try? AccountEntry(rootID: root.id, deviceID: asking, name: waiting.name, publicKey: waiting.publicKey,
+                                          approvedBy: identity.id, approvedAt: Self.milliseconds()).signed(by: identity) else { return false }
+      // The word first, so it's there before the server welcomes the device.
+      write(.exchange(deviceID: asking, document: document))
+      write(.decide(deviceID: asking, choice: .approve, entry: entry))
+      comparing[asking] = nil
+      return true
+    }
+  }
+
+  /// Turns down a device asking to join, or removes a device: one of this account's, or anyone's from an admin's device. False
+  /// unless connected.
+  public func decide(_ deviceID: UUID, _ choice: ServerFrame.Choice) -> Bool {
+    queue.sync {
+      guard isConnected, choice != .approve else { return false }
+      write(.decide(deviceID: deviceID, choice: choice, entry: nil))
+      comparing[deviceID] = nil
+      return true
+    }
+  }
+
+  /// An admin invites someone or cancels their invite, makes them an admin or a member, or removes them; false unless this is an
+  /// admin's device and it's connected.
+  public func manage(_ action: ServerFrame.Action, email: String) -> Bool {
     queue.sync {
       guard state == .connected(admin: true) else { return false }
-      write(.decide(macID: macID, choice: choice))
+      write(.manage(action: action, email: email))
       return true
     }
   }
@@ -467,7 +637,7 @@ public final class ServerLink: @unchecked Sendable {
       guard let hello = try? ServerHello(server: host, deviceID: identity.id, nonce: nonce).signed(by: identity),
             let publicKey = try? identity.publicIdentity.publicKey else { return }
       switch join {
-      case let .setup(code, email, name): write(.setup(setupCode: code, email: email, name: name, publicKey: publicKey, hello: hello))
+      case let .code(code, name): write(.join(code: code, name: name, publicKey: publicKey, hello: hello))
       case let .ask(email, name, again):
         write(.ask(email: email, name: name, publicKey: publicKey, hello: hello, again: again))
         // Only the first ask may start a new request; asking again after a drop waits on the same one.
@@ -477,15 +647,33 @@ public final class ServerLink: @unchecked Sendable {
     case let .request(request):
       if request.state != .waiting {
         set(.answered(request.state))
-      } else if let code = request.code, let expiresAt = request.expiresAt {
-        set(.waiting(code: code, expiresAt: expiresAt))
+      } else if let expiresAt = request.expiresAt {
+        set(.waiting(expiresAt: expiresAt))
       }
-    case let .roster(current):
-      roster = current
+    case let .exchange(from, document):
+      if let step = ApprovalStep.read(document) {
+        take(step, from: from)
+      }
+    case let .account(current):
+      account = current
+      // A comparison with a device no longer waiting ends.
+      comparing = comparing.filter { pair in current.waiting.contains { $0.deviceID == pair.key } }
+      onState(state)
+    case let .people(current):
+      people = current
+      onState(state)
+    case let .invited(email, code, expiresAt):
+      invited = (email, code, expiresAt)
+      onState(state)
     case let .welcome(_, _, run, keys, peers, admin):
       lostRun = self.run.map { $0 != run } ?? false
       self.run = run
+      // A device that joined with a code is its account's first device.
+      if case .code = join, root == nil, let publicKey = try? identity.publicIdentity.publicKey {
+        learn(Root(id: identity.id, publicKey: publicKey))
+      }
       join = nil
+      asked = nil
       attempts = 0
       presence = Dictionary(peers.map { ($0.deviceID, $0) }, uniquingKeysWith: { $1 })
       set(.connected(admin: admin))
@@ -529,6 +717,51 @@ public final class ServerLink: @unchecked Sendable {
     default:
       break
     }
+  }
+
+  /// One step of comparing digits: as the device asking, with the device of the account that started; as a device of the account,
+  /// with a device it started comparing with.
+  private func take(_ step: ApprovalStep, from other: UUID) {
+    guard let publicKey = try? identity.publicIdentity.publicKey else { return }
+    switch step {
+    case let .start(otherKey, otherName):
+      guard case .waiting = state else { return }
+      let started = Comparing(other: other, otherKey: otherKey, otherName: otherName, nonce: ApprovalStep.nonce())
+      asked = started
+      let commitment = ApprovalStep.commitment(askerNonce: started.nonce, askerKey: publicKey, approverKey: otherKey)
+      (try? ApprovalStep.commit(commitment).document()).map { write(.exchange(deviceID: other, document: $0)) }
+      onState(state)
+    case let .commit(commitment):
+      guard var started = comparing[other], started.commitment == nil, isConnected else { return }
+      started.commitment = commitment
+      comparing[other] = started
+      (try? ApprovalStep.nonce(started.nonce).document()).map { write(.exchange(deviceID: other, document: $0)) }
+    case let .nonce(approverNonce):
+      guard case .waiting = state, var started = asked, started.other == other, started.digits == nil else { return }
+      started.digits = ApprovalStep.digits(approverNonce: approverNonce, askerNonce: started.nonce, approverKey: started.otherKey, askerKey: publicKey)
+      asked = started
+      (try? ApprovalStep.reveal(started.nonce).document()).map { write(.exchange(deviceID: other, document: $0)) }
+      onState(state)
+    case let .reveal(askerNonce):
+      // The asker's nonce must be the one it committed to before it heard this device's.
+      guard var started = comparing[other], let commitment = started.commitment, started.digits == nil,
+            ApprovalStep.commitment(askerNonce: askerNonce, askerKey: started.otherKey, approverKey: publicKey) == commitment else { return }
+      started.digits = ApprovalStep.digits(approverNonce: started.nonce, askerNonce: askerNonce, approverKey: publicKey, askerKey: started.otherKey)
+      comparing[other] = started
+      onState(state)
+    // ponytail: the asker takes the approver's key from the server, and only the approving device's person confirms the digits,
+    // so a server that lies right here can give the asker a made-up account. A "they match" tap on the asker closes it.
+    case let .approved(word):
+      guard let started = asked, started.other == other, started.digits != nil,
+            let told = try? AccountRoot.open(word, approverKey: started.otherKey), told.deviceID == identity.id else { return }
+      learn(Root(id: told.rootID, publicKey: told.publicKey))
+    }
+  }
+
+  /// The owner keeps it, with the join, once it hears the state changed.
+  private func learn(_ known: Root) {
+    root = known
+    onState(state)
   }
 
   private func open(_ envelope: ServerFrame.Envelope) {
@@ -635,7 +868,7 @@ public final class ServerLink: @unchecked Sendable {
     let now = Date.now
     for (id, peer) in peers where membersSentAt[id].map({ now.timeIntervalSince($0) >= 86400 }) ?? true {
       let issuedAt = Self.milliseconds()
-      guard let note = try? ServerMember(macID: identity.id, phoneID: id, phonePublicKey: peer.publicKey, issuedAt: issuedAt,
+      guard let note = try? ServerMember(macID: identity.id, phoneID: id, phoneName: peer.name, phonePublicKey: peer.publicKey, issuedAt: issuedAt,
                                          expiresAt: min(peer.expiresAt, issuedAt + ServerMember.maximumLifetime)).signed(by: identity) else { continue }
       write(.member(note))
       membersSentAt[id] = now
@@ -695,7 +928,10 @@ public final class ServerLink: @unchecked Sendable {
     ping = nil
     socket?.close()
     socket = nil
-    roster = nil
+    account = nil
+    people = nil
+    asked = nil
+    comparing = [:]
     presence = [:]
     let waiting = outcomes.values
     outcomes = [:]
@@ -721,7 +957,7 @@ public final class ServerLink: @unchecked Sendable {
     return false
   }
 
-  /// Waiting for the admin, or in: the server keeps this Mac until it leaves.
+  /// Waiting to be approved, or in: the server keeps this device until it leaves.
   private var isJoined: Bool {
     switch state {
     case .waiting, .connected: true
