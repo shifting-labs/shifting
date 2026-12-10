@@ -372,8 +372,10 @@ async function snoozing(): Promise<void> {
     assert(!document.querySelector('.atn-menu')?.textContent?.includes('Until new activity'), 'Snooze must offer only a timed return');
     button(document, '1 hour').click(); await settle();
     assert(f.cards().length === 1 && loadHandled()[original.key]?.kind === 'snooze', 'Snooze action must hide only its own card');
-    const deadline = Date.now() + 500;
-    saveHandled({ [original.key]: handledEntry(original, 'snooze', deadline, 'soon'), [unchanged.key]: handledEntry(unchanged, 'snooze', deadline, 'soon') });
+    // The reminders wait an hour while the item changes and is read, so a slow machine can't reach their time before the checks that
+    // they haven't woken; then their time moves to moments away, to see them wake on their own.
+    const snooze = (until: number) => saveHandled({ [original.key]: handledEntry(original, 'snooze', until, 'soon'), [unchanged.key]: handledEntry(unchanged, 'snooze', until, 'soon') });
+    snooze(Date.now() + 3_600_000);
     await settle();
     const changed: AttentionItem = { ...original, title: 'Latest title while snoozed', updatedAt: '2026-09-02T00:00:00Z', commentCount: 2,
       pr: original.pr === null ? null : { ...original.pr, title: 'Latest title while snoozed', updatedAt: '2026-09-02T00:00:00Z', commentCount: 2,
@@ -383,6 +385,8 @@ async function snoozing(): Promise<void> {
     await f.visit(original.key);
     await f.close();
     assert(loadHandled()[original.key]?.kind === 'snooze', 'Reading elsewhere must preserve a pending timed reminder');
+    const deadline = Date.now() + 300;
+    snooze(deadline);
     await new Promise<void>(resolve => window.setTimeout(resolve, Math.max(0, deadline - Date.now()) + 80));
     await until(() => f.cards().length === 2, 'Timed snoozes must return automatically whether or not an item changed');
     assert(f.cards()[0].textContent?.includes('Latest title while snoozed') === true
@@ -399,10 +403,12 @@ async function retainedReminder(): Promise<void> {
   window.bridge.findStoredPullRequest = async () => original.pr === null ? null : { ...original.pr, title: 'Closed while snoozed', state: 'closed' };
   try {
     await settle();
-    const deadline = Date.now() + 200;
-    saveHandled({ [original.key]: handledEntry(original, 'snooze', deadline, 'soon') });
+    // As in snoozing: an hour while the check that it stays quiet runs, then moments.
+    saveHandled({ [original.key]: handledEntry(original, 'snooze', Date.now() + 3_600_000, 'soon') });
     await f.items([]);
     assert(f.cards().length === 0, 'A snoozed item that leaves ordinary eligibility must stay quiet before its deadline');
+    const deadline = Date.now() + 200;
+    saveHandled({ [original.key]: handledEntry(original, 'snooze', deadline, 'soon') });
     await new Promise<void>(resolve => window.setTimeout(resolve, Math.max(0, deadline - Date.now()) + 100));
     await until(() => f.cards().length === 1 && f.cards()[0].textContent?.includes('Closed while snoozed') === true,
       'An expired reminder must return with its latest closed state even after leaving the candidate query');
