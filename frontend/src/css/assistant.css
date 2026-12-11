@@ -2098,17 +2098,11 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
   pointer-events: auto;
   cursor: pointer;
 }
-.point-overlay__none {
-  position: fixed;
-  top: 56px;
-  right: 16px;
-  padding: 6px 10px;
-  border-radius: var(--radius-md);
-  background: var(--popover);
-  color: var(--muted-foreground);
-  box-shadow: 0 4px 16px oklch(0 0 0 / 20%);
-  font-size: 13px;
-}
+/* While letters show, keys go to them: the field hides its caret, and a line under it says so. */
+.ask-bar.is-pointing .ask-bar__field textarea { caret-color: transparent; }
+.ask-bar__pointing { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 10px 12px; border-top: 1px solid var(--border);
+  color: var(--muted-foreground); font-size: 13px; }
+.ask-bar__pointing kbd { margin-inline: 2px; }
 /* Under the field: an empty bar's newest conversations, or what to do with the words typed, the guess first. */
 .ask-bar__choices {
   display: flex;

@@ -113,6 +113,7 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
   const { view: chat, conversations, error, sending, busy, send, stop, retry, refresh } = useAssistant(focused || open, conversation);
   const root = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const replyInput = useRef<HTMLTextAreaElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<Element | null>(null);
   const openedAt = useRef(0);
@@ -159,6 +160,13 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
     const timer = window.setTimeout(() => input.current?.focus());
     return () => window.clearTimeout(timer);
   }, [caret]);
+  // An answer that opens takes the caret into its follow-up box; Esc there goes up to the bar to ask anew. After the effect above, so an
+  // open conversation asked for from elsewhere wins over the bar's field.
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setTimeout(() => replyInput.current?.focus());
+    return () => window.clearTimeout(timer);
+  }, [open, conversation]);
   // Away, the bar rests and the answer folds; the conversation is kept.
   const putAway = useCallback((giveBack: boolean) => {
     setPointing(false);
@@ -342,11 +350,12 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
   const stopping = running && reply.trim() === '';
   return (
     // Its spot on the top bar, which the island leaves for the top middle while it is used.
-    <div className={`ask-bar${active ? ' is-focused' : ''}${closing ? ' is-closing' : ''}`}>
+    <div className={`ask-bar${active ? ' is-focused' : ''}${closing ? ' is-closing' : ''}${pointing ? ' is-pointing' : ''}`}>
       <div ref={root} className="ask-bar__island" onKeyDown={event => {
         if (event.defaultPrevented || event.key !== 'Escape') return;
         event.preventDefault();
-        putAway(true);
+        if (event.target === replyInput.current) input.current?.focus();
+        else putAway(true);
       }}>
         {!active ? (
           <button type="button" className="ask-bar__field is-resting" title="Ask the Assistant (⌘J)" onClick={takeFocus}>
@@ -521,7 +530,7 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
             {notes.map((note, index) => <div key={index} className="assistant-waiting-line">{note}</div>)}
             {(error ?? failure) !== null && <p className="assistant-error" role="alert">{error ?? failure}</p>}
             <div className="ask-bar__reply">
-              <Composer aria-label="Ask a follow-up" placeholder="Ask a follow-up" value={reply} maxLength={16 * 1024} rows={1} busy={sending}
+              <Composer inputRef={replyInput} aria-label="Ask a follow-up" placeholder="Ask a follow-up" value={reply} maxLength={16 * 1024} rows={1} busy={sending}
                 onChange={event => setReply(event.target.value)} onSubmit={followUp} submitEnabled={reply.trim() !== '' && !sending} showSubmit={!stopping}
                 submitLabel={busy ? 'Send after the current reply' : 'Send the follow-up'} submitTitle={busy ? 'Answers after the current reply (Enter)' : 'Send (Enter)'}
                 submitContent={<ArrowUp size={16} aria-hidden="true" />}
@@ -531,7 +540,7 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
                   </button>
                 )} />
             </div>
-            <div className="ask-bar__foot">Kept in your conversations · esc closes</div>
+            <div className="ask-bar__foot">Kept in your conversations · esc to ask something new</div>
           </section>
         )}
       </div>

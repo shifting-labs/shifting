@@ -83,14 +83,20 @@ export default function PointOverlay({ onPick, onLeave }: { onPick: (target: Poi
     };
   }, [hints, onLeave, onPick]);
 
-  return createPortal(
-    <div className="point-overlay" role="status" aria-label="Pick something to ask about">
-      {hints.length === 0
-        ? <div className="point-overlay__none">Nothing here to point at · <kbd>esc</kbd></div>
-        : hints.map(hint => (
+  // Under the bar's field, which keeps the caret while keys go to the letters, so it says where they go.
+  return (<>
+    <div className="ask-bar__pointing" role="status">
+      <span>{hints.length === 0 ? 'Nothing here to point at'
+        : <>Press {hints.slice(0, 3).map(hint => <kbd key={hint.letter}>{hint.letter}</kbd>)}{hints.length > 3 && '…'} to ask about what it marks</>}</span>
+      <span><kbd>esc</kbd> to type</span>
+    </div>
+    {createPortal(
+      <div className="point-overlay" aria-hidden="true">
+        {hints.map(hint => (
           <span key={`${hint.target.kind}:${hint.target.ref}:${hint.target.label}`} className="point-hint" data-letter={hint.letter} title={hint.target.label}
             style={{ top: Math.max(4, hint.box.top - 6), left: Math.max(4, hint.box.left - 6) }}>{hint.letter}</span>
         ))}
-    </div>,
-    document.body);
+      </div>,
+      document.body)}
+  </>);
 }

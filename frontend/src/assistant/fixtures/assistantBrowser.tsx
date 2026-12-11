@@ -367,18 +367,23 @@ async function asksFromTheBar(): Promise<void> {
     // ⌘J again points at the page; with nothing on it to point at, it says so, and Esc leaves the bar as it was.
     focusAskBar();
     await settle();
-    assert(document.querySelector('.point-overlay__none')?.textContent?.startsWith('Nothing here to point at') === true, '⌘J again points at the page');
+    assert(view.host.querySelector('.ask-bar__pointing')?.textContent === 'Nothing here to point atesc to type', `⌘J again points at the page: ${view.host.querySelector('.ask-bar__pointing')?.textContent}`);
     press(input, 'Escape');
     await settle();
     assert(document.querySelector('.point-overlay') === null && document.activeElement === input, 'Esc leaves pointing and keeps the caret');
 
     enter(type(view.host, 'What should I look at first?'));
     await until(() => view.host.querySelector('.ask-bar__panel .assistant-talk') !== null, 'The answer opens under the bar');
+    await until(() => document.activeElement === view.host.querySelector('.ask-bar__reply textarea'), 'The answer takes the caret into its follow-up box');
     const [first, words, , onScreen] = view.calls.sent[0] as [string, string, string[], string | null];
     assert(words === 'What should I look at first?' && onScreen === 'pr:owner/repository#31377', `The words go with what is shown: ${JSON.stringify(view.calls.sent[0])}`);
     enter(type(view.host, 'And after that?'));
     await settle();
     assert(view.calls.sent[1]?.[0] === first && view.calls.sent[1]?.[1] === 'And after that?', 'The follow-up box goes on with the same conversation');
+    press(element<HTMLTextAreaElement>('.ask-bar__reply textarea', view.host, 'The answer has its follow-up box'), 'Escape');
+    await settle();
+    assert(document.activeElement === view.host.querySelector('.ask-bar__field textarea') && view.host.querySelector('.ask-bar__panel') !== null,
+      'Esc in the follow-up box goes up to the bar, and the answer stays');
 
     element<HTMLButtonElement>('.ask-bar__chip button', view.host, 'The chip can be removed').click();
     changeInput(element<HTMLTextAreaElement>('.ask-bar__field textarea', view.host, 'The bar keeps its field'), 'Plan my afternoon');
@@ -424,13 +429,18 @@ async function offersWhatEnterDoes(): Promise<void> {
   const titles = () => [...view.host.querySelectorAll('.ask-bar__choice .ask-bar__choice-title')].map(each => each.textContent);
   const chosen = () => view.host.querySelector('.ask-bar__choice.is-chosen .ask-bar__choice-title')?.textContent;
   const field = () => element<HTMLTextAreaElement>('.ask-bar__field textarea', view.host, 'The bar has its field');
+  // An answer takes the caret into its follow-up box, so new words go back into the bar as a click on it does.
+  const write = (words: string) => {
+    field().focus();
+    changeInput(field(), words);
+  };
   const sent = (index: number) => view.calls.sent[index] as [string, string, string[], string | null, string, unknown, unknown, string | undefined];
   try {
     await until(() => titles().length === 4, `An empty bar lists the newest conversations: ${JSON.stringify(titles())}`);
     assert(JSON.stringify(titles()) === JSON.stringify(['Home page loads slowly', 'Upload retries on client errors', 'Which pull requests can merge?', 'All conversations']),
       `The three newest, then All conversations: ${JSON.stringify(titles())}`);
 
-    changeInput(field(), 'why does Home load slowly?');
+    write('why does Home load slowly?');
     await settle();
     assert(chosen() === 'Just answer · why does Home load slowly?' && titles()[1] === 'New task · why does Home load slowly?'
       && titles().includes('Home page loads slowly'), `A question is answered first, and a conversation it matches follows: ${JSON.stringify(titles())}`);
@@ -438,7 +448,7 @@ async function offersWhatEnterDoes(): Promise<void> {
     await until(() => view.calls.sent.length === 1, 'Enter does the first row');
     assert(sent(0)[1] === 'why does Home load slowly?' && sent(0)[7] === 'ANSWER', `It sends what was picked: ${JSON.stringify(sent(0))}`);
 
-    changeInput(field(), 'make Home read its cards together');
+    write('make Home read its cards together');
     await settle();
     assert(chosen() === 'New task · make Home read its cards together', `Other words start a task: ${chosen()}`);
     press(field(), 'ArrowDown');
@@ -450,19 +460,19 @@ async function offersWhatEnterDoes(): Promise<void> {
     await until(() => view.calls.sent.length === 2, 'Enter does the row picked');
     assert(sent(1)[7] === 'TASK' && sent(1)[0] !== sent(0)[0], `A task asks in a conversation of its own: ${JSON.stringify(sent(1))}`);
 
-    changeInput(field(), 'slowly again');
+    write('slowly again');
     await settle();
     [...view.host.querySelectorAll<HTMLButtonElement>('.ask-bar__choice')].find(each => each.textContent?.includes('Home page loads slowly'))?.click();
     await until(() => view.calls.sent.length === 3, 'A conversation the words match takes them');
     assert(sent(2)[0] === 'p1' && sent(2)[1] === 'slowly again' && sent(2)[7] === undefined, `They go on in that conversation: ${JSON.stringify(sent(2))}`);
 
-    changeInput(field(), 'start the docs fix');
+    write('start the docs fix');
     await settle();
     field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true }));
     await until(() => view.calls.sent.length === 4, '⌘↵ sends at once');
     assert(sent(3)[7] === 'ANSWER', `⌘↵ is always Just answer: ${JSON.stringify(sent(3))}`);
 
-    changeInput(field(), 'make Week load its lists together');
+    write('make Week load its lists together');
     await settle();
     assert(view.host.querySelector('.ask-bar__keys')?.textContent?.includes('Tab draft task') === true,
       `The keys say what Tab does: ${view.host.querySelector('.ask-bar__keys')?.textContent}`);
@@ -600,6 +610,8 @@ async function pointsAtThingsOnThePage(): Promise<void> {
     await until(() => hints().length === 3, `⌘J again letters what can be pointed at: ${JSON.stringify(hints())}`);
     assert(JSON.stringify(hints()) === '["A","S","D"]', `Home row first, top to bottom: ${JSON.stringify(hints())}`);
     assert(view.host.querySelectorAll('.ask-bar__choice').length === 0, 'The list gives way while letters show, so nothing is under it');
+    assert(view.host.querySelector('.ask-bar.is-pointing .ask-bar__pointing')?.textContent === 'Press ASD to ask about what it marksesc to type',
+      `The bar says where keys go: ${view.host.querySelector('.ask-bar__pointing')?.textContent}`);
     press(field(), 'd');
     await until(() => chip() !== null, 'A letter picks');
     assert(chip() === 'retry.ts · lines 40–41' && hints().length === 0, `The bar names what was picked, and the letters go: ${chip()}`);
