@@ -14,7 +14,7 @@ certificates, notarization credentials, and signing checks.
 | Stage         | How                                                                 |
 |---------------|---------------------------------------------------------------------|
 | Build the DMG | GitHub Actions on tag push (`release.yml`), signed with Developer ID and notarized |
-| Hosting       | GitHub Releases assets: DMG, ZIP, and `update-darwin-<arch>.json`   |
+| Hosting       | GitHub Releases assets: DMG, ZIP, `update-darwin-<arch>.json`, and the parts' zips |
 | User installs | Download → standard "downloaded from the Internet" prompt → Open    |
 | User upgrades | Sidebar **Update to v…** button, from the first signed release on   |
 
@@ -81,13 +81,18 @@ any tag matching `v*`:
    temporary keychain.
 4. Runs `npm ci` then `npm run make`. The Forge packaging hook
    builds the Spring Boot JAR without tests, Checkstyle or license
-   checks; CI runs those gates. Forge signs the app
-   and staples its notarization ticket.
+   checks; CI runs those gates. It builds the parts work on a Mac
+   downloads beside the app, the engine, the editor and Codex, as
+   signed bundles, and keeps the latest release's zip of each part
+   whose contents didn't change. Forge signs the app and staples its
+   notarization ticket.
 5. Checks the signature, ticket, and Gatekeeper on the app and the
-   app inside the ZIP, then signs, notarizes, and staples the DMG.
-6. Writes `update-darwin-<arch>.json` beside the ZIP.
-7. Uploads the DMG, ZIP, and update manifest to the matching GitHub
-   Release.
+   app inside the ZIP, checks each part's signature and notarizes the
+   parts, then signs, notarizes, and staples the DMG.
+6. Writes `update-darwin-<arch>.json` beside the ZIP, naming each
+   part's zip with its size and SHA-256.
+7. Uploads the DMG, ZIP, update manifest, and the parts' zips to the
+   matching GitHub Release.
 8. Marks the release as a pre-release if the tag contains a `-`
    (e.g. `v0.2.0-rc1`).
 
@@ -156,14 +161,20 @@ Users of an unsigned release download a signed one once.
 An installed signed build checks the latest stable release's
 `update-darwin-<arch>.json` every hour. When a newer version is
 published, the sidebar shows **Update to v…**. One click checks for
-running work, downloads and verifies the ZIP, then restarts into the
-new version.
+running work, downloads and verifies the ZIP and each part this Mac has
+whose SHA-256 the release changed, then restarts into the new version.
 
 The first signed build with the updater is 0.5.6, so 0.5.5 and older
 cannot update themselves. Pre-releases are never offered, because
 GitHub does not count them as the latest release. Keep the bundle
 identifier and signing team the same across releases. Don't delete a
-published ZIP or its manifest while that release is the latest.
+published ZIP, part zip, or manifest while that release is the latest.
+
+While `SHIFTING_CARRY_PARTS` is set in `release.yml`, a release also
+carries its parts in the app, so an update from it copies the parts
+the next release didn't change rather than downloading them. Set it for
+the release before the first one that leaves the parts out, then remove
+it.
 
 The release after 0.5.6 changes the bundle identifier from
 `com.electron.shifting` to `io.github.shifting-labs.shifting`, so 0.5.6

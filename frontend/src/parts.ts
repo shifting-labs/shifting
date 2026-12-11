@@ -24,9 +24,10 @@ import { RELEASES_URL, releaseVersion } from './updates/contracts';
 
 declare const __SHIFTING_SIGNED_RELEASE__: boolean;
 
-// What work on this Mac needs beyond the app. Each is a signed bundle of its own in every release, with the layout a full app's
-// Resources has, and the release's update manifest names its size and SHA-256. A full build carries them; otherwise each downloads
-// into the data folder the first time it's needed, and an update brings the new version of each this Mac has before it restarts.
+// What work on this Mac needs beyond the app. Each is a signed bundle of its own in every release, and the release's update manifest
+// names its zip's size and SHA-256. Each downloads into the data folder the first time it's needed, and an update brings the new
+// version of each this Mac has before it restarts. A full build carries the same bundles, with their zips' sizes and SHA-256s in its
+// Resources' parts.json, so an update from it copies the ones the next release didn't change rather than downloading them.
 
 const PARTS: Record<PartName, { bundle: string; file: string; label: string }> = {
   engine: { bundle: 'Engine.bundle', file: path.join('jre', 'bin', 'java'), label: 'the engine' },
@@ -52,14 +53,21 @@ function records(folder = store()): Records {
   catch { return {}; }
 }
 
-/** A full build carries the part in its Resources, which the app's own signature covers. */
+/** A full build carries the part's bundle in its Resources. */
 function carried(name: PartName): boolean {
-  return app.isPackaged && existsSync(path.join(process.resourcesPath, PARTS[name].file));
+  return app.isPackaged && existsSync(path.join(bundleIn(process.resourcesPath, name), 'Contents', 'Resources', PARTS[name].file));
 }
 
-/** Where the part's files are, whether or not they're here yet: a full app's Resources, else its bundle's in the data folder. */
+/** Where the part's files are, whether or not they're here yet: in a full app's bundle of it, else in the data folder's. */
 export function partHome(name: PartName): string {
-  return carried(name) ? process.resourcesPath : path.join(bundleIn(store(), name), 'Contents', 'Resources');
+  return path.join(bundleIn(carried(name) ? process.resourcesPath : store(), name), 'Contents', 'Resources');
+}
+
+/** The part this Mac has, as its release named it: what a full build carries, or what was downloaded. */
+function had(name: PartName, kept: Records): Released | Kept | undefined {
+  if (!carried(name)) return kept[name];
+  try { return (JSON.parse(readFileSync(path.join(process.resourcesPath, 'parts.json'), 'utf8')) as Partial<Record<PartName, Released>>)[name]; }
+  catch { return undefined; }
 }
 
 /** Packaged work on this Mac needs the part at this app's version and doesn't have it; development runs its own backend. */
@@ -227,16 +235,17 @@ export function listParts(): PartInfo[] {
 export function changedParts(manifest: unknown): Array<{ name: PartName; size: number }> {
   const kept = records();
   return PART_NAMES.flatMap(name => {
-    const record = kept[name];
-    if (record === undefined || carried(name)) return [];
+    const current = had(name, kept);
+    if (current === undefined) return [];
     const released = releasedPart(manifest, name);
-    return released.sha256 === record.sha256 ? [] : [{ name, size: released.size }];
+    return released.sha256 === current.sha256 ? [] : [{ name, size: released.size }];
   });
 }
 
 /**
  * Before an update restarts the app: the new version of each part this Mac has, where it changed, downloaded and checked beside the
- * ones in use, and every part's record moved to the new release. That release's first start puts them in place.
+ * ones in use, and every part's record moved to the new release; a full build's unchanged parts are copied out of it. That release's
+ * first start puts them in place.
  */
 export async function stageParts(version: string, manifest: unknown, signal: AbortSignal, onBytes: (received: number) => void): Promise<void> {
   const kept = records();
@@ -245,14 +254,19 @@ export async function stageParts(version: string, manifest: unknown, signal: Abo
   const staged: Records = {};
   let done = 0;
   for (const name of PART_NAMES) {
-    const record = kept[name];
-    if (record === undefined || carried(name)) continue;
+    const current = had(name, kept);
+    if (current === undefined) continue;
     const released = releasedPart(manifest, name);
-    if (released.sha256 === record.sha256) {
-      staged[name] = { ...record, version };
+    await mkdir(next, { recursive: true });
+    if (released.sha256 === current.sha256) {
+      if (!carried(name)) {
+        staged[name] = { ...current as Kept, version };
+        continue;
+      }
+      await run('/usr/bin/ditto', [bundleIn(process.resourcesPath, name), bundleIn(next, name)]);
+      staged[name] = { ...released, version, installed: await installedSize(bundleIn(next, name)) };
       continue;
     }
-    await mkdir(next, { recursive: true });
     const zip = path.join(next, `${name}.zip`);
     await downloadChecked(partUrl(name, version), zip, released, received => onBytes(done + received), signal);
     done += released.size;
@@ -291,7 +305,8 @@ export function settleParts(): void {
     const kept = records();
     for (const name of PART_NAMES) {
       const record = staged.parts?.[name];
-      if (record === undefined) continue;
+      // A release that carries the part runs its own.
+      if (record === undefined || carried(name)) continue;
       if (existsSync(bundleIn(next, name))) {
         rmSync(bundleIn(store(), name), { recursive: true, force: true });
         renameSync(bundleIn(next, name), bundleIn(store(), name));

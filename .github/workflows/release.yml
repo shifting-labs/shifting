@@ -41,6 +41,11 @@ jobs:
     timeout-minutes: 90
     env:
       SHIFTING_SIGN_RELEASE: '1'
+      # A part whose contents match the latest release keeps that release's zip, so updates download only what changed.
+      SHIFTING_REUSE_PARTS: '1'
+      # This release carries its parts in the app as well, so an update from it copies the ones the next release didn't
+      # change. Remove it once this release is out: the releases after it leave the parts out of the app.
+      SHIFTING_CARRY_PARTS: '1'
       SHIFTING_NOTARY_PROFILE: shifting-release
       APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
       APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
@@ -106,17 +111,18 @@ jobs:
       # Surface what was produced before the upload step in case we
       # need to debug a missing asset.
       - name: List built artefacts
-        run: find frontend/out/make -type f \( -name '*.dmg' -o -name '*.zip' \) -ls
+        run: find frontend/out/make frontend/out/parts -type f \( -name '*.dmg' -o -name '*.zip' \) -ls
 
       - name: Attach installers to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
-          # The updater consumes the signed ZIP and its version-pinned manifest.
+          # The updater consumes the signed ZIP and its version-pinned manifest, which names the parts beside it.
           files: |
             frontend/out/make/**/*.dmg
             frontend/out/make/**/*.zip
             frontend/out/make/**/update-darwin-*.json
+            frontend/out/parts/*.zip
           # Auto-mark as a pre-release for tags like v0.2.0-rc1 / v1.0.0-beta.
           # Final-release tags (v0.1.0, v1.0.0) are published as stable.
           prerelease: ${{ contains(github.ref, '-') }}
@@ -133,6 +139,7 @@ jobs:
             frontend/out/make/**/*.dmg
             frontend/out/make/**/*.zip
             frontend/out/make/**/update-darwin-*.json
+            frontend/out/parts/*.zip
           if-no-files-found: error
           retention-days: 7
 

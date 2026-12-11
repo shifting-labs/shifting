@@ -22,21 +22,23 @@ import { chmodSync, cpSync } from 'node:fs';
 import { join } from 'node:path';
 import { APP_BUNDLE_ID, macSigningConfig } from './forge.signing';
 
-// Path to the Spring Boot uber-jar produced by `mvn package`. Bundled
-// into the packaged app via packagerConfig.extraResource and spawned
-// at runtime by frontend/src/backendProcess.ts. Repo root is one level
-// up from this config (frontend/forge.config.ts).
+// The Spring Boot uber-jar `mvn package` produces, which goes into the engine part and is spawned at runtime by
+// frontend/src/backendProcess.ts. Repo root is one level up from this config (frontend/forge.config.ts).
 const BACKEND_JAR = join(__dirname, '..', 'backend', 'app', 'target', 'shifting-backend.jar');
-const IDE_BUNDLE = join(__dirname, 'vendor', 'ide');
-const JAVA_RUNTIME = join(__dirname, 'vendor', 'jre');
 const DICTATION = join(__dirname, 'vendor', 'dictation');
 const COMPANION = join(__dirname, 'vendor', 'companion');
 // The small app named Shifting that asks for the administrator's password for the Lid closed setting.
 const SLEEP_PERMISSION = join(__dirname, 'vendor', 'sleep-permission');
-// OpenAI's Codex, as OpenAI signed it; scripts/codex-bundle.mjs checks it against the agent SDK's checksums.
-const CODEX = join(__dirname, 'vendor', 'codex');
 // For what is copied into the app rather than installed, which the dependency license check cannot see: Geist and shadcn/ui.
 const LICENSES = join(__dirname, 'licenses');
+// The link helper a client of your account runs (scripts/client-link.mjs).
+const CLIENT_LINK = join(__dirname, 'vendor', 'client-link');
+// What work on a Mac needs beyond the app: the engine (the JAR and its Java runtime), the editor and Codex, as signed bundles that
+// releases publish beside the app (scripts/part-bundles.mjs). The last full release carries them too, so an update from it copies
+// the ones the next release didn't change; the releases after it leave them out.
+const PARTS = join(__dirname, 'vendor', 'parts');
+const CARRIED_PARTS = process.env.SHIFTING_CARRY_PARTS === '1'
+  ? ['Engine.bundle', 'Editor.bundle', 'Codex.bundle', 'parts.json'].map(name => join(PARTS, name)) : [];
 
 const config: ForgeConfig = {
   packagerConfig: {
@@ -50,10 +52,8 @@ const config: ForgeConfig = {
     // App icon embedded in the .app bundle. Extension is omitted on
     // purpose — electron-packager appends .icns on macOS.
     icon: '../build/icon',
-    // Ship the backend JAR and runtimes alongside the renderer. extraResource
-    // copies the file into Contents/Resources/ on macOS (the same
-    // path process.resourcesPath resolves to at runtime).
-    extraResource: [BACKEND_JAR, IDE_BUNDLE, JAVA_RUNTIME, DICTATION, COMPANION, SLEEP_PERMISSION, CODEX, LICENSES],
+    // extraResource copies each into Contents/Resources/, where process.resourcesPath resolves at runtime.
+    extraResource: [DICTATION, COMPANION, SLEEP_PERMISSION, CLIENT_LINK, LICENSES, ...CARRIED_PARTS],
     extendInfo: {
       NSMicrophoneUsageDescription: 'Shifting uses the microphone for dictation. Speech is turned into text on this Mac.',
       // The iPhone helper advertises the same-Wi-Fi link, and macOS asks the app that launched it, so the prompt names Shifting.
@@ -87,6 +87,10 @@ const config: ForgeConfig = {
       // SHIFTING_CODEX_FROM names a local Codex install's vendor folder, so a local package needs no download.
       const from = process.env.SHIFTING_CODEX_FROM ? ['--from', process.env.SHIFTING_CODEX_FROM] : [];
       execFileSync(process.execPath, ['scripts/codex-bundle.mjs', `${platform}-${arch}`, ...from], { cwd: root, stdio: 'inherit' });
+      // A release keeps the last release's zip of each part that didn't change, so updates download only what changed.
+      const reuse = process.env.SHIFTING_REUSE_PARTS === '1' ? ['--reuse'] : [];
+      execFileSync(process.execPath, ['scripts/part-bundles.mjs', `${platform}-${arch}`, ...reuse], { cwd: root, stdio: 'inherit' });
+      execFileSync(process.execPath, ['scripts/client-link.mjs', `${platform}-${arch}`], { cwd: root, stdio: 'inherit' });
     },
     // The Vite plugin ships only its bundles, so the one runtime native module is copied in: its JS, license and
     // this platform's N-API prebuild, without sources or other platforms.

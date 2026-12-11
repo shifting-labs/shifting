@@ -27,8 +27,8 @@ service within the documented architecture and explicitly approved product scope
 No Docker or PostgreSQL installation is required. Runtime data is stored in a
 local SQLite database.
 
-The packaged app carries its own Codex: release `0.174.0`, the one the agent SDK
-runs. The SDK, [shifting-codej](https://github.com/shifting-labs/shifting-codej),
+Work on a Mac runs Shifting's own Codex: release `0.174.0`, the one the agent SDK
+runs, which the app downloads as a part the first time Codex or DeepSeek is picked. The SDK, [shifting-codej](https://github.com/shifting-labs/shifting-codej),
 comes from Maven Central at the `shifting-codej.version` in `backend/pom.xml`,
 and its version starts with that Codex release (`0.174.0-1`). Packaging runs
 `scripts/codex-bundle.mjs`, which takes OpenAI's files from its npm package and
@@ -429,8 +429,8 @@ CI retains each group's backend Surefire reports and frontend JUnit report for
 seven days, including failed runs, so failures and per-test timings can be
 inspected from the run's artifacts.
 
-Packaging uses JDK 25's `jlink` to create `frontend/vendor/jre` and includes it
-in the app's resources with its license notices. Build on a Mac of the target
+Packaging uses JDK 25's `jlink` to create `frontend/vendor/jre` and puts it in
+the engine part beside the backend's JAR, with its license notices. Build on a Mac of the target
 architecture (arm64 or x64), with `JAVA_HOME` pointing to a matching JDK 25;
 when unset, the build uses `/usr/libexec/java_home -v 25`. The runtime retains
 JDK modules for reflective loading and provider helpers. It leaves out developer
@@ -442,6 +442,19 @@ source JDK changes.
 Release CI uses the latest Temurin 25 patch; Java security updates reach users
 through new Shifting releases.
 
+The app itself is small: it holds the screens, the iPhone and dictation helpers
+and the link helper a client of your account runs. What work on a Mac needs
+beyond it comes as three parts, each a signed bundle a release publishes beside
+the app: the engine (the backend's JAR and its Java runtime), the editor and
+Codex. Packaging builds them into `frontend/vendor/parts` with
+`scripts/part-bundles.mjs` and zips them into `frontend/out/parts`; its
+`parts.json` names each zip's size and SHA-256. A package leaves them out unless
+`SHIFTING_CARRY_PARTS=1`, as the last full release sets. An unsigned package
+fetches its parts from a folder laid out like a release when
+`SHIFTING_RELEASES_URL` names it, such as `http://127.0.0.1:8791` serving
+`download/v<version>/` with `update-darwin-<arch>.json` and the part zips. Run
+`node --test scripts/part-bundles.test.mjs` for the build script's checks.
+
 GitHub releases use Developer ID signing and Apple notarization. See the
 [macOS release runbook](scripts/macos-release.md) for certificate secrets,
 notarization access, and verification before publishing.
@@ -451,7 +464,7 @@ otherwise the backend's Java runtime. The IDE bundle omits the Java extension's
 duplicate runtime. `node scripts/test-packaged-ide.mjs` verifies that the Java
 language server initializes with the shared bundled runtime and an empty `PATH`.
 
-Installed apps launch their bundled Java directly, so users do not need a
+Work on a Mac launches the engine's Java directly, so users do not need a
 separate JDK. Development still uses the tools listed above. Verify runtime
 packaging and start the packaged backend with an empty `PATH` and no
 `JAVA_HOME` from the repository root:

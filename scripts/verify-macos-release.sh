@@ -22,6 +22,27 @@ verify_codex() {
   done
 }
 
+# Each part is a bundle the app's team signed and sealed whole, so a changed file fails; Codex inside keeps OpenAI's signature.
+verify_part() {
+  codesign --verify --deep --strict --verbose=2 -R "=anchor apple generic and certificate leaf[subject.OU] = \"$APPLE_TEAM_ID\"" "$1"
+  details=$(codesign --display --verbose=4 "$1" 2>&1)
+  printf '%s\n' "$details" | grep -Fx "TeamIdentifier=$APPLE_TEAM_ID"
+  printf '%s\n' "$details" | grep -E '^Timestamp='
+  if [ "$(basename "$1")" = Codex.bundle ]; then
+    verify_codex "$1"
+  fi
+}
+
+notarize() {
+  result="$RUNNER_TEMP/shifting-notary-result.json"
+  xcrun notarytool submit "$1" --keychain-profile "$SHIFTING_NOTARY_PROFILE" --keychain "$SHIFTING_SIGNING_KEYCHAIN" \
+    --wait --timeout 30m --output-format json > "$result"
+  if ! jq -e '.status == "Accepted"' "$result" > /dev/null; then
+    xcrun notarytool log "$(jq -r '.id' "$result")" --keychain-profile "$SHIFTING_NOTARY_PROFILE" --keychain "$SHIFTING_SIGNING_KEYCHAIN"
+    exit 1
+  fi
+}
+
 # PlistBuddy, unlike plutil, reads keys that contain dots, such as com.apple.application-identifier.
 entry() {
   /usr/libexec/PlistBuddy -c "Print $2" "$1"
@@ -76,7 +97,10 @@ verify_app() {
   printf '%s\n' "$details" | grep -E '^Timestamp='
   xcrun stapler validate "$1"
   spctl --assess --type execute --verbose=2 "$1"
-  verify_codex "$1"
+  # The last full release carries its parts as well as publishing them.
+  for part in "$1"/Contents/Resources/*.bundle; do
+    verify_part "$part"
+  done
   verify_companion "$1"
   verify_passkeys "$1"
 }
@@ -99,16 +123,24 @@ while IFS= read -r -d '' zip; do
 done < <(find frontend/out/make -type f -name '*.zip' -print0)
 [ "$count" -gt 0 ] || { echo 'No release ZIP found' >&2; exit 1; }
 
+# The parts the release publishes beside the app: the engine, the editor and Codex.
+count=0
+while IFS= read -r -d '' zip; do
+  extracted=$(mktemp -d "$RUNNER_TEMP/shifting-part.XXXXXX")
+  ditto -x -k "$zip" "$extracted"
+  verify_part "$extracted"/*.bundle
+  rm -rf "$extracted"
+  count=$((count + 1))
+done < <(find frontend/out/parts -type f -name '*.zip' -print0)
+[ "$count" -eq 3 ] || { echo 'Expected the engine, editor and Codex zips' >&2; exit 1; }
+# One submission notarizes the code of all three.
+ditto -c -k --keepParent frontend/vendor/parts "$RUNNER_TEMP/shifting-parts.zip"
+notarize "$RUNNER_TEMP/shifting-parts.zip"
+
 count=0
 while IFS= read -r -d '' dmg; do
   codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" --keychain "$SHIFTING_SIGNING_KEYCHAIN" "$dmg"
-  result="$RUNNER_TEMP/shifting-notary-result.json"
-  xcrun notarytool submit "$dmg" --keychain-profile "$SHIFTING_NOTARY_PROFILE" --keychain "$SHIFTING_SIGNING_KEYCHAIN" \
-    --wait --timeout 30m --output-format json > "$result"
-  if ! jq -e '.status == "Accepted"' "$result" > /dev/null; then
-    xcrun notarytool log "$(jq -r '.id' "$result")" --keychain-profile "$SHIFTING_NOTARY_PROFILE" --keychain "$SHIFTING_SIGNING_KEYCHAIN"
-    exit 1
-  fi
+  notarize "$dmg"
   xcrun stapler staple "$dmg"
   xcrun stapler validate "$dmg"
   codesign --verify --strict --verbose=2 "$dmg"

@@ -109,13 +109,18 @@ describe('native code selection', () => {
     expect(ignoreSigningResource(alias)).toBe(true);
   });
 
-  it('leaves the bundled Codex as OpenAI signed it', () => {
+  it('leaves the parts a full release carries as their bundles were signed, and signs the link helper', () => {
     const directory = mkdtempSync(join(tmpdir(), 'shifting-signing-test-'));
     directories.push(directory);
-    const codex = join(directory, 'Shifting.app', 'Contents', 'Resources', 'codex', 'bin');
-    mkdirSync(codex, { recursive: true });
-    writeFileSync(join(codex, 'codex'), Buffer.from('cffaedfe00000001', 'hex'));
-    expect(ignoreSigningResource(join(codex, 'codex'))).toBe(true);
+    const resources = join(directory, 'Shifting.app', 'Contents', 'Resources');
+    for (const file of ['Engine.bundle/Contents/Resources/jre/bin/java', 'Codex.bundle/Contents/Resources/codex/bin/codex', 'client-link/shifting-client-link']) {
+      mkdirSync(join(resources, file, '..'), { recursive: true });
+      writeFileSync(join(resources, file), Buffer.from('cffaedfe00000001', 'hex'));
+    }
+    expect(ignoreSigningResource(join(resources, 'Engine.bundle', 'Contents', 'Resources', 'jre', 'bin', 'java'))).toBe(true);
+    expect(ignoreSigningResource(join(resources, 'Codex.bundle', 'Contents', 'Resources', 'codex', 'bin', 'codex'))).toBe(true);
+    expect(ignoreSigningResource(join(resources, 'Engine.bundle'))).toBe(true);
+    expect(ignoreSigningResource(join(resources, 'client-link', 'shifting-client-link'))).toBe(false);
   });
 
   it('leaves the iPhone helper with the signature that carries its iCloud entitlements', () => {

@@ -54,7 +54,7 @@ it('builds the dictation helper when it can, requires it in a package, and ships
     CFBundleURLTypes: [{ CFBundleURLName: 'Web site URL', CFBundleURLSchemes: ['http', 'https'] }, { CFBundleURLName: 'Remote server invite', CFBundleURLSchemes: ['shifting'] }], NSLocationUsageDescription: expect.stringContaining('location') });
 });
 
-it('bundles the recorded Codex in packages, from a local install when one is named', async () => {
+it('puts the recorded Codex, from a local install when one is named, in a part of its own with the engine and the editor', async () => {
   const prePackage = config.hooks?.prePackage;
   if (typeof prePackage !== 'function') throw new Error('Missing packaging hook');
   vi.mocked(execFileSync).mockClear();
@@ -64,9 +64,34 @@ it('bundles the recorded Codex in packages, from a local install when one is nam
   } finally {
     vi.unstubAllEnvs();
   }
-  expect(execFileSync).toHaveBeenCalledWith(process.execPath, ['scripts/codex-bundle.mjs', 'darwin-arm64', '--from', '/opt/codex/vendor'],
-    { cwd: join(__dirname, '..'), stdio: 'inherit' });
-  expect(config.packagerConfig?.extraResource).toContain(join(__dirname, 'vendor', 'codex'));
+  const script = (...args: string[]) => [process.execPath, args, { cwd: join(__dirname, '..'), stdio: 'inherit' }];
+  const calls = vi.mocked(execFileSync).mock.calls.map(call => (call[1] as string[] | undefined)?.[0]);
+  expect(execFileSync).toHaveBeenCalledWith(...script('scripts/codex-bundle.mjs', 'darwin-arm64', '--from', '/opt/codex/vendor'));
+  expect(execFileSync).toHaveBeenCalledWith(...script('scripts/part-bundles.mjs', 'darwin-arm64'));
+  expect(calls.indexOf('scripts/part-bundles.mjs')).toBeGreaterThan(calls.indexOf('scripts/codex-bundle.mjs'));
+  expect(calls.indexOf('scripts/part-bundles.mjs')).toBeGreaterThan(calls.indexOf('scripts/java-runtime.mjs'));
+  // The small app leaves the parts out, and carries the link helper a client of your account runs.
+  expect(execFileSync).toHaveBeenCalledWith(...script('scripts/client-link.mjs', 'darwin-arm64'));
+  expect(config.packagerConfig?.extraResource).toContain(join(__dirname, 'vendor', 'client-link'));
+  expect((config.packagerConfig?.extraResource as string[]).filter(path => /vendor\/(parts|codex|jre|ide)/.test(path))).toEqual([]);
+});
+
+it('carries the parts in the last full release, and keeps the latest release’s zip of each part that didn’t change', async () => {
+  vi.stubEnv('SHIFTING_CARRY_PARTS', '1');
+  vi.stubEnv('SHIFTING_REUSE_PARTS', '1');
+  try {
+    vi.resetModules();
+    const full = (await import('./forge.config')).default;
+    expect(full.packagerConfig?.extraResource).toEqual(expect.arrayContaining(['Engine.bundle', 'Editor.bundle', 'Codex.bundle', 'parts.json']
+      .map(name => join(__dirname, 'vendor', 'parts', name))));
+    const prePackage = full.hooks?.prePackage;
+    if (typeof prePackage !== 'function') throw new Error('Missing packaging hook');
+    vi.mocked(execFileSync).mockClear();
+    await prePackage(full as Parameters<typeof prePackage>[0], 'darwin', 'arm64');
+    expect(execFileSync).toHaveBeenCalledWith(process.execPath, ['scripts/part-bundles.mjs', 'darwin-arm64', '--reuse'], { cwd: join(__dirname, '..'), stdio: 'inherit' });
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
 
 it('builds the optional development companion and includes the whole app bundle in packages', async () => {

@@ -22,17 +22,19 @@ import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const app = resolve(process.argv[2] ?? join(root, 'frontend', 'out', `Shifting-${process.platform}-${process.arch}`, 'Shifting.app'));
-const resources = join(app, 'Contents', 'Resources');
+// The parts a package built (scripts/part-bundles.mjs): the engine, and the Codex its launcher names.
+const parts = resolve(process.argv[2] ?? join(root, 'frontend', 'vendor', 'parts'));
+const resources = join(parts, 'Engine.bundle', 'Contents', 'Resources');
 await access(join(resources, 'jre', 'legal', 'java.base', 'LICENSE'));
-const codex = join(resources, 'codex', 'bin', 'codex');
-const codexRelease = JSON.parse(await readFile(join(resources, 'codex', 'codex-package.json'), 'utf8')).version;
+const codexResources = join(parts, 'Codex.bundle', 'Contents', 'Resources');
+const codex = join(codexResources, 'codex', 'bin', 'codex');
+const codexRelease = JSON.parse(await readFile(join(codexResources, 'codex', 'codex-package.json'), 'utf8')).version;
 const temporary = await mkdtemp(join(tmpdir(), 'shifting-packaged-backend-'));
 const portFile = join(temporary, 'port');
 const emptyPath = join(temporary, 'empty-path');
 await mkdir(emptyPath);
 const token = randomUUID();
-// No codex on the PATH: the Codex lane must find the one the app carries, as the app's launcher names it.
+// No codex on the PATH: the Codex lane must find the part's, as the app's launcher names it.
 const env = { ...process.env, PATH: emptyPath, SHIFTING_DESKTOP_SESSION_TOKEN: token, SHIFTING_CODEX_EXECUTABLE: codex };
 for (const key of ['JAVA_HOME', 'JDK_JAVA_OPTIONS', 'JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS']) delete env[key];
 

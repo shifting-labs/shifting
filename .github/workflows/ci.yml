@@ -133,6 +133,8 @@ jobs:
         run: node --test scripts/dictation-helper.test.mjs
       - name: Test companion helper build
         run: node --test scripts/companion-helper.test.mjs
+      - name: Test part bundles build
+        run: node --test scripts/part-bundles.test.mjs
       - name: Package
         working-directory: frontend
         env:

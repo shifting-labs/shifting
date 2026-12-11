@@ -52,6 +52,19 @@ function release(version: string, parts: Partial<Record<PartName, Uint8Array<Arr
 
 const inStore = (name: PartName) => path.join(state.userData, 'Parts', BUNDLES[name], 'Contents', 'Resources', FILES[name]);
 
+/** A full build: it carries the part's bundle from this zip, and the zip's size and SHA-256 in its parts.json. */
+function carry(name: PartName, bytes: Uint8Array<ArrayBuffer>): void {
+  const resources = path.join(root, 'Resources');
+  fs.mkdirSync(resources, { recursive: true });
+  const file = path.join(root, `carried-${name}.zip`);
+  fs.writeFileSync(file, bytes);
+  execFileSync('/usr/bin/ditto', ['-x', '-k', file, resources]);
+  const list = path.join(resources, 'parts.json');
+  const carried = fs.existsSync(list) ? JSON.parse(fs.readFileSync(list, 'utf8')) as Record<string, unknown> : {};
+  carried[name] = { sha256: createHash('sha256').update(bytes).digest('hex'), size: bytes.byteLength };
+  fs.writeFileSync(list, JSON.stringify(carried));
+}
+
 beforeEach(() => {
   vi.resetModules();
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'shifting-parts-'));
@@ -74,9 +87,9 @@ describe('what work on this Mac needs beyond the app', () => {
     expect(parts.needsPart('engine')).toBe(false);
     state.packaged = true;
     expect(parts.needsPart('engine')).toBe(true);
-    fs.mkdirSync(path.join(root, 'Resources', 'jre', 'bin'), { recursive: true });
-    fs.writeFileSync(path.join(root, 'Resources', 'jre', 'bin', 'java'), '');
-    expect([parts.needsPart('engine'), parts.partHome('engine'), parts.needsPart('editor')]).toEqual([false, path.join(root, 'Resources'), true]);
+    carry('engine', zip('engine', 'java 17'));
+    expect([parts.needsPart('engine'), parts.partHome('engine'), parts.needsPart('editor')])
+      .toEqual([false, path.join(root, 'Resources', 'Engine.bundle', 'Contents', 'Resources'), true]);
     expect(parts.listParts().map(part => part.name)).toEqual(['editor', 'codex']);
     release('0.5.5', { editor: zip('editor', 'editor 1') });
     await parts.fetchPart('editor');
@@ -138,6 +151,38 @@ describe('what work on this Mac needs beyond the app', () => {
     expect([fs.readFileSync(inStore('engine'), 'utf8'), parts.needsPart('engine'), parts.needsPart('editor'), parts.needsPart('codex')])
       .toEqual(['java 21', false, false, true]);
     expect(fs.existsSync(path.join(state.userData, 'Parts', 'next'))).toBe(false);
+  });
+
+  it('copies a full build’s parts that the next release didn’t change out of it at update, and downloads the ones it did', async () => {
+    const parts = await import('./parts');
+    const codex = zip('codex', 'codex 1');
+    carry('engine', zip('engine', 'java 17'));
+    carry('codex', codex);
+    expect(parts.listParts()).toEqual([{ name: 'editor', ready: false, installed: null, progress: null }]);
+    const next = release('0.6.0', { engine: zip('engine', 'java 21'), editor: zip('editor', 'editor 1'), codex });
+    expect(parts.changedParts(next)).toEqual([{ name: 'engine', size: expect.any(Number) }]);
+    await parts.stageParts('0.6.0', next, new AbortController().signal, () => {});
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('.zip')).map(([url]) => path.basename(String(url))))
+      .toEqual([`Shifting-engine-darwin-${process.arch}-0.6.0.zip`]);
+    // The next release is the small app: it carries none of them.
+    fs.rmSync(path.join(root, 'Resources'), { recursive: true });
+    state.version = '0.6.0';
+    parts.settleParts();
+    expect([fs.readFileSync(inStore('engine'), 'utf8'), fs.readFileSync(inStore('codex'), 'utf8')]).toEqual(['java 21', 'codex 1']);
+    expect([parts.needsPart('engine'), parts.needsPart('codex'), parts.needsPart('editor')]).toEqual([false, false, true]);
+    expect(parts.changedParts(next)).toEqual([]);
+  });
+
+  it('leaves what an update staged when the release it starts carries the parts itself', async () => {
+    const parts = await import('./parts');
+    release('0.5.5', { engine: zip('engine', 'java 17') });
+    await parts.fetchPart('engine');
+    await parts.stageParts('0.6.0', release('0.6.0', { engine: zip('engine', 'java 21') }), new AbortController().signal, () => {});
+    carry('engine', zip('engine', 'java 21'));
+    state.version = '0.6.0';
+    parts.settleParts();
+    expect([fs.readFileSync(inStore('engine'), 'utf8'), fs.existsSync(path.join(state.userData, 'Parts', 'next'))]).toEqual(['java 17', false]);
+    expect(parts.partHome('engine')).toBe(path.join(root, 'Resources', 'Engine.bundle', 'Contents', 'Resources'));
   });
 
   it('drops an update’s parts once a release at or past theirs starts, and what a stopped download left', async () => {

@@ -22,14 +22,15 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const app = resolve(process.argv[2] ?? join(root, 'frontend', 'out', `Shifting-${process.platform}-${process.arch}`, 'Shifting.app'));
-const resources = join(app, 'Contents', 'Resources');
+// The parts a package built (scripts/part-bundles.mjs): the editor, and the engine's Java runtime it shares.
+const parts = resolve(process.argv[2] ?? join(root, 'frontend', 'vendor', 'parts'));
+const resources = join(parts, 'Editor.bundle', 'Contents', 'Resources');
 const manifest = JSON.parse(await readFile(join(resources, 'ide', 'runtimeManifest.json'), 'utf8'));
 const extension = manifest.extensions.find(entry => entry.id === 'redhat.java');
 assert.ok(extension, 'The Java extension must be bundled');
 const extensionRoot = join(resources, 'ide', 'extensions', `${extension.id}-${extension.version}`);
 assert.equal(existsSync(join(extensionRoot, 'jre')), false, 'The Java extension must share the application runtime');
-const javaHome = join(resources, 'jre');
+const javaHome = join(parts, 'Engine.bundle', 'Contents', 'Resources', 'jre');
 await access(join(javaHome, 'legal', 'java.base', 'LICENSE'));
 const server = join(extensionRoot, 'server');
 const launchers = (await readdir(join(server, 'plugins'))).filter(name => /^org\.eclipse\.equinox\.launcher_[^/]+\.jar$/.test(name));

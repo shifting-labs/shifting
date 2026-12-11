@@ -38,10 +38,11 @@ function appEntitlements(team: string, group: string): string {
 // osx-sign otherwise signs arbitrary binary resources (including JARs and ASARs)
 // using extended attributes, which do not survive every distribution format.
 export function ignoreSigningResource(path: string): boolean {
-  // Codex keeps OpenAI's own signature, and the agent SDK's checksums of the files OpenAI built.
-  if (path.includes('/Contents/Resources/codex/')) return true;
   // The iPhone helper is already signed with its own entitlements and profile (scripts/companion-helper.mjs); re-signing drops iCloud.
   if (path.includes('/Contents/Resources/companion/')) return true;
+  // The parts a full release carries are the bundles it publishes, signed and sealed already (scripts/part-bundles.mjs), with
+  // Codex as OpenAI signed it.
+  if (/\/Contents\/Resources\/(Engine|Editor|Codex)\.bundle(\/|$)/.test(path)) return true;
   const stat = lstatSync(path);
   if (stat.isSymbolicLink()) return true;
   if (stat.isDirectory()) return !/\.(app|framework)$/.test(path);

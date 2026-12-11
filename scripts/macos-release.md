@@ -6,6 +6,13 @@ notarization ticket before making the ZIP and DMG. The workflow also signs,
 notarizes, and staples the DMG. Signature, ticket, Gatekeeper, and bundled-runtime
 checks must all pass before an installer is uploaded.
 
+The parts work on a Mac downloads beside the app, the engine, the editor and
+Codex, are bundles `scripts/part-bundles.mjs` signs with the same certificate:
+each file of code as the app's signing would sign it, Codex's as OpenAI signed
+them, then the bundle as a whole, so a changed file breaks its seal. The
+workflow checks that each is signed by the app's team and notarizes them in
+one submission. The app checks the same team before it first runs a part.
+
 Normal development and pull-request builds remain unsigned. Release builds set
 `SHIFTING_SIGN_RELEASE=1` and fail if signing or notarization credentials are missing.
 Existing unsigned downloads must be replaced by a newly built release; enabling
