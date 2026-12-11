@@ -301,8 +301,8 @@ async function* start(): AsyncGenerator<number> {
   reply(item('r2', 'RECEIPT', `Opened “${TITLE}”`, { receipt: { operation: 'OPEN', outcome: 'DONE', detail: null, target: TASK, page: null, turnId: null, fix: null,
     words: 'take me to that task' } }));
   await reread();
-  await wait(300);
-  assert(panel() === null && page === 'running', 'An open that arrives while the answer shows closes it and goes to the task');
+  // The answer folds away over 360 ms once the open is followed, and a slow runner follows it later.
+  await until(() => panel() === null && page === 'running', 'An open that arrives while the answer shows closes it and goes to the task');
   assert(host.querySelector('.app-content')?.textContent?.includes(TITLE) === true, 'The running task is on screen');
   yield 1200;
   for (const [further, hold] of [[1, 1200], [2, 2600]]) {
