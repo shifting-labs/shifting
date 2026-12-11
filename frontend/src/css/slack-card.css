@@ -1,4 +1,6 @@
 /* Home's Slack card: messages as their senders wrote them, one weight, mentions in the link color. */
+/* Inline, not flex, so a long channel and workspace still end in an ellipsis. */
+.slack-card .home-head__source > svg { margin-right: 6px; vertical-align: -2px; }
 .slack-posts { display: flex; min-width: 0; flex-direction: column; gap: 10px; }
 .slack-post { display: flex; min-width: 0; gap: 12px; }
 .slack-post.is-more { margin-top: -6px; padding-left: 44px; }

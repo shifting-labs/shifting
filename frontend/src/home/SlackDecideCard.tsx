@@ -34,6 +34,7 @@ import type { MoreChoice } from './MoreMenu';
 import { useSentUsing, useSlackMe, useSlackWorkspaceNames } from '../slack/slackWorkspaces';
 import '../css/slack-card.css';
 import { SlackFace } from '../slack/SlackFace';
+import { SlackMark } from '../slack/SlackMark';
 
 /** Why a Slack card is in Decide, as its head names it. */
 export function slackKind(card: SlackCardDto): CardKind {
@@ -297,7 +298,7 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
 
   return (
     <div className="upfront-pick is-sheet slack-card" role="group" aria-label={`Slack, ${where}, ${kind.label}`}>
-      <CardHead kind={kind} source={source} tip={source}
+      <CardHead kind={kind} source={<><SlackMark size={14} />{source}</>} tip={source}
         meta={last !== undefined && <span className="upfront-pick__wait" title={`Sent ${new Date(last.sentAt).toLocaleString()}`}>
           <Clock size={14} aria-hidden="true" />{relativeTime(last.sentAt, { suffix: false, now })}
         </span>} />
