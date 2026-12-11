@@ -13,7 +13,7 @@
  */
 import { Button, LabelChip, nearestLabelColor, Prose } from '@shifting/ui/slate';
 import { useAgentAvailability } from '../agents/availability';
-import { CircleCheck, CircleDot, ExternalLink, Flag, ListTodo, Play, User } from 'lucide-react';
+import { CircleCheck, ExternalLink, User } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -39,7 +39,7 @@ import { MetadataPicker, toggleSelection } from '../pulls/PullMetadata';
 import { reactionEmoji } from '../pulls/PullReactions';
 import type { MentionCandidate } from '../pulls/useMentions';
 import { errorMessage } from '../errorMessage';
-import { CommentIcon, PaneIcon, RefreshIcon } from '../pulls/PullsScreen';
+import { PaneIcon, RefreshIcon } from '../pulls/PullsScreen';
 import { parsePullSearch, pullRequestMatchesSearch } from '../pulls/model';
 import { useRecentTouch } from '../recent/useRecentTouch';
 import { relativeTime } from '@shifting/ui/relativeTime';
@@ -60,11 +60,10 @@ import { useResizablePane } from '../useResizablePane';
 import { EpicTabs, workProgress } from './EpicTabs';
 import { EpicWork } from './EpicView';
 import { epicIdentity, useWorkItems } from './epics';
-import { issueDevelopmentAction, notifyIssueDevelopmentChanged } from './issueDevelopment';
+import { notifyIssueDevelopmentChanged } from './issueDevelopment';
+import { EpicBadge, IssueDevelopmentActions, IssueIcon, IssueRow, type Issue } from './IssueRow';
 import { useUnmarkEpic } from './useUnmarkEpic';
 import { workspaceRoute } from './model';
-
-type Issue = RepositoryIssueSnapshotDto['issues'][number];
 
 const DETAIL_MIN = 680;
 const DETAIL_MAX = 1600;
@@ -669,85 +668,6 @@ export function appendNew<T extends { id: string | number }>(loaded: T[], next: 
 /** Whether a paged list is scrolled close enough to its end to read the next page. */
 export const nearListEnd = (list: HTMLElement): boolean => list.scrollHeight - list.scrollTop - list.clientHeight < 240;
 
-export function IssueDevelopmentActions({ issue, onStart, onViewTask, onToggleEpic, changingEpic = false }: {
-  issue: Issue;
-  onStart?: (number: number) => void;
-  onViewTask?: (link: IssueDevelopmentTaskDto) => void;
-  onToggleEpic?: () => void;
-  changingEpic?: boolean;
-}) {
-  const action = issueDevelopmentAction(issue);
-  return <span className="issues-development-actions">
-    {action === 'view' && onViewTask !== undefined && <Button variant="ghost" size="icon-sm" className="pulls-toolbar-button" type="button" title="View task" aria-label="View task"
-      onClick={() => { if (issue.developmentTask != null) onViewTask(issue.developmentTask); }}><ListTodo size={16} aria-hidden="true" /></Button>}
-    {action === 'start' && onStart !== undefined && <Button variant="ghost" size="icon-sm" className="pulls-toolbar-button" type="button" disabled={changingEpic}
-      title="Use agent to develop" aria-label="Start development" onClick={() => onStart(issue.number)}><Play size={16} aria-hidden="true" /></Button>}
-    {onToggleEpic !== undefined && <Button variant="ghost" size="icon-sm" className={`pulls-toolbar-button${issue.isEpic ? ' is-active' : ''}`} type="button"
-      disabled={changingEpic} onClick={onToggleEpic} aria-pressed={issue.isEpic === true}
-      title={issue.isEpic ? 'Unmark as Epic' : 'Mark as Epic'} aria-label={issue.isEpic ? 'Unmark as Epic' : 'Mark as Epic'}>
-      <Flag size={16} aria-hidden="true" />
-    </Button>}
-  </span>;
-}
-
-function EpicBadge() {
-  return <span className="issues-epic-badge"><Flag size={12} aria-hidden="true" />Epic</span>;
-}
-
-function IssueRow({ issue, repository, labelColors, labelFilter, onFilterLabel, selected, onPick, actions }: {
-  issue: Issue;
-  repository: string;
-  labelColors: Record<string, string>;
-  labelFilter: string;
-  onFilterLabel: (label: string) => void;
-  selected: boolean;
-  onPick: () => void;
-  actions: React.ReactNode;
-}) {
-  const owner = repository.split('/')[0] ?? repository;
-  return (
-    // The gaps around the row's buttons open the issue too; keyboard users reach it through the title button.
-    <div className={`pull-row issues-row${selected ? ' is-selected' : ''}`}
-      onClick={event => { if (!(event.target instanceof Element && event.target.closest('button'))) onPick(); }}>
-      <button type="button" className="issues-row__select" aria-pressed={selected} onClick={onPick}>
-      <span className="pull-row__title">
-        <span className="pull-row__state issues-row__state" aria-hidden="true"><IssueIcon /></span>
-        <span>{issue.title} <small>#{issue.number}</small> {issue.isEpic && <EpicBadge />}</span>
-      </span>
-      </button>
-      {issue.labels.length > 0 && (
-        <span className="pull-row__labels">
-          {issue.labels.map(label => <button type="button" key={label}
-            aria-label={`Filter by label ${label}`} aria-pressed={labelFilter === label} onClick={() => onFilterLabel(label)}>
-            <LabelChip size="sm" color={nearestLabelColor(labelColors[label])}>{label}</LabelChip>
-          </button>)}
-        </span>
-      )}
-      {issue.assignees.length > 0 && (
-        <span className="pull-row__stats issues-row__stats">
-          <span className="issues-row__assignees">Assigned to {issue.assignees.join(', ')}</span>
-        </span>
-      )}
-      <div className="issues-row__footer">
-        <button type="button" className="issues-row__select" aria-label={`Open issue #${issue.number}`} onClick={onPick}>
-          <span className="pull-row__meta">
-            <Avatar login={owner} size={16} />
-            <span className="pull-row__meta-name" title={repository}>{repository}</span>
-            <span>·</span>
-            <Avatar login={issue.author} avatarUrl={issue.authorAvatarUrl} size={16} />
-            <span className="pull-row__meta-name" title={issue.author}>{issue.author}</span>
-            <span>·</span>
-            <span className="pull-row__meta-time">{relativeTime(issue.updatedAt)}</span>
-            <span>·</span>
-            <span className="pull-row__comments"><CommentIcon />{issue.commentCount}</span>
-          </span>
-        </button>
-        {actions}
-      </div>
-    </div>
-  );
-}
-
 type IssueMetadataPickerKind = 'participants' | 'assignees' | 'labels';
 
 export function IssueOverview({
@@ -1091,6 +1011,3 @@ function labelColor(color?: string | null) {
   return `var(--label-${nearestLabelColor(color)})`;
 }
 
-function IssueIcon() {
-  return <CircleDot size={16} aria-hidden="true" />;
-}

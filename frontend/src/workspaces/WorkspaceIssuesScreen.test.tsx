@@ -16,7 +16,8 @@ import { resolve } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { RepositoryMetadataDto, WorkspaceIssueDetailDto, WorkspaceIssueTimelineEventDto } from '../types';
-import { appendIssuePage, IssueDevelopmentActions, keepSelectedIssue, IssueOverview, issueAssigneeOptions, issueParticipants, loadWorkspaceIssueDetail } from './WorkspaceIssuesScreen';
+import { IssueDevelopmentActions } from './IssueRow';
+import { appendIssuePage, keepSelectedIssue, IssueOverview, issueAssigneeOptions, issueParticipants, loadWorkspaceIssueDetail } from './WorkspaceIssuesScreen';
 import { EMPTY_TIMELINE_PAYLOAD as payload } from '../pulls/model';
 
 
