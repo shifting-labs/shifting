@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 // First: a window onto a Cloud host sets its own data folder before anything reads it.
-import { clientHost, guardClientCalls, isClient } from './clientMode';
+import { clientHost, clientLink as clientLinkHelper, guardClientCalls, isClient } from './clientMode';
 import { backendJson, backendJsonIfChanged, sharedRead } from './backendJson';
 import type { JiraLocation } from './jira/contracts';
 import { registerJiraIpc } from '@shifting/jira/main';
@@ -158,10 +158,12 @@ import {
   backendBase,
   killBackend,
   reportBackendFailure,
+  setBackendUrl,
   spawnBackend,
   stopBackend,
   waitForBackendReady,
 } from './backendProcess';
+import { ClientLink, linkKey } from './clientLink';
 import { sessionToken } from './backendSession';
 import { refuseLaunchOptions } from './launchOptions';
 
@@ -612,8 +614,9 @@ async function createWindow(): Promise<void> {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      // A window onto a Cloud host tells its pages whose window it is.
-      additionalArguments: clientHost === null ? [] : ['--shifting-client', `--shifting-client-host=${encodeURIComponent(JSON.stringify(clientHost))}`],
+      // A window onto a Cloud host tells its pages whose window it is; a client, that it joins your account itself.
+      additionalArguments: clientHost !== null ? ['--shifting-client', `--shifting-client-host=${encodeURIComponent(JSON.stringify(clientHost))}`]
+        : isClient ? ['--shifting-client', '--shifting-client-link'] : [],
     },
     ...(clientHost === null ? {} : { title: clientHost.name }),
   });
@@ -802,6 +805,37 @@ companionHelper.onLinkChange = () => companion.linkHint();
 // A task host's own windows, each calling the host's backend through this Mac's helper.
 const cloudHostWindows = new CloudHostWindows((operation, payload) => companionHelper.request(operation, payload));
 companionHelper.onCallsChange = () => cloudHostWindows.hint();
+
+// A client of your account: its own link and forwarder, or why it has none; its first screen shows which.
+let clientLink: ClientLink | null = null;
+let clientLinkFailure: string | null = null;
+
+/** This computer's name as its person set it: macOS keeps it apart from the network's host name. */
+function computerName(): string {
+  if (process.platform === 'darwin') {
+    try { return execFileSync('/usr/sbin/scutil', ['--get', 'ComputerName'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim(); }
+    catch { /* the host name below */ }
+  }
+  return os.hostname().replace(/\.local$/, '');
+}
+
+/** A client's link, sealed with a key from this computer's key store, and its forwarder, which the app calls as its backend. */
+async function startClientLink(helper: string): Promise<void> {
+  try {
+    const key = linkKey(path.join(app.getPath('userData'), 'link-key'));
+    if (key === null) {
+      clientLinkFailure = process.platform === 'linux'
+        ? 'Shifting keeps this computer’s keys in the secret service. Install GNOME Keyring or KWallet, then open Shifting again.'
+        : 'Shifting can’t reach this computer’s key store. Open Shifting again once you’re signed in.';
+      return;
+    }
+    clientLink = new ClientLink(helper, path.join(app.getPath('userData'), 'link'), key);
+    setBackendUrl(await clientLink.forwarder.listen());
+  }
+  catch (error) {
+    clientLinkFailure = `This computer’s keys don’t open: ${error instanceof Error ? error.message : String(error)}`;
+  }
+}
 
 const agentSubscriptions = new AgentSubscriptions((taskId, after, signal) => fetch(
   taskUrl(taskId, '/stream')
@@ -2386,7 +2420,12 @@ function registerIpc(): void {
     },
   });
   registerJiraIpc({ ipc: ipcMain, backend: (path, init) => backendJson(`${backendBase()}${path}`, init) });
-  registerRemoteIpc({ ipc: ipcMain, invites: remoteInvites, helper: (operation, payload) => companionHelper.request(operation, payload),
+  // The name a client asks to join with: the one its person gave the computer.
+  ipcMain.handle('client:name', () => computerName());
+  registerRemoteIpc({ ipc: ipcMain, invites: remoteInvites,
+    // A client joins your server through its own link; a Mac through its iPhone connection helper.
+    helper: (operation, payload) => clientLinkHelper === null ? companionHelper.request(operation, payload)
+      : clientLink?.request(operation, payload) ?? Promise.reject(new Error(clientLinkFailure ?? 'This computer’s link to your server isn’t running.')),
     openHost: host => cloudHostWindows.show(host) });
   ipcMain.handle('jira:issue:local-child', (_event, location: JiraLocation, id: string, title: string, description: string) => {
     const path = `/api/jira/connections/${encodeURIComponent(location.connectionId)}/sites/${encodeURIComponent(location.cloudId)}/issues/${encodeURIComponent(location.issueId)}/local-children`;
@@ -2716,10 +2755,12 @@ app.on('ready', async () => {
   // Packaged startup restores the login-shell PATH before IPC services discover tools such as Gemini.
   spawnBackend();
   registerIpc();
-  const backendReady = await waitForBackendReady();
+  // A client has a backend once it's in its account and its Cloud host answers: its first screen says where it stands meanwhile.
+  if (clientLinkHelper !== null) await startClientLink(clientLinkHelper);
+  const backendReady = clientLinkHelper === null && await waitForBackendReady();
   if (quitting) return;
-  if (!backendReady) reportBackendFailure();
-  else {
+  if (!backendReady && clientLinkHelper === null) reportBackendFailure();
+  else if (backendReady) {
     await backendJson<AppPreferencesDto>(`${backendBase()}/api/settings/app`)
       .then(applyAppearance).catch(error => console.warn('Unable to load appearance; following system', error));
   }
@@ -2780,6 +2821,7 @@ app.on('before-quit', () => {
   ideViews.dispose();
   killBackend();
   cloudHostWindows.close();
+  clientLink?.close();
 });
 app.on('activate', () => {
   companion.refreshHint();

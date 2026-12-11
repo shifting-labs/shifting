@@ -35,7 +35,7 @@ function ipc(): { main: IpcMain; registered: Map<string, Listener> } {
 }
 
 describe('a window onto a Cloud host', () => {
-  afterEach(() => { delete process.env.SHIFTING_CLIENT_BACKEND; });
+  afterEach(() => { delete process.env.SHIFTING_CLIENT_BACKEND; delete process.env.SHIFTING_CLIENT_LINK; });
 
   it('keeps its own data folder and answers each call it can’t make with why', async () => {
     const mode = await load('http://127.0.0.1:51849');
@@ -52,6 +52,21 @@ describe('a window onto a Cloud host', () => {
     expect(() => registered.get('provider:signin:open')?.()).toThrow('run shifting-host sign-in there');
     expect(registered.get('prs:list')?.()).toBe('the host’s pull requests');
     expect(registered.get('terminal:write')?.()).toBeUndefined();
+  });
+
+  it('is a client of your account with a link helper of its own: its own data folder, and its own Remote server', async () => {
+    process.env.SHIFTING_CLIENT_LINK = '/Users/me/shifting-client-link';
+    const mode = await load(undefined);
+    expect([mode.isClient, mode.clientLink, mode.clientBackend, mode.clientHost]).toEqual([true, '/Users/me/shifting-client-link', null, null]);
+    expect(setPath).toHaveBeenCalledWith('userData', '/Users/me/Library/Application Support/Shifting/Client');
+    const { main, registered } = ipc();
+    mode.guardClientCalls(main);
+    main.handle('remote:status', () => 'its own server');
+    main.handle('remote:open-host', () => 'a window');
+    main.handle('companion:read', () => 'iPhone access');
+    expect(registered.get('remote:status')?.()).toBe('its own server');
+    expect(() => registered.get('remote:open-host')?.()).toThrow('A client opens onto its Cloud host by itself.');
+    expect(() => registered.get('companion:read')?.()).toThrow('iPhone access stays in the Mac app.');
   });
 
   it('is the Mac app itself without a forwarder on this Mac, and changes nothing then', async () => {

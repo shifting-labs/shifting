@@ -18,6 +18,7 @@ import './reactRenderLog';
 import './slateTheme';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import ClientGate from './ClientGate';
 import './index.css';
 import './scrollbarFade';
 
@@ -35,4 +36,5 @@ focused();
 const root = createRoot(container);
 
 // Text laid out before Geist loads would reflow when it arrives and move what is being read.
-void Promise.allSettled([...document.fonts].map(font => font.load())).then(() => root.render(<App />));
+// A client of your account shows the app once it's in, onto its Cloud host.
+void Promise.allSettled([...document.fonts].map(font => font.load())).then(() => root.render(window.bridge.clientLink ? <ClientGate><App /></ClientGate> : <App />));

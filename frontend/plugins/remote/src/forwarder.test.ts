@@ -40,6 +40,25 @@ class Helper {
   }
 }
 
+describe('a client’s forwarder', () => {
+  it('calls no host before its account has one, then the one it names, as soon as it does', async () => {
+    const helper = new Helper();
+    const forwarder = new Forwarder(helper.call, '');
+    const base = await forwarder.listen();
+    const asked = () => fetch(`${base}/agent/tasks`, { headers: { 'X-Shifting-Session': forwarder.token } });
+    expect((await asked()).status).toBe(503);
+    expect(helper.pieces).toEqual([]);
+    forwarder.host = host;
+    void asked();
+    await vi.waitFor(() => expect(helper.of('/agent/tasks')[0]).toMatchObject({ to: host, part: 0 }));
+    // Its account's host left the account: nothing goes out again.
+    forwarder.host = '';
+    expect((await asked()).status).toBe(503);
+    expect(helper.pieces.filter(piece => piece.part === 0)).toHaveLength(1);
+    forwarder.close();
+  });
+});
+
 describe('the forwarder for a window onto a Cloud host', () => {
   let helper: Helper;
   let forwarder: Forwarder;
@@ -60,6 +79,18 @@ describe('the forwarder for a window onto a Cloud host', () => {
       ...(piece.body === undefined ? {} : { body: Buffer.from(piece.body).toString('base64') }), end: piece.end, ...(piece.failed ? { failed: true } : {}) }));
     forwarder.hint();
   }
+
+  it('hears a host that left, and one that came back, at the next request', async () => {
+    const ask = (path: string) => fetch(`${base}${path}`, { headers: { 'X-Shifting-Session': forwarder.token } });
+    helper.online = [];
+    forwarder.hint();
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect((await ask('/agent/away')).status).toBe(503);
+    expect(helper.of('/agent/away')).toEqual([]);
+    helper.online = [host];
+    void ask('/agent/back');
+    await vi.waitFor(() => expect(helper.of('/agent/back')).toHaveLength(1));
+  });
 
   it('carries a request to the host with the headers its backend reads, and the answer back', async () => {
     const asked = fetch(`${base}/agent/providers/status?fresh=1`, { headers: { 'X-Shifting-Session': forwarder.token, Accept: 'application/json', Cookie: 'a=b' } });

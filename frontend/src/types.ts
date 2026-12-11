@@ -2542,6 +2542,10 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   client: boolean;
   /** The host whose window this is: its name and the server it's on. */
   clientHost: { name: string; server: string } | null;
+  /** A client of your account, which joins your server itself and opens onto its Cloud host once it's in. */
+  clientLink: boolean;
+  /** This computer's name, which a client asks to join with. */
+  computerName: () => Promise<string>;
   readAppUpdate: () => Promise<import('./updates/contracts').AppUpdateState>;
   installAppUpdate: () => Promise<void>;
   onAppUpdate: (callback: (state: import('./updates/contracts').AppUpdateState) => void) => () => void;

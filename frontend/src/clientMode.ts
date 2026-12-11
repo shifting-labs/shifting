@@ -14,24 +14,29 @@
 import { app, type IpcMain } from 'electron';
 import path from 'node:path';
 
-// A window onto a Cloud host: this app with no backend of its own. The Mac app that opens it forwards its backend calls to the host
-// and hands it the address and session to call them with, as SHIFTING_CLIENT_BACKEND and SHIFTING_DESKTOP_SESSION_TOKEN. Main
-// imports this first, so the window's own data folder is set before anything reads it.
+// This app with no backend of its own, onto a Cloud host. Either a window the Mac app opens, which forwards its backend calls to the
+// host and hands it the address and session to call them with, as SHIFTING_CLIENT_BACKEND and SHIFTING_DESKTOP_SESSION_TOKEN; or a
+// client of your account, a device of its own, whose link helper SHIFTING_CLIENT_LINK names. Main imports this first, so its own
+// data folder is set before anything reads it.
 
 const address = process.env.SHIFTING_CLIENT_BACKEND ?? '';
 /** The forwarder's address on this Mac, when this process is a window onto a Cloud host. */
 export const clientBackend: string | null = /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(address) ? address : null;
-export const isClient = clientBackend !== null;
+/** A client's link helper, when this process is a client of your account: given in development; a client's own build carries one. */
+export const clientLink: string | null = clientBackend === null && !app.isPackaged ? process.env.SHIFTING_CLIENT_LINK?.trim() || null : null;
+export const isClient = clientBackend !== null || clientLink !== null;
 /** Whose window this is, as the Mac app that opened it names the host and its server. */
-export const clientHost = isClient ? { name: process.env.SHIFTING_CLIENT_NAME?.trim() || 'Cloud host', server: process.env.SHIFTING_CLIENT_SERVER?.trim() ?? '' } : null;
+export const clientHost = clientBackend === null ? null
+  : { name: process.env.SHIFTING_CLIENT_NAME?.trim() || 'Cloud host', server: process.env.SHIFTING_CLIENT_SERVER?.trim() ?? '' };
 
-// Beside the Mac app's own, so the two never share a lock, a profile or a window's saved state.
-if (isClient) app.setPath('userData', path.join(app.getPath('userData'), 'Cloud host'));
+// Beside the Mac app's own, so they never share a lock, a profile or a window's saved state.
+if (isClient) app.setPath('userData', path.join(app.getPath('userData'), clientBackend === null ? 'Client' : 'Cloud host'));
 
 /** What a window onto a Cloud host leaves to the Mac app or can't do yet, by the calls the screens make, and why. */
 const REFUSED: ReadonlyArray<readonly [RegExp, string]> = [
   [/^companion:/, 'iPhone access stays in the Mac app.'],
-  [/^remote:/, 'The Remote server stays in the Mac app.'],
+  // A client joins your server itself; the Mac's window uses the Mac's.
+  clientLink === null ? [/^remote:/, 'The Remote server stays in the Mac app.'] : [/^remote:open-host$/, 'A client opens onto its Cloud host by itself.'],
   [/^lid-closed:/, 'What happens when you close the lid stays in the Mac app.'],
   [/^app:update-/, 'The Mac app keeps itself up to date.'],
   [/^provider:|^settings:(claude|codex|antigravity)-accounts:add$/, 'Agents sign in on the Cloud host: run shifting-host sign-in there.'],

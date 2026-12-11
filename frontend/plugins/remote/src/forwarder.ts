@@ -55,18 +55,36 @@ function open(request: IncomingMessage): boolean {
 
 export class Forwarder {
   /** What the window's main side sends as its session. */
-  readonly token = randomBytes(32).toString('hex');
   private server: Server | null = null;
   private readonly calls = new Map<string, Open>();
-  private online = true;
+  private online: boolean;
+  private target: string;
   private draining: Promise<void> | null = null;
   private hinted = false;
   private look: ReturnType<typeof setInterval> | undefined;
   private sending = 0;
   private readonly waiting: Array<() => void> = [];
 
-  /** `host` is the Cloud host's device, as the account names it. */
-  constructor(private readonly helper: ForwarderHelper, readonly host: string) {}
+  /**
+   * `host` is the task host's device the calls go to, as the account names it; a client's forwarder follows its account's, and has
+   * none until it's in. `token` is the session main calls it with: its own for a window the Mac app opens, a client's main's own.
+   */
+  constructor(private readonly helper: ForwarderHelper, host: string, readonly token = randomBytes(32).toString('hex')) {
+    this.target = host;
+    this.online = host !== '';
+  }
+
+  get host(): string {
+    return this.target;
+  }
+
+  /** Another host, or none: calls go to it at once, and its presence is read again, since the last one's says nothing of it. */
+  set host(id: string) {
+    if (id === this.target) return;
+    this.target = id;
+    this.online = id !== '';
+    this.hint();
+  }
 
   /** Answers at a port of its own on 127.0.0.1, which the window takes as its backend's address. */
   async listen(): Promise<string> {
@@ -127,6 +145,11 @@ export class Forwarder {
     if (!METHODS.includes(request.method ?? '') && request.method !== 'HEAD' || !/^\/(?!\/)[\x21-\x5b\x5d-\x7e]{0,8191}$/.test(path)) {
       response.writeHead(400).end();
       return;
+    }
+    // Away when last heard: heard again first, since a host that came back says nothing until asked.
+    if (!this.online) {
+      this.hint();
+      await this.draining;
     }
     if (!this.online) {
       response.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' }).end('The Cloud host is offline.');

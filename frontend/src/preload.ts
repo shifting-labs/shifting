@@ -69,6 +69,8 @@ const bridge: Bridge = {
   // A window onto a Cloud host, which the Mac app opened with these flags.
   client: process.argv.includes('--shifting-client'),
   clientHost: clientHost(),
+  clientLink: process.argv.includes('--shifting-client-link'),
+  computerName: invoke('client:name'),
   readCompanion: invoke('companion:read'),
   checkCompanion: invoke('companion:check'),
   enableCompanion: invoke('companion:enable'),

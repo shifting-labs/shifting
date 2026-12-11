@@ -16,6 +16,7 @@ import { useState, type CSSProperties } from 'react';
 import { WindowBar } from '../AppSidebar';
 import BrowserRail from '../BrowserRail';
 import { RailPlaces } from '../RailPlaces';
+import { ClientHostContext } from '../clientWindow';
 import { BrowserSpacesCard } from '../settings/BrowserSpacesCard';
 import { DefaultBrowserCard } from '../settings/DefaultBrowserCard';
 import { PasswordsPage } from '../settings/PasswordsPages';
@@ -548,6 +549,17 @@ async function cloudHost() {
     fixture = await show(status({ online: true }), {}, false);
     await until(() => document.querySelector('[aria-label="Cloud host"]') !== null, 'The folded column lists the host too');
     assert(getComputedStyle(element('.app-sidebar__meta', button('Cloud host'))).display === 'none', 'Folded, the host shows its mark alone');
+    fixture.dispose();
+
+    // A client of your account names the host its gate opened onto, and says when it's away.
+    globalThis.window.bridge = { getRemoteServer: async () => null, client: true, clientHost: null } satisfies Partial<Bridge> as unknown as Bridge;
+    fixture = createFixtureRoot();
+    flushSync(() => fixture.root.render(<ClientHostContext.Provider value={{ name: 'Cloud host', server: 'shifting.example.com', online: false }}>
+      <div className="browser-rail is-expanded"><RailPlaces current="pulls" onNavigate={() => {}} githubConnected jiraConnected={false} googleConnected={false} /></div>
+    </ClientHostContext.Provider>));
+    await settle();
+    assert(element('.cloud-host-card__name').textContent === 'Cloud host' && element('.cloud-host-card__server').textContent === 'shifting.example.com · offline',
+      'A client’s card names its host and says it’s offline');
   }
   finally { fixture.dispose(); }
 }

@@ -31,8 +31,14 @@ let readinessFailure: string | null = null;
 let reported = false;
 let stderrTail = '';
 let stopping = false;
-// A window onto a Cloud host calls the host's backend through the Mac app's forwarder; development calls the one dev.sh started.
-let backendUrl: string | null = clientBackend ?? (app.isPackaged ? null : portUrl(process.env.SHIFTING_BACKEND_PORT ?? '9527'));
+// A window onto a Cloud host calls the host's backend through the Mac app's forwarder, and a client through its own once that
+// listens; development calls the one dev.sh started.
+let backendUrl: string | null = clientBackend ?? (isClient || app.isPackaged ? null : portUrl(process.env.SHIFTING_BACKEND_PORT ?? '9527'));
+
+/** A client's own forwarder, once it listens: the backend it calls from then on. */
+export function setBackendUrl(url: string): void {
+  backendUrl = url;
+}
 
 function portUrl(value: string): string {
   const port = Number(value);

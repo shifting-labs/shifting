@@ -22,6 +22,8 @@ export type RemoteHost = {
   /** Opens Settings → iPhone access, which a paused server waits on. */
   openIPhoneAccess: () => void;
   openExternal: (url: string) => Promise<void>;
+  /** A client of the account, which runs no work and has no iPhone access: the page says this computer, never this Mac or iCloud. */
+  client?: boolean;
   /** The settings window's dialog, so removing asks first the way other settings do. */
   Dialog: ComponentType<{ title: string; children: ReactNode; confirmLabel: string; confirmDisabled?: boolean; danger?: boolean; onConfirm: () => void; onCancel: () => void }>;
 };

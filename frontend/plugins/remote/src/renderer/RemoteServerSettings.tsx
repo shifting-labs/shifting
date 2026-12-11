@@ -14,7 +14,7 @@
 
 import { SettingsCard, SettingsRow } from '@shifting/ui/settings';
 import { Button } from '@shifting/ui/slate';
-import { ArrowUpRight, ChevronDown, CircleAlert, CircleX, Clock, Cloud, Copy, Laptop, LoaderCircle, Mail, Pause, Server, Smartphone, TriangleAlert, User, X } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, CircleAlert, CircleX, Clock, Cloud, Copy, Laptop, LoaderCircle, Mail, Monitor, Pause, Server, Smartphone, TriangleAlert, User, X } from 'lucide-react';
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   EMAIL, addressText, parseAddress, type RemoteChoice, type RemoteDeviceKind, type RemoteInvitation, type RemotePeople, type RemotePeopleAction,
@@ -110,8 +110,11 @@ function Section({ children }: { children: ReactNode }) {
 /** A device's tile; a task host's is the cloud mark, a cloud on a filled tile, as everywhere the app names it. */
 function DeviceTile({ kind }: { kind: RemoteDeviceKind }) {
   if (kind === 'host') return <span className="cloud-mark is-32" aria-hidden="true"><Cloud size={16} /></span>;
-  return <Tile>{kind === 'phone' ? <Smartphone {...icon} /> : <Laptop {...icon} />}</Tile>;
+  return <Tile>{kind === 'phone' ? <Smartphone {...icon} /> : kind === 'client' ? <Monitor {...icon} /> : <Laptop {...icon} />}</Tile>;
 }
+
+/** What approving a client lets it do, said once wherever one asks. */
+export const CLIENT_REACH = 'A client: it can do everything on your Cloud host that your Macs can.';
 
 /** "just now", "2 min ago", "3 h ago", then the day. */
 function ago(at: number, now: number): string {
@@ -145,8 +148,9 @@ export function JoinReview({ review, macName, busy, onCancel, onJoin }: {
   review: RemoteReview; macName: string; busy: boolean; onCancel: () => void; onJoin: () => void;
 }) {
   const { email, admin, invitedBy } = review.invitation;
+  const { client = false } = useRemoteHost();
   return <SettingsCard footer={<Foot>
-    <span>Your iPhones join through this Mac. Nothing to type on them.</span>
+    <span>{client ? '' : 'Your iPhones join through this Mac. Nothing to type on them.'}</span>
     <Outline disabled={busy} onClick={onCancel}>Cancel</Outline>
     <Primary disabled={busy} onClick={onJoin}>{admin ? 'Set up' : 'Join'}</Primary>
   </Foot>}>
@@ -156,8 +160,9 @@ export function JoinReview({ review, macName, busy, onCancel, onJoin }: {
     {admin && <SettingsRow title="Who gets in" subtitle="Only people you or another admin invite. Knowing the address lets nobody in." />}
     <SettingsRow title="What goes through it" subtitle="Messages between your devices, sealed so only the device each is for can open it." />
     <SettingsRow title="What the server can see" subtitle="Your email, your devices’ names, which devices talk, when, and how big each message is. It can’t read them." />
-    <SettingsRow title="Where the work runs" subtitle="On this Mac. What the iPhone shows travels through the server sealed, as it travels through iCloud today." />
-    <SettingsRow title="Stopping" subtitle="Any time, with Remove. iCloud keeps working." />
+    <SettingsRow title="Where the work runs" subtitle={client ? 'On your Cloud host. This computer keeps only its keys.'
+      : 'On this Mac. What the iPhone shows travels through the server sealed, as it travels through iCloud today.'} />
+    <SettingsRow title="Stopping" subtitle={client ? 'Any time, with Remove.' : 'Any time, with Remove. iCloud keeps working.'} />
   </SettingsCard>;
 }
 
@@ -270,7 +275,9 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
   /** An invite link clicked in another app, which fills the field and is checked at once; `usedInvite` hears it was. */
   invite?: string | null; usedInvite?: () => void;
 }) {
-  const { Dialog, openExternal, openIPhoneAccess } = useRemoteHost();
+  const { Dialog, openExternal, openIPhoneAccess, client = false } = useRemoteHost();
+  const here = client ? 'this computer' : 'this Mac';
+  const Here = client ? 'This computer' : 'This Mac';
   const [form, setForm] = useState<'invite' | 'device' | null>(null);
   const [entry, setEntry] = useState('');
   const [address, setAddress] = useState('');
@@ -304,7 +311,7 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
   const plainRemove = <Outline disabled={busy} onClick={() => setAsking({ kind: 'server' })}>Remove</Outline>;
   const askAgain = status !== null && status.email !== '' && <Outline disabled={busy} onClick={() => void act.join({ host: status.host,
     ...(status.fingerprint === undefined ? {} : { fingerprint: status.fingerprint }), email: status.email, name: status.name })}>Ask again</Outline>;
-  const onICloud = <Foot><span>Your iPhones still reach this Mac through iCloud meanwhile.</span></Foot>;
+  const onICloud = client ? undefined : <Foot><span>Your iPhones still reach this Mac through iCloud meanwhile.</span></Foot>;
   const show = (next: 'invite' | 'device') => { setForm(next); setNote(null); };
 
   const check = (text = entry) => {
@@ -355,7 +362,7 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
       const entryNote = note === 'entry' ? 'Paste the whole invite link or setup line.' : note === 'code' ? spoilt : wrongKey ?? (codeRefused ? spoilt : null);
       body = <form noValidate onSubmit={event => { event.preventDefault(); check(); }}>
         <SettingsCard footer={<Foot>
-          <span>With a server, your iPhone and this Mac reach each other in under a second instead of several. iCloud keeps working underneath.</span>
+          <span>{client ? '' : 'With a server, your iPhone and this Mac reach each other in under a second instead of several. iCloud keeps working underneath.'}</span>
           <a className="setw-link remote-link" href={GUIDE} onClick={event => { event.preventDefault(); void openExternal(GUIDE); }}>
             Run your own server<ArrowUpRight size={12} aria-hidden="true" />
           </a>
@@ -366,8 +373,8 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
               placeholder="shifting://join?server=…" value={entry} spellCheck={false} autoCapitalize="off" autoCorrect="off"
               onChange={event => { setEntry(event.target.value); setNote(null); }} />
           </FieldRow>
-          <SettingsRow title="Joined already, on another Mac or your iPhone?" subtitle="Add this Mac to your account; a device you have approves it.">
-            <Outline onClick={() => show('device')}>Add this Mac</Outline>
+          <SettingsRow title={`Joined already, on ${client ? 'a' : 'another'} Mac or your iPhone?`} subtitle={`Add ${here} to your account; a device you have approves it.`}>
+            <Outline onClick={() => show('device')}>Add {here}</Outline>
           </SettingsRow>
         </SettingsCard>
       </form>;
@@ -377,7 +384,7 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
       const emailNote = note === 'email' ? 'Enter your email, like you@example.com.' : null;
       body = <form noValidate onSubmit={event => { event.preventDefault(); ask(); }}>
         <SettingsCard footer={<Foot>
-          <span>A device already in your account approves this Mac. Nobody else can.</span>
+          <span>A device already in your account approves {here}. Nobody else can.</span>
           <a className="setw-link remote-link" href="#" onClick={event => { event.preventDefault(); show('invite'); }}>Join with an invite instead</a>
           <Button type="submit" className="setw-btn-primary" disabled={busy}>Continue</Button>
         </Foot>}>
@@ -437,8 +444,8 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
     </SettingsCard>;
   }
   else if (status.state === 'removed') {
-    body = <SettingsCard footer={<Foot><span>Your iPhones still reach this Mac through iCloud.</span></Foot>}>
-      <TileRow tile={<Tile tone="bad"><CircleX {...icon} /></Tile>} title={shown} sub="This Mac was removed from your account.">
+    body = <SettingsCard footer={client ? undefined : <Foot><span>Your iPhones still reach this Mac through iCloud.</span></Foot>}>
+      <TileRow tile={<Tile tone="bad"><CircleX {...icon} /></Tile>} title={shown} sub={`${Here} was removed from your account.`}>
         {askAgain}{plainRemove}
       </TileRow>
     </SettingsCard>;
@@ -447,12 +454,12 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
     body = <SettingsCard>{status.closeCode === 4426
       ? <TileRow tile={<Tile tone="warning"><TriangleAlert {...icon} /></Tile>} title={shown} sub="Update Shifting or the server so they match">{remove}</TileRow>
       : status.closeCode === 4409
-        ? <TileRow tile={<Tile tone="warning"><Copy {...icon} /></Tile>} title={shown} sub="Another copy of Shifting on this Mac is using this server">{remove}</TileRow>
+        ? <TileRow tile={<Tile tone="warning"><Copy {...icon} /></Tile>} title={shown} sub={`Another copy of Shifting on ${here} is using this server`}>{remove}</TileRow>
         : status.closeCode === 4429
           ? <TileRow tile={<Tile tone="warning"><Clock {...icon} /></Tile>} title={shown} sub="Too many requests from here. Ask again in an hour.">
             {askAgain}{plainRemove}
           </TileRow>
-          : <TileRow tile={<Tile tone="bad"><CircleX {...icon} /></Tile>} title={shown} sub="That server didn’t accept this Mac">{remove}</TileRow>}
+          : <TileRow tile={<Tile tone="bad"><CircleX {...icon} /></Tile>} title={shown} sub={`That server didn’t accept ${here}`}>{remove}</TileRow>}
     </SettingsCard>;
   }
   else {
@@ -469,7 +476,8 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
         <SettingsCard>{waiting.map(device => <TileRow key={device.deviceID} tile={<DeviceTile kind={device.kind} />} title={`${device.name} wants to join your account`}
           sub={device.kind === 'host' && device.digits !== undefined && !device.confirmed
             ? <>On the host, run <code>docker compose exec host shifting-host confirm {device.digits}</code></>
-            : `${device.confirmed ? `${device.name} says` : `Approve once ${device.name} says`} these digits match · asked ${ago(device.askedAt, now)}`}>
+            : <>{device.kind === 'client' && <>{CLIENT_REACH}<br /></>}
+              {`${device.confirmed ? `${device.name} says` : `Approve once ${device.name} says`} these digits match · asked ${ago(device.askedAt, now)}`}</>}>
           {device.digits !== undefined && <output aria-label="Code" className="remote-code">{spaced(device.digits)}</output>}
           <Outline disabled={busy} onClick={() => void act.decide(device.deviceID, 'decline')}>Decline</Outline>
           <Primary disabled={busy || device.digits === undefined || !device.confirmed} onClick={() => void act.decide(device.deviceID, 'approve')}>Approve</Primary>
@@ -481,9 +489,11 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
           {[...account.devices].sort((a, b) => Number(b.thisDevice) - Number(a.thisDevice)).map(device =>
             <TileRow key={device.deviceID} tile={<DeviceTile kind={device.kind} />} title={device.name}
               sub={device.kind === 'host' ? `On your server · ${device.online ? 'online' : 'offline'} · runs tasks while your Macs sleep`
-                : device.thisDevice ? `This Mac · ${device.approvedBy === undefined ? 'first device' : `joined ${day(device.joinedAt)}`}`
+                : device.thisDevice ? `${Here} · ${device.approvedBy === undefined ? 'first device' : `joined ${day(device.joinedAt)}`}`
+                : device.kind === 'client' ? `Client · ${device.approvedBy === undefined ? 'first device' : `approved by ${device.approvedBy}`} · joined ${day(device.joinedAt)}`
                 : `${device.approvedBy === undefined ? 'First device' : `Approved by ${device.approvedBy}`} · joined ${day(device.joinedAt)}`}>
-              {device.kind === 'host' && <Outline disabled={busy || !device.online} onClick={() => void act.openHost(device.deviceID)}>Open window</Outline>}
+              {/* A client opens onto its Cloud host by itself. */}
+              {device.kind === 'host' && !client && <Outline disabled={busy || !device.online} onClick={() => void act.openHost(device.deviceID)}>Open window</Outline>}
               {device.thisDevice ? undefined : <Outline disabled={busy} onClick={() => setAsking({ kind: 'device', deviceID: device.deviceID, name: device.name })}>Remove</Outline>}
             </TileRow>)}
         </SettingsCard>
@@ -497,8 +507,8 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
     {body}
     {asking?.kind === 'server' && <Dialog title={`Remove ${shown}?`} confirmLabel="Remove server" danger confirmDisabled={busy} onCancel={close}
       onConfirm={() => void act.leave().then(close)}>
-      <p className="remote-text">{status?.name ?? macName} stops using this server and forgets it. Your iPhones keep reaching it through iCloud and the Wi-Fi link.</p>
-      <p className="remote-text remote-quiet">To join again, add this Mac to your account, or use a new invite.</p>
+      <p className="remote-text">{status?.name ?? macName} stops using this server and forgets it.{client ? '' : ' Your iPhones keep reaching it through iCloud and the Wi-Fi link.'}</p>
+      <p className="remote-text remote-quiet">To join again, add {here} to your account, or use a new invite.</p>
     </Dialog>}
     {asking?.kind === 'device' && <Dialog title={`Remove ${asking.name}?`} confirmLabel="Remove device" danger confirmDisabled={busy} onCancel={close}
       onConfirm={() => void act.decide(asking.deviceID, 'remove').then(close)}>
@@ -529,12 +539,12 @@ function failureText(failure: unknown): string {
   return failure instanceof Error ? failure.message : String(failure);
 }
 
-/** Reads the helper's status every second while open, so the page moves on by itself as the server answers. */
-export default function RemoteServerSettings() {
-  const { bridge, macName } = useRemoteHost();
+/** The page's state: the helper's status, read every second while it shows so it moves on by itself as the server answers, and what it does. */
+export function useRemoteServer() {
+  const { bridge, macName, client = false } = useRemoteHost();
   const [status, setStatus] = useState<RemoteServerStatus | null | undefined>(undefined);
   const [retrying, setRetrying] = useState(false);
-  const [name, setName] = useState('My Mac');
+  const [name, setName] = useState(client ? 'My computer' : 'My Mac');
   const [busy, setBusy] = useState(false);
   const [readError, setReadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -592,13 +602,18 @@ export default function RemoteServerSettings() {
   }, [bridge]);
   const usedInvite = useCallback(() => setInvite(null), []);
   const inviteWaits = invite !== null && status !== undefined && status !== null ? status : null;
-  const error = actionError ?? readError ?? (inviteWaits === null ? null : `This Mac is on ${addressText(inviteWaits)} already. To join with the invite, remove it first.`);
+  const error = actionError ?? readError ?? (inviteWaits === null ? null
+    : `${client ? 'This computer' : 'This Mac'} is on ${addressText(inviteWaits)} already. To join with the invite, remove it first.`);
+  return { status, now, name, busy, retrying, act, error, invite: status === null ? invite : null, usedInvite };
+}
+
+export default function RemoteServerSettings() {
+  const { status, now, name, busy, retrying, act, error, invite, usedInvite } = useRemoteServer();
   return <div className="setw-page remote-page">
     <h1>Remote server</h1>
     {error !== null && <div className="setw-error" role="alert">{error}</div>}
     {status === undefined
       ? error === null && <div className="setw-row-empty">Loading…</div>
-      : <RemoteServerContents status={status} now={now} macName={name} busy={busy} retrying={retrying} act={act} invite={status === null ? invite : null}
-        usedInvite={usedInvite} />}
+      : <RemoteServerContents status={status} now={now} macName={name} busy={busy} retrying={retrying} act={act} invite={invite} usedInvite={usedInvite} />}
   </div>;
 }

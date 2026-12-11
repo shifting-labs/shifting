@@ -198,3 +198,34 @@ it('marks a task host with the cloud and opens its own window while it’s on th
   expect(page(status(false))).toContain('Cloud host On your server · offline');
   expect(buttons(status(false))).toEqual(['Remove', 'Open window (off)', 'Remove']);
 });
+
+it('says what a client can do when it asks, and names it a client among your devices', () => {
+  const status: RemoteServerStatus = { ...base, joining: null, state: 'connected', admin: false, account: { email: 'jane@example.com', admin: false,
+    waiting: [{ deviceID: 'C1C1C1C1-0000-4000-8000-000000000001', name: 'Work laptop', kind: 'client', askedAt: now - 60_000, expiresAt: now + 86_000_000,
+      digits: '482913', confirmed: true }],
+    devices: [{ deviceID: '16FD2706-8BAF-433B-82EB-8C7FADA847DA', name: 'Studio Mac', kind: 'mac', joinedAt: at(8), thisDevice: true, online: true },
+      { deviceID: 'C2C2C2C2-0000-4000-8000-000000000002', name: 'Linux desktop', kind: 'client', joinedAt: at(10), approvedBy: 'Studio Mac', thisDevice: false,
+        online: true }] } };
+  expect(page(status)).toContain('Work laptop wants to join your account A client: it can do everything on your Cloud host that your Macs can. '
+    + 'Work laptop says these digits match · asked 1 min ago 482 913 Decline Approve');
+  expect(page(status)).toContain('Linux desktop Client · approved by Studio Mac · joined Dec 10 Remove');
+  expect(buttons(status)).toEqual(['Remove', 'Decline', 'Approve', 'Remove']);
+});
+
+it('says this computer on a client, never this Mac or iCloud, and leaves its Cloud host to open by itself', () => {
+  const asClient = (status: RemoteServerStatus | null) => words(renderToStaticMarkup(<RemoteHostProvider host={{ ...host, client: true }}>
+    <RemoteServerContents status={status} now={now} macName="Work laptop" busy={false} retrying={false} act={act} />
+  </RemoteHostProvider>));
+  const first = asClient(null);
+  expect(first).toContain('Joined already, on a Mac or your iPhone? Add this computer to your account; a device you have approves it. Add this computer');
+  const removed = asClient({ ...base, email: 'jane@example.com', joining: null, state: 'removed' });
+  expect(removed).toContain('This computer was removed from your account.');
+  const connected = asClient({ ...base, joining: null, state: 'connected', admin: false, account: { email: 'jane@example.com', admin: false, waiting: [],
+    devices: [{ deviceID: 'C1C1C1C1-0000-4000-8000-000000000001', name: 'Work laptop', kind: 'client', joinedAt: at(10), approvedBy: 'Studio Mac', thisDevice: true,
+      online: true },
+    { deviceID: 'A3A3A3A3-0000-4000-8000-000000000001', name: 'Cloud host', kind: 'host', joinedAt: at(9), approvedBy: 'Studio Mac', thisDevice: false,
+      online: true }] } });
+  expect(connected).toContain('Work laptop This computer · joined Dec 10');
+  expect(connected).toContain('Cloud host On your server · online · runs tasks while your Macs sleep Remove');
+  for (const html of [first, removed, connected]) expect(html).not.toMatch(/this Mac|This Mac|iCloud|Open window/);
+});

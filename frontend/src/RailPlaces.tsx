@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useState, type ReactNode } from 'react';
+import { useContext, useState, type ReactNode } from 'react';
 import { Calendar, History, House, LayoutGrid, ListChecks, Mail, NotebookPen, Users } from 'lucide-react';
 import { JiraIcon } from '@shifting/jira/renderer';
 import type { AppPage } from './AppSidebar';
@@ -21,7 +21,7 @@ import { AccountButton } from './AccountMenu';
 import UpdateButton from './updates/UpdateButton';
 import { SlackMark } from './slack/SlackMark';
 import { useSlackAdded } from './slack/slackWorkspaces';
-import { isClientWindow } from './clientWindow';
+import { ClientHostContext, isClientWindow } from './clientWindow';
 import { CloudMark } from './CloudMark';
 import { usePoll } from './resources/live';
 
@@ -54,13 +54,15 @@ function useCloudHost(): CloudHost | null {
   return host;
 }
 
-/** At the top of a Cloud host's window: whose window this is, and the server it's on. */
+/** At the top of a Cloud host's window: whose window this is, and the server it's on; a client's says when the host is away. */
 function HostCard() {
-  const host = window.bridge.clientHost;
+  const joined = useContext(ClientHostContext);
+  const host = joined ?? window.bridge.clientHost;
   if (host === null) return null;
-  return <div className="cloud-host-card" title={host.server === '' ? host.name : `${host.name} on ${host.server}`}>
+  const server = joined?.online === false ? `${host.server} · offline` : host.server;
+  return <div className="cloud-host-card" title={host.server === '' ? host.name : `${host.name} on ${server}`}>
     <CloudMark size={32} />
-    <span className="cloud-host-card__text"><span className="cloud-host-card__name">{host.name}</span><span className="cloud-host-card__server">{host.server}</span></span>
+    <span className="cloud-host-card__text"><span className="cloud-host-card__name">{host.name}</span><span className="cloud-host-card__server">{server}</span></span>
   </div>;
 }
 

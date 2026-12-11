@@ -12,6 +12,11 @@
  * limitations under the License.
  */
 
+import { createContext } from 'react';
+
+/** The Cloud host a client opens onto, for the card at the top of its column, and whether it's on the server now. */
+export const ClientHostContext = createContext<{ name: string; server: string; online: boolean } | null>(null);
+
 /**
  * This window shows a Cloud host's work, through the Mac app that opened it: what needs this Mac itself (iPhone access, the lid,
  * updates, its disk), and the editor and terminal, which run where the code is, aren't in it.
