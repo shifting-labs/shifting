@@ -186,7 +186,7 @@ async function rowMenus() {
 async function dayLines() {
   window.localStorage.removeItem('shifting:focus-folded-days');
   bridge(async () => page([row('n1', 0, 'a', { title: 'Retry flaky catalog lookups', number: 11 }),
-    row('d1', 26, 'a', { title: 'Reduce memory of the delete filter', number: 12 }), row('d2', 26, 'a', { title: 'Show split counts', number: 13 })]));
+    row('d1', 26, 'a', { title: 'Trim memory used by sort buffers', number: 12 }), row('d2', 26, 'a', { title: 'Show split counts', number: 13 })]));
   const fixture = createFixtureRoot();
   flushSync(() => fixture.root.render(<AppSidebar workspace={null} onOpenRecent={() => {}} pane={{ width: 320, resizing: false, startResize: () => {} }} />));
   const day = dayLabel(Date.now() - 26 * HOUR, Date.now());
