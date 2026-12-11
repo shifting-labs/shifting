@@ -19,7 +19,7 @@ import type { WorkItemDecision, WorkItemDto } from '../../workitems/contracts';
 import { lendEpicWorkspace, takeEpicStart } from '../epics';
 import { workspaceRoute } from '../model';
 import WorkspaceIssuesScreen from '../WorkspaceIssuesScreen';
-import { assert, changeInput, settle, element, button } from '../../fixtures/harness';
+import { assert, changeInput, settle, until, element, button } from '../../fixtures/harness';
 import { handledEntry, issueAttentionItem, loadHandled, saveHandled, visibleAttention } from '../../home/attention';
 import { refreshSnoozedItem } from '../../home/useSnoozedAttention';
 import { LayerCovered } from '../../Zoom';
@@ -89,8 +89,8 @@ async function closeKeepsIssue(): Promise<void> {
     initialIssueNumber={number} synced={synced} />));
   try {
     open(7, 0);
-    await settle();
-    assert(host.querySelector('.pull-detail__header') === null && host.querySelector('.pr-overview__title [aria-label="Pin Issue 7"]') !== null,
+    // The issue loads before its title row draws; a slow runner takes more than one frame.
+    await until(() => host.querySelector('.pr-overview__title [aria-label="Pin Issue 7"]') !== null && host.querySelector('.pull-detail__header') === null,
       'In a page\'s pane the issue has no toolbar row, and Pin sits beside Copy link at the title');
     open(7); await settle();
     assert(refreshes === 1, `The page's Sync rereads the open issue from its provider: ${refreshes}`);
