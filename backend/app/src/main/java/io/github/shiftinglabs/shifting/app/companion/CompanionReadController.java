@@ -81,6 +81,30 @@ public class CompanionReadController
         return pullRequests.pullRequest(workspaceId, number);
     }
 
+    @GetMapping("/pull-requests/{number}/discussion")
+    public CompanionReadContract.PullRequestDiscussion discussion(@PathVariable int number, @RequestParam("workspaceID") String workspaceId,
+            @RequestParam String expectedHead, @RequestParam int page, @RequestParam int pageSize)
+    {
+        pairing.requirePaired();
+        return pullRequests.discussion(workspaceId, number, expectedHead, page, pageSize);
+    }
+
+    @GetMapping("/pull-requests/{number}/files")
+    public CompanionReadContract.PullRequestFiles files(@PathVariable int number, @RequestParam("workspaceID") String workspaceId, @RequestParam String expectedHead,
+            @RequestParam int page, @RequestParam int pageSize)
+    {
+        pairing.requirePaired();
+        return pullRequests.files(workspaceId, number, expectedHead, page, pageSize);
+    }
+
+    @GetMapping("/pull-requests/{number}/patch")
+    public CompanionReadContract.PullRequestPatch patch(@PathVariable int number, @RequestParam("workspaceID") String workspaceId, @RequestParam String expectedHead,
+            @RequestParam String path)
+    {
+        pairing.requirePaired();
+        return pullRequests.patch(workspaceId, number, expectedHead, path);
+    }
+
     /** A private review's findings, on the computer that ran the review. */
     @GetMapping("/pull-requests/{number}/review")
     public Review review(@PathVariable int number, @RequestParam("workspaceID") String workspaceId, @RequestParam String expectedHead,

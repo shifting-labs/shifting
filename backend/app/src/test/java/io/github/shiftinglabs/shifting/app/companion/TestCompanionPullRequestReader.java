@@ -26,7 +26,11 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
 import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.PullRequests;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingReadSession;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
+import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRefreshService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
+import io.github.shiftinglabs.shifting.core.domain.DiffFile;
+import io.github.shiftinglabs.shifting.core.domain.PrTimelineComment;
+import io.github.shiftinglabs.shifting.core.domain.PrTimelinePayload;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail.CiStatus;
@@ -39,6 +43,8 @@ import io.github.shiftinglabs.shifting.core.hosting.WorkspaceHostingBinding;
 import io.github.shiftinglabs.shifting.core.store.PullRequestTaskStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.net.URI;
 import java.nio.file.Path;
@@ -46,12 +52,14 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 
 import static io.github.shiftinglabs.shifting.agent.core.AgentTaskFixtures.created;
 import static io.github.shiftinglabs.shifting.app.service.credentials.CredentialService.GITHUB_SERVER;
 import static io.github.shiftinglabs.shifting.core.hosting.HostingPullRequestSnapshot.CONNECTED_ACCOUNT;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -66,9 +74,10 @@ class TestCompanionPullRequestReader
     private final CompanionCatalogService catalog = mock(CompanionCatalogService.class);
     private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
     private final PullRequestService pulls = mock(PullRequestService.class);
+    private final PullRequestRefreshService refresh = mock(PullRequestRefreshService.class);
     private final PullRequestTaskStore assignments = mock(PullRequestTaskStore.class);
     private final AgentTaskStore tasks = mock(AgentTaskStore.class);
-    private final CompanionPullRequestReader reader = new CompanionPullRequestReader(catalog, workspaces, pulls, assignments, tasks, MAPPER,
+    private final CompanionPullRequestReader reader = new CompanionPullRequestReader(catalog, workspaces, pulls, refresh, assignments, tasks, MAPPER,
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
@@ -107,7 +116,7 @@ class TestCompanionPullRequestReader
         bind();
         PullRequestRead route = route();
         when(pulls.prepareRead("workspace", "example/project", 7)).thenReturn(route);
-        when(pulls.getPullRequestDetail(route)).thenReturn(detail());
+        when(pulls.getPullRequestDetail(route)).thenReturn(detail(ImmutableList.of()));
         when(pulls.hasMergeQueue(route, "main")).thenReturn(true);
         AgentTask task = created(TaskId.random(), Optional.of("workspace"), true, "Fix the upload limit", AgentLaneId.CODEX_CLI,
                 RepositoryIdentity.valueOf("example/project"), Path.of("/tmp/project"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
@@ -141,6 +150,56 @@ class TestCompanionPullRequestReader
         assertThat(reader.pullRequest("workspace", 7).linkedTask()).isEmpty();
     }
 
+    @Test
+    void theConversationFilesAndPatchesAreTheHostsAtTheHeadThePhoneShows()
+    {
+        bind();
+        PullRequestRead route = route();
+        when(pulls.prepareRead("workspace", "example/project", 7)).thenReturn(route);
+        PrTimelinePayload thread = PrTimelinePayload.builder().path("src/app.ts").line(12).side("RIGHT").diffHunk("@@ -10,3 +10,3 @@").comments(ImmutableList.of(
+                new PrTimelineComment(501L, "bob", null, false, NOW, "Rename this", null, 900L, null, ImmutableList.of()),
+                new PrTimelineComment(502L, "alice", null, false, NOW, "Done", null, null, 501L, ImmutableList.of()))).build();
+        when(pulls.getPullRequestDetail(route)).thenReturn(detail(ImmutableList.of(
+                new PullRequestDetail.ActivityItem("alice", "commented", NOW, "Looks fine", 300L, PrTimelinePayload.empty()),
+                new PullRequestDetail.ActivityItem("bob", "reviewed", NOW, "", 900L, PrTimelinePayload.builder().state("APPROVED").build()),
+                new PullRequestDetail.ActivityItem("bob", "review_thread", NOW, null, 501L, thread),
+                new PullRequestDetail.ActivityItem("alice", "committed", NOW, "Rename the reader", null, PrTimelinePayload.empty()))));
+
+        CompanionReadContract.PullRequestDiscussion first = reader.discussion("workspace", 7, HEAD, 1, 3);
+        assertThat(first.events()).extracting(CompanionReadContract.DiscussionEvent::event).containsExactly("commented", "approved", "review_comment");
+        assertThat(first.events().get(1).review()).contains("900");
+        assertThat(first.events().get(1).subject()).contains("900");
+        assertThat(first.events().get(2).thread()).hasValueSatisfying(value -> {
+            assertThat(value.path()).isEqualTo("src/app.ts");
+            assertThat(value.comments()).extracting(CompanionReadContract.DiscussionComment::body).containsExactly("Rename this", "Done");
+        });
+        assertThat(first.threads()).hasValueSatisfying(threads -> assertThat(threads).hasSize(1));
+        assertThat(first.hasNext()).isTrue();
+        CompanionReadContract.PullRequestDiscussion second = reader.discussion("workspace", 7, HEAD, 2, 3);
+        assertThat(second.events()).singleElement().satisfies(event -> {
+            assertThat(event.event()).isEqualTo("committed");
+            assertThat(event.body()).isEqualTo("1");
+            assertThat(event.id()).isEqualTo(4);
+        });
+        assertThat(second.threads()).isEmpty();
+
+        // The host's copy of another head is read again from GitHub first.
+        List<DiffFile> changed = ImmutableList.of(new DiffFile("src/app.ts", "modified", 3, 1, "@@ -10,3 +10,3 @@"), new DiffFile("logo.png", "added", 0, 0, null));
+        when(pulls.getValidatedPullRequestDiffFiles(route, HEAD)).thenThrow(new ResponseStatusException(HttpStatus.CONFLICT)).thenReturn(changed);
+        CompanionReadContract.PullRequestFiles files = reader.files("workspace", 7, HEAD, 1, 30);
+        verify(refresh).refreshDiffFiles(route, null, null);
+        assertThat(files.files()).extracting(CompanionReadContract.ChangedFile::patchAvailable).containsExactly(true, false);
+        assertThat(files.hasNext()).isFalse();
+        assertThat(reader.patch("workspace", 7, HEAD, "src/app.ts").patch()).contains("@@ -10,3 +10,3 @@");
+        assertThat(reader.patch("workspace", 7, HEAD, "logo.png").unavailableReason()).hasValueSatisfying(reason -> assertThat(reason).contains("binary"));
+        assertThat(reader.patch("workspace", 7, HEAD, "missing.txt").unavailableReason()).hasValueSatisfying(reason -> assertThat(reason).contains("not in"));
+
+        // Moved on GitHub since the phone's page: the phone reads the page again.
+        when(pulls.getValidatedPullRequestDiffFiles(route, "b".repeat(40))).thenThrow(new ResponseStatusException(HttpStatus.CONFLICT));
+        assertThatThrownBy(() -> reader.files("workspace", 7, "b".repeat(40), 1, 30)).isInstanceOf(CompanionReadUnavailable.class)
+                .hasMessageContaining("The pull request changed");
+    }
+
     private void bind()
     {
         when(catalog.watchedWorkspace("workspace")).thenReturn(TestCompanionCatalogService.workspace("workspace", "Project"));
@@ -154,12 +213,12 @@ class TestCompanionPullRequestReader
                 state, closedAt, mergedAt, null, null, null, "feature", NOW, null, null, null);
     }
 
-    private static PullRequestDetail detail()
+    private static PullRequestDetail detail(List<PullRequestDetail.ActivityItem> activity)
     {
         return new PullRequestDetail(41, "example/project", 7, "Change 7", "https://github.com/example/project/pull/7", "open", false, true, "blocked", "alice", null,
                 NOW, NOW, null, "main", "feature", HEAD, "Body", ImmutableList.of(new PullRequestDetail.Label("bug", "d73a4a")), ImmutableList.of("alice"), null,
                 ImmutableList.of(new PullRequestDetail.Reviewer("bob", null, "PENDING"), new PullRequestDetail.Reviewer("carol", null, "APPROVED")), 3, 1, 2, 1,
-                CiStatus.FAILING, ImmutableList.of(), ImmutableList.of(new PullRequestDetail.CheckRun(77L, "build", "completed", "failure", null, null, null, NOW, NOW)),
+                CiStatus.FAILING, activity, ImmutableList.of(new PullRequestDetail.CheckRun(77L, "build", "completed", "failure", null, null, null, NOW, NOW)),
                 ImmutableList.of(), true);
     }
 

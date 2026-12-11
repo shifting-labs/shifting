@@ -392,4 +392,54 @@ public final class CompanionReadContract
             assignees = ImmutableList.copyOf(assignees);
         }
     }
+
+    /** A page of a pull request's conversation; the first page also carries every line comment's thread, for the files' diffs. */
+    public record PullRequestDiscussion(int version, long generatedAt, @JsonProperty("workspaceID") String workspaceId, @JsonProperty("hostingAccountID") long hostingAccountId,
+            @JsonProperty("hostingRepositoryID") long hostingRepositoryId, int number, String expectedHead, long validatedAt, boolean stale, int page, int pageSize,
+            List<DiscussionEvent> events, boolean hasNext, boolean truncated, Optional<List<DiscussionThread>> threads)
+    {
+        public PullRequestDiscussion
+        {
+            events = ImmutableList.copyOf(events);
+            threads = threads.map(ImmutableList::copyOf);
+        }
+    }
+
+    /**
+     * One event of a pull request's conversation, named as the phone's own reads name it.
+     *
+     * @param event such as {@code commented}, {@code approved} or {@code review_comment}
+     * @param review a review's own ID, which its line comments would carry too
+     */
+    public record DiscussionEvent(long id, String event, Optional<String> actor, Optional<Long> at, String body, Optional<DiscussionThread> thread, boolean truncated,
+            Optional<String> subject, Optional<String> review, Optional<Boolean> bot, Optional<String> url) {}
+
+    public record DiscussionThread(String path, Optional<Integer> line, Optional<String> side, boolean resolved, boolean outdated, List<DiscussionComment> comments,
+            boolean truncated, Optional<String> hunk, Optional<Integer> originalLine, Optional<Integer> originalStartLine)
+    {
+        public DiscussionThread
+        {
+            comments = ImmutableList.copyOf(comments);
+        }
+    }
+
+    public record DiscussionComment(Optional<Long> id, String actor, Optional<Long> at, String body, boolean truncated, Optional<Boolean> bot) {}
+
+    /** A page of the files a pull request changes at the head the phone shows. */
+    public record PullRequestFiles(int version, long generatedAt, @JsonProperty("workspaceID") String workspaceId, @JsonProperty("hostingAccountID") long hostingAccountId,
+            @JsonProperty("hostingRepositoryID") long hostingRepositoryId, int number, String expectedHead, long validatedAt, boolean stale, int page, int pageSize,
+            List<ChangedFile> files, boolean hasNext, boolean truncated)
+    {
+        public PullRequestFiles
+        {
+            files = ImmutableList.copyOf(files);
+        }
+    }
+
+    public record ChangedFile(String path, String status, int additions, int deletions, boolean patchAvailable) {}
+
+    /** One changed file's diff at the head the phone shows, or why there is none. */
+    public record PullRequestPatch(int version, long generatedAt, @JsonProperty("workspaceID") String workspaceId, @JsonProperty("hostingAccountID") long hostingAccountId,
+            @JsonProperty("hostingRepositoryID") long hostingRepositoryId, int number, String expectedHead, long validatedAt, boolean stale, String path,
+            Optional<String> patch, Optional<String> unavailableReason, boolean truncated) {}
 }

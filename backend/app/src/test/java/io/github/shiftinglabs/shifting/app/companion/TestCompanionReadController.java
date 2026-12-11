@@ -52,6 +52,9 @@ class TestCompanionReadController
         assertThatThrownBy(() -> controller.openTasks(1, 20, Optional.empty())).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> controller.pullRequests("workspace", 1, 30)).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> controller.pullRequest(7, "workspace")).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> controller.discussion(7, "workspace", "a".repeat(40), 1, 20)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> controller.files(7, "workspace", "a".repeat(40), 1, 30)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> controller.patch(7, "workspace", "a".repeat(40), "src/app.ts")).isInstanceOf(ResponseStatusException.class);
         verifyNoInteractions(catalog, conversations, work, reviews, refresh, openTasks, pullRequests);
 
         doNothing().when(pairing).requirePaired();

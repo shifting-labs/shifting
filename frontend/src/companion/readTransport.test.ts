@@ -89,11 +89,32 @@ it('bounds private review pagination and never includes investigation fields', (
   expect(() => readRequests([{ request: signed, query: { ...query, pageSize: 51 } }])).toThrow();
 });
 
-it('refuses pull request sections no computer answers yet', () => {
-  for (const query of [{ kind: 'pullRequestFiles', workspaceID: 'workspace', number: 7, expectedHead, page: 1, pageSize: 30 },
-    { kind: 'pullRequestPatch', workspaceID: 'workspace', number: 7, expectedHead, path: 'file.java' }]) {
-    expect(() => readRequests([{ request: signed, query }])).toThrow();
-  }
+it('routes a task host\u2019s pull request sections at the head the phone shows', () => {
+  const scope = { version: 1, generatedAt: 2, truncated: false, workspaceID: 'workspace', hostingAccountID: 8, hostingRepositoryID: 70, number: 7, expectedHead,
+    validatedAt: 2, stale: false };
+  const discussion = { kind: 'pullRequestDiscussion' as const, workspaceID: 'workspace', number: 7, expectedHead, page: 1, pageSize: 2 };
+  expect(readRequests([{ request: signed, query: discussion }])).toEqual([{ request: signed, query: discussion }]);
+  expect(readRoute(discussion)).toBe(`/pull-requests/7/discussion?workspaceID=workspace&expectedHead=${expectedHead}&page=1&pageSize=2`);
+  const thread = { path: 'src/app.ts', line: 12, side: 'RIGHT', resolved: false, outdated: false, truncated: false, hunk: '@@ -10,3 +10,3 @@', originalLine: null,
+    originalStartLine: null, comments: [{ id: 501, actor: 'bob', at: 1, body: 'Rename this', truncated: false, bot: null }] };
+  const event = { id: 1, event: 'review_comment', actor: 'bob', at: 1, body: '', thread, truncated: false, subject: null, review: null, bot: null, url: null };
+  const answer = { ...scope, page: 1, pageSize: 2, events: [event], hasNext: false, threads: [thread] };
+  expect(JSON.parse(Buffer.from(readProjection(discussion, { ...answer, events: [{ ...event, avatar: 'x' }] }), 'base64').toString())).toEqual(answer);
+  expect(() => readProjection(discussion, { ...answer, events: [event, { ...event, id: 2 }, { ...event, id: 3 }] })).toThrow();
+  expect(() => readProjection(discussion, { ...answer, threads: [{ ...thread, side: 'MIDDLE' }] })).toThrow();
+
+  const files = { kind: 'pullRequestFiles' as const, workspaceID: 'workspace', number: 7, expectedHead, page: 1, pageSize: 30 };
+  expect(readRoute(files)).toBe(`/pull-requests/7/files?workspaceID=workspace&expectedHead=${expectedHead}&page=1&pageSize=30`);
+  const changed = { ...scope, page: 1, pageSize: 30, hasNext: false, files: [{ path: 'src/app.ts', status: 'modified', additions: 3, deletions: 1, patchAvailable: true }] };
+  expect(JSON.parse(Buffer.from(readProjection(files, changed), 'base64').toString())).toEqual(changed);
+  expect(() => readProjection(files, { ...changed, expectedHead: 'b'.repeat(40) })).toThrow();
+
+  const patch = { kind: 'pullRequestPatch' as const, workspaceID: 'workspace', number: 7, expectedHead, path: 'src/app.ts' };
+  expect(readRoute(patch)).toBe(`/pull-requests/7/patch?workspaceID=workspace&expectedHead=${expectedHead}&path=src%2Fapp.ts`);
+  const diff = { ...scope, path: 'src/app.ts', patch: '@@ -10,3 +10,3 @@', unavailableReason: null };
+  expect(JSON.parse(Buffer.from(readProjection(patch, diff), 'base64').toString())).toEqual(diff);
+  expect(() => readProjection(patch, { ...diff, path: 'src/other.ts' })).toThrow();
+  expect(() => readRequests([{ request: signed, query: { ...patch, path: 'a\u0000b' } }])).toThrow();
 });
 
 it('routes a task host\u2019s pull request list and page and keeps the task that opened it in its own pull request', () => {

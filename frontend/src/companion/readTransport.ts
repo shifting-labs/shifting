@@ -35,6 +35,8 @@ export type ReadQuery = { kind: 'catalog' | 'conversations' | 'assistantHome' | 
   // A task host's pull requests, from its own data; the helper lets a phone ask only a host, since a Mac's phones read GitHub or GitLab themselves.
   | { kind: 'pullRequests'; workspaceID: string; page: number; pageSize: number }
   | { kind: 'pullRequest'; workspaceID: string; number: number }
+  | { kind: 'pullRequestDiscussion' | 'pullRequestFiles'; workspaceID: string; number: number; expectedHead: string; page: number; pageSize: number }
+  | { kind: 'pullRequestPatch'; workspaceID: string; number: number; expectedHead: string; path: string }
   // Every account's limits and balance, and this Mac's tokens by day and hour in the phone's time zone.
   | { kind: 'usage'; zone: string }
   // GitHub repositories the phone may add here; empty search lists the account's recently pushed ones.
@@ -172,6 +174,13 @@ const pullRequest = fields({ ...envelope, ...pullRequestScope, provider: text(32
   stale: boolean, headRef: nullable(text(1000)), baseRef: nullable(text(1000)),
   linkedTask: nullable(fields({ ...pullRequestScope, number: positive, taskID: uuid, title: text(2000), state: oneOf('OPEN', 'COMPLETED', 'FAILED') })),
   linksComplete: boolean, cardExpiresAt: nullable(number), facts });
+const section = { ...envelope, ...pullRequestScope, number: positive, expectedHead: head, validatedAt: number, stale: boolean };
+const discussionComment = fields({ id: nullable(positive), actor: text(256), at: nullable(number), body: text(2048), truncated: boolean, bot: nullable(boolean) });
+const discussionThread = fields({ path, line: nullable(positive), side: nullable(oneOf('LEFT', 'RIGHT')), resolved: boolean, outdated: boolean,
+  comments: list(discussionComment, 50), truncated: boolean, hunk: nullable(text(64 * 1024)), originalLine: nullable(positive), originalStartLine: nullable(positive) });
+const discussionEvent = fields({ id: positive, event: text(100), actor: nullable(text(256)), at: nullable(number), body: text(4096), thread: nullable(discussionThread),
+  truncated: boolean, subject: nullable(text(256)), review: nullable(text(256)), bot: nullable(boolean), url: nullable(text(2048)) });
+const changedFile = fields({ path, status: text(32), additions: number, deletions: number, patchAvailable: boolean });
 const schemas: Record<ReadQuery['kind'], Parse> = {
   assistantHome: parseAssistantHome,
   task: parseTaskRead,
@@ -203,6 +212,10 @@ const schemas: Record<ReadQuery['kind'], Parse> = {
   pullRequests: fields({ ...envelope, ...pullRequestScope, provider: text(32), serverHost: id, lastMetadataSyncAt: nullable(number), page: positive, pageSize: positive,
     pullRequests: list(pullRequestRow, 100), hasNext: boolean }),
   pullRequest,
+  pullRequestDiscussion: fields({ ...section, page: positive, pageSize: positive, events: list(discussionEvent, 50), hasNext: boolean,
+    threads: nullable(list(discussionThread, 100)) }),
+  pullRequestFiles: fields({ ...section, page: positive, pageSize: positive, files: list(changedFile, 50), hasNext: boolean }),
+  pullRequestPatch: fields({ ...section, path, patch: nullable(text(64 * 1024)), unavailableReason: nullable(text(256)) }),
 };
 
 function query(value: unknown): ReadQuery {
@@ -244,12 +257,14 @@ function query(value: unknown): ReadQuery {
         || path.split('/').includes('..') || /\p{Cc}/u.test(path)) throw new Error('Invalid companion task file.');
       return { kind: row.kind, workspaceID: id(row.workspaceID), taskID, turnID, path };
     }
-    case 'pullRequestReview':
+    case 'pullRequestReview': case 'pullRequestDiscussion': case 'pullRequestFiles':
       return { kind: row.kind, workspaceID: id(row.workspaceID), number: integer(1, 2_147_483_647)(row.number), expectedHead: head(row.expectedHead),
         page: integer(1, 10000)(row.page), pageSize: integer(1, 50)(row.pageSize) };
     case 'workItems': case 'taskResults': return { kind: row.kind, workspaceID: id(row.workspaceID) };
     case 'pullRequests': return { kind: row.kind, workspaceID: id(row.workspaceID), page: integer(1, 10000)(row.page), pageSize: integer(1, 100)(row.pageSize) };
     case 'pullRequest': return { kind: row.kind, workspaceID: id(row.workspaceID), number: integer(1, 2_147_483_647)(row.number) };
+    case 'pullRequestPatch': return { kind: row.kind, workspaceID: id(row.workspaceID), number: integer(1, 2_147_483_647)(row.number),
+      expectedHead: head(row.expectedHead), path: path(row.path) };
     case 'openTasks': {
       const search = row.search === undefined || row.search === null ? null : text(200)(row.search);
       if (search !== null && (!search || search !== search.trim() || /\p{Cc}/u.test(search))) throw new Error('Invalid companion task search.');
@@ -321,6 +336,11 @@ export function readRoute(query: ReadQuery): string {
     case 'repositories': return '/repositories';
     case 'pullRequests': return `/pull-requests?${new URLSearchParams({ workspaceID: query.workspaceID, page: String(query.page), pageSize: String(query.pageSize) })}`;
     case 'pullRequest': return `/pull-requests/${query.number}?${new URLSearchParams({ workspaceID: query.workspaceID })}`;
+    case 'pullRequestDiscussion': case 'pullRequestFiles':
+      return `/pull-requests/${query.number}/${query.kind === 'pullRequestFiles' ? 'files' : 'discussion'}?${new URLSearchParams({ workspaceID: query.workspaceID,
+        expectedHead: query.expectedHead, page: String(query.page), pageSize: String(query.pageSize) })}`;
+    case 'pullRequestPatch': return `/pull-requests/${query.number}/patch?${new URLSearchParams({ workspaceID: query.workspaceID,
+      expectedHead: query.expectedHead, path: query.path })}`;
   }
 }
 
@@ -336,6 +356,7 @@ export function readProjection(query: ReadQuery, value: unknown): string {
     || query.kind === 'taskStep' && (projection.turnID !== query.turnID || projection.step !== query.step)
     || query.kind === 'taskTurnFile' && (projection.turnID !== query.turnID || projection.path !== query.path)
     || query.kind === 'workItem' && projection.workItemID !== query.workItemID
+    || query.kind === 'pullRequestPatch' && projection.path !== query.path
     || query.kind === 'jiraTicket' && (projection.cloudID !== query.cloudID || projection.issueID !== query.issueID)
     || (query.kind === 'openTasks' || query.kind === 'repositorySearch' || query.kind === 'workLinkCandidates') && projection.search !== query.search
     || query.kind === 'repositoryPreview' && projection.repositoryID !== query.repositoryID
@@ -344,6 +365,8 @@ export function readProjection(query: ReadQuery, value: unknown): string {
   if (query.kind === 'messages' && (projection.messages as unknown[]).length > query.limit
     || query.kind === 'pullRequestReview' && (projection.findings as unknown[]).length > query.pageSize
     || query.kind === 'pullRequests' && (projection.pullRequests as unknown[]).length > query.pageSize
+    || query.kind === 'pullRequestDiscussion' && (projection.events as unknown[]).length > query.pageSize
+    || query.kind === 'pullRequestFiles' && (projection.files as unknown[]).length > query.pageSize
     || query.kind === 'openTasks' && (projection.tasks as unknown[]).length > query.pageSize) throw new Error('The projection exceeds the selected page.');
   if (query.kind === 'pullRequest' && projection.linkedTask !== null) {
     const task = object(projection.linkedTask);
