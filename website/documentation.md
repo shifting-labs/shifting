@@ -1841,7 +1841,10 @@ renames do not.
 Open **Work items** in the left column for every repository, or in a
 workspace for that repository alone. One list holds **Local** items, GitHub or GitLab issues,
 and Jira tickets, including tickets that have no repository yet; the tabs narrow
-it by source.
+it by source. Search and the filters under the title narrow it by state,
+label, assignee, kind or Epic, and by repository on the page for every
+repository. They search every stored open issue, not only the ones on screen.
+**Sync** reads the newest issues.
 
 1. Choose **New** for a local item, an issue, a Jira ticket or an Epic. Or
    describe the work in the box under the list: the agent drafts it, and
