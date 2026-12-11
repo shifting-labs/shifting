@@ -621,7 +621,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   if (failure !== undefined && failureSeen.current !== failureId && engaged === null && !chatting) asked = natural.find(card => isPartOf(card, failure.key))?.key ?? failure.key;
   useEffect(() => { failureSeen.current = failureId; }, [failureId]);
   const [, second] = queue;
-  const next = !chatting && tab === 'decide' && second !== undefined && (isAgendaCard(second) || isSlackCard(second) || 'notice' in second) ? second : undefined;
+  const next = !chatting && tab === 'decide' && second !== undefined && (isAgendaCard(second) || isSlackCard(second) || isCloseCard(second) || 'notice' in second) ? second : undefined;
   // A Slack card reads its thread when it comes up; reading the next one now has it ready by then.
   const nextThread = next !== undefined && isSlackCard(next) && next.slack.channelName !== 'DM' ? `${next.slack.channelId} ${next.slack.threadTs}` : null;
   useEffect(() => {
@@ -839,7 +839,8 @@ function Decide({ queue, now, settling, failedOf, acting, onHold, onPart, onHold
 }
 
 /** The next decision's kind, as its card names it. */
-function PeekKind({ card }: { card: NoticeItem | AgendaCard | SlackQueueCard }) {
+function PeekKind({ card }: { card: NoticeItem | AgendaCard | SlackQueueCard | CloseQueueCard }) {
+  if (isCloseCard(card)) return <>{card.close.closing?.stage === 'FAILED' ? 'Close failed' : 'Ready to close'}</>;
   if (isAgendaCard(card)) return <>{queueKind(card).label}</>;
   if (isSlackCard(card)) return <>{slackKind(card.slack).label}</>;
   const { notice } = card;
