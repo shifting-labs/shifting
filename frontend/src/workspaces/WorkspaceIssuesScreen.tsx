@@ -420,10 +420,7 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
   const scrollIssues = (event: ReactUIEvent<HTMLDivElement>) => {
     // Filtering can clamp the scroll position; only an explicit load should expand filtered results.
     if (filtering) return;
-    const list = event.currentTarget;
-    if (list.scrollHeight - list.scrollTop - list.clientHeight < 240) {
-      void loadMore();
-    }
+    if (nearListEnd(event.currentTarget)) void loadMore();
   };
 
   const selected = snapshot?.issues.find(issue => issue.id === selectedId) ?? (previewIssue?.id === selectedId ? previewIssue : null);
@@ -656,9 +653,17 @@ export function appendIssuePage(
   next: RepositoryIssueSnapshotDto,
 ): RepositoryIssueSnapshotDto {
   if (current.repositoryId !== next.repositoryId || next.page !== current.page + 1) return current;
-  const loaded = new Set(current.issues.map(issue => issue.id));
-  return { ...next, issues: [...current.issues, ...next.issues.filter(issue => !loaded.has(issue.id))] };
+  return { ...next, issues: appendNew(current.issues, next.issues) };
 }
+
+/** A next page's rows after the loaded ones, without those already loaded. */
+export function appendNew<T extends { id: string | number }>(loaded: T[], next: T[]): T[] {
+  const ids = new Set(loaded.map(item => item.id));
+  return [...loaded, ...next.filter(item => !ids.has(item.id))];
+}
+
+/** Whether a paged list is scrolled close enough to its end to read the next page. */
+export const nearListEnd = (list: HTMLElement): boolean => list.scrollHeight - list.scrollTop - list.clientHeight < 240;
 
 export function IssueDevelopmentActions({ issue, onStart, onViewTask, onToggleEpic, changingEpic = false }: {
   issue: Issue;
