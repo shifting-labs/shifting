@@ -83,10 +83,17 @@ enum OwnerCheck {
   }
 }
 
-/// Whether the process that started this app is Shifting: signed by the same team as this app. Without it, any program on the
-/// Mac could run this app to get a browser's key under Shifting's name. A build signed only for development, with no team,
-/// skips the check; such a copy is a different program to macOS, so no "Always Allow" given to a release reaches it.
+/// Whether the process that started this app is Shifting itself: the main app, by its identifier, signed by the same team as
+/// this app. Without it, any program on the Mac could run this app to get a browser's key under Shifting's name; the team alone
+/// isn't enough, since a release signs other programs with it, such as its Java, which runs any code it is given. A build signed
+/// only for development, with no team, skips the check; such a copy is a different program to macOS, so no "Always Allow" given
+/// to a release reaches it.
+// ponytail: the parent is found by its process id, so a program that starts this app and at once replaces itself with Shifting's
+// own binary still passes (a socket's audit token names the replacement too, checked on macOS 26); closing that needs an XPC
+// service only the app can reach.
 enum Caller {
+  static let app = "io.github.shifting-labs.shifting"
+
   static func isShifting() -> Bool {
     var own: SecCode?
     var ownStatic: SecStaticCode?
@@ -99,7 +106,8 @@ enum Caller {
     var requirement: SecRequirement?
     let attributes = [kSecGuestAttributePid as String: NSNumber(value: getppid())] as CFDictionary
     guard SecCodeCopyGuestWithAttributes(nil, attributes, [], &parent) == errSecSuccess, let parent,
-          SecRequirementCreateWithString("anchor apple generic and certificate leaf[subject.OU] = \"\(team)\"" as CFString, [], &requirement) == errSecSuccess,
+          SecRequirementCreateWithString("identifier \"\(app)\" and anchor apple generic and certificate leaf[subject.OU] = \"\(team)\"" as CFString, [],
+                                         &requirement) == errSecSuccess,
           let requirement else { return false }
     return SecCodeCheckValidity(parent, [], requirement) == errSecSuccess
   }
