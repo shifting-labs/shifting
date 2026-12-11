@@ -181,11 +181,11 @@ export async function run() {
   deleting.unmount();
 
   // A task that opened a pull request is drawn as it, from the stored row, until it finishes.
-  const opened: RunningTask = { ...task, id: 'codec', targetId: 'codec', title: 'Fix the codec', pullRequestNumber: 3152, startedAt: new Date(now).toISOString() };
+  const opened: RunningTask = { ...task, id: 'snapshot', targetId: 'snapshot', title: 'Retry the snapshot read', pullRequestNumber: 3152, startedAt: new Date(now).toISOString() };
   snapshot = [opened];
   Object.assign(window, { bridge: {
     listRunningTasks: () => Promise.resolve(snapshot),
-    findStoredPullRequest: () => Promise.resolve({ repo: 'owner/repo', number: 3152, title: 'Fix JSON codecs of abstract handle types', state: 'OPEN', draft: false,
+    findStoredPullRequest: () => Promise.resolve({ repo: 'owner/repo', number: 3152, title: 'Retry stale snapshot reads in the scanner', state: 'OPEN', draft: false,
       htmlUrl: 'https://github.com/owner/repo/pull/3152' }),
     onPullRequestsSynced: () => () => {},
   } });
@@ -194,7 +194,7 @@ export async function run() {
   const pulls = createRoot(host);
   pulls.render(<RunningTasks />);
   await settle(); await settle();
-  assert(row()?.getAttribute('aria-label') === 'Fix JSON codecs of abstract handle types, pull request #3152, Running, owner/repo'
+  assert(row()?.getAttribute('aria-label') === 'Retry stale snapshot reads in the scanner, pull request #3152, Running, owner/repo'
     && row()?.querySelector('.agt-pr-icon.is-open') !== null, `The row is the pull request (${row()?.getAttribute('aria-label')})`);
   row()?.click();
   assert(hash() === '#/workspaces/ws-2/prs/3152', `It opens the pull request (${hash()})`);
@@ -203,7 +203,7 @@ export async function run() {
   assert(pullItems.map(item => item.textContent).join('|') === 'Pin|Open on GitHub|Copy link|Open its task|Archive the task'
     && pullItems.at(-1)?.getAttribute('aria-disabled') === 'true', `Its menu reaches the pull request and the task (${pullItems.map(item => item.textContent).join('|')})`);
   pullItems.find(item => item.textContent === 'Open its task')?.click(); await settle();
-  assert(hash() === '#/workspaces/ws-2/tasks/agent/codec', `Open its task goes to the task (${hash()})`);
+  assert(hash() === '#/workspaces/ws-2/tasks/agent/snapshot', `Open its task goes to the task (${hash()})`);
   snapshot = [{ ...opened, status: 'COMPLETED', endedAt: new Date(now).toISOString(), expiresAt: new Date(now + eightHours).toISOString() }]; await refresh();
   assert(host.textContent === '', 'Finished, it leaves Running at once: its pull request is under Focus');
   pulls.unmount();

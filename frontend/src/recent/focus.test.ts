@@ -68,17 +68,17 @@ describe('the work list\'s Focus', () => {
   });
 
   it('lists a task that opened a pull request as that pull request, merged with the pull request\'s own row', () => {
-    const taskRow = row('t1', 2, { type: 'TASK', itemKey: 'task:t1', title: 'Fix the codec', workspaceId: 'a' });
-    const facts = new Map([['t1', { gone: false, pullRequest: { number: 3152, title: 'Fix JSON codecs', state: 'OPEN' as const, draft: false } }]]);
+    const taskRow = row('t1', 2, { type: 'TASK', itemKey: 'task:t1', title: 'Retry the snapshot read', workspaceId: 'a' });
+    const facts = new Map([['t1', { gone: false, pullRequest: { number: 3152, title: 'Retry stale snapshot reads', state: 'OPEN' as const, draft: false } }]]);
     const shown = (rows: RecentRowDto[]) => focusRows({ rows, opens: [], tasks: [], moved: new Map(), facts, days: 2, now, hide: () => false }).focus
       .map(item => [item.row.type, item.row.itemKey, item.row.title, item.row.number, item.taskId]);
-    expect(shown([taskRow, row('a1', 5)])).toEqual([['PULL_REQUEST', 'pr:acme/lakehouse#3152', 'Fix JSON codecs', 3152, 't1'], ['PULL_REQUEST', 'pr:a1', 'a1', 1, undefined]]);
-    const own = row('p3152', 1, { itemKey: 'pr:99', title: 'Fix JSON codecs of abstract handle types' });
-    expect(shown([taskRow, own])).toEqual([['PULL_REQUEST', 'pr:99', 'Fix JSON codecs of abstract handle types', 3152, 't1']]);
-    expect(shown([own, taskRow])).toEqual([['PULL_REQUEST', 'pr:99', 'Fix JSON codecs of abstract handle types', 3152, 't1']]);
+    expect(shown([taskRow, row('a1', 5)])).toEqual([['PULL_REQUEST', 'pr:acme/lakehouse#3152', 'Retry stale snapshot reads', 3152, 't1'], ['PULL_REQUEST', 'pr:a1', 'a1', 1, undefined]]);
+    const own = row('p3152', 1, { itemKey: 'pr:99', title: 'Retry stale snapshot reads in the scanner' });
+    expect(shown([taskRow, own])).toEqual([['PULL_REQUEST', 'pr:99', 'Retry stale snapshot reads in the scanner', 3152, 't1']]);
+    expect(shown([own, taskRow])).toEqual([['PULL_REQUEST', 'pr:99', 'Retry stale snapshot reads in the scanner', 3152, 't1']]);
     // Archived, the task leaves, but the pull request it opened is work of its own.
     facts.set('t1', { ...facts.get('t1')!, gone: true });
-    expect(shown([taskRow])).toEqual([['PULL_REQUEST', 'pr:acme/lakehouse#3152', 'Fix JSON codecs', 3152, 't1']]);
+    expect(shown([taskRow])).toEqual([['PULL_REQUEST', 'pr:acme/lakehouse#3152', 'Retry stale snapshot reads', 3152, 't1']]);
   });
 
   it('leaves out a pull request that Running lists for its task', () => {
