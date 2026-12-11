@@ -1,6 +1,6 @@
 #!/bin/sh
-# Serves with no arguments; `shifting-server setup`, `requests`, `approve <code>`, `decline <code>`, `devices` or `remove <id>`
-# manage the running server's Macs and phones.
+# Serves with no arguments; `shifting-server setup [email]`, `invite <email>`, `invites`, `people` or `remove <email or device>`
+# manage the running server's people and their devices.
 set -e
 if [ "$SHIFTING_SERVER_TLS" = self ]; then
   # On a private address the server serves TLS with a key made once; Macs check its fingerprint on first contact.

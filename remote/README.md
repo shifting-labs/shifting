@@ -1,7 +1,7 @@
 # Shifting Remote
 
 Shifting Remote takes Shifting past your own Mac, when you choose to. A server
-you run passes messages between your iPhone and your Macs in well under a
+you run passes messages between your iPhone and your computers in well under a
 second, and it can run agent tasks itself, so work goes on while your Mac
 sleeps. A company can run the same parts on its own infrastructure, with its
 own sign-in and its own rules for who may do what.
@@ -35,26 +35,27 @@ Two parts, used together or apart:
 
 And one more way in:
 
-- **Shifting Client.** A lighter download with the same screens and no backend
-  of its own. It uses a task host through the server, so it runs on macOS,
-  Linux and Windows.
+- **Shifting on any computer.** At its first start, Shifting asks where your
+  work runs: on this Mac, or on your Cloud host. On your Cloud host, the app
+  has no backend of its own and uses the host's through the server, so it runs
+  on Linux too, and on Macs that shouldn't hold code.
 
 ## How it works
 
 ```mermaid
 flowchart LR
     PHONE[iPhone] <-->|sealed| SERVER["Message server"]
-    CLIENT["Shifting Client<br/>macOS, Linux, Windows"] <-->|sealed| SERVER
+    CLIENT["A computer working on<br/>the Cloud host: Mac or Linux"] <-->|sealed| SERVER
     SERVER <-->|sealed| MAC["Studio Mac<br/>runs tasks itself"]
     SERVER <-->|sealed| HOST["Cloud host<br/>runs tasks on the server"]
     SERVER --> APNS["Apple push"] --> PHONE
 ```
 
-- **Only Macs the server's admin approves get in.** The admin's own Mac sets
-  up with a one-time line the server prints. Every other Mac asks with its
-  owner's email, then waits with a 6-digit code that the admin sees beside the
-  request. Knowing the address lets nobody in, and phones join through their
-  Mac.
+- **Only people the server's admins invite get in.** Your own Mac sets up with
+  a one-time line the server prints, which makes you its admin; everyone else
+  joins with an invite. Each person approves their own next computers, which
+  show the same six digits as one they have. Knowing the address lets nobody
+  in, and phones join through their Mac.
 - **A private network needs no domain.** On an IP address, the server uses a
   key of its own, and its address carries that key's fingerprint, as in
   `10.0.4.20 · 7F3A-91C2`. Each Mac checks it before sending anything.
@@ -82,7 +83,7 @@ it moves before it moves anything, and turning it off deletes what moved.
 | Nothing | your Mac | calls to GitHub and your model providers, and your private iCloud | you, and those services |
 | Messages through a server | your Mac | sealed messages, with device IDs, times and sizes, and which ones are status or notifications; when the Mac goes to sleep; your email and the Mac's name; your iPhone's push token, and a token for each Live Activity it shows, with that activity's phase, step count and start time | the server can't read messages; it sees who talks to whom, keeps a message, sealed, on its disk for up to a day until its device takes it, and keeps the push token a week after your iPhone last connects, and a Live Activity's token until it ends, 12 hours at most |
 | Tasks on a server | the server, for the repositories you pick | those repositories' code; the tasks' prompts, steps and results; agent sign-ins; a GitHub token | whoever runs the server |
-| Shifting Client | the server, for everything | everything the app works on; the computer keeps only the client's keys and settings | whoever runs the server |
+| Work on your Cloud host | the server, for everything | everything the app works on; the computer keeps only its keys and settings | whoever runs the server |
 
 - **Tasks on a server are turned on one repository at a time.** A public
   repository needs one tap. A private or internal one shows what goes to the
@@ -97,10 +98,135 @@ it moves before it moves anything, and turning it off deletes what moved.
 | | Personal | Company |
 | --- | --- | --- |
 | Who runs it | you, on one small server with your own domain | the company, in its own cloud or data center |
-| How you join | your Mac asks, and the server's admin approves it; your phone follows | the company's sign-in (SSO) |
+| How you join | you, with the line the server prints; anyone else, with your invite; phones follow their Mac | the company's sign-in (SSO) |
 | Where tasks run | your Mac, or your own Cloud host | each person's own task host, or a shared cluster as the company grows |
 | Who may do what | you | roles the company sets: which repositories, agents and models each team may use, who approves and merges, and spending limits |
 | Audit log | none | every start, approval, merge and data move, kept as long as the company needs |
+
+## Set it up
+
+### What you need
+
+- **A small server** with a public IP, near where you are, running Linux with
+  Docker and its Compose plugin. Messages alone need 1 core and 1 GB; a Cloud
+  host needs 4 cores and 8 GB.
+- **A domain or subdomain,** such as `shifting.example.com`, with an A record
+  pointing at the server, and an AAAA record if it has IPv6.
+- **Ports 80 and 443 open.** Port 80 is only for the certificate.
+
+### Start the server
+
+On the server:
+
+```bash
+git clone --depth 1 https://github.com/shifting-labs/shifting.git
+cd shifting/remote/deploy
+printf 'SHIFTING_SERVER_HOST=shifting.example.com\nSHIFTING_SERVER_ADMIN=you@example.com\n' > .env
+docker compose up -d
+docker compose logs server
+```
+
+The log shows a setup line. On your Mac, open **Settings → Remote server**,
+paste it under **Invite or setup line** and choose **Continue**. That makes
+your account, with you as the server's admin. The certificate comes from
+Let's Encrypt and renews by itself.
+
+### Add your devices and people
+
+- **Your iPhone** follows your Mac: a phone paired in **Settings → iPhone
+  access** reaches everything in your account, with nothing more to set up.
+- **Your other computers** join from **Settings → Remote server**, under
+  **Joined already**, with the server's address and your email. The new
+  computer and one you have show the same six digits. Say they match on the
+  new one, then approve it under **Waiting for you** on your Mac or your
+  iPhone.
+- **Other people** need an invite: **Invite someone** under **People** on your
+  Mac, or `docker compose exec server shifting-server invite them@example.com`
+  on the server. An invite works once, within 7 days.
+
+### Turn on the Cloud host
+
+```bash
+docker compose --profile host up -d
+```
+
+The Cloud host asks to join your account, and your Mac shows its six digits
+under **Waiting for you**. Type them into the host, then approve it on your
+Mac:
+
+```bash
+docker compose exec host shifting-host confirm 482913
+```
+
+Then sign in its agents and GitHub, and name who its commits are by:
+
+```bash
+docker compose exec host shifting-host sign-in codex
+docker compose exec host shifting-host sign-in claude --token
+docker compose exec host shifting-host sign-in github
+docker compose exec host shifting-host identity "Your Name" you@example.com
+docker compose restart host
+docker compose exec host shifting-host status
+```
+
+- **Codex** shows a link and a code to open on your computer. If your ChatGPT
+  account refuses codes, run `ssh -L 1455:127.0.0.1:1455` to the server on
+  your computer, then `shifting-host sign-in codex --browser` on the server.
+- **Claude** shows a link, then a token that lasts a year. Paste the token when
+  asked; the restart hands it to Claude.
+- **GitHub** takes a classic token with the `repo` and `read:user` scopes.
+- **`status`** shows each agent ready, GitHub signed in, and who commits are
+  by.
+
+### Choose its repositories
+
+On your iPhone, open the Cloud host and choose **Add**, then pick a repository.
+A public one takes one tap. A private one first shows what goes to your server
+and who can read it, and moves only once you turn on the switch naming it; for
+an organization's, check that the organization allows its code on your
+server. **Remove** deletes a repository's clone, worktrees and tasks from the
+host, once no task runs there.
+
+### Work on it from a computer
+
+- **On a Mac,** Shifting asks at its first start where your work runs. **On
+  your Cloud host** keeps only this Mac's keys on it; switch any time in
+  **Settings → General**. A Mac that runs its own work opens the Cloud host's
+  window from **On your server** in its sidebar.
+- **On Linux,** install the `.deb` from the latest release. Shifting there
+  always works on your Cloud host, and joins your account like your other
+  computers. The release's AppImage needs a distribution that lets Chromium
+  sandbox itself without a helper, which Ubuntu doesn't.
+
+### Update
+
+```bash
+git pull
+docker compose --profile host pull
+docker compose --profile host up -d
+```
+
+Without a Cloud host, leave out `--profile host`.
+
+### Delete
+
+- **A device:** under **Your devices** on another of your devices.
+- **A person:** under **People** on an admin's Mac, or with
+  `docker compose exec server shifting-server remove them@example.com`.
+- **The Cloud host:** `docker compose rm -sf host`, then
+  `docker volume rm shifting-host-data`. The message server and its accounts
+  stay.
+- **Everything:** `docker compose --profile host down -v` also deletes the
+  server's accounts, devices and certificate.
+
+### On a private network
+
+With no domain, `compose.private.yaml` runs the message server alone. It
+serves TLS on port 443 with a key it makes on first start. Put the server's IP
+address in `.env` as `SHIFTING_SERVER_HOST`, then run each command with
+`docker compose -f compose.private.yaml` in place of `docker compose`. The
+setup line and the address carry the key's fingerprint, as in
+`10.0.4.20 · 7F3A-91C2`, and every device checks it.
 
 ## How it's built
 
@@ -131,7 +257,7 @@ it moves before it moves anything, and turning it off deletes what moved.
 - **A server that runs tasks holds your code, prompts, agent sign-ins and a
   GitHub token,** readable by whoever runs it: you, or your company.
 - **It's one more thing to keep running:** a domain, a certificate and updates.
-  While it's down, you get iCloud's speed.
-- **Shifting Client works through the network,** so each click takes a little
-  longer, and features tied to your own computer, such as opening a file in
-  your editor, work differently or aren't there.
+  While it's down, your phone and Mac fall back to iCloud's speed, and a
+  computer working on the Cloud host waits for it.
+- **Working on your Cloud host goes through the network,** so each click takes
+  a little longer, and the editor and the terminal aren't there.
