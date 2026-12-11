@@ -18,6 +18,7 @@ import { prDetail } from '../../pulls/fixtures/pullRequest';
 import { assert, changeInput, settle, until, element } from '../../fixtures/harness';
 import type { Bridge } from '../../types';
 import type { EpicRecordDto, WorkItemDto, UnifiedWorkItem, WorkItemContextLink } from '../contracts';
+import type { JiraConnection } from '../../jira/contracts';
 import { EPIC_START, takeEpicStart, type EpicStart } from '../../workspaces/epics';
 import { LocalWorkItems } from '../WorkItemsScreen';
 import WorkItemsPage from '../WorkItemsPage';
@@ -37,6 +38,8 @@ const workspace = workspaceFixture({
   selectedRepositoryId: 1, monitoredRepositoryId: 1, hostingServer: { provider: 'GITHUB', webBaseUrl: 'https://github.com', apiBaseUrl: 'https://api.github.com' }, localRepositoryPath: '/managed/example-repo',
 });
 const now = '2026-10-07T00:00:00Z';
+const jiraConnection: JiraConnection = { id: 'work', authType: 'oauth', tokenEmail: null, state: 'connected', account: null,
+  sites: [{ id: 'site', name: 'Example', url: 'https://example.atlassian.net' }], authorizationUrl: null, pairingCode: null, error: null, duplicateOf: null };
 function local(id: string, title: string, body: string): WorkItemDto {
   return { id, workspaceId: workspace.id, isEpic: false, contextLinks: [], title, acceptanceCriteria: body, kind: 'DEVELOP', completionRule: 'MERGED_DELIVERY', state: 'PLANNED', revision: 0,
     links: [], history: [], createdAt: now, updatedAt: now, priority: 'NORMAL', blockedBy: [] };
@@ -251,7 +254,7 @@ export async function run() {
     listWorkItems: async () => [],
     fetchWorkspaceIssues: async () => ({ repositoryId: 1, repository: { owner: 'example-org', repo: 'example-repo' }, issues: [], page: 0, pageSize: 50, totalIssues: 0, hasMore: false, syncedAt: now }),
     getWorkspaceMetadata: async () => { throw new Error('Metadata is not synchronized'); },
-    listJiraConnections: async () => [],
+    listJiraConnections: async () => [jiraConnection],
     createWorkItem: async (_workspace, request) => { const work = local(request.id, request.title, request.acceptanceCriteria); items = [...items, projected(work)]; return work; },
     publishWorkItem: async (_workspace, id, request) => {
       assert(request.source === 'ISSUE' && request.expectedRevision === 0, 'Publication uses the selected destination and preview revision');
@@ -353,6 +356,7 @@ export async function finishLocalWork() {
   Object.defineProperty(window, 'bridge', { configurable: true, value: {
     listUnifiedWorkItems: async () => [{ ...projected(work), status: work.state, closed: work.state === 'DONE' || work.state === 'DROPPED' }],
     listWorkItems: async () => [work],
+    listJiraConnections: async () => [],
     decideWorkItem: async (_workspace, id, command) => {
       assert(id === work.id && command.expectedRevision === work.revision, 'Decisions use the retained item and current revision');
       assert(command.action === 'FINISH' || command.action === 'REOPEN' || command.action === 'DROP', 'Only explicit lifecycle actions are sent');

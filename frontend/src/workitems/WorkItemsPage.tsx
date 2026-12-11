@@ -18,6 +18,7 @@ import { ArrowUp, ChevronDown, ExternalLink, Layers, ListFilter, LockKeyhole, Pl
 import { SourceIcon } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
 import { zoomReference } from '../githubReference';
+import { anyJiraConnected } from '../jira/contracts';
 import MarkdownBody from '../pulls/MarkdownBody';
 import type { WorkspaceDto } from '../types';
 import { GOALS_CHANGED } from './changes';
@@ -80,6 +81,7 @@ export default function WorkItemsPage({ workspace, issues, jira }: { workspace: 
   const [words, setWords] = useState('');
   const [destination, setDestination] = useState<Destination>('LOCAL');
   const [error, setError] = useState<string | null>(null);
+  const [jiraConnected, setJiraConnected] = useState(false);
   const composer = useRef<HTMLTextAreaElement>(null);
   // A repository's own open issues can run to thousands; its issue tab pages them, so this list holds the work and what it tracks.
   const reload = useCallback(async () => {
@@ -96,6 +98,7 @@ export default function WorkItemsPage({ workspace, issues, jira }: { workspace: 
     if (workspace) setWorkspaces([workspace]);
     else void window.bridge.listWorkspaces().then(setWorkspaces, cause => setError(errorMessage(cause)));
   }, [workspace]);
+  useEffect(() => { void window.bridge.listJiraConnections().then(found => setJiraConnected(anyJiraConnected(found)), () => {}); }, []);
   useEffect(() => {
     if (workspace === null) return;
     // The address names the tab, an item and a new issue, so links into a workspace's work items keep working.
@@ -118,7 +121,9 @@ export default function WorkItemsPage({ workspace, issues, jira }: { workspace: 
   };
 
   const providers = useMemo(() => [...new Set(workspaces.map(value => value.hostingServer.provider))].sort(), [workspaces]);
-  const tabs: [Tab, string][] = [['ALL', 'All'], ['LOCAL', 'Local'], ...providers.map(value => [value, PROVIDER[value]] as [Tab, string]), ['JIRA', 'Jira']];
+  // Jira shows once an account is connected; a link straight to a workspace's Jira page still opens it.
+  const tabs: [Tab, string][] = [['ALL', 'All'], ['LOCAL', 'Local'], ...providers.map(value => [value, PROVIDER[value]] as [Tab, string]),
+    ...(jiraConnected || tab === 'JIRA' ? [['JIRA', 'Jira'] as [Tab, string]] : [])];
   // In a workspace the issue and Jira tabs are those sources' own pages, which count and page their items themselves.
   const hasOwnPage = (value: Tab) => (value === 'GITHUB' || value === 'GITLAB') && issues !== undefined || value === 'JIRA' && jira !== undefined;
   const own = hasOwnPage(tab) ? tab === 'JIRA' ? jira : issues : null;
@@ -150,7 +155,7 @@ export default function WorkItemsPage({ workspace, issues, jira }: { workspace: 
           <hr />
           {providers.map(value => <button key={value} type="button" role="menuitem" onClick={() => create(value === 'GITLAB' ? 'GITLAB' : 'GITHUB')}>
             <SourceIcon source="issue" size={16} />{PROVIDER[value]} issue{workspace && <small>{workspace.monitoredOwner}/{workspace.monitoredRepo}</small>}</button>)}
-          <button type="button" role="menuitem" onClick={() => create('JIRA')}><SourceIcon source="jira" size={16} />Jira ticket</button>
+          {jiraConnected && <button type="button" role="menuitem" onClick={() => create('JIRA')}><SourceIcon source="jira" size={16} />Jira ticket</button>}
           <button type="button" role="menuitem" onClick={() => create('LOCAL')}><LockKeyhole size={16} aria-hidden="true" />Local work item</button>
           <button type="button" role="menuitem" onClick={() => create('EPIC')}><Layers size={16} aria-hidden="true" />Epic<small>Local, kept in Shifting</small></button>
         </div>}
@@ -210,7 +215,7 @@ export default function WorkItemsPage({ workspace, issues, jira }: { workspace: 
             <select className="wi-select is-quiet" aria-label="Create in" value={destination} onChange={event => setDestination(event.target.value as Destination)}>
               <option value="LOCAL">Create in: Local</option>
               {providers.map(value => <option key={value} value={value}>Create in: {PROVIDER[value]} issue</option>)}
-              <option value="JIRA">Create in: Jira</option>
+              {jiraConnected && <option value="JIRA">Create in: Jira</option>}
             </select>
             <span className="wi-spacer" />
             <Button size="icon-sm" type="submit" aria-label="Send" disabled={!words.trim()}><ArrowUp size={16} aria-hidden="true" /></Button>
