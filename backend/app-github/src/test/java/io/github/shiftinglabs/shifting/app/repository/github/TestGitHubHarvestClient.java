@@ -21,6 +21,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -61,6 +62,33 @@ class TestGitHubHarvestClient
                 new GitHubHarvestClient.ClosedPull(103, "Reviewed", Instant.parse("2026-09-03T00:00:00Z"), false),
                 new GitHubHarvestClient.ClosedPull(101, "Mine", Instant.parse("2026-09-01T00:00:00Z"), true));
         assertThatThrownBy(() -> client.closedPulls("pat", REPOSITORY, "alice bob")).hasMessageContaining("Invalid GitHub login");
+    }
+
+    @Test
+    void listsThePullRequestsAnyoneClosedOnTheGivenDaysOldestFirstAndRefusesARangeItCannotReadWhole()
+    {
+        server.expect(requestTo(allOf(containsString("/search/issues"), containsString("%20is%3Apr%20is%3Aclosed%20closed%3A2026-09-01..2026-09-03"))))
+                .andRespond(withSuccess("""
+                        {"total_count":2,"incomplete_results":false,"items":[
+                          {"id":1,"number":102,"title":"Later","closed_at":"2026-09-03T00:00:00Z","pull_request":{"merged_at":"2026-09-03T00:00:00Z"}},
+                          {"id":2,"number":101,"title":"Earlier","closed_at":"2026-09-01T00:00:00Z","pull_request":{"merged_at":null}}]}
+                        """, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(containsString("/search/issues"))).andRespond(withSuccess("""
+                {"total_count":31,"incomplete_results":false,"items":[]}
+                """, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(containsString("/search/issues"))).andRespond(withSuccess("""
+                {"total_count":1,"incomplete_results":true,"items":[]}
+                """, MediaType.APPLICATION_JSON));
+        LocalDate first = LocalDate.parse("2026-09-01");
+
+        assertThat(client.closedPullsBetween("pat", REPOSITORY, first, LocalDate.parse("2026-09-03"), 30)).containsExactly(
+                new GitHubHarvestClient.ClosedPull(101, "Earlier", Instant.parse("2026-09-01T00:00:00Z"), false),
+                new GitHubHarvestClient.ClosedPull(102, "Later", Instant.parse("2026-09-03T00:00:00Z"), true));
+        assertThatThrownBy(() -> client.closedPullsBetween("pat", REPOSITORY, first, LocalDate.parse("2026-09-30"), 30))
+                .hasMessage("31 pull requests were closed from 2026-09-01 to 2026-09-30; Learn reads at most 30 a run, so choose fewer days");
+        assertThatThrownBy(() -> client.closedPullsBetween("pat", REPOSITORY, first, first, 30)).hasMessageContaining("GitHub's search did not finish");
+        assertThatThrownBy(() -> client.closedPullsBetween("pat", REPOSITORY, first, LocalDate.parse("2026-08-31"), 30))
+                .hasMessage("The range of days ends before it starts");
     }
 
     @Test

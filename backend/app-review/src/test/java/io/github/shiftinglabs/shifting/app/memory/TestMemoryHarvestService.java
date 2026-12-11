@@ -51,6 +51,7 @@ import org.mockito.ArgumentCaptor;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -139,7 +140,7 @@ class TestMemoryHarvestService
         when(github.discussion("token", REPOSITORY, 103)).thenReturn(Optional.of(discussion(103, at(3), "t103")));
         when(github.discussion("token", REPOSITORY, 101)).thenReturn(Optional.of(discussion(101, at(1), "t101")));
 
-        MemoryHarvestService.Started started = harvests.start("workspace", new ContextBuildRequest("key", 0), Optional.empty(), Optional.empty());
+        MemoryHarvestService.Started started = harvests.start("workspace", new ContextBuildRequest("key", 0), Optional.empty(), Optional.empty(), Optional.empty());
 
         assertThat(started).isEqualTo(new MemoryHarvestService.Started(true, 2, 2, view));
         ArgumentCaptor<ContextBuild.Harvest> harvest = ArgumentCaptor.forClass(ContextBuild.Harvest.class);
@@ -159,7 +160,7 @@ class TestMemoryHarvestService
         when(github.discussion("token", REPOSITORY, 103)).thenReturn(Optional.of(new PullDiscussion(103, "Quiet", url(103), true, at(3), Optional.empty(),
                 ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(note("k1", "alice", false, "Thanks")))));
 
-        MemoryHarvestService.Started started = harvests.start("workspace", new ContextBuildRequest("key", 0), Optional.empty(), Optional.empty());
+        MemoryHarvestService.Started started = harvests.start("workspace", new ContextBuildRequest("key", 0), Optional.empty(), Optional.empty(), Optional.empty());
 
         assertThat(started.started()).isFalse();
         verify(builds, never()).harvest(any(), any(), any(), any());
@@ -172,15 +173,45 @@ class TestMemoryHarvestService
     {
         when(github.discussion("token", REPOSITORY, 42)).thenReturn(Optional.of(discussion(42, at(5), "t42")));
 
-        assertThatThrownBy(() -> harvests.start("workspace", new ContextBuildRequest("key", 0), Optional.of(42), Optional.of("someone/else")))
+        assertThatThrownBy(() -> harvests.start("workspace", new ContextBuildRequest("key", 0), Optional.of(42), Optional.of("someone/else"), Optional.empty()))
                 .hasMessageContaining("Only a pull request of owner/repository");
-        harvests.start("workspace", new ContextBuildRequest("key", 0), Optional.of(42), Optional.of("Owner/Repository"));
+        harvests.start("workspace", new ContextBuildRequest("key", 0), Optional.of(42), Optional.of("Owner/Repository"), Optional.empty());
 
         ArgumentCaptor<ContextBuild.Harvest> harvest = ArgumentCaptor.forClass(ContextBuild.Harvest.class);
         verify(builds).harvest(eq("workspace"), any(), eq(HEAD), harvest.capture());
         assertThat(harvest.getValue().label()).isEqualTo("Learn from #42");
         assertThat(harvest.getValue().mine()).isFalse();
         verify(github, never()).closedPulls(any(), any(), any());
+    }
+
+    @Test
+    void learnFromDaysReadsAnyonesPullRequestsClosedThenAndLeavesTheCursor()
+    {
+        MemoryHarvestService.ClosedDays days = new MemoryHarvestService.ClosedDays(LocalDate.parse("2026-09-01"), LocalDate.parse("2026-09-03"));
+        when(github.closedPullsBetween("token", REPOSITORY, days.first(), days.last(), MemoryHarvestService.MAX_PULLS))
+                .thenReturn(ImmutableList.of(new ClosedPull(7, "Someone else's", at(1), true)));
+        when(github.discussion("token", REPOSITORY, 7)).thenReturn(Optional.of(discussion(7, at(1), "t7")));
+
+        assertThatThrownBy(() -> harvests.start("workspace", new ContextBuildRequest("key", 0), Optional.of(7), Optional.of("owner/repository"), Optional.of(days)))
+                .hasMessage("Learn from one pull request or from a range of days, not both");
+        harvests.start("workspace", new ContextBuildRequest("key", 0), Optional.empty(), Optional.empty(), Optional.of(days));
+
+        ArgumentCaptor<ContextBuild.Harvest> harvest = ArgumentCaptor.forClass(ContextBuild.Harvest.class);
+        verify(builds).harvest(eq("workspace"), any(), eq(HEAD), harvest.capture());
+        assertThat(harvest.getValue().label()).isEqualTo("Learn from PRs closed 2026-09-01 to 2026-09-03");
+        assertThat(harvest.getValue().mine()).isFalse();
+        assertThat(harvest.getValue().pulls()).extracting(ContextBuild.HarvestPull::number).containsExactly(7);
+        verify(github, never()).closedPulls(any(), any(), any());
+
+        // Days with nothing to learn start no run, and the cursor of Learn from my PRs stays where it was.
+        MemoryHarvestService.ClosedDays quiet = new MemoryHarvestService.ClosedDays(LocalDate.parse("2026-09-04"), LocalDate.parse("2026-09-04"));
+        when(github.closedPullsBetween("token", REPOSITORY, quiet.first(), quiet.last(), MemoryHarvestService.MAX_PULLS))
+                .thenReturn(ImmutableList.of(new ClosedPull(8, "Quiet", at(4), true)));
+        when(github.discussion("token", REPOSITORY, 8)).thenReturn(Optional.of(new PullDiscussion(8, "Quiet", url(8), true, at(4), Optional.empty(),
+                ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of())));
+        assertThat(harvests.start("workspace", new ContextBuildRequest("key", 0), Optional.empty(), Optional.empty(), Optional.of(quiet)).started()).isFalse();
+        assertThat(harvests.state("workspace").cursor()).isEmpty();
+        assertThatThrownBy(() -> new MemoryHarvestService.ClosedDays(days.last(), days.first())).hasMessage("The range of days ends before it starts");
     }
 
     @Test
@@ -192,7 +223,7 @@ class TestMemoryHarvestService
         when(laterChanges.read(Path.of("/tmp/repository"), "origin", ImmutableList.of(discussion), ImmutableSet.of("kept")))
                 .thenReturn(ImmutableMap.of("kept", "Changed after this comment: plugin/x/TestA.java +40 -0."));
 
-        harvests.start("workspace", new ContextBuildRequest("key", 0), Optional.of(42), Optional.of("owner/repository"));
+        harvests.start("workspace", new ContextBuildRequest("key", 0), Optional.of(42), Optional.of("owner/repository"), Optional.empty());
 
         ArgumentCaptor<ContextBuild.Harvest> harvest = ArgumentCaptor.forClass(ContextBuild.Harvest.class);
         verify(builds).harvest(eq("workspace"), any(), eq(HEAD), harvest.capture());
@@ -217,7 +248,7 @@ class TestMemoryHarvestService
         when(reviews.listFindings("finished")).thenReturn(ImmutableList.of(finding("Close the reader", "plugin/x/A.java", ReviewFinding.State.OPEN),
                 finding("Add a retry test", "plugin/x/TestA.java", ReviewFinding.State.RESOLVED), finding("A withdrawn idea", "plugin/x/A.java", ReviewFinding.State.WITHDRAWN)));
 
-        harvests.start("workspace", new ContextBuildRequest("key", 0), Optional.of(42), Optional.of("owner/repository"));
+        harvests.start("workspace", new ContextBuildRequest("key", 0), Optional.of(42), Optional.of("owner/repository"), Optional.empty());
 
         ArgumentCaptor<ContextBuild.Harvest> harvest = ArgumentCaptor.forClass(ContextBuild.Harvest.class);
         verify(builds).harvest(eq("workspace"), any(), eq(HEAD), harvest.capture());

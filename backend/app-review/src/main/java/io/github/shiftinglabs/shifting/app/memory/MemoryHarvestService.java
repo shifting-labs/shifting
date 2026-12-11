@@ -49,6 +49,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -135,11 +136,14 @@ public class MemoryHarvestService
     }
 
     /**
-     * Reads the user's own and reviewed pull requests closed after the cursor, newest first, or the one chosen pull request, and starts a
-     * harvest run over their new maintainer threads. With none, no run starts and the cursor still moves past what was read.
+     * Reads the user's own and reviewed pull requests closed after the cursor, newest first, the one chosen pull request, or every pull
+     * request closed on the chosen days, and starts a harvest run over their new maintainer threads. With none, no run starts; reading the
+     * user's own moves the cursor past what was read even then.
      */
-    public Started start(String workspaceId, ContextBuildRequest request, Optional<Integer> pull, Optional<String> repository)
+    public Started start(String workspaceId, ContextBuildRequest request, Optional<Integer> pull, Optional<String> repository, Optional<ClosedDays> days)
     {
+        checkArgument(pull.isEmpty() || days.isEmpty(), "Learn from one pull request or from a range of days, not both");
+        boolean mine = pull.isEmpty() && days.isEmpty();
         WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(workspaceId);
         checkArgument(pull.isEmpty() || repository.filter(workspace.monitoredRepository().fullName()::equalsIgnoreCase).isPresent(),
                 "Only a pull request of %s, the repository this workspace learns from, can be learned from", workspace.monitoredRepository().fullName());
@@ -153,15 +157,19 @@ public class MemoryHarvestService
                     .orElseThrow(() -> new IllegalArgumentException("Pull request #" + pull.orElseThrow() + " is open or gone; only a closed one can be learned from")));
         }
         else {
-            List<ClosedPull> closed = github.closedPulls(credential.token(), workspace.monitoredRepository(), credential.profile().login()).stream()
-                    .filter(candidate -> state.cursor().map(cursor -> cursor.before(candidate)).orElse(true))
-                    .limit(MAX_PULLS)
-                    .collect(toImmutableList());
+            List<ClosedPull> closed = days.isPresent()
+                    ? github.closedPullsBetween(credential.token(), workspace.monitoredRepository(), days.orElseThrow().first(), days.orElseThrow().last(), MAX_PULLS)
+                    : github.closedPulls(credential.token(), workspace.monitoredRepository(), credential.profile().login()).stream()
+                            .filter(candidate -> state.cursor().map(cursor -> cursor.before(candidate)).orElse(true))
+                            .limit(MAX_PULLS)
+                            .collect(toImmutableList());
             for (ClosedPull candidate : closed) {
                 github.discussion(credential.token(), workspace.monitoredRepository(), candidate.number()).ifPresent(discussions::add);
             }
         }
-        String label = pull.map(number -> "Learn from #" + number).orElse("Learn from my PRs");
+        String label = pull.map(number -> "Learn from #" + number)
+                .or(() -> days.map(range -> "Learn from PRs closed " + range.first() + " to " + range.last()))
+                .orElse("Learn from my PRs");
         Harvested found = harvest(discussions, ImmutableList.copyOf(state.seen()));
         Set<String> kept = found.threads().stream().map(HarvestThread::remoteId).collect(toImmutableSet());
         Harvested harvested = kept.isEmpty() ? found
@@ -169,12 +177,12 @@ public class MemoryHarvestService
                         foundByReview(workspaceId, workspace.monitoredRepository().fullName(), found));
         Instant now = clock.instant();
         if (harvested.threads().isEmpty()) {
-            save(workspaceId, new HarvestState(pull.isEmpty() ? newest(discussions).or(state::cursor) : state.cursor(), state.seen(),
+            save(workspaceId, new HarvestState(mine ? newest(discussions).or(state::cursor) : state.cursor(), state.seen(),
                     Optional.of(new LastRun("none", label, now, Optional.of(now), discussions.size(), 0, ImmutableList.of(), 0, 0, LastRun.Outcome.NOTHING))));
             return new Started(false, discussions.size(), 0, builds.get(workspaceId));
         }
         String harvestId = "harvest-" + UUID.randomUUID();
-        ContextBuildView view = builds.harvest(workspaceId, request, head, harvested.toHarvest(harvestId, label, pull.isEmpty()));
+        ContextBuildView view = builds.harvest(workspaceId, request, head, harvested.toHarvest(harvestId, label, mine));
         save(workspaceId, new HarvestState(state.cursor(), state.seen(), Optional.of(new LastRun(harvestId, label, now, Optional.empty(), harvested.pulls().size(),
                 harvested.threads().size(), ImmutableList.of(), 0, 0, LastRun.Outcome.RUNNING))));
         return new Started(true, discussions.size(), harvested.threads().size(), view);
@@ -372,6 +380,17 @@ public class MemoryHarvestService
 
     /** What a click on Learn did: whether a run started, and how many pull requests and new maintainer threads it found. */
     public record Started(boolean started, int pulls, int threads, ContextBuildView view) {}
+
+    /** The days whose closed pull requests a run reads, by anyone, the first and last included; one run reads at most {@value #MAX_PULLS}. */
+    public record ClosedDays(LocalDate first, LocalDate last)
+    {
+        public ClosedDays
+        {
+            requireNonNull(first, "first is null");
+            requireNonNull(last, "last is null");
+            checkArgument(!last.isBefore(first), "The range of days ends before it starts");
+        }
+    }
 
     /**
      * What a workspace's harvests have read so far.

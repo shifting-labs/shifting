@@ -14,6 +14,8 @@
 package io.github.shiftinglabs.shifting.app.web;
 
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.app.context.ContextBuildRequest;
+import io.github.shiftinglabs.shifting.app.context.ContextBuildView;
 import io.github.shiftinglabs.shifting.app.memory.ChangeOutcomes;
 import io.github.shiftinglabs.shifting.app.memory.FindingOutcomes;
 import io.github.shiftinglabs.shifting.app.memory.GrowthNotes;
@@ -30,6 +32,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Optional;
 import java.util.OptionalLong;
 
@@ -132,6 +135,23 @@ class TestMemoryController
         mvc.perform(put("/api/workspaces/workspace/memory/outcomes").contentType(MediaType.APPLICATION_JSON).content("{\"key\":\"findings:medium:KEEP\",\"hidden\":true}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.outcomes.reviews[0].group").value("medium")).andExpect(jsonPath("$.outcomes.reviews[0].judged").value(3));
         verify(outcomes).hide("workspace", "findings:medium:KEEP", true);
+    }
+
+    @Test
+    void learnsFromTheDaysARequestNamesOnlyWithBothEnds()
+            throws Exception
+    {
+        MemoryHarvestService.ClosedDays days = new MemoryHarvestService.ClosedDays(LocalDate.parse("2026-09-01"), LocalDate.parse("2026-09-03"));
+        when(harvests.start("workspace", new ContextBuildRequest("key", 0), Optional.empty(), Optional.empty(), Optional.of(days)))
+                .thenReturn(new MemoryHarvestService.Started(true, 12, 30, new ContextBuildView(1, false, Optional.empty())));
+        mvc.perform(post("/api/workspaces/workspace/memory/harvest").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"requestKey\":\"key\",\"expectedBuildSequence\":0,\"closedFrom\":\"2026-09-01\",\"closedTo\":\"2026-09-03\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.started").value(true))
+                .andExpect(jsonPath("$.pulls").value(12));
+        mvc.perform(post("/api/workspaces/workspace/memory/harvest").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"requestKey\":\"key\",\"expectedBuildSequence\":0,\"closedFrom\":\"2026-09-01\"}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

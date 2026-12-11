@@ -26,6 +26,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -51,8 +52,9 @@ import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.joining;
 
 /**
- * Reads the closed pull requests a person wrote or reviewed, or names by number, link or title, and one pull request's review discussion,
- * for learning repository memory, and a merged pull request's reviews and review threads, for replaying its review.
+ * Reads the closed pull requests a person wrote or reviewed, names by number, link or title, or anyone closed on given days, and one pull
+ * request's review discussion, for learning repository memory, and a merged pull request's reviews and review threads, for replaying its
+ * review.
  */
 @Component
 public class GitHubHarvestClient
@@ -112,6 +114,27 @@ public class GitHubHarvestClient
             }
         }
         return pulls.values().stream().sorted(Comparator.comparing(ClosedPull::closedAt).reversed()).collect(toImmutableList());
+    }
+
+    /**
+     * The repository's pull requests closed on the given days, by anyone, oldest close first, from GitHub search. A range holding more than
+     * {@code limit} is refused rather than read in part, and so is an answer GitHub marks incomplete.
+     */
+    public List<ClosedPull> closedPullsBetween(String pat, RepoRef repository, LocalDate first, LocalDate last, int limit)
+    {
+        requirePat(pat);
+        checkArgument(!last.isBefore(first), "The range of days ends before it starts");
+        checkArgument(limit > 0 && limit <= SEARCH_RESULTS, "Invalid limit");
+        String query = "repo:" + repository.fullName() + " is:pr is:closed closed:" + first + ".." + last;
+        GitHubSearchResponse response = translating(() -> requireBody(get(gitHubRestClient, pat, uri -> uri.path("/search/issues").queryParam("q", "{query}")
+                .queryParam("per_page", SEARCH_RESULTS).build(query)).retrieve().body(GitHubSearchResponse.class), "Missing search response from GitHub"));
+        if (Boolean.TRUE.equals(response.incompleteResults())) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub's search did not finish; try again");
+        }
+        checkArgument(response.totalCount() <= limit, "%s pull requests were closed from %s to %s; Learn reads at most %s a run, so choose fewer days",
+                response.totalCount(), first, last, limit);
+        return Optional.ofNullable(response.items()).orElse(ImmutableList.of()).stream().map(GitHubHarvestClient::closed).flatMap(Optional::stream)
+                .sorted(Comparator.comparing(ClosedPull::closedAt)).collect(toImmutableList());
     }
 
     /**

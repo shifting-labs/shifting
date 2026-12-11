@@ -32,6 +32,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -121,13 +122,14 @@ public class MemoryController
     }
 
     /**
-     * Learn from my PRs, or Learn from this PR when a pull request is named: reads its maintainer threads on GitHub and starts one
-     * harvest run over the new ones. GitHub is only read.
+     * Learn from my PRs, Learn from this PR when a pull request is named, or, with closedFrom and closedTo, learn from every pull request
+     * closed on those days: reads their maintainer threads on GitHub and starts one harvest run over the new ones. GitHub is only read.
      */
     @PostMapping("/harvest")
     public MemoryHarvestService.Started harvest(@PathVariable String workspaceId, @RequestBody HarvestRequest request)
     {
-        return harvests.start(workspaceId, new ContextBuildRequest(request.requestKey(), request.expectedBuildSequence()), request.pull(), request.repo());
+        return harvests.start(workspaceId, new ContextBuildRequest(request.requestKey(), request.expectedBuildSequence()), request.pull(), request.repo(),
+                request.closedFrom().map(first -> new MemoryHarvestService.ClosedDays(first, request.closedTo().orElseThrow())));
     }
 
     /** The closed pull requests a typed number or title words name, to pick one to learn from. GitHub is only read. */
@@ -169,12 +171,14 @@ public class MemoryController
         }
     }
 
-    public record HarvestRequest(String requestKey, Long expectedBuildSequence, Optional<Integer> pull, Optional<String> repo)
+    public record HarvestRequest(String requestKey, Long expectedBuildSequence, Optional<Integer> pull, Optional<String> repo, Optional<LocalDate> closedFrom,
+            Optional<LocalDate> closedTo)
     {
         public HarvestRequest
         {
             checkArgument(requestKey != null && expectedBuildSequence != null, "requestKey and expectedBuildSequence are required");
             checkArgument(pull.isEmpty() || pull.orElseThrow() > 0, "pull must be a pull request number");
+            checkArgument(closedFrom.isPresent() == closedTo.isPresent(), "closedFrom and closedTo come together");
         }
     }
 }
