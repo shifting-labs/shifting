@@ -136,12 +136,16 @@ jobs:
       # For about ten minutes after a cold boot the simulator indexes, draws Home Screen widgets and refreshes system services; on
       # three cores app launches in that window took over a minute and timed out. Each job builds the app itself so that the
       # simulator settles during the build; fetching a shared build takes too little time for that.
+      # UI tests turn on accessibility and wait 65 seconds for the system to load it; a cold first load once took longer. With it
+      # on from boot, the system loads it during the build and the tests skip that wait.
       - name: Boot an installed iPhone simulator
         run: |
           xcrun simctl list devices available --json > /tmp/shifting-simulators.json
           python3 - <<'PY'
           import json
           import os
+          import pathlib
+          import plistlib
           import subprocess
 
           with open('/tmp/shifting-simulators.json') as source:
@@ -150,6 +154,10 @@ jobs:
                        if device['name'].startswith('iPhone'))
           with open(os.environ['GITHUB_ENV'], 'a') as target:
               target.write(f"SHIFTING_SIMULATOR_ID={phone['udid']}\n")
+          prefs = pathlib.Path(phone['dataPath'], 'Library/Preferences/com.apple.Accessibility.plist')
+          prefs.parent.mkdir(parents=True, exist_ok=True)
+          settings = plistlib.loads(prefs.read_bytes()) if prefs.exists() else {}
+          prefs.write_bytes(plistlib.dumps(settings | {'ApplicationAccessibilityEnabled': True}))
           subprocess.run(['xcrun', 'simctl', 'boot', phone['udid']], check=True)
           PY
       - name: Build app and tests for the simulator
