@@ -14,8 +14,15 @@
 package io.github.shiftinglabs.shifting.app.companion;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.CheckJob;
+import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.Commit;
 import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.FoundPullRequest;
 import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.Issue;
+import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.JobStep;
+import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.PullRequestCommits;
+import io.github.shiftinglabs.shifting.app.repository.github.ConditionalList;
+import io.github.shiftinglabs.shifting.app.repository.github.GitHubActionsClient;
+import io.github.shiftinglabs.shifting.app.repository.github.GitHubActionsClient.JobTail;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubFinder;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubFinder.CheckCounts;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubFinder.FoundIssue;
@@ -23,7 +30,11 @@ import io.github.shiftinglabs.shifting.app.repository.github.GitHubFinder.IssueC
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubFinder.IssueDetail;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubFinder.PullRequestInvolvement;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubFinder.PullRequestPage;
+import io.github.shiftinglabs.shifting.app.repository.github.GitHubPullRequestReadClient;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
+import io.github.shiftinglabs.shifting.core.domain.DiffCommit;
+import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
+import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -51,8 +62,11 @@ final class TestCompanionGitHubReader
     private static final Instant NOW = Instant.parse("2026-12-11T10:00:00Z");
 
     private final GitHubFinder finder = mock(GitHubFinder.class);
+    private final GitHubPullRequestReadClient pullRequests = mock(GitHubPullRequestReadClient.class);
+    private final GitHubActionsClient actions = mock(GitHubActionsClient.class);
     private final CredentialService credentials = mock(CredentialService.class);
-    private final CompanionGitHubReader reader = new CompanionGitHubReader(finder, credentials, new ObjectMapper().findAndRegisterModules(), Clock.fixed(NOW, ZoneOffset.UTC));
+    private final CompanionGitHubReader reader = new CompanionGitHubReader(finder, pullRequests, actions, credentials, new ObjectMapper().findAndRegisterModules(),
+            Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void searchesWithTheHostsOwnSignInAndRefusesWhatAPhoneNeverAsks()
@@ -68,7 +82,10 @@ final class TestCompanionGitHubReader
         assertThat(row.checkCounts()).contains(new CompanionReadContract.CheckCounts(2, 0, 0));
 
         GitHubFinder untouched = mock(GitHubFinder.class);
-        CompanionGitHubReader refusing = new CompanionGitHubReader(untouched, credentials, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
+        GitHubPullRequestReadClient untouchedPullRequests = mock(GitHubPullRequestReadClient.class);
+        GitHubActionsClient untouchedActions = mock(GitHubActionsClient.class);
+        CompanionGitHubReader refusing = new CompanionGitHubReader(untouched, untouchedPullRequests, untouchedActions, credentials, new ObjectMapper(),
+                Clock.fixed(NOW, ZoneOffset.UTC));
         for (List<String> repositories : List.of(List.<String>of(), List.of("owner/.."), List.of("../app"), List.of("owner"), List.of("owner/app/extra"))) {
             assertThatThrownBy(() -> refusing.pullRequests(repositories, "any", false, "", false, Optional.empty())).isInstanceOf(ResponseStatusException.class);
         }
@@ -76,7 +93,48 @@ final class TestCompanionGitHubReader
         assertThatThrownBy(() -> refusing.issues(List.of("owner/app"), "assigned", false, "a\nb", Optional.empty())).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> refusing.issues(List.of("owner/app"), "assigned", false, "", Optional.of(""))).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> refusing.issue("owner/app", 0)).isInstanceOf(ResponseStatusException.class);
-        verifyNoInteractions(untouched);
+        assertThatThrownBy(() -> refusing.commits("owner/..", 7)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> refusing.job("owner/app", 7, 0)).isInstanceOf(ResponseStatusException.class);
+        for (String path : List.of("", "../secrets", "src//a", "src/./a", "a\nb")) {
+            assertThatThrownBy(() -> refusing.codeLines("owner/app", path, "main", 1, 1)).isInstanceOf(ResponseStatusException.class);
+        }
+        assertThatThrownBy(() -> refusing.codeLines("owner/app", "a", "main\n", 1, 1)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> refusing.codeLines("owner/app", "a", "main", 5, 4)).isInstanceOf(ResponseStatusException.class);
+        verifyNoInteractions(untouched, untouchedPullRequests, untouchedActions);
+    }
+
+    @Test
+    void readsAPullRequestsCommitsACheckJobAndALinksLines()
+    {
+        when(credentials.resolveGitHubToken()).thenReturn("pat");
+        PullRequestRef pullRequest = PullRequestRef.of("owner", "app", 7);
+        when(pullRequests.fetchPrDiffCommits(eq("pat"), eq(pullRequest), any(), eq(Optional.empty())))
+                .thenReturn(new ConditionalList<>(Optional.of(List.of(new DiffCommit("abc", "000", "Fix the upload\n\nLarge files failed.", null, NOW))), Optional.empty()));
+        assertThat(reader.commits("owner/app", 7)).isEqualTo(new PullRequestCommits(1, NOW.toEpochMilli(), "owner/app", 7,
+                List.of(new Commit("abc", "Fix the upload", "ghost", Optional.of(NOW.toEpochMilli()))), false));
+
+        when(actions.jobTail("pat", pullRequest, 99, 8192)).thenReturn(new JobTail(List.of(new JobTail.Step("Test", "completed", Optional.of("failure"),
+                Optional.of(NOW), Optional.empty())), "error: tests failed"));
+        assertThat(reader.job("owner/app", 7, 99)).isEqualTo(new CheckJob(1, NOW.toEpochMilli(), "owner/app", 7, 99,
+                List.of(new JobStep("Test", "completed", Optional.of("failure"), Optional.of(NOW.toEpochMilli()), Optional.empty())), "error: tests failed", false));
+
+        // At most 4 lines, as the phone embeds them.
+        when(pullRequests.fetchRepositoryFileLines("pat", RepoRef.of("owner", "app"), "src/Upload.java", "4f50ae6", 141, 144))
+                .thenReturn(Optional.of(List.of("a", "b", "c", "x".repeat(3000))));
+        assertThat(reader.codeLines("owner/app", "src/Upload.java", "4f50ae6", 141, 150).lines()).containsExactly("a", "b", "c", "x".repeat(2048));
+    }
+
+    @Test
+    void aLongCommitListFitsOneAnswerByDroppingItsOldestCommits()
+    {
+        when(credentials.resolveGitHubToken()).thenReturn("pat");
+        List<DiffCommit> commits = IntStream.range(0, 250).mapToObj(index -> new DiffCommit("sha" + index, null, "\"".repeat(256), "sam", NOW))
+                .collect(toImmutableList());
+        when(pullRequests.fetchPrDiffCommits(any(), any(), any(), any())).thenReturn(new ConditionalList<>(Optional.of(commits), Optional.empty()));
+        PullRequestCommits answer = reader.commits("owner/app", 7);
+        assertThat(answer.truncated()).isTrue();
+        assertThat(answer.commits()).hasSizeBetween(1, 249);
+        assertThat(answer.commits().getLast().sha()).isEqualTo("sha249");
     }
 
     @Test

@@ -292,6 +292,34 @@ it('routes a page of open tasks with its search and keeps only their row fields'
 });
 
 
+it('routes a pull request’s commits, a check’s job and a link’s lines to a Cloud host and checks what it answers', () => {
+  const commits = { kind: 'pullRequestCommits' as const, repository: 'owner/app', number: 7 };
+  const job = { kind: 'checkJob' as const, repository: 'owner/app', number: 7, job: 99 };
+  const lines = { kind: 'codeLines' as const, repository: 'owner/app', path: 'src/Upload.java', ref: '4f50ae6', first: 141, last: 144 };
+  expect(readRoute(readRequests([{ request: signed, query: commits }])[0].query)).toBe('/github/pull-requests/7/commits?repository=owner%2Fapp');
+  expect(readRoute(readRequests([{ request: signed, query: job }])[0].query)).toBe('/github/pull-requests/7/jobs/99?repository=owner%2Fapp');
+  expect(readRoute(readRequests([{ request: signed, query: lines }])[0].query))
+    .toBe('/github/code-lines?repository=owner%2Fapp&path=src%2FUpload.java&ref=4f50ae6&first=141&last=144');
+  for (const unsafe of [{ ...commits, repository: '../app' }, { ...job, job: 0 }, { ...lines, path: '../secrets' }, { ...lines, path: 'src//a' },
+    { ...lines, ref: 'main\n' }, { ...lines, last: 140 }]) {
+    expect(() => readRequests([{ request: signed, query: unsafe }])).toThrow();
+  }
+
+  const envelope = { version: 1, generatedAt: 2, truncated: false };
+  const list = { ...envelope, repository: 'owner/app', number: 7, commits: [{ sha: 'abc', title: 'Fix the upload', author: 'sam', at: 3 }] };
+  expect(JSON.parse(Buffer.from(readProjection(commits, list), 'base64').toString())).toEqual(list);
+  expect(() => readProjection(commits, { ...list, number: 8 })).toThrow();
+  const sheet = { ...envelope, repository: 'owner/app', number: 7, job: 99, log: 'error: tests failed',
+    steps: [{ name: 'Test', status: 'completed', conclusion: 'failure', startedAt: 3, completedAt: null }] };
+  expect(JSON.parse(Buffer.from(readProjection(job, sheet), 'base64').toString())).toEqual(sheet);
+  expect(() => readProjection(job, { ...sheet, job: 98 })).toThrow();
+  expect(() => readProjection(job, { ...sheet, log: 'x'.repeat(8193) })).toThrow();
+  const code = { ...envelope, repository: 'owner/app', path: 'src/Upload.java', ref: '4f50ae6', first: 141, lines: ['a', 'b'] };
+  expect(JSON.parse(Buffer.from(readProjection(lines, code), 'base64').toString())).toEqual(code);
+  expect(() => readProjection(lines, { ...code, ref: 'main' })).toThrow();
+  expect(() => readProjection(lines, { ...code, lines: ['a', 'b', 'c', 'd', 'e'] })).toThrow();
+});
+
 it('routes a Cloud host’s GitHub.com searches and issue page and keeps only the rows the phone shows', () => {
   const search = { kind: 'pullRequestSearch' as const, repositories: ['owner/app', 'owner/site.io'], involvement: 'reviewRequested', closed: false,
     text: 'fix upload', requester: true, after: null };

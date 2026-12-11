@@ -14,19 +14,30 @@
 package io.github.shiftinglabs.shifting.app.companion;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.CheckCounts;
+import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.CheckJob;
+import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.CodeLines;
+import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.Commit;
 import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.FoundIssue;
 import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.FoundPullRequest;
 import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.Issue;
 import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.IssueComment;
 import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.IssueLink;
 import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.IssueSearch;
+import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.JobStep;
+import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.PullRequestCommits;
 import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.PullRequestSearch;
+import io.github.shiftinglabs.shifting.app.repository.github.GitHubActionsClient;
+import io.github.shiftinglabs.shifting.app.repository.github.GitHubActionsClient.JobTail;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubFinder;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubFinder.IssueDetail;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubFinder.IssueInvolvement;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubFinder.PullRequestInvolvement;
+import io.github.shiftinglabs.shifting.app.repository.github.GitHubPullRequestReadClient;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
+import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
+import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -34,6 +45,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -43,21 +55,32 @@ import static io.github.shiftinglabs.shifting.app.companion.CompanionReadBounds.
 import static io.github.shiftinglabs.shifting.app.companion.CompanionReadBounds.text;
 import static java.util.Objects.requireNonNull;
 
-/** A phone's pull request and issue lists, and an issue's page, read from GitHub.com with this Cloud host's own sign-in. */
+/**
+ * A phone's pull request and issue lists, an issue's page, a pull request's commits, a check's job and a link's lines of code, read from
+ * GitHub.com with this Cloud host's own sign-in.
+ */
 @Service
 public class CompanionGitHubReader
 {
     /** GitHub.com's owner/name, as the phone checks it: never a "." or ".." for either part. */
     private static final Pattern REPOSITORY = Pattern.compile("(?!\\.\\.?/)[A-Za-z0-9._-]+/(?!\\.\\.?$)[A-Za-z0-9._-]+");
 
+    /** As much of a job's log as a phone's check sheet shows. */
+    private static final int LOG_TAIL_BYTES = 8192;
+
     private final GitHubFinder finder;
+    private final GitHubPullRequestReadClient pullRequests;
+    private final GitHubActionsClient actions;
     private final CredentialService credentials;
     private final ObjectMapper mapper;
     private final Clock clock;
 
-    public CompanionGitHubReader(GitHubFinder finder, CredentialService credentials, ObjectMapper mapper, Clock clock)
+    public CompanionGitHubReader(GitHubFinder finder, GitHubPullRequestReadClient pullRequests, GitHubActionsClient actions, CredentialService credentials, ObjectMapper mapper,
+            Clock clock)
     {
         this.finder = requireNonNull(finder, "finder is null");
+        this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
+        this.actions = requireNonNull(actions, "actions is null");
         this.credentials = requireNonNull(credentials, "credentials is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
@@ -119,6 +142,62 @@ public class CompanionGitHubReader
         return issue;
     }
 
+    /** A pull request's commits, oldest first, each by its message's first line. */
+    public PullRequestCommits commits(String repository, int number)
+    {
+        PullRequestRef pullRequest = pullRequest(repository, number);
+        List<Commit> commits = new ArrayList<>(pullRequests.fetchPrDiffCommits(credentials.resolveGitHubToken(), pullRequest, ImmutableList.of(), Optional.empty())
+                .orElse(ImmutableList.of()).stream().limit(250)
+                .map(commit -> new Commit(text(commit.sha(), 64), text(Optional.ofNullable(commit.message()).orElse("").lines().findFirst().orElse(""), 256),
+                        text(Optional.ofNullable(commit.author()).orElse("ghost"), 256), Optional.ofNullable(commit.authoredAt()).map(Instant::toEpochMilli)))
+                .toList());
+        PullRequestCommits answer = new PullRequestCommits(1, clock.millis(), repository, number, commits, false);
+        // The oldest commits give way first, so the list fits one answer.
+        while (!fits(mapper, answer) && !commits.isEmpty()) {
+            commits.removeFirst();
+            answer = new PullRequestCommits(1, clock.millis(), repository, number, commits, true);
+        }
+        return answer;
+    }
+
+    /** A check's job: its steps and the end of its log. */
+    public CheckJob job(String repository, int number, long job)
+    {
+        PullRequestRef pullRequest = pullRequest(repository, number);
+        if (job < 1) {
+            throw invalid();
+        }
+        JobTail tail = actions.jobTail(credentials.resolveGitHubToken(), pullRequest, job, LOG_TAIL_BYTES);
+        List<JobStep> steps = tail.steps().stream().limit(100).map(step -> new JobStep(text(step.name(), 200), text(step.status(), 32),
+                step.conclusion().map(conclusion -> text(conclusion, 32)), step.startedAt().map(Instant::toEpochMilli), step.completedAt().map(Instant::toEpochMilli)))
+                .collect(toImmutableList());
+        return new CheckJob(1, clock.millis(), repository, number, job, steps, text(tail.log(), LOG_TAIL_BYTES), tail.steps().size() > steps.size());
+    }
+
+    /** Lines {@code first} through {@code last} of a file at a commit or branch, as a link to code names them: at most 4. */
+    public CodeLines codeLines(String repository, String path, String ref, int first, int last)
+    {
+        if (!REPOSITORY.matcher(repository).matches() || path.isEmpty() || path.length() > 1024 || path.codePoints().anyMatch(Character::isISOControl)
+                || Arrays.stream(path.split("/", -1)).anyMatch(part -> part.isEmpty() || part.equals(".") || part.equals(".."))
+                || ref.isEmpty() || ref.length() > 256 || ref.codePoints().anyMatch(Character::isISOControl) || first < 1 || last < first) {
+            throw invalid();
+        }
+        String[] parts = repository.split("/");
+        List<String> lines = pullRequests.fetchRepositoryFileLines(credentials.resolveGitHubToken(), RepoRef.of(parts[0], parts[1]), path, ref, first,
+                (int) Math.min(last, first + 3L)).orElse(ImmutableList.of());
+        List<String> shown = lines.stream().map(line -> text(line, 2048)).collect(toImmutableList());
+        return new CodeLines(1, clock.millis(), repository, path, ref, first, shown, !shown.equals(lines));
+    }
+
+    private static PullRequestRef pullRequest(String repository, int number)
+    {
+        if (!REPOSITORY.matcher(repository).matches() || number < 1) {
+            throw invalid();
+        }
+        String[] parts = repository.split("/");
+        return PullRequestRef.of(parts[0], parts[1], number);
+    }
+
     private Issue page(IssueDetail detail, String repository, int number, String body, List<IssueComment> comments, boolean truncated)
     {
         return new Issue(1, clock.millis(), repository, number, issue(detail.issue()), body, detail.url().filter(url -> url.startsWith("https://") && url.length() <= 2048),
@@ -144,6 +223,6 @@ public class CompanionGitHubReader
 
     private static ResponseStatusException invalid()
     {
-        return new ResponseStatusException(HttpStatus.BAD_REQUEST, "The search is not one a phone asks");
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, "The read is not one a phone asks");
     }
 }

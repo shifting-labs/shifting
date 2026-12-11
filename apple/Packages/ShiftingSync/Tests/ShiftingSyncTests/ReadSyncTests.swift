@@ -163,15 +163,17 @@ import Testing
   }
 }
 
-/// A Cloud host searches GitHub.com for a list, or reads an issue's page, with its own sign-in: only for a host, and only with
-/// `owner/name` repositories, a known involvement and words that carry no control characters.
+/// A Cloud host searches GitHub.com for a list, or reads an issue's page, a pull request's commits, a check's job or a link's lines,
+/// with its own sign-in: only for a host, and only with `owner/name` repositories, a known involvement, words that carry no control
+/// characters and a file path with no parent step.
 @Test func searchesAndIssuePagesGoOnlyToACloudHost() throws {
   let f = try ReadFixture()
   let host = UUID()
   let queries = [ReadQuery.pullRequestSearch(repositories: ["owner/app", "owner/site.github.io"], involvement: "reviewRequested", closed: false, text: "fix upload",
                                              requester: true, after: nil),
                  .issueSearch(repositories: ["owner/app"], involvement: "mentioned", closed: true, text: "", after: "Y3Vyc29yOjI1"),
-                 .issue(repository: "owner/app", number: 12)]
+                 .issue(repository: "owner/app", number: 12), .pullRequestCommits(repository: "owner/app", number: 7),
+                 .checkJob(repository: "owner/app", number: 7, job: 99), .codeLines(repository: "owner/app", path: "src/Upload.java", ref: "4f50ae6", first: 141, last: 144)]
   for query in queries {
     #expect(!query.isAnsweredByMac)
     let asked = try ReadInterest(grantID: UUID(), phoneID: f.phone.id, destinationMacID: host, accountScope: PairingAccount.scope(hostID: host),
@@ -184,7 +186,11 @@ import Testing
                  .pullRequestSearch(repositories: ["owner/app"], involvement: "everyone", closed: false, text: "", requester: false, after: nil),
                  .issueSearch(repositories: ["owner/app"], involvement: "assigned", closed: false, text: "a\nb", after: nil),
                  .issueSearch(repositories: ["owner/app"], involvement: "assigned", closed: false, text: "", after: ""),
-                 .issue(repository: "owner", number: 1), .issue(repository: "owner/app", number: 0)]
+                 .issue(repository: "owner", number: 1), .issue(repository: "owner/app", number: 0), .checkJob(repository: "owner/app", number: 7, job: 0),
+                 .codeLines(repository: "owner/app", path: "../secrets", ref: "main", first: 1, last: 1),
+                 .codeLines(repository: "owner/app", path: "src//a", ref: "main", first: 1, last: 1),
+                 .codeLines(repository: "owner/app", path: "a", ref: "main\n", first: 1, last: 1),
+                 .codeLines(repository: "owner/app", path: "a", ref: "main", first: 5, last: 4)]
   {
     #expect(throws: PairingError.invalidData) { try unsafe.validate() }
   }

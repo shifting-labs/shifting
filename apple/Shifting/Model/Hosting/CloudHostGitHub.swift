@@ -16,7 +16,7 @@ import ShiftingSync
 
 /// GitHub.com as the Cloud host reads it with its own sign-in, while the account's phones use the server: the lists and an issue's page
 /// that this iPhone reads from GitHub itself otherwise, in the same shapes, so the screens that show them don't change. Nothing else is
-/// read this way; pull request pages go to the host as their own reads.
+/// read this way.
 struct CloudHostGitHub: HostingClient {
   /// Asks the host for one read and waits for its answer.
   let ask: @MainActor @Sendable (ReadQuery) async throws -> ReadData
@@ -50,8 +50,7 @@ struct CloudHostGitHub: HostingClient {
     return page.detail
   }
 
-  // ponytail: the rest are pull request pages, which go to the host as their own reads, or reads no flow-2 screen asks yet (a
-  // check's log, a pull request's commits, a permalink's lines).
+  /// The rest go to the host as their own reads: pull request pages, a pull request's commits, a check's job and a link's lines.
   func pullRequests(repository _: String, after _: String?) async throws -> HostingPullRequestPage {
     throw HostingClientError.unavailable
   }
@@ -230,5 +229,94 @@ struct ReadIssue: Decodable, Equatable, Sendable {
   var detail: HostingIssueDetail {
     HostingIssueDetail(issue: issue.issue, body: body, url: url, comments: comments.map { HostingIssueComment(author: $0.author, at: $0.at.map(Date.init(milliseconds:)), body: $0.body) },
                        assignees: assignees, milestone: milestone, linked: linked)
+  }
+}
+
+/// A pull request's commits as a Cloud host read them, oldest first.
+struct ReadPullRequestCommits: Decodable, Equatable, Sendable {
+  struct Commit: Decodable, Equatable, Sendable {
+    let sha: String
+    let title: String
+    let author: String
+    let at: Int64?
+  }
+
+  let version: Int
+  let generatedAt: Int64
+  let repository: String
+  let number: Int
+  let commits: [Commit]
+
+  func validate() throws {
+    try ReadBounds.envelope(version, generatedAt)
+    try ReadBounds.prNumber(number)
+    try ReadBounds.count(commits, 250)
+    for commit in commits {
+      try ReadBounds.text(commit.sha, 64)
+      try ReadBounds.text(commit.title, 256)
+      try ReadBounds.text(commit.author, 256)
+      try ReadBounds.optionalTime(commit.at)
+    }
+  }
+
+  var list: [HostingCommit] {
+    commits.map { HostingCommit(sha: $0.sha, title: $0.title, author: $0.author, at: $0.at.map(Date.init(milliseconds:))) }
+  }
+}
+
+/// A check's job as a Cloud host read it: its steps and the end of its log as GitHub wrote it.
+struct ReadCheckJob: Decodable, Equatable, Sendable {
+  struct Step: Decodable, Equatable, Sendable {
+    let name: String
+    let status: String
+    let conclusion: String?
+    let startedAt: Int64?
+    let completedAt: Int64?
+  }
+
+  let version: Int
+  let generatedAt: Int64
+  let repository: String
+  let number: Int
+  let job: Int64
+  let steps: [Step]
+  let log: String
+
+  func validate() throws {
+    try ReadBounds.envelope(version, generatedAt)
+    try ReadBounds.prNumber(number)
+    try ReadBounds.count(steps, 100)
+    try ReadBounds.text(log, 8192)
+    for step in steps {
+      try ReadBounds.text(step.name, 200)
+      try ReadBounds.optionalTime(step.startedAt)
+      try ReadBounds.optionalTime(step.completedAt)
+    }
+    guard job > 0 else { throw PairingError.invalidData }
+  }
+
+  /// As this iPhone's own read shows it, the log's noise taken out.
+  var sheet: HostingJob {
+    HostingJob(steps: steps.map {
+      HostingCheck(name: $0.name, status: $0.status, conclusion: $0.conclusion, startedAt: $0.startedAt.map(Date.init(milliseconds:)),
+                   completedAt: $0.completedAt.map(Date.init(milliseconds:)))
+    }, log: HostingHTTP.tail(Data(log.utf8)))
+  }
+}
+
+/// The lines a link to code names, as a Cloud host read them: at most 4, none when the file has no such lines.
+struct ReadCodeLines: Decodable, Equatable, Sendable {
+  let version: Int
+  let generatedAt: Int64
+  let repository: String
+  let path: String
+  let ref: String
+  let first: Int
+  let lines: [String]
+
+  func validate() throws {
+    try ReadBounds.envelope(version, generatedAt)
+    try ReadBounds.count(lines, 4)
+    try lines.forEach { try ReadBounds.text($0, 2048) }
   }
 }

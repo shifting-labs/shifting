@@ -45,6 +45,9 @@ enum ReadData: Equatable, Sendable {
   case pullRequestSearch(ReadPullRequestSearch)
   case issueSearch(ReadIssueSearch)
   case issue(ReadIssue)
+  case pullRequestCommits(ReadPullRequestCommits)
+  case checkJob(ReadCheckJob)
+  case codeLines(ReadCodeLines)
 
   static func decode(_ data: Data, query: ReadQuery) throws -> Self {
     guard !data.isEmpty, data.count <= 128 * 1024 else { throw PairingError.invalidData }
@@ -187,6 +190,21 @@ enum ReadData: Equatable, Sendable {
       try value.validate()
       guard value.repository == repository, value.number == number else { throw PairingError.invalidData }
       return .issue(value)
+    case let .pullRequestCommits(repository, number):
+      let value = try decoder.decode(ReadPullRequestCommits.self, from: data)
+      try value.validate()
+      guard value.repository == repository, value.number == number else { throw PairingError.invalidData }
+      return .pullRequestCommits(value)
+    case let .checkJob(repository, number, job):
+      let value = try decoder.decode(ReadCheckJob.self, from: data)
+      try value.validate()
+      guard value.repository == repository, value.number == number, value.job == job else { throw PairingError.invalidData }
+      return .checkJob(value)
+    case let .codeLines(repository, path, ref, first, _):
+      let value = try decoder.decode(ReadCodeLines.self, from: data)
+      try value.validate()
+      guard value.repository == repository, value.path == path, value.ref == ref, value.first == first else { throw PairingError.invalidData }
+      return .codeLines(value)
     }
   }
 }

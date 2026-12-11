@@ -504,6 +504,32 @@ class TestGitHubActionsClient
     }
 
     @Test
+    void readsAJobsStepsAndTheEndOfItsLogForAPhone()
+    {
+        Fixture fixture = fixture();
+        fixture.apiServer.expect(requestTo("https://api.github.test/repos/owner/repo/actions/jobs/902"))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + PAT))
+                .andRespond(withSuccess("""
+                        {"id":902,"name":"build","status":"completed","conclusion":"failure","steps":[
+                          {"number":1,"name":"Set up job","status":"completed","conclusion":"success","started_at":"2026-12-11T10:00:00Z","completed_at":"2026-12-11T10:00:05Z"},
+                          {"number":2,"name":"Test","status":"in_progress","conclusion":null,"started_at":"2026-12-11T10:00:05Z","completed_at":null}]}
+                        """, MediaType.APPLICATION_JSON));
+        fixture.apiServer.expect(requestTo("https://api.github.test/repos/owner/repo/actions/jobs/902/logs"))
+                .andRespond(withStatus(HttpStatus.FOUND).header(HttpHeaders.LOCATION, "https://logs.github.test/job-902"));
+        // 221 bytes: the last 64 start inside an "é".
+        fixture.logServer.expect(requestTo("https://logs.github.test/job-902")).andRespond(withSuccess("é".repeat(100) + "\nerror: tests failed\n", MediaType.TEXT_PLAIN));
+
+        GitHubActionsClient.JobTail tail = fixture.client.jobTail(PAT, PULL_REQUEST, 902, 64);
+
+        assertThat(tail.steps()).containsExactly(
+                new GitHubActionsClient.JobTail.Step("Set up job", "completed", Optional.of("success"), Optional.of(Instant.parse("2026-12-11T10:00:00Z")),
+                        Optional.of(Instant.parse("2026-12-11T10:00:05Z"))),
+                new GitHubActionsClient.JobTail.Step("Test", "in_progress", Optional.empty(), Optional.of(Instant.parse("2026-12-11T10:00:05Z")), Optional.empty()));
+        assertThat(tail.log()).isEqualTo("é".repeat(21) + "\nerror: tests failed\n");
+        fixture.verify();
+    }
+
+    @Test
     void followsLogRedirectWithoutCredentialsAndStoresBoundedRedactedBlob()
     {
         Fixture fixture = fixture();

@@ -208,13 +208,13 @@ struct PullRequestScreen: View {
     }
   }
 
-  /// The lines a permalink alone on its line embeds, from GitHub with this iPhone's sign-in.
+  /// The lines a permalink alone on its line embeds, from GitHub with this iPhone's sign-in or by the Cloud host.
   private var codeLines: @MainActor @Sendable (URL) async -> [String]? {
     if store.isPreview {
       return { SampleData.codeLines($0) }
     }
-    let (sync, workspaceID, macID) = (sync, request.workspaceID, request.macID)
-    return { url in await sync.codeLines(url, workspaceID: workspaceID, macID: macID) }
+    let (sync, workspaceID, macID, store) = (sync, request.workspaceID, request.macID, store)
+    return { url in await sync.codeLines(url, workspaceID: workspaceID, macID: macID, store: store) }
   }
 
   private var query: ReadQuery {
@@ -701,7 +701,7 @@ struct PullRequestScreen: View {
     let rerunnable = detail.state.lowercased() == "open" && detail.viewerCanWrite == true && check.completedAt != nil
     overlays.sheet {
       CheckSheet(check: check, load: {
-        store.isPreview ? SampleData.job(check) : try await sync.job(job, workspaceID: request.workspaceID, macID: request.macID)
+        store.isPreview ? SampleData.job(check) : try await sync.job(job, number: request.number, workspaceID: request.workspaceID, macID: request.macID, store: store)
       }, rerun: rerunnable ? { await Self.rerun(job, request: request, sync: sync, store: store, overlays: overlays) } : nil)
     }
   }
@@ -1109,7 +1109,7 @@ struct PullRequestScreen: View {
     if store.isPreview {
       return SampleData.commits(request.number, now: .now)
     }
-    return await (try? sync.commits(workspaceID: request.workspaceID, number: request.number, macID: request.macID)) ?? []
+    return await (try? sync.commits(workspaceID: request.workspaceID, number: request.number, macID: request.macID, store: store)) ?? []
   }
 
   /// The pull request's commits, oldest first, as GitHub's Changes lists them.

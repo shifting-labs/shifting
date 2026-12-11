@@ -365,6 +365,38 @@ public final class CompanionReadContract
 
     public record IssueLink(int number, String title, boolean closed) {}
 
+    /** A pull request's commits, oldest first, read by a Cloud host: GitHub lists at most 250. */
+    public record PullRequestCommits(int version, long generatedAt, String repository, int number, List<Commit> commits, boolean truncated)
+    {
+        public PullRequestCommits
+        {
+            commits = ImmutableList.copyOf(commits);
+        }
+    }
+
+    /** A commit by the first line of its message. */
+    public record Commit(String sha, String title, String author, Optional<Long> at) {}
+
+    /** A check's job on a pull request, read by a Cloud host: its steps and the end of its log. */
+    public record CheckJob(int version, long generatedAt, String repository, int number, long job, List<JobStep> steps, String log, boolean truncated)
+    {
+        public CheckJob
+        {
+            steps = ImmutableList.copyOf(steps);
+        }
+    }
+
+    public record JobStep(String name, String status, Optional<String> conclusion, Optional<Long> startedAt, Optional<Long> completedAt) {}
+
+    /** The lines a link to code names, at most 4, read by a Cloud host; empty when the file has no such lines. */
+    public record CodeLines(int version, long generatedAt, String repository, String path, String ref, int first, List<String> lines, boolean truncated)
+    {
+        public CodeLines
+        {
+            lines = ImmutableList.copyOf(lines);
+        }
+    }
+
     /** A page of a task host's pull requests, from its own pull request data. */
     public record PullRequests(int version, long generatedAt, @JsonProperty("workspaceID") String workspaceId, @JsonProperty("hostingAccountID") long hostingAccountId,
             @JsonProperty("hostingRepositoryID") long hostingRepositoryId, String provider, String serverHost, Optional<Long> lastMetadataSyncAt, int page, int pageSize,

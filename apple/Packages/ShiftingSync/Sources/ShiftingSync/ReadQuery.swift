@@ -67,13 +67,19 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
   case issueSearch(repositories: [String], involvement: String, closed: Bool, text: String, after: String?)
   /// An issue's page, read by a Cloud host.
   case issue(repository: String, number: Int)
+  /// A pull request's commits, oldest first, read by a Cloud host.
+  case pullRequestCommits(repository: String, number: Int)
+  /// A check's job on a pull request, its steps and the end of its log, read by a Cloud host.
+  case checkJob(repository: String, number: Int, job: Int64)
+  /// Lines `first` through `last` of a file at a commit or branch, as a link to code names them, read by a Cloud host: at most 4.
+  case codeLines(repository: String, path: String, ref: String, first: Int, last: Int)
 
   private enum Field: String, CodingKey {
     case kind, conversationID, limit, workspaceID, page, pageSize, number, taskID, expectedHead, path, workItemID, before, turnID, step, cloudID, issueID, search, zone,
-         repositoryID, connectionID, project, repositories, involvement, closed, text, requester, after, repository
+         repositoryID, connectionID, project, repositories, involvement, closed, text, requester, after, repository, job, ref, first, last
   }
 
-  private enum Kind: String, Codable { case catalog, conversations, assistantHome, messages, pullRequests, pullRequest, workItems, workItem, taskResults, task, taskTurns, taskStep, taskTurnFile, pullRequestDiscussion, pullRequestFiles, pullRequestPatch, pullRequestReview, jiraTicket, openTasks, usage, repositorySearch, repositoryPreview, repositories, workLinkCandidates, workDraft, jiraSites, jiraIssueTypes, pullRequestSearch, issueSearch, issue }
+  private enum Kind: String, Codable { case catalog, conversations, assistantHome, messages, pullRequests, pullRequest, workItems, workItem, taskResults, task, taskTurns, taskStep, taskTurnFile, pullRequestDiscussion, pullRequestFiles, pullRequestPatch, pullRequestReview, jiraTicket, openTasks, usage, repositorySearch, repositoryPreview, repositories, workLinkCandidates, workDraft, jiraSites, jiraIssueTypes, pullRequestSearch, issueSearch, issue, pullRequestCommits, checkJob, codeLines }
 
   public init(from decoder: any Decoder) throws {
     let v = try decoder.container(keyedBy: Field.self)
@@ -125,6 +131,12 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
       self = try .issueSearch(repositories: v.decode([String].self, forKey: .repositories), involvement: v.decode(String.self, forKey: .involvement),
                               closed: v.decode(Bool.self, forKey: .closed), text: v.decode(String.self, forKey: .text), after: v.decodeIfPresent(String.self, forKey: .after))
     case .issue: self = try .issue(repository: v.decode(String.self, forKey: .repository), number: v.decode(Int.self, forKey: .number))
+    case .pullRequestCommits: self = try .pullRequestCommits(repository: v.decode(String.self, forKey: .repository), number: v.decode(Int.self, forKey: .number))
+    case .checkJob:
+      self = try .checkJob(repository: v.decode(String.self, forKey: .repository), number: v.decode(Int.self, forKey: .number), job: v.decode(Int64.self, forKey: .job))
+    case .codeLines:
+      self = try .codeLines(repository: v.decode(String.self, forKey: .repository), path: v.decode(String.self, forKey: .path), ref: v.decode(String.self, forKey: .ref),
+                            first: v.decode(Int.self, forKey: .first), last: v.decode(Int.self, forKey: .last))
     case .workDraft: self = try .workDraft(conversationID: v.decode(String.self, forKey: .conversationID))
     case .jiraSites: self = .jiraSites
     case .jiraIssueTypes:
@@ -239,6 +251,22 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
       try v.encode(Kind.issue, forKey: .kind)
       try v.encode(repository, forKey: .repository)
       try v.encode(number, forKey: .number)
+    case let .pullRequestCommits(repository, number):
+      try v.encode(Kind.pullRequestCommits, forKey: .kind)
+      try v.encode(repository, forKey: .repository)
+      try v.encode(number, forKey: .number)
+    case let .checkJob(repository, number, job):
+      try v.encode(Kind.checkJob, forKey: .kind)
+      try v.encode(repository, forKey: .repository)
+      try v.encode(number, forKey: .number)
+      try v.encode(job, forKey: .job)
+    case let .codeLines(repository, path, ref, first, last):
+      try v.encode(Kind.codeLines, forKey: .kind)
+      try v.encode(repository, forKey: .repository)
+      try v.encode(path, forKey: .path)
+      try v.encode(ref, forKey: .ref)
+      try v.encode(first, forKey: .first)
+      try v.encode(last, forKey: .last)
     case let .workDraft(conversationID):
       try v.encode(Kind.workDraft, forKey: .kind)
       try v.encode(conversationID, forKey: .conversationID)
@@ -260,7 +288,7 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
   /// Pull requests are read by the phone from GitHub or GitLab, or answered by a task host; only a private review's findings come from a Mac.
   public var isAnsweredByMac: Bool {
     switch self {
-    case .pullRequests, .pullRequest, .pullRequestDiscussion, .pullRequestFiles, .pullRequestPatch, .pullRequestSearch, .issueSearch, .issue: false
+    case .pullRequests, .pullRequest, .pullRequestDiscussion, .pullRequestFiles, .pullRequestPatch, .pullRequestSearch, .issueSearch, .issue, .pullRequestCommits, .checkJob, .codeLines: false
     default: true
     }
   }
@@ -328,8 +356,16 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
       try Self.search(repositories, involvement, ["any", "authored", "reviewRequested"], text, after)
     case let .issueSearch(repositories, involvement, _, text, after):
       try Self.search(repositories, involvement, ["assigned", "created", "mentioned"], text, after)
-    case let .issue(repository, number):
+    case let .issue(repository, number), let .pullRequestCommits(repository, number):
       guard Self.isRepository(repository), (1 ... 2_147_483_647).contains(number) else { throw PairingError.invalidData }
+    case let .checkJob(repository, number, job):
+      guard Self.isRepository(repository), (1 ... 2_147_483_647).contains(number), job > 0 else { throw PairingError.invalidData }
+    case let .codeLines(repository, path, ref, first, last):
+      let control = { (text: String) in text.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) }
+      guard Self.isRepository(repository), (1 ... 1024).contains(path.utf8.count), !control(path),
+            path.split(separator: "/", omittingEmptySubsequences: false).allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }),
+            (1 ... 256).contains(ref.utf8.count), !control(ref), (1 ... 2_147_483_647).contains(first), (first ... 2_147_483_647).contains(last)
+      else { throw PairingError.invalidData }
     }
   }
 

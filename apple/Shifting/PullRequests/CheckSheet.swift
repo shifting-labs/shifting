@@ -86,7 +86,7 @@ struct CheckSheet: View {
       job = try await load()
       failure = nil
     } catch {
-      failure = (error as? HostingClientError ?? .unavailable).localizedDescription
+      failure = (error as? LocalizedError)?.errorDescription ?? HostingClientError.unavailable.localizedDescription
     }
   }
 

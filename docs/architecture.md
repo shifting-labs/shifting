@@ -395,7 +395,9 @@ under that repository as it would show its own read. A change goes to the host
 too, under the host's own account from its last answer, never from the phone.
 The GitHub tab's pull request and issue lists, and an issue's page, are the
 host's reads too: it runs the phone's own GitHub.com searches with its sign-in,
-and each row stays in the repository the phone listed it under.
+and each row stays in the repository the phone listed it under. So are a pull
+request's commits, a check's steps and the end of its log, and the lines a link
+to code shows.
 
 The first time a phone has a Cloud host and no choice has reached it, it asks
 once whether to use the server for everything; Not now keeps iCloud on that

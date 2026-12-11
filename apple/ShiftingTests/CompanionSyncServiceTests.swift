@@ -1568,6 +1568,16 @@ struct CompanionSyncServiceTests {
       case .issue("owner/workspace-1", 12):
         return ["version": 1, "generatedAt": now, "truncated": false, "repository": "owner/workspace-1", "number": 12, "issue": issue, "body": "Large files fail.",
                 "url": NSNull(), "comments": [["author": "sam", "at": now, "body": "Same here."]], "assignees": [], "milestone": NSNull(), "linked": []]
+      case .pullRequestCommits("owner/workspace-1", 7):
+        return ["version": 1, "generatedAt": now, "truncated": false, "repository": "owner/workspace-1", "number": 7,
+                "commits": [["sha": head, "title": "Fix the upload", "author": "alex", "at": now]]]
+      case .checkJob("owner/workspace-1", 7, 99):
+        return ["version": 1, "generatedAt": now, "truncated": false, "repository": "owner/workspace-1", "number": 7, "job": 99,
+                "steps": [["name": "Test", "status": "completed", "conclusion": "failure", "startedAt": now, "completedAt": NSNull()]],
+                "log": "2026-12-11T10:00:00.0000000Z \u{1B}[31merror: tests failed\u{1B}[0m"]
+      case .codeLines("owner/other", "src/Upload.java", "4f50ae6", 141, 142):
+        return ["version": 1, "generatedAt": now, "truncated": false, "repository": "owner/other", "path": "src/Upload.java", "ref": "4f50ae6", "first": 141,
+                "lines": ["try {", "  upload();"]]
       case .pullRequest(named, 7): break
       default: return nil
       }
@@ -1600,6 +1610,14 @@ struct CompanionSyncServiceTests {
     #expect(found.viewer == "alex" && found.pullRequests.map(\.pullRequest.number) == [7] && found.pullRequests.first?.pullRequest.checks == .passing)
     let issue = try await service.issue(12, workspaceID: "workspace-1", macID: fixture.mac.id, store: store)
     #expect(issue.issue.title == "Uploads fail" && issue.comments.map(\.body) == ["Same here."])
+
+    // A private review's commits, a check's steps and log, and a link's lines are the host's reads too, with no sign-in on this iPhone.
+    let commits = try await service.commits(workspaceID: "workspace-1", number: 7, macID: fixture.mac.id, store: store)
+    #expect(commits.map(\.sha) == [head] && commits.first?.title == "Fix the upload")
+    let job = try await service.job(99, number: 7, workspaceID: "workspace-1", macID: fixture.mac.id, store: store)
+    #expect(job.steps.map(\.conclusion) == ["failure"] && job.log == "error: tests failed")
+    let link = try #require(URL(string: "https://github.com/owner/other/blob/4f50ae6/src/Upload.java#L141-L142"))
+    #expect(await service.codeLines(link, workspaceID: "workspace-1", macID: fixture.mac.id, store: store) == ["try {", "  upload();"])
   }
 
   /// In flow 2 a Mac's status and source come by the server, as a Cloud host's do, and iCloud's older copy changes nothing. Back on

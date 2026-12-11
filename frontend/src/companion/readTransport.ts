@@ -51,7 +51,11 @@ export type ReadQuery = { kind: 'catalog' | 'conversations' | 'assistantHome' | 
   // A phone's pull request and issue lists, and an issue's page, read by a Cloud host from GitHub.com with its own sign-in.
   | { kind: 'pullRequestSearch'; repositories: string[]; involvement: string; closed: boolean; text: string; requester: boolean; after: string | null }
   | { kind: 'issueSearch'; repositories: string[]; involvement: string; closed: boolean; text: string; after: string | null }
-  | { kind: 'issue'; repository: string; number: number };
+  | { kind: 'issue'; repository: string; number: number }
+  // A pull request's commits, a check's job and a link's lines of code, read the same way.
+  | { kind: 'pullRequestCommits'; repository: string; number: number }
+  | { kind: 'checkJob'; repository: string; number: number; job: number }
+  | { kind: 'codeLines'; repository: string; path: string; ref: string; first: number; last: number };
 export type ReadRequest = { request: SignedRequest; query: ReadQuery };
 
 const { text, id, integer, flag: boolean, version, list, uuid, oneOf } = readChecks('companion display');
@@ -181,6 +185,17 @@ const cursor = (value: unknown): string => {
   if (!result || /\p{Cc}/u.test(result)) throw new Error('Invalid companion search cursor.');
   return result;
 };
+/** A file in a repository, never with an empty, "." or ".." step. */
+const filePath = (value: unknown): string => {
+  const result = text(1024)(value);
+  if (!result || /\p{Cc}/u.test(result) || result.split('/').some(part => !part || part === '.' || part === '..')) throw new Error('Invalid companion file path.');
+  return result;
+};
+const gitRef = (value: unknown): string => {
+  const result = text(256)(value);
+  if (!result || /\p{Cc}/u.test(result)) throw new Error('Invalid companion git ref.');
+  return result;
+};
 const searched = (value: unknown): string[] => {
   const names = list(fullName, 50)(value) as string[];
   if (names.length === 0) throw new Error('Invalid companion search.');
@@ -255,6 +270,11 @@ const schemas: Record<ReadQuery['kind'], Parse> = {
   issue: fields({ ...envelope, repository: fullName, number: positive, issue: foundIssue, body: text(16 * 1024), url: nullable(text(2048)),
     comments: list(fields({ author: text(256), at: nullable(number), body: text(2048) }), 30), assignees: list(text(256), 20), milestone: nullable(text(256)),
     linked: list(fields({ number: positive, title: text(2000), closed: boolean }), 10) }),
+  pullRequestCommits: fields({ ...envelope, repository: fullName, number: positive,
+    commits: list(fields({ sha: text(64), title: text(256), author: text(256), at: nullable(number) }), 250) }),
+  checkJob: fields({ ...envelope, repository: fullName, number: positive, job: positive, log: text(8192),
+    steps: list(fields({ name: text(200), status: text(32), conclusion: nullable(text(32)), startedAt: nullable(number), completedAt: nullable(number) }), 100) }),
+  codeLines: fields({ ...envelope, repository: fullName, path: filePath, ref: gitRef, first: positive, lines: list(text(2048), 4) }),
 };
 
 function query(value: unknown): ReadQuery {
@@ -323,7 +343,13 @@ function query(value: unknown): ReadQuery {
     case 'issueSearch': return { kind: row.kind, repositories: searched(row.repositories),
       involvement: oneOf('assigned', 'created', 'mentioned')(row.involvement) as string, closed: boolean(row.closed), text: words(row.text),
       after: row.after === undefined || row.after === null ? null : cursor(row.after) };
-    case 'issue': return { kind: row.kind, repository: fullName(row.repository), number: integer(1, 2_147_483_647)(row.number) };
+    case 'issue': case 'pullRequestCommits': return { kind: row.kind, repository: fullName(row.repository), number: integer(1, 2_147_483_647)(row.number) };
+    case 'checkJob': return { kind: row.kind, repository: fullName(row.repository), number: integer(1, 2_147_483_647)(row.number), job: positive(row.job) };
+    case 'codeLines': {
+      const first = integer(1, 2_147_483_647)(row.first);
+      return { kind: row.kind, repository: fullName(row.repository), path: filePath(row.path), ref: gitRef(row.ref), first,
+        last: integer(first, 2_147_483_647)(row.last) };
+    }
     default: throw new Error('Unsupported companion read query.');
   }
 }
@@ -391,6 +417,10 @@ export function readRoute(query: ReadQuery): string {
       ...query.repositories.map(name => ['repository', name]), ['involvement', query.involvement], ['closed', String(query.closed)], ['text', query.text],
       ...query.kind === 'pullRequestSearch' ? [['requester', String(query.requester)]] : [], ...query.after === null ? [] : [['after', query.after]]])}`;
     case 'issue': return `/github/issues/${query.number}?${new URLSearchParams({ repository: query.repository })}`;
+    case 'pullRequestCommits': return `/github/pull-requests/${query.number}/commits?${new URLSearchParams({ repository: query.repository })}`;
+    case 'checkJob': return `/github/pull-requests/${query.number}/jobs/${query.job}?${new URLSearchParams({ repository: query.repository })}`;
+    case 'codeLines': return `/github/code-lines?${new URLSearchParams({ repository: query.repository, path: query.path, ref: query.ref, first: String(query.first),
+      last: String(query.last) })}`;
   }
 }
 
@@ -410,7 +440,9 @@ export function readProjection(query: ReadQuery, value: unknown): string {
     || query.kind === 'jiraTicket' && (projection.cloudID !== query.cloudID || projection.issueID !== query.issueID)
     || (query.kind === 'openTasks' || query.kind === 'repositorySearch' || query.kind === 'workLinkCandidates') && projection.search !== query.search
     || query.kind === 'repositoryPreview' && projection.repositoryID !== query.repositoryID
-    || query.kind === 'issue' && projection.repository !== query.repository
+    || (query.kind === 'issue' || query.kind === 'pullRequestCommits' || query.kind === 'checkJob' || query.kind === 'codeLines') && projection.repository !== query.repository
+    || query.kind === 'checkJob' && projection.job !== query.job
+    || query.kind === 'codeLines' && (projection.path !== query.path || projection.ref !== query.ref || projection.first !== query.first)
     || query.kind === 'workDraft' && projection.conversationID !== query.conversationID
     || query.kind === 'jiraIssueTypes' && (projection.connectionID !== query.connectionID || projection.cloudID !== query.cloudID || projection.project !== query.project)) throw new Error('The projection does not match the selected query.');
   if (query.kind === 'messages' && (projection.messages as unknown[]).length > query.limit

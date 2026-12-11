@@ -211,6 +211,28 @@ public class CompanionReadController
         return gitHub.issue(repository, number);
     }
 
+    @GetMapping("/github/pull-requests/{number}/commits")
+    public CompanionReadContract.PullRequestCommits commits(@PathVariable int number, @RequestParam String repository)
+    {
+        pairing.requirePaired();
+        return gitHub.commits(repository, number);
+    }
+
+    @GetMapping("/github/pull-requests/{number}/jobs/{job}")
+    public CompanionReadContract.CheckJob job(@PathVariable int number, @PathVariable long job, @RequestParam String repository)
+    {
+        pairing.requirePaired();
+        return gitHub.job(repository, number, job);
+    }
+
+    @GetMapping("/github/code-lines")
+    public CompanionReadContract.CodeLines codeLines(@RequestParam String repository, @RequestParam String path, @RequestParam String ref, @RequestParam int first,
+            @RequestParam int last)
+    {
+        pairing.requirePaired();
+        return gitHub.codeLines(repository, path, ref, first, last);
+    }
+
     @GetMapping("/repository-search")
     public CompanionReadContract.RepositorySearch repositorySearch(@RequestParam(defaultValue = "") String search)
     {

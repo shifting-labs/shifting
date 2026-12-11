@@ -56,6 +56,8 @@ import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.io.UncheckedIOException;
 import java.net.URI;
+import java.nio.ByteBuffer;
+import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -271,6 +273,61 @@ public class GitHubActionsClient
         catch (IOException failure) {
             throw new UncheckedIOException("Cannot read CI log", failure);
         }
+    }
+
+    /**
+     * A job's steps with their times and the end of its log, as a phone's check sheet shows them: at most {@code tailBytes} of the log,
+     * from a line's start where it can, with the sign-in's token taken out; empty while GitHub has no log.
+     */
+    public JobTail jobTail(String pat, PullRequestRef pullRequest, long jobId, int tailBytes)
+    {
+        JobResponse job = translating(() -> requireBody(get(gitHubRestClient, pat, "/repos/{owner}/{repo}/actions/jobs/{jobId}", pullRequest.owner(), pullRequest.repo(),
+                jobId).retrieve().body(JobResponse.class), "GitHub returned an empty job"));
+        List<JobTail.Step> steps = Optional.ofNullable(job.steps()).orElse(ImmutableList.of()).stream()
+                .filter(step -> step.name() != null && step.status() != null)
+                .map(step -> new JobTail.Step(step.name(), step.status(), Optional.ofNullable(step.conclusion()), Optional.ofNullable(step.startedAt()),
+                        Optional.ofNullable(step.completedAt())))
+                .collect(toImmutableList());
+        try {
+            Path temporary = Files.createTempFile("shifting-job-", ".log");
+            try {
+                // ponytail: the whole log is read to keep its end, as a CI repair reads it; a Range read when long logs make this slow.
+                if (retrieveLog(pat, pullRequest, jobId, temporary).isPresent()) {
+                    return new JobTail(steps, "");
+                }
+                try (SeekableByteChannel channel = Files.newByteChannel(temporary)) {
+                    ByteBuffer end = ByteBuffer.allocate((int) Math.min(channel.size(), tailBytes));
+                    channel.position(channel.size() - end.capacity());
+                    while (end.hasRemaining() && channel.read(end) >= 0) {
+                        // Reads until the buffer is full.
+                    }
+                    int start = 0;
+                    // The end may start inside a character.
+                    while (start < end.position() && (end.get(start) & 0xC0) == 0x80) {
+                        start++;
+                    }
+                    return new JobTail(steps, new String(end.array(), start, end.position() - start, StandardCharsets.UTF_8));
+                }
+            }
+            finally {
+                Files.deleteIfExists(temporary);
+            }
+        }
+        catch (IOException failure) {
+            throw new UncheckedIOException("Cannot read CI log", failure);
+        }
+    }
+
+    /** A job's steps and the end of its log. */
+    public record JobTail(List<Step> steps, String log)
+    {
+        public JobTail
+        {
+            steps = ImmutableList.copyOf(steps);
+            requireNonNull(log, "log is null");
+        }
+
+        public record Step(String name, String status, Optional<String> conclusion, Optional<Instant> startedAt, Optional<Instant> completedAt) {}
     }
 
     @Override
@@ -778,7 +835,9 @@ public class GitHubActionsClient
             int number,
             String name,
             String status,
-            String conclusion) {}
+            String conclusion,
+            @JsonProperty("started_at") Instant startedAt,
+            @JsonProperty("completed_at") Instant completedAt) {}
 
     private record GitHubCheckRunsResponse(@JsonProperty("total_count") int totalCount, @JsonProperty("check_runs") List<CheckRun> checkRuns)
     {

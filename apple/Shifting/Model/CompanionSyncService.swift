@@ -1350,8 +1350,14 @@ final class CompanionSyncService {
 
   /// Sends approve, merge, or close to GitHub or GitLab with this iPhone's own sign-in, then reads the pull request again,
   /// which is also how an unknown outcome is settled; a write is never retried.
-  /// A pull request's commits, oldest first, read from GitHub or GitLab with this iPhone's sign-in, to choose what a private review covers.
-  func commits(workspaceID: String, number: Int, macID: UUID) async throws -> [HostingCommit] {
+  /// A pull request's commits, oldest first, read from GitHub or GitLab with this iPhone's sign-in, or in flow 2 by the Cloud host, to choose
+  /// what a private review covers.
+  func commits(workspaceID: String, number: Int, macID: UUID, store: AppStore) async throws -> [HostingCommit] {
+    if usesServer {
+      guard case let .pullRequestCommits(answer) = try await askHost(.pullRequestCommits(repository: hostName(workspaceID, macID: macID), number: number), store: store)
+      else { throw HostingClientError.invalidResponse }
+      return answer.list
+    }
     guard case let .ready(client, repository, _) = hostedBinding(workspaceID, macID: macID) else { throw HostingClientError.unavailable }
     return try await client.commits(repository: repository.workspace.repository, number: number)
   }
@@ -1423,12 +1429,22 @@ final class CompanionSyncService {
     }
   }
 
-  /// The lines a permalink to code names, up to 4, read from the host with this iPhone's sign-in; nil without one.
-  func codeLines(_ url: URL, workspaceID: String, macID: UUID) async -> [String]? {
+  /// The lines a permalink to code names, up to 4, read from the host with this iPhone's sign-in, or in flow 2 by the Cloud host from
+  /// GitHub.com; nil where nothing can.
+  func codeLines(_ url: URL, workspaceID: String, macID: UUID, store: AppStore) async -> [String]? {
     let parts = url.pathComponents.filter { $0 != "/" }
-    guard case let .ready(client, _, account) = hostedBinding(workspaceID, macID: macID), account.serverHost == url.host(), parts.count >= 5,
-          let range = PermalinkSnippet.range(url),
-          let text = try? await client.file(repository: "\(parts[0])/\(parts[1])", path: parts[4...].joined(separator: "/"), ref: parts[3])
+    guard parts.count >= 5, let range = PermalinkSnippet.range(url) else { return nil }
+    let (repository, path, ref) = ("\(parts[0])/\(parts[1])", parts[4...].joined(separator: "/"), parts[3])
+    if usesServer {
+      guard url.host() == "github.com",
+            case let .codeLines(answer)? = try? await askHost(.codeLines(repository: repository, path: path, ref: ref, first: range.lowerBound, last: range.upperBound),
+                                                              store: store),
+            !answer.lines.isEmpty
+      else { return nil }
+      return answer.lines
+    }
+    guard case let .ready(client, _, account) = hostedBinding(workspaceID, macID: macID), account.serverHost == url.host(),
+          let text = try? await client.file(repository: repository, path: path, ref: ref)
     else { return nil }
     return PermalinkSnippet.cut(text, range: range)
   }
@@ -1455,17 +1471,27 @@ final class CompanionSyncService {
     }
   }
 
-  /// A check's job, its steps and the end of its log, read from GitHub or GitLab with this iPhone's sign-in.
-  func job(_ id: Int64, workspaceID: String, macID: UUID) async throws -> HostingJob {
+  /// A check's job, its steps and the end of its log, read from GitHub or GitLab with this iPhone's sign-in, or in flow 2 by the Cloud host.
+  func job(_ id: Int64, number: Int, workspaceID: String, macID: UUID, store: AppStore) async throws -> HostingJob {
+    if usesServer {
+      guard case let .checkJob(answer) = try await askHost(.checkJob(repository: hostName(workspaceID, macID: macID), number: number, job: id), store: store)
+      else { throw HostingClientError.invalidResponse }
+      return answer.sheet
+    }
     guard case let .ready(client, repository, _) = hostedBinding(workspaceID, macID: macID) else { throw HostingClientError.unavailable }
     return try await client.job(repository: repository.workspace.repository, id: id)
+  }
+
+  /// The GitHub.com `owner/name` a repository is read by on the Cloud host.
+  private func hostName(_ workspaceID: String, macID: UUID) throws -> String {
+    guard let workspace = repository(workspaceID, macID: macID), HostedPullRequests.named(workspace) != nil else { throw HostingClientError.notFound }
+    return workspace.repository
   }
 
   /// An issue's description and latest comments, read from GitHub or GitLab with this iPhone's sign-in, or in flow 2 by the Cloud host.
   func issue(_ number: Int, workspaceID: String, macID: UUID, store: AppStore) async throws -> HostingIssueDetail {
     if usesServer {
-      guard let workspace = repository(workspaceID, macID: macID), HostedPullRequests.named(workspace) != nil else { throw HostingClientError.notFound }
-      guard case let .issue(page) = try await askHost(.issue(repository: workspace.repository, number: number), store: store) else {
+      guard case let .issue(page) = try await askHost(.issue(repository: hostName(workspaceID, macID: macID), number: number), store: store) else {
         throw HostingClientError.invalidResponse
       }
       return page.detail
