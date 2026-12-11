@@ -107,5 +107,6 @@ it('gets the browser\'s key from the helper and says plainly why it couldn\'t', 
   await expect(browserSecret(helper(0, 'abc'), 'Chrome Safe Storage', 'Chrome · Work')).resolves.toEqual(Buffer.from('abc'));
   await expect(browserSecret(helper(3), 'Chrome Safe Storage', 'Chrome · Work')).rejects.toThrow('macOS didn\'t let Shifting use Chrome\'s key');
   await expect(browserSecret(helper(2), 'Chrome Safe Storage', 'Chrome · Work')).rejects.toThrow('Chrome has no key in your Keychain');
+  await expect(browserSecret(helper(5), 'Chrome Safe Storage', 'Chrome · Work')).rejects.toThrow('answers only Shifting itself');
   await expect(browserSecret(helper(0), 'Chrome Safe Storage', 'Chrome · Work')).rejects.toThrow('Shifting couldn\'t read Chrome\'s key');
 });

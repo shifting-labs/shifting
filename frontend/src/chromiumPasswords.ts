@@ -136,6 +136,7 @@ export function browserSecret(helper: string, service: string, name: string): Pr
       const code = error === null ? 1 : (error as { code?: unknown }).code;
       reject(new Error(code === 3 ? `macOS didn't let Shifting use ${browser}'s key, so nothing was imported.`
         : code === 2 ? `${browser} has no key in your Keychain, so its passwords can't be read here. Export a CSV from ${browser} instead.`
+          : code === 5 ? 'Shifting\'s helper answers only Shifting itself, and this copy of Shifting isn\'t signed as one.'
           : `Shifting couldn't read ${browser}'s key, so nothing was imported.`));
     });
   });

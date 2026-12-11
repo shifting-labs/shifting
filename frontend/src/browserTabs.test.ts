@@ -29,7 +29,7 @@ vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events');
   return {
     app: { getApplicationNameForProtocol: electron.appForProtocol, configureWebAuthn: electron.configureWebAuthn },
-    clipboard: { writeText: (text: string) => { electron.copied.push(text); } },
+    clipboard: { writeText: (text: string) => { electron.copied.push(text); }, readText: async () => electron.copied.at(-1) ?? '', clear: () => { electron.copied.push(''); } },
     webContents: { fromFrame: (frame: { contents?: unknown }) => frame.contents,
       fromId: (id: number) => (electron.views as { webContents: { id: number } }[]).find(view => view.webContents.id === id)?.webContents },
     safeStorage: { isEncryptionAvailable: () => true, encryptString: (text: string) => Buffer.from(`k${text}`), decryptString: (data: Buffer) => data.toString().slice(1) },
@@ -1449,6 +1449,9 @@ it('offers to save a sign-in from a page\'s own https top frame, then fills it t
   tabs.lockPasswords();
   electron.touchId = false;
   await expect(tabs.revealPassword(login.id)).rejects.toThrow('This Mac has no Touch ID');
+  await tabs.navigate(id, 'https://wiki.example.com/login');
+  await expect(tabs.fill(id, login.id)).rejects.toThrow('This Mac has no Touch ID');
+  electron.touchId = true;
 
   // With the Mac helper, macOS's own box asks: Touch ID or the Mac password, so a Mac without Touch ID still can.
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'owner-helper-'));
@@ -1467,9 +1470,27 @@ it('offers to save a sign-in from a page\'s own https top frame, then fills it t
     expect((await tabs.revealPassword(login.id))?.password).toBe('secret');
     expect((await tabs.copyPassword(login.id))?.allowedUntil).toBeGreaterThan(Date.now());
     expect(asked()).toEqual(['show your password for wiki.example.com', 'copy your password for wiki.example.com', 'show your password for wiki.example.com']);
+    // A copied password leaves the clipboard after a minute.
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      await tabs.copyPassword(login.id);
+      expect(electron.copied.at(-1)).toBe('secret');
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(electron.copied.at(-1)).toBe('');
+    }
+    finally { vi.useRealTimers(); }
     tabs.lockPasswords();
     await tabs.revealPassword(login.id);
     expect(asked()).toHaveLength(4);
+    // A fill and a show at once each get their own box: an answer about one never stands for the other.
+    tabs.lockPasswords();
+    await tabs.navigate(id, 'https://wiki.example.com/login');
+    await Promise.all([tabs.fill(id, login.id), tabs.revealPassword(login.id)]);
+    expect(asked().slice(4)).toEqual(['fill your password for wiki.example.com', 'show your password for wiki.example.com']);
+    // Two clicks on Show while the box is up ask once.
+    tabs.lockPasswords();
+    await Promise.all([tabs.revealPassword(login.id), tabs.revealPassword(login.id)]);
+    expect(asked()).toHaveLength(7);
     await tabs.navigate(id, 'https://wiki.example.com/login');
     contents.send.mockClear();
     tabs.keyHelper = helper(3);

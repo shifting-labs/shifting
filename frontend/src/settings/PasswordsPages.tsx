@@ -199,7 +199,7 @@ export function PasswordsPage() {
         </SettingsRow>)}
       </SettingsCard>
     </>}
-    {copied !== null && <Toast key={copied} text={`Password for ${copied} copied`} onDismiss={() => setCopied(null)} />}
+    {copied !== null && <Toast key={copied} text={`Password for ${copied} copied; the clipboard forgets it in 1 minute`} onDismiss={() => setCopied(null)} />}
     {editing && <EditDialog login={editing} onCancel={() => setEditing(null)} onDone={() => { setEditing(null); reload(); }} />}
     {removing && <Dialog title={`Delete the sign-in for ${site(removing.origin)}?`} confirmLabel="Delete" danger onCancel={() => setRemoving(null)}
       onConfirm={() => act(window.bridge.removePassword(removing.id), () => { setRemoving(null); reload(); })}>

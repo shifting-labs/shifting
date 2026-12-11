@@ -239,7 +239,18 @@ it('protects real page drafts, searches native page content and creates empty pa
           await tabs.navigate(signInPage, 'https://fixture.test/sign-in');
           const signIn = () => webContents.getAllWebContents().find(entry => entry.getURL().startsWith('https://fixture.test/sign-in') && !entry.isLoading());
           const form = await until(signIn, 'the sign-in page');
+          // A click made by the page's own script reports nothing, so a page can't test guesses against saved passwords.
           await form.executeJavaScript("document.querySelector('#user').value = 'dev@example.com'; document.querySelector('#pass').value = 'secret'; document.querySelector('button').click(); true", true);
+          await new Promise(resolve => setTimeout(resolve, 400));
+          assert.equal(tabs.getState().tabs.find(tab => tab.id === signInPage)?.passwordOffer ?? null, null, 'a script click reported a sign-in');
+          // The user's own click on the button does. The script's click sent the form, which loaded the page again.
+          const again = await until(() => signIn(), 'the sign-in page after the script sent it');
+          // Input reaches only a page shown in the window.
+          tabs.mount(signInPage, { x: 0, y: 80, width: 900, height: 600 });
+          await new Promise(resolve => setTimeout(resolve, 300));
+          const [x, y] = await again.executeJavaScript("document.querySelector('#user').value = 'dev@example.com'; document.querySelector('#pass').value = 'secret'; (() => { const box = document.querySelector('button').getBoundingClientRect(); return [Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)]; })()");
+          again.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
+          again.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
           await until(() => tabs.getState().tabs.find(tab => tab.id === signInPage)?.passwordOffer?.username === 'dev@example.com', 'the offer to save the password');
           assert.equal(await form.executeJavaScript('typeof require + typeof window.ipcRenderer'), 'undefinedundefined');
           tabs.answerPassword(signInPage, 'dismiss');

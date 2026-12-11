@@ -377,7 +377,8 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, beside, besi
         {tab.history && <WebHistory key={tab.id} spaces={spaces} run={run} />}
         {tab.bookmarks && <WebBookmarksPage key={tab.id} spaces={spaces} spaceId={tab.spaceId} run={run} />}
         <PasskeyPicker tab={tab} run={run} />
-        <SiteSignIn key={tab.loginPrompt?.host ?? ''} tab={tab} run={run} />
+        {/* Each box starts empty, so a password typed for one never goes to another that took its place. */}
+        <SiteSignIn key={JSON.stringify([tab.loginPrompt?.host, tab.loginPrompt?.realm, tab.loginPrompt?.proxy, tab.loginPrompt?.secure])} tab={tab} run={run} />
         <CertificateWarning tab={tab} run={run} onBack={onBack} />
         {tab.error && !tab.certError && <div className="inapp-browser__start" role="alert">
           <Globe size={30} /><h1>Unable to display this page</h1><p>{tab.error}</p>
