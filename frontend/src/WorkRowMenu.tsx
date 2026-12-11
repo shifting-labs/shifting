@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { Ellipsis, ExternalLink, Link } from 'lucide-react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 
@@ -43,12 +43,19 @@ export function RowMenu({ label, items, open, onOpenChange, className = '' }: {
   const close = useCallback(() => onOpenChange(false), [onOpenChange]);
   const menu = usePopoverDismiss<HTMLDivElement>(close, true, open);
   const trigger = useRef<HTMLButtonElement>(null);
-  // Before the menu leaves the top layer, so the item that had focus is still there to give it back.
+  // The menu sits in the top layer, where the sidebar's scrolling list cannot cut it off. It takes focus only once shown,
+  // since a hidden item cannot, and hands focus back to ⋯ before it hides, while the item that had focus is still there.
   useEffect(() => {
-    if (open) menu.current?.querySelector<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])')?.focus();
-    else if (menu.current?.contains(document.activeElement)) trigger.current?.focus();
+    const popup = menu.current;
+    if (popup === null) return;
+    if (open) {
+      popup.togglePopover(true);
+      popup.querySelector<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])')?.focus();
+      return;
+    }
+    if (popup.contains(document.activeElement)) trigger.current?.focus();
+    popup.togglePopover(false);
   }, [menu, open]);
-  useTopLayer(menu, open);
   return <span className={`task-row__menu-host ${className}`.trim()}>
     <button ref={trigger} type="button" className="task-row__menu" aria-haspopup="menu" aria-expanded={open} aria-label={`More for ${label}`} title="More"
       onClick={() => onOpenChange(!open)}><Ellipsis aria-hidden="true" /></button>
@@ -59,11 +66,6 @@ export function RowMenu({ label, items, open, onOpenChange, className = '' }: {
           onClick={item.disabled !== undefined ? undefined : () => { onOpenChange(false); item.run(); }}>{item.icon}{item.label}</button>)}
     </div>
   </span>;
-}
-
-/** Lifts an open menu into the top layer, where the sidebar's scrolling list cannot cut it off. */
-function useTopLayer(menu: RefObject<HTMLElement | null>, open: boolean) {
-  useEffect(() => { menu.current?.togglePopover(open); }, [menu, open]);
 }
 
 /**

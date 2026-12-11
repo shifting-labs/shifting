@@ -155,8 +155,10 @@ async function rowMenus() {
     assert(element('.app-sidebar__pinned-empty').textContent === 'Pin a row from its menu to keep it here.', 'Pinned shows with nothing in it');
     button('More for Cache Parquet footers').click(); await settle();
     assert(items('Cache Parquet footers') === 'Pin|Open on GitHub|Copy link|Remove from list', `A pull request's menu: ${items('Cache Parquet footers')}`);
+    assert(document.activeElement?.textContent === 'Pin', `The open menu takes focus: ${document.activeElement?.textContent}`);
     assert(getComputedStyle(element('.app-sidebar__meta', rowOf('Cache Parquet footers'))).display !== 'none', 'An open menu shows its row\'s time');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await settle();
+    assert(document.activeElement === button('More for Cache Parquet footers'), 'Closing the menu gives focus back to ⋯');
     rowOf('Summarize open review comments').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); await settle();
     assert(button('More for Summarize open review comments').getAttribute('aria-expanded') === 'true', 'Right-click opens the row\'s menu');
     assert(items('Summarize open review comments') === 'Pin|Archive|Delete task…', `A task's menu: ${items('Summarize open review comments')}`);
