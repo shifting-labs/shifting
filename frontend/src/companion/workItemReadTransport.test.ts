@@ -46,6 +46,21 @@ it('reads pull requests and tasks a work item could link, for the search asked',
   expect(() => readProjection({ kind: 'workLinkCandidates', search: 'locale' }, { ...page, candidates: [{ ...page.candidates[0], kind: 'ISSUE' }] })).toThrow();
 });
 
+it('reads a draft by its conversation, the Jira sites, and one project\'s work types', () => {
+  const conversationID = '6b0c8c38-3a3b-4a5e-9d3f-2f4bb6a1c0d7';
+  const draft = { version: 1, generatedAt: 1, conversationID, state: 'ready', messages: [{ role: 'user', text: 'Spanish copy' }, { role: 'agent', text: 'Drafted.' }],
+    draft: { title: 'Spanish copy', description: 'Translate it.', destination: 'JIRA', repositories: ['sample/app'] }, error: null, workspaceID: null, workItemID: null };
+  expect(readRoute({ kind: 'workDraft', conversationID })).toBe(`/work-drafts/${conversationID}`);
+  expect(JSON.parse(Buffer.from(readProjection({ kind: 'workDraft', conversationID }, draft), 'base64').toString())).toEqual(draft);
+  expect(() => readProjection({ kind: 'workDraft', conversationID: '7b0c8c38-3a3b-4a5e-9d3f-2f4bb6a1c0d7' }, draft)).toThrow();
+  const types = { version: 1, generatedAt: 1, connectionID: 'connection', cloudID: 'cloud', project: 'SHOP', types: [{ id: '10001', name: 'Task' }] };
+  const query = { kind: 'jiraIssueTypes', connectionID: 'connection', cloudID: 'cloud', project: 'SHOP' } as const;
+  expect(readRoute(query)).toBe('/jira-types?connectionID=connection&cloudID=cloud&project=SHOP');
+  expect(JSON.parse(Buffer.from(readProjection(query, types), 'base64').toString())).toEqual(types);
+  expect(() => readProjection({ ...query, project: 'OTHER' }, types)).toThrow();
+  expect(readRoute({ kind: 'jiraSites' })).toBe('/jira-sites');
+});
+
 it('preserves independently changing source identities and timestamps', () => {
   const issue = { kind: 'issue', issueID: 70, number: 7, updatedAt: 2000000000001 };
   expect(parseWorkItemRead({ ...work, source: issue })).toEqual({ ...work, source: issue });

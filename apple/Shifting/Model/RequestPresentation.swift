@@ -88,6 +88,8 @@ extension OutboxEntry {
     case let .linkWorkItem(_, _, _, _, key, linked): linked ? "Link \(key)" : "Unlink \(key)"
     case .setWorkItemCloseRule: "Change when it closes"
     case let .answerWorkItemClose(_, _, close): close ? "Close it" : "Not now"
+    case .draftWork: "Draft new work"
+    case .createWork: "Create new work"
     }
   }
 }

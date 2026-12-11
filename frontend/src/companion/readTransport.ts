@@ -37,6 +37,10 @@ export type ReadQuery = { kind: 'catalog' | 'conversations' | 'assistantHome' | 
   // GitHub repositories the phone may add here; empty search lists the account's recently pushed ones.
   | { kind: 'repositorySearch'; search: string }
   | { kind: 'workLinkCandidates'; search: string }
+  // New work the phone is drafting with this Mac's model, and for a Jira ticket the sites and one project's work types.
+  | { kind: 'workDraft'; conversationID: string }
+  | { kind: 'jiraSites' }
+  | { kind: 'jiraIssueTypes'; connectionID: string; cloudID: string; project: string }
   // What adding one repository here does, read again from GitHub when the phone picks it.
   | { kind: 'repositoryPreview'; repositoryID: number };
 export type ReadRequest = { request: SignedRequest; query: ReadQuery };
@@ -146,6 +150,11 @@ const repositorySearch = (value: unknown): string => {
 };
 const workLink = fields({ kind: choice('PULL_REQUEST', 'TASK'), key: text(512), title: text(2000), state: choice('WORKING', 'MERGED', 'IDLE', 'ENDED', 'UNKNOWN'),
   status: text(256) });
+const jiraProject = (value: unknown): string => {
+  if (typeof value !== 'string' || !/^[A-Z][A-Z0-9_]{0,31}$/.test(value)) throw new Error('Invalid Jira project.');
+  return value;
+};
+const draft = fields({ title: text(2000), description: text(8000), destination: oneOf('LOCAL', 'ISSUE', 'JIRA'), repositories: list(text(256), 10) });
 const schemas: Record<ReadQuery['kind'], Parse> = {
   assistantHome: parseAssistantHome,
   task: parseTaskRead,
@@ -166,6 +175,11 @@ const schemas: Record<ReadQuery['kind'], Parse> = {
     modelNames: list(text(200), 3) }),
   repositorySearch: fields({ ...envelope, search: repositorySearch, repositories: list(foundRepository, 20) }),
   workLinkCandidates: fields({ ...envelope, search: repositorySearch, candidates: list(workLink, 30) }),
+  workDraft: fields({ version, generatedAt: number, conversationID: uuid, state: oneOf('drafting', 'ready', 'failed', 'created'),
+    messages: list(fields({ role: oneOf('user', 'agent'), text: text(4000) }), 12), draft: nullable(draft), error: nullable(text(2000)),
+    workspaceID: nullable(id), workItemID: nullable(id) }),
+  jiraSites: fields({ version, generatedAt: number, sites: list(fields({ connectionID: id, cloudID: id, name: text(256) }), 30) }),
+  jiraIssueTypes: fields({ version, generatedAt: number, connectionID: id, cloudID: id, project: jiraProject, types: list(fields({ id, name: text(256) }), 30) }),
   repositoryPreview: fields({ version, generatedAt: number, repositoryID: positive, fullName: id, owner: id, visibility, yours: boolean, fork: nullable(id),
     forkRequired: boolean, workspaceID: nullable(id) }),
   repositories: fields({ ...envelope, repositories: list(hostRepository, 100) }),
@@ -174,7 +188,9 @@ const schemas: Record<ReadQuery['kind'], Parse> = {
 function query(value: unknown): ReadQuery {
   const row = object(value);
   switch (row.kind) {
-    case 'catalog': case 'conversations': case 'assistantHome': case 'repositories': return { kind: row.kind };
+    case 'catalog': case 'conversations': case 'assistantHome': case 'repositories': case 'jiraSites': return { kind: row.kind };
+    case 'workDraft': return { kind: row.kind, conversationID: uuid(row.conversationID) };
+    case 'jiraIssueTypes': return { kind: row.kind, connectionID: id(row.connectionID), cloudID: id(row.cloudID), project: jiraProject(row.project) };
     case 'messages': {
       const conversationID = id(row.conversationID);
       if (!UUID.test(conversationID)) throw new Error('Invalid companion conversation.');
@@ -276,6 +292,9 @@ export function readRoute(query: ReadQuery): string {
       ...query.search === null ? {} : { search: query.search } })}`;
     case 'repositorySearch': return `/repository-search?${new URLSearchParams({ search: query.search })}`;
     case 'workLinkCandidates': return `/work-items/link-candidates?${new URLSearchParams({ search: query.search })}`;
+    case 'workDraft': return `/work-drafts/${encodeURIComponent(query.conversationID)}`;
+    case 'jiraSites': return '/jira-sites';
+    case 'jiraIssueTypes': return `/jira-types?${new URLSearchParams({ connectionID: query.connectionID, cloudID: query.cloudID, project: query.project })}`;
     case 'repositoryPreview': return `/repository-preview?${new URLSearchParams({ repositoryID: String(query.repositoryID) })}`;
     case 'repositories': return '/repositories';
   }
@@ -295,7 +314,9 @@ export function readProjection(query: ReadQuery, value: unknown): string {
     || query.kind === 'workItem' && projection.workItemID !== query.workItemID
     || query.kind === 'jiraTicket' && (projection.cloudID !== query.cloudID || projection.issueID !== query.issueID)
     || (query.kind === 'openTasks' || query.kind === 'repositorySearch' || query.kind === 'workLinkCandidates') && projection.search !== query.search
-    || query.kind === 'repositoryPreview' && projection.repositoryID !== query.repositoryID) throw new Error('The projection does not match the selected query.');
+    || query.kind === 'repositoryPreview' && projection.repositoryID !== query.repositoryID
+    || query.kind === 'workDraft' && projection.conversationID !== query.conversationID
+    || query.kind === 'jiraIssueTypes' && (projection.connectionID !== query.connectionID || projection.cloudID !== query.cloudID || projection.project !== query.project)) throw new Error('The projection does not match the selected query.');
   if (query.kind === 'messages' && (projection.messages as unknown[]).length > query.limit
     || query.kind === 'pullRequestReview' && (projection.findings as unknown[]).length > query.pageSize
     || query.kind === 'openTasks' && (projection.tasks as unknown[]).length > query.pageSize) throw new Error('The projection exceeds the selected page.');

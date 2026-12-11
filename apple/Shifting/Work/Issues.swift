@@ -39,6 +39,7 @@ struct IssueList: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Shell.self) private var shell
+  @Environment(Overlays.self) private var overlays
   @Environment(\.isShownTab) private var shown
   @State private var list = Section.all
   @State private var involvement = Involvement.assigned
@@ -121,6 +122,17 @@ struct IssueList: View {
       }
       .scrollDismissesKeyboard(.interactively)
       .refreshable { await reload() }
+    }
+    .overlay(alignment: .bottomTrailing) {
+      // New work goes to the repository's Mac on its page, else to the chosen Mac or the first.
+      let place = repository.flatMap { scoped in store.repositories.first { $0.scopedID == scoped } }
+      if let mac = place?.macID ?? store.selectedMacID ?? feed.macs.first?.id {
+        SlateIconButton(icon: "plus", label: String(localized: "New work item")) {
+          overlays.sheet { NewWorkSheet(macID: mac, workspaceID: place?.id) }
+        }
+        .slateBar()
+        .padding(.trailing, 12).padding(.bottom, 28)
+      }
     }
     .background(Slate.background)
     .toolbar(.hidden, for: .navigationBar)

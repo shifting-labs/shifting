@@ -332,6 +332,7 @@ struct PromptField: View {
   let target: String
   /// The repository a task would start in, and so its Mac; nil until it's known.
   var subject: String?
+  var placeholder: LocalizedStringKey = "What should the agent do?"
   let send: () -> Void
 
   var body: some View {
@@ -347,8 +348,7 @@ struct PromptField: View {
           .background { box.inset(by: -3).fill(Slate.ring.opacity(0.5)) }
       } else {
         SendsOnReturn(owner: target, text: $text, send: send) { text in
-          TextField("What should the agent do?", text: text,
-                    prompt: Text("What should the agent do?").foregroundStyle(Slate.mutedForeground), axis: .vertical)
+          TextField(placeholder, text: text, prompt: Text(placeholder).foregroundStyle(Slate.mutedForeground), axis: .vertical)
             .lineLimit(3, reservesSpace: true).slateText(.muted).foregroundStyle(Slate.foreground)
             .padding(.horizontal, 12).padding(.vertical, 8)
             .overlay { box.strokeBorder(Slate.input, lineWidth: 1) }

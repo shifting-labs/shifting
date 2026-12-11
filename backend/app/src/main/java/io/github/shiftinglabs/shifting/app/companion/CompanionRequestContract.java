@@ -115,10 +115,13 @@ public final class CompanionRequestContract
             @JsonSubTypes.Type(value = RemoveRepository.class, name = "removeRepository"),
             @JsonSubTypes.Type(value = LinkWorkItem.class, name = "linkWorkItem"),
             @JsonSubTypes.Type(value = SetWorkItemCloseRule.class, name = "setWorkItemCloseRule"),
-            @JsonSubTypes.Type(value = AnswerWorkItemClose.class, name = "answerWorkItemClose")})
+            @JsonSubTypes.Type(value = AnswerWorkItemClose.class, name = "answerWorkItemClose"),
+            @JsonSubTypes.Type(value = DraftWork.class, name = "draftWork"),
+            @JsonSubTypes.Type(value = CreateWork.class, name = "createWork")})
     public sealed interface Operation
             permits AssistantMessage, StartTask, StartWorkItem, ContinueTask, StartReview, Stop, Steer, ReplyToDecision, HomeAction, ShareSignIn, OpenTask, QueueTask,
-            SendQueuedNow, RemoveQueued, FindingAction, SubmitReview, AddRepository, RemoveRepository, LinkWorkItem, SetWorkItemCloseRule, AnswerWorkItemClose {}
+            SendQueuedNow, RemoveQueued, FindingAction, SubmitReview, AddRepository, RemoveRepository, LinkWorkItem, SetWorkItemCloseRule, AnswerWorkItemClose,
+            DraftWork, CreateWork {}
 
     public record AssistantMessage(@JsonProperty("conversationID") String conversationId, String text, AssistantContext context)
             implements Operation
@@ -267,6 +270,47 @@ public final class CompanionRequestContract
             requireNonNull(status, "status is null");
             checkArgument(mode.isEmpty() || "ASK".equals(mode.orElseThrow()) || "AUTO".equals(mode.orElseThrow()), "Invalid close rule");
             status.ifPresent(value -> text(value, 256));
+        }
+    }
+
+    /**
+     * The person's words for new work, which this Mac's model drafts in the conversation the phone named.
+     *
+     * @param destination LOCAL, ISSUE or JIRA, which the draft keeps unless the words ask for another
+     */
+    public record DraftWork(@JsonProperty("conversationID") String conversationId, String destination, String text)
+            implements Operation
+    {
+        public DraftWork
+        {
+            conversationId = uuid(conversationId);
+            checkArgument("LOCAL".equals(destination) || "ISSUE".equals(destination) || "JIRA".equals(destination), "Invalid destination");
+            CompanionRequestContract.text(text, 8_000);
+        }
+    }
+
+    /**
+     * Creates the conversation's drafted work in a repository; a Jira ticket names the site, project and work type the phone chose.
+     */
+    public record CreateWork(@JsonProperty("conversationID") String conversationId, @JsonProperty("workspaceID") String workspaceId,
+            @JsonProperty("connectionID") Optional<String> connectionId, @JsonProperty("cloudID") Optional<String> cloudId, Optional<String> project,
+            @JsonProperty("issueTypeID") Optional<String> issueTypeId)
+            implements Operation
+    {
+        public CreateWork
+        {
+            conversationId = uuid(conversationId);
+            identifier(workspaceId);
+            requireNonNull(connectionId, "connectionId is null");
+            requireNonNull(cloudId, "cloudId is null");
+            requireNonNull(project, "project is null");
+            requireNonNull(issueTypeId, "issueTypeId is null");
+            checkArgument(connectionId.isPresent() == cloudId.isPresent() && cloudId.isPresent() == project.isPresent() && project.isPresent() == issueTypeId.isPresent(),
+                    "A Jira ticket needs its site, project and work type");
+            connectionId.ifPresent(CompanionRequestContract::identifier);
+            cloudId.ifPresent(CompanionRequestContract::identifier);
+            issueTypeId.ifPresent(CompanionRequestContract::identifier);
+            project.ifPresent(value -> checkArgument(value.matches("[A-Z][A-Z0-9_]{0,31}"), "Invalid Jira project"));
         }
     }
 

@@ -2179,6 +2179,9 @@ or a request is on its way to a Mac.
   unlink, and **When to close** its issue or ticket: **Off**, **Ask first**, or
   **Automatic**. When its work is done and the rule asks first, the item and
   Home's **Decide** both ask before the Mac closes it.
+  **+** drafts new work with the Mac's model: choose **Local**, **GitHub
+  issue**, or **Jira ticket**, describe it, ask for changes, then **Create**;
+  a Jira ticket also needs its site, project, and work type.
 - **Pull requests:** switch between **Review requested**, **Yours**, **All**,
   and **Recent**, and filter by state, repository, or Circle. A pull request
   shows its **Conversation**, **Checks**, and **Files**. **Review** sends your

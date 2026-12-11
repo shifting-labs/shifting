@@ -37,6 +37,9 @@ enum ReadData: Equatable, Sendable {
   case usage(ReadUsage)
   case repositorySearch(ReadRepositorySearch)
   case workLinkCandidates(ReadWorkLinkCandidates)
+  case workDraft(ReadWorkDraft)
+  case jiraSites(ReadJiraSites)
+  case jiraIssueTypes(ReadJiraTypes)
   case repositoryPreview(ReadRepositoryPreview)
   case repositories(ReadHostRepositories)
 
@@ -140,6 +143,20 @@ enum ReadData: Equatable, Sendable {
       try value.validate()
       guard value.search == search else { throw PairingError.invalidData }
       return .repositorySearch(value)
+    case let .workDraft(conversationID):
+      let value = try decoder.decode(ReadWorkDraft.self, from: data)
+      try value.validate()
+      guard value.conversationID.lowercased() == conversationID.lowercased() else { throw PairingError.invalidData }
+      return .workDraft(value)
+    case .jiraSites:
+      let value = try decoder.decode(ReadJiraSites.self, from: data)
+      try value.validate()
+      return .jiraSites(value)
+    case let .jiraIssueTypes(connectionID, cloudID, project):
+      let value = try decoder.decode(ReadJiraTypes.self, from: data)
+      try value.validate()
+      guard value.connectionID == connectionID, value.cloudID == cloudID, value.project == project else { throw PairingError.invalidData }
+      return .jiraIssueTypes(value)
     case let .workLinkCandidates(search):
       let value = try decoder.decode(ReadWorkLinkCandidates.self, from: data)
       try value.validate()

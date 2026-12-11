@@ -51,6 +51,8 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.Ap
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.AssistantContext;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.AssistantMessage;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ContinueTask;
+import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.CreateWork;
+import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.DraftWork;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.FindingAction;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.HomeAction;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.LinkWorkItem;
@@ -76,7 +78,10 @@ import io.github.shiftinglabs.shifting.app.review.ReviewPublicationService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupPreferences;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupSettingsService;
+import io.github.shiftinglabs.shifting.app.workitem.UnifiedWorkItem;
+import io.github.shiftinglabs.shifting.app.workitem.WorkDrafts;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemCloser;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemPublicationService;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemService;
 import io.github.shiftinglabs.shifting.app.workspace.WatchRepositoryCommand;
 import io.github.shiftinglabs.shifting.app.workspace.WatchRepositoryPreview;
@@ -159,6 +164,7 @@ class TestCompanionCommandExecutor
     private final WorkspaceDeletionService deletion = mock(WorkspaceDeletionService.class);
     private final WorkItemService work = mock(WorkItemService.class);
     private final WorkItemCloser closer = mock(WorkItemCloser.class);
+    private final CompanionWorkDrafts drafts = mock(CompanionWorkDrafts.class);
 
     @Test
     void aDeletedConversationCannotBeRecreatedByAnOldRemoteRequest()
@@ -643,6 +649,27 @@ class TestCompanionCommandExecutor
         verify(closer).dismiss("workspace", "work");
     }
 
+    @Test
+    void aPhoneDraftsNewWorkAndCreatesItInARepository()
+            throws Exception
+    {
+        String conversation = "6b0c8c38-3a3b-4a5e-9d3f-2f4bb6a1c0d7";
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        Request draft = request(new DraftWork(conversation, "JIRA", "Spanish copy for the refund emails"));
+        test.service.accept(CompanionRequestsFixture.signed(draft));
+        assertThat(executor(test).execute(draft, test.rows.get(ID)).result().id()).isEqualTo(conversation);
+        verify(drafts).ask(conversation, WorkDrafts.Destination.JIRA, "Spanish copy for the refund emails");
+
+        CompanionRequestsFixture second = new CompanionRequestsFixture();
+        Request create = request(new CreateWork(conversation, "workspace", Optional.of("connection"), Optional.of("cloud"), Optional.of("SHOP"), Optional.of("10001")));
+        second.service.accept(CompanionRequestsFixture.signed(create));
+        doThrow(new IllegalArgumentException("Choose an available Jira work type")).when(drafts).create(eq(conversation), eq("workspace"), any());
+        assertThatThrownBy(() -> executor(second).execute(create, second.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class)
+                .hasMessageContaining("Jira work type");
+        verify(drafts).create(conversation, "workspace", Optional.of(new WorkItemPublicationService.Publication(UnifiedWorkItem.Source.JIRA, 0, Optional.of("connection"),
+                Optional.of("cloud"), Optional.of("SHOP"), Optional.of("10001"))));
+    }
+
     private static WatchRepositoryPreview preview(String fullName, String visibility)
     {
         RepoRef repository = RepoRef.of(fullName.substring(0, fullName.indexOf('/')), fullName.substring(fullName.indexOf('/') + 1));
@@ -948,7 +975,7 @@ class TestCompanionCommandExecutor
         return new CompanionCommandExecutor(assistant, home, setup, starts, reviews, reviewFindings, reviewStore, turns, tasks, turnStore, queues, catalog, workItems,
                 approvals, decisions,
                 mock(WorkspaceHostingService.class), mock(PullRequestService.class), test.pairing,
-                clock, sources, signIns, mock(ReviewPublicationService.class), repositories, deletion, work, closer);
+                clock, sources, signIns, mock(ReviewPublicationService.class), repositories, deletion, work, closer, drafts);
     }
 
     private static Request request(Operation operation)

@@ -160,6 +160,43 @@ final class IssuesAndTasksUITests: XCTestCase {
     }
   }
 
+  /// New work item: describe it, the Mac drafts it, and a Jira ticket picks its site, project and work type before Create.
+  @MainActor
+  func testNewWorkItemDraftsWithTheMacAndPicksWhereATicketGoes() {
+    continueAfterFailure = false
+    let app = launch(dark: false)
+    app.showArea("work")
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Work items")).firstMatch.tapWhenStill()
+    app.buttons["New work item"].tapWhenStill()
+    XCTAssertTrue(app.staticTexts["New work item"].waitForExistence(timeout: 5))
+    app.buttons["Jira ticket"].tapWhenStill()
+    XCTAssertTrue(app.staticTexts["New Jira ticket"].waitForExistence(timeout: 5))
+    let prompt = app.textInput("Prompt")
+    prompt.tapWhenStill()
+    prompt.typeText("Spanish copy for the refund emails")
+    capture("New work item · Light")
+    app.buttons["Draft it"].tapWhenStill()
+    XCTAssertTrue(app.staticTexts["Spanish copy for refund emails"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["Asks you before it closes"].exists)
+    capture("New Jira ticket draft · Light")
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Site")).firstMatch.tapWhenStill()
+    app.buttons["sample.atlassian.net"].tapWhenStill()
+    let project = app.textFields["Jira project"]
+    project.tapWhenStill()
+    project.typeText("shop")
+    let type = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Work type")).firstMatch
+    XCTAssertTrue(type.waitForExistence(timeout: 5))
+    for _ in 0 ..< 10 where !type.isEnabled {
+      type.settles()
+    }
+    type.tapWhenStill()
+    app.buttons["Task"].tapWhenStill()
+    XCTAssertTrue(app.buttons["Create SHOP ticket"].waitForExistence(timeout: 5))
+    capture("New Jira ticket · Light")
+    app.buttons["Create SHOP ticket"].tapWhenStill()
+    XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
+  }
+
   /// As on pull request rows, a hosted issue's row shows its repository owner's face and its author's.
   @MainActor
   func testAnIssueRowShowsTheRepositoryAndAuthorFaces() {

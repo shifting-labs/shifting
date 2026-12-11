@@ -211,6 +211,10 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
   case setWorkItemCloseRule(workspaceID: String, workItemID: String, expectedRevision: Int64, mode: String?, status: String?, comment: Bool)
   /// Closes a work item's issue or ticket now, or answers Not now.
   case answerWorkItemClose(workspaceID: String, workItemID: String, close: Bool)
+  /// The person's words for new work, which the Mac's model drafts in this conversation: `destination` LOCAL, ISSUE or JIRA.
+  case draftWork(conversationID: String, destination: String, text: String)
+  /// Creates the conversation's drafted work in a repository; a Jira ticket names its site, project and work type.
+  case createWork(conversationID: String, workspaceID: String, connectionID: String?, cloudID: String?, project: String?, issueTypeID: String?)
 
   /// What a finding's page can ask its Mac to do with it.
   public static let findingActions: Set<String> = ["add", "remove", "post", "ask", "dismiss"]
@@ -218,13 +222,13 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
   private enum CodingKeys: String, CodingKey {
     case kind, conversationID, text, context, workspaceID, prompt, action, target, decisionID, taskID, turnID, sourceDeadline, answer, expectedTaskVersion, workItemID, expectedRevision, source, commits, card, option, findings, publicKey, provider, queuedInputID
     case reviewID, findingID, revision, version, event, body, repositoryID, fullName, confirm, repository, createFork
-    case link, key, linked, mode, status, comment, close
+    case link, key, linked, mode, status, comment, close, destination, connectionID, cloudID, project, issueTypeID
   }
 
   private enum Kind: String, Codable {
     case assistantMessage, startTask, startWorkItem, continueTask, startReview, stop, steer, replyToDecision, homeAction, shareSignIn, openTask, queueTask, sendQueuedNow, removeQueued
     case findingAction, submitReview, addRepository, removeRepository
-    case linkWorkItem, setWorkItemCloseRule, answerWorkItemClose
+    case linkWorkItem, setWorkItemCloseRule, answerWorkItemClose, draftWork, createWork
   }
 
   public init(from decoder: any Decoder) throws {
@@ -290,6 +294,13 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
     case .answerWorkItemClose:
       self = try .answerWorkItemClose(workspaceID: v.decode(String.self, forKey: .workspaceID), workItemID: v.decode(String.self, forKey: .workItemID),
                                       close: v.decode(Bool.self, forKey: .close))
+    case .draftWork:
+      self = try .draftWork(conversationID: v.decode(String.self, forKey: .conversationID), destination: v.decode(String.self, forKey: .destination),
+                            text: v.decode(String.self, forKey: .text))
+    case .createWork:
+      self = try .createWork(conversationID: v.decode(String.self, forKey: .conversationID), workspaceID: v.decode(String.self, forKey: .workspaceID),
+                             connectionID: v.decodeIfPresent(String.self, forKey: .connectionID), cloudID: v.decodeIfPresent(String.self, forKey: .cloudID),
+                             project: v.decodeIfPresent(String.self, forKey: .project), issueTypeID: v.decodeIfPresent(String.self, forKey: .issueTypeID))
     }
   }
 
@@ -413,6 +424,19 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       try v.encode(workspaceID, forKey: .workspaceID)
       try v.encode(workItemID, forKey: .workItemID)
       try v.encode(close, forKey: .close)
+    case let .draftWork(conversationID, destination, text):
+      try v.encode(Kind.draftWork, forKey: .kind)
+      try v.encode(conversationID, forKey: .conversationID)
+      try v.encode(destination, forKey: .destination)
+      try v.encode(text, forKey: .text)
+    case let .createWork(conversationID, workspaceID, connectionID, cloudID, project, issueTypeID):
+      try v.encode(Kind.createWork, forKey: .kind)
+      try v.encode(conversationID, forKey: .conversationID)
+      try v.encode(workspaceID, forKey: .workspaceID)
+      try v.encodeIfPresent(connectionID, forKey: .connectionID)
+      try v.encodeIfPresent(cloudID, forKey: .cloudID)
+      try v.encodeIfPresent(project, forKey: .project)
+      try v.encodeIfPresent(issueTypeID, forKey: .issueTypeID)
     }
   }
 
@@ -421,7 +445,7 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
     // A Home answer waits on the phone while its Mac sleeps; the Mac still refuses one its card no longer offers.
     case .assistantMessage, .startTask, .homeAction: 24 * 60 * 60
     case .startWorkItem, .continueTask, .startReview, .stop, .steer, .replyToDecision, .shareSignIn, .queueTask, .sendQueuedNow, .removeQueued, .findingAction,
-         .submitReview, .addRepository, .removeRepository, .linkWorkItem, .setWorkItemCloseRule, .answerWorkItemClose: 5 * 60
+         .submitReview, .addRepository, .removeRepository, .linkWorkItem, .setWorkItemCloseRule, .answerWorkItemClose, .draftWork, .createWork: 5 * 60
     // Opening a task is only worth it while the user is still looking at it.
     case .openTask: 60
     }
@@ -545,6 +569,26 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
     case let .answerWorkItemClose(workspaceID, workItemID, _):
       try validateID(workspaceID, field: "workspaceID")
       try validateID(workItemID, field: "workItemID")
+    case let .draftWork(conversationID, destination, text):
+      try validateUUID(conversationID, field: "conversationID")
+      guard ["LOCAL", "ISSUE", "JIRA"].contains(destination) else { throw RequestError.invalidField("destination") }
+      try validateText(text, field: "text")
+      // The Mac's model takes up to 8,000 characters a message.
+      guard text.utf8.count <= 8000 else { throw RequestError.invalidField("text") }
+    case let .createWork(conversationID, workspaceID, connectionID, cloudID, project, issueTypeID):
+      try validateUUID(conversationID, field: "conversationID")
+      try validateID(workspaceID, field: "workspaceID")
+      let jira = [connectionID, cloudID, project, issueTypeID]
+      guard jira.allSatisfy({ $0 == nil }) || jira.allSatisfy({ $0 != nil }) else { throw RequestError.invalidField("project") }
+      for (value, field) in [(connectionID, "connectionID"), (cloudID, "cloudID"), (issueTypeID, "issueTypeID")] {
+        if let value {
+          try validateID(value, field: field)
+        }
+      }
+      if let project {
+        guard (1 ... 32).contains(project.utf8.count), project.first?.isUppercase == true,
+              project.utf8.allSatisfy({ (65 ... 90).contains($0) || (48 ... 57).contains($0) || $0 == UInt8(ascii: "_") }) else { throw RequestError.invalidField("project") }
+      }
     }
   }
 }

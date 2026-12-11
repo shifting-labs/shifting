@@ -50,13 +50,19 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
   case repositorySearch(search: String)
   /// Pull requests and tasks in every repository that a work item could link.
   case workLinkCandidates(search: String)
+  /// New work this phone is drafting with the Mac's model, by the conversation's ID.
+  case workDraft(conversationID: String)
+  /// The Jira sites the Mac is signed in to, for a new ticket.
+  case jiraSites
+  /// The work types a Jira project takes for a new ticket.
+  case jiraIssueTypes(connectionID: String, cloudID: String, project: String)
   /// What adding one repository to a task host does, read again from GitHub when the phone picks it.
   case repositoryPreview(repositoryID: Int64)
   /// A task host's repositories, with GitHub's visibility and their tasks.
   case repositories
 
-  private enum Field: String, CodingKey { case kind, conversationID, limit, workspaceID, page, pageSize, number, taskID, expectedHead, path, workItemID, before, turnID, step, cloudID, issueID, search, zone, repositoryID }
-  private enum Kind: String, Codable { case catalog, conversations, assistantHome, messages, pullRequests, pullRequest, workItems, workItem, taskResults, task, taskTurns, taskStep, taskTurnFile, pullRequestDiscussion, pullRequestFiles, pullRequestPatch, pullRequestReview, jiraTicket, openTasks, usage, repositorySearch, repositoryPreview, repositories, workLinkCandidates }
+  private enum Field: String, CodingKey { case kind, conversationID, limit, workspaceID, page, pageSize, number, taskID, expectedHead, path, workItemID, before, turnID, step, cloudID, issueID, search, zone, repositoryID, connectionID, project }
+  private enum Kind: String, Codable { case catalog, conversations, assistantHome, messages, pullRequests, pullRequest, workItems, workItem, taskResults, task, taskTurns, taskStep, taskTurnFile, pullRequestDiscussion, pullRequestFiles, pullRequestPatch, pullRequestReview, jiraTicket, openTasks, usage, repositorySearch, repositoryPreview, repositories, workLinkCandidates, workDraft, jiraSites, jiraIssueTypes }
 
   public init(from decoder: any Decoder) throws {
     let v = try decoder.container(keyedBy: Field.self)
@@ -100,6 +106,11 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
     case .workLinkCandidates: self = try .workLinkCandidates(search: v.decode(String.self, forKey: .search))
     case .repositoryPreview: self = try .repositoryPreview(repositoryID: v.decode(Int64.self, forKey: .repositoryID))
     case .repositories: self = .repositories
+    case .workDraft: self = try .workDraft(conversationID: v.decode(String.self, forKey: .conversationID))
+    case .jiraSites: self = .jiraSites
+    case .jiraIssueTypes:
+      self = try .jiraIssueTypes(connectionID: v.decode(String.self, forKey: .connectionID), cloudID: v.decode(String.self, forKey: .cloudID),
+                                 project: v.decode(String.self, forKey: .project))
     }
     try validate()
   }
@@ -190,6 +201,15 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
       try v.encode(Kind.repositoryPreview, forKey: .kind)
       try v.encode(repositoryID, forKey: .repositoryID)
     case .repositories: try v.encode(Kind.repositories, forKey: .kind)
+    case let .workDraft(conversationID):
+      try v.encode(Kind.workDraft, forKey: .kind)
+      try v.encode(conversationID, forKey: .conversationID)
+    case .jiraSites: try v.encode(Kind.jiraSites, forKey: .kind)
+    case let .jiraIssueTypes(connectionID, cloudID, project):
+      try v.encode(Kind.jiraIssueTypes, forKey: .kind)
+      try v.encode(connectionID, forKey: .connectionID)
+      try v.encode(cloudID, forKey: .cloudID)
+      try v.encode(project, forKey: .project)
     case let .pullRequestPatch(id, number, head, path):
       try v.encode(Kind.pullRequestPatch, forKey: .kind)
       try v.encode(id, forKey: .workspaceID)
@@ -209,7 +229,14 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
 
   public func validate() throws {
     switch self {
-    case .catalog, .conversations, .assistantHome, .repositories: break
+    case .catalog, .conversations, .assistantHome, .repositories, .jiraSites: break
+    case let .workDraft(conversationID):
+      guard UUID(uuidString: conversationID)?.uuidString.lowercased() == conversationID.lowercased() else { throw PairingError.invalidData }
+    case let .jiraIssueTypes(connectionID, cloudID, project):
+      try readID(connectionID)
+      try readID(cloudID)
+      guard (1 ... 32).contains(project.utf8.count), project.first?.isUppercase == true,
+            project.utf8.allSatisfy({ (65 ... 90).contains($0) || (48 ... 57).contains($0) || $0 == UInt8(ascii: "_") }) else { throw PairingError.invalidData }
     case let .messages(id, limit):
       guard UUID(uuidString: id) != nil, (1 ... 50).contains(limit) else { throw PairingError.invalidData }
     case let .pullRequests(id, page, pageSize):

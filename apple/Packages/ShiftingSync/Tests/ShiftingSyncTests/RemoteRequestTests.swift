@@ -262,7 +262,12 @@ private func fixture(replacing old: String = "", with new: String = "") throws -
                     .linkWorkItem(workspaceID: "workspace", workItemID: "work", expectedRevision: 3, link: "TASK", key: "task", linked: false),
                     .setWorkItemCloseRule(workspaceID: "workspace", workItemID: "work", expectedRevision: 4, mode: "ASK", status: "In Review", comment: true),
                     .setWorkItemCloseRule(workspaceID: "workspace", workItemID: "work", expectedRevision: 4, mode: nil, status: nil, comment: false),
-                    .answerWorkItemClose(workspaceID: "workspace", workItemID: "work", close: true)]
+                    .answerWorkItemClose(workspaceID: "workspace", workItemID: "work", close: true),
+                    .draftWork(conversationID: "6b0c8c38-3a3b-4a5e-9d3f-2f4bb6a1c0d7", destination: "JIRA", text: "Spanish copy for the refund emails"),
+                    .createWork(conversationID: "6b0c8c38-3a3b-4a5e-9d3f-2f4bb6a1c0d7", workspaceID: "workspace", connectionID: nil, cloudID: nil, project: nil,
+                                issueTypeID: nil),
+                    .createWork(conversationID: "6b0c8c38-3a3b-4a5e-9d3f-2f4bb6a1c0d7", workspaceID: "workspace", connectionID: "connection", cloudID: "cloud",
+                                project: "SHOP", issueTypeID: "10001")]
   {
     #expect(try RemoteRequest.decode(request(operation).encoded()).operation == operation)
     #expect(operation.maximumLifetime == 300)
@@ -272,6 +277,13 @@ private func fixture(replacing old: String = "", with new: String = "") throws -
   #expect(rule?.keys.sorted() == ["comment", "expectedRevision", "kind", "workItemID", "workspaceID"])
   #expect(throws: RequestError.invalidField("link")) {
     try request(.linkWorkItem(workspaceID: "workspace", workItemID: "work", expectedRevision: 3, link: "ISSUE", key: "owner/app#1", linked: true))
+  }
+  #expect(throws: RequestError.invalidField("project")) {
+    try request(.createWork(conversationID: "6b0c8c38-3a3b-4a5e-9d3f-2f4bb6a1c0d7", workspaceID: "workspace", connectionID: "connection", cloudID: "cloud",
+                            project: nil, issueTypeID: "10001"))
+  }
+  #expect(throws: RequestError.invalidField("destination")) {
+    try request(.draftWork(conversationID: "6b0c8c38-3a3b-4a5e-9d3f-2f4bb6a1c0d7", destination: "EPIC", text: "Work"))
   }
   #expect(throws: RequestError.invalidField("mode")) {
     try request(.setWorkItemCloseRule(workspaceID: "workspace", workItemID: "work", expectedRevision: 4, mode: "OFF", status: nil, comment: true))

@@ -91,7 +91,19 @@ class TestCompanionRequestService
                 """;
         assertThat(test.ledger.decode(close.getBytes(StandardCharsets.UTF_8), CompanionRequestContract.Operation.class))
                 .isEqualTo(new CompanionRequestContract.AnswerWorkItemClose("workspace", "work", true));
-        for (String invalid : ImmutableList.of(link.replace("PULL_REQUEST", "ISSUE"), link.replace("\"linked\":true,", ""), off.replace("\"comment\":false,", ""),
+        String draft = """
+                {"conversationID":"6b0c8c38-3a3b-4a5e-9d3f-2f4bb6a1c0d7","destination":"JIRA","kind":"draftWork","text":"Spanish copy"}
+                """;
+        assertThat(test.ledger.decode(draft.getBytes(StandardCharsets.UTF_8), CompanionRequestContract.Operation.class))
+                .isEqualTo(new CompanionRequestContract.DraftWork("6b0c8c38-3a3b-4a5e-9d3f-2f4bb6a1c0d7", "JIRA", "Spanish copy"));
+        String local = """
+                {"conversationID":"6b0c8c38-3a3b-4a5e-9d3f-2f4bb6a1c0d7","kind":"createWork","workspaceID":"workspace"}
+                """;
+        assertThat(test.ledger.decode(local.getBytes(StandardCharsets.UTF_8), CompanionRequestContract.Operation.class))
+                .isEqualTo(new CompanionRequestContract.CreateWork("6b0c8c38-3a3b-4a5e-9d3f-2f4bb6a1c0d7", "workspace", Optional.empty(), Optional.empty(), Optional.empty(),
+                        Optional.empty()));
+        for (String invalid : ImmutableList.of(draft.replace("JIRA", "EPIC"), local.replace("\"kind\"", "\"project\":\"SHOP\",\"kind\""),
+                link.replace("PULL_REQUEST", "ISSUE"), link.replace("\"linked\":true,", ""), off.replace("\"comment\":false,", ""),
                 off.replace("\"comment\"", "\"mode\":\"OFF\",\"comment\""))) {
             assertThatThrownBy(() -> test.ledger.decode(invalid.getBytes(StandardCharsets.UTF_8), CompanionRequestContract.Operation.class))
                     .isInstanceOf(IllegalArgumentException.class);

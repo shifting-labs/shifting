@@ -1121,7 +1121,26 @@ extension SampleData {
         ReadWorkItemLink(kind: .pullRequest, key: "sample/engine#229", title: "Send order emails through the queue", state: .merged, status: "Merged"),
         ReadWorkItemLink(kind: .task, key: "00000000-0000-0000-0000-000000000221", title: "Check the receipts for missing strings", state: .ended, status: "Finished"),
       ], truncated: false
-    )))]
+    )))] + [studio, travel].flatMap { mac in draftReads(mac: mac, generated: generated) }
+  }
+
+  /// The New work item sheet's conversation in sample data: the design's drafted ticket.
+  static let draftConversation = "00000000-0000-4000-8000-0000000000d1"
+
+  private static func draftReads(mac: UUID, generated: Int64) -> [(ReadAddress, ReadData)] {
+    let draft = ReadWorkDraft(version: 1, generatedAt: generated, conversationID: draftConversation, state: .ready,
+                              messages: [.init(role: "user", text: "Spanish copy for the refund emails. It needs the app and the templates repo."),
+                                         .init(role: "agent", text: "Here is a draft for a ticket.")],
+                              draft: .init(title: "Spanish copy for refund emails",
+                                           description: "Translate the refund email subject and body, and show amounts in the shopper’s currency.",
+                                           destination: "JIRA", repositories: ["sample/app", "sample/email-templates"]),
+                              error: nil, workspaceID: nil, workItemID: nil)
+    let site = ReadJiraSites.Site(connectionID: "sample", cloudID: "sample-cloud", name: "sample.atlassian.net")
+    return [(ReadAddress(macID: mac, query: .workDraft(conversationID: draftConversation)), .workDraft(draft)),
+            (ReadAddress(macID: mac, query: .jiraSites), .jiraSites(ReadJiraSites(version: 1, generatedAt: generated, sites: [site]))),
+            (ReadAddress(macID: mac, query: .jiraIssueTypes(connectionID: "sample", cloudID: "sample-cloud", project: "SHOP")),
+             .jiraIssueTypes(ReadJiraTypes(version: 1, generatedAt: generated, connectionID: "sample", cloudID: "sample-cloud", project: "SHOP",
+                                           types: [.init(id: "10001", name: "Task"), .init(id: "10002", name: "Bug")])))]
   }
 }
 

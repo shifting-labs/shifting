@@ -168,6 +168,65 @@ public final class CompanionReadContract
         }
     }
 
+    /**
+     * New work a phone is drafting with this Mac's model.
+     *
+     * @param state drafting while the model answers, then ready, failed or created
+     * @param messages the newest turns, the person's and the model's
+     * @param workItemID the work item the draft became, once created
+     */
+    public record WorkDraft(int version, long generatedAt, @JsonProperty("conversationID") String conversationId, String state, List<DraftMessage> messages,
+            Optional<DraftView> draft, Optional<String> error, @JsonProperty("workspaceID") Optional<String> workspaceId,
+            @JsonProperty("workItemID") Optional<String> workItemId)
+    {
+        public WorkDraft
+        {
+            messages = ImmutableList.copyOf(messages);
+        }
+    }
+
+    /**
+     * One turn of a draft's conversation.
+     *
+     * @param role user or agent
+     */
+    public record DraftMessage(String role, String text) {}
+
+    /**
+     * @param destination LOCAL, ISSUE or JIRA
+     * @param repositories the person's repositories the work touches, the main one first
+     */
+    public record DraftView(String title, String description, String destination, List<String> repositories)
+    {
+        public DraftView
+        {
+            repositories = ImmutableList.copyOf(repositories);
+        }
+    }
+
+    /** The Jira sites this Mac is signed in to, for a new ticket. */
+    public record JiraSites(int version, long generatedAt, List<JiraSite> sites)
+    {
+        public JiraSites
+        {
+            sites = ImmutableList.copyOf(sites);
+        }
+    }
+
+    public record JiraSite(@JsonProperty("connectionID") String connectionId, @JsonProperty("cloudID") String cloudId, String name) {}
+
+    /** The work types a Jira project takes for a new ticket. */
+    public record JiraTypes(int version, long generatedAt, @JsonProperty("connectionID") String connectionId, @JsonProperty("cloudID") String cloudId,
+            String project, List<JiraType> types)
+    {
+        public JiraTypes
+        {
+            types = ImmutableList.copyOf(types);
+        }
+    }
+
+    public record JiraType(String id, String name) {}
+
     /** What a work item could link, for the phone's Link sheet. */
     public record LinkCandidates(int version, long generatedAt, String search, List<CompanionWorkItemContract.Link> candidates, boolean truncated)
     {

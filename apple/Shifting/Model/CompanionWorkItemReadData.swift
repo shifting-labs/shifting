@@ -132,6 +132,91 @@ struct ReadWorkLinkCandidates: Decodable, Equatable, Sendable {
   }
 }
 
+/// New work this phone is drafting with the Mac's model: the turns so far, the draft, and once created, the work item it became.
+struct ReadWorkDraft: Decodable, Equatable, Sendable {
+  enum State: String, Decodable, Sendable { case drafting, ready, failed, created }
+
+  struct Message: Decodable, Equatable, Sendable {
+    let role: String
+    let text: String
+  }
+
+  struct Draft: Decodable, Equatable, Sendable {
+    let title: String
+    let description: String
+    /// LOCAL, ISSUE or JIRA.
+    let destination: String
+    /// The repositories it touches, the main one first, as owner/name.
+    let repositories: [String]
+  }
+
+  let version: Int
+  let generatedAt: Int64
+  let conversationID: String
+  let state: State
+  let messages: [Message]
+  let draft: Draft?
+  let error: String?
+  let workspaceID: String?
+  let workItemID: String?
+
+  func validate() throws {
+    try ReadBounds.id(conversationID)
+    try ReadBounds.count(messages, 12)
+    try messages.forEach {
+      guard ["user", "agent"].contains($0.role) else { throw PairingError.invalidData }
+      try ReadBounds.text($0.text, 4000)
+    }
+    if let draft {
+      guard ["LOCAL", "ISSUE", "JIRA"].contains(draft.destination) else { throw PairingError.invalidData }
+      try ReadBounds.text(draft.title, 2000)
+      try ReadBounds.text(draft.description, 8000)
+      try ReadBounds.count(draft.repositories, 10)
+    }
+    for value in [error, workspaceID, workItemID].compactMap(\.self) {
+      try ReadBounds.text(value, 2000)
+    }
+  }
+}
+
+/// The Jira sites the Mac is signed in to, each with the account it belongs to.
+struct ReadJiraSites: Decodable, Equatable, Sendable {
+  struct Site: Decodable, Hashable, Sendable {
+    let connectionID: String
+    let cloudID: String
+    let name: String
+  }
+
+  let version: Int
+  let generatedAt: Int64
+  let sites: [Site]
+
+  func validate() throws {
+    try ReadBounds.count(sites, 30)
+    try sites.forEach { try ReadBounds.id($0.connectionID); try ReadBounds.id($0.cloudID); try ReadBounds.text($0.name, 256) }
+  }
+}
+
+/// The work types one Jira project takes, as Jira says now.
+struct ReadJiraTypes: Decodable, Equatable, Sendable {
+  struct Choice: Decodable, Hashable, Sendable {
+    let id: String
+    let name: String
+  }
+
+  let version: Int
+  let generatedAt: Int64
+  let connectionID: String
+  let cloudID: String
+  let project: String
+  let types: [Choice]
+
+  func validate() throws {
+    try ReadBounds.count(types, 30)
+    try types.forEach { try ReadBounds.id($0.id); try ReadBounds.text($0.name, 256) }
+  }
+}
+
 /// Where a work item's close rule stands: what it closes, whether it asks first, and what it waits on.
 struct ReadWorkItemClosing: Decodable, Equatable, Sendable {
   enum Mode: String, Decodable, Sendable { case ask = "ASK", auto = "AUTO" }

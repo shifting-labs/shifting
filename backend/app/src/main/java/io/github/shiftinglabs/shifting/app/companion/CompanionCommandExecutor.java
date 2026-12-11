@@ -49,6 +49,8 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.An
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ApprovalAnswer;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.AssistantMessage;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ContinueTask;
+import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.CreateWork;
+import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.DraftWork;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ExecutionTarget;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.FindingAction;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.HomeAction;
@@ -78,8 +80,11 @@ import io.github.shiftinglabs.shifting.app.review.ReviewPublicationService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupSettingsService;
+import io.github.shiftinglabs.shifting.app.workitem.UnifiedWorkItem;
+import io.github.shiftinglabs.shifting.app.workitem.WorkDrafts;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemCloser;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemClosing;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemPublicationService;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemService;
 import io.github.shiftinglabs.shifting.app.workspace.WatchRepositoryCommand;
 import io.github.shiftinglabs.shifting.app.workspace.WatchRepositoryPreview;
@@ -146,6 +151,7 @@ public class CompanionCommandExecutor
     private final WorkspaceRepositoryService repositories;
     private final WorkItemService work;
     private final WorkItemCloser closer;
+    private final CompanionWorkDrafts drafts;
     private final WorkspaceDeletionService deletion;
 
     public CompanionCommandExecutor(AssistantService assistant, CompanionHomeActions home, SetupSettingsService setup, ItemTaskStarter starts, AgentReviewService reviews,
@@ -153,8 +159,9 @@ public class CompanionCommandExecutor
             CompanionCatalogService catalog, CompanionWorkItemReader workItems, AgentApprovalStore approvals, AgentApprovalService decisions, WorkspaceHostingService hosting,
             PullRequestService pulls, CompanionPairingService pairing, Clock clock, CompanionSourceStore sources, CompanionSignIns signIns,
             ReviewPublicationService publications, WorkspaceRepositoryService repositories, WorkspaceDeletionService deletion, WorkItemService work,
-            WorkItemCloser closer)
+            WorkItemCloser closer, CompanionWorkDrafts drafts)
     {
+        this.drafts = requireNonNull(drafts, "drafts is null");
         this.work = requireNonNull(work, "work is null");
         this.closer = requireNonNull(closer, "closer is null");
         this.assistant = requireNonNull(assistant, "assistant is null");
@@ -325,6 +332,22 @@ public class CompanionCommandExecutor
                 Optional<CloseRule> value = rule.mode().map(mode -> new CloseRule(CloseRule.Mode.valueOf(mode), rule.status(), rule.comment()));
                 answered(() -> work.setCloseRule(rule.workspaceId(), rule.workItemId(), rule.expectedRevision(), value), "This work item changed; refresh it and try again");
                 yield done(value.isEmpty() ? "Close rule off" : "Close rule saved", "workItem", rule.workItemId(), Optional.of(rule.workspaceId()));
+            }
+            case DraftWork draft -> {
+                authorize(request, accepted);
+                answered(() -> {
+                    drafts.ask(draft.conversationId(), WorkDrafts.Destination.valueOf(draft.destination()), draft.text());
+                    return draft;
+                }, "The Mac couldn't start the draft");
+                yield done("Drafting on the Mac", "workItem", draft.conversationId(), Optional.empty());
+            }
+            case CreateWork create -> {
+                checked(() -> catalog.watchedWorkspace(create.workspaceId()), "This repository is no longer here");
+                authorize(request, accepted);
+                Optional<WorkItemPublicationService.Publication> jira = create.project().map(project -> new WorkItemPublicationService.Publication(
+                        UnifiedWorkItem.Source.JIRA, 0, create.connectionId(), create.cloudId(), Optional.of(project), create.issueTypeId()));
+                String id = answered(() -> drafts.create(create.conversationId(), create.workspaceId(), jira), "The work couldn't be created; see New work on the Mac").id();
+                yield done("Created on the Mac", "workItem", id, Optional.of(create.workspaceId()));
             }
             case AnswerWorkItemClose answer -> {
                 checked(() -> catalog.watchedWorkspace(answer.workspaceId()), "This repository is no longer here");
@@ -733,6 +756,8 @@ public class CompanionCommandExecutor
             case LinkWorkItem value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.workspaceId(), observedAt);
             case SetWorkItemCloseRule value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.workspaceId(), observedAt);
             case AnswerWorkItemClose value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.workspaceId(), observedAt);
+            case DraftWork ignored -> {}
+            case CreateWork value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.workspaceId(), observedAt);
         }
     }
 
