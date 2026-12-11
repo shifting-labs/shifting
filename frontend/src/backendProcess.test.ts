@@ -15,10 +15,12 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ app: { isPackaged: true }, showErrorBox: vi.fn(), spawn: vi.fn(), execFileSync: vi.fn(), existsSync: vi.fn() }));
+// An install whose work runs on this Mac: its data folder holds what a start left, which the mocked check finds.
+const mocks = vi.hoisted(() => ({ app: { isPackaged: true, getPath: () => '/test/userData' }, showErrorBox: vi.fn(), spawn: vi.fn(), execFileSync: vi.fn(),
+  existsSync: vi.fn() }));
 vi.mock('electron', () => ({ app: mocks.app, dialog: { showErrorBox: mocks.showErrorBox } }));
 vi.mock('node:child_process', () => ({ spawn: mocks.spawn, execFileSync: mocks.execFileSync }));
-vi.mock('node:fs', () => ({ existsSync: mocks.existsSync }));
+vi.mock('node:fs', () => ({ existsSync: mocks.existsSync, default: { existsSync: mocks.existsSync } }));
 
 const resourcesPath = Object.getOwnPropertyDescriptor(process, 'resourcesPath');
 Object.defineProperty(process, 'resourcesPath', { configurable: true, value: '/test/resources' });
@@ -93,7 +95,8 @@ describe('backend port discovery', () => {
   });
 
   it('reports an incomplete installation when the bundled runtime is missing', async () => {
-    mocks.existsSync.mockReturnValue(false);
+    // An install from before the choice of where work runs, whose runtime is gone.
+    mocks.existsSync.mockImplementation((file: string) => file.endsWith('Local State'));
     const backend = await import('./backendProcess');
     backend.spawnBackend();
     expect(mocks.spawn).not.toHaveBeenCalled();

@@ -2576,6 +2576,12 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   clientLink: boolean;
   /** This computer's name, which a client asks to join with. */
   computerName: () => Promise<string>;
+  /** Shifting's first start: nothing runs until its person chooses where work runs. */
+  firstStart: boolean;
+  /** Where this computer's work runs; none before a first start's choice, or in the Mac's window onto its host. */
+  workRuns: 'mac' | 'host' | null;
+  /** Keeps where work runs, and starts Shifting again that way. */
+  chooseWork: (where: 'mac' | 'host') => Promise<void>;
   readAppUpdate: () => Promise<import('./updates/contracts').AppUpdateState>;
   installAppUpdate: () => Promise<void>;
   onAppUpdate: (callback: (state: import('./updates/contracts').AppUpdateState) => void) => () => void;

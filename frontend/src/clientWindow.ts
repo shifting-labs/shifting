@@ -25,6 +25,11 @@ export function isClientWindow(): boolean {
   return typeof window !== 'undefined' && window.bridge?.client === true;
 }
 
+/** The window the Mac app opens onto its host, which leaves updates and the Remote server to the Mac app: not a Mac working on its host. */
+export function isMacHostWindow(): boolean {
+  return typeof window !== 'undefined' && window.bridge?.clientHost != null;
+}
+
 /** Where this window's settings and logins are kept, as its screens name it: this Mac, or the Cloud host it shows. */
 export function keptOn(): string {
   return isClientWindow() ? window.bridge.clientHost?.name ?? 'the Cloud host' : 'this Mac';

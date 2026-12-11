@@ -12,18 +12,24 @@
  * limitations under the License.
  */
 import type { IpcMain } from 'electron';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+let userData = '';
 const setPath = vi.fn();
-vi.mock('electron', () => ({ app: { getPath: () => '/Users/me/Library/Application Support/Shifting', setPath } }));
+vi.mock('electron', () => ({ app: { getPath: () => userData, setPath, isPackaged: false } }));
 
 type Listener = (...args: unknown[]) => unknown;
 
-async function load(backend: string | undefined) {
+async function load(environment: { backend?: string; link?: string } = {}) {
   vi.resetModules();
   setPath.mockClear();
-  if (backend === undefined) delete process.env.SHIFTING_CLIENT_BACKEND;
-  else process.env.SHIFTING_CLIENT_BACKEND = backend;
+  delete process.env.SHIFTING_CLIENT_BACKEND;
+  delete process.env.SHIFTING_CLIENT_LINK;
+  if (environment.backend !== undefined) process.env.SHIFTING_CLIENT_BACKEND = environment.backend;
+  if (environment.link !== undefined) process.env.SHIFTING_CLIENT_LINK = environment.link;
   return import('./clientMode');
 }
 
@@ -34,50 +40,71 @@ function ipc(): { main: IpcMain; registered: Map<string, Listener> } {
   return { main: main as unknown as IpcMain, registered };
 }
 
-describe('a window onto a Cloud host', () => {
+/** Which of these calls go through, and why the others don't. */
+function calls(mode: Awaited<ReturnType<typeof load>>, channels: string[]): Record<string, unknown> {
+  const { main, registered } = ipc();
+  mode.guardClientCalls(main);
+  for (const channel of channels) main.handle(channel, () => 'ran');
+  return Object.fromEntries(channels.map(channel => {
+    try { return [channel, registered.get(channel)?.()]; }
+    catch (error) { return [channel, (error as Error).message]; }
+  }));
+}
+
+describe('where this computer’s work runs', () => {
+  beforeEach(() => { userData = fs.mkdtempSync(path.join(os.tmpdir(), 'shifting-work-')); });
   afterEach(() => { delete process.env.SHIFTING_CLIENT_BACKEND; delete process.env.SHIFTING_CLIENT_LINK; });
 
-  it('keeps its own data folder and answers each call it can’t make with why', async () => {
-    const mode = await load('http://127.0.0.1:51849');
-    expect(mode.isClient).toBe(true);
-    expect(mode.clientBackend).toBe('http://127.0.0.1:51849');
-    expect(setPath).toHaveBeenCalledWith('userData', '/Users/me/Library/Application Support/Shifting/Cloud host');
-    const { main, registered } = ipc();
-    mode.guardClientCalls(main);
-    main.handle('lid-closed:status', () => 'this Mac');
-    main.handle('provider:signin:open', () => 'a terminal here');
-    main.handle('prs:list', () => 'the host’s pull requests');
-    main.on('terminal:write', () => 'typed here');
-    expect(() => registered.get('lid-closed:status')?.()).toThrow('What happens when you close the lid stays in the Mac app.');
-    expect(() => registered.get('provider:signin:open')?.()).toThrow('run shifting-host sign-in there');
-    expect(registered.get('prs:list')?.()).toBe('the host’s pull requests');
-    expect(registered.get('terminal:write')?.()).toBeUndefined();
+  it('waits for its person’s choice on a first start, and runs on this Mac for an install from before there was one', async () => {
+    const first = await load();
+    expect([first.workRuns, first.firstStart, first.isClient]).toEqual([null, true, false]);
+    expect(setPath).not.toHaveBeenCalled();
+    fs.writeFileSync(path.join(userData, 'Local State'), '{}');
+    const before = await load();
+    expect([before.workRuns, before.firstStart, before.isClient]).toEqual(['mac', false, false]);
+    expect(setPath).not.toHaveBeenCalled();
   });
 
-  it('is a client of your account with a link helper of its own: its own data folder, and its own Remote server', async () => {
-    process.env.SHIFTING_CLIENT_LINK = '/Users/me/shifting-client-link';
-    const mode = await load(undefined);
-    expect([mode.isClient, mode.clientLink, mode.clientBackend, mode.clientHost]).toEqual([true, '/Users/me/shifting-client-link', null, null]);
-    expect(setPath).toHaveBeenCalledWith('userData', '/Users/me/Library/Application Support/Shifting/Client');
-    const { main, registered } = ipc();
-    mode.guardClientCalls(main);
-    main.handle('remote:status', () => 'its own server');
-    main.handle('remote:open-host', () => 'a window');
-    main.handle('companion:read', () => 'iPhone access');
-    expect(registered.get('remote:status')?.()).toBe('its own server');
-    expect(() => registered.get('remote:open-host')?.()).toThrow('A client opens onto its Cloud host by itself.');
-    expect(() => registered.get('companion:read')?.()).toThrow('iPhone access stays in the Mac app.');
+  it('keeps the choice for the next start, only its person reading it', async () => {
+    const mode = await load();
+    mode.chooseWork('host');
+    expect(fs.statSync(mode.workFile).mode & 0o777).toBe(0o600);
+    const next = await load({ link: '/Users/me/shifting-client-link' });
+    expect([next.workRuns, next.firstStart, next.isClient, next.clientLink]).toEqual(['host', false, true, '/Users/me/shifting-client-link']);
+    next.chooseWork('mac');
+    expect((await load()).workRuns).toBe('mac');
   });
 
-  it('is the Mac app itself without a forwarder on this Mac, and changes nothing then', async () => {
+  it('on a Cloud host, is a client with its own data folder and Remote server, which still keeps itself up to date', async () => {
+    fs.writeFileSync(path.join(userData, 'work.json'), JSON.stringify({ where: 'host' }));
+    const mode = await load({ link: '/Users/me/shifting-client-link' });
+    expect(setPath).toHaveBeenCalledWith('userData', path.join(userData, 'Client'));
+    expect(calls(mode, ['remote:status', 'remote:open-host', 'app:update-check', 'work:choose', 'companion:read', 'lid-closed:status', 'prs:list'])).toEqual({
+      'remote:status': 'ran', 'remote:open-host': 'A client opens onto its Cloud host by itself.', 'app:update-check': 'ran', 'work:choose': 'ran',
+      'companion:read': 'iPhone access is for work on this Mac: your iPhone reaches your Cloud host itself.',
+      'lid-closed:status': 'What happens when you close the lid matters only for work on this Mac.', 'prs:list': 'ran',
+    });
+  });
+
+  it('in a window the Mac app opens onto its host, keeps its own data and leaves the server, updates and the choice to the Mac app', async () => {
+    fs.writeFileSync(path.join(userData, 'work.json'), JSON.stringify({ where: 'mac' }));
+    const mode = await load({ backend: 'http://127.0.0.1:51849' });
+    expect([mode.clientBackend, mode.workRuns, mode.firstStart, mode.isClient, mode.clientLink]).toEqual(['http://127.0.0.1:51849', null, false, true, null]);
+    expect(setPath).toHaveBeenCalledWith('userData', path.join(userData, 'Cloud host'));
+    expect(calls(mode, ['remote:status', 'app:update-check', 'work:choose', 'provider:signin:open', 'terminal:write', 'prs:list'])).toEqual({
+      'remote:status': 'The Remote server stays in the Mac app.', 'app:update-check': 'The Mac app keeps itself up to date.',
+      'work:choose': 'Where work runs is for the Mac app to choose.', 'provider:signin:open': 'Agents sign in on the Cloud host: run shifting-host sign-in there.',
+      'terminal:write': 'The editor and the terminal aren’t in a window onto the Cloud host.', 'prs:list': 'ran',
+    });
+  });
+
+  it('on this Mac, or with a forwarder that isn’t on this Mac, is the Mac app itself and changes nothing', async () => {
+    fs.writeFileSync(path.join(userData, 'work.json'), JSON.stringify({ where: 'mac' }));
     for (const backend of [undefined, 'http://example.com:51849', 'http://127.0.0.1:51849/elsewhere']) {
-      const mode = await load(backend);
-      expect(mode.isClient).toBe(false);
+      const mode = await load(backend === undefined ? {} : { backend });
+      expect([mode.isClient, mode.workRuns]).toEqual([false, 'mac']);
       expect(setPath).not.toHaveBeenCalled();
-      const { main, registered } = ipc();
-      mode.guardClientCalls(main);
-      main.handle('lid-closed:status', () => 'this Mac');
-      expect(registered.get('lid-closed:status')?.()).toBe('this Mac');
+      expect(calls(mode, ['lid-closed:status', 'remote:status'])).toEqual({ 'lid-closed:status': 'ran', 'remote:status': 'ran' });
     }
   });
 });

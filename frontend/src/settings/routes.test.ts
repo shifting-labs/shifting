@@ -118,18 +118,20 @@ describe('settings routes', () => {
     expect(matchesSearch(github, '  ')).toBe(true);
   });
 
-  it('leaves iPhone access, the Remote server and Resources to the Mac app in a window onto a Cloud host', async () => {
+  it('leaves out iPhone access and Resources for work on a Cloud host, and the Remote server too in the Mac’s window onto it', async () => {
     const mac = SETTINGS_ENTRIES.map(entry => entry.section);
     expect(mac).toEqual(expect.arrayContaining(['remote-access', 'remote-server', 'resources']));
-    vi.stubGlobal('window', { bridge: { client: true } });
-    vi.resetModules();
-    try {
-      const client = (await import('./routes')).SETTINGS_ENTRIES.map(entry => entry.section);
-      expect(client).toEqual(mac.filter(section => !['remote-access', 'remote-server', 'resources'].includes(section)));
-    }
-    finally {
-      vi.unstubAllGlobals();
+    const sections = async (bridge: object) => {
+      vi.stubGlobal('window', { bridge });
       vi.resetModules();
-    }
+      try { return (await import('./routes')).SETTINGS_ENTRIES.map(entry => entry.section); }
+      finally {
+        vi.unstubAllGlobals();
+        vi.resetModules();
+      }
+    };
+    expect(await sections({ client: true, clientHost: null })).toEqual(mac.filter(section => !['remote-access', 'resources'].includes(section)));
+    expect(await sections({ client: true, clientHost: { name: 'Cloud host', server: 'shifting.example.com' } }))
+      .toEqual(mac.filter(section => !['remote-access', 'remote-server', 'resources'].includes(section)));
   });
 });

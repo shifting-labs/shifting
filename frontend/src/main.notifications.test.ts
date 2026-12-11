@@ -112,6 +112,8 @@ beforeEach(() => {
   desktop.send.mockClear();
   desktop.openExternal.mockClear();
   desktop.userData = fs.mkdtempSync(path.join(os.tmpdir(), 'shifting-notifications-test-'));
+  // A Mac whose work runs on itself, as every install from before the choice does.
+  fs.writeFileSync(path.join(desktop.userData, 'work.json'), JSON.stringify({ where: 'mac' }));
   vi.stubGlobal('MAIN_WINDOW_VITE_DEV_SERVER_URL', 'http://127.0.0.1:5173');
   vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/prs/attention') ? prs : {}))));
   vi.spyOn(console, 'warn').mockImplementation(() => {});

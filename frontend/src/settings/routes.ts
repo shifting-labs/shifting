@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { isClientWindow } from '../clientWindow';
+import { isClientWindow, isMacHostWindow } from '../clientWindow';
 
 /** Every page of the settings window, in sidebar order. */
 export type SettingsSection =
@@ -129,8 +129,11 @@ const ALL_SETTINGS_ENTRIES: SettingsEntry[] = [
   },
 ];
 
-/** A window onto a Cloud host leaves iPhone access and the Remote server to the Mac app, and has no disk or load of its own to show. */
-const CLIENT_HIDDEN: ReadonlySet<SettingsSection> = new Set(['remote-access', 'remote-server', 'resources']);
+/**
+ * Work on a Cloud host needs no iPhone access here, and shows no disk or load of this computer's; the window the Mac app opens onto
+ * its host leaves the Remote server to the Mac app too.
+ */
+const CLIENT_HIDDEN: ReadonlySet<SettingsSection> = new Set(['remote-access', 'resources', ...isMacHostWindow() ? ['remote-server' as const] : []]);
 
 export const SETTINGS_ENTRIES: SettingsEntry[] = isClientWindow() ? ALL_SETTINGS_ENTRIES.filter(entry => !CLIENT_HIDDEN.has(entry.section)) : ALL_SETTINGS_ENTRIES;
 

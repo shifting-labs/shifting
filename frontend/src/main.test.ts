@@ -13,6 +13,7 @@
  */
 
 import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
 import { nativeTheme } from 'electron';
 import { afterEach, expect, it, vi } from 'vitest';
 import { MAX_ATTACHMENT_BYTES } from './agents/clipboardImage';
@@ -91,6 +92,9 @@ afterEach(() => {
 });
 
 async function startMain(): Promise<void> {
+  // A Mac whose work runs on itself, as every install from before the choice does.
+  fs.mkdirSync('/tmp/shifting-main-test', { recursive: true });
+  fs.writeFileSync('/tmp/shifting-main-test/work.json', JSON.stringify({ where: 'mac' }));
   await import('./main');
   await expect(desktop.listeners.get('ready')?.()).rejects.toThrow('End test startup');
 }

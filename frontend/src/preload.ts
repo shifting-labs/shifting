@@ -54,6 +54,12 @@ function streamSubscriber(prefix: 'agent' | 'review'): Bridge['subscribeAgentTas
 
 const invoke = (channel: string) => (...args: unknown[]) => ipcInvoke(channel, ...args);
 
+/** Where this computer's work runs, as main started this window: none before a first start's choice, or in the Mac's window onto its host. */
+function workRuns(): 'mac' | 'host' | null {
+  const where = process.argv.find(argument => argument.startsWith('--shifting-work-runs='))?.slice('--shifting-work-runs='.length);
+  return where === 'mac' || where === 'host' ? where : null;
+}
+
 /** The host whose window this is, as main named it: its name and the server it's on. */
 function clientHost(): { name: string; server: string } | null {
   const flag = process.argv.find(argument => argument.startsWith('--shifting-client-host='));
@@ -70,6 +76,9 @@ const bridge: Bridge = {
   client: process.argv.includes('--shifting-client'),
   clientHost: clientHost(),
   clientLink: process.argv.includes('--shifting-client-link'),
+  firstStart: process.argv.includes('--shifting-first-start'),
+  workRuns: workRuns(),
+  chooseWork: invoke('work:choose'),
   computerName: invoke('client:name'),
   readCompanion: invoke('companion:read'),
   checkCompanion: invoke('companion:check'),

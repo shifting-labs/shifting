@@ -21,7 +21,7 @@ import { AccountButton } from './AccountMenu';
 import UpdateButton from './updates/UpdateButton';
 import { SlackMark } from './slack/SlackMark';
 import { useSlackAdded } from './slack/slackWorkspaces';
-import { ClientHostContext, isClientWindow } from './clientWindow';
+import { ClientHostContext, isClientWindow, isMacHostWindow } from './clientWindow';
 import { CloudMark } from './CloudMark';
 import { usePoll } from './resources/live';
 
@@ -104,7 +104,7 @@ export function RailPlaces(props: PlaceProps & {
 export function RailTools({ onNavigate, githubConnected }: PlaceProps & { githubConnected: boolean }) {
   return (
     <nav className="app-sidebar__nav browser-rail__tools" aria-label="Tools">
-      {!isClientWindow() && <UpdateButton />}
+      {!isMacHostWindow() && <UpdateButton />}
       <AccountButton github={githubConnected} onSettings={() => onNavigate('settings')} />
     </nav>
   );

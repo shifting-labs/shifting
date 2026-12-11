@@ -31,6 +31,7 @@ import { Segmented, SelectPill, SettingsCard, SettingsRow, TimePill, Toggle } fr
 import { SidebarRowPreview } from '../agents/RunningTasks';
 import { saveSidebarRowStyle, useSidebarRowStyle, type SidebarRowStyle } from '../agents/sidebarRowStyle';
 import { isClientWindow } from '../clientWindow';
+import { WorkPlaceCard } from './WorkPlaceCard';
 
 const ROW_STYLES: { value: SidebarRowStyle; label: string }[] = [{ value: 'full', label: 'Full' }, { value: 'compact', label: 'Single line' }];
 
@@ -73,6 +74,7 @@ export function GeneralPage({ preferences, quietHours, quietHoursBusy, version, 
       <h1>General</h1>
       {error !== null && <div className="setw-error" role="alert">{error}</div>}
       {lidError !== null && <div className="setw-error setw-note" role="alert"><TriangleAlert size={14} aria-hidden />{lidError}</div>}
+      <WorkPlaceCard />
       <SettingsCard>
         <SettingsRow title="Setup guide" subtitle="Revisit appearance, agents, automation, and feature previews.">
           <Button variant="outline" type="button" className="setw-btn" onClick={() => window.dispatchEvent(new Event(OPEN_SETUP))}>Open setup</Button>

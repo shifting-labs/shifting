@@ -96,3 +96,10 @@
 @keyframes setup-highlight { 0%, 30%, 100% { background: transparent; } 10%, 20% { background: var(--fill); } }
 @media (max-width: 900px) { .setup-sidebar { flex-basis: 180px; padding-inline: 18px; } .setup-main { padding-inline: 24px; } .setup-footer { gap: 10px; flex-wrap: wrap; } .setup-features { grid-template-columns: 1fr; } }
 @media (max-width: 650px) { .setup-sidebar { display: none; } .setup-main { padding-top: 42px; } .setup-themes { gap: 8px; } .setup-theme-window { height: 65px; } }
+/* The first start: where work runs, two places side by side. */
+.work-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.work-choice__card { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 20px; border: var(--divider-width) solid var(--border); border-radius: var(--radius-xl); background: var(--card); }
+.work-choice__card h2 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
+.work-choice__card p { margin: 0; font-size: 14px; line-height: 1.6; }
+.work-choice__card .work-choice__more { color: var(--muted-foreground); font-size: 13px; line-height: 18px; }
+.work-choice__card > button { margin-top: auto; }

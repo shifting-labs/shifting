@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 // First: a window onto a Cloud host sets its own data folder before anything reads it.
-import { clientHost, clientLink as clientLinkHelper, guardClientCalls, isClient } from './clientMode';
+import { chooseWork, clientBackend, clientHost, clientLink as clientLinkHelper, firstStart, guardClientCalls, isClient, workRuns } from './clientMode';
 import { backendJson, backendJsonIfChanged, sharedRead } from './backendJson';
 import type { JiraLocation } from './jira/contracts';
 import { registerJiraIpc } from '@shifting/jira/main';
@@ -616,7 +616,7 @@ async function createWindow(): Promise<void> {
       nodeIntegration: false,
       // A window onto a Cloud host tells its pages whose window it is; a client, that it joins your account itself.
       additionalArguments: clientHost !== null ? ['--shifting-client', `--shifting-client-host=${encodeURIComponent(JSON.stringify(clientHost))}`]
-        : isClient ? ['--shifting-client', '--shifting-client-link'] : [],
+        : [...workRuns === 'host' ? ['--shifting-client', '--shifting-client-link'] : [], firstStart ? '--shifting-first-start' : `--shifting-work-runs=${workRuns}`],
     },
     ...(clientHost === null ? {} : { title: clientHost.name }),
   });
@@ -820,7 +820,11 @@ function computerName(): string {
 }
 
 /** A client's link, sealed with a key from this computer's key store, and its forwarder, which the app calls as its backend. */
-async function startClientLink(helper: string): Promise<void> {
+async function startClientLink(helper: string | null): Promise<void> {
+  if (helper === null) {
+    clientLinkFailure = 'This build of Shifting has no link to your server.';
+    return;
+  }
   try {
     const key = linkKey(path.join(app.getPath('userData'), 'link-key'));
     if (key === null) {
@@ -2428,9 +2432,16 @@ function registerIpc(): void {
   registerJiraIpc({ ipc: ipcMain, backend: (path, init) => backendJson(`${backendBase()}${path}`, init) });
   // The name a client asks to join with: the one its person gave the computer.
   ipcMain.handle('client:name', () => computerName());
+  // Where this computer's work runs: kept for the next start, and the app starts again that way.
+  ipcMain.handle('work:choose', (_event, where: unknown) => {
+    if (where !== 'mac' && where !== 'host') throw new Error('Choose this Mac or your Cloud host.');
+    chooseWork(where);
+    app.relaunch();
+    app.quit();
+  });
   registerRemoteIpc({ ipc: ipcMain, invites: remoteInvites,
     // A client joins your server through its own link; a Mac through its iPhone connection helper.
-    helper: (operation, payload) => clientLinkHelper === null ? companionHelper.request(operation, payload)
+    helper: (operation, payload) => workRuns !== 'host' ? companionHelper.request(operation, payload)
       : clientLink?.request(operation, payload) ?? Promise.reject(new Error(clientLinkFailure ?? 'This computer’s link to your server isn’t running.')),
     openHost: host => cloudHostWindows.show(host) });
   ipcMain.handle('jira:issue:local-child', (_event, location: JiraLocation, id: string, title: string, description: string) => {
@@ -2761,11 +2772,13 @@ app.on('ready', async () => {
   // Packaged startup restores the login-shell PATH before IPC services discover tools such as Gemini.
   spawnBackend();
   registerIpc();
-  // A client has a backend once it's in its account and its Cloud host answers: its first screen says where it stands meanwhile.
-  if (clientLinkHelper !== null) await startClientLink(clientLinkHelper);
-  const backendReady = clientLinkHelper === null && await waitForBackendReady();
+  // A client has a backend once it's in its account and its Cloud host answers, its first screen saying where it stands meanwhile;
+  // a first start has none until its person chooses where work runs, which starts the app again.
+  if (workRuns === 'host') await startClientLink(clientLinkHelper);
+  const local = !isClient && !firstStart;
+  const backendReady = local && await waitForBackendReady();
   if (quitting) return;
-  if (!backendReady && clientLinkHelper === null) reportBackendFailure();
+  if (!backendReady && local) reportBackendFailure();
   else if (backendReady) {
     await backendJson<AppPreferencesDto>(`${backendBase()}/api/settings/app`)
       .then(applyAppearance).catch(error => console.warn('Unable to load appearance; following system', error));
@@ -2774,9 +2787,10 @@ app.on('ready', async () => {
   startupComplete = true;
   await ensureWindow();
   void openPendingLinks();
-  if (!isClient) appUpdater.start();
+  // Either way of working keeps the app up to date; a window the Mac app opens onto its host leaves that to the Mac app.
+  if (clientBackend === null) appUpdater.start();
   if (backendReady) startBackendServices();
-  else backendRecoveryTimer = setTimeout(() => { void recoverBackend(); }, 5_000);
+  else if (!firstStart) backendRecoveryTimer = setTimeout(() => { void recoverBackend(); }, 5_000);
 });
 
 // A focused browser or editor view keeps its keys from the renderer, so ⌘J, ⇧⌘J and ⌘L are caught before any page sees them.

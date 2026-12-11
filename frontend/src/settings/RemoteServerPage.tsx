@@ -13,15 +13,18 @@
  */
 
 import { RemoteServerSettings, type RemoteHost } from '@shifting/remote/renderer';
+import { isClientWindow } from '../clientWindow';
 import { Dialog } from './primitives';
 import { settingsRoute } from './routes';
 
+// A Mac working on its Cloud host is a client of your account: it joined as this computer, by its own name.
 const host = (): RemoteHost => ({
   bridge: window.bridge,
-  macName: () => window.bridge.readCompanion().then(view => view.macName),
+  macName: () => isClientWindow() ? window.bridge.computerName() : window.bridge.readCompanion().then(view => view.macName),
   openIPhoneAccess: () => { window.location.hash = settingsRoute('remote-access'); },
   openExternal: url => window.bridge.openInAppBrowser(url),
   Dialog,
+  client: isClientWindow(),
 });
 
 /** Settings → Remote server: the Mac joins its own Shifting Remote server, which the plugin draws. */
