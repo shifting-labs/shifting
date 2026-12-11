@@ -18,6 +18,7 @@ import { ArrowUp, ChevronDown, Layers, ListFilter, LockKeyhole, Plus, Search, Sp
 import { SourceIcon } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
 import { anyJiraConnected } from '../jira/contracts';
+import Composer from '../Composer';
 import type { WorkspaceDto } from '../types';
 import { GOALS_CHANGED } from './changes';
 import { workItemRoute, type HostingProviderName, type UnifiedWorkItem, type UnifiedWorkItemPage, type WorkItemDto } from './contracts';
@@ -245,11 +246,10 @@ export default function WorkItemsPage({ workspace, issues, jira }: { workspace: 
           {issueProvider !== null && issuePage?.hasMore && group === 'open'
             && <button type="button" className="issues-load-more" onClick={() => loadMoreIssues(issueProvider)}>Load more issues</button>}
         </div>
-        <form className="wi-composer" aria-label="Ask the agent to create work" onSubmit={event => { event.preventDefault(); if (words.trim()) { create(destination, words.trim()); setWords(''); } }}>
-          <textarea ref={composer} rows={2} aria-label="Describe the work" placeholder="Describe the work. The agent drafts it, and nothing is created until you confirm."
-            value={words} onChange={event => setWords(event.target.value)}
-            onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} />
-          <div className="wi-composer__foot">
+        <div className="wi-composer">
+          <Composer inputRef={composer} rows={2} aria-label="Describe the work" placeholder="Let's create…"
+            value={words} onChange={event => setWords(event.target.value)} submitEnabled={words.trim() !== ''} submitLabel="Send" submitContent={<ArrowUp size={16} aria-hidden="true" />}
+            onSubmit={() => { create(destination, words.trim()); setWords(''); }}>
             <Sparkles size={16} aria-hidden="true" className="wi-ai" />
             <select className="wi-select is-quiet" aria-label="Create in" value={destination} onChange={event => setDestination(event.target.value as Destination)}>
               <option value="LOCAL">Create in: Local</option>
@@ -257,9 +257,8 @@ export default function WorkItemsPage({ workspace, issues, jira }: { workspace: 
               {jiraConnected && <option value="JIRA">Create in: Jira</option>}
             </select>
             <span className="wi-spacer" />
-            <Button size="icon-sm" type="submit" aria-label="Send" disabled={!words.trim()}><ArrowUp size={16} aria-hidden="true" /></Button>
-          </div>
-        </form>
+          </Composer>
+        </div>
       </section>
       <section className="wi-detail" aria-label="Work item details">
         {pane?.kind === 'new'

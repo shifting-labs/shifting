@@ -53,12 +53,6 @@ textarea.wi-input { padding: 10px 12px; line-height: 22px; resize: vertical; }
 .wi-meta .is-done { color: var(--merged-text); }
 
 .wi-composer { padding: 16px; border-top: 1px solid var(--border); }
-.wi-composer textarea { box-sizing: border-box; width: 100%; padding: 12px 14px 4px; border: 1px solid var(--input); border-bottom: 0;
-  border-radius: var(--radius-xl) var(--radius-xl) 0 0; background: var(--card); color: inherit; font: inherit; font-size: 14px; line-height: 20px; resize: none; outline: none; }
-.wi-composer__foot { display: flex; align-items: center; gap: 8px; padding: 4px 10px 10px 14px; border: 1px solid var(--input); border-top: 0;
-  border-radius: 0 0 var(--radius-xl) var(--radius-xl); background: var(--card); }
-.wi-composer:focus-within textarea, .wi-composer:focus-within .wi-composer__foot { border-color: var(--ring); }
-
 .wi-detail { flex: 1; min-width: 0; overflow-y: auto; }
 .wi-new-work { display: flex; flex-direction: column; gap: 24px; max-width: 900px; padding: 28px 32px 32px; }
 .wi-form__head h2 { margin: 0; font-size: 28px; line-height: 36px; font-weight: 600; letter-spacing: -0.01em; }

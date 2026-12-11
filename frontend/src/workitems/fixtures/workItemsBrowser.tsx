@@ -325,7 +325,7 @@ export async function run() {
 
   element<HTMLTextAreaElement>('[aria-label="Describe the work"]');
   type('[aria-label="Describe the work"]', 'Customers cannot filter by timestamp; track it locally');
-  element<HTMLFormElement>('.wi-composer').requestSubmit();
+  element<HTMLButtonElement>('.wi-composer .agt-send').click();
   await until(() => document.querySelector<HTMLInputElement>('.wi-form input[placeholder="What should change?"]')?.value === 'Timestamp filter fails',
     'The agent drafts the form from the words');
   assert(drafts.length === 1 && drafts[0] === 'LOCAL', 'The draft starts with the chosen destination');
