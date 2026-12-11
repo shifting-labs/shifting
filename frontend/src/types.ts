@@ -2971,7 +2971,11 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   removeNeverSite: (origin: string) => Promise<void>;
   setOfferPasswords: (offers: boolean) => Promise<void>;
   /** Null when the file picker is cancelled. */
-  importPasswords: () => Promise<{ added: number; skipped: number } | null>;
+  importPasswords: () => Promise<{ added: number; skipped: number; file: string } | null>;
+  /** Moves the password file imported last to the Trash; no other file. */
+  trashImportedPasswordFile: () => Promise<void>;
+  /** Opens the Passwords app, whose File menu exports Safari's passwords. */
+  openApplePasswords: () => Promise<void>;
   /** Chrome-family browser profiles on this Mac with saved passwords. */
   listPasswordSources: () => Promise<PasswordSource[]>;
   /** Imports one profile's passwords after macOS asks the user; counts only. */

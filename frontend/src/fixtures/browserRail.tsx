@@ -19,10 +19,10 @@ import { RailPlaces } from '../RailPlaces';
 import { ClientHostContext } from '../clientWindow';
 import { BrowserSpacesCard } from '../settings/BrowserSpacesCard';
 import { DefaultBrowserCard } from '../settings/DefaultBrowserCard';
-import { PasswordsPage } from '../settings/PasswordsPages';
+import { PasswordsCard, PasswordsPage } from '../settings/PasswordsPages';
 import { UpdateAction } from '../updates/UpdateButton';
 import type { AppUpdateState } from '../updates/contracts';
-import type { Bridge, BrowserSpace, InAppBrowserState, InAppBrowserTab } from '../types';
+import type { Bridge, BrowserPasswordImport, BrowserSpace, InAppBrowserState, InAppBrowserTab } from '../types';
 import type { RemoteServerStatus } from '@shifting/remote/contracts';
 import { assert, button, changeInput, element, runScenarios, settle, until } from './harness';
 import { createFixtureRoot } from './reactFixture';
@@ -339,6 +339,80 @@ async function passwordCheckUp() {
   finally { fixture.dispose(); }
 }
 
+async function passwordImport() {
+  const fixture = createFixtureRoot();
+  const calls: string[] = [];
+  const pending: { answer: { resolve: (value: BrowserPasswordImport) => void; reject: (error: Error) => void } | null } = { answer: null };
+  window.bridge = {
+    listPasswords: async () => { calls.push('list'); return { logins: [], never: [], trusted: [], offers: true }; },
+    getPasswordCheckUp: async () => ({ marks: {}, leaksCheckedAt: null }),
+    setOfferPasswords: async () => {},
+    listPasswordSources: async () => [{ id: 'chrome/Default', name: 'Chrome · Work', account: true }, { id: 'arc/Default', name: 'Arc', account: false }],
+    importBrowserPasswords: id => { calls.push(`read ${id}`); return new Promise((resolve, reject) => { pending.answer = { resolve, reject }; }); },
+    importPasswords: async () => { calls.push('file'); return { added: 87, skipped: 4, file: 'Passwords.csv' }; },
+    trashImportedPasswordFile: async () => { calls.push('trash'); },
+    openApplePasswords: async () => { calls.push('open passwords'); },
+  } satisfies Partial<Bridge> as unknown as Bridge;
+  flushSync(() => fixture.root.render(<PasswordsCard />));
+  const title = () => document.querySelector('.setw-dialog-head')?.textContent ?? '';
+  const waiting = () => [...document.querySelectorAll<HTMLButtonElement>('.setw-dialog-foot button')].some(each => each.textContent === 'Waiting for macOS…' && each.disabled);
+  const radio = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(each => each.querySelector('.pwimp-text > span')?.textContent === name);
+  const start = async (name: string) => {
+    button('Import from…').click();
+    await until(() => radio(name) !== undefined, `${name} is offered`);
+    radio(name)?.click();
+    await until(() => radio(name)?.getAttribute('aria-checked') === 'true', `${name} is chosen`);
+    button('Continue').click();
+  };
+  try {
+    await until(() => document.body.textContent?.includes('From Chrome, Edge, Brave, Arc, Vivaldi or Safari, or a CSV file') === true, 'The row names where passwords come from');
+    button('Import from…').click();
+    await until(() => radio('Arc') !== undefined, 'The dialog lists the browsers on this Mac');
+    assert(radio('Chrome · Work')?.textContent?.includes('Saved on this Mac and in your Google account') === true && radio('Arc')?.textContent?.includes('Saved on this Mac') === true,
+      'Each profile says where its passwords are saved');
+    assert(button('Continue').disabled, 'Continue waits for a choice');
+    button('Cancel').click();
+    await until(() => document.querySelector('.setw-dialog') === null, 'Cancel closes the dialog');
+
+    await start('Chrome · Work');
+    await until(() => title() === 'Import from Chrome · Work', 'A browser first shows what macOS will ask');
+    assert(document.body.textContent?.includes('“Chrome Safe Storage”') === true, 'It names the key macOS asks about');
+    button('Continue').click();
+    await until(() => waiting() && calls.includes('read chrome/Default'), 'The import waits for macOS');
+    pending.answer?.reject(new Error('macOS didn\'t let Shifting use Chrome\'s key, so nothing was imported.'));
+    await until(() => title() === 'Chrome’s passwords weren’t read', 'A Deny says nothing was read');
+    assert(document.body.textContent?.includes('macOS didn\'t let Shifting use Chrome\'s key') === true, 'It says why');
+    button('Try again').click();
+    await until(() => title() === 'Import from Chrome · Work', 'Try again goes back to the step before macOS asks');
+    button('Continue').click();
+    await until(() => calls.filter(call => call === 'read chrome/Default').length === 2 && waiting(), 'It asks again');
+    pending.answer?.resolve({ name: 'Chrome · Work', added: 211, already: 9, notHttps: 3, unreadable: 3 });
+    await until(() => document.body.textContent?.includes('211 added from Chrome · Work') === true, 'The result counts what came in');
+    const lines = [...document.querySelectorAll('.pwimp-line')].map(line => line.textContent ?? '');
+    assert(lines.length === 3 && lines[0].startsWith('9 already in Shifting') && lines[1].startsWith('3 not on https') && lines[2].startsWith('3 passwords couldn’t be read'),
+      `And what didn't: ${lines.join(' | ')}`);
+    button('Done').click();
+    await until(() => document.querySelector('.setw-dialog') === null && calls.filter(call => call === 'list').length >= 2, 'Done closes, and the count reads again');
+
+    await start('Safari');
+    await until(() => title() === 'Import from Safari', 'Safari shows its three steps');
+    button('Open Passwords').click();
+    await until(() => calls.includes('open passwords'), 'Open Passwords opens the app');
+    button('Choose file…').click();
+    await until(() => document.body.textContent?.includes('87 added from Passwords.csv') === true, 'The file\'s sign-ins come in');
+    assert(document.body.textContent?.includes('Passwords.csv still holds every password in plain text.') === true, 'It warns the file is still there');
+    button('Move to Trash').click();
+    await until(() => calls.includes('trash') && document.querySelector('.setw-dialog') === null, 'Move to Trash trashes that file and closes');
+
+    await start('A CSV file…');
+    await until(() => document.body.textContent?.includes('Keep the file') === true, 'A CSV file opens the picker, then the result');
+    button('Keep the file').click();
+    await until(() => document.querySelector('.setw-dialog') === null, 'Keep the file closes');
+    assert(calls.filter(call => call === 'trash').length === 1, 'Keeping the file trashes nothing');
+  }
+  finally { fixture.dispose(); }
+}
+
 async function foldSpaces() {
   window.localStorage.removeItem('shifting.web-spaces-folded');
   const rail = mount([page('a'), page('b', false, { spaceId: 'personal' }), page('c', false, { spaceId: 'personal' })], [WORK, PERSONAL], 'c');
@@ -582,6 +656,7 @@ export const run = () => runScenarios([
   ['A space folds to one line, keeps the page in front and remembers the fold', foldSpaces],
   ['Settings lists saved passwords, shows and copies them through main, deletes one and forgets a never-saved site', passwordsSettings],
   ['The password check-up counts reused, weak and leaked passwords, filters by them, and opens a change-password page', passwordCheckUp],
+  ['Import from… reads a browser profile after macOS asks, tries again after a Deny, walks Safari\'s export, and trashes an imported file', passwordImport],
   ['Settings makes Shifting the default browser, only in the installed app', defaultBrowser],
   ['With two spaces, the rail groups pages by space and keeps a page in its space', spacesInRail],
   ['Settings adds, picks and deletes sign-in spaces', spacesSettings],

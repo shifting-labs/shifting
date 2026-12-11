@@ -163,11 +163,13 @@ export function AddAction({ label, onClick }: { label: string; onClick: () => vo
  * Modal over the settings window. Escape cancels; the primary action is
  * disabled until the form is answerable, which is what the prototype shows.
  */
-export function Dialog({ title, children, confirmLabel, confirmDisabled, danger, destructive, wide, onConfirm, onCancel }: {
+export function Dialog({ title, children, confirmLabel, confirmDisabled, cancelLabel = 'Cancel', danger, destructive, wide, onConfirm, onCancel }: {
   title: string;
   children: ReactNode;
   confirmLabel: string;
   confirmDisabled?: boolean;
+  /** The second button's words; null leaves only the confirm button, as when a step is done. */
+  cancelLabel?: string | null;
   /** The confirm button removes something, as Remove server does. */
   danger?: boolean;
   /** A destructive action for the thing being edited, kept left of Cancel and away from the primary. */
@@ -192,7 +194,7 @@ export function Dialog({ title, children, confirmLabel, confirmDisabled, danger,
         <div className="setw-dialog-body">{children}</div>
         <div className="setw-dialog-foot">
           {destructive !== undefined && <div className="setw-dialog-foot-start">{destructive}</div>}
-          <Button variant="outline" type="button" className="setw-btn" onClick={onCancel}>Cancel</Button>
+          {cancelLabel !== null && <Button variant="outline" type="button" className="setw-btn" onClick={onCancel}>{cancelLabel}</Button>}
           <Button variant={danger === true ? 'destructive' : 'default'} type="button" className={danger === true ? 'setw-btn is-danger' : 'setw-btn-primary'}
             disabled={confirmDisabled} onClick={onConfirm}>
             {confirmLabel}

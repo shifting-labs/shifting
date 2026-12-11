@@ -393,6 +393,8 @@ const bridge: Bridge = {
   setOfferPasswords: invoke('passwords:offers'),
   importPasswords: invoke('passwords:import'),
   listPasswordSources: invoke('passwords:sources'),
+  trashImportedPasswordFile: invoke('passwords:trash-import'),
+  openApplePasswords: invoke('passwords:open-apple'),
   importBrowserPasswords: invoke('passwords:import-browser'),
   getSitePermissions: invoke('inapp:site'),
   setSitePermission: invoke('inapp:site:set'),

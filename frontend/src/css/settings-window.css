@@ -1306,3 +1306,37 @@
 .profile-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-warn { color: var(--warning-text); }
 .profile-chevron { flex: none; color: var(--muted-foreground); }
+
+/* Settings → Browser → Passwords → Import from…: where the passwords are now, macOS's prompt drawn small, and what came in. */
+.pwimp-lede { margin: 0 0 12px; color: var(--muted-foreground); }
+.pwimp-sources { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.pwimp-group { padding: 8px 14px 4px; border-top: 1px solid var(--border); background: var(--fill); color: var(--muted-foreground); font-size: 12px; font-weight: 500; }
+.pwimp-group:first-child { border-top: 0; }
+.pwimp-source { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px; border: 0; border-top: 1px solid var(--border); background: none; color: inherit;
+  font: inherit; text-align: left; cursor: pointer; }
+.pwimp-source.is-on { background: color-mix(in oklab, var(--brand) 8%, var(--card)); }
+.pwimp-radio { width: 16px; height: 16px; flex: none; box-sizing: border-box; border: 1.5px solid var(--input); border-radius: 50%; }
+.pwimp-source.is-on .pwimp-radio { border: 5px solid var(--brand); }
+.pwimp-tile { display: grid; width: 30px; height: 30px; flex: none; place-items: center; border-radius: var(--radius-md); background: var(--fill); color: var(--muted-foreground);
+  font-size: 13px; font-weight: 600; }
+.pwimp-text { display: flex; flex: 1; min-width: 0; flex-direction: column; }
+.pwimp-detail { color: var(--muted-foreground); font-size: 12px; line-height: 17px; }
+.pwimp-os { display: flex; gap: 14px; margin-bottom: 14px; padding: 16px; border: 1px dashed var(--input); border-radius: var(--radius-lg); background: var(--fill); }
+.pwimp-lock { display: grid; width: 40px; height: 40px; flex: none; place-items: center; border-radius: 10px; background: var(--card); color: var(--muted-foreground); box-shadow: var(--shadow-sm); }
+.pwimp-os-body { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 8px; font-size: 13px; line-height: 18px; }
+.pwimp-tag { align-self: flex-start; padding: 1px 8px; border-radius: 999px; background: var(--card); color: var(--muted-foreground); font-size: 11px; line-height: 18px; }
+.pwimp-os-field { height: 28px; box-sizing: border-box; padding: 4px 8px; border: 1px solid var(--input); border-radius: 6px; background: var(--card); color: var(--muted-foreground); font-size: 12px; }
+.pwimp-os-buttons { display: flex; justify-content: flex-end; gap: 6px; }
+.pwimp-os-buttons > span { height: 24px; padding: 0 10px; border: 1px solid var(--input); border-radius: 6px; background: var(--card); font-size: 12px; line-height: 22px; }
+.pwimp-os-buttons > .is-default { border-color: var(--brand); font-weight: 600; box-shadow: 0 0 0 3px color-mix(in oklab, var(--brand) 25%, transparent); }
+.pwimp-steps { display: flex; flex-direction: column; gap: 12px; margin: 0 0 12px; padding: 0; list-style: none; }
+.pwimp-steps > li { display: flex; align-items: flex-start; gap: 12px; }
+.pwimp-num { display: grid; width: 24px; height: 24px; flex: none; place-items: center; border-radius: 50%; background: var(--fill); font-size: 12px; font-weight: 600; }
+.pwimp-step { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding-top: 2px; }
+.pwimp-big { margin-bottom: 12px; font-size: 22px; line-height: 30px; font-weight: 600; }
+.pwimp-lines { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.pwimp-line { display: flex; align-items: flex-start; gap: 10px; }
+.pwimp-line > span:first-child { display: inline-flex; margin-top: 3px; color: var(--muted-foreground); }
+.pwimp-notice { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: var(--radius-lg); background: color-mix(in oklab, var(--warning) 16%, var(--card)); }
+.pwimp-notice-icon { display: grid; width: 26px; height: 26px; flex: none; place-items: center; border-radius: var(--radius-sm); background: color-mix(in oklab, var(--warning) 35%, var(--card));
+  color: var(--warning-text); }

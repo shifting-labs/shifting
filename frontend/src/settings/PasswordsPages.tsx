@@ -17,6 +17,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { PasswordCheckUp, SavedLogin } from '../types';
 import { changePasswordAddress } from '../webAddress';
 import { Dialog, SettingsCard, SettingsRow, Toggle } from './primitives';
+import PasswordImport from './PasswordImport';
 
 export const PASSWORDS_ROUTE = '#/settings/app/browser/passwords';
 type Saved = { logins: SavedLogin[]; never: string[]; trusted: string[]; offers: boolean };
@@ -57,7 +58,7 @@ const day = (at: string) => new Date(at).toLocaleDateString(undefined, { month: 
 export function PasswordsCard() {
   const [saved, load] = useSaved();
   const [checkUp] = useCheckUp();
-  const [note, setNote] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (saved === null) return null;
   const sites = new Set(saved.logins.map(login => login.origin)).size;
@@ -72,19 +73,13 @@ export function PasswordsCard() {
       <SettingsRow title="Offer to save passwords">
         <Toggle on={saved.offers} label="Offer to save passwords" onChange={offers => { void window.bridge.setOfferPasswords(offers).then(load, cause => setError(message(cause))); }} />
       </SettingsRow>
-      <SettingsRow title="Import passwords" subtitle={note ?? 'From a CSV file exported by Chrome or Apple Passwords. Delete the file afterwards.'}>
-        <Button variant="outline" type="button" className="setw-btn" onClick={() => {
-          setError(null);
-          void window.bridge.importPasswords().then(result => {
-            if (result === null) return;
-            setNote(`Imported ${result.added === 1 ? '1 sign-in' : `${result.added} sign-ins`}${result.skipped ? `; ${result.skipped} skipped` : ''}. Delete the file now.`);
-            load();
-          }, cause => setError(message(cause)));
-        }}>Import CSV…</Button>
+      <SettingsRow title="Import passwords" subtitle="From Chrome, Edge, Brave, Arc, Vivaldi or Safari, or a CSV file from another app.">
+        <Button variant="outline" type="button" className="setw-btn" onClick={() => { setError(null); setImporting(true); }}>Import from…</Button>
       </SettingsRow>
       <SettingsRow title="Passkeys" subtitle="Touch ID passkeys are kept in Shifting. Each works only in the space that made it." />
     </SettingsCard>
     {error !== null && <div className="setw-error" role="alert">{error}</div>}
+    {importing && <PasswordImport onClose={() => setImporting(false)} onImported={load} />}
   </>;
 }
 

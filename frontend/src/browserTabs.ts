@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, session as sessions, systemPreferences, webContents, WebContentsView, type IpcMainInvokeEvent, type NativeImage, type Rectangle, type Session, type WebContents } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, session as sessions, shell, systemPreferences, webContents, WebContentsView, type IpcMainInvokeEvent, type NativeImage, type Rectangle, type Session, type WebContents } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -386,6 +386,8 @@ export class BrowserTabs {
   private held: { tabId: string; image: NativeImage; scale: number; width: number; height: number; screen: number; title: string; url: string } | null = null;
   /** A picture or text taken from a page, until a task's composer takes it. */
   private pageAttachment: PageAttachment | null = null;
+  /** The password file imported last, which only Move to Trash may touch. */
+  private importedFile: string | null = null;
   /** The session every private page shares; a new one starts when the last private page closes. */
   private privateSession = privatePartition();
   private activeTabId: string | null = null;
@@ -896,16 +898,24 @@ export class BrowserTabs {
   }
 
   /** Reads a Chrome or Apple Passwords export the user picks. */
-  async importPasswords(): Promise<{ added: number; skipped: number } | null> {
+  async importPasswords(): Promise<{ added: number; skipped: number; file: string } | null> {
     const window = this.window();
     const options: Electron.OpenDialogOptions = { properties: ['openFile'], filters: [{ name: 'Passwords', extensions: ['csv'] }], buttonLabel: 'Import' };
     const picked = await (window && !window.isDestroyed() ? dialog.showOpenDialog(window, options) : dialog.showOpenDialog(options));
     if (picked.canceled || !picked.filePaths[0]) return null;
     const { logins, skipped } = importedLogins(fs.readFileSync(picked.filePaths[0], 'utf8'));
     const result = this.passwords.import(logins);
+    this.importedFile = picked.filePaths[0];
     for (const tab of this.tabs.values()) this.countLogins(tab);
     this.emit();
-    return { added: result.added, skipped: result.skipped + skipped };
+    return { added: result.added, skipped: result.skipped + skipped, file: path.basename(picked.filePaths[0]) };
+  }
+
+  /** Moves the file imported last to the Trash, as it holds every password in plain text. */
+  async trashImportedFile(): Promise<void> {
+    const file = this.importedFile;
+    this.importedFile = null;
+    if (file !== null && fs.existsSync(file)) await shell.trashItem(file);
   }
 
   /** The Chrome-family profiles on this Mac with saved passwords. */
@@ -2102,6 +2112,9 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('passwords:offers', (event, offers: unknown) => { trusted(event); tabs.passwords.setOffers(offers); });
   ipcMain.handle('passwords:import', event => { trusted(event); return tabs.importPasswords(); });
   ipcMain.handle('passwords:sources', event => { trusted(event); return tabs.passwordSources(); });
+  ipcMain.handle('passwords:trash-import', event => { trusted(event); return tabs.trashImportedFile(); });
+  // Safari's passwords leave only through the Passwords app's own export.
+  ipcMain.handle('passwords:open-apple', event => { trusted(event); return shell.openPath('/System/Applications/Passwords.app').then(failed => { if (failed) throw new Error('The Passwords app could not be opened.'); }); });
   ipcMain.handle('passwords:import-browser', (event, id: unknown) => { trusted(event); return tabs.importBrowserPasswords(id); });
   ipcMain.handle('inapp:permission:answer', (event, id: string, choice: unknown) => { trusted(event); tabs.answerPermission(id, choice); });
   ipcMain.handle('inapp:site', (event, origin: unknown) => { trusted(event); return tabs.sitePermissions(origin); });
