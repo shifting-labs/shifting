@@ -134,7 +134,7 @@ export function browserSecret(helper: string, service: string, name: string): Pr
     execFile(helper, ['--browser-key', service], { encoding: 'buffer', timeout: KEY_WAIT_MS }, (error, stdout) => {
       if (error === null && stdout.length > 0) { resolve(stdout); return; }
       const code = error === null ? 1 : (error as { code?: unknown }).code;
-      reject(new Error(code === 3 ? `macOS didn't let Shifting Connection Helper use ${browser}'s key, so nothing was imported.`
+      reject(new Error(code === 3 ? `macOS didn't let Shifting use ${browser}'s key, so nothing was imported.`
         : code === 2 ? `${browser} has no key in your Keychain, so its passwords can't be read here. Export a CSV from ${browser} instead.`
           : `Shifting couldn't read ${browser}'s key, so nothing was imported.`));
     });
