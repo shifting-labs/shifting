@@ -78,7 +78,7 @@ claims.
 
 The `dist/assets/app-*` images show the app's actual React components in its
 dark palette, captured at 2× scale. The landing page shows the Assistant on
-Home and the iPhone app; the Assistant guide shows the floating panel and
+Home and the iPhone app; the Assistant guide shows the open bar and
 dictation; the Agents guide shows the two ways to add a rule; the iPhone guide
 shows the iPhone app.
 `app-development.jpg` and `app-ask-agent.jpg` are the app's own onboarding
@@ -89,7 +89,7 @@ website does not show them.
 cropped from the dark capture: from `frontend/`, run
 `src/assistant/assistantBrowser.test.ts` with
 `SHIFTING_ASSISTANT_SCREENSHOTS=<folder>` through `npx vitest run`. It is the
-floating panel in `assistant-dark.png`, with 40 pixels of the page around it.
+open bar in `assistant-dark.png`, with 40 pixels of the page around it.
 Leave out views whose sample text names a real repository.
 
 `app-dictation.gif` and its reduced-motion still `app-dictation.jpg` come from
@@ -127,7 +127,7 @@ built-in ones. Encode the frames like the Home loop, at their full 2200 × 1920
 size. The still is `frame-07.png`, with three items listed.
 
 `app-rules-assistant.jpg` comes from the Assistant browser test's screenshot
-mode, like `app-assistant.jpg`: the floating panel in `assistant-rules-dark.png`,
+mode, like `app-assistant.jpg`: the open bar in `assistant-rules-dark.png`,
 with 40 pixels of the page around it. The conversation asks what makes a pull
 request good, and the card offers three rules as items.
 

@@ -41,7 +41,7 @@ export default function FeaturePreview({ feature }: { feature: PreviewFeature })
     </div> : <picture>
       <source media="(prefers-color-scheme: dark)" srcSet={feature === 'assistant' ? assistant : feature === 'automation' ? review : development} />
       <img src={feature === 'assistant' ? assistantLight : feature === 'automation' ? reviewLight : developmentLight}
-        alt={feature === 'assistant' ? 'Assistant conversation with a task approval card' : feature === 'automation' ? 'Private agent discussion beside a pull-request review comment' : 'Agent conversation beside the code changes it made'} />
+        alt={feature === 'assistant' ? 'The Assistant’s bar with an answer and a task it started' : feature === 'automation' ? 'Private agent discussion beside a pull-request review comment' : 'Agent conversation beside the code changes it made'} />
     </picture>}
     {feature === 'automation' && <div className="setup-preview-sequence" aria-label="Automation stages">
       <span>Commit</span><span>Draft PR</span><span>CI fix</span><span>Review fix</span><span>Merge</span>
