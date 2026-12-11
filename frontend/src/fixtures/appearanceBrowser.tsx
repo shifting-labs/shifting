@@ -116,6 +116,8 @@ function background(element: Element): number[] {
 export async function check(dark: boolean) {
   await settle();
   await new Promise(resolve => setTimeout(resolve, 180));
+  // Buttons ease their background but switch their text at once, so a slow runner can read one halfway: let the transitions end.
+  await Promise.all(document.getAnimations().filter(animation => animation instanceof CSSTransition).map(animation => animation.finished.catch(() => undefined)));
   assert(matchMedia('(prefers-color-scheme: dark)').matches === dark, 'Native preference must reach the renderer');
   assert((luminance(background(document.body)) < .1) === dark, 'The canvas must follow the native preference');
   assert(terminal.options.theme?.background === (dark ? '#09090b' : '#ffffff'), 'Terminal colors must follow appearance');
