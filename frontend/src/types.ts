@@ -3444,6 +3444,14 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   discardAgentDraftAttachments: (attachmentIds: string[]) => Promise<void>;
   pickAgentAttachments: (taskId: string, workspaceId: string) => Promise<AgentAttachmentDto[]>;
   pasteAgentAttachments: (taskId: string, workspaceId: string) => Promise<AgentAttachmentDto[]>;
+  /** The picture a page attached, uploaded to this task with the line saying where it came from; null when none waits. */
+  attachPagePicture: (taskId: string, workspaceId: string) => Promise<{ attachments: AgentAttachmentDto[]; line: string } | null>;
+  attachPagePictureDraft: () => Promise<{ attachments: AgentDraftAttachmentDto[]; line: string } | null>;
+  /** Holds a web page still for picking: a picture up to 3 screens tall, sized in the page's CSS pixels. */
+  holdInAppPicture: (tabId: string) => Promise<{ picture: string; width: number; height: number; screen: number }>;
+  /** Crops the held picture to an area (null: its first screen) and keeps it for the task it goes to. */
+  pictureInAppArea: (tabId: string, area: { x: number; y: number; width: number; height: number } | null) => Promise<{ name: string; bytes: number }>;
+  dropInAppPicture: () => Promise<void>;
   readAgentAttachment: (taskId: string, workspaceId: string, attachmentId: string) => Promise<AgentAttachmentBytesDto>;
   removeAgentAttachment: (taskId: string, workspaceId: string, attachmentId: string) => Promise<void>;
   findPullRequestTask: (workspaceId: string, repo: string, number: number) => Promise<PullRequestTaskLink | null>;

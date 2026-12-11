@@ -48,7 +48,7 @@ import { APP_NAVIGATION_SHORTCUTS, type AppNavigationTarget } from './appNavigat
 import { registerGoogleIpc } from '@shifting/google/main';
 import { RemoteInvites, registerRemoteIpc } from '@shifting/remote/main';
 import { CloudHostWindows } from './cloudHostWindow';
-import { BrowserTabs, browserPreferences, limitBrowserPermissions, registerBrowserTabIpc, turnOnPasskeys, userActivation } from './browserTabs';
+import { BrowserTabs, browserPreferences, limitBrowserPermissions, pictureLine, registerBrowserTabIpc, turnOnPasskeys, userActivation } from './browserTabs';
 import { openInOtherBrowser, openOutside, otherBrowsers } from './otherBrowsers';
 import { registerFocusBreakBackground } from './focusBreakBackground';
 import { registerResourceIpc } from './resources/ipc';
@@ -1180,6 +1180,17 @@ function registerIpc(): void {
   ipcMain.handle('agent:attachments:paste', async (_event, taskId: string, workspaceId: string) => {
     const bytes = await readClipboardImagePng();
     return bytes === null ? [] : [await uploadAgentImage(taskId, workspaceId, 'pasted-image.png', 'image/png', bytes)];
+  });
+  // A picture a page attached waits in main for the composer of the task it went to; each is taken once.
+  ipcMain.handle('agent:attachments:page', async (_event, taskId: string, workspaceId: string) => {
+    const page = browserTabs.takePageAttachment('picture');
+    if (page?.kind !== 'picture') return null;
+    return { attachments: [await uploadAgentImage(taskId, workspaceId, page.name, 'image/png', page.png)], line: pictureLine(page) };
+  });
+  ipcMain.handle('agent:attachments:page-drafts', () => {
+    const page = browserTabs.takePageAttachment('picture');
+    if (page?.kind !== 'picture') return null;
+    return { attachments: retainDraftImages([{ name: page.name, mediaType: 'image/png', bytes: page.png }]), line: pictureLine(page) };
   });
   ipcMain.handle('agent:attachments:discard-drafts', (_event, attachmentIds: string[]) => {
     for (const id of attachmentIds) draftAttachments.delete(id);

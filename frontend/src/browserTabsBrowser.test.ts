@@ -70,6 +70,9 @@ it('protects real page drafts, searches native page content and creates empty pa
               .map(heading => '<h2>' + heading + '</h2>' + '<p>' + 'word '.repeat(2000) + '</p>').join(''), { headers: { 'content-type': 'text/html' } })
             : request.url.includes('/sign-in') ? new Response('<!doctype html><title>Sign in</title><form><input id="user" type="email"><input id="pass" type="password">'
               + '<button type="submit">Sign in</button></form>', { headers: { 'content-type': 'text/html' } })
+            : request.url.includes('/bands') ? new Response('<!doctype html><title>Bands · 3</title><body style="margin:0">'
+              + ['#ff0000', '#00ff00', '#0000ff', '#ffff00'].map((color, index) => '<div style="height:' + (index === 3 ? 3000 : 600) + 'px;background:' + color + '"></div>').join(''),
+              { headers: { 'content-type': 'text/html; charset=utf-8' } })
             : new Response('<!doctype html><title>Draft page</title><h1>Needle</h1><p>Another Needle</p><textarea id="draft"></textarea>',
               { headers: { 'content-type': 'text/html' } }));
           const downloadsFolder = ${JSON.stringify(join(directory, 'downloads'))};
@@ -381,7 +384,33 @@ it('protects real page drafts, searches native page content and creates empty pa
           assert.equal(await privateThree.executeJavaScript('document.cookie'), '');
           assert.ok(!require('node:fs').readFileSync(${JSON.stringify(join(directory, 'tabs.json'))}, 'utf8').includes('private-'), 'no private page is saved');
           assert.ok(!tabs.recentPages().some(page => page.url.includes('private-')), 'no private page is in History');
-          process.stdout.write(JSON.stringify({ drafts: true, find: true, newPages: true, private: true, recent: true, reopen: true, sleep: true, spaces: true }) + '\\n');
+          // A page pictured past the screen: the still picture runs 3 screens, and an area below the first crops from it.
+          tabs.open('https://fixture.test/bands?code=secret', 'default');
+          const bandsId = tabs.getState().activeTabId;
+          tabs.mount(bandsId, { x: 0, y: 80, width: 900, height: 600 });
+          await shown('https://fixture.test/bands?code=secret');
+          const held = await tabs.holdPicture(bandsId);
+          assert.deepEqual([held.screen > 500, held.height, held.picture.startsWith('data:image/jpeg;base64,')], [true, held.screen * 3, true]);
+          const middle = png => {
+            const image = require('electron').nativeImage.createFromBuffer(png);
+            const { width, height } = image.getSize();
+            const bitmap = image.toBitmap();
+            const at = (Math.floor(height / 2) * width + Math.floor(width / 2)) * 4;
+            return { rgb: [bitmap[at + 2], bitmap[at + 1], bitmap[at]], width, height };
+          };
+          tabs.pictureArea(bandsId, { x: 10, y: 1300, width: 50, height: 40 });
+          const blue = tabs.takePageAttachment('picture');
+          const blueMiddle = middle(blue.png);
+          assert.ok(blueMiddle.rgb[2] > 200 && blueMiddle.rgb[0] < 60 && blueMiddle.rgb[1] < 60, 'the area below the first screen: ' + blueMiddle.rgb);
+          assert.equal(Math.round(blueMiddle.width / blueMiddle.height * 10), 13);
+          assert.deepEqual([blue.name, blue.url, blue.title], ['bands-3.png', 'https://fixture.test/bands', 'Bands · 3']);
+          assert.equal(tabs.takePageAttachment('picture'), null);
+          await tabs.holdPicture(bandsId);
+          tabs.pictureArea(bandsId, null);
+          const screen = middle(tabs.takePageAttachment('picture').png);
+          assert.ok(screen.rgb[0] > 200 && screen.rgb[1] < 60, 'the first screen is red: ' + screen.rgb);
+          assert.equal(Math.round(screen.width / screen.height * 100), Math.round(held.width / held.screen * 100));
+          process.stdout.write(JSON.stringify({ drafts: true, find: true, newPages: true, picture: true, private: true, recent: true, reopen: true, sleep: true, spaces: true }) + '\\n');
           tabs.releaseWindow();
           app.exit(0);
         }
@@ -394,7 +423,7 @@ it('protects real page drafts, searches native page content and creates empty pa
     const command = process.platform === 'linux' && !process.env.DISPLAY ? 'xvfb-run' : executable;
     const args = command === executable ? [script] : ['-a', executable, script];
     const result = await promisify(execFile)(command, args, { env: environment, timeout, killSignal: 'SIGKILL' });
-    expect(JSON.parse(result.stdout.trim())).toEqual({ drafts: true, find: true, newPages: true, private: true, recent: true, reopen: true, sleep: true, spaces: true });
+    expect(JSON.parse(result.stdout.trim())).toEqual({ drafts: true, find: true, newPages: true, picture: true, private: true, recent: true, reopen: true, sleep: true, spaces: true });
   }
   finally { await rm(directory, { recursive: true, force: true }); }
 }, deadline(70_000));

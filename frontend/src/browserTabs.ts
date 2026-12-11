@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session as sessions, systemPreferences, webContents, WebContentsView, type IpcMainInvokeEvent, type Rectangle, type Session, type WebContents } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, session as sessions, systemPreferences, webContents, WebContentsView, type IpcMainInvokeEvent, type NativeImage, type Rectangle, type Session, type WebContents } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -108,6 +108,60 @@ const READ_PAGE = `(() => {
   return { password, pdf, text: document.body.innerText.slice(0, 200000), headings };
 })()`;
 const PAGE_LOAD_MS = 10_000;
+/** A picture runs at most this many screens tall: models shrink a taller one until its words can't be read. */
+const PICTURE_SCREENS = 3;
+/** The task composer's own limit for one picture. */
+const PICTURE_BYTES = 10 * 1024 * 1024;
+
+/** What a page attaches to a task: a picture or its text, with where it came from. */
+export type PageAttachment = { name: string; title: string; url: string } & ({ kind: 'picture'; png: Buffer } | { kind: 'text'; text: string });
+
+/** A file name from the page's title, else its host: "release.yml · Run #42" becomes "release-yml-run-42". */
+export function pageFileName(title: string, url: string): string {
+  const slug = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
+  return slug(title) || slug(URL.parse(url)?.host ?? '') || 'page';
+}
+
+/** The line that tells the agent where a picture came from. */
+export function pictureLine(page: Pick<PageAttachment, 'title' | 'url'>): string {
+  return `Picture of “${page.title || page.url}” from ${page.url}`;
+}
+
+/** The page from where it is scrolled, up to 3 screens tall, in CSS pixels; only the screen when the debugger is taken, as by an inspector. */
+async function tallPicture(contents: WebContents): Promise<{ image: NativeImage; width: number; height: number; screen: number }> {
+  const debug = contents.debugger;
+  if (!debug.isAttached()) {
+    try {
+      debug.attach('1.3');
+      try {
+        const metrics = await debug.sendCommand('Page.getLayoutMetrics') as { cssLayoutViewport: { pageX: number; pageY: number; clientWidth: number; clientHeight: number }; cssContentSize: { height: number } };
+        const view = metrics.cssLayoutViewport;
+        const height = Math.max(view.clientHeight, Math.min(view.clientHeight * PICTURE_SCREENS, metrics.cssContentSize.height - view.pageY));
+        const { data } = await debug.sendCommand('Page.captureScreenshot', {
+          format: 'png', captureBeyondViewport: true, clip: { x: view.pageX, y: view.pageY, width: view.clientWidth, height, scale: 1 },
+        }) as { data: string };
+        return { image: nativeImage.createFromBuffer(Buffer.from(data, 'base64')), width: view.clientWidth, height, screen: view.clientHeight };
+      }
+      finally { debug.detach(); }
+    }
+    catch (error) { console.warn('Unable to picture the page past the screen', error); }
+  }
+  const image = await contents.capturePage();
+  const size: unknown = await contents.executeJavaScriptInIsolatedWorld(READ_WORLD, [{ code: '[innerWidth, innerHeight]' }]).catch(() => null);
+  const [width, height] = Array.isArray(size) && size.every(value => typeof value === 'number' && value > 0) ? size as number[] : [image.getSize().width, image.getSize().height];
+  return { image, width, height, screen: height };
+}
+
+/** The picked box, kept inside the held picture. */
+function pickedArea(value: unknown, bounds: { width: number; height: number }): { x: number; y: number; width: number; height: number } {
+  const { x, y, width, height } = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+  if (![x, y, width, height].every(part => typeof part === 'number' && Number.isFinite(part))) throw new Error('Invalid area.');
+  const left = Math.min(Math.max(x as number, 0), bounds.width);
+  const top = Math.min(Math.max(y as number, 0), bounds.height);
+  const area = { x: left, y: top, width: Math.min(width as number, bounds.width - left), height: Math.min(height as number, bounds.height - top) };
+  if (area.width < 1 || area.height < 1) throw new Error('Pick a larger area.');
+  return area;
+}
 
 /** How many closed pages ⇧⌘T can bring back, newest first. */
 const CLOSED_PAGES = 10;
@@ -315,6 +369,10 @@ export class BrowserTabs {
   }
   private restored = false;
   private sleepMinutes: number | null | undefined;
+  /** The still picture an area is picked on, in the page's CSS pixels, until the area is picked or picking stops. */
+  private held: { tabId: string; image: NativeImage; scale: number; width: number; height: number; screen: number; title: string; url: string } | null = null;
+  /** A picture or text taken from a page, until a task's composer takes it. */
+  private pageAttachment: PageAttachment | null = null;
   /** The session every private page shares; a new one starts when the last private page closes. */
   private privateSession = privatePartition();
   private activeTabId: string | null = null;
@@ -606,6 +664,50 @@ export class BrowserTabs {
     if (!contents || contents.isDestroyed()) return null;
     const image = await contents.capturePage();
     return image.isEmpty() ? null : image.toDataURL();
+  }
+
+  /** Holds the page still for picking: a picture from where it is scrolled, up to 3 screens tall, shown as JPEG to save the trip. */
+  async holdPicture(id: string): Promise<{ picture: string; width: number; height: number; screen: number }> {
+    const tab = this.requireTab(id);
+    const contents = tab.view?.webContents;
+    const address = tab.committedUrl || tab.state.url;
+    if (!contents || contents.isDestroyed() || !/^https?:/i.test(address)) throw new Error('Open a web page first.');
+    const { image, width, height, screen } = await tallPicture(contents);
+    if (image.isEmpty()) throw new Error('Nothing on this page could be pictured.');
+    this.held = { tabId: id, image, scale: image.getSize().width / width, width, height, screen, title: tab.state.title, url: withoutSecrets(address) };
+    return { picture: `data:image/jpeg;base64,${image.toJPEG(85).toString('base64')}`, width, height, screen };
+  }
+
+  /** Crops the held picture to the picked area, in its CSS pixels, or takes its first screen, and keeps it for a task. */
+  pictureArea(id: string, area: unknown): { name: string; bytes: number } {
+    const held = this.held;
+    if (!held || held.tabId !== id) throw new Error('Pick the area again.');
+    const box = area === null ? { x: 0, y: 0, width: held.width, height: Math.min(held.screen, held.height) } : pickedArea(area, held);
+    const image = held.image.crop({
+      x: Math.round(box.x * held.scale), y: Math.round(box.y * held.scale),
+      width: Math.max(1, Math.round(box.width * held.scale)), height: Math.max(1, Math.round(box.height * held.scale)),
+    });
+    let png = image.toPNG();
+    // A sharp picture that is too big drops to one pixel per CSS pixel, which a model still reads.
+    if (png.length > PICTURE_BYTES && held.scale > 1) png = image.resize({ width: Math.round(box.width) }).toPNG();
+    if (png.length > PICTURE_BYTES) throw new Error('This picture is too big to attach. Pick a smaller part.');
+    this.held = null;
+    const name = `${pageFileName(held.title, held.url)}.png`;
+    this.pageAttachment = { kind: 'picture', png, name, title: held.title, url: held.url };
+    return { name, bytes: png.length };
+  }
+
+  /** Lets go of the held picture when picking stops. */
+  dropPicture(): void {
+    this.held = null;
+  }
+
+  /** The picture or text a page attached, given once. */
+  takePageAttachment(kind: PageAttachment['kind']): PageAttachment | null {
+    const taken = this.pageAttachment;
+    if (taken?.kind !== kind) return null;
+    this.pageAttachment = null;
+    return taken;
   }
 
   /** The macOS print sheet, which also saves as PDF. */
@@ -1858,6 +1960,9 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('inapp:bookmarks', event => { trusted(event); tabs.openBookmarks(); });
   ipcMain.handle('inapp:app-focus', (event, focused: unknown) => { trusted(event); tabs.setAppFocused(focused); });
   ipcMain.handle('inapp:capture', (event, id: string) => { trusted(event); return tabs.capture(id); });
+  ipcMain.handle('inapp:picture:hold', (event, id: string) => { trusted(event); return tabs.holdPicture(id); });
+  ipcMain.handle('inapp:picture:area', (event, id: string, area: unknown) => { trusted(event); return tabs.pictureArea(id, area); });
+  ipcMain.handle('inapp:picture:drop', event => { trusted(event); tabs.dropPicture(); });
   ipcMain.handle('inapp:print', (event, id: string) => { trusted(event); tabs.print(id); });
   ipcMain.handle('inapp:zoom', (event, id: string, direction: unknown) => { trusted(event); tabs.setZoom(id, direction); });
   ipcMain.handle('inapp:popup:open', (event, id: string) => { trusted(event); tabs.openBlockedPopup(id); });

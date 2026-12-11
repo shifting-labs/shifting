@@ -17,7 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { BrowserWindow } from 'electron';
 import { EventEmitter } from 'node:events';
-import { BrowserTabs, browserBounds, cutPageText, pageKey, pullRequestLink, registerBrowserTabIpc, siteTitle, turnOnPasskeys } from './browserTabs';
+import { BrowserTabs, browserBounds, cutPageText, pageFileName, pageKey, pullRequestLink, registerBrowserTabIpc, siteTitle, turnOnPasskeys } from './browserTabs';
 
 const electron = vi.hoisted(() => ({
   views: [] as unknown[], handlers: new Map<string, (...args: unknown[]) => unknown>(), appForProtocol: vi.fn(), showMessageBox: vi.fn(), showMessageBoxSync: vi.fn(),
@@ -1636,4 +1636,12 @@ it('cuts a long page at a paragraph and names the last heading it reaches', () =
     read: 'PART', text: ['Overview', 'a'.repeat(30), 'Pull requests', 'b'.repeat(30)].join('\n'), stopsAt: 'Pull requests',
   });
   expect(cutPageText('x'.repeat(100), [], 40)).toEqual({ read: 'PART', text: 'x'.repeat(40) });
+});
+
+it('names a page\'s file after its title, else its host', () => {
+  expect(pageFileName('release.yml · Run #42', 'https://ci.example.com/runs/42')).toBe('release-yml-run-42');
+  expect(pageFileName('', 'https://ci.example.com/runs/42')).toBe('ci-example-com');
+  expect(pageFileName('Ünïcode Café: notes', 'https://example.com/')).toBe('unicode-cafe-notes');
+  expect(pageFileName('!!!', 'not an address')).toBe('page');
+  expect(pageFileName(`${'a'.repeat(39)} b`, 'https://example.com/')).toBe('a'.repeat(39));
 });
