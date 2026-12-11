@@ -387,6 +387,15 @@ alone. Back on iCloud, the Mac writes its status and checkpoint there at once,
 and the phone keeps what the server last brought until iCloud has something
 newer, then starts over from iCloud.
 
+In that flow the phone reads no pull request itself and needs no GitHub
+sign-in: the Cloud host answers every pull request read, with the task that
+opened it, which may be a Mac's. A Mac's repository, or one only the phone
+follows, goes to the host by its GitHub.com name, and the phone shows the answer
+under that repository as it would show its own read. A change goes to the host
+too, under the host's own account from its last answer, never from the phone.
+With the server down, a page keeps what it showed, marked as not fresh, and says
+the server can't be reached; changes are refused the same way.
+
 A Mac publishes references, not pull-request content: each watched repository
 with its provider, server, owner, name, and hosting-account login; Circle
 definitions; and, for each task or review, the pull request it owns or opened.

@@ -15,13 +15,15 @@ import Foundation
 import ShiftingSync
 
 struct ReadPullRequestTaskLink: Decodable, Equatable, Sendable {
-  let workspaceID: String
-  let hostingAccountID: Int64
-  let hostingRepositoryID: Int64
+  var workspaceID: String
+  var hostingAccountID: Int64
+  var hostingRepositoryID: Int64
   let number: Int
   let taskID: String
   let title: String
   let state: String
+  /// The Mac whose task it is, when a Cloud host names another computer's task.
+  var computerID: UUID?
 
   func validate(detail: ReadPullRequestDetail) throws {
     guard workspaceID == detail.workspaceID, hostingAccountID == detail.hostingAccountID,

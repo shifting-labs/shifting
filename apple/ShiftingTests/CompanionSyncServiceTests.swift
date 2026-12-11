@@ -1483,6 +1483,70 @@ struct CompanionSyncServiceTests {
     #expect(service.paired.first { $0.id == host.id }?.sources?.source.revision == 4)
   }
 
+  /// In flow 2 a pull request read on a Mac's repository goes to the Cloud host by the repository's name and shows as the Mac's, with
+  /// the task the host names; a change on it goes to the host under the host's own account. With the server down the page says so.
+  @Test func inFlowTwoAMacsPullRequestIsReadAndChangedOnTheCloudHost() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let first = fixture.service()
+    let store = fixture.store()
+    let claim = try await fixture.pair(first, store: store)
+    try await fixture.publish(claim: claim)
+    await first.refresh(store: store)
+    let host = DeviceIdentity()
+    let hostScope = PairingAccount.scope(hostID: host.id)
+    let grant = try PairingGrant(grantID: UUID(), claimID: UUID(), macID: host.id, accountScope: hostScope, macName: "Cloud host",
+                                 macPublicKey: host.publicIdentity.publicKey, phoneID: fixture.phone.id, phoneName: "Test iPhone",
+                                 phonePublicKey: fixture.phone.publicIdentity.publicKey, issuedAt: fixture.now, expiresAt: fixture.now + 86_400_000,
+                                 revision: 1, status: .active)
+    let data = try #require(fixture.defaults.data(forKey: "companionPairings"))
+    var saved = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    saved["paired"] = try #require(saved["paired"] as? [Any]) + [JSONSerialization.jsonObject(with: JSONEncoder().encode(["grant": grant]))]
+    try fixture.defaults.set(JSONSerialization.data(withJSONObject: saved), forKey: "companionPairings")
+    let service = fixture.service()
+    await service.refresh(store: store)
+    let epoch = try #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001"))
+    let status = try MacSnapshot(source: SourceRevision(epoch: epoch, revision: 0), macID: host.id, accountScope: hostScope, macName: "Cloud host",
+                                 publishedAt: fixture.now, expiresAt: fixture.now + 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false, attention: []))
+    try service.adoptLinkSnapshot(host.sign(payload: status.encoded(), purpose: .macSnapshot), from: host.id, store: store)
+    await service.chooseFlow(server: true, store: store)
+    #expect(service.cloudHost == host.id && service.usesServer)
+
+    let page = ReadQuery.pullRequest(workspaceID: "workspace-1", number: 7)
+    let mac = try fixture.linked(service)
+    mac.workspaces = ["workspace-1"]
+    mac.account = 9
+    await service.load(page, macID: fixture.mac.id, store: store)
+    #expect(service.reads.state(page, macID: fixture.mac.id).message == CompanionSyncService.serverUnreachable)
+
+    let named = "phone|GITHUB|github.com|owner/workspace-1"
+    let head = String(repeating: "a", count: 40)
+    let taskID = UUID()
+    let onHost = try fixture.linked(service, as: host)
+    onHost.refusal = "Seen by the host"
+    onHost.reply = { query in
+      guard query == .pullRequest(workspaceID: named, number: 7) else { return nil }
+      let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+      return ["version": 1, "generatedAt": now, "workspaceID": named, "hostingAccountID": 42, "hostingRepositoryID": 9_000_000_000, "provider": "GITHUB",
+              "serverHost": "github.com", "id": 7, "number": 7, "title": "Fix the upload", "author": "alex", "state": "OPEN", "draft": false, "body": "",
+              "expectedHead": head, "requestedReviewers": [], "requestedReviewersComplete": true, "viewerCanWrite": true, "validatedAt": now,
+              "permissionsValidatedAt": now, "checksValidatedAt": now, "checks": [], "checksComplete": true, "stale": false, "truncated": false,
+              "linksComplete": true, "linkedTask": ["workspaceID": named, "hostingAccountID": 42, "hostingRepositoryID": 9_000_000_000, "number": 7,
+                                                    "taskID": taskID.uuidString, "title": "Fix the upload", "state": "OPEN",
+                                                    "computerID": fixture.mac.id.uuidString]]
+    }
+    await service.load(page, macID: fixture.mac.id, store: store)
+    #expect(onHost.asked == [.pullRequest(workspaceID: named, number: 7)])
+    guard case let .pullRequest(detail) = service.reads.state(page, macID: fixture.mac.id).data else { Issue.record("No pull request shown"); return }
+    #expect(detail.workspaceID == "workspace-1" && detail.hostingAccountID == 9 && detail.hostingRepositoryID == 70 && detail.title == "Fix the upload")
+    #expect(detail.linkedTask?.workspaceID == "workspace-1" && detail.linkedTask?.computerID == fixture.mac.id)
+
+    let refused = await service.comment("Looks good", number: 7, pullRequest: true, workspaceID: "workspace-1", macID: fixture.mac.id, store: store)
+    #expect(refused == .refused("Seen by the host"))
+    let target = PullRequestTarget(workspaceID: named, hostingAccountID: "42", number: 7, expectedHead: head)
+    #expect(onHost.requests.map(\.operation) == [.changePullRequest(target: target, change: .comment(body: "Looks good"))] && mac.requests.isEmpty)
+  }
+
   /// In flow 2 a Mac's status and source come by the server, as a Cloud host's do, and iCloud's older copy changes nothing. Back on
   /// iCloud, the server's stays until the Mac writes to iCloud again, then the phone starts over from iCloud.
   @Test func inFlowTwoAMacsStatusComesByTheServerAndBackOnICloudWaitsForTheMac() async throws {
@@ -2447,6 +2511,13 @@ private final class AnsweringMac: LinkChannel {
   /// The hosting account it reads them with.
   var account: Int64?
   var source: SourceRevision?
+  /// Answers a read other than the catalog, as a Cloud host answers a pull request's.
+  var reply: ((ReadQuery) -> [String: Any]?)?
+  /// The reads asked of it, and the requests sent to it, which it refuses with this when set.
+  private(set) var asked: [ReadQuery] = []
+  private(set) var requests: [RemoteRequest] = []
+  var refusal: String?
+  private var grant: PairingGrant?
   private(set) var answered = 0
   /// The read the phone watches, answered again by `changed`; and how many watches ended.
   private(set) var watching: ReadInterest?
@@ -2465,7 +2536,12 @@ private final class AnsweringMac: LinkChannel {
       switch message {
       case let .interest(signed):
         guard let interest = try? ReadInterest.decode(signed.payload) else { continue }
+        asked.append(interest.query)
         answer(interest)
+      case let .request(signed):
+        guard let request = try? RemoteRequest.decode(RemoteRequestAuthorization.decode(signed.payload).request) else { continue }
+        requests.append(request)
+        refuse(request, signed: signed)
       // A Mac that answers watches answers a new one at once.
       case let .watch(signed):
         watching = try? ReadInterest.decode(signed.payload)
@@ -2483,11 +2559,29 @@ private final class AnsweringMac: LinkChannel {
     watching.map(answer)
   }
 
+  private func refuse(_ request: RemoteRequest, signed: SignedPayload) {
+    guard let refusal, let grantID = grant?.grantID else { return }
+    Task { @MainActor in
+      let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+      let receipt = try RequestReceipt(requestID: request.requestID, grantID: grantID, phoneID: request.phoneID, macID: mac.id, accountScope: request.accountScope,
+                                       wireHash: RequestReceipt.hash(of: signed), requestExpiresAt: Int64((request.expiresAt.timeIntervalSince1970 * 1000).rounded()),
+                                       revision: 1, status: .rejected, protectedOutcome: false, message: refusal, acceptedAt: now, updatedAt: now,
+                                       expiresAt: now + 86_400_000, result: nil)
+      try link?.received(LinkFrames.encode(.receipt(mac.sign(payload: receipt.encoded(), purpose: .remoteReceipt))), on: self, from: mac.id)
+    }
+  }
+
   private func answer(_ interest: ReadInterest) {
     // After the phone starts waiting for it, as a real answer arrives.
     Task { @MainActor in
       try await Task.sleep(for: delay)
       let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+      if let reply, let value = reply(interest.query) {
+        let source = try self.source ?? SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0)
+        let projection = try ReadProjection(source: source, interest: interest, generatedAt: now, status: .ok, data: JSONSerialization.data(withJSONObject: value))
+        answered += 1
+        return try link?.received(LinkFrames.encode(.projection(mac.sign(payload: projection.encoded(), purpose: .readProjection))), on: self, from: mac.id)
+      }
       let hosting: [String: Any] = account.map { ["hostingAccountID": $0, "hostingRepositoryID": 70] } ?? [:]
       let listed: [[String: Any]] = workspaces.map {
         ["id": $0, "name": $0, "repository": "owner/\($0)", "watched": true, "provider": "GITHUB", "serverHost": "github.com"]
@@ -2508,6 +2602,7 @@ private final class AnsweringMac: LinkChannel {
 
   /// The Mac's side: a challenge, then a welcome once the phone's hello checks out.
   func handshake(grant: PairingGrant) throws {
+    self.grant = grant
     let nonce = try LinkProtocol.nonce()
     try link?.received(LinkFrames.encode(.challenge(nonce)), on: self, from: mac.id)
     guard case let .hello(signed) = sent.last else { throw LinkError.invalidFrame }
@@ -2598,7 +2693,8 @@ private struct SyncFixture {
   }
 
   /// This paired Mac on the Wi-Fi link, beside any other, answering every read at once. `phone`: the service's, when another fixture's.
-  func linked(_ service: CompanionSyncService, phone: DeviceIdentity? = nil) throws -> AnsweringMac {
+  func linked(_ service: CompanionSyncService, phone: DeviceIdentity? = nil, as computer: DeviceIdentity? = nil) throws -> AnsweringMac {
+    let mac = computer ?? mac
     let grant = try #require(service.paired.first { $0.id == mac.id }).grant
     let channel = AnsweringMac(mac: mac, link: service.link)
     service.link.start(grants: service.paired.map(\.grant), phone: phone ?? self.phone, browse: false)

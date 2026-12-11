@@ -894,7 +894,7 @@ struct PullRequestScreen: View {
     } else {
       nil
     }
-    return LinkedTasks(request, tasks: store.tasks, review: review)
+    return LinkedTasks(request, tasks: store.tasks, review: review, link: detail?.linkedTask)
   }
 
   /// The task page.

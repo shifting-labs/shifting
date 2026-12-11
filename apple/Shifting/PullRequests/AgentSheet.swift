@@ -21,7 +21,7 @@ enum AgentRole: Hashable {
 }
 
 /// A pull request's linked tasks, found in the Mac's task list: its review by kind or by the review's task id, the Developer
-/// task by the pull request it opened.
+/// task by the pull request it opened, or as a Cloud host names it, which may be another Mac's.
 struct LinkedTasks {
   var developer: TaskSummary?
   var reviewer: TaskSummary?
@@ -31,9 +31,10 @@ struct LinkedTasks {
   var moreFindings = false
   var reviewing = false
 
-  init(_ request: PullRequestSummary, tasks: [TaskSummary], review: ReadPRReview?) {
+  init(_ request: PullRequestSummary, tasks: [TaskSummary], review: ReadPRReview?, link: ReadPullRequestTaskLink? = nil) {
     let linked = tasks.filter { $0.macID == request.macID && $0.workspaceID == request.workspaceID && $0.pullRequestNumber == request.number }
-    developer = linked.first { $0.kind != .review }
+    developer = link.flatMap { link in tasks.first { $0.macID == link.computerID ?? request.macID && $0.id.lowercased() == link.taskID.lowercased() } }
+      ?? linked.first { $0.kind != .review }
     reviewer = review?.review.flatMap { summary in tasks.first { $0.macID == request.macID && $0.id == summary.taskID } } ?? linked.first { $0.kind == .review }
     findings = review?.findings.count { $0.state == "OPEN" } ?? 0
     moreFindings = review?.hasNext ?? false

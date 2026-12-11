@@ -46,6 +46,51 @@ enum HostedPullRequests {
     }
   }
 
+  /// How a Cloud host names a repository it may not watch, such as a Mac's: GitHub.com only.
+  static func named(_ workspace: ReadWorkspace) -> String? {
+    guard workspace.provider == HostingAccount.Provider.github.rawValue, ["", "github.com"].contains(workspace.serverHost.lowercased()) else { return nil }
+    return PhoneRepository(provider: .github, serverHost: "github.com", name: workspace.repository)?.workspaceID
+  }
+
+  /// The same read for another workspace ID.
+  static func query(_ query: ReadQuery, workspaceID id: String) -> ReadQuery {
+    switch query {
+    case let .pullRequests(_, page, size): .pullRequests(workspaceID: id, page: page, pageSize: size)
+    case let .pullRequest(_, number): .pullRequest(workspaceID: id, number: number)
+    case let .pullRequestDiscussion(_, number, head, page, size): .pullRequestDiscussion(workspaceID: id, number: number, expectedHead: head, page: page, pageSize: size)
+    case let .pullRequestFiles(_, number, head, page, size): .pullRequestFiles(workspaceID: id, number: number, expectedHead: head, page: page, pageSize: size)
+    case let .pullRequestPatch(_, number, head, path): .pullRequestPatch(workspaceID: id, number: number, expectedHead: head, path: path)
+    default: query
+    }
+  }
+
+  /// A Cloud host's answer about a repository it reads by name, labeled as this iPhone labels its own read of `workspace`, so the page
+  /// shows and acts on it as on that one. The host's own account stays in its answer, which a change goes back to.
+  static func relabel(_ data: ReadData, as workspace: ReadWorkspace) -> ReadData {
+    func label<T>(_ value: T, _ path: WritableKeyPath<T, String>, _ account: WritableKeyPath<T, Int64>, _ repository: WritableKeyPath<T, Int64>) -> T {
+      var value = value
+      value[keyPath: path] = workspace.id
+      value[keyPath: account] = workspace.hostingAccountID ?? value[keyPath: account]
+      value[keyPath: repository] = workspace.hostingRepositoryID ?? value[keyPath: repository]
+      return value
+    }
+    switch data {
+    case let .pullRequests(value):
+      var list = label(value, \.workspaceID, \.hostingAccountID, \.hostingRepositoryID)
+      (list.provider, list.serverHost) = (workspace.provider, workspace.serverHost)
+      return .pullRequests(list)
+    case let .pullRequest(value):
+      var detail = label(value, \.workspaceID, \.hostingAccountID, \.hostingRepositoryID)
+      (detail.provider, detail.serverHost) = (workspace.provider, workspace.serverHost)
+      detail.linkedTask = detail.linkedTask.map { label($0, \.workspaceID, \.hostingAccountID, \.hostingRepositoryID) }
+      return .pullRequest(detail)
+    case let .pullRequestDiscussion(value): return .pullRequestDiscussion(label(value, \.workspaceID, \.hostingAccountID, \.hostingRepositoryID))
+    case let .pullRequestFiles(value): return .pullRequestFiles(label(value, \.workspaceID, \.hostingAccountID, \.hostingRepositoryID))
+    case let .pullRequestPatch(value): return .pullRequestPatch(label(value, \.workspaceID, \.hostingAccountID, \.hostingRepositoryID))
+    default: return data
+    }
+  }
+
   /// The revision a section belongs to, which patches and files share.
   private static func revisionKey(macID: UUID, workspaceID: String, number: Int, head: String) -> String {
     "\(macID.uuidString)/\(workspaceID)/\(number)/\(head)"

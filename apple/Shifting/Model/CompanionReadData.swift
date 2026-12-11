@@ -260,11 +260,11 @@ struct ReadCircle: Decodable, Equatable, Sendable {
 struct ReadPullRequests: Codable, Equatable, Sendable {
   let version: Int
   let generatedAt: Int64
-  let workspaceID: String
-  let hostingAccountID: Int64
-  let hostingRepositoryID: Int64
-  let provider: String
-  let serverHost: String
+  var workspaceID: String
+  var hostingAccountID: Int64
+  var hostingRepositoryID: Int64
+  var provider: String
+  var serverHost: String
   let lastMetadataSyncAt: Int64?
   let page: Int
   let pageSize: Int
@@ -338,11 +338,11 @@ struct ReadPullRequest: Codable, Equatable, Sendable {
 struct ReadPullRequestDetail: Decodable, Equatable, Sendable {
   let version: Int
   let generatedAt: Int64
-  let workspaceID: String
-  let hostingAccountID: Int64
-  let hostingRepositoryID: Int64
-  let provider: String
-  let serverHost: String
+  var workspaceID: String
+  var hostingAccountID: Int64
+  var hostingRepositoryID: Int64
+  var provider: String
+  var serverHost: String
   let id: Int64?
   let number: Int
   let title: String
@@ -363,7 +363,7 @@ struct ReadPullRequestDetail: Decodable, Equatable, Sendable {
   let truncated: Bool
   let headRef: String?
   let baseRef: String?
-  let linkedTask: ReadPullRequestTaskLink?
+  var linkedTask: ReadPullRequestTaskLink?
   let privateReview: ReadPullRequestReviewLink?
   let linksComplete: Bool
   let cardExpiresAt: Int64?

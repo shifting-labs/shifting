@@ -46,9 +46,9 @@ func validatePath(_ value: String) throws {
 struct ReadPRDiscussion: Decodable, Equatable, Sendable, ReadPRSection {
   let version: Int
   let generatedAt: Int64
-  let workspaceID: String
-  let hostingAccountID: Int64
-  let hostingRepositoryID: Int64
+  var workspaceID: String
+  var hostingAccountID: Int64
+  var hostingRepositoryID: Int64
   let number: Int
   let expectedHead: String
   let validatedAt: Int64?
@@ -75,9 +75,9 @@ struct ReadPRDiscussion: Decodable, Equatable, Sendable, ReadPRSection {
 struct ReadPRFiles: Decodable, Equatable, Sendable, ReadPRSection {
   let version: Int
   let generatedAt: Int64
-  let workspaceID: String
-  let hostingAccountID: Int64
-  let hostingRepositoryID: Int64
+  var workspaceID: String
+  var hostingAccountID: Int64
+  var hostingRepositoryID: Int64
   let number: Int
   let expectedHead: String
   let validatedAt: Int64?
@@ -134,9 +134,9 @@ struct ReadPRReview: Decodable, Equatable, Sendable, ReadPRSection {
 struct ReadPRPatch: Decodable, Equatable, Sendable, ReadPRSection {
   let version: Int
   let generatedAt: Int64
-  let workspaceID: String
-  let hostingAccountID: Int64
-  let hostingRepositoryID: Int64
+  var workspaceID: String
+  var hostingAccountID: Int64
+  var hostingRepositoryID: Int64
   let number: Int
   let expectedHead: String
   let validatedAt: Int64?

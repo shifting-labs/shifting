@@ -868,6 +868,10 @@ final class CompanionSyncService {
       await loadJira(query, macID: macID, grant: grant, store: store, forceRefresh: forceRefresh)
       return
     }
+    if HostedPullRequests.isHosted(query), usesServer {
+      await loadOnHost(query, macID: macID, store: store, forceRefresh: forceRefresh, background: background)
+      return
+    }
     if let note = versionNotes[macID] {
       var state = reads.state(query, macID: macID)
       state.message = note
@@ -881,6 +885,11 @@ final class CompanionSyncService {
     }
     // A repository no Mac lists is this iPhone's own: no Mac is asked about it.
     guard query.workspaceID.flatMap(PhoneRepository.init(workspaceID:)) == nil else { return }
+    await ask(query, macID: macID, grant: grant, store: store, forceRefresh: forceRefresh, background: background)
+  }
+
+  /// Asks the computer `macID` for a read; `shown` false leaves the answer out of the store, for a page that shows it as another.
+  private func ask(_ query: ReadQuery, macID: UUID, grant: PairingGrant, store: AppStore, forceRefresh: Bool, background: Bool, shown: Bool = true) async {
     let current = generation
     do {
       let phone = try await identity()
@@ -894,7 +903,9 @@ final class CompanionSyncService {
       if query == .catalog {
         keep(reads.state(query, macID: macID), macID: macID)
       }
-      store.apply(reads.state(query, macID: macID), query: query, macID: macID)
+      if shown {
+        store.apply(reads.state(query, macID: macID), query: query, macID: macID)
+      }
     } catch {
       // Left, or another account: this read is no longer wanted.
       guard !Task.isCancelled, generation == current else { return }
@@ -950,6 +961,52 @@ final class CompanionSyncService {
       guard !waiting.isEmpty, clock.now.advanced(by: every) < deadline else { return }
       try? await clock.sleep(for: every)
     }
+  }
+
+  /// The account's Cloud host, which answers everything in flow 2.
+  var cloudHost: UUID? {
+    paired.first { $0.grant.isHost && $0.grant.status == .active }?.id
+  }
+
+  nonisolated static var serverUnreachable: String {
+    String(localized: "Your server can't be reached.")
+  }
+
+  /// Flow 2: the Cloud host answers every pull request read, joined, with no sign-in on this iPhone. A Mac's repository, or this iPhone's
+  /// own, goes by its name, and the answer shows under the page's own repository. With the server down, the page keeps what it showed,
+  /// marked as not fresh.
+  private func loadOnHost(_ query: ReadQuery, macID: UUID, store: AppStore, forceRefresh: Bool, background: Bool) async {
+    guard let host = cloudHost, let grant = activeGrant(host), let workspaceID = HostedPullRequests.workspaceID(query) else { return }
+    guard lane(host) != nil else {
+      var state = reads.state(query, macID: macID)
+      state.isWaiting = false
+      state.isCached = state.data != nil
+      state.message = Self.serverUnreachable
+      reads.adopt(state, query: query, macID: macID)
+      store.apply(state, query: query, macID: macID)
+      return
+    }
+    guard macID != host else {
+      return await ask(query, macID: host, grant: grant, store: store, forceRefresh: forceRefresh, background: background)
+    }
+    if repository(workspaceID, macID: macID) == nil {
+      await load(.catalog, macID: macID, store: store)
+    }
+    guard let workspace = repository(workspaceID, macID: macID), let named = HostedPullRequests.named(workspace) else {
+      var state = reads.state(query, macID: macID)
+      state.isWaiting = false
+      state.message = repository(workspaceID, macID: macID) == nil ? String(localized: "Waiting for this Mac's repository list.")
+        : String(localized: "Your Cloud host reads GitHub.com repositories only.")
+      reads.adopt(state, query: query, macID: macID)
+      return
+    }
+    let asked = HostedPullRequests.query(query, workspaceID: named)
+    await ask(asked, macID: host, grant: grant, store: store, forceRefresh: forceRefresh, background: background, shown: false)
+    guard !Task.isCancelled else { return }
+    var state = reads.state(asked, macID: host)
+    state.data = state.data.map { HostedPullRequests.relabel($0, as: workspace) }
+    reads.adopt(state, query: query, macID: macID)
+    store.apply(state, query: query, macID: macID)
   }
 
   /// Pull requests come from GitHub or GitLab with this iPhone's own sign-in; the Mac's catalog supplies only the binding.
@@ -1162,7 +1219,7 @@ final class CompanionSyncService {
 
   /// The host a repository waits on a sign-in for here, so its page can open that sign-in rather than retry; nil once it has one.
   func signInNeeded(workspaceID: String, macID: UUID) -> HostingAccount.Provider? {
-    guard let workspace = repository(workspaceID, macID: macID), workspace.hostingAccountID != nil, workspace.hostingRepositoryID != nil,
+    guard !usesServer, let workspace = repository(workspaceID, macID: macID), workspace.hostingAccountID != nil, workspace.hostingRepositoryID != nil,
           account(workspaceID: workspaceID, macID: macID) == nil
     else { return nil }
     return HostingAccount.Provider(rawValue: workspace.provider)
@@ -1442,15 +1499,26 @@ final class CompanionSyncService {
 
   /// Asks the repository's computer to make a GitHub change now, by the Wi-Fi link or the server, and waits for what came of it. A change
   /// never waits in iCloud, so a sleeping Mac never makes it hours later: one nothing reaches now, or one on another version, leaves it to
-  /// this iPhone. A task host's repository changes only on its host.
+  /// this iPhone. A task host's repository changes only on its host, as every repository's does in flow 2.
   func change(_ operation: RemoteOperation, workspaceID: String, macID: UUID, store: AppStore) async -> ChangeOutcome {
+    var operation = operation
+    var macID = macID
+    if usesServer, !isHost(macID) {
+      guard let host = cloudHost, let workspace = repository(workspaceID, macID: macID), let named = HostedPullRequests.named(workspace) else {
+        return .refused(String(localized: "Your Cloud host changes GitHub.com repositories only."))
+      }
+      guard let onHost = onHost(operation, workspaceID: named, host: host) else { return .refused(String(localized: "Refresh this pull request, then try again.")) }
+      (operation, macID) = (onHost, host)
+    } else {
+      // ponytail: GitLab repositories change from this iPhone until the Mac can rerun a GitLab job and reopen a GitLab issue.
+      // A repository no Mac lists is this iPhone's own, so only this iPhone changes it.
+      guard PhoneRepository(workspaceID: workspaceID) == nil, let workspace = repository(workspaceID, macID: macID), workspace.provider == "GITHUB",
+            workspace.serverHost.isEmpty || workspace.serverHost.lowercased() == "github.com"
+      else { return usesServer ? .refused(String(localized: "Your Cloud host changes GitHub.com repositories only.")) : .direct }
+    }
     let host = isHost(macID)
-    // ponytail: GitLab repositories change from this iPhone until the Mac can rerun a GitLab job and reopen a GitLab issue.
-    // A repository no Mac lists is this iPhone's own, so only this iPhone changes it.
-    guard PhoneRepository(workspaceID: workspaceID) == nil, let workspace = repository(workspaceID, macID: macID), workspace.provider == "GITHUB",
-          workspace.serverHost.isEmpty || workspace.serverHost.lowercased() == "github.com" else { return .direct }
     guard isEnabled, !store.isPreview, let grant = activeGrant(macID), host || versionNotes[macID] == nil, let live = lane(macID, wait: .seconds(10)) else {
-      return host ? .refused(String(localized: "The Cloud host can't be reached now. Try again when your server is back.")) : .direct
+      return host ? .refused(String(localized: "Your server can't be reached. Try again when it's back.")) : .direct
     }
     let current = generation
     do {
@@ -1478,13 +1546,26 @@ final class CompanionSyncService {
   }
 
   /// A change on a pull request at the head this iPhone last read; one it hasn't read with a head goes from this iPhone, or, on a task
-  /// host, waits for a refresh.
+  /// host and in flow 2, waits for a refresh.
   private func changePullRequest(_ change: PullRequestChange, number: Int, workspaceID: String, macID: UUID, store: AppStore) async -> ChangeOutcome {
     guard case let .pullRequest(detail) = reads.state(.pullRequest(workspaceID: workspaceID, number: number), macID: macID).data, let head = detail.expectedHead else {
-      return isHost(macID) ? .refused(String(localized: "Refresh this pull request, then try again.")) : .direct
+      return serverOnly(macID) ? .refused(String(localized: "Refresh this pull request, then try again.")) : .direct
     }
     let target = PullRequestTarget(workspaceID: workspaceID, hostingAccountID: String(detail.hostingAccountID), number: Int64(number), expectedHead: head)
     return await self.change(.changePullRequest(target: target, change: change), workspaceID: workspaceID, macID: macID, store: store)
+  }
+
+  /// A change for the Cloud host on a repository it reads by `named`: a pull request's names the host's own account, from the host's last
+  /// answer about it; nil before there is one.
+  private func onHost(_ operation: RemoteOperation, workspaceID named: String, host: UUID) -> RemoteOperation? {
+    switch operation {
+    case let .changePullRequest(target, change):
+      guard case let .pullRequest(detail) = reads.state(.pullRequest(workspaceID: named, number: Int(target.number)), macID: host).data else { return nil }
+      return .changePullRequest(target: PullRequestTarget(workspaceID: named, hostingAccountID: String(detail.hostingAccountID), number: target.number,
+                                                          expectedHead: target.expectedHead), change: change)
+    case let .changeIssue(_, number, change): return .changeIssue(workspaceID: named, number: number, change: change)
+    default: return operation
+    }
   }
 
   /// Why a change on the computer didn't happen; nil when it happened or goes from this iPhone.
