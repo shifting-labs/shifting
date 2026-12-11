@@ -21,6 +21,7 @@ import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
 import io.github.shiftinglabs.shifting.core.domain.HostedIssueSource;
 import io.github.shiftinglabs.shifting.core.domain.IssueEpic;
 import io.github.shiftinglabs.shifting.core.domain.JiraIssueSource;
+import io.github.shiftinglabs.shifting.core.domain.OpenIssuePage;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssuePage;
@@ -124,6 +125,38 @@ class TestWorkItemCatalog
         assertThat(rows).filteredOn(row -> row.id().equals("owner")).singleElement()
                 .satisfies(row -> assertThat(row.repositories()).as("local work belongs to its workspace's repository").containsExactly("org/repo"));
         verify(fixture.issues, never()).findPage(any(WorkspaceStore.class), any(Workspace.class), anyInt(), anyInt());
+    }
+
+    @Test
+    void openIssuesPageEveryWatchedRepositoryOfOneProvider()
+    {
+        ContextFixture fixture = new ContextFixture();
+        Workspace engine = mock(Workspace.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(engine.id()).thenReturn("engine");
+        when(engine.provider()).thenReturn(HostingProvider.GITHUB);
+        when(engine.issueHost()).thenReturn("github.com");
+        when(engine.monitoredRepository()).thenReturn(RepoRef.of("acme", "engine"));
+        Workspace gitLab = mock(Workspace.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(gitLab.id()).thenReturn("gitlab");
+        when(gitLab.provider()).thenReturn(HostingProvider.GITLAB);
+        when(fixture.workspaces.findAll()).thenReturn(ImmutableList.of(fixture.workspace, engine, gitLab));
+        when(fixture.workspaces.findHostingRepositoryId("engine")).thenReturn(Optional.of(202L));
+        when(fixture.workspaces.findHostingRepositoryId("gitlab")).thenReturn(Optional.of(303L));
+        RepositoryIssue newer = new RepositoryIssue(20, 7, "Engine request", "", "bob", "", "https://github.com/acme/engine/issues/7",
+                ImmutableList.of(), ImmutableList.of(), 0, Instant.EPOCH, Instant.EPOCH.plusSeconds(60));
+        RepositoryIssue older = new RepositoryIssue(10, 1, "Remote request", "", "alice", "", "https://github.com/org/repo/issues/1",
+                ImmutableList.of(), ImmutableList.of(), 0, Instant.EPOCH, Instant.EPOCH);
+        when(fixture.issues.findPageAcross(ImmutableSet.of(101L, 202L), 1, 2))
+                .thenReturn(new OpenIssuePage(ImmutableList.of(new OpenIssuePage.Row(202, newer), new OpenIssuePage.Row(101, older)), 1, 5, true));
+
+        UnifiedWorkItemPage page = fixture.catalog.listOpenIssues(HostingProvider.GITHUB, 1, 2);
+
+        assertThat(page.items()).extracting(UnifiedWorkItem::title, UnifiedWorkItem::workspaceId, UnifiedWorkItem::repositories)
+                .containsExactly(
+                        tuple("Engine request", Optional.of("engine"), ImmutableList.of("acme/engine")),
+                        tuple("Remote request", Optional.of("workspace"), ImmutableList.of("org/repo")));
+        assertThat(page.items()).allSatisfy(item -> assertThat(item.provider()).contains(HostingProvider.GITHUB));
+        assertThat(page).extracting(UnifiedWorkItemPage::page, UnifiedWorkItemPage::totalItems, UnifiedWorkItemPage::hasMore).containsExactly(1, 5L, true);
     }
 
     @Test

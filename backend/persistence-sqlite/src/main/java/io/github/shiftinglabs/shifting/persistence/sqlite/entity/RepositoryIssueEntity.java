@@ -110,6 +110,11 @@ public class RepositoryIssueEntity
         this.updatedAt = issue.updatedAt();
     }
 
+    public long getRepositoryId()
+    {
+        return repositoryId;
+    }
+
     public RepositoryIssue toDomain()
     {
         return new RepositoryIssue(remoteId, number, title, body, author, authorAvatarUrl, htmlUrl, labels, assignees, commentCount, createdAt, updatedAt);

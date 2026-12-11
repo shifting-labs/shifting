@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.core.store;
 
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.core.domain.OpenIssuePage;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssuePage;
@@ -28,6 +29,9 @@ import java.util.Set;
 public interface RepositoryIssueStore
 {
     RepositoryIssuePage findPage(long repositoryId, RepoRef repository, int page, int pageSize);
+
+    /** One page of these repositories' stored open issues together, the most recently updated first. */
+    OpenIssuePage findPageAcross(Set<Long> repositoryIds, int page, int pageSize);
 
     Optional<RepositoryIssue> find(long repositoryId, int issueNumber);
 

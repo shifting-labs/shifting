@@ -247,6 +247,7 @@ const bridge: Bridge = {
   workItemJiraTypes: invoke('work-items:jira-types'),
   specWorkItem: invoke('work-items:spec'),
   listEveryWorkItem: invoke('work-items:catalog-everywhere'),
+  listEveryIssue: invoke('work-items:issues'),
   linkWorkItem: invoke('work-items:link'),
   unlinkWorkItem: invoke('work-items:unlink'),
   workItemLinkCandidates: invoke('work-items:link-candidates'),

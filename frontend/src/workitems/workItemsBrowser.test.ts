@@ -52,3 +52,9 @@ it('links local, GitHub and Jira context without changing ownership, Epic member
     styles: true, charset: true, width: 1280, height: 850,
     body: 'const results = await window.webContents.executeJavaScript("UnifiedWorkTests.contextLinks()");' })).toBe(true);
 }, deadline(30_000));
+
+it('pages every watched repository\'s open issues on Home and shows no Jira without an account', async () => {
+  expect(await runBrowserFixture({ prefix: 'shifting-home-issues-', entry: 'src/workitems/fixtures/workItemsBrowser.tsx', global: 'UnifiedWorkTests',
+    styles: true, charset: true, width: 1280, height: 850,
+    body: 'const results = await window.webContents.executeJavaScript("UnifiedWorkTests.homeIssues()");' })).toBe(true);
+}, deadline(30_000));

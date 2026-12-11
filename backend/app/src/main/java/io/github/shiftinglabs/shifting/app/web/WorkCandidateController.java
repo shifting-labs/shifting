@@ -16,10 +16,12 @@ package io.github.shiftinglabs.shifting.app.web;
 import io.github.shiftinglabs.shifting.app.workitem.GoalItemView;
 import io.github.shiftinglabs.shifting.app.workitem.GoalReferenceReader;
 import io.github.shiftinglabs.shifting.app.workitem.UnifiedWorkItem;
+import io.github.shiftinglabs.shifting.app.workitem.UnifiedWorkItemPage;
 import io.github.shiftinglabs.shifting.app.workitem.WorkDrafts;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemCatalog;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemCloser;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemView;
+import io.github.shiftinglabs.shifting.core.hosting.HostingProvider;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -66,6 +68,12 @@ public class WorkCandidateController
     public List<UnifiedWorkItem> catalog()
     {
         return catalog.listEverywhere();
+    }
+
+    @GetMapping("/api/work-items/issues")
+    public UnifiedWorkItemPage issues(@RequestParam HostingProvider provider, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size)
+    {
+        return catalog.listOpenIssues(provider, page, size);
     }
 
     @PostMapping("/api/work-items/draft")

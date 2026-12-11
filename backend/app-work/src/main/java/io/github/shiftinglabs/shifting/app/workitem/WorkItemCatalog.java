@@ -21,12 +21,14 @@ import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
 import io.github.shiftinglabs.shifting.core.domain.HostedIssueSource;
 import io.github.shiftinglabs.shifting.core.domain.IssueEpic;
 import io.github.shiftinglabs.shifting.core.domain.JiraIssueSource;
+import io.github.shiftinglabs.shifting.core.domain.OpenIssuePage;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssuePage;
 import io.github.shiftinglabs.shifting.core.domain.WorkItem;
 import io.github.shiftinglabs.shifting.core.domain.WorkItemContextLink;
 import io.github.shiftinglabs.shifting.core.domain.WorkItemLink;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
+import io.github.shiftinglabs.shifting.core.hosting.HostingProvider;
 import io.github.shiftinglabs.shifting.core.store.IssueDevelopmentStore;
 import io.github.shiftinglabs.shifting.core.store.RepositoryIssueStore;
 import io.github.shiftinglabs.shifting.core.store.WorkItemStore;
@@ -162,6 +164,21 @@ public class WorkItemCatalog
             }
         }
         return rows.values().stream().sorted(Comparator.comparing(UnifiedWorkItem::updatedAt).reversed()).collect(toImmutableList());
+    }
+
+    /** A page of the open issues stored for every watched repository this provider hosts, the most recently updated first. */
+    public UnifiedWorkItemPage listOpenIssues(HostingProvider provider, int page, int pageSize)
+    {
+        requireNonNull(provider, "provider is null");
+        Map<Long, Workspace> watched = new LinkedHashMap<>();
+        for (Workspace workspace : workspaces.findAll()) {
+            if (workspace.provider() == provider) {
+                workspaces.findHostingRepositoryId(workspace.id()).ifPresent(id -> watched.putIfAbsent(id, workspace));
+            }
+        }
+        OpenIssuePage found = issues.findPageAcross(watched.keySet(), page, pageSize);
+        return new UnifiedWorkItemPage(found.rows().stream().map(row -> issueItem(watched.get(row.repositoryId()), row.issue())).collect(toImmutableList()),
+                found.page(), found.totalIssues(), found.hasMore());
     }
 
     private static UnifiedWorkItem local(Workspace owner, WorkItem item, Optional<WorkItemView> view)

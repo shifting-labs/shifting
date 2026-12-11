@@ -68,6 +68,8 @@ export type WorkItemBridge = {
   specWorkItem: (workspaceId: string, checkId: string, candidateId: string) => Promise<WorkItemDto>;
   /** Every workspace's work and the issues and tickets it tracks, with the user's tickets that no work has yet. */
   listEveryWorkItem: () => Promise<UnifiedWorkItem[]>;
+  /** A page of the stored open issues of every watched repository this provider hosts, the most recently updated first. */
+  listEveryIssue: (provider: HostingProviderName, page: number, size: number) => Promise<UnifiedWorkItemPage>;
   linkWorkItem: (workspaceId: string, itemId: string, expectedRevision: number, kind: 'PULL_REQUEST' | 'TASK', key: string) => Promise<WorkItemDto>;
   unlinkWorkItem: (workspaceId: string, itemId: string, expectedRevision: number, kind: 'PULL_REQUEST' | 'TASK', key: string) => Promise<WorkItemDto>;
   /** Pull requests and agent tasks of every workspace that a work item can link. */
@@ -112,6 +114,13 @@ export function parseUnifiedWorkItem(value: unknown): UnifiedWorkItem {
     workspaceId: typeof v.workspaceId === 'string' ? v.workspaceId : null,
     repositories: Array.isArray(v.repositories) ? v.repositories.filter((repo): repo is string => typeof repo === 'string') : [],
     provider: v.provider === 'GITHUB' || v.provider === 'GITLAB' ? v.provider : null };
+}
+
+export type UnifiedWorkItemPage = { items: UnifiedWorkItem[]; page: number; totalItems: number; hasMore: boolean };
+export function parseUnifiedWorkItemPage(value: unknown): UnifiedWorkItemPage {
+  const page = object(value, 'work item page');
+  if (typeof page.page !== 'number' || typeof page.totalItems !== 'number' || typeof page.hasMore !== 'boolean') throw new Error('Malformed work item page');
+  return { items: list(page.items, 'work items', parseUnifiedWorkItem), page: page.page, totalItems: page.totalItems, hasMore: page.hasMore };
 }
 
 function parseClosing(value: unknown) {

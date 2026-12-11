@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.persistence.sqlite.store;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSetMultimap;
 import com.google.common.collect.Multimaps;
+import io.github.shiftinglabs.shifting.core.domain.OpenIssuePage;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssuePage;
@@ -46,6 +47,9 @@ import static java.util.stream.Collectors.toMap;
 public class SqliteRepositoryIssueStore
         implements RepositoryIssueStore
 {
+    // The row id last, so issues of two repositories that share a number and a time keep one order across pages.
+    private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.desc("number"), Sort.Order.asc("id"));
+
     private final RepositoryIssueSyncJpaRepository repository;
     private final RepositoryIssueRowJpaRepository issueRows;
 
@@ -61,10 +65,23 @@ public class SqliteRepositoryIssueStore
     {
         requireNonNull(repositoryRef, "repositoryRef is null");
         RepositoryIssueSyncEntity sync = repository.findById(repositoryId).orElse(null);
-        var rows = issueRows.findByRepositoryId(repositoryId, PageRequest.of(page, pageSize, Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.desc("number"))));
+        var rows = issueRows.findByRepositoryId(repositoryId, PageRequest.of(page, pageSize, NEWEST_FIRST));
         return new RepositoryIssuePage(
                 repositoryId, repositoryRef, rows.stream().map(RepositoryIssueEntity::toDomain).collect(ImmutableList.toImmutableList()), page, pageSize, rows.getTotalElements(),
                 rows.hasNext(), Optional.ofNullable(sync).map(RepositoryIssueSyncEntity::getSyncedAt));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public OpenIssuePage findPageAcross(Set<Long> repositoryIds, int page, int pageSize)
+    {
+        checkArgument(pageSize > 0, "pageSize must be positive");
+        if (repositoryIds.isEmpty()) {
+            return new OpenIssuePage(ImmutableList.of(), page, 0, false);
+        }
+        var rows = issueRows.findByRepositoryIdIn(repositoryIds, PageRequest.of(page, pageSize, NEWEST_FIRST));
+        return new OpenIssuePage(rows.stream().map(row -> new OpenIssuePage.Row(row.getRepositoryId(), row.toDomain())).collect(ImmutableList.toImmutableList()),
+                page, rows.getTotalElements(), rows.hasNext());
     }
 
     @Override

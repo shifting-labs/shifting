@@ -22,12 +22,14 @@ import { anyJiraConnected } from '../jira/contracts';
 import MarkdownBody from '../pulls/MarkdownBody';
 import type { WorkspaceDto } from '../types';
 import { GOALS_CHANGED } from './changes';
-import { workItemRoute, type UnifiedWorkItem, type WorkItemDto } from './contracts';
+import { workItemRoute, type HostingProviderName, type UnifiedWorkItem, type UnifiedWorkItemPage, type WorkItemDto } from './contracts';
 import { KIND_LABELS } from './model';
 import { workspaceRoute } from '../workspaces/model';
+import { appendNew, nearListEnd } from '../workspaces/WorkspaceIssuesScreen';
 import { CloseRuleCard, LinkedWork } from './LinkedWork';
 import { LocalWorkItems } from './WorkItemsScreen';
 import NewWork, { type Destination } from './NewWork';
+import '../css/issues.css';
 import './work-items-page.css';
 
 type Tab = 'ALL' | 'LOCAL' | 'GITHUB' | 'GITLAB' | 'JIRA';
@@ -35,7 +37,8 @@ type Group = 'open' | 'done' | 'closed';
 /** What the detail pane shows: a row, a new item's form, or the agent drafting one from words. */
 type Pane = { kind: 'row'; id: string; ref?: string } | { kind: 'new'; destination: Destination; words?: string } | null;
 
-const PROVIDER: Record<'GITHUB' | 'GITLAB', string> = { GITHUB: 'GitHub', GITLAB: 'GitLab' };
+const PROVIDER: Record<HostingProviderName, string> = { GITHUB: 'GitHub', GITLAB: 'GitLab' };
+const ISSUE_PAGE = 50;
 const GROUPS: [Group, string][] = [['open', 'Open'], ['done', 'Done'], ['closed', 'Closed']];
 
 /** A workspace's tab from the address: its Jira page, its issues, its local work, else everything. */
@@ -82,6 +85,9 @@ export default function WorkItemsPage({ workspace, issues, jira }: { workspace: 
   const [destination, setDestination] = useState<Destination>('LOCAL');
   const [error, setError] = useState<string | null>(null);
   const [jiraConnected, setJiraConnected] = useState(false);
+  // On Home an issue tab pages every watched repository's stored open issues, as a repository's own issue tab pages its own.
+  const [issuePages, setIssuePages] = useState<Partial<Record<HostingProviderName, UnifiedWorkItemPage>>>({});
+  const loadingIssues = useRef(false);
   const composer = useRef<HTMLTextAreaElement>(null);
   // A repository's own open issues can run to thousands; its issue tab pages them, so this list holds the work and what it tracks.
   const reload = useCallback(async () => {
@@ -121,6 +127,23 @@ export default function WorkItemsPage({ workspace, issues, jira }: { workspace: 
   };
 
   const providers = useMemo(() => [...new Set(workspaces.map(value => value.hostingServer.provider))].sort(), [workspaces]);
+  useEffect(() => {
+    if (workspace !== null) return;
+    let active = true;
+    for (const provider of providers) {
+      void window.bridge.listEveryIssue(provider, 0, ISSUE_PAGE).then(first => { if (active) setIssuePages(current => ({ ...current, [provider]: first })); },
+        cause => { if (active) setError(errorMessage(cause)); });
+    }
+    return () => { active = false; };
+  }, [workspace, providers]);
+  const loadMoreIssues = (provider: HostingProviderName) => {
+    const loaded = issuePages[provider];
+    if (!loaded?.hasMore || loadingIssues.current) return;
+    loadingIssues.current = true;
+    void window.bridge.listEveryIssue(provider, loaded.page + 1, ISSUE_PAGE).then(next => setIssuePages(current => current[provider] !== loaded ? current
+      : { ...current, [provider]: { ...next, items: appendNew(loaded.items, next.items) } }),
+    cause => setError(errorMessage(cause))).finally(() => { loadingIssues.current = false; });
+  };
   // Jira shows once an account is connected; a link straight to a workspace's Jira page still opens it.
   const tabs: [Tab, string][] = [['ALL', 'All'], ['LOCAL', 'Local'], ...providers.map(value => [value, PROVIDER[value]] as [Tab, string]),
     ...(jiraConnected || tab === 'JIRA' ? [['JIRA', 'Jira'] as [Tab, string]] : [])];
@@ -128,16 +151,31 @@ export default function WorkItemsPage({ workspace, issues, jira }: { workspace: 
   const hasOwnPage = (value: Tab) => (value === 'GITHUB' || value === 'GITLAB') && issues !== undefined || value === 'JIRA' && jira !== undefined;
   const own = hasOwnPage(tab) ? tab === 'JIRA' ? jira : issues : null;
   const text = query.trim().toLowerCase();
-  const matching = (rows ?? []).filter(row => `${row.title} ${keyOf(row)} ${(row.repositories ?? []).join(' ')}`.toLowerCase().includes(text)
+  const filtering = text !== '' || epic !== '' || kind !== '' || repository !== '';
+  const issueTab = (value: Tab) => workspace === null && (value === 'GITHUB' || value === 'GITLAB') ? value : null;
+  const pagesOf = (value: Tab) => { const provider = issueTab(value); return provider === null ? undefined : issuePages[provider]; };
+  const issueProvider = issueTab(tab);
+  const issuePage = pagesOf(tab);
+  // Only an issue tab lists its loaded pages; an issue that work tracks is already listed, as that work.
+  const tracked = new Set((rows ?? []).map(row => row.reference?.key));
+  const listedFor = (value: Tab) => {
+    const pages = pagesOf(value);
+    return pages === undefined ? rows ?? []
+      : [...(rows ?? []), ...pages.items.filter(item => !tracked.has(item.reference?.key))].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  };
+  const listed = listedFor(tab);
+  const shown = (value: Tab) => listedFor(value).filter(row => `${row.title} ${keyOf(row)} ${(row.repositories ?? []).join(' ')}`.toLowerCase().includes(text)
     && (epic === '' || row.work?.epicId === epic) && (kind === '' || row.work?.kind === kind)
-    && (repository === '' || (row.repositories ?? []).includes(repository)));
-  const count = (value: Tab) => matching.filter(row => groupOf(row) === group && (value === 'ALL' || tabOf(row) === value)).length;
-  const visible = matching.filter(row => groupOf(row) === group && (tab === 'ALL' || tabOf(row) === tab));
+    && (repository === '' || (row.repositories ?? []).includes(repository))
+    && groupOf(row) === group && (value === 'ALL' || tabOf(row) === value));
+  // Unfiltered, an issue tab on Home counts every stored open issue, not only the pages loaded.
+  const count = (value: Tab) => group === 'open' && !filtering && pagesOf(value) !== undefined ? pagesOf(value)?.totalItems ?? 0 : shown(value).length;
+  const visible = shown(tab);
   const epics = (rows ?? []).filter(row => row.work?.isEpic || row.reference !== null && (rows ?? []).some(other => other.work?.epicId === row.id));
-  const repositories = [...new Set((rows ?? []).flatMap(row => row.repositories ?? []))].sort();
+  const repositories = [...new Set(listed.flatMap(row => row.repositories ?? []))].sort();
   // An issue or ticket that became work on its first link is listed under its work's id since; its key still finds it.
-  const selected = pane?.kind === 'row' ? (rows ?? []).find(row => row.id === pane.id)
-    ?? (rows ?? []).find(row => pane.ref !== undefined && row.reference?.key === pane.ref) ?? null : null;
+  const selected = pane?.kind === 'row' ? listed.find(row => row.id === pane.id)
+    ?? listed.find(row => pane.ref !== undefined && row.reference?.key === pane.ref) ?? null : null;
   const ownerOf = workspaces.find(value => value.id === selected?.work?.workspaceId) ?? null;
   const create = (value: Destination, from?: string) => { setPane({ kind: 'new', destination: value, ...(from ? { words: from } : {}) }); setMenu(false); };
   return <div className="wi-page">
@@ -184,10 +222,10 @@ export default function WorkItemsPage({ workspace, issues, jira }: { workspace: 
     {own ?? <div className="wi-body">
       <section className="wi-list" aria-label="Work items">
         {error && <p className="wi-error" role="alert">{error}</p>}
-        <div className="wi-rows">
+        <div className="wi-rows" onScroll={issueProvider !== null && issuePage?.hasMore ? event => { if (nearListEnd(event.currentTarget)) loadMoreIssues(issueProvider); } : undefined}>
           {rows === null && <p className="wi-empty">Loading work items…</p>}
-          {rows !== null && visible.length === 0 && <p className="wi-empty">{text || epic || kind || repository ? 'Nothing matches these filters.'
-            : group === 'open' ? 'No open work. Describe some below, or choose New.' : `No ${group} work.`}</p>}
+          {rows !== null && visible.length === 0 && <p className="wi-empty">{filtering ? 'Nothing matches these filters.'
+            : group !== 'open' ? `No ${group} work.` : issuePage !== undefined ? 'No open issues in your watched repositories.' : 'No open work. Describe some below, or choose New.'}</p>}
           {visible.map(row => {
             const progress = linked(row);
             return <button key={row.id} type="button" className="wi-item" aria-current={pane?.kind === 'row' && pane.id === row.id} onClick={() => setPane({ kind: 'row', id: row.id, ...(row.reference ? { ref: row.reference.key } : {}) })}>
@@ -205,6 +243,8 @@ export default function WorkItemsPage({ workspace, issues, jira }: { workspace: 
               </span>
             </button>;
           })}
+          {issueProvider !== null && issuePage?.hasMore && group === 'open'
+            && <button type="button" className="issues-load-more" onClick={() => loadMoreIssues(issueProvider)}>Load more issues</button>}
         </div>
         <form className="wi-composer" aria-label="Ask the agent to create work" onSubmit={event => { event.preventDefault(); if (words.trim()) { create(destination, words.trim()); setWords(''); } }}>
           <textarea ref={composer} rows={2} aria-label="Describe the work" placeholder="Describe the work. The agent drafts it, and nothing is created until you confirm."

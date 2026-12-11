@@ -21,7 +21,7 @@ import {
   parseTeamActivity, parseTeamContributors, parseTeamCreateInput, parseTeamDirectory, parseTeamInput, parseTeamMemberInput, parseTeamQuery, parseTeams, teamAccountId, teamId, teamMemberId,
 } from './teams/contracts';
 import type { TeamDirectory } from './teams/types';
-import { parseUnifiedWorkItem, parseWorkItemContextLink, type Publication, parseConcludedEpics, parseEpicDraftReply, parseEpicJoin, parseEpicRecord, type EpicDraftMessage, parseWorkItem, type CreateWorkItem, type WorkItemDecision, parseGoalItem, parseList, type GoalItemKind, type CloseRule,
+import { parseUnifiedWorkItem, parseUnifiedWorkItemPage, parseWorkItemContextLink, type Publication, parseConcludedEpics, parseEpicDraftReply, parseEpicJoin, parseEpicRecord, type EpicDraftMessage, parseWorkItem, type CreateWorkItem, type WorkItemDecision, parseGoalItem, parseList, type GoalItemKind, type CloseRule,
   parseWorkDraftReply, type WorkDraftDto, type WorkDraftMessage } from './workitems/contracts';
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, screen, session, shell, systemPreferences } from 'electron';
 import fs from 'node:fs';
@@ -2568,6 +2568,8 @@ function registerIpc(): void {
     backendJson(workItemsUrl(workspaceId, `/catalog?localOnly=${localOnly}`)).then(items => parseList(items, parseUnifiedWorkItem, 'work items')));
   ipcMain.handle('work-items:catalog-everywhere', () =>
     backendJson(`${backendBase()}/api/work-items/catalog`).then(items => parseList(items, parseUnifiedWorkItem, 'work items')));
+  ipcMain.handle('work-items:issues', (_event, provider: string, page: number, size: number) =>
+    backendJson(`${backendBase()}/api/work-items/issues?${new URLSearchParams({ provider, page: String(page), size: String(size) })}`).then(parseUnifiedWorkItemPage));
   ipcMain.handle('work-items:link', (_event, workspaceId: string, itemId: string, expectedRevision: number, kind: GoalItemKind, key: string) =>
     backendJson(workItemsUrl(workspaceId, `/${encodeURIComponent(itemId)}/links`), jsonInit('PUT', { expectedRevision, kind, key })).then(parseWorkItem));
   ipcMain.handle('work-items:unlink', (_event, workspaceId: string, itemId: string, expectedRevision: number, kind: GoalItemKind, key: string) =>

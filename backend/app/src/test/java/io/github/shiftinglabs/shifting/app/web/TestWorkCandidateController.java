@@ -18,10 +18,14 @@ import io.github.shiftinglabs.shifting.app.workitem.GoalActivity;
 import io.github.shiftinglabs.shifting.app.workitem.GoalItemState;
 import io.github.shiftinglabs.shifting.app.workitem.GoalItemView;
 import io.github.shiftinglabs.shifting.app.workitem.GoalReferenceReader;
+import io.github.shiftinglabs.shifting.app.workitem.UnifiedWorkItem;
+import io.github.shiftinglabs.shifting.app.workitem.UnifiedWorkItemPage;
 import io.github.shiftinglabs.shifting.app.workitem.WorkDrafts;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemCatalog;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemCloser;
+import io.github.shiftinglabs.shifting.core.domain.GoalItem;
 import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
+import io.github.shiftinglabs.shifting.core.hosting.HostingProvider;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -58,5 +62,25 @@ class TestWorkCandidateController
         mvc.perform(get("/api/work-items/link-candidates").param("q", "retry"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].key").value("owner/repository#30702"));
+    }
+
+    @Test
+    void pagesEveryWatchedRepositorysOpenIssues()
+            throws Exception
+    {
+        WorkItemCatalog catalog = mock(WorkItemCatalog.class);
+        Instant now = Instant.parse("2026-09-28T10:00:00Z");
+        UnifiedWorkItem issue = new UnifiedWorkItem("ISSUE:github.com:7", UnifiedWorkItem.Source.ISSUE, "Flaky test", "", "Open", false, now,
+                Optional.of(new GoalItem(GoalItemKind.ISSUE, "owner/repository#7", "#7", "Flaky test", now)), Optional.empty(), Optional.of("workspace"),
+                ImmutableList.of("owner/repository"), Optional.of(HostingProvider.GITHUB));
+        when(catalog.listOpenIssues(HostingProvider.GITHUB, 1, 50)).thenReturn(new UnifiedWorkItemPage(ImmutableList.of(issue), 1, 51, false));
+        MockMvc mvc = standaloneSetup(new WorkCandidateController(mock(GoalReferenceReader.class), mock(WorkItemCloser.class), catalog, mock(WorkDrafts.class))).build();
+        mvc.perform(get("/api/work-items/issues").param("provider", "GITHUB").param("page", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].reference.key").value("owner/repository#7"))
+                .andExpect(jsonPath("$.items[0].provider").value("GITHUB"))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.totalItems").value(51))
+                .andExpect(jsonPath("$.hasMore").value(false));
     }
 }
