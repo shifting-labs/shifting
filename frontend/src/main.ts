@@ -48,7 +48,7 @@ import { APP_NAVIGATION_SHORTCUTS, type AppNavigationTarget } from './appNavigat
 import { registerGoogleIpc } from '@shifting/google/main';
 import { RemoteInvites, registerRemoteIpc } from '@shifting/remote/main';
 import { CloudHostWindows } from './cloudHostWindow';
-import { BrowserTabs, browserPreferences, limitBrowserPermissions, pictureLine, registerBrowserTabIpc, turnOnPasskeys, userActivation } from './browserTabs';
+import { BrowserTabs, browserPreferences, limitBrowserPermissions, pictureLine, registerBrowserTabIpc, textLine, turnOnPasskeys, userActivation } from './browserTabs';
 import { openInOtherBrowser, openOutside, otherBrowsers } from './otherBrowsers';
 import { registerFocusBreakBackground } from './focusBreakBackground';
 import { registerResourceIpc } from './resources/ipc';
@@ -324,6 +324,18 @@ async function pollPrNotifications(): Promise<void> {
 
 const MAX_DRAFT_ATTACHMENTS = 8;
 const draftAttachments = new Map<string, AgentDraftAttachmentDto>();
+/** Up to this many characters a page's text goes in the message itself; longer, it is a file the agent reads in parts. */
+const MESSAGE_TEXT_LIMIT = 8_000;
+const PAGE_FOLDER = '.shifting-pages';
+/** Long page text for a task that doesn't exist yet, sent with its first message. */
+const draftPages = new Map<string, { name: string; text: string }>();
+
+/** The page's text in a message: its line, then the text in a fence longer than any it holds. */
+function pageTextMessage(page: { title: string; url: string; text: string }): string {
+  const longest = Math.max(2, ...[...page.text.matchAll(/`+/g)].map(run => run[0].length));
+  const fence = '`'.repeat(longest + 1);
+  return `${textLine(page)}\n${fence}\n${page.text}\n${fence}`;
+}
 
 function retainDraftImages(images: Omit<AgentDraftAttachmentDto, 'id'>[]): AgentDraftAttachmentDto[] {
   if (draftAttachments.size + images.length > MAX_DRAFT_ATTACHMENTS) throw new Error('Attach up to 8 images');
@@ -975,8 +987,8 @@ function registerIpc(): void {
       .then(parseAgentTasks);
   });
   ipcMain.handle('agent:tasks:create', async (_event, request: CreateAgentTaskRequest) => {
-    const { draftAttachmentIds = [], ...metadata } = request;
-    if (draftAttachmentIds.length === 0) {
+    const { draftAttachmentIds = [], draftPageIds = [], ...metadata } = request;
+    if (draftAttachmentIds.length === 0 && draftPageIds.length === 0) {
       return parseAgentTask(await backendJson(`${backendBase()}/agent/tasks`,
         jsonInit('POST', metadata)));
     }
@@ -987,6 +999,11 @@ function registerIpc(): void {
       const draft = draftAttachments.get(id);
       if (draft === undefined) throw new Error('An image draft is no longer available. Add the image again.');
       body.append('images', new Blob([new Uint8Array(draft.bytes)], { type: draft.mediaType }), draft.name);
+    }
+    for (const id of draftPageIds) {
+      const page = draftPages.get(id);
+      if (page === undefined) throw new Error('A page\'s text is no longer available. Attach the page again.');
+      body.append('pages', new Blob([page.text], { type: 'text/plain;charset=utf-8' }), page.name);
     }
     return parseAgentTask(await backendJson(`${backendBase()}/agent/tasks`, {
       method: 'POST', body,
@@ -1191,6 +1208,27 @@ function registerIpc(): void {
     const page = browserTabs.takePageAttachment('picture');
     if (page?.kind !== 'picture') return null;
     return { attachments: retainDraftImages([{ name: page.name, mediaType: 'image/png', bytes: page.png }]), line: pictureLine(page) };
+  });
+  ipcMain.handle('agent:attachments:page-text', async (_event, taskId: string, workspaceId: string) => {
+    const page = browserTabs.takePageAttachment('text');
+    if (page?.kind !== 'text') return null;
+    if (page.text.length <= MESSAGE_TEXT_LIMIT) return { text: pageTextMessage(page) };
+    const saved = await backendJson(taskUrl(taskId, '/pages', { workspaceId }), {
+      method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Page-Name': page.name }, body: page.text,
+    }) as { path: string; bytes: number };
+    return { text: textLine(page, saved) };
+  });
+  ipcMain.handle('agent:attachments:page-text-draft', () => {
+    const page = browserTabs.takePageAttachment('text');
+    if (page?.kind !== 'text') return null;
+    if (page.text.length <= MESSAGE_TEXT_LIMIT) return { text: pageTextMessage(page) };
+    // A new task's folder is empty, so the page keeps its name there.
+    const pageId = randomUUID();
+    draftPages.set(pageId, { name: page.name, text: page.text });
+    return { text: textLine(page, { path: `${PAGE_FOLDER}/${page.name}`, bytes: Buffer.byteLength(page.text) }), pageId };
+  });
+  ipcMain.handle('agent:attachments:discard-page-drafts', (_event, pageIds: string[]) => {
+    for (const id of pageIds) draftPages.delete(id);
   });
   ipcMain.handle('agent:attachments:discard-drafts', (_event, attachmentIds: string[]) => {
     for (const id of attachmentIds) draftAttachments.delete(id);

@@ -258,7 +258,7 @@ public class ItemTaskStarter
                 : (usual ? development.effort() : Optional.ofNullable(provider.orElseThrow().selectedEffort())).filter(value -> !value.isBlank());
         AgentTask task = create.apply(new InteractiveTaskStart(taskId, start.workspaceId(), start.message(), new AgentLaneId(lane),
                 new AgentTaskDefaults(model, effort, AgentPermissionPolicy.AUTO, Optional.empty(), Optional.of(automation)),
-                key, Optional.of(automation), start.issue(), start.jira(), start.workItemId(), ImmutableList.of()));
+                key, Optional.of(automation), start.issue(), start.jira(), start.workItemId(), ImmutableList.of(), ImmutableList.of()));
         String name = provider.orElseThrow().label() + " " + (usual ? development.modelLabel() : model.orElse(""));
         return Optional.of(new Started(task, task.id().equals(taskId), name.strip(), automation));
     }

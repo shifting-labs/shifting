@@ -1251,6 +1251,8 @@ export type CreateAgentTaskRequest = {
   defaults: AgentTaskDefaultsDto;
   /** Opaque native-picker drafts; Electron resolves their bytes only when sending. */
   draftAttachmentIds?: string[];
+  /** Web pages' text held in Electron, written into the new task's folder before its first turn reads the message naming them. */
+  draftPageIds?: string[];
   /** The composite request also starts the first turn exactly once. */
   idempotencyKey: string;
 };
@@ -3452,6 +3454,11 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** Crops the held picture to an area (null: its first screen) and keeps it for the task it goes to. */
   pictureInAppArea: (tabId: string, area: { x: number; y: number; width: number; height: number } | null) => Promise<{ name: string; bytes: number }>;
   dropInAppPicture: () => Promise<void>;
+  /** The page text a web page attached, for this task's message: the text itself when short, else a line naming the file it went to. */
+  attachPageText: (taskId: string, workspaceId: string) => Promise<{ text: string } | null>;
+  /** The same for a new task's first message; a long page waits as a draft until the task exists. */
+  attachPageTextDraft: () => Promise<{ text: string; pageId?: string } | null>;
+  discardPageTextDrafts: (pageIds: string[]) => Promise<void>;
   /** Reads a web page's whole text and keeps it for the task it goes to; refused for sign-in pages and PDFs. */
   readInAppPageText: (tabId: string) => Promise<{ name: string; characters: number }>;
   readAgentAttachment: (taskId: string, workspaceId: string, attachmentId: string) => Promise<AgentAttachmentBytesDto>;

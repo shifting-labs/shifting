@@ -28,8 +28,10 @@ import io.github.shiftinglabs.shifting.app.service.recent.RecentTouchRecorder;
 import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockMakers;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -65,7 +67,7 @@ class TestInteractiveTaskAdmission
     private final AgentTask task = created(id, Optional.of("workspace"), true, "Work", AgentLaneId.CODEX_CLI, RepositoryIdentity.valueOf("example/project"),
             Path.of("/tmp/companion-work"), defaults, Instant.EPOCH);
     private final InteractiveTaskStart input = new InteractiveTaskStart(id, "workspace", "Canonical", AgentLaneId.CODEX_CLI, defaults, "companion:request",
-            Optional.empty(), Optional.empty(), Optional.empty(), Optional.of("work"), ImmutableList.of());
+            Optional.empty(), Optional.empty(), Optional.empty(), Optional.of("work"), ImmutableList.of(), ImmutableList.of());
 
     @Test
     void preparationFinishesBeforeGuardedPersistenceAndInitialTurnReauthorizes()
@@ -97,7 +99,7 @@ class TestInteractiveTaskAdmission
     void freeTextAdmissionGuardsTheDefaultInsertAfterPreparation()
     {
         InteractiveTaskStart free = new InteractiveTaskStart(id, "workspace", "User prompt", AgentLaneId.CODEX_CLI, defaults, "companion:request",
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), ImmutableList.of());
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of());
         when(creator.create(any(), anyString(), anyString(), any(), any(), anyString(), any(), any(), any(), any(), any())).thenAnswer(call -> {
             call.<Optional<Consumer<AgentTask>>>getArgument(10).orElseThrow().accept(task);
             return task;
@@ -124,5 +126,23 @@ class TestInteractiveTaskAdmission
         verify(work, never()).persistAttempt(any(), anyString());
         verify(turns, never()).start(any(), any());
         verify(turns, never()).start(any());
+    }
+
+    @Test
+    void pagesAreInTheWorktreeBeforeTheFirstTurnReadsThem(@TempDir Path worktree)
+    {
+        AgentTask inWorktree = created(id, Optional.of("workspace"), true, "Work", AgentLaneId.CODEX_CLI, RepositoryIdentity.valueOf("example/project"),
+                worktree, defaults, Instant.EPOCH);
+        InteractiveTaskStart withPage = new InteractiveTaskStart(id, "workspace", "Read .shifting-pages/run-42.txt", AgentLaneId.CODEX_CLI, defaults, "page:request",
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(new PageText("run-42.txt", "npm ERR! 403")));
+        when(creator.create(any(), anyString(), anyString(), any(), any(), anyString(), any(), any(), any(), any(), any())).thenReturn(inWorktree);
+        when(tasks.get(id)).thenReturn(inWorktree);
+        List<String> seen = new ArrayList<>();
+        doAnswer(call -> {
+            seen.add(Files.readString(worktree.resolve(".shifting-pages/run-42.txt")));
+            return null;
+        }).when(turns).start(any());
+        starter.start(withPage);
+        assertThat(seen).containsExactly("npm ERR! 403");
     }
 }

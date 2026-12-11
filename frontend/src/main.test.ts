@@ -414,6 +414,41 @@ it.each([
   expect(fetch).not.toHaveBeenCalled();
 });
 
+it('gives a task a page\'s text: short in the message, long as a file in its folder, and held for a task that starts', async () => {
+  await startMain();
+  const { BrowserTabs } = await import('./browserTabs');
+  const take = vi.spyOn(BrowserTabs.prototype, 'takePageAttachment');
+  const fetch = vi.fn(async () => new Response(JSON.stringify({ path: '.shifting-pages/run-42.txt', bytes: 9000 })));
+  vi.stubGlobal('fetch', fetch);
+  const page = { kind: 'text', name: 'run-42.txt', title: 'Run 42', url: 'https://ci.example.com/runs/42' } as const;
+  const handle = (channel: string, ...args: unknown[]) => desktop.handlers.get(channel)?.({}, ...args);
+  take.mockReturnValueOnce({ ...page, text: 'npm ERR! ```403```' });
+  await expect(handle('agent:attachments:page-text', 'task', 'workspace')).resolves.toEqual({
+    text: 'Text of “Run 42” from https://ci.example.com/runs/42:\n````\nnpm ERR! ```403```\n````',
+  });
+  expect(fetch).not.toHaveBeenCalled();
+  take.mockReturnValueOnce({ ...page, text: 'x'.repeat(9000) });
+  await expect(handle('agent:attachments:page-text', 'task', 'workspace')).resolves.toEqual({
+    text: 'Text of “Run 42” from https://ci.example.com/runs/42, saved as .shifting-pages/run-42.txt (9 KB). Read the parts you need.',
+  });
+  const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+  expect([url, init.method, new Headers(init.headers).get('X-Page-Name'), init.body]).toEqual([
+    'http://127.0.0.1:9527/agent/tasks/task/pages?workspaceId=workspace', 'POST', 'run-42.txt', 'x'.repeat(9000),
+  ]);
+  take.mockReturnValueOnce({ ...page, text: 'y'.repeat(9000) });
+  const draft = await handle('agent:attachments:page-text-draft') as { text: string; pageId: string };
+  expect(draft.text).toContain('saved as .shifting-pages/run-42.txt (9 KB)');
+  fetch.mockClear();
+  await Promise.resolve(handle('agent:tasks:create', { taskId: 'task', workspaceId: 'workspace', message: draft.text, laneId: 'codex-cli', defaults: {}, idempotencyKey: 'key',
+    draftPageIds: [draft.pageId] })).catch(() => {});
+  const body = (fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body as FormData;
+  const sent = body.getAll('pages') as File[];
+  expect(sent.map(file => file.name)).toEqual(['run-42.txt']);
+  expect(await sent[0].text()).toBe('y'.repeat(9000));
+  take.mockReturnValueOnce(null);
+  await expect(handle('agent:attachments:page-text', 'task', 'workspace')).resolves.toBeNull();
+});
+
 it.each(['pat:save', 'pat:delete', 'github:cli-import'])('invalidates every window after successful %s, preserving caches after failure', async channel => {
   await startMain();
   const fetch = vi.fn(async () => new Response('{}', { headers: { 'Content-Type': 'application/json' } }));

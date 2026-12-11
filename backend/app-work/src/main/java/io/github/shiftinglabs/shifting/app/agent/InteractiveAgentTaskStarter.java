@@ -37,6 +37,7 @@ import io.github.shiftinglabs.shifting.core.domain.JiraIssueSource;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -155,6 +156,10 @@ public class InteractiveAgentTaskStarter
                     .map(StoredAgentAttachment::input)
                     .collect(toImmutableList());
             SendTiming.mark("task.attachments.end", taskId, "-");
+            if (!replay && !start.pages().isEmpty()) {
+                Path worktree = taskService.get(taskId).worktree();
+                start.pages().forEach(page -> TaskPageFiles.write(worktree, page));
+            }
             startupProgress.record(taskId, AgentTaskStartupProgress.Phase.SESSION);
             StartAgentTurnCommand command = StartAgentTurnCommand.trustedInitialInteractiveTurn(
                     taskId,
