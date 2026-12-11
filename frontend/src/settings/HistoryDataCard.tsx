@@ -39,8 +39,8 @@ export function HistoryDataCard() {
       <SettingsRow title="History" subtitle="Kept for 30 days on this Mac. Sign-in pages are never kept.">
         <Button variant="outline" type="button" className="setw-btn" onClick={() => { void window.bridge.openInAppHistory(); }}>Open history</Button>
       </SettingsRow>
-      <SettingsRow title="Bookmarks" subtitle={imported ?? (bookmarks === null ? 'Shared by every space.'
-        : `${bookmarks === 1 ? '1 bookmark' : `${bookmarks} bookmarks`}, shared by every space.`)}>
+      <SettingsRow title="Bookmarks" subtitle={[imported, bookmarks === null ? 'Shared by every space.'
+        : `${bookmarks === 1 ? '1 bookmark' : `${bookmarks} bookmarks`}, shared by every space.`].filter(Boolean).join(' ')}>
         <Button variant="outline" type="button" className="setw-btn" onClick={() => setImporting(true)}>Import from Chrome…</Button>
         <Button variant="outline" type="button" className="setw-btn" onClick={() => { void window.bridge.openInAppBookmarks(); }}>Open bookmarks</Button>
       </SettingsRow>
