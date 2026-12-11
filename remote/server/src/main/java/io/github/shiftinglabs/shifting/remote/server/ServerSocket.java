@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.remote.server;
 
+import com.fasterxml.jackson.core.json.JsonWriteFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectWriter;
 import com.google.common.collect.ImmutableList;
@@ -113,7 +114,8 @@ public class ServerSocket
     private static final int DELIVERIES = 10_000;
     private static final Logger log = LoggerFactory.getLogger(ServerSocket.class);
     private static final ObjectMapper MAPPER = JsonContracts.mapper();
-    private static final ObjectWriter WRITER = MAPPER.writerFor(ServerFrame.class);
+    /** In ASCII: Linux's Foundation hands a device a frame in pieces, and stops the device's process on a piece that splits a character. */
+    private static final ObjectWriter WRITER = MAPPER.writerFor(ServerFrame.class).with(JsonWriteFeature.ESCAPE_NON_ASCII);
 
     private final RemoteServerProperties properties;
     private final Devices devices;

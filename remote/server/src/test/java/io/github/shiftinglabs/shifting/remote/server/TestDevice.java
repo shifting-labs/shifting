@@ -77,6 +77,8 @@ final class TestDevice
     private final BlockingQueue<Account> accounts = new LinkedBlockingQueue<>();
     private final BlockingQueue<People> people = new LinkedBlockingQueue<>();
     final List<ServerFrame> log = Collections.synchronizedList(new ArrayList<>());
+    /** Each frame as the server wrote it. */
+    final List<String> texts = Collections.synchronizedList(new ArrayList<>());
     private final CompletableFuture<Integer> closed = new CompletableFuture<>();
     private final StringBuilder partial = new StringBuilder();
     private WebSocket socket;
@@ -336,6 +338,7 @@ final class TestDevice
     {
         partial.append(data);
         if (last) {
+            texts.add(partial.toString());
             try {
                 ServerFrame read = MAPPER.readValue(partial.toString(), ServerFrame.class);
                 log.add(read);

@@ -715,6 +715,17 @@ class TestServerSocket
     }
 
     @Test
+    void framesComeInAsciiSoNoPieceALinuxDeviceGetsSplitsACharacter()
+            throws Exception
+    {
+        TestDevice admin = admin();
+        new TestDevice().connect(port).ask(ADMIN, true, HOST);
+        // The asking device's name, admin’s Mac, comes escaped and reads as it was.
+        assertThat(admin.account(account -> !account.waiting().isEmpty()).waiting()).extracting(Account.Waiting::name).containsExactly(TestDevice.name(ADMIN));
+        assertThat(admin.texts).isNotEmpty().allSatisfy(text -> assertThat(text).matches("\\p{ASCII}*"));
+    }
+
+    @Test
     void aNextDeviceWaitsUntilADeviceOfItsAccountApprovesItWithASignedEntry(CapturedOutput output)
             throws Exception
     {
