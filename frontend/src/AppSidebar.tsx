@@ -79,7 +79,7 @@ const SETTINGS_ICONS: Record<SettingsSection, ReactNode> = {
   'ws-advanced': <TriangleAlert size={16} aria-hidden="true" />,
 };
 
-/** The window buttons: in the window row, and in onboarding's sidebar. */
+/** The window buttons: in the window row, and in onboarding's sidebar. Linux's title bar has its own, so `has-title-bar` hides these. */
 export function WindowControls() {
   return (
     <div className="app-sidebar__lights" aria-label="Window controls">

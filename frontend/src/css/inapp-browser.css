@@ -389,15 +389,19 @@
 /* The edge starts under the window row, so no line runs through its buttons when they reach past the folded column. */
 .browser-rail::after { content: ''; position: absolute; top: 40px; right: 0; bottom: 0; width: var(--divider-width); background: var(--border); pointer-events: none; }
 /* The window's own row: above both columns (rendered after them), below the Assistant (1102). It has no colour of its own,
-   so it takes the colour of whatever is under it. Full screen drops the window buttons and fold moves over the column's icons. */
+   so it takes the colour of whatever is under it. Full screen drops the window buttons and fold moves over the column's icons;
+   so does Linux, whose title bar has the buttons. */
 .window-bar { position: fixed; top: 0; left: 0; z-index: 1101; display: flex; align-items: center; height: 40px; padding-left: 14px; }
+.has-title-bar .window-bar .app-sidebar__lights { display: none; }
 /* 4 px centres fold over the folded column's 40 px. */
-.browser-workspace.is-full-screen .window-bar { padding-left: 4px; }
+.browser-workspace.is-full-screen .window-bar,
+.has-title-bar .window-bar { padding-left: 4px; }
 /* Folded column, hidden list: the row reaches past the column, so the column starts under it and a page's top bar starts
-   12 px after the row's last button, at 190 px in a window and 116 px in full screen. The inset is that bar's left padding,
-   counted from the column's edge. */
+   12 px after the row's last button, at 190 px with the window buttons and 116 px without them. The inset is that bar's left
+   padding, counted from the column's edge. */
 .browser-workspace.is-banded { --window-row-inset: calc(190px - var(--browser-rail-width)); }
-.browser-workspace.is-banded.is-full-screen { --window-row-inset: calc(116px - var(--browser-rail-width)); }
+.browser-workspace.is-banded.is-full-screen,
+.has-title-bar .browser-workspace.is-banded { --window-row-inset: calc(116px - var(--browser-rail-width)); }
 .browser-workspace.is-banded .browser-rail { top: 40px; padding-top: 4px; }
 /* With the list hidden, the column is only icons beside the page, so it takes the page's colour and the window reads as one surface;
    the place in front becomes a grey tile, as a raised white one would vanish. */

@@ -2592,6 +2592,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   chooseWork: (where: 'mac' | 'host') => Promise<void>;
   /** Work can run on this computer itself, as on a Mac; Linux's app works with your Cloud host only. */
   canWorkHere: boolean;
+  /** The desktop draws the window's title bar and its buttons, as on Linux; a Mac's window hides its title bar, and the page draws its buttons. */
+  titleBar: boolean;
   /** Work on this Mac is waiting for its engine, which downloads before Shifting starts again with it. */
   gettingReady: boolean;
   /** What work on this Mac needs beyond the app, each downloaded the first time it's needed. */

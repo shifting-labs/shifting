@@ -429,8 +429,17 @@ async function windowRow() {
     assert(fold.left === 4 && Math.abs(fold.left + fold.width / 2 - (icon.left + icon.right) / 2) <= 1,
       `Full screen: the work list button lines up with the column (${fold.left})`);
     assert(button('Page action').getBoundingClientRect().left - button('Forward').getBoundingClientRect().right === 12, 'Full screen: the page bar follows the row');
+    // Linux's title bar has the window's buttons, so the row draws none and sits as in full screen.
+    document.documentElement.classList.add('has-title-bar');
+    render(true);
+    assert(getComputedStyle(element('[aria-label="Window controls"]')).display === 'none', 'Linux: the title bar has the window buttons, so the row draws none');
+    assert(onTop(element('.window-bar .work-toggle')).left === 4, 'Linux: the work list button lines up with the column');
+    assert(button('Page action').getBoundingClientRect().left - button('Forward').getBoundingClientRect().right === 12, 'Linux: the page bar follows the row');
   }
-  finally { fixture.dispose(); }
+  finally {
+    document.documentElement.classList.remove('has-title-bar');
+    fixture.dispose();
+  }
 }
 
 async function peekAndTips() {

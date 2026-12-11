@@ -555,6 +555,10 @@ function configureApplication(): void {
       { role: 'help', submenu: [{ label: 'Keyboard shortcuts', click: () => navigate('shortcuts') }] },
     ]));
   }
+  else {
+    // Linux has no menu of its own: Electron's default File, Edit and View bar would sit above the app.
+    Menu.setApplicationMenu(null);
+  }
 }
 
 function normalizeDevServerUrl(value: string): string {
@@ -623,7 +627,8 @@ async function createWindow(): Promise<void> {
     minWidth: 1000,
     minHeight: 620,
     backgroundColor: windowBackground(),
-    titleBarStyle: 'hiddenInset',
+    // A Mac's window hides its title bar and the page draws its buttons; Linux keeps the desktop's title bar and its buttons.
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     vibrancy: process.platform === 'darwin' ? 'sidebar' : undefined,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

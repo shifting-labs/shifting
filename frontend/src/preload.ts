@@ -80,6 +80,7 @@ const bridge: Bridge = {
   workRuns: workRuns(),
   chooseWork: invoke('work:choose'),
   canWorkHere: process.platform === 'darwin',
+  titleBar: process.platform !== 'darwin',
   gettingReady: process.argv.includes('--shifting-getting-ready'),
   parts: {
     list: invoke('parts:list'),

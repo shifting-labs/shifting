@@ -1,6 +1,8 @@
 .setup-shell { display: flex; width: 100%; height: 100vh; overflow: hidden; background: var(--background); color: var(--foreground); }
 .setup-sidebar { flex: 0 0 224px; display: flex; flex-direction: column; padding: 14px 24px 24px; background: var(--sidebar); border-right: 1px solid var(--border); -webkit-app-region: drag; }
 .setup-sidebar .app-sidebar__lights { margin: 0 0 48px; }
+/* Linux's title bar has the window's buttons; their space stays, so the steps sit where they do on a Mac. */
+.has-title-bar .setup-sidebar .app-sidebar__lights { visibility: hidden; }
 .setup-brand { font-size: 24px; font-weight: 600; letter-spacing: -.8px; }
 .setup-brand span { display: block; margin-top: 8px; color: var(--muted-foreground); font-size: 14px; font-weight: 400; letter-spacing: 0; }
 .setup-sidebar ol { list-style: none; padding: 0; margin: 40px 0; display: grid; gap: 24px; }

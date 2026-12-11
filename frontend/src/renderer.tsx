@@ -35,6 +35,9 @@ window.addEventListener('focus', focused);
 window.addEventListener('blur', focused);
 focused();
 
+// Linux's title bar has the window's buttons, so the page leaves out its own.
+document.documentElement.classList.toggle('has-title-bar', window.bridge.titleBar);
+
 const root = createRoot(container);
 
 // Text laid out before Geist loads would reflow when it arrives and move what is being read.
