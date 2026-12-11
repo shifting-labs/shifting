@@ -213,8 +213,9 @@ tasks and result interpretation can run in parallel behind it. A slow result
 review must not occupy the user's conversation, and stopping a reply is separate
 from stopping the work it describes.
 
-It is one bar at the top right of every page. The user says what they want, and
-the bar offers what Enter will do before anything is sent: only an answer, a new
+It is one bar at the top right of every page. Used, it lifts to the top middle
+of the window, where the user is looking, and a grip moves it off whatever it
+covers. The user says what they want, and the bar offers what Enter will do before anything is sent: only an answer, a new
 task, or the next turn of the task on screen, guessed on the Mac with no model
 call. To be precise, the user points instead of describing: a second ⌘J puts
 letters on what the page holds, such as lines of a change, a failing check, a

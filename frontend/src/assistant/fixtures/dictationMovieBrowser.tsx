@@ -175,7 +175,9 @@ function render() {
           </main>
         </div>
       </div>
-      <AskBar chatEnabled notices={notices} onScreen={null} onLeaveWebPage={() => {}} onPage={hash => { window.location.hash = hash; }} onOpened={() => {}} onActive={() => {}} />
+      <div className="ask-dock">
+        <AskBar chatEnabled notices={notices} onScreen={null} onLeaveWebPage={() => {}} onPage={hash => { window.location.hash = hash; }} onOpened={() => {}} onActive={() => {}} />
+      </div>
     </div>,
   ));
 }

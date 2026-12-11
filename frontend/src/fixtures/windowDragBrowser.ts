@@ -92,5 +92,9 @@ export async function run(): Promise<boolean> {
   dock.className = 'ask-dock';
   document.body.append(dock);
   assert(getComputedStyle(dock).getPropertyValue('-webkit-app-region') === 'no-drag', 'The Assistant\'s bar and task pills must take clicks, not drag the window');
+  // Unfolded, the bar's island leaves the dock for the top middle, over the page's own window row.
+  dock.innerHTML = '<div class="ask-bar is-focused"><div class="ask-bar__island"></div></div>';
+  assert(getComputedStyle(dock.querySelector('.ask-bar__island') ?? dock).getPropertyValue('-webkit-app-region') === 'no-drag',
+    'The Assistant\'s island must take clicks wherever it floats, not drag the window');
   return true;
 }

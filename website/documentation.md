@@ -475,8 +475,10 @@ bar at the top right of every page. Turn on **Enable Assistant** in **Settings �
 Agents → Features**; each message uses your model allowance.
 
 1. Press **⌘J** to put the caret in the bar, or **⌥Space** from another app,
-   which brings Shifting to the front with it. What the page shows goes along
-   as a chip; click its **×** to leave it out.
+   which brings Shifting to the front with it. The bar moves to the top middle
+   of the window; drag the grip on its top edge to move it off what you want to
+   see, and double-click the grip to put it back. What the page shows goes
+   along as a chip; click its **×** to leave it out.
 2. Type, and the bar offers what **Enter** will do: **Just answer**, **New
    task**, or on a task's page **This task**, which sends your words straight
    into that task. **↑↓** picks another, and **⌘Enter** always just answers.

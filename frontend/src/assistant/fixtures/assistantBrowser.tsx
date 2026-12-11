@@ -296,24 +296,73 @@ function opensFromSheet(card: HTMLElement): string {
 }
 
 /**
- * The bar rests at the window's top right; ⌘J puts the caret in it and takes it back. What the page shows goes with the words unless its
- * chip is removed, each ask starts a conversation, and its answer opens under the bar with a box for a follow-up in the same one.
+ * The bar rests at the window's top right. ⌘J lifts it to the top middle as an island with the caret in it, its spot outlined, and takes
+ * the caret back; its grip drags it anywhere, the way back or a double-click puts it at the top middle again, and Esc folds it into its
+ * spot. What the page shows goes with the words unless its chip is removed, each ask starts a conversation, and its answer opens under the
+ * field with a box for a follow-up in the same one.
  */
 async function asksFromTheBar(): Promise<void> {
   const view = mount();
   const bar = () => element<HTMLElement>('.ask-bar', view.host, 'The bar is on the page');
+  const island = () => element<HTMLElement>('.ask-bar__island', view.host, 'The bar has its island');
+  const place = (node: HTMLElement) => {
+    const box = node.getBoundingClientRect();
+    return `${Math.round(box.left)},${Math.round(box.top)} ${Math.round(box.width)}`;
+  };
+  // A press on the island's grip, moved by (dx, dy) and let go.
+  const drag = (dx: number, dy: number) => {
+    const grip = element<HTMLElement>('.ask-bar__grip', view.host, 'The island has a grip');
+    const at = grip.getBoundingClientRect();
+    const pointer = (type: string, x: number, y: number) =>
+      grip.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId: 1, clientX: x, clientY: y }));
+    pointer('pointerdown', at.left + 20, at.top + 9);
+    pointer('pointermove', at.left + 20 + dx, at.top + 9 + dy);
+    pointer('pointerup', at.left + 20 + dx, at.top + 9 + dy);
+  };
   try {
     await settle();
     view.render(false);
     await settle();
     // Under 1280 px the bar rests as its mark alone, so a narrow window's own top bars keep their room.
-    const rest = bar().getBoundingClientRect();
-    assert(rest.top === 4 && Math.round(window.innerWidth - rest.right) === 12 && rest.width === (window.innerWidth < 1280 ? 32 : 300)
-      && view.host.querySelector('.ask-bar__field textarea') === null, `It rests at the top right: ${JSON.stringify(rest)}`);
+    const rest = place(bar());
+    const { top, right, width } = bar().getBoundingClientRect();
+    assert(top === 4 && Math.round(window.innerWidth - right) === 12 && width === (window.innerWidth < 1280 ? 32 : 300) && place(island()) === rest
+      && view.host.querySelector('.ask-bar__field textarea') === null, `It rests at the top right: ${rest}, its island at ${place(island())}`);
+    // With motion, Esc folds it first: what it held stays drawn, fading, while it returns to its spot, then it rests.
+    focusAskBar();
+    await settle();
+    const media = window.matchMedia;
+    window.matchMedia = query => query.includes('reduced-motion') ? { matches: false } as MediaQueryList : media.call(window, query);
+    try {
+      press(element<HTMLTextAreaElement>('.ask-bar__field textarea', view.host, '⌘J opens the bar'), 'Escape');
+      await settle();
+      assert(bar().classList.contains('is-closing') && view.host.querySelector('.ask-bar__field textarea') !== null, 'Esc folds the island first');
+      await until(() => view.host.querySelector('.ask-bar__field.is-resting') !== null && !bar().classList.contains('is-closing'), 'It rests once folded');
+    }
+    finally { window.matchMedia = media; }
     focusAskBar();
     await settle();
     const input = element<HTMLTextAreaElement>('.ask-bar__field textarea', view.host, '⌘J opens the bar');
-    assert(document.activeElement === input && bar().getBoundingClientRect().width === 600, '⌘J puts the caret in the bar, which grows to 600 px');
+    const middle = `${Math.round((window.innerWidth - Math.min(640, window.innerWidth - 24)) / 2)},8 ${Math.min(640, window.innerWidth - 24)}`;
+    assert(document.activeElement === input && place(island()) === middle && place(bar()) === rest && bar().classList.contains('is-focused'),
+      `⌘J puts the caret in the bar, which jumps to the top middle and leaves its spot outlined: ${place(island())}, the spot at ${place(bar())}`);
+    // Its grip drags it, inside the window, and keeps the caret where it was; the way back, or a double-click on the grip, returns it.
+    drag(150, 150);
+    await settle();
+    const back = element<HTMLButtonElement>('.ask-bar__grip [aria-label="Back to the top middle"]', view.host, 'Moved, it offers the way back');
+    const [x, y] = middle.split(' ')[0].split(',').map(Number);
+    assert(place(island()) === `${x + 150},${y + 150} ${Math.min(640, window.innerWidth - 24)}` && back.checkVisibility() && document.activeElement === input,
+      `The grip drags the island: ${place(island())}`);
+    back.click();
+    await settle();
+    assert(place(island()) === middle && !back.checkVisibility(), `The way back puts it at the top middle: ${place(island())}`);
+    drag(5000, -5000);
+    await settle();
+    assert(place(island()) === `${window.innerWidth - 8 - Math.min(640, window.innerWidth - 24)},8 ${Math.min(640, window.innerWidth - 24)}`,
+      `It stays inside the window: ${place(island())}`);
+    element<HTMLElement>('.ask-bar__grip', view.host, 'The island has a grip').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    assert(place(island()) === middle, `A double-click on the grip puts it back: ${place(island())}`);
     assert(bar().querySelector('.ask-bar__chip')?.textContent === '#31377', `What the page shows is a chip: ${bar().querySelector('.ask-bar__chip')?.textContent}`);
     // ⌘J again points at the page; with nothing on it to point at, it says so, and Esc leaves the bar as it was.
     focusAskBar();
@@ -344,9 +393,17 @@ async function asksFromTheBar(): Promise<void> {
       `Open conversation goes to its page and puts the bar away: ${window.location.hash}`);
     focusAskBar();
     await settle();
+    // Dropped elsewhere, it still folds into its spot, and opens at the top middle the next time.
+    drag(150, 150);
+    await settle();
     press(element<HTMLTextAreaElement>('.ask-bar__field textarea', view.host, 'The bar opens again'), 'Escape');
     await settle();
-    assert(view.host.querySelector('.ask-bar__field textarea') === null, 'Esc puts the bar away');
+    assert(view.host.querySelector('.ask-bar__field textarea') === null && place(island()) === rest, `Esc puts the bar away into its spot: ${place(island())}`);
+    focusAskBar();
+    await settle();
+    assert(place(island()) === middle, `It opens at the top middle again: ${place(island())}`);
+    press(element<HTMLTextAreaElement>('.ask-bar__field textarea', view.host, 'The bar opens again'), 'Escape');
+    await settle();
   }
   finally {
     view.dispose();
@@ -4522,7 +4579,7 @@ export async function showListPreview(style: AssistantListStyle | 'tasks' | 'dra
   await new Promise(resolve => setTimeout(resolve, 150));
 }
 
-export async function showViewPreview(name: 'landing' | 'medal' | 'running' | 'upfront' | 'upfront-today' | 'upfront-approval' | 'upfront-moveup' | 'upfront-delivered' | 'upfront-stuck' | 'upfront-checks' | 'upfront-request' | 'upfront-work' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-chore' | 'upfront-finished' | 'ask-approval' | 'ask-reply' | 'ask-line' | 'ask-options' | 'code-reply' | 'code-changes' | 'comment-list' | 'comment-open' | 'comment-talk' | 'comment-evidence' | 'comment-narrow' | 'comment-words' | 'comment-working' | 'thread-open' | 'thread-narrow' | 'share-note' | 'share-off' | 'share-sent' | 'share-narrow' | 'share-fresh' | 'share-thread' | 'share-comment' | 'updates' | 'upfront-caught' | 'upfront-changes'): Promise<void> {
+export async function showViewPreview(name: 'landing' | 'medal' | 'running' | 'upfront' | 'upfront-today' | 'upfront-approval' | 'upfront-moveup' | 'upfront-delivered' | 'upfront-stuck' | 'upfront-checks' | 'upfront-request' | 'upfront-work' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-chore' | 'upfront-finished' | 'ask-approval' | 'ask-reply' | 'ask-line' | 'code-reply' | 'code-changes' | 'comment-list' | 'comment-open' | 'comment-talk' | 'comment-evidence' | 'comment-narrow' | 'comment-words' | 'comment-working' | 'thread-open' | 'thread-narrow' | 'share-note' | 'share-off' | 'share-sent' | 'share-narrow' | 'share-fresh' | 'share-thread' | 'share-comment' | 'updates' | 'upfront-caught' | 'upfront-changes'): Promise<void> {
   if (name === 'updates') {
     // Updates with the newest in full, on its own.
     preview?.dispose();
@@ -4674,12 +4731,11 @@ export async function showViewPreview(name: 'landing' | 'medal' | 'running' | 'u
     await new Promise(resolve => setTimeout(resolve, 400));
     return;
   }
-  if (name === 'ask-approval' || name === 'ask-reply' || name === 'ask-line' || name === 'ask-options') {
-    // Asking about a card: its conversation over the actions, beside what they send or allow; a line of it in the composer; or the options.
+  if (name === 'ask-approval' || name === 'ask-reply' || name === 'ask-line') {
+    // Asking about a card: its conversation over the actions, beside what they send or allow; or a line of it in the composer.
     await showViewPreview(name === 'ask-approval' ? 'upfront-approval' : name === 'ask-reply' ? 'upfront-reply' : 'upfront-checks');
     askBridge();
-    if (name === 'ask-options') element<HTMLButtonElement>('.assistant-home [aria-label="Options"]', document, 'The composer has its options').click();
-    else if (name === 'ask-line') {
+    if (name === 'ask-line') {
       element<HTMLButtonElement>('.ask-line', document, 'A failed check can be asked about').click();
       changeInput(askInput(document), 'Did this one also fail on main today?');
     }

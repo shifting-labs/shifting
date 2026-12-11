@@ -376,7 +376,9 @@ async function windowRow() {
         {!hidden && <aside className="app-sidebar" style={{ width: 320, flexBasis: 320 }}><div className="app-sidebar__traffic" /></aside>}
         <main className="app-content"><header className="ws-bar"><button type="button">Page action</button></header></main>
       </div></div>
-      <div className="ask-dock"><div className="ask-bar"><button type="button" className="ask-bar__field is-resting" aria-label="Ask the Assistant">Ask</button></div></div>
+      <div className="ask-dock"><div className="ask-bar"><div className="ask-bar__island">
+        <button type="button" className="ask-bar__field is-resting" aria-label="Ask the Assistant">Ask</button>
+      </div></div></div>
       <WindowBar fullScreen={fullScreen} folded={hidden} onToggleWorkList={() => calls.push('toggle')} canGoBack canGoForward={false} onBack={() => {}} onForward={() => {}} />
     </div>,
   ));

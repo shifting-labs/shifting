@@ -30,6 +30,9 @@ it('asks from the bar at the top right, picks items and repositories, queues and
       // A hidden window has no focus, and the words box shows its words until focus puts the caret in them.
       window.webContents.debugger.attach('1.3');
       await window.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+      // As on a Mac with Reduce Motion, which CI's has: the bar folds at once, so each scenario reads it right after. One scenario turns
+      // motion back on in the page to watch the fold.
+      await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
       const results = await window.webContents.executeJavaScript('AssistantTests.run()');
       const screenshots = process.env.SHIFTING_ASSISTANT_SCREENSHOTS;
       if (screenshots) {
@@ -40,10 +43,11 @@ it('asks from the bar at the top right, picks items and repositories, queues and
         window.setContentSize(1200, 1900);
         for (const theme of ['light', 'dark']) {
           // A hidden window does not follow the system theme; the page's media query is emulated instead.
-          await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+          await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme },
+            { name: 'prefers-reduced-motion', value: 'reduce' }] });
           await window.webContents.executeJavaScript('AssistantTests.showPreview()');
           await writeFile(join(screenshots, 'assistant-' + theme + '.png'), (await window.webContents.capturePage()).toPNG());
-          for (const name of ['landing', 'medal', 'running', 'upfront', 'upfront-today', 'upfront-approval', 'upfront-moveup', 'upfront-delivered', 'upfront-stuck', 'upfront-checks', 'upfront-request', 'upfront-work', 'upfront-week', 'upfront-aside', 'upfront-ask', 'upfront-queue', 'upfront-reply', 'upfront-history', 'upfront-chore', 'upfront-finished', 'ask-approval', 'ask-reply', 'ask-line', 'ask-options', 'code-reply', 'code-changes', 'comment-list', 'comment-open', 'comment-talk', 'comment-evidence', 'comment-narrow', 'comment-words', 'comment-working', 'thread-open', 'thread-narrow', 'share-note', 'share-off', 'share-sent', 'share-narrow', 'share-fresh', 'share-thread', 'share-comment', 'updates', 'upfront-caught', 'upfront-changes']) {
+          for (const name of ['landing', 'medal', 'running', 'upfront', 'upfront-today', 'upfront-approval', 'upfront-moveup', 'upfront-delivered', 'upfront-stuck', 'upfront-checks', 'upfront-request', 'upfront-work', 'upfront-week', 'upfront-aside', 'upfront-ask', 'upfront-queue', 'upfront-reply', 'upfront-history', 'upfront-chore', 'upfront-finished', 'ask-approval', 'ask-reply', 'ask-line', 'code-reply', 'code-changes', 'comment-list', 'comment-open', 'comment-talk', 'comment-evidence', 'comment-narrow', 'comment-words', 'comment-working', 'thread-open', 'thread-narrow', 'share-note', 'share-off', 'share-sent', 'share-narrow', 'share-fresh', 'share-thread', 'share-comment', 'updates', 'upfront-caught', 'upfront-changes']) {
             await window.webContents.executeJavaScript('AssistantTests.showViewPreview(' + JSON.stringify(name) + ')');
             await writeFile(join(screenshots, 'assistant-view-' + name + '-' + theme + '.png'), (await window.webContents.capturePage()).toPNG());
           }

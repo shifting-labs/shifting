@@ -74,8 +74,11 @@ export function usePointTarget(element: RefObject<HTMLElement | null>, target: P
 /** A pickable thing in view, with where it is. */
 export type Shown = { target: PointTarget; element: HTMLElement; box: DOMRect };
 
-/** The things that can be pointed at and are in view now, top to bottom, then left to right. */
-export function pointable(): Shown[] {
+/**
+ * The things that can be pointed at and are in view now, top to bottom, then left to right; with `covered`, those under something else
+ * too, such as what the user picked by hand under the Assistant's island.
+ */
+export function pointable(covered = false): Shown[] {
   const shown: Shown[] = [];
   for (const entry of entries) {
     const element = entry.element.current;
@@ -83,7 +86,7 @@ export function pointable(): Shown[] {
     const box = element.getBoundingClientRect();
     if (box.width === 0 || box.height === 0 || box.bottom < 0 || box.right < 0 || box.top > window.innerHeight || box.left > window.innerWidth) continue;
     // Its corner, where the letter goes, must not be under something else, such as a task open over Home; letters cover nothing.
-    const hit = document.elementFromPoint(Math.min(Math.max(box.left + 8, 0), window.innerWidth - 1), Math.min(Math.max(box.top + 8, 0), window.innerHeight - 1));
+    const hit = covered ? null : document.elementFromPoint(Math.min(Math.max(box.left + 8, 0), window.innerWidth - 1), Math.min(Math.max(box.top + 8, 0), window.innerHeight - 1));
     if (hit !== null && !element.contains(hit) && hit.closest('.point-overlay') === null) continue;
     shown.push({ target: entry.target, element, box });
   }
@@ -92,7 +95,7 @@ export function pointable(): Shown[] {
 
 /** The thing that holds a node, such as the lines a selection starts in; the innermost when they nest. */
 export function pointableAt(node: Node): Shown | null {
-  return pointable().filter(each => each.element.contains(node)).sort((a, b) => (a.element.contains(b.element) ? 1 : b.element.contains(a.element) ? -1 : 0))[0] ?? null;
+  return pointable(true).filter(each => each.element.contains(node)).sort((a, b) => (a.element.contains(b.element) ? 1 : b.element.contains(a.element) ? -1 : 0))[0] ?? null;
 }
 
 // Home row first, so the first few letters are under the fingers.

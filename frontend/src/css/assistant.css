@@ -1918,9 +1918,10 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
   .assistant-page .is-spinning { animation: none; }
 }
 
-/* The Assistant's bar and its task pills, at the window's top right over every page and layer: the bar rests 300 px wide in the window row
-   and grows to 600 px over the page's own top bar while it has the caret or its answer shows. A page's top bar ends before the room they
-   rest in, which the pills measure for themselves. */
+/* The Assistant's bar and its task pills, at the window's top right over every page and layer. A page's top bar ends before the room they
+   rest in, which the pills measure for themselves. ⌘J or a click lifts the bar out of its spot to the top middle, as an island holding its
+   field, its list and its answer; a grip on its top edge drags it anywhere over the page, and Esc folds it back into the spot, which stays
+   outlined meanwhile. */
 .browser-workspace { --ask-bar-room: calc(324px + var(--ask-pills-width, 0px)); }
 .browser-workspace :is(.cal-top, .slk-head, .gw-head, .jira-header, .ws-bar, .pulls-toolbar, .assistant-page__head, .rc-head, .inapp-browser__toolbar),
 .browser-workspace .agt-panel .tb-panel,
@@ -1938,37 +1939,107 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
   -webkit-app-region: no-drag;
 }
 .ask-bar {
-  display: flex;
-  width: 300px;
-  max-height: calc(100vh - 16px);
-  flex-direction: column;
-  gap: 8px;
+  --ask-rest: 300px;
+  --island-open: min(640px, calc(100vw - 24px));
+  --island-top: 8px;
+  /* A spring that settles with a little give, as the island moves and widens. */
+  --island-spring: linear(0, 0.046, 0.154, 0.292, 0.436, 0.572, 0.691, 0.789, 0.868, 0.927, 0.969, 0.997, 1.015, 1.024, 1.028, 1.028,
+    1.026, 1.022, 1.018, 1.014, 1.01, 1.007, 1.005, 1.003, 1.001, 1, 1, 0.999, 1);
+  width: var(--ask-rest);
+  height: 32px;
+  flex: none;
+  box-sizing: border-box;
+  border-radius: var(--radius-lg);
+  anchor-name: --ask-spot;
 }
-.ask-bar.is-focused { width: min(600px, calc(100vw - 24px)); }
+.ask-bar.is-focused { border: 1px dashed color-mix(in oklab, var(--foreground) 22%, transparent); }
+/* At rest the island fills its spot; it is fixed to the window, so it can leave it. */
+.ask-bar__island {
+  position: fixed;
+  top: anchor(--ask-spot top);
+  left: anchor(--ask-spot left);
+  display: flex;
+  width: var(--ask-rest);
+  height: 32px;
+  box-sizing: border-box;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-lg);
+  background: var(--popover);
+  interpolate-size: allow-keywords;
+  -webkit-app-region: no-drag;
+}
+.ask-bar:not(.is-focused) > .ask-bar__island:hover { border-color: color-mix(in oklab, var(--muted-foreground) 50%, transparent); }
+.ask-bar__island:has(> .ask-bar__field.is-resting:focus-visible) { box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 30%, transparent); }
+.ask-bar.is-focused:not(.is-closing) > .ask-bar__island {
+  top: var(--island-top);
+  left: calc(50vw - var(--island-open) / 2);
+  width: var(--island-open);
+  height: auto;
+  max-height: calc(100vh - var(--island-top) - 8px);
+  border-color: color-mix(in oklab, var(--ring) 40%, transparent);
+  border-radius: 18px;
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 12%, transparent), var(--shadow-xl);
+}
+/* Dropped by its grip, it floats there, kept inside the window. */
+.ask-bar.is-focused:not(.is-closing) > .ask-bar__island[data-moved] {
+  --island-top: clamp(8px, var(--island-y), calc(100vh - 96px));
+  left: clamp(8px, var(--island-x), calc(100vw - var(--island-open) - 8px));
+}
+/* Folding, it holds nothing to press. */
+.ask-bar.is-closing > .ask-bar__island { pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  /* It leaves its spot and widens on the way to the middle, then unfolds there; Esc runs it backwards. */
+  .ask-bar.is-focused:not(.is-closing) > .ask-bar__island {
+    transition: top 300ms var(--island-spring), left 300ms var(--island-spring), width 300ms var(--island-spring),
+      height 340ms cubic-bezier(0.2, 0.8, 0.2, 1) 120ms, border-radius 240ms ease, border-color 200ms ease, box-shadow 300ms ease;
+  }
+  .ask-bar.is-closing > .ask-bar__island {
+    transition: height 200ms ease-in, top 260ms ease 100ms, left 260ms ease 100ms, width 260ms ease 100ms, border-radius 260ms ease 100ms,
+      border-color 200ms ease, box-shadow 200ms ease;
+  }
+  /* Under the pointer it follows at once. */
+  .ask-bar.is-focused > .ask-bar__island:has(> .ask-bar__grip:active) { transition: none; }
+  /* What it holds fades in as it unfolds, and out as it folds. */
+  .ask-bar__island > * { transition: opacity 160ms ease; }
+  @starting-style { .ask-bar.is-focused > .ask-bar__island > * { opacity: 0; } }
+  .ask-bar.is-closing > .ask-bar__island > * { opacity: 0; }
+}
+/* The island's top edge: a grip that drags it, and once it is moved, the way back to the top middle. */
+.ask-bar__grip {
+  position: relative;
+  display: flex;
+  height: 18px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid color-mix(in oklab, var(--foreground) 6%, transparent);
+  cursor: grab;
+}
+.ask-bar__grip:active { cursor: grabbing; }
+.ask-bar__handle { width: 36px; height: 4px; border-radius: 2px; background: color-mix(in oklab, var(--foreground) 28%, transparent); }
+.ask-bar__grip .card-iconbtn { position: absolute; top: 0; right: 4px; display: none; width: 24px; height: 18px; cursor: pointer; }
+.ask-bar__island[data-moved] .ask-bar__grip .card-iconbtn { display: inline-flex; }
 .ask-bar__field {
   display: flex;
-  height: 32px;
+  min-height: 30px;
   flex: none;
   box-sizing: border-box;
   align-items: center;
   gap: 8px;
   padding: 0 4px 0 10px;
-  border: 1px solid var(--input);
-  border-radius: var(--radius-lg);
-  background: var(--popover);
+  border: 0;
+  background: transparent;
   color: var(--muted-foreground);
   font: inherit;
   font-size: 13px;
   text-decoration: none;
   cursor: text;
 }
-.ask-bar__field.is-resting:hover { border-color: color-mix(in oklab, var(--muted-foreground) 50%, transparent); }
-.ask-bar__field.is-resting:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 30%, transparent); }
-.ask-bar.is-focused .ask-bar__field {
-  border-color: color-mix(in oklab, var(--ring) 40%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 12%, transparent);
-  color: var(--foreground);
-}
+.ask-bar__field.is-resting { width: 100%; height: 30px; }
+.ask-bar__field.is-resting:focus-visible { outline: none; }
+.ask-bar.is-focused .ask-bar__field { padding-block: 5px; color: var(--foreground); }
 .ask-bar__mark { flex: none; color: var(--muted-foreground); }
 .ask-bar__hint { flex: 1; min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .ask-bar kbd { flex: none; margin-right: 4px; padding: 0 5px; border: 1px solid var(--border); border-radius: 4px; font: inherit; font-size: 11px; line-height: 16px; }
@@ -2037,13 +2108,12 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
 /* Under the field: an empty bar's newest conversations, or what to do with the words typed, the guess first. */
 .ask-bar__choices {
   display: flex;
-  flex: none;
+  min-height: 0;
+  flex: 0 1 auto;
   flex-direction: column;
   padding: 6px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--popover);
-  box-shadow: var(--shadow-xl);
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
   color: var(--foreground);
   font-size: 14px;
 }
@@ -2062,7 +2132,8 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
   text-align: left;
   cursor: pointer;
 }
-.ask-bar__choice.is-chosen { background: color-mix(in oklab, var(--muted) 70%, transparent); }
+/* The row ↵ picks stands out from the island in either theme. */
+.ask-bar__choice.is-chosen { background: color-mix(in oklab, var(--foreground) 12%, transparent); }
 .ask-bar__tile { display: flex; width: 28px; height: 28px; flex: none; align-items: center; justify-content: center; border-radius: var(--radius-md); color: var(--muted-foreground); }
 .ask-bar__tile.is-intent { background: var(--muted); color: var(--foreground); }
 .ask-bar__choice-text { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
@@ -2075,7 +2146,7 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
 @media (prefers-reduced-motion: reduce) { .ask-bar .is-spinning { animation: none; } }
 
 /* Under the field, the @ and / lists drop down instead of rising off the window's top. */
-.ask-bar .agt-mentions { position: static; width: 100%; max-width: none; box-sizing: border-box; }
+.ask-bar .agt-mentions { position: static; width: 100%; max-width: none; box-sizing: border-box; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .ask-bar__panel {
   display: flex;
   min-height: 0;
@@ -2083,13 +2154,11 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
   flex-direction: column;
   gap: 12px;
   padding: 14px 14px 12px 16px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--popover);
-  box-shadow: var(--shadow-xl);
+  border-top: 1px solid var(--border);
   color: var(--foreground);
   font-size: 14px;
 }
+.ask-bar__suggestions { min-height: 0; flex: 0 1 auto; overflow-y: auto; border-top: 1px solid var(--border); }
 .ask-bar__head { display: flex; flex: none; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: 12px; }
 .ask-bar__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ask-bar__head .card-iconbtn { width: 26px; height: 26px; margin: -4px -4px -4px 0; }
@@ -2116,19 +2185,18 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
 .ask-bar__reply :is(.agt-compose__input, .agt-compose__highlights) { padding: 9px 12px; }
 .ask-bar__reply .agt-compose__row { flex: none; padding: 0 6px 0 0; }
 .ask-bar__reply .agt-send.is-label { width: 28px; height: 28px; }
-/* In the bar the shared composer is one line: the mark and chips, the words, then the mic and Ask. */
-.ask-bar__field { position: relative; }
+/* In the bar the shared composer is a row: the mark and chips, the words, then the mic and Ask. */
+.ask-bar__field { position: relative; anchor-name: --ask-field; }
 .ask-bar__field .agt-compose { display: flex; min-width: 0; flex: 1; align-items: center; gap: 8px; max-width: none; margin: 0; border: 0; background: transparent; }
 .ask-bar__field .agt-compose__streamer { display: none; }
-.ask-bar__field .agt-compose__field { height: 20px; }
-.ask-bar__field :is(.agt-compose__input, .agt-compose__highlights) { height: 20px; max-height: none; padding: 0; overflow: hidden; line-height: 20px; white-space: pre;
-  scrollbar-gutter: auto; }
+/* Long words wrap, and the field grows with them up to six lines. */
+.ask-bar__field :is(.agt-compose__input, .agt-compose__highlights) { max-height: 120px; padding: 0; line-height: 20px; scrollbar-gutter: auto; }
 .ask-bar__field .agt-compose__row { padding: 0; gap: 2px; }
 .ask-bar__field .card-iconbtn { width: 26px; height: 26px; flex: none; }
 .ask-bar__field .agt-send.is-label { width: 24px; height: 24px; }
-/* Words spoken into the bar show under it, over the page. */
-.ask-bar__field .agt-dictation { position: absolute; top: calc(100% + 8px); right: 0; left: 0; margin: 0; border: 1px solid var(--border); background: var(--popover);
-  box-shadow: var(--shadow-lg); }
+/* Words spoken into the bar show under its field, over the page; fixed, so the island's edge doesn't cut them off. */
+.ask-bar__field .agt-dictation { position: fixed; top: calc(anchor(--ask-field bottom) + 8px); right: anchor(--ask-field right); left: anchor(--ask-field left); margin: 0;
+  border: 1px solid var(--border); background: var(--popover); box-shadow: var(--shadow-lg); }
 .ask-bar__foot { flex: none; color: var(--muted-foreground); font-size: 12px; }
 .ask-bar .assistant-waiting-line, .ask-bar .assistant-error { flex: none; margin: 0; }
 /* The tasks beside the bar: at work, waiting on the user in amber, or ended with a report not read yet, which a dot marks. */
@@ -2210,7 +2278,7 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
 /* A narrow window keeps the page's own bar whole: the bar rests as its mark alone. */
 @media (max-width: 1279px) {
   .browser-workspace { --ask-bar-room: calc(56px + var(--ask-pills-width, 0px)); }
-  .ask-bar:not(.is-focused) { width: 32px; }
+  .ask-bar { --ask-rest: 32px; }
   .ask-bar:not(.is-focused) .ask-bar__field { justify-content: center; padding: 0; }
   .ask-bar:not(.is-focused) :is(.ask-bar__hint, kbd) { display: none; }
 }
