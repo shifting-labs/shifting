@@ -17,6 +17,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubApiSupport.GraphQlResponse;
+import io.github.shiftinglabs.shifting.core.domain.Checks;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
@@ -66,9 +67,10 @@ public class GitHubHarvestClient
     private static final String QUERY = """
             query($owner:String!,$repo:String!,$number:Int!) {
               repository(owner:$owner,name:$repo) { pullRequest(number:$number) {
-                number title url merged closedAt
-                reviewThreads(first:100) { nodes { id isResolved isOutdated path
-                  comments(first:30) { nodes { %1$s createdAt pullRequestReview { authorCanPushToRepository } } } } }
+                number title url merged closedAt headRefOid
+                files(first:100) { nodes { path } }
+                reviewThreads(first:100) { nodes { id isResolved isOutdated path diffSide originalLine originalStartLine
+                  comments(first:30) { nodes { %1$s createdAt originalCommit { oid } pullRequestReview { authorCanPushToRepository } } } } }
                 reviews(first:100) { nodes { %1$s submittedAt authorCanPushToRepository } }
                 comments(first:100) { nodes { %1$s createdAt } }
               } }
@@ -174,7 +176,7 @@ public class GitHubHarvestClient
         }
         PullNode pull = found.orElseThrow();
         List<ReviewThread> threads = nodes(pull.reviewThreads()).stream()
-                .map(thread -> new ReviewThread(thread.id().orElse(""), thread.isResolved(), thread.isOutdated(), thread.path(), nodes(thread.comments()).stream()
+                .map(thread -> new ReviewThread(thread.id().orElse(""), thread.isResolved(), thread.isOutdated(), thread.path(), anchor(thread), nodes(thread.comments()).stream()
                         .map(comment -> note(comment, comment.createdAt(), canPush(comment.pullRequestReview()))).collect(toImmutableList())))
                 .collect(toImmutableList());
         List<Note> reviews = nodes(pull.reviews()).stream().map(review -> note(review, review.submittedAt(), review.authorCanPushToRepository())).collect(toImmutableList());
@@ -182,8 +184,16 @@ public class GitHubHarvestClient
         // with push access.
         Set<String> maintainers = Stream.concat(reviews.stream(), threads.stream().flatMap(thread -> thread.comments().stream()))
                 .filter(Note::maintainer).map(Note::author).collect(toImmutableSet());
-        return Optional.of(new PullDiscussion(pull.number(), pull.title().orElse(""), pull.url().orElse(""), pull.merged(), pull.closedAt().orElseThrow(), threads, reviews,
+        return Optional.of(new PullDiscussion(pull.number(), pull.title().orElse(""), pull.url().orElse(""), pull.merged(), pull.closedAt().orElseThrow(),
+                pull.headRefOid().filter(Checks::isSha), nodes(pull.files()).stream().flatMap(file -> file.path().stream()).collect(toImmutableList()), threads, reviews,
                 nodes(pull.comments()).stream().map(comment -> note(comment, comment.createdAt(), maintainers.contains(login(comment.author())))).collect(toImmutableList())));
+    }
+
+    /** Where the thread's first comment was written; none when GitHub names no commit for it. */
+    private static Optional<ThreadAnchor> anchor(ThreadNode thread)
+    {
+        return nodes(thread.comments()).stream().findFirst().flatMap(NoteNode::originalCommit).flatMap(Commit::oid).filter(Checks::isSha)
+                .map(commit -> new ThreadAnchor(commit, thread.diffSide().orElse("RIGHT"), thread.originalStartLine(), thread.originalLine()));
     }
 
     /** A pull request's submitted reviews, with the head each was given on, and the first comment of each review thread; empty when it is gone. */
@@ -257,8 +267,10 @@ public class GitHubHarvestClient
     private record PullRepository(Optional<PullNode> pullRequest) {}
 
     private record PullNode(int number, Optional<String> title, Optional<String> url, boolean merged, Optional<Instant> closedAt, Optional<String> baseRefName,
-            Optional<Author> author, Optional<Commit> mergeCommit, Optional<Connection<ThreadNode>> reviewThreads, Optional<Connection<NoteNode>> reviews,
-            Optional<Connection<NoteNode>> comments) {}
+            Optional<Author> author, Optional<Commit> mergeCommit, Optional<String> headRefOid, Optional<Connection<FileNode>> files,
+            Optional<Connection<ThreadNode>> reviewThreads, Optional<Connection<NoteNode>> reviews, Optional<Connection<NoteNode>> comments) {}
+
+    private record FileNode(Optional<String> path) {}
 
     private record ThreadNode(Optional<String> id, boolean isResolved, boolean isOutdated, Optional<String> path, Optional<String> diffSide, Optional<Integer> line,
             Optional<Integer> startLine, Optional<Integer> originalLine, Optional<Integer> originalStartLine, Optional<Connection<NoteNode>> comments) {}
@@ -289,22 +301,52 @@ public class GitHubHarvestClient
         }
     }
 
-    public record PullDiscussion(int number, String title, String url, boolean merged, Instant closedAt, List<ReviewThread> threads, List<Note> reviews, List<Note> comments)
+    /**
+     * A closed pull request's discussion.
+     *
+     * @param lastHead the head the pull request had when it closed
+     * @param files the files the pull request changes, as GitHub lists them, up to 100
+     */
+    public record PullDiscussion(int number, String title, String url, boolean merged, Instant closedAt, Optional<String> lastHead, List<String> files,
+            List<ReviewThread> threads, List<Note> reviews, List<Note> comments)
     {
         public PullDiscussion
         {
+            requireNonNull(lastHead, "lastHead is null");
+            files = ImmutableList.copyOf(files);
             threads = ImmutableList.copyOf(threads);
             reviews = ImmutableList.copyOf(reviews);
             comments = ImmutableList.copyOf(comments);
         }
     }
 
-    /** A review thread on code; outdated when the code under it changed afterwards. */
-    public record ReviewThread(String id, boolean resolved, boolean outdated, Optional<String> path, List<Note> comments)
+    /**
+     * A review thread on code; outdated when the code under it changed afterwards.
+     *
+     * @param anchor where its first comment was written; none when GitHub names no commit for it
+     */
+    public record ReviewThread(String id, boolean resolved, boolean outdated, Optional<String> path, Optional<ThreadAnchor> anchor, List<Note> comments)
     {
         public ReviewThread
         {
+            requireNonNull(anchor, "anchor is null");
             comments = ImmutableList.copyOf(comments);
+        }
+    }
+
+    /**
+     * The commit a review thread's first comment was written on, its diff side, and the lines it covered in that commit.
+     *
+     * @param side RIGHT for lines of the commit, LEFT for lines the pull request removed from its base
+     */
+    public record ThreadAnchor(String commit, String side, Optional<Integer> startLine, Optional<Integer> line)
+    {
+        public ThreadAnchor
+        {
+            checkArgument(Checks.isSha(commit), "commit must be a full commit ID");
+            checkArgument(side.equals("LEFT") || side.equals("RIGHT"), "side must be LEFT or RIGHT");
+            requireNonNull(startLine, "startLine is null");
+            requireNonNull(line, "line is null");
         }
     }
 

@@ -101,7 +101,9 @@ class TestMemoryHarvestTools
         assertThat(first.path("memories").findParents("id").stream().filter(memory -> memory.path("yours").booleanValue()).map(memory -> memory.path("id").asText()))
                 .containsExactly("m12");
         assertThat(first.path("threads")).hasSize(MemoryHarvestTools.PAGE_SIZE);
-        assertThat(first.path("threads").get(0).path("applied").booleanValue()).isTrue();
+        assertThat(first.path("threads").get(0).path("resolved").booleanValue()).isTrue();
+        assertThat(first.path("threads").get(0).path("laterChange").asText()).isEqualTo("Changed after this comment: plugin/x/A.java +4 -0.");
+        assertThat(first.path("threads").get(1).has("laterChange")).isFalse();
         assertThat(first.path("threads").get(0).path("notes").get(0).path("key").asText()).isEqualTo("c1");
 
         JsonNode second = call(bridge, "repository_context_harvest_threads", "{\"page\":2}");
@@ -193,7 +195,9 @@ class TestMemoryHarvestTools
         ContextBuild.Harvest harvest = new ContextBuild.Harvest("harvest-1", "Learn from my PRs", true,
                 ImmutableList.of(new ContextBuild.HarvestPull(31201, "Add a property", "https://github.com/owner/repository/pull/31201", true, Instant.EPOCH)),
                 IntStream.rangeClosed(1, threads).mapToObj(number -> new ContextBuild.HarvestThread("thread-" + number, 31201, MemorySource.Part.REVIEW_COMMENT,
-                        Optional.of("plugin/x/A.java"), number == 1, false, ImmutableList.of(new ContextBuild.HarvestNote("c" + number, "node-" + number, "alice", true,
+                        Optional.of("plugin/x/A.java"), number == 1, false,
+                        Optional.of("Changed after this comment: plugin/x/A.java +4 -0.").filter(change -> number == 1),
+                        ImmutableList.of(new ContextBuild.HarvestNote("c" + number, "node-" + number, "alice", true,
                         "Please document property " + number + ".", "https://github.com/owner/repository/pull/31201#discussion_r" + number, Instant.EPOCH))))
                         .collect(toImmutableList()));
         return new ContextBuild(

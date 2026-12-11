@@ -112,12 +112,14 @@ class TestGitHubHarvestClient
     {
         graphServer.expect(requestTo("https://api.github.test/graphql")).andRespond(withSuccess("""
                 {"data":{"repository":{"pullRequest":{"number":31201,"title":"Add a property","url":"https://github.com/owner/repository/pull/31201","merged":true,
-                  "closedAt":"2026-09-20T10:00:00Z",
-                  "reviewThreads":{"nodes":[{"id":"thread-1","isResolved":true,"isOutdated":false,"path":"plugin/x/A.java","comments":{"nodes":[
+                  "closedAt":"2026-09-20T10:00:00Z","headRefOid":"%s","files":{"nodes":[{"path":"plugin/x/A.java"},{"path":"plugin/x/TestA.java"},null]},
+                  "reviewThreads":{"nodes":[{"id":"thread-1","isResolved":true,"isOutdated":false,"path":"plugin/x/A.java","diffSide":"RIGHT",
+                    "originalLine":14,"originalStartLine":12,"comments":{"nodes":[
                     {"id":"note-1","body":"Please document it.","url":"https://github.com/owner/repository/pull/31201#discussion_r1","authorAssociation":"MEMBER",
-                     "author":{"__typename":"User","login":"bo"},"createdAt":"2026-09-19T10:00:00Z","pullRequestReview":{"authorCanPushToRepository":true}},
+                     "author":{"__typename":"User","login":"bo"},"createdAt":"2026-09-19T10:00:00Z","originalCommit":{"oid":"%s"},
+                     "pullRequestReview":{"authorCanPushToRepository":true}},
                     {"id":"note-2","body":"Coverage ok","url":"u","authorAssociation":"NONE","author":{"__typename":"Bot","login":"codecov"},
-                     "createdAt":"2026-09-19T11:00:00Z","pullRequestReview":{"authorCanPushToRepository":false}}]}}]},
+                     "createdAt":"2026-09-19T11:00:00Z","originalCommit":{"oid":"%s"},"pullRequestReview":{"authorCanPushToRepository":false}}]}}]},
                   "reviews":{"nodes":[
                     {"id":"review-1","body":"Looks good","url":"u","authorAssociation":"OWNER","author":{"__typename":"User","login":"dana"},
                      "submittedAt":"2026-09-19T12:00:00Z","authorCanPushToRepository":true},
@@ -130,14 +132,18 @@ class TestGitHubHarvestClient
                     {"id":"comment-3","body":"Nit: rename it","url":"u","authorAssociation":"MEMBER","author":{"__typename":"User","login":"eve"},
                      "createdAt":"2026-09-19T15:00:00Z"}]}
                 }}}}
-                """, MediaType.APPLICATION_JSON));
+                """.formatted("b".repeat(40), "a".repeat(40), "b".repeat(40)), MediaType.APPLICATION_JSON));
 
         GitHubHarvestClient.PullDiscussion discussion = client.discussion("pat", REPOSITORY, 31201).orElseThrow();
 
         assertThat(discussion.merged()).isTrue();
+        assertThat(discussion.lastHead()).contains("b".repeat(40));
+        assertThat(discussion.files()).containsExactly("plugin/x/A.java", "plugin/x/TestA.java");
         GitHubHarvestClient.ReviewThread thread = discussion.threads().getFirst();
         assertThat(thread.resolved()).isTrue();
         assertThat(thread.path()).contains("plugin/x/A.java");
+        // The first comment says where the maintainer saw the code.
+        assertThat(thread.anchor()).contains(new GitHubHarvestClient.ThreadAnchor("a".repeat(40), "RIGHT", Optional.of(12), Optional.of(14)));
         assertThat(thread.comments()).extracting(GitHubHarvestClient.Note::maintainer).containsExactly(true, false);
         assertThat(thread.comments()).extracting(GitHubHarvestClient.Note::bot).containsExactly(false, true);
         // A maintainer can push; an organization member who can only triage is a MEMBER too, and is not one.
@@ -197,7 +203,9 @@ class TestGitHubHarvestClient
 
         assertThat(discussion.title()).isEmpty();
         assertThat(discussion.merged()).isFalse();
-        assertThat(discussion.threads()).containsExactly(new GitHubHarvestClient.ReviewThread("thread-1", false, false, Optional.empty(),
+        assertThat(discussion.lastHead()).isEmpty();
+        assertThat(discussion.files()).isEmpty();
+        assertThat(discussion.threads()).containsExactly(new GitHubHarvestClient.ReviewThread("thread-1", false, false, Optional.empty(), Optional.empty(),
                 ImmutableList.of(new GitHubHarvestClient.Note("note-1", "ghost", false, false, "", "", Instant.EPOCH))));
         assertThat(discussion.reviews()).containsExactly(new GitHubHarvestClient.Note("review-1", "renovate[bot]", true, false, "", "", Instant.EPOCH));
         assertThat(discussion.comments()).isEmpty();

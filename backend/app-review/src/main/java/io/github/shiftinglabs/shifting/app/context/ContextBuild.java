@@ -168,14 +168,17 @@ public record ContextBuild(
      * A review thread, or a review body or comment standing alone.
      *
      * @param remoteId the provider's id of the thread or note, remembered once the harvest finishes so a later harvest skips it
+     * @param laterChange what the author changed after a merged pull request's review thread began; none when it could not be read
      */
-    public record HarvestThread(String remoteId, int pull, MemorySource.Part part, Optional<String> path, boolean resolved, boolean outdated, List<HarvestNote> notes)
+    public record HarvestThread(String remoteId, int pull, MemorySource.Part part, Optional<String> path, boolean resolved, boolean outdated,
+            Optional<String> laterChange, List<HarvestNote> notes)
     {
         public HarvestThread
         {
             requireNonNull(remoteId, "remoteId is null");
             requireNonNull(part, "part is null");
             requireNonNull(path, "path is null");
+            requireNonNull(laterChange, "laterChange is null");
             notes = ImmutableList.copyOf(notes);
             checkArgument(!notes.isEmpty(), "A thread has at least one note");
         }

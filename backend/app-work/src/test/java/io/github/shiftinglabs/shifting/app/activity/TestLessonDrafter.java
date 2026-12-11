@@ -93,8 +93,9 @@ class TestLessonDrafter
     {
         Note riley = note("riley", false, "Read the id from committed metadata;\n the staged copy can change.");
         Note bot = note("ci-bot", true, "Coverage 81%");
-        PullDiscussion discussion = new PullDiscussion(12, "Cache snapshot reads", "https://github.com/owner/repository/pull/12", true, NOW,
-                ImmutableList.of(new ReviewThread("t1", true, false, Optional.of("plugin/storage/Reader.java"), ImmutableList.of(riley, bot))),
+        PullDiscussion discussion = new PullDiscussion(12, "Cache snapshot reads", "https://github.com/owner/repository/pull/12", true, NOW, Optional.empty(),
+                ImmutableList.of(),
+                ImmutableList.of(new ReviewThread("t1", true, false, Optional.of("plugin/storage/Reader.java"), Optional.empty(), ImmutableList.of(riley, bot))),
                 ImmutableList.of(note("sam", false, "Looks good once the reader closes.")),
                 IntStream.range(0, 20).mapToObj(index -> note("sam", false, "Comment " + index)).collect(ImmutableList.toImmutableList()));
 

@@ -18,6 +18,7 @@ import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskDefaults;
 import io.github.shiftinglabs.shifting.agent.core.RepositoryIdentity;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
@@ -65,11 +66,12 @@ class TestMemoryHarvestService
     private static final RepoRef REPOSITORY = RepoRef.of("owner", "repository");
     private static final String HEAD = "a".repeat(40);
     private final GitHubHarvestClient github = mock(GitHubHarvestClient.class);
+    private final LaterChanges laterChanges = mock(LaterChanges.class);
     private final CredentialService credentials = mock(CredentialService.class);
     private final WorkspaceRepositoryService workspaces = mock(WorkspaceRepositoryService.class);
     private final ContextBuildService builds = mock(ContextBuildService.class);
     private final InMemoryAppSettingsStore settings = new InMemoryAppSettingsStore();
-    private final MemoryHarvestService harvests = new MemoryHarvestService(github, credentials, workspaces, builds, settings,
+    private final MemoryHarvestService harvests = new MemoryHarvestService(github, laterChanges, credentials, workspaces, builds, settings,
             new ObjectMapper().registerModule(new Jdk8Module()).registerModule(new JavaTimeModule()), Clock.fixed(NOW, ZoneOffset.UTC));
     private final ContextBuildView view = new ContextBuildView(1, false, Optional.empty());
 
@@ -78,6 +80,7 @@ class TestMemoryHarvestService
     {
         when(workspaces.requireReadyRepository("workspace")).thenReturn(new WorkspaceRepositoryContext("workspace", Path.of("/tmp/repository"), 1, REPOSITORY,
                 OptionalLong.empty(), REPOSITORY, "origin", "origin", "master", ImmutableList.of()));
+        when(laterChanges.read(any(), any(), any(), any())).thenReturn(ImmutableMap.of());
         when(builds.baseline("workspace")).thenReturn(Optional.of(new ContextBaseline("master", HEAD)));
         when(credentials.resolveGitHubCredential()).thenReturn(new GitHubCredential("token", new UserProfile("alice", "", "", "", 0, 0, 0, "", "", "", "")));
         when(builds.harvest(eq("workspace"), any(), eq(HEAD), any())).thenReturn(view);
@@ -99,17 +102,17 @@ class TestMemoryHarvestService
     @Test
     void keepsTheThreadsAMaintainerSpokeInAndSkipsBotsUnexplainedClosesAndThreadsReadBefore()
     {
-        PullDiscussion merged = new PullDiscussion(31201, "Add a property", url(31201), true, at(1), ImmutableList.of(
+        PullDiscussion merged = new PullDiscussion(31201, "Add a property", url(31201), true, at(1), Optional.empty(), ImmutableList.of(), ImmutableList.of(
                 thread("t1", note("n1", "bo", true, "Please document the property."), note("n2", "alice", false, "Done.")),
                 thread("t2", note("n3", "carol", false, "Nice.")),
                 thread("t3", note("n4", "ci[bot]", false, "Build passed.")),
                 thread("t4", note("n5", "bo", true, "Already read."))),
                 ImmutableList.of(note("r1", "bo", true, "Use the existing helper."), note("r2", "dave", false, "LGTM")),
                 ImmutableList.of(note("k1", "bo", true, "Thanks, merging.")));
-        PullDiscussion unexplained = new PullDiscussion(31202, "Rejected idea", url(31202), false, at(2), ImmutableList.of(
+        PullDiscussion unexplained = new PullDiscussion(31202, "Rejected idea", url(31202), false, at(2), Optional.empty(), ImmutableList.of(), ImmutableList.of(
                 thread("t5", note("n6", "bo", true, "Hmm."))), ImmutableList.of(), ImmutableList.of(note("k2", "alice", false, "Closing.")));
-        PullDiscussion explained = new PullDiscussion(31203, "Delete in finish()", url(31203), false, at(3), ImmutableList.of(), ImmutableList.of(),
-                ImmutableList.of(note("k3", "dana", true, "Closing: the abort path already owns this cleanup.")));
+        PullDiscussion explained = new PullDiscussion(31203, "Delete in finish()", url(31203), false, at(3), Optional.empty(), ImmutableList.of(), ImmutableList.of(),
+                ImmutableList.of(), ImmutableList.of(note("k3", "dana", true, "Closing: the abort path already owns this cleanup.")));
 
         MemoryHarvestService.Harvested harvested = MemoryHarvestService.harvest(ImmutableList.of(merged, unexplained, explained), ImmutableList.of("t4"));
 
@@ -147,8 +150,8 @@ class TestMemoryHarvestService
     void withNothingNewNoRunStartsAndTheCursorMovesPastWhatWasRead()
     {
         when(github.closedPulls("token", REPOSITORY, "alice")).thenReturn(ImmutableList.of(new ClosedPull(103, "Quiet", at(3), true)));
-        when(github.discussion("token", REPOSITORY, 103)).thenReturn(Optional.of(new PullDiscussion(103, "Quiet", url(103), true, at(3), ImmutableList.of(),
-                ImmutableList.of(), ImmutableList.of(note("k1", "alice", false, "Thanks")))));
+        when(github.discussion("token", REPOSITORY, 103)).thenReturn(Optional.of(new PullDiscussion(103, "Quiet", url(103), true, at(3), Optional.empty(),
+                ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(note("k1", "alice", false, "Thanks")))));
 
         MemoryHarvestService.Started started = harvests.start("workspace", new ContextBuildRequest("key", 0), Optional.empty(), Optional.empty());
 
@@ -172,6 +175,29 @@ class TestMemoryHarvestService
         assertThat(harvest.getValue().label()).isEqualTo("Learn from #42");
         assertThat(harvest.getValue().mine()).isFalse();
         verify(github, never()).closedPulls(any(), any(), any());
+    }
+
+    @Test
+    void readsWhatTheAuthorChangedAfterTheKeptThreadsOnlyWhileTheBuildHasRoomForIt()
+    {
+        PullDiscussion discussion = new PullDiscussion(42, "Pull 42", url(42), true, at(5), Optional.empty(), ImmutableList.of(), ImmutableList.of(
+                thread("kept", note("n1", "bo", true, "Please add a test.")), thread("quiet", note("n2", "carol", false, "Nice."))), ImmutableList.of(), ImmutableList.of());
+        when(github.discussion("token", REPOSITORY, 42)).thenReturn(Optional.of(discussion));
+        when(laterChanges.read(Path.of("/tmp/repository"), "origin", ImmutableList.of(discussion), ImmutableSet.of("kept")))
+                .thenReturn(ImmutableMap.of("kept", "Changed after this comment: plugin/x/TestA.java +40 -0."));
+
+        harvests.start("workspace", new ContextBuildRequest("key", 0), Optional.of(42), Optional.of("owner/repository"));
+
+        ArgumentCaptor<ContextBuild.Harvest> harvest = ArgumentCaptor.forClass(ContextBuild.Harvest.class);
+        verify(builds).harvest(eq("workspace"), any(), eq(HEAD), harvest.capture());
+        assertThat(harvest.getValue().threads()).extracting(ContextBuild.HarvestThread::laterChange)
+                .containsExactly(Optional.of("Changed after this comment: plugin/x/TestA.java +40 -0."));
+
+        // The stored build holds 1 MiB, so threads past the changes' share go without one.
+        MemoryHarvestService.Harvested two = MemoryHarvestService.harvest(ImmutableList.of(discussion(1, at(1), "a"), discussion(2, at(2), "b")), ImmutableList.of());
+        String large = "x".repeat(MemoryHarvestService.MAX_CHANGE_BYTES - 10);
+        assertThat(two.withLaterChanges(ImmutableMap.of("a", large, "b", "A small change.")).threads()).extracting(ContextBuild.HarvestThread::laterChange)
+                .containsExactly(Optional.of(large), Optional.empty());
     }
 
     @Test
@@ -200,13 +226,13 @@ class TestMemoryHarvestService
 
     private static PullDiscussion discussion(int number, Instant closedAt, String threadId)
     {
-        return new PullDiscussion(number, "Pull " + number, url(number), true, closedAt, ImmutableList.of(thread(threadId, note(threadId + "-n", "bo", true,
-                "Please keep this rule."))), ImmutableList.of(), ImmutableList.of());
+        return new PullDiscussion(number, "Pull " + number, url(number), true, closedAt, Optional.empty(), ImmutableList.of(),
+                ImmutableList.of(thread(threadId, note(threadId + "-n", "bo", true, "Please keep this rule."))), ImmutableList.of(), ImmutableList.of());
     }
 
     private static ReviewThread thread(String id, Note... notes)
     {
-        return new ReviewThread(id, true, false, Optional.of("plugin/x/A.java"), ImmutableList.copyOf(notes));
+        return new ReviewThread(id, true, false, Optional.of("plugin/x/A.java"), Optional.empty(), ImmutableList.copyOf(notes));
     }
 
     private static Note note(String id, String author, boolean maintainer, String body)

@@ -91,11 +91,15 @@ class TestContextBuildStore
         ContextBuild.Work check = build().work();
         ContextBuild.Work harvest = new ContextBuild.Harvest("harvest", "Pull request", false,
                 ImmutableList.of(new ContextBuild.HarvestPull(1, "Title", "https://example.com/pull/1", true, Instant.EPOCH)),
-                ImmutableList.of(new ContextBuild.HarvestThread("thread", 1, MemorySource.Part.REVIEW_COMMENT,
-                        Optional.empty(), false, false, ImmutableList.of(new ContextBuild.HarvestNote("n1", "note", "author", true, "Body", "https://example.com/note", Instant.EPOCH)))));
+                ImmutableList.of(new ContextBuild.HarvestThread("thread", 1, MemorySource.Part.REVIEW_COMMENT, Optional.empty(), false, false, Optional.empty(),
+                        ImmutableList.of(new ContextBuild.HarvestNote("n1", "note", "author", true, "Body", "https://example.com/note", Instant.EPOCH)))));
         for (ContextBuild.Work work : ImmutableList.of(check, harvest)) {
             assertThat(mapper.readValue(mapper.writeValueAsString(work), ContextBuild.Work.class)).isEqualTo(work);
         }
+        // A harvest saved before its threads carried what changed after them reads with none.
+        String older = mapper.writeValueAsString(harvest).replace("\"laterChange\":null,", "");
+        assertThat(older).doesNotContain("laterChange");
+        assertThat(mapper.readValue(older, ContextBuild.Work.class)).isEqualTo(harvest);
     }
 
     @Test
