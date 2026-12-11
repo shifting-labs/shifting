@@ -13,6 +13,7 @@
  */
 // First: a window onto a Cloud host sets its own data folder before anything reads it.
 import { chooseWork, clientBackend, clientHost, clientLink as clientLinkHelper, firstStart, guardClientCalls, isClient, workRuns } from './clientMode';
+import { fetchPart, listParts, needsPart, onPartProgress, PART_NAMES, removePart, settleParts } from './parts';
 import { backendJson, backendJsonIfChanged, sharedRead } from './backendJson';
 import type { JiraLocation } from './jira/contracts';
 import { registerJiraIpc } from '@shifting/jira/main';
@@ -191,6 +192,8 @@ let prNotificationTimer: ReturnType<typeof setInterval> | undefined;
 let backendRecoveryTimer: ReturnType<typeof setTimeout> | undefined;
 let backendServicesStarted = false;
 let startupComplete = false;
+// Work on this Mac waiting for its engine, which downloads before Shifting starts again with it.
+let gettingReady = false;
 let quitting = false;
 let pollingPrNotifications = false;
 let repollPrNotifications = false;
@@ -616,7 +619,8 @@ async function createWindow(): Promise<void> {
       nodeIntegration: false,
       // A window onto a Cloud host tells its pages whose window it is; a client, that it joins your account itself.
       additionalArguments: clientHost !== null ? ['--shifting-client', `--shifting-client-host=${encodeURIComponent(JSON.stringify(clientHost))}`]
-        : [...workRuns === 'host' ? ['--shifting-client', '--shifting-client-link'] : [], firstStart ? '--shifting-first-start' : `--shifting-work-runs=${workRuns}`],
+        : [...workRuns === 'host' ? ['--shifting-client', '--shifting-client-link'] : [], firstStart ? '--shifting-first-start' : `--shifting-work-runs=${workRuns}`,
+          ...gettingReady ? ['--shifting-getting-ready'] : []],
     },
     ...(clientHost === null ? {} : { title: clientHost.name }),
   });
@@ -2439,6 +2443,19 @@ function registerIpc(): void {
     app.relaunch();
     app.quit();
   });
+  // What work on this Mac needs beyond the app, each downloaded the first time it's needed.
+  const partName = (name: unknown) => {
+    if (!PART_NAMES.includes(name as never)) throw new Error('Shifting has no such part.');
+    return name as typeof PART_NAMES[number];
+  };
+  onPartProgress(progress => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('parts:changed', progress); });
+  ipcMain.handle('parts:list', () => listParts());
+  ipcMain.handle('parts:fetch', async (_event, name: unknown) => {
+    const part = partName(name);
+    await fetchPart(part);
+    if (part === 'engine' && gettingReady) startWithEngine();
+  });
+  ipcMain.handle('parts:remove', (_event, name: unknown) => removePart(partName(name)));
   registerRemoteIpc({ ipc: ipcMain, invites: remoteInvites,
     // A client joins your server through its own link; a Mac through its iPhone connection helper.
     helper: (operation, payload) => workRuns !== 'host' ? companionHelper.request(operation, payload)
@@ -2769,13 +2786,16 @@ app.on('ready', async () => {
   nativeTheme.on('updated', () => {
     for (const window of BrowserWindow.getAllWindows()) window.setBackgroundColor(windowBackground());
   });
+  // An update's parts go in place before the backend runs one; work on this Mac without its engine gets that first.
+  settleParts();
+  gettingReady = workRuns === 'mac' && needsPart('engine');
   // Packaged startup restores the login-shell PATH before IPC services discover tools such as Gemini.
   spawnBackend();
   registerIpc();
   // A client has a backend once it's in its account and its Cloud host answers, its first screen saying where it stands meanwhile;
-  // a first start has none until its person chooses where work runs, which starts the app again.
+  // a first start has none until its person chooses where work runs, which starts the app again, as getting the engine does.
   if (workRuns === 'host') await startClientLink(clientLinkHelper);
-  const local = !isClient && !firstStart;
+  const local = !isClient && !firstStart && !gettingReady;
   const backendReady = local && await waitForBackendReady();
   if (quitting) return;
   if (!backendReady && local) reportBackendFailure();
@@ -2790,8 +2810,23 @@ app.on('ready', async () => {
   // Either way of working keeps the app up to date; a window the Mac app opens onto its host leaves that to the Mac app.
   if (clientBackend === null) appUpdater.start();
   if (backendReady) startBackendServices();
+  else if (gettingReady) getEngine();
   else if (!firstStart) backendRecoveryTimer = setTimeout(() => { void recoverBackend(); }, 5_000);
 });
+
+/** Downloads the engine, then starts Shifting again to run it; a download that stops waits for the window's Try again. */
+function getEngine(): void {
+  fetchPart('engine').then(startWithEngine).catch(failure => console.warn('Unable to get the engine', failure));
+}
+
+let startingAgain = false;
+/** Once, however many downloads finish: each relaunch call starts another copy. */
+function startWithEngine(): void {
+  if (quitting || startingAgain) return;
+  startingAgain = true;
+  app.relaunch();
+  app.quit();
+}
 
 // A focused browser or editor view keeps its keys from the renderer, so ⌘J, ⇧⌘J and ⌘L are caught before any page sees them.
 app.on('web-contents-created', (_event, contents) => {

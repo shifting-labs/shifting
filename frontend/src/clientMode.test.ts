@@ -79,10 +79,11 @@ describe('where this computer’s work runs', () => {
     fs.writeFileSync(path.join(userData, 'work.json'), JSON.stringify({ where: 'host' }));
     const mode = await load({ link: '/Users/me/shifting-client-link' });
     expect(setPath).toHaveBeenCalledWith('userData', path.join(userData, 'Client'));
-    expect(calls(mode, ['remote:status', 'remote:open-host', 'app:update-check', 'work:choose', 'companion:read', 'lid-closed:status', 'prs:list'])).toEqual({
+    expect(calls(mode, ['remote:status', 'remote:open-host', 'app:update-check', 'work:choose', 'companion:read', 'lid-closed:status', 'parts:fetch', 'prs:list'])).toEqual({
       'remote:status': 'ran', 'remote:open-host': 'A client opens onto its Cloud host by itself.', 'app:update-check': 'ran', 'work:choose': 'ran',
       'companion:read': 'iPhone access is for work on this Mac: your iPhone reaches your Cloud host itself.',
-      'lid-closed:status': 'What happens when you close the lid matters only for work on this Mac.', 'prs:list': 'ran',
+      'lid-closed:status': 'What happens when you close the lid matters only for work on this Mac.',
+      'parts:fetch': 'Parts are for work on this Mac: your Cloud host has its own.', 'prs:list': 'ran',
     });
   });
 

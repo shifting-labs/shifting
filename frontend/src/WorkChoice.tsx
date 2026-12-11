@@ -46,6 +46,7 @@ export default function WorkChoice() {
           <span className="setw-tile"><Laptop size={16} strokeWidth={1.7} aria-hidden="true" /></span>
           <h2>On this Mac</h2>
           <p>Tasks run here, with your code and agents on this Mac.</p>
+          <p className="work-choice__more">Shifting downloads its engine first: Java and the backend, about 140 MB. Codex and the editor come the first time you use them.</p>
           <Button type="button" className="setw-btn-primary" disabled={choosing !== null} onClick={() => choose('mac')}>Use this Mac</Button>
         </section>
         <section className="work-choice__card" aria-label="On your Cloud host">

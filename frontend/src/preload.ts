@@ -79,6 +79,13 @@ const bridge: Bridge = {
   firstStart: process.argv.includes('--shifting-first-start'),
   workRuns: workRuns(),
   chooseWork: invoke('work:choose'),
+  gettingReady: process.argv.includes('--shifting-getting-ready'),
+  parts: {
+    list: invoke('parts:list'),
+    fetch: invoke('parts:fetch'),
+    remove: invoke('parts:remove'),
+    onChanged: callback => subscribe('parts:changed', callback),
+  },
   computerName: invoke('client:name'),
   readCompanion: invoke('companion:read'),
   checkCompanion: invoke('companion:check'),

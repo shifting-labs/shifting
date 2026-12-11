@@ -13,13 +13,13 @@
  */
 import { app, dialog } from 'electron';
 import { ChildProcess, execFileSync, spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { sessionToken } from './backendSession';
 import { clientBackend, firstStart, isClient } from './clientMode';
 import { errorMessage } from './errorMessage';
+import { needsPart, partHome } from './parts';
 
 declare const __SHIFTING_JIRA_AUTH_URL__: string;
 
@@ -99,29 +99,21 @@ export function mergedPath(shellPath: string | null, currentPath: string | undef
 }
 
 /**
- * Spawn the packaged Spring Boot JAR as a child process.
- * In dev mode, we skip this — run Spring Boot manually from IntelliJ
- * or via dev.sh.
- *
- * The JAR is shipped via Forge's `extraResource` config, which copies
- * it into the .app's `Contents/Resources/` directory at package time.
- * `process.resourcesPath` resolves there at runtime.
+ * Spawn the packaged Spring Boot JAR as a child process, with the Java runtime beside it in the engine: a part of its own, or in a
+ * full build's Resources. In dev mode, we skip this — run Spring Boot manually from IntelliJ or via dev.sh.
  */
 export function spawnBackend(): void {
-  // A first start has none until its person chooses work on this Mac.
-  if (!app.isPackaged || isClient || firstStart) return;
+  // A first start has none until its person chooses work on this Mac, which then waits for its engine to download.
+  if (!app.isPackaged || isClient || firstStart || needsPart('engine')) return;
   if (child) return;
 
   // The backend inherits this PATH, and so does every CLI it spawns. Dev runs
   // start from a shell that already has it, so only the packaged app probes.
   process.env.PATH = mergedPath(loginShellPath(), process.env.PATH);
 
-  const jar = path.join(process.resourcesPath, 'shifting-backend.jar');
-  const java = path.join(process.resourcesPath, 'jre', 'bin', 'java');
-  if (!existsSync(java)) {
-    failure = 'Shifting’s bundled Java runtime is missing. Reinstall Shifting from the release package.';
-    return;
-  }
+  const engine = partHome('engine');
+  const jar = path.join(engine, 'shifting-backend.jar');
+  const java = path.join(engine, 'jre', 'bin', 'java');
   // App-wide RAM budget is ~8 GB; the backend gets ~2 GB of that ceiling.
   // ExitOnOutOfMemoryError flips an OOM into a clean exit so Electron
   // can surface "backend crashed" instead of getting a wedged sidecar
@@ -159,9 +151,10 @@ export function spawnBackend(): void {
       ...process.env,
       SHIFTING_DESKTOP_SESSION_TOKEN: sessionToken(),
       SHIFTING_JIRA_AUTH_URL: process.env.SHIFTING_JIRA_AUTH_URL ?? (typeof __SHIFTING_JIRA_AUTH_URL__ === 'string' ? __SHIFTING_JIRA_AUTH_URL__ : ''),
-      SHIFTING_IDE_HOME: path.join(process.resourcesPath, 'ide'),
-      // Every Codex lane runs the Codex this release carries, never one on the PATH.
-      SHIFTING_CODEX_EXECUTABLE: path.join(process.resourcesPath, 'codex', 'bin', 'codex'),
+      // The editor and Codex can arrive after the backend starts: it finds each where its part goes once it's there.
+      SHIFTING_IDE_HOME: path.join(partHome('editor'), 'ide'),
+      // Every Codex lane runs the Codex this release carries or downloads, never one on the PATH.
+      SHIFTING_CODEX_EXECUTABLE: path.join(partHome('codex'), 'codex', 'bin', 'codex'),
     },
   });
   if (child.stdout) {

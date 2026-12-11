@@ -66,6 +66,7 @@ const REFUSED: ReadonlyArray<readonly [RegExp, string]> = [
     : [[/^remote:/, 'The Remote server stays in the Mac app.'] as const, [/^app:update-/, 'The Mac app keeps itself up to date.'] as const,
       [/^work:/, 'Where work runs is for the Mac app to choose.'] as const],
   [/^lid-closed:/, 'What happens when you close the lid matters only for work on this Mac.'],
+  [/^parts:/, 'Parts are for work on this Mac: your Cloud host has its own.'],
   [/^provider:|^settings:(claude|codex|antigravity)-accounts:add$/, 'Agents sign in on the Cloud host: run shifting-host sign-in there.'],
   [/^resources:(show-worktree|trash-worktree|disk|clear-editor-data|close-editor)$|^workspaces:old-folders:trash$/, 'Worktrees live on the Cloud host.'],
   [/^ide:|^terminal:/, 'The editor and the terminal aren’t in a window onto the Cloud host.'],

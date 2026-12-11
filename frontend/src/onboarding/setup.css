@@ -103,3 +103,8 @@
 .work-choice__card p { margin: 0; font-size: 14px; line-height: 1.6; }
 .work-choice__card .work-choice__more { color: var(--muted-foreground); font-size: 13px; line-height: 18px; }
 .work-choice__card > button { margin-top: auto; }
+.getting-ready { display: flex; flex-direction: column; align-items: flex-start; gap: 20px; }
+.getting-ready > :first-child { align-self: stretch; }
+.getting-ready__bar { display: block; width: auto; height: 6px; margin: 0 16px 14px 60px; appearance: none; border: 0; border-radius: 999px; overflow: hidden; background: var(--muted); }
+.getting-ready__bar::-webkit-progress-bar { background: var(--muted); }
+.getting-ready__bar::-webkit-progress-value { background: var(--primary); border-radius: 999px; }

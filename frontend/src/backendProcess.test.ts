@@ -17,10 +17,12 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 
 // An install whose work runs on this Mac: its data folder holds what a start left, which the mocked check finds.
 const mocks = vi.hoisted(() => ({ app: { isPackaged: true, getPath: () => '/test/userData' }, showErrorBox: vi.fn(), spawn: vi.fn(), execFileSync: vi.fn(),
-  existsSync: vi.fn() }));
+  existsSync: vi.fn(), needsPart: vi.fn() }));
 vi.mock('electron', () => ({ app: mocks.app, dialog: { showErrorBox: mocks.showErrorBox } }));
 vi.mock('node:child_process', () => ({ spawn: mocks.spawn, execFileSync: mocks.execFileSync }));
 vi.mock('node:fs', () => ({ existsSync: mocks.existsSync, default: { existsSync: mocks.existsSync } }));
+// A full build's Resources carry the engine, the editor and Codex.
+vi.mock('./parts', () => ({ needsPart: mocks.needsPart, partHome: () => '/test/resources' }));
 
 const resourcesPath = Object.getOwnPropertyDescriptor(process, 'resourcesPath');
 Object.defineProperty(process, 'resourcesPath', { configurable: true, value: '/test/resources' });
@@ -41,6 +43,7 @@ beforeEach(() => {
   vi.stubEnv('PATH', process.env.PATH ?? '');
   mocks.app.isPackaged = true;
   mocks.existsSync.mockReturnValue(true);
+  mocks.needsPart.mockReturnValue(false);
   child = Object.assign(new EventEmitter(), {
     stdout: new PassThrough(), stderr: new PassThrough(), kill: vi.fn(),
   });
@@ -62,7 +65,7 @@ describe('backend port discovery', () => {
     vi.stubEnv('PATH', '/no-system-java');
     const backend = await import('./backendProcess');
     backend.spawnBackend();
-    expect(mocks.existsSync).toHaveBeenCalledWith('/test/resources/jre/bin/java');
+    expect(mocks.needsPart).toHaveBeenCalledWith('engine');
     expect(mocks.spawn).toHaveBeenCalledWith('/test/resources/jre/bin/java',
       expect.arrayContaining([`-Dshifting.launcher-pid=${process.pid}`, '-jar', '/test/resources/shifting-backend.jar']), expect.any(Object));
   });
@@ -94,15 +97,12 @@ describe('backend port discovery', () => {
     expect(String(mocks.spawn.mock.calls[0][2].env.PATH).split(':')).toEqual(expect.arrayContaining(['/usr/bin', '/opt/homebrew/bin', '/usr/local/bin']));
   });
 
-  it('reports an incomplete installation when the bundled runtime is missing', async () => {
-    // An install from before the choice of where work runs, whose runtime is gone.
-    mocks.existsSync.mockImplementation((file: string) => file.endsWith('Local State'));
+  it('waits for work on this Mac to get its engine, which main downloads first, rather than failing', async () => {
+    mocks.needsPart.mockImplementation((name: string) => name === 'engine');
     const backend = await import('./backendProcess');
     backend.spawnBackend();
     expect(mocks.spawn).not.toHaveBeenCalled();
-    expect(await backend.waitForBackendReady()).toBe(false);
-    backend.reportBackendFailure();
-    expect(mocks.showErrorBox).toHaveBeenCalledWith('Shifting backend is not running', expect.stringContaining('Reinstall Shifting'));
+    expect(() => backend.backendBase()).toThrow('has not reported its port yet');
   });
 
   it('reports an unusable bundled executable without falling back to system Java', async () => {

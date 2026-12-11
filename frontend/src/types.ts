@@ -2567,6 +2567,12 @@ export type CommentWordChoice = { style: 'LIKE_YOU' | 'SHORTER' | 'CLEARER'; tex
 
 export type WindowState = { fullScreen: boolean; focused: boolean };
 
+/** What work on this Mac needs beyond the app: Java and the backend, the editor, and Codex. */
+export type PartName = 'engine' | 'editor' | 'codex';
+/** A part's download: its bytes so far, the check that follows, and how it ended. */
+export type PartProgress = { name: PartName; state: 'downloading' | 'checking' | 'ready' | 'failed'; received: number; total: number; error?: string };
+/** A part for Settings: whether it's here at this version, the space it takes, and a download in progress. */
+export type PartInfo = { name: PartName; ready: boolean; installed: number | null; progress: PartProgress | null };
 export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge & ArtifactBridge & VoiceBridge & CompanionBridge & {
   /** A window onto a Cloud host: it has no backend, editor, terminal or iPhone access of its own. */
   client: boolean;
@@ -2582,6 +2588,15 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   workRuns: 'mac' | 'host' | null;
   /** Keeps where work runs, and starts Shifting again that way. */
   chooseWork: (where: 'mac' | 'host') => Promise<void>;
+  /** Work on this Mac is waiting for its engine, which downloads before Shifting starts again with it. */
+  gettingReady: boolean;
+  /** What work on this Mac needs beyond the app, each downloaded the first time it's needed. */
+  parts: {
+    list: () => Promise<PartInfo[]>;
+    fetch: (name: PartName) => Promise<void>;
+    remove: (name: PartName) => Promise<void>;
+    onChanged: (callback: (progress: PartProgress) => void) => () => void;
+  };
   readAppUpdate: () => Promise<import('./updates/contracts').AppUpdateState>;
   installAppUpdate: () => Promise<void>;
   onAppUpdate: (callback: (state: import('./updates/contracts').AppUpdateState) => void) => () => void;

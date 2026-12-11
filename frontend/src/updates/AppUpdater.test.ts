@@ -24,8 +24,11 @@ const mocks = vi.hoisted(() => ({
   app: { isPackaged: true, getVersion: () => '0.5.5' },
   native: { on: vi.fn(), setFeedURL: vi.fn(), checkForUpdates: vi.fn(), quitAndInstall: vi.fn() },
   confirm: vi.fn(),
+  // A Mac whose parts this release didn't change, unless a test says otherwise.
+  changedParts: vi.fn(), stageParts: vi.fn(),
 }));
 vi.mock('electron', () => ({ app: mocks.app, autoUpdater: mocks.native, dialog: { showMessageBox: mocks.confirm } }));
+vi.mock('../parts', async original => ({ ...await original<typeof import('../parts')>(), changedParts: mocks.changedParts, stageParts: mocks.stageParts }));
 const zip = new Uint8Array(1024).fill(7);
 const manifest = (version = '0.6.0') => ({ version, name: version, url: `${RELEASES_URL}/download/v${version}/Shifting-darwin-arm64-${version}.zip`,
   sha256: createHash('sha256').update(zip).digest('hex'), size: zip.byteLength });
@@ -42,6 +45,8 @@ beforeEach(() => {
   vi.stubGlobal('process', { ...process, platform: 'darwin', arch: 'arm64', mas: false });
   mocks.app.isPackaged = true;
   mocks.confirm.mockResolvedValue({ response: 1 });
+  mocks.changedParts.mockReturnValue([]);
+  mocks.stageParts.mockResolvedValue(undefined);
   events = new EventEmitter();
   mocks.native.on.mockImplementation((event, handler) => events.on(event, handler));
   download = vi.fn((): BodyInit => zip);
@@ -134,6 +139,24 @@ it('marks a quiet download stalled after 30 s, clears it at the next byte, and g
   await vi.advanceTimersByTimeAsync(5 * 60_000); await installing;
   expect(updater.read()).toMatchObject({ status: 'error', message: 'The download stopped. Shifting is still running.' });
   expect(mocks.native.checkForUpdates).not.toHaveBeenCalled();
+});
+it('brings the parts this Mac has that the release changed, counted in its size and progress, before Squirrel installs', async () => {
+  mocks.changedParts.mockReturnValue([{ name: 'engine', size: 3072 }]);
+  let staged!: () => void;
+  mocks.stageParts.mockImplementation(async (_version: string, _manifest: unknown, _signal: AbortSignal, received: (count: number) => void) => {
+    received(1536);
+    await new Promise<void>(resolve => { staged = resolve; });
+    received(3072);
+  });
+  await start();
+  expect(updater.read()).toEqual({ status: 'available', version: '0.6.0', total: 4096 });
+  const installing = updater.install();
+  await vi.waitFor(() => expect(updater.read()).toMatchObject({ status: 'downloading', progress: 0.62, received: 2560, total: 4096 }));
+  expect(mocks.stageParts).toHaveBeenCalledWith('0.6.0', manifest(), expect.any(AbortSignal), expect.any(Function));
+  expect(mocks.native.checkForUpdates).not.toHaveBeenCalled();
+  staged(); await installing;
+  expect(updater.read()).toMatchObject({ status: 'downloading', progress: 1, received: 4096, total: 4096 });
+  expect(mocks.native.checkForUpdates).toHaveBeenCalledTimes(1);
 });
 it('never hands Squirrel a download that does not match its manifest, and deletes it', async () => {
   download.mockImplementation(() => new Uint8Array(1024).fill(8));

@@ -40,7 +40,7 @@ export function WorkPlaceCard() {
   return <>
     <div className="setw-section"><span className="setw-section-title">Where work runs</span></div>
     {error !== null && <div className="setw-error" role="alert">{error}</div>}
-    <SettingsCard footer={<span>Switching starts Shifting again the other way. What each keeps stays where it is.</span>}>
+    <SettingsCard footer={<div className="setw-foot-row"><span>Switching starts Shifting again the other way. What each keeps stays where it is.</span></div>}>
       {PLACES.map(({ place, title, sub }) => <div key={place} className="setw-row">
         {place === 'host' ? <CloudMark size={32} /> : <span className="setw-tile"><Laptop size={16} strokeWidth={1.7} aria-hidden="true" /></span>}
         <div className="setw-row-main"><div className="setw-row-title">{title}</div><div className="setw-row-sub">{sub}</div></div>
