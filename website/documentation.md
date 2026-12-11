@@ -1180,7 +1180,8 @@ as it holds every password in plain text.
 
 **Manage** lists every sign-in to search, show, copy, edit or delete. Showing or
 copying asks macOS first, as filling does; once you allow it, the page doesn't
-ask again for a minute, and **Lock now** ends that sooner. If you send a page a password you saved for another
+ask again for a minute, and **Lock now** ends that sooner. A copied password
+leaves the clipboard after a minute, unless you copied something else since. If you send a page a password you saved for another
 site, a bar says which site it belongs to. **Change password on** that site
 opens its change-password page, **This site is fine** stops the warning for this
 site, and **Not now** hides it. The Passwords page's check-up counts passwords
