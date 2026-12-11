@@ -770,8 +770,6 @@ const companionApp = !app.isPackaged && process.env.SHIFTING_COMPANION_HELPER_AP
   ? path.resolve(process.env.SHIFTING_COMPANION_HELPER_APP)
   : path.join(app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'vendor'), 'companion', 'ShiftingMacHelper.app');
 const companionExecutable = path.join(companionApp, 'Contents', 'MacOS', 'ShiftingMacHelper');
-// The helper also reads other browsers' Keychain keys for the password import, with or without the phone link.
-browserTabs.keyHelper = process.platform === 'darwin' && fs.existsSync(companionExecutable) ? companionExecutable : null;
 function enabledCompanionHelper(): string | null {
   if (process.platform !== 'darwin' || !fs.existsSync(companionExecutable)) return null;
   try {
@@ -792,6 +790,11 @@ function saveLidClosedMode(mode: unknown): Promise<LidClosedStatus> {
 // The small unsandboxed app named Shifting, so macOS titles its password sheet "Shifting"; the backend only sees the rule it leaves.
 const sleepPermissionApp = path.join(app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'vendor'),
   'sleep-permission', 'Shifting Sleep.app', 'Contents', 'MacOS', 'shifting-sleep-permission');
+// Its sibling reads other browsers' Keychain keys for the password import and asks for Touch ID or the Mac's password: the iPhone
+// helper is sandboxed, and macOS never lets a sandboxed app read another app's Keychain item.
+const passwordsApp = path.join(app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'vendor'),
+  'passwords', 'Shifting Passwords.app', 'Contents', 'MacOS', 'shifting-passwords');
+browserTabs.keyHelper = process.platform === 'darwin' && fs.existsSync(passwordsApp) ? passwordsApp : null;
 
 async function askSleepPermission(action: 'allow' | 'remove', declined: string): Promise<void> {
   if (process.platform !== 'darwin' || !fs.existsSync(sleepPermissionApp)) throw new Error("This build can't ask for the permission.");

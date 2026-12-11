@@ -127,7 +127,7 @@ export function profileLogins(folder: string, key: Buffer): BrowserLogins {
   return { logins: [...found.values()], notHttps, unreadable };
 }
 
-/** The browser's Keychain secret, through the Mac helper, which macOS names when it asks the user. */
+/** The browser's Keychain secret, through Shifting Passwords, which macOS names when it asks the user. */
 export function browserSecret(helper: string, service: string, name: string): Promise<Buffer> {
   const browser = name.split(' · ')[0];
   return new Promise((resolve, reject) => {

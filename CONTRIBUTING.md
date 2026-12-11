@@ -491,14 +491,18 @@ the build script and, after packaging, `node scripts/test-packaged-dictation.mjs
 to check the bundled helper.
 
 For **Settings → General → Lid closed**, Forge builds a small app named Shifting
-into `frontend/vendor/sleep-permission` with `scripts/sleep-permission-app.mjs`.
+into `frontend/vendor/sleep-permission` with `scripts/mac-apps.mjs`.
 It only asks for the administrator's password to add or remove the sudoers rule
 that lets Shifting run `pmset -a disablesleep 0|1`. macOS titles that password
 sheet with the app that asks, and never lets a sandboxed app ask, so it is its
 own app without a sandbox rather than part of the iPhone helper. It needs Swift
-but not the macOS 26 SDK; a release signs it with the app's Developer ID. Run
-`node --test scripts/sleep-permission-app.test.mjs` to check the build script
-and the exact script root runs.
+but not the macOS 26 SDK; a release signs it with the app's Developer ID. The
+same script builds `frontend/vendor/passwords`, a second such app that reads a
+Chrome-family browser's Keychain key for **Import from…** and asks for Touch ID
+or the Mac password before a saved password is shown or filled: a sandboxed app
+can't read another app's Keychain item. It answers only a caller signed by its
+own team. Run `node --test scripts/mac-apps.test.mjs` to check the build script,
+the exact script root runs, and the password app's refusals.
 
 Forge also bundles the native iPhone connection helper from
 `apple/Shifting.xcodeproj`. When `apple/Local.xcconfig` sets `DEVELOPMENT_TEAM`,

@@ -17,7 +17,7 @@ import { execFile } from 'node:child_process';
 const OWNER_WAIT_MS = 5 * 60_000;
 
 /**
- * Whether the Mac's owner allowed it in macOS's own box, through the Mac helper: Touch ID, an Apple Watch, or the Mac's password.
+ * Whether the Mac's owner allowed it in macOS's own box, through Shifting Passwords: Touch ID, an Apple Watch, or the Mac's password.
  * False when they cancelled; an error when macOS couldn't ask.
  */
 export function askOwner(helper: string, reason: string): Promise<boolean> {

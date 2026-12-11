@@ -417,7 +417,7 @@ export class BrowserTabs {
 
   private readonly permissions = new BrowserPermissions(() => path.join(path.dirname(this.storagePath()), 'browser-permissions.json'));
   readonly passwords = new BrowserPasswords(() => path.join(path.dirname(this.storagePath()), 'browser-passwords.json'));
-  /** The Mac helper that reads another browser's key from the Keychain; without it, passwords import only from a file. */
+  /** Shifting Passwords, the small app that reads another browser's Keychain key and asks for Touch ID or the Mac's password. */
   keyHelper: string | null = null;
   readonly bookmarks = new BrowserBookmarks(() => path.join(path.dirname(this.storagePath()), 'browser-bookmarks.json'));
   private readonly passkeyAnswers = new Map<string, (credentialId: string | null) => void>();

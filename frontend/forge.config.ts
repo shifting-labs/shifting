@@ -29,6 +29,7 @@ const DICTATION = join(__dirname, 'vendor', 'dictation');
 const COMPANION = join(__dirname, 'vendor', 'companion');
 // The small app named Shifting that asks for the administrator's password for the Lid closed setting.
 const SLEEP_PERMISSION = join(__dirname, 'vendor', 'sleep-permission');
+const PASSWORDS = join(__dirname, 'vendor', 'passwords');
 // For what is copied into the app rather than installed, which the dependency license check cannot see: Geist and shadcn/ui.
 const LICENSES = join(__dirname, 'licenses');
 // The link helper a client of your account runs (scripts/client-link.mjs).
@@ -55,7 +56,7 @@ const config: ForgeConfig = {
     // purpose — electron-packager appends .icns on macOS.
     icon: '../build/icon',
     // extraResource copies each into Contents/Resources/, where process.resourcesPath resolves at runtime.
-    extraResource: CLIENT_ONLY ? [CLIENT_LINK, LICENSES] : [DICTATION, COMPANION, SLEEP_PERMISSION, CLIENT_LINK, LICENSES, ...CARRIED_PARTS],
+    extraResource: CLIENT_ONLY ? [CLIENT_LINK, LICENSES] : [DICTATION, COMPANION, SLEEP_PERMISSION, PASSWORDS, CLIENT_LINK, LICENSES, ...CARRIED_PARTS],
     extendInfo: {
       NSMicrophoneUsageDescription: 'Shifting uses the microphone for dictation. Speech is turned into text on this Mac.',
       // The iPhone helper advertises the same-Wi-Fi link, and macOS asks the app that launched it, so the prompt names Shifting.
@@ -89,7 +90,7 @@ const config: ForgeConfig = {
       // Asset generation may have skipped the helper for lack of the macOS 26 SDK; a package must not.
       execFileSync(process.execPath, ['scripts/dictation-helper.mjs', `${platform}-${arch}`], { cwd: root, stdio: 'inherit' });
       execFileSync(process.execPath, ['scripts/companion-helper.mjs', `${platform}-${arch}`], { cwd: root, stdio: 'inherit' });
-      execFileSync(process.execPath, ['scripts/sleep-permission-app.mjs', `${platform}-${arch}`], { cwd: root, stdio: 'inherit' });
+      execFileSync(process.execPath, ['scripts/mac-apps.mjs', `${platform}-${arch}`], { cwd: root, stdio: 'inherit' });
       // SHIFTING_CODEX_FROM names a local Codex install's vendor folder, so a local package needs no download.
       const from = process.env.SHIFTING_CODEX_FROM ? ['--from', process.env.SHIFTING_CODEX_FROM] : [];
       execFileSync(process.execPath, ['scripts/codex-bundle.mjs', `${platform}-${arch}`, ...from], { cwd: root, stdio: 'inherit' });
@@ -117,7 +118,7 @@ const config: ForgeConfig = {
       execFileSync(process.execPath, ['scripts/ide-bundle.mjs', `${platform}-${arch}`], { cwd: root, stdio: 'inherit' });
       execFileSync(process.execPath, ['scripts/dictation-helper.mjs', `${platform}-${arch}`, '--optional'], { cwd: root, stdio: 'inherit' });
       execFileSync(process.execPath, ['scripts/companion-helper.mjs', `${platform}-${arch}`, '--optional'], { cwd: root, stdio: 'inherit' });
-      execFileSync(process.execPath, ['scripts/sleep-permission-app.mjs', `${platform}-${arch}`, '--optional'], { cwd: root, stdio: 'inherit' });
+      execFileSync(process.execPath, ['scripts/mac-apps.mjs', `${platform}-${arch}`, '--optional'], { cwd: root, stdio: 'inherit' });
     },
   },
   // N-API prebuilds load in any Electron, so nothing is rebuilt against its headers.

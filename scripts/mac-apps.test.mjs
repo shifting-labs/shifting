@@ -21,18 +21,21 @@ import test from 'node:test';
 const darwin = { skip: process.platform !== 'darwin' };
 
 async function fixture(t) {
-  const root = await mkdtemp(join(tmpdir(), 'shifting-sleep-permission-test-'));
+  const root = await mkdtemp(join(tmpdir(), 'shifting-mac-apps-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const script = join(root, 'scripts', 'sleep-permission-app.mjs');
+  const script = join(root, 'scripts', 'mac-apps.mjs');
   const source = join(root, 'frontend', 'sleep-permission', 'SleepPermission.swift');
   const tools = join(root, 'tools with spaces');
   const target = join(root, 'frontend', 'vendor', 'sleep-permission');
+  const passwords = join(root, 'frontend', 'vendor', 'passwords');
   await mkdir(join(root, 'scripts'));
   await mkdir(join(root, 'frontend', 'sleep-permission'), { recursive: true });
+  await mkdir(join(root, 'frontend', 'passwords'), { recursive: true });
   await mkdir(join(root, 'build'));
   await mkdir(tools);
-  await copyFile(new URL('./sleep-permission-app.mjs', import.meta.url), script);
+  await copyFile(new URL('./mac-apps.mjs', import.meta.url), script);
   await writeFile(source, 'print("hello")\n');
+  await writeFile(join(root, 'frontend', 'passwords', 'Passwords.swift'), 'print("passwords")\n');
   await writeFile(join(root, 'build', 'icon.icns'), 'icon');
   await writeFile(join(tools, 'xcrun'), `#!${process.execPath}
 const fs = require('node:fs');
@@ -52,11 +55,11 @@ require('node:fs').appendFileSync(require('node:path').join(process.env.FAKE_TOO
     encoding: 'utf8',
   });
   const calls = async () => (await readFile(join(tools, 'calls'), 'utf8').catch(() => '')).split('\n').filter(Boolean);
-  return { root, source, target, run, calls };
+  return { root, source, target, passwords, run, calls };
 }
 
-test('builds a signed app named Shifting, reuses it, and rebuilds after a change', darwin, async t => {
-  const { root, source, target, run, calls } = await fixture(t);
+test('builds each app named Shifting and signed, reuses them, and rebuilds the one that changed', darwin, async t => {
+  const { root, source, target, passwords, run, calls } = await fixture(t);
   const built = run();
   assert.equal(built.status, 0, built.stderr);
   const contents = join(target, 'Shifting Sleep.app', 'Contents');
@@ -68,16 +71,22 @@ test('builds a signed app named Shifting, reuses it, and rebuilds after a change
   assert.match(info, /<key>LSUIElement<\/key><true\/>/);
   assert.equal((await calls())[0], 'swiftc');
   assert.match((await calls())[1], /^codesign --force --sign - .*Shifting Sleep\.app$/);
+  const passwordsInfo = await readFile(join(passwords, 'Shifting Passwords.app', 'Contents', 'Info.plist'), 'utf8');
+  assert.match(passwordsInfo, /<key>CFBundleDisplayName<\/key><string>Shifting<\/string>/);
+  assert.match(passwordsInfo, /<key>CFBundleIdentifier<\/key><string>io\.github\.shifting-labs\.shifting\.passwords<\/string>/);
+  assert.equal(await readFile(join(passwords, 'Shifting Passwords.app', 'Contents', 'MacOS', 'shifting-passwords'), 'utf8'), 'app');
+  assert.match((await calls())[3], /^codesign --force --sign - .*Shifting Passwords\.app$/);
 
   const cached = run();
   assert.equal(cached.status, 0, cached.stderr);
-  assert.match(cached.stdout, /already built/);
-  assert.equal((await calls()).length, 2);
+  assert.equal(cached.stdout.match(/already built/g)?.length, 2);
+  assert.equal((await calls()).length, 4);
   await writeFile(source, 'print("changed")\n');
   assert.equal(run().status, 0);
+  assert.equal((await calls()).filter(call => call === 'swiftc').length, 3);
   await writeFile(join(root, 'build', 'icon.icns'), 'new icon');
   assert.equal(run().status, 0);
-  assert.equal((await calls()).filter(call => call === 'swiftc').length, 3);
+  assert.equal((await calls()).filter(call => call === 'swiftc').length, 5);
 });
 
 test('goes on without Swift only when asked to, and builds only for macOS', darwin, async t => {
@@ -122,4 +131,20 @@ test('asks root to run exactly the rule for this one user, and refuses any other
     assert.equal(spawnSync(binary, ['allow', name]).status, 2, JSON.stringify(name));
   }
   assert.equal(spawnSync(binary, ['grant', 'jack']).status, 2);
+});
+
+// The real source, compiled: it refuses what isn't a browser's key or a reason to show, and says when a key isn't saved.
+test('reads only a listed browser key and refuses bad use, without asking anyone', darwin, async t => {
+  try { execFileSync('xcrun', ['--find', 'swiftc'], { stdio: 'ignore' }); }
+  catch { t.skip('Swift is not installed'); return; }
+  const folder = await mkdtemp(join(tmpdir(), 'shifting-passwords-real-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const binary = join(folder, 'shifting-passwords');
+  execFileSync('xcrun', ['swiftc', '-parse-as-library', '-swift-version', '6', new URL('../frontend/passwords/Passwords.swift', import.meta.url).pathname, '-o', binary]);
+  const status = (...args) => spawnSync(binary, args).status;
+  assert.equal(status('--browser-key', 'Not A Browser'), 4);
+  assert.equal(status('--browser-key', 'Chromium Safe Storage'), 2);
+  assert.equal(status('--authenticate', ''), 4);
+  assert.equal(status('--authenticate'), 4);
+  assert.equal(status('--grant', 'x'), 4);
 });
