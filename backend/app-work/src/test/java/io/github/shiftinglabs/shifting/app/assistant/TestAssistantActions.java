@@ -703,6 +703,40 @@ class TestAssistantActions
     }
 
     @Test
+    void sendsWordsFromTheBarToTheTaskOnScreen()
+    {
+        doReturn(Optional.empty()).when(turns).findTurnByIdempotencyKey(any(), any());
+        AssistantItem sent = actions.sendToTaskOnScreen("c1", Optional.of("task:" + task.id()), "and cover the empty case", "k1");
+
+        assertThat(sent.text()).isEqualTo("Sent your words to Retry Warehouse commit on conflict");
+        // The user's message keeps the key; its receipt does not.
+        assertThat(sent.key()).isEmpty();
+        assertThat(sent.receipt().orElseThrow().words()).contains("and cover the empty case");
+        assertThat(sent.receipt().orElseThrow().target()).contains(AgendaTarget.of(AgendaTarget.Kind.TASK, "ws1", task.id().toString()));
+        ArgumentCaptor<StartAgentTurnCommand> started = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
+        verify(turns).start(started.capture());
+        assertThat(started.getValue().message()).isEqualTo("and cover the empty case");
+        assertThat(started.getValue().idempotencyKey()).isEqualTo("assistant-reply:k1");
+
+        // A task at work takes them after its current turn.
+        when(tasks.find(task.id())).thenReturn(Optional.of(task.claimWorktreeMutation(WorktreeMutationClaim.turn(TurnId.random(), NOW), NOW)));
+        AgentTurnSettings settled = new AgentTurnSettings(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO, Duration.ZERO,
+                ImmutableList.of(), Optional.empty(), Optional.empty());
+        when(turns.enqueue(any())).thenAnswer(call -> QueuedAgentInput.queued(QueuedInputId.random(), task.id(), 1, call.<QueueAgentInputCommand>getArgument(0).idempotencyKey(),
+                new BlobRef("reply.txt", "text/plain", 16), call.<QueueAgentInputCommand>getArgument(0).message(), settled, NOW));
+        AssistantItem queued = actions.sendToTaskOnScreen("c1", Optional.of("task:" + task.id()), "then the docs", "k2");
+        assertThat(queued.text()).isEqualTo("Queued your words for Retry Warehouse commit on conflict");
+        assertThat(queued.receipt().orElseThrow().detail()).contains("After its current turn");
+
+        assertThatThrownBy(() -> actions.sendToTaskOnScreen("c1", Optional.of("pr:owner/repository#7"), "fix it", "k3")).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("This task goes to the task on screen, and none is");
+        assertThatThrownBy(() -> actions.sendToTaskOnScreen("c1", Optional.empty(), "fix it", "k4")).isInstanceOf(IllegalArgumentException.class);
+        when(tasks.find(task.id())).thenReturn(Optional.of(task.fail("Boom", NOW, NOW.plusSeconds(60))));
+        assertThatThrownBy(() -> actions.sendToTaskOnScreen("c1", Optional.of("task:" + task.id()), "one more thing", "k5")).isInstanceOf(AgentConflictException.class)
+                .hasMessage("That task has ended");
+    }
+
+    @Test
     void sendsAReplyTypedOnAReportStraightToItsTaskOnceAndRefusesAnEndedTask()
     {
         doReturn(Optional.empty()).when(turns).findTurnByIdempotencyKey(any(), any());

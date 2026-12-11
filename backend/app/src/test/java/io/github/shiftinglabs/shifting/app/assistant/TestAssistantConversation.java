@@ -355,26 +355,35 @@ class TestAssistantConversation
         assertThat(agent.opened().get(1).options().tools()).extracting(tool -> tool.name()).containsExactly("assistant_context", "assistant_act", "assistant_show");
         assertThat(prompts.get(1)).contains("The user picked New task: start a task on their words with assistant_act start_task");
 
-        results.add(CompletableFuture.completedFuture(completed("Sent.")));
+        // This task: the words go to the task on screen with no model between, and the message keeps the receipt.
+        when(actions.sendToTaskOnScreen(C1, Optional.of("task:t1"), "and cover the empty case", "key-3")).thenReturn(AssistantItem.receipt(C1, now.get(),
+                "Sent your words to Fix the cache", AssistantReceipt.done(AssistantReceipt.Operation.REPLY_TO_TASK, Optional.empty())));
         assistant.send(C1, "and cover the empty case", ImmutableList.of(), Optional.of("task:t1"), "key-3", ImmutableList.of(), Optional.empty(),
                 Optional.of(AssistantItem.Intent.THIS_TASK), () -> {});
-        waitForReply();
-        assertThat(prompts.get(2)).contains("On screen: task:t1", "The user picked This task: send their words to the task on screen with assistant_act reply_to_task.");
+        assertThat(store.items(C1).subList(4, 6)).extracting(AssistantItem::text).containsExactly("and cover the empty case", "Sent your words to Fix the cache");
+        assertThat(store.items(C1).get(4).intent()).contains(AssistantItem.Intent.THIS_TASK);
+        // Sent again under its key, it adds nothing.
+        assistant.send(C1, "and cover the empty case", ImmutableList.of(), Optional.of("task:t1"), "key-3", ImmutableList.of(), Optional.empty(),
+                Optional.of(AssistantItem.Intent.THIS_TASK), () -> {});
+        assertThat(store.items(C1)).hasSize(6);
+        verify(actions, times(1)).sendToTaskOnScreen(any(), any(), any(), any());
 
         // Tab: the task drafted for the user to look over, so the reply starts nothing itself.
         results.add(CompletableFuture.completedFuture(completed("Here is the task.")));
         assistant.send(C1, "make Week load its lists together", ImmutableList.of(), Optional.empty(), "key-4", ImmutableList.of(), Optional.empty(),
                 Optional.of(AssistantItem.Intent.BRIEF), () -> {});
         waitForReply();
-        assertThat(agent.opened().get(3).options().tools()).extracting(tool -> tool.name()).containsExactly("assistant_context", "assistant_show");
-        assertThat(prompts.get(3)).contains("The user asked to see the task before it starts: draft it on their words with assistant_show draft_task");
+        assertThat(agent.opened().get(2).options().tools()).extracting(tool -> tool.name()).containsExactly("assistant_context", "assistant_show");
+        assertThat(prompts.get(2)).contains("The user asked to see the task before it starts: draft it on their words with assistant_show draft_task");
 
         // Without a pick, the Assistant decides as before.
         results.add(CompletableFuture.completedFuture(completed("Nothing waits.")));
         assistant.send(C1, "anything else?", ImmutableList.of(), Optional.empty(), "key-5");
         waitForReply();
-        assertThat(prompts.get(4)).doesNotContain("The user picked", "The user asked");
-        assertThat(agent.opened().get(4).options().tools()).extracting(tool -> tool.name()).contains("assistant_act");
+        assertThat(prompts.get(3)).doesNotContain("The user picked", "The user asked");
+        assertThat(agent.opened().get(3).options().tools()).extracting(tool -> tool.name()).contains("assistant_act");
+        // Only the three that went to the model opened a session; This task never does.
+        assertThat(agent.opened()).hasSize(4);
     }
 
     @Test

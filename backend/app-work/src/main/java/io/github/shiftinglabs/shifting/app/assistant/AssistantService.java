@@ -306,7 +306,8 @@ public class AssistantService
     /**
      * @param shared the messages of the talk with the card's other agent that the user shares with words for one of them, by id
      * @param ask the pages a question in the browser is about, which the Browser model answers
-     * @param intent what the user picked the message to do: only an answer runs without the acting tool
+     * @param intent what the user picked the message to do: an answer or a draft runs without the acting tool, and This task goes to the
+     *     task on screen with no model between
      */
     public String send(String conversationId, String text, List<String> visible, Optional<String> onScreen, String key, List<String> shared, Optional<AssistantAsk> ask,
             Optional<AssistantItem.Intent> intent, Runnable authorize)
@@ -318,11 +319,12 @@ public class AssistantService
         requireNonNull(key, "key is null");
         requireNonNull(authorize, "authorize is null");
         // A repository's command, or words for an agent of the card it was sent from, goes where it says with no model between, and so do words
-        // on a Slack card whose question an agent already has.
+        // on a Slack card whose question an agent already has, and words the user picked This task for on a task's page.
         Optional<String> handedTo = handoff.liveTask(onScreen);
         boolean agent = AssistantActions.isAgentMessage(text) || handedTo.isPresent();
+        boolean thisTask = intent.filter(AssistantItem.Intent.THIS_TASK::equals).isPresent();
         checkArgument(agent || shared.isEmpty(), "Only words for a card's agent can share its talk");
-        if (agent || AssistantActions.isTaskCommand(text)) {
+        if (thisTask || agent || AssistantActions.isTaskCommand(text)) {
             Optional<AssistantItem> sent = store.items(conversationId).stream().filter(item -> item.key().filter(key::equals).isPresent()).findFirst();
             if (sent.isPresent()) {
                 return sent.orElseThrow().id();
@@ -330,8 +332,9 @@ public class AssistantService
             checkEnabled();
             admit(conversationId, authorize);
             // Outside append and slot locks: preparing the task's worktree must not block another conversation.
-            AssistantItem message = AssistantItem.user(conversationId, clock.instant(), text, visible, onScreen, key);
-            return kept(message, handedTo.isPresent() ? actions.sendToHandoff(conversationId, text, handedTo.orElseThrow(), key)
+            AssistantItem message = AssistantItem.user(conversationId, clock.instant(), text, visible, onScreen, key, Optional.empty(), intent);
+            return kept(message, thisTask ? actions.sendToTaskOnScreen(conversationId, onScreen, text, key)
+                    : handedTo.isPresent() ? actions.sendToHandoff(conversationId, text, handedTo.orElseThrow(), key)
                     : agent ? actions.sendToAgent(conversationId, text, onScreen, key, shared) : actions.startCommand(conversationId, text, key));
         }
         synchronized (slot) {
@@ -1135,7 +1138,7 @@ public class AssistantService
             case ANSWER -> "The user picked Just answer: answer in words only. This reply has no assistant_act, so it starts and changes nothing.";
             case TASK -> "The user picked New task: start a task on their words with assistant_act start_task, with your notes on what you found, in "
                     + "the repository their message or the page names; when neither names one, ask which.";
-            case THIS_TASK -> "The user picked This task: send their words to the task on screen with assistant_act reply_to_task.";
+            case THIS_TASK -> throw new IllegalStateException("This task sends the words to the task on screen with no model between");
             case BRIEF -> "The user asked to see the task before it starts: draft it on their words with assistant_show draft_task, with your notes on what "
                     + "you found, in the repository their message or the page names; when neither names one, ask which. This reply has no assistant_act: "
                     + "only their Start button starts it.";

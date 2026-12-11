@@ -325,12 +325,34 @@ class AssistantActions
      */
     AssistantItem reply(String conversationId, TaskId taskId, String words, String key)
     {
-        AgentTask task = openTask(taskId);
+        Sent sent = replied(openTask(taskId), words, key);
+        return AssistantItem.receipt(conversationId, clock.instant(), sent.line(), sent.receipt(), key);
+    }
+
+    /**
+     * The user's words from the bar to the task on screen, which they picked This task for, sent with no model between them: a new turn, or
+     * the queue behind the turn at work. Sent again under the same key, it is the same input.
+     *
+     * @param onScreen the task page's task: ref
+     * @return the receipt, without the key, which the user's message keeps
+     * @throws IllegalArgumentException when no task is on screen, or it is gone
+     * @throws AgentConflictException when the task has ended, or is a review's, which its page answers
+     */
+    AssistantItem sendToTaskOnScreen(String conversationId, Optional<String> onScreen, String words, String key)
+    {
+        TaskId taskId = onScreen.filter(ref -> AgendaRefs.kind(ref) == AgendaRefs.Kind.TASK).flatMap(ref -> AssistantRows.taskId(AgendaRefs.id(ref)))
+                .orElseThrow(() -> new IllegalArgumentException("This task goes to the task on screen, and none is"));
+        Sent sent = replied(openTask(taskId), words, key);
+        return AssistantItem.receipt(conversationId, clock.instant(), sent.line(), sent.receipt());
+    }
+
+    private Sent replied(AgentTask task, String words, String key)
+    {
         TaskInput.Accepted sent = send(task, words, key);
         boolean queued = sent.queuedInputId().isPresent();
-        AssistantReceipt receipt = new AssistantReceipt(Operation.REPLY_TO_TASK, Outcome.DONE, queued ? Optional.of("After its current turn") : Optional.empty(),
-                target(task.id()), Optional.empty(), sent.turnId().map(TurnId::toString), Optional.empty(), Optional.of(words));
-        return AssistantItem.receipt(conversationId, clock.instant(), (queued ? "Queued your words for " : "Sent your words to ") + clip(task.title(), 80), receipt, key);
+        return new Sent((queued ? "Queued your words for " : "Sent your words to ") + clip(task.title(), 80), new AssistantReceipt(Operation.REPLY_TO_TASK, Outcome.DONE,
+                queued ? Optional.of("After its current turn") : Optional.empty(), target(task.id()), Optional.empty(), sent.turnId().map(TurnId::toString),
+                Optional.empty(), Optional.of(words)));
     }
 
     /**
