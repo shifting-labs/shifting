@@ -23,6 +23,7 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
 import io.github.shiftinglabs.shifting.core.domain.HostedIssueSource;
 import io.github.shiftinglabs.shifting.core.domain.IssueEpic;
+import io.github.shiftinglabs.shifting.core.domain.IssueFilter;
 import io.github.shiftinglabs.shifting.core.domain.IssueTask;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
@@ -124,8 +125,8 @@ class TestSqliteIssueDevelopmentStore
         entityManager.flush();
         entityManager.clear();
 
-        assertThat(issues.findPage(REPOSITORY_ID, RepoRef.of("owner", "repo"), 0, 100).issues()).doesNotContain(eligible);
-        assertThat(issues.findPage(REPOSITORY_ID, RepoRef.of("owner", "repo"), 0, Integer.MAX_VALUE).issues())
+        assertThat(issues.findPage(REPOSITORY_ID, RepoRef.of("owner", "repo"), IssueFilter.NONE, 0, 100).issues()).doesNotContain(eligible);
+        assertThat(issues.findPage(REPOSITORY_ID, RepoRef.of("owner", "repo"), IssueFilter.NONE, 0, Integer.MAX_VALUE).issues())
                 .hasSize(105).containsAll(firstPage).contains(epic, linked, eligible, unrelated, next).doesNotContain(issue(106, "alice"));
     }
 

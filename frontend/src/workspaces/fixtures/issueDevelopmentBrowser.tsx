@@ -107,7 +107,7 @@ async function issueToTask(): Promise<void> {
   const root = createRoot(host);
   let started: TaskLaunch | undefined;
   const showIssue = () => flushSync(() => root.render(<WorkspaceIssuesScreen key="issue" workspaceId={f.workspaceId} repository="upstream/app"
-    initialIssueNumber={7} onSelectIssue={() => {}}
+    initialIssueNumber={7}
     onStartDevelopment={(number, launch) => { started = launch; window.location.hash = workspaceIssueTaskRoute(f.workspaceId, number); }}
     onViewTask={link => { window.location.hash = workspaceAgentTaskRoute(link.workspaceId, link.taskId); }} />));
   try {

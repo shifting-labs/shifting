@@ -20,6 +20,7 @@ import io.github.shiftinglabs.shifting.core.domain.GoalItem;
 import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
 import io.github.shiftinglabs.shifting.core.domain.HostedIssueSource;
 import io.github.shiftinglabs.shifting.core.domain.IssueEpic;
+import io.github.shiftinglabs.shifting.core.domain.IssueFilter;
 import io.github.shiftinglabs.shifting.core.domain.JiraIssueSource;
 import io.github.shiftinglabs.shifting.core.domain.OpenIssuePage;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
@@ -146,17 +147,16 @@ class TestWorkItemCatalog
                 ImmutableList.of(), ImmutableList.of(), 0, Instant.EPOCH, Instant.EPOCH.plusSeconds(60));
         RepositoryIssue older = new RepositoryIssue(10, 1, "Remote request", "", "alice", "", "https://github.com/org/repo/issues/1",
                 ImmutableList.of(), ImmutableList.of(), 0, Instant.EPOCH, Instant.EPOCH);
-        when(fixture.issues.findPageAcross(ImmutableSet.of(101L, 202L), 1, 2))
-                .thenReturn(new OpenIssuePage(ImmutableList.of(new OpenIssuePage.Row(202, newer), new OpenIssuePage.Row(101, older)), 1, 5, true));
+        IssueFilter filter = IssueFilter.of("request", Optional.of("bug"), Optional.empty());
+        when(fixture.issues.findPageAcross(ImmutableSet.of(101L, 202L), filter, 1, 2))
+                .thenReturn(new OpenIssuePage(ImmutableList.of(new OpenIssuePage.Row(202, newer), new OpenIssuePage.Row(101, older)), 1, 5, true, Optional.of(Instant.EPOCH)));
 
-        UnifiedWorkItemPage page = fixture.catalog.listOpenIssues(HostingProvider.GITHUB, 1, 2);
+        WatchedIssuePage page = fixture.catalog.listOpenIssues(HostingProvider.GITHUB, filter, 1, 2);
 
-        assertThat(page.items()).extracting(UnifiedWorkItem::title, UnifiedWorkItem::workspaceId, UnifiedWorkItem::repositories)
-                .containsExactly(
-                        tuple("Engine request", Optional.of("engine"), ImmutableList.of("acme/engine")),
-                        tuple("Remote request", Optional.of("workspace"), ImmutableList.of("org/repo")));
-        assertThat(page.items()).allSatisfy(item -> assertThat(item.provider()).contains(HostingProvider.GITHUB));
-        assertThat(page).extracting(UnifiedWorkItemPage::page, UnifiedWorkItemPage::totalItems, UnifiedWorkItemPage::hasMore).containsExactly(1, 5L, true);
+        assertThat(page.issues()).extracting(row -> row.workspace().id(), row -> row.issue().title())
+                .containsExactly(tuple("engine", "Engine request"), tuple("workspace", "Remote request"));
+        assertThat(page).extracting(WatchedIssuePage::page, WatchedIssuePage::totalIssues, WatchedIssuePage::hasMore, WatchedIssuePage::syncedAt)
+                .containsExactly(1, 5L, true, Optional.of(Instant.EPOCH));
     }
 
     @Test

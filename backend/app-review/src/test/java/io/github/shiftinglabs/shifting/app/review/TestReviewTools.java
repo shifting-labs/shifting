@@ -58,6 +58,7 @@ import io.github.shiftinglabs.shifting.core.discussion.TalkExchange;
 import io.github.shiftinglabs.shifting.core.discussion.TalkShare;
 import io.github.shiftinglabs.shifting.core.domain.DiffFile;
 import io.github.shiftinglabs.shifting.core.domain.HostedIssuePreview;
+import io.github.shiftinglabs.shifting.core.domain.IssueFilter;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineComment;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelinePayload;
@@ -1013,7 +1014,7 @@ class TestReviewTools
                 ImmutableList.of("bug"), ImmutableList.of(), detail.timeline().size(), NOW.minusSeconds(600), NOW.minusSeconds(60));
         when(issues.find(WORKSPACE_ID, 42)).thenReturn(Optional.of(issue));
         when(issues.detail(WORKSPACE_ID, 42)).thenReturn(detail);
-        when(issues.list(WORKSPACE_ID, 0, 1)).thenReturn(new RepositoryIssuePage(1, RepoRef.of("acme", "widgets"), ImmutableList.of(issue),
+        when(issues.list(WORKSPACE_ID, IssueFilter.NONE, 0, 1)).thenReturn(new RepositoryIssuePage(1, RepoRef.of("acme", "widgets"), ImmutableList.of(issue),
                 0, 1, 1, false, Optional.of(NOW.minusSeconds(20))));
     }
 

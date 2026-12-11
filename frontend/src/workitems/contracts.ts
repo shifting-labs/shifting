@@ -13,7 +13,7 @@
  */
 
 import { list, object, oneOf, optionalText, text, type WithOptional } from '../pulls/wireParse';
-import type { StoryLinkDto } from '../types';
+import type { IssueFilter, RepositoryIssueSnapshotDto, StoryLinkDto } from '../types';
 
 
 export type WorkSource = 'LOCAL' | 'ISSUE' | 'JIRA';
@@ -68,8 +68,8 @@ export type WorkItemBridge = {
   specWorkItem: (workspaceId: string, checkId: string, candidateId: string) => Promise<WorkItemDto>;
   /** Every workspace's work and the issues and tickets it tracks, with the user's tickets that no work has yet. */
   listEveryWorkItem: () => Promise<UnifiedWorkItem[]>;
-  /** A page of the stored open issues of every watched repository this provider hosts, the most recently updated first. */
-  listEveryIssue: (provider: HostingProviderName, page: number, size: number) => Promise<UnifiedWorkItemPage>;
+  /** A page of the stored open issues of every watched repository this provider hosts that match the filter, the most recently updated first. */
+  listEveryIssue: (provider: HostingProviderName, page: number, size: number, filter?: IssueFilter) => Promise<IssueCardPage>;
   linkWorkItem: (workspaceId: string, itemId: string, expectedRevision: number, kind: 'PULL_REQUEST' | 'TASK', key: string) => Promise<WorkItemDto>;
   unlinkWorkItem: (workspaceId: string, itemId: string, expectedRevision: number, kind: 'PULL_REQUEST' | 'TASK', key: string) => Promise<WorkItemDto>;
   /** Pull requests and agent tasks of every workspace that a work item can link. */
@@ -114,12 +114,10 @@ export function parseUnifiedWorkItem(value: unknown): UnifiedWorkItem {
     provider: v.provider === 'GITHUB' || v.provider === 'GITLAB' ? v.provider : null };
 }
 
-export type UnifiedWorkItemPage = { items: UnifiedWorkItem[]; page: number; totalItems: number; hasMore: boolean };
-export function parseUnifiedWorkItemPage(value: unknown): UnifiedWorkItemPage {
-  const page = object(value, 'work item page');
-  if (typeof page.page !== 'number' || typeof page.totalItems !== 'number' || typeof page.hasMore !== 'boolean') throw new Error('Malformed work item page');
-  return { items: list(page.items, 'work items', parseUnifiedWorkItem), page: page.page, totalItems: page.totalItems, hasMore: page.hasMore };
-}
+/** An open issue with the workspace that watches its repository, as the list's card draws it. */
+export type IssueCard = RepositoryIssueSnapshotDto['issues'][number] & { workspaceId: string; repository: string };
+/** One page of open issues; `syncedAt` is the oldest last full sync of the repositories it covers. */
+export type IssueCardPage = { issues: IssueCard[]; page: number; totalIssues: number; hasMore: boolean; syncedAt: string | null };
 
 function parseClosing(value: unknown) {
   const closing = object(value, 'work item closing');

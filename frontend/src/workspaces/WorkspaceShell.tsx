@@ -273,17 +273,11 @@ function WorkspaceContent({ mcpServerId, mcpDraft, mcpAbout, onMcpLaunchTaken, w
       );
     }
     if (tab === 'issues' || tab === 'jira') {
-      return <WorkItemsPage workspace={workspace} jira={<JiraScreen workspace={workspace} />} issues={<WorkspaceIssuesScreen
-        workspaceId={workspace.id}
-        repository={monitoredRepository}
-        initialIssueNumber={initialIssueNumber}
-        onSelectIssue={onSelectIssue}
-        onStartDevelopment={(number, launch) => {
+      return <WorkItemsPage workspace={workspace} jira={<JiraScreen workspace={workspace} />} issueNumber={initialIssueNumber} onSelectIssue={onSelectIssue}
+        onStartIssue={(number, launch) => {
           setStartLaunch(launch); setStartDraft(undefined); setStartReplaces(undefined);
           window.location.hash = workspaceIssueTaskRoute(workspace.id, number);
-        }}
-        onViewTask={link => { window.location.hash = workspaceAgentTaskRoute(link.workspaceId, link.taskId); }}
-      />} />;
+        }} />;
     }
     if (tab === 'artifacts') return <ArtifactsPage key={workspace.id} workspaceId={workspace.id} />;
     if (tab === 'context') {

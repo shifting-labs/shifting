@@ -15,19 +15,22 @@ package io.github.shiftinglabs.shifting.core.domain;
 
 import com.google.common.collect.ImmutableList;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
-/** One database-backed page of the stored open issues of several repositories together. */
-public record OpenIssuePage(List<Row> rows, int page, long totalIssues, boolean hasMore)
+/** One database-backed page of the stored open issues of several repositories together; `syncedAt` is the oldest of their last full syncs. */
+public record OpenIssuePage(List<Row> rows, int page, long totalIssues, boolean hasMore, Optional<Instant> syncedAt)
 {
     public OpenIssuePage
     {
         rows = ImmutableList.copyOf(rows);
         checkArgument(page >= 0, "page is negative");
         checkArgument(totalIssues >= 0, "totalIssues is negative");
+        requireNonNull(syncedAt, "syncedAt is null");
     }
 
     public record Row(long repositoryId, RepositoryIssue issue)

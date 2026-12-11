@@ -17,7 +17,7 @@ import { workspaceFixture } from '../../workspaces/fixtures/workspace';
 import { prDetail } from '../../pulls/fixtures/pullRequest';
 import { assert, changeInput, settle, until, element } from '../../fixtures/harness';
 import type { Bridge } from '../../types';
-import type { EpicRecordDto, HostingProviderName, WorkItemDto, UnifiedWorkItem, WorkItemContextLink } from '../contracts';
+import type { EpicRecordDto, HostingProviderName, IssueCard, WorkItemDto, UnifiedWorkItem, WorkItemContextLink } from '../contracts';
 import type { JiraConnection } from '../../jira/contracts';
 import { EPIC_START, takeEpicStart, type EpicStart } from '../../workspaces/epics';
 import { LocalWorkItems } from '../WorkItemsScreen';
@@ -26,7 +26,6 @@ import JiraScreen from '../../jira/JiraScreen';
 import { WorkItemPrompt } from '../../agents/WorkItemPrompt';
 import { ZOOM_REFERENCE, type ZoomedReference } from '../../githubReference';
 import { GOALS_CHANGED } from '../changes';
-import WorkspaceIssuesScreen from '../../workspaces/WorkspaceIssuesScreen';
 import WorkspaceItemLayer from '../../workspaces/WorkspaceItemLayer';
 import { issueReads } from '../../workspaces/fixtures/issuesScreenBrowser';
 import { workItemRoute } from '../contracts';
@@ -51,7 +50,14 @@ function projected(work: WorkItemDto): UnifiedWorkItem {
 }
 const tabs = () => [...document.querySelectorAll('[role="tab"]')].map(value => value.firstChild?.textContent).join('|');
 const selectedTab = () => document.querySelector('[role="tab"][aria-selected="true"]')?.firstChild?.textContent;
-const rows = () => [...document.querySelectorAll<HTMLElement>('.wi-item')];
+const rows = () => [...document.querySelectorAll<HTMLElement>('.wi-rows .issues-row')];
+// A repository with no open issues stored, for scenarios about local work.
+const noIssues = {
+  fetchWorkspaceIssues: async () => ({ repositoryId: 1, repository: { owner: 'example-org', repo: 'example-repo' }, issues: [], page: 0, pageSize: 50, totalIssues: 0,
+    hasMore: false, syncedAt: new Date().toISOString() }),
+  getWorkspaceMetadata: async () => ({ repositoryId: 1, repository: { owner: 'example-org', repo: 'example-repo' }, contributors: [], labels: [], topics: [],
+    contributorsSyncedAt: null, labelsTopicsSyncedAt: null }),
+} satisfies Partial<Bridge>;
 const tab = (name: string) => { const value = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(each => each.firstChild?.textContent === name);
   assert(value !== undefined, `Missing tab ${name}`); value.click(); };
 function button(text: string) {
@@ -250,6 +256,11 @@ export async function run() {
   window.location.hash = '#/workspaces/workspace/issues';
   let publications = 0;
   const publicationCount = () => publications;
+  const issueReads: string[] = [];
+  let syncs = 0;
+  const stored = () => ({ repositoryId: 1, repository: { owner: 'example-org', repo: 'example-repo' }, page: 0, pageSize: 50, totalIssues: 1, hasMore: false, syncedAt: now,
+    issues: [{ id: 4400, epicId: 'ISSUE:github.com:4400', number: 44, title: 'Retry a stalled sync', body: '', author: 'alice', authorAvatarUrl: '',
+      htmlUrl: 'https://github.com/example-org/example-repo/issues/44', labels: ['bug'], assignees: [], commentCount: 2, createdAt: now, updatedAt: now }] });
   const seed = projected(local('seed', 'Improve work item context', '## Outcome\nAgents retain the request, acceptance criteria and prior attempts.\n\n- Preserve local privacy\n- Keep one identity after publication'));
   let items: UnifiedWorkItem[] = [seed,
     { id: 'github', source: 'ISSUE', title: 'Handle interrupted agent sessions', description: 'An existing GitHub request.', status: 'Open', closed: false, updatedAt: now,
@@ -259,7 +270,8 @@ export async function run() {
   Object.defineProperty(window, 'bridge', { configurable: true, value: {
     listUnifiedWorkItems: async (_workspace, localOnly = false) => localOnly ? items.filter(value => value.work !== null) : items,
     listWorkItems: async () => [],
-    fetchWorkspaceIssues: async () => ({ repositoryId: 1, repository: { owner: 'example-org', repo: 'example-repo' }, issues: [], page: 0, pageSize: 50, totalIssues: 0, hasMore: false, syncedAt: now }),
+    fetchWorkspaceIssues: async (_workspace, page, _size, filter) => { issueReads.push(`${page}:${filter?.q ?? ''}`); return stored(); },
+    refreshWorkspaceIssues: async () => { syncs++; return stored(); },
     getWorkspaceMetadata: async () => { throw new Error('Metadata is not synchronized'); },
     listJiraConnections: async () => [jiraConnection],
     createWorkItem: async (_workspace, request) => { const work = local(request.id, request.title, request.acceptanceCriteria); items = [...items, projected(work)]; return work; },
@@ -289,14 +301,19 @@ export async function run() {
   const closeRules: string[] = [];
   const drafts: string[] = [];
   const host = document.createElement('main'); host.style.cssText = 'height:100vh'; document.body.append(host);
-  createRoot(host).render(<WorkItemsPage workspace={workspace} jira={<JiraScreen workspace={workspace} />} issues={<WorkspaceIssuesScreen
-    workspaceId={workspace.id} repository="example-org/example-repo" initialIssueNumber={null} />} />); await settle(); await settle();
+  createRoot(host).render(<WorkItemsPage workspace={workspace} jira={<JiraScreen workspace={workspace} />} />); await settle(); await settle();
   const state = async (value: string) => { const select = element<HTMLSelectElement>('[aria-label="State"]'); select.value = value; select.dispatchEvent(new Event('change', { bubbles: true })); await settle(); };
   assert(tabs() === 'All|Local|GitHub|Jira', `One row of source tabs: ${tabs()}`);
-  assert(selectedTab() === 'All' && rows().length === 1, 'Work items opens on the work and what it tracks; the repository\'s own issues stay on its tab');
-  assert(document.querySelectorAll('.wi-filters select').length === 0 && document.querySelectorAll('.wi-tabs select').length === 1, 'One state choice; other filters wait behind More filters');
+  assert(selectedTab() === 'All' && rows().length === 2, 'All lists the work and the repository\'s open issues together');
+  const filters = [...document.querySelectorAll('.wi-filters select')].map(value => value.getAttribute('aria-label')).join('|');
+  assert(filters === 'State|Label|Assignee|Kind|Epic', `One filter bar, with no Repository inside a repository: ${filters}`);
+  assert(syncs === 1 && document.querySelector('.wi-head')?.textContent?.includes('Synced') === true, 'An old stored copy syncs once on opening, and the header says when');
   tab('GitHub'); await settle(); await settle();
-  assert(selectedTab() === 'GitHub' && document.querySelector('.issues-page .issues-search') !== null, 'GitHub keeps the original issue UI');
+  assert(selectedTab() === 'GitHub' && rows().length === 1 && rows()[0].textContent?.includes('Retry a stalled sync #44') === true
+    && document.querySelector('.issues-search, .pulls-list') === null, 'GitHub lists the issues with the shared card under the page\'s own filter bar');
+  type('[aria-label="Search work items"]', '#44'); await settle(); await settle();
+  assert(issueReads.at(-1) === '0:#44', `The search goes to the stored issues, not only the loaded rows: ${issueReads.join()}`);
+  type('[aria-label="Search work items"]', ''); await settle(); await settle();
   tab('Jira'); await settle(); await settle();
   assert(document.querySelector('.jira-screen .jira-header') !== null && selectedTab() === 'Jira', 'Jira keeps the original screen under its tab');
   window.location.hash = '#/workspaces/workspace/issues/42'; await settle(); await settle();
@@ -356,6 +373,7 @@ export async function finishLocalWork() {
   let pauseFinish = true;
   const pending: { resolve?: () => void } = {};
   Object.defineProperty(window, 'bridge', { configurable: true, value: {
+    ...noIssues,
     listUnifiedWorkItems: async () => [{ ...projected(work), status: work.state, closed: work.state === 'DONE' || work.state === 'DROPPED' }],
     listWorkItems: async () => [work],
     listJiraConnections: async () => [],
@@ -377,7 +395,7 @@ export async function finishLocalWork() {
   const host = document.createElement('main'); host.style.cssText = 'height:100vh'; document.body.append(host);
   const root = createRoot(host);
   const status = () => document.querySelector('.work-items .pr-state')?.textContent?.trim();
-  const rows = () => document.querySelectorAll('.wi-item');
+  const rows = () => document.querySelectorAll('.wi-rows .issues-row');
   const state = async (value: string) => { const select = element<HTMLSelectElement>('[aria-label="State"]'); select.value = value; select.dispatchEvent(new Event('change', { bubbles: true })); await settle(); };
   const refresh = async () => { window.dispatchEvent(new CustomEvent(GOALS_CHANGED, { detail: workspace.id })); await settle(); await settle(); };
   try {
@@ -492,6 +510,7 @@ export async function localEpic() {
   const calls: string[] = [];
   const workItems = () => items.flatMap(item => item.work === null ? [] : [item.work]);
   const bridge: Partial<Bridge> = {
+    ...noIssues,
     listUnifiedWorkItems: async () => items,
     listWorkItems: async () => workItems(),
     setLocalWorkItemEpic: async (_workspace, id, isEpic) => {
@@ -596,11 +615,13 @@ export async function localEpic() {
 export async function homeIssues() {
   window.location.hash = '#/work-items';
   const other = workspaceFixture({ ...workspace, id: 'other', monitoredOwner: 'example-org', monitoredRepo: 'other-repo', monitoredRepositoryId: 2, selectedRepositoryId: 2 });
-  const issue = (number: number, repo: string, minute: number): UnifiedWorkItem => ({ id: `ISSUE:github.com:${repo}#${number}`, source: 'ISSUE', title: `Issue ${number} of ${repo}`,
-    description: '', status: 'Open', closed: false, updatedAt: `2026-10-07T00:${String(minute).padStart(2, '0')}:00Z`,
-    reference: { kind: 'ISSUE', key: `example-org/${repo}#${number}`, label: `#${number}`, title: '', addedAt: now }, work: null,
-    workspaceId: repo === 'example-repo' ? workspace.id : other.id, repositories: [`example-org/${repo}`], provider: 'GITHUB' });
-  const tracked: UnifiedWorkItem = { ...issue(1, 'example-repo', 0), id: 'tracked', work: local('tracked', 'Issue 1 of example-repo', '') };
+  const issue = (number: number, repo: string, minute: number): IssueCard => ({ id: number * 1000 + repo.length, epicId: `ISSUE:github.com:${number}`, number,
+    title: `Issue ${number} of ${repo}`, body: '', author: 'alice', authorAvatarUrl: '', htmlUrl: `https://github.com/example-org/${repo}/issues/${number}`,
+    labels: [], assignees: [], commentCount: 0, createdAt: now, updatedAt: `2026-10-07T00:${String(minute).padStart(2, '0')}:00Z`,
+    workspaceId: repo === 'example-repo' ? workspace.id : other.id, repository: `example-org/${repo}` });
+  const tracked: UnifiedWorkItem = { id: 'tracked', source: 'ISSUE', title: 'Issue 1 of example-repo', description: '', status: 'Open', closed: false, updatedAt: now,
+    reference: { kind: 'ISSUE', key: 'example-org/example-repo#1', label: '#1', title: '', addedAt: now }, work: local('tracked', 'Issue 1 of example-repo', ''),
+    workspaceId: workspace.id, repositories: ['example-org/example-repo'], provider: 'GITHUB' };
   const ticket: UnifiedWorkItem = { id: 'ticket', source: 'JIRA', title: 'Support ticket', description: '', status: 'To Do', closed: false, updatedAt: now,
     reference: { kind: 'JIRA', key: 'connection:site:7', label: 'SH-7', title: 'Support ticket', addedAt: now }, work: null };
   const cached = { id: 9009, epicId: 'ISSUE:github.com:9009', number: 9, title: 'Issue 9 of other-repo', body: 'Cached description', author: 'alice', authorAvatarUrl: '',
@@ -614,7 +635,7 @@ export async function homeIssues() {
     listJiraConnections: async () => [],
     listEveryIssue: async (provider: HostingProviderName, page: number, size: number) => {
       reads.push(`${provider} ${page} ${size}`);
-      return { items: pages[page] ?? [], page, totalItems: 4, hasMore: page < pages.length - 1 };
+      return { issues: pages[page] ?? [], page, totalIssues: 4, hasMore: page < pages.length - 1, syncedAt: now };
     },
   } satisfies Partial<Bridge> });
   // The app's own shell, so the header can leave the Assistant bar its room.
@@ -623,21 +644,24 @@ export async function homeIssues() {
   const root = createRoot(host);
   root.render(<WorkItemsPage workspace={null} />); await settle(); await settle(); await settle();
   assert(getComputedStyle(element('.wi-head')).paddingRight === '324px', `Home's header ends before the Assistant bar: ${getComputedStyle(element('.wi-head')).paddingRight}`);
-  const counts = () => [...document.querySelectorAll('[role="tab"] .wi-count')].map(value => value.textContent).join('|');
+  const counts = () => [...document.querySelectorAll('[role="tab"]')].map(value => value.textContent).join('|');
   const titles = () => rows().map(row => row.textContent ?? '');
-  assert(tabs() === 'All|Local|GitHub' && counts() === '2|0|4', `No Jira tab without an account, and GitHub counts every stored open issue: ${tabs()} ${counts()}`);
+  assert(tabs() === 'All|Local|GitHub' && counts() === 'All5|Local|GitHub4',
+    `No Jira tab without an account; every stored open issue counts once, a tracked one as its work, and a zero count hides: ${tabs()} ${counts()}`);
   assert(![...element<HTMLSelectElement>('[aria-label="Create in"]').options].some(option => option.value === 'JIRA'), 'The composer offers no Jira');
   button('New').click(); await settle();
   assert(![...document.querySelectorAll('[role="menuitem"]')].some(item => item.textContent?.includes('Jira')), 'New offers no Jira ticket');
   button('New').click(); await settle();
   tab('GitHub'); await settle();
-  assert(counts() === '2|0|4', `Loaded issue pages count only under their own tab: ${counts()}`);
+  assert(counts() === 'All5|Local|GitHub4', `Counts stay with their tabs: ${counts()}`);
   assert(titles().length === 3 && titles().filter(row => row.includes('Issue 1 of')).length === 1, `A tracked issue shows once, as its work: ${titles().join(' / ')}`);
   assert(titles().some(row => row.includes('Issue 9 of other-repo')) && titles().some(row => row.includes('Issue 2 of example-repo')), 'Issues of every watched repository');
   button('Load more issues').click(); await settle(); await settle();
   assert(titles().length === 4 && titles().some(row => row.includes('Issue 3 of example-repo')) && document.querySelector('.issues-load-more') === null,
     'Load more reads the next page, then stops');
   assert(reads.join(',') === 'GITHUB 0 50,GITHUB 1 50', `Pages are read one at a time: ${reads.join(',')}`);
+  const chips = [...document.querySelectorAll('.wi-filters select')].map(value => value.getAttribute('aria-label')).join('|');
+  assert(chips === 'State|Repository|Label|Assignee|Kind|Epic', `Every repository adds a Repository filter: ${chips}`);
   rows().find(row => row.textContent?.includes('Issue 9 of other-repo'))?.click();
   await until(() => document.querySelector('.wi-detail .issues-page--pane .issue-overview h1')?.textContent?.trim() === 'Issue 9 of other-repo #9',
     'An issue opens in the issue view its repository uses');

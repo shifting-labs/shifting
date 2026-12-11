@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.persistence.sqlite.store;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.shifting.core.domain.IssueFilter;
 import io.github.shiftinglabs.shifting.core.domain.OpenIssuePage;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.Instant;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -50,7 +52,7 @@ class TestSqliteHostedIssueIdentity
         assertThat(issues.find(102, 7)).contains(second);
         issues.completeSync(101, ImmutableSet.of(), Instant.EPOCH);
         assertThat(issues.find(101, 7)).isEmpty();
-        assertThat(issues.findPage(102, RepoRef.of("group", "repo"), 0, 50).issues()).containsExactly(second);
+        assertThat(issues.findPage(102, RepoRef.of("group", "repo"), IssueFilter.NONE, 0, 50).issues()).containsExactly(second);
     }
 
     @Test
@@ -73,15 +75,31 @@ class TestSqliteHostedIssueIdentity
         issues.saveSyncPage(102, ImmutableList.of(issue(3, 30), issue(4, 20)));
         issues.saveSyncPage(103, ImmutableList.of(issue(5, 50)));
 
-        OpenIssuePage first = issues.findPageAcross(ImmutableSet.of(101L, 102L), 0, 3);
+        OpenIssuePage first = issues.findPageAcross(ImmutableSet.of(101L, 102L), IssueFilter.NONE, 0, 3);
         assertThat(first.rows()).extracting(OpenIssuePage.Row::repositoryId, row -> row.issue().number())
                 .containsExactly(tuple(101L, 2), tuple(102L, 3), tuple(102L, 4));
         assertThat(first.totalIssues()).isEqualTo(4);
         assertThat(first.hasMore()).isTrue();
-        OpenIssuePage second = issues.findPageAcross(ImmutableSet.of(101L, 102L), 1, 3);
+        OpenIssuePage second = issues.findPageAcross(ImmutableSet.of(101L, 102L), IssueFilter.NONE, 1, 3);
         assertThat(second.rows()).extracting(row -> row.issue().number()).containsExactly(1);
         assertThat(second.hasMore()).isFalse();
-        assertThat(issues.findPageAcross(ImmutableSet.of(), 0, 3).rows()).isEmpty();
+        assertThat(issues.findPageAcross(ImmutableSet.of(), IssueFilter.NONE, 0, 3).rows()).isEmpty();
+    }
+
+    @Test
+    void filtersEveryStoredIssueBeforePaging()
+    {
+        issues.saveSyncPage(101, ImmutableList.of(issue(1, 10), issue(2, 40), issue(12, 45)));
+        issues.saveSyncPage(102, ImmutableList.of(issue(13, 30), issue(4, 20)));
+
+        IssueFilter numbered = IssueFilter.of("#1", Optional.empty(), Optional.empty());
+        OpenIssuePage first = issues.findPageAcross(ImmutableSet.of(101L, 102L), numbered, 0, 2);
+        assertThat(first.rows()).extracting(row -> row.issue().number()).containsExactly(12, 13);
+        assertThat(first.totalIssues()).isEqualTo(3);
+        assertThat(first.hasMore()).isTrue();
+        assertThat(issues.findPageAcross(ImmutableSet.of(101L, 102L), numbered, 1, 2).rows()).extracting(row -> row.issue().number()).containsExactly(1);
+        assertThat(issues.findPage(101, RepoRef.of("group", "repo"), numbered, 0, 50).issues()).extracting(RepositoryIssue::number).containsExactly(12, 1);
+        assertThat(issues.findPage(101, RepoRef.of("group", "repo"), IssueFilter.of("", Optional.of("bug"), Optional.empty()), 0, 50).totalIssues()).isZero();
     }
 
     private static RepositoryIssue issue(int number, long updatedSecond)

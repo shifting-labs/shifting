@@ -270,10 +270,10 @@ describe('watched repository workspace UI', () => {
     const issues = renderToStaticMarkup(<WorkspaceShell {...props} tab="issues" />);
 
     expect(pulls).toContain('aria-label="Search pull requests by title, number, or author"');
-    expect(issues).toContain('Open issues');
-    expect(issues).toContain('upstream/project');
     expect(issues).toContain('aria-label="Source"');
     expect(issues).toContain('aria-selected="true">GitHub');
+    expect(issues).toContain('aria-label="Filters"');
+    expect(issues).not.toContain('Open issues');
   });
 
   it('opens Jira inside Work items with the selected workspace', () => {

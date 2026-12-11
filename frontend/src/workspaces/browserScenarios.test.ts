@@ -48,8 +48,8 @@ testBrowserScenarios([
     fixture: { prefix: 'shifting-task-switch-', entry: 'src/workspaces/fixtures/taskSwitchBrowser.tsx', global: 'TaskSwitchTests', styles: true },
   },
   {
-    name: 'filters loaded issues, keeps a closed issue in view and zooms a named issue in Chromium',
-    expected: 8, timeout: 30_000,
+    name: 'keeps a closed issue in view, posts comments and zooms a named issue in Chromium',
+    expected: 7, timeout: 30_000,
     fixture: {
       prefix: 'shifting-issues-screen-',
       entry: 'src/workspaces/fixtures/issuesScreenBrowser.tsx',

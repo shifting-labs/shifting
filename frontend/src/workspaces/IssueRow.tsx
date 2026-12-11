@@ -48,6 +48,46 @@ export function EpicBadge() {
   return <span className="issues-epic-badge"><Flag size={12} aria-hidden="true" />Epic</span>;
 }
 
+/** The list card issues and work items share: a state icon, the title and key, labels, assignees, then a meta line and actions. */
+export function ListCard({ selected, onPick, state, tone, title, labels, assignees = [], openLabel, meta, actions }: {
+  selected: boolean;
+  onPick: () => void;
+  state: ReactNode;
+  /** Quiet for local work, info for a ticket; an open issue's green otherwise. */
+  tone?: 'quiet' | 'info';
+  title: ReactNode;
+  labels?: ReactNode;
+  assignees?: string[];
+  openLabel: string;
+  meta: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    // The gaps around the row's buttons open the item too; keyboard users reach it through the title button.
+    <div className={`pull-row issues-row${selected ? ' is-selected' : ''}`}
+      onClick={event => { if (!(event.target instanceof Element && event.target.closest('button'))) onPick(); }}>
+      <button type="button" className="issues-row__select" aria-pressed={selected} onClick={onPick}>
+      <span className="pull-row__title">
+        <span className={`pull-row__state issues-row__state${tone ? ` is-${tone}` : ''}`} aria-hidden="true">{state}</span>
+        <span>{title}</span>
+      </span>
+      </button>
+      {labels}
+      {assignees.length > 0 && (
+        <span className="pull-row__stats issues-row__stats">
+          <span className="issues-row__assignees">Assigned to {assignees.join(', ')}</span>
+        </span>
+      )}
+      <div className="issues-row__footer">
+        <button type="button" className="issues-row__select" aria-label={openLabel} onClick={onPick}>
+          <span className="pull-row__meta">{meta}</span>
+        </button>
+        {actions}
+      </div>
+    </div>
+  );
+}
+
 export function IssueRow({ issue, repository, labelColors, labelFilter, onFilterLabel, selected, onPick, actions }: {
   issue: Issue;
   repository: string;
@@ -59,47 +99,29 @@ export function IssueRow({ issue, repository, labelColors, labelFilter, onFilter
   actions: ReactNode;
 }) {
   const owner = repository.split('/')[0] ?? repository;
-  return (
-    // The gaps around the row's buttons open the issue too; keyboard users reach it through the title button.
-    <div className={`pull-row issues-row${selected ? ' is-selected' : ''}`}
-      onClick={event => { if (!(event.target instanceof Element && event.target.closest('button'))) onPick(); }}>
-      <button type="button" className="issues-row__select" aria-pressed={selected} onClick={onPick}>
-      <span className="pull-row__title">
-        <span className="pull-row__state issues-row__state" aria-hidden="true"><IssueIcon /></span>
-        <span>{issue.title} <small>#{issue.number}</small> {issue.isEpic && <EpicBadge />}</span>
+  return <ListCard selected={selected} onPick={onPick} state={<IssueIcon />} openLabel={`Open issue #${issue.number}`}
+    title={<>{issue.title} <small>#{issue.number}</small> {issue.isEpic && <EpicBadge />}</>}
+    labels={issue.labels.length > 0 && (
+      <span className="pull-row__labels">
+        {issue.labels.map(label => <button type="button" key={label}
+          aria-label={`Filter by label ${label}`} aria-pressed={labelFilter === label} onClick={() => onFilterLabel(label)}>
+          <LabelChip size="sm" color={nearestLabelColor(labelColors[label])}>{label}</LabelChip>
+        </button>)}
       </span>
-      </button>
-      {issue.labels.length > 0 && (
-        <span className="pull-row__labels">
-          {issue.labels.map(label => <button type="button" key={label}
-            aria-label={`Filter by label ${label}`} aria-pressed={labelFilter === label} onClick={() => onFilterLabel(label)}>
-            <LabelChip size="sm" color={nearestLabelColor(labelColors[label])}>{label}</LabelChip>
-          </button>)}
-        </span>
-      )}
-      {issue.assignees.length > 0 && (
-        <span className="pull-row__stats issues-row__stats">
-          <span className="issues-row__assignees">Assigned to {issue.assignees.join(', ')}</span>
-        </span>
-      )}
-      <div className="issues-row__footer">
-        <button type="button" className="issues-row__select" aria-label={`Open issue #${issue.number}`} onClick={onPick}>
-          <span className="pull-row__meta">
-            <Avatar login={owner} size={16} />
-            <span className="pull-row__meta-name" title={repository}>{repository}</span>
-            <span>·</span>
-            <Avatar login={issue.author} avatarUrl={issue.authorAvatarUrl} size={16} />
-            <span className="pull-row__meta-name" title={issue.author}>{issue.author}</span>
-            <span>·</span>
-            <span className="pull-row__meta-time">{relativeTime(issue.updatedAt)}</span>
-            <span>·</span>
-            <span className="pull-row__comments"><CommentIcon />{issue.commentCount}</span>
-          </span>
-        </button>
-        {actions}
-      </div>
-    </div>
-  );
+    )}
+    assignees={issue.assignees}
+    meta={<>
+      <Avatar login={owner} size={16} />
+      <span className="pull-row__meta-name" title={repository}>{repository}</span>
+      <span>·</span>
+      <Avatar login={issue.author} avatarUrl={issue.authorAvatarUrl} size={16} />
+      <span className="pull-row__meta-name" title={issue.author}>{issue.author}</span>
+      <span>·</span>
+      <span className="pull-row__meta-time">{relativeTime(issue.updatedAt)}</span>
+      <span>·</span>
+      <span className="pull-row__comments"><CommentIcon />{issue.commentCount}</span>
+    </>}
+    actions={actions} />;
 }
 
 export function IssueIcon() {

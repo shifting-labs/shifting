@@ -14,8 +14,10 @@
 package io.github.shiftinglabs.shifting.persistence.sqlite.store;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.ImmutableSetMultimap;
 import com.google.common.collect.Multimaps;
+import io.github.shiftinglabs.shifting.core.domain.IssueFilter;
 import io.github.shiftinglabs.shifting.core.domain.OpenIssuePage;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
@@ -61,27 +63,53 @@ public class SqliteRepositoryIssueStore
 
     @Override
     @Transactional(readOnly = true)
-    public RepositoryIssuePage findPage(long repositoryId, RepoRef repositoryRef, int page, int pageSize)
+    public RepositoryIssuePage findPage(long repositoryId, RepoRef repositoryRef, IssueFilter filter, int page, int pageSize)
     {
         requireNonNull(repositoryRef, "repositoryRef is null");
-        RepositoryIssueSyncEntity sync = repository.findById(repositoryId).orElse(null);
+        Optional<Instant> syncedAt = repository.findById(repositoryId).map(RepositoryIssueSyncEntity::getSyncedAt);
+        if (!filter.isEmpty()) {
+            List<OpenIssuePage.Row> found = matching(ImmutableSet.of(repositoryId), filter);
+            List<RepositoryIssue> shown = slice(found, page, pageSize).stream().map(OpenIssuePage.Row::issue).collect(ImmutableList.toImmutableList());
+            return new RepositoryIssuePage(repositoryId, repositoryRef, shown, page, pageSize, found.size(), (long) (page + 1) * pageSize < found.size(), syncedAt);
+        }
         var rows = issueRows.findByRepositoryId(repositoryId, PageRequest.of(page, pageSize, NEWEST_FIRST));
         return new RepositoryIssuePage(
                 repositoryId, repositoryRef, rows.stream().map(RepositoryIssueEntity::toDomain).collect(ImmutableList.toImmutableList()), page, pageSize, rows.getTotalElements(),
-                rows.hasNext(), Optional.ofNullable(sync).map(RepositoryIssueSyncEntity::getSyncedAt));
+                rows.hasNext(), syncedAt);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public OpenIssuePage findPageAcross(Set<Long> repositoryIds, int page, int pageSize)
+    public OpenIssuePage findPageAcross(Set<Long> repositoryIds, IssueFilter filter, int page, int pageSize)
     {
         checkArgument(pageSize > 0, "pageSize must be positive");
         if (repositoryIds.isEmpty()) {
-            return new OpenIssuePage(ImmutableList.of(), page, 0, false);
+            return new OpenIssuePage(ImmutableList.of(), page, 0, false, Optional.empty());
+        }
+        Optional<Instant> syncedAt = repository.findAllById(repositoryIds).stream().map(RepositoryIssueSyncEntity::getSyncedAt).min(Instant::compareTo);
+        if (!filter.isEmpty()) {
+            List<OpenIssuePage.Row> found = matching(repositoryIds, filter);
+            return new OpenIssuePage(slice(found, page, pageSize), page, found.size(), (long) (page + 1) * pageSize < found.size(), syncedAt);
         }
         var rows = issueRows.findByRepositoryIdIn(repositoryIds, PageRequest.of(page, pageSize, NEWEST_FIRST));
         return new OpenIssuePage(rows.stream().map(row -> new OpenIssuePage.Row(row.getRepositoryId(), row.toDomain())).collect(ImmutableList.toImmutableList()),
-                page, rows.getTotalElements(), rows.hasNext());
+                page, rows.getTotalElements(), rows.hasNext(), syncedAt);
+    }
+
+    // ponytail: a filter reads every stored open issue of these repositories and matches in memory, a few thousand rows at most;
+    // move the match into SQL if one repository's open issues grow past that.
+    private List<OpenIssuePage.Row> matching(Set<Long> repositoryIds, IssueFilter filter)
+    {
+        return issueRows.findByRepositoryIdIn(repositoryIds, NEWEST_FIRST).stream()
+                .map(row -> new OpenIssuePage.Row(row.getRepositoryId(), row.toDomain()))
+                .filter(row -> filter.matches(row.issue()))
+                .collect(ImmutableList.toImmutableList());
+    }
+
+    private static <T> List<T> slice(List<T> rows, int page, int pageSize)
+    {
+        long from = Math.min((long) page * pageSize, rows.size());
+        return rows.subList((int) from, (int) Math.min(from + pageSize, rows.size()));
     }
 
     @Override

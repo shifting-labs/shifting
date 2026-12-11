@@ -19,6 +19,7 @@ import io.github.shiftinglabs.shifting.app.repository.github.GitHubPullRequestWr
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubRepoClient;
 import io.github.shiftinglabs.shifting.app.service.hosting.GitHubIssueClient;
 import io.github.shiftinglabs.shifting.app.service.recent.RecentTouchRecorder;
+import io.github.shiftinglabs.shifting.core.domain.IssueFilter;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
 import io.github.shiftinglabs.shifting.core.domain.RecentReason;
@@ -173,12 +174,12 @@ class TestWorkspaceIssueService
         RepositoryIssuePage expected = new RepositoryIssuePage(
                 100, DIRECT, ImmutableList.of(issue(1)), 2, 50, 101, false, Optional.of(NOW));
         workspaces.put("direct", direct);
-        when(issueStore.findPage(100, DIRECT, 2, 50)).thenReturn(expected);
+        when(issueStore.findPage(100, DIRECT, IssueFilter.NONE, 2, 50)).thenReturn(expected);
         when(issueStore.find(100, 7)).thenReturn(Optional.of(issue(7)));
 
-        assertThat(service.list("direct", 2, 50)).isSameAs(expected);
+        assertThat(service.list("direct", IssueFilter.NONE, 2, 50)).isSameAs(expected);
         assertThat(service.find("direct", 7)).contains(issue(7));
-        verify(issueStore).findPage(100, DIRECT, 2, 50);
+        verify(issueStore).findPage(100, DIRECT, IssueFilter.NONE, 2, 50);
         verify(issueStore).find(100, 7);
         verifyNoInteractions(hosting, issueWrites, issueReads, timelineReads);
     }

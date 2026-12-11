@@ -14,14 +14,7 @@
 import { Button, LabelChip, nearestLabelColor, Prose } from '@shifting/ui/slate';
 import { useAgentAvailability } from '../agents/availability';
 import { CircleCheck, ExternalLink, User } from 'lucide-react';
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type MouseEvent as ReactMouseEvent,
-  type UIEvent as ReactUIEvent,
-} from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Avatar from '../Avatar';
 import CopyLinkButton from '@shifting/ui/CopyLinkButton';
 import { useZoom, ZoomActions, ZoomScrim } from '../Zoom';
@@ -31,7 +24,6 @@ import '../css/issues.css';
 import PinButton from '../home/PinButton';
 import { issueAttentionItem, issueAttentionKey, loadHandled } from '../home/attention';
 import { completeAttentionVisit, recordAttentionAction, useAttentionVisit } from '../home/useAttentionVisit';
-import type { NavigationMode } from '../navigationHistory';
 import { SkeletonTimeline } from '../pulls/DetailSkeleton';
 import MarkdownBody, { GitHubReferenceLink, linkIssueNumbers } from '../pulls/MarkdownBody';
 import { CardHeader, DiscussionComposer, type QuoteRequest } from '../pulls/PullOverview';
@@ -39,8 +31,7 @@ import { MetadataPicker, toggleSelection } from '../pulls/PullMetadata';
 import { reactionEmoji } from '../pulls/PullReactions';
 import type { MentionCandidate } from '../pulls/useMentions';
 import { errorMessage } from '../errorMessage';
-import { PaneIcon, RefreshIcon } from '../pulls/PullsScreen';
-import { parsePullSearch, pullRequestMatchesSearch } from '../pulls/model';
+import { RefreshIcon } from '../pulls/PullsScreen';
 import { useRecentTouch } from '../recent/useRecentTouch';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import type {
@@ -56,22 +47,14 @@ import type {
   WorkspaceIssueTypeDto,
 } from '../types';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
-import { useResizablePane } from '../useResizablePane';
 import { EpicTabs, workProgress } from './EpicTabs';
 import { EpicWork } from './EpicView';
 import { epicIdentity, useWorkItems } from './epics';
 import { notifyIssueDevelopmentChanged } from './issueDevelopment';
-import { EpicBadge, IssueDevelopmentActions, IssueIcon, IssueRow, type Issue } from './IssueRow';
+import { EpicBadge, IssueDevelopmentActions, IssueIcon, type Issue } from './IssueRow';
 import { useUnmarkEpic } from './useUnmarkEpic';
-import { workspaceRoute } from './model';
 
-const DETAIL_MIN = 680;
-const DETAIL_MAX = 1600;
-const DETAIL_DEFAULT = 1120;
 const PAGE_SIZE = 50;
-const ISSUES_REREAD_MS = 30_000;
-// The backend syncs every open issue only every few hours; opening the tab syncs a copy older than this.
-const ISSUES_SYNC_ON_OPEN_MS = 10 * 60_000;
 const HIDDEN_EVENTS = new Set(['comment_deleted', 'mentioned', 'subscribed', 'unsubscribed']);
 
 type IssueDetailBridge = Pick<Bridge, 'fetchWorkspaceIssueDetail' | 'refreshWorkspaceIssueDetail'>;
@@ -90,24 +73,21 @@ export async function loadWorkspaceIssueDetail(
     : detail;
 }
 
-export default function WorkspaceIssuesScreen({ workspaceId, repository, initialIssueNumber, onSelectIssue, onStartDevelopment, onViewTask, onClose, pane = false, openOnWork = false }: {
+export default function WorkspaceIssuesScreen({ workspaceId, repository, initialIssueNumber, onStartDevelopment, onViewTask, onChanged, onClose, openOnWork = false }: {
   workspaceId: string;
   repository: string;
   initialIssueNumber: number | null;
-  onSelectIssue?: (number: number, mode: NavigationMode) => void;
   onStartDevelopment?: (number: number, launch: TaskLaunch) => void;
   onViewTask?: (link: IssueDevelopmentTaskDto) => void;
-  /** Shows only initialIssueNumber over the current page, without the list or navigation. */
+  /** After the issue is closed or changed, so a list beside it can reread. */
+  onChanged?: () => void;
+  /** Shows the issue over the current page rather than in another page's detail pane. */
   onClose?: () => void;
-  /** Shows only initialIssueNumber in place, as another page's detail pane. */
-  pane?: boolean;
   /** Opened from the Epic drawer: an Epic shows its Work tab first. */
   openOnWork?: boolean;
 }) {
   const availability = useAgentAvailability(workspaceId);
   const overlay = onClose !== undefined;
-  // One issue and no list: over the page, or in another page's pane.
-  const single = overlay || pane;
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const close = useCallback(() => {
     if (initialIssueNumber !== null) void completeAttentionVisit(issueAttentionKey(repository, initialIssueNumber, workspaceId));
@@ -117,15 +97,10 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
   const [snapshot, setSnapshot] = useState<RepositoryIssueSnapshotDto | null>(null);
   const [previewIssue, setPreviewIssue] = useState<(Issue & { state: string }) | null>(null);
   const [metadata, setMetadata] = useState<RepositoryMetadataDto | null>(null);
-  const [search, setSearch] = useState('');
-  const [labelFilter, setLabelFilter] = useState('');
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [timeline, setTimeline] = useState<WorkspaceIssueTimelineEventDto[]>([]);
   const [issueType, setIssueType] = useState<WorkspaceIssueTypeDto | null>(null);
-  const [paneOpen, setPaneOpen] = useState(true);
-  const { width: detailWidth, startResize } = useResizablePane(DETAIL_DEFAULT, DETAIL_MIN, DETAIL_MAX, 'start');
   const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -136,9 +111,7 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
   // The issue whose Work tab is showing; another issue picked from the list opens on its own tab.
   const [workFor, setWorkFor] = useState<number | null>(openOnWork ? initialIssueNumber : null);
   const detailRequest = useRef(0);
-  const loadingMoreRequest = useRef(false);
   const openedInitialIssue = useRef<number | null>(null);
-  const routingInitialIssue = useRef<number | null>(null);
   const live = useRef({ snapshot, selectedId });
   live.current = { snapshot, selectedId };
 
@@ -173,9 +146,9 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
     setSnapshot(value);
     setSelectedId(current => value.issues.some(issue => issue.id === current)
       ? current
-      // A single issue was asked for; the first row of the list must never stand in for it.
-      : single ? null : value.issues[0]?.id ?? null);
-  }, [single]);
+      // Only the issue asked for is shown; the page's first row never stands in for it.
+      : null);
+  }, []);
 
   const loadDetail = useCallback(async (issueNumber: number, refresh = false) => {
     const request = ++detailRequest.current;
@@ -256,6 +229,7 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
         issues: current.issues.map(candidate => candidate.id === issue.id ? { ...candidate, ...development } : candidate),
       });
       notifyIssueDevelopmentChanged(issue.id);
+      onChanged?.();
     }
     catch (failure) {
       setMutationError(errorMessage(failure));
@@ -278,25 +252,10 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
       notifyIssueDevelopmentChanged();
       // The store has already dropped the issue, so reloading the list here would swap the issue being read.
       setClosedIssueId(issue.id);
+      onChanged?.();
     }
     catch (failure) {
       setMutationError(errorMessage(failure));
-    }
-  };
-
-  const refreshIssues = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const value = await window.bridge.refreshWorkspaceIssues(workspaceId);
-      apply(value);
-      notifyIssueDevelopmentChanged();
-    }
-    catch (failure) {
-      setError(errorMessage(failure));
-    }
-    finally {
-      setLoading(false);
     }
   };
 
@@ -314,23 +273,11 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
     setLoading(true);
     setSnapshot(null);
     setPreviewIssue(null);
-    setSearch('');
-    setLabelFilter('');
-    loadingMoreRequest.current = false;
-    // ponytail: the overlay reads the same stored page as the list and keeps only its own issue;
+    // ponytail: the issue is looked up in the first stored page, then read alone if it is not there;
     // give it a single-issue load if that page ever stops being a local read.
     window.bridge.fetchWorkspaceIssues(workspaceId, 0, PAGE_SIZE)
       .then(value => {
-        if (cancelled) return;
-        apply(value);
-        // A single issue is kept current by the backend's minute refresh; a full sync walks every open issue for nothing.
-        if (single || (value.syncedAt !== null && Date.now() - Date.parse(value.syncedAt) < ISSUES_SYNC_ON_OPEN_MS)) return;
-        // Quiet, like other background refreshes: the stored list stays on screen and a failure says nothing.
-        void window.bridge.refreshWorkspaceIssues(workspaceId).then(fresh => {
-          if (cancelled) return;
-          if ((live.current.snapshot?.page ?? 0) === 0) apply(fresh);
-          notifyIssueDevelopmentChanged();
-        }).catch(() => {});
+        if (!cancelled) apply(value);
       })
       .catch(failure => {
         if (!cancelled) setError(errorMessage(failure));
@@ -340,43 +287,14 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
       .then(value => { if (!cancelled) setMetadata(value); })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [apply, single, workspaceId]);
-
-  // The backend keeps the stored issues current; reread the loaded pages so the open list follows it.
-  useEffect(() => {
-    let cancelled = false;
-    const reread = () => {
-      const loaded = live.current.snapshot;
-      if (document.hidden || loaded === null || loadingMoreRequest.current) return;
-      void Promise.all(Array.from({ length: loaded.page + 1 }, (_, page) => window.bridge.fetchWorkspaceIssues(workspaceId, page, PAGE_SIZE)))
-        .then(pages => {
-          if (cancelled) return;
-          const fresh = pages.reduce(appendIssuePage);
-          setSnapshot(current => current === loaded ? keepSelectedIssue(current, fresh, live.current.selectedId) : current);
-        })
-        .catch(() => {});
-    };
-    const timer = window.setInterval(reread, ISSUES_REREAD_MS);
-    document.addEventListener('visibilitychange', reread);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', reread);
-    };
-  }, [workspaceId]);
+  }, [apply, workspaceId]);
 
   useEffect(() => {
-    if (initialIssueNumber === null) {
-      routingInitialIssue.current = null;
-      return;
-    }
-    if (loading || openedInitialIssue.current === initialIssueNumber) return;
+    if (initialIssueNumber === null || loading || openedInitialIssue.current === initialIssueNumber) return;
     openedInitialIssue.current = initialIssueNumber;
-    routingInitialIssue.current = initialIssueNumber;
     const local = snapshot?.issues.find(issue => issue.number === initialIssueNumber);
     if (local) {
       setSelectedId(local.id);
-      setPaneOpen(true);
       return;
     }
     // Only another issue makes this read stale: a newer page re-runs the effect without reading again.
@@ -396,35 +314,11 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
           issues: [issue, ...current.issues.filter(candidate => candidate.id !== issue.id)],
         } : current);
         setSelectedId(issue.id);
-        setPaneOpen(true);
       })
       .catch(failure => {
         if (!cancelled()) setError(errorMessage(failure));
       });
   }, [initialIssueNumber, loading, snapshot, workspaceId, readPreview]);
-
-  const loadMore = async () => {
-    if (!snapshot?.hasMore || loadingMoreRequest.current) return;
-    loadingMoreRequest.current = true;
-    setLoadingMore(true);
-    try {
-      const next = await window.bridge.fetchWorkspaceIssues(workspaceId, snapshot.page + 1, PAGE_SIZE);
-      setSnapshot(current => current ? appendIssuePage(current, next) : next);
-    }
-    catch (failure) {
-      setError(errorMessage(failure));
-    }
-    finally {
-      loadingMoreRequest.current = false;
-      setLoadingMore(false);
-    }
-  };
-
-  const scrollIssues = (event: ReactUIEvent<HTMLDivElement>) => {
-    // Filtering can clamp the scroll position; only an explicit load should expand filtered results.
-    if (filtering) return;
-    if (nearListEnd(event.currentTarget)) void loadMore();
-  };
 
   const selected = snapshot?.issues.find(issue => issue.id === selectedId) ?? (previewIssue?.id === selectedId ? previewIssue : null);
   // An Epic's issue has its Work tab wherever it opens.
@@ -442,15 +336,6 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
       totalIssues: current.totalIssues - 1,
     } : current);
   }, [closedIssueId, selectedId]);
-
-  useEffect(() => {
-    if (selectedNumber === null) return;
-    if (routingInitialIssue.current !== null) {
-      if (routingInitialIssue.current === selectedNumber) routingInitialIssue.current = null;
-      return;
-    }
-    onSelectIssue?.(selectedNumber, 'replace');
-  }, [onSelectIssue, selectedNumber]);
 
   useEffect(() => {
     setTimeline([]);
@@ -475,8 +360,6 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
     if (previous.split(':')[0] === selectedVersion.split(':')[0] && selectedNumber !== null) void loadDetail(selectedNumber, true);
   }, [loadDetail, selectedNumber, selectedVersion]);
 
-  const resizeDetail = (event: ReactMouseEvent) => startResize(event, event.currentTarget.parentElement?.getBoundingClientRect().width);
-
   // Reading an issue closely and doing nothing is exactly the case the other
   // surfaces miss, so the dwell timer records it.
   useRecentTouch(selected === null ? null : {
@@ -486,82 +369,25 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
     workspaceId,
   });
 
-  const paneShown = (paneOpen || single) && selected !== null;
   const visit = useAttentionVisit(selected === null ? null : {
     ...issueAttentionItem(selected, repository, workspaceId),
     issueState: selected === previewIssue ? previewIssue.state : closedIssueId === selected.id ? 'closed' : 'open',
-  }, paneShown);
-  const labelColors = Object.fromEntries((metadata?.labels ?? []).map(label => [label.name, label.color]));
-  const issues = snapshot?.issues ?? [];
-  const searchTerms = parsePullSearch(search);
-  const rows = issues.filter(issue => (searchTerms === null || pullRequestMatchesSearch(issue, searchTerms))
-    && (labelFilter === '' || issue.labels.includes(labelFilter)));
-  const labels = [...new Set([...issues.flatMap(issue => issue.labels), ...(labelFilter ? [labelFilter] : [])])].sort((a, b) => a.localeCompare(b));
-  const filtering = searchTerms !== null || labelFilter !== '';
+  }, selected !== null);
   const developmentActions = (issue: Issue) => <IssueDevelopmentActions issue={issue}
     onStart={onStartDevelopment === undefined || !availability.any ? undefined : setStartingIssue} onViewTask={onViewTask}
     onToggleEpic={() => requestEpic(issue)} changingEpic={changingEpic !== null} />;
 
   return (
-    <div className={`pulls-page issues-page${overlay ? ' pulls-page--overlay' : ''}${pane ? ' issues-page--pane' : ''}`}
+    <div className={`pulls-page issues-page${overlay ? ' pulls-page--overlay' : ' issues-page--pane'}`}
       ref={overlayRef}
       role={overlay ? 'dialog' : undefined}
       aria-modal={overlay ? true : undefined}
       data-navigation-layer={overlay ? true : undefined}
       aria-label={overlay ? `Issue ${repository} #${initialIssueNumber}` : undefined}
       tabIndex={overlay ? -1 : undefined}>
-      {!single && <section className="pulls-list issues-list">
-        <header className="pulls-list__toolbar">
-          <span className="pulls-scope" title={`Showing ${repository}`}>{repository}</span>
-          <nav className="pulls-tabs" aria-label="Issue filters">
-            <button className="is-active" type="button" aria-pressed="true">Open issues <span className="issues-list__count">{snapshot?.totalIssues ?? 0}</span></button>
-          </nav>
-          <Button variant="ghost" size="icon-sm" className="pulls-toolbar-button" type="button" title="Sync issues" aria-label="Sync issues"
-            disabled={loading} onClick={() => { void refreshIssues(); }}>
-            <RefreshIcon />
-          </Button>
-          <Button variant="ghost" size="icon-sm" className={`pulls-toolbar-button${paneShown ? ' is-active' : ''}`} type="button"
-            title="Toggle issue details" aria-label="Toggle issue details" aria-pressed={paneShown}
-            onClick={() => setPaneOpen(value => !value)}>
-            <PaneIcon />
-          </Button>
-        </header>
-        <div className="pulls-search issues-search">
-          <input type="search" value={search} placeholder="⌕  Search by title, #number, or @author"
-            aria-label="Search issues by title, number, or author" onChange={event => setSearch(event.target.value)} />
-          <select aria-label="Filter issues by label" value={labelFilter} onChange={event => setLabelFilter(event.target.value)}>
-            <option value="">All labels</option>
-            {labels.map(label => <option key={label} value={label}>{label}</option>)}
-          </select>
-        </div>
-        {filtering && <div className="issues-freshness" role="status">{rows.length} of {issues.length} loaded issues</div>}
-        {snapshot?.syncedAt && <div className="issues-freshness">Updated {relativeTime(snapshot.syncedAt)}</div>}
-        {error && <div className="issues-error" role="alert">Could not refresh {repository}. {error}</div>}
-        {mutationError && !paneShown && <div className="issues-error" role="alert">Could not update issue. {mutationError}</div>}
-        <div className="pulls-list__rows" onScroll={scrollIssues}>
-          {loading && !snapshot && <div className="hp-loading">Loading…</div>}
-          {!loading && snapshot && rows.length === 0 && <div className="hp-empty">
-            {filtering ? 'No loaded issues match your filters.' : `No open issues for ${repository}.`}
-          </div>}
-          {rows.map(issue => (
-            <IssueRow key={issue.id} issue={issue} repository={repository} labelColors={labelColors}
-              labelFilter={labelFilter} onFilterLabel={label => setLabelFilter(current => current === label ? '' : label)}
-              actions={developmentActions(issue)}
-              selected={issue.id === selectedId} onPick={() => {
-                onSelectIssue?.(issue.number, 'push');
-                setSelectedId(issue.id);
-                setPaneOpen(true);
-              }} />
-          ))}
-          {snapshot?.hasMore && <button type="button" className="issues-load-more" disabled={loading || loadingMore}
-            onClick={() => { void loadMore(); }}>Load more issues</button>}
-          {loadingMore && <div className="issues-page-loading">Loading more…</div>}
-        </div>
-      </section>}
-
       {overlay && !zoom.full && <ZoomScrim onClose={zoom.close} />}
 
-      {single && selected === null && (
+      {selected === null && (
         <section className={`pull-detail issues-detail${overlay ? ` ${zoom.cardClass}` : ''}`}>
           <div className="pull-detail__body">
             {error
@@ -571,11 +397,8 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
         </section>
       )}
 
-      {paneShown && selected && (
-        <section className={`pull-detail issues-detail${overlay ? ` ${zoom.cardClass}` : ''}`}
-          style={single ? undefined : { width: detailWidth }}>
-          {!single && <div className="pull-detail__resize" role="separator" aria-orientation="vertical"
-            aria-label="Resize issue panes" onMouseDown={resizeDetail} title="Drag to resize" />}
+      {selected && (
+        <section className={`pull-detail issues-detail${overlay ? ` ${zoom.cardClass}` : ''}`}>
           <header className="pull-detail__header pull-detail__header--tabs">
             <div className="pull-detail__toolbar">
               {epic !== null && <EpicTabs source={<><IssueIcon /> Issue #{selected.number}</>} progress={workProgress(work, epicIdentity(epic))} work={workShown}
@@ -585,12 +408,7 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
                   reference: `${repository} #${selected.number}`, target: { kind: 'issue', repo: repository, number: selected.number, workspaceId } }} />
                 <Button variant="ghost" size="icon-sm" className="pull-detail__icon-action" type="button" title="Refresh" aria-label="Refresh" disabled={detailLoading}
                   onClick={() => { void (selected === previewIssue ? refreshPreview(selected.number) : loadDetail(selected.number, true)); }}><RefreshIcon /></Button>
-                {overlay
-                  ? <ZoomActions {...zoom} label="issue details" className="pull-detail__icon-action" />
-                  : !pane && <Button size="sm" className="pull-detail__review-action" type="button"
-                    onClick={() => { window.location.hash = `${workspaceRoute(workspaceId, 'issues')}?new=issue`; }}>
-                    New issue
-                  </Button>}
+                {overlay && <ZoomActions {...zoom} label="issue details" className="pull-detail__icon-action" />}
               </div>
             </div>
           </header>
@@ -639,34 +457,6 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
     </div>
   );
 }
-
-/** A reread replaces the list, but the issue being read stays in its row even after the store dropped it. */
-export function keepSelectedIssue(
-  current: RepositoryIssueSnapshotDto,
-  fresh: RepositoryIssueSnapshotDto,
-  selectedId: number | null,
-): RepositoryIssueSnapshotDto {
-  const index = current.issues.findIndex(issue => issue.id === selectedId);
-  if (index < 0 || fresh.issues.some(issue => issue.id === selectedId)) return fresh;
-  return { ...fresh, issues: [...fresh.issues.slice(0, index), current.issues[index], ...fresh.issues.slice(index)] };
-}
-
-export function appendIssuePage(
-  current: RepositoryIssueSnapshotDto,
-  next: RepositoryIssueSnapshotDto,
-): RepositoryIssueSnapshotDto {
-  if (current.repositoryId !== next.repositoryId || next.page !== current.page + 1) return current;
-  return { ...next, issues: appendNew(current.issues, next.issues) };
-}
-
-/** A next page's rows after the loaded ones, without those already loaded. */
-export function appendNew<T extends { id: string | number }>(loaded: T[], next: T[]): T[] {
-  const ids = new Set(loaded.map(item => item.id));
-  return [...loaded, ...next.filter(item => !ids.has(item.id))];
-}
-
-/** Whether a paged list is scrolled close enough to its end to read the next page. */
-export const nearListEnd = (list: HTMLElement): boolean => list.scrollHeight - list.scrollTop - list.clientHeight < 240;
 
 type IssueMetadataPickerKind = 'participants' | 'assignees' | 'labels';
 

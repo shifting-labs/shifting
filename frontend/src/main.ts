@@ -21,7 +21,7 @@ import {
   parseTeamActivity, parseTeamContributors, parseTeamCreateInput, parseTeamDirectory, parseTeamInput, parseTeamMemberInput, parseTeamQuery, parseTeams, teamAccountId, teamId, teamMemberId,
 } from './teams/contracts';
 import type { TeamDirectory } from './teams/types';
-import { parseUnifiedWorkItem, parseUnifiedWorkItemPage, parseWorkItemContextLink, type Publication, parseConcludedEpics, parseEpicDraftReply, parseEpicJoin, parseEpicRecord, type EpicDraftMessage, parseWorkItem, type CreateWorkItem, type WorkItemDecision, parseGoalItem, parseList, type GoalItemKind, type CloseRule,
+import { parseUnifiedWorkItem, parseWorkItemContextLink, type Publication, parseConcludedEpics, parseEpicDraftReply, parseEpicJoin, parseEpicRecord, type EpicDraftMessage, parseWorkItem, type CreateWorkItem, type WorkItemDecision, parseGoalItem, parseList, type GoalItemKind, type CloseRule,
   parseWorkDraftReply, type WorkDraftDto, type WorkDraftMessage } from './workitems/contracts';
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, screen, session, shell, systemPreferences } from 'electron';
 import fs from 'node:fs';
@@ -147,6 +147,7 @@ import type {
   PullRequestDto,
   PullRequestRoute,
   RecentDraftRequest,
+  IssueFilter,
   RecentFilterQuery,
   RecentTouchRequest,
   ReminderDto,
@@ -2546,10 +2547,13 @@ function registerIpc(): void {
   ipcMain.handle('workspaces:list-retired', () => backendJson(`${backendBase()}/api/workspaces/retired`));
   ipcMain.handle('workspaces:get', (_event, workspaceId: string) =>
     backendJson(workspaceUrl(workspaceId)));
+  // Only the filters in use go out, so an empty filter asks for the plain stored page.
+  const issueFilterParams = (filter?: IssueFilter): Record<string, string> =>
+    Object.fromEntries(Object.entries(filter ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== ''));
   ipcMain.handle('workspaces:metadata', (_event, workspaceId: string) =>
     backendJson(workspaceUrl(workspaceId, `/metadata`)));
-  ipcMain.handle('workspaces:issues', (_event, workspaceId: string, page: number, pageSize: number) =>
-    backendJson(`${workspaceUrl(workspaceId, `/issues`)}?${new URLSearchParams({ page: String(page), size: String(pageSize) })}`));
+  ipcMain.handle('workspaces:issues', (_event, workspaceId: string, page: number, pageSize: number, filter?: IssueFilter) =>
+    backendJson(`${workspaceUrl(workspaceId, `/issues`)}?${new URLSearchParams({ page: String(page), size: String(pageSize), ...issueFilterParams(filter) })}`));
   ipcMain.handle('workspaces:issue', (_event, workspaceId: string, issueNumber: number) =>
     backendJson(workspaceUrl(workspaceId, `/issues/${encodeURIComponent(issueNumber)}`)));
   ipcMain.handle('workspaces:issue:preview', (_event, workspaceId: string, issueNumber: number) =>
@@ -2568,8 +2572,8 @@ function registerIpc(): void {
     backendJson(workItemsUrl(workspaceId, `/catalog?localOnly=${localOnly}`)).then(items => parseList(items, parseUnifiedWorkItem, 'work items')));
   ipcMain.handle('work-items:catalog-everywhere', () =>
     backendJson(`${backendBase()}/api/work-items/catalog`).then(items => parseList(items, parseUnifiedWorkItem, 'work items')));
-  ipcMain.handle('work-items:issues', (_event, provider: string, page: number, size: number) =>
-    backendJson(`${backendBase()}/api/work-items/issues?${new URLSearchParams({ provider, page: String(page), size: String(size) })}`).then(parseUnifiedWorkItemPage));
+  ipcMain.handle('work-items:issues', (_event, provider: string, page: number, size: number, filter?: IssueFilter) =>
+    backendJson(`${backendBase()}/api/work-items/issues?${new URLSearchParams({ provider, page: String(page), size: String(size), ...issueFilterParams(filter) })}`));
   ipcMain.handle('work-items:link', (_event, workspaceId: string, itemId: string, expectedRevision: number, kind: GoalItemKind, key: string) =>
     backendJson(workItemsUrl(workspaceId, `/${encodeURIComponent(itemId)}/links`), jsonInit('PUT', { expectedRevision, kind, key })).then(parseWorkItem));
   ipcMain.handle('work-items:unlink', (_event, workspaceId: string, itemId: string, expectedRevision: number, kind: GoalItemKind, key: string) =>

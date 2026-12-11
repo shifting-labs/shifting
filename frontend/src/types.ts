@@ -642,6 +642,9 @@ export type RepositoryIssueSnapshotDto = {
   syncedAt: string | null;
 };
 
+/** What an issue list narrows to: `q` holds title words, `#number` or `@author`; every stored open issue is matched. */
+export type IssueFilter = { q?: string; label?: string; assignee?: string };
+
 export type WorkspaceIssueTimelineEventDto = {
   remoteId: number | null;
   event: string;
@@ -2798,7 +2801,7 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   listRetiredWorkspaces: () => Promise<WorkspaceDto[]>;
   getWorkspace: (workspaceId: string) => Promise<WorkspaceDto>;
   getWorkspaceMetadata: (workspaceId: string) => Promise<RepositoryMetadataDto>;
-  fetchWorkspaceIssues: (workspaceId: string, page: number, pageSize: number) => Promise<RepositoryIssueSnapshotDto>;
+  fetchWorkspaceIssues: (workspaceId: string, page: number, pageSize: number, filter?: IssueFilter) => Promise<RepositoryIssueSnapshotDto>;
   fetchWorkspaceIssuePreview: (workspaceId: string, issueNumber: number) => Promise<GitHubIssuePreviewDto>;
   fetchWorkspaceIssue: (workspaceId: string, issueNumber: number) => Promise<RepositoryIssueSnapshotDto['issues'][number] | null>;
   fetchWorkspaceIssueAttention: (workspaceId: string, etag?: string | null) => Promise<IssueAttentionRead>;

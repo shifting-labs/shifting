@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.persistence.sqlite.store;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.shifting.core.domain.IssueFilter;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryContributor;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
@@ -141,7 +142,7 @@ class TestSqliteRepositoryMetadataStore
         issueStore.saveSyncPage(100, ImmutableList.of(issue));
         issueStore.completeSync(100, ImmutableSet.of(issue.id()), NOW);
 
-        var page = issueStore.findPage(100, REPOSITORY, 0, 50);
+        var page = issueStore.findPage(100, REPOSITORY, IssueFilter.NONE, 0, 50);
         assertThat(page.issues()).containsExactly(issue);
         assertThat(issueStore.find(100, 7)).contains(issue);
         assertThat(issueStore.find(100, 8)).isEmpty();
@@ -193,7 +194,7 @@ class TestSqliteRepositoryMetadataStore
         issueStore.delete(100, 7);
 
         assertThat(issueStore.find(100, 7)).isEmpty();
-        assertThat(issueStore.findPage(100, REPOSITORY, 0, 50).totalIssues()).isZero();
+        assertThat(issueStore.findPage(100, REPOSITORY, IssueFilter.NONE, 0, 50).totalIssues()).isZero();
     }
 
     @Test
@@ -218,8 +219,8 @@ class TestSqliteRepositoryMetadataStore
         issueStore.saveSyncPage(100, issues.subList(30, 55));
         issueStore.completeSync(100, issues.stream().map(RepositoryIssue::id).collect(toImmutableSet()), NOW);
 
-        var first = issueStore.findPage(100, REPOSITORY, 0, 50);
-        var second = issueStore.findPage(100, REPOSITORY, 1, 50);
+        var first = issueStore.findPage(100, REPOSITORY, IssueFilter.NONE, 0, 50);
+        var second = issueStore.findPage(100, REPOSITORY, IssueFilter.NONE, 1, 50);
 
         assertThat(first.issues()).hasSize(50);
         assertThat(first.issues().getFirst().number()).isEqualTo(55);

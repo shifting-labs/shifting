@@ -20,6 +20,7 @@ import io.github.shiftinglabs.shifting.core.domain.GoalItem;
 import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
 import io.github.shiftinglabs.shifting.core.domain.HostedIssueSource;
 import io.github.shiftinglabs.shifting.core.domain.IssueEpic;
+import io.github.shiftinglabs.shifting.core.domain.IssueFilter;
 import io.github.shiftinglabs.shifting.core.domain.JiraIssueSource;
 import io.github.shiftinglabs.shifting.core.domain.OpenIssuePage;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
@@ -166,8 +167,8 @@ public class WorkItemCatalog
         return rows.values().stream().sorted(Comparator.comparing(UnifiedWorkItem::updatedAt).reversed()).collect(toImmutableList());
     }
 
-    /** A page of the open issues stored for every watched repository this provider hosts, the most recently updated first. */
-    public UnifiedWorkItemPage listOpenIssues(HostingProvider provider, int page, int pageSize)
+    /** A page of the open issues stored for every watched repository this provider hosts that match the filter, the most recently updated first. */
+    public WatchedIssuePage listOpenIssues(HostingProvider provider, IssueFilter filter, int page, int pageSize)
     {
         requireNonNull(provider, "provider is null");
         Map<Long, Workspace> watched = new LinkedHashMap<>();
@@ -176,9 +177,9 @@ public class WorkItemCatalog
                 workspaces.findHostingRepositoryId(workspace.id()).ifPresent(id -> watched.putIfAbsent(id, workspace));
             }
         }
-        OpenIssuePage found = issues.findPageAcross(watched.keySet(), page, pageSize);
-        return new UnifiedWorkItemPage(found.rows().stream().map(row -> issueItem(watched.get(row.repositoryId()), row.issue())).collect(toImmutableList()),
-                found.page(), found.totalIssues(), found.hasMore());
+        OpenIssuePage found = issues.findPageAcross(watched.keySet(), filter, page, pageSize);
+        return new WatchedIssuePage(found.rows().stream().map(row -> new WatchedIssuePage.Row(watched.get(row.repositoryId()), row.issue())).collect(toImmutableList()),
+                found.page(), found.totalIssues(), found.hasMore(), found.syncedAt());
     }
 
     private static UnifiedWorkItem local(Workspace owner, WorkItem item, Optional<WorkItemView> view)

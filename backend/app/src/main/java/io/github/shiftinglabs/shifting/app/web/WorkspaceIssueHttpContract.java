@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.app.web;
 
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import io.github.shiftinglabs.shifting.app.agent.IssueDevelopmentService;
+import io.github.shiftinglabs.shifting.app.workitem.WatchedIssuePage;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssuePage;
@@ -25,6 +26,9 @@ import java.util.Map;
 import java.util.Optional;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
+import static java.util.stream.Collectors.groupingBy;
+import static java.util.stream.Collectors.mapping;
 
 /** Adds local development state without putting it into the replaceable issue cache. */
 final class WorkspaceIssueHttpContract
@@ -43,12 +47,28 @@ final class WorkspaceIssueHttpContract
                 page.page(), page.pageSize(), page.totalIssues(), page.hasMore(), page.syncedAt());
     }
 
+    /** Every watched repository's page, each issue with the workspace and repository it belongs to. */
+    static WatchedPage watched(WatchedIssuePage page, IssueDevelopmentService development)
+    {
+        Map<String, Map<Long, IssueDevelopmentService.Metadata>> metadata = page.issues().stream()
+                .collect(groupingBy(row -> row.workspace().id(), mapping(row -> row.issue().id(), toImmutableList())))
+                .entrySet().stream().collect(toImmutableMap(Map.Entry::getKey, entry -> development.metadata(entry.getKey(), entry.getValue())));
+        return new WatchedPage(page.issues().stream()
+                .map(row -> new WatchedIssue(issue(row.issue(), metadata.get(row.workspace().id()).get(row.issue().id())), row.workspace().id(),
+                        row.workspace().monitoredRepository().fullName()))
+                .collect(toImmutableList()), page.page(), page.totalIssues(), page.hasMore(), page.syncedAt());
+    }
+
     private static Issue issue(RepositoryIssue issue, IssueDevelopmentService.Metadata metadata)
     {
         return new Issue(issue, metadata.epicId(), metadata.isEpic(), metadata.developmentTask());
     }
 
     record Issue(@JsonUnwrapped RepositoryIssue issue, String epicId, boolean isEpic, Optional<IssueDevelopmentService.TaskLink> developmentTask) {}
+
+    record WatchedIssue(@JsonUnwrapped Issue issue, String workspaceId, String repository) {}
+
+    record WatchedPage(List<WatchedIssue> issues, int page, long totalIssues, boolean hasMore, Optional<Instant> syncedAt) {}
 
     record Page(
             long repositoryId,

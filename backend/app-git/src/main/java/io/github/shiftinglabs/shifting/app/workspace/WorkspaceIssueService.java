@@ -19,6 +19,7 @@ import io.github.shiftinglabs.shifting.app.service.hosting.HostingIntegrations;
 import io.github.shiftinglabs.shifting.app.service.recent.RecentTouchRecorder;
 import io.github.shiftinglabs.shifting.core.domain.HostedIssuePreview;
 import io.github.shiftinglabs.shifting.core.domain.HostedIssueSource;
+import io.github.shiftinglabs.shifting.core.domain.IssueFilter;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
 import io.github.shiftinglabs.shifting.core.domain.RecentReason;
 import io.github.shiftinglabs.shifting.core.domain.RecentTextKind;
@@ -105,12 +106,12 @@ public class WorkspaceIssueService
      * @param workspaceId workspace used to resolve the stable monitored repository ID
      * @return one cached page of open issues and its freshness timestamp
      */
-    public RepositoryIssuePage list(String workspaceId, int page, int pageSize)
+    public RepositoryIssuePage list(String workspaceId, IssueFilter filter, int page, int pageSize)
     {
         Workspace workspace = requireWorkspace(workspaces, workspaceId);
         checkArgument(page >= 0, "page is negative");
         checkArgument(pageSize > 0 && pageSize <= 100, "pageSize must be between 1 and 100");
-        return cachedPage(workspace, page, pageSize);
+        return cachedPage(workspace, filter, page, pageSize);
     }
 
     /** Returns one issue from the local projection without contacting its hosting server. */
@@ -334,7 +335,7 @@ public class WorkspaceIssueService
     public void refreshIssuesOlderThan(String workspaceId, Duration age)
     {
         Workspace workspace = requireWorkspace(workspaces, workspaceId);
-        Optional<Instant> synced = cachedPage(workspace, 0, 1).syncedAt();
+        Optional<Instant> synced = cachedPage(workspace, IssueFilter.NONE, 0, 1).syncedAt();
         if (synced.filter(at -> at.plus(age).isAfter(clock.instant())).isEmpty()) {
             refreshIssues(workspaceId);
         }
@@ -346,7 +347,7 @@ public class WorkspaceIssueService
         WorkspaceHostingRead route = hosting.captureRead(workspaceId);
         return refreshLocked(workspaceId, locks.get(route.repository().id()), () -> {
             refreshIssueRows(workspaceId, route);
-            return issues.findPage(route.repository().id(), workspace.monitoredRepository(), 0, 50);
+            return issues.findPage(route.repository().id(), workspace.monitoredRepository(), IssueFilter.NONE, 0, 50);
         });
     }
 
@@ -421,9 +422,9 @@ public class WorkspaceIssueService
                 .orElseGet(() -> RepositoryIssueDetail.empty(workspaces.findHostingRepositoryId(workspace.id()).orElse(workspace.monitoredRepositoryId()), issueNumber));
     }
 
-    private RepositoryIssuePage cachedPage(Workspace workspace, int page, int pageSize)
+    private RepositoryIssuePage cachedPage(Workspace workspace, IssueFilter filter, int page, int pageSize)
     {
-        return workspaces.findHostingRepositoryId(workspace.id()).map(id -> issues.findPage(id, workspace.monitoredRepository(), page, pageSize))
+        return workspaces.findHostingRepositoryId(workspace.id()).map(id -> issues.findPage(id, workspace.monitoredRepository(), filter, page, pageSize))
                 .orElseGet(() -> new RepositoryIssuePage(workspace.monitoredRepositoryId(), workspace.monitoredRepository(),
                         ImmutableList.of(), page, pageSize, 0, false, Optional.empty()));
     }

@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.core.store;
 
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.core.domain.IssueFilter;
 import io.github.shiftinglabs.shifting.core.domain.OpenIssuePage;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
@@ -28,10 +29,11 @@ import java.util.Set;
 
 public interface RepositoryIssueStore
 {
-    RepositoryIssuePage findPage(long repositoryId, RepoRef repository, int page, int pageSize);
+    /** One page of the repository's stored open issues that match the filter, the most recently updated first. */
+    RepositoryIssuePage findPage(long repositoryId, RepoRef repository, IssueFilter filter, int page, int pageSize);
 
-    /** One page of these repositories' stored open issues together, the most recently updated first. */
-    OpenIssuePage findPageAcross(Set<Long> repositoryIds, int page, int pageSize);
+    /** One page of these repositories' stored open issues that match the filter, together, the most recently updated first. */
+    OpenIssuePage findPageAcross(Set<Long> repositoryIds, IssueFilter filter, int page, int pageSize);
 
     Optional<RepositoryIssue> find(long repositoryId, int issueNumber);
 
@@ -47,7 +49,7 @@ public interface RepositoryIssueStore
 
     default RepositoryIssuePage findPage(WorkspaceStore workspaces, Workspace workspace, int page, int pageSize)
     {
-        return workspaces.findHostingRepositoryId(workspace.id()).map(id -> findPage(id, workspace.monitoredRepository(), page, pageSize))
+        return workspaces.findHostingRepositoryId(workspace.id()).map(id -> findPage(id, workspace.monitoredRepository(), IssueFilter.NONE, page, pageSize))
                 .orElseGet(() -> new RepositoryIssuePage(workspace.monitoredRepositoryId(), workspace.monitoredRepository(),
                         ImmutableList.of(), page, pageSize, 0, false, Optional.empty()));
     }

@@ -29,6 +29,7 @@ import io.github.shiftinglabs.shifting.core.ci.CiAutofixRun;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixRunId;
 import io.github.shiftinglabs.shifting.core.domain.Epic;
 import io.github.shiftinglabs.shifting.core.domain.FetchedPullRequest;
+import io.github.shiftinglabs.shifting.core.domain.IssueFilter;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
 import io.github.shiftinglabs.shifting.core.domain.RecentItemType;
@@ -325,7 +326,7 @@ class TestSqliteWorkspaceStore
         assertThat(select("SELECT i.workItemId FROM WorkItemIdentityEntity i", String.class)).containsExactly(retained.id() + ":work");
         assertThat(select("SELECT s.key FROM AppSettingEntity s", String.class))
                 .containsExactlyInAnyOrder("workspace.agentModel." + retained.id(), "workspace.commitsTargetBranch." + retained.id());
-        assertThat(issueCache.findPage(300, RepoRef.of("upstream", "project"), 0, 50).syncedAt()).contains(NOW);
+        assertThat(issueCache.findPage(300, RepoRef.of("upstream", "project"), IssueFilter.NONE, 0, 50).syncedAt()).contains(NOW);
         assertThat(select("SELECT c.id.hostingRepositoryId FROM CommitEnrichmentEntity c", Long.class)).containsExactlyInAnyOrder(other.id(), upstream.id());
     }
 
@@ -365,7 +366,7 @@ class TestSqliteWorkspaceStore
 
         store.delete(removed.id());
 
-        assertThat(issueCache.findPage(200, RepoRef.of("contributor", "project"), 0, 50).syncedAt()).contains(NOW);
+        assertThat(issueCache.findPage(200, RepoRef.of("contributor", "project"), IssueFilter.NONE, 0, 50).syncedAt()).contains(NOW);
         assertThat(select("SELECT r.id FROM RemoteSourceEntity r", String.class)).containsExactly(RemoteSourceEntity.idOf(retained.id(), "extra"));
     }
 

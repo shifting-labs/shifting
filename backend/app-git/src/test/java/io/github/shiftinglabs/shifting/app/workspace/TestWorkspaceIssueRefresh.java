@@ -21,6 +21,7 @@ import io.github.shiftinglabs.shifting.app.repository.github.GitHubRateLimitExce
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubRepoClient;
 import io.github.shiftinglabs.shifting.app.service.hosting.GitHubIssueClient;
 import io.github.shiftinglabs.shifting.app.service.recent.RecentTouchRecorder;
+import io.github.shiftinglabs.shifting.core.domain.IssueFilter;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
@@ -178,7 +179,7 @@ class TestWorkspaceIssueRefresh
         workspaces.put("fork", fork);
         when(gitHub.fetchOpenIssuesPage("token", UPSTREAM, 1))
                 .thenReturn(new GitHubRepoClient.IssuePage(ImmutableList.of(issue(1)), false));
-        when(issueStore.findPage(300, UPSTREAM, 0, 50)).thenReturn(persisted);
+        when(issueStore.findPage(300, UPSTREAM, IssueFilter.NONE, 0, 50)).thenReturn(persisted);
 
         assertThat(service.refreshIssues("fork")).isSameAs(persisted);
         verify(issueStore).saveSyncPage(ArgumentMatchers.eq(300L), ArgumentMatchers.eq(ImmutableList.of(issue(1))));
@@ -190,13 +191,13 @@ class TestWorkspaceIssueRefresh
     {
         workspaces.put("direct", workspace("direct", 100, DIRECT, Topology.DIRECT));
         when(gitHub.fetchOpenIssuesPage("token", DIRECT, 1)).thenReturn(new GitHubRepoClient.IssuePage(ImmutableList.of(issue(1), issue(2)), false));
-        when(issueStore.findPage(100, DIRECT, 0, 1))
+        when(issueStore.findPage(100, DIRECT, IssueFilter.NONE, 0, 1))
                 .thenReturn(new RepositoryIssuePage(100, DIRECT, ImmutableList.of(), 0, 1, 0, false, Optional.of(NOW.minus(Duration.ofHours(3)))));
 
         service.refreshIssuesOlderThan("direct", Duration.ofHours(4));
         verifyNoInteractions(gitHub);
 
-        when(issueStore.findPage(100, DIRECT, 0, 1))
+        when(issueStore.findPage(100, DIRECT, IssueFilter.NONE, 0, 1))
                 .thenReturn(new RepositoryIssuePage(100, DIRECT, ImmutableList.of(), 0, 1, 0, false, Optional.of(NOW.minus(Duration.ofHours(5)))));
         service.refreshIssuesOlderThan("direct", Duration.ofHours(4));
         verify(issueStore).completeSync(100L, ImmutableSet.of(issue(1).id(), issue(2).id()), NOW);

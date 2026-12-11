@@ -42,6 +42,7 @@ import io.github.shiftinglabs.shifting.app.workspace.WorkspaceRepositoryService;
 import io.github.shiftinglabs.shifting.core.discussion.TalkShareStore;
 import io.github.shiftinglabs.shifting.core.domain.DiffFile;
 import io.github.shiftinglabs.shifting.core.domain.HostedIssuePreview;
+import io.github.shiftinglabs.shifting.core.domain.IssueFilter;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
@@ -758,7 +759,7 @@ final class ReviewContextReader
     private JsonNode cachedIssue(ReviewToolCall call, RepositoryIssue issue, int page)
     {
         String workspace = call.review().workspaceId();
-        Optional<Instant> syncedAt = issues.list(workspace, 0, 1).syncedAt();
+        Optional<Instant> syncedAt = issues.list(workspace, IssueFilter.NONE, 0, 1).syncedAt();
         RepositoryIssueDetail detail = issues.detail(workspace, issue.number());
         boolean refreshFailed = false;
         if (detail.refreshedAt().isEmpty() || detail.refreshedAt().orElseThrow().isBefore(issue.updatedAt())) {

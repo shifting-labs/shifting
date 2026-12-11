@@ -38,6 +38,7 @@ import io.github.shiftinglabs.shifting.app.workspace.WorkspaceRelationships.Rela
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceRepositoryService;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceSummary;
 import io.github.shiftinglabs.shifting.core.domain.HostedIssuePreview;
+import io.github.shiftinglabs.shifting.core.domain.IssueFilter;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestPage;
@@ -194,9 +195,10 @@ public class WorkspaceController
     }
 
     @GetMapping("/{workspaceId}/issues")
-    public WorkspaceIssueHttpContract.Page issues(@PathVariable String workspaceId, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size)
+    public WorkspaceIssueHttpContract.Page issues(@PathVariable String workspaceId, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size,
+            @RequestParam(defaultValue = "") String q, @RequestParam Optional<String> label, @RequestParam Optional<String> assignee)
     {
-        return WorkspaceIssueHttpContract.page(workspaceId, issues.list(workspaceId, page, size), issueDevelopment);
+        return WorkspaceIssueHttpContract.page(workspaceId, issues.list(workspaceId, IssueFilter.of(q, label, assignee), page, size), issueDevelopment);
     }
 
     @GetMapping("/{workspaceId}/issues/{issueNumber}")

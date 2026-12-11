@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.persistence.sqlite.repository;
 import io.github.shiftinglabs.shifting.persistence.sqlite.entity.RepositoryIssueEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -30,6 +31,8 @@ public interface RepositoryIssueRowJpaRepository
     Page<RepositoryIssueEntity> findByRepositoryId(long repositoryId, Pageable pageable);
 
     Page<RepositoryIssueEntity> findByRepositoryIdIn(Collection<Long> repositoryIds, Pageable pageable);
+
+    List<RepositoryIssueEntity> findByRepositoryIdIn(Collection<Long> repositoryIds, Sort sort);
 
     Optional<RepositoryIssueEntity> findByRepositoryIdAndNumber(long repositoryId, int number);
 

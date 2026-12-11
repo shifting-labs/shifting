@@ -5,19 +5,14 @@
  *
  *     http://www.apache.org/licenses/LICENSE-2.0
  */
-.issues-page .issues-list { min-width: 280px; }
-.issues-list__count { margin-left: 4px; border-radius: 9999px; background: var(--muted); color: var(--foreground); padding: 1px 6px; font-size: 12px; font-weight: 600; }
-.issues-freshness { flex: 0 0 auto; border-bottom: 1px solid var(--border); color: var(--muted-foreground); padding: 4px 12px; font-size: 12px; }
-.issues-page-loading { color: var(--muted-foreground); padding: 12px; text-align: center; font-size: var(--ui-font-size); }
 .issues-error { flex: 0 0 auto; background: var(--destructive-subtle); color: var(--destructive); padding: 8px 12px; font-size: var(--ui-font-size); }
-.issues-search { flex-wrap: wrap; }
-.issues-search input { flex: 1 1 210px; }
-.issues-search select { max-width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--background); color: var(--foreground); font: inherit; font-size: 12px; }
 .issues-load-more { align-self: center; flex: none; margin: 8px; border: 0; background: none; color: var(--foreground); font: inherit; cursor: pointer; }
 .issues-load-more:disabled { color: var(--muted-foreground); cursor: wait; }
 
 .issues-row { cursor: pointer; }
 .issues-row__state { color: var(--success-text); }
+.issues-row__state.is-quiet { color: var(--muted-foreground); }
+.issues-row__state.is-info { color: var(--info-text); }
 .issues-row .pull-row__labels > button { display: inline-flex; max-width: 100%; border: 0; border-radius: 9999px; background: none; padding: 0; cursor: pointer; }
 .issues-row .pull-row__labels > button[aria-pressed="true"] { box-shadow: 0 0 0 1px var(--foreground); }
 .issues-row .pull-row__labels > button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }

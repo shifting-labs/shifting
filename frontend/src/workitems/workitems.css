@@ -35,7 +35,6 @@
 .work-items .pulls-list__toolbar { height: auto; min-height: 47px; flex: 0 0 auto; flex-wrap: wrap; }
 .work-items__scope { display: inline-flex; flex: none; align-items: center; gap: 4px; margin-right: 4px; }
 .pulls-toolbar-button.work-items__new { width: auto; flex: none; gap: 4px; padding: 0 8px; font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
-.work-items .pulls-tabs button.is-active .issues-list__count { background: color-mix(in oklab, currentColor 18%, transparent); color: inherit; }
 /* Stretch the title button across the card while keeping footer controls independently clickable. */
 .work-items .issues-row { position: relative; }
 .work-items .issues-row > .issues-row__select::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
@@ -45,7 +44,6 @@
 .work-items__state.is-done { color: var(--merged-text); }
 .work-items__state.is-dropped { color: var(--muted-foreground); }
 .pull-row__labels > .work-items__high { background: var(--warning-subtle); color: var(--warning-text); }
-.work-items .issues-search select { max-width: 170px; text-overflow: ellipsis; }
 .work-items__empty { margin: auto; padding: 30px 12px; color: var(--muted-foreground); font-size: 14px; text-align: center; }
 
 .work-items__label { display: inline-flex; min-height: 32px; align-items: center; gap: 8px; margin-right: auto; padding-left: 4px; color: var(--muted-foreground); font-size: 14px; }

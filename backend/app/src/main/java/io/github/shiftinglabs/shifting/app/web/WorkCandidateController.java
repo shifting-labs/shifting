@@ -13,14 +13,15 @@
  */
 package io.github.shiftinglabs.shifting.app.web;
 
+import io.github.shiftinglabs.shifting.app.agent.IssueDevelopmentService;
 import io.github.shiftinglabs.shifting.app.workitem.GoalItemView;
 import io.github.shiftinglabs.shifting.app.workitem.GoalReferenceReader;
 import io.github.shiftinglabs.shifting.app.workitem.UnifiedWorkItem;
-import io.github.shiftinglabs.shifting.app.workitem.UnifiedWorkItemPage;
 import io.github.shiftinglabs.shifting.app.workitem.WorkDrafts;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemCatalog;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemCloser;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemView;
+import io.github.shiftinglabs.shifting.core.domain.IssueFilter;
 import io.github.shiftinglabs.shifting.core.hosting.HostingProvider;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -43,13 +44,15 @@ public class WorkCandidateController
     private final WorkItemCloser closer;
     private final WorkItemCatalog catalog;
     private final WorkDrafts drafts;
+    private final IssueDevelopmentService development;
 
-    public WorkCandidateController(GoalReferenceReader references, WorkItemCloser closer, WorkItemCatalog catalog, WorkDrafts drafts)
+    public WorkCandidateController(GoalReferenceReader references, WorkItemCloser closer, WorkItemCatalog catalog, WorkDrafts drafts, IssueDevelopmentService development)
     {
         this.references = requireNonNull(references, "references is null");
         this.closer = requireNonNull(closer, "closer is null");
         this.catalog = requireNonNull(catalog, "catalog is null");
         this.drafts = requireNonNull(drafts, "drafts is null");
+        this.development = requireNonNull(development, "development is null");
     }
 
     @GetMapping("/api/workspaces/{workspaceId}/goals/candidates")
@@ -71,9 +74,15 @@ public class WorkCandidateController
     }
 
     @GetMapping("/api/work-items/issues")
-    public UnifiedWorkItemPage issues(@RequestParam HostingProvider provider, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size)
+    public WorkspaceIssueHttpContract.WatchedPage issues(
+            @RequestParam HostingProvider provider,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size,
+            @RequestParam(defaultValue = "") String q,
+            @RequestParam Optional<String> label,
+            @RequestParam Optional<String> assignee)
     {
-        return catalog.listOpenIssues(provider, page, size);
+        return WorkspaceIssueHttpContract.watched(catalog.listOpenIssues(provider, IssueFilter.of(q, label, assignee), page, size), development);
     }
 
     @PostMapping("/api/work-items/draft")
