@@ -34,6 +34,7 @@ import { DEFAULT_SLEEP_MINUTES, SLEEP_MINUTES } from './pageSleep';
 import { writePrivateJson } from './privateFile';
 import { RecentWebPages, safeToKeep, type HistoryRange } from './recentWebPages';
 import { signInAddress, withoutSecrets } from './webPageRules';
+import { PAGE_NOTE } from './agents/pageBlocks';
 import { changePasswordAddress, faviconUrl, host, httpsFirst, normalizeWebAddress, onThisMac } from './webAddress';
 
 type Tab = {
@@ -48,7 +49,7 @@ type Tab = {
   /** Typed, pasted or filled in since the page last loaded a new document, so sleeping could lose text not sent yet. */
   typed?: boolean;
   /** Sign-in windows the page opened that are still open. */
-  popups?: number;
+  popups?: Set<BrowserWindow>;
   /** A sleeping page's history, loaded again when it is picked. */
   asleep?: Electron.RestoreOptions | null;
 };
@@ -131,14 +132,14 @@ export function pageFileName(title: string, url: string): string {
 /** The line that tells the agent where a page's text came from: before the text itself, or naming the file it went to. */
 export function textLine(page: Pick<PageAttachment, 'title' | 'url'>, file?: { path: string; bytes: number }): string {
   const from = `Text of “${page.title || page.url}” from ${page.url}`;
-  if (!file) return `${from}:`;
+  if (!file) return `${from}. ${PAGE_NOTE}`;
   const size = file.bytes >= 1024 * 1024 ? `${(file.bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(file.bytes / 1024))} KB`;
-  return `${from}, saved as ${file.path} (${size}). Read the parts you need.`;
+  return `${from}, saved as ${file.path} (${size}). Read the parts you need. ${PAGE_NOTE}`;
 }
 
 /** The line that tells the agent where a picture came from, and which attached picture it is. */
 export function pictureLine(page: Pick<PageAttachment, 'title' | 'url' | 'name'>): string {
-  return `Picture of “${page.title || page.url}” from ${page.url}, attached as ${page.name}`;
+  return `Picture of “${page.title || page.url}” from ${page.url}, attached as ${page.name}. ${PAGE_NOTE}`;
 }
 
 /** The page from where it is scrolled, up to 3 screens tall, in CSS pixels; only the screen when the debugger is taken, as by an inspector. */
@@ -231,20 +232,48 @@ async function ask(contents: WebContents | null, options: Electron.MessageBoxOpt
 /** Links such as zoommtg: or slack: hand off to another app, so the user decides each one. */
 async function confirmExternal(contents: WebContents | null, externalUrl: unknown, requestingUrl: unknown): Promise<boolean> {
   if (askingExternal || typeof externalUrl !== 'string') return false;
+  // Only right after a click or key, as for a pop-up, so a page can't raise the question by itself or again after Cancel.
+  if (contents === null || Date.now() - (lastInput.get(contents) ?? Number.NEGATIVE_INFINITY) >= ACTIVATION_MS) return false;
+  lastInput.delete(contents);
   const name = app.getApplicationNameForProtocol(externalUrl);
   if (!name) return false;
   const site = URL.parse(String(requestingUrl))?.host || 'This page';
   askingExternal = true;
   try {
     return await ask(contents, {
-      type: 'question', message: `Open ${name}?`, detail: `${site} wants to open this link in ${name}.`, buttons: ['Open', 'Cancel'], defaultId: 0, cancelId: 1,
+      type: 'question', message: `Open ${name}?`, detail: `${site} wants to open this link in ${name}.`, buttons: ['Open', 'Cancel'], defaultId: 1, cancelId: 1,
     }) === 0;
   }
   finally { askingExternal = false; }
 }
 
+/** The sessions web pages run in, each recorded when its permissions are limited. */
+const pageSessions = new WeakSet<Session>();
+
+/**
+ * Pages may only report a sign-in. A page's renderer holds ipcRenderer in its preload's world, so were one ever taken over, every call
+ * main answers would answer it too; this refuses them all, whoever registers them later.
+ */
+export function refusePageCalls(ipc: Electron.IpcMain): void {
+  const fromPage = (event: Electron.IpcMainEvent | IpcMainInvokeEvent) => {
+    // Electron always names the sender; tests' stand-in events may not.
+    const session = (event as { sender?: WebContents }).sender?.session;
+    return session !== undefined && pageSessions.has(session);
+  };
+  const handle = ipc.handle.bind(ipc);
+  const on = ipc.on.bind(ipc);
+  ipc.handle = (channel, listener) => handle(channel, (event, ...args) => {
+    if (fromPage(event)) throw new Error('Web pages can\'t make this call.');
+    return listener(event, ...args);
+  });
+  ipc.on = (channel, listener) => on(channel, channel === 'browser:sign-in' ? listener : (event, ...args) => {
+    if (!fromPage(event)) listener(event, ...args);
+  });
+}
+
 /** Electron grants browser permissions by default; remote pages get only the few that stay inside the page. */
 export function limitBrowserPermissions(session: Session): void {
+  pageSessions.add(session);
   // A private page refuses notifications and location without asking, since an answer would have to be kept.
   const asks = session.isPersistent();
   session.setPermissionCheckHandler((contents, permission, origin) => {
@@ -279,6 +308,8 @@ export function limitBrowserPermissions(session: Session): void {
 // one window or page within 5 seconds.
 const ACTIVATION_MS = 5_000;
 const ACTIVATING = new Set(['mouseDown', 'rawKeyDown', 'keyDown', 'touchStart', 'gestureTap']);
+/** When each page or window last had a click or key, for asks a page may make only after one. */
+const lastInput = new WeakMap<WebContents, number>();
 
 /** A key that types into the page, or ⌘V; a shortcut key such as j or k counts too, which only keeps a page awake longer. */
 function typing(input: Electron.InputEvent): boolean {
@@ -290,12 +321,29 @@ function typing(input: Electron.InputEvent): boolean {
 /** Whether the page was just clicked or typed in; asking uses that input up. */
 export function userActivation(contents: WebContents): () => boolean {
   let at = Number.NEGATIVE_INFINITY;
-  contents.on('input-event', (_event, input) => { if (ACTIVATING.has(input.type)) at = Date.now(); });
+  contents.on('input-event', (_event, input) => {
+    if (!ACTIVATING.has(input.type)) return;
+    at = Date.now();
+    lastInput.set(contents, at);
+  });
   return () => {
     const active = Date.now() - at < ACTIVATION_MS;
     at = Number.NEGATIVE_INFINITY;
     return active;
   };
+}
+
+/** A window with no address bar names its site in the title bar; the page's own title could name any site. */
+export function titleBySite(window: BrowserWindow): void {
+  const showSite = () => { if (!window.isDestroyed()) window.setTitle(siteTitle(window.webContents.mainFrame.origin)); };
+  window.on('page-title-updated', event => { event.preventDefault(); showSite(); });
+  window.webContents.on('did-navigate', showSite);
+  showSite();
+}
+
+/** A private page's sign-in windows share its session, so they end with it. */
+function closePopups(tab: { popups?: Set<BrowserWindow> }): void {
+  for (const popup of tab.popups ?? []) if (!popup.isDestroyed()) popup.close();
 }
 
 /** The title-bar name for a window showing this origin; an opaque or odd origin names no site. */
@@ -494,7 +542,7 @@ export class BrowserTabs {
   /** Sleeping would lose sound, notifications, text not sent yet, an open question or a sign-in window's opener. */
   private maySleep(tab: Tab): boolean {
     const contents = tab.view?.webContents;
-    if (!contents || contents.isDestroyed() || tab.closing || tab.fullScreen || tab.typed || (tab.popups ?? 0) > 0) return false;
+    if (!contents || contents.isDestroyed() || tab.closing || tab.fullScreen || tab.typed || (tab.popups?.size ?? 0) > 0) return false;
     if (tab.state.audible || contents.isLoadingMainFrame() || tab.state.passwordWarning) return false;
     const id = tab.state.id;
     if (this.asking.has(id) || this.offers.has(id) || this.passkeyAnswers.has(id) || this.loginAnswers.has(id)) return false;
@@ -564,7 +612,7 @@ export class BrowserTabs {
         return;
       }
       if (answer.username === undefined || answer.password === undefined) return callback();
-      if (answer.save && secure && origin !== null) {
+      if (answer.save && secure && origin !== null && !tab.state.private) {
         try { this.passwords.save(origin, answer.username, answer.password); }
         catch (error) { console.warn('Unable to save the sign-in', error); }
       }
@@ -1337,6 +1385,7 @@ export class BrowserTabs {
       this.closed.push(tab.reopen);
       if (this.closed.length > CLOSED_PAGES) this.closed.shift();
     }
+    if (tab.state.private) closePopups(tab);
     if (tab.state.private && ![...this.tabs.values()].some(other => other.state.private)) this.endPrivate();
     this.saveQuietly();
     this.emit();
@@ -1348,6 +1397,7 @@ export class BrowserTabs {
       if (this.activeTabId === tab.state.id) this.hide();
       this.tabs.delete(tab.state.id);
       this.removeQuestions(tab.state.id);
+      closePopups(tab);
       if (tab.view && !tab.view.webContents.isDestroyed()) tab.view.webContents.close();
     }
     this.endPrivate();
@@ -1773,7 +1823,7 @@ export class BrowserTabs {
       tab.state.error = null;
       tab.state.loading = true;
       if (!inPlace) tab.state.favicon = null;
-      if (/^https?:/i.test(url)) tab.state.url = url;
+      // The address changes when the new page commits: a page sending itself to a slow site must not show that site over its own.
       this.present();
       this.emit();
     });
@@ -1969,13 +2019,9 @@ export class BrowserTabs {
 
   /** A sign-in window's own links: a new window again, or a page in the rail in its opener's space. */
   private watchPopup(popup: BrowserWindow, tab: Tab): void {
-    tab.popups = (tab.popups ?? 0) + 1;
-    popup.once('closed', () => { tab.popups = (tab.popups ?? 1) - 1; });
-    // A sign-in window has no address bar, so its title bar names the site; the page's own title could name any site.
-    const showSite = () => { if (!popup.isDestroyed()) popup.setTitle(siteTitle(popup.webContents.mainFrame.origin)); };
-    popup.on('page-title-updated', event => { event.preventDefault(); showSite(); });
-    popup.webContents.on('did-navigate', showSite);
-    showSite();
+    (tab.popups ??= new Set()).add(popup);
+    popup.once('closed', () => tab.popups?.delete(popup));
+    titleBySite(popup);
     const activated = userActivation(popup.webContents);
     popup.webContents.setWindowOpenHandler(({ url, disposition }) => {
       if (!activated()) return { action: 'deny' };

@@ -17,7 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { BrowserWindow } from 'electron';
 import { EventEmitter } from 'node:events';
-import { BrowserTabs, browserBounds, cutPageText, pageFileName, pageKey, pullRequestLink, registerBrowserTabIpc, siteTitle, turnOnPasskeys } from './browserTabs';
+import { BrowserTabs, browserBounds, cutPageText, limitBrowserPermissions, pageFileName, pageKey, pullRequestLink, refusePageCalls, registerBrowserTabIpc, siteTitle, turnOnPasskeys } from './browserTabs';
 
 const electron = vi.hoisted(() => ({
   views: [] as unknown[], handlers: new Map<string, (...args: unknown[]) => unknown>(), appForProtocol: vi.fn(), showMessageBox: vi.fn(), showMessageBoxSync: vi.fn(),
@@ -242,11 +242,33 @@ it('lets every page write to the clipboard and go full screen', () => {
   }
 });
 
-it('asks before a page opens a link in another app', async () => {
+it('answers a web page only its sign-in report, whatever main registers', () => {
+  type Listener = (event: { sender: { session: object } }, ...args: unknown[]) => unknown;
+  const handlers = new Map<string, Listener>();
+  const listeners = new Map<string, Listener>();
+  const ipc = { handle: (channel: string, listener: Listener) => handlers.set(channel, listener), on: (channel: string, listener: Listener) => listeners.set(channel, listener) };
+  refusePageCalls(ipc as unknown as Electron.IpcMain);
+  const page = Object.assign(new EventEmitter(), { setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn(), isPersistent: () => true });
+  limitBrowserPermissions(page as unknown as Electron.Session);
+  const app = { from: 'the app window' };
+  ipc.handle('terminal:open', () => 'opened');
+  const heard = vi.fn();
+  ipc.on('terminal:write', heard);
+  ipc.on('browser:sign-in', heard);
+  expect(handlers.get('terminal:open')?.({ sender: { session: app } })).toBe('opened');
+  expect(() => handlers.get('terminal:open')?.({ sender: { session: page } })).toThrow('Web pages can\'t make this call.');
+  listeners.get('terminal:write')?.({ sender: { session: page } }, 'from the page');
+  listeners.get('browser:sign-in')?.({ sender: { session: page } }, 'sign-in report');
+  listeners.get('terminal:write')?.({ sender: { session: app } }, 'from the app');
+  expect(heard.mock.calls.map(call => call[1])).toEqual(['sign-in report', 'from the app']);
+});
+
+it('asks before a page opens a link in another app, only after a click, with Cancel first', async () => {
   open('https://calendar.google.com/');
   const contents = view(0).webContents;
   const request = contents.session.setPermissionRequestHandler.mock.calls[0][0];
-  const opens = async (externalURL: string): Promise<boolean> => {
+  const opens = async (externalURL: string, click = true): Promise<boolean> => {
+    if (click) clickIn(contents);
     const result = vi.fn();
     request(contents, 'openExternal', result, { externalURL, requestingUrl: 'https://calendar.google.com/r/week' });
     await vi.waitFor(() => expect(result).toHaveBeenCalledOnce());
@@ -256,13 +278,22 @@ it('asks before a page opens a link in another app', async () => {
   electron.showMessageBox.mockReset().mockResolvedValueOnce({ response: 0 }).mockResolvedValueOnce({ response: 1 });
   expect(await opens('zoommtg://zoom.us/join?confno=1')).toBe(true);
   expect(electron.showMessageBox).toHaveBeenCalledWith(expect.objectContaining({
-    message: 'Open zoom.us?', detail: 'calendar.google.com wants to open this link in zoom.us.', cancelId: 1,
+    message: 'Open zoom.us?', detail: 'calendar.google.com wants to open this link in zoom.us.', defaultId: 1, cancelId: 1,
   }));
   expect(await opens('zoommtg://zoom.us/join?confno=2')).toBe(false);
+  // Without a click, or again on the same click, a page can't raise the question.
+  electron.showMessageBox.mockReset();
+  expect(await opens('zoommtg://zoom.us/join?confno=3', false)).toBe(false);
+  clickIn(contents);
+  electron.showMessageBox.mockResolvedValueOnce({ response: 1 });
+  expect(await opens('zoommtg://zoom.us/join?confno=4', false)).toBe(false);
+  expect(await opens('zoommtg://zoom.us/join?confno=5', false)).toBe(false);
+  expect(electron.showMessageBox).toHaveBeenCalledOnce();
 
   let answer: (value: { response: number }) => void = () => {};
   electron.showMessageBox.mockReset().mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
   const first = vi.fn();
+  clickIn(contents);
   request(contents, 'openExternal', first, { externalURL: 'slack://open', requestingUrl: 'https://example.com/' });
   expect(await opens('slack://open')).toBe(false);
   answer({ response: 0 });

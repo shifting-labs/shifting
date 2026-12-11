@@ -50,7 +50,7 @@ import { RemoteInvites, registerRemoteIpc } from '@shifting/remote/main';
 import type { RemoteServerStatus } from '@shifting/remote/contracts';
 import { CloudHostWindows } from './cloudHostWindow';
 import { HostStatus } from './hostStatus';
-import { BrowserTabs, browserPreferences, limitBrowserPermissions, pictureLine, registerBrowserTabIpc, textLine, turnOnPasskeys, userActivation } from './browserTabs';
+import { BrowserTabs, browserPreferences, limitBrowserPermissions, pictureLine, refusePageCalls, registerBrowserTabIpc, textLine, titleBySite, turnOnPasskeys, userActivation } from './browserTabs';
 import { openInOtherBrowser, openOutside, otherBrowsers } from './otherBrowsers';
 import { registerFocusBreakBackground } from './focusBreakBackground';
 import { registerResourceIpc } from './resources/ipc';
@@ -172,6 +172,8 @@ import { refuseLaunchOptions } from './launchOptions';
 
 // A window onto a Cloud host answers the calls it can't make with why, before main or a plugin registers one.
 guardClientCalls(ipcMain);
+// Web pages may only report a sign-in, whatever registers after this.
+refusePageCalls(ipcMain);
 
 declare const __SHIFTING_PASSKEY_KEYCHAIN_GROUP__: string;
 
@@ -593,6 +595,7 @@ function openPopup(url: string, partition: string): void {
     webPreferences: browserPreferences(partition),
   });
   limitBrowserPermissions(popup.webContents.session);
+  titleBySite(popup);
   const activated = userActivation(popup.webContents);
   popup.webContents.setWindowOpenHandler(({ url: nested }) => {
     if (activated()) openPopup(nested, partition);
@@ -675,14 +678,14 @@ async function createWindow(): Promise<void> {
     requestBrowser(url);
     return { action: 'deny' };
   });
+  // The window shows only the app, which moves by its address's hash; a web link opens in the browser, and nothing else replaces it.
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    if (!/^https?:/i.test(url)) return;
     const devOrigin = MAIN_WINDOW_VITE_DEV_SERVER_URL
       ? new URL(normalizeDevServerUrl(MAIN_WINDOW_VITE_DEV_SERVER_URL)).origin
       : null;
     if (devOrigin && url.startsWith(devOrigin)) return;
     event.preventDefault();
-    requestBrowser(url);
+    if (/^https?:/i.test(url)) requestBrowser(url);
   });
   mainWindow.webContents.on('did-start-navigation', navigation => browserTabs.rendererNavigated(navigation));
   // With a page in front, its keys work from the toolbar too; ⌘W and ⌘R close and reload the page, not Shifting.

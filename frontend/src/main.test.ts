@@ -20,6 +20,7 @@ import { MAX_ATTACHMENT_BYTES } from './agents/clipboardImage';
 import { NO_AGENT_CAPABILITIES } from './agents/capabilities';
 import type { TaskDiscussionDto } from './agents/discussions/contracts';
 import { CI_RUN } from './agents/fixtures/ciAutofix';
+import { PAGE_NOTE } from './agents/pageBlocks';
 import type { JiraIssuePage } from './jira/contracts';
 import { parseAgentReview, type ReviewDraftDto } from './pulls/agent-review/contracts';
 import { runningReviewFixture } from './pulls/agent-review/fixtures/review';
@@ -38,7 +39,7 @@ const desktop = vi.hoisted(() => ({
   spawnPty: vi.fn(),
   popupSession: { setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn(), isPersistent: () => true },
   popupLoad: vi.fn(),
-  windows: [] as { webContents: EventEmitter & { setWindowOpenHandler: ReturnType<typeof vi.fn> } }[],
+  windows: [] as (EventEmitter & { setTitle: ReturnType<typeof vi.fn>; webContents: EventEmitter & { setWindowOpenHandler: ReturnType<typeof vi.fn> } })[],
   setDefaultProtocol: vi.fn(),
 }));
 
@@ -46,11 +47,15 @@ vi.mock('node-pty', () => ({ spawn: desktop.spawnPty }));
 
 vi.mock('electron', () => ({
   nativeTheme: { on: vi.fn(), themeSource: 'system', shouldUseDarkColors: false },
-  BrowserWindow: class {
+  BrowserWindow: class extends EventEmitter {
     static getAllWindows() { return desktop.accountNotifications.map(send => ({ isDestroyed: () => false, webContents: { isDestroyed: () => false, send } })); }
-    webContents = Object.assign(new EventEmitter(), { session: Object.assign(new EventEmitter(), desktop.popupSession), setWindowOpenHandler: vi.fn() });
+    webContents = Object.assign(new EventEmitter(), {
+      session: Object.assign(new EventEmitter(), desktop.popupSession), setWindowOpenHandler: vi.fn(), mainFrame: { origin: 'https://example.com' },
+    });
     loadURL = desktop.popupLoad;
-    constructor() { desktop.windows.push(this); }
+    setTitle = vi.fn();
+    isDestroyed = () => false;
+    constructor() { super(); desktop.windows.push(this); }
   },
   app: {
     setName: vi.fn(), commandLine: { appendSwitch: vi.fn() }, requestSingleInstanceLock: () => true,
@@ -170,6 +175,11 @@ it('denies browser permissions before opening a remote popout', async () => {
   expect(desktop.popupSession.setPermissionRequestHandler.mock.invocationCallOrder[0]).toBeLessThan(desktop.popupLoad.mock.invocationCallOrder[0]);
   // The popped-out page opens another window only right after a click in it.
   const popout = desktop.windows[desktop.windows.length - 1];
+  // With no address bar, its title bar names the site, never the page's own title.
+  expect(popout.setTitle).toHaveBeenLastCalledWith('example.com');
+  const titled = { preventDefault: vi.fn() };
+  popout.emit('page-title-updated', titled, 'GitHub');
+  expect(titled.preventDefault).toHaveBeenCalled();
   const nested = popout.webContents.setWindowOpenHandler.mock.calls[0][0];
   const loads = desktop.popupLoad.mock.calls.length;
   expect(nested({ url: 'https://example.com/ad' })).toEqual({ action: 'deny' });
@@ -424,12 +434,12 @@ it('gives a task a page\'s text: short in the message, long as a file in its fol
   const handle = (channel: string, ...args: unknown[]) => desktop.handlers.get(channel)?.({}, ...args);
   take.mockReturnValueOnce({ ...page, text: 'npm ERR! ```403```' });
   await expect(handle('agent:attachments:page-text', 'task', 'workspace')).resolves.toEqual({
-    text: 'Text of “Run 42” from https://ci.example.com/runs/42:\n````\nnpm ERR! ```403```\n````',
+    text: `Text of “Run 42” from https://ci.example.com/runs/42. ${PAGE_NOTE}\n\`\`\`\`\nnpm ERR! \`\`\`403\`\`\`\n\`\`\`\``,
   });
   expect(fetch).not.toHaveBeenCalled();
   take.mockReturnValueOnce({ ...page, text: 'x'.repeat(9000) });
   await expect(handle('agent:attachments:page-text', 'task', 'workspace')).resolves.toEqual({
-    text: 'Text of “Run 42” from https://ci.example.com/runs/42, saved as .shifting-pages/run-42.txt (9 KB). Read the parts you need.',
+    text: `Text of “Run 42” from https://ci.example.com/runs/42, saved as .shifting-pages/run-42.txt (9 KB). Read the parts you need. ${PAGE_NOTE}`,
   });
   const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
   expect([url, init.method, new Headers(init.headers).get('X-Page-Name'), init.body]).toEqual([

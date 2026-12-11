@@ -57,7 +57,7 @@ export function SiteSignIn({ tab, run }: { tab: InAppBrowserTab; run: Run }) {
       </button>)}
       <label className="page-dialog__field">Name<input className="sh-input" value={username} autoFocus onChange={event => setUsername(event.target.value)} /></label>
       <label className="page-dialog__field">Password<input className="sh-input" type="password" value={password} onChange={event => setPassword(event.target.value)} /></label>
-      {prompt.secure && <label className="clear-data__check"><input type="checkbox" checked={save} onChange={event => setSave(event.target.checked)} /><span>Save to Passwords</span></label>}
+      {prompt.secure && !tab.private && <label className="clear-data__check"><input type="checkbox" checked={save} onChange={event => setSave(event.target.checked)} /><span>Save to Passwords</span></label>}
       <div className="page-dialog__foot">
         <span className={`page-dialog__note${prompt.secure || prompt.proxy ? '' : ' is-bad'}`}>
           {prompt.secure ? <><Lock size={12} aria-hidden="true" />Connection is secure</>

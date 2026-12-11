@@ -12,11 +12,22 @@
  * limitations under the License.
  */
 import { expect, it } from 'vitest';
-import { joinPages, pageDetail, splitPages } from './pageBlocks';
+import { joinPages, PAGE_NOTE, pageDetail, splitPages } from './pageBlocks';
 
-const picture = 'Picture of “release.yml · Run #42” from https://ci.example.com/runs/42, attached as release-yml-run-42.png';
-const text = 'Text of “release.yml · Run #42” from https://ci.example.com/runs/42:\n````\nnpm ERR! code E403\n```js\nx()\n```\n````';
-const file = 'Text of “Run #42 raw log” from https://ci.example.com/runs/42/raw, saved as .shifting-pages/run-42.txt (1.2 MB). Read the parts you need.';
+const picture = `Picture of “release.yml · Run #42” from https://ci.example.com/runs/42, attached as release-yml-run-42.png. ${PAGE_NOTE}`;
+const text = `Text of “release.yml · Run #42” from https://ci.example.com/runs/42. ${PAGE_NOTE}\n\`\`\`\`\nnpm ERR! code E403\n\`\`\`js\nx()\n\`\`\`\n\`\`\`\``;
+const file = `Text of “Run #42 raw log” from https://ci.example.com/runs/42/raw, saved as .shifting-pages/run-42.txt (1.2 MB). Read the parts you need. ${PAGE_NOTE}`;
+
+it('still shows pages sent before the note as chips', () => {
+  const old = [
+    'Picture of “a” from https://a.example.com/, attached as a.png',
+    'Text of “b” from https://b.example.com/:\n```\nhello\n```',
+    'Text of “c” from https://c.example.com/, saved as .shifting-pages/c.txt (2 KB). Read the parts you need.',
+  ];
+  expect(splitPages(`Look:\n\n${old.join('\n\n')}`).pages.map(page => [page.kind, page.url])).toEqual([
+    ['picture', 'https://a.example.com/'], ['text', 'https://b.example.com/'], ['file', 'https://c.example.com/'],
+  ]);
+});
 
 it('takes the page blocks off the end of a message as chips', () => {
   const draft = `Here's the failing run.\n\n${picture}\n\n${text}\n\n${file}`;
