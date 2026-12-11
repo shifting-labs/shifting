@@ -1904,7 +1904,8 @@ The agent reads the repository but never changes it.
 
 Learn reads the threads a maintainer took part in. On a merged PR it also
 reads what the author changed afterwards, and learns only the asks those
-changes carried out.
+changes carried out. It skips asks that Shifting's own review of that PR
+already found, since reviews catch those without a rule.
 
 **Memory → Outcomes** shows what agents learn from how your work went over the
 last 90 days:

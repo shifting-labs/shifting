@@ -319,6 +319,7 @@ class TestContextBuildService
         ContextBuild.Harvest harvest = new ContextBuild.Harvest("harvest-1", "Learn from my PRs", true,
                 ImmutableList.of(new ContextBuild.HarvestPull(31201, "Add a property", "https://github.com/owner/repository/pull/31201", true, NOW)),
                 ImmutableList.of(new ContextBuild.HarvestThread("thread-1", 31201, MemorySource.Part.REVIEW_COMMENT, Optional.empty(), true, false, Optional.empty(),
+                        Optional.empty(),
                         ImmutableList.of(new ContextBuild.HarvestNote("c1", "note-1", "bo", true, "Please document it.", "https://github.com/owner/repository/pull/31201", NOW)))));
         ContextBuildView view = service.harvest(WORKSPACE, new ContextBuildRequest("learn", 0), SHA, harvest);
 

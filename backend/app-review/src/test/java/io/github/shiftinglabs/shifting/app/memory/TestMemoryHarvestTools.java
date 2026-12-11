@@ -103,7 +103,9 @@ class TestMemoryHarvestTools
         assertThat(first.path("threads")).hasSize(MemoryHarvestTools.PAGE_SIZE);
         assertThat(first.path("threads").get(0).path("resolved").booleanValue()).isTrue();
         assertThat(first.path("threads").get(0).path("laterChange").asText()).isEqualTo("Changed after this comment: plugin/x/A.java +4 -0.");
+        assertThat(first.path("threads").get(0).path("foundByReview").asText()).isEqualTo("- plugin/x/A.java R12: Close the reader");
         assertThat(first.path("threads").get(1).has("laterChange")).isFalse();
+        assertThat(first.path("threads").get(1).has("foundByReview")).isFalse();
         assertThat(first.path("threads").get(0).path("notes").get(0).path("key").asText()).isEqualTo("c1");
 
         JsonNode second = call(bridge, "repository_context_harvest_threads", "{\"page\":2}");
@@ -197,6 +199,7 @@ class TestMemoryHarvestTools
                 IntStream.rangeClosed(1, threads).mapToObj(number -> new ContextBuild.HarvestThread("thread-" + number, 31201, MemorySource.Part.REVIEW_COMMENT,
                         Optional.of("plugin/x/A.java"), number == 1, false,
                         Optional.of("Changed after this comment: plugin/x/A.java +4 -0.").filter(change -> number == 1),
+                        Optional.of("- plugin/x/A.java R12: Close the reader").filter(found -> number == 1),
                         ImmutableList.of(new ContextBuild.HarvestNote("c" + number, "node-" + number, "alice", true,
                         "Please document property " + number + ".", "https://github.com/owner/repository/pull/31201#discussion_r" + number, Instant.EPOCH))))
                         .collect(toImmutableList()));

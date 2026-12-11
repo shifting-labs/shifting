@@ -40,6 +40,10 @@ import io.github.shiftinglabs.shifting.app.workspace.WorkspaceRepositoryService;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.UserProfile;
 import io.github.shiftinglabs.shifting.core.memory.MemorySource;
+import io.github.shiftinglabs.shifting.core.review.AgentReview;
+import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
+import io.github.shiftinglabs.shifting.core.review.ReviewAnchor;
+import io.github.shiftinglabs.shifting.core.review.ReviewFinding;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -49,6 +53,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.OptionalLong;
 
 import static io.github.shiftinglabs.shifting.app.memory.MemoryFixtures.NOW;
@@ -67,11 +72,12 @@ class TestMemoryHarvestService
     private static final String HEAD = "a".repeat(40);
     private final GitHubHarvestClient github = mock(GitHubHarvestClient.class);
     private final LaterChanges laterChanges = mock(LaterChanges.class);
+    private final AgentReviewStore reviews = mock(AgentReviewStore.class);
     private final CredentialService credentials = mock(CredentialService.class);
     private final WorkspaceRepositoryService workspaces = mock(WorkspaceRepositoryService.class);
     private final ContextBuildService builds = mock(ContextBuildService.class);
     private final InMemoryAppSettingsStore settings = new InMemoryAppSettingsStore();
-    private final MemoryHarvestService harvests = new MemoryHarvestService(github, laterChanges, credentials, workspaces, builds, settings,
+    private final MemoryHarvestService harvests = new MemoryHarvestService(github, laterChanges, reviews, credentials, workspaces, builds, settings,
             new ObjectMapper().registerModule(new Jdk8Module()).registerModule(new JavaTimeModule()), Clock.fixed(NOW, ZoneOffset.UTC));
     private final ContextBuildView view = new ContextBuildView(1, false, Optional.empty());
 
@@ -193,11 +199,47 @@ class TestMemoryHarvestService
         assertThat(harvest.getValue().threads()).extracting(ContextBuild.HarvestThread::laterChange)
                 .containsExactly(Optional.of("Changed after this comment: plugin/x/TestA.java +40 -0."));
 
-        // The stored build holds 1 MiB, so threads past the changes' share go without one.
+        // The stored build holds 1 MiB, so threads past the share of what Learn adds go without it.
         MemoryHarvestService.Harvested two = MemoryHarvestService.harvest(ImmutableList.of(discussion(1, at(1), "a"), discussion(2, at(2), "b")), ImmutableList.of());
-        String large = "x".repeat(MemoryHarvestService.MAX_CHANGE_BYTES - 10);
-        assertThat(two.withLaterChanges(ImmutableMap.of("a", large, "b", "A small change.")).threads()).extracting(ContextBuild.HarvestThread::laterChange)
-                .containsExactly(Optional.of(large), Optional.empty());
+        String large = "x".repeat(MemoryHarvestService.MAX_READING_BYTES - 10);
+        assertThat(two.withReading(ImmutableMap.of("a", large, "b", "A small change."), ImmutableMap.of()).threads())
+                .extracting(ContextBuild.HarvestThread::laterChange).containsExactly(Optional.of(large), Optional.empty());
+    }
+
+    @Test
+    void listsWhatShiftingsOwnFinishedReviewsFoundOnEachThreadsFile()
+    {
+        PullDiscussion discussion = new PullDiscussion(42, "Pull 42", url(42), true, at(5), Optional.empty(), ImmutableList.of(),
+                ImmutableList.of(thread("on-file", note("n1", "bo", true, "Close the reader on failure."))),
+                ImmutableList.of(note("r1", "bo", true, "Please also add a test.")), ImmutableList.of());
+        when(github.discussion("token", REPOSITORY, 42)).thenReturn(Optional.of(discussion));
+        when(reviews.listReviews("workspace")).thenReturn(ImmutableList.of(review("finished", 42, true), review("running", 42, false), review("other", 43, true)));
+        when(reviews.listFindings("finished")).thenReturn(ImmutableList.of(finding("Close the reader", "plugin/x/A.java", ReviewFinding.State.OPEN),
+                finding("Add a retry test", "plugin/x/TestA.java", ReviewFinding.State.RESOLVED), finding("A withdrawn idea", "plugin/x/A.java", ReviewFinding.State.WITHDRAWN)));
+
+        harvests.start("workspace", new ContextBuildRequest("key", 0), Optional.of(42), Optional.of("owner/repository"));
+
+        ArgumentCaptor<ContextBuild.Harvest> harvest = ArgumentCaptor.forClass(ContextBuild.Harvest.class);
+        verify(builds).harvest(eq("workspace"), any(), eq(HEAD), harvest.capture());
+        // The thread on A.java gets what was found on its file; the review body, on no file, gets everything found.
+        assertThat(harvest.getValue().threads()).extracting(ContextBuild.HarvestThread::foundByReview).containsExactly(
+                Optional.of("- plugin/x/A.java R12: Close the reader"),
+                Optional.of("- plugin/x/A.java R12: Close the reader\n- plugin/x/TestA.java R12: Add a retry test"));
+        verify(reviews, never()).listFindings("running");
+        verify(reviews, never()).listFindings("other");
+    }
+
+    private static AgentReview review(String id, int number, boolean finished)
+    {
+        return new AgentReview(id, "workspace", "owner/repository", OptionalInt.of(number), OptionalLong.empty(), "task-" + id, Optional.empty(),
+                AgentReview.State.OPEN, false, Optional.of("run").filter(run -> finished), Optional.empty(), Optional.empty(), 0, NOW, NOW, Optional.empty(), Optional.empty());
+    }
+
+    private static ReviewFinding finding(String title, String path, ReviewFinding.State state)
+    {
+        return new ReviewFinding(title, "finished", "run", 1, title, "Details.", Optional.empty(), Optional.of("medium"),
+                Optional.of(new ReviewAnchor(path, "RIGHT", 12, 12, ImmutableList.of(), ImmutableList.of())), ImmutableList.of(), 1, state, Optional.empty(), HEAD, false, 0,
+                NOW, NOW, ImmutableList.of(), ReviewFinding.Origin.AUTOMATIC, Optional.empty());
     }
 
     @Test

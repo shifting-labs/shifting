@@ -169,9 +169,11 @@ public record ContextBuild(
      *
      * @param remoteId the provider's id of the thread or note, remembered once the harvest finishes so a later harvest skips it
      * @param laterChange what the author changed after a merged pull request's review thread began; none when it could not be read
+     * @param foundByReview what Shifting's own finished reviews of the pull request found on the thread's file, or anywhere in it for a
+     *         note on no file; none when they found nothing there or no review finished
      */
     public record HarvestThread(String remoteId, int pull, MemorySource.Part part, Optional<String> path, boolean resolved, boolean outdated,
-            Optional<String> laterChange, List<HarvestNote> notes)
+            Optional<String> laterChange, Optional<String> foundByReview, List<HarvestNote> notes)
     {
         public HarvestThread
         {
@@ -179,6 +181,7 @@ public record ContextBuild(
             requireNonNull(part, "part is null");
             requireNonNull(path, "path is null");
             requireNonNull(laterChange, "laterChange is null");
+            requireNonNull(foundByReview, "foundByReview is null");
             notes = ImmutableList.copyOf(notes);
             checkArgument(!notes.isEmpty(), "A thread has at least one note");
         }
