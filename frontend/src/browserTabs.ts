@@ -352,6 +352,7 @@ export class BrowserTabs {
   private readonly httpOnly = new Set<string>();
   /** A page's https address tried in place of the http one it asked for, by its contents id, until it answers. */
   private readonly upgrades = new Map<number, { http: string; https: string; timer: ReturnType<typeof setTimeout> }>();
+  private readonly sleepCheck: ReturnType<typeof setInterval>;
 
   constructor(private readonly window: () => BrowserWindow | null, private readonly storagePath: () => string, private readonly onPresent: () => void = () => {}) {
     asker = {
@@ -359,7 +360,12 @@ export class BrowserTabs {
       request: (contents, permission, origin) => this.requestPermission(contents, permission, origin),
       pickPasskey: (contents, details, callback) => this.pickPasskey(contents, details, callback),
     };
-    setInterval(() => this.sleepUnused(), SLEEP_CHECK_MS).unref();
+    this.sleepCheck = setInterval(() => this.sleepUnused(), SLEEP_CHECK_MS).unref();
+  }
+
+  /** Quitting: no page sleeps from here on. It closes no page. */
+  dispose(): void {
+    clearInterval(this.sleepCheck);
   }
 
   /** Minutes a page may stay out of view before it sleeps; null never. */

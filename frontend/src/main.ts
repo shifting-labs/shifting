@@ -2839,6 +2839,7 @@ app.on('before-quit', () => {
   void resourceIpc?.stop();
   stopDesktopServices();
   ideViews.dispose();
+  browserTabs.dispose();
   killBackend();
   cloudHostWindows.close();
   clientLink?.close();
