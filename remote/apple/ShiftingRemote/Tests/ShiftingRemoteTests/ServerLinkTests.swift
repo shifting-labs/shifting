@@ -494,6 +494,11 @@ private func exchanges(_ socket: FakeSocket) -> [Data] {
   #expect(asker.confirm(digits: shown.digits) && asker.currentDigits?.confirmed == true)
   try await pass(2, from: travelSocket, travel.id, to: studioSocket)
   try await eventually { approver.compared(travel.id)?.confirmed == true }
+  // Another device of the account starting now, as a phone does at once, leaves the confirmed digits and their approver.
+  let phone = DeviceIdentity()
+  try travelSocket.deliver(.exchange(deviceID: phone.id, document: ApprovalStep.start(publicKey: phone.publicIdentity.publicKey, name: "iPhone").document()))
+  try await Task.sleep(for: .milliseconds(100))
+  #expect(asker.currentDigits?.approver == "Studio Mac" && asker.currentDigits?.confirmed == true && exchanges(travelSocket).count == 3)
 
   #expect(approver.approve(travel.id))
   try await eventually {

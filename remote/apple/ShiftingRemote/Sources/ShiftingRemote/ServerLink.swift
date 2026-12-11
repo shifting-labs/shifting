@@ -930,7 +930,9 @@ public final class ServerLink: @unchecked Sendable {
     guard let publicKey = try? identity.publicIdentity.publicKey else { return }
     switch step {
     case let .start(otherKey, otherName):
-      guard case .waiting = state else { return }
+      // Each of the account's devices may start at once. Once digits show, only the device they're with may start over, so the
+      // digits this device's person reads or confirmed stay the ones whose approval it takes.
+      guard case .waiting = state, asked?.digits == nil || asked?.other == other else { return }
       let started = Comparing(other: other, otherKey: otherKey, otherName: otherName, nonce: ApprovalStep.nonce())
       asked = started
       let commitment = ApprovalStep.commitment(askerNonce: started.nonce, askerKey: publicKey, approverKey: otherKey)
