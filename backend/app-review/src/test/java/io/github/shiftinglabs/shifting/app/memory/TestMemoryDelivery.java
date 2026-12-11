@@ -70,6 +70,7 @@ import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.agent.core.AgentTaskFixtures.created;
 import static io.github.shiftinglabs.shifting.app.memory.MemoryFixtures.NOW;
 import static io.github.shiftinglabs.shifting.app.memory.MemoryFixtures.rule;
+import static io.github.shiftinglabs.shifting.app.memory.MemoryFixtures.userWordsRule;
 import static io.github.shiftinglabs.shifting.app.review.ReviewTestData.pullRequestReview;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -228,24 +229,28 @@ class TestMemoryDelivery
     {
         store.save(rule("m1", "workspace", "Rule from an earlier pull request.", ImmutableList.of(), 30000));
         store.save(rule("m2", "workspace", "Rule from the replayed pull request.", ImmutableList.of(), 31188));
+        store.save(userWordsRule("m3", "workspace", "Rule from the user's words after the first review.", NOW.plusSeconds(7200)));
+        store.save(rule("m4", "workspace", "Rule from an earlier pull request.", ImmutableList.of(), 30001)
+                .edited("Rule the user edited", "Rule the user edited after the first review.", NOW.plusSeconds(7200)));
+        store.save(userWordsRule("m5", "workspace", "Rule from the user's words before the first review.", NOW));
         AgentTask review = created(taskId, Optional.of("workspace"), false, "Replay", new AgentLaneId("codex"), new RepositoryIdentity("owner", "repository"),
                 repository, AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
         when(reviews.listRuns("review")).thenReturn(ImmutableList.of(run("core/A.java")));
 
         replay(true, NOW.plusSeconds(3600));
         Reference reference = delivery.reference(review, turn(true));
-        assertThat(reference.memories()).extracting(TurnMemory::id).containsExactly("m1");
+        assertThat(reference.memories()).extracting(TurnMemory::id).containsExactly("m5", "m1");
         delivery.delivered(turn(true).markDeliveryStarted(NOW).withReference(ImmutableList.of(), reference.memories()));
         assertThat(store.find("m1").orElseThrow().delivered()).isZero();
 
-        // The fixtures' sources are written at NOW, so a first review before then could have known neither rule.
+        // The fixtures' sources are written at NOW or later, so a first review before then could have known none of the rules.
         replay(true, NOW.minusSeconds(3600));
         assertThat(delivery.reference(review, turn(true))).isEqualTo(Reference.NONE);
         replay(false, NOW.plusSeconds(3600));
         assertThat(delivery.reference(review, turn(true))).isEqualTo(Reference.NONE);
         memories.saveSwitches("workspace", new MemorySwitches(false, false));
         replay(true, NOW.plusSeconds(3600));
-        assertThat(delivery.reference(review, turn(true)).memories()).extracting(TurnMemory::id).containsExactly("m1");
+        assertThat(delivery.reference(review, turn(true)).memories()).extracting(TurnMemory::id).containsExactly("m5", "m1");
     }
 
     @Test

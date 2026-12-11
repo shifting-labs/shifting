@@ -44,6 +44,16 @@ public final class MemoryFixtures
                 NOW.plusSeconds(Long.parseLong(id.substring(1))), NOW);
     }
 
+    /** A rule an agent remembered from the user's words in a task message written at {@code at}. */
+    public static Memory userWordsRule(String id, String workspaceId, String text, Instant at)
+    {
+        Memory rule = rule(id, workspaceId, text, ImmutableList.of());
+        return new Memory(rule.id(), rule.workspaceId(), rule.kind(), rule.title(), rule.text(), rule.scope(),
+                ImmutableList.of(MemorySource.user(text, at, new MemorySource.UserPart(MemorySource.Where.TASK_MESSAGE, "task", "message"))),
+                new Memory.Origin(false, "Remembered in a task", Optional.of("task")), rule.version(), rule.previous(), rule.delivered(), rule.cited(), rule.reports(),
+                rule.createdAt(), rule.updatedAt());
+    }
+
     public static MemorySource pullRequestSource(int number, String author)
     {
         return MemorySource.pullRequest("https://github.com/owner/repository/pull/" + number + "#discussion_r" + number, "Please document the new property.", NOW,

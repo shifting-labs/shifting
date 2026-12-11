@@ -332,13 +332,17 @@ public class MemoryService
     }
 
     /**
-     * Whether a replay could have known the memory when the maintainers first reviewed: no source comes from the replayed pull
-     * request, and no pull request source was written at or after the cutoff.
+     * Whether a replay could have known the memory when the maintainers first reviewed: every source, of any kind, was written
+     * before the cutoff, none comes from the replayed pull request, and the user has not edited it since. An edit is not dated
+     * apart from the memory's other changes, so any change to a memory the user owns from the cutoff on hides it.
      */
     public static boolean knownBefore(Memory memory, AgentReview.Replay replay)
     {
-        return memory.sources().stream().noneMatch(source -> source.pullRequest()
-                .filter(part -> part.number() == replay.number() || !source.at().isBefore(replay.cutoff())).isPresent());
+        if (memory.origin().user() && !memory.updatedAt().isBefore(replay.cutoff())) {
+            return false;
+        }
+        return memory.sources().stream().allMatch(source -> source.at().isBefore(replay.cutoff())
+                && source.pullRequest().filter(part -> part.number() == replay.number()).isEmpty());
     }
 
     /** What an agent learns about a report with the memory. */

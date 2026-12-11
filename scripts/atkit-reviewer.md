@@ -36,8 +36,9 @@ Add the command to `reviewers` in the experiment's `experiment.json`:
   using tokens. Give a time under the limit; the command stops the review then
   and fails.
 - `--memory` gives the review the repository's memory, leaving out what came
-  from that pull request or was written from `ATKIT_CUTOFF` on. Without it the
-  review has no memory, like the agents AtKit compares it with.
+  from that pull request, what any source wrote from `ATKIT_CUTOFF` on, and
+  what the user edited since. Without it the review has no memory, like the
+  agents AtKit compares it with.
 - `--workspace ID` names the workspace when more than one watches the
   repository.
 
