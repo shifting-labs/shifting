@@ -72,10 +72,13 @@ export function DayView(props: DayViewProps) {
   </>;
 }
 
-/** Today's open picks, placed into the free time around the meetings the user goes to; a pick that fits nowhere keeps no time. */
+/**
+ * Today's open picks, and those the user closed on this page, which keep their place with Undo; placed into the free time around the
+ * meetings the user goes to, and a pick that fits nowhere keeps no time.
+ */
 function todayPicks(data: CalendarData, meetings: CalendarMeetingDto[]): Placed[] {
   if (data.agenda === null || data.agenda.day !== data.today) return [];
-  const picks = planPicks(data.agenda).filter(item => item.status === 'open');
+  const picks = planPicks(data.agenda).filter(item => item.status === 'open' || data.closedHere.has(item.ref));
   return placePicks(picks, meetingBlocks(meetings, data.today));
 }
 

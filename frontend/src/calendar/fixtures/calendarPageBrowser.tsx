@@ -122,6 +122,7 @@ async function startsFromDay(): Promise<void> {
     button('Done', host).click();
     await until(() => buttons().includes('Undo'), 'Done marks the pick and offers Undo');
     assert(marks.join() === `${PULL.ref}:DONE`, 'Done marks the pick separately');
+    assert(onGrid(PULL.title) !== null, 'A pick closed here keeps its place on the grid');
 
     button('Month', host).click();
     await until(() => buttons().includes('Open day'), 'Month shows a day to open');
