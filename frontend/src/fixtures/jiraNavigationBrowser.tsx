@@ -147,7 +147,7 @@ export async function run(): Promise<{ name: string }[]> {
     await at('#/recent', true, false);
 
     const places = [...document.querySelectorAll('[aria-label="Places"] button')].map(button => button.getAttribute('aria-label'));
-    assert(JSON.stringify(places) === JSON.stringify(['Home', 'Recent', 'Pull requests', 'Workspaces', 'Circles', 'Calendar', 'Jira']), 'The places keep their order, Jira last');
+    assert(JSON.stringify(places) === JSON.stringify(['Home', 'Recent', 'Pull requests', 'Work items', 'Workspaces', 'Circles', 'Calendar', 'Jira']), 'The places keep their order, Jira last');
     element<HTMLButtonElement>('[aria-label="Show names"]').click();
     await settle();
     const label = jiraButton()?.querySelector('.app-sidebar__label');
