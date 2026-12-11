@@ -99,6 +99,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiFunction;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -210,15 +211,16 @@ public class PullRequestService
     }
 
     /**
-     * Changes whenever the attention list may change: after a stored write, or when the login, the inbox mentions, or the pull
+     * Changes whenever the attention list may change: after a stored write, or when the login, the inbox mentions and comments, or the pull
      * requests awaiting a summary change in memory. Read it before the list.
      */
     public String attentionVersion()
     {
         Optional<String> login = credentialService.cachedLogin();
         Set<PullRequestRef> mentions = discovery.polled(PullRequestDiscovery::mentions);
+        Set<PullRequestRef> commented = discovery.polled(PullRequestDiscovery::commented);
         int stamped = discovery.summaryVersion();
-        return writes.current(ATTENTION_TABLES) + "-" + Objects.hash(login, mentions, stamped);
+        return writes.current(ATTENTION_TABLES) + "-" + Objects.hash(login, mentions, commented, stamped);
     }
 
     /** The Needs attention rows, each with the cached facts its card shows; nothing here reads the provider. */
@@ -235,12 +237,14 @@ public class PullRequestService
         Map<Long, List<PrCommitLine>> commits = findCachedCommitsSinceReview(candidates);
         Map<Long, List<String>> failingChecks = findCachedFailingChecks(candidates);
         Set<Long> mentioned = findMentioned(candidates);
+        Set<Long> commented = findCommented(candidates);
         Map<Long, Integer> fixedIssues = findFixedIssues(candidates);
         Map<Long, EventRead> mentionReads = findReads(candidates.stream().filter(pr -> mentioned.contains(pr.id())).toList());
         return candidates.stream()
                 .map(pullRequest -> new AttentionPullRequest(pullRequest, heads.get(pullRequest.id()), avatars.get(pullRequest.id()), activities.get(pullRequest.id()),
                         attentionActivities.get(pullRequest.id()), commits.getOrDefault(pullRequest.id(), ImmutableList.of()),
                         failingChecks.getOrDefault(pullRequest.id(), ImmutableList.of()), mentioned.contains(pullRequest.id()), mentionReads.get(pullRequest.id()),
+                        commented.contains(pullRequest.id()),
                         Optional.ofNullable(fixedIssues.get(pullRequest.id())),
                         routes.getOrDefault(pullRequest.id(), none).workspaceId().orElse(null),
                         routes.getOrDefault(pullRequest.id(), none).accountId().stream().boxed().findFirst().orElse(null)))
@@ -454,8 +458,18 @@ public class PullRequestService
 
     public Set<Long> findMentioned(List<PullRequest> pullRequests)
     {
-        Set<PullRequestRef> mentions = discovery.polled(PullRequestDiscovery::mentions);
-        return pullRequests.stream().filter(pullRequest -> mentions.contains(parseRef(pullRequest.repo(), pullRequest.number())))
+        return findPolled(pullRequests, PullRequestDiscovery::mentions);
+    }
+
+    public Set<Long> findCommented(List<PullRequest> pullRequests)
+    {
+        return findPolled(pullRequests, PullRequestDiscovery::commented);
+    }
+
+    private Set<Long> findPolled(List<PullRequest> pullRequests, BiFunction<PullRequestDiscovery, String, Set<PullRequestRef>> reported)
+    {
+        Set<PullRequestRef> refs = discovery.polled(reported);
+        return pullRequests.stream().filter(pullRequest -> refs.contains(parseRef(pullRequest.repo(), pullRequest.number())))
                 .map(PullRequest::id).collect(toImmutableSet());
     }
 

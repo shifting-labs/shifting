@@ -126,6 +126,8 @@ export type PullRequestDto = {
   mentioned?: boolean;
   /** Needs attention only: what the mention's newest activity says, once read; its alert waits for it, and none is sent for an FYI. */
   mentionRead?: EventReadDto | null;
+  /** Needs attention only: the viewer's inbox files this PR because they commented on it. */
+  commented?: boolean;
   /** Needs attention only: the viewer's own open issue that merging someone else's PR closes. */
   fixesIssue?: number | null;
   /** Needs attention only: the watched workspace a hosted request opens through. */

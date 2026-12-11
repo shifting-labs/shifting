@@ -464,8 +464,8 @@ export type AttentionFilter = 'all' | AttentionSource;
 
 /**
  * Where an item ranks by how it involves the viewer, lowest first: their own pull requests, issues and tasks;
- * what asks them (review requests, @mentions, assignments) or fixes an issue they opened; pull requests they reviewed
- * or monitor; then circle members' own pull requests and issues. Null keeps it off the list, such as a circle member's
+ * what asks them (review requests, @mentions, assignments) or fixes an issue they opened; pull requests they reviewed,
+ * commented on or monitor; then circle members' own pull requests and issues. Null keeps it off the list, such as a circle member's
  * comment on someone else's pull request.
  */
 export function attentionRank(item: AttentionItem, directories: TeamDirectory[], viewerLogin: string | null): number | null {
@@ -480,7 +480,7 @@ export function attentionRank(item: AttentionItem, directories: TeamDirectory[],
   if (pr?.state === 'open' && pr.handledAction === 'APPROVED') return null;
   // A circle member's ask does not outrank a newer one: the older asks nobody cleared would fill the cards and hide every new request.
   if (item.kind === 'review' || item.kind === 'assigned' || pr?.mentioned === true || pr?.fixesIssue != null) return 1;
-  if (pr !== null && (pr.reviewedAt !== null || pr.handledAction !== null || pr.monitoredAt != null)) return 2;
+  if (pr !== null && (pr.reviewedAt !== null || pr.handledAction !== null || pr.monitoredAt != null || pr.commented === true)) return 2;
   return teamAttentionMatch(item, directories) === null ? null : 3;
 }
 

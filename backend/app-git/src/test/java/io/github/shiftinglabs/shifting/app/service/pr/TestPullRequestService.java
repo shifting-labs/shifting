@@ -324,6 +324,9 @@ class TestPullRequestService
         String unchanged = service.attentionVersion();
 
         assertThat(service.attentionVersion()).isEqualTo(unchanged);
+        when(notifications.commented("me")).thenReturn(ImmutableSet.of(PullRequestRef.of("owner", "repo", 13)));
+        assertThat(service.attentionVersion()).isNotEqualTo(unchanged);
+        when(notifications.commented("me")).thenReturn(ImmutableSet.of());
         when(notifications.mentions("me")).thenReturn(ImmutableSet.of(PullRequestRef.of("owner", "repo", 12)));
         assertThat(service.attentionVersion()).isNotEqualTo(unchanged);
         when(credentialService.cachedLogin()).thenReturn(Optional.empty());

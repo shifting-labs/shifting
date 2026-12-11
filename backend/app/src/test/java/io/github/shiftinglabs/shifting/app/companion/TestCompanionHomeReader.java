@@ -722,7 +722,7 @@ class TestCompanionHomeReader
         when(pullService.attention(Optional.empty())).thenReturn(ImmutableList.of(new AttentionPullRequest(pr, "a".repeat(40), null, said, NOW,
                 ImmutableList.of(new PrCommitLine("a1b2c3d4e5", "Retry only on transient errors\n\nMore words", Optional.of("riley"), NOW),
                         new PrCommitLine("9f8e7d6c5b", "Cap the backoff", Optional.of("riley"), NOW)),
-                ImmutableList.of(), false, null, Optional.empty(), "workspace", null)));
+                ImmutableList.of(), false, null, false, Optional.empty(), "workspace", null)));
 
         Card card = reader.home().cards().getFirst();
         assertThat(card.by()).contains("riley");

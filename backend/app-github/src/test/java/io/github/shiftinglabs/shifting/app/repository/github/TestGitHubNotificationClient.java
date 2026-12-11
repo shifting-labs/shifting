@@ -113,6 +113,18 @@ class TestGitHubNotificationClient
     }
 
     @Test
+    void commentedNamesOnlyPullRequestsTheViewerCommentedOn()
+    {
+        String body = "[" + thread(1, true, true, START) + "," + thread(3, true, true, START).replace("subscribed", "comment") + ","
+                + thread(4, false, true, START).replace("subscribed", "comment") + "," + thread(5, true, true, START).replace("subscribed", "mention") + "]";
+        server.expect(requestTo(ENDPOINT + "1")).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+        client.poll("pat", "me", ignored -> {});
+
+        assertThat(client.commented("ME")).containsExactly(PullRequestRef.of("owner", "repo", 3));
+    }
+
+    @Test
     void reviewRequestsRemainReadableDuringNotificationIngestion()
             throws Exception
     {

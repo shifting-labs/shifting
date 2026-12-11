@@ -301,10 +301,12 @@ describe('attentionRank', () => {
     expect(rank({ fixesIssue: null })).toBeNull();
   });
 
-  it("then pull requests you reviewed or monitor, then circle members' own", () => {
+  it("then pull requests you reviewed, commented on or monitor, then circle members' own", () => {
     expect(rank({ handledAction: 'CHANGES_REQUESTED', reviewedAt: '2026-08-14T00:00:00Z', headPushedAt: '2026-08-14T06:00:00Z' })).toBe(2);
     expect(rank({ handledAction: 'COMMENTED', reviewedAt: '2026-08-14T00:00:00Z', state: 'merged' })).toBe(2);
     expect(rank({ monitoredAt: '2026-08-14T00:00:00Z' })).toBe(2);
+    expect(rank({ commented: true, state: 'merged' })).toBe(2);
+    expect(rank({ commented: true, draft: true })).toBeNull();
     expect(rank({ author: 'alice', latestActivity: activity('commented', 'bob') })).toBe(3);
   });
 
@@ -312,7 +314,7 @@ describe('attentionRank', () => {
     const approved: Partial<PullRequestDto> = { handledAction: 'APPROVED', reviewedAt: '2026-08-14T00:00:00Z' };
     for (const update of [
       { headPushedAt: '2026-08-15T00:00:00Z' }, { commentCount: 5 }, { ciStatus: 'FAILING' as const },
-      { author: 'alice' }, { mentioned: true }, { monitoredAt: '2026-08-14T00:00:00Z' },
+      { author: 'alice' }, { mentioned: true }, { commented: true }, { monitoredAt: '2026-08-14T00:00:00Z' },
     ]) expect(rank({ ...approved, ...update })).toBeNull();
     expect(rank({ ...approved, origin: 'REVIEW_REQUESTED', reviewRequestedAt: '2026-08-15T00:00:00Z' })).toBeNull();
     expect(rank({ ...approved, handledAction: null, origin: 'REVIEW_REQUESTED' })).toBe(1);

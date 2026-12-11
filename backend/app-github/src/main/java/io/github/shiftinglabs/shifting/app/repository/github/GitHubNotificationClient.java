@@ -213,6 +213,13 @@ public class GitHubNotificationClient
                 .filter(thread -> "mention".equals(thread.reason())).map(GitHubNotificationRef::ref).collect(toImmutableSet());
     }
 
+    /** Pull requests whose thread GitHub last filed because the viewer commented on it; a plain comment leaves no review to find. */
+    public Set<PullRequestRef> commented(String login)
+    {
+        return state(login.toLowerCase(Locale.ROOT)).threads().stream().filter(GitHubNotificationRef::pullRequest)
+                .filter(thread -> "comment".equals(thread.reason())).map(GitHubNotificationRef::ref).collect(toImmutableSet());
+    }
+
     /** Fetches one comment, without its discussion history, patches, reactions or checks. */
     public Optional<PrActivitySummary> activity(String token, GitHubNotificationRef notification)
     {

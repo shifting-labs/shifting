@@ -38,6 +38,8 @@ public record AttentionPullRequest(
         boolean mentioned,
         // What the mention's newest activity says, once read: an alert waits for it, and none is sent when it asks nothing.
         EventRead mentionRead,
+        // The inbox last reported it because the viewer commented on it.
+        boolean commented,
         // The viewer's own open issue that merging this closes, when someone else opened the pull request.
         Optional<Integer> fixesIssue,
         String workspaceId,

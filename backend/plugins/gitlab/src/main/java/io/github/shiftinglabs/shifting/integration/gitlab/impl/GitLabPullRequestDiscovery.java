@@ -178,6 +178,13 @@ public final class GitLabPullRequestDiscovery
     }
 
     @Override
+    public Set<PullRequestRef> commented(String login)
+    {
+        // GitLab files no to-do for a reply to the viewer's comment.
+        return ImmutableSet.of();
+    }
+
+    @Override
     public List<PullRequestCardSummary> summaries(HostingAccess access, List<PullRequestRef> refs, Set<PullRequestRef> mergeability, String login)
     {
         return refs.stream().map(ref -> {

@@ -36,6 +36,9 @@ public interface PullRequestDiscovery
     /** The mentions the last poll reported, read without a remote call. */
     Set<PullRequestRef> mentions(String login);
 
+    /** The requests the last poll reported because the viewer commented on them, read without a remote call. */
+    Set<PullRequestRef> commented(String login);
+
     /**
      * Card facts for at most {@link #summaryBatchSize()} requests. Only those in {@code mergeability} must carry merge state; another
      * card may leave it out, and its stored merge state stays.

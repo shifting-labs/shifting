@@ -110,6 +110,12 @@ public class GitHubPullRequestDiscovery
     }
 
     @Override
+    public Set<PullRequestRef> commented(String login)
+    {
+        return notifications.commented(login);
+    }
+
+    @Override
     public List<PullRequestCardSummary> summaries(HostingAccess access, List<PullRequestRef> refs, Set<PullRequestRef> mergeability, String login)
     {
         List<PullRequestRef> merging = refs.stream().filter(mergeability::contains).collect(toImmutableList());

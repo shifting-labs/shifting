@@ -243,8 +243,8 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   wait in **In review**.
   **All my work** lists everything, including finished work.
 - **Updates** shows what moved on the items that involve you: review requests,
-  re-reviews, mentions, and open PRs whose description says they fix an issue
-  you opened. What came since your last visit is first, and what asks something
+  re-reviews, mentions, PRs you commented on, and open PRs whose description
+  says they fix an issue you opened. What came since your last visit is first, and what asks something
   of you leads with what it asks, such as **Review requested**. The card's head
   counts what is new. The newest shows in full, with what was said and where;
   each other one is a line with its item's state and key. Click a line to open

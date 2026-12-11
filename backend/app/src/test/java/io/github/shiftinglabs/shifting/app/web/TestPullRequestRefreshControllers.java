@@ -175,6 +175,7 @@ class TestPullRequestRefreshControllers
                 new PrCommitLine("4f1a2c9", "Map CommitFailedException", Optional.of("alice"), NOW))));
         when(pullRequests.findCachedFailingChecks(candidates)).thenReturn(ImmutableMap.of(13L, ImmutableList.of("ci / test")));
         when(pullRequests.findMentioned(candidates)).thenReturn(ImmutableSet.of(13L));
+        when(pullRequests.findCommented(candidates)).thenReturn(ImmutableSet.of(12L));
         when(pullRequests.findFixedIssues(candidates)).thenReturn(ImmutableMap.of(12L, 5));
         Instant read = Instant.parse("2026-11-19T09:00:00Z");
         when(pullRequests.findReads(ImmutableList.of(candidates.get(1)))).thenReturn(ImmutableMap.of(13L, new EventRead("pr:owner/repo#13", read, read, false,
@@ -200,6 +201,8 @@ class TestPullRequestRefreshControllers
                 .andExpect(jsonPath("$[0].commitsSinceReview[0].message").value("Map CommitFailedException"))
                 .andExpect(jsonPath("$[0].failingChecks").isEmpty())
                 .andExpect(jsonPath("$[0].mentioned").value(false))
+                .andExpect(jsonPath("$[0].commented").value(true))
+                .andExpect(jsonPath("$[1].commented").value(false))
                 .andExpect(jsonPath("$[0].pullRequest").doesNotExist())
                 .andExpect(jsonPath("$[1].id").value(13))
                 .andExpect(jsonPath("$[1].authorAvatarUrl").value(nullValue()))
@@ -222,6 +225,7 @@ class TestPullRequestRefreshControllers
         verify(pullRequests).findCachedCommitsSinceReview(candidates);
         verify(pullRequests).findCachedFailingChecks(candidates);
         verify(pullRequests).findMentioned(candidates);
+        verify(pullRequests).findCommented(candidates);
         verify(pullRequests).findFixedIssues(candidates);
         verify(pullRequests).findReads(ImmutableList.of(candidates.get(1)));
         verify(pullRequests).attentionVersion();
