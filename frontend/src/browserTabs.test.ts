@@ -1445,9 +1445,42 @@ it('offers to save a sign-in from a page\'s own https top frame, then fills it t
   expect(contents.send).toHaveBeenCalledWith('browser:fill', { username: 'dev@example.com', password: 'secret' });
   await tabs.navigate(id, 'https://other.example.com/');
   await expect(tabs.fill(id, login.id)).rejects.toThrow('This sign-in is for another site.');
-  expect(await tabs.revealPassword(login.id)).toBe('secret');
+  expect((await tabs.revealPassword(login.id))?.password).toBe('secret');
+  tabs.lockPasswords();
   electron.touchId = false;
   await expect(tabs.revealPassword(login.id)).rejects.toThrow('This Mac has no Touch ID');
+
+  // With the Mac helper, macOS's own box asks: Touch ID or the Mac password, so a Mac without Touch ID still can.
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'owner-helper-'));
+  const helper = (exit: number) => {
+    const file = path.join(folder, `helper-${exit}`);
+    fs.writeFileSync(file, `#!/bin/sh\n[ "$1" = "--authenticate" ] || exit 9\necho "$2" >> "${folder}/asked"\nexit ${exit}\n`, { mode: 0o755 });
+    return file;
+  };
+  const asked = () => fs.existsSync(path.join(folder, 'asked')) ? fs.readFileSync(path.join(folder, 'asked'), 'utf8').trim().split('\n') : [];
+  try {
+    tabs.keyHelper = helper(3);
+    expect(await tabs.revealPassword(login.id)).toBeNull();
+    expect(await tabs.copyPassword(login.id)).toBeNull();
+    expect(electron.copied).not.toContain('secret');
+    tabs.keyHelper = helper(0);
+    expect((await tabs.revealPassword(login.id))?.password).toBe('secret');
+    expect((await tabs.copyPassword(login.id))?.allowedUntil).toBeGreaterThan(Date.now());
+    expect(asked()).toEqual(['show your password for wiki.example.com', 'copy your password for wiki.example.com', 'show your password for wiki.example.com']);
+    tabs.lockPasswords();
+    await tabs.revealPassword(login.id);
+    expect(asked()).toHaveLength(4);
+    await tabs.navigate(id, 'https://wiki.example.com/login');
+    contents.send.mockClear();
+    tabs.keyHelper = helper(3);
+    await tabs.fill(id, login.id);
+    expect(contents.send).not.toHaveBeenCalledWith('browser:fill', expect.anything());
+    expect(asked().at(-1)).toBe('fill your password for wiki.example.com');
+  }
+  finally {
+    tabs.keyHelper = null;
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
 });
 
 it('never offers for a site marked never, or with saving turned off', () => {

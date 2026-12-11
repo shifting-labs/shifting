@@ -13,7 +13,7 @@
  */
 /**
  * Runs in every web page's top frame, in Electron's isolated world: the page's scripts can't see or call it. It
- * reports a sign-in form's name and password when the form is sent, and fills the ones main sends after Touch ID.
+ * reports a sign-in form's name and password when the form is sent, and fills the ones main sends once macOS allows it.
  * Main trusts only the frame a message comes from, never what the message says about where it came from.
  */
 import { ipcRenderer } from 'electron';

@@ -22,6 +22,7 @@ import { BrowserPasswords, pwnedPasswords, type SavedLogin } from './browserPass
 import { BrowserBookmarks } from './browserBookmarks';
 import { chromeBookmarks, chromeProfiles } from './chromeBookmarks';
 import { browserSecret, chromiumKey, passwordSources, profileLogins, sourceOf } from './chromiumPasswords';
+import { askOwner } from './macOwner';
 import { importedLogins } from './passwordCsv';
 import { ASKED, BrowserPermissions, originOf } from './browserPermissions';
 import { BrowserZoom, nextZoom } from './browserZoom';
@@ -182,6 +183,8 @@ const CLOSED_PAGES = 10;
 /** How long a page stays open before it counts as visited. */
 const VISIT_MS = 2_000;
 const SLEEP_CHECK_MS = 60_000;
+/** How long Settings shows and copies passwords without asking again after the owner allowed one. */
+const ALLOW_MS = 60_000;
 /** How long an https address tried in place of an http one may take to answer before the page loads the http one. */
 const HTTPS_WAIT_MS = 3_000;
 
@@ -388,6 +391,10 @@ export class BrowserTabs {
   private pageAttachment: PageAttachment | null = null;
   /** The password file imported last, which only Move to Trash may touch. */
   private importedFile: string | null = null;
+  /** Until when Settings shows and copies passwords without asking again, after the owner allowed one. */
+  private allowedUntil = 0;
+  /** One macOS box at a time: a second click waits for the first answer. */
+  private ownerAsk: Promise<boolean> | null = null;
   /** The session every private page shares; a new one starts when the last private page closes. */
   private privateSession = privatePartition();
   private activeTabId: string | null = null;
@@ -551,7 +558,7 @@ export class BrowserTabs {
       if (answer.loginId !== undefined) {
         const login = secure && origin !== null ? this.passwords.forOrigin(origin).find(saved => saved.id === answer.loginId) : undefined;
         if (!login) return callback();
-        await this.touchId(`sign in to ${info.host}`, false).then(() => callback(login.username, this.passwords.password(login.id)), () => callback());
+        await this.ownerCheck(`sign in to ${info.host}`, false).then(allowed => allowed ? callback(login.username, this.passwords.password(login.id)) : callback(), () => callback());
         return;
       }
       if (answer.username === undefined || answer.password === undefined) return callback();
@@ -872,29 +879,43 @@ export class BrowserTabs {
     return origin?.startsWith('https:') ? this.passwords.forOrigin(origin) : [];
   }
 
-  /** Fills a saved sign-in into the page after Touch ID, only on exactly the site it was saved for. */
+  /** Fills a saved sign-in into the page once macOS allows it, only on exactly the site it was saved for; a cancel fills nothing. */
   async fill(id: string, loginId: unknown): Promise<void> {
     const tab = this.requireTab(id);
     const login = this.passwords.list().find(saved => saved.id === loginId);
     const contents = tab.view?.webContents;
     if (!login || !contents || contents.isDestroyed() || originOf(contents.getURL()) !== login.origin) throw new Error('This sign-in is for another site.');
-    await this.touchId(`fill your password for ${new URL(login.origin).host}`, false);
+    if (!await this.ownerCheck(`fill your password for ${new URL(login.origin).host}`, false)) return;
     if (contents.isDestroyed() || originOf(contents.getURL()) !== login.origin) return;
     contents.send('browser:fill', { username: login.username, password: this.passwords.password(login.id) });
     tab.typed = true;
     if (!tab.state.private) this.passwords.used(login.id);
   }
 
-  /** Shows a saved password in Settings, after Touch ID. */
-  async revealPassword(loginId: unknown): Promise<string> {
+  /**
+   * Shows a saved password in Settings once the owner allows it. Allowing one lets Settings show and copy without asking again
+   * for a minute; null when they cancelled.
+   */
+  async revealPassword(loginId: unknown, verb: 'show' | 'copy' = 'show'): Promise<{ password: string; allowedUntil: number } | null> {
     const login = this.passwords.list().find(saved => saved.id === loginId);
     if (!login) throw new Error('This sign-in is no longer saved.');
-    await this.touchId(`show your password for ${new URL(login.origin).host}`, true);
-    return this.passwords.password(login.id);
+    if (Date.now() >= this.allowedUntil) {
+      if (!await this.ownerCheck(`${verb} your password for ${new URL(login.origin).host}`, true)) return null;
+      this.allowedUntil = Date.now() + ALLOW_MS;
+    }
+    return { password: this.passwords.password(login.id), allowedUntil: this.allowedUntil };
   }
 
-  async copyPassword(loginId: unknown): Promise<void> {
-    await clipboard.writeText(await this.revealPassword(loginId));
+  async copyPassword(loginId: unknown): Promise<{ allowedUntil: number } | null> {
+    const shown = await this.revealPassword(loginId, 'copy');
+    if (shown === null) return null;
+    clipboard.writeText(shown.password);
+    return { allowedUntil: shown.allowedUntil };
+  }
+
+  /** Lock now: the next show or copy asks again. */
+  lockPasswords(): void {
+    this.allowedUntil = 0;
   }
 
   /** Reads a Chrome or Apple Passwords export the user picks. */
@@ -941,15 +962,20 @@ export class BrowserTabs {
   }
 
   /**
-   * Touch ID before a password leaves the store. Electron can ask only for Touch ID, not the Mac's password: without
-   * it, filling goes ahead, and showing or copying a password is refused.
+   * Whether the Mac's owner allows a password to leave the store: macOS's own box through the Mac helper, with Touch ID, an Apple
+   * Watch or the Mac's password. Without the helper, Electron can ask for Touch ID alone: then a Mac without it fills without
+   * asking, and refuses to show or copy.
    */
-  private async touchId(reason: string, required: boolean): Promise<void> {
-    if (!systemPreferences.canPromptTouchID()) {
-      if (required) throw new Error('This Mac has no Touch ID, so Shifting can\'t show saved passwords.');
-      return;
+  private ownerCheck(reason: string, required: boolean): Promise<boolean> {
+    if (this.keyHelper !== null) {
+      this.ownerAsk ??= askOwner(this.keyHelper, reason).finally(() => { this.ownerAsk = null; });
+      return this.ownerAsk;
     }
-    await systemPreferences.promptTouchID(reason);
+    if (!systemPreferences.canPromptTouchID()) {
+      if (required) return Promise.reject(new Error('This Mac has no Touch ID, so Shifting can\'t show saved passwords.'));
+      return Promise.resolve(true);
+    }
+    return systemPreferences.promptTouchID(reason).then(() => true, () => false);
   }
 
   private countLogins(tab: Tab): void {
@@ -2106,6 +2132,7 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('passwords:trusted:remove', (event, origin: unknown) => { trusted(event); tabs.passwords.untrust(origin); });
   ipcMain.handle('passwords:reveal', (event, id: unknown) => { trusted(event); return tabs.revealPassword(id); });
   ipcMain.handle('passwords:copy', (event, id: unknown) => { trusted(event); return tabs.copyPassword(id); });
+  ipcMain.handle('passwords:lock', event => { trusted(event); tabs.lockPasswords(); });
   ipcMain.handle('passwords:edit', (event, id: unknown, username: unknown, password: unknown) => { trusted(event); tabs.passwords.edit(id, username, password); });
   ipcMain.handle('passwords:remove', (event, id: unknown) => { trusted(event); tabs.passwords.remove(id); });
   ipcMain.handle('passwords:never:remove', (event, origin: unknown) => { trusted(event); tabs.passwords.setNever(origin, false); });

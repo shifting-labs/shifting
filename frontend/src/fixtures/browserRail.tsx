@@ -266,8 +266,12 @@ async function passwordsSettings() {
   };
   window.bridge = {
     listPasswords: async () => saved,
-    revealPassword: async id => { calls.push(`reveal ${id}`); return 'hunter2'; },
-    copyPassword: async id => { calls.push(`copy ${id}`); },
+    revealPassword: async id => {
+      calls.push(`reveal ${id}`);
+      return calls.filter(call => call.startsWith('reveal')).length === 1 ? null : { password: 'hunter2', allowedUntil: Date.now() + 60_000 };
+    },
+    copyPassword: async id => { calls.push(`copy ${id}`); return { allowedUntil: Date.now() + 60_000 }; },
+    lockPasswords: async () => { calls.push('lock'); },
     editPassword: async (id, username, password) => { calls.push(`edit ${id} ${username} ${password}`); },
     removePassword: async id => { calls.push(`remove ${id}`); saved = { ...saved, logins: saved.logins.filter(login => login.id !== id) }; },
     removeNeverSite: async origin => { calls.push(`never ${origin}`); saved = { ...saved, never: [] }; },
@@ -277,11 +281,23 @@ async function passwordsSettings() {
   try {
     await until(() => document.querySelectorAll('.setw-row').length === 4, 'The page has a check-up, and lists sign-ins and sites never saved');
     assert(document.querySelector('.setw-chip') === null, 'A check-up with nothing found shows no counts');
+    assert(document.body.textContent?.includes('asks for Touch ID or your Mac password') === true, 'The page says what showing asks for');
     button('Show the password for wiki.example.com').click();
-    await until(() => document.body.textContent?.includes('hunter2') === true, 'Show reveals the password after Touch ID');
+    await until(() => calls.includes('reveal l1'), 'Show asks main');
+    await settle();
+    assert(!document.body.textContent?.includes('hunter2') && document.querySelector('.setw-error') === null, 'A cancel in macOS\'s box shows nothing and says nothing');
+    button('Show the password for wiki.example.com').click();
+    await until(() => document.body.textContent?.includes('hunter2') === true, 'Show reveals the password once macOS allows it');
+    assert(document.body.textContent?.includes('Allowed: showing and copying won’t ask again for 1 minute.') === true, 'The page says it won\'t ask again for a minute');
     button('Hide the password for wiki.example.com').click();
     await until(() => !document.body.textContent?.includes('hunter2'), 'Hide covers it again');
     button('Copy the password for sso.example.com').click();
+    await until(() => document.body.textContent?.includes('Password for sso.example.com copied') === true, 'Copy says it copied');
+    button('Show the password for wiki.example.com').click();
+    await until(() => document.body.textContent?.includes('hunter2') === true, 'Shown again');
+    button('Lock now').click();
+    await until(() => calls.includes('lock') && !document.body.textContent?.includes('hunter2') && document.body.textContent?.includes('asks for Touch ID or your Mac password') === true,
+      'Lock now hides passwords and asks again next time');
     changeInput(element<HTMLInputElement>('[aria-label="Search passwords"]'), 'ADMIN');
     await until(() => document.querySelectorAll('.setw-card')[1].querySelectorAll('.setw-row').length === 1, 'Search matches names');
     button('Delete the sign-in for sso.example.com').click();
@@ -290,7 +306,7 @@ async function passwordsSettings() {
     await until(() => calls.includes('remove l2'), 'Delete removes the sign-in');
     button('Remove').click();
     await until(() => calls.includes('never https://intranet.example.com'), 'A site can be offered again');
-    assert(calls.slice(0, 2).join() === 'reveal l1,copy l2', `Show and copy go through main: ${calls.join()}`);
+    assert(calls.slice(0, 4).join() === 'reveal l1,reveal l1,copy l2,reveal l1', `Show and copy go through main: ${calls.join()}`);
   }
   finally { fixture.dispose(); }
 }

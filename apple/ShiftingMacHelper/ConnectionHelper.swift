@@ -54,6 +54,8 @@ struct ConnectionHelper {
             exit(response.status == .ok ? EXIT_SUCCESS : EXIT_FAILURE)
           } else if arguments.count == 2, arguments[0] == "--browser-key" {
             exit(BrowserKey.run(arguments[1]))
+          } else if arguments.count == 2, arguments[0] == "--authenticate" {
+            exit(await OwnerCheck.run(arguments[1]))
           } else if arguments == ["--check-link"] {
             let passed = await LinkCheck.run()
             print(passed ? "Link check passed." : "Link check failed.")

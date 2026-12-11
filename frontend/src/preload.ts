@@ -387,6 +387,7 @@ const bridge: Bridge = {
   removeTrustedSite: invoke('passwords:trusted:remove'),
   revealPassword: invoke('passwords:reveal'),
   copyPassword: invoke('passwords:copy'),
+  lockPasswords: invoke('passwords:lock'),
   editPassword: invoke('passwords:edit'),
   removePassword: invoke('passwords:remove'),
   removeNeverSite: invoke('passwords:never:remove'),

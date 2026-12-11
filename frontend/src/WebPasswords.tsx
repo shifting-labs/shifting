@@ -28,7 +28,7 @@ export function PasswordBar({ tab, run }: { tab: InAppBrowserTab; run: (action: 
   return <div className="inapp-browser__bar" role="alertdialog" aria-label={`${verb} your password for ${host(offer.origin)}?`}>
     <KeyRound size={16} aria-hidden="true" />
     <span className="inapp-browser__bar-text"><span>{verb} your password for {host(offer.origin)}?</span>
-      <span className="inapp-browser__bar-sub">Next time it fills after Touch ID.</span></span>
+      <span className="inapp-browser__bar-sub">Next time it fills after Touch ID or your Mac password.</span></span>
     <input className="sh-input inapp-browser__bar-name" aria-label="Name" value={name} onChange={event => setName(event.target.value)} />
     <span className="inapp-browser__bar-secret" role="img" aria-label="Password, hidden">••••••••</span>
     <button type="button" className="sh-button" onClick={() => answer('dismiss')}>Not now</button>
@@ -54,7 +54,7 @@ export function PasswordWarningBar({ tab, run }: { tab: InAppBrowserTab; run: (a
   </div>;
 }
 
-/** The key in the address: the site's saved names; picking one fills it after Touch ID. */
+/** The key in the address: the site's saved names; picking one fills it once macOS allows it. */
 export function FillList({ tab, run, onClose, onManage }: {
   tab: InAppBrowserTab;
   run: (action: Promise<void>) => void;

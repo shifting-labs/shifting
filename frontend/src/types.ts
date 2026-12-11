@@ -2915,7 +2915,7 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   answerPasswordWarning: (id: string, choice: 'trust' | 'change' | 'dismiss') => Promise<void>;
   /** The picked passkey, or null to use another way. */
   answerPasskey: (id: string, credentialId: string | null) => Promise<void>;
-  /** A name and password, a saved sign-in after Touch ID, or nothing to cancel. */
+  /** A name and password, a saved sign-in once macOS allows it, or nothing to cancel. */
   answerLogin: (id: string, answer: { username: string; password: string; save: boolean } | { loginId: string } | null) => Promise<void>;
   continueWithCertificate: (id: string) => Promise<void>;
   /** The text selected on the page, for Ask. */
@@ -2963,8 +2963,11 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** Sends the first 5 characters of each password's SHA-1 hash to Have I Been Pwned, then marks the leaked ones. */
   checkPasswordLeaks: () => Promise<PasswordCheckUp>;
   removeTrustedSite: (origin: string) => Promise<void>;
-  revealPassword: (id: string) => Promise<string>;
-  copyPassword: (id: string) => Promise<void>;
+  /** A saved password once the owner allows it, and until when Settings may show and copy without asking; null if they cancelled. */
+  revealPassword: (id: string) => Promise<{ password: string; allowedUntil: number } | null>;
+  copyPassword: (id: string) => Promise<{ allowedUntil: number } | null>;
+  /** Lock now: the next show or copy asks again. */
+  lockPasswords: () => Promise<void>;
   /** An empty password keeps the saved one. */
   editPassword: (id: string, username: string, password: string) => Promise<void>;
   removePassword: (id: string) => Promise<void>;

@@ -12,12 +12,13 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import { ChevronRight, Copy, Eye, EyeOff, Pencil, Repeat, Search, ShieldAlert, Trash2, TriangleAlert } from 'lucide-react';
+import { ChevronRight, Copy, Eye, EyeOff, LockOpen, Pencil, Repeat, Search, ShieldAlert, Trash2, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { PasswordCheckUp, SavedLogin } from '../types';
 import { changePasswordAddress } from '../webAddress';
 import { Dialog, SettingsCard, SettingsRow, Toggle } from './primitives';
 import PasswordImport from './PasswordImport';
+import Toast from '../Toast';
 
 export const PASSWORDS_ROUTE = '#/settings/app/browser/passwords';
 type Saved = { logins: SavedLogin[]; never: string[]; trusted: string[]; offers: boolean };
@@ -65,7 +66,7 @@ export function PasswordsCard() {
   return <>
     <div className="setw-section"><span className="setw-section-title">Passwords and passkeys</span></div>
     <SettingsCard>
-      <SettingsRow title="Saved passwords" subtitle={`${saved.logins.length === 1 ? '1 sign-in' : `${saved.logins.length} sign-ins`} on ${sites === 1 ? '1 site' : `${sites} sites`}, shared by every space. Filled after Touch ID.`}>
+      <SettingsRow title="Saved passwords" subtitle={`${saved.logins.length === 1 ? '1 sign-in' : `${saved.logins.length} sign-ins`} on ${sites === 1 ? '1 site' : `${sites} sites`}, shared by every space. Filled after Touch ID or your Mac password.`}>
         {counts(checkUp).map(({ mark, label, icon, count }) => <span key={mark} className="password-count" title={`${count} ${label.toLowerCase()}`}
           aria-label={`${count} ${label.toLowerCase()}`}>{icon}{count}</span>)}
         <Button variant="outline" type="button" className="setw-btn" onClick={() => { window.location.hash = PASSWORDS_ROUTE; }}>Manage</Button>
@@ -105,6 +106,17 @@ export function PasswordsPage() {
   const [checking, setChecking] = useState(false);
   const [query, setQuery] = useState('');
   const [shown, setShown] = useState<Record<string, string>>({});
+  // After the owner allows one, macOS doesn't ask again for a minute; the line says so until then.
+  const [allowedUntil, setAllowedUntil] = useState(0);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const wait = allowedUntil - Date.now();
+    if (wait <= 0) return;
+    const timer = window.setTimeout(() => tick(count => count + 1), wait);
+    return () => window.clearTimeout(timer);
+  }, [allowedUntil]);
+  const allowed = allowedUntil > Date.now();
+  const [copied, setCopied] = useState<string | null>(null);
   const [editing, setEditing] = useState<SavedLogin | null>(null);
   const [removing, setRemoving] = useState<SavedLogin | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -125,7 +137,10 @@ export function PasswordsPage() {
     <h1>Passwords</h1>
     <label className="setw-search-field"><Search size={14} aria-hidden="true" />
       <input type="search" placeholder="Search sites and usernames" aria-label="Search passwords" value={query} onChange={event => setQuery(event.target.value)} /></label>
-    <div className="setw-footnote">Showing or copying a password asks for Touch ID.</div>
+    {allowed
+      ? <div className="setw-footnote password-allowed"><LockOpen size={14} aria-hidden="true" /><span>Allowed: showing and copying won’t ask again for 1 minute.</span>
+        <Button variant="outline" type="button" className="setw-btn" onClick={() => act(window.bridge.lockPasswords(), () => { setAllowedUntil(0); setShown({}); })}>Lock now</Button></div>
+      : <div className="setw-footnote">Showing, copying or filling a password asks for Touch ID or your Mac password.</div>}
     {(saved?.logins.length ?? 0) > 0 && <SettingsCard>
       <SettingsRow title="Check-up" subtitle={checking ? 'Checking for leaks…' : checkUp?.leaksCheckedAt ? `Last checked for leaks ${day(checkUp.leaksCheckedAt)}`
         : 'Checking for leaks sends the first 5 characters of each password\'s hash to Have I Been Pwned.'}>
@@ -146,10 +161,19 @@ export function PasswordsPage() {
         <Button variant="ghost" size="icon" type="button" aria-label={`${shown[login.id] ? 'Hide' : 'Show'} the password for ${site(login.origin)}`}
           onClick={() => shown[login.id]
             ? setShown(({ [login.id]: _, ...rest }) => rest)
-            : act(window.bridge.revealPassword(login.id).then(password => setShown(current => ({ ...current, [login.id]: password }))))}>
+            // A cancel in macOS's box comes back as null: nothing to show and nothing to say.
+            : act(window.bridge.revealPassword(login.id).then(result => {
+              if (result === null) return;
+              setShown(current => ({ ...current, [login.id]: result.password }));
+              setAllowedUntil(result.allowedUntil);
+            }))}>
           {shown[login.id] ? <EyeOff size={16} /> : <Eye size={16} />}
         </Button>
-        <Button variant="ghost" size="icon" type="button" aria-label={`Copy the password for ${site(login.origin)}`} onClick={() => act(window.bridge.copyPassword(login.id))}><Copy size={16} /></Button>
+        <Button variant="ghost" size="icon" type="button" aria-label={`Copy the password for ${site(login.origin)}`} onClick={() => act(window.bridge.copyPassword(login.id).then(result => {
+          if (result === null) return;
+          setAllowedUntil(result.allowedUntil);
+          setCopied(site(login.origin));
+        }))}><Copy size={16} /></Button>
         <Button variant="ghost" size="icon" type="button" aria-label={`Edit the sign-in for ${site(login.origin)}`} onClick={() => setEditing(login)}><Pencil size={16} /></Button>
         <Button variant="ghost" size="icon" type="button" aria-label={`Delete the sign-in for ${site(login.origin)}`} onClick={() => setRemoving(login)}><Trash2 size={16} /></Button>
         {MARKS.some(({ mark }) => has(marks, mark)) && <Button variant="outline" type="button" className="setw-btn" aria-label={`Change the password on ${site(login.origin)}`}
@@ -175,6 +199,7 @@ export function PasswordsPage() {
         </SettingsRow>)}
       </SettingsCard>
     </>}
+    {copied !== null && <Toast key={copied} text={`Password for ${copied} copied`} onDismiss={() => setCopied(null)} />}
     {editing && <EditDialog login={editing} onCancel={() => setEditing(null)} onDone={() => { setEditing(null); reload(); }} />}
     {removing && <Dialog title={`Delete the sign-in for ${site(removing.origin)}?`} confirmLabel="Delete" danger onCancel={() => setRemoving(null)}
       onConfirm={() => act(window.bridge.removePassword(removing.id), () => { setRemoving(null); reload(); })}>
