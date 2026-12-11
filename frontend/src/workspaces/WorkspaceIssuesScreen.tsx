@@ -73,7 +73,7 @@ export async function loadWorkspaceIssueDetail(
     : detail;
 }
 
-export default function WorkspaceIssuesScreen({ workspaceId, repository, initialIssueNumber, onStartDevelopment, onViewTask, onChanged, onClose, openOnWork = false }: {
+export default function WorkspaceIssuesScreen({ workspaceId, repository, initialIssueNumber, onStartDevelopment, onViewTask, onChanged, synced = 0, onClose, openOnWork = false }: {
   workspaceId: string;
   repository: string;
   initialIssueNumber: number | null;
@@ -81,6 +81,8 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
   onViewTask?: (link: IssueDevelopmentTaskDto) => void;
   /** After the issue is closed or changed, so a list beside it can reread. */
   onChanged?: () => void;
+  /** Counts the page's Syncs; each new one rereads the issue from its provider, as the zoom's own Refresh does. */
+  synced?: number;
   /** Shows the issue over the current page rather than in another page's detail pane. */
   onClose?: () => void;
   /** Opened from the Epic drawer: an Epic shows its Work tab first. */
@@ -369,6 +371,15 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
     workspaceId,
   });
 
+  const refreshSelected = () => {
+    if (selected !== null) void (selected === previewIssue ? refreshPreview(selected.number) : loadDetail(selected.number, true));
+  };
+  const seenSync = useRef(synced);
+  useEffect(() => {
+    if (seenSync.current === synced) return;
+    seenSync.current = synced;
+    refreshSelected();
+  });
   const visit = useAttentionVisit(selected === null ? null : {
     ...issueAttentionItem(selected, repository, workspaceId),
     issueState: selected === previewIssue ? previewIssue.state : closedIssueId === selected.id ? 'closed' : 'open',
@@ -399,19 +410,18 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
 
       {selected && (
         <section className={`pull-detail issues-detail${overlay ? ` ${zoom.cardClass}` : ''}`}>
-          <header className="pull-detail__header pull-detail__header--tabs">
+          {/* In a page's pane the page's header syncs; the row stays for an Epic's tabs and for the zoom's own actions. */}
+          {(epic !== null || overlay) && <header className="pull-detail__header pull-detail__header--tabs">
             <div className="pull-detail__toolbar">
               {epic !== null && <EpicTabs source={<><IssueIcon /> Issue #{selected.number}</>} progress={workProgress(work, epicIdentity(epic))} work={workShown}
                 onWork={(shown) => setWorkFor(shown ? selected.number : null)} />}
-              <div className="pull-detail__header-actions">
-                <PinButton className="pull-detail__icon-action" item={{ key: `${repository}#${selected.number}`, title: selected.title,
-                  reference: `${repository} #${selected.number}`, target: { kind: 'issue', repo: repository, number: selected.number, workspaceId } }} />
+              {overlay && <div className="pull-detail__header-actions">
                 <Button variant="ghost" size="icon-sm" className="pull-detail__icon-action" type="button" title="Refresh" aria-label="Refresh" disabled={detailLoading}
-                  onClick={() => { void (selected === previewIssue ? refreshPreview(selected.number) : loadDetail(selected.number, true)); }}><RefreshIcon /></Button>
-                {overlay && <ZoomActions {...zoom} label="issue details" className="pull-detail__icon-action" />}
-              </div>
+                  onClick={refreshSelected}><RefreshIcon /></Button>
+                <ZoomActions {...zoom} label="issue details" className="pull-detail__icon-action" />
+              </div>}
             </div>
-          </header>
+          </header>}
           {detailError && !workShown && (
             <div className="pull-detail__error" role="alert">
               Could not load issue details. {detailError}
@@ -568,6 +578,8 @@ export function IssueOverview({
         <div className="pr-overview__title">
           <h1>{linkIssueNumbers(issue.title, repository, true)} <span>#{issue.number}</span></h1>
           {issue.isEpic && <EpicBadge />}
+          <PinButton className="pull-detail__icon-action" item={{ key: `${repository}#${issue.number}`, title: issue.title,
+            reference: `${repository} #${issue.number}`, target: { kind: 'issue', repo: repository, number: issue.number, workspaceId } }} />
           <CopyLinkButton value={issue.htmlUrl} label="issue link" />
         </div>
         <div className="pr-overview__branches">

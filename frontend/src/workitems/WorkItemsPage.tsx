@@ -123,6 +123,8 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
   const [error, setError] = useState<string | null>(null);
   const [jiraConnected, setJiraConnected] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  // Each Sync also rereads the issue open in the pane.
+  const [syncs, setSyncs] = useState(0);
   const [starting, setStarting] = useState<IssueCard | null>(null);
   const [changingEpic, setChangingEpic] = useState(false);
   const [metadata, setMetadata] = useState<Record<string, { labels: Record<string, string>; people: string[] }>>({});
@@ -197,6 +199,7 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
     try {
       const synced = workspaces.filter(value => watching === null || value.id === watching.id);
       await Promise.all(synced.map(value => window.bridge.refreshWorkspaceIssues(value.id)));
+      setSyncs(value => value + 1);
       notifyIssueDevelopmentChanged();
       await Promise.all([reread(), reload()]);
       setError(null);
@@ -369,7 +372,7 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
             epics={epics} onClose={() => setPane(null)} onCreated={async id => { await reload(); setPane({ kind: 'row', id }); }} />
           : pane?.kind === 'issue'
             ? <WorkspaceIssuesScreen key={`${pane.workspaceId}#${pane.number}`} workspaceId={pane.workspaceId} repository={pane.repository} initialIssueNumber={pane.number}
-              onStartDevelopment={pane.workspaceId === workspace?.id ? onStartIssue : undefined} onChanged={() => { void reread(); }}
+              onStartDevelopment={pane.workspaceId === workspace?.id ? onStartIssue : undefined} onChanged={() => { void reread(); }} synced={syncs}
               onViewTask={link => { window.location.hash = workspaceAgentTaskRoute(link.workspaceId, link.taskId); }} />
             : selectedRow?.work != null && ownerOf !== null
               ? <LocalWorkItems key={selectedRow.work.id} workspace={ownerOf} zoomedItemId={selectedRow.work.id} />

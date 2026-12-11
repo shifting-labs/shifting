@@ -58,8 +58,11 @@ async function closeKeepsIssue(): Promise<void> {
   const metadata: RepositoryMetadataDto = {
     repositoryId: 40, repository, contributors: [], labels: [], topics: [], contributorsSyncedAt: null, labelsTopicsSyncedAt: null,
   };
+  let refreshes = 0;
+  const reads = issueReads(() => issues, repository);
   window.bridge = {
-    ...issueReads(() => issues, repository),
+    ...reads,
+    refreshWorkspaceIssueDetail: async (workspace: string, number: number) => { refreshes++; return reads.fetchWorkspaceIssueDetail(workspace, number); },
     getWorkspaceMetadata: async () => metadata,
     commentWorkspaceIssue: async (_workspace: string, number: number, body: string): Promise<WorkspaceIssueTimelineEventDto> => {
       writes.push(`comment #${number}: ${body}`);
@@ -82,10 +85,15 @@ async function closeKeepsIssue(): Promise<void> {
     changeInput(field, value);
   };
   // The page beside the pane opens another issue by naming it.
-  const open = (number: number) => flushSync(() => root.render(<WorkspaceIssuesScreen workspaceId="workspace-1" repository="upstream/app" initialIssueNumber={number} />));
+  const open = (number: number, synced = 1) => flushSync(() => root.render(<WorkspaceIssuesScreen workspaceId="workspace-1" repository="upstream/app"
+    initialIssueNumber={number} synced={synced} />));
   try {
-    flushSync(() => root.render(<WorkspaceIssuesScreen workspaceId="workspace-1" repository="upstream/app" initialIssueNumber={7} />));
+    open(7, 0);
     await settle();
+    assert(host.querySelector('.pull-detail__header') === null && host.querySelector('.pr-overview__title [aria-label="Pin Issue 7"]') !== null,
+      'In a page\'s pane the issue has no toolbar row, and Pin sits beside Copy link at the title');
+    open(7); await settle();
+    assert(refreshes === 1, `The page's Sync rereads the open issue from its provider: ${refreshes}`);
     assert(host.querySelector('.attention-visit-status') === null && loadHandled()['issue:workspace-1:upstream/app#7'] === undefined,
       'Viewing an issue retains its notification without a visit label while its detail stays open');
     type('Fixed in #30786'); await settle();
@@ -146,8 +154,9 @@ async function commentsUsePostResponse(): Promise<void> {
     changeInput(composer(), body); await settle();
     button('Comment', host).click(); await settle();
   };
+  // The zoom keeps its own Refresh; in a page's pane the page's Sync rereads instead.
   try {
-    flushSync(() => root.render(<WorkspaceIssuesScreen workspaceId="workspace-1" repository="upstream/app" initialIssueNumber={7} />));
+    flushSync(() => root.render(<WorkspaceIssuesScreen workspaceId="workspace-1" repository="upstream/app" initialIssueNumber={7} onClose={() => {}} />));
     await settle();
     await submit(created.body ?? '');
     assert(button('Posting…', host).disabled && composer().disabled && comments().length === 0,
@@ -184,7 +193,7 @@ async function commentsUsePostResponse(): Promise<void> {
     post = Promise.withResolvers<WorkspaceIssueTimelineEventDto>();
     await submit('Reply belongs to issue 7');
     // A second issue opens while the first comment is still posting.
-    flushSync(() => root.render(<WorkspaceIssuesScreen workspaceId="workspace-1" repository="upstream/app" initialIssueNumber={8} />)); await settle();
+    flushSync(() => root.render(<WorkspaceIssuesScreen workspaceId="workspace-1" repository="upstream/app" initialIssueNumber={8} onClose={() => {}} />)); await settle();
     changeInput(composer(), 'Draft for issue 8'); await settle();
     const readsAfterNavigation = reads;
     post.resolve({ ...created, remoteId: 100, body: 'Reply belongs to issue 7' }); await settle();
