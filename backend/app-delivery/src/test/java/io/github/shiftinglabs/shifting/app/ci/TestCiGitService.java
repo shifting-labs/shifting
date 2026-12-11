@@ -206,6 +206,24 @@ class TestCiGitService
     }
 
     @Test
+    void tellsCommitsAddedOnTopFromAnyOtherHead()
+            throws IOException
+    {
+        Repository fixture = repository("added-commits");
+        CiGitService service = service();
+        String published = head(fixture.worktree());
+
+        assertThat(service.addsCommits(fixture.worktree(), published, published)).isFalse();
+        write(fixture.worktree().resolve("source.txt"), "base\ntarget\nheld\n");
+        commit(fixture.worktree(), "Held back");
+        String held = head(fixture.worktree());
+
+        assertThat(service.addsCommits(fixture.worktree(), published, held)).isTrue();
+        // A head that does not build on the published one, such as a rebase onto a newer base, adds nothing on top of it.
+        assertThat(service.addsCommits(fixture.worktree(), held, published)).isFalse();
+    }
+
+    @Test
     void rejectsCommitSubjectsTheResultCannotHold()
             throws IOException
     {

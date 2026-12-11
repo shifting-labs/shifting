@@ -338,6 +338,12 @@ public class CiGitService
         }
     }
 
+    /** Whether {@code head} is {@code base} with more commits on top, as in a checkout whose newest commits are not published yet. */
+    public boolean addsCommits(Path worktree, String base, String head)
+    {
+        return !base.equals(head) && isAncestor(worktree, base, head);
+    }
+
     private boolean hasCommit(Path worktree, String sha)
     {
         return runner.run(worktree, "cat-file", "-e", sha + "^{commit}").successful();

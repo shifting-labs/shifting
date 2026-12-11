@@ -2490,6 +2490,32 @@ class TestCiAutofixService
     }
 
     @Test
+    void developmentRepairWaitsWhileTheTaskHoldsBackUnpublishedCommits()
+    {
+        AgentTask parent = developmentParent();
+        reserveParent(parent);
+        when(taskStore.find(parent.id())).thenReturn(Optional.of(parent));
+        CiAutofixRun run = service.startDevelopment(startCommand("owned-held-back"), parent.id(), publishedPr(), NOW);
+        when(taskStore.find(parent.id())).thenReturn(Optional.of(parent.withDevelopmentContinuation(false, NOW)));
+        doAnswer(invocation -> sharedTask(invocation.getArgument(0), invocation.getArgument(1))).when(taskService).createShared(any(), eq(parent.id()));
+        // The task committed more on top of the pushed head, and its delivery held it back, say for the reviewer.
+        when(gitService.addsCommits(any(), eq(HEAD), any())).thenReturn(true);
+
+        run = service.advance(run.id());
+
+        // A repair in the shared checkout would have pushed that work with its fix.
+        assertThat(run.status()).isEqualTo(Status.ACTIVE);
+        assertThat(run.agentTaskId()).isEmpty();
+        assertThat(run.attempts()).isEmpty();
+        verify(turnService, never()).start(any());
+
+        when(gitService.addsCommits(any(), eq(HEAD), any())).thenReturn(false);
+        run = service.advance(run.id());
+
+        assertThat(run.attempts()).singleElement();
+    }
+
+    @Test
     void failedChecksOutsideActionsPauseTheRunAndKeepTheDraft()
     {
         CiAutofixRun run = greenDevelopmentRun("owned-blocked");

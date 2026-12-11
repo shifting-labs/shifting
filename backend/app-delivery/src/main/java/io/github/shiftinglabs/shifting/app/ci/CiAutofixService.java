@@ -862,6 +862,11 @@ public class CiAutofixService
         if (inherited.isPresent()) {
             return inherited.orElseThrow();
         }
+        boolean preparedAttempt = !run.attempts().isEmpty() && run.attempts().getLast().agentTurnId().isEmpty();
+        if ((preparedAttempt || !snapshot.actionableFailures().isEmpty()) && carriesUnpublishedWork(run)) {
+            // A repair in the task's checkout would push them too; the task's own next push replaces this run.
+            return run;
+        }
         boolean refreshPreparedAttempt = preparedAttemptNeedsNewBase(run, snapshot);
         boolean basePrepared = false;
         if (run.currentRebaseId().isPresent()) {
@@ -1357,6 +1362,25 @@ public class CiAutofixService
     private CiAutofixRun observeCi(CiAutofixRun run, CiAutofixAttempt attempt, CiResult result, CiHeadSnapshot snapshot, Instant now)
     {
         return store.update(run.observeCiResult(attempt.id(), result, snapshot.baseSha(), now));
+    }
+
+    /**
+     * Whether the development task's checkout holds commits on top of the run's own head: work the task's delivery has not
+     * published, such as work held for a privacy finding, the user's answer or the reviewer. A rebase the run made itself
+     * leaves no such commits, and a repair it made is published by its own push.
+     */
+    private boolean carriesUnpublishedWork(CiAutofixRun run)
+    {
+        if (run.scope().parentTaskId().isEmpty() || run.currentRebaseId().isPresent()) {
+            return false;
+        }
+        Optional<CiAutofixAttempt> last = run.attempts().isEmpty() ? Optional.empty() : Optional.of(run.attempts().getLast());
+        if (last.filter(attempt -> attempt.agentTurnId().isPresent() && attempt.pushedSha().isEmpty()).isPresent()) {
+            return false;
+        }
+        String own = last.filter(attempt -> attempt.agentTurnId().isEmpty()).map(CiAutofixAttempt::inputSha).orElse(run.expectedRemoteHead());
+        WorktreeSnapshot worktree = repairWorkspace.inspectWorktree(run);
+        return gitService.addsCommits(worktree.worktree().canonicalWorktree(), own, worktree.head());
     }
 
     private static boolean needsBranchRebase(CiAutofixRun run, CiHeadSnapshot snapshot)
