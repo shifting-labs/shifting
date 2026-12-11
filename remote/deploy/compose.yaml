@@ -1,21 +1,9 @@
-# One server on a domain: the server, and Caddy in front for HTTPS; with --profile host, a task host beside them too.
-#   SHIFTING_SERVER_HOST=shifting.example.com SHIFTING_SERVER_ADMIN=admin@example.com docker compose up -d --build
-#   docker compose logs server    # the setup line for the first admin's Mac
-#   docker compose exec server shifting-server people
-# The task host asks to join the admin's account. Type the six digits the admin's Mac shows into it, then approve it there:
-#   docker compose --profile host up -d --build
-#   docker compose logs host
-#   docker compose exec host shifting-host confirm 482913
-# Then sign its agents and GitHub in, and name who its commits are by. Codex and Claude each show a link to open on your computer:
-#   docker compose exec host shifting-host sign-in codex
-#   docker compose exec host shifting-host sign-in claude
-#   docker compose exec host shifting-host sign-in github
-#   docker compose exec host shifting-host identity "Your Name" you@example.com
-#   docker compose exec host shifting-host status
-# If your ChatGPT account refuses device codes, run `ssh -L 1455:127.0.0.1:1455` to this server on your computer, then:
-#   docker compose exec host shifting-host sign-in codex --browser
+# One server on a domain: the server, and Caddy in front for HTTPS; with --profile host, a Cloud host beside them too. Remote's
+# README says how to set it up and use it; its settings go in a .env file beside this one. `docker compose up` pulls the
+# release's images; `docker compose build` makes them from this checkout instead, once the files each Dockerfile names are built.
 services:
   server:
+    image: ghcr.io/shifting-labs/shifting-server:latest
     build:
       context: ../..
       dockerfile: remote/deploy/Dockerfile
@@ -48,6 +36,7 @@ services:
   # inside this network. Build its files first, as Dockerfile.host says.
   host:
     profiles: [host]
+    image: ghcr.io/shifting-labs/shifting-host:latest
     build:
       context: ../..
       dockerfile: remote/deploy/Dockerfile.host

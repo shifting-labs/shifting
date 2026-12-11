@@ -97,9 +97,17 @@ any tag matching `v*`:
    (e.g. `v0.2.0-rc1`).
 9. Then, on an Ubuntu runner, packages Linux's app and uploads its
    AppImage and .deb to the same release.
+10. Meanwhile, on an Ubuntu runner of each architecture, builds
+    Remote's server and Cloud host images and pushes them to GitHub's
+    registry as `ghcr.io/shifting-labs/shifting-server` and
+    `shifting-host`, tagged with the version and, unless it's a
+    pre-release, `latest`.
 
-If any check fails, nothing is uploaded. You only have to fill in the
-release notes on github.com.
+If a check fails, nothing is uploaded to the release; the images
+publish on their own. You only have to fill in the release notes on
+github.com. After the first release with images, open each of the two
+packages under the organization's **Packages** and make it public, so
+servers can pull them without signing in.
 
 ### Manual fallback
 
