@@ -113,7 +113,8 @@ class TestSqliteCompanionSourceStore
         conversations.deleteBefore(now.plusSeconds(1), LocalDate.MIN);
         var markers = store.awaitingPublication(ACCOUNT, now.toEpochMilli() + 1000, 32);
         store.acknowledge(ACCOUNT, markers.stream().map(TestSqliteCompanionSourceStore::publication).collect(toImmutableList()), now.toEpochMilli() + 1001);
-        store.prune(now.toEpochMilli() + 1002 + RETENTION_MILLIS);
+        // The marker's lease starts when the deletion ran, which on a slow runner is over a second after now; outlast it so nothing leaks.
+        store.prune(Math.max(Instant.now().toEpochMilli(), now.toEpochMilli() + 1001) + RETENTION_MILLIS);
         TestTransaction.flagForCommit();
         TestTransaction.end();
         TestTransaction.start();
