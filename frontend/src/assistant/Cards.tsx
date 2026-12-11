@@ -46,6 +46,7 @@ import { useAsyncAction } from '../useAsyncAction';
 import { useNow, useTimeLeft } from '../useNow';
 import { firstSentence, type ResultDigest } from './results';
 import { clearLater, clearingTitle, receiptOf, settle, undoClear, useSettled, type Receipt } from './settled';
+import { usePointTarget } from './pointTargets';
 
 const STEP_POLL_MS = 2000;
 const OPEN_HERE = 'Open it here';
@@ -149,6 +150,9 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
   id?: string;
 }) {
   const scope = useHoldScope();
+  // A card on Home is one the bar can point at.
+  const sheet = useRef<HTMLDivElement>(null);
+  usePointTarget(sheet, scope?.point ?? null);
   const made = <>
     {agent !== undefined && providerBrand(agent) !== null
       && <span className="assistant-card__agent" role="img" aria-label={laneLabel(agent)} title={laneLabel(agent)}><ProviderIcon id={agent} size={14} /></span>}
@@ -162,7 +166,7 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
   if (scope !== null) {
     const { brief, ask, failed } = scope;
     return (
-      <div className={`assistant-card is-sheet${urgent ? ' is-urgent' : ''}${ask?.active === true ? ' is-asking' : ''}`}
+      <div ref={sheet} className={`assistant-card is-sheet${urgent ? ' is-urgent' : ''}${ask?.active === true ? ' is-asking' : ''}`}
         data-card={id} data-strip={strip} tabIndex={id === undefined ? undefined : -1}>
         <CardHead kind={home?.kind ?? { label: 'Result', icon: FileCheck }} source={brief?.line !== undefined ? undefined : brief?.source ?? source} tip={source}
           onOpen={brief?.open} meta={<>{aside}{ask?.back}</>}>{made}</CardHead>

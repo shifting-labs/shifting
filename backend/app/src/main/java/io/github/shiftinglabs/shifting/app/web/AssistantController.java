@@ -28,6 +28,7 @@ import io.github.shiftinglabs.shifting.app.assistant.CardTalkView;
 import io.github.shiftinglabs.shifting.core.domain.AssistantAsk;
 import io.github.shiftinglabs.shifting.core.domain.AssistantConversation;
 import io.github.shiftinglabs.shifting.core.domain.AssistantItem;
+import io.github.shiftinglabs.shifting.core.domain.AssistantTarget;
 import io.github.shiftinglabs.shifting.core.domain.DelegatedPick;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -162,8 +163,9 @@ public class AssistantController
         List<String> shared = request.shared().orElse(ImmutableList.of());
         checkArgument(shared.size() <= SHARED, "shared lists at most %s messages", SHARED);
         shared.forEach(id -> checkText(id, "shared id", REF));
+        request.target().ifPresent(target -> checkText(target.ref(), "target ref", REF));
         return new Accepted(assistant.send(request.conversationId(), request.text(), visible, request.onScreen(), request.key(), shared,
-                request.ask(), request.intent(), () -> {}));
+                request.ask(), request.intent(), request.target(), () -> {}));
     }
 
     @PostMapping("/assistant/stop")
@@ -339,8 +341,11 @@ public class AssistantController
      * @param ask a question asked in the browser: its pages and selected text, whose records check their own limits
      * @param intent what the user picked the message to do in the bar; empty leaves it to the assistant
      */
+    /**
+     * @param target what the user pointed at from the bar
+     */
     public record MessageRequest(String conversationId, String text, Optional<List<String>> visible, Optional<String> onScreen, String key, Optional<List<String>> shared,
-            Optional<AssistantAsk> ask, Optional<AssistantItem.Intent> intent) {}
+            Optional<AssistantAsk> ask, Optional<AssistantItem.Intent> intent, Optional<AssistantTarget> target) {}
 
     public record Accepted(String itemId) {}
 

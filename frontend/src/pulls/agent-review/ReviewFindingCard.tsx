@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useReviewDraft } from '../ReviewDrafts';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import {
   ArrowUpRight, BookOpen, ChevronDown, CircleCheck, Clock, Code, Copy, Database, Layers, Link2, Lock, MoreHorizontal, Pencil, Undo2, Wrench, Check,
 } from 'lucide-react';
@@ -28,6 +28,7 @@ import type { AgentReviewDto, ReviewFindingDto } from './contracts';
 import { askLabel, draftItemFor, findingPublication, findingReviewText, messagesFor, queued } from './model';
 import { shortSha } from '@shifting/ui/displayText';
 import { MenuButton, SeverityTile, severityOf } from './parts';
+import { usePointTarget } from '../../assistant/pointTargets';
 
 export type FindingActions = {
   onRequestFix?: (finding: ReviewFindingDto, instruction: string) => Promise<void>;
@@ -240,11 +241,14 @@ export default function ReviewFindingCard({
     text: source,
   }));
   const folds = !allLines && rows.length > NARROW_EXCERPT_LINES;
+  // The bar can point at a finding; the Assistant reads it from its review.
+  const card = useRef<HTMLElement>(null);
+  usePointTarget(card, { kind: 'finding', ref: `review:${review.id}`, label: `${finding.label} ${finding.title}` });
   const toggle = (label: string, pressed: boolean, flip: () => void, title: string, icon: ReactNode) => <button type="button" className="fc-act is-tog"
     aria-pressed={pressed} title={title} onClick={flip}>{icon}{label}</button>;
 
   return (
-    <article className={`fc${resolved || withdrawn ? ' can-fold' : ''}`}
+    <article ref={card} className={`fc${resolved || withdrawn ? ' can-fold' : ''}`}
       id={`agent-review-finding-${finding.id}`} data-finding-id={finding.id} data-review-closed={withdrawn || resolved || undefined}>
       <details open={defaultOpen ?? !(resolved || withdrawn)}>
         <summary className="fc__head">

@@ -72,6 +72,7 @@ import { ChoiceMenu } from './AttentionList';
 import { MoreMenu } from './MoreMenu';
 import type { TodayAgenda } from './useTodayAgenda';
 import '../css/upfront.css';
+import { usePointTarget } from '../assistant/pointTargets';
 
 export type UpFrontTab = 'decide' | 'today' | 'work' | 'updates' | 'week';
 
@@ -907,6 +908,7 @@ function DecisionCard({ card, today, onHold, onPart, failed, acting }: {
     holdButton: <QueueHold itemRef={`notice:${notice.id}`} pullRef={pullRef} canPush={pullRef !== undefined} checks={null} today={today} hold={hold}
       buttonClass="assistant-button" />,
     ask,
+    point: { kind: 'card', ref: onScreen, label: notice.pullRequestTitle ?? notice.title },
   };
   return (
     <HoldContext.Provider value={scope}>
@@ -1335,6 +1337,9 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   attention: readonly AttentionItem[];
 }) {
   const { item, checks, fixable } = card.entry;
+  // The bar can point at the card, which is about its item.
+  const sheet = useRef<HTMLDivElement>(null);
+  usePointTarget(sheet, { kind: 'card', ref: item.ref, label: item.title });
   const key = pickKey(item.target, 'global', item.where);
   const step = usePickStep(item, key, openTarget, today.start);
   const read = today.agenda?.reads[item.ref];
@@ -1469,7 +1474,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
                 {fixFirst && <p className="home-why is-dim">Fix it asks this pull request’s task to make the change and push it.</p>}</>
                 : <>{quote || summary}{reason}{fixFirst && <p className="home-why is-dim">Fix it asks this pull request’s task to make the change and push it.</p>}</>;
   return (
-    <div className={`upfront-pick is-sheet${step.working ? ' is-working' : ''}${ask.active ? ' is-asking' : ''}`} role="group" aria-label={item.title}>
+    <div ref={sheet} className={`upfront-pick is-sheet${step.working ? ' is-working' : ''}${ask.active ? ' is-asking' : ''}`} role="group" aria-label={item.title}>
       {deskThread !== null && deskStart !== null && (
         <ThreadDesk key={askId} id={askId ?? ''} target={item.target} source={aboutItem(item, key).label} tip={key} onOpen={open} thread={deskThread} head={head}
           answered={ownWords ? answered : answeredIn(deskThread, viewer?.login)}

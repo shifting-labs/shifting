@@ -22,6 +22,7 @@ import { runArchivedCodeScenarios } from '../code-tests/fixtures/archivedCodeBro
 import { resolveFinding } from '../agent-review/fixtures/resolveFindingBrowser';
 import { textButton, element as fixtureElement, assert, changeInput, settle } from '../../fixtures/harness';
 import { errorMessage } from '../../errorMessage';
+import { pointable } from '../../assistant/pointTargets';
 
 export const centre = (element: Element) => {
   const rect = element.getBoundingClientRect();
@@ -114,6 +115,30 @@ async function privateComment(reviewMode: 'missing' | 'own PR' | 'reviewable PR'
     await settle();
     assert(Number(received.length) === 2 && received[1].comment.side === 'RIGHT' && received[1].code === 'new one\nnew two',
       'Clicking the plus and extending the range must quote only the new code');
+  }
+  finally { dispose(); }
+}
+
+/** The bar can point at a pull request's file, and at lines picked in it, with the code the page shows; a diff of no pull request has neither. */
+async function pointsAtPickedLines(): Promise<void> {
+  const { host, root, dispose } = createFixtureRoot();
+  const review: DiffViewerProps['review'] = { repo: 'Owner/Repo', number: 1, canReview: false, pendingComments: [], onPendingCommentsChange: () => {},
+    onDetailChange: () => {} };
+  const kinds = () => pointable().map(each => each.target.kind);
+  try {
+    flushSync(() => root.render(<DiffViewer files={[file]} commits={commits} commitRange={{ start: 1, end: 1 }} review={review} onAskAgent={async () => {}} />));
+    await settle();
+    assert(JSON.stringify(kinds()) === '["file"]', `The file is there to point at: ${JSON.stringify(kinds())}`);
+    const named = pointable()[0].target;
+    assert(named.ref === 'pr:owner/repo#1' && named.label === 'Example.java' && named.excerpt === file.patch, `As its pull request's: ${JSON.stringify(named)}`);
+    await selectLine(host, 'new', 2);
+    await selectLine(host, 'new', 3, true);
+    const lines = pointable().find(each => each.target.kind === 'lines')?.target;
+    assert(lines?.ref === 'pr:owner/repo#1' && lines.label === 'Example.java · lines 2–3' && lines.excerpt === '2 new one\n3 new two',
+      `Picked lines carry their code: ${JSON.stringify(lines)}`);
+    flushSync(() => root.render(<DiffViewer files={[file]} commits={commits} commitRange={{ start: 1, end: 1 }} onAskAgent={async () => {}} />));
+    await settle();
+    assert(pointable().length === 0, `A diff of no pull request offers nothing: ${JSON.stringify(kinds())}`);
   }
   finally { dispose(); }
 }
@@ -388,6 +413,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['Dragging and Shift-dragging line numbers select a range', dragSelection],
     ['Clicking below an open composer does not drag', pressBelowComposer],
     ['Line composer keys post, send and close only an empty comment', keyboardShortcuts],
+    ['The bar can point at a pull request file and its picked lines', pointsAtPickedLines],
     ...(['review', 'changes'] as const).map(projection => [`Resolve finding in ${projection}`, () => resolveFinding(projection)] as [string, () => Promise<void>]),
   ];
   try {

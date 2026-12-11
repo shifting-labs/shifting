@@ -93,6 +93,7 @@ import { usePrCommentCommand } from './usePrCommentCommand';
 import { usePullCommentThreads } from './usePullCommentThreads';
 import { pullRequestDiffRevision, usePullRequestChanges } from './usePullRequestChanges';
 import { mergePullRequestDetailStatus, usePullRequestDetail } from './usePullRequestDetail';
+import { pullRef, usePointTarget } from '../assistant/pointTargets';
 
 /** The tabs PullDetailHeader draws itself; hosts add their own through its `agentTab` slot. */
 export type HeaderTab = 'overview' | 'files' | 'changes' | 'review' | 'code';
@@ -1409,8 +1410,10 @@ export function PullDetailHeader({
     { key: 'code', label: 'Tears of time', icon: VIEW_ICONS.code, disabled: codeAvailable ? undefined : 'Watch this repository to explore its code' },
   ];
   const findings = review === null || reviewChip?.busy ? 0 : openFindings(review).filter(finding => finding.state === 'OPEN').length;
+  const head = useRef<HTMLElement>(null);
+  usePointTarget(head, pr === null ? null : { kind: 'pull', ref: pullRef(pr.repo, pr.number), label: `#${pr.number} ${detail?.title ?? pr.title}` });
   return (
-    <header className="pull-detail__header pull-detail__header--bar">
+    <header ref={head} className="pull-detail__header pull-detail__header--bar">
       <div className="tb-panel pull-detail__bar" role="tablist" aria-label="Pull request views">
         {pr !== null && <>
           <span className="tb-repo" title={pr.repo}><RepoAvatar owner={owner} repo={repo} size={16} radius={4} /><span>{repo}</span></span>

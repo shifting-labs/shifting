@@ -14,7 +14,7 @@
 import { Button } from '@shifting/ui/slate';
 import { Fragment, createContext, useContext, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import {
-  AlarmClock, ArrowUpRight, Ban, CalendarCheck, CalendarClock, CalendarPlus, CheckCheck, CircleCheck, CircleDot, Clock, EyeOff, Flag, GitBranch, GitCompareArrows,
+  AlarmClock, ArrowUpRight, Ban, CalendarCheck, CalendarClock, CalendarPlus, CheckCheck, CircleCheck, CircleDot, Clock, Crosshair, EyeOff, Flag, GitBranch, GitCompareArrows,
   GitMerge, GitPullRequest, GitPullRequestArrow, GitPullRequestClosed, GitPullRequestDraft, ListEnd, ListPlus, Mail, MessageSquare, MessageSquarePlus,
   MessageSquareReply, Pencil, Play, RefreshCw, RotateCw, ScrollText, Send, ShieldCheck, Sparkles, SquareLibrary, SquarePlus, Tag, TriangleAlert, Undo2, UserPlus,
   Wrench, type LucideIcon,
@@ -197,6 +197,7 @@ function Entry({ item, waiting, rows, drafts, offersAnswered, model, retryable, 
     return <>
       <div className="assistant-time">{clockTime(item.at)}</div>
       <div className={`agt-user${waiting ? ' is-waiting' : ''}`}><div className="agt-user__bubble" title={`Sent at ${clockTime(item.at)}`}><PickedText text={item.text} /></div></div>
+      {item.target != null && <div className="assistant-waiting-note is-pointed" title="What the message was about"><Crosshair size={12} aria-hidden="true" />{item.target.label}</div>}
       {waiting && <div className="assistant-waiting-note"><Clock size={12} aria-hidden="true" />Answers after the current reply</div>}
     </>;
   }

@@ -1136,6 +1136,8 @@
   color: var(--muted-foreground);
   font-size: 12px;
 }
+.assistant-waiting-note.is-pointed { max-width: 76%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.assistant-waiting-note.is-pointed > svg { flex: none; }
 
 /* A reply that failed, such as the model not being signed in: one line, with what fixes it at the right. */
 .assistant-failure {
@@ -2000,6 +2002,38 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
   cursor: pointer;
 }
 .ask-bar__chip > button:hover { background: var(--accent); color: var(--foreground); }
+/* What the bar points at reads as picked, not as the page the words came from. */
+.ask-bar__chip.is-target { gap: 4px; padding-left: 6px; background: color-mix(in oklch, var(--primary) 14%, transparent); }
+.ask-bar__chip.is-target > svg { flex: none; color: var(--primary); }
+
+/* ⌘J again: a letter over each thing in view the bar can point at, just under the bar itself. */
+.point-overlay { position: fixed; inset: 0; z-index: 1101; pointer-events: none; }
+.point-hint {
+  position: fixed;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 5px;
+  background: var(--foreground);
+  color: var(--background);
+  box-shadow: 0 1px 3px oklch(0 0 0 / 30%);
+  font: 600 12px/20px var(--font-mono);
+  text-align: center;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.point-overlay__none {
+  position: fixed;
+  top: 56px;
+  right: 16px;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  background: var(--popover);
+  color: var(--muted-foreground);
+  box-shadow: 0 4px 16px oklch(0 0 0 / 20%);
+  font-size: 13px;
+}
 /* Under the field: an empty bar's newest conversations, or what to do with the words typed, the guess first. */
 .ask-bar__choices {
   display: flex;

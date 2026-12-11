@@ -27,6 +27,7 @@ import MergeQueueRemoval from './MergeQueueRemoval';
 import { ConflictFixRow, type ConflictFixTarget } from './ConflictFix';
 import { CheckCounts } from './PrChips';
 import '../css/merge-box.css';
+import { MAXIMUM_EXCERPT, pullRef, usePointTarget } from '../assistant/pointTargets';
 
 type Activity = PullRequestDetailDto['recentActivity'][number];
 type CheckRun = PullRequestDetailDto['checkRuns'][number];
@@ -385,7 +386,11 @@ function CheckRow({ pr, check }: { pr: PullRequestDto; check: CheckRun }) {
     try { await bridge.openInAppBrowser(browserUrl); }
     catch (failure) { setError(errorMessage(failure)); setExpanded(true); }
   };
-  return <div className={`merge-check is-${check.category}${expanded ? ' is-open' : ''}`}>
+  // The bar can point at a failing check, with the end of its log once it is shown.
+  const row = useRef<HTMLDivElement>(null);
+  usePointTarget(row, check.category !== 'failing' ? null : { kind: 'check', ref: pullRef(pr.repo, pr.number), label: `${name} · failing`,
+    excerpt: log === null ? undefined : log.slice(-MAXIMUM_EXCERPT) });
+  return <div ref={row} className={`merge-check is-${check.category}${expanded ? ' is-open' : ''}`}>
     <div className="merge-check__row" title={[name, word ?? 'Passed', time].filter(Boolean).join(' · ')}>
       <CheckIcon category={check.category} running={running} />
       <span className="merge-check__name">{name}</span>

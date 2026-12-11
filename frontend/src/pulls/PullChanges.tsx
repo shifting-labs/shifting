@@ -55,6 +55,7 @@ import { errorMessage } from '../errorMessage';
 import { ReviewThreadCard, ReviewThreadCodeTitle, ReviewThreadMessage } from './ReviewThreadCard';
 import { usePendingCommentEditor, type PendingReviewCommentChange } from './ReviewDrafts';
 import { captureReviewCodeLines, reviewCommentDiffLines, useReviewCommentDiff, type ReviewCommentDiff } from './reviewCommentDiff';
+import { MAXIMUM_EXCERPT, pullRef, usePointTarget } from '../assistant/pointTargets';
 
 export type CommitRange = { start: number; end: number } | null;
 
@@ -870,6 +871,15 @@ function DiffFileCard({
   const oldLines = useMemo(() => sourceLines(content?.oldContent), [content?.oldContent]);
   const newLines = useMemo(() => sourceLines(content?.newContent), [content?.newContent]);
   const sideLines = useMemo(() => patchLineReader(hunks, oldLines, newLines), [hunks, oldLines, newLines]);
+  // The bar can point at the file, and at lines picked in it; both belong to the pull request, and carry the code as the page shows it.
+  const head = useRef<HTMLDivElement>(null);
+  const picked = useRef<HTMLTableRowElement>(null);
+  const pull = review === undefined ? null : pullRef(review.repo, review.number);
+  usePointTarget(head, pull === null ? null : { kind: 'file', ref: pull, label: filename, excerpt: file.patch?.slice(0, MAXIMUM_EXCERPT) });
+  const pickedLines = pull === null || selection === null || selectingRange ? null : sideLines(selection.side, selection.start, selection.end);
+  usePointTarget(picked, pull === null || selection === null || selectingRange ? null : { kind: 'lines', ref: pull,
+    label: `${filename} · ${selection.start === selection.end ? `line ${selection.start}` : `lines ${selection.start}–${selection.end}`}`,
+    excerpt: pickedLines?.map((line, index) => `${selection.start + index} ${line}`).join('\n').slice(0, MAXIMUM_EXCERPT) });
   const canReview = review?.canReview ?? false;
   const canComment = canReview || onAskAgent !== undefined;
   // Build the lookups once per render: a saved draft can update an existing thread list in place.
@@ -1166,7 +1176,7 @@ function DiffFileCard({
           />
         ))}
         {composerAfter && !selectingRange && (
-          <tr className={`is-review-composer is-${displayRow.kind}`}><td colSpan={3}>
+          <tr ref={picked} className={`is-review-composer is-${displayRow.kind}`}><td colSpan={3}>
             <ReviewLineComposer
               heading={rangeHeading(selection)}
               viewer={viewer}
@@ -1225,7 +1235,7 @@ function DiffFileCard({
 
   return (
     <article className={`pull-diff-file${selectingRange ? ' is-selecting' : ''}`} data-file-card={file.filename}>
-      <div className="pull-diff-file__header">
+      <div ref={head} className="pull-diff-file__header">
         <button type="button" className="pull-diff-file__toggle" onClick={onToggle} aria-expanded={open}>
           <span className={`pull-diff-file__chevron${open ? ' is-open' : ''}`} aria-hidden="true">›</span>
           <span className="pull-diff-file__path" aria-label={file.filename}>

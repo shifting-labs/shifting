@@ -16,7 +16,7 @@ import { testBrowserScenarios } from '../fixtures/browserScenarios';
 testBrowserScenarios([
   {
     name: 'sends private comments through shared diff and task controls in Chromium',
-    expected: 23, timeout: 30_000,
+    expected: 24, timeout: 30_000,
     fixture: {
       prefix: 'shifting-diff-agent-comments-',
       entry: 'src/pulls/fixtures/diffAgentCommentBrowser.tsx',

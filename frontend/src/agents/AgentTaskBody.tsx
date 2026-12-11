@@ -16,7 +16,7 @@ import StarButton from '../starred/StarButton';
 import { Button } from '@shifting/ui/slate';
 import McpServerPicker from './McpServerPicker';
 import { PanelRight } from 'lucide-react';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import '../css/agents.css';
 import type { IdeUnsavedChanges } from '../ide/contracts';
 import { JiraSourceAttachment } from '../jira/JiraSourceAttachment';
@@ -76,6 +76,7 @@ import {
 import type { FixableComment } from './taskFix';
 import { taskArchived } from './taskStatus';
 import { activeAgents, currentPlan, projectAgents, projectTranscript, settleFinalTurn, withApprovalAuthority, type TranscriptTurn } from './transcript';
+import { usePointTarget } from '../assistant/pointTargets';
 
 const CONNECTION_TEXT: Record<string, string> = {
   connecting: 'Connecting — loading task history…',
@@ -470,12 +471,15 @@ export function AgentTaskBody({
   const providerStartBlocked = providerBlocked || (authenticationFailure && !providerStatusFresh);
   const authenticationRetry = authenticationFailure ? retryableInput(state) : null;
   const archived = state.task !== null && taskArchived(state.task);
+  // The bar can point at the task by its header.
+  const head = useRef<HTMLElement>(null);
+  usePointTarget(head, state.task === null ? null : { kind: 'task', ref: `task:${state.task.id}`, label: state.task.title });
   return (
     <PendingReviewComments value={{ target: taskPr, comments: pullRequestPendingComments, onChange: onPullRequestPendingCommentsChange }}>
     <div className="agt-screen">
       <div className="agt-body" onClickCapture={selectPullRequestTab}>
       <section className="agt-task-column" aria-label="Agent conversation">
-      <TaskHeader topbar onBack={onBack} backLabel={backLabel} nav={navAction}
+      <TaskHeader ref={head} topbar onBack={onBack} backLabel={backLabel} nav={navAction}
         title={<>
           {repository !== null && <><span className="tb-repo" title={repository}>
             <RepoAvatar owner={repository.split('/')[0]} repo={repository.split('/')[1] ?? ''} size={16} radius={4} />

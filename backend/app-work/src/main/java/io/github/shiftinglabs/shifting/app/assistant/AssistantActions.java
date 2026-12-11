@@ -58,6 +58,7 @@ import io.github.shiftinglabs.shifting.core.domain.AssistantReceipt;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReceipt.Fix;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReceipt.Operation;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReceipt.Outcome;
+import io.github.shiftinglabs.shifting.core.domain.AssistantTarget;
 import io.github.shiftinglabs.shifting.core.domain.AssistantTaskDraft;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.ServedRef;
@@ -657,7 +658,8 @@ class AssistantActions
     Set<String> shown(AssistantItem message, AssistantContext context)
     {
         List<String> cards = notices.current().stream().filter(notice -> message.visible().contains(notice.id())).map(AssistantActions::taskRef).toList();
-        return ImmutableSet.<String>builder().addAll(context.served().keySet()).addAll(message.onScreen().stream().toList()).addAll(cards).build();
+        return ImmutableSet.<String>builder().addAll(context.served().keySet()).addAll(message.onScreen().stream().toList()).addAll(cards)
+                .addAll(message.target().map(AssistantTarget::ref).stream().toList()).build();
     }
 
     /** Where a task opens: its review's page for a review task, else its own. */

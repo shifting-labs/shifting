@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { ChevronRight, CircleCheck } from 'lucide-react';
 import { relativeTime } from '@shifting/ui/relativeTime';
 
@@ -33,7 +33,8 @@ export function ReviewThreadCodeTitle({ path, line, side, startLine }: {
 }
 
 /** Shared frame; callers supply destination badges, code, messages and their own actions. */
-export function ReviewThreadCard({ title, tone = 'github', icon, badges, chip, resolved, outdated = false, defaultOpen, code, children, controls, className, attributes }: {
+export function ReviewThreadCard({ title, tone = 'github', icon, badges, chip, resolved, outdated = false, defaultOpen, code, children, controls, className, attributes,
+  ref }: {
   /** Omit for a timeline comment without a file/range disclosure. */
   title?: ReactNode;
   tone?: 'github' | 'purpose' | 'commit' | 'local';
@@ -48,10 +49,13 @@ export function ReviewThreadCard({ title, tone = 'github', icon, badges, chip, r
   controls: ReactNode;
   className?: string;
   attributes?: Record<`data-${string}`, string>;
+  /** The card's own element, such as for the bar to point at. */
+  ref?: Ref<HTMLElement>;
 }) {
   const Frame = title === undefined ? 'article' : 'details';
   const githubClass = tone === 'github' && title !== undefined ? resolved ? ' pr-thread-row' : ' pr-inline-thread' : '';
-  return <Frame className={`lrc is-${tone}${githubClass}${className ? ` ${className}` : ''}`}
+  // Either frame is an HTMLElement, which is all a caller's ref reads.
+  return <Frame ref={ref as Ref<HTMLDetailsElement>} className={`lrc is-${tone}${githubClass}${className ? ` ${className}` : ''}`}
     open={title === undefined ? undefined : defaultOpen ?? !resolved} data-review-closed={resolved || undefined} {...attributes}>
     {title !== undefined && <summary className="lrc__head">
       <ChevronRight className="lrc__chevron" size={14} aria-hidden="true" />

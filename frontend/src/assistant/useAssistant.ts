@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { pollVisible } from '../ide/pollVisible';
 import { errorMessage } from '../errorMessage';
-import type { AssistantAskDto, AssistantIntent, AssistantSummaryDto, AssistantViewDto } from '../types';
+import type { AssistantAskDto, AssistantIntent, AssistantSummaryDto, AssistantTargetDto, AssistantViewDto } from '../types';
 
 /** How often the open panel looks again while a reply is being written. */
 const RUNNING_POLL_MS = 1000;
@@ -32,7 +32,7 @@ export type Assistant = {
   /** A foreground reply is being written in the selected conversation. */
   busy: boolean;
   /** Resolves whether the message was taken, so the composer keeps a draft that was not. */
-  send: (text: string, visible: string[], onScreen: string | null, ask?: AssistantAskDto, intent?: AssistantIntent) => Promise<boolean>;
+  send: (text: string, visible: string[], onScreen: string | null, ask?: AssistantAskDto, intent?: AssistantIntent, target?: AssistantTargetDto) => Promise<boolean>;
   stop: () => void;
   retry: () => void;
   /** Reads the conversation again, such as after a card's button left a receipt. */
@@ -94,12 +94,13 @@ export function useAssistant(open: boolean, conversation: string): Assistant {
     }
   }, [conversation, load]);
 
-  const send = useCallback(async (text: string, visible: string[], onScreen: string | null, ask?: AssistantAskDto, intent?: AssistantIntent) => {
+  const send = useCallback(async (text: string, visible: string[], onScreen: string | null, ask?: AssistantAskDto, intent?: AssistantIntent,
+    target?: AssistantTargetDto) => {
     const old = pending.current;
     const message = old !== null && old.conversation === conversation && old.text === text ? old : { conversation, text, key: crypto.randomUUID() };
     pending.current = message;
     setSending(true);
-    const sent = await act(() => window.bridge.sendAssistantMessage(conversation, text, visible, onScreen, message.key, undefined, ask, intent));
+    const sent = await act(() => window.bridge.sendAssistantMessage(conversation, text, visible, onScreen, message.key, undefined, ask, intent, target));
     if (sent) pending.current = null;
     setSending(false);
     return sent;

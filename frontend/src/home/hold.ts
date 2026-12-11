@@ -15,6 +15,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { LucideIcon } from 'lucide-react';
 import type { CardAsk } from './askInCard';
 import type { RefItem } from './RefChips';
+import type { PointTarget } from '../assistant/pointTargets';
 
 /** Every action from Home's Up front window waits this long, with Undo, before it does anything. */
 export const HOLD_MS = 5000;
@@ -174,6 +175,8 @@ export type HoldScope = {
   failed?: string;
   /** The card's own action while it waits or runs. */
   acting?: Acting;
+  /** What the bar points at when this card is picked. */
+  point?: PointTarget;
 };
 
 export const HoldContext = createContext<HoldScope | null>(null);

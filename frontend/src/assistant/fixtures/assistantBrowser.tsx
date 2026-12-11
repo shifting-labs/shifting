@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { useRef, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { controlClock, createFixtureRoot } from '../../fixtures/reactFixture';
 import UpFront, { showDecide, showGrowth } from '../../home/UpFront';
@@ -32,6 +33,7 @@ import { reviewDraftFixture, reviewFixture, runningReviewFixture } from '../../p
 import { routedPullRequestBridge } from '../../pulls/PullRequestWorkspace';
 import { pr, prDetail } from '../../pulls/fixtures/pullRequest';
 import AskBar, { focusAskBar } from '../AskBar';
+import { usePointTarget, type PointTarget } from '../pointTargets';
 import type { AgentEventEnvelope } from '../../agents/events';
 import type { RunningTask } from '../../agents/runningTaskModel';
 import type { AppNotice } from '../../notices/contracts';
@@ -313,12 +315,14 @@ async function asksFromTheBar(): Promise<void> {
     const input = element<HTMLTextAreaElement>('.ask-bar__field textarea', view.host, '⌘J opens the bar');
     assert(document.activeElement === input && bar().getBoundingClientRect().width === 600, '⌘J puts the caret in the bar, which grows to 600 px');
     assert(bar().querySelector('.ask-bar__chip')?.textContent === '#31377', `What the page shows is a chip: ${bar().querySelector('.ask-bar__chip')?.textContent}`);
+    // ⌘J again points at the page; with nothing on it to point at, it says so, and Esc leaves the bar as it was.
     focusAskBar();
     await settle();
-    assert(view.host.querySelector('.ask-bar__field textarea') === null, '⌘J again with nothing typed puts the bar back');
+    assert(document.querySelector('.point-overlay__none')?.textContent?.startsWith('Nothing here to point at') === true, '⌘J again points at the page');
+    press(input, 'Escape');
+    await settle();
+    assert(document.querySelector('.point-overlay') === null && document.activeElement === input, 'Esc leaves pointing and keeps the caret');
 
-    focusAskBar();
-    await settle();
     enter(type(view.host, 'What should I look at first?'));
     await until(() => view.host.querySelector('.ask-bar__panel .assistant-talk') !== null, 'The answer opens under the bar');
     const [first, words, , onScreen] = view.calls.sent[0] as [string, string, string[], string | null];
@@ -499,6 +503,86 @@ async function followsTasksFromPills(): Promise<void> {
     dock.dispose();
     view.dispose();
     hide();
+  }
+}
+
+/** A part of a page the bar can point at, as a pull request page registers its header, files and picked lines. */
+function Pointable({ target, children }: { target: PointTarget; children: ReactNode }) {
+  const element = useRef<HTMLDivElement>(null);
+  usePointTarget(element, target);
+  return <div ref={element} style={{ margin: 12, padding: 12, border: '1px solid var(--border)' }}>{children}</div>;
+}
+
+const POINTED: PointTarget[] = [
+  { kind: 'pull', ref: 'pr:owner/repository#87', label: '#87 Retry uploads after a timeout' },
+  { kind: 'file', ref: 'pr:owner/repository#87', label: 'retry.ts', excerpt: '@@ -40,3 +40,5 @@\n-  return await put(file);' },
+  { kind: 'lines', ref: 'pr:owner/repository#87', label: 'retry.ts · lines 40–41', excerpt: '40 return await put(file);\n41 } catch (error) {' },
+];
+
+/**
+ * ⌘J puts the caret in the bar and ⌘J again letters what the page lets it point at; a letter or a click picks, its verbs lead, and what was
+ * picked goes with the words as a ref. A selection made before ⌘J is picked at once.
+ */
+async function pointsAtThingsOnThePage(): Promise<void> {
+  const view = mount(VIEW);
+  const page = createFixtureRoot();
+  flushSync(() => page.root.render(
+    <div style={{ position: 'fixed', top: 120, left: 24, width: 480 }}>
+      {POINTED.map(target => <Pointable key={target.kind} target={target}><code>{target.label}</code></Pointable>)}
+    </div>));
+  const field = () => element<HTMLTextAreaElement>('.ask-bar__field textarea', view.host, 'The bar has its field');
+  const hints = () => [...document.querySelectorAll('.point-hint')].map(hint => hint.textContent);
+  const chip = () => view.host.querySelector('.ask-bar__chip.is-target')?.textContent ?? null;
+  const verbs = () => [...view.host.querySelectorAll('.ask-bar__choice .ask-bar__choice-title')].map(each => each.textContent);
+  const pointables = () => [...page.host.querySelectorAll<HTMLElement>('div[style] > div')];
+  try {
+    focusAskBar();
+    await until(() => document.activeElement === view.host.querySelector('.ask-bar__field textarea'), '⌘J puts the caret in the bar');
+    focusAskBar();
+    await until(() => hints().length === 3, `⌘J again letters what can be pointed at: ${JSON.stringify(hints())}`);
+    assert(JSON.stringify(hints()) === '["A","S","D"]', `Home row first, top to bottom: ${JSON.stringify(hints())}`);
+    press(field(), 'd');
+    await until(() => chip() !== null, 'A letter picks');
+    assert(chip() === 'retry.ts · lines 40–41' && hints().length === 0, `The bar names what was picked, and the letters go: ${chip()}`);
+    assert(JSON.stringify(verbs()) === '["Fix these lines","Explain these lines","Write a test for these lines"]', `Its verbs lead: ${JSON.stringify(verbs())}`);
+    changeInput(field(), 'keep retrying 429');
+    await settle();
+    assert(verbs()[0] === 'Fix these lines: keep retrying 429', `Typed words follow the verb's: ${verbs()[0]}`);
+    enter(field());
+    await until(() => view.calls.sent.length === 1, '↵ does the first verb');
+    const [, text, , , , , , intent, target] = view.calls.sent[0];
+    assert(text === 'Fix these lines: keep retrying 429' && intent === 'TASK'
+      && JSON.stringify(target) === JSON.stringify({ ref: POINTED[2].ref, label: POINTED[2].label, excerpt: POINTED[2].excerpt }),
+    `It goes as a ref with the code the page shows: ${JSON.stringify(view.calls.sent[0])}`);
+    await until(() => chip() === null, 'Sent, the pick goes with the words');
+
+    // Esc leaves the letters, and the bar keeps the caret; a click picks too.
+    focusAskBar(true);
+    await settle();
+    focusAskBar();
+    await until(() => hints().length === 3, 'The letters come back');
+    press(field(), 'Escape');
+    await settle();
+    assert(hints().length === 0 && chip() === null && view.host.querySelector('.ask-bar.is-focused') !== null, 'Esc leaves without picking');
+    focusAskBar();
+    await until(() => hints().length === 3, 'And again');
+    pointables()[0].dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+    await until(() => chip() !== null, 'A click picks');
+    assert(chip() === '#87 Retry uploads after a timeout' && JSON.stringify(verbs()) === '["Explain this pull request","Start a task on this pull request"]',
+      `What was clicked, with its own verbs: ${chip()} ${JSON.stringify(verbs())}`);
+
+    // Words selected on the page before ⌘J are what the message is about.
+    press(field(), 'Escape');
+    await settle();
+    window.getSelection()?.selectAllChildren(pointables()[1]);
+    focusAskBar();
+    await until(() => chip() === 'retry.ts · selection', `The selection is picked at once: ${chip()}`);
+    assert(hints().length === 0, 'With no letters');
+  }
+  finally {
+    window.getSelection()?.removeAllRanges();
+    page.dispose();
+    view.dispose();
   }
 }
 
@@ -4306,6 +4390,7 @@ async function foldsFinishedIntoUpdates(): Promise<void> {
 export async function run(): Promise<{ name: string; error?: string }[]> {
   return runScenarios([
     ['asks from the bar', asksFromTheBar], ['offers what Enter does', offersWhatEnterDoes], ['follows tasks from pills', followsTasksFromPills],
+    ['points at things on the page', pointsAtThingsOnThePage],
     ['offers set-up with chat off', offersSetUpWithChatOff],
     ['sends words to a repository', sendsWordsToARepository], ['picks stored items', picksStoredItems],
     ['waits in line while it answers', waitsInLineWhileItAnswers],

@@ -64,6 +64,7 @@ import { PendingReviewComments, useReviewDraft } from './ReviewDrafts';
 import { ReviewThreadCard, ReviewThreadCodeTitle, ReviewThreadMessage, threadLocation } from './ReviewThreadCard';
 import { mentionCandidates, useMentions, type MentionCandidate } from './useMentions';
 import { usePrCommentCommand } from './usePrCommentCommand';
+import { pullRef, usePointTarget } from '../assistant/pointTargets';
 
 type Activity = PullRequestDetailDto['recentActivity'][number];
 
@@ -613,6 +614,9 @@ function CommentCard({ activity, viewerLogin, privateThreads, pr, onDetailUpdate
   const threadKey = privateThreads === undefined || body === null || commentId === null ? null
     : privateThreadKey(activity.eventType === 'reviewed' ? 'review' : 'issue_comment', commentId);
   const badge = reviewBadge(activity.payload);
+  // The bar can point at a comment; the Assistant reads its words from the pull request's discussion, never from the bar.
+  const card = useRef<HTMLElement>(null);
+  usePointTarget(card, body === null ? null : { kind: 'comment', ref: pullRef(pr.repo, pr.number), label: `${actor}’s comment` });
   if (!body) {
     return <article className="pr-card pr-review-event">
       <CardHeader actor={actor} avatarUrl={activity.payload.actorAvatarUrl} bot={activity.payload.actorBot}
@@ -629,7 +633,7 @@ function CommentCard({ activity, viewerLogin, privateThreads, pr, onDetailUpdate
     );
   }
   return (
-    <ReviewThreadCard className="pr-comment-card" resolved={false} controls={null}
+    <ReviewThreadCard ref={card} className="pr-comment-card" resolved={false} controls={null}
       attributes={indexTarget}>
       <ReviewThreadMessage timestamp={activity.timestamp}
         author={<UserAvatar login={actor} avatarUrl={activity.payload.actorAvatarUrl} size={22} showLogin />}
@@ -739,6 +743,12 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const resolutionInFlight = useRef(false);
   const targetLine = payload.line ?? payload.originalLine;
+  // The bar can point at a thread by where it is; the Assistant reads its words from the pull request's discussion.
+  const thread = useRef<HTMLElement>(null);
+  const opener = payload.comments.find(comment => comment.inReplyToId === null) ?? payload.comments[0];
+  usePointTarget(thread, opener === undefined ? null : { kind: 'comment', ref: pullRef(pr.repo, pr.number),
+    label: `${displayActor(opener.actor || 'github')}’s comment on ${threadLocation(payload.path, targetLine, payload.side,
+      payload.line === null ? payload.originalStartLine : payload.startLine)}` });
   const commentedLines = showCode ? threadCommentedLines(payload) : [];
   const suggestion = reviewThreadSuggestion(payload);
   const rootCommentId = payload.comments.find(comment => comment.inReplyToId === null)?.remoteId
@@ -891,7 +901,7 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
   const commentLocation = threadLocation(payload.path, targetLine, payload.side, startLine);
   const indexLabel = `${commentLocation} · ${resolved ? 'Resolved' : 'Open'} · ${payload.outdated ? 'Outdated · ' : ''}`;
   return (
-    <ReviewThreadCard title={location}
+    <ReviewThreadCard ref={thread} title={location}
       resolved={resolved} outdated={payload.outdated}
       badges={pendingReplies.length > 0 && <span className="pull-diff-pending__badge">Pending</span>}
       code={commentedLines.length > 0 && <CodeExcerpt path={payload.path} lines={commentedLines} />} controls={controls}>

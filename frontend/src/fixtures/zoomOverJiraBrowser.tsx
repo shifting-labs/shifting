@@ -242,8 +242,9 @@ async function assistantOverTicket(): Promise<void> {
     toggleAssistant();
     await until(() => field() !== null && document.activeElement === field(), 'Command-J put the caret in the bar over the ticket');
     assert(onTop(field()) && document.querySelector('dialog:modal') === null, 'The bar is drawn above the ticket, which waits closed');
-    toggleAssistant();
-    await until(() => field() === null, 'Command-J put the bar back');
+    // Command-J again would point at the page, so Esc puts the bar back.
+    field()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await until(() => field() === null, 'Esc put the bar back');
     assert(ticketDialog()?.matches(':modal') && onTop(ticketDialog()), 'The ticket is back on top');
   });
 }

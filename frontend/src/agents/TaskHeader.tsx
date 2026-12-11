@@ -12,10 +12,10 @@
  * limitations under the License.
  */
 import { ArrowLeft } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import '../css/agents.css';
 
-export default function TaskHeader({ title, status, actions, onBack, backLabel, nav, topbar = false, preview = false }: {
+export default function TaskHeader({ title, status, actions, onBack, backLabel, nav, topbar = false, preview = false, ref }: {
   title?: ReactNode;
   status?: ReactNode;
   actions?: ReactNode;
@@ -27,8 +27,10 @@ export default function TaskHeader({ title, status, actions, onBack, backLabel, 
   /** The task screen's half of the one top bar over both panes. */
   topbar?: boolean;
   preview?: boolean;
+  /** The header's own element, such as for the bar to point at. */
+  ref?: Ref<HTMLElement>;
 }): React.JSX.Element {
-  return <header className={`agt-screen-head${topbar ? ' is-topbar' : ''}`}>
+  return <header ref={ref} className={`agt-screen-head${topbar ? ' is-topbar' : ''}`}>
     {(onBack !== undefined || preview) && <TaskBackButton onBack={onBack} label={backLabel} />}
     {nav}
     <div className="agt-screen-head__title">{title}</div>

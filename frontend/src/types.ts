@@ -2303,6 +2303,8 @@ export type AssistantItemDto = {
   calendar?: AssistantCalendarOfferDto | null;
   /** A task the Assistant drafted, which only the user's Start button starts. */
   taskDraft?: AssistantTaskDraftDto | null;
+  /** What the user pointed at from the bar; a view leaves its code out. */
+  target?: AssistantTargetDto | null;
   /** A message asked in the browser: the pages it was about. */
   ask?: AssistantAskDto | null;
   /** What a reply read to answer, such as "Read this page · Checked owner/repo#12". */
@@ -2378,6 +2380,12 @@ export type AttentionMarkDto = {
 
 /** The repository a drafted issue goes to, its description as drafted, and the local work item the click creates. */
 export type AssistantDraftDto = { workspaceId: string; repository: string; body: string; workItemId: string };
+
+/**
+ * What the user points at from the bar: the item it belongs to, which the message may act on, the bar's name for it, and what the page shows
+ * of it that Shifting does not store, such as a pull request's code or a failing check's log, which the Assistant reads as data.
+ */
+export type AssistantTargetDto = { ref: string; label: string; excerpt?: string | null };
 
 /** Where a drafted task runs, the notes it reads before the user's words, and the id its Start button starts it under. */
 export type AssistantTaskDraftDto = { workspaceId: string; repository: string; notes: string; taskId: string };
@@ -3286,7 +3294,7 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   getAssistantConversation: (conversationId: string) => Promise<AssistantViewDto>;
   /** The reply runs in the background; the same key twice adds the message once. A conversation id the panel made up begins a new one. */
   sendAssistantMessage: (conversationId: string, text: string, visible: string[], onScreen: string | null, key: string, shared?: string[], ask?: AssistantAskDto,
-    intent?: AssistantIntent)
+    intent?: AssistantIntent, target?: AssistantTargetDto)
     => Promise<{ itemId: string }>;
   /** What became of a conversation's messages to the agents of the card `onScreen`, and what the next one to each would share. */
   cardTalk: (conversationId: string, onScreen: string | null) => Promise<CardTalkDto>;

@@ -90,6 +90,7 @@ import io.github.shiftinglabs.shifting.core.domain.AssistantDraft;
 import io.github.shiftinglabs.shifting.core.domain.AssistantItem;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReceipt;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReceipt.Operation;
+import io.github.shiftinglabs.shifting.core.domain.AssistantTarget;
 import io.github.shiftinglabs.shifting.core.domain.AssistantTaskDraft;
 import io.github.shiftinglabs.shifting.core.domain.GoalItem;
 import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
@@ -666,6 +667,17 @@ class TestAssistantActions
         ArgumentCaptor<StartAgentTurnCommand> sent = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
         verify(turns).start(sent.capture());
         assertThat(sent.getValue().message()).isEqualTo("don't push to main");
+    }
+
+    @Test
+    void actsOnWhatTheUserPointedAt()
+    {
+        // Not on screen and never handed out, but pointed at from the bar.
+        AssistantTarget pointed = new AssistantTarget("task:" + task.id(), "Retry Warehouse commit on conflict", Optional.empty());
+        AssistantItem message = AssistantItem.user(CONVERSATION, NOW, "tell it to use the hidden column", ImmutableList.of(), Optional.empty(), "key-pointed",
+                Optional.empty(), Optional.empty(), Optional.of(pointed));
+        act(message, "{\"op\":\"reply_to_task\",\"task\":\"task:" + task.id() + "\",\"words\":\"use the hidden column\"}");
+        assertThat(receipts.getLast().text()).isEqualTo("Sent your words to Retry Warehouse commit on conflict");
     }
 
     @Test

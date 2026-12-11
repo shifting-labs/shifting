@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Clock, CornerDownRight, Globe, List, LoaderCircle, MessageSquare, MessageSquareText, Play, Sparkles, X } from 'lucide-react';
+import { ArrowUp, Clock, CornerDownRight, Crosshair, Globe, List, LoaderCircle, MessageSquare, MessageSquareText, Play, Sparkles, X } from 'lucide-react';
 import { IconButton } from '../cards/Card';
 import Composer from '../Composer';
 import { AboutChip, withAbout, type About } from '../ContextChip';
@@ -22,10 +22,12 @@ import { reloadHandled } from '../home/attention';
 import { openTarget } from '../home/TodayList';
 import type { AppNotice } from '../notices/contracts';
 import { settingsRoute } from '../settings/routes';
-import type { AgendaTargetDto, AssistantIntent, AssistantItemDto, AssistantReceiptDto, AssistantSummaryDto } from '../types';
+import type { AgendaTargetDto, AssistantIntent, AssistantItemDto, AssistantReceiptDto, AssistantSummaryDto, AssistantTargetDto } from '../types';
 import { CONVERSATIONS_ROUTE, SUGGESTION, arrivedOpen, conversationRoute, conversationWhen, intentChoices, matchingConversations, onOpenAssistant, refLabel,
   takesSuggestion, type IntentChoice } from './model';
 import { openReceipt } from './openReceipt';
+import PointOverlay from './PointOverlay';
+import { MAXIMUM_EXCERPT, VERBS, pointable, pointableAt, verbText, type PointTarget, type Verb } from './pointTargets';
 import type { CardHost } from './ResultCards';
 import Transcript, { Digests } from './Transcript';
 import { useDigests } from './useDigests';
@@ -38,10 +40,21 @@ const NO_ITEMS: AssistantItemDto[] = [];
 /** ⌘J: the bar takes the caret, or gives it back when it has it with nothing typed. `only`, for ⌥Space from another app, only takes it. */
 export const focusAskBar = (only = false): void => { window.dispatchEvent(new CustomEvent<boolean>(FOCUS_EVENT, { detail: only })); };
 
-type Outgoing = { conversation: string; text: string; screen: string | null; from: 'bar' | 'reply'; intent?: AssistantIntent };
+type Outgoing = { conversation: string; text: string; screen: string | null; from: 'bar' | 'reply'; intent?: AssistantIntent; target?: AssistantTargetDto };
 
 /** A row under the bar: something to do with its words, a conversation to go on with, or the list of them all. */
-type Choice = { kind: 'intent'; intent: IntentChoice } | { kind: 'conversation'; summary: AssistantSummaryDto } | { kind: 'all' };
+type Choice = { kind: 'intent'; intent: IntentChoice } | { kind: 'verb'; verb: Verb } | { kind: 'conversation'; summary: AssistantSummaryDto } | { kind: 'all' };
+
+/** What a selection made on the page before ⌘J is about, when it is inside something the bar can point at; code keeps the words selected. */
+function selectedTarget(): PointTarget | null {
+  const selection = window.getSelection();
+  const words = selection?.toString().trim() ?? '';
+  if (selection === null || selection.anchorNode === null || words === '') return null;
+  const at = pointableAt(selection.anchorNode);
+  if (at === null) return null;
+  return at.target.kind === 'file' || at.target.kind === 'lines'
+    ? { ...at.target, kind: 'lines', label: `${at.target.label} · selection`, excerpt: words.slice(0, MAXIMUM_EXCERPT) } : at.target;
+}
 
 const INTENTS: Record<IntentChoice, { name: string; icon: typeof Play; meta: (repository: string | null) => string }> = {
   ANSWER: { name: 'Just answer', icon: MessageSquareText, meta: () => 'No task; the answer shows under the bar' },
@@ -83,6 +96,9 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
   const [failure, setFailure] = useState<string | null>(null);
   const [answered, setAnswered] = useState<ReadonlySet<string>>(() => new Set());
   const [outgoing, setOutgoing] = useState<Outgoing | null>(null);
+  // ⌘J again shows letters over what the page lets the bar point at; what is picked goes with the words as a ref.
+  const [pointing, setPointing] = useState(false);
+  const [target, setTarget] = useState<PointTarget | null>(null);
   // Read while the bar has the caret too, so its list has the newest conversations.
   const { view: chat, conversations, error, sending, busy, send, stop, retry, refresh } = useAssistant(focused || open, conversation);
   const root = useRef<HTMLDivElement>(null);
@@ -108,11 +124,14 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
   // An empty bar offers the newest conversations; typed words offer what to do with them, the guess first, then conversations they match.
   // Commands and words for an agent go where they say, so they offer nothing.
   const choices: Choice[] = !inField || (suggestions.list !== null && suggestions.list !== false) || /^[@/]/.test(typed) ? []
+    : target !== null ? VERBS[target.kind].map(verb => ({ kind: 'verb' as const, verb }))
     : typed === '' ? (open ? [] : [...conversations.slice(0, 3).map(summary => ({ kind: 'conversation' as const, summary })), { kind: 'all' as const }])
       : [...intentChoices(typed, screen).map(intent => ({ kind: 'intent' as const, intent })),
         ...matchingConversations(typed, conversations).slice(0, 3).map(summary => ({ kind: 'conversation' as const, summary }))];
   const highlighted = Math.min(chosen, choices.length - 1);
-  useEffect(() => setChosen(0), [typed, open]);
+  useEffect(() => setChosen(0), [typed, open, target]);
+  // Something pointed at on one page is not what words on the next are about.
+  useEffect(() => setTarget(null), [onScreen]);
 
   const takeFocus = useCallback(() => {
     if (!(root.current?.contains(document.activeElement) ?? false)) returnFocus.current = document.activeElement;
@@ -130,6 +149,7 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
   const putAway = useCallback((giveBack: boolean) => {
     setOpen(false);
     setFocused(false);
+    setPointing(false);
     setFailure(null);
     const previous = returnFocus.current;
     returnFocus.current = null;
@@ -140,12 +160,29 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
 
   useEffect(() => {
     const toggle = (event: Event) => {
-      if (!(event as CustomEvent<boolean>).detail && document.activeElement === input.current && draft.trim() === '' && !open) putAway(true);
-      else takeFocus();
+      const only = (event as CustomEvent<boolean>).detail;
+      // ⌘J again, with the caret already in the bar, points at something on the page.
+      if (!only && document.activeElement === input.current) {
+        setPointing(true);
+        return;
+      }
+      // So do lines picked in a diff, which hold no page selection.
+      const selected = only ? null : selectedTarget() ?? pointable().find(each => each.target.kind === 'lines')?.target ?? null;
+      if (selected !== null) setTarget(selected);
+      takeFocus();
     };
     window.addEventListener(FOCUS_EVENT, toggle);
     return () => window.removeEventListener(FOCUS_EVENT, toggle);
-  }, [draft, open, putAway, takeFocus]);
+  }, [takeFocus]);
+  const pick = useCallback((picked: PointTarget) => {
+    setTarget(picked);
+    setPointing(false);
+    input.current?.focus();
+  }, []);
+  const stopPointing = useCallback(() => {
+    setPointing(false);
+    input.current?.focus();
+  }, []);
 
   // Other places ask here: a conversation to show, or words to put in the bar about something they name.
   useEffect(() => onOpenAssistant(request => {
@@ -163,27 +200,30 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
   useEffect(() => {
     if (outgoing === null || outgoing.conversation !== conversation) return;
     setOutgoing(null);
-    void send(outgoing.text, [], outgoing.screen, undefined, outgoing.intent).then(sent => {
+    void send(outgoing.text, [], outgoing.screen, undefined, outgoing.intent, outgoing.target).then(sent => {
       if (!sent) return;
       if (outgoing.from === 'reply') setReply('');
       else {
         setDraft('');
         setAbout(null);
         setHiddenScreen(null);
+        setTarget(null);
       }
     });
   }, [conversation, outgoing, send]);
 
   // The bar asks anew unless a conversation is picked to go on with; a follow-up goes from the answer's own box.
-  const ask = (intent?: AssistantIntent, into: string = crypto.randomUUID()) => {
-    // The stored words, which keep each pick's link; the field shows only their titles.
-    const text = draft.trim();
+  const ask = (intent?: AssistantIntent, into: string = crypto.randomUUID(), words?: string) => {
+    // The stored words, which keep each pick's link; the field shows only their titles. A verb sends its own words, then the typed ones.
+    const text = (words ?? draft).trim();
     if (!chatEnabled || text === '' || sending) return;
     setConversation(into);
     setOpen(true);
     setFailure(null);
     openedAt.current = Date.now();
-    setOutgoing({ conversation: into, text: withAbout(about, text), screen, from: 'bar', intent });
+    // The backend takes what the target is and shows, not the bar's own kind for it.
+    setOutgoing({ conversation: into, text: withAbout(about, text), screen, from: 'bar', intent,
+      target: target === null ? undefined : { ref: target.ref, label: target.label, excerpt: target.excerpt } });
   };
   const followUp = () => {
     const text = reply.trim();
@@ -199,6 +239,7 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
   }, [onOpened, putAway]);
   const choose = (choice: Choice) => {
     if (choice.kind === 'intent') ask(choice.intent);
+    else if (choice.kind === 'verb') ask(choice.verb.intent, undefined, verbText(choice.verb, draft));
     else if (choice.kind === 'all') leave(() => onPage(CONVERSATIONS_ROUTE));
     else if (typed !== '') ask(undefined, choice.summary.id);
     else {
@@ -237,13 +278,14 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
 
   // A click elsewhere puts the bar away, as Esc does.
   useEffect(() => {
-    if (!focused && !open) return;
+    // While letters show, a click picks what it lands on instead.
+    if ((!focused && !open) || pointing) return;
     const outside = (event: PointerEvent) => {
       if (event.target instanceof Node && root.current?.contains(event.target) !== true) putAway(false);
     };
     window.addEventListener('pointerdown', outside, true);
     return () => window.removeEventListener('pointerdown', outside, true);
-  }, [focused, open, putAway]);
+  }, [focused, open, pointing, putAway]);
 
   if (!chatEnabled) {
     return (
@@ -302,7 +344,13 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
             submitLabel="Ask the Assistant" submitTitle="Ask (Enter)" submitContent={<ArrowUp size={14} aria-hidden="true" />}
             header={<>
               <Sparkles size={16} className="ask-bar__mark" aria-hidden="true" />
-              {screen !== null && about === null && (
+              {target !== null ? (
+                <span className="ask-bar__chip is-target" title="What your words are about. The Assistant reads it as data; only your words ask for anything.">
+                  <Crosshair size={12} aria-hidden="true" />
+                  <span>{target.label}</span>
+                  <button type="button" aria-label="Leave what you pointed at out" title="Leave it out" onClick={() => setTarget(null)}><X size={12} aria-hidden="true" /></button>
+                </span>
+              ) : screen !== null && about === null && (
                 <span className="ask-bar__chip" title="Sent with your words: what this page shows. Remove it to ask without it.">
                   <span>{refLabel(screen)}</span>
                   <button type="button" aria-label="Leave what's on screen out" title="Leave it out" onClick={() => setHiddenScreen(screen)}><X size={12} aria-hidden="true" /></button>
@@ -341,22 +389,29 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
       {suggestions.list !== null && suggestions.list !== false && <div className="ask-bar__suggestions">{suggestions.list}</div>}
       {choices.length > 0 && (
         <section className="ask-bar__choices" aria-label="Suggestions">
-          {typed === '' && <div className="ask-bar__section">Recent conversations</div>}
+          {target !== null ? <div className="ask-bar__section">Do with {target.label}</div>
+            : typed === '' && <div className="ask-bar__section">Recent conversations</div>}
           {choices.map((choice, index) => {
             const first = choice.kind === 'conversation' && typed !== '' && choices[index - 1]?.kind !== 'conversation';
-            const Icon = choice.kind === 'intent' ? INTENTS[choice.intent].icon : choice.kind === 'all' ? List : choice.summary.running ? LoaderCircle : MessageSquare;
+            const Icon = choice.kind === 'intent' ? INTENTS[choice.intent].icon : choice.kind === 'verb' ? INTENTS[choice.verb.intent].icon
+              : choice.kind === 'all' ? List : choice.summary.running ? LoaderCircle : MessageSquare;
             return (
-              <div key={choice.kind === 'intent' ? choice.intent : choice.kind === 'all' ? 'all' : choice.summary.id}>
+              <div key={choice.kind === 'intent' ? choice.intent : choice.kind === 'verb' ? choice.verb.words : choice.kind === 'all' ? 'all' : choice.summary.id}>
                 {first && <div className="ask-bar__section">Continue a conversation</div>}
                 <button type="button" className={`ask-bar__choice${index === highlighted ? ' is-chosen' : ''}`} aria-current={index === highlighted}
                   onMouseDown={event => event.preventDefault()} onMouseEnter={() => setChosen(index)} onClick={() => choose(choice)}>
-                  <span className={`ask-bar__tile${choice.kind === 'intent' ? ' is-intent' : ''}`}>
+                  <span className={`ask-bar__tile${choice.kind === 'intent' || choice.kind === 'verb' ? ' is-intent' : ''}`}>
                     <Icon size={16} className={choice.kind === 'conversation' && choice.summary.running ? 'is-spinning' : undefined} aria-hidden="true" />
                   </span>
                   {choice.kind === 'intent' ? (
                     <span className="ask-bar__choice-text">
                       <span className="ask-bar__choice-title"><span className="ask-bar__choice-what">{INTENTS[choice.intent].name} ·</span> {typed}</span>
                       <span className="ask-bar__choice-meta">{INTENTS[choice.intent].meta(repository)}</span>
+                    </span>
+                  ) : choice.kind === 'verb' ? (
+                    <span className="ask-bar__choice-text">
+                      <span className="ask-bar__choice-title">{verbText(choice.verb, typed)}</span>
+                      <span className="ask-bar__choice-meta">{INTENTS[choice.verb.intent].meta(repository)}</span>
                     </span>
                   ) : choice.kind === 'conversation' ? (
                     <span className="ask-bar__choice-text">
@@ -370,15 +425,17 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
             );
           })}
           <footer className="ask-bar__keys">
-            {typed === '' ? <span>Type to ask</span> : null}
+            {typed === '' && target === null ? <span>Type to ask</span> : null}
             <span><kbd>↑↓</kbd> choose</span>
-            {typed !== '' && <span><kbd>↵</kbd> do it</span>}
+            {(typed !== '' || target !== null) && <span><kbd>↵</kbd> do it</span>}
             {typed !== '' && <span><kbd>Tab</kbd> draft task</span>}
             {typed !== '' && <span><kbd>⌘↵</kbd> just answer</span>}
+            <span><kbd>⌘J</kbd> {target === null ? 'point' : 'point again'}</span>
             <span><kbd>esc</kbd> close</span>
           </footer>
         </section>
       )}
+      {pointing && <PointOverlay onPick={pick} onLeave={stopPointing} />}
       {open && (
         <section className="ask-bar__panel" aria-label="Answer">
           <header className="ask-bar__head">
