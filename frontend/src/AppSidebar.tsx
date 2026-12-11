@@ -156,15 +156,16 @@ export default function AppSidebar({
   const runningPulls = new Set(listed.filter(standsForPullRequest).map(task => pullKey(task.repository, task.pullRequestNumber)));
   const { focus, retiring, now } = useFocusRows(workspace?.id ?? null,
     row => shownAbove(row, pinnedItems, runningIds, runningPulls) || !matchesFilter(filter, row.title, row.number, row.repo));
-  // Running leaves out a task with a row elsewhere: a pinned task or review, a task listed as a pinned pull request, and a finished review of
-  // a pull request with a row of its own, whose page holds the review.
+  // Running leaves out a task with a row elsewhere: a pinned task or review, a task listed as a pinned pull request, and a finished review or
+  // CI fix of a pull request with a row of its own, whose page holds its work.
   const pinnedPulls = new Set(pinnedItems.flatMap(({ target }) => target.kind === 'pull' ? [pullKey(target.repo, target.number)] : []));
   const pullRows = new Set([...pinnedPulls, ...runningPulls, ...[...focus, ...retiring].flatMap(({ row }) =>
     row.type === 'PULL_REQUEST' && row.repo !== null && row.number !== null ? [pullKey(row.repo, row.number)] : [])]);
   const onRow = (task: RunningTask, pulls: ReadonlySet<string>) => task.pullRequestNumber !== null && pulls.has(pullKey(task.repository, task.pullRequestNumber));
   const elsewhere = new Set(runningTasks.filter(task => pinnedItems.some(({ target }) => target.kind === 'task' ? target.taskId === task.id
     : target.kind === 'review' && task.kind === 'REVIEW' && target.reviewId === task.targetId)
-    || standsForPullRequest(task) && onRow(task, pinnedPulls) || task.kind === 'REVIEW' && task.status === 'COMPLETED' && onRow(task, pullRows)).map(task => task.id));
+    || standsForPullRequest(task) && onRow(task, pinnedPulls)
+    || (task.kind === 'REVIEW' || task.kind === 'CI_FIX') && task.status === 'COMPLETED' && onRow(task, pullRows)).map(task => task.id));
   const found = shownPins.length + shownTasks.filter(task => runningIds.has(task.id) && !elsewhere.has(task.id)).length + focus.length + retiring.length;
   const pickerMenu = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {

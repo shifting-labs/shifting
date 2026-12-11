@@ -1464,8 +1464,8 @@ the pull request, and the name shimmers while the task works. Once that task
 finishes, its pull request moves to **Focus**. Other finished tasks stay for
 eight hours after work ends, then move to **Focus** while its window lasts;
 a task and the tasks split from it share that time and move together. A
-finished review leaves at once when its pull request has a row of its own in
-the work list; the review stays on the pull request's page. Finished tasks under a task
+finished review or CI fix leaves at once when its pull request has a row of its
+own in the work list; its work stays on the pull request's page. Finished tasks under a task
 fold into one line, and the count beside a task folds everything under it.
 They remain available in **Tasks**.
 
