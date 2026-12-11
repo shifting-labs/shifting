@@ -29,3 +29,23 @@ export function createFixtureRoot(tag: 'div' | 'main' = 'div') {
     },
   };
 }
+
+/** Advance the wall clock and notify components that use the selected interval. */
+export function controlClock(start = 1_000_000, intervalMs = 1000) {
+  const originalNow = Date.now, originalSet = window.setInterval, originalClear = window.clearInterval;
+  let now = start, id = 1_000_000;
+  const intervals = new Map<number, () => void>();
+  Date.now = () => now;
+  window.setInterval = ((handler: TimerHandler, delay?: number, ...args: unknown[]) => {
+    if (delay !== intervalMs || typeof handler !== 'function') return originalSet(handler, delay, ...args);
+    const key = ++id;
+    intervals.set(key, () => handler(...args));
+    return key;
+  }) as typeof window.setInterval;
+  window.clearInterval = timer => { if (typeof timer === 'number' && intervals.delete(timer)) return; originalClear(timer); };
+  return {
+    tick: (milliseconds: number) => { now += milliseconds; flushSync(() => [...intervals.values()].forEach(run => run())); },
+    count: () => intervals.size,
+    restore: () => { Date.now = originalNow; window.setInterval = originalSet; window.clearInterval = originalClear; },
+  };
+}

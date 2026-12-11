@@ -14,7 +14,7 @@
 import { useState } from 'react';
 import { flushSync } from 'react-dom';
 import InAppBrowser from '../../InAppBrowser';
-import { createFixtureRoot } from '../../fixtures/reactFixture';
+import { controlClock, createFixtureRoot } from '../../fixtures/reactFixture';
 import { assert, button, element, runScenarios, settle, until } from '../../fixtures/harness';
 import { GeneralPage } from '../../settings/PersonalPages';
 import { FocusBreakProvider, useFocusBreaks } from '../FocusBreakProvider';
@@ -92,25 +92,6 @@ function mountBrowser(capture: (tabId: string | null, url: string, loading: bool
   flushSync(() => view.root.render(<FocusBreakProvider><BrowserPage /></FocusBreakProvider>));
   return { ...view, startBreak: () => flushSync(startBreak), selectTab: (id: string | null) => selectTab(id), navigate: (url: string, loading = false) => navigate(url, loading),
     workClicks: () => workClicks, errors };
-}
-
-function controlClock() {
-  const originalNow = Date.now, originalSet = window.setInterval, originalClear = window.clearInterval;
-  let now = 1_000_000, id = 1_000_000;
-  const intervals = new Map<number, () => void>();
-  Date.now = () => now;
-  window.setInterval = ((handler: TimerHandler, delay?: number, ...args: unknown[]) => {
-    if (delay !== 1000 || typeof handler !== 'function') return originalSet(handler, delay, ...args);
-    const key = ++id;
-    intervals.set(key, () => handler(...args));
-    return key;
-  }) as typeof window.setInterval;
-  window.clearInterval = timer => { if (typeof timer === 'number' && intervals.delete(timer)) return; originalClear(timer); };
-  return {
-    tick: (milliseconds: number) => { now += milliseconds; flushSync(() => [...intervals.values()].forEach(run => run())); },
-    count: () => intervals.size,
-    restore: () => { Date.now = originalNow; window.setInterval = originalSet; window.clearInterval = originalClear; },
-  };
 }
 
 const saved: FocusBreakPreferences = { enabled: true, workMinutes: 15, breakMinutes: 1, companion: 'chubby-cat' };
