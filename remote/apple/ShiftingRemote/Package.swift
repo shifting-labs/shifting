@@ -21,6 +21,8 @@ let package = Package(
     .library(name: "ShiftingRemote", targets: ["ShiftingRemote"]),
     // A task host's link helper, for Linux.
     .executable(name: "shifting-host-link", targets: ["ShiftingHostLink"]),
+    // A client's link helper, for macOS and Linux.
+    .executable(name: "shifting-client-link", targets: ["ShiftingClientLink"]),
   ],
   dependencies: [
     .package(path: "../../../apple/Packages/ShiftingSync"),
@@ -33,6 +35,10 @@ let package = Package(
       .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux])),
     ]),
     .executableTarget(name: "ShiftingHostLink", dependencies: ["ShiftingRemote", .product(name: "ShiftingSync", package: "ShiftingSync")]),
+    .executableTarget(name: "ShiftingClientLink", dependencies: [
+      "ShiftingRemote", .product(name: "ShiftingSync", package: "ShiftingSync"),
+      .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux])),
+    ]),
     .testTarget(name: "ShiftingRemoteTests", dependencies: [
       "ShiftingRemote", .product(name: "ShiftingSync", package: "ShiftingSync"),
       .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux])),

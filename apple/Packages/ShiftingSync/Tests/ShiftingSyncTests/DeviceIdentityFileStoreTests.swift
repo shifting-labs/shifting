@@ -11,6 +11,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#if canImport(CryptoKit)
+  import CryptoKit
+#else
+  import Crypto
+#endif
 import Foundation
 @testable import ShiftingSync
 import Testing
@@ -49,4 +54,25 @@ private func folder() -> URL {
   let turned = try await DeviceIdentityFileStore(role: .mac, folder: place).sealingKeys(now: start.addingTimeInterval(SealingKeyPair.rotation))
   #expect(turned.count == 2 && turned[1].key.publicKey.rawRepresentation == first[0].key.publicKey.rawRepresentation)
   #expect(try await store.currentSealingKeys().count == 2)
+}
+
+@Test func aSealedFileStoreReadsBackOnlyWithItsKey() async throws {
+  let place = folder()
+  defer { try? FileManager.default.removeItem(at: place) }
+  let key = SymmetricKey(size: .bits256)
+  let made = try await DeviceIdentityFileStore(role: .mac, folder: place, sealedWith: key).loadOrCreate()
+  let keys = try await DeviceIdentityFileStore(role: .mac, folder: place, sealedWith: key).sealingKeys()
+  let again = DeviceIdentityFileStore(role: .mac, folder: place, sealedWith: key)
+  #expect(try await again.loadOrCreate().publicIdentity == made.publicIdentity)
+  #expect(try await again.currentSealingKeys().map(\.key.publicKey.rawRepresentation) == keys.map(\.key.publicKey.rawRepresentation))
+  // On disk they don't read as what they keep.
+  for name in ["identity-mac.json", "sealing-keys-mac.json"] {
+    #expect((try? JSONSerialization.jsonObject(with: Data(contentsOf: place.appendingPathComponent(name)))) == nil)
+  }
+  // Another key, or none, reads nothing: an error, never a new identity.
+  await #expect(throws: (any Error).self) { try await DeviceIdentityFileStore(role: .mac, folder: place, sealedWith: SymmetricKey(size: .bits256)).loadOrCreate() }
+  await #expect(throws: (any Error).self) { try await DeviceIdentityFileStore(role: .mac, folder: place).loadOrCreate() }
+  await #expect(throws: (any Error).self) {
+    try await DeviceIdentityFileStore(role: .mac, folder: place, sealedWith: SymmetricKey(size: .bits256)).currentSealingKeys()
+  }
 }

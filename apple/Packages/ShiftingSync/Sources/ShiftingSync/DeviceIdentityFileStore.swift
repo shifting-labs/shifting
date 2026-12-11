@@ -11,6 +11,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#if canImport(CryptoKit)
+  import CryptoKit
+#else
+  import Crypto
+#endif
 import Foundation
 
 /// This device's signing identity and sealing keys in files, for a device with no Keychain, such as a Linux host: one folder that
@@ -18,11 +23,14 @@ import Foundation
 public actor DeviceIdentityFileStore {
   private let role: DeviceRole
   private let folder: URL
+  /// When set, each file is sealed with it: a client's are, with a key its system's key store keeps.
+  private let seal: SymmetricKey?
   private var cached: DeviceIdentity?
 
-  public init(role: DeviceRole, folder: URL) {
+  public init(role: DeviceRole, folder: URL, sealedWith seal: SymmetricKey? = nil) {
     self.role = role
     self.folder = folder
+    self.seal = seal
   }
 
   /// Made once and kept: a file that exists but doesn't read is an error, never a reason to make a new identity.
@@ -55,7 +63,8 @@ public actor DeviceIdentityFileStore {
     let file = folder.appendingPathComponent(name)
     guard FileManager.default.fileExists(atPath: file.path) else { return nil }
     do {
-      return try Data(contentsOf: file)
+      let stored = try Data(contentsOf: file)
+      return try seal.map { try AES.GCM.open(AES.GCM.SealedBox(combined: stored), using: $0) } ?? stored
     } catch { throw PairingError.keychainUnavailable }
   }
 
@@ -63,7 +72,11 @@ public actor DeviceIdentityFileStore {
     do {
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
       let file = folder.appendingPathComponent(name)
-      try data.write(to: file, options: .atomic)
+      let stored = try seal.map { key in
+        guard let sealed = try AES.GCM.seal(data, using: key).combined else { throw PairingError.keychainUnavailable }
+        return sealed
+      } ?? data
+      try stored.write(to: file, options: .atomic)
       try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
     } catch { throw PairingError.keychainUnavailable }
   }
