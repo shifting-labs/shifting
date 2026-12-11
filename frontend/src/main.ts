@@ -844,7 +844,7 @@ const hostStatus = new HostStatus({
   call: deviceID => cloudHostWindows.backend(deviceID),
 });
 // ponytail: looks every 10 s; a push from the companion's own status changes if a task's pull request should show sooner.
-if (!isClient) setInterval(() => void hostStatus.tick().catch(() => undefined), 10_000).unref();
+const hostStatusTimer = isClient ? undefined : setInterval(() => void hostStatus.tick().catch(() => undefined), 10_000).unref();
 
 // A client of your account: its own link and forwarder, or why it has none; its first screen shows which.
 let clientLink: ClientLink | null = null;
@@ -2956,6 +2956,7 @@ app.on('before-quit', () => {
   stopDesktopServices();
   ideViews.dispose();
   browserTabs.dispose();
+  clearInterval(hostStatusTimer);
   killBackend();
   cloudHostWindows.close();
   clientLink?.close();
