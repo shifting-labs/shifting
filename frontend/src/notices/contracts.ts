@@ -76,7 +76,7 @@ export const ringsAt = (reminder: ReminderDto): number => reminder.snoozedUntil 
 
 /** A ringing reminder as the Mac's notices list it. It waits until Done or Snooze, and says when it is for. */
 export function reminderNotice(reminder: ReminderDto): AppNotice {
-  const time = new Date(reminder.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  const time = new Date(reminder.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   return { id: `${REMINDER_NOTICE}${reminder.id}:${ringsAt(reminder)}`, kind: 'REMINDER', taskId: reminder.id, workspaceId: 'reminders', turnId: null, reviewId: null,
     title: reminder.title, pullRequest: reminder.link?.ref ?? null, pullRequestTitle: null, changes: null, message: reminder.note.trim() || `At ${time}`,
     repository: 'Calendar', laneId: 'reminders', occurredAt: new Date(ringsAt(reminder)).toISOString(), delivery: 'ANNOUNCE', deliveryReason: 'You set this reminder.',
