@@ -57,6 +57,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.SignedPayload;
 import io.github.shiftinglabs.shifting.remote.server.Devices.Admitted;
 import io.github.shiftinglabs.shifting.remote.server.Devices.Joining;
 import io.github.shiftinglabs.shifting.remote.server.Devices.Role;
+import io.github.shiftinglabs.shifting.remote.server.impl.MemoryMailboxes;
 import io.github.shiftinglabs.shifting.support.JsonContracts;
 import jakarta.websocket.CloseReason;
 import jakarta.websocket.Endpoint;
@@ -121,6 +122,8 @@ public class ServerSocket
     private final Devices devices;
     private final Presences presences;
     private final Mailboxes mailboxes;
+    /** Backend calls between two computers, which fail after a minute without an answer: they wait in memory, not on disk. */
+    private final Mailboxes calls = new MemoryMailboxes();
     private final Pushes pushes;
     private final Clock clock;
     private final UUID run = UUID.randomUUID();
@@ -298,6 +301,7 @@ public class ServerSocket
         share();
         devices.tidy();
         mailboxes.tidy(now);
+        calls.tidy(now);
     }
 
     private Object mailLock(UUID recipient)
@@ -347,6 +351,7 @@ public class ServerSocket
         }
         synchronized (mailLock(device.id())) {
             mailboxes.waiting(device.id(), clock.millis()).forEach(envelope -> send(connection, envelope));
+            calls.waiting(device.id(), clock.millis()).forEach(envelope -> send(connection, envelope));
             send(connection, new CaughtUp());
             connection.caughtUp = true;
         }
@@ -646,7 +651,7 @@ public class ServerSocket
                 }
                 return;
             }
-            if (!mailboxes.keep(envelope, clock.millis())) {
+            if (!(betweenComputers(sender, envelope.to()) ? calls : mailboxes).keep(envelope, clock.millis())) {
                 send(connection, new Full(envelope.id()));
                 return;
             }
@@ -689,15 +694,17 @@ public class ServerSocket
 
     private void received(Admitted recipient, Received received)
     {
-        mailboxes.remove(recipient.id(), received.id());
-        Delivery delivery = deliveries.get(received.id());
-        if (delivery == null || !delivery.to().equals(recipient.id())) {
-            return;
-        }
-        Connection sender = admitted.get(delivery.from());
-        if (sender != null) {
-            send(sender, new Delivered(received.id()));
-        }
+        // What waited on disk names its sender after a restart too, which the deliveries in memory forget.
+        Optional<UUID> from = mailboxes.remove(recipient.id(), received.id()).or(() -> calls.remove(recipient.id(), received.id()))
+                .or(() -> Optional.ofNullable(deliveries.get(received.id())).filter(delivery -> delivery.to().equals(recipient.id())).map(Delivery::from));
+        from.map(admitted::get).ifPresent(sender -> send(sender, new Delivered(received.id())));
+    }
+
+    /** A Mac, task host or client sending to another of them: only backend calls and their answers go that way. */
+    private boolean betweenComputers(Admitted sender, UUID to)
+    {
+        return sender.role() == Role.MAC && Optional.ofNullable(admitted.get(to)).map(connection -> connection.device).or(() -> devices.admitted(to))
+                .filter(device -> device.role() == Role.MAC).isPresent();
     }
 
     /** Cuts off every connection whose device the server no longer lets in. */

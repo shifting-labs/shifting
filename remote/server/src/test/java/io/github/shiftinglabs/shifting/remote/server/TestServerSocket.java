@@ -45,6 +45,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Request;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Revoke;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Taken;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Welcome;
+import io.github.shiftinglabs.shifting.remote.server.impl.StoredMailboxes;
 import io.github.shiftinglabs.shifting.remote.server.repository.AccountEntryRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.AccountRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.ActivityTokenRepository;
@@ -55,6 +56,7 @@ import io.github.shiftinglabs.shifting.remote.server.repository.MemberRepository
 import io.github.shiftinglabs.shifting.remote.server.repository.PushTokenRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.SealingKeyRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.SetupCodeRepository;
+import io.github.shiftinglabs.shifting.remote.server.repository.WaitingEnvelopeRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -149,6 +151,8 @@ class TestServerSocket
     private ActivityTokenRepository activityTokens;
     @Autowired
     private TestPushes pushes;
+    @Autowired
+    private WaitingEnvelopeRepository waitingEnvelopes;
     @Autowired
     private JdbcTemplate jdbc;
 
@@ -260,7 +264,7 @@ class TestServerSocket
     }
 
     @Test
-    void aPhoneAndAMacPassSealedEnvelopesThatTheServerNeverKeeps(CapturedOutput output)
+    void aPhoneAndAMacPassSealedEnvelopesThatTheServerKeepsOnlyUntilTheyArrive(CapturedOutput output)
             throws Exception
     {
         long now = System.currentTimeMillis();
@@ -287,24 +291,28 @@ class TestServerSocket
         assertThat(arrived.from()).isEqualTo(phone.id);
         mac.send(new Received(id));
         assertThat(phone.next()).isEqualTo(new Delivered(id));
+        assertThat(waitingEnvelopes.findById(id.toString())).isEmpty();
 
         // A resend is passed on once.
         phone.send(phone.envelope(id, mac, sealed));
         assertThat(phone.next()).isEqualTo(new Taken(id));
         assertThat(mac.poll(300)).isNull();
 
-        // One for a recipient that isn't connected waits for it in memory.
+        // One for a recipient that isn't connected waits for it on the server's disk, as sealed as it came.
         TestDevice away = new TestDevice();
         mac.send(mac.member(away, now));
         await(() -> devices.admitted(away.id).isPresent());
         UUID waiting = UUID.randomUUID();
-        mac.send(mac.envelope(waiting, away, sealed));
+        byte[] kept = "sealed for a phone that's away".getBytes(UTF_8);
+        mac.send(mac.envelope(waiting, away, kept));
         assertThat(mac.next()).isEqualTo(new Taken(waiting));
+        assertThat(waitingEnvelopes.findById(waiting.toString())).hasValueSatisfying(row -> assertThat(row.getSealed()).isEqualTo(kept));
 
-        // Neither its database nor its log holds any of what was sealed.
+        // Its database holds only what still waits, and its log none of what was sealed.
         String encoded = Base64.getEncoder().encodeToString(sealed);
         assertThat(database()).doesNotContain("words the server must never keep").doesNotContain(encoded);
-        assertThat(output.getAll()).doesNotContain("words the server must never keep").doesNotContain(encoded);
+        assertThat(output.getAll()).doesNotContain("words the server must never keep").doesNotContain(encoded)
+                .doesNotContain("sealed for a phone that's away").doesNotContain(Base64.getEncoder().encodeToString(kept));
     }
 
     @Test
@@ -393,6 +401,46 @@ class TestServerSocket
         again.greet(HOST);
         again.caughtUp();
         assertThat(ids(again.log)).containsExactly(status, live);
+    }
+
+    @Test
+    void whatWaitsOutlivesARestartButCallsBetweenComputersWaitInMemory()
+            throws Exception
+    {
+        long now = System.currentTimeMillis();
+        TestDevice mac = admin();
+        TestDevice phone = new TestDevice();
+        mac.send(mac.member(phone, now));
+        await(() -> devices.admitted(phone.id).isPresent());
+        TestDevice host = new TestDevice().asHost().connect(port);
+        assertThat(((Request) host.ask(ADMIN, true, HOST)).state()).isEqualTo(Request.State.WAITING);
+        mac.account(account -> !account.waiting().isEmpty());
+        mac.send(mac.approve(host, TestDevice.name(ADMIN), mac.id, now));
+        assertThat(host.next()).isInstanceOf(Welcome.class);
+        host.close();
+
+        // The Mac's status for its phone waits on disk, so a new server process finds it; a call to the host, between two computers,
+        // waits in memory only, as the caller gives up on it within a minute anyway.
+        UUID status = UUID.randomUUID();
+        UUID call = UUID.randomUUID();
+        mac.send(mac.envelope(status, phone, "status".getBytes(UTF_8), "status"));
+        assertThat(mac.next()).isEqualTo(new Taken(status));
+        mac.send(mac.envelope(call, host, "call".getBytes(UTF_8)));
+        assertThat(mac.next()).isEqualTo(new Taken(call));
+        assertThat(new StoredMailboxes(waitingEnvelopes).waiting(phone.id, System.currentTimeMillis())).extracting(Envelope::id).containsExactly(status);
+        assertThat(waitingEnvelopes.findById(call.toString())).isEmpty();
+
+        // Each still reaches its device when it connects; the phone's receipt tells the Mac, read from what waited on disk.
+        TestDevice back = host.twin().connect(port);
+        back.greet(HOST);
+        back.caughtUp();
+        assertThat(ids(back.log)).containsExactly(call);
+        phone.connect(port).greet(HOST);
+        phone.caughtUp();
+        assertThat(ids(phone.log)).containsExactly(status);
+        phone.send(new Received(status));
+        assertThat(mac.next()).isEqualTo(new Delivered(status));
+        assertThat(waitingEnvelopes.findById(status.toString())).isEmpty();
     }
 
     @Test

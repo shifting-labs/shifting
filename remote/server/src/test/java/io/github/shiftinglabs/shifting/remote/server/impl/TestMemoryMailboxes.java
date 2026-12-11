@@ -41,7 +41,8 @@ class TestMemoryMailboxes
             assertThat(boxes.keep(envelope, NOW)).isTrue();
         }
         assertThat(boxes.waiting(PHONE, NOW)).containsExactly(receipt, otherMacs, newer);
-        boxes.remove(PHONE, receipt.id());
+        assertThat(boxes.remove(PHONE, receipt.id())).contains(MAC);
+        assertThat(boxes.remove(PHONE, receipt.id())).isEmpty();
         assertThat(boxes.waiting(PHONE, NOW)).containsExactly(otherMacs, newer);
         assertThat(boxes.waiting(MAC, NOW)).isEmpty();
     }

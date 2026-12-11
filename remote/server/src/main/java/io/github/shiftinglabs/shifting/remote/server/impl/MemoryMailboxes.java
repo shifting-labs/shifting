@@ -16,7 +16,6 @@ package io.github.shiftinglabs.shifting.remote.server.impl;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
 import io.github.shiftinglabs.shifting.remote.server.Mailboxes;
-import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -27,8 +26,7 @@ import java.util.UUID;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 
-/** Each device's waiting envelopes in memory, in the order they came. */
-@Component
+/** Each device's waiting envelopes in memory, in the order they came: backend calls between two computers, which a restart may lose. */
 public class MemoryMailboxes
         implements Mailboxes
 {
@@ -78,15 +76,17 @@ public class MemoryMailboxes
     }
 
     @Override
-    public synchronized void remove(UUID deviceId, UUID envelopeId)
+    public synchronized Optional<UUID> remove(UUID deviceId, UUID envelopeId)
     {
         Map<UUID, Waiting> box = boxes.get(deviceId);
-        if (box != null) {
-            box.remove(envelopeId);
-            if (box.isEmpty()) {
-                boxes.remove(deviceId);
-            }
+        if (box == null) {
+            return Optional.empty();
         }
+        Optional<UUID> sender = Optional.ofNullable(box.remove(envelopeId)).map(waiting -> waiting.envelope().from());
+        if (box.isEmpty()) {
+            boxes.remove(deviceId);
+        }
+        return sender;
     }
 
     @Override
