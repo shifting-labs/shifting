@@ -2021,7 +2021,8 @@ few minutes after the message. Each check is a short agent turn on your
 subscription, a little longer for each workspace; a Codex turn reads more than
 a Claude one. Through Claude, Slack adds “Sent using Claude” under every message
 sent from Shifting, and each workspace's admin must allow Claude's Slack app;
-through Codex, the admin must allow ChatGPT's Slack app. Switching off **Show Slack** in Settings hides Slack
+through Codex, it adds “Sent using ChatGPT” and the admin must allow ChatGPT's
+Slack app. Switching off **Show Slack** in Settings hides Slack
 everywhere but Settings and stops checks; you stay signed in. **Remove Slack**
 signs out of every workspace and forgets the messages Shifting kept; Slack
 keeps everything. Done and

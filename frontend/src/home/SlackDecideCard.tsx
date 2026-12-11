@@ -31,7 +31,7 @@ import { SlackTicketForm, SlackTicketRow } from './SlackTicket';
 import { mentionAt, mentionPeople, offersAssistant, peopleIn, withMentions, type SlackPerson } from './slackMention';
 import { SLACK_CARDS_CHANGED } from './useSlackCards';
 import type { MoreChoice } from './MoreMenu';
-import { useSentUsingClaude, useSlackMe, useSlackWorkspaceNames } from '../slack/slackWorkspaces';
+import { useSentUsing, useSlackMe, useSlackWorkspaceNames } from '../slack/slackWorkspaces';
 import '../css/slack-card.css';
 import { SlackFace } from '../slack/SlackFace';
 
@@ -127,7 +127,7 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
   const talk = useCardThread(card.key, false);
   const me = useSlackMe(card.serverId);
   const workspace = useSlackWorkspaceNames().get(card.serverId);
-  const sentUsingClaude = useSentUsingClaude(card.serverId);
+  const sentUsing = useSentUsing(card.serverId);
   const dm = card.kind === 'DM' && card.channelName === 'DM';
   // The Assistant's turn saves the hand-off as it ends, so the cards are read again then.
   const wasRunning = useRef(talk.running);
@@ -456,7 +456,7 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
         <span className="upfront__spacer" />
         {assistant
           ? <span className="slack-cap slack-stays"><Lock size={12} aria-hidden="true" />Stays in Shifting</span>
-          : sentUsingClaude && <span className="slack-cap" title="Slack adds this line under every message sent from Shifting">Slack adds “Sent using Claude”</span>}
+          : <span className="slack-cap" title="Slack adds this line under every message sent from Shifting">Slack adds “Sent using {sentUsing}”</span>}
       </ActingButtons></div>
       {later !== null && <SnoozeMenu anchor={later} onClose={() => setLater(null)} onPick={option => {
         setLater(null);
