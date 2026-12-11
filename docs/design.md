@@ -115,7 +115,8 @@ approved scope.
 
 Sync is opt-in through the user's private CloudKit database in Shifting's app
 container. The iPhone and paired Macs use the same iCloud account; users do not
-operate a separate cloud service. The synced content is a bounded view of local
+operate a separate cloud service unless they use
+[Shifting Remote](../remote/README.md). The synced content is a bounded view of local
 work and explicit commands. A Mac must be running Shifting and able to receive
 the request to execute it. The phone distinguishes unsent input, cloud delivery,
 Mac acceptance, and the operation's outcome. Cached views show their freshness;

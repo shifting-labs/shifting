@@ -167,8 +167,9 @@ countdown are kept by the renderer, the only part that uses them.
 This is the approved architecture for an iOS companion, not a description of
 shipped mobile functionality. The companion uses each Mac's existing Assistant,
 work-item, task, approval, and review services, and reads pull requests from
-GitHub or GitLab directly. It introduces no second agent engine, hosted
-execution service, or remotely exposed Spring backend.
+GitHub or GitLab directly. It introduces no second agent engine or remotely
+exposed Spring backend, and no hosted execution service unless the user runs
+[Shifting Remote](../remote/README.md).
 
 ```mermaid
 flowchart LR

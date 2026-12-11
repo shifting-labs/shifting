@@ -598,7 +598,8 @@ lands.
 - Keep `@vitejs/plugin-react` on 4.x while this project uses Vite 5.
 - Use the `react-jsx` TypeScript transform and React function components.
 - Never write to GitHub without the user's click, the user's words, or a decision the user handed to the Assistant.
-- The backend is a localhost sidecar, not a remotely exposed service.
+- The backend is a localhost sidecar, not a remotely exposed service, also when
+  it runs on a server as a [Shifting Remote](remote/README.md) Cloud host.
 - Keep dependencies and abstractions proportionate to the current product.
 
 ## Testing
