@@ -93,18 +93,17 @@ public class Example {
     }
     throw new Error(message);
   };
-  const folding = await FoldingController.get(code)?.getFoldingModel();
+  const controller = FoldingController.get(code);
+  const folding = await controller?.getFoldingModel();
   assert(folding != null, 'Native folding must initialize');
   await until(() => folding.getRegionAtLine(1)?.isCollapsed === true && folding.getRegionAtLine(7)?.isCollapsed === true, 'License and imports must fold on first open');
   assert(!folding.getRegionAtLine(10)?.isCollapsed && !folding.getRegionAtLine(12)?.isCollapsed, 'Class and method bodies remain expanded');
   const header = folding.getRegionAtLine(1);
   assert(header != null, 'License region must exist'); folding.toggleCollapseState([header]);
   model.applyEdits([{ range: { startLineNumber: 11, endLineNumber: 11, startColumn: 1, endColumn: 1 }, text: ' ' }]);
-  await new Promise(resolve => setTimeout(resolve, 500));
-  assert(!folding.getRegionAtLine(1)?.isCollapsed, 'Editing must not refold a manually expanded license');
-  folding.toggleCollapseState([header]);
-  code.setPosition({ lineNumber: 10, column: 1 });
-  const results: Record<string, number> = {};
+  const updated = await controller?.getFoldingModel();
+  assert(updated?.getRegionAtLine(1)?.isCollapsed === false, 'Editing must not refold a manually expanded license');
+  const samples = new Set<string>();
   for (const palette of [light, dark, github, githubDark]) {
     const nativeTheme = (await theme.getColorThemes()).find(item => item.settingsId === (palette === light ? 'Shifting IDEA Light' : palette.name));
     assert(nativeTheme !== undefined, `Missing theme ${palette.name}`);
@@ -127,15 +126,18 @@ public class Example {
       }
       sample.remove();
       assert(colors.size >= 4, `${palette.name}: ${language} must have TextMate syntax colors without a language server: ${[...colors]}`);
-      results[`${palette.name}.${language}`] = colors.size;
+      samples.add(`${palette.name}.${language}`);
     }
   }
   provider.dispose();
+  code.dispose();
+  model.dispose();
+  container.remove();
   await verifyFileAppearance();
   await verifyFileExplorer();
   await verifyUsages();
   await verifySearch();
   await verifyReviewComments();
   await verifyLineChanges();
-  return results;
+  return samples.size;
 }

@@ -33,7 +33,7 @@ it('renders native syntax, folding, type icons, test colors, usages, search, pri
         response.end(await server.transformIndexHtml('/__appearance', '<!doctype html><meta charset="UTF-8"><body style="margin:0"><script>window.result = import("/src/ide/fixtures/appearanceBrowser.ts").then(module => module.run());</script>'));
       });
     } }],
-    optimizeDeps: { entries: [resolve('src/ide/fixtures/appearanceBrowser.ts')] },
+    optimizeDeps: { entries: [resolve('src/ide/fixtures/appearanceBrowser.ts')], esbuildOptions: { sourcemap: false } },
   });
   try {
     await server.listen();
@@ -103,8 +103,6 @@ it('renders native syntax, folding, type icons, test colors, usages, search, pri
     const command = process.platform === 'linux' && !process.env.DISPLAY ? 'xvfb-run' : executable;
     const args = command === executable ? [script] : ['-a', executable, script];
     const result = await promisify(execFile)(command, args, { env: environment, timeout, killSignal: 'SIGKILL', maxBuffer: 2 * 1024 * 1024 });
-    const colors = JSON.parse(result.stdout.trim()) as Record<string, number>;
-    expect(Object.keys(colors)).toHaveLength(12);
-    expect(Object.values(colors).every(count => count >= 4)).toBe(true);
+    expect(JSON.parse(result.stdout.trim())).toBe(12);
   } finally { await server.close(); await rm(directory, { recursive: true, force: true }); }
 }, deadline(120_000));

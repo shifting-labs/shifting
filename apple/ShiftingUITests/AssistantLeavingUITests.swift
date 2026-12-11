@@ -15,47 +15,56 @@ import XCTest
 
 /// Leaving a field while it talks drops what it heard; words to review wait through the background.
 final class AssistantLeavingUITests: AssistantTestCase {
-  /// Where a field's words count down or are still being heard, leaving its page, by going back, opening another page or another area,
-  /// and leaving the app, also when it's soon open again, drop them. Nothing is saved to send, and one line says so where it can be read.
+  private enum Departure { case page, back, background }
+
+  /// Each field really leaves through its own navigation and app lifecycle. TalkTests covers how the shared controller
+  /// handles either phase at every departure, including late transcripts and repeated foreground notifications.
   @MainActor
-  func testLeavingDropsDictationInEveryField() {
+  func testLeavingDropsDictationInEveryField() throws {
     continueAfterFailure = false
-    // Home's areas button hides while its field talks, as in main, so no one switches area in the middle of dictating there.
-    let ways: [(field: String, ways: [String])] = [
-      ("Home", ["page", "app"]), ("Chat", ["back", "app"]), ("Task page", ["back", "app"]), ("Own words", ["back", "app"]),
-      ("Guide", ["back", "app"]), ("Continue", ["back", "app"]), ("New task", ["app"]),
+    let transcribing: [(String, Departure)] = [
+      ("Home", .page), ("Chat", .back), ("Task page", .background), ("Own words", .back),
+      ("Guide", .back), ("Continue", .background), ("New task", .background),
     ]
-    var results: [String: String] = [:]
-    for (name, ways) in ways {
-      for way in ways {
-        for (voice, sign) in [("late", "Transcribing"), ("ready", "What needs me")] {
-          let field = talkFields.first { $0.name == name } ?? taskPage
-          let app = openField(field, voice: voice, more: XCUIApplication.heldTimers)
-          holdToTalk(app, field)
-          XCTAssertTrue(app.staticTexts[sign].waitForExistence(timeout: 5), "\(name), \(way), \(sign)")
-          switch way {
-          case "page":
-            // Not openChat: its wait for the chat to show would outlast the 2 s line looked for next.
-            openChats(app)
-            app.buttons["Example conversation, Fixture Mac"].firstMatch.tapWhenStill()
-          case "back": app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Back to")).firstMatch.tapWhenStill()
-          default:
-            XCUIDevice.shared.press(.home)
-            XCTAssertTrue(waits(5) { app.state != .runningForeground })
-            app.activate()
-          }
-          let said = app.staticTexts["Recording discarded"]
-          let once = said.waitForExistence(timeout: 6) && said.waitForNonExistence(timeout: 6)
-          // Nothing heard, nor its countdown, says it again once their time is past.
-          app.endTimers()
-          let again = said.waitForExistence(timeout: 2)
-          results["\(name), \(way), \(sign)"] = "\(once && !again ? "said once" : "not said once") · sent [\(sent(app))]"
-          app.terminate()
+    let countingDown: [(String, Departure)] = [
+      ("Home", .page), ("Home", .background), ("Chat", .background), ("Task page", .back), ("Own words", .background),
+      ("Guide", .back), ("Guide", .background), ("Continue", .back), ("Continue", .background), ("New task", .background),
+    ]
+    for (voice, sign, departures) in [("late", "Transcribing", transcribing), ("ready", "What needs me", countingDown)] {
+      for (name, departure) in departures {
+        let scenario = "\(name), \(departure), \(sign)"
+        let field = try XCTUnwrap((talkFields + [taskPage]).first { $0.name == name }, scenario)
+        let app = openField(field, voice: voice, more: XCUIApplication.heldTimers)
+        defer { app.terminate() }
+        holdToTalk(app, field)
+        XCTAssertTrue(app.staticTexts[sign].waitForExistence(timeout: 5), scenario)
+        switch departure {
+        case .page:
+          // The discard toast appears as the chat opens.
+          openChats(app)
+          app.buttons["Example conversation, Fixture Mac"].firstMatch.tapWhenStill()
+        case .back: app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Back to")).firstMatch.tapWhenStill()
+        case .background:
+          XCUIDevice.shared.press(.home)
+          XCTAssertTrue(waits(5) { app.state != .runningForeground }, scenario)
+          app.activate()
         }
+        let discarded = app.staticTexts["Recording discarded"]
+        XCTAssertTrue(discarded.waitForExistence(timeout: 6), scenario)
+        if name == "Home", departure == .background {
+          // Once the notification is gone, even the pending countdown must not show it again.
+          XCTAssertTrue(discarded.waitForNonExistence(timeout: 6), scenario)
+          app.endTimers()
+          XCTAssertFalse(discarded.waitForExistence(timeout: 2), scenario)
+        } else {
+          app.endTimers()
+          XCTAssertTrue(discarded.waitForNonExistence(timeout: 6), scenario)
+        }
+        let receipt = app.descendants(matching: .any)["assistantUIFixture"].firstMatch
+        XCTAssertTrue(receipt.exists, scenario)
+        XCTAssertEqual(receipt.value as? String ?? "", "", scenario)
       }
     }
-    XCTAssertEqual(results, results.mapValues { _ in "said once · sent []" })
-    XCTAssertEqual(results.count, 26)
   }
 
   /// Words to review first wait through the background, and go only when the person sends them.

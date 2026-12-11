@@ -23,7 +23,8 @@ it('loads the editor with separate app and IDE dependency caches in development'
   expect(configs[0].cacheDir).not.toBe(configs[1].cacheDir);
   const directory = await mkdtemp(join(tmpdir(), 'shifting-ide-dev-'));
   const servers = await Promise.all(configs.map(config => createServer({ configFile: config.configFile,
-    cacheDir: join(directory, basename(config.cacheDir)), server: { host: '127.0.0.1', port: 0, hmr: false } })));
+    cacheDir: join(directory, basename(config.cacheDir)), server: { host: '127.0.0.1', port: 0, hmr: false },
+    optimizeDeps: { esbuildOptions: { sourcemap: false } } })));
   try {
     await Promise.all(servers.map(server => server.listen()));
     const origin = servers[1].resolvedUrls?.local[0];

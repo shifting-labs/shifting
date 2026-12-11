@@ -79,23 +79,6 @@ class AssistantTestCase: XCTestCase {
     return all
   }
 
-  /// What Guide and Continue each sent after `leave`, with words counting down, once their countdowns would have ended.
-  @MainActor
-  func heardThenLeft(_ leave: (XCUIApplication) -> Void) -> [String: String] {
-    continueAfterFailure = false
-    var results: [String: String] = [:]
-    for (scenario, label) in taskFields {
-      let app = openTaskField(scenario, label, delay: 8, more: XCUIApplication.heldTimers)
-      holdInTaskField(app, label)
-      XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 10), label)
-      leave(app)
-      app.afterTimers()
-      results[label] = sent(app)
-      app.terminate()
-    }
-    return results
-  }
-
   /// A task's page, whose message box isn't one of the fields dictated words join.
   let taskPage = TalkField(name: "Task page", scenario: "guide", send: "sendTyped")
 

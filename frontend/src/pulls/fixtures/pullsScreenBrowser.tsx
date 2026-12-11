@@ -1957,7 +1957,7 @@ export async function runTitleEdit(): Promise<string> {
   }
 }
 
-export async function runDescriptionEdit(): Promise<string> {
+export async function runDescriptionEdit(mode: 'layout' | 'editing'): Promise<number> {
   const original = window.bridge;
   const { host, root, dispose } = createFixtureRoot();
   let detail: PullRequestDetailDto = { ...reviewDetail(reviewFixture()), viewerCanWrite: true, body: 'Original description' };
@@ -1983,6 +1983,7 @@ export async function runDescriptionEdit(): Promise<string> {
     render(); await settle();
     await click('Edit description');
     assert(input().value === detail.body && document.activeElement === input(), 'Editing must focus and prefill the description');
+    assert(textButton('Save', card()).disabled, 'An unchanged description must not write');
     const bounds = input().getBoundingClientRect();
     const editorBounds = fixtureElement('.pr-description-editor', card()).getBoundingClientRect();
     const cardBounds = card().getBoundingClientRect();
@@ -1991,19 +1992,21 @@ export async function runDescriptionEdit(): Promise<string> {
     assert(Math.abs(editorBounds.width - cardBounds.width) <= 2 && bounds.right < cardBounds.right
       && cardBounds.right <= host.getBoundingClientRect().right && (innerWidth < 900 || editorBounds.width > 780),
     'The editor must use the full description card width and fit narrow panes');
-    assert(textButton('Save', card()).disabled, 'An unchanged description must not write');
     await type('Long description line\n'.repeat(80));
     assert(input().getBoundingClientRect().height > bounds.height
       && input().getBoundingClientRect().height <= innerHeight * 0.7 + 1, 'Long descriptions must grow within the viewport limit');
     await type(draft);
     await click('Preview');
     const preview = fixtureElement('.pull-diff-review__preview', card());
+    const previewBounds = preview.getBoundingClientRect();
+    assert(previewBounds.height >= Math.min(360, innerHeight * 0.5) && previewBounds.right <= cardBounds.right,
+      'The preview must retain the editing space and fit the description card');
+    if (mode === 'layout') return writes.length;
     assert(preview.querySelector('h2')?.textContent === 'Updated description'
       && preview.querySelector('strong')?.textContent === 'bold text'
       && !preview.textContent?.includes('Template note') && input().hidden,
     'Preview must render the unsaved Markdown and hide template comments');
-    assert(preview.getBoundingClientRect().height >= Math.min(360, innerHeight * 0.5)
-      && writes.length === 0, 'Preview must retain the larger editing space without writing');
+    assert(writes.length === 0, 'Preview must not write the draft');
     await click('Write');
     assert(input().value === draft && !input().hidden, 'Switching back to Write must preserve the exact Markdown draft');
     await click('Preview');
@@ -2027,9 +2030,8 @@ export async function runDescriptionEdit(): Promise<string> {
       'An empty draft must explain the empty preview');
     await click('Cancel');
     await click('Edit description');
-    assert(input().value === draft && !input().hidden && Number(writes.length) === 2,
-      'Cancel must discard unsaved text and reopen the saved description in Write without another write');
-    return 'Description editing provides a larger Markdown preview while preserving drafts and explicit saves';
+    assert(input().value === draft && !input().hidden, 'Cancel must discard unsaved text and reopen the saved description in Write');
+    return writes.length;
   }
   finally {
     dispose();

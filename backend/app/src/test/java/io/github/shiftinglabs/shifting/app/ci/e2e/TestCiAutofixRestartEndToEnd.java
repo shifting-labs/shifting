@@ -13,7 +13,6 @@
  */
 package io.github.shiftinglabs.shifting.app.ci.e2e;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventService;
 import io.github.shiftinglabs.shifting.agent.core.AgentMetrics;
@@ -38,9 +37,9 @@ import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService
 import io.github.shiftinglabs.shifting.app.service.github.GhCliService;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingConnectionService;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingIntegrations;
-import io.github.shiftinglabs.shifting.app.web.agent.AgentRequestFilter;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceCodeSyncResult;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingService;
+import io.github.shiftinglabs.shifting.app.workspace.WorkspaceMetadataService;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspacePaths;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceProvisioningService;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixRun;
@@ -64,10 +63,7 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ApplicationContextInitializer;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.support.GenericApplicationContext;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.context.WebApplicationContext;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -132,8 +128,7 @@ class TestCiAutofixRestartEndToEnd
                     Optional.of("restart-fix.txt"));
             branchWrites = repository.headRefUpdates();
 
-            CiAutofixE2eHarness.StartResult started = harness.start(fixture, "restart-start");
-            runId = started.runId();
+            runId = harness.start(fixture, "restart-start");
             CiAutofixRun uncertain = driveUntilRemoteContainsJournal(first, repository, runId, 8);
             taskId = TaskId.valueOf(uncertain.agentTaskId().orElseThrow());
             turnId = uncertain.attempts().getFirst().agentTurnId().orElseThrow();
@@ -229,20 +224,18 @@ class TestCiAutofixRestartEndToEnd
     private ConfigurableApplicationContext openContext(Path database, Path runtimeRoot, String ddlMode, Optional<Scripts> scripts, boolean losePushResult)
     {
         SpringApplication application = new SpringApplicationBuilder(ShiftingApplication.class)
-                .web(WebApplicationType.SERVLET)
+                .web(WebApplicationType.NONE)
+                .lazyInitialization(true)
                 .initializers(new RestartInitializer(scripts, losePushResult))
                 .build();
         application.setRegisterShutdownHook(false);
         return application.run(
-                "--server.address=127.0.0.1",
-                "--server.port=0",
                 "--spring.datasource.url=jdbc:sqlite:" + database + "?foreign_keys=ON",
                 "--spring.jpa.hibernate.ddl-auto=" + ddlMode,
                 "--shifting.agent.runtime-root=" + runtimeRoot,
                 "--shifting.workspace.root=" + runtimeRoot.resolveSibling("workspaces"),
                 "--shifting.agent.codex-enabled=false",
                 "--shifting.agent.claude-enabled=false",
-                "--shifting.agent.desktop-session-token=" + CiAutofixE2eHarness.SESSION,
                 "--shifting.scheduling.enabled=false",
                 "--logging.file.name=" + temporaryDirectory.resolve("backend.log"),
                 "--logging.level.io.github.shiftinglabs.shifting.app.ci.CiAutofixService=OFF",
@@ -251,12 +244,7 @@ class TestCiAutofixRestartEndToEnd
 
     private static CiAutofixE2eHarness harness(ConfigurableApplicationContext context, Scripts scripts)
     {
-        MockMvc mvc = MockMvcBuilders.webAppContextSetup((WebApplicationContext) context)
-                .addFilters(context.getBean(AgentRequestFilter.class))
-                .build();
         return new CiAutofixE2eHarness(
-                mvc,
-                context.getBean(ObjectMapper.class),
                 context.getBean(CiAutofixService.class),
                 context.getBean(WorkflowMonitorJob.class),
                 scripts.ci(),
@@ -311,6 +299,7 @@ class TestCiAutofixRestartEndToEnd
         public void initialize(GenericApplicationContext context)
         {
             context.registerBean("restartGitCommandRunner", GitCommandRunner.class, RoutedGitCommandRunner::new, bean -> bean.setPrimary(true));
+            context.registerBean("restartWorkspaceMetadata", WorkspaceMetadataService.class, () -> mock(WorkspaceMetadataService.class), bean -> bean.setPrimary(true));
             context.registerBean(ScriptedPullRequestCi.class, () -> scripts.map(Scripts::ci).orElseGet(ScriptedPullRequestCi::new));
             context.registerBean(
                     "restartHostingIntegrations",

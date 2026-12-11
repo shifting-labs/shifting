@@ -119,8 +119,7 @@ final class E2eGitRepository
 
     String remoteHead()
     {
-        String output = git(worktree, "ls-remote", bareRemote.toString(), "refs/heads/" + HEAD_REF);
-        return output.split("\\s+", 2)[0];
+        return git(bareRemote, "rev-parse", "refs/heads/" + HEAD_REF);
     }
 
     String status()
@@ -173,19 +172,11 @@ final class E2eGitRepository
 
     void createPositionedFixup(Path targetWorktree, String relativePath, String content)
     {
-        String branch = git(targetWorktree, "branch", "--show-current");
-        checkState(!branch.isBlank(), "Task worktree is detached");
+        git(targetWorktree, "symbolic-ref", "--quiet", "HEAD");
         String laterCommit = head(targetWorktree);
-        String target = git(targetWorktree, "rev-parse", "HEAD~1");
-        write(targetWorktree.resolve(relativePath), content);
-        git(targetWorktree, "add", relativePath);
-        git(targetWorktree, "commit", "-m", "fixup! Target change");
-        String fixup = head(targetWorktree);
-
-        git(targetWorktree, "checkout", "--detach", target);
-        git(targetWorktree, "cherry-pick", fixup);
+        git(targetWorktree, "reset", "--hard", "HEAD~1");
+        commitFixup(targetWorktree, relativePath, content);
         git(targetWorktree, "cherry-pick", laterCommit);
-        moveCurrentBranchToHead(targetWorktree, branch);
     }
 
     void resolveTargetRebaseConflict(Path targetWorktree)
@@ -196,19 +187,16 @@ final class E2eGitRepository
 
     void foldPositionedFixup(Path targetWorktree, String relativePath, String content)
     {
-        String branch = git(targetWorktree, "branch", "--show-current");
-        checkState(!branch.isBlank(), "Task worktree is detached");
+        git(targetWorktree, "symbolic-ref", "--quiet", "HEAD");
         String laterCommit = head(targetWorktree);
-        String fixup = git(targetWorktree, "rev-parse", "HEAD~1");
-        git(targetWorktree, "checkout", "--detach", fixup);
+        git(targetWorktree, "reset", "--hard", "HEAD~1");
         write(targetWorktree.resolve(relativePath), content);
         git(targetWorktree, "add", relativePath);
         git(targetWorktree, "commit", "--amend", "--no-edit");
         git(targetWorktree, "cherry-pick", laterCommit);
-        moveCurrentBranchToHead(targetWorktree, branch);
     }
 
-    void createMisplacedFixup(Path targetWorktree, String relativePath, String content)
+    void commitFixup(Path targetWorktree, String relativePath, String content)
     {
         write(targetWorktree.resolve(relativePath), content);
         git(targetWorktree, "add", relativePath);
@@ -241,12 +229,6 @@ final class E2eGitRepository
         git(worktree, "checkout", ref);
     }
 
-    private static void moveCurrentBranchToHead(Path targetWorktree, String branch)
-    {
-        git(targetWorktree, "branch", "-f", branch, "HEAD");
-        git(targetWorktree, "checkout", branch);
-    }
-
     static String git(Path directory, String... arguments)
     {
         return run(new GitCommandRunner(), directory, arguments);
@@ -273,21 +255,17 @@ final class E2eGitRepository
 
     private static synchronized Path requireTemplate(Path suiteDirectory)
     {
-        Path templateRoot = suiteDirectory.resolve("_git-template");
-        Path bareRemote = templateRoot.resolve("origin.git");
-        if (Files.isDirectory(bareRemote)) {
-            return bareRemote;
+        Path worktree = suiteDirectory.resolve("_git-template");
+        if (Files.isDirectory(worktree)) {
+            return worktree;
         }
-        Path worktree = templateRoot.resolve("worktree");
-        createDirectory(templateRoot);
-        git(templateRoot, "init", "--bare", bareRemote.toString());
-        git(templateRoot, "init", "-b", HEAD_REF, worktree.toString());
-        git(worktree, "remote", "add", "origin", bareRemote.toString());
+        createDirectory(worktree);
+        git(worktree, "init", "-b", HEAD_REF);
 
         write(worktree.resolve("source.txt"), "base\n");
         git(worktree, "add", "source.txt");
         git(worktree, "commit", "-m", "Base");
-        git(worktree, "push", "origin", "HEAD:refs/heads/" + BASE_REF);
+        git(worktree, "branch", BASE_REF);
 
         write(worktree.resolve("first.txt"), "first\n");
         git(worktree, "add", "first.txt");
@@ -298,8 +276,7 @@ final class E2eGitRepository
         write(worktree.resolve("last.txt"), "last\n");
         git(worktree, "add", "last.txt");
         git(worktree, "commit", "-m", "Last change");
-        git(worktree, "push", "origin", "HEAD:refs/heads/" + HEAD_REF);
-        return bareRemote;
+        return worktree;
     }
 
     private static void createDirectory(Path directory)

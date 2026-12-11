@@ -12,7 +12,9 @@
  * limitations under the License.
  */
 import { flushSync } from 'react-dom';
-import { createFixtureRoot } from '../../fixtures/reactFixture';
+import { controlClock, createFixtureRoot } from '../../fixtures/reactFixture';
+import { assert, controlTimers } from '../../fixtures/harness';
+import { HOLD_MS } from '../hold';
 import '../../index.css';
 import AppSidebar from '../../AppSidebar';
 import HomePage from '../HomePage';
@@ -25,10 +27,6 @@ import type { AgendaDto, AgendaItemDto, AgendaTargetDto, EventReadDto, PullReque
 // The website's Home animation. Up front brings what waits on the user one card at a time, people first: a reply to send, an agent's
 // question and the user's own approved change. Each click waits five seconds with Undo, then runs. Once nothing waits, Today offers
 // the day's next pick, and starting it puts its task under the composer.
-
-function assert(condition: unknown, message: string): asserts condition {
-  if (!condition) throw new Error(message);
-}
 
 const WS = 'ws1';
 const REPO = 'example/harbor';
@@ -172,8 +170,8 @@ const errors: string[] = [];
 window.addEventListener('error', event => errors.push(event.message));
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const until = async (done: () => boolean, what: string) => {
-  for (const started = Date.now(); !done(); await wait(20)) {
-    assert(Date.now() - started < 9000, `${what}: ${host.querySelector('.home-main')?.textContent?.slice(0, 1500)} ${errors.join(' | ')}`);
+  for (const started = performance.now(); !done(); await wait(20)) {
+    assert(performance.now() - started < 9000, `${what}: ${host.querySelector('.home-main')?.textContent?.slice(0, 1500)} ${errors.join(' | ')}`);
   }
 };
 const shown = () => host.querySelector('.upfront__body')?.textContent ?? '';
@@ -187,20 +185,32 @@ const click = (label: string) => {
   found.click();
 };
 
-/** One click on the card on screen: it counts down in real seconds with Undo, then it runs and the window moves on. */
-async function* act(label: string, after: () => boolean, what: string): AsyncGenerator<number> {
-  const before = sent.length;
-  click(label);
-  await until(() => waits(5), `${label} waits with Undo`);
-  yield 1000;
-  await until(() => waits(2), `${label} counts down`);
-  yield 700;
-  await until(() => sent.length > before, `${label} runs once its hold ends`);
-  await until(after, what);
-  await wait(300);
+/** Drive each Undo window while the movie is paused at its five- and two-second frames. */
+async function* home(): AsyncGenerator<number> {
+  const clock = controlClock(Date.now());
+  const holds = controlTimers(HOLD_MS);
+  async function* act(label: string, after: () => boolean, what: string): AsyncGenerator<number> {
+    const before = sent.length;
+    click(label);
+    await until(() => waits(5), `${label} waits with Undo`);
+    yield 1000;
+    clock.tick(HOLD_MS - 2000);
+    await until(() => waits(2), `${label} counts down`);
+    assert(sent.length === before, `${label} must still be undoable`);
+    yield 700;
+    clock.tick(2000);
+    assert(holds.tick() > 0, `${label} scheduled its action`);
+    await until(() => sent.length === before + 1 && after(), what);
+  }
+  try {
+    yield* scenes(act);
+  } finally {
+    holds.restore();
+    clock.restore();
+  }
 }
 
-async function* home(): AsyncGenerator<number> {
+async function* scenes(act: (label: string, after: () => boolean, what: string) => AsyncGenerator<number>): AsyncGenerator<number> {
   document.body.style.margin = '0';
   render();
   await until(() => shown().includes(MENTION.item.title) && shown().includes('leak tags'), 'Decide shows sam’s question first, with the drafted reply');
@@ -210,7 +220,6 @@ async function* home(): AsyncGenerator<number> {
   await until(() => upNext() === QUESTION.message, 'The agent’s question waits behind the person');
   assert(host.querySelector('.home-head__kind')?.textContent === 'Reply' && host.querySelector('.upfront-pick .item-line .item-key .host-mark') !== null,
     'The header says what the card is, and under it the host’s mark leads its key');
-  await wait(400);
   yield 2800;
 
   // The Description fold under the reply opens in place to the pull request's description, as the last detail read stored it.
@@ -222,12 +231,12 @@ async function* home(): AsyncGenerator<number> {
   await until(() => fold.querySelector('.home-fold__description') !== null, 'It is drawn once it is opened');
   const described = fold.querySelector<HTMLElement>('.home-fold__description > .pr-card');
   assert(described?.textContent?.includes('caches them') === true, 'The opened fold shows the description');
-  await wait(300);
-  // Opening it brings it into view: all of it, above the card's pinned buttons.
-  const buttons = host.querySelector<HTMLElement>('.upfront-pick__foot')?.getBoundingClientRect();
-  assert(buttons !== undefined && described.getBoundingClientRect().bottom <= buttons.top + 1 && described.getBoundingClientRect().top >= 0,
-    `The opened description shows whole above the buttons: ${Math.round(described.getBoundingClientRect().top)}-${Math.round(described.getBoundingClientRect().bottom)} `
-      + `over ${Math.round(buttons?.top ?? 0)}`);
+  // Opening the fold scrolls the whole description above the pinned buttons.
+  await until(() => {
+    const buttons = host.querySelector('.upfront-pick__foot')?.getBoundingClientRect();
+    const bounds = described.getBoundingClientRect();
+    return buttons !== undefined && bounds.bottom <= buttons.top + 1 && bounds.top >= 0;
+  }, 'The opened description must be fully visible above the buttons');
   const [card, body] = [described.getBoundingClientRect(), fold.querySelector<HTMLElement>('.home-fold__body')?.getBoundingClientRect()];
   assert(described.matches('article.pr-card.pr-description') && described.querySelector('.pr-card__header') !== null && body !== undefined
     && Math.abs(card.left - body.left) < 40 && card.width > body.width - 40,
@@ -248,7 +257,6 @@ async function* home(): AsyncGenerator<number> {
   yield 1800;
   host.querySelector<HTMLButtonElement>('.upfront__tab.is-today')?.click();
   await until(() => shown().includes(START.why), 'With nothing left to decide, Today offers the next pick');
-  await wait(300);
   yield 2400;
 
   // The movie's window is under 1800 px, where the tasks beside the bar fold into one count that names them.

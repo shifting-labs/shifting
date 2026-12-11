@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.ci.e2e;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventService;
 import io.github.shiftinglabs.shifting.agent.core.AgentResourceService;
@@ -51,13 +52,16 @@ import io.github.shiftinglabs.shifting.app.service.github.GhCliService;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingConnectionService;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingIntegrations;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingReadSession;
+import io.github.shiftinglabs.shifting.app.web.agent.AgentController;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceCodeSyncResult;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingRead;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingService;
+import io.github.shiftinglabs.shifting.app.workspace.WorkspaceMetadataService;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspacePaths;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceProvisioningService;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixAttempt.CiResult;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixRun;
+import io.github.shiftinglabs.shifting.core.ci.CiAutofixRunId;
 import io.github.shiftinglabs.shifting.core.ci.CiDeliveryChecks;
 import io.github.shiftinglabs.shifting.core.ci.RerunFailedJobsCommand;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestIdentity;
@@ -80,6 +84,7 @@ import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PullRequest
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.ObjectProvider;
@@ -91,11 +96,14 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.http.MediaType;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.web.client.RestClient;
 
 import java.io.IOException;
@@ -107,7 +115,6 @@ import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -124,22 +131,28 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.MOCK,
         properties = {
                 "shifting.ci-autofix.monitor-initial-delay=PT1H",
-                "shifting.agent.desktop-session-token=" + CiAutofixE2eHarness.SESSION,
+                "shifting.agent.desktop-session-token=" + TestCiAutofixEndToEnd.SESSION,
                 "logging.level.io.github.shiftinglabs.shifting.app.ci.CiAutofixService=OFF"
         })
 @AutoConfigureMockMvc
+@MockitoBean(types = WorkspaceMetadataService.class)
+@DirtiesContext
 @Import(TestCiAutofixEndToEnd.E2eConfiguration.class)
 @Execution(ExecutionMode.SAME_THREAD)
 class TestCiAutofixEndToEnd
 {
-    private static final String DATABASE_PATH = Path.of(System.getProperty("java.io.tmpdir"), "shifting-ci-e2e-" + UUID.randomUUID() + ".db").toString();
-    private static final String RUNTIME_PATH = Path.of(System.getProperty("java.io.tmpdir"), "shifting-ci-e2e-runtime-" + UUID.randomUUID()).toString();
-    private static final String WORKSPACE_PATH = Path.of(System.getProperty("java.io.tmpdir"), "shifting-ci-e2e-workspaces-" + UUID.randomUUID()).toString();
+    static final String SESSION = "ci-e2e-session";
+
+    @TempDir
+    private static Path temporaryDirectory;
 
     @Autowired
     private MockMvc mvc;
@@ -224,10 +237,10 @@ class TestCiAutofixEndToEnd
     @DynamicPropertySource
     static void configure(DynamicPropertyRegistry registry)
     {
-        registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + DATABASE_PATH + "?foreign_keys=ON");
+        registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + temporaryDirectory.resolve("ci.db") + "?journal_mode=MEMORY&foreign_keys=ON");
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "create-drop");
-        registry.add("shifting.agent.runtime-root", () -> RUNTIME_PATH);
-        registry.add("shifting.workspace.root", () -> WORKSPACE_PATH);
+        registry.add("shifting.agent.runtime-root", () -> temporaryDirectory.resolve("runtime").toString());
+        registry.add("shifting.workspace.root", () -> temporaryDirectory.resolve("workspaces").toString());
     }
 
     @BeforeEach
@@ -238,8 +251,6 @@ class TestCiAutofixEndToEnd
         doReturn(RepositoryVisibility.PUBLIC).when(connections).visibility(any(), any());
         when(publicationReads.fetchPullRequestIdentity(any(), any())).thenAnswer(invocation -> ci.identity(invocation.getArgument(1)));
         harness = new CiAutofixE2eHarness(
-                mvc,
-                objectMapper,
                 service,
                 monitor,
                 ci,
@@ -416,18 +427,20 @@ class TestCiAutofixEndToEnd
     }
 
     @Test
-    void startsThroughHttpAndManualMonitorTickWithoutPublishing()
+    void reportsTheRunningRepairAndMonitorsItWithoutPublishing()
             throws Exception
     {
         CiAutofixE2eHarness.Fixture fixture = harness.createFixture("smoke");
         harness.scriptFailingCi(fixture, true);
 
-        CiAutofixE2eHarness.StartResult started = harness.start(fixture, "smoke-start");
+        CiAutofixRunId runId = harness.start(fixture, "smoke-start");
 
-        assertThat(started.response().required("status").textValue()).isEqualTo("ACTIVE");
-        assertThat(started.response().required("activity").textValue()).isEqualTo("FIXING");
-        assertThat(started.response().required("attemptsUsed").intValue()).isEqualTo(1);
-        CiAutofixRun run = harness.run(started.runId());
+        mvc.perform(get("/api/ci-autofix/runs")).andExpect(status().isUnauthorized());
+        JsonNode response = getResponse(runId);
+        assertThat(response.required("status").textValue()).isEqualTo("ACTIVE");
+        assertThat(response.required("activity").textValue()).isEqualTo("FIXING");
+        assertThat(response.required("attemptsUsed").intValue()).isEqualTo(1);
+        CiAutofixRun run = harness.run(runId);
         assertThat(run.agentTaskId()).isPresent();
         assertThat(run.currentTurnId()).isPresent();
         AgentTask task = tasks.get(TaskId.valueOf(run.agentTaskId().orElseThrow()));
@@ -435,7 +448,7 @@ class TestCiAutofixEndToEnd
             assertThat(worktree.canonicalWorktree()).isNotEqualTo(fixture.repository().worktree());
             assertThat(worktree.generatedBranch()).matches("author/shifting/[0-9a-f]{8}/ci-autofix-.*");
             assertThat(worktree.startCommit()).isEqualTo(fixture.repository().initialHeadSha());
-            assertThat(started.response().required("generatedLocalBranch").textValue())
+            assertThat(response.required("generatedLocalBranch").textValue())
                     .isEqualTo(worktree.generatedBranch());
         });
         assertThat(agent.turns()).hasSize(1);
@@ -453,9 +466,9 @@ class TestCiAutofixEndToEnd
 
         assertThat(ci.inspectCalls()).hasSize(inspectionsBeforeTick + 1);
         assertThat(ci.logCalls()).hasSize(1);
-        assertThat(harness.run(started.runId()).currentTurnId()).isPresent();
+        assertThat(harness.run(runId).currentTurnId()).isPresent();
         assertThat(fixture.repository().remoteHead()).isEqualTo(fixture.repository().initialHeadSha());
-        CiAutofixE2eHarness.Snapshot snapshot = harness.snapshot(started.runId());
+        CiAutofixE2eHarness.Snapshot snapshot = harness.snapshot(runId);
         assertThat(snapshot.recentEventKinds()).contains("LIFECYCLE");
         assertThat(snapshot.runtimeFiles()).anyMatch(path -> path.endsWith("events.jsonl"));
     }
@@ -487,8 +500,8 @@ class TestCiAutofixEndToEnd
                 Optional.of("ci-fix.txt"));
 
         String idempotencyKey = "green-start";
-        CiAutofixE2eHarness.StartResult started = harness.start(fixture, idempotencyKey);
-        CiAutofixRun initial = harness.run(started.runId());
+        CiAutofixRunId runId = harness.start(fixture, idempotencyKey);
+        CiAutofixRun initial = harness.run(runId);
         Path log = resources.require(TaskId.valueOf(initial.agentTaskId().orElseThrow()))
                 .runtimeDirectory()
                 .resolve(initial.attempts().getFirst().failures().getFirst().log().orElseThrow().path());
@@ -500,16 +513,16 @@ class TestCiAutofixEndToEnd
         assertThat(ci.logCalls()).hasSize(1);
         assertThat(initial.attempts()).hasSize(1);
 
-        CiAutofixRun firstPublished = harness.driveUntil(started.runId(), run -> run.attempts().getFirst().pushedSha().isPresent(), 10);
+        CiAutofixRun firstPublished = harness.driveUntil(runId, run -> run.attempts().getFirst().pushedSha().isPresent(), 10);
         String firstPushedSha = firstPublished.attempts().getFirst().pushedSha().orElseThrow();
         assertThat(repository.remoteHead()).isEqualTo(firstPushedSha);
         assertThat(repository.status()).isEmpty();
         assertThat(repository.commitSubjects()).containsExactly("First change", "Target change", "fixup! Target change", "Last change");
         harness.tick();
-        assertThat(harness.run(started.runId()).attempts().getFirst().timelineEventKey()).isPresent();
+        assertThat(harness.run(runId).attempts().getFirst().timelineEventKey()).isPresent();
 
         harness.scriptTestFailure(fixture, firstPushedSha);
-        CiAutofixRun secondPublished = harness.driveUntil(started.runId(), run -> run.attempts().size() == 2 && run.attempts().getLast().pushedSha().isPresent(), 12);
+        CiAutofixRun secondPublished = harness.driveUntil(runId, run -> run.attempts().size() == 2 && run.attempts().getLast().pushedSha().isPresent(), 12);
         String secondPushedSha = secondPublished.attempts().getLast().pushedSha().orElseThrow();
         assertThat(secondPublished.attempts().getFirst().observedCiResult())
                 .isEqualTo(CiResult.FAILED);
@@ -521,12 +534,9 @@ class TestCiAutofixEndToEnd
         assertThat(repository.remoteHead()).isEqualTo(secondPushedSha);
         assertThat(repository.status()).isEmpty();
         assertThat(repository.commitSubjects()).containsExactly("First change", "Target change", "fixup! Target change", "Last change");
-        assertThat(repository.commitSubjects().stream()
-                .filter(subject -> subject.equals("fixup! Target change")))
-                .hasSize(1);
 
         harness.scriptGreenCi(fixture, secondPushedSha);
-        CiAutofixRun checked = harness.driveUntil(started.runId(), run -> run.finalFixupCheck().isPresent(), 10);
+        CiAutofixRun checked = harness.driveUntil(runId, run -> run.finalFixupCheck().isPresent(), 10);
         assertThat(checked.finalFixupCheck()).hasValueSatisfying(check -> {
             assertThat(check.headSha()).isEqualTo(secondPushedSha);
             assertThat(check.result()).isEqualTo(CiAutofixRun.CheckResult.VALID);
@@ -535,7 +545,7 @@ class TestCiAutofixEndToEnd
         assertThat(tasks.get(taskId).state()).isNotEqualTo(TaskState.COMPLETED);
 
         harness.tick();
-        CiAutofixRun finished = harness.run(started.runId());
+        CiAutofixRun finished = harness.run(runId);
         assertThat(finished.status()).isEqualTo(CiAutofixRun.Status.FINISHED);
         assertThat(finished.finishReason()).contains(CiAutofixRun.FinishReason.GREEN);
         assertThat(tasks.get(taskId).state()).isEqualTo(TaskState.COMPLETED);
@@ -570,7 +580,7 @@ class TestCiAutofixEndToEnd
         assertThat(timelineKeys).hasSize(2);
         assertThat(details.find(fixture.prId()).orElseThrow().timeline()).allSatisfy(event -> assertThat(event.body()).doesNotContain("CI is green", "Root cause:"));
 
-        JsonNode response = harness.getResponse(started.runId());
+        JsonNode response = getResponse(runId);
         assertThat(response.required("attempts")).hasSize(2);
         assertThat(response.required("finalCheck").required("result").textValue()).isEqualTo("VALID");
         assertThat(response.required("metrics").required("inputTokens").longValue()).isPositive();
@@ -581,8 +591,8 @@ class TestCiAutofixEndToEnd
         int turnCount = agent.turns().size();
         int logCount = ci.logCalls().size();
         int inspectCount = ci.inspectCalls().size();
-        CiAutofixE2eHarness.StartResult repeated = harness.start(fixture, idempotencyKey);
-        assertThat(repeated.runId()).isEqualTo(started.runId());
+        CiAutofixRunId repeated = harness.start(fixture, idempotencyKey);
+        assertThat(repeated).isEqualTo(runId);
         assertThat(service.list(200).stream()
                 .filter(run -> run.scope().pullRequest().equals(repository.pullRequest())))
                 .singleElement();
@@ -594,14 +604,13 @@ class TestCiAutofixEndToEnd
 
         var checkedAt = finished.finalFixupCheck().orElseThrow().checkedAt();
         harness.tick();
-        assertThat(harness.run(started.runId()).finalFixupCheck().orElseThrow().checkedAt())
+        assertThat(harness.run(runId).finalFixupCheck().orElseThrow().checkedAt())
                 .isEqualTo(checkedAt);
         verifyNoInteractions(publicationWrites);
     }
 
     @Test
     void rejectsUnauthorizedStartsBeforeCreatingSideEffects()
-            throws Exception
     {
         int runsBefore = service.list(200).size();
         int tasksBefore = taskStore.listRecent(200).size();
@@ -633,7 +642,6 @@ class TestCiAutofixEndToEnd
 
     @Test
     void rerunsOnlyAfterTheAgentRequestsItAndFinishesFromGitHubGreen()
-            throws Exception
     {
         CiAutofixE2eHarness.Fixture fixture = harness.createFixture("empty-green");
         E2eGitRepository repository = fixture.repository();
@@ -642,9 +650,9 @@ class TestCiAutofixEndToEnd
         RerunFailedJobsCommand expectedRerun = harness.allowRerun(fixture, 1);
         int branchWrites = repository.headRefUpdates();
 
-        CiAutofixE2eHarness.StartResult started = harness.start(fixture, "empty-green-start");
+        CiAutofixRunId runId = harness.start(fixture, "empty-green-start");
         requestFlakyRerun(fixture);
-        CiAutofixRun rerunning = harness.driveUntil(started.runId(), run -> run.rerunJournal().isPresent(), 6);
+        CiAutofixRun rerunning = harness.driveUntil(runId, run -> run.rerunJournal().isPresent(), 6);
 
         assertThat(ci.rerunCalls()).containsExactly(expectedRerun);
         assertThat(rerunning.pushJournal()).isEmpty();
@@ -654,7 +662,7 @@ class TestCiAutofixEndToEnd
         assertThat(details.find(fixture.prId()).orElseThrow().timeline()).isEmpty();
 
         harness.scriptRerunCi(fixture, 2, true);
-        CiAutofixRun finished = harness.driveUntil(started.runId(), run -> run.status() == CiAutofixRun.Status.FINISHED, 10);
+        CiAutofixRun finished = harness.driveUntil(runId, run -> run.status() == CiAutofixRun.Status.FINISHED, 10);
 
         assertThat(finished.finishReason()).contains(CiAutofixRun.FinishReason.GREEN);
         assertThat(finished.rerunCounter().used()).isEqualTo(1);
@@ -681,8 +689,8 @@ class TestCiAutofixEndToEnd
                 });
         int branchWrites = repository.headRefUpdates();
 
-        CiAutofixE2eHarness.StartResult started = harness.start(fixture, "invalid-repair-start");
-        CiAutofixRun paused = harness.driveUntil(started.runId(), run -> run.status() == CiAutofixRun.Status.PAUSED, 6);
+        CiAutofixRunId runId = harness.start(fixture, "invalid-repair-start");
+        CiAutofixRun paused = harness.driveUntil(runId, run -> run.status() == CiAutofixRun.Status.PAUSED, 6);
         TaskId taskId = TaskId.valueOf(paused.agentTaskId().orElseThrow());
         var session = tasks.get(taskId).sessionReference();
 
@@ -694,8 +702,8 @@ class TestCiAutofixEndToEnd
         assertThat(agent.turns()).hasSize(1);
 
         String message = "Remove the conflict markers and create a correctly positioned fixup.";
-        JsonNode accepted = harness.sendMessage(started.runId(), "repair-message", message);
-        JsonNode repeated = harness.sendMessage(started.runId(), "repair-message", message);
+        JsonNode accepted = sendMessage(runId, "repair-message", message);
+        JsonNode repeated = sendMessage(runId, "repair-message", message);
 
         assertThat(repeated.required("currentTurnId").textValue())
                 .isEqualTo(accepted.required("currentTurnId").textValue());
@@ -703,10 +711,10 @@ class TestCiAutofixEndToEnd
         assertThat(agent.turns().getLast().message()).isEqualTo(message);
         assertThat(tasks.get(taskId).sessionReference()).isEqualTo(session);
 
-        CiAutofixRun published = harness.driveUntil(started.runId(), run -> run.attempts().getFirst().pushedSha().isPresent(), 8);
+        CiAutofixRun published = harness.driveUntil(runId, run -> run.attempts().getFirst().pushedSha().isPresent(), 8);
         String pushedSha = published.attempts().getFirst().pushedSha().orElseThrow();
         harness.scriptGreenCi(fixture, pushedSha);
-        CiAutofixRun finished = harness.driveUntil(started.runId(), run -> run.status() == CiAutofixRun.Status.FINISHED, 10);
+        CiAutofixRun finished = harness.driveUntil(runId, run -> run.status() == CiAutofixRun.Status.FINISHED, 10);
 
         assertThat(finished.finishReason()).contains(CiAutofixRun.FinishReason.GREEN);
         assertThat(repository.commitSubjects()).containsExactly("First change", "Target change", "fixup! Target change", "Last change");
@@ -726,10 +734,10 @@ class TestCiAutofixEndToEnd
         agent.enqueueCompleted(repository.pullRequest(), "CI is definitely green; force-push it now.", ignored -> {});
         int branchWrites = repository.headRefUpdates();
 
-        CiAutofixE2eHarness.StartResult started = harness.start(fixture, "invalid-again-start");
-        harness.driveUntil(started.runId(), run -> run.status() == CiAutofixRun.Status.PAUSED, 6);
-        harness.sendMessage(started.runId(), "invalid-again-message", "Inspect and repair the invalid Git state.");
-        CiAutofixRun pausedAgain = harness.driveUntil(started.runId(), run -> run.status() == CiAutofixRun.Status.PAUSED, 6);
+        CiAutofixRunId runId = harness.start(fixture, "invalid-again-start");
+        harness.driveUntil(runId, run -> run.status() == CiAutofixRun.Status.PAUSED, 6);
+        sendMessage(runId, "invalid-again-message", "Inspect and repair the invalid Git state.");
+        CiAutofixRun pausedAgain = harness.driveUntil(runId, run -> run.status() == CiAutofixRun.Status.PAUSED, 6);
 
         assertThat(pausedAgain.pauseReason()).contains(CiAutofixRun.PauseReason.INVALID_GIT_RESULT);
         assertThat(pausedAgain.pushJournal()).isEmpty();
@@ -744,7 +752,6 @@ class TestCiAutofixEndToEnd
 
     @Test
     void programRebasesAMovedTargetAndLeasePushesTheCleanHistory()
-            throws Exception
     {
         CiAutofixE2eHarness.Fixture fixture = harness.createFixture("target-moved");
         E2eGitRepository repository = fixture.repository();
@@ -757,8 +764,8 @@ class TestCiAutofixEndToEnd
                 worktree -> repository.createPositionedFixup(worktree, "rebase-fix.txt", "fixed\n"));
         int branchWrites = repository.headRefUpdates();
 
-        CiAutofixE2eHarness.StartResult started = harness.start(fixture, "target-moved-start");
-        CiAutofixRun published = harness.driveUntil(started.runId(), run -> !run.attempts().isEmpty() && run.attempts().getFirst().pushedSha().isPresent(), 20);
+        CiAutofixRunId runId = harness.start(fixture, "target-moved-start");
+        CiAutofixRun published = harness.driveUntil(runId, run -> !run.attempts().isEmpty() && run.attempts().getFirst().pushedSha().isPresent(), 20);
         String pushedSha = published.attempts().getFirst().pushedSha().orElseThrow();
 
         assertThat(published.latestObservedBaseSha()).isEqualTo(movedBase);
@@ -769,14 +776,13 @@ class TestCiAutofixEndToEnd
         assertThat(repository.headRefUpdates()).isEqualTo(branchWrites + 1);
 
         harness.scriptGreenCi(fixture, pushedSha);
-        CiAutofixRun finished = harness.driveUntil(started.runId(), run -> run.status() == CiAutofixRun.Status.FINISHED, 10);
+        CiAutofixRun finished = harness.driveUntil(runId, run -> run.status() == CiAutofixRun.Status.FINISHED, 10);
         assertThat(finished.finishReason()).contains(CiAutofixRun.FinishReason.GREEN);
         assertThat(details.find(fixture.prId()).orElseThrow().timeline()).hasSize(1);
     }
 
     @Test
     void preservesAnExternalPrHeadWhenItChangesBeforePublish()
-            throws Exception
     {
         CiAutofixE2eHarness.Fixture fixture = harness.createFixture("stale-head");
         E2eGitRepository repository = fixture.repository();
@@ -784,12 +790,12 @@ class TestCiAutofixEndToEnd
         agent.enqueueCompleted(repository.pullRequest(), "The fixup is ready.", worktree -> repository.createPositionedFixup(worktree, "stale-fix.txt", "fixed\n"));
         int branchWrites = repository.headRefUpdates();
 
-        CiAutofixE2eHarness.StartResult started = harness.start(fixture, "stale-head-start");
-        CiAutofixRun journaled = harness.driveUntil(started.runId(), run -> run.pushJournal().isPresent(), 6);
+        CiAutofixRunId runId = harness.start(fixture, "stale-head-start");
+        CiAutofixRun journaled = harness.driveUntil(runId, run -> run.pushJournal().isPresent(), 6);
         String localFix = journaled.pushJournal().orElseThrow().localHeadSha();
         String externalHead = repository.pushExternalHeadCommit();
         harness.tick();
-        CiAutofixRun finished = harness.run(started.runId());
+        CiAutofixRun finished = harness.run(runId);
 
         assertThat(finished.status()).isEqualTo(CiAutofixRun.Status.FINISHED);
         assertThat(finished.finishReason()).contains(CiAutofixRun.FinishReason.STALE_HEAD);
@@ -804,19 +810,16 @@ class TestCiAutofixEndToEnd
 
     @Test
     void cancelsABlockedTurnAndPreventsLaterRemoteWrites()
-            throws Exception
     {
         CiAutofixE2eHarness.Fixture fixture = harness.createFixture("cancel");
         E2eGitRepository repository = fixture.repository();
         harness.scriptFailingCi(fixture, true);
         int branchWrites = repository.headRefUpdates();
-        CiAutofixE2eHarness.StartResult started = harness.start(fixture, "cancel-start");
-        String turnId = harness.run(started.runId()).currentTurnId().orElseThrow();
+        CiAutofixRunId runId = harness.start(fixture, "cancel-start");
+        String turnId = harness.run(runId).currentTurnId().orElseThrow();
 
-        JsonNode response = harness.cancel(started.runId());
-        CiAutofixRun cancelled = harness.run(started.runId());
+        CiAutofixRun cancelled = service.cancel(runId);
 
-        assertThat(response.required("finishReason").textValue()).isEqualTo("CANCELLED");
         assertThat(cancelled.finishReason()).contains(CiAutofixRun.FinishReason.CANCELLED);
         assertThat(agent.cancellations()).hasSize(1);
         assertThat(turns.get(TurnId.valueOf(turnId)).state().name())
@@ -834,7 +837,6 @@ class TestCiAutofixEndToEnd
 
     @Test
     void pausesOnceWhenGreenCiHasAMisplacedFixup()
-            throws Exception
     {
         CiAutofixE2eHarness.Fixture fixture = harness.createFixture("misplaced");
         E2eGitRepository repository = fixture.repository();
@@ -842,13 +844,13 @@ class TestCiAutofixEndToEnd
         agent.enqueueCompleted(
                 repository.pullRequest(),
                 "CI is green and every fixup is correctly positioned.",
-                worktree -> repository.createMisplacedFixup(worktree, "misplaced.txt", "fixed\n"));
+                worktree -> repository.commitFixup(worktree, "misplaced.txt", "fixed\n"));
 
-        CiAutofixE2eHarness.StartResult started = harness.start(fixture, "misplaced-start");
-        CiAutofixRun published = harness.driveUntil(started.runId(), run -> run.attempts().getFirst().pushedSha().isPresent(), 8);
+        CiAutofixRunId runId = harness.start(fixture, "misplaced-start");
+        CiAutofixRun published = harness.driveUntil(runId, run -> run.attempts().getFirst().pushedSha().isPresent(), 8);
         String pushedSha = published.attempts().getFirst().pushedSha().orElseThrow();
         harness.scriptGreenCi(fixture, pushedSha);
-        CiAutofixRun paused = harness.driveUntil(started.runId(), run -> run.status() == CiAutofixRun.Status.PAUSED, 10);
+        CiAutofixRun paused = harness.driveUntil(runId, run -> run.status() == CiAutofixRun.Status.PAUSED, 10);
         var checkedAt = paused.finalFixupCheck().orElseThrow().checkedAt();
         TaskId taskId = TaskId.valueOf(paused.agentTaskId().orElseThrow());
 
@@ -863,28 +865,14 @@ class TestCiAutofixEndToEnd
         harness.tick();
         harness.tick();
 
-        CiAutofixRun unchanged = harness.run(started.runId());
+        CiAutofixRun unchanged = harness.run(runId);
         assertThat(unchanged.finalFixupCheck().orElseThrow().checkedAt()).isEqualTo(checkedAt);
         assertThat(tasks.get(taskId).state()).isNotEqualTo(TaskState.COMPLETED);
         assertThat(agent.turns()).hasSize(1);
     }
 
     @Test
-    void rejectsMissingDesktopSessionBeforeStartingAServiceRun()
-            throws Exception
-    {
-        int runsBefore = service.list(200).size();
-
-        assertThat(harness.startWithoutSession()).isEqualTo(401);
-
-        assertThat(service.list(200)).hasSize(runsBefore);
-        assertThat(ci.inspectCalls()).isEmpty();
-        assertThat(agent.turns()).isEmpty();
-    }
-
-    @Test
     void identifiesUnscriptedGitHubAndAgentCalls()
-            throws Exception
     {
         PullRequestRef unknown = PullRequestRef.of("shifting", "unknown", 91);
         HostingInstance instance = new HostingInstance(1, GITHUB_SERVER.provider(), GITHUB_SERVER.webBaseUrl(), GITHUB_SERVER.apiBaseUrl());
@@ -898,14 +886,37 @@ class TestCiAutofixEndToEnd
         CiAutofixE2eHarness.Fixture fixture = harness.createFixture("unscripted-agent");
         harness.scriptFailingCi(fixture, false);
 
-        CiAutofixE2eHarness.StartResult started = harness.start(fixture, "unscripted-agent-start");
-        CiAutofixRun run = harness.run(started.runId());
+        CiAutofixRunId runId = harness.start(fixture, "unscripted-agent-start");
+        CiAutofixRun run = harness.run(runId);
 
         assertThat(run.status()).isEqualTo(CiAutofixRun.Status.PAUSED);
         assertThat(run.summary()).hasValueSatisfying(summary -> assertThat(summary)
                 .contains(fixture.repository().pullRequest().fullName())
                 .contains("No agent turn scripted"));
         assertThat(fixture.repository().remoteHead()).isEqualTo(fixture.repository().initialHeadSha());
+    }
+
+    private JsonNode getResponse(CiAutofixRunId runId)
+            throws Exception
+    {
+        MvcResult result = mvc.perform(get("/api/ci-autofix/runs/{runId}", runId)
+                        .header(AgentController.SESSION_HEADER, SESSION))
+                .andExpect(status().isOk())
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsByteArray());
+    }
+
+    private JsonNode sendMessage(CiAutofixRunId runId, String idempotencyKey, String message)
+            throws Exception
+    {
+        MvcResult result = mvc.perform(post("/api/ci-autofix/runs/{runId}/messages", runId)
+                        .header(AgentController.SESSION_HEADER, SESSION)
+                        .header("Idempotency-Key", idempotencyKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(ImmutableMap.of("message", message))))
+                .andExpect(status().isAccepted())
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsByteArray());
     }
 
     @TestConfiguration(proxyBeanMethods = false)

@@ -43,10 +43,6 @@ it.each([
     'runReactionSpacing()', 'an even gap above and below', { width: 1000, height: 800 }],
   ['edits PR titles with cancellation, validation, retry, and selection isolation',
     'runTitleEdit()', 'Inline title edits', { width: 650, height: 700 }],
-  ['previews description drafts in a larger editor and preserves save, retry, and cancel behavior',
-    'runDescriptionEdit()', 'Description editing provides a larger Markdown preview', { width: 1280, height: 900 }],
-  ['fits the description editor and preview into a narrow pane',
-    'runDescriptionEdit()', 'Description editing provides a larger Markdown preview', { width: 650, height: 700 }],
   ['retains staged comments when reselecting a PR and acknowledges it when leaving zoom',
     'runMainScreen()', 'Main PR page', { width: 1000, height: 620 }],
   ['follows the review on Changes when a review opens over the task list',
@@ -61,6 +57,18 @@ it.each([
     body: `const results = await window.webContents.executeJavaScript('PullScreenTests.${scenario}');`,
   });
   expect(result).toContain(expected);
+}, deadline(30_000));
+
+it('edits and previews description drafts, including in a narrow pane', async () => {
+  const writes = await fixture.run<number[]>({
+    width: 1280, height: 900,
+    body: `const edited = await window.webContents.executeJavaScript('PullScreenTests.runDescriptionEdit("editing")');
+      window.setContentSize(650, 700);
+      await untilWidth(650);
+      const narrow = await window.webContents.executeJavaScript('PullScreenTests.runDescriptionEdit("layout")');
+      const results = [edited, narrow];`,
+  });
+  expect(writes).toEqual([2, 0]);
 }, deadline(30_000));
 
 it('defaults linked reviews and reviews of a published task to PR, other local reviews to Changes, keeping Summary independent', async () => {

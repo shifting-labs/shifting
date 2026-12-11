@@ -19,7 +19,7 @@ import { attachPart, Parts } from '@codingame/monaco-vscode-views-service-overri
 import { editor, languages, Uri } from 'monaco-editor';
 import Usages from '../Usages';
 import LanguageStatus from '../LanguageStatus';
-import { assert, settle } from '../../fixtures/harness';
+import { assert, controlTimers, settle } from '../../fixtures/harness';
 
 export async function verifyUsages() {
   const host = document.createElement('div'); host.className = 'ide-workbench is-dark';
@@ -94,6 +94,7 @@ export async function verifyUsages() {
     assert(element !== null, 'Method can receive a click');
     for (const type of ['mousedown', 'mouseup']) element.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: y, metaKey: modified, ctrlKey: modified }));
   };
+  const slowSearch = controlTimers(2000);
   try {
     code.focus(); await settle();
     // The Electron half sends an actual Command-click at this point.
@@ -157,6 +158,8 @@ export async function verifyUsages() {
     await editors.openEditor({ resource: source, options: { pinned: true } }); await settle(); click();
     await until(() => popup()?.querySelector('[role="status"]')?.textContent === 'Finding declaration…', 'A busy language service is still finding the declaration');
     assert(!popup()?.textContent?.includes('Usages of') && !popup()?.textContent?.includes('Finding usages'), 'An undecided click is not presented as a usages search');
+    assert(!popup()?.textContent?.includes('A call opens its declaration'), 'A quick declaration lookup does not show the slow-search hint');
+    slowSearch.tick();
     await until(() => popup()?.textContent?.includes('A call opens its declaration') === true, 'A slow answer explains what the click will do');
     answer?.([elsewhere]);
     await until(() => editors.activeEditor?.resource?.toString() === elsewhere.uri.toString() && !popup(), 'A late declaration still opens');
@@ -180,6 +183,8 @@ export async function verifyUsages() {
     const status = await getService(IExtensionStatusBarItemService);
     const javaStatus = (text: string) => status.setOrUpdateEntry('redhat.java.java.serverStatus', 'java.serverStatus', 'redhat.java', 'Java', text, undefined, undefined, undefined, undefined, true, undefined, undefined);
     const progress = () => popup()?.querySelector('[role="progressbar"]');
+    assert(!popup()?.textContent?.includes('Still searching.'), 'Early usages appear before the slow-search hint');
+    slowSearch.tick();
     await until(() => popup()?.textContent?.includes('Still searching.') === true, 'A long search explains the wait');
     const background = () => shell.querySelector('.ide-language-status');
     javaStatus('$(sync~spin) Java: 30% Building');
@@ -252,7 +257,7 @@ export async function verifyUsages() {
     await until(() => popup()?.textContent?.includes('Reference search is not available for this file.') === true, 'Unsupported files do not wait indefinitely for project import');
     key('Escape');
   } finally {
-    flushSync(() => root.unmount()); references.dispose(); definitions.dispose(); implementations.dispose();
+    flushSync(() => root.unmount()); slowSearch.restore(); references.dispose(); definitions.dispose(); implementations.dispose();
     await editors.activeEditorPane?.group.closeAllEditors(); contents.dispose(); attached.dispose(); host.remove();
   }
 }

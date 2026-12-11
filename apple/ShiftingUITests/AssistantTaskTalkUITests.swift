@@ -13,7 +13,7 @@
  */
 import XCTest
 
-/// Talking in Guide and Continue: their own buttons, typed and dictated words together, and leaving while words count down.
+/// Talking in Guide and Continue with their own buttons and with typed and dictated words together.
 final class AssistantTaskTalkUITests: AssistantTestCase {
   /// Cancel in Guide and in Continue takes back the words waiting to send to a task, so none are there when it opens again.
   @MainActor
@@ -107,22 +107,6 @@ final class AssistantTaskTalkUITests: AssistantTestCase {
     }
     XCTAssertEqual(results, ["Guide, slow": "Typed words · closed", "Guide, fails": " · Typed words",
                              "Continue this work, slow": "Typed words · closed", "Continue this work, fails": " · Typed words"])
-  }
-
-  /// Going back from Guide or Continue while its words count down drops them.
-  @MainActor
-  func testGoingBackDropsWhatATaskFieldHeard() {
-    XCTAssertEqual(heardThenLeft { app in app.buttons["Back to Home"].firstMatch.tapWhenStill() }, ["Guide": "", "Continue this work": ""])
-  }
-
-  /// Leaving the app while Guide's or Continue's words count down drops them, also once it's open again.
-  @MainActor
-  func testLeavingTheAppDropsWhatATaskFieldHeard() {
-    XCTAssertEqual(heardThenLeft { app in
-      XCUIDevice.shared.press(.home)
-      XCTAssertTrue(waits(5) { app.state != .runningForeground })
-      app.activate()
-    }, ["Guide": "", "Continue this work": ""])
   }
 
   /// While Guide or Continue talks, its own buttons work: Don't send drops the words said, its Send, as the countdown is about to end,

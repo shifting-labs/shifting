@@ -12,49 +12,31 @@
  * limitations under the License.
  */
 
-import { expect, it } from 'vitest';
-import { runBrowserFixture, deadline } from '../fixtures/browserFixture';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { buildBrowserFixture, deadline } from '../fixtures/browserFixture';
 
-it('renders local descriptions and newest-first timeline Markdown with titled pull links and hover cards', async () => {
-  expect(await runBrowserFixture({ prefix: 'shifting-work-markdown-', entry: 'src/workitems/fixtures/workItemsBrowser.tsx', global: 'UnifiedWorkTests',
-    styles: true, charset: true, width: 1280, height: 850,
-    body: 'const results = await window.webContents.executeJavaScript("UnifiedWorkTests.markdownHistory()");' })).toBe(true);
+let fixture: Awaited<ReturnType<typeof buildBrowserFixture>>;
+beforeAll(async () => {
+  fixture = await buildBrowserFixture({
+    prefix: 'shifting-unified-work-', entry: 'src/workitems/fixtures/workItemsBrowser.tsx', global: 'UnifiedWorkTests',
+    styles: true, width: 1280, height: 850,
+  });
 }, deadline(30_000));
+afterAll(() => fixture?.dispose());
 
 it('lists every source under one row of tabs and creates local work, issues and drafts', async () => {
-  const result = await runBrowserFixture({ prefix: 'shifting-unified-work-', entry: 'src/workitems/fixtures/workItemsBrowser.tsx', global: 'UnifiedWorkTests',
-    styles: true, charset: true, width: 1280, height: 850,
-    body: `const results = await window.webContents.executeJavaScript('UnifiedWorkTests.run()');
-      require('node:fs').writeFileSync('/tmp/shifting-unified-work.png', (await window.webContents.capturePage()).toPNG());` });
-  expect(result).toEqual({ sources: 4, publications: 2, count: 5 });
+  expect(await fixture.run()).toEqual({ sources: 4, publications: 2, count: 5 });
 }, deadline(30_000));
 
-it('marks open and closed local work Finished with retry, pending protection and reopening', async () => {
-  expect(await runBrowserFixture({ prefix: 'shifting-finish-work-', entry: 'src/workitems/fixtures/workItemsBrowser.tsx', global: 'UnifiedWorkTests',
-    styles: true, charset: true, width: 1280, height: 850,
-    body: 'const results = await window.webContents.executeJavaScript("UnifiedWorkTests.finishLocalWork()");' })).toBe(true);
-}, deadline(30_000));
-
-it('marks local Epics, assigns work and preserves their identity through publication', async () => {
-  expect(await runBrowserFixture({ prefix: 'shifting-local-epic-', entry: 'src/workitems/fixtures/workItemsBrowser.tsx', global: 'UnifiedWorkTests',
-    styles: true, charset: true, width: 1280, height: 850,
-    body: 'const results = await window.webContents.executeJavaScript("UnifiedWorkTests.localEpic()");' })).toBe(true);
-}, deadline(30_000));
-
-it('scrolls expanded local Epic suggestions in the detail pane, modal and full screen', async () => {
-  expect(await runBrowserFixture({ prefix: 'shifting-local-epic-scroll-', entry: 'src/workitems/fixtures/workItemsBrowser.tsx', global: 'UnifiedWorkTests',
-    styles: true, charset: true, width: 1280, height: 850,
-    body: 'const results = await window.webContents.executeJavaScript("UnifiedWorkTests.localEpicScrolling()");' })).toBe(true);
-}, deadline(30_000));
-
-it('links local, GitHub and Jira context without changing ownership, Epic membership or blockers', async () => {
-  expect(await runBrowserFixture({ prefix: 'shifting-work-context-', entry: 'src/workitems/fixtures/workItemsBrowser.tsx', global: 'UnifiedWorkTests',
-    styles: true, charset: true, width: 1280, height: 850,
-    body: 'const results = await window.webContents.executeJavaScript("UnifiedWorkTests.contextLinks()");' })).toBe(true);
-}, deadline(30_000));
-
-it('pages every watched repository\'s open issues on Home and shows no Jira without an account', async () => {
-  expect(await runBrowserFixture({ prefix: 'shifting-home-issues-', entry: 'src/workitems/fixtures/workItemsBrowser.tsx', global: 'UnifiedWorkTests',
-    styles: true, charset: true, width: 1280, height: 850,
-    body: 'const results = await window.webContents.executeJavaScript("UnifiedWorkTests.homeIssues()");' })).toBe(true);
+it.each([
+  ['renders local descriptions and newest-first timeline Markdown with titled pull links and hover cards', 'markdownHistory'],
+  ['marks open and closed local work Finished with retry, pending protection and reopening', 'finishLocalWork'],
+  ['marks local Epics, assigns work and preserves their identity through publication', 'localEpic'],
+  ['scrolls expanded local Epic suggestions in the detail pane, modal and full screen', 'localEpicScrolling'],
+  ['links local, GitHub and Jira context without changing ownership, Epic membership or blockers', 'contextLinks'],
+  ['pages every watched repository\'s open issues on Home and shows no Jira without an account', 'homeIssues'],
+])('%s', async (_name, scenario) => {
+  expect(await fixture.run<boolean>({
+    body: `const results = await window.webContents.executeJavaScript('UnifiedWorkTests.${scenario}()');`,
+  })).toBe(true);
 }, deadline(30_000));

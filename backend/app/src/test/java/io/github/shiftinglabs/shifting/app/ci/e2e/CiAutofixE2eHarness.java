@@ -13,10 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.ci.e2e;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventService;
 import io.github.shiftinglabs.shifting.agent.core.AgentResourceService;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
@@ -29,7 +26,6 @@ import io.github.shiftinglabs.shifting.app.ci.CiAutofixService;
 import io.github.shiftinglabs.shifting.app.ci.StartCiAutofixCommand;
 import io.github.shiftinglabs.shifting.app.scheduler.WorkflowMonitorJob;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingReadSession;
-import io.github.shiftinglabs.shifting.app.web.agent.AgentController;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingRead;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspacePaths;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixRun;
@@ -60,9 +56,6 @@ import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import io.github.shiftinglabs.shifting.persistence.sqlite.entity.PullRequestEntity;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.HostingRepositoryJpaRepository;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PullRequestJpaRepository;
-import org.springframework.http.MediaType;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
 
 import java.io.IOException;
 import java.net.URI;
@@ -80,21 +73,15 @@ import java.util.function.Predicate;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.app.service.credentials.CredentialService.GITHUB_SERVER;
 import static java.lang.Math.toIntExact;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 final class CiAutofixE2eHarness
         implements AutoCloseable
 {
-    static final String SESSION = "ci-e2e-session";
     static final String RAW_COMPILE_LOG = "RAW_COMPILE_LOG_SENTINEL: cannot find symbol GeneratedValue\n";
     static final String RAW_TEST_LOG = "RAW_TEST_LOG_SENTINEL: expected repaired value\n";
 
     private static final AtomicLong NEXT_PR_ID = new AtomicLong(900_000);
 
-    private final MockMvc mvc;
-    private final ObjectMapper objectMapper;
     private final CiAutofixService service;
     private final WorkflowMonitorJob monitor;
     private final ScriptedPullRequestCi ci;
@@ -114,8 +101,6 @@ final class CiAutofixE2eHarness
     private final List<CiAutofixRunId> startedRuns = new ArrayList<>();
 
     CiAutofixE2eHarness(
-            MockMvc mvc,
-            ObjectMapper objectMapper,
             CiAutofixService service,
             WorkflowMonitorJob monitor,
             ScriptedPullRequestCi ci,
@@ -133,8 +118,6 @@ final class CiAutofixE2eHarness
             WorkspacePaths workspacePaths,
             Clock clock)
     {
-        this.mvc = mvc;
-        this.objectMapper = objectMapper;
         this.service = service;
         this.monitor = monitor;
         this.ci = ci;
@@ -245,19 +228,12 @@ final class CiAutofixE2eHarness
                 snapshot.baseRef(), snapshot.baseSha(), snapshot.url(), snapshot.runs());
     }
 
-    StartResult start(Fixture fixture, String idempotencyKey)
-            throws Exception
+    CiAutofixRunId start(Fixture fixture, String idempotencyKey)
     {
         CiAutofixRun run = service.start(new StartCiAutofixCommand(
                 fixture.workspaceId(), fixture.repository().pullRequest().number(), ScriptedAgent.LANE, idempotencyKey));
         startedRuns.add(run.id());
-        return new StartResult(run.id(), getResponse(run.id()));
-    }
-
-    int startWithoutSession()
-            throws Exception
-    {
-        return mvc.perform(get("/api/ci-autofix/runs")).andReturn().getResponse().getStatus();
+        return run.id();
     }
 
     void tick()
@@ -269,8 +245,7 @@ final class CiAutofixE2eHarness
     {
         CiAutofixRun run = service.get(runId);
         for (int tick = 0; tick < maximumTicks && !done.test(run); tick++) {
-            monitor.monitorCiAutofix();
-            run = service.get(runId);
+            run = service.advance(runId);
         }
         if (!done.test(run)) {
             throw new AssertionError("CI Autofix did not reach the expected condition after " + maximumTicks + " ticks: " + snapshot(runId));
@@ -281,36 +256,6 @@ final class CiAutofixE2eHarness
     CiAutofixRun run(CiAutofixRunId runId)
     {
         return service.get(runId);
-    }
-
-    JsonNode getResponse(CiAutofixRunId runId)
-            throws Exception
-    {
-        MvcResult result = mvc.perform(get("/api/ci-autofix/runs/{runId}", runId)
-                        .header(AgentController.SESSION_HEADER, SESSION))
-                .andExpect(status().isOk())
-                .andReturn();
-        return objectMapper.readTree(result.getResponse().getContentAsByteArray());
-    }
-
-    JsonNode cancel(CiAutofixRunId runId)
-            throws Exception
-    {
-        service.cancel(runId);
-        return getResponse(runId);
-    }
-
-    JsonNode sendMessage(CiAutofixRunId runId, String idempotencyKey, String message)
-            throws Exception
-    {
-        MvcResult result = mvc.perform(post("/api/ci-autofix/runs/{runId}/messages", runId)
-                        .header(AgentController.SESSION_HEADER, SESSION)
-                        .header("Idempotency-Key", idempotencyKey)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(ImmutableMap.of("message", message))))
-                .andExpect(status().isAccepted())
-                .andReturn();
-        return objectMapper.readTree(result.getResponse().getContentAsByteArray());
     }
 
     Snapshot snapshot(CiAutofixRunId runId)
@@ -349,12 +294,7 @@ final class CiAutofixE2eHarness
         for (CiAutofixRunId runId : startedRuns) {
             CiAutofixRun run = service.get(runId);
             if (run.status() != CiAutofixRun.Status.FINISHED) {
-                try {
-                    cancel(runId);
-                }
-                catch (Exception e) {
-                    throw new IllegalStateException("Cannot clean up CI Autofix E2E run " + runId, e);
-                }
+                service.cancel(runId);
             }
         }
     }
@@ -612,8 +552,6 @@ final class CiAutofixE2eHarness
             E2eGitRepository repository,
             long workflowRunId,
             long jobId) {}
-
-    record StartResult(CiAutofixRunId runId, JsonNode response) {}
 
     record Snapshot(
             CiAutofixRun run,

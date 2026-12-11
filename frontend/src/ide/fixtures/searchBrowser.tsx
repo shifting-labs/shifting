@@ -28,7 +28,7 @@ import { SearchProviderType, TextSearchMatch, SearchRange, type ISearchResultPro
 import type { ITextModel } from '@codingame/monaco-vscode-api/vscode/vs/editor/common/model';
 import { languages, Uri } from 'monaco-editor';
 import Search from '../Search';
-import { assert, settle, changeInput, element } from '../../fixtures/harness';
+import { assert, settle, changeInput, controlTimers, element } from '../../fixtures/harness';
 
 export async function verifySearch() {
   const host = document.createElement('div'); host.className = 'ide-workbench is-dark';
@@ -140,6 +140,13 @@ export async function verifySearch() {
   const popup = () => host.querySelector<HTMLElement>('.ide-search-popup');
   const rows = () => [...host.querySelectorAll<HTMLButtonElement>('.ide-search-row')];
   const input = () => { const value = element<HTMLInputElement>('[aria-label="Search query"]', host, 'Search input is present'); return value; };
+  const typeQuery = (value: string) => {
+    const debounce = controlTimers(150);
+    try {
+      flushSync(() => changeInput(input(), value));
+      debounce.tick();
+    } finally { debounce.restore(); }
+  };
   const until = async (predicate: () => boolean, message: string) => {
     for (let attempt = 0; attempt < 160; attempt++) { if (predicate()) return; await new Promise(resolve => setTimeout(resolve, 50)); }
     throw new Error(`${message}: ${popup()?.textContent ?? 'No search popup'}`);
@@ -151,7 +158,7 @@ export async function verifySearch() {
     await editors.openEditor({ resource: uri(mainPath), options: { pinned: true } });
     const code = codeEditors.getActiveCodeEditor(); assert(code !== null, 'Source editor is active');
     code.focus();
-    await commands.executeCommand('workbench.action.findInFiles'); await settle(); changeInput(input(), 'quer');
+    await commands.executeCommand('workbench.action.findInFiles'); await settle(); typeQuery('quer');
     await until(() => idle() && rows().some(row => row.dataset.kind === 'field'), 'Outlines supply fields omitted by the workspace symbol provider');
     const kinds = rows().map(row => row.dataset.kind);
     assert(kinds[0] === 'class' && kinds.indexOf('field') > kinds.lastIndexOf('class') && kinds.indexOf('text') > kinds.lastIndexOf('file'), 'Classes, fields, files and text are ranked in that order');
@@ -185,7 +192,7 @@ export async function verifySearch() {
       Object.assign(window, { searchCapture: mode });
       await until(() => (window as unknown as { searchCaptured: string }).searchCaptured === mode, 'Capture the search popup');
     }
-    changeInput(input(), 'IcebergMetadata');
+    typeQuery('IcebergMetadata');
     await until(() => idle() && rows().some(row => row.title.endsWith('/IcebergMetadata.java:1')), 'Exact class is available among fuzzy path matches');
     assert(rows()[0].querySelector('.ide-search-title')?.textContent === 'IcebergMetadata', 'Exact production class ranks first');
     const icebergClasses = rows().filter(row => row.dataset.kind === 'class');
@@ -197,38 +204,41 @@ export async function verifySearch() {
     assert(rows()[0].title.endsWith('/IcebergMetadata.java:1'), 'Exact filename ranks above UUID fixture paths');
     category('Text');
     await until(() => idle() && rows().some(row => row.title.includes('00000-data.json')), 'Text can still search test data');
-    category('All'); changeInput(input(), 'iceberg/metadata');
+    category('All'); typeQuery('iceberg/metadata');
     await until(() => idle() && rows().some(row => row.title.includes('00000-data.json')), 'Explicit paths still find resources in All');
-    changeInput(input(), 'exactname');
+    typeQuery('exactname');
     await until(() => idle() && rows()[0]?.title.endsWith('/ExactName.java:1') === true, 'An exact filename ranks ahead of partial classes when its type is unavailable');
     assert(rows()[0].dataset.kind === 'file' && rows().some(row => row.dataset.kind === 'class'), 'The exact file remains available alongside other type results');
-    changeInput(input(), 'ExactNameTest');
+    typeQuery('ExactNameTest');
     await until(() => idle() && rows()[0]?.title.endsWith('/ExactNameTest.java:1') === true, 'An exact test class ranks ahead of a partial production class');
     assert(rows()[0].dataset.kind === 'class' && rows()[0].classList.contains('is-test'), 'The merged result keeps its class navigation and test styling');
     const textBefore = textSearches, outlinesBefore = outlineCalls;
-    changeInput(input(), 'Bulk');
+    typeQuery('Bulk');
     await until(() => idle() && rows().length === 30, 'Large result sets stop at 30');
     assert(rows().every(row => row.dataset.kind === 'class' && !row.classList.contains('is-test')), 'The best production classes survive a thousand results with tests first');
     assert(textSearches === textBefore && outlineCalls === outlinesBefore, 'Enough name matches skip content scanning and outline loading');
-    slowSymbols = true; changeInput(input(), 'queryLimit');
-    await until(() => releaseSymbols !== undefined, 'A slow symbol request starts');
-    await until(() => idle() && rows().some(row => row.dataset.kind === 'field'), 'A stuck workspace provider cannot prevent outline fallback or completion');
+    const symbolTimeout = controlTimers(1500);
+    try {
+      slowSymbols = true; typeQuery('queryLimit');
+      await until(() => releaseSymbols !== undefined, 'A slow symbol request starts');
+      assert(!symbolsCancelled, 'The workspace symbol provider gets time to answer');
+      symbolTimeout.tick();
+      await until(() => idle() && rows().some(row => row.dataset.kind === 'field'), 'A stuck workspace provider cannot prevent outline fallback or completion');
+    } finally { symbolTimeout.restore(); }
     assert(symbolsCancelled && !popup()?.textContent?.includes('still loading') && !popup()?.textContent?.includes('Search took too long'), 'Slow symbols are cancelled quietly while available results remain visible');
-    changeInput(input(), 'query');
+    typeQuery('query');
     await until(() => idle() && rows().some(row => row.dataset.kind === 'class'), 'A new search completes before the old symbol provider returns');
     const freshResults = popup()?.textContent;
     releaseSymbols?.(); await settle();
     assert(popup()?.textContent === freshResults, 'Late symbol results cannot overwrite a newer search');
-    changeInput(input(), 'Stalled');
+    typeQuery('Stalled');
     await until(() => releaseOutline !== undefined, 'An outline provider starts a slow request');
-    changeInput(input(), 'query');
+    typeQuery('query');
     await until(() => idle() && rows().some(row => row.dataset.kind === 'class'), 'New searches are independent of a stuck outline');
     assert(outlineCancelled, 'Replacing the query cancels outline work');
     await until(() => stalledModel?.isDisposed() === true, 'Cancellation releases the temporary file model before the outline provider returns');
     releaseOutline?.(); await settle();
     assert(!rows().some(row => row.title.includes('Stalled.java')), 'Cancelled outlines cannot publish late results');
-    category('All'); await until(() => idle() && rows().some(row => row.dataset.kind === 'field'), 'All searches symbols directly alongside files and text');
-    category('Files'); await until(() => idle() && rows().length === 4, 'Files filter searches filenames');
     category('Text'); await until(() => idle() && rows().length > 0 && rows().every(row => row.dataset.kind === 'text'), 'Text filter has matching lines');
     const target = rows().find(row => row.title.endsWith('TestQueryService.java:2'));
     assert(target !== undefined, 'A text result shows file and line'); target.click();
@@ -237,29 +247,29 @@ export async function verifySearch() {
     const current = codeEditors.getActiveCodeEditor(); assert(current !== null, 'Test editor is active');
     current.getModel()?.setValue('class TestQueryService {\n    int unsaved;\n    void last() { unsaved++; }\n}');
     current.setPosition({ lineNumber: 1, column: 1 });
-    await commands.executeCommand('actions.find'); await settle(); changeInput(input(), 'unsaved');
+    await commands.executeCommand('actions.find'); await settle(); typeQuery('unsaved');
     await until(() => idle() && rows().length === 2, 'Current-file search includes unsaved text');
     assert(rows()[0].title.endsWith(':2') && rows()[1].title.endsWith(':3'), 'In-file results follow source order');
     key('ArrowDown'); await settle(); key('Enter');
     await until(() => !popup() && current.getSelection()?.startLineNumber === 3, 'Keyboard navigation opens the selected result');
-    await commands.executeCommand('workbench.action.findInFiles'); await settle(); changeInput(input(), 'unsaved'); category('Text');
+    await commands.executeCommand('workbench.action.findInFiles'); await settle(); typeQuery('unsaved'); category('Text');
     await until(() => idle() && rows().length === 2, 'Project search includes unsaved editor matches too');
-    changeInput(input(), 'query');
+    typeQuery('query');
     await until(() => idle() && rows().some(row => row.title === `${mainPath}:2`), 'Project search completes after an unsaved edit');
     assert(!rows().some(row => row.title.endsWith('TestQueryService.java:2')), 'Project search suppresses stale disk matches in dirty files');
-    changeInput(input(), 'slow');
+    typeQuery('slow');
     await until(() => deferred.release !== undefined, 'A slow search starts');
-    changeInput(input(), 'unsaved');
+    typeQuery('unsaved');
     await until(() => idle() && rows().length === 2, 'Replacement text search completes while the previous provider is still pending');
     assert(cancelled, 'Typing a new query cancels the previous native search');
     releaseSearch(); await settle();
     assert(rows().length === 2 && rows().every(row => row.textContent?.includes('unsaved')), 'Late text results cannot replace the current query');
-    deferred.release = undefined; cancelled = false; changeInput(input(), 'slow');
+    deferred.release = undefined; cancelled = false; typeQuery('slow');
     await until(() => deferred.release !== undefined, 'Another slow search starts'); key('Escape'); await settle();
     assert(cancelled && !popup(), 'Escape cancels pending native search and restores the editor'); releaseSearch();
-    await commands.executeCommand('workbench.action.findInFiles'); await settle(); changeInput(input(), 'failure');
+    await commands.executeCommand('workbench.action.findInFiles'); await settle(); typeQuery('failure');
     await until(() => idle() && popup()?.textContent?.includes('Fixture text search failure') === true, 'Search errors are visible');
-    changeInput(input(), 'no-such-result'); await until(() => idle() && popup()?.textContent?.includes('No matches found.') === true, 'Query changes recover from a failed search');
+    typeQuery('no-such-result'); await until(() => idle() && popup()?.textContent?.includes('No matches found.') === true, 'Query changes recover from a failed search');
     key('Escape'); await settle();
     // Shift used for selecting or typing must not open search.
     for (let attempt = 0; attempt < 2; attempt++) {

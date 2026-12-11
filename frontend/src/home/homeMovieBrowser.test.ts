@@ -23,7 +23,6 @@ it('decides a reply, an agent’s question and a merge one card at a time with U
     global: 'HomeMovie',
     styles: true,
     beforeReady: frames === undefined ? undefined : "nativeTheme.themeSource = 'dark'; app.commandLine.appendSwitch('force-device-scale-factor', '2');",
-    // Four holds of five real seconds each.
     timeoutMs: 60_000,
     body: `
       const frames = ${JSON.stringify(frames ?? null)};
@@ -37,7 +36,11 @@ it('decides a reply, an agent’s question and a merge one card at a time with U
         const hold = await window.webContents.executeJavaScript('HomeMovie.next()');
         if (hold === null) break;
         const name = 'frame-' + String(results.length).padStart(2, '0') + '.png';
-        if (frames) writeFileSync(join(frames, name), (await window.webContents.capturePage()).toPNG());
+        if (frames) {
+          // Let the card and countdown ring finish their CSS transitions before capturing the frame.
+          await new Promise(resolve => setTimeout(resolve, 400));
+          writeFileSync(join(frames, name), (await window.webContents.capturePage()).toPNG());
+        }
         results.push([name, hold]);
       }
       if (frames) writeFileSync(join(frames, 'holds.json'), JSON.stringify(results));
