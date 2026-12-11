@@ -98,7 +98,8 @@ export default function PasswordImport({ onClose, onImported }: { onClose: () =>
     return <Dialog title="Import passwords" confirmLabel="Continue" confirmDisabled={step.chosen === null} onConfirm={next} onCancel={onClose}>
       <p className="pwimp-lede">Pick where your passwords are now. Shifting reads them on this Mac and keeps them encrypted here; nothing is sent anywhere.</p>
       <div className="pwimp-sources" role="radiogroup" aria-label="Import from">
-        {sources !== null && sources.length > 0 && <div className="pwimp-group">Browsers on this Mac</div>}
+        {sources === null ? <div className="pwimp-group" role="status">Looking for browsers on this Mac…</div>
+          : sources.length > 0 && <div className="pwimp-group">Browsers on this Mac</div>}
         {sources?.map(source => <Source key={source.id} id={source.id} chosen={step.chosen} icon={browserOf(source).slice(0, 1)} name={source.name}
           detail={where(source)} onChoose={choose} />)}
         <div className="pwimp-group">Other places</div>

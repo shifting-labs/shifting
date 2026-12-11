@@ -72,11 +72,13 @@ export function passwordSources(support = SUPPORT): PasswordSource[] {
   return BROWSERS.flatMap(browser => {
     const base = path.join(support, browser.folder);
     const profiles = chromeProfiles(base, 'Login Data');
-    return profiles.map(profile => {
-      let account = false;
-      try { account = saved(path.join(base, profile.dir, 'Login Data For Account')) > 0; }
-      catch { account = false; }
-      return { id: `${browser.id}/${profile.dir}`, name: profiles.length === 1 ? browser.name : `${browser.name} · ${profile.name}`, account };
+    return profiles.flatMap(profile => {
+      const [here, account] = FILES.map(file => {
+        try { return saved(path.join(base, profile.dir, file)); }
+        catch { return 0; }
+      });
+      if (here + account === 0) return [];
+      return [{ id: `${browser.id}/${profile.dir}`, name: profiles.length === 1 ? browser.name : `${browser.name} · ${profile.name}`, account: account > 0 }];
     });
   });
 }

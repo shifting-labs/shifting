@@ -359,11 +359,15 @@ async function passwordImport() {
   const fixture = createFixtureRoot();
   const calls: string[] = [];
   const pending: { answer: { resolve: (value: BrowserPasswordImport) => void; reject: (error: Error) => void } | null } = { answer: null };
+  const listing: { release: (() => void) | null; held: boolean } = { release: null, held: true };
   window.bridge = {
     listPasswords: async () => { calls.push('list'); return { logins: [], never: [], trusted: [], offers: true }; },
     getPasswordCheckUp: async () => ({ marks: {}, leaksCheckedAt: null }),
     setOfferPasswords: async () => {},
-    listPasswordSources: async () => [{ id: 'chrome/Default', name: 'Chrome · Work', account: true }, { id: 'arc/Default', name: 'Arc', account: false }],
+    listPasswordSources: async () => {
+      if (listing.held) await new Promise<void>(resolve => { listing.release = resolve; });
+      return [{ id: 'chrome/Default', name: 'Chrome · Work', account: true }, { id: 'arc/Default', name: 'Arc', account: false }];
+    },
     importBrowserPasswords: id => { calls.push(`read ${id}`); return new Promise((resolve, reject) => { pending.answer = { resolve, reject }; }); },
     importPasswords: async () => { calls.push('file'); return { added: 87, skipped: 4, file: 'Passwords.csv' }; },
     trashImportedPasswordFile: async () => { calls.push('trash'); },
@@ -383,7 +387,12 @@ async function passwordImport() {
   try {
     await until(() => document.body.textContent?.includes('From Chrome, Edge, Brave, Arc, Vivaldi or Safari, or a CSV file') === true, 'The row names where passwords come from');
     button('Import from…').click();
+    await until(() => document.querySelector('.pwimp-group[role="status"]')?.textContent === 'Looking for browsers on this Mac…' && listing.release !== null,
+      'While it looks, the dialog says so');
+    listing.held = false;
+    listing.release?.();
     await until(() => radio('Arc') !== undefined, 'The dialog lists the browsers on this Mac');
+    assert(document.querySelector('.pwimp-group[role="status"]') === null, 'The looking line gives way to the browsers');
     assert(radio('Chrome · Work')?.textContent?.includes('Saved on this Mac and in your Google account') === true && radio('Arc')?.textContent?.includes('Saved on this Mac') === true,
       'Each profile says where its passwords are saved');
     assert(button('Continue').disabled, 'Continue waits for a choice');

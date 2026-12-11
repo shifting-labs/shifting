@@ -44,3 +44,18 @@ it('lists the profiles that have bookmarks by Chrome\'s names, and reads one pro
   expect(() => chromeBookmarks('../../somewhere', base)).toThrow('That Chrome profile has no bookmarks.');
   expect(chromeProfiles(path.join(base, 'missing'))).toEqual([]);
 });
+
+it('tells profiles with one name apart by their account, else by their folder', () => {
+  write('Local State', { profile: { info_cache: {
+    Default: { name: 'Work', user_name: 'a@example.com' }, 'Profile 1': { name: 'Work', user_name: 'b@example.com' },
+    'Profile 2': { name: 'Person', user_name: '' }, 'Profile 3': { name: 'Person', user_name: 'c@example.com' }, 'Profile 4': { name: 'Solo', user_name: 'd@example.com' },
+  } } });
+  for (const dir of ['Default', 'Profile 1', 'Profile 2', 'Profile 3', 'Profile 4']) write(`${dir}/Bookmarks`, { roots: {} });
+  expect(chromeProfiles(base)).toEqual([
+    { dir: 'Profile 3', name: 'Person (c@example.com)' },
+    { dir: 'Profile 2', name: 'Person (Profile 2)' },
+    { dir: 'Profile 4', name: 'Solo' },
+    { dir: 'Default', name: 'Work (a@example.com)' },
+    { dir: 'Profile 1', name: 'Work (b@example.com)' },
+  ]);
+});

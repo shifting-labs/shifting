@@ -25,17 +25,27 @@ function json(file: string): Record<string, unknown> | null {
   catch { return null; }
 }
 
-/** The Chrome profiles on this Mac that have bookmarks, by the names Chrome shows. */
-/** The browser's profiles that hold `file`, by the names the browser gives them. */
+/**
+ * The browser's profiles that hold `file`, by the names the browser gives them. Profiles may share a name; those get the
+ * account signed in to each, or, without one, the profile's folder.
+ */
 export function chromeProfiles(base = CHROME, file = 'Bookmarks'): ChromeProfile[] {
   const profile = json(path.join(base, 'Local State'))?.profile;
   const cache = profile && typeof profile === 'object' ? (profile as Record<string, unknown>).info_cache : null;
   if (!cache || typeof cache !== 'object') return [];
-  return Object.entries(cache as Record<string, unknown>)
+  const profiles = Object.entries(cache as Record<string, unknown>)
     .filter(([dir]) => fs.existsSync(path.join(base, dir, file)))
     .map(([dir, info]) => {
-      const name = info && typeof info === 'object' ? (info as Record<string, unknown>).name : null;
-      return { dir, name: typeof name === 'string' && name ? name : dir };
+      const fields = info && typeof info === 'object' ? info as Record<string, unknown> : {};
+      const name = typeof fields.name === 'string' && fields.name ? fields.name : dir;
+      return { dir, name, account: typeof fields.user_name === 'string' ? fields.user_name : '' };
+    });
+  return profiles
+    .map(({ dir, name, account }) => {
+      const twins = profiles.filter(other => other.name === name);
+      if (twins.length === 1) return { dir, name };
+      const unique = account !== '' && twins.filter(other => other.account === account).length === 1;
+      return { dir, name: `${name} (${unique ? account : dir})` };
     })
     .sort((left, right) => left.name.localeCompare(right.name));
 }

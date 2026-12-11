@@ -47,7 +47,7 @@ const leftovers = () => fs.readdirSync(os.tmpdir()).filter(name => name.startsWi
 
 beforeEach(() => {
   support = fs.mkdtempSync(path.join(os.tmpdir(), 'chromium-support-'));
-  browser('Google/Chrome', { Default: 'Work', 'Profile 1': 'Personal', 'Profile 2': 'No passwords' });
+  browser('Google/Chrome', { Default: 'Work', 'Profile 1': 'Personal', 'Profile 2': 'No passwords', 'Profile 3': 'Never saved' });
   database(path.join(support, 'Google/Chrome/Default/Login Data'), [
     ['https://github.com/login', 'dev@example.com', sealed('hunter2')],
     ['http://intranet.example.com/', 'dev', sealed('plain')],
@@ -62,20 +62,21 @@ beforeEach(() => {
   ]);
   database(path.join(support, 'Google/Chrome/Profile 1/Login Data'), [['https://shop.example.com/', 'buyer', sealed('cart')]]);
   database(path.join(support, 'Google/Chrome/Profile 1/Login Data For Account'), []);
+  database(path.join(support, 'Google/Chrome/Profile 3/Login Data'), [['https://never.example.com/', '', Buffer.alloc(0), 1]]);
   browser('Arc/User Data', { Default: 'Person 1' });
-  database(path.join(support, 'Arc/User Data/Default/Login Data'), []);
+  database(path.join(support, 'Arc/User Data/Default/Login Data'), [['https://arc.example.com/', 'me', sealed('arc')]]);
 });
 
 afterEach(() => fs.rmSync(support, { recursive: true, force: true }));
 
-it('lists each browser profile with saved passwords, named as Settings shows it', () => {
+it('lists each browser profile with saved passwords, named as Settings shows it, and skips one with none', () => {
   expect(passwordSources(support)).toEqual([
     { id: 'chrome/Profile 1', name: 'Chrome · Personal', account: false },
     { id: 'chrome/Default', name: 'Chrome · Work', account: true },
     { id: 'arc/Default', name: 'Arc', account: false },
   ]);
   expect(sourceOf('chrome/Default', support)).toEqual({ name: 'Chrome · Work', service: 'Chrome Safe Storage', folder: path.join(support, 'Google/Chrome/Default') });
-  for (const id of ['chrome/Profile 2', 'chrome/../Arc', 'safari/Default', 7]) expect(() => sourceOf(id, support)).toThrow('isn\'t on this Mac');
+  for (const id of ['chrome/Profile 2', 'chrome/Profile 3', 'chrome/../Arc', 'safari/Default', 7]) expect(() => sourceOf(id, support)).toThrow('isn\'t on this Mac');
 });
 
 it('takes a profile\'s https sign-ins from both files, once each, without touching the browser\'s files', () => {
