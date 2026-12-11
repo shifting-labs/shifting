@@ -1483,6 +1483,49 @@ struct CompanionSyncServiceTests {
     #expect(service.paired.first { $0.id == host.id }?.sources?.source.revision == 4)
   }
 
+  /// In flow 2 a Mac's status and source come by the server, as a Cloud host's do, and iCloud's older copy changes nothing. Back on
+  /// iCloud, the server's stays until the Mac writes to iCloud again, then the phone starts over from iCloud.
+  @Test func inFlowTwoAMacsStatusComesByTheServerAndBackOnICloudWaitsForTheMac() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let first = fixture.service()
+    let store = fixture.store()
+    let claim = try await fixture.pair(first, store: store)
+    try await fixture.publish(claim: claim)
+    await first.refresh(store: store)
+    let host = DeviceIdentity()
+    let grant = try PairingGrant(grantID: UUID(), claimID: UUID(), macID: host.id, accountScope: PairingAccount.scope(hostID: host.id), macName: "Cloud host",
+                                 macPublicKey: host.publicIdentity.publicKey, phoneID: fixture.phone.id, phoneName: "Test iPhone",
+                                 phonePublicKey: fixture.phone.publicIdentity.publicKey, issuedAt: fixture.now, expiresAt: fixture.now + 86_400_000,
+                                 revision: 1, status: .active)
+    let data = try #require(fixture.defaults.data(forKey: "companionPairings"))
+    var saved = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    saved["paired"] = try #require(saved["paired"] as? [Any]) + [JSONSerialization.jsonObject(with: JSONEncoder().encode(["grant": grant]))]
+    try fixture.defaults.set(JSONSerialization.data(withJSONObject: saved), forKey: "companionPairings")
+    let service = fixture.service()
+    await service.refresh(store: store)
+    await service.chooseFlow(server: true, store: store)
+    #expect(service.usesServer && service.serverOnly(fixture.mac.id))
+
+    let next = try SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 1)
+    let pushed = try await fixture.snapshot(publishedAt: fixture.now + 10, title: "By the server", publish: false, source: next)
+    service.adoptLinkSnapshot(pushed, from: fixture.mac.id, store: store)
+    #expect(service.snapshots[fixture.mac.id]?.snapshot.tasks.first?.title == "By the server")
+    #expect(service.paired.first { $0.id == fixture.mac.id }?.sources?.source == next)
+    await service.refresh(store: store)
+    #expect(service.snapshots[fixture.mac.id]?.snapshot.tasks.first?.title == "By the server")
+
+    await service.chooseFlow(server: false, store: store)
+    #expect(!service.serverOnly(fixture.mac.id))
+    await service.refresh(store: store)
+    #expect(service.snapshots[fixture.mac.id]?.snapshot.tasks.first?.title == "By the server" && service.message == nil)
+    try await fixture.checkpoint(next, publishedAt: fixture.now + 20)
+    _ = try await fixture.snapshot(publishedAt: fixture.now + 20, title: "Back in iCloud", source: next)
+    await service.refresh(store: store)
+    #expect(service.snapshots[fixture.mac.id]?.snapshot.tasks.first?.title == "Back in iCloud" && service.message == nil)
+    #expect(service.paired.first { $0.id == fixture.mac.id }?.sourceFromStatus == nil)
+  }
+
   @Test func restoredPairingsForAnotherDeviceKeyAreDropped() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }

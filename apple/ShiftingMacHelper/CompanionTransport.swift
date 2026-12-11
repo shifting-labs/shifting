@@ -32,6 +32,14 @@ actor CompanionTransport {
   private var publishedReceipts: [UUID: Data] = [:]
   private var inbox: RequestInbox?
   private var lastProjection: Data?
+  /// While the account's phones use its Cloud host: this Mac's active phones, which get status, receipts, read answers and source changes
+  /// by the server, and nothing by iCloud but the pairing grants and the server note. Nil while they use iCloud. Set from each turn's state.
+  private var serverFlowPhones: [UUID]?
+  /// Whether the account has a Cloud host, as the server last said; kept while the server is away.
+  private var accountHasHost = false
+  /// What went by the server in flow 2 and isn't in iCloud yet: back in flow 1, iCloud gets it at once.
+  private var statusOutOfCloud = false
+  private var checkpointOutOfCloud = false
   private var publishedCheckpoint: SourceCheckpoint?
   private var publishedSource: SourceRevision? {
     publishedCheckpoint?.source
@@ -196,6 +204,9 @@ actor CompanionTransport {
       response = HelperResponse(status: .error, message: "This Mac's iPhone connection changed.", code: "identityChanged")
     } catch is HelperError {
       response = HelperResponse(status: .invalidRequest, message: "The companion request is invalid.")
+    } catch is ServerAway {
+      response = HelperResponse(status: .error, message: "Your server isn't reachable. Your iPhones get this Mac's updates when it's back.",
+                                code: "serverAway")
     } catch {
       response = HelperResponse(status: .error, message: "Companion synchronization could not complete. Try again.")
     }
@@ -324,7 +335,17 @@ actor CompanionTransport {
     currentScope = scope
     ownMacID = identity.id
     authorityRevision = state.revision
+    follow(state)
     return (identity, scope)
+  }
+
+  /// Flow 2, when the account's newest choice is the server and the account has a Cloud host. While the server is down, what would go
+  /// waits rather than go to iCloud, until someone chooses iCloud.
+  private func follow(_ state: HelperState) {
+    if let account = server.link?.currentAccount {
+      accountHasHost = account.devices.contains { $0.kind == .host }
+    }
+    serverFlowPhones = state.flow?.server == true && accountHasHost ? state.grants.filter { $0.status == .active }.map(\.phoneID) : nil
   }
 
   private func synchronize(_ state: HelperState, snapshot: SnapshotProjection?, source: SourceRevision?, identity: DeviceIdentity,
@@ -484,6 +505,16 @@ actor CompanionTransport {
     link.serve(LinkAuthority(mac: identity, grants: state.grants.filter { $0.status == .active && $0.expiresAt > now }))
   }
 
+  /// In flow 2, a frame for a phone by the link, else the server, which keeps it while the phone is away. Throws only while the server
+  /// is down, so it waits here; a phone the server doesn't know has no way but iCloud and gets nothing.
+  private func serverFlow(_ message: LinkMessage, to phone: UUID) throws {
+    guard !direct(message, to: phone) else { return }
+    if case .connected = server.link?.currentState, server.link?.currentPeers.contains(phone) == false {
+      return
+    }
+    throw ServerAway()
+  }
+
   /// A frame for a phone goes by the link when the phone is on it, else by the server; `directPath` says which, for the timing log.
   private func direct(_ message: LinkMessage, to phone: UUID) -> Bool {
     if link.send(message, to: phone) {
@@ -547,7 +578,8 @@ actor CompanionTransport {
 
   /// About once a minute, from the inbox checks Electron runs every 5 to 20 seconds.
   private func markPresenceIfDue(identity: DeviceIdentity, scope: String, cloud: CloudKitConnection) async throws {
-    guard Date.now.timeIntervalSince(lastPresenceAt) >= 45 else { return }
+    // In flow 2 the server says where this Mac is.
+    guard serverFlowPhones == nil, Date.now.timeIntervalSince(lastPresenceAt) >= 45 else { return }
     try await CloudBudget.$priority.withValue(.marks) { try await cloud.markPresent(macID: identity.id, accountScope: scope) }
     lastPresenceAt = .now
   }
@@ -619,20 +651,29 @@ actor CompanionTransport {
   private func publishSources(_ sources: HelperSources, identity: DeviceIdentity, scope: String, cloud: CloudKitConnection) async throws {
     let now = milliseconds()
     try sources.validate(mac: identity.publicIdentity, scope: scope, now: now)
-    for marker in sources.pending {
+    // In flow 2 a phone takes the source from the status itself, as from a Cloud host's, and drops what it kept when it changes.
+    let byServer = serverFlowPhones != nil
+    for marker in sources.pending where !byServer {
       let signed = try identity.sign(payload: marker.encoded(), purpose: .sourceDeletion)
       let document = try CloudDocument(key: CloudDocument.key(.sourceDeletion, id: marker.deletionID), kind: .sourceDeletion,
                                        macID: identity.id, expiresAt: date(marker.expiresAt), payload: signed.encoded())
       try await cloud.putDocument(document, accountScope: scope)
     }
-    guard let checkpoint = sources.checkpoint, publishedSource != checkpoint.source || publishedCheckpoint?.needsRenewal(at: now) != false else { return }
+    guard let checkpoint = sources.checkpoint, publishedSource != checkpoint.source || publishedCheckpoint?.needsRenewal(at: now) != false
+      || !byServer && checkpointOutOfCloud else { return }
     let value = try SourceCheckpoint(macID: identity.id, accountScope: scope, source: checkpoint.source, recent: checkpoint.recent,
                                      publishedAt: now, expiresAt: now + SourceDeletion.retention)
+    if byServer {
+      publishedCheckpoint = value
+      checkpointOutOfCloud = true
+      return
+    }
     let signed = try identity.sign(payload: value.encoded(), purpose: .sourceCheckpoint)
     let document = try CloudDocument(key: CloudDocument.key(.sourceCheckpoint, id: identity.id), kind: .sourceCheckpoint,
                                      macID: identity.id, expiresAt: date(value.expiresAt), payload: signed.encoded())
     try await cloud.putDocument(document, accountScope: scope)
     publishedCheckpoint = value
+    checkpointOutOfCloud = false
     if sourceViewCleanup?.source != value.source {
       sourceViewCleanup = try SourceViewCleanup(source: value.source, mac: identity.publicIdentity, accountScope: scope)
     }
@@ -641,6 +682,20 @@ actor CompanionTransport {
   private func publishReceipts(_ receipts: [RequestReceipt], state: HelperState, identity: DeviceIdentity,
                                scope: String, cloud: CloudKitConnection) async throws
   {
+    if serverFlowPhones != nil {
+      // Flow 2: by the link or the server, which keeps a receipt for a phone that's away; with the server down it waits here.
+      for receipt in receipts {
+        try LinkCore.checkReceipt(receipt, state: state, identity: identity, scope: scope)
+        let payload = try receipt.encoded()
+        guard publishedReceipts[receipt.requestID] != payload else { continue }
+        try serverFlow(.receipt(identity.sign(payload: payload, purpose: .remoteReceipt)), to: receipt.phoneID)
+        publishedReceipts[receipt.requestID] = payload
+        if let milliseconds = core.answered(receipt.requestID) {
+          logAnswer(milliseconds, by: directPath)
+        }
+      }
+      return
+    }
     var changed: [(receipt: RequestReceipt, payload: Data, document: CloudDocument)] = []
     for receipt in receipts {
       try LinkCore.checkReceipt(receipt, state: state, identity: identity, scope: scope)
@@ -789,10 +844,16 @@ actor CompanionTransport {
     let cacheID = try interest.cacheID
     let projection = try LinkCore.projection(result, interest: interest)
     let signed = try identity.sign(payload: projection.encoded(), purpose: .readProjection)
-    let document = try CloudDocument(key: CloudDocument.key(.readProjection, id: cacheID), kind: .readProjection,
-                                     macID: identity.id, expiresAt: date(projection.expiresAt), payload: signed.encoded())
-    try await ReadAnswer.publish(document, accountScope: scope, via: cloud)
-    logRead(interest, by: "iCloud")
+    if serverFlowPhones != nil {
+      // Flow 2: by the link or the server, never iCloud.
+      try serverFlow(.projection(signed), to: interest.phoneID)
+      logRead(interest, by: directPath)
+    } else {
+      let document = try CloudDocument(key: CloudDocument.key(.readProjection, id: cacheID), kind: .readProjection,
+                                       macID: identity.id, expiresAt: date(projection.expiresAt), payload: signed.encoded())
+      try await ReadAnswer.publish(document, accountScope: scope, via: cloud)
+      logRead(interest, by: "iCloud")
+    }
     // After the save, from the inbox as it is then: answers publish side by side, and each takes its own read off.
     if let inbox {
       try saveInbox(inbox.removing([CloudDocument.key(.readInterest, id: cacheID)]))
@@ -836,18 +897,29 @@ actor CompanionTransport {
       // Status changes wake the phone, so publish only real changes, renewing weekly before the 30-day expiry. A renamed Mac is one:
       // phones name it from this snapshot.
       guard sleeping || publishedAsleep || source != snapshotSource || data != lastProjection || name != lastPublished?.name
-        || Date.now.timeIntervalSince(lastSnapshotAt) >= 7 * 86400 else { return }
+        || Date.now.timeIntervalSince(lastSnapshotAt) >= 7 * 86400 || statusOutOfCloud && serverFlowPhones == nil else { return }
     }
     let now = milliseconds()
     let (signed, expiry) = try LinkCore.signStatus(projection, source: source, name: name, identity: identity, scope: scope, sleeping: sleeping, now: now)
-    // A phone on the link or the server has it first; the iCloud copy below is the same signed bytes.
+    // A phone on the link or the server has it first; the iCloud copy below is the same signed bytes. In flow 2 every phone gets it by
+    // the server, which keeps it for one that's away, and iCloud gets none.
     link.broadcast(.snapshot(signed))
     let linked = Set(link.linkedPhones)
-    for phone in server.link?.currentReach.subtracting(linked) ?? [] {
-      _ = server.link?.send(.snapshot(signed), to: phone)
+    var away = false
+    if let phones = serverFlowPhones {
+      for phone in phones where !linked.contains(phone) && (try? serverFlow(.snapshot(signed), to: phone)) == nil {
+        away = true
+      }
+    } else {
+      for phone in server.link?.currentReach.subtracting(linked) ?? [] {
+        _ = server.link?.send(.snapshot(signed), to: phone)
+      }
     }
     core.linkedProjection = data
     guard let cloud else { return }
+    if away {
+      throw ServerAway()
+    }
     let document = try CloudDocument(key: CloudDocument.key(.macSnapshot, id: identity.id), kind: .macSnapshot,
                                      macID: identity.id, expiresAt: date(expiry), retainWhileActive: projection.tasks.contains {
                                        ["RUNNING", "WAITING", "BLOCKED"].contains($0.status.rawValue)
@@ -856,11 +928,15 @@ actor CompanionTransport {
     let (raising, raised) = alerts.raising(projection, now: now)
     // A phone on the server that wants an alert's kind gets it pushed; iCloud carries the rest, so each phone gets one banner.
     let forCloud = await ServerPath.push(raising, via: server.link, projection: projection, name: name, identity: identity, now: now)
-    // One request, so a tapped alert always finds the status it names; a failed save leaves both for the next publish.
-    // An alert is someone's news and never waits; status alone waits its turn.
-    try await CloudBudget.$priority.withValue(raising.isEmpty ? .status : .urgent) {
-      try await cloud.publishStatus(document, alerts: forCloud, macID: identity.id, macName: name, accountScope: scope)
+    if serverFlowPhones == nil {
+      // One request, so a tapped alert always finds the status it names; a failed save leaves both for the next publish.
+      // An alert is someone's news and never waits; status alone waits its turn.
+      try await CloudBudget.$priority.withValue(raising.isEmpty ? .status : .urgent) {
+        try await cloud.publishStatus(document, alerts: forCloud, macID: identity.id, macName: name, accountScope: scope)
+      }
     }
+    // In flow 2 an alert goes only as the server's push; a phone that takes none sees it in the status.
+    statusOutOfCloud = serverFlowPhones != nil
     alerts = raised
     snapshotAbsent = false
     lastProjection = data
@@ -903,6 +979,9 @@ actor CompanionTransport {
 }
 
 /// What iCloud tells a Mac's phones about its Remote server.
+/// In flow 2, something for a phone that neither the link nor the server took: it waits for the next turn, never for iCloud.
+private struct ServerAway: Error {}
+
 private enum SharedServer: Equatable {
   case unknown, none
   case address(ServerAddress)

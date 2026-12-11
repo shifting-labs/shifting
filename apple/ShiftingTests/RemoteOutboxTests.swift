@@ -126,6 +126,18 @@ struct RemoteOutboxTests {
     #expect(outbox.visibleEntries.first?.receipt?.status == .completed)
   }
 
+  /// In flow 2 a Mac's request goes by its server alone, as a task host's does: nothing goes to iCloud.
+  @Test func inFlowTwoAMacsRequestGoesByItsServerAlone() async throws {
+    let f = try OutboxFixture()
+    defer { f.clean() }
+    let outbox = f.outbox()
+    let id = try outbox.enqueue(.startTask(workspaceID: "workspace", prompt: "Run on the Mac"), grant: f.grant, phone: f.phone, now: f.now)
+    await outbox.deliver(id, via: f.cloud, grant: f.grant, now: f.now, serverOnly: true, viaServer: { _ in nil })
+    #expect(await f.cloud.writes.isEmpty && outbox.visibleEntries.first?.state(now: f.now) == .localUnsent)
+    await outbox.deliver(id, via: f.cloud, grant: f.grant, now: f.now, serverOnly: true, viaServer: { _ in true })
+    #expect(await f.cloud.writes.isEmpty && outbox.visibleEntries.first?.onServer == true && outbox.message == nil)
+  }
+
   /// A grant under a scope the phone doesn't hold, such as a host it hasn't paired, sends nothing.
   @Test func aGrantUnderAScopeThePhoneDoesntHoldSendsNothing() throws {
     let host = try OutboxFixture(host: true)

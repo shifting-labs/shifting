@@ -376,6 +376,16 @@ repository, no row, detail, diff or identity. With a personal host and the work
 still on a Mac, no code is copied; a repository's code moves to the host only
 when you add it there.
 
+While the account's phones use the server, a Mac writes nothing to iCloud but
+its grants and its server note. Its status, receipts, read answers and source
+go to each paired phone by the link or the server, which keeps them on disk for
+a phone that's away; with the server down they wait on the Mac. A push alert
+goes only as the server's push. The phone takes a Mac's source from its status,
+as it does a host's, and sends that Mac's requests and reads by the server
+alone. Back on iCloud, the Mac writes its status and checkpoint there at once,
+and the phone keeps what the server last brought until iCloud has something
+newer, then starts over from iCloud.
+
 A Mac publishes references, not pull-request content: each watched repository
 with its provider, server, owner, name, and hosting-account login; Circle
 definitions; and, for each task or review, the pull request it owns or opened.

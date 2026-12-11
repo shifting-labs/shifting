@@ -265,7 +265,7 @@ final class RemoteOutbox {
   /// `viaLink` is the same-Wi-Fi link to the Mac, tried first; its receipt within the link's timeout settles delivery, so the
   /// request never also goes to iCloud. Without one in time the request goes to iCloud as before.
   /// `viaServer` answers as `CompanionServer.post`: nil when nothing left this phone.
-  func deliver(_ requestID: UUID, via cloud: any CompanionCloud, grant: PairingGrant, now: Date = .now,
+  func deliver(_ requestID: UUID, via cloud: any CompanionCloud, grant: PairingGrant, now: Date = .now, serverOnly: Bool = false,
                viaLink: (@MainActor (LinkMessage, UUID) async -> SignedPayload?)? = nil,
                viaServer: (@MainActor (LinkMessage) async -> Bool?)? = nil) async
   {
@@ -295,7 +295,7 @@ final class RemoteOutbox {
         }
         return
       }
-      let viaICloud = entry.request.accountScope == activeScope
+      let viaICloud = entry.request.accountScope == activeScope && !serverOnly
       if viaICloud, entry.delivery != .localUnsent, try await readReceipt(entry, via: cloud, generation: current, now: now) {
         return
       }
@@ -304,7 +304,8 @@ final class RemoteOutbox {
       attempted.delivery = .unconfirmed
       try replace(attempted)
       guard viaICloud else {
-        // A task host has no iCloud: its server carries the request, again after a failed try, and its receipt comes back that way.
+        // A task host has no iCloud, nor a Mac in flow 2, whose server keeps it on disk: the server carries the request, again after a
+        // failed try, and its receipt comes back that way.
         guard let viaServer, let taken = await viaServer(.request(entry.signedRequest)) else {
           // Nothing left this phone, so it stays as it was: one never sent can still be discarded.
           try check(current)

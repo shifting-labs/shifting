@@ -103,6 +103,8 @@ struct PairedMac: Codable, Identifiable {
   var lastPublishedAt: Int64?
   var lastDigest: Data?
   var sources: SourceProgress?
+  /// Set when its source came last in a status by the server, as in flow 2: iCloud is behind it until the Mac writes there again.
+  var sourceFromStatus: Bool?
   /// Set while the Mac's grant is missing from iCloud, as when the Mac dropped this iPhone or its iCloud data was reset.
   var unconfirmedSince: Date?
   var id: UUID {
@@ -773,9 +775,9 @@ final class CompanionSyncService {
   }
 
   /// For a Mac this phone doesn't reach directly now: its server, if this phone is on it, keeps a request until the Mac is back. A task
-  /// host's requests go only this way, reachable or not: the outbox sends it nothing by the live lane.
+  /// host's requests go only this way, reachable or not, as every Mac's do in flow 2: the outbox sends them nothing by the live lane.
   private func post(_ macID: UUID) -> (@MainActor (LinkMessage) async -> Bool?)? {
-    guard isHost(macID) || lane(macID) == nil else { return nil }
+    guard serverOnly(macID) || lane(macID) == nil else { return nil }
     return { @MainActor [server] message in await server.post(message, to: macID) }
   }
 
@@ -885,7 +887,8 @@ final class CompanionSyncService {
       try checkGeneration(current)
       try Task.checkCancellation()
       try await checkSources(grant, store: store, generation: current, reusingRecent: true)
-      await reads.load(query, grant: grant, phone: phone, via: connection(), forceRefresh: forceRefresh, background: background, viaLink: lane(macID, wait: .seconds(6)))
+      await reads.load(query, grant: grant, phone: phone, via: connection(), forceRefresh: forceRefresh, background: background, serverOnly: serverOnly(macID),
+                       viaLink: lane(macID, wait: .seconds(6)))
       try Task.checkCancellation()
       try checkGeneration(current)
       if query == .catalog {
@@ -1514,6 +1517,12 @@ final class CompanionSyncService {
     paired.first { $0.id == macID }?.grant.isHost == true
   }
 
+  /// A computer this phone reaches only by the server: a task host, and every Mac in flow 2. Its status names its own source, and
+  /// nothing for it goes to iCloud.
+  func serverOnly(_ macID: UUID) -> Bool {
+    isHost(macID) || usesServer
+  }
+
   /// Each paired task host's own scope, which its requests, reads and status carry.
   private var hostScopes: Set<String> {
     Set(paired.map(\.grant).filter(\.isHost).map(\.accountScope))
@@ -1541,7 +1550,7 @@ final class CompanionSyncService {
       try await checkSources(grant, store: store, generation: current)
       let id = try outbox.enqueue(operation, grant: grant, phone: phone)
       Task {
-        await outbox.deliver(id, via: connection(), grant: grant, viaLink: lane(macID), viaServer: post(macID))
+        await outbox.deliver(id, via: connection(), grant: grant, serverOnly: serverOnly(macID), viaLink: lane(macID), viaServer: post(macID))
         lookForReceipts()
       }
       return id
@@ -1603,8 +1612,8 @@ final class CompanionSyncService {
   /// read or request about a source deleted since, so while it is linked, iCloud being slow, busy or out of reach holds nothing
   /// up, and a checkpoint fetched in the last minute stands.
   private func checkSources(_ grant: PairingGrant, store: AppStore, generation current: UUID, reusingRecent: Bool = false) async throws {
-    // A task host's status sets its source; nothing is asked of it before one came.
-    if grant.isHost {
+    // A task host's status sets its source, as a Mac's does in flow 2; nothing is asked of it before one came.
+    if serverOnly(grant.macID) {
       guard paired.first(where: { $0.id == grant.macID })?.sources != nil else { throw PairingError.invalidData }
       return
     }
@@ -1723,7 +1732,8 @@ final class CompanionSyncService {
     guard let entry = outbox.visibleEntries.first(where: { $0.id == id }), let grant = activeGrant(entry.request.destinationMacID) else { return }
     do {
       try await checkSources(grant, store: store, generation: generation)
-      await outbox.deliver(id, via: connection(), grant: grant, viaLink: lane(entry.request.destinationMacID), viaServer: post(entry.request.destinationMacID))
+      await outbox.deliver(id, via: connection(), grant: grant, serverOnly: serverOnly(entry.request.destinationMacID), viaLink: lane(entry.request.destinationMacID),
+                           viaServer: post(entry.request.destinationMacID))
     } catch {
       message = Self.sendFailure(error, mac: grant.macName, choice: nil)
       noteFailure(error, during: "retry", linked: lane(grant.macID) != nil, shown: true)
@@ -1841,7 +1851,10 @@ final class CompanionSyncService {
     if address != nil, (address?.flow?.chosenAt ?? 0) < (flow?.chosenAt ?? 0) {
       Task { await tellMacs(store: store) }
     }
+    // In flow 2 a Mac's status and sources come by the server, as a Cloud host's do; iCloud keeps only its grant and server note.
+    guard !usesServer else { return }
     try await synchronizeSources(grant: grant, store: store, generation: current, prefetched: documents)
+    guard paired.first(where: { $0.id == entry.id })?.sourceFromStatus != true else { return }
     guard let snapshotDocument = documents[CloudDocument.key(.macSnapshot, id: entry.id)] else {
       removeSnapshot(entry.id)
       return
@@ -1866,14 +1879,14 @@ final class CompanionSyncService {
                              expiresAt: Date? = nil) throws
   {
     let snapshot = try signed.verifiedSnapshot(mac: mac, accountScope: scope, now: Self.now)
-    guard let entry = paired.first(where: { $0.id == macID }), entry.grant.isHost || snapshot.source == entry.sources?.source,
+    guard let entry = paired.first(where: { $0.id == macID }), serverOnly(macID) || snapshot.source == entry.sources?.source,
           expiresAt.map({ $0 == Date(milliseconds: snapshot.expiresAt) }) != false else { throw PairingError.invalidData }
     let digest = Data(SHA256.hash(data: signed.payload))
     if let previous = entry.lastPublishedAt {
       guard snapshot.publishedAt > previous || snapshot.publishedAt == previous && entry.lastDigest == digest else { throw PairingError.invalidData }
     }
     guard let index = paired.firstIndex(where: { $0.id == macID }) else { return }
-    if entry.grant.isHost {
+    if serverOnly(macID) {
       if let held = entry.sources?.source, held != snapshot.source {
         guard held.epoch != snapshot.source.epoch || held.revision < snapshot.source.revision else { throw PairingError.invalidData }
         snapshots.removeValue(forKey: macID)
@@ -1881,6 +1894,7 @@ final class CompanionSyncService {
         store.rebuildDisplayCache(macID: macID)
       }
       paired[index].sources = SourceProgress(source: snapshot.source, publishedAt: snapshot.publishedAt, digest: digest, verifiedAt: Self.now)
+      paired[index].sourceFromStatus = true
       reads.adoptSource(snapshot.source, macID: macID)
       store.confirmSource(snapshot.source, macID: macID)
     }
@@ -1914,8 +1928,14 @@ final class CompanionSyncService {
       cache.remove(documentID: grant.macID, scope: grant.accountScope)
       store.rebuildDisplayCache(macID: grant.macID)
     }
-    let update = try await SourceUpdate.fetch(grant: grant, previous: entry.sources, via: connection(), now: Self.now, prefetched: prefetched)
+    let fromStatus = entry.sourceFromStatus == true
+    let update = try await SourceUpdate.fetch(grant: grant, previous: fromStatus ? nil : entry.sources, via: connection(), now: Self.now, prefetched: prefetched)
     try checkGeneration(current)
+    // Back from flow 2: the server's status stays until the Mac writes to iCloud again, as it does once it hears. Then the phone starts
+    // over from iCloud, which lacks what was deleted in between.
+    if fromStatus, let held = entry.sources, update.progress.publishedAt < held.publishedAt {
+      return
+    }
     // The same pairing, still active; a rename or a lease renewal may have re-issued its grant at a higher revision meanwhile.
     guard let index = paired.firstIndex(where: { $0.id == grant.macID }), paired[index].grant.grantID == grant.grantID,
           paired[index].grant.status == .active else { throw PairingError.revoked }
@@ -1946,9 +1966,10 @@ final class CompanionSyncService {
     // only has to stay inside the retention window, so an otherwise unchanged checkpoint is saved at most hourly.
     let saved = paired[index].sources
     if saved?.source != update.progress.source || saved?.publishedAt != update.progress.publishedAt || saved?.digest != update.progress.digest
-      || update.progress.verifiedAt - (saved?.verifiedAt ?? 0) >= 3_600_000
+      || update.progress.verifiedAt - (saved?.verifiedAt ?? 0) >= 3_600_000 || fromStatus
     {
       paired[index].sources = update.progress
+      paired[index].sourceFromStatus = nil
       persist()
     }
     sourcesCheckedAt[grant.grantID] = clock()

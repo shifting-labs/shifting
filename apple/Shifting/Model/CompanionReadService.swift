@@ -247,7 +247,7 @@ final class CompanionReadService {
   /// `background` marks a read no one is waiting on, such as Home's Today and results, which gives up its slot to one someone is.
   /// `viaLink` is the same-Wi-Fi link to the Mac, tried before iCloud; it returns the Mac's signed answer or nil.
   func load(_ query: ReadQuery, grant: PairingGrant, phone: DeviceIdentity, via cloud: any CompanionCloud, now: Date = .now, forceRefresh: Bool = false,
-            background: Bool = false, viaLink: (@MainActor (LinkMessage, UUID) async -> SignedPayload?)? = nil) async
+            background: Bool = false, serverOnly: Bool = false, viaLink: (@MainActor (LinkMessage, UUID) async -> SignedPayload?)? = nil) async
   {
     let address = ReadAddress(macID: grant.macID, query: query)
     guard let source = sources[grant.macID], isActive(grant.accountScope), !busy.contains(address) else { return }
@@ -317,8 +317,8 @@ final class CompanionReadService {
       }
       var document: CloudDocument?
       if linked == nil {
-        // A task host has no iCloud: a read its server didn't answer in time waits for the view to ask again.
-        guard grant.accountScope == scope else { return }
+        // A task host has no iCloud, nor a Mac in flow 2: a read its server didn't answer in time waits for the view to ask again.
+        guard grant.accountScope == scope, !serverOnly else { return }
         if !record.submitted {
           let interest = try CloudDocument(key: CloudDocument.key(.readInterest, id: id), kind: .readInterest, macID: mac.id,
                                            expiresAt: Date(milliseconds: record.interest.expiresAt), payload: record.signed.encoded())
