@@ -327,6 +327,19 @@ tap, and reads again. One request per Mac is in flight at a time, and after one
 goes unanswered the phone waits ten minutes or for the user's Retry before
 asking again.
 
+Changes on GitHub, such as a review, a merge, a comment, a reply, a reaction,
+a file marked viewed, or an issue closed or reopened, go to the repository's
+computer as one signed request: a pull request change names the head the phone
+showed, and the computer reads the pull request fresh before one that acts at
+that head. A change is made now or not at all. It goes only by the Wi-Fi link
+or the server, gets one try, and never enters CloudKit, so a sleeping Mac never
+makes it hours later. When nothing reaches the Mac now, or the Mac runs another
+companion version, the phone makes the change itself with its own sign-in. When
+the computer took the change but no final receipt comes, the phone doesn't
+make it again, since it may have run; it says so and reads the page again. A
+task host's repository changes only on its host. GitLab repositories change
+from the phone.
+
 A Mac publishes references, not pull-request content: each watched repository
 with its provider, server, owner, name, and hosting-account login; Circle
 definitions; and, for each task or review, the pull request it owns or opened.

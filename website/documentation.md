@@ -2154,6 +2154,11 @@ Mac uses; **Work** lists a Mac's repositories only for that account. The
 sign-in stays in the phone's Keychain. A pull request or issue link opens in
 the app when a Mac lists its repository or you signed in to its host.
 
+Approve, merge, comments and other changes on GitHub go to the repository's Mac
+when it's on the same Wi-Fi or your server, and that Mac makes them. When the
+Mac is asleep or out of reach, the phone makes the change with its own
+sign-in, so a merge never waits for the Mac to wake.
+
 ### Work from your phone
 
 The round button at the bottom left of each page switches between

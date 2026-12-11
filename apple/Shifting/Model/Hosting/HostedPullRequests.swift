@@ -400,8 +400,8 @@ extension RemoteOperation {
     case let .startTask(id, _), let .startWorkItem(id, _, _, _, _), let .continueTask(id, _, _, _), let .openTask(id, _), let .queueTask(id, _, _, _),
          let .sendQueuedNow(id, _, _, _), let .removeQueued(id, _, _), let .removeRepository(id, _),
          let .linkWorkItem(id, _, _, _, _, _), let .setWorkItemCloseRule(id, _, _, _, _, _), let .answerWorkItemClose(id, _, _),
-         let .createWork(_, id, _, _, _, _): [id]
-    case let .startReview(target, _), let .findingAction(target, _, _, _, _, _, _), let .submitReview(target, _, _, _): [target.workspaceID]
+         let .createWork(_, id, _, _, _, _), let .changeIssue(id, _, _): [id]
+    case let .startReview(target, _), let .findingAction(target, _, _, _, _, _, _), let .submitReview(target, _, _, _), let .changePullRequest(target, _): [target.workspaceID]
     case let .assistantMessage(_, _, context): context.observedPullRequests.map(\.workspaceID)
     case .stop, .steer, .replyToDecision, .homeAction, .shareSignIn, .addRepository, .draftWork: []
     }

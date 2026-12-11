@@ -168,6 +168,155 @@ public enum DecisionAnswer: Codable, Equatable, Sendable {
   }
 }
 
+/// A change the phone asks a computer to make on a pull request, as the phone would make it on GitHub or GitLab itself, at the target's
+/// `expectedHead`. Threads and comments are named by the host's own IDs, as the phone read them.
+public enum PullRequestChange: Codable, Equatable, Sendable {
+  /// `event` is `COMMENT`, `APPROVE` or `REQUEST_CHANGES`; Approve may go without words.
+  case review(event: String, body: String)
+  case merge, close, deleteBranch
+  /// Runs a check's job again.
+  case rerun(job: Int64)
+  /// Brings the base branch's new commits in, by merge or by rebase.
+  case updateBranch(rebase: Bool)
+  case resolve(thread: String, resolved: Bool)
+  case comment(body: String)
+  case reply(thread: String, body: String)
+  /// Marks a changed file viewed by the computer's sign-in, or not.
+  case viewed(path: String, viewed: Bool)
+  /// Adds or removes the sign-in's reaction on a comment.
+  case react(subject: String, content: String, add: Bool)
+
+  public static let reviewEvents: Set<String> = ["COMMENT", "APPROVE", "REQUEST_CHANGES"]
+  public static let reactions: Set<String> = ["THUMBS_UP", "THUMBS_DOWN", "LAUGH", "HOORAY", "CONFUSED", "HEART", "ROCKET", "EYES"]
+
+  private enum CodingKeys: String, CodingKey { case kind, event, body, job, rebase, thread, resolved, path, viewed, subject, content, add }
+  private enum Kind: String, Codable { case review, merge, close, deleteBranch, rerun, updateBranch, resolve, comment, reply, viewed, react }
+
+  public init(from decoder: any Decoder) throws {
+    let v = try decoder.container(keyedBy: CodingKeys.self)
+    switch try v.decode(Kind.self, forKey: .kind) {
+    case .review: self = try .review(event: v.decode(String.self, forKey: .event), body: v.decode(String.self, forKey: .body))
+    case .merge: self = .merge
+    case .close: self = .close
+    case .deleteBranch: self = .deleteBranch
+    case .rerun: self = try .rerun(job: v.decode(Int64.self, forKey: .job))
+    case .updateBranch: self = try .updateBranch(rebase: v.decode(Bool.self, forKey: .rebase))
+    case .resolve: self = try .resolve(thread: v.decode(String.self, forKey: .thread), resolved: v.decode(Bool.self, forKey: .resolved))
+    case .comment: self = try .comment(body: v.decode(String.self, forKey: .body))
+    case .reply: self = try .reply(thread: v.decode(String.self, forKey: .thread), body: v.decode(String.self, forKey: .body))
+    case .viewed: self = try .viewed(path: v.decode(String.self, forKey: .path), viewed: v.decode(Bool.self, forKey: .viewed))
+    case .react:
+      self = try .react(subject: v.decode(String.self, forKey: .subject), content: v.decode(String.self, forKey: .content), add: v.decode(Bool.self, forKey: .add))
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var v = encoder.container(keyedBy: CodingKeys.self)
+    switch self {
+    case let .review(event, body):
+      try v.encode(Kind.review, forKey: .kind)
+      try v.encode(event, forKey: .event)
+      try v.encode(body, forKey: .body)
+    case .merge: try v.encode(Kind.merge, forKey: .kind)
+    case .close: try v.encode(Kind.close, forKey: .kind)
+    case .deleteBranch: try v.encode(Kind.deleteBranch, forKey: .kind)
+    case let .rerun(job):
+      try v.encode(Kind.rerun, forKey: .kind)
+      try v.encode(job, forKey: .job)
+    case let .updateBranch(rebase):
+      try v.encode(Kind.updateBranch, forKey: .kind)
+      try v.encode(rebase, forKey: .rebase)
+    case let .resolve(thread, resolved):
+      try v.encode(Kind.resolve, forKey: .kind)
+      try v.encode(thread, forKey: .thread)
+      try v.encode(resolved, forKey: .resolved)
+    case let .comment(body):
+      try v.encode(Kind.comment, forKey: .kind)
+      try v.encode(body, forKey: .body)
+    case let .reply(thread, body):
+      try v.encode(Kind.reply, forKey: .kind)
+      try v.encode(thread, forKey: .thread)
+      try v.encode(body, forKey: .body)
+    case let .viewed(path, viewed):
+      try v.encode(Kind.viewed, forKey: .kind)
+      try v.encode(path, forKey: .path)
+      try v.encode(viewed, forKey: .viewed)
+    case let .react(subject, content, add):
+      try v.encode(Kind.react, forKey: .kind)
+      try v.encode(subject, forKey: .subject)
+      try v.encode(content, forKey: .content)
+      try v.encode(add, forKey: .add)
+    }
+  }
+
+  fileprivate func validate() throws {
+    switch self {
+    case let .review(event, body):
+      guard Self.reviewEvents.contains(event) else { throw RequestError.invalidField("event") }
+      if event == "APPROVE" {
+        guard body.utf8.count <= RemoteRequest.maximumTextBytes else { throw RequestError.invalidField("body") }
+      } else {
+        try validateText(body, field: "body")
+      }
+    case .merge, .close, .deleteBranch, .updateBranch: break
+    case let .rerun(job):
+      guard job > 0 else { throw RequestError.invalidField("job") }
+    case let .resolve(thread, _):
+      try validateID(thread, field: "thread")
+    case let .comment(body):
+      try validateText(body, field: "body")
+    case let .reply(thread, body):
+      try validateID(thread, field: "thread")
+      try validateText(body, field: "body")
+    case let .viewed(path, _):
+      guard !path.isEmpty, path.utf8.count <= 4096, !path.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else {
+        throw RequestError.invalidField("path")
+      }
+    case let .react(subject, content, _):
+      try validateID(subject, field: "subject")
+      guard Self.reactions.contains(content) else { throw RequestError.invalidField("content") }
+    }
+  }
+}
+
+/// A change the phone asks a computer to make on an issue, as the phone would make it on GitHub or GitLab itself.
+public enum IssueChange: Codable, Equatable, Sendable {
+  case comment(body: String)
+  /// Closes the issue for a reason, `completed` or `not_planned`, or reopens it when nil.
+  case state(close: String?)
+
+  private enum CodingKeys: String, CodingKey { case kind, body, close }
+  private enum Kind: String, Codable { case comment, state }
+
+  public init(from decoder: any Decoder) throws {
+    let v = try decoder.container(keyedBy: CodingKeys.self)
+    switch try v.decode(Kind.self, forKey: .kind) {
+    case .comment: self = try .comment(body: v.decode(String.self, forKey: .body))
+    case .state: self = try .state(close: v.decodeIfPresent(String.self, forKey: .close))
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var v = encoder.container(keyedBy: CodingKeys.self)
+    switch self {
+    case let .comment(body):
+      try v.encode(Kind.comment, forKey: .kind)
+      try v.encode(body, forKey: .body)
+    case let .state(close):
+      try v.encode(Kind.state, forKey: .kind)
+      try v.encodeIfPresent(close, forKey: .close)
+    }
+  }
+
+  fileprivate func validate() throws {
+    switch self {
+    case let .comment(body): try validateText(body, field: "body")
+    case let .state(close):
+      guard close.map(["completed", "not_planned"].contains) ?? true else { throw RequestError.invalidField("close") }
+    }
+  }
+}
+
 public enum RemoteOperation: Codable, Equatable, Sendable {
   case assistantMessage(conversationID: String, text: String, context: AssistantContext = AssistantContext())
   case startTask(workspaceID: String, prompt: String)
@@ -215,6 +364,10 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
   case draftWork(conversationID: String, destination: String, text: String)
   /// Creates the conversation's drafted work in a repository; a Jira ticket names its site, project and work type.
   case createWork(conversationID: String, workspaceID: String, connectionID: String?, cloudID: String?, project: String?, issueTypeID: String?)
+  /// Makes a change on a pull request with the computer's own sign-in.
+  case changePullRequest(target: PullRequestTarget, change: PullRequestChange)
+  /// Makes a change on an issue, by its number in the workspace's repository, with the computer's own sign-in.
+  case changeIssue(workspaceID: String, number: Int64, change: IssueChange)
 
   /// What a finding's page can ask its Mac to do with it.
   public static let findingActions: Set<String> = ["add", "remove", "post", "ask", "dismiss"]
@@ -222,13 +375,13 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
   private enum CodingKeys: String, CodingKey {
     case kind, conversationID, text, context, workspaceID, prompt, action, target, decisionID, taskID, turnID, sourceDeadline, answer, expectedTaskVersion, workItemID, expectedRevision, source, commits, card, option, findings, publicKey, provider, queuedInputID
     case reviewID, findingID, revision, version, event, body, repositoryID, fullName, confirm, repository, createFork
-    case link, key, linked, mode, status, comment, close, destination, connectionID, cloudID, project, issueTypeID
+    case link, key, linked, mode, status, comment, close, destination, connectionID, cloudID, project, issueTypeID, change, number
   }
 
   private enum Kind: String, Codable {
     case assistantMessage, startTask, startWorkItem, continueTask, startReview, stop, steer, replyToDecision, homeAction, shareSignIn, openTask, queueTask, sendQueuedNow, removeQueued
     case findingAction, submitReview, addRepository, removeRepository
-    case linkWorkItem, setWorkItemCloseRule, answerWorkItemClose, draftWork, createWork
+    case linkWorkItem, setWorkItemCloseRule, answerWorkItemClose, draftWork, createWork, changePullRequest, changeIssue
   }
 
   public init(from decoder: any Decoder) throws {
@@ -301,6 +454,11 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       self = try .createWork(conversationID: v.decode(String.self, forKey: .conversationID), workspaceID: v.decode(String.self, forKey: .workspaceID),
                              connectionID: v.decodeIfPresent(String.self, forKey: .connectionID), cloudID: v.decodeIfPresent(String.self, forKey: .cloudID),
                              project: v.decodeIfPresent(String.self, forKey: .project), issueTypeID: v.decodeIfPresent(String.self, forKey: .issueTypeID))
+    case .changePullRequest:
+      self = try .changePullRequest(target: v.decode(PullRequestTarget.self, forKey: .target), change: v.decode(PullRequestChange.self, forKey: .change))
+    case .changeIssue:
+      self = try .changeIssue(workspaceID: v.decode(String.self, forKey: .workspaceID), number: v.decode(Int64.self, forKey: .number),
+                              change: v.decode(IssueChange.self, forKey: .change))
     }
   }
 
@@ -437,6 +595,15 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       try v.encodeIfPresent(cloudID, forKey: .cloudID)
       try v.encodeIfPresent(project, forKey: .project)
       try v.encodeIfPresent(issueTypeID, forKey: .issueTypeID)
+    case let .changePullRequest(target, change):
+      try v.encode(Kind.changePullRequest, forKey: .kind)
+      try v.encode(target, forKey: .target)
+      try v.encode(change, forKey: .change)
+    case let .changeIssue(workspaceID, number, change):
+      try v.encode(Kind.changeIssue, forKey: .kind)
+      try v.encode(workspaceID, forKey: .workspaceID)
+      try v.encode(number, forKey: .number)
+      try v.encode(change, forKey: .change)
     }
   }
 
@@ -448,6 +615,16 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
          .submitReview, .addRepository, .removeRepository, .linkWorkItem, .setWorkItemCloseRule, .answerWorkItemClose, .draftWork, .createWork: 5 * 60
     // Opening a task is only worth it while the user is still looking at it.
     case .openTask: 60
+    case .changePullRequest, .changeIssue: 2 * 60
+    }
+  }
+
+  /// Made now or not at all: these go by the Wi-Fi link or the server only, never through iCloud, so a sleeping Mac never makes one
+  /// hours later.
+  public var isLiveOnly: Bool {
+    switch self {
+    case .changePullRequest, .changeIssue: true
+    default: false
     }
   }
 
@@ -589,6 +766,13 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
         guard (1 ... 32).contains(project.utf8.count), project.first?.isUppercase == true,
               project.utf8.allSatisfy({ (65 ... 90).contains($0) || (48 ... 57).contains($0) || $0 == UInt8(ascii: "_") }) else { throw RequestError.invalidField("project") }
       }
+    case let .changePullRequest(target, change):
+      try target.validate()
+      try change.validate()
+    case let .changeIssue(workspaceID, number, change):
+      try validateID(workspaceID, field: "workspaceID")
+      guard (1 ... Int64(Int32.max)).contains(number) else { throw RequestError.invalidField("number") }
+      try change.validate()
     }
   }
 }

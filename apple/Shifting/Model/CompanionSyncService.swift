@@ -1102,8 +1102,17 @@ final class CompanionSyncService {
     return try await client.commits(repository: repository.workspace.repository, number: number)
   }
 
-  /// Posts a comment on a pull request or issue with this iPhone's own sign-in, once; nil when the host took it.
-  func comment(_ body: String, number: Int, pullRequest: Bool, workspaceID: String, macID: UUID) async -> HostingWriteError? {
+  /// Posts a comment on a pull request or issue, once, by the repository's computer or this iPhone's own sign-in; nil when the host took it.
+  func comment(_ body: String, number: Int, pullRequest: Bool, workspaceID: String, macID: UUID, store: AppStore) async -> HostingWriteError? {
+    let outcome = if pullRequest {
+      await changePullRequest(.comment(body: body), number: number, workspaceID: workspaceID, macID: macID, store: store)
+    } else {
+      await change(.changeIssue(workspaceID: workspaceID, number: Int64(number), change: .comment(body: body)), workspaceID: workspaceID, macID: macID, store: store)
+    }
+    if let failure = Self.failure(outcome) {
+      return failure
+    }
+    guard outcome == .direct else { return nil }
     guard case let .ready(client, repository, _) = hostedBinding(workspaceID, macID: macID) else {
       if case let .missing(message, _) = hostedBinding(workspaceID, macID: macID) {
         return .refused(message)
@@ -1118,8 +1127,13 @@ final class CompanionSyncService {
     }
   }
 
-  /// Replies in a line comment's thread with this iPhone's own sign-in, once; nil when the host took it.
-  func reply(_ body: String, thread: String, workspaceID: String, macID: UUID) async -> HostingWriteError? {
+  /// Replies in a line comment's thread, once, by the repository's computer or this iPhone's own sign-in; nil when the host took it.
+  func reply(_ body: String, thread: String, number: Int, workspaceID: String, macID: UUID, store: AppStore) async -> HostingWriteError? {
+    let outcome = await changePullRequest(.reply(thread: thread, body: body), number: number, workspaceID: workspaceID, macID: macID, store: store)
+    if let failure = Self.failure(outcome) {
+      return failure
+    }
+    guard outcome == .direct else { return nil }
     guard case let .ready(client, repository, _) = hostedBinding(workspaceID, macID: macID) else {
       if case let .missing(message, _) = hostedBinding(workspaceID, macID: macID) {
         return .refused(message)
@@ -1134,8 +1148,14 @@ final class CompanionSyncService {
     }
   }
 
-  /// Marks a changed file viewed by this iPhone's sign-in, or not, once; returns why it didn't, if it didn't.
-  func setViewed(_ path: String, viewed: Bool, number: Int, workspaceID: String, macID: UUID) async -> String? {
+  /// Marks a changed file viewed, or not, once, by the repository's computer or this iPhone's sign-in; returns why it didn't, if it didn't.
+  func setViewed(_ path: String, viewed: Bool, number: Int, workspaceID: String, macID: UUID, store: AppStore) async -> String? {
+    switch await changePullRequest(.viewed(path: path, viewed: viewed), number: number, workspaceID: workspaceID, macID: macID, store: store) {
+    case .done: return nil
+    case let .refused(reason): return reason
+    case .noAnswer: return String(localized: "Viewed may not have been saved; pull to refresh.")
+    case .direct: break
+    }
     guard case let .ready(client, repository, _) = hostedBinding(workspaceID, macID: macID) else {
       return String(localized: "Sign in to this repository's host on this iPhone to mark files viewed.")
     }
@@ -1159,8 +1179,14 @@ final class CompanionSyncService {
     return PermalinkSnippet.cut(text, range: range)
   }
 
-  /// Closes an issue for a reason, or reopens it, with this iPhone's own sign-in, once; nil when the host took it.
-  func setIssue(_ number: Int, close: HostingIssueClose?, workspaceID: String, macID: UUID) async -> HostingWriteError? {
+  /// Closes an issue for a reason, or reopens it, once, by the repository's computer or this iPhone's own sign-in; nil when the host took it.
+  func setIssue(_ number: Int, close: HostingIssueClose?, workspaceID: String, macID: UUID, store: AppStore) async -> HostingWriteError? {
+    let outcome = await change(.changeIssue(workspaceID: workspaceID, number: Int64(number), change: .state(close: close?.rawValue)), workspaceID: workspaceID,
+                               macID: macID, store: store)
+    if let failure = Self.failure(outcome) {
+      return failure
+    }
+    guard outcome == .direct else { return nil }
     guard case let .ready(client, repository, _) = hostedBinding(workspaceID, macID: macID) else {
       if case let .missing(message, _) = hostedBinding(workspaceID, macID: macID) {
         return .refused(message)
@@ -1249,8 +1275,15 @@ final class CompanionSyncService {
     return states.lazy.compactMap { $0.data == nil && !$0.isWaiting ? $0.message : nil }.first.map(HostListGap.message) ?? .loading
   }
 
-  /// Adds or removes this iPhone's reaction on a pull request comment with its own sign-in; returns why it didn't, if it didn't.
-  func react(_ subject: String, content: String, add: Bool, workspaceID: String, macID: UUID) async -> String? {
+  /// Adds or removes a reaction on a pull request comment, by the repository's computer or this iPhone's own sign-in; returns why it didn't, if it
+  /// didn't.
+  func react(_ subject: String, content: String, add: Bool, number: Int, workspaceID: String, macID: UUID, store: AppStore) async -> String? {
+    switch await changePullRequest(.react(subject: subject, content: content, add: add), number: number, workspaceID: workspaceID, macID: macID, store: store) {
+    case .done: return nil
+    case let .refused(reason): return reason
+    case .noAnswer: return String(localized: "The reaction may not have been saved; pull to refresh.")
+    case .direct: break
+    }
     guard case let .ready(client, _, _) = hostedBinding(workspaceID, macID: macID) else { return String(localized: "Sign in to this repository's host on this iPhone to react.") }
     do {
       try await client.react(subject: subject, content: content, add: add)
@@ -1262,10 +1295,22 @@ final class CompanionSyncService {
     }
   }
 
+  /// Reviews, merges and the rest, by the repository's computer or this iPhone's own sign-in, at the head the page showed.
   func write(_ action: HostingWriteAction, context: PullRequestActionContext, store: AppStore) async -> Result<HostingWriteResult, HostingWriteError> {
     let target = context.target
+    let result: Result<HostingWriteResult, HostingWriteError> = switch await change(.changePullRequest(target: target, change: action.change), workspaceID: target.workspaceID, macID: context.macID, store: store) {
+    case let .done(word): .success(action.result(word))
+    case let .refused(reason): .failure(.refused(reason))
+    case .noAnswer: .failure(.unknown)
+    case .direct: await writeHere(action, target: target, macID: context.macID)
+    }
+    await load(.pullRequest(workspaceID: target.workspaceID, number: Int(target.number)), macID: context.macID, store: store, forceRefresh: true)
+    return result
+  }
+
+  private func writeHere(_ action: HostingWriteAction, target: PullRequestTarget, macID: UUID) async -> Result<HostingWriteResult, HostingWriteError> {
     let result: Result<HostingWriteResult, HostingWriteError>
-    switch hostedBinding(target.workspaceID, macID: context.macID) {
+    switch hostedBinding(target.workspaceID, macID: macID) {
     case let .ready(client, repository, _) where String(repository.accountID) == target.hostingAccountID:
       do {
         result = try await .success(client.write(action, repository: repository.workspace.repository, number: Int(target.number), head: target.expectedHead))
@@ -1277,8 +1322,74 @@ final class CompanionSyncService {
     case let .missing(message, _):
       result = .failure(.refused(message))
     }
-    await load(.pullRequest(workspaceID: target.workspaceID, number: Int(target.number)), macID: context.macID, store: store, forceRefresh: true)
     return result
+  }
+
+  /// What became of a GitHub change asked of the repository's computer.
+  enum ChangeOutcome: Equatable {
+    /// Made; the receipt's word for what happened, such as `merged` or `mergeQueued`.
+    case done(String)
+    case refused(String)
+    /// The computer took it and didn't say what came of it. It isn't made again here, as it may have run.
+    case noAnswer
+    /// Nothing reaches the Mac now, or the repository isn't on GitHub.com, so this iPhone makes the change itself.
+    case direct
+  }
+
+  /// Asks the repository's computer to make a GitHub change now, by the Wi-Fi link or the server, and waits for what came of it. A change
+  /// never waits in iCloud, so a sleeping Mac never makes it hours later: one nothing reaches now, or one on another version, leaves it to
+  /// this iPhone. A task host's repository changes only on its host.
+  func change(_ operation: RemoteOperation, workspaceID: String, macID: UUID, store: AppStore) async -> ChangeOutcome {
+    let host = isHost(macID)
+    // ponytail: GitLab repositories change from this iPhone until the Mac can rerun a GitLab job and reopen a GitLab issue.
+    // A repository no Mac lists is this iPhone's own, so only this iPhone changes it.
+    guard PhoneRepository(workspaceID: workspaceID) == nil, let workspace = repository(workspaceID, macID: macID), workspace.provider == "GITHUB",
+          workspace.serverHost.isEmpty || workspace.serverHost.lowercased() == "github.com" else { return .direct }
+    guard isEnabled, !store.isPreview, let grant = activeGrant(macID), host || versionNotes[macID] == nil, let live = lane(macID, wait: .seconds(10)) else {
+      return host ? .refused(String(localized: "The Cloud host can't be reached now. Try again when your server is back.")) : .direct
+    }
+    let current = generation
+    do {
+      let phone = try await identity()
+      try checkGeneration(current)
+      try await checkSources(grant, store: store, generation: current)
+      let id = try outbox.enqueue(operation, grant: grant, phone: phone)
+      await outbox.deliver(id, via: connection(), grant: grant, viaLink: live)
+      guard outbox.receipt(id) != nil else { return .noAnswer }
+      // The first receipt says the computer took it; a later one, by the same path, says what GitHub did.
+      for _ in 0 ..< 120 {
+        if let receipt = outbox.receipt(id), receipt.status.isTerminal {
+          return switch receipt.status {
+          case .completed: .done(receipt.result?.id ?? "")
+          case .rejected: .refused(receipt.message)
+          default: .noAnswer
+          }
+        }
+        try await Task.sleep(for: .milliseconds(250))
+      }
+      return .noAnswer
+    } catch {
+      return .refused(Self.sendFailure(error, mac: grant.macName, choice: nil))
+    }
+  }
+
+  /// A change on a pull request at the head this iPhone last read; one it hasn't read with a head goes from this iPhone, or, on a task
+  /// host, waits for a refresh.
+  private func changePullRequest(_ change: PullRequestChange, number: Int, workspaceID: String, macID: UUID, store: AppStore) async -> ChangeOutcome {
+    guard case let .pullRequest(detail) = reads.state(.pullRequest(workspaceID: workspaceID, number: number), macID: macID).data, let head = detail.expectedHead else {
+      return isHost(macID) ? .refused(String(localized: "Refresh this pull request, then try again.")) : .direct
+    }
+    let target = PullRequestTarget(workspaceID: workspaceID, hostingAccountID: String(detail.hostingAccountID), number: Int64(number), expectedHead: head)
+    return await self.change(.changePullRequest(target: target, change: change), workspaceID: workspaceID, macID: macID, store: store)
+  }
+
+  /// Why a change on the computer didn't happen; nil when it happened or goes from this iPhone.
+  private static func failure(_ outcome: ChangeOutcome) -> HostingWriteError? {
+    switch outcome {
+    case .done, .direct: nil
+    case let .refused(reason): .refused(reason)
+    case .noAnswer: .unknown
+    }
   }
 
   func release(_ query: ReadQuery, macID: UUID) async {
@@ -1974,5 +2085,35 @@ struct SyncFailures {
     let line = "\(now.ISO8601Format()) \(during) \(kind) cloudkit=\(code) linked=\(linked) shown=\(shown)"
     let kept = ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(separator: "\n").suffix(99).map(String.init)
     try? (kept + [line]).joined(separator: "\n").appending("\n").write(to: file, atomically: true, encoding: .utf8)
+  }
+}
+
+extension HostingWriteAction {
+  /// The same action as a computer makes it.
+  var change: PullRequestChange {
+    switch self {
+    case let .review(.comment, body): .review(event: "COMMENT", body: body)
+    case let .review(.approve, body): .review(event: "APPROVE", body: body)
+    case let .review(.requestChanges, body): .review(event: "REQUEST_CHANGES", body: body)
+    case .merge: .merge
+    case .close: .close
+    case .deleteBranch: .deleteBranch
+    case let .rerun(job): .rerun(job: job)
+    case let .updateBranch(rebase): .updateBranch(rebase: rebase)
+    case let .resolve(thread, resolved): .resolve(thread: thread, resolved: resolved)
+    }
+  }
+
+  /// What the computer's receipt says came of it; a merge says whether it merged, queued or waits for auto-merge.
+  func result(_ word: String) -> HostingWriteResult {
+    switch self {
+    case let .review(review, _): .reviewed(review)
+    case .merge: word == "mergeQueued" ? .mergeQueued : word == "autoMergeEnabled" ? .autoMergeEnabled : .merged
+    case .close: .closed
+    case .deleteBranch: .branchDeleted
+    case .rerun: .rerun
+    case .updateBranch: .branchUpdated
+    case let .resolve(_, resolved): .resolved(resolved)
+    }
   }
 }

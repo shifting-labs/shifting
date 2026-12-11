@@ -180,6 +180,14 @@ public class GitHubPullRequestWriteClient
         updateIssue(pat, issue, ImmutableMap.of("state", "closed"));
     }
 
+    /** Closes an issue for a reason, {@code completed} or {@code not_planned}, or reopens it when there is none. */
+    public void setIssueState(String pat, PullRequestRef issue, Optional<String> closeReason)
+    {
+        closeReason.ifPresent(reason -> checkArgument(reason.equals("completed") || reason.equals("not_planned"), "Unknown close reason"));
+        updateIssue(pat, issue, closeReason.<Map<String, Object>>map(reason -> ImmutableMap.of("state", "closed", "state_reason", reason))
+                .orElseGet(() -> ImmutableMap.of("state", "open")));
+    }
+
     public String updateIssueType(String pat, PullRequestRef issue, String type)
     {
         Map<String, Object> request = new LinkedHashMap<>();
@@ -375,6 +383,62 @@ public class GitHubPullRequestWriteClient
                 ? "mutation($threadId:ID!){resolveReviewThread(input:{threadId:$threadId}){thread{id isResolved}}}"
                 : "mutation($threadId:ID!){unresolveReviewThread(input:{threadId:$threadId}){thread{id isResolved}}}";
         graphqlData(pat, mutation, ImmutableMap.of("threadId", threadId), HttpStatus.BAD_GATEWAY, "GitHub review thread update failed");
+    }
+
+    /** Replies in a review thread, named by GitHub's node ID for it; a reply GitHub doesn't confirm is never sent again. */
+    public void replyToReviewThread(String pat, String threadId, String body)
+    {
+        requirePat(pat);
+        checkText(threadId, "threadId", 255);
+        checkText(body, "reply body");
+        String mutation = "mutation($thread:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$thread,body:$body}){comment{id}}}";
+        String unconfirmed = "GitHub did not confirm the reply; check the thread before sending it again";
+        JsonNode data = graphqlData(pat, mutation, ImmutableMap.of("thread", threadId, "body", body), HttpStatus.BAD_GATEWAY, unconfirmed);
+        if (read(data, ReplyData.class, unconfirmed).addPullRequestReviewThreadReply().comment().id().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, unconfirmed);
+        }
+    }
+
+    /** Adds or removes the sign-in's reaction on a comment or pull request, named by GitHub's node ID for it. */
+    public void setReaction(String pat, String subjectId, String content, boolean add)
+    {
+        requirePat(pat);
+        checkText(subjectId, "subjectId", 255);
+        String field = add ? "addReaction" : "removeReaction";
+        graphqlData(pat, "mutation($subject:ID!,$content:ReactionContent!){" + field + "(input:{subjectId:$subject,content:$content}){clientMutationId}}",
+                ImmutableMap.of("subject", subjectId, "content", content), HttpStatus.BAD_GATEWAY, "GitHub did not change the reaction");
+    }
+
+    /** Marks a changed file viewed by the sign-in, or not. */
+    public void setFileViewed(String pat, String pullRequestNodeId, String path, boolean viewed)
+    {
+        requirePat(pat);
+        checkText(pullRequestNodeId, "pullRequestNodeId", 255);
+        String field = viewed ? "markFileAsViewed" : "unmarkFileAsViewed";
+        graphqlData(pat, "mutation($id:ID!,$path:String!){" + field + "(input:{pullRequestId:$id,path:$path}){clientMutationId}}",
+                ImmutableMap.of("id", pullRequestNodeId, "path", path), HttpStatus.BAD_GATEWAY, "GitHub did not save the viewed mark");
+    }
+
+    /** Deletes a pull request's head branch, in a fork too, as GitHub's Delete branch does; one already gone is refused. */
+    public void deleteHeadBranch(String pat, PullRequestRef pr)
+    {
+        requirePat(pat);
+        String query = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){headRef{id}}}}";
+        JsonNode data = graphqlData(pat, query, ImmutableMap.of("owner", pr.owner(), "name", pr.repo(), "number", pr.number()), HttpStatus.BAD_GATEWAY,
+                "GitHub didn't say which branch the pull request is on");
+        String ref = read(data, HeadRefData.class, "GitHub didn't say which branch the pull request is on").repository().flatMap(HeadRepository::pullRequest)
+                .flatMap(HeadPull::headRef).flatMap(Node::id).orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The branch is already deleted"));
+        graphqlData(pat, "mutation($id:ID!){deleteRef(input:{refId:$id}){clientMutationId}}", ImmutableMap.of("id", ref), HttpStatus.BAD_GATEWAY,
+                "GitHub did not delete the branch");
+    }
+
+    /** Runs one Actions job again. */
+    public void rerunJob(String pat, RepoRef repository, long jobId)
+    {
+        checkArgument(jobId > 0, "jobId must be positive");
+        translating(() -> send(gitHubRestClient, HttpMethod.POST, pat, ImmutableMap.of(), "/repos/{owner}/{repo}/actions/jobs/{jobId}/rerun", repository.owner(),
+                repository.repo(), jobId)
+                .toBodilessEntity());
     }
 
     /** One mutation only; automated delivery also verifies its authorized PR revision before and after this call. */
@@ -628,6 +692,12 @@ public class GitHubPullRequestWriteClient
     private record BranchUpdateData(PullRequestParent updatePullRequestBranch) {}
 
     private record NodeIdData(PullRequestParent repository) {}
+
+    private record HeadRefData(Optional<HeadRepository> repository) {}
+
+    private record HeadRepository(Optional<HeadPull> pullRequest) {}
+
+    private record HeadPull(Optional<Node> headRef) {}
 
     /** A mutation payload or a repository, holding the pull request it names. */
     private record PullRequestParent(Node pullRequest) {}

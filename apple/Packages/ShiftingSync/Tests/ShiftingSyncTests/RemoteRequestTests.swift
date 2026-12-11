@@ -290,6 +290,36 @@ private func fixture(replacing old: String = "", with new: String = "") throws -
   }
 }
 
+/// A pull request or issue change carries what the phone would send GitHub itself, lives two minutes, and never waits in iCloud.
+@Test func hostingChangesRoundTripAndGoLiveOnly() throws {
+  let target = PullRequestTarget(workspaceID: "workspace", hostingAccountID: "hosting-account", number: 41, expectedHead: String(repeating: "c", count: 40))
+  let changes: [PullRequestChange] = [.review(event: "APPROVE", body: ""), .review(event: "REQUEST_CHANGES", body: "Keep the old name."), .merge, .close,
+                                      .deleteBranch, .rerun(job: 77), .updateBranch(rebase: true), .resolve(thread: "PRRT_kwDOA1", resolved: false),
+                                      .comment(body: "Looks good."), .reply(thread: "PRRT_kwDOA1", body: "Done."), .viewed(path: "src/app.ts", viewed: true),
+                                      .react(subject: "IC_kwDOA2", content: "HEART", add: true)]
+  let operations = changes.map { RemoteOperation.changePullRequest(target: target, change: $0) }
+    + [.changeIssue(workspaceID: "workspace", number: 160, change: .comment(body: "Fixed in #41.")),
+       .changeIssue(workspaceID: "workspace", number: 160, change: .state(close: "not_planned")),
+       .changeIssue(workspaceID: "workspace", number: 160, change: .state(close: nil))]
+  for operation in operations {
+    #expect(try RemoteRequest.decode(request(operation).encoded()).operation == operation)
+    #expect(operation.maximumLifetime == 120)
+    #expect(operation.isLiveOnly)
+  }
+  #expect(!RemoteOperation.startTask(workspaceID: "workspace", prompt: "Fix it").isLiveOnly)
+  let reopen = try JSONSerialization.jsonObject(with: JSONEncoder().encode(IssueChange.state(close: nil))) as? [String: Any]
+  #expect(reopen?.keys.sorted() == ["kind"])
+  #expect(throws: RequestError.invalidField("event")) { try request(.changePullRequest(target: target, change: .review(event: "DISMISS", body: "No"))) }
+  #expect(throws: RequestError.invalidField("body")) { try request(.changePullRequest(target: target, change: .review(event: "COMMENT", body: " "))) }
+  #expect(throws: RequestError.invalidField("content")) {
+    try request(.changePullRequest(target: target, change: .react(subject: "IC_kwDOA2", content: "PARTY", add: true)))
+  }
+  #expect(throws: RequestError.invalidField("job")) { try request(.changePullRequest(target: target, change: .rerun(job: 0))) }
+  #expect(throws: RequestError.invalidField("path")) { try request(.changePullRequest(target: target, change: .viewed(path: "", viewed: true))) }
+  #expect(throws: RequestError.invalidField("close")) { try request(.changeIssue(workspaceID: "workspace", number: 160, change: .state(close: "duplicate"))) }
+  #expect(throws: RequestError.invalidField("number")) { try request(.changeIssue(workspaceID: "workspace", number: 0, change: .comment(body: "Hi"))) }
+}
+
 /// A finding's action names its review, the finding and the revision and version the page showed; only a question carries words,
 /// and a review goes out with a verdict GitHub knows.
 @Test func findingActionsAndReviewSubmitsCarryWhatThePageShowed() throws {

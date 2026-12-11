@@ -1674,6 +1674,42 @@ struct CompanionSyncServiceTests {
     #expect(await looks() == settled)
   }
 
+  /// A GitHub change gets one try by a live path and never goes to iCloud, so a sleeping Mac never makes it later.
+  @Test func aChangeGetsOneTryByALivePathAndNeverGoesThroughICloud() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    let claim = try await fixture.pair(service, store: store)
+    try await fixture.publish(claim: claim)
+    await service.refresh(store: store)
+    let grant = try #require(service.activeGrant(fixture.mac.id))
+    let target = PullRequestTarget(workspaceID: "workspace", hostingAccountID: "1", number: 41, expectedHead: String(repeating: "a", count: 40))
+    let before = await fixture.cloud.writtenKinds.count(where: { $0 == .remoteRequest })
+    var tries = 0
+    let accepted: @MainActor (LinkMessage, UUID) async -> SignedPayload? = { _, id in
+      tries += 1
+      let entry = service.outbox.visibleEntries.first { $0.id == id }!
+      let at = Int64(Date.now.timeIntervalSince1970 * 1000)
+      let receipt = try! RequestReceipt(requestID: id, grantID: entry.grantID, phoneID: fixture.phone.id, macID: fixture.mac.id, accountScope: entry.request.accountScope,
+                                        wireHash: RequestReceipt.hash(of: entry.signedRequest),
+                                        requestExpiresAt: Int64((entry.request.expiresAt.timeIntervalSince1970 * 1000).rounded()), revision: 1, status: .completed,
+                                        protectedOutcome: false, message: "Done on GitHub", acceptedAt: at, updatedAt: at, expiresAt: at + 86_400_000,
+                                        result: .init(kind: .change, id: "mergeQueued", workspaceID: "workspace"))
+      return try! fixture.mac.sign(payload: receipt.encoded(), purpose: .remoteReceipt)
+    }
+    let merge = try service.outbox.enqueue(.changePullRequest(target: target, change: .merge), grant: grant, phone: fixture.phone)
+    await service.outbox.deliver(merge, via: fixture.cloud, grant: grant, viaLink: accepted)
+    #expect(service.outbox.receipt(merge)?.result?.id == "mergeQueued")
+    // Without a live path it is never sent, then or later.
+    let close = try service.outbox.enqueue(.changePullRequest(target: target, change: .close), grant: grant, phone: fixture.phone)
+    await service.outbox.deliver(close, via: fixture.cloud, grant: grant)
+    await service.outbox.deliver(close, via: fixture.cloud, grant: grant, viaLink: accepted)
+    #expect(tries == 1)
+    #expect(service.outbox.receipt(close) == nil)
+    #expect(await fixture.cloud.writtenKinds.count(where: { $0 == .remoteRequest }) == before)
+  }
+
   /// An open app tells each Mac off the link so, at most every 2 minutes, and takes the word back when it leaves.
   @Test func anOpenAppMarksItsMacsSessionAndTakesItBackWhenItLeaves() async throws {
     let fixture = try SyncFixture()

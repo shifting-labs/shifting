@@ -90,6 +90,7 @@ extension OutboxEntry {
     case let .answerWorkItemClose(_, _, close): close ? "Close it" : "Not now"
     case .draftWork: "Draft new work"
     case .createWork: "Create new work"
+    case .changePullRequest, .changeIssue: "Change on GitHub"
     }
   }
 }

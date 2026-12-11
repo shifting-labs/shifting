@@ -58,9 +58,12 @@ work, answer questions and approvals, and read the latest results. Pull-request
 views include descriptions, checks, discussion, changed files and patches, with
 actions to start a review, approve, merge, or close. The phone reads pull
 requests from GitHub or GitLab with its own sign-in, so browsing stays quick
-and works while the Macs sleep. Approve, merge, and close go from the phone to
-the hosting service and name the version the person saw; starting a review goes
-to the Mac that will run it. A task links to the pull request it opened. A
+and works while the Macs sleep. Approve, merge, close, comments and the other
+GitHub changes go to the repository's computer when the Wi-Fi link or the
+server reaches it now, and it makes them with its own sign-in; a Mac nothing
+reaches now leaves them to the phone's own sign-in, and none waits in iCloud.
+Each names the version the person saw. Starting a review goes to the Mac that
+will run it. A task links to the pull request it opened. A
 mobile approval must show the exact action being authorized; a short result
 summary cannot stand in for that decision.
 

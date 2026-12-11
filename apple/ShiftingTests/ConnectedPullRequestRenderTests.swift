@@ -209,7 +209,7 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     let context = try PullRequestActionContext(read: read, request: pull, grant: grant, requiresWrite: false)
     let approved = await sync.write(.review(.approve, body: ""), context: context, store: store)
     XCTAssertEqual(try approved.get(), .reviewed(.approve))
-    let failure = await sync.comment("Looks good.", number: 12, pullRequest: true, workspaceID: workspaceID, macID: macID)
+    let failure = await sync.comment("Looks good.", number: 12, pullRequest: true, workspaceID: workspaceID, macID: macID, store: store)
     XCTAssertNil(failure)
 
     // What only a Mac has is never asked of it for this repository.

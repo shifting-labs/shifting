@@ -117,11 +117,13 @@ public final class CompanionRequestContract
             @JsonSubTypes.Type(value = SetWorkItemCloseRule.class, name = "setWorkItemCloseRule"),
             @JsonSubTypes.Type(value = AnswerWorkItemClose.class, name = "answerWorkItemClose"),
             @JsonSubTypes.Type(value = DraftWork.class, name = "draftWork"),
-            @JsonSubTypes.Type(value = CreateWork.class, name = "createWork")})
+            @JsonSubTypes.Type(value = CreateWork.class, name = "createWork"),
+            @JsonSubTypes.Type(value = ChangePullRequest.class, name = "changePullRequest"),
+            @JsonSubTypes.Type(value = ChangeIssue.class, name = "changeIssue")})
     public sealed interface Operation
             permits AssistantMessage, StartTask, StartWorkItem, ContinueTask, StartReview, Stop, Steer, ReplyToDecision, HomeAction, ShareSignIn, OpenTask, QueueTask,
             SendQueuedNow, RemoveQueued, FindingAction, SubmitReview, AddRepository, RemoveRepository, LinkWorkItem, SetWorkItemCloseRule, AnswerWorkItemClose,
-            DraftWork, CreateWork {}
+            DraftWork, CreateWork, ChangePullRequest, ChangeIssue {}
 
     public record AssistantMessage(@JsonProperty("conversationID") String conversationId, String text, AssistantContext context)
             implements Operation
@@ -311,6 +313,159 @@ public final class CompanionRequestContract
             cloudId.ifPresent(CompanionRequestContract::identifier);
             issueTypeId.ifPresent(CompanionRequestContract::identifier);
             project.ifPresent(value -> checkArgument(value.matches("[A-Z][A-Z0-9_]{0,31}"), "Invalid Jira project"));
+        }
+    }
+
+    /** Makes a change on a pull request with this computer's own sign-in, as the phone would make it on GitHub itself. */
+    public record ChangePullRequest(PullRequestTarget target, PullRequestChange change)
+            implements Operation
+    {
+        public ChangePullRequest
+        {
+            requireNonNull(target, "target is null");
+            requireNonNull(change, "change is null");
+        }
+    }
+
+    /** Makes a change on an issue of the workspace's repository with this computer's own sign-in. */
+    public record ChangeIssue(@JsonProperty("workspaceID") String workspaceId, int number, IssueChange change)
+            implements Operation
+    {
+        public ChangeIssue
+        {
+            identifier(workspaceId);
+            checkArgument(number > 0, "Invalid issue number");
+            requireNonNull(change, "change is null");
+        }
+    }
+
+    /** What a pull request change does; threads and comments are named by GitHub's own node IDs, as the phone read them. */
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "kind")
+    @JsonSubTypes({
+            @JsonSubTypes.Type(value = ReviewChange.class, name = "review"),
+            @JsonSubTypes.Type(value = MergeChange.class, name = "merge"),
+            @JsonSubTypes.Type(value = CloseChange.class, name = "close"),
+            @JsonSubTypes.Type(value = DeleteBranchChange.class, name = "deleteBranch"),
+            @JsonSubTypes.Type(value = RerunChange.class, name = "rerun"),
+            @JsonSubTypes.Type(value = UpdateBranchChange.class, name = "updateBranch"),
+            @JsonSubTypes.Type(value = ResolveChange.class, name = "resolve"),
+            @JsonSubTypes.Type(value = CommentChange.class, name = "comment"),
+            @JsonSubTypes.Type(value = ReplyChange.class, name = "reply"),
+            @JsonSubTypes.Type(value = ViewedChange.class, name = "viewed"),
+            @JsonSubTypes.Type(value = ReactChange.class, name = "react")})
+    public sealed interface PullRequestChange
+            permits ReviewChange, MergeChange, CloseChange, DeleteBranchChange, RerunChange, UpdateBranchChange, ResolveChange, CommentChange, ReplyChange, ViewedChange,
+            ReactChange {}
+
+    /** Approve may go without words; Comment and Request changes need them. */
+    public record ReviewChange(String event, String body)
+            implements PullRequestChange
+    {
+        public ReviewChange
+        {
+            checkArgument(event != null && ImmutableSet.of("COMMENT", "APPROVE", "REQUEST_CHANGES").contains(event), "Invalid review event");
+            if (event.equals("APPROVE")) {
+                checkArgument(body != null && body.getBytes(StandardCharsets.UTF_8).length <= 32 * 1024, "Review words are too large");
+            }
+            else {
+                CompanionRequestContract.text(body, 32 * 1024);
+            }
+        }
+    }
+
+    public record MergeChange()
+            implements PullRequestChange {}
+
+    public record CloseChange()
+            implements PullRequestChange {}
+
+    public record DeleteBranchChange()
+            implements PullRequestChange {}
+
+    public record RerunChange(long job)
+            implements PullRequestChange
+    {
+        public RerunChange
+        {
+            checkArgument(job > 0, "Invalid job");
+        }
+    }
+
+    public record UpdateBranchChange(boolean rebase)
+            implements PullRequestChange {}
+
+    public record ResolveChange(String thread, boolean resolved)
+            implements PullRequestChange
+    {
+        public ResolveChange
+        {
+            identifier(thread);
+        }
+    }
+
+    public record CommentChange(String body)
+            implements PullRequestChange
+    {
+        public CommentChange
+        {
+            CompanionRequestContract.text(body, 32 * 1024);
+        }
+    }
+
+    public record ReplyChange(String thread, String body)
+            implements PullRequestChange
+    {
+        public ReplyChange
+        {
+            identifier(thread);
+            CompanionRequestContract.text(body, 32 * 1024);
+        }
+    }
+
+    public record ViewedChange(String path, boolean viewed)
+            implements PullRequestChange
+    {
+        public ViewedChange
+        {
+            checkArgument(path != null && !path.isEmpty() && path.getBytes(StandardCharsets.UTF_8).length <= 4096 && path.chars().noneMatch(Character::isISOControl),
+                    "Invalid file path");
+        }
+    }
+
+    public record ReactChange(String subject, String content, boolean add)
+            implements PullRequestChange
+    {
+        public ReactChange
+        {
+            identifier(subject);
+            checkArgument(content != null && ImmutableSet.of("THUMBS_UP", "THUMBS_DOWN", "LAUGH", "HOORAY", "CONFUSED", "HEART", "ROCKET", "EYES").contains(content),
+                    "Invalid reaction");
+        }
+    }
+
+    /** What an issue change does. */
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "kind")
+    @JsonSubTypes({@JsonSubTypes.Type(value = IssueComment.class, name = "comment"), @JsonSubTypes.Type(value = IssueState.class, name = "state")})
+    public sealed interface IssueChange
+            permits IssueComment, IssueState {}
+
+    public record IssueComment(String body)
+            implements IssueChange
+    {
+        public IssueComment
+        {
+            CompanionRequestContract.text(body, 32 * 1024);
+        }
+    }
+
+    /** Closes the issue for a reason, {@code completed} or {@code not_planned}, or reopens it when there is none. */
+    public record IssueState(Optional<String> close)
+            implements IssueChange
+    {
+        public IssueState
+        {
+            requireNonNull(close, "close is null");
+            close.ifPresent(value -> checkArgument(value.equals("completed") || value.equals("not_planned"), "Invalid close reason"));
         }
     }
 

@@ -338,6 +338,54 @@ class TestGitHubPullRequestWriteClient
     }
 
     @Test
+    void closesAnIssueForItsReasonOrReopensIt()
+    {
+        server.expect(requestTo("https://api.github.test/repos/upstream/project/issues/12"))
+                .andExpect(method(HttpMethod.PATCH))
+                .andExpect(content().json("{\"state\":\"closed\",\"state_reason\":\"not_planned\"}", true))
+                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://api.github.test/repos/upstream/project/issues/12"))
+                .andExpect(method(HttpMethod.PATCH))
+                .andExpect(content().json("{\"state\":\"open\"}", true))
+                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+
+        client.setIssueState("pat", PullRequestRef.of("upstream", "project", 12), Optional.of("not_planned"));
+        client.setIssueState("pat", PullRequestRef.of("upstream", "project", 12), Optional.empty());
+        assertThatThrownBy(() -> client.setIssueState("pat", PullRequestRef.of("upstream", "project", 12), Optional.of("duplicate")))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void deletesTheHeadBranchItFindsAndRefusesOneAlreadyGone()
+    {
+        graphServer.expect(requestTo("https://api.github.test/graphql"))
+                .andExpect(jsonPath("$.variables.number").value(7))
+                .andRespond(withSuccess("{\"data\":{\"repository\":{\"pullRequest\":{\"headRef\":{\"id\":\"REF_head\"}}}}}", MediaType.APPLICATION_JSON));
+        graphServer.expect(requestTo("https://api.github.test/graphql"))
+                .andExpect(jsonPath("$.query").value(containsString("deleteRef")))
+                .andExpect(jsonPath("$.variables.id").value("REF_head"))
+                .andRespond(withSuccess("{\"data\":{\"deleteRef\":{\"clientMutationId\":null}}}", MediaType.APPLICATION_JSON));
+        graphServer.expect(requestTo("https://api.github.test/graphql"))
+                .andRespond(withSuccess("{\"data\":{\"repository\":{\"pullRequest\":{\"headRef\":null}}}}", MediaType.APPLICATION_JSON));
+
+        client.deleteHeadBranch("pat", PullRequestRef.of("owner", "repo", 7));
+        assertThatThrownBy(() -> client.deleteHeadBranch("pat", PullRequestRef.of("owner", "repo", 7)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("already deleted");
+        graphServer.verify();
+    }
+
+    @Test
+    void rerunsOneJob()
+    {
+        server.expect(requestTo("https://api.github.test/repos/owner/repo/actions/jobs/77/rerun"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withStatus(HttpStatus.CREATED));
+
+        client.rerunJob("pat", RepoRef.of("owner", "repo"), 77);
+        server.verify();
+    }
+
+    @Test
     void addsReactionsToEachSupportedGitHubResourceWhenViewerHasNotReacted()
     {
         server.expect(requestTo("https://api.github.test/repos/upstream/project/issues/12/reactions"))

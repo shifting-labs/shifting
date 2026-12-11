@@ -69,6 +69,7 @@ it('relays a completed result as the backend sends it, without a pull request ou
   expect(requestReceipts(feed([receipt]), state)[0].result).toEqual({ kind: 'task', id: 'task-1', workspaceID: 'workspace-1' });
   expect(requestReceipts(feed([{ ...receipt, result: { kind: 'review', id: 'review-1', workspaceID: null } }]), state)[0].result?.workspaceID).toBeNull();
   expect(requestReceipts(feed([{ ...receipt, result: { kind: 'homeAction', id: 'pick:pr:sample/app#142', workspaceID: null } }]), state)[0].result?.kind).toBe('homeAction');
+  expect(requestReceipts(feed([{ ...receipt, result: { kind: 'change', id: 'mergeQueued', workspaceID: 'workspace-1' } }]), state)[0].result?.id).toBe('mergeQueued');
   expect(() => requestReceipts(feed([{ ...receipt, result: { kind: 'agendaItem', id: 'pr:sample/app#142', workspaceID: null } }]), state)).toThrow();
   expect(() => requestReceipts(feed([{ ...receipt, result: { kind: 'pullRequest', id: '42', workspaceID: 'workspace-1' } }]), state)).toThrow();
   const signIn = { kind: 'signIn', id: 'accounts', workspaceID: null, sealed: 'c2VhbGVk' };

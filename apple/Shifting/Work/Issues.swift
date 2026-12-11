@@ -756,7 +756,7 @@ struct HostIssueScreen: View {
   /// Sends the close or reopen once, then reads the issue again.
   private func setState(_ close: HostingIssueClose?) {
     Task {
-      switch await sync.setIssue(route.number, close: close, workspaceID: route.workspaceID, macID: route.macID) {
+      switch await sync.setIssue(route.number, close: close, workspaceID: route.workspaceID, macID: route.macID, store: store) {
       case let .refused(reason):
         overlays.show(toast: reason)
       case .unknown:
@@ -802,7 +802,7 @@ struct HostIssueScreen: View {
           overlays.show(toast: String(localized: "Sample data · nothing was sent"))
           return false
         }
-        if let failure = await sync.comment(body, number: route.number, pullRequest: false, workspaceID: route.workspaceID, macID: route.macID) {
+        if let failure = await sync.comment(body, number: route.number, pullRequest: false, workspaceID: route.workspaceID, macID: route.macID, store: store) {
           overlays.show(toast: CommentSheet.failure(failure))
           return false
         }

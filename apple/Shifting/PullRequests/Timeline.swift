@@ -667,7 +667,7 @@ struct ReactionRow: View {
     }
     shown = list.sorted { (GitHubClient.reactionNames.firstIndex(of: $0.content) ?? 8) < (GitHubClient.reactionNames.firstIndex(of: $1.content) ?? 8) }
     Task {
-      if let failure = await sync.react(subject, content: content, add: add, workspaceID: request.workspaceID, macID: request.macID) {
+      if let failure = await sync.react(subject, content: content, add: add, number: request.number, workspaceID: request.workspaceID, macID: request.macID, store: store) {
         shown = before
         overlays.show(toast: failure)
       }

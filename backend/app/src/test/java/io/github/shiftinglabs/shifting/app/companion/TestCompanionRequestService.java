@@ -111,6 +111,33 @@ class TestCompanionRequestService
     }
 
     @Test
+    void hostingChangesDecodeAsThePhoneWritesThem()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        String head = "a".repeat(40);
+        String merge = """
+                {"change":{"kind":"merge"},"kind":"changePullRequest","target":{"expectedHead":"%s","hostingAccountID":"1","number":41,"workspaceID":"workspace"}}
+                """.formatted(head);
+        CompanionRequestContract.PullRequestTarget target = new CompanionRequestContract.PullRequestTarget("workspace", "1", 41, head);
+        assertThat(test.ledger.decode(merge.getBytes(StandardCharsets.UTF_8), CompanionRequestContract.Operation.class))
+                .isEqualTo(new CompanionRequestContract.ChangePullRequest(target, new CompanionRequestContract.MergeChange()));
+        String react = merge.replace("{\"kind\":\"merge\"}", "{\"add\":true,\"content\":\"HEART\",\"kind\":\"react\",\"subject\":\"IC_kwDOA2\"}");
+        assertThat(test.ledger.decode(react.getBytes(StandardCharsets.UTF_8), CompanionRequestContract.Operation.class))
+                .isEqualTo(new CompanionRequestContract.ChangePullRequest(target, new CompanionRequestContract.ReactChange("IC_kwDOA2", "HEART", true)));
+        String reopen = """
+                {"change":{"kind":"state"},"kind":"changeIssue","number":160,"workspaceID":"workspace"}
+                """;
+        assertThat(test.ledger.decode(reopen.getBytes(StandardCharsets.UTF_8), CompanionRequestContract.Operation.class))
+                .isEqualTo(new CompanionRequestContract.ChangeIssue("workspace", 160, new CompanionRequestContract.IssueState(Optional.empty())));
+        for (String invalid : ImmutableList.of(merge.replace("merge", "squash"), react.replace("HEART", "PARTY"), reopen.replace("{\"kind\":\"state\"}",
+                "{\"close\":\"duplicate\",\"kind\":\"state\"}"), reopen.replace("160", "0"))) {
+            assertThatThrownBy(() -> test.ledger.decode(invalid.getBytes(StandardCharsets.UTF_8), CompanionRequestContract.Operation.class))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
     void acceptsSwiftSignatureAndReturnsTheSameDurableAdmissionForRepeatedDelivery()
             throws Exception
     {

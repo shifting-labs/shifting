@@ -50,12 +50,16 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.An
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ApprovalAnswer;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.AssistantContext;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.AssistantMessage;
+import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ChangeIssue;
+import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ChangePullRequest;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ContinueTask;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.CreateWork;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.DraftWork;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.FindingAction;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.HomeAction;
+import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.IssueState;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.LinkWorkItem;
+import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.MergeChange;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.OpenTask;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.Operation;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.PullRequestTarget;
@@ -66,6 +70,8 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.Re
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ReplyTarget;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ReplyToDecision;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.Request;
+import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ResolveChange;
+import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ReviewChange;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.SetWorkItemCloseRule;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ShareSignIn;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.Steer;
@@ -75,6 +81,8 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.Ta
 import io.github.shiftinglabs.shifting.app.review.AgentReviewService;
 import io.github.shiftinglabs.shifting.app.review.ReviewFindingService;
 import io.github.shiftinglabs.shifting.app.review.ReviewPublicationService;
+import io.github.shiftinglabs.shifting.app.service.hosting.HostingReadSession;
+import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupPreferences;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupSettingsService;
@@ -86,14 +94,21 @@ import io.github.shiftinglabs.shifting.app.workitem.WorkItemService;
 import io.github.shiftinglabs.shifting.app.workspace.WatchRepositoryCommand;
 import io.github.shiftinglabs.shifting.app.workspace.WatchRepositoryPreview;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceDeletionService;
+import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingRead;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingService;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceRepositoryService;
 import io.github.shiftinglabs.shifting.core.domain.CloseRule;
 import io.github.shiftinglabs.shifting.core.domain.CompanionRequest;
 import io.github.shiftinglabs.shifting.core.domain.CompanionSourceDeletion;
 import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
+import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
+import io.github.shiftinglabs.shifting.core.hosting.HostingAccess;
+import io.github.shiftinglabs.shifting.core.hosting.HostingInstance;
+import io.github.shiftinglabs.shifting.core.hosting.HostingProvider;
+import io.github.shiftinglabs.shifting.core.hosting.HostingRepository;
+import io.github.shiftinglabs.shifting.core.hosting.HostingTarget;
 import io.github.shiftinglabs.shifting.core.review.AgentReview;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewConflictException;
@@ -101,7 +116,10 @@ import io.github.shiftinglabs.shifting.core.store.CompanionSourceStore;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockMakers;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.KeyPairGenerator;
@@ -165,6 +183,9 @@ class TestCompanionCommandExecutor
     private final WorkItemService work = mock(WorkItemService.class);
     private final WorkItemCloser closer = mock(WorkItemCloser.class);
     private final CompanionWorkDrafts drafts = mock(CompanionWorkDrafts.class);
+    private final WorkspaceHostingService hosting = mock(WorkspaceHostingService.class);
+    private final PullRequestService pulls = mock(PullRequestService.class);
+    private final CompanionHostingChanges changes = mock(CompanionHostingChanges.class);
 
     @Test
     void aDeletedConversationCannotBeRecreatedByAnOldRemoteRequest()
@@ -958,6 +979,55 @@ class TestCompanionCommandExecutor
         assertThatThrownBy(() -> new SubmitReview(target, "review", "MERGE", Optional.empty())).isInstanceOf(IllegalArgumentException.class);
     }
 
+    /** A change at the head the phone showed reads the pull request fresh first; the receipt names what happened on GitHub. */
+    @Test
+    void pullRequestAndIssueChangesRunOnThisMacsSignIn()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        HostingReadSession session = new HostingReadSession(1, "scope", new HostingAccess(new HostingInstance(1, HostingProvider.GITHUB, URI.create("https://github.com"),
+                URI.create("https://api.github.com")), "pat"));
+        HostingRepository repository = new HostingRepository(1, 1, "1", "owner/repo", URI.create("https://github.com/owner/repo"),
+                URI.create("https://github.com/owner/repo.git"), Optional.empty(), Optional.of("main"));
+        WorkspaceHostingRead workspace = new WorkspaceHostingRead(session, repository, "octocat");
+        when(hosting.captureRead("workspace")).thenReturn(workspace);
+        PullRequestRead route = new PullRequestRead(session, repository, 62, "octocat");
+        when(pulls.prepareRead("workspace", "owner/repo", 62)).thenReturn(route);
+        PullRequestDetail detail = mock(PullRequestDetail.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(detail.headSha()).thenReturn("a".repeat(40));
+        when(detail.state()).thenReturn("open");
+        when(detail.baseRef()).thenReturn("main");
+        when(pulls.refreshForAction(route)).thenReturn(detail);
+        PullRequestTarget target = new PullRequestTarget("workspace", "1", 62, "a".repeat(40));
+        when(changes.pullRequest(route, "a".repeat(40), "main", new MergeChange())).thenReturn("mergeQueued");
+
+        Request merge = request(new ChangePullRequest(target, new MergeChange()));
+        test.service.accept(CompanionRequestsFixture.signed(merge));
+        CompanionRequest.Result result = executor(test).execute(merge, test.rows.get(ID)).result();
+        assertThat(result.kind()).isEqualTo("change");
+        assertThat(result.id()).isEqualTo("mergeQueued");
+
+        // A head that moved since the phone showed it is refused before GitHub hears of it.
+        when(detail.headSha()).thenReturn("b".repeat(40));
+        assertThatThrownBy(() -> executor(test).execute(merge, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class)
+                .hasMessage("The pull request changed; view its current head before acting");
+
+        // A thread change needs no fresh read.
+        ResolveChange resolve = new ResolveChange("PRRT_1", true);
+        when(changes.pullRequest(route, "a".repeat(40), null, resolve)).thenReturn("resolved");
+        assertThat(executor(test).execute(request(new ChangePullRequest(target, resolve)), test.rows.get(ID)).result().id()).isEqualTo("resolved");
+
+        HostingTarget issues = workspace.target();
+        IssueState close = new IssueState(Optional.of("not_planned"));
+        when(changes.issue(issues, 160, close)).thenReturn("closed");
+        assertThat(executor(test).execute(request(new ChangeIssue("workspace", 160, close)), test.rows.get(ID)).result().id()).isEqualTo("closed");
+        when(changes.issue(issues, 160, close)).thenThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub did not confirm the change"));
+        assertThatThrownBy(() -> executor(test).execute(request(new ChangeIssue("workspace", 160, close)), test.rows.get(ID)))
+                .isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessage("GitHub did not confirm the change");
+        assertThatThrownBy(() -> new ReviewChange("COMMENT", " ")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new IssueState(Optional.of("duplicate"))).isInstanceOf(IllegalArgumentException.class);
+    }
+
     private static AgentReview review(AgentTask task)
     {
         Instant now = Instant.ofEpochMilli(NOW);
@@ -974,8 +1044,7 @@ class TestCompanionCommandExecutor
     {
         return new CompanionCommandExecutor(assistant, home, setup, starts, reviews, reviewFindings, reviewStore, turns, tasks, turnStore, queues, catalog, workItems,
                 approvals, decisions,
-                mock(WorkspaceHostingService.class), mock(PullRequestService.class), test.pairing,
-                clock, sources, signIns, mock(ReviewPublicationService.class), repositories, deletion, work, closer, drafts);
+                hosting, pulls, test.pairing, clock, sources, signIns, mock(ReviewPublicationService.class), repositories, deletion, work, closer, drafts, changes);
     }
 
     private static Request request(Operation operation)

@@ -48,6 +48,8 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.Ad
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.AnswerWorkItemClose;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ApprovalAnswer;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.AssistantMessage;
+import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ChangeIssue;
+import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ChangePullRequest;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ContinueTask;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.CreateWork;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.DraftWork;
@@ -152,6 +154,7 @@ public class CompanionCommandExecutor
     private final WorkItemService work;
     private final WorkItemCloser closer;
     private final CompanionWorkDrafts drafts;
+    private final CompanionHostingChanges changes;
     private final WorkspaceDeletionService deletion;
 
     public CompanionCommandExecutor(AssistantService assistant, CompanionHomeActions home, SetupSettingsService setup, ItemTaskStarter starts, AgentReviewService reviews,
@@ -159,8 +162,9 @@ public class CompanionCommandExecutor
             CompanionCatalogService catalog, CompanionWorkItemReader workItems, AgentApprovalStore approvals, AgentApprovalService decisions, WorkspaceHostingService hosting,
             PullRequestService pulls, CompanionPairingService pairing, Clock clock, CompanionSourceStore sources, CompanionSignIns signIns,
             ReviewPublicationService publications, WorkspaceRepositoryService repositories, WorkspaceDeletionService deletion, WorkItemService work,
-            WorkItemCloser closer, CompanionWorkDrafts drafts)
+            WorkItemCloser closer, CompanionWorkDrafts drafts, CompanionHostingChanges changes)
     {
+        this.changes = requireNonNull(changes, "changes is null");
         this.drafts = requireNonNull(drafts, "drafts is null");
         this.work = requireNonNull(work, "work is null");
         this.closer = requireNonNull(closer, "closer is null");
@@ -360,6 +364,26 @@ public class CompanionCommandExecutor
                 String said = answered(() -> closer.close(answer.workspaceId(), answer.workItemId()), "The issue or ticket couldn't be closed; see the work item on the Mac")
                         .closing().map(WorkItemClosing::detail).orElse("Closed");
                 yield done(said, "workItem", answer.workItemId(), Optional.of(answer.workspaceId()));
+            }
+            case ChangePullRequest change -> {
+                PullRequestTarget target = change.target();
+                PullRequestRead route = route(target);
+                String baseRef = null;
+                if (CompanionHostingChanges.atHead(change.change())) {
+                    baseRef = current(request, accepted, target, route).baseRef();
+                }
+                else {
+                    authorize(request, accepted);
+                }
+                String base = baseRef;
+                String outcome = answered(() -> changes.pullRequest(route, target.expectedHead(), base, change.change()), "GitHub didn't take the change; refresh and try again");
+                yield done("Done on GitHub", "change", outcome, Optional.of(target.workspaceId()));
+            }
+            case ChangeIssue change -> {
+                WorkspaceHostingRead workspace = checked(() -> hosting.captureRead(change.workspaceId()), "The workspace or hosting account is no longer available");
+                authorize(request, accepted);
+                String outcome = answered(() -> changes.issue(workspace.target(), change.number(), change.change()), "GitHub didn't take the change; refresh and try again");
+                yield done("Done on GitHub", "change", outcome, Optional.of(change.workspaceId()));
             }
             case RemoveRepository remove -> {
                 checked(() -> catalog.watchedWorkspace(remove.workspaceId()), "This repository is no longer here");
@@ -699,13 +723,14 @@ public class CompanionCommandExecutor
         }, "The workspace or hosting account is no longer available");
     }
 
-    private void current(Request request, CompanionRequest accepted, PullRequestTarget target, PullRequestRead route)
+    private PullRequestDetail current(Request request, CompanionRequest accepted, PullRequestTarget target, PullRequestRead route)
     {
         PullRequestDetail detail = checked(() -> pulls.refreshForAction(route), "The pull request could not be refreshed");
         authorize(request, accepted);
         require(Long.toString(route.session().accountId()).equals(target.hostingAccountId()) && target.expectedHead().equalsIgnoreCase(detail.headSha()),
                 "The pull request changed; view its current head before acting");
         require(detail.mergedAt() == null && "open".equalsIgnoreCase(detail.state()), "This pull request is no longer open");
+        return detail;
     }
 
     private void authorize(Request request, CompanionRequest accepted)
@@ -758,6 +783,8 @@ public class CompanionCommandExecutor
             case AnswerWorkItemClose value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.workspaceId(), observedAt);
             case DraftWork ignored -> {}
             case CreateWork value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.workspaceId(), observedAt);
+            case ChangePullRequest value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.target().workspaceId(), observedAt);
+            case ChangeIssue value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.workspaceId(), observedAt);
         }
     }
 

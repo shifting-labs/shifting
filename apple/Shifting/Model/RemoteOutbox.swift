@@ -282,6 +282,19 @@ final class RemoteOutbox {
       if entry.receipt != nil {
         return
       }
+      if entry.request.operation.isLiveOnly {
+        // Made now or not at all: one try by a live path, never again and never through iCloud, so a sleeping Mac never makes it later.
+        guard entry.delivery == .localUnsent, entry.request.expiresAt > now else { return }
+        var attempted = entry
+        attempted.delivery = .unconfirmed
+        try replace(attempted)
+        if let viaLink, let signed = await viaLink(.request(entry.signedRequest), entry.id) {
+          try check(current)
+          attempted.delivery = .link
+          try adopt(signed, for: attempted, now: now)
+        }
+        return
+      }
       let viaICloud = entry.request.accountScope == activeScope
       if viaICloud, entry.delivery != .localUnsent, try await readReceipt(entry, via: cloud, generation: current, now: now) {
         return
@@ -452,6 +465,11 @@ final class RemoteOutbox {
 
   /// A receipt the Mac sent over the link or its server after its first answer, such as a request completing, or while the
   /// request's iCloud save was still landing. One for a request busy with iCloud lands once that's done, so the two never race.
+  /// The latest receipt for a request this phone made, if one came.
+  func receipt(_ id: UUID) -> RequestReceipt? {
+    entries.first { $0.id == id }?.receipt
+  }
+
   func adoptLinkReceipt(_ signed: SignedPayload, now: Date = .now) {
     guard isEnabled, let requestID = try? RequestReceipt.decode(signed.payload).requestID else { return }
     guard !busy.contains(requestID) else {

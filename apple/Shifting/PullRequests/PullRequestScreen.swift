@@ -825,7 +825,7 @@ struct PullRequestScreen: View {
     }
     guard !store.isPreview else { return }
     Task {
-      if let failure = await sync.setViewed(path, viewed: viewed, number: request.number, workspaceID: request.workspaceID, macID: request.macID) {
+      if let failure = await sync.setViewed(path, viewed: viewed, number: request.number, workspaceID: request.workspaceID, macID: request.macID, store: store) {
         viewedNow[path] = before
         overlays.show(toast: failure)
       }
@@ -872,8 +872,8 @@ struct PullRequestScreen: View {
     Task {
       defer { posting = false }
       let failure = switch composing {
-      case .comment: await sync.comment(body, number: request.number, pullRequest: true, workspaceID: request.workspaceID, macID: request.macID)
-      case let .reply(target): await sync.reply(body, thread: target.thread, workspaceID: request.workspaceID, macID: request.macID)
+      case .comment: await sync.comment(body, number: request.number, pullRequest: true, workspaceID: request.workspaceID, macID: request.macID, store: store)
+      case let .reply(target): await sync.reply(body, thread: target.thread, number: request.number, workspaceID: request.workspaceID, macID: request.macID, store: store)
       }
       if let failure {
         overlays.show(toast: CommentSheet.failure(failure))
