@@ -2584,7 +2584,7 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   onAppNoticeOpen: (callback: (target: { taskId: string; workspaceId: string; turnId: string | null; reviewId: string | null; workItemId: string | null;
     artifact: boolean }) => void) => () => void;
   setNoticeSource: (key: string, taskId: string | null) => Promise<void>;
-  /** The notices the Assistant panel lists; each new one also shows once as the bottom-right alert. */
+  /** The notices Decide and the task pills list; each new one also shows once as the bottom-right alert. */
   readAppNotices: () => Promise<NoticeSnapshot>;
   onAppNotices: (callback: (state: NoticeSnapshot) => void) => () => void;
   openAppNotice: (id: string) => Promise<void>;
@@ -2592,7 +2592,7 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   removeAppNotice: (id: string) => Promise<void>;
   /** ⌘J from any page, browser tab or editor; `open` when ⌥Space brought Shifting forward from another app, which only opens it. */
   onAssistantToggle: (callback: (open?: boolean) => void) => () => void;
-  /** Answer on an approval or question alert: the notice whose card the panel opens at. */
+  /** Answer on an approval or question alert: the notice whose card Decide opens at. */
   onAssistantOpenCard: (callback: (id: string) => void) => () => void;
   savePat: (pat: string) => Promise<boolean>;
   hasPat: () => Promise<boolean>;
@@ -3292,7 +3292,7 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   listCalendarConversations: () => Promise<AssistantSummaryDto[]>;
   /** One conversation; one nobody wrote in yet is empty. */
   getAssistantConversation: (conversationId: string) => Promise<AssistantViewDto>;
-  /** The reply runs in the background; the same key twice adds the message once. A conversation id the panel made up begins a new one. */
+  /** The reply runs in the background; the same key twice adds the message once. A conversation id the bar made up begins a new one. */
   sendAssistantMessage: (conversationId: string, text: string, visible: string[], onScreen: string | null, key: string, shared?: string[], ask?: AssistantAskDto,
     intent?: AssistantIntent, target?: AssistantTargetDto)
     => Promise<{ itemId: string }>;
@@ -3301,7 +3301,7 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   stopAssistant: (conversationId: string) => Promise<void>;
   /** Runs the conversation's last message again after a failed reply. */
   retryAssistant: (conversationId: string) => Promise<{ itemId: string }>;
-  /** Keeps a receipt for a card answered with its own button in the panel, in the conversation on screen. */
+  /** Keeps a receipt for a card answered with its own button in a conversation, in that conversation. */
   recordAssistantAnswer: (conversationId: string, approvalId: string) => Promise<void>;
   /** Keeps the receipt for a draft the user created with its own button. */
   recordAssistantDraft: (conversationId: string, itemId: string) => Promise<void>;

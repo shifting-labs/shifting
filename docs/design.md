@@ -27,7 +27,7 @@ and the resulting changes close enough to inspect together.
 | --- | --- |
 | Home and workspaces | Follow repositories, activity, and work that needs attention. |
 | Today | Start each working day with a few things worth doing first, each with its reason, picked by fixed rules from your own work; see what finished work gave and where to grow next. |
-| Assistant | Ask about your day, find and open your work, start tasks, and answer them from one panel. |
+| Assistant | Ask about your day, start or steer tasks, and point at what you mean, from one bar on every page; follow its tasks from pills beside it. |
 | Dictation | Speak into any composer, in your language or translated into another, and have it sent when you stop talking, after a countdown you can stop. |
 | Development tasks | Give Codex or Claude a request, follow its progress, inspect changes, and continue the conversation. |
 | Pull-request review | Understand the purpose of a change, read patches and checks, discuss findings privately, and choose what to publish. |
@@ -209,6 +209,18 @@ The Assistant is one place to ask, decide, and understand results. Independent
 tasks and result interpretation can run in parallel behind it. A slow result
 review must not occupy the user's conversation, and stopping a reply is separate
 from stopping the work it describes.
+
+It is one bar at the top right of every page. The user says what they want, and
+the bar offers what Enter will do before anything is sent: only an answer, a new
+task, or the next turn of the task on screen, guessed on the Mac with no model
+call. To be precise, the user points instead of describing: a second ⌘J puts
+letters on what the page holds, such as lines of a change, a failing check, a
+comment or a card. What is picked goes to the Assistant as a reference, and its
+words or code as data, so only the user's own words can ask for anything. A task
+the Assistant starts gets the user's words as its request and the Assistant's
+notes as context, and the user can look the task over before it starts. Running
+tasks follow as pills beside the bar, and what waits on the user stays in
+Decide.
 
 Follow-up belongs to a durable relationship between a chat and its work. History
 provides evidence; explicit follow state determines what needs attention. The

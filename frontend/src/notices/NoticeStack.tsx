@@ -57,7 +57,7 @@ function NoticeCard({ notice, active, onDismiss, onOpen }: { notice: AppNotice; 
   </article>;
 }
 
-/** The bottom-right alert: the newest notice not seen yet. Every notice waits in the Assistant panel, the one inbox. */
+/** The bottom-right alert: the newest notice not seen yet. Every notice waits in Home's Decide or a task's pill. */
 export default function NoticeStack({ bridge = window.noticeBridge }: { bridge?: NoticeBridge }) {
   const [state, setState] = useState<NoticeSnapshot>({ notices: [], popupIds: [], viewedIds: [], active: false, maxHeight: 600 });
   const [error, setError] = useState<{ id: string; message: string } | null>(null);
@@ -100,7 +100,7 @@ export default function NoticeStack({ bridge = window.noticeBridge }: { bridge?:
   return <div ref={root} className="app-notices" style={{ '--notice-max-height': `${state.maxHeight}px` } as CSSProperties}>
     <span className="app-notices__sr" role="status" aria-live="polite" aria-atomic="true">{announcement}</span>
     <section className="app-notices__cards" aria-label="App notices">
-      {/* × only closes the alert; the notice stays in the Assistant panel. */}
+      {/* × only closes the alert; the notice stays in Decide. */}
       <NoticeCard key={alert.id} notice={alert} active={state.active} onDismiss={seen => act(bridge.dismiss(alert.id, seen), 'Unable to dismiss this notice.')}
         onOpen={() => act(bridge.open(alert.id), 'Unable to open this notice. Try again.')} />
     </section>

@@ -47,11 +47,11 @@ export type NoticeBridge = {
   open: (id: string) => Promise<void>;
   resize: (height: number) => void;
 };
-/** Approvals and AskUserQuestion cards; an alert's Answer opens the Assistant panel at the card, which has the task's own buttons. */
+/** Approvals and AskUserQuestion cards; an alert's Answer opens Home's Decide at the card, which has the task's own buttons. */
 export const APPROVAL_NOTICE = 'approval:';
 /** An Artifacts question that timed out; its `taskId` is the conversation's id, and opening it shows the conversation. */
 export const ARTIFACT_NOTICE = 'artifact:';
-/** A rule whose record lets it move up to Suggest; it belongs to no task, so its alert's Answer opens the panel at its card. */
+/** A rule whose record lets it move up to Suggest; it belongs to no task, so its alert's Answer opens Decide at its card. */
 export const RULE_NOTICE = 'rule:';
 /**
  * A kind of decision the user agreed with the Assistant on five times in a row, ready to move up; like a rule's, it belongs to no task.
@@ -96,7 +96,7 @@ export const NOTICE_LABELS: Record<NoticeKind, string> = {
   FAILURE: 'Turn failed', RECOVERY: 'Check the task', STUCK: 'Looks stuck', QUEUE_PAUSED: 'Resume the queue', CI_ATTENTION: 'Check CI',
   NEXT_WORK: 'Next in Epic', REMINDER: 'Reminder',
 };
-/** What opening a notice shows, as its button says, on its alert and in the Assistant panel alike. */
+/** What opening a notice shows, as its button says, on its alert and in Decide alike. */
 export const NOTICE_ACTIONS: Record<NoticeKind, string> = {
   TURN_FINISHED: 'View result', QUESTION: 'Reply', APPROVAL: 'Review request', FAILURE: 'View log', RECOVERY: 'Inspect task', STUCK: 'View task',
   QUEUE_PAUSED: 'View queue', CI_ATTENTION: 'View task', NEXT_WORK: 'Open work', REMINDER: 'Open day',
@@ -106,7 +106,7 @@ export const noticeLabel = (notice: AppNotice): string => notice.id.startsWith(R
     : notice.id.startsWith(REPLIES_NOTICE) ? notice.expiresAt === undefined ? 'Replies ready' : 'Posting replies'
     : notice.reviewId === null ? NOTICE_LABELS[notice.kind]
       : notice.kind === 'TURN_FINISHED' ? 'Review finished' : notice.kind === 'FAILURE' ? 'Review failed' : NOTICE_LABELS[notice.kind];
-/** What an alert's button says: a card answered in the panel says Answer; a rule's finished work opens. */
+/** What an alert's button says: a card answered in Decide says Answer; a rule's finished work opens. */
 export const noticeAction = (notice: AppNotice): string => notice.id.startsWith(APPROVAL_NOTICE) || notice.id.startsWith(RULE_NOTICE)
   || notice.id.startsWith(DECIDE_NOTICE) ? 'Answer'
   : notice.id.startsWith(RULE_RESULT_NOTICE) ? 'Open' : notice.id.startsWith(REPLIES_NOTICE) ? 'Review' : NOTICE_ACTIONS[notice.kind];

@@ -55,7 +55,7 @@ export class NoticeHost {
     const child = (event: IpcMainInvokeEvent | IpcMainEvent): void => {
       if (!this.view || event.sender !== this.view.webContents || event.senderFrame !== event.sender.mainFrame) throw new Error('Unknown notice surface');
     };
-    // The Assistant panel lists the same notices, so the main window may read and open them too.
+    // Home's Decide and the task pills list the same notices, so the main window may read and open them too.
     const ownerOrChild = (event: IpcMainInvokeEvent): void => { if (!owner(event)) child(event); };
     ipcMain.handle('notices:read', event => { ownerOrChild(event); return this.snapshot(); });
     ipcMain.handle('notices:dismiss', (event, id: unknown, seen: unknown) => {
@@ -65,7 +65,7 @@ export class NoticeHost {
       else this.store.dismiss(id);
       this.publish();
     });
-    // Only the panel clears a notice for good; an alert's × just closes the alert.
+    // Only the main window clears a notice for good; an alert's × just closes the alert.
     ipcMain.handle('notices:remove', (event, id: unknown) => {
       if (!owner(event)) throw new Error('Unknown notice owner');
       if (typeof id !== 'string') throw new Error('Invalid notice');
@@ -257,7 +257,7 @@ export class NoticeHost {
     }
     const viewState = JSON.stringify(state);
     if (this.view && viewState !== this.viewState) { this.viewState = viewState; this.view.webContents.send('notices:changed', state); }
-    // Window events publish often; the panel and the sidebar's unread dot need only a changed list or viewed set.
+    // Window events publish often; Decide, the pills and the sidebar's unread dot need only a changed list or viewed set.
     const notices = JSON.stringify([state.notices, state.viewedIds]);
     if (notices !== this.mainNotices) { this.mainNotices = notices; window.webContents.send('notices:changed', state); }
     this.layout();

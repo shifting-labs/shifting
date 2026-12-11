@@ -53,7 +53,7 @@ and tokens from every address it sends. The Assistant answers such a question
 with the Browser model, inherited from Development until chosen, and fences each
 page's title and text in its prompt as data. A conversation that holds any page,
 title or selected text runs without the Assistant's acting tool, in Ask and in
-the Assistant panel alike, so a page's words can't start or change work; the
+the Assistant's bar alike, so a page's words can't start or change work; the
 answer's buttons act on the user's click. The page text stays with its message;
 the conversation view and history leave it out.
 
@@ -93,12 +93,12 @@ authenticated `/agent/notices` endpoint. Electron polls this local snapshot and
 keeps delivery deduplication and recent notices in memory for the session.
 Explicitly dismissed notice IDs are atomically saved in Electron's local app data
 before removing the card and restored before the first notice snapshot is applied.
-The Assistant panel lists the current notices and answers approvals and questions
-with each task's own buttons. While the panel is closed, a separate sandboxed
-`WebContentsView` shows one short alert at the bottom right, above browser and
-editor views. Its restricted bridge can read, dismiss, resize, and open the panel
-at a notice or navigate to a validated task; it cannot approve or execute task
-actions. Recovery notices wait for ordinary shutdown cleanup to settle before
+Home's Decide and the task pills beside the Assistant's bar list the current
+notices and answer approvals and questions with each task's own buttons. A
+separate sandboxed `WebContentsView` shows one short alert at the bottom right,
+above browser and editor views. Its restricted bridge can read, dismiss, resize,
+and open a notice at its card in Decide or navigate to a validated task; it
+cannot approve or execute task actions. Recovery notices wait for ordinary shutdown cleanup to settle before
 announcing a block. While another app is in front, Electron also shows a new
 alert as a macOS notification whose click takes the alert's own path, and the
 Dock badge counts the notices that need the user.
@@ -1413,16 +1413,16 @@ excerpted criteria of that Epic's work and picks one; an unusable answer keeps
 the first. The pick lives in memory as a notice on the merged work's task and
 starts nothing.
 
-The Assistant panel keeps a conversation for each topic, each with its own
-tools-only session and folder, resumed when the user goes back to it from the
-history. Each conversation serializes its own foreground replies; another
+Each Assistant conversation keeps its own tools-only session and folder,
+resumed when the user goes back to it from the bar's list or the conversations
+page. Each conversation serializes its own foreground replies; another
 conversation can answer concurrently, and Stop addresses only that conversation.
 Each saved user message has a durable queued/running delivery marker. Admission
 saves both together; completion appends the answer and settles delivery together.
 Restart resumes messages that never started, while an abandoned running message
 gets an interruption receipt and is never blindly replayed. Stop cancels that chat’s
 waiting messages as well as its current reply; pending chats survive retention.
-The panel names a new conversation itself, so a message sent twice still begins
+The bar names a new conversation itself, so a message sent twice still begins
 it once. A session has no shell, file or web tools, only
 `assistant_context`, which reads the agenda's stored data plus what runs now,
 what is on screen and what a search of stored items finds, `assistant_act`, and
@@ -1437,8 +1437,8 @@ that every agent turn and the Assistant then follow. When the user says what
 makes a pull request good, `assistant_show` offers those rules as one card,
 for every repository or one handed out in the conversation; only the user's
 Save adds the rules they kept to the brief's lists. A list it shows holds only references
-the user could see, on screen or handed out in that conversation, and the panel
-draws each row from the app's own stores, so titles stay data. It opens a page
+the user could see, on screen or handed out in that conversation, and the app
+draws each row from its own stores, so titles stay data. It opens a page
 or such an item only on the user's own words, checked as for an action, and
 leaves a receipt. A pull request's card carries Approve, Merge, Comment and
 Close, which are the user's clicks through the pull request page's own paths:
@@ -1459,7 +1459,19 @@ the bar asks for the task as a draft instead: `assistant_show` shows the words
 and the notes, the user edits them, and their Start click starts the task once,
 under the id the draft names. A reply to a task at work waits in its
 queue behind the current turn; steering it into that turn stays the task page's
-button. Words the message says not to do, such as "push to main" in "don't push
+button.
+
+The bar sends each message with what the user picked it to do, which the
+Assistant does rather than guesses. Just answer, and Tab's draft, run without
+`assistant_act`. This task never reaches the model: the words go to the task on
+screen through the same path as a reply typed on a report, as a new turn or
+queued behind the one at work, and the conversation keeps the message and its
+receipt. A message may also carry what the user pointed at from the bar: an
+item's ref, the bar's name for it, and, for code or a check's log that Shifting
+does not store, what the page showed. The message may act on that ref, which
+stays served for the rest of the conversation. The prompt names it and fences
+what the page showed, as a web page's text is fenced, and a conversation view
+leaves that text out. Words the message says not to do, such as "push to main" in "don't push
 to main", are refused, and each receipt shows the exact words acted on. By words
 it answers only Claude shell commands that stay in the sandbox, with Allow once
 or Deny, and question cards; everything else stays a button. It may also mark an
@@ -1555,7 +1567,7 @@ automation still owns authorized delivery and CI repair. Uncertain external acti
 are not replayed. Reports retain continuation outcomes; delivery and continuation
 decisions are logged by task/result ID for interruption and recovery analysis.
 
-The panel folds earlier reports into the current work card’s Activity while keeping
+The conversation folds earlier reports into the current work card’s Activity while keeping
 live decisions independently answerable. Ask about this resolves the selected
 source turn server-side and opens the existing read-only discussion service from
 its saved answer. It does not submit task input or restart work.

@@ -15,7 +15,7 @@
 /** The parts of one Electron key press that tell the Assistant shortcut from the rest. */
 export type ShortcutInput = { type: string; key: string; meta: boolean; shift: boolean; alt: boolean; control: boolean };
 
-/** Whether a press is ⌘J alone, which opens and closes the Assistant panel from any page, web page or editor. */
+/** Whether a press is ⌘J alone, which puts the caret in the Assistant's bar from any page, web page or editor, and pressed again there points. */
 export function isAssistantShortcut(input: ShortcutInput): boolean {
   return input.type === 'keyDown' && input.meta && !input.shift && !input.alt && !input.control && input.key.toLowerCase() === 'j';
 }

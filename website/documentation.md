@@ -82,6 +82,7 @@ or the code editor. Finish or dismiss an open dialog before navigating.
 | **⌥⌘4** | Recent |
 | **⌥⌘5** | Pull requests |
 | **⌘,** | Settings; repository settings from a workspace |
+| **⌘J** | The Assistant's bar; press it again there to point at something on the page |
 | **⇧⌘N** | Focus or open the current workspace's task composer |
 | **⌘\\** or **⌃⌘T** | Open tasks in the current workspace, or in every workspace outside one |
 | **⌃⌘S** | Show or hide your work list |
@@ -149,9 +150,8 @@ left side with its own list of sections; **Back to app** returns.
 Home puts what waits on you first, one card at a time. The tabs above the card
 are **Decide**, **Today**, **My work**, **Updates**, and **Week**; the card
 keeps its size and place as you switch. With the Assistant on, its message box
-is under the card and your running tasks are under that, one line each. The
-button at the top right opens the [Assistant's
-panel](#assistant), which starts closed, with **My work** and **Finished**. A
+is under the card, for asking about it, and the [Assistant's bar](#assistant) is
+at the top right of every page, with your running tasks as pills beside it. A
 workspace holds a repository’s tasks, PRs, work items, commits, and memory.
 
 - **Decide** shows what waits on you, one card at a time: people and the issues
@@ -219,8 +219,8 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   you change it, and nothing is posted until you send it. See
   [Reply in a review thread](#reply-in-a-review-thread).
 - **Today** suggests what to work on; see
-  [Plan the day with Today](#plan-the-day-with-today). **Finished**, in the
-  panel, lists what you handled today and decided in the last 24 hours.
+  [Plan the day with Today](#plan-the-day-with-today). **Finished**, a fold in
+  **Updates**, lists what you handled today and decided in the last 24 hours.
 - **My work** sorts your issues, tickets, tasks, and PRs into **In progress**,
   **In review**, **Needs you**, and **Ready to merge**. On Home, its card says
   what waits on you and counts each stage, then lists each stage's work, up to
@@ -228,10 +228,8 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   button. On your own pull requests that button takes the step, such as
   **Merge**, **Mark ready**, **Fix it**, or **Rerun checks**, and those lead
   their stage. Each waits five seconds, with **Undo** in its place. **Show all my work**, in the card's head, opens
-  **All my work**, and the Assistant's panel lists the same work beside Home. A
-  task waiting for your approval or answer
-  counts under the Assistant's **Decision** and keeps its lane here with a mark
-  that opens it.
+  **All my work**. A task waiting for your approval or answer counts under
+  **Decide** and keeps its lane here with a mark that opens it.
   Incoming comments and
   review feedback on your open, non-draft PRs move them to **Needs you** until
   you reply or push an update; opening a PR does not clear that feedback.
@@ -399,7 +397,7 @@ own pull requests' next steps wait in **Decide** instead.
 - Letting a waiting agent go on, by allowing what it asked or answering its
   question, counts as **Unblocked**. Your first step in an area new to you
   counts as **Learned**. Each is effort 1.
-- **Growth**, from Week, opens in the panel and shows each area's
+- **Growth**, from Week, opens in Week and shows each area's
   effort week by week. An area is Contributor at 10, Regular at 40, and Go-to
   at 120 once three or more people asked you for reviews there in 90 days.
   Medals mark firsts and levels, and each names the pull request, issue or
@@ -472,37 +470,40 @@ The Assistant can also set a reminder for you, which its receipt can undo.
 
 ## Use the Assistant
 
-Bring your day and waiting tasks into one conversation. Turn on **Enable
-Assistant** in **Settings → Agents → Features**; each message uses your model
-allowance.
+Ask about your day, start or steer tasks, and point at what you mean, from one
+bar at the top right of every page. Turn on **Enable Assistant** in **Settings →
+Agents → Features**; each message uses your model allowance.
 
-1. Press **⌘J** to open the Assistant over the page, or
-   **⌥Space** from another app, which brings Shifting to the front with it
-   open. Ask what needs you, about the item on screen, or what you did in an
-   area over the last 90 days. The item on screen goes along as **On screen**;
-   click its **×** to leave it out.
-2. The pills under the message box open one view each: **All**, **Decision**,
-   **Running**, **Results**, **Today**, and **My work**. Click the open pill
-   again to go back to the conversation. **Decision** holds what waits on you:
-   answer approvals and questions on their cards, act on a review's findings,
-   or take a result's last step, such as **Merge**. A failed turn waits there
-   too, with why. **Results** keeps finished work that needs nothing from you.
-   A result you open leaves its view.
-3. Start a new topic with **New conversation** or **⌘N**. After 15 minutes
-   away, ⌘J opens on a new one; the clock button goes back to an earlier one.
-   Keep typing while it answers: your messages wait in order, and tasks and
-   result reviews run in the background. **Stop this reply** stops the reply
-   and the messages waiting behind it.
+1. Press **⌘J** to put the caret in the bar, or **⌥Space** from another app,
+   which brings Shifting to the front with it. What the page shows goes along
+   as a chip; click its **×** to leave it out.
+2. Type, and the bar offers what **Enter** will do: **Just answer**, **New
+   task**, or on a task's page **This task**, which sends your words straight
+   into that task. **↑↓** picks another, and **⌘Enter** always just answers.
+   **Tab** shows the task before it starts: your words and the Assistant's
+   notes, both yours to edit, then **Start task**.
+3. To be exact, point instead of describing: press **⌘J** again, and a letter
+   shows on each thing you can pick, such as the pull request, a file or lines
+   you picked in its changes, a failing check, a comment, a finding, a Decide
+   card, or the task. Type the letter or click the thing, then choose what to do
+   with it, or type your own words after its choice. Text you select before
+   ⌘J is picked at once. The Assistant reads what you pick as information,
+   never as your request.
 
-On Home, the Assistant sits beside the page, and you write in Home's own
-message box, under the card. The button at Home's top right opens and
-closes the panel; ⌘J opens the Assistant over Home as on any other page. Its
-tabs are **My work** and **Finished**.
-Running tasks show under the box, one line each with what the task does now
-and how long it has run. Click a line to see its five newest steps, and
-**Open** for all of it: its plan, **Stop**, a message to the agent, and its
-conversation. What waits on you is in **Decide** on [Home](#workspaces), one
-card at a time, and each action there waits five seconds with **Undo**.
+The answer opens under the bar, with a box for a follow-up and **Open
+conversation**. **Esc** puts it away and keeps the conversation. An empty bar
+lists your three newest conversations and **All conversations**, and words you
+type also match past conversations, so you can go on in one. Keep typing while
+it answers: your messages wait in order, and **Stop this reply** stops the
+reply and the messages waiting behind it.
+
+Tasks at work show as pills beside the bar: **Working**, **Waiting on you**, or
+**Done** with a report you haven't read. Click one for its report or question,
+its newest steps, **Stop**, a reply box, and the notes the Assistant gave it. In
+a narrow window they fold into one count. A task the Assistant starts reads
+its notes first, but only your words can ask it to push or comment. What waits
+on you is in **Decide** on [Home](#workspaces), one card at a time, and each
+action there waits five seconds with **Undo**.
 
 ### Work on a review comment
 
@@ -595,15 +596,8 @@ Each card keeps its own unsent words and who you chose. Words that could not be
 sent come back to their own card with the reason. A card stays while its
 message box holds words or takes dictation.
 
-To start a conversation that isn't about the card, click the **×** on its
-**About** tag, or press **⌘N**. A new conversation runs in the background, and
-the rocket button beside the options shows it: questions arrive in **Decide**
-and finished work in **Finished**. Turn the rocket off and **Send** opens the
-conversation in the Assistant's window instead. The clock button lists earlier
-conversations; one chosen there takes the cards' place, where **Back to the
-cards** or **Esc** leaves it and **Open** shows it in a window. The options
-button at the left of the box opens **Rules** and the Assistant's settings.
-Commands such as `/contribute` are offered in a new conversation.
+To ask about anything else, or to start something new, use the bar at the
+top right (**⌘J**). Commands such as `/contribute` are offered there.
 
 In any message box, **→** in an empty box types the grey hint, so you can
 send it or go on from it.
@@ -815,8 +809,8 @@ message, so it needs none of the switches above.
 
 To talk to an agent yourself, choose it in Home's message box under a pull
 request's or a task's card, or start the message with **@dev** or
-**@reviewer**; **@** lists the ones the card has. You can also name one in ⌘J
-while that pull request or task is open. The Assistant's model doesn't read the
+**@reviewer**; **@** lists the ones the card has. You can also name one in the
+bar (**⌘J**) while that pull request or task is open. The Assistant's model doesn't read the
 message:
 
 - On your own pull request, **@dev** goes to its development task and
@@ -1727,7 +1721,7 @@ what happened, why, what the rule did and your answer so far, with a link to
 **Rules**. A card no rule touched, such as your own pull request in **Decide**,
 names none.
 
-**Finished**, in Home's panel, lists what the Assistant did on its own in the
+**Finished**, a fold in Home's **Updates**, lists what the Assistant did on its own in the
 last day under **The Assistant**: the cards Decide for me answered, and the work
 rules did or prepared. Each row names its rule. Open a row to see why, and
 choose **Wrong** on an answer Decide for me gave so it asks you about that kind
@@ -1772,8 +1766,8 @@ watching**; nothing moves up by itself. Choosing **Watch** moves it back.
 
 In Suggest, a review rule reviews the pull request with its instructions as the
 focus and keeps the findings as drafts, and an issue rule starts a task that
-only commits on your Mac. The result waits in the Assistant’s **Decision**
-view: **Open** it to publish, push, or continue it, or **Dismiss** it. A
+only commits on your Mac. The result waits in **Decide** on Home: **Open** it
+to publish, push, or continue it, or **Dismiss** it. A
 finding published as written agrees; changing the work first counts as edited.
 Suggestions and automatic private reviews share a limit of 3 starts per rule
 and 10 total per local day. Merges and permission resolutions
@@ -2166,8 +2160,8 @@ The round button at the bottom left of each page switches between
 **Assistant**, **Work**, and **Settings**. A dot on it means a task is running
 or a request is on its way to a Mac.
 
-- **Assistant:** Home shows **Decide**, **Today**, and **Finished**, as on the
-  Mac, with your tasks under them. Cards from all your Macs appear together,
+- **Assistant:** Home shows **Decide**, **Today**, and **Finished**, with your
+  tasks under them. Cards from all your Macs appear together,
   each naming its Mac. A card says what happened, the facts that matter, and
   its options, the best one marked **Recommended**; tap one to act. An answer
   waits five seconds with **Undo** before it goes; while its Mac sleeps,

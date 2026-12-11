@@ -588,7 +588,7 @@ async function openAssistantAnywhere(): Promise<void> {
   const front = mainWindow !== null && !mainWindow.isDestroyed() && mainWindow.isFocused();
   if (!front) await revealWindow();
   mainWindow?.webContents.focus();
-  // From another app it opens, even when the panel was left open there.
+  // From another app it only puts the caret in the bar, even when the bar was left open there.
   mainWindow?.webContents.send('assistant:toggle', !front);
 }
 

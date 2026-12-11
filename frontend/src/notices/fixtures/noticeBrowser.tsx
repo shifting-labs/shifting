@@ -127,27 +127,27 @@ export async function run() {
     view.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); await wait();
     [...timers.values()][0].callback(); await wait();
     assert(dismissed.join() === 'done' && !seen.includes('done') && state.notices.some(notice => notice.id === 'done'),
-      'An expired completion only stops alerting; it stays for the panel, still unseen');
+      'An expired completion only stops alerting; it stays for Decide, still unseen');
     front = alert();
     assert(front !== null && front.classList.contains('is-approval') && host.querySelectorAll('.app-notice').length === 1, 'The next newest notice alerts once the last one closes');
     assert(Number(timers.size) === 0, 'An alert that needs the user does not expire');
-    const answer = action(); assert(answer?.textContent === 'Answer', 'An approval alert answers in the Assistant panel');
+    const answer = action(); assert(answer?.textContent === 'Answer', 'An approval alert answers in Decide');
     rejectOpen = true; answer.click(); await wait();
     assert(alert()?.classList.contains('is-approval') && host.querySelector('[role="alert"]')?.textContent === 'Unable to open this notice. Try again.',
       'A failed Answer keeps the alert to try again');
     rejectOpen = false; answer.click(); await wait();
-    assert(opened.join() === 'approval:a' && !host.querySelector('[role="alert"]'), 'Answer goes to the host, which opens the panel at the card');
+    assert(opened.join() === 'approval:a' && !host.querySelector('[role="alert"]'), 'Answer goes to the host, which opens Decide at the card');
     front = alert();
     assert(front !== null && front.classList.contains('is-question') && action()?.textContent === 'Answer'
       && front.querySelector('.app-notice__message')?.textContent === 'Should interrupted tasks resume automatically?'
-      && front.querySelector('.app-notice__head')?.textContent?.startsWith('Answer question'), 'A question card alerts with what the agent asked and answers in the panel');
+      && front.querySelector('.app-notice__head')?.textContent?.startsWith('Answer question'), 'A question card alerts with what the agent asked and answers in Decide');
     const close = front.querySelector<HTMLButtonElement>('.app-notice__close'); assert(close, 'The alert has a close button');
     rejectDismiss = true; close.click(); await wait();
     assert(alert()?.classList.contains('is-question') && action()?.textContent === 'Answer'
       && host.querySelector('[role="alert"]')?.textContent === 'Unable to dismiss this notice.', 'A failed close keeps the alert');
     rejectDismiss = false; close.click(); await wait();
     assert(dismissed.at(-1) === 'approval:q' && seen.join() === 'approval:q' && state.notices.some(notice => notice.id === 'approval:q') && !opened.includes('approval:q')
-      && !host.querySelector('[role="alert"]'), '× only closes the alert as seen; the notice stays for the panel');
+      && !host.querySelector('[role="alert"]'), '× only closes the alert as seen; the notice stays for Decide');
     assert(alert()?.classList.contains('is-question') && action()?.textContent === 'Reply', 'A task waiting for a reply keeps Reply');
     action()?.click(); await wait();
     assert(opened.at(-1) === 'question:t', 'Reply opens its task');
@@ -159,7 +159,7 @@ export async function run() {
     state = { ...state, notices: [make('viewed', 'TURN_FINISHED')], popupIds: [], viewedIds: ['viewed'] }; listener(state); await wait();
     assert(!host.querySelector('.app-notice'), 'The visible task never alerts');
     state = { ...state, notices: [...state.notices, make('earlier', 'QUESTION', 5)] }; listener(state); await wait();
-    assert(!host.querySelector('.app-notice'), 'A notice that was there before the app started waits in the panel');
+    assert(!host.querySelector('.app-notice'), 'A notice that was there before the app started waits in Decide');
     state = { ...state, notices: [...state.notices, make('unviewed', 'QUESTION')], popupIds: ['unviewed'] }; listener(state); await wait();
     assert(host.querySelectorAll('.app-notice').length === 1 && host.querySelector('.is-question'), 'Other tasks still alert while the viewed task stays quiet');
     state = { ...state, notices: [make('last', 'TURN_FINISHED')], popupIds: ['last'], viewedIds: [] }; listener(state); await wait();

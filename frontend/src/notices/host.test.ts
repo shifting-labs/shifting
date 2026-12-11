@@ -147,7 +147,7 @@ it('fits the native hit area to the alert and ignores invalid heights', async ()
 it.each([
   { kind: 'APPROVAL', id: 'approval:one' },
   { kind: 'QUESTION', id: 'approval:ask' },
-] as const)('answers a $kind alert at its Assistant panel card, while the panel still opens the task', async ({ kind, id }) => {
+] as const)('answers a $kind alert at its card in Decide, while Decide still opens the task', async ({ kind, id }) => {
   const { host, read, open, window } = setup();
   await host.refresh();
   const current: AppNotice = { ...notice, id, kind };
@@ -175,7 +175,7 @@ it.each([
   host.stop();
 });
 
-it.each(['TURN_FINISHED', 'APPROVAL'] as const)('removes %s notices from the panel without restoring them on refresh or handling their task', async kind => {
+it.each(['TURN_FINISHED', 'APPROVAL'] as const)('removes %s notices from Decide without restoring them on refresh or handling their task', async kind => {
   const { host, read, open, clear, window } = setup();
   const current = { ...notice, kind, occurredAt: new Date().toISOString() };
   await host.refresh(); read.mockResolvedValue([current]); await host.refresh();
