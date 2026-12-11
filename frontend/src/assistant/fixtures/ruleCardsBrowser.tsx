@@ -321,7 +321,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         assert(JSON.stringify(answers[0]) === JSON.stringify(['c1', 'cal-1', { send: true, time: 1, remind: false }]) && answered === 1,
           `Send invite sends the chosen time without the reminder: ${JSON.stringify(answers)}`);
         button('Edit', fixture.host).click(); await settle();
-        assert(edited[0]?.start === INVITE.calendar?.times[1].start && edited[0]?.guests.join() === 'dana@acme.dev,robin@acme.dev', 'Edit opens the editor filled in');
+        assert(edited[0]?.start === INVITE.calendar?.times[1].start && edited[0]?.guests.join() === 'dana@acme.dev,robin@acme.dev'
+          && edited[0]?.meet === true, 'Edit opens the editor filled in, keeping the Meet link');
         assert(JSON.stringify(answers[1]) === JSON.stringify(['c1', 'cal-1', { send: false, edited: true }]), 'Saved there, the offer is answered');
         show(MOVE, false);
         assert(text().includes('1 guest · all free') && text().includes('Email to 1 guest') && text().includes('from you@acme.dev'), `A move shows its guests and email: ${text()}`);

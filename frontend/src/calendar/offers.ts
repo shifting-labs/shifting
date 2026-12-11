@@ -17,7 +17,7 @@ import { useSyncExternalStore } from 'react';
 /** What the Assistant's Calendar cards and the open Calendar pass each other: they are drawn by different parts of the window. */
 
 /** A new event's values for the event editor, as an offer has them. */
-export type EventValues = { profile: string; calendarId: string; title: string; start: string; end: string; guests: string[]; description: string };
+export type EventValues = { profile: string; calendarId: string; title: string; start: string; end: string; guests: string[]; description: string; meet: boolean };
 
 /** Opens the event editor filled in; `onSaved` runs once Google took the event. */
 export type EventEditor = (values: EventValues, onSaved: () => void) => void;

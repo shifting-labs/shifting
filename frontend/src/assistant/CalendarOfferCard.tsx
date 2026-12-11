@@ -96,7 +96,7 @@ export default function CalendarOfferCard({ item, answered, onAnswered }: { item
     }
     if (editor === null || chosen === null || offer.calendarId === null) return;
     editor({ profile: offer.profile, calendarId: offer.calendarId, title: offer.title, start: chosen.start, end: chosen.end, guests: offer.guests.map(guest => guest.email),
-      description: offer.description }, () => void answer({ send: false, edited: true }));
+      description: offer.description, meet: offer.meet }, () => void answer({ send: false, edited: true }));
   };
   const where = [offer.kind === 'EVENT' ? 'New event' : offer.kind === 'MAIL' ? 'Email' : null, offer.calendar, offer.account].filter(part => part !== null).join(' · ');
   const action = offer.kind === 'EVENT' ? 'Send invite' : offer.kind === 'MOVE' ? (offer.mail === null ? 'Move' : 'Move and send') : 'Send';

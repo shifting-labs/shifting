@@ -24,17 +24,18 @@ import PersonMark from './PersonMark';
 /** An event on a calendar grid: the account it was read with, and its calendar's colour and name. */
 export type EventItem = { profile: string; event: GoogleEvent; color: string; calendar: string };
 type Open = EventItem & { left: number; top: number; maxHeight: number };
-type Form = { profile: string; calendarId: string; title: string; day: string; startTime: string; endTime: string; allDay: boolean; guests: string[]; description: string };
+type Form = { profile: string; calendarId: string; title: string; day: string; startTime: string; endTime: string; allDay: boolean; guests: string[]; description: string;
+  meet: boolean };
 /** `saved` runs once Google took a new event the dialog was opened with, such as one the Assistant offered. */
 type Dialog = { form: Form; editing: GoogleEvent | null; review: boolean; saving: boolean; error: string | null; saved?: () => void };
 
-/** A new event's values to open the dialog with: its account and calendar, title, times, guests and description. */
-export type EventFill = { profile: string; calendarId: string; title: string; start: string; end: string; guests: string[]; description: string };
+/** A new event's values to open the dialog with: its account and calendar, title, times, guests, description and whether it gets a Meet link. */
+export type EventFill = { profile: string; calendarId: string; title: string; start: string; end: string; guests: string[]; description: string; meet: boolean };
 type Review = { kind: 'reply'; reply: Exclude<GoogleReply, 'NEEDS_ACTION'> } | { kind: 'delete' } | null;
 
 export const errorText = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback;
 const draftOf = (form: Form): GoogleEventDraft => ({
-  calendarId: form.calendarId, title: form.title.trim(), description: form.description, allDay: form.allDay, attendees: form.guests,
+  calendarId: form.calendarId, title: form.title.trim(), description: form.description, allDay: form.allDay, attendees: form.guests, meet: form.meet,
   start: form.allDay ? form.day : instant(form.day, form.startTime), end: form.allDay ? shiftDay(form.day, 1) : instant(form.day, form.endTime),
 });
 const REPLY_WORD: Record<Exclude<GoogleReply, 'NEEDS_ACTION'>, string> = { ACCEPTED: 'Yes', DECLINED: 'No', TENTATIVE: 'Maybe' };
@@ -82,13 +83,13 @@ export function useEventLayer({ accounts, calendars, body, day, onChanged }: {
     const account = accounts[0];
     const primary = (calendars[account?.profile ?? ''] ?? []).find(calendar => calendar.primary);
     return { profile: account?.profile ?? '', calendarId: primary?.id ?? 'primary', title: '', day, startTime: '14:00', endTime: '14:45',
-      allDay: false, guests: [], description: '' };
+      allDay: false, guests: [], description: '', meet: false };
   };
   const editForm = (item: GoogleEventDetail, profile: string): Form => ({
     profile, calendarId: item.event.calendarId, title: item.event.title, description: item.description,
     day: item.event.allDay ? item.event.start : isoDay(new Date(item.event.start)), allDay: item.event.allDay,
     startTime: item.event.allDay ? '09:00' : clockOf(item.event.start), endTime: item.event.allDay ? '10:00' : clockOf(item.event.end),
-    guests: item.attendees.filter(person => !person.self).map(person => person.email),
+    guests: item.attendees.filter(person => !person.self).map(person => person.email), meet: false,
   });
   const save = async () => {
     if (!dialog) return;
@@ -106,7 +107,7 @@ export function useEventLayer({ accounts, calendars, body, day, onChanged }: {
   const createFrom = (fill: EventFill, saved: () => void) => {
     close();
     setDialog({ form: { profile: fill.profile, calendarId: fill.calendarId, title: fill.title, day: isoDay(new Date(fill.start)), startTime: clockOf(fill.start),
-      endTime: clockOf(fill.end), allDay: false, guests: fill.guests, description: fill.description }, editing: null, review: false, saving: false, error: null, saved });
+      endTime: clockOf(fill.end), allDay: false, guests: fill.guests, description: fill.description, meet: fill.meet }, editing: null, review: false, saving: false, error: null, saved });
   };
 
   return {
@@ -256,6 +257,7 @@ function EventDialog({ dialog, accounts, calendars, onChange, onSave, onClose }:
           <div className="gw-prow"><Clock aria-hidden="true" /><span>{when(preview)}</span></div>
           <div className="gw-prow"><Users aria-hidden="true" /><span className="gw-wrap">{form.guests.length ? form.guests.join(', ') : 'No guests'}</span></div>
           <div className="gw-prow"><Mail aria-hidden="true" /><span className="gw-cut">{calendarName} · {owner?.email}</span></div>
+          {form.meet && <div className="gw-prow"><Video aria-hidden="true" /><span>Google Meet link</span></div>}
           {form.description && <div className="gw-prow"><AlignLeft aria-hidden="true" /><span className="gw-muted gw-wrap">{form.description}</span></div>}
         </div>
         {form.guests.length > 0 && <div className="gw-line gw-top"><span className={`gw-tile ${editing ? '' : 'is-info'}`}><Mail aria-hidden="true" /></span>
