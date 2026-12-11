@@ -1,0 +1,4 @@
+#!/bin/sh
+# Programs Shifting starts find this in BROWSER and run it with a web address. It hands the address to the copy of
+# Shifting it ships in, three folders up from Contents/Resources/open-link, which opens it as a page.
+exec /usr/bin/open -a "${0%/Contents/Resources/*}" "$@"

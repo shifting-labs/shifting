@@ -122,6 +122,7 @@ it('builds the small Mac apps when it can, requires them in a package, and ships
   expect(execFileSync).toHaveBeenCalledWith(...app());
   expect(config.packagerConfig?.extraResource).toContain(join(__dirname, 'vendor', 'sleep-permission'));
   expect(config.packagerConfig?.extraResource).toContain(join(__dirname, 'vendor', 'passwords'));
+  expect(config.packagerConfig?.extraResource).toContain(join(__dirname, 'open-link'));
 });
 
 it('ships the licenses of the fonts and components copied into the app', () => {

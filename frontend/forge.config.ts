@@ -30,6 +30,8 @@ const COMPANION = join(__dirname, 'vendor', 'companion');
 // The small app named Shifting that asks for the administrator's password for the Lid closed setting.
 const SLEEP_PERMISSION = join(__dirname, 'vendor', 'sleep-permission');
 const PASSWORDS = join(__dirname, 'vendor', 'passwords');
+// The script programs Shifting starts run, through BROWSER, to open a web address as a page here (src/main.ts).
+const OPEN_LINK = join(__dirname, 'open-link');
 // For what is copied into the app rather than installed, which the dependency license check cannot see: Geist and shadcn/ui.
 const LICENSES = join(__dirname, 'licenses');
 // The link helper a client of your account runs (scripts/client-link.mjs).
@@ -56,7 +58,7 @@ const config: ForgeConfig = {
     // purpose — electron-packager appends .icns on macOS.
     icon: '../build/icon',
     // extraResource copies each into Contents/Resources/, where process.resourcesPath resolves at runtime.
-    extraResource: CLIENT_ONLY ? [CLIENT_LINK, LICENSES] : [DICTATION, COMPANION, SLEEP_PERMISSION, PASSWORDS, CLIENT_LINK, LICENSES, ...CARRIED_PARTS],
+    extraResource: CLIENT_ONLY ? [CLIENT_LINK, LICENSES] : [DICTATION, COMPANION, SLEEP_PERMISSION, PASSWORDS, OPEN_LINK, CLIENT_LINK, LICENSES, ...CARRIED_PARTS],
     extendInfo: {
       NSMicrophoneUsageDescription: 'Shifting uses the microphone for dictation. Speech is turned into text on this Mac.',
       // The iPhone helper advertises the same-Wi-Fi link, and macOS asks the app that launched it, so the prompt names Shifting.

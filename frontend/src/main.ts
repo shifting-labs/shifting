@@ -799,6 +799,10 @@ const sleepPermissionApp = path.join(app.isPackaged ? process.resourcesPath : pa
 const passwordsApp = path.join(app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'vendor'),
   'passwords', 'Shifting Passwords.app', 'Contents', 'MacOS', 'shifting-passwords');
 browserTabs.keyHelper = process.platform === 'darwin' && fs.existsSync(passwordsApp) ? passwordsApp : null;
+// Sign-ins and commands in Shifting's terminals open web addresses through BROWSER, which they inherit from here; its script
+// hands each one to this app as a page. Only the installed app claims web addresses, so the dev app leaves BROWSER alone.
+const openLinkScript = app.isPackaged && process.platform === 'darwin' ? path.join(process.resourcesPath, 'open-link', 'shifting-open') : null;
+if (openLinkScript !== null && fs.existsSync(openLinkScript)) process.env.BROWSER ??= openLinkScript;
 
 async function askSleepPermission(action: 'allow' | 'remove', declined: string): Promise<void> {
   if (process.platform !== 'darwin' || !fs.existsSync(sleepPermissionApp)) throw new Error("This build can't ask for the permission.");
