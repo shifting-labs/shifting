@@ -25,7 +25,7 @@ export function startTicket(reference: string, instruction: string, replaces?: s
 }
 
 /** Opens a goal item where the app shows it: a pull request, issue or ticket over the page, a task as its screen. */
-export function openGoalItem(item: GoalItemDto, workspaceId: string, onOpenTask: (taskId: string) => void): void {
+export function openGoalItem(item: Pick<GoalItemDto, 'kind' | 'key'>, workspaceId: string, onOpenTask: (taskId: string) => void): void {
   if (item.kind === 'TASK') {
     onOpenTask(item.key);
     return;
@@ -35,8 +35,12 @@ export function openGoalItem(item: GoalItemDto, workspaceId: string, onOpenTask:
     zoomReference({ kind: 'jira', connectionId, cloudId, issueId });
     return;
   }
-  const hash = item.key.lastIndexOf('#');
-  const repo = item.key.slice(0, hash);
-  const number = Number(item.key.slice(hash + 1));
+  const { repo, number } = numberedKey(item.key);
   zoomReference(item.kind === 'PULL_REQUEST' ? { kind: 'pull', repo, number, workspaceId } : { kind: 'issue', repo, number, workspaceId });
+}
+
+/** A pull request's or issue's key, `owner/repo#number`, as its repository and number. */
+export function numberedKey(key: string): { repo: string; number: number } {
+  const hash = key.lastIndexOf('#');
+  return { repo: key.slice(0, hash), number: Number(key.slice(hash + 1)) };
 }

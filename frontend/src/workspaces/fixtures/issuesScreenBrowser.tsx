@@ -30,9 +30,10 @@ import { EMPTY_TIMELINE_PAYLOAD } from '../../pulls/model';
 type Issue = RepositoryIssueSnapshotDto['issues'][number];
 
 
-function issueReads(issues: () => Issue[], repository = { owner: 'upstream', repo: 'app' }) {
+/** What the issue screen reads, from these cached issues. */
+export function issueReads(issues: () => Issue[], repository = { owner: 'upstream', repo: 'app' }) {
   return {
-    fetchWorkspaceIssue: async (_workspace: string, number: number) => issues().find(issue => issue.number === number),
+    fetchWorkspaceIssue: async (_workspace: string, number: number) => issues().find(issue => issue.number === number) ?? null,
     fetchWorkspaceIssues: async (): Promise<RepositoryIssueSnapshotDto> => ({
       repositoryId: 40, repository, issues: issues(), page: 0, pageSize: 50, totalIssues: issues().length, hasMore: false, syncedAt: null,
     }),
