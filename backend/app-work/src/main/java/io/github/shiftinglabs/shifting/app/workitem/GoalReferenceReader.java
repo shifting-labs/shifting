@@ -163,16 +163,6 @@ public class GoalReferenceReader
         return new WorkItemLink(identity, new GoalItem(kind, view.key(), view.label(), view.title(), clock.instant()));
     }
 
-    /** Assigns a ticket that no workspace has to this one, so work about it can live here; a ticket another workspace has stays there. */
-    public void claimTicket(String workspaceId, String key)
-    {
-        String[] parts = text(key, "key").split(":", 3);
-        checkArgument(parts.length == 3, "Invalid ticket key: %s", key);
-        if (jira.getObject().issue(parts[0], parts[1], parts[2]).workspace().isEmpty()) {
-            jira.getObject().assignWorkspace(parts[0], parts[1], parts[2], workspaceId);
-        }
-    }
-
     /** Only durable source bindings and existing task/PR ownership connect records; never similar titles. */
     public List<WorkItemLink> related(String workspaceId, WorkItemLink link)
     {

@@ -179,10 +179,8 @@ class TestWorkItemService
     void aCloseRuleWaitsForTheWorkAndItsRunningTasksAndAFailureWaitsForTheRuleAgain()
     {
         WorkItemLink ticket = ticket();
-        WorkItemView item = service.adopt("workspace", GoalItemKind.JIRA, ticket.reference().key());
-        assertThat(service.adopt("workspace", GoalItemKind.JIRA, ticket.reference().key()).id()).isEqualTo(item.id());
+        WorkItemView item = sourced(ticket);
         assertThat(item.closing()).isEmpty();
-        verify(references, times(2)).claimTicket("workspace", ticket.reference().key());
 
         WorkItemView asking = service.setCloseRule("workspace", item.id(), item.revision(), Optional.of(new CloseRule(CloseRule.Mode.ASK, Optional.empty(), true)));
         assertThat(asking.closing()).map(WorkItemClosing::detail).contains("Waiting until the work is done.");
@@ -212,7 +210,7 @@ class TestWorkItemService
     {
         WorkItemCloser closer = closer();
         WorkItemLink ticket = ticket();
-        WorkItemView item = service.adopt("workspace", GoalItemKind.JIRA, ticket.reference().key());
+        WorkItemView item = sourced(ticket);
         item = service.setCloseRule("workspace", item.id(), item.revision(), Optional.of(new CloseRule(CloseRule.Mode.ASK, Optional.empty(), true)));
         String id = service.change("workspace", item.id(), decision(item, WorkItemCommand.Action.FINISH, "")).id();
         assertThat(closer.waiting()).extracting(WorkItemView::id).containsExactly(id);
@@ -244,8 +242,7 @@ class TestWorkItemService
         WorkItemCloser closer = closer();
         WorkItemLink issue = GoalReferenceReader.issueLink(new HostedIssueSource("github.com", 43, "org/repo", 7, "https://github.com/org/repo/issues/7",
                 "Flaky storage format test", "", NOW), NOW);
-        when(references.requireLink("workspace", GoalItemKind.ISSUE, issue.reference().key())).thenReturn(issue);
-        WorkItemView item = service.adopt("workspace", GoalItemKind.ISSUE, issue.reference().key());
+        WorkItemView item = sourced(issue);
         item = service.setCloseRule("workspace", item.id(), item.revision(), Optional.of(new CloseRule(CloseRule.Mode.AUTO, Optional.empty(), true)));
         String id = service.change("workspace", item.id(), decision(item, WorkItemCommand.Action.FINISH, "")).id();
         doThrow(new IllegalStateException("GitHub is unavailable")).doNothing().when(issues).close("workspace", 7);
@@ -260,6 +257,14 @@ class TestWorkItemService
         assertThat(closer.close("workspace", id).closing()).map(WorkItemClosing::detail).contains("Closed #7");
         verify(issues, times(2)).close("workspace", 7);
         verify(issues, times(1)).comment(eq("workspace"), eq(7), anyString());
+    }
+
+    /** Work whose issue or ticket is its source, as publishing local work makes it. */
+    private WorkItemView sourced(WorkItemLink source)
+    {
+        String id = UUID.randomUUID().toString();
+        service.create("workspace", id, source.reference().title(), WorkItem.Kind.DEVELOP, "", WorkItem.CompletionRule.MERGED_DELIVERY);
+        return service.published("workspace", id, source, "publish-" + id);
     }
 
     private WorkItemCloser closer()

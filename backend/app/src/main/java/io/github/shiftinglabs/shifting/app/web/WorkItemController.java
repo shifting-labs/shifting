@@ -210,26 +210,11 @@ public class WorkItemController
         return closer.dismiss(workspaceId, itemId);
     }
 
-    @PostMapping("/adopt")
-    public WorkItemView adopt(@PathVariable String workspaceId, @RequestBody Adopt request)
-    {
-        return items.adopt(workspaceId, request.kind(), request.key());
-    }
-
     public record SetCloseRule(long expectedRevision, Optional<CloseRule> rule)
     {
         public SetCloseRule
         {
             rule = rule == null ? Optional.empty() : rule;
-        }
-    }
-
-    public record Adopt(GoalItemKind kind, String key)
-    {
-        public Adopt
-        {
-            checkArgument(kind != null, "Kind is required");
-            checkArgument(key != null && !key.isBlank(), "Key is required");
         }
     }
 
