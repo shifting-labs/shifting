@@ -1925,6 +1925,8 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
 .browser-workspace { --ask-bar-room: calc(324px + var(--ask-pills-width, 0px)); }
 .browser-workspace :is(.cal-top, .slk-head, .gw-head, .jira-header, .ws-bar, .pulls-toolbar, .assistant-page__head, .rc-head, .inapp-browser__toolbar),
 .browser-workspace .agt-panel .tb-panel,
+/* With the details pane open, its bar is the window's top right on the pull request page; in a repository the repository's bar is. */
+.browser-workspace .app-content > .pulls-page > .pull-detail:not(.is-zoomed) .pull-detail__bar,
 /* Work items' header is the window's top row only on Home; in a repository its bar is. */
 .browser-workspace .app-content > .wi-page > .wi-head,
 /* Home's row sets its own padding as specifically, so it names itself in full. */
