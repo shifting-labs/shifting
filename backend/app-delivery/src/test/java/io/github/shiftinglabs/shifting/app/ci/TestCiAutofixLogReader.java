@@ -173,6 +173,11 @@ class TestCiAutofixLogReader
 
     private static CiHeadSnapshot snapshot()
     {
+        return snapshot(ImmutableList.of(workflow(100, 1, 30), workflow(200, 31, 52)));
+    }
+
+    private static CiHeadSnapshot snapshot(List<CiRun> runs)
+    {
         return new CiHeadSnapshot(
                 PullRequestRef.of("shifting", "sample", 1),
                 true,
@@ -183,7 +188,7 @@ class TestCiAutofixLogReader
                 "main",
                 "b".repeat(40),
                 "https://github.com/shifting/sample/pull/1",
-                ImmutableList.of(workflow(100, 1, 30), workflow(200, 31, 52)));
+                runs);
     }
 
     /** A provider other than GitHub, so the reader cannot depend on one. */
@@ -211,6 +216,29 @@ class TestCiAutofixLogReader
                     ImmutableList.of(new CiStep(1, "Compile", "completed", Optional.of("failure")))));
         }
         return new CiRun(workflowId, workflowId, "Build", 1, "completed", Optional.of("failure"), HEAD_SHA, "https://github.com/actions/runs/" + workflowId, jobs.build());
+    }
+
+    @Test
+    void readsAFailureThatTwoTriggersOfOneWorkflowShareOnce()
+    {
+        CiLogReader logs = mock(CiLogReader.class);
+        when(logs.read(any(), any(), any())).thenReturn(errorLog(ImmutableList.of("error: cannot find symbol")));
+        CiAutofixLogReader reader = new CiAutofixLogReader(logs, mock(AgentEventService.class));
+        // The same workflow ran once for push and once for pull_request, and both failed the same way.
+        CiRun push = new CiRun(900, 80, "Build", 1, "completed", Optional.of("failure"), HEAD_SHA, "https://github.com/actions/runs/900", ImmutableList.of(compileJob(902, 900)));
+        CiRun pullRequest = new CiRun(910, 80, "Build", 1, "completed", Optional.of("failure"), HEAD_SHA, "https://github.com/actions/runs/910",
+                ImmutableList.of(compileJob(912, 910)));
+
+        List<FailureEvidence> failures = reader.readFailures(TaskId.random(), target(), mock(PullRequestCi.class), snapshot(ImmutableList.of(push, pullRequest)));
+
+        assertThat(failures).extracting(FailureEvidence::jobId).containsExactly(902L);
+        assertThat(CiAutofixAttempt.create(CiAutofixAttemptId.random(), CiAutofixRunId.random(), 1, HEAD_SHA, failures, Instant.EPOCH).failures()).hasSize(1);
+    }
+
+    private static CiJob compileJob(long jobId, long runId)
+    {
+        return new CiJob(jobId, runId, "Compile", 1, "completed", Optional.of("failure"), "https://github.com/actions/jobs/" + jobId,
+                ImmutableList.of(new CiStep(3, "Compile Java", "completed", Optional.of("failure"))));
     }
 
     @Test

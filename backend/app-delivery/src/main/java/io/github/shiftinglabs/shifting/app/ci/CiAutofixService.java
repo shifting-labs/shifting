@@ -897,7 +897,8 @@ public class CiAutofixService
         CiAutofixAttempt attempt = run.attempts().getLast();
         if (attempt.agentTurnId().isEmpty()) {
             if (snapshot.actionableFailures().isEmpty()) {
-                return snapshot.green() ? observeCi(run, attempt, CiResult.PASSED, snapshot, now) : waitForCi(run, snapshot, now);
+                // CI passed before the prepared repair's turn started, as after a rerun; with no turn, nothing of the attempt is left to publish.
+                return snapshot.green() ? finishGreenOrCheckFixups(run, now) : waitForCi(run, snapshot, now);
             }
             return startAttemptTurn(run, repairWorkspace.requireOpenTask(run), snapshot);
         }

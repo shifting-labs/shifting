@@ -43,10 +43,12 @@ import java.util.concurrent.Executors;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static com.google.common.util.concurrent.Futures.getUnchecked;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.ellipsize;
 import static java.lang.Math.toIntExact;
 import static java.util.Objects.requireNonNull;
+import static java.util.function.Function.identity;
 
 @Component
 final class CiAutofixLogReader
@@ -107,7 +109,9 @@ final class CiAutofixLogReader
         try (var executor = Executors.newFixedThreadPool(LOG_DOWNLOAD_CONCURRENCY, Thread.ofVirtual().factory())) {
             return executor.invokeAll(downloads).stream()
                     .map(future -> getUnchecked(future))
-                    .collect(toImmutableList());
+                    // A workflow runs once per trigger, such as push and pull_request, and both runs can fail the same way: one failure.
+                    .collect(toImmutableMap(FailureEvidence::signature, identity(), (first, second) -> first))
+                    .values().asList();
         }
         catch (InterruptedException failure) {
             Thread.currentThread().interrupt();

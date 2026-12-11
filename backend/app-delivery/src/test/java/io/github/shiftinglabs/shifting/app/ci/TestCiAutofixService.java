@@ -2596,6 +2596,29 @@ class TestCiAutofixService
     }
 
     @Test
+    void greenChecksBeforeAPreparedRepairStartsFinishTheRun()
+    {
+        AgentTask parent = developmentParent();
+        reserveParent(parent);
+        when(taskStore.find(parent.id())).thenReturn(Optional.of(parent));
+        CiAutofixRun run = service.startDevelopment(startCommand("owned-prepared-then-green"), parent.id(), publishedPr(), NOW);
+        when(taskStore.find(parent.id())).thenReturn(Optional.of(parent.withDevelopmentContinuation(false, NOW)));
+        doAnswer(invocation -> sharedTask(invocation.getArgument(0), invocation.getArgument(1))).when(taskService).createShared(any(), eq(parent.id()));
+        run = service.advance(run.id());
+        assertThat(run.attempts()).singleElement();
+        assertThat(run.currentTurnId()).isEmpty();
+
+        // Someone reran the failed job and it passed before the repair's turn started.
+        when(ci.inspect(any(), anyInt())).thenReturn(developmentSnapshot(greenSnapshot(HEAD, BASE).runs()));
+        when(gitService.checkFixupPositions(any())).thenReturn(FixupPositionCheck.valid(HEAD));
+        run = service.advance(service.advance(run.id()).id());
+
+        assertThat(run.finishReason()).contains(FinishReason.GREEN);
+        verify(writer).markReady(targeting(HOSTED), eq(PULL_REQUEST.number()));
+        verify(turnService, never()).start(any());
+    }
+
+    @Test
     void stopWritersStopsARepairInProgressButLeavesAWatchingRun()
     {
         AgentTask parent = developmentParent();
