@@ -344,7 +344,7 @@ public final class CompanionReadContract
      */
     public record PullRequest(long id, int number, String repository, String title, String author, String state, boolean draft, long updatedAt,
             Optional<Long> expiresAt, String origin, List<String> requestedReviewers, Optional<String> ciStatus, Optional<String> expectedHead, boolean truncated,
-            int comments, List<String> labels, Optional<String> reviewDecision)
+            Optional<Integer> comments, List<String> labels, Optional<String> reviewDecision)
     {
         public PullRequest
         {

@@ -82,6 +82,7 @@ import io.github.shiftinglabs.shifting.app.review.ReviewFindingService;
 import io.github.shiftinglabs.shifting.app.review.ReviewPublicationService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
+import io.github.shiftinglabs.shifting.app.service.pr.UnsavedPullRequests;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupSettingsService;
 import io.github.shiftinglabs.shifting.app.workitem.UnifiedWorkItem;
 import io.github.shiftinglabs.shifting.app.workitem.WorkDrafts;
@@ -100,7 +101,9 @@ import io.github.shiftinglabs.shifting.core.domain.CloseRule;
 import io.github.shiftinglabs.shifting.core.domain.CompanionRequest;
 import io.github.shiftinglabs.shifting.core.domain.CompanionSourceDeletion;
 import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
+import io.github.shiftinglabs.shifting.core.domain.PrRawDetail;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
+import io.github.shiftinglabs.shifting.core.hosting.HostingTarget;
 import io.github.shiftinglabs.shifting.core.review.AgentReview;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewConflictException;
@@ -156,6 +159,7 @@ public class CompanionCommandExecutor
     private final WorkItemCloser closer;
     private final CompanionWorkDrafts drafts;
     private final CompanionHostingChanges changes;
+    private final UnsavedPullRequests unsaved;
     private final WorkspaceDeletionService deletion;
 
     public CompanionCommandExecutor(AssistantService assistant, CompanionHomeActions home, SetupSettingsService setup, ItemTaskStarter starts, AgentReviewService reviews,
@@ -163,9 +167,10 @@ public class CompanionCommandExecutor
             CompanionCatalogService catalog, CompanionWorkItemReader workItems, AgentApprovalStore approvals, AgentApprovalService decisions, WorkspaceHostingService hosting,
             PullRequestService pulls, CompanionPairingService pairing, Clock clock, CompanionSourceStore sources, CompanionSignIns signIns,
             ReviewPublicationService publications, WorkspaceRepositoryService repositories, WorkspaceDeletionService deletion, WorkItemService work,
-            WorkItemCloser closer, CompanionWorkDrafts drafts, CompanionHostingChanges changes)
+            WorkItemCloser closer, CompanionWorkDrafts drafts, CompanionHostingChanges changes, UnsavedPullRequests unsaved)
     {
         this.changes = requireNonNull(changes, "changes is null");
+        this.unsaved = requireNonNull(unsaved, "unsaved is null");
         this.drafts = requireNonNull(drafts, "drafts is null");
         this.work = requireNonNull(work, "work is null");
         this.closer = requireNonNull(closer, "closer is null");
@@ -366,6 +371,28 @@ public class CompanionCommandExecutor
                         .closing().map(WorkItemClosing::detail).orElse("Closed");
                 yield done(said, "workItem", answer.workItemId(), Optional.of(answer.workspaceId()));
             }
+            case ChangePullRequest change when UnsavedPullRequests.named(change.target().workspaceId()).isPresent() -> {
+                // A repository the phone names, which this host watches nowhere: GitHub is read now and changed with this host's sign-in.
+                PullRequestTarget target = change.target();
+                String name = UnsavedPullRequests.named(target.workspaceId()).orElseThrow();
+                UnsavedPullRequests.Repository repository = checked(() -> unsaved.repository(name), "The Cloud host's GitHub sign-in can't see " + name);
+                require(Long.toString(repository.accountId()).equals(target.hostingAccountId()), "The Cloud host's GitHub account changed");
+                String baseRef = null;
+                if (CompanionHostingChanges.atHead(change.change())) {
+                    PrRawDetail now = checked(() -> unsaved.current(repository, target.number()), "The pull request could not be refreshed");
+                    authorize(request, accepted);
+                    require(target.expectedHead().equalsIgnoreCase(now.headSha()), "The pull request changed; view its current head before acting");
+                    require(now.mergedAt() == null && "open".equalsIgnoreCase(now.state()), "This pull request is no longer open");
+                    baseRef = now.baseRef();
+                }
+                else {
+                    authorize(request, accepted);
+                }
+                String base = baseRef;
+                String outcome = answered(() -> changes.named(repository, target.number(), target.expectedHead(), base, change.change()),
+                        "GitHub didn't take the change; refresh and try again");
+                yield done("Done on GitHub", "change", outcome, Optional.of(target.workspaceId()));
+            }
             case ChangePullRequest change -> {
                 PullRequestTarget target = change.target();
                 PullRequestRead route = route(target);
@@ -381,9 +408,12 @@ public class CompanionCommandExecutor
                 yield done("Done on GitHub", "change", outcome, Optional.of(target.workspaceId()));
             }
             case ChangeIssue change -> {
-                WorkspaceHostingRead workspace = checked(() -> hosting.captureRead(change.workspaceId()), "The workspace or hosting account is no longer available");
+                Optional<String> name = UnsavedPullRequests.named(change.workspaceId());
+                HostingTarget issues = name.isPresent()
+                        ? checked(() -> unsaved.repository(name.orElseThrow()).target(), "The Cloud host's GitHub sign-in can't see " + name.orElseThrow())
+                        : checked(() -> hosting.captureRead(change.workspaceId()), "The workspace or hosting account is no longer available").target();
                 authorize(request, accepted);
-                String outcome = answered(() -> changes.issue(workspace.target(), change.number(), change.change()), "GitHub didn't take the change; refresh and try again");
+                String outcome = answered(() -> changes.issue(issues, change.number(), change.change()), "GitHub didn't take the change; refresh and try again");
                 yield done("Done on GitHub", "change", outcome, Optional.of(change.workspaceId()));
             }
             case RemoveRepository remove -> {

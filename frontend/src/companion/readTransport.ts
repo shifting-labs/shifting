@@ -163,7 +163,7 @@ const draft = fields({ title: text(2000), description: text(8000), destination: 
 const pullRequestScope = { workspaceID: id, hostingAccountID: positive, hostingRepositoryID: positive };
 const pullRequestRow = fields({ id: positive, number: positive, repository: text(1600), title: text(2000), author: id, state: text(32), draft: boolean,
   updatedAt: number, expiresAt: nullable(number), origin: text(32), requestedReviewers: list(id, 200), ciStatus: nullable(text(32)), expectedHead: nullable(head),
-  truncated: boolean, comments: number, labels: list(text(200), 20), reviewDecision: nullable(text(32)) });
+  truncated: boolean, comments: nullable(number), labels: list(text(200), 20), reviewDecision: nullable(text(32)) });
 const check = fields({ id: nullable(positive), name: text(1000), status: nullable(text(100)), conclusion: nullable(text(100)), startedAt: nullable(number),
   completedAt: nullable(number) });
 const facts = fields({ additions: nullable(number), deletions: nullable(number), approvals: nullable(number), labels: list(text(200), 50), url: nullable(text(2048)),

@@ -28,7 +28,9 @@ import io.github.shiftinglabs.shifting.app.service.hosting.HostingReadSession;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRefreshService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
+import io.github.shiftinglabs.shifting.app.service.pr.UnsavedPullRequests;
 import io.github.shiftinglabs.shifting.core.domain.DiffFile;
+import io.github.shiftinglabs.shifting.core.domain.FetchedPullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineComment;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelinePayload;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
@@ -37,8 +39,11 @@ import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail.CiStatus;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestPage;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestTask;
 import io.github.shiftinglabs.shifting.core.hosting.HostingAccess;
+import io.github.shiftinglabs.shifting.core.hosting.HostingFailure;
 import io.github.shiftinglabs.shifting.core.hosting.HostingInstance;
 import io.github.shiftinglabs.shifting.core.hosting.HostingRepository;
+import io.github.shiftinglabs.shifting.core.hosting.HostingTarget;
+import io.github.shiftinglabs.shifting.core.hosting.PullRequestListPage;
 import io.github.shiftinglabs.shifting.core.hosting.WorkspaceHostingBinding;
 import io.github.shiftinglabs.shifting.core.store.PullRequestTaskStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
@@ -63,6 +68,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class TestCompanionPullRequestReader
@@ -78,8 +84,9 @@ class TestCompanionPullRequestReader
     private final PullRequestTaskStore assignments = mock(PullRequestTaskStore.class);
     private final AgentTaskStore tasks = mock(AgentTaskStore.class);
     private final CompanionComputers computers = new CompanionComputers(workspaces, tasks, assignments, Clock.fixed(NOW, ZoneOffset.UTC));
-    private final CompanionPullRequestReader reader = new CompanionPullRequestReader(catalog, workspaces, pulls, refresh, assignments, tasks, computers, MAPPER,
-            Clock.fixed(NOW, ZoneOffset.UTC));
+    private final UnsavedPullRequests unsaved = mock(UnsavedPullRequests.class);
+    private final CompanionPullRequestReader reader = new CompanionPullRequestReader(catalog, workspaces, pulls, refresh, assignments, tasks, computers, unsaved,
+            MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void listsTheHostsPullRequestsAsThePhoneReadsThemAndDropsOnesEndedLongAgo()
@@ -211,6 +218,59 @@ class TestCompanionPullRequestReader
         when(pulls.getValidatedPullRequestDiffFiles(route, "b".repeat(40))).thenThrow(new ResponseStatusException(HttpStatus.CONFLICT));
         assertThatThrownBy(() -> reader.files("workspace", 7, "b".repeat(40), 1, 30)).isInstanceOf(CompanionReadUnavailable.class)
                 .hasMessageContaining("The pull request changed");
+    }
+
+    @Test
+    void aRepositoryTheRequestNamesIsReadFromGitHubAndNothingOfItIsSaved()
+            throws Exception
+    {
+        String named = "phone|GITHUB|github.com|example/app";
+        UnsavedPullRequests.Repository repository = new UnsavedPullRequests.Repository(5, new HostingTarget(route().session().access(),
+                new HostingRepository(Long.MAX_VALUE, 1, "4242", "example/app", URI.create("https://github.com/example/app"),
+                        URI.create("https://github.com/example/app.git"), Optional.empty(), Optional.of("main"))));
+        when(unsaved.repository("example/app")).thenReturn(repository);
+        when(unsaved.list(repository, 1, 30)).thenReturn(new PullRequestListPage(ImmutableList.of(fetched(41)), true));
+
+        PullRequests page = reader.pullRequests(named, 1, 30);
+        assertThat(page.workspaceId()).isEqualTo(named);
+        assertThat(page.hostingAccountId()).isEqualTo(5);
+        assertThat(page.hostingRepositoryId()).isEqualTo(4242);
+        assertThat(page.hasNext()).isTrue();
+        assertThat(page.pullRequests()).singleElement().satisfies(row -> {
+            assertThat(row.number()).isEqualTo(41);
+            assertThat(row.comments()).isEmpty();
+            assertThat(row.expectedHead()).isEmpty();
+        });
+
+        // A Mac's task behind it comes from that Mac's word, and the page is read from GitHub, not the host's data.
+        when(unsaved.detail(repository, 41)).thenReturn(detail(ImmutableList.of()));
+        computers.keep("11111111-1111-4111-8111-111111111111", new CompanionComputerContract.ComputerStatus(1,
+                ImmutableList.of(new CompanionComputerContract.Repository("mac-workspace", "example/app", "GITHUB", "github.com")),
+                ImmutableList.of(new CompanionComputerContract.Task("22222222-2222-4222-8222-222222222222", "mac-workspace", "Fix it", "OPEN", 41))));
+        CompanionReadContract.PullRequestDetail detail = reader.pullRequest(named, 41);
+        assertThat(detail.workspaceId()).isEqualTo(named);
+        assertThat(detail.linkedTask()).hasValueSatisfying(link -> assertThat(link.computerId()).contains("11111111-1111-4111-8111-111111111111"));
+        assertThat(detail.facts().merge()).isEqualTo("now");
+
+        when(unsaved.files(repository, 41, HEAD)).thenReturn(Optional.of(ImmutableList.of(new DiffFile("src/app.ts", "modified", 1, 1, "@@ -1 +1 @@"))));
+        assertThat(reader.files(named, 41, HEAD, 1, 30).files()).hasSize(1);
+        when(unsaved.files(repository, 41, "b".repeat(40))).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> reader.patch(named, 41, "b".repeat(40), "src/app.ts")).isInstanceOf(CompanionReadUnavailable.class)
+                .hasMessageContaining("The pull request changed");
+        verifyNoInteractions(pulls, refresh, catalog, workspaces);
+
+        // A repository the host's sign-in can't see says so; another host's is not read at all.
+        when(unsaved.repository("example/secret")).thenThrow(new HostingFailure(HostingFailure.Kind.MISSING_OR_INACCESSIBLE, "Not Found"));
+        assertThatThrownBy(() -> reader.pullRequest("phone|GITHUB|github.com|example/secret", 1)).isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("The Cloud host's GitHub sign-in can't see example/secret.");
+        assertThatThrownBy(() -> reader.pullRequest("phone|GITLAB|gitlab.com|group/app", 1)).isInstanceOf(CompanionReadUnavailable.class)
+                .hasMessageContaining("GitHub.com only");
+    }
+
+    private static FetchedPullRequest fetched(int number)
+    {
+        return new FetchedPullRequest(9_000L + number, "example/app", number, "Change " + number, "alice", "https://github.com/example/app/pull/" + number, NOW, NOW,
+                PullRequest.Origin.OTHER, ImmutableList.of("bug"), ImmutableMap.of(), false, "open", null, null, ImmutableList.of("bob"), null, null, "feature");
     }
 
     private void bind()

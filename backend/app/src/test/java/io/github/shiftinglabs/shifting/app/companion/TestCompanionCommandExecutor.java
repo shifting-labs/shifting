@@ -86,6 +86,7 @@ import io.github.shiftinglabs.shifting.app.review.ReviewPublicationService;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingReadSession;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
+import io.github.shiftinglabs.shifting.app.service.pr.UnsavedPullRequests;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupPreferences;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupSettingsService;
 import io.github.shiftinglabs.shifting.app.workitem.UnifiedWorkItem;
@@ -103,6 +104,7 @@ import io.github.shiftinglabs.shifting.core.domain.CloseRule;
 import io.github.shiftinglabs.shifting.core.domain.CompanionRequest;
 import io.github.shiftinglabs.shifting.core.domain.CompanionSourceDeletion;
 import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
+import io.github.shiftinglabs.shifting.core.domain.PrRawDetail;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
@@ -188,6 +190,7 @@ class TestCompanionCommandExecutor
     private final WorkspaceHostingService hosting = mock(WorkspaceHostingService.class);
     private final PullRequestService pulls = mock(PullRequestService.class);
     private final CompanionHostingChanges changes = mock(CompanionHostingChanges.class);
+    private final UnsavedPullRequests unsaved = mock(UnsavedPullRequests.class);
 
     @Test
     void aDeletedConversationCannotBeRecreatedByAnOldRemoteRequest()
@@ -1045,6 +1048,43 @@ class TestCompanionCommandExecutor
         assertThatThrownBy(() -> new IssueState(Optional.of("duplicate"))).isInstanceOf(IllegalArgumentException.class);
     }
 
+    /** A repository the phone names, which this host watches nowhere: GitHub is read now, and the change goes through its own calls. */
+    @Test
+    void changesOnARepositoryThePhoneNamesReadGitHubNowAndKeepNothing()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        String named = "phone|GITHUB|github.com|owner/app";
+        HostingAccess access = new HostingAccess(new HostingInstance(1, HostingProvider.GITHUB, URI.create("https://github.com"), URI.create("https://api.github.com")),
+                "host-token");
+        UnsavedPullRequests.Repository repository = new UnsavedPullRequests.Repository(5, new HostingTarget(access, new HostingRepository(Long.MAX_VALUE, 1, "4242",
+                "owner/app", URI.create("https://github.com/owner/app"), URI.create("https://github.com/owner/app.git"), Optional.empty(), Optional.of("main"))));
+        when(unsaved.repository("owner/app")).thenReturn(repository);
+        PrRawDetail now = mock(PrRawDetail.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(now.headSha()).thenReturn("a".repeat(40));
+        when(now.state()).thenReturn("open");
+        when(now.baseRef()).thenReturn("main");
+        when(unsaved.current(repository, 41)).thenReturn(now);
+        when(changes.named(repository, 41, "a".repeat(40), "main", new MergeChange())).thenReturn("merged");
+        PullRequestTarget target = new PullRequestTarget(named, "5", 41, "a".repeat(40));
+
+        Request merge = request(new ChangePullRequest(target, new MergeChange()));
+        test.service.accept(CompanionRequestsFixture.signed(merge));
+        assertThat(executor(test).execute(merge, test.rows.get(ID)).result().id()).isEqualTo("merged");
+        verifyNoInteractions(pulls, hosting);
+
+        when(now.headSha()).thenReturn("b".repeat(40));
+        assertThatThrownBy(() -> executor(test).execute(merge, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class)
+                .hasMessage("The pull request changed; view its current head before acting");
+        // Another GitHub account on the host than the phone's page showed is refused too.
+        assertThatThrownBy(() -> executor(test).execute(request(new ChangePullRequest(new PullRequestTarget(named, "6", 41, "a".repeat(40)), new MergeChange())),
+                test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessage("The Cloud host's GitHub account changed");
+
+        IssueState reopen = new IssueState(Optional.empty());
+        when(changes.issue(repository.target(), 160, reopen)).thenReturn("reopened");
+        assertThat(executor(test).execute(request(new ChangeIssue(named, 160, reopen)), test.rows.get(ID)).result().id()).isEqualTo("reopened");
+    }
+
     private static AgentReview review(AgentTask task)
     {
         Instant now = Instant.ofEpochMilli(NOW);
@@ -1061,7 +1101,7 @@ class TestCompanionCommandExecutor
     {
         return new CompanionCommandExecutor(assistant, home, setup, starts, reviews, reviewFindings, reviewStore, turns, tasks, turnStore, queues, catalog, workItems,
                 approvals, decisions,
-                hosting, pulls, test.pairing, clock, sources, signIns, mock(ReviewPublicationService.class), repositories, deletion, work, closer, drafts, changes);
+                hosting, pulls, test.pairing, clock, sources, signIns, mock(ReviewPublicationService.class), repositories, deletion, work, closer, drafts, changes, unsaved);
     }
 
     private static Request request(Operation operation)

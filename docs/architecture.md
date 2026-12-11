@@ -366,7 +366,15 @@ opened which pull request, through the backend calls its window onto the host
 uses, when that changes and every five minutes. The host's part names the
 calling computer as its helper checked it, keeps each Mac's word in memory for
 a quarter of an hour, and names a Mac's task, and that Mac, on a pull request's
-page when the host has none of its own.
+page when the host has none of its own. A phone names a repository the host
+doesn't watch, such as a Mac's, as `phone|GITHUB|github.com|owner/name`, the
+form it uses for its own repositories, so the host can answer while every Mac
+sleeps. The host reads such a repository's pull requests from GitHub each time
+with its own GitHub sign-in, and makes changes there through GitHub's own
+calls, after reading the head and state GitHub has now; it keeps nothing of the
+repository, no row, detail, diff or identity. With a personal host and the work
+still on a Mac, no code is copied; a repository's code moves to the host only
+when you add it there.
 
 A Mac publishes references, not pull-request content: each watched repository
 with its provider, server, owner, name, and hosting-account login; Circle

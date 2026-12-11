@@ -32,11 +32,15 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.Vi
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubPullRequestWriteClient;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
+import io.github.shiftinglabs.shifting.app.service.pr.UnsavedPullRequests;
 import io.github.shiftinglabs.shifting.core.domain.MergeResult;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.hosting.HostingServer;
 import io.github.shiftinglabs.shifting.core.hosting.HostingTarget;
+import io.github.shiftinglabs.shifting.core.hosting.MergeStrategy;
+import io.github.shiftinglabs.shifting.core.hosting.PullRequestWriter;
+import io.github.shiftinglabs.shifting.core.hosting.ReviewVerdict;
 import org.springframework.stereotype.Service;
 
 import static io.github.shiftinglabs.shifting.app.utils.PullRequestRefUtil.parseRef;
@@ -52,11 +56,13 @@ public class CompanionHostingChanges
 {
     private final PullRequestService pulls;
     private final GitHubPullRequestWriteClient github;
+    private final UnsavedPullRequests unsaved;
 
-    public CompanionHostingChanges(PullRequestService pulls, GitHubPullRequestWriteClient github)
+    public CompanionHostingChanges(PullRequestService pulls, GitHubPullRequestWriteClient github, UnsavedPullRequests unsaved)
     {
         this.pulls = requireNonNull(pulls, "pulls is null");
         this.github = requireNonNull(github, "github is null");
+        this.unsaved = requireNonNull(unsaved, "unsaved is null");
     }
 
     /** Whether the change acts at the head the phone showed, on an open pull request, so the computer reads it fresh first. */
@@ -86,33 +92,78 @@ public class CompanionHostingChanges
                 pulls.commentOnPullRequest(route, comment.body());
                 yield "commented";
             }
+            default -> githubOnly(route.target(), route.number(), change);
+        };
+    }
+
+    /**
+     * The same changes on a repository the request names, which this host watches nowhere: made through GitHub's own calls with its
+     * sign-in, so nothing of the repository is kept. {@code baseRef} is the branch GitHub names now; only a merge reads it.
+     */
+    String named(UnsavedPullRequests.Repository repository, int number, String head, String baseRef, PullRequestChange change)
+    {
+        HostingTarget target = repository.target();
+        PullRequestWriter writer = unsaved.writer(repository);
+        return switch (change) {
+            case ReviewChange review -> {
+                ReviewVerdict verdict = ReviewVerdict.parse(review.event()).orElseThrow(() -> new CompanionCommandExecutor.Refused("GitHub takes no such review"));
+                writer.submitReview(target, number, verdict, review.body(), ImmutableList.of(), head);
+                yield "reviewed";
+            }
+            case MergeChange _ -> {
+                MergeStrategy strategy = baseRef != null && writer.hasMergeQueue(target, baseRef) ? MergeStrategy.QUEUE
+                        : MergeStrategy.parse(writer.defaultMergeStrategy(target, number)).orElse(MergeStrategy.DEFAULT);
+                yield merged(writer.merge(target, number, strategy, head));
+            }
+            case CloseChange _ -> {
+                writer.close(target, number);
+                yield "closed";
+            }
+            case UpdateBranchChange update -> {
+                writer.updateBranch(target, number, head, update.rebase());
+                yield "branchUpdated";
+            }
+            case CommentChange comment -> {
+                writer.comment(target, number, comment.body());
+                yield "commented";
+            }
+            default -> githubOnly(target, number, change);
+        };
+    }
+
+    /** What only GitHub's own calls make, for a repository watched here or not. */
+    private String githubOnly(HostingTarget target, int number, PullRequestChange change)
+    {
+        PullRequestRef pullRequest = parseRef(target.repository().fullPath(), number);
+        return switch (change) {
             case DeleteBranchChange _ -> {
-                github.deleteHeadBranch(token(route.target()), ref(route));
+                github.deleteHeadBranch(token(target), pullRequest);
                 yield "branchDeleted";
             }
             case RerunChange rerun -> {
-                PullRequestRef pullRequest = ref(route);
-                github.rerunJob(token(route.target()), RepoRef.of(pullRequest.owner(), pullRequest.repo()), rerun.job());
+                github.rerunJob(token(target), RepoRef.of(pullRequest.owner(), pullRequest.repo()), rerun.job());
                 yield "rerun";
             }
             case ResolveChange resolve -> {
-                github.setReviewThreadResolved(token(route.target()), resolve.thread(), resolve.resolved());
+                github.setReviewThreadResolved(token(target), resolve.thread(), resolve.resolved());
                 yield resolve.resolved() ? "resolved" : "unresolved";
             }
             case ReplyChange reply -> {
-                github.replyToReviewThread(token(route.target()), reply.thread(), reply.body());
+                github.replyToReviewThread(token(target), reply.thread(), reply.body());
                 yield "replied";
             }
             case ViewedChange viewed -> {
-                String token = token(route.target());
-                String id = github.pullRequestNodeId(token, ref(route)).orElseThrow(() -> new CompanionCommandExecutor.Refused("GitHub no longer shows this pull request"));
+                String token = token(target);
+                String id = github.pullRequestNodeId(token, pullRequest).orElseThrow(() -> new CompanionCommandExecutor.Refused("GitHub no longer shows this pull request"));
                 github.setFileViewed(token, id, viewed.path(), viewed.viewed());
                 yield viewed.viewed() ? "viewed" : "unviewed";
             }
             case ReactChange react -> {
-                github.setReaction(token(route.target()), react.subject(), react.content(), react.add());
+                github.setReaction(token(target), react.subject(), react.content(), react.add());
                 yield react.add() ? "reacted" : "unreacted";
             }
+            case ReviewChange _, MergeChange _, CloseChange _, UpdateBranchChange _, CommentChange _ ->
+                    throw new IllegalStateException("Made through the pull request's own actions");
         };
     }
 
@@ -143,11 +194,6 @@ public class CompanionHostingChanges
             return "autoMergeEnabled";
         }
         throw new CompanionCommandExecutor.Refused(result.message() == null ? "GitHub didn't merge it" : result.message());
-    }
-
-    private static PullRequestRef ref(PullRequestRead route)
-    {
-        return parseRef(route.repository().fullPath(), route.number());
     }
 
     // ponytail: GitHub.com only, as the phone's own changes are; GitLab repositories keep changing from the phone until the Mac can rerun a

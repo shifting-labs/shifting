@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.app.companion;
 
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.CommentChange;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.IssueState;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.MergeChange;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ReactChange;
@@ -25,6 +26,7 @@ import io.github.shiftinglabs.shifting.app.repository.github.GitHubPullRequestWr
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingReadSession;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
+import io.github.shiftinglabs.shifting.app.service.pr.UnsavedPullRequests;
 import io.github.shiftinglabs.shifting.core.domain.MergeResult;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
@@ -32,6 +34,9 @@ import io.github.shiftinglabs.shifting.core.hosting.HostingAccess;
 import io.github.shiftinglabs.shifting.core.hosting.HostingInstance;
 import io.github.shiftinglabs.shifting.core.hosting.HostingProvider;
 import io.github.shiftinglabs.shifting.core.hosting.HostingRepository;
+import io.github.shiftinglabs.shifting.core.hosting.MergeStrategy;
+import io.github.shiftinglabs.shifting.core.hosting.PullRequestWriter;
+import io.github.shiftinglabs.shifting.core.hosting.ReviewVerdict;
 import org.junit.jupiter.api.Test;
 
 import java.net.URI;
@@ -55,7 +60,8 @@ class TestCompanionHostingChanges
             URI.create("https://github.com/owner/repo.git"), Optional.empty(), Optional.of("main"));
     private final PullRequestService pulls = mock(PullRequestService.class);
     private final GitHubPullRequestWriteClient github = mock(GitHubPullRequestWriteClient.class);
-    private final CompanionHostingChanges changes = new CompanionHostingChanges(pulls, github);
+    private final UnsavedPullRequests unsaved = mock(UnsavedPullRequests.class);
+    private final CompanionHostingChanges changes = new CompanionHostingChanges(pulls, github, unsaved);
 
     @Test
     void mergesAsTheMacDoesAndSaysWhetherItMergedOrQueued()
@@ -89,6 +95,26 @@ class TestCompanionHostingChanges
         verify(github).setReviewThreadResolved("pat", "PRRT_1", false);
         assertThat(changes.issue(route.target(), 160, new IssueState(Optional.empty()))).isEqualTo("reopened");
         verify(github).setIssueState("pat", PullRequestRef.of("owner", "repo", 160), Optional.empty());
+    }
+
+    @Test
+    void aRepositoryThePhoneNamesChangesThroughGitHubsOwnCalls()
+    {
+        PullRequestRead route = route(HostingProvider.GITHUB, "https://github.com", "https://api.github.com");
+        UnsavedPullRequests.Repository repository = new UnsavedPullRequests.Repository(5, route.target());
+        PullRequestWriter writer = mock(PullRequestWriter.class);
+        when(unsaved.writer(repository)).thenReturn(writer);
+        when(writer.hasMergeQueue(route.target(), "main")).thenReturn(true);
+        when(writer.merge(route.target(), 7, MergeStrategy.QUEUE, HEAD)).thenReturn(MergeResult.enqueued("Added to merge queue"));
+        assertThat(changes.named(repository, 7, HEAD, "main", new MergeChange())).isEqualTo("mergeQueued");
+        assertThat(changes.named(repository, 7, HEAD, null, new ReviewChange("APPROVE", ""))).isEqualTo("reviewed");
+        verify(writer).submitReview(route.target(), 7, ReviewVerdict.APPROVE, "", ImmutableList.of(), HEAD);
+        assertThat(changes.named(repository, 7, HEAD, null, new CommentChange("Thanks"))).isEqualTo("commented");
+        verify(writer).comment(route.target(), 7, "Thanks");
+        when(github.pullRequestNodeId("pat", PullRequestRef.of("owner", "repo", 7))).thenReturn(Optional.of("PR_7"));
+        assertThat(changes.named(repository, 7, HEAD, null, new ViewedChange("src/app.ts", true))).isEqualTo("viewed");
+        verify(pulls, never()).mergePullRequest(any(), anyLong(), anyString(), anyString());
+        verify(pulls, never()).submitReview(any(), anyLong(), anyString(), anyString(), any(), anyString());
     }
 
     @Test
