@@ -32,6 +32,7 @@ import { workItemRoute } from '../contracts';
 import '../../css/base.css';
 import '../../css/pulls.css';
 import '../../css/reference-card.css';
+import '../../css/assistant.css';
 
 const workspace = workspaceFixture({
   id: 'workspace', name: 'Example', selectedOwner: 'example-org', selectedRepo: 'example-repo', monitoredOwner: 'example-org', monitoredRepo: 'example-repo',
@@ -610,9 +611,12 @@ export async function homeIssues() {
       return { items: pages[page] ?? [], page, totalItems: 4, hasMore: page < pages.length - 1 };
     },
   } satisfies Partial<Bridge> });
-  const host = document.createElement('main'); host.style.cssText = 'height:100vh'; document.body.append(host);
+  // The app's own shell, so the header can leave the Assistant bar its room.
+  const shell = document.createElement('div'); shell.className = 'browser-workspace'; document.body.append(shell);
+  const host = document.createElement('main'); host.className = 'app-content'; host.style.cssText = 'height:100vh'; shell.append(host);
   const root = createRoot(host);
   root.render(<WorkItemsPage workspace={null} />); await settle(); await settle(); await settle();
+  assert(getComputedStyle(element('.wi-head')).paddingRight === '324px', `Home's header ends before the Assistant bar: ${getComputedStyle(element('.wi-head')).paddingRight}`);
   const counts = () => [...document.querySelectorAll('[role="tab"] .wi-count')].map(value => value.textContent).join('|');
   const titles = () => rows().map(row => row.textContent ?? '');
   assert(tabs() === 'All|Local|GitHub' && counts() === '1|0|4', `No Jira tab without an account, and GitHub counts every stored open issue: ${tabs()} ${counts()}`);
@@ -628,6 +632,6 @@ export async function homeIssues() {
   assert(titles().length === 4 && titles().some(row => row.includes('Issue 3 of example-repo')) && document.querySelector('.issues-load-more') === null,
     'Load more reads the next page, then stops');
   assert(reads.join(',') === 'GITHUB 0 50,GITHUB 1 50', `Pages are read one at a time: ${reads.join(',')}`);
-  root.unmount(); host.remove();
+  root.unmount(); shell.remove();
   return true;
 }
