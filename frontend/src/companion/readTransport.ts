@@ -30,8 +30,11 @@ export type ReadQuery = { kind: 'catalog' | 'conversations' | 'assistantHome' | 
   | { kind: 'jiraTicket'; cloudID: string; issueID: string }
   // The open tasks this Mac's snapshot leaves out, a page at a time; search covers every one of them.
   | { kind: 'openTasks'; page: number; pageSize: number; search: string | null }
-  // The phone reads pull requests from GitHub or GitLab itself; only a private review's findings come from this Mac.
+  // A private review's findings, from the computer that ran it.
   | { kind: 'pullRequestReview'; workspaceID: string; number: number; expectedHead: string; page: number; pageSize: number }
+  // A task host's pull requests, from its own data; the helper lets a phone ask only a host, since a Mac's phones read GitHub or GitLab themselves.
+  | { kind: 'pullRequests'; workspaceID: string; page: number; pageSize: number }
+  | { kind: 'pullRequest'; workspaceID: string; number: number }
   // Every account's limits and balance, and this Mac's tokens by day and hour in the phone's time zone.
   | { kind: 'usage'; zone: string }
   // GitHub repositories the phone may add here; empty search lists the account's recently pushed ones.
@@ -155,6 +158,20 @@ const jiraProject = (value: unknown): string => {
   return value;
 };
 const draft = fields({ title: text(2000), description: text(8000), destination: oneOf('LOCAL', 'ISSUE', 'JIRA'), repositories: list(text(256), 10) });
+const pullRequestScope = { workspaceID: id, hostingAccountID: positive, hostingRepositoryID: positive };
+const pullRequestRow = fields({ id: positive, number: positive, repository: text(1600), title: text(2000), author: id, state: text(32), draft: boolean,
+  updatedAt: number, expiresAt: nullable(number), origin: text(32), requestedReviewers: list(id, 200), ciStatus: nullable(text(32)), expectedHead: nullable(head),
+  truncated: boolean, comments: number, labels: list(text(200), 20), reviewDecision: nullable(text(32)) });
+const check = fields({ id: nullable(positive), name: text(1000), status: nullable(text(100)), conclusion: nullable(text(100)), startedAt: nullable(number),
+  completedAt: nullable(number) });
+const facts = fields({ additions: nullable(number), deletions: nullable(number), approvals: nullable(number), labels: list(text(200), 50), url: nullable(text(2048)),
+  merge: oneOf('now', 'queue'), mergePending: boolean, mergeState: nullable(text(64)), assignees: list(id, 50), milestone: nullable(text(256)) });
+const pullRequest = fields({ ...envelope, ...pullRequestScope, provider: text(32), serverHost: id, id: positive, number: positive, title: text(2000), author: text(256),
+  state: text(32), draft: boolean, body: text(16 * 1024), expectedHead: nullable(head), requestedReviewers: list(id, 200), requestedReviewersComplete: boolean,
+  viewerCanWrite: nullable(boolean), validatedAt: number, permissionsValidatedAt: number, checksValidatedAt: number, checks: list(check, 100), checksComplete: boolean,
+  stale: boolean, headRef: nullable(text(1000)), baseRef: nullable(text(1000)),
+  linkedTask: nullable(fields({ ...pullRequestScope, number: positive, taskID: uuid, title: text(2000), state: oneOf('OPEN', 'COMPLETED', 'FAILED') })),
+  linksComplete: boolean, cardExpiresAt: nullable(number), facts });
 const schemas: Record<ReadQuery['kind'], Parse> = {
   assistantHome: parseAssistantHome,
   task: parseTaskRead,
@@ -183,6 +200,9 @@ const schemas: Record<ReadQuery['kind'], Parse> = {
   repositoryPreview: fields({ version, generatedAt: number, repositoryID: positive, fullName: id, owner: id, visibility, yours: boolean, fork: nullable(id),
     forkRequired: boolean, workspaceID: nullable(id) }),
   repositories: fields({ ...envelope, repositories: list(hostRepository, 100) }),
+  pullRequests: fields({ ...envelope, ...pullRequestScope, provider: text(32), serverHost: id, lastMetadataSyncAt: nullable(number), page: positive, pageSize: positive,
+    pullRequests: list(pullRequestRow, 100), hasNext: boolean }),
+  pullRequest,
 };
 
 function query(value: unknown): ReadQuery {
@@ -228,6 +248,8 @@ function query(value: unknown): ReadQuery {
       return { kind: row.kind, workspaceID: id(row.workspaceID), number: integer(1, 2_147_483_647)(row.number), expectedHead: head(row.expectedHead),
         page: integer(1, 10000)(row.page), pageSize: integer(1, 50)(row.pageSize) };
     case 'workItems': case 'taskResults': return { kind: row.kind, workspaceID: id(row.workspaceID) };
+    case 'pullRequests': return { kind: row.kind, workspaceID: id(row.workspaceID), page: integer(1, 10000)(row.page), pageSize: integer(1, 100)(row.pageSize) };
+    case 'pullRequest': return { kind: row.kind, workspaceID: id(row.workspaceID), number: integer(1, 2_147_483_647)(row.number) };
     case 'openTasks': {
       const search = row.search === undefined || row.search === null ? null : text(200)(row.search);
       if (search !== null && (!search || search !== search.trim() || /\p{Cc}/u.test(search))) throw new Error('Invalid companion task search.');
@@ -297,6 +319,8 @@ export function readRoute(query: ReadQuery): string {
     case 'jiraIssueTypes': return `/jira-types?${new URLSearchParams({ connectionID: query.connectionID, cloudID: query.cloudID, project: query.project })}`;
     case 'repositoryPreview': return `/repository-preview?${new URLSearchParams({ repositoryID: String(query.repositoryID) })}`;
     case 'repositories': return '/repositories';
+    case 'pullRequests': return `/pull-requests?${new URLSearchParams({ workspaceID: query.workspaceID, page: String(query.page), pageSize: String(query.pageSize) })}`;
+    case 'pullRequest': return `/pull-requests/${query.number}?${new URLSearchParams({ workspaceID: query.workspaceID })}`;
   }
 }
 
@@ -319,7 +343,13 @@ export function readProjection(query: ReadQuery, value: unknown): string {
     || query.kind === 'jiraIssueTypes' && (projection.connectionID !== query.connectionID || projection.cloudID !== query.cloudID || projection.project !== query.project)) throw new Error('The projection does not match the selected query.');
   if (query.kind === 'messages' && (projection.messages as unknown[]).length > query.limit
     || query.kind === 'pullRequestReview' && (projection.findings as unknown[]).length > query.pageSize
+    || query.kind === 'pullRequests' && (projection.pullRequests as unknown[]).length > query.pageSize
     || query.kind === 'openTasks' && (projection.tasks as unknown[]).length > query.pageSize) throw new Error('The projection exceeds the selected page.');
+  if (query.kind === 'pullRequest' && projection.linkedTask !== null) {
+    const task = object(projection.linkedTask);
+    if (task.workspaceID !== projection.workspaceID || task.hostingAccountID !== projection.hostingAccountID
+      || task.hostingRepositoryID !== projection.hostingRepositoryID || task.number !== projection.number) throw new Error('The linked task belongs to another pull request.');
+  }
   const encoded = Buffer.from(JSON.stringify(projection));
   if (encoded.length > READ_BYTES) throw new Error('The projection exceeds the companion display limit.');
   return encoded.toString('base64');

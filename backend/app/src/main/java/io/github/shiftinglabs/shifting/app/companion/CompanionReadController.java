@@ -41,10 +41,11 @@ public class CompanionReadController
     private final CompanionJiraReader jira;
     private final CompanionOpenTaskReader openTasks;
     private final CompanionRepositoryReader repositories;
+    private final CompanionPullRequestReader pullRequests;
 
     public CompanionReadController(CompanionPairingService pairing, CompanionCatalogService catalog, CompanionConversationReader conversations, CompanionWorkReader work,
             CompanionPullRequestReviewReader reviews, CompanionPullRequestRefresh refresh, CompanionJiraReader jira, CompanionOpenTaskReader openTasks,
-            CompanionRepositoryReader repositories)
+            CompanionRepositoryReader repositories, CompanionPullRequestReader pullRequests)
     {
         this.pairing = requireNonNull(pairing, "pairing is null");
         this.catalog = requireNonNull(catalog, "catalog is null");
@@ -55,6 +56,7 @@ public class CompanionReadController
         this.jira = requireNonNull(jira, "jira is null");
         this.openTasks = requireNonNull(openTasks, "openTasks is null");
         this.repositories = requireNonNull(repositories, "repositories is null");
+        this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
     }
 
     @GetMapping("/catalog")
@@ -64,7 +66,22 @@ public class CompanionReadController
         return catalog.catalog();
     }
 
-    /** The phone reads pull requests from GitHub or GitLab itself; only a private review's findings live on this Mac. */
+    /** A task host's pull requests; a Mac's phones read them from GitHub or GitLab themselves, and the phone sends these only to a host. */
+    @GetMapping("/pull-requests")
+    public CompanionReadContract.PullRequests pullRequests(@RequestParam("workspaceID") String workspaceId, @RequestParam int page, @RequestParam int pageSize)
+    {
+        pairing.requirePaired();
+        return pullRequests.pullRequests(workspaceId, page, pageSize);
+    }
+
+    @GetMapping("/pull-requests/{number}")
+    public CompanionReadContract.PullRequestDetail pullRequest(@PathVariable int number, @RequestParam("workspaceID") String workspaceId)
+    {
+        pairing.requirePaired();
+        return pullRequests.pullRequest(workspaceId, number);
+    }
+
+    /** A private review's findings, on the computer that ran the review. */
     @GetMapping("/pull-requests/{number}/review")
     public Review review(@PathVariable int number, @RequestParam("workspaceID") String workspaceId, @RequestParam String expectedHead,
             @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int pageSize)

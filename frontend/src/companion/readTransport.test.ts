@@ -89,12 +89,38 @@ it('bounds private review pagination and never includes investigation fields', (
   expect(() => readRequests([{ request: signed, query: { ...query, pageSize: 51 } }])).toThrow();
 });
 
-it('refuses pull request reads the phone answers from GitHub or GitLab itself', () => {
-  for (const query of [{ kind: 'pullRequests', workspaceID: 'workspace', page: 1, pageSize: 30 }, { kind: 'pullRequest', workspaceID: 'workspace', number: 7 },
-    { kind: 'pullRequestFiles', workspaceID: 'workspace', number: 7, expectedHead, page: 1, pageSize: 30 },
+it('refuses pull request sections no computer answers yet', () => {
+  for (const query of [{ kind: 'pullRequestFiles', workspaceID: 'workspace', number: 7, expectedHead, page: 1, pageSize: 30 },
     { kind: 'pullRequestPatch', workspaceID: 'workspace', number: 7, expectedHead, path: 'file.java' }]) {
     expect(() => readRequests([{ request: signed, query }])).toThrow();
   }
+});
+
+it('routes a task host\u2019s pull request list and page and keeps the task that opened it in its own pull request', () => {
+  const list = { kind: 'pullRequests' as const, workspaceID: 'workspace', page: 1, pageSize: 2 };
+  expect(readRequests([{ request: signed, query: list }])).toEqual([{ request: signed, query: list }]);
+  expect(readRoute(list)).toBe('/pull-requests?workspaceID=workspace&page=1&pageSize=2');
+  expect(() => readRequests([{ request: signed, query: { ...list, pageSize: 101 } }])).toThrow();
+  const scope = { workspaceID: 'workspace', hostingAccountID: 8, hostingRepositoryID: 70 };
+  const row = { id: 7, number: 7, repository: 'owner/project', title: 'Fix uploads', author: 'alice', state: 'open', draft: false, updatedAt: 1, expiresAt: null,
+    origin: 'AUTHORED', requestedReviewers: ['bob'], ciStatus: 'Checks passing', expectedHead, truncated: false, comments: 2, labels: ['bug'], reviewDecision: null };
+  const rows = { version: 1, generatedAt: 2, truncated: false, ...scope, provider: 'GITHUB', serverHost: 'github.com', lastMetadataSyncAt: null, page: 1, pageSize: 2,
+    pullRequests: [row], hasNext: false };
+  expect(JSON.parse(Buffer.from(readProjection(list, { ...rows, pullRequests: [{ ...row, avatarUrl: 'https://example.com/a.png' }] }), 'base64').toString())).toEqual(rows);
+  expect(() => readProjection(list, { ...rows, pullRequests: [row, { ...row, id: 8 }, { ...row, id: 9 }] })).toThrow();
+
+  const page = { kind: 'pullRequest' as const, workspaceID: 'workspace', number: 7 };
+  expect(readRoute(page)).toBe('/pull-requests/7?workspaceID=workspace');
+  const task = { ...scope, number: 7, taskID: '00000000-0000-4000-8000-000000000007', title: 'Fix uploads', state: 'OPEN' };
+  const detail = { version: 1, generatedAt: 2, truncated: false, ...scope, provider: 'GITHUB', serverHost: 'github.com', id: 7, number: 7, title: 'Fix uploads',
+    author: 'alice', state: 'open', draft: false, body: 'Body', expectedHead, requestedReviewers: ['bob'], requestedReviewersComplete: true, viewerCanWrite: true,
+    validatedAt: 2, permissionsValidatedAt: 2, checksValidatedAt: 2, checks: [{ id: 77, name: 'build', status: 'completed', conclusion: 'failure', startedAt: 1, completedAt: 2 }],
+    checksComplete: true, stale: false, headRef: 'feature', baseRef: 'main', linkedTask: task, linksComplete: true, cardExpiresAt: null,
+    facts: { additions: 3, deletions: 1, approvals: 1, labels: ['bug'], url: 'https://github.com/owner/project/pull/7', merge: 'queue', mergePending: false,
+      mergeState: 'blocked', assignees: ['alice'], milestone: null } };
+  expect(JSON.parse(Buffer.from(readProjection(page, { ...detail, htmlBody: '<p>' }), 'base64').toString())).toEqual(detail);
+  expect(() => readProjection(page, { ...detail, linkedTask: { ...task, number: 8 } })).toThrow();
+  expect(() => readProjection(page, { ...detail, number: 8 })).toThrow();
 });
 
 it('preserves only a recipient-bound typed Open target without arbitrary routes', () => {

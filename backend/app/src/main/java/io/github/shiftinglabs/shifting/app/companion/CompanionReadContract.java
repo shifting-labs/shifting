@@ -323,4 +323,73 @@ public final class CompanionReadContract
      */
     public record OpenTask(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("taskID") String taskId, String title, String repository, String agent,
             String line, long at) {}
+
+    /** A page of a task host's pull requests, from its own pull request data. */
+    public record PullRequests(int version, long generatedAt, @JsonProperty("workspaceID") String workspaceId, @JsonProperty("hostingAccountID") long hostingAccountId,
+            @JsonProperty("hostingRepositoryID") long hostingRepositoryId, String provider, String serverHost, Optional<Long> lastMetadataSyncAt, int page, int pageSize,
+            List<PullRequest> pullRequests, boolean hasNext, boolean truncated)
+    {
+        public PullRequests
+        {
+            pullRequests = ImmutableList.copyOf(pullRequests);
+        }
+    }
+
+    /**
+     * One row of a pull request list, as the phone's own reads write it.
+     *
+     * @param id the number, which the phone's own reads use as a row's ID too
+     * @param expiresAt when an ended pull request leaves the list
+     * @param ciStatus the checks' summary as the list shows it, such as "Checks passing"
+     */
+    public record PullRequest(long id, int number, String repository, String title, String author, String state, boolean draft, long updatedAt,
+            Optional<Long> expiresAt, String origin, List<String> requestedReviewers, Optional<String> ciStatus, Optional<String> expectedHead, boolean truncated,
+            int comments, List<String> labels, Optional<String> reviewDecision)
+    {
+        public PullRequest
+        {
+            requestedReviewers = ImmutableList.copyOf(requestedReviewers);
+            labels = ImmutableList.copyOf(labels);
+        }
+    }
+
+    /**
+     * A pull request's page, with the task that opened it.
+     *
+     * @param id the number, as in {@link PullRequest}
+     */
+    public record PullRequestDetail(int version, long generatedAt, @JsonProperty("workspaceID") String workspaceId, @JsonProperty("hostingAccountID") long hostingAccountId,
+            @JsonProperty("hostingRepositoryID") long hostingRepositoryId, String provider, String serverHost, long id, int number, String title, String author, String state,
+            boolean draft, String body, Optional<String> expectedHead, List<String> requestedReviewers, boolean requestedReviewersComplete, Optional<Boolean> viewerCanWrite,
+            long validatedAt, long permissionsValidatedAt, long checksValidatedAt, List<Check> checks, boolean checksComplete, boolean stale, boolean truncated,
+            Optional<String> headRef, Optional<String> baseRef, Optional<PullRequestTaskLink> linkedTask, boolean linksComplete, Optional<Long> cardExpiresAt,
+            PullRequestFacts facts)
+    {
+        public PullRequestDetail
+        {
+            requestedReviewers = ImmutableList.copyOf(requestedReviewers);
+            checks = ImmutableList.copyOf(checks);
+        }
+    }
+
+    public record Check(Optional<Long> id, String name, Optional<String> status, Optional<String> conclusion, Optional<Long> startedAt, Optional<Long> completedAt) {}
+
+    public record PullRequestTaskLink(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("hostingAccountID") long hostingAccountId,
+            @JsonProperty("hostingRepositoryID") long hostingRepositoryId, int number, @JsonProperty("taskID") String taskId, String title, String state) {}
+
+    /**
+     * What the phone's Details tab and merge button read.
+     *
+     * @param merge {@code now}, or {@code queue} when the base branch has a merge queue
+     * @param mergeState GitHub's merge state, such as {@code blocked}
+     */
+    public record PullRequestFacts(Optional<Integer> additions, Optional<Integer> deletions, Optional<Integer> approvals, List<String> labels, Optional<String> url,
+            String merge, boolean mergePending, Optional<String> mergeState, List<String> assignees, Optional<String> milestone)
+    {
+        public PullRequestFacts
+        {
+            labels = ImmutableList.copyOf(labels);
+            assignees = ImmutableList.copyOf(assignees);
+        }
+    }
 }

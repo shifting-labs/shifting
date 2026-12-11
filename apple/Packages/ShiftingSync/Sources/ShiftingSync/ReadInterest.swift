@@ -32,7 +32,8 @@ public struct ReadInterest: Codable, Equatable, Sendable {
     try PairingValidation.account(accountScope)
     try PairingValidation.lifetime(issuedAt: createdAt, expiresAt: expiresAt, maximum: 300_000)
     try query.validate()
-    guard query.isAnsweredByMac else { throw PairingError.invalidData }
+    // A task host answers pull requests from its own data; a Mac's phones read them from GitHub or GitLab themselves.
+    guard query.isAnsweredByMac || accountScope == PairingAccount.scope(hostID: destinationMacID) else { throw PairingError.invalidData }
     self.version = version
     self.requestID = requestID
     self.grantID = grantID

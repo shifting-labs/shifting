@@ -35,8 +35,9 @@ class TestCompanionReadController
     private final CompanionPullRequestReviewReader reviews = mock(CompanionPullRequestReviewReader.class);
     private final CompanionPullRequestRefresh refresh = mock(CompanionPullRequestRefresh.class);
     private final CompanionOpenTaskReader openTasks = mock(CompanionOpenTaskReader.class);
+    private final CompanionPullRequestReader pullRequests = mock(CompanionPullRequestReader.class);
     private final CompanionReadController controller = new CompanionReadController(pairing, catalog, conversations, work, reviews, refresh, mock(CompanionJiraReader.class),
-            openTasks, mock(CompanionRepositoryReader.class));
+            openTasks, mock(CompanionRepositoryReader.class), pullRequests);
 
     @Test
     void everyReadRequiresAPairedPhone()
@@ -49,7 +50,9 @@ class TestCompanionReadController
         assertThatThrownBy(() -> controller.taskResults("workspace")).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> controller.review(7, "workspace", "a".repeat(40), 1, 20)).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> controller.openTasks(1, 20, Optional.empty())).isInstanceOf(ResponseStatusException.class);
-        verifyNoInteractions(catalog, conversations, work, reviews, refresh, openTasks);
+        assertThatThrownBy(() -> controller.pullRequests("workspace", 1, 30)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> controller.pullRequest(7, "workspace")).isInstanceOf(ResponseStatusException.class);
+        verifyNoInteractions(catalog, conversations, work, reviews, refresh, openTasks, pullRequests);
 
         doNothing().when(pairing).requirePaired();
         controller.catalog();

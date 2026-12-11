@@ -219,7 +219,7 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
     }
   }
 
-  /// Pull requests are read by the phone from GitHub or GitLab; only a private review's findings come from a Mac.
+  /// Pull requests are read by the phone from GitHub or GitLab, or answered by a task host; only a private review's findings come from a Mac.
   public var isAnsweredByMac: Bool {
     switch self {
     case .pullRequests, .pullRequest, .pullRequestDiscussion, .pullRequestFiles, .pullRequestPatch: false

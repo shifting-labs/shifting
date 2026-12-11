@@ -87,6 +87,19 @@ import Testing
   {
     #expect(throws: PairingError.invalidData) { try f.interest(query) }
   }
+  // A task host answers them from its own pull request data.
+  let host = UUID()
+  for query in [ReadQuery.pullRequests(workspaceID: "workspace", page: 1, pageSize: 30), .pullRequest(workspaceID: "workspace", number: 7),
+                .pullRequestFiles(workspaceID: "workspace", number: 7, expectedHead: head, page: 1, pageSize: 30)]
+  {
+    let asked = try ReadInterest(grantID: interest.grantID, phoneID: interest.phoneID, destinationMacID: host, accountScope: PairingAccount.scope(hostID: host),
+                                 createdAt: f.now, expiresAt: f.now + 60000, query: query)
+    #expect(try ReadInterest.decode(asked.encoded()) == asked)
+    #expect(throws: PairingError.invalidData) {
+      try ReadInterest(grantID: interest.grantID, phoneID: interest.phoneID, destinationMacID: host, accountScope: interest.accountScope,
+                       createdAt: f.now, expiresAt: f.now + 60000, query: query)
+    }
+  }
   #expect(throws: PairingError.invalidData) {
     try ReadProjection(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), interest: interest, generatedAt: f.now, status: .ok, data: Data(repeating: 0, count: ReadProjection.maximumDataBytes + 1))
   }
