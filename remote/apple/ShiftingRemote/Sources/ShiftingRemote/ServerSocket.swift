@@ -45,10 +45,15 @@ public final class WebSocketTaskSocket: ServerSocket, @unchecked Sendable {
     check = pin.map(KeyCheck.init(pin:))
     #if canImport(Security)
     session = check.map { URLSession(configuration: .ephemeral, delegate: $0, delegateQueue: nil) } ?? .shared
+    task = session.webSocketTask(with: url)
     #else
     session = .shared
+    // Linux's Foundation asks for Connection: keep-alive, which newer curl sends in place of the Upgrade a WebSocket handshake
+    // needs, so servers refuse it.
+    var request = URLRequest(url: url)
+    request.setValue("Upgrade", forHTTPHeaderField: "Connection")
+    task = session.webSocketTask(with: request)
     #endif
-    task = session.webSocketTask(with: url)
     task.maximumMessageSize = 6 * 1024 * 1024
     #if canImport(Security)
     task.resume()
