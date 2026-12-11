@@ -340,6 +340,16 @@ make it again, since it may have run; it says so and reads the page again. A
 task host's repository changes only on its host. GitLab repositories change
 from the phone.
 
+The phone reads Jira itself, with Jira accounts a Mac hands over on request,
+sealed like hosting sign-ins: an API token with its account email, or a
+browser-made connection's key for the Jira sign-in service, which keeps the
+refresh token and refreshes it once at a time, so the Mac and the phone share
+one connection. It reads a ticket's page and a project's work types through
+Atlassian's API gateway, and lists a Mac's Jira sites from that Mac's accounts.
+A new ticket stays a request to that Mac, naming its connection, since the Mac
+also makes the work item. Forgetting the Mac deletes its Jira accounts from the
+phone.
+
 A Mac publishes references, not pull-request content: each watched repository
 with its provider, server, owner, name, and hosting-account login; Circle
 definitions; and, for each task or review, the pull request it owns or opened.

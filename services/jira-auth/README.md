@@ -134,7 +134,8 @@ new-connection configuration.
 
 ## Desktop contract
 
-Call `/v1/*` from Shifting's backend. Requests carrying browser `Origin` or
+Call `/v1/*` from Shifting's backend, or `/token` from the iPhone app with a
+pairing token its Mac handed over. Requests carrying browser `Origin` or
 `Sec-Fetch-Site` headers are rejected. JSON requests use
 `Content-Type: application/json`; responses have `Cache-Control: no-store`.
 
@@ -162,7 +163,8 @@ Call `/v1/*` from Shifting's backend. Requests carrying browser `Origin` or
 4. `POST /v1/connections/{id}/token` with the same bearer and
    `{ "cloudId": "AUTHORIZED-SITE-UUID" }` returns
    `{ accessToken, expiresAt }`, with an ISO-8601 timestamp. Cache this token
-   only in the desktop backend until shortly before expiry. It must never
+   only in the desktop backend or the iPhone app's memory until shortly before
+   expiry. It must never
    enter renderer state, agent prompts, logs, or source snapshots. Refresh
    tokens and the application secret never leave the broker.
 5. `DELETE /v1/connections/{id}` with the same bearer returns HTTP 204 and

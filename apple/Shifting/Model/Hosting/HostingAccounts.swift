@@ -14,6 +14,7 @@
 import Foundation
 import Observation
 import Security
+import ShiftingSync
 
 /// A GitHub or GitLab sign-in on this iPhone: typed here, or handed over by a paired Mac when the user asks for it. The
 /// phone matches a Mac's repository to the account with the same provider, server, and login.
@@ -144,11 +145,12 @@ final class SignInRenewals {
   }
 }
 
-/// The account list holds no secret; tokens are in the token store.
+/// The account lists hold no secret; tokens are in the token store.
 @MainActor
 @Observable
 final class HostingAccounts {
   private(set) var accounts: [HostingAccount] = []
+  private(set) var jiraAccounts: [JiraAccount] = []
   @ObservationIgnored private let defaults: UserDefaults
   @ObservationIgnored private let tokens: any HostingTokenStore
   @ObservationIgnored private let session: URLSession
@@ -163,6 +165,11 @@ final class HostingAccounts {
        let saved = try? JSONDecoder().decode([HostingAccount].self, from: data)
     {
       accounts = saved
+    }
+    if let data = defaults.data(forKey: "jiraAccounts"), data.count <= 64 * 1024,
+       let saved = try? JSONDecoder().decode([JiraAccount].self, from: data)
+    {
+      jiraAccounts = saved
     }
   }
 
@@ -229,11 +236,43 @@ final class HostingAccounts {
   /// Deletes every sign-in that Mac handed over.
   func remove(from macID: UUID) {
     accounts.filter { $0.macID == macID }.forEach(remove)
+    jiraAccounts.filter { $0.macID == macID }.forEach(remove)
+  }
+
+  /// A Mac's Jira accounts, in place of the ones it handed over before, so one it no longer has leaves this iPhone too.
+  func setJira(_ signIns: [JiraSignIn], from macID: UUID) throws(HostingAccountError) {
+    jiraAccounts.filter { $0.macID == macID }.forEach(remove)
+    for signIn in signIns {
+      let account = JiraAccount(signIn, from: macID)
+      guard tokens.save(signIn.token, for: account.id) else { throw .storageUnavailable }
+      remembered[account.id] = signIn.token
+      jiraAccounts.append(account)
+      saveJira()
+    }
+  }
+
+  func remove(_ account: JiraAccount) {
+    tokens.delete(account.id)
+    remembered[account.id] = nil
+    jiraAccounts.removeAll { $0.id == account.id }
+    saveJira()
+  }
+
+  func client(for account: JiraAccount) -> JiraClient? {
+    let secret = remembered[account.id] ?? tokens.token(for: account.id)
+    remembered[account.id] = secret
+    return secret.map { JiraClient(account: account, secret: $0, session: session) }
   }
 
   private func save() {
     if let data = try? JSONEncoder().encode(accounts) {
       defaults.set(data, forKey: "hostingAccounts")
+    }
+  }
+
+  private func saveJira() {
+    if let data = try? JSONEncoder().encode(jiraAccounts) {
+      defaults.set(data, forKey: "jiraAccounts")
     }
   }
 }

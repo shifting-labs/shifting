@@ -16,7 +16,7 @@ import SwiftUI
 
 /// The Settings pages a row opens.
 enum SettingsRoute: Hashable {
-  case mac(UUID), pair, account(HostingAccount.Provider), notifications, appearance, voice, recent, icloud, requests, usage
+  case mac(UUID), pair, account(HostingAccount.Provider), jira, notifications, appearance, voice, recent, icloud, requests, usage
   /// A task host's: what moves to it, on the way to its first repository or from its page; adding a repository; a private one's risk screen.
   case whatMoves(UUID, adding: Bool), addRepository(UUID), addPrivate(UUID, repositoryID: Int64)
 }
@@ -159,6 +159,12 @@ struct SettingsHome: View {
                          chevron: true) { HostTile(provider: provider) }
             }
           }
+          link(.jira) {
+            let name = store.isPreview ? nil : sync.hosting.jiraAccounts.first?.name
+            GroupedRow(title: "Jira", value: name ?? String(localized: "Sign in"), valueColor: name == nil ? Slate.brandText : Slate.mutedForeground, chevron: true) {
+              IconTile(icon: "ticket")
+            }
+          }
           link(.notifications) {
             GroupedRow(title: String(localized: "Notifications"), value: notificationsOn ? String(localized: "On") : String(localized: "Off"), chevron: true) {
               IconTile(icon: "bell")
@@ -240,6 +246,7 @@ struct SettingsHome: View {
     case let .addPrivate(id, repositoryID): AddPrivatePage(hostID: id, repositoryID: repositoryID)
     case .pair: PairPage()
     case let .account(provider): AccountPage(provider: provider)
+    case .jira: JiraPage()
     case .notifications: NotificationsPage()
     case .appearance: AppearancePage()
     case .voice: VoiceSettings()
@@ -627,6 +634,63 @@ private struct AccountPage: View {
     } catch {
       failed = String(localized: "Token rejected · check its scopes")
     }
+  }
+}
+
+/// Jira on this iPhone: the accounts a Mac handed over, for reading tickets and picking a new ticket's site. There is no token to
+/// type here; a ticket made from the phone is made by that Mac with its own sign-in.
+private struct JiraPage: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  @State private var asking: UUID?
+
+  var body: some View {
+    let macs = Feed(store: store, sync: sync).macs.filter { sync.activeGrant($0.id) != nil }
+    SettingsPage(title: "Jira") {
+      ForEach(sync.hosting.jiraAccounts) { account in
+        GroupedSection {
+          GroupedRow(title: String(localized: "Signed in as"), value: account.name)
+          GroupedRow(title: String(localized: "Sites"), value: account.sites.map(\.name).formatted())
+          if let mac = sync.paired.first(where: { $0.id == account.macID }) {
+            GroupedRow(title: String(localized: "From"), value: mac.grant.macName)
+          }
+          Button { sync.hosting.remove(account) } label: {
+            Text("Sign out").slateText(.ui).foregroundStyle(Slate.destructive).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+              .padding(.horizontal, 16).contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+        }
+      }
+      if macs.isEmpty {
+        Text("Pair a Mac that's signed in to Jira, then use its sign-in here.").slateText(.muted).foregroundStyle(Slate.mutedForeground).padding(.horizontal, 4)
+      } else {
+        GroupedSection(footer: String(localized: "The Mac sends only its Jira sign-ins, encrypted so only this iPhone can read them. Forgetting the Mac deletes them here.")) {
+          ForEach(macs) { mac in
+            Button { Task { await useSignIn(from: mac.id) } } label: {
+              HStack(spacing: 12) {
+                IconTile(icon: mac.icon)
+                Text("Use \(mac.name)'s sign-in").slateText(.ui).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
+                if asking == mac.id {
+                  Spinner(size: 16, color: Slate.mutedForeground)
+                }
+              }
+              .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 52).contentShape(Rectangle()).rowSeparator()
+            }
+            .buttonStyle(.plain)
+            .disabled(asking != nil)
+          }
+        }
+        if let note = sync.signInNote {
+          Text(note).slateText(.muted).foregroundStyle(Slate.mutedForeground).padding(.horizontal, 4)
+        }
+      }
+    }
+  }
+
+  private func useSignIn(from macID: UUID) async {
+    asking = macID
+    defer { asking = nil }
+    await sync.useJiraSignIn(from: macID, store: store)
   }
 }
 

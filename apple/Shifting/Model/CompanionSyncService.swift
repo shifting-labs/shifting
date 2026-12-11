@@ -195,13 +195,13 @@ final class CompanionSyncService {
   }
 
   private(set) var contentBytes: Int64?
-  /// This iPhone's GitHub and GitLab sign-ins, used to read pull requests without a Mac.
+  /// This iPhone's GitHub, GitLab and Jira sign-ins, used to read pull requests and tickets without a Mac.
   let hosting: HostingAccounts
   /// How the last "Use my Mac's sign-in" went, for Settings.
   private(set) var signInNote: String?
   /// One-time keys for sign-in hand-overs still on their way, by request. Never saved: after a restart the user asks again,
   /// and once a key is gone nothing the Mac sealed for it can be opened.
-  @ObservationIgnored private var signInKeys: [UUID: (key: P256.KeyAgreement.PrivateKey, provider: HostingAccount.Provider, grant: PairingGrant)] = [:]
+  @ObservationIgnored private var signInKeys: [UUID: (key: P256.KeyAgreement.PrivateKey, provider: String, grant: PairingGrant)] = [:]
   /// Whether each hand-over saved a sign-in, until its asker reads it.
   @ObservationIgnored private var signInOutcomes: [UUID: Bool] = [:]
   @ObservationIgnored private let renewals = SignInRenewals()
@@ -822,6 +822,11 @@ final class CompanionSyncService {
 
   func load(_ query: ReadQuery, macID: UUID, store: AppStore, forceRefresh: Bool = false, background: Bool = false) async {
     guard !Task.isCancelled, isEnabled, !store.isPreview, accountVerified, let grant = activeGrant(macID) else { return }
+    // Jira is read with the sign-in a Mac handed over, so the Mac's own version doesn't matter here.
+    if JiraClient.answers(query) {
+      await loadJira(query, macID: macID, grant: grant, store: store, forceRefresh: forceRefresh)
+      return
+    }
     if let note = versionNotes[macID] {
       var state = reads.state(query, macID: macID)
       state.message = note
@@ -997,7 +1002,7 @@ final class CompanionSyncService {
           let ask: @MainActor @Sendable () async -> Bool = if let askForSignIn {
             { await askForSignIn(handedBy, account.provider) }
           } else {
-            { await self.requestSignIn(from: handedBy, provider: account.provider, store: store) }
+            { await self.requestSignIn(from: handedBy, provider: account.provider.rawValue, store: store) }
           }
           if await renewals.renew(handedBy, ask: ask) {
             await loadHosted(query, macID: macID, grant: grant, store: store, forceRefresh: true, renewed: true)
@@ -1009,6 +1014,63 @@ final class CompanionSyncService {
       } else if refused {
         state.message = String(localized: "\(account.serverHost) refused this iPhone's sign-in for \(account.login). Add the account again in Settings.")
       }
+    }
+    reads.adopt(state, query: query, macID: macID)
+    store.apply(reads.state(query, macID: macID), query: query, macID: macID)
+  }
+
+  /// Jira tickets and work types come from Jira with the sign-in a Mac handed over; the sites are those sign-ins' own, so a new
+  /// ticket names a connection that Mac has.
+  private func loadJira(_ query: ReadQuery, macID: UUID, grant: PairingGrant, store: AppStore, forceRefresh: Bool) async {
+    let previous = reads.state(query, macID: macID)
+    // New work asks again every few seconds while it drafts; one answer serves for a few seconds.
+    if !forceRefresh, previous.isHosted, previous.message == nil, let at = previous.generatedAt, Date.now.timeIntervalSince(at) < 15 {
+      return
+    }
+    let current = generation
+    var state = ReadViewState(sourceGrant: grant, data: previous.isHosted ? previous.data : nil, generatedAt: previous.isHosted ? previous.generatedAt : nil, isHosted: true)
+    let accounts = hosting.jiraAccounts
+    let name = { (id: UUID) in self.paired.first { $0.id == id }?.grant.macName ?? String(localized: "your Mac") }
+    let account: JiraAccount? = switch query {
+    case let .jiraIssueTypes(connectionID, _, _): accounts.first { $0.macID == macID && $0.connectionID == connectionID }
+    case let .jiraTicket(cloudID, _): JiraAccount.reading(cloudID, preferring: macID, in: accounts)
+    default: nil
+    }
+    if case .jiraSites = query {
+      let sites = accounts.filter { $0.macID == macID }.flatMap { account in
+        account.sites.map { ReadJiraSites.Site(connectionID: account.connectionID, cloudID: $0.cloudID, name: String($0.name.prefix(256))) }
+      }
+      state.data = .jiraSites(ReadJiraSites(version: 1, generatedAt: Int64(Date.now.timeIntervalSince1970 * 1000), sites: Array(sites.prefix(30))))
+      state.generatedAt = .now
+      state.message = sites.isEmpty ? String(localized: "Use \(name(macID))'s Jira sign-in in Settings → Jira to pick a site here.") : nil
+    } else if let account, let client = hosting.client(for: account) {
+      if state.data == nil {
+        var loading = state
+        loading.isWaiting = true
+        reads.adopt(loading, query: query, macID: macID)
+      }
+      do {
+        state.data = switch query {
+        case let .jiraTicket(cloudID, issueID): try await .jiraTicket(client.ticket(cloudID: cloudID, issueID: issueID))
+        case let .jiraIssueTypes(_, cloudID, project): try await .jiraIssueTypes(client.types(cloudID: cloudID, project: project))
+        default: nil
+        }
+        state.generatedAt = .now
+      } catch {
+        // The previous answer stays visible as stale.
+        state.isCached = state.data != nil
+        state.isUnavailable = error as? HostingClientError == .notFound
+        state.message = switch error as? HostingClientError {
+        case .unauthorized?: String(localized: "Jira refused the sign-in from \(name(account.macID)). Get it again in Settings → Jira.")
+        case .notFound?: String(localized: "This Jira account can't see that ticket or project.")
+        case let known?: known.localizedDescription
+        case nil: HostingClientError.unavailable.localizedDescription
+        }
+      }
+      guard generation == current, activeGrant(macID)?.grantID == grant.grantID, !Task.isCancelled else { return }
+    } else {
+      state.data = nil
+      state.message = String(localized: "Use \(name(macID))'s Jira sign-in in Settings → Jira to read Jira on this iPhone.")
     }
     reads.adopt(state, query: query, macID: macID)
     store.apply(reads.state(query, macID: macID), query: query, macID: macID)
@@ -1536,7 +1598,12 @@ final class CompanionSyncService {
   /// Asks the Mac for its GitHub and GitLab sign-ins, sealed to a one-time key only this phone holds, and waits up to two
   /// minutes for them; a push usually brings the answer sooner.
   func useSignIn(from macID: UUID, provider: HostingAccount.Provider, store: AppStore) async {
-    _ = await requestSignIn(from: macID, provider: provider, store: store)
+    _ = await requestSignIn(from: macID, provider: provider.rawValue, store: store)
+  }
+
+  /// Asks the Mac for its Jira accounts the same way, in place of the ones it handed over before.
+  func useJiraSignIn(from macID: UUID, store: AppStore) async {
+    _ = await requestSignIn(from: macID, provider: "JIRA", store: store)
   }
 
   /// A Retry after a refused sign-in may ask its Mac again at once.
@@ -1544,10 +1611,10 @@ final class CompanionSyncService {
     renewals.forgetFailures()
   }
 
-  /// Returns whether a sign-in arrived and was saved. Only `provider`'s sign-in leaves the Mac.
-  private func requestSignIn(from macID: UUID, provider: HostingAccount.Provider, store: AppStore) async -> Bool {
+  /// Returns whether a sign-in arrived and was saved. Only `provider`'s sign-in leaves the Mac: GITHUB, GITLAB or JIRA.
+  private func requestSignIn(from macID: UUID, provider: String, store: AppStore) async -> Bool {
     let key = P256.KeyAgreement.PrivateKey()
-    let operation = RemoteOperation.shareSignIn(publicKey: key.publicKey.derRepresentation.base64EncodedString(), provider: provider.rawValue)
+    let operation = RemoteOperation.shareSignIn(publicKey: key.publicKey.derRepresentation.base64EncodedString(), provider: provider)
     guard let grant = activeGrant(macID), let id = await send(operation, macID: macID, store: store, quiet: true),
           activeGrant(macID)?.grantID == grant.grantID
     else {
@@ -1572,6 +1639,22 @@ final class CompanionSyncService {
       let canSave = { self.activeGrant(macID)?.grantID == asked.grant.grantID }
       guard signInKeys[id] != nil, canSave(), let entry = outbox.visibleEntries.first(where: { $0.id == id }), let receipt = entry.receipt, receipt.status.isTerminal else { continue }
       signInKeys[id] = nil
+      if asked.provider == "JIRA" {
+        guard receipt.status == .completed, let sealed = receipt.result?.sealed,
+              let signIns = try? JiraSignIn.open(sealed, key: asked.key, requestID: entry.request.requestID)
+        else {
+          signInNote = receipt.message
+          continue
+        }
+        do {
+          try hosting.setJira(signIns, from: macID)
+          signInOutcomes[id] = true
+          signInNote = String(localized: "Signed in to Jira as \(Set(signIns.map(\.name)).sorted().formatted()).")
+        } catch {
+          signInNote = error.localizedDescription
+        }
+        continue
+      }
       guard receipt.status == .completed, let sealed = receipt.result?.sealed,
             let signIns = try? SignIn.open(sealed, key: asked.key, requestID: entry.request.requestID)
       else {
@@ -1580,7 +1663,7 @@ final class CompanionSyncService {
       }
       var added: [String] = [], failed: [String] = []
       // Only the host the user chose is kept, whatever else arrives.
-      for signIn in signIns where signIn.provider == asked.provider.rawValue && canSave() {
+      for signIn in signIns where signIn.provider == asked.provider && canSave() {
         do {
           guard let provider = HostingAccount.Provider(rawValue: signIn.provider) else { throw HostingAccountError.invalidServer }
           let account = try await hosting.add(provider: provider, serverHost: signIn.serverHost, token: signIn.token, from: macID, canSave: canSave)

@@ -188,6 +188,9 @@ struct NewWorkSheet: View {
     } label: {
       choice(String(localized: "Site"), site?.name)
     }
+    if let note = sync.reads.state(.jiraSites, macID: macID).message {
+      Text(note).slateCaption()
+    }
     TextField(String(localized: "Project key, such as SHOP"), text: $project)
       .textInputAutocapitalization(.characters).autocorrectionDisabled()
       .slateText(.muted).padding(.horizontal, 12).frame(minHeight: 44)

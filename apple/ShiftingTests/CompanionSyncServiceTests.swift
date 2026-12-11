@@ -1710,6 +1710,45 @@ struct CompanionSyncServiceTests {
     #expect(await fixture.cloud.writtenKinds.count(where: { $0 == .remoteRequest }) == before)
   }
 
+  /// Jira is read on this iPhone with the sign-in its Mac handed over: the sites are that Mac's own, a ticket comes from Jira, and
+  /// nothing asks the Mac through iCloud. Without a sign-in, a read says where to get one.
+  @Test func jiraIsReadHereWithTheSignInItsMacHandedOver() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let hosting = HostingAccounts(defaults: fixture.defaults, tokens: MemoryHostingTokens(), session: HostingStub.session)
+    let service = fixture.service(hosting: hosting)
+    let store = fixture.store()
+    let claim = try await fixture.pair(service, store: store)
+    try await fixture.publish(claim: claim)
+    await service.refresh(store: store)
+    let mac = fixture.mac.id
+    let cloud = "11111111-2222-3333-4444-555555555555"
+    await service.load(.jiraSites, macID: mac, store: store)
+    #expect(service.reads.state(.jiraSites, macID: mac).message?.contains("Settings → Jira") == true)
+    let secret = "api-\(UUID())"
+    try hosting.setJira(JSONDecoder().decode([JiraSignIn].self, from: Data(#"""
+    [{"connectionID":"token","name":"Sample User","email":"dev@example.com","broker":null,"token":"\#(secret)",
+      "sites":[{"cloudID":"\#(cloud)","name":"Example","url":"https://example.atlassian.net"}]}]
+    """#.utf8)), from: mac)
+    let routed = String("Basic \(Data("dev@example.com:\(secret)".utf8).base64EncodedString())".dropFirst("Bearer ".count))
+    HostingStub.route(token: routed) { _ in StubResponse(json: #"{"key":"SHOP-7","fields":{"summary":"Fix checkout","status":{"name":"To Do","statusCategory":{"key":"new"}}}}"#) }
+    defer { HostingStub.forget(routed) }
+    await service.load(.jiraSites, macID: mac, store: store, forceRefresh: true)
+    guard case let .jiraSites(sites) = service.reads.state(.jiraSites, macID: mac).data else {
+      Issue.record("no sites")
+      return
+    }
+    #expect(sites.sites == [ReadJiraSites.Site(connectionID: "token", cloudID: cloud, name: "Example")])
+    await service.load(.jiraTicket(cloudID: cloud, issueID: "10001"), macID: mac, store: store)
+    guard case let .jiraTicket(ticket) = service.reads.state(.jiraTicket(cloudID: cloud, issueID: "10001"), macID: mac).data else {
+      Issue.record("no ticket")
+      return
+    }
+    #expect(ticket.title == "Fix checkout" && ticket.category == "new" && ticket.url == "https://example.atlassian.net/browse/SHOP-7")
+    #expect(HostingStub.requests(routed).count == 1)
+    #expect(await !fixture.cloud.writtenKinds.contains(.readInterest))
+  }
+
   /// An open app tells each Mac off the link so, at most every 2 minutes, and takes the word back when it leaves.
   @Test func anOpenAppMarksItsMacsSessionAndTakesItBackWhenItLeaves() async throws {
     let fixture = try SyncFixture()
@@ -2445,12 +2484,13 @@ private struct SyncFixture {
     Date(milliseconds: now + 3_600_000)
   }
 
-  func service(clock: TestClock? = nil, servers: Servers? = nil) -> CompanionSyncService {
+  func service(clock: TestClock? = nil, servers: Servers? = nil, hosting: HostingAccounts? = nil) -> CompanionSyncService {
     let cloud = cloud
     let phone = phone
     return CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: cache, viewsDirectory: views, outboxFile: outboxFile, failureLog: failureLog,
                                 makeCloud: { cloud }, identity: { phone }, publicIdentity: { try phone.publicIdentity },
-                                sealing: { [SealingKeyPair(key: .init(), createdAt: .now)] }, serverSocket: { _, _ in servers?.make() ?? ScriptedServer() }, clock: { clock?.now ?? .now })
+                                sealing: { [SealingKeyPair(key: .init(), createdAt: .now)] }, hosting: hosting, serverSocket: { _, _ in servers?.make() ?? ScriptedServer() },
+                                clock: { clock?.now ?? .now })
   }
 
   /// The Macs' presence mark, as one that marks every minute leaves it.

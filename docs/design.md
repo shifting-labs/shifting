@@ -285,8 +285,8 @@ who can stop any of them.
 Each Mac owns its application state and execution, including conversations,
 reviews, settings, and working copies. The approved iOS companion adds opt-in,
 bounded CloudKit copies and remote requests without moving execution off that
-Mac. Hosting tokens leave it only when the user asks the phone to use the Mac's
-sign-in, sealed so only that phone can read them. Development tasks use separate local worktrees so
+Mac. Hosting and Jira tokens leave it only when the user asks the phone to use
+the Mac's sign-in, sealed so only that phone can read them. Development tasks use separate local worktrees so
 their changes can be inspected independently. A task’s reviewer shares that
 task’s checkout and can inspect uncommitted changes. Its conversation and review
 permissions remain separate, and ending review preserves the checkout. Desktop

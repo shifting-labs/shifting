@@ -2142,7 +2142,7 @@ handled elsewhere, or out of time, leave on their own; results and stopped
 tasks also leave after a day. If notifications are off, **Assistant** and
 **Settings** show **Turn on**.
 
-### Sign in to GitHub or GitLab
+### Sign in to GitHub, GitLab or Jira
 
 The phone reads pull requests straight from GitHub or GitLab, so they load
 while your Macs sleep. Open **Settings → GitHub** or **GitLab**. Tap **Use
@@ -2158,6 +2158,12 @@ Approve, merge, comments and other changes on GitHub go to the repository's Mac
 when it's on the same Wi-Fi or your server, and that Mac makes them. When the
 Mac is asleep or out of reach, the phone makes the change with its own
 sign-in, so a merge never waits for the Mac to wake.
+
+The phone reads Jira tickets straight from Jira too. Open **Settings → Jira**
+and tap **Use Travel Mac's sign-in** to have that Mac send its Jira accounts,
+encrypted for this phone. A ticket on **Assistant** then opens with its current
+status and comments, and **New work** lists that Mac's Jira sites. A ticket you
+create from the phone is still made by that Mac.
 
 ### Work from your phone
 

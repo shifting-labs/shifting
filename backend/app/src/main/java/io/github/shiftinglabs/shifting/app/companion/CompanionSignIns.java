@@ -13,12 +13,17 @@
  */
 package io.github.shiftinglabs.shifting.app.companion;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.ImmutableList;
 import com.google.common.primitives.Bytes;
 import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.Catalog;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingConnectionService;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingReadSession;
+import io.github.shiftinglabs.shifting.core.store.JiraConnectionStore;
+import io.github.shiftinglabs.shifting.integration.jira.JiraConnections;
+import io.github.shiftinglabs.shifting.integration.jira.JiraDtos;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.Cipher;
@@ -37,6 +42,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -44,7 +50,8 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Hands this Mac's sign-ins on one host to one paired phone, for the accounts its watched repositories and Circles use.
+ * Hands this Mac's sign-ins on one host to one paired phone: for GitHub or GitLab, the accounts its watched repositories and Circles use;
+ * for Jira, every connected account, so the phone reads tickets itself.
  * The tokens are sealed to the phone's one-time P-256 key: ECDH with a one-time Mac key, HKDF-SHA256 salted with the Mac key and
  * bound to the request, then AES-256-GCM. The result is base64 of the Mac key (X.509 DER), the 12-byte nonce, and the ciphertext with its tag.
  */
@@ -58,18 +65,39 @@ public class CompanionSignIns
 
     record SignIn(String provider, String serverHost, String login, String token) {}
 
+    /**
+     * One Jira account, under this Mac's connection ID, which a new ticket the phone asks for names.
+     *
+     * @param email an API token's account email; empty for a browser-made connection
+     * @param broker the Jira sign-in service a browser-made connection asks for access tokens, with {@code token} as its key
+     */
+    record JiraSignIn(@JsonProperty("connectionID") String connectionId, String name, Optional<String> email, Optional<String> broker, String token,
+            List<JiraSite> sites) {}
+
+    record JiraSite(@JsonProperty("cloudID") String cloudId, String name, String url) {}
+
     private final CompanionCatalogService catalog;
     private final HostingConnectionService connections;
+    private final JiraConnections jira;
+    private final JiraConnectionStore jiraCredentials;
     private final ObjectMapper mapper;
 
-    public CompanionSignIns(CompanionCatalogService catalog, HostingConnectionService connections, ObjectMapper mapper)
+    public CompanionSignIns(CompanionCatalogService catalog, HostingConnectionService connections, JiraConnections jira, JiraConnectionStore jiraCredentials,
+            ObjectMapper mapper)
     {
         this.catalog = requireNonNull(catalog, "catalog is null");
         this.connections = requireNonNull(connections, "connections is null");
+        this.jira = requireNonNull(jira, "jira is null");
+        this.jiraCredentials = requireNonNull(jiraCredentials, "jiraCredentials is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
     }
 
     String seal(String phoneKey, String provider, String requestId)
+    {
+        return seal(phoneKey, requestId, "JIRA".equals(provider) ? jira() : hosting(provider));
+    }
+
+    private List<SignIn> hosting(String provider)
     {
         Catalog current = catalog.catalog();
         Set<Long> ids = new LinkedHashSet<>();
@@ -96,6 +124,33 @@ public class CompanionSignIns
         if (signIns.isEmpty()) {
             throw new CompanionCommandExecutor.Refused("This Mac has no " + ("GITLAB".equals(provider) ? "GitLab" : "GitHub") + " sign-in for its watched repositories");
         }
+        return signIns;
+    }
+
+    private List<JiraSignIn> jira()
+    {
+        List<JiraSignIn> signIns = new ArrayList<>();
+        for (JiraDtos.Connection connection : jira.list()) {
+            // A duplicate reaches the same sites as the one it copies.
+            if (signIns.size() == MAX_ACCOUNTS || !connection.state().equals("connected") || connection.duplicateOf().isPresent()) {
+                continue;
+            }
+            jiraCredentials.find(connection.id()).ifPresent(saved -> {
+                boolean token = connection.authType().equals("api_token");
+                List<JiraSite> sites = connection.sites().stream().limit(30).map(site -> new JiraSite(site.id(), site.name(), site.url()))
+                        .collect(ImmutableList.toImmutableList());
+                signIns.add(new JiraSignIn(connection.id(), connection.account().map(JiraDtos.Account::displayName).orElse("Jira"),
+                        token ? connection.tokenEmail() : Optional.empty(), token ? Optional.empty() : Optional.of(saved.authUrl()), saved.credential(), sites));
+            });
+        }
+        if (signIns.isEmpty()) {
+            throw new CompanionCommandExecutor.Refused("This Mac isn't signed in to Jira");
+        }
+        return signIns;
+    }
+
+    private String seal(String phoneKey, String requestId, List<?> signIns)
+    {
         String sealed;
         try {
             // The phone may spell the request ID in either case; both sides bind the lowercase form.

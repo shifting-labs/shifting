@@ -587,7 +587,7 @@ public final class CompanionRequestContract
      * Asks for this Mac's sign-ins on one host, sealed so only the asking phone can open them; other hosts' tokens stay here.
      *
      * @param publicKey the phone's one-time P-256 key-agreement key, as base64 X.509 DER
-     * @param provider {@code GITHUB} or {@code GITLAB}
+     * @param provider {@code GITHUB}, {@code GITLAB} or {@code JIRA}
      */
     public record ShareSignIn(String publicKey, String provider)
             implements Operation
@@ -595,7 +595,7 @@ public final class CompanionRequestContract
         public ShareSignIn
         {
             CompanionPairingService.publicKey(publicKey);
-            checkArgument("GITHUB".equals(provider) || "GITLAB".equals(provider), "Invalid hosting provider");
+            checkArgument("GITHUB".equals(provider) || "GITLAB".equals(provider) || "JIRA".equals(provider), "Invalid hosting provider");
         }
     }
 

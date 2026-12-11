@@ -219,6 +219,7 @@ private func fixture(replacing old: String = "", with new: String = "") throws -
   #expect(share.operation.maximumLifetime == 300)
   #expect(throws: RequestError.invalidField("publicKey")) { try request(.shareSignIn(publicKey: "bm90IGEga2V5", provider: "GITHUB")) }
   #expect(throws: RequestError.invalidField("provider")) { try request(.shareSignIn(publicKey: key, provider: "BITBUCKET")) }
+  #expect(try request(.shareSignIn(publicKey: key, provider: "JIRA")).operation == .shareSignIn(publicKey: key, provider: "JIRA"))
   let open = try request(.openTask(workspaceID: "workspace", taskID: "0B4E4D7C-0D5C-4C5E-9D0A-3B1A2F6E7D81"))
   #expect(try RemoteRequest.decode(open.encoded()).operation == .openTask(workspaceID: "workspace", taskID: "0B4E4D7C-0D5C-4C5E-9D0A-3B1A2F6E7D81"))
   #expect(open.operation.maximumLifetime == 60)

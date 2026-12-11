@@ -332,7 +332,8 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
   /// day's. The Mac checks the option is still offered; `text` is the user's words (an answer, or a question about the card or one of
   /// its findings); `findings` are the labels a review card's Post sends.
   case homeAction(card: String, option: String, text: String? = nil, findings: [String] = [])
-  /// Asks the Mac for its sign-ins on one host, `GITHUB` or `GITLAB`, sealed to this one-time key (base64 X.509 DER); see ``SignIn``.
+  /// Asks the Mac for its sign-ins on one host, `GITHUB`, `GITLAB` or `JIRA`, sealed to this one-time key (base64 X.509 DER); see
+  /// ``SignIn`` and ``JiraSignIn``.
   case shareSignIn(publicKey: String, provider: String)
   /// Brings a task up on the Mac's screen.
   case openTask(workspaceID: String, taskID: String)
@@ -716,7 +717,7 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
     case let .shareSignIn(publicKey, provider):
       guard publicKey.utf8.count <= 256, let der = Data(base64Encoded: publicKey),
             (try? P256.KeyAgreement.PublicKey(derRepresentation: der)) != nil else { throw RequestError.invalidField("publicKey") }
-      guard ["GITHUB", "GITLAB"].contains(provider) else { throw RequestError.invalidField("provider") }
+      guard ["GITHUB", "GITLAB", "JIRA"].contains(provider) else { throw RequestError.invalidField("provider") }
     case let .addRepository(repositoryID, fullName, confirm, _):
       guard repositoryID > 0 else { throw RequestError.invalidField("repositoryID") }
       try validateID(fullName, field: "fullName")

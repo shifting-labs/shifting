@@ -19,12 +19,17 @@ import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.Catalog;
 import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.Circle;
 import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.Workspace;
+import io.github.shiftinglabs.shifting.app.companion.CompanionSignIns.JiraSignIn;
+import io.github.shiftinglabs.shifting.app.companion.CompanionSignIns.JiraSite;
 import io.github.shiftinglabs.shifting.app.companion.CompanionSignIns.SignIn;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingConnectionService;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingReadSession;
 import io.github.shiftinglabs.shifting.core.hosting.HostingAccess;
 import io.github.shiftinglabs.shifting.core.hosting.HostingAccount;
 import io.github.shiftinglabs.shifting.core.hosting.HostingServer;
+import io.github.shiftinglabs.shifting.core.store.JiraConnectionStore;
+import io.github.shiftinglabs.shifting.integration.jira.JiraConnections;
+import io.github.shiftinglabs.shifting.integration.jira.JiraDtos;
 import org.junit.jupiter.api.Test;
 
 import javax.crypto.AEADBadTagException;
@@ -53,8 +58,11 @@ import java.util.Optional;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -64,6 +72,8 @@ class TestCompanionSignIns
 
     private final CompanionCatalogService catalog = mock(CompanionCatalogService.class);
     private final HostingConnectionService connections = mock(HostingConnectionService.class);
+    private final JiraConnections jira = mock(JiraConnections.class);
+    private final JiraConnectionStore jiraCredentials = mock(JiraConnectionStore.class);
 
     @Test
     void derivesKeysWithRfc5869()
@@ -110,7 +120,7 @@ class TestCompanionSignIns
         when(connections.account(session)).thenReturn(new HostingAccount(7, 1, "1", "sample-user"));
         when(connections.readSession(9)).thenThrow(new IllegalStateException("signed out"));
         KeyPair phone = phoneKey();
-        CompanionSignIns signIns = new CompanionSignIns(catalog, connections, CompanionRequestsFixture.MAPPER);
+        CompanionSignIns signIns = new CompanionSignIns(catalog, connections, jira, jiraCredentials, CompanionRequestsFixture.MAPPER);
 
         String key = Base64.getEncoder().encodeToString(phone.getPublic().getEncoded());
         String sealed = signIns.seal(key, "GITHUB", REQUEST);
@@ -125,6 +135,46 @@ class TestCompanionSignIns
         when(connections.readSession(7)).thenThrow(new IllegalStateException("signed out"));
         assertThatThrownBy(() -> signIns.seal(key, "GITHUB", REQUEST))
                 .isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessageContaining("no GitHub sign-in");
+    }
+
+    @Test
+    void handsOverEachConnectedJiraAccountWithWhatItSignsInWith()
+            throws Exception
+    {
+        JiraDtos.Site site = new JiraDtos.Site("11111111-2222-3333-4444-555555555555", "Example", "https://example.atlassian.net");
+        when(jira.list()).thenReturn(ImmutableList.of(jira("token", "connected", "api_token", Optional.of("dev@example.com"), Optional.empty(), site),
+                jira("browser", "connected", "oauth", Optional.empty(), Optional.empty(), site),
+                jira("copy", "connected", "oauth", Optional.empty(), Optional.of("browser"), site),
+                jira("waiting", "pending", "oauth", Optional.empty(), Optional.empty(), site)));
+        when(jiraCredentials.find("token")).thenReturn(Optional.of(new JiraConnectionStore.Connection("token", "https://example.atlassian.net", "api-token", "{}")));
+        when(jiraCredentials.find("browser")).thenReturn(Optional.of(new JiraConnectionStore.Connection("browser", "https://jira-auth.example.com", "pairing-key", "{}")));
+        KeyPair phone = phoneKey();
+        CompanionSignIns signIns = new CompanionSignIns(catalog, connections, jira, jiraCredentials, CompanionRequestsFixture.MAPPER);
+        String key = Base64.getEncoder().encodeToString(phone.getPublic().getEncoded());
+
+        byte[] opened = open(phone.getPrivate(), REQUEST, signIns.seal(key, "JIRA", REQUEST));
+
+        JiraSite sent = new JiraSite(site.id(), "Example", "https://example.atlassian.net");
+        assertThat(CompanionRequestsFixture.MAPPER.readValue(opened, new TypeReference<List<JiraSignIn>>() {})).containsExactly(
+                new JiraSignIn("token", "Sample User", Optional.of("dev@example.com"), Optional.empty(), "api-token", ImmutableList.of(sent)),
+                new JiraSignIn("browser", "Sample User", Optional.empty(), Optional.of("https://jira-auth.example.com"), "pairing-key", ImmutableList.of(sent)));
+        // The phone decodes these names.
+        assertThat(CompanionRequestsFixture.MAPPER.readTree(opened).get(0).get("sites").get(0).has("cloudID")).isTrue();
+        assertThat(CompanionRequestsFixture.MAPPER.readTree(opened).get(0).has("connectionID")).isTrue();
+        verify(jiraCredentials, never()).find("copy");
+        verify(jiraCredentials, never()).find("waiting");
+        verifyNoInteractions(catalog, connections);
+
+        clearInvocations(jiraCredentials);
+        when(jira.list()).thenReturn(ImmutableList.of());
+        assertThatThrownBy(() -> signIns.seal(key, "JIRA", REQUEST)).isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessage("This Mac isn't signed in to Jira");
+        verify(jiraCredentials, never()).find(anyString());
+    }
+
+    private static JiraDtos.Connection jira(String id, String state, String authType, Optional<String> email, Optional<String> duplicateOf, JiraDtos.Site site)
+    {
+        return new JiraDtos.Connection(id, state, ImmutableList.of(site), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.of(new JiraDtos.Account("account-1", "Sample User", Optional.empty())), duplicateOf, authType, email);
     }
 
     private static Workspace workspace(Optional<Long> account)
