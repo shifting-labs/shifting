@@ -219,10 +219,11 @@ struct CompanionServerTests {
                                                               askedAt: now, expiresAt: now + 86_400_000)],
                                               devices: [], entries: account.entries, removed: [])))
     try await eventually { companion.asking.map(\.id) == [travel.id] }
+    // It names this phone as it paired, for the asking device to show beside the digits.
     try await eventually {
       server.sent.contains { frame in
-        guard case let .exchange(deviceID, _) = frame else { return false }
-        return deviceID == travel.id
+        guard case let .exchange(deviceID, document) = frame, case let .start(_, name)? = ApprovalStep.read(document) else { return false }
+        return deviceID == travel.id && name == "iPhone"
       }
     }
     // Until its digits are in and its own person says they match, nothing to approve.

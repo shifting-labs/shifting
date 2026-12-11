@@ -171,6 +171,8 @@ final class CompanionServer {
     }
     let renewed = sealing.first?.createdAt != sealingCreatedAt
     sealingCreatedAt = sealing.first?.createdAt
+    // A device asking to join shows it as the one comparing digits: the name this phone paired with, as the account's list has it.
+    let name = grants.first { $0.phoneID == phone.id }?.phoneName ?? ""
     for (key, server) in peers {
       if let link = links[key] {
         if renewed {
@@ -180,7 +182,7 @@ final class CompanionServer {
         roots[key].map(link.update(root:))
         continue
       }
-      let link = ServerLink(host: server.address.host, identity: phone, isMac: false, sealing: sealing, pin: server.address.pin, root: roots[key],
+      let link = ServerLink(host: server.address.host, name: name, identity: phone, isMac: false, sealing: sealing, pin: server.address.pin, root: roots[key],
                             socket: socket,
                             onState: { [weak self] state in Self.main { self?.changed(key, state: state) } },
                             onMessage: { [weak self] mac, message in Self.main { self?.received(message, from: mac) } },
