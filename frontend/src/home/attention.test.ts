@@ -675,6 +675,8 @@ describe('marks kept in the backend', () => {
 
   function backend(marks: AttentionMarkDto[], legacy: Record<string, unknown> | null, failChanges = false) {
     const changed: unknown[] = [];
+    // How many changes the backend held each time the lists heard of one.
+    const heard: number[] = [];
     const storage = new Map<string, string>(legacy === null ? [] : [[LEGACY, JSON.stringify(legacy)]]);
     vi.stubGlobal('window', {
       bridge: {
@@ -686,9 +688,9 @@ describe('marks kept in the backend', () => {
         setPrAttentionHandled: async () => {},
       },
       localStorage: { getItem: (key: string) => storage.get(key) ?? null, removeItem: (key: string) => { storage.delete(key); } },
-      dispatchEvent: () => true,
+      dispatchEvent: () => { heard.push(changed.length); return true; },
     });
-    return { changed, storage };
+    return { changed, heard, storage };
   }
 
   afterEach(() => { vi.unstubAllGlobals(); });
@@ -704,6 +706,18 @@ describe('marks kept in the backend', () => {
       { saved: [mark('owner/repository#1', 'acknowledged'), mark('task:t1', 'Viewed')], removed: [] },
       { saved: [mark('jira:c1:10', 'Posted 1 comment')], removed: ['task:t1'] },
     ]);
+  });
+
+  it('tells the lists again once the backend holds a change', async () => {
+    const { heard } = backend([], null);
+    await reloadHandled();
+    heard.length = 0;
+    saveHandled({ 'slack:C1:1.0': entry('done') });
+    expect(heard).toEqual([1]);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(heard).toEqual([1, 1]);
   });
 
   it('reads the backend and brings a build’s older marks along once, keeping the backend’s own', async () => {

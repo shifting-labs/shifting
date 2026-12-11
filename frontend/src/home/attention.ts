@@ -541,10 +541,12 @@ export function saveHandled(handled: Handled): void {
   const saved = Object.entries(handled).filter(([key, entry]) => handledNow[key] !== entry).map(([key, entry]) => markOf(key, entry));
   const removed = Object.keys(handledNow).filter(key => handled[key] === undefined);
   handledNow = handled;
-  // A mark that fails to save comes back on the next read, as one did when browser storage was full.
-  if (saved.length > 0 || removed.length > 0) void window.bridge?.changeAttentionMarks?.({ saved, removed }).catch(() => {});
+  const changed = () => { window.dispatchEvent(new CustomEvent(HANDLED_CHANGED)); };
+  // A mark that fails to save comes back on the next read, as one did when browser storage was full. Lists the backend filters, as the
+  // Slack page's are, read again once it holds the marks: read at once, they still showed a card marked done.
+  if (saved.length > 0 || removed.length > 0) void window.bridge?.changeAttentionMarks?.({ saved, removed }).then(changed, () => {});
   void window.bridge?.setPrAttentionHandled?.(handled).catch(() => {});
-  window.dispatchEvent(new CustomEvent(HANDLED_CHANGED));
+  changed();
 }
 
 /**
