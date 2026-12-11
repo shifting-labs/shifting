@@ -43,6 +43,11 @@ export function isCodexAccount(laneId: string): boolean {
   return laneId.startsWith('codex-account-');
 }
 
+/** Codex and DeepSeek both run on Codex. */
+export function runsOnCodex(laneId: string): boolean {
+  return laneId === INTERACTIVE_LANE_ID || isCodexAccount(laneId) || isDeepSeekKeyLane(laneId);
+}
+
 export function isClaudeAccount(laneId: string): boolean {
   return laneId.startsWith('claude-account-');
 }
@@ -154,7 +159,7 @@ export function providerRemedy(readiness: AgentProviderReadiness, laneId = INTER
       }
       return laneId === 'claude' || isClaudeAccount(laneId)
         ? { kind: 'install', title: 'Install the CLI', detail: 'Shifting runs the Claude Code you install; it does not install one for you.', command: CLAUDE_INSTALL_COMMAND }
-        : { kind: 'install', title: 'Reinstall Shifting', detail: 'Shifting carries its own Codex, and this copy of it is missing or damaged.', command: null };
+        : { kind: 'install', title: 'Download Codex', detail: 'Work on this Mac downloads Codex the first time you use it: choose Download beside it in Settings → Agents → Models.', command: null };
     case 'AUTHENTICATION_REQUIRED':
       return {
         kind: 'login',

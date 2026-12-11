@@ -19,6 +19,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { browserBounds } from './browserTabs';
 import { backendBase } from './backendProcess';
+import { fetchPart, needsPart } from './parts';
 import { repositoryAvatar } from './repositoryAvatars';
 import { isGitHubAvatar } from './githubAvatars';
 import { parseCodeHost, codeHostKey, parseReviewCodeFiles, parseReviewCodeFile, parseLocalRuns, parseLocalRunOutput, parseWorktreeChanges, type CodeHostRef } from './pulls/code-tests/contracts';
@@ -341,7 +342,8 @@ export class IdeViews {
     const key = codeHostKey(host);
     const pending = this.opening.get(key);
     if (pending) return pending;
-    const opening = this.create(host).finally(() => this.opening.delete(key));
+    // Work on this Mac gets the editor the first time it opens code.
+    const opening = (needsPart('editor') ? fetchPart('editor') : Promise.resolve()).then(() => this.create(host)).finally(() => this.opening.delete(key));
     this.opening.set(key, opening);
     return opening;
   }

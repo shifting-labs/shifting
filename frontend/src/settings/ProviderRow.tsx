@@ -12,13 +12,39 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Download, LogIn, RefreshCw } from 'lucide-react';
 import { ProviderIcon } from '../agents/ProviderIcon';
 import ProviderSignInDialog from '../agents/ProviderSignInDialog';
-import type { ModelProviderDto } from '../types';
-import { isAntigravityAccount, isCodexAccount, isDeepSeekKeyLane, providerAvailable, providerStatusLabel } from './model';
+import { bytes } from '../resources/model';
+import type { ModelProviderDto, PartProgress } from '../types';
+import { isAntigravityAccount, isCodexAccount, isDeepSeekKeyLane, providerAvailable, providerStatusLabel, runsOnCodex } from './model';
 import { SettingsRow, StatusDot, dotTone } from './primitives';
+
+/** Codex as work on this Mac gets it, the first time it's picked: whether it's still to come, and its download. None when the app carries it. */
+function useCodexPart(missing: boolean): { offered: boolean; progress: PartProgress | null } {
+  const [offered, setOffered] = useState(false);
+  const [progress, setProgress] = useState<PartProgress | null>(null);
+  useEffect(() => {
+    const parts = window.bridge?.parts;
+    if (!missing || parts === undefined) return;
+    let live = true;
+    void parts.list().then(list => {
+      const codex = list.find(part => part.name === 'codex');
+      if (live && codex !== undefined) { setOffered(!codex.ready); setProgress(codex.progress); }
+    }).catch(() => { /* no parts here */ });
+    const stop = parts.onChanged(next => { if (next.name === 'codex') setProgress(next); });
+    return () => { live = false; stop(); };
+  }, [missing]);
+  return { offered: missing && offered, progress };
+}
+
+/** Where Codex's download is, in the row's words. */
+function codexDownload(progress: PartProgress | null): string | null {
+  if (progress?.state === 'downloading') return `Downloading Codex${progress.total > 0 ? ` · ${bytes(progress.received) || '0 MB'} of ${bytes(progress.total)}` : '…'}`;
+  if (progress?.state === 'checking') return 'Checking Codex…';
+  return progress?.state === 'failed' ? progress.error ?? 'The download stopped.' : null;
+}
 
 export default function ProviderRow({ provider, checking, account = false, onSignIn, onCheck, children }: {
   provider: ModelProviderDto;
@@ -29,6 +55,8 @@ export default function ProviderRow({ provider, checking, account = false, onSig
   children?: ReactNode;
 }) {
   const [installing, setInstalling] = useState(false);
+  const codex = useCodexPart(runsOnCodex(provider.id) && provider.readiness === 'CLI_MISSING');
+  const downloading = codex.progress?.state === 'downloading' || codex.progress?.state === 'checking';
   const status = providerStatusLabel(provider.readiness, checking, provider.id);
   // Accounts share the one agy, which the Antigravity CLI row installs.
   const canInstall = provider.id === 'antigravity' && provider.readiness === 'CLI_MISSING';
@@ -38,7 +66,10 @@ export default function ProviderRow({ provider, checking, account = false, onSig
   return <SettingsRow title={<><ProviderIcon id={provider.id} />{title}</>} subtitle={
     <span className="setw-status">
       <StatusDot tone={dotTone(status.tone)} />
-      <span>{account && provider.readiness === 'AUTHENTICATION_REQUIRED' && provider.diagnostic ? provider.diagnostic : status.label}
+      <span>{codex.offered && codexDownload(codex.progress) !== null ? codexDownload(codex.progress)
+        : account && provider.readiness === 'AUTHENTICATION_REQUIRED' && provider.diagnostic ? provider.diagnostic : status.label}
+        {codex.offered && codexDownload(codex.progress) === null
+          ? isDeepSeekKeyLane(provider.id) ? ' · Runs through Codex, so it downloads with it' : ' · Downloads first, then you sign in' : ''}
         {(account || provider.id === 'claude') && available && provider.diagnostic ? ` · ${provider.diagnostic}` : ''}
         {isAntigravityAccount(provider.id) && provider.readiness === 'CLI_MISSING' && !checking ? ' · Install agy, then check again' : ''}
         {provider.readiness === 'UNSUPPORTED' && provider.diagnostic ? ` · ${provider.diagnostic}` : ''}
@@ -52,6 +83,10 @@ export default function ProviderRow({ provider, checking, account = false, onSig
     )}
     {canInstall && <Button variant="outline" type="button" className="setw-btn" disabled={checking} onClick={() => setInstalling(true)}>
       <Download size={12} color="var(--muted-foreground)" /><span>Install</span>
+    </Button>}
+    {codex.offered && <Button variant="outline" type="button" className="setw-btn" disabled={checking || downloading}
+      onClick={() => { window.bridge.parts.fetch('codex').then(() => onCheck?.(), () => { /* the row says why */ }); }}>
+      <Download size={12} color="var(--muted-foreground)" /><span>{downloading ? 'Downloading…' : 'Download'}</span>
     </Button>}
     {onCheck !== undefined && <Button variant="outline" type="button" className="setw-btn" disabled={checking} onClick={onCheck}>
       <RefreshCw size={12} color="var(--muted-foreground)" /><span>{checking ? 'Checking…' : 'Check'}</span>

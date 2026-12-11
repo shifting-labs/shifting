@@ -79,6 +79,9 @@ vi.mock('electron', async () => {
 vi.mock('node:fs/promises', () => ({ realpath: async (path: string) => path }));
 vi.mock('./backendProcess', () => ({ backendBase: () => 'http://127.0.0.1:9527' }));
 vi.mock('./backendSession', () => ({ sessionToken: () => 'desktop-only-token' }));
+// Development, or a full build: the editor is here already, unless a test says work on this Mac still has to get it.
+const parts = vi.hoisted(() => ({ needsPart: vi.fn(), fetchPart: vi.fn() }));
+vi.mock('./parts', () => parts);
 const connection = { taskId: 'task', sessionId: 'session', authority: '127.0.0.1:5210', root: '/task', bundleRoot: '/bundle',
   cacheRoot: '/cache', connectionToken: 'server-only-token', commit: 'a'.repeat(40) };
 const host = { kind: 'task', workspaceId: 'workspace', taskId: 'task' };
@@ -99,7 +102,19 @@ beforeEach(() => {
   vi.useFakeTimers(); desktop.views.length = 0; desktop.backgrounds.length = 0; desktop.handlers.clear(); sender.send.mockClear();
   fetchMock.mockReset().mockImplementation(async (_url: string, request: RequestInit) => new Response(request.method === 'POST' ? JSON.stringify(connection) : ''));
   vi.stubGlobal('fetch', fetchMock);
+  parts.needsPart.mockReset().mockReturnValue(false);
+  parts.fetchPart.mockReset().mockResolvedValue(undefined);
   views = new IdeViews(() => window); views.register();
+});
+it('gets the editor the first time work on this Mac opens code, and starts nothing while its download fails', async () => {
+  parts.needsPart.mockImplementation((name: string) => name === 'editor');
+  parts.fetchPart.mockRejectedValueOnce(new Error('The download stopped. Check your connection, then try again.'));
+  await expect(invoke('ide:open', parent(), host)).rejects.toThrow('The download stopped. Check your connection, then try again.');
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(await invoke('ide:open', parent(), host)).toEqual(expect.any(String));
+  expect(parts.fetchPart).toHaveBeenCalledTimes(2);
+  expect(parts.fetchPart).toHaveBeenCalledWith('editor');
+  expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/agent/ide/tasks/workspace/task'), expect.objectContaining({ method: 'POST' }));
 });
 afterEach(() => { views.dispose(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 

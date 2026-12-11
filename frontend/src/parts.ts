@@ -189,7 +189,7 @@ export function fetchPart(name: PartName): Promise<void> {
       const error = failure instanceof TypeError || failure instanceof DOMException ? 'The download stopped. Check your connection, then try again.'
         : errorMessage(failure);
       publish({ name, state: 'failed', received: 0, total: 0, error });
-      throw failure;
+      throw failure instanceof DamagedDownload ? failure : new Error(error);
     }
     finally {
       fetching.delete(name);

@@ -2455,7 +2455,11 @@ function registerIpc(): void {
     await fetchPart(part);
     if (part === 'engine' && gettingReady) startWithEngine();
   });
-  ipcMain.handle('parts:remove', (_event, name: unknown) => removePart(partName(name)));
+  ipcMain.handle('parts:remove', (_event, name: unknown) => {
+    const part = partName(name);
+    if (part === 'editor' && ideViews.processIds().length > 0) throw new Error('Close the editor first: it runs from this part.');
+    return removePart(part);
+  });
   registerRemoteIpc({ ipc: ipcMain, invites: remoteInvites,
     // A client joins your server through its own link; a Mac through its iPhone connection helper.
     helper: (operation, payload) => workRuns !== 'host' ? companionHelper.request(operation, payload)

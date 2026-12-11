@@ -17,7 +17,7 @@ import CopyLinkButton from '@shifting/ui/CopyLinkButton';
 import ProviderSignInDialog from '../agents/ProviderSignInDialog';
 import type { ModelSettingsDto } from '../types';
 import ProviderRow from '../settings/ProviderRow';
-import { isDeepSeekKeyLane } from '../settings/model';
+import { isDeepSeekKeyLane, runsOnCodex } from '../settings/model';
 import { SettingsCard } from '../settings/primitives';
 import { setupCommand } from './setup';
 
@@ -60,7 +60,9 @@ export default function AgentSetup({ models, checking, busy, onCheck, onChange, 
             window.bridge.removeModelApiKey(key.alias).then(onChange).catch(onError).finally(() => setSaving(false));
           }}>Remove key</Button>}
         </ProviderRow>
+        {/* Codex that isn't here yet is the row's Download, not a failure to explain. */}
         {provider.diagnostic && !['READY', 'DEGRADED', 'UNSUPPORTED'].includes(provider.readiness)
+          && !(runsOnCodex(provider.id) && provider.readiness === 'CLI_MISSING')
           && <p className="setup-provider-detail">{provider.diagnostic}</p>}
         {setupCommand(provider) !== null && <div className="onboarding__cmd">
           <code>{setupCommand(provider)}</code><CopyLinkButton value={setupCommand(provider) ?? ''} label="command" />
@@ -75,7 +77,7 @@ export default function AgentSetup({ models, checking, busy, onCheck, onChange, 
         {adding ? 'Cancel API key setup' : 'Use a DeepSeek API key instead'}
       </button>
       {adding && <form onSubmit={event => { event.preventDefault(); void addKey(); }}>
-        <p className="setup-hint">DeepSeek runs through the Codex that comes with Shifting and does not need a Codex account. Your key is stored encrypted on this Mac.</p>
+        <p className="setup-hint">DeepSeek runs through Codex, which downloads with it, and does not need a Codex account. Your key is stored encrypted on this Mac.</p>
         <label>Account label<input value={alias} onChange={event => setAlias(event.target.value)} autoComplete="off" placeholder="Personal" disabled={saving} /></label>
         <label>DeepSeek API key<input type="password" value={secret} onChange={event => setSecret(event.target.value)} autoComplete="off" spellCheck={false} disabled={saving} /></label>
         <Button variant="outline" type="submit" className="setw-btn" disabled={saving || !alias.trim() || !secret.trim()}>{saving ? 'Validating key…' : 'Validate and save key'}</Button>

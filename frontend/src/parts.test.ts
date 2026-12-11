@@ -113,7 +113,7 @@ describe('what work on this Mac needs beyond the app', () => {
       if (String(url).endsWith('.zip')) throw new TypeError('terminated');
       return new Response(served.get(String(url)));
     });
-    await expect(parts.fetchPart('engine')).rejects.toThrow('terminated');
+    await expect(parts.fetchPart('engine')).rejects.toThrow('The download stopped. Check your connection, then try again.');
     expect(seen.at(-1)).toMatchObject({ state: 'failed', error: 'The download stopped. Check your connection, then try again.' });
     expect([parts.needsPart('engine'), fs.readdirSync(path.join(state.userData, 'Parts'))]).toEqual([true, []]);
   });

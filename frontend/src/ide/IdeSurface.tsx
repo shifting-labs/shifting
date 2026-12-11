@@ -22,11 +22,12 @@ import { PLACEHOLDER_REVIEW } from '../pulls/PullChanges';
 import type { AgentReviewDto } from '../pulls/agent-review/contracts';
 import type { CodeHostRef } from '../pulls/code-tests/contracts';
 import type { CodeCommentsOptions } from '../pulls/code-tests/useCodeComments';
-import type { GitHubCodeSnippetRequest, AgentTaskDto, HostingServerDto, InlineReviewCommentDto, PullReactionContent, PullRequestDetailDto } from '../types';
+import type { GitHubCodeSnippetRequest, AgentTaskDto, HostingServerDto, InlineReviewCommentDto, PartProgress, PullReactionContent, PullRequestDetailDto } from '../types';
 import type { IdeContext, IdeRequest, IdeUnsavedChanges } from './contracts';
 import { routedPullRequestBridge, useHostingPresentation } from '../pulls/PullRequestWorkspace';
 import { useFocusBreakSurface } from '../focus/background';
 import { errorMessage } from '../errorMessage';
+import { bytes } from '../resources/model';
 
 export type IdeSurfaceProps = {
   host: CodeHostRef;
@@ -160,6 +161,11 @@ export default function IdeSurface(props: IdeSurfaceProps) {
   const [error, setError] = useState<string | null>(null);
   const [startRequested, setStartRequested] = useState(props.startRequested ?? false);
   const [needsStart, setNeedsStart] = useState(false);
+  // The editor downloads the first time work on this Mac opens code; until then, starting it waits for that.
+  const [editorPart, setEditorPart] = useState<PartProgress | null>(null);
+  useEffect(() => window.bridge?.parts?.onChanged(next => {
+    if (next.name === 'editor') setEditorPart(next.state === 'downloading' || next.state === 'checking' ? next : null);
+  }), []);
   const [visibilityVersion, setVisibilityVersion] = useState(0);
   useFocusBreakSurface(props.active && error === null ? id : null);
 
@@ -258,7 +264,9 @@ export default function IdeSurface(props: IdeSurfaceProps) {
       }}>Tears of time</button></div>
     </div> : id === null && <div className="ct-tools-loading" role="status">
       <span aria-hidden="true"><LogoLoading size={56} /></span>
-      <span>{startRequested ? 'Starting code tools…' : 'Checking code tools…'}</span>
+      <span>{editorPart?.state === 'checking' ? 'Checking the editor…'
+        : editorPart !== null ? `Getting the editor${editorPart.total > 0 ? ` · ${bytes(editorPart.received) || '0 MB'} of ${bytes(editorPart.total)}` : '…'}`
+        : startRequested ? 'Starting code tools…' : 'Checking code tools…'}</span>
     </div>}
   </div>;
 }
