@@ -26,7 +26,7 @@ it('offers a link\'s actions, with the other space and the other browsers', () =
     'Open link as new page', 'Open link in background', 'Open link in a private page', 'Open link in Personal', '—', 'Copy link', 'Copy link as Markdown',
     'Open link in', 'Save link as…', '—', 'Ask about this link', '—', 'Inspect',
   ]);
-  expect(labels({ linkURL: 'javascript:alert(1)' })).toEqual(['Back', 'Forward', 'Reload', '—', 'Print…', '—', 'Inspect']);
+  expect(labels({ linkURL: 'javascript:alert(1)' })).toEqual(['Back', 'Forward', 'Reload', '—', 'Attach picture to a task…', 'Attach page text to a task', '—', 'Print…', '—', 'Inspect']);
 });
 
 it('offers an image\'s actions beside its link, and selected text\'s', () => {

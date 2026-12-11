@@ -71,7 +71,9 @@ export function contextMenuEntries(on: ClickedOn, place: { spaces: BrowserSpace[
     ], ...ask({ label: 'Ask about this', action: 'ask' }));
   }
   if (groups.length === 0) {
-    groups.push([{ label: 'Back', action: 'back' }, { label: 'Forward', action: 'forward' }, { label: 'Reload', action: 'reload' }], [{ label: 'Print…', action: 'print' }]);
+    groups.push([{ label: 'Back', action: 'back' }, { label: 'Forward', action: 'forward' }, { label: 'Reload', action: 'reload' }],
+      [{ label: 'Attach picture to a task…', action: 'attach-picture' }, { label: 'Attach page text to a task', action: 'attach-text' }],
+      [{ label: 'Print…', action: 'print' }]);
   }
   groups.push([{ label: 'Inspect', action: 'inspect' }]);
   return groups.flatMap((group, index) => index === 0 ? group : ['separator' as const, ...group]);

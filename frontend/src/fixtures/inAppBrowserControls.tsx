@@ -37,7 +37,7 @@ let appFocused = false;
 /** Downloads the browser starts with. */
 let downloads: WebDownload[] = [];
 
-function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: BrowserSpace[] = [{ id: 'default', name: 'Work' }]) {
+function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: BrowserSpace[] = [{ id: 'default', name: 'Work' }], attachTo: string | null = null) {
   const fixture = createFixtureRoot();
   let tab = initial;
   let back = 0;
@@ -49,6 +49,20 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
   let fillRequested: (id: string) => void = () => {};
   let bookmarkRequested: (id: string) => void = () => {};
   let askRequested: (ask: { tabId: string; quote: string; link: string | null }) => void = () => {};
+  let attachRequested: (attach: { tabId: string; kind: 'picture' | 'text' }) => void = () => {};
+  // The page held still: a red first screen, then blue, running 3 screens, as wide as the page area.
+  const tallPicture = () => {
+    const slot = element('.inapp-browser__slot').getBoundingClientRect();
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(slot.width);
+    canvas.height = Math.round(slot.height) * 3;
+    const draw = canvas.getContext('2d');
+    if (draw) {
+      draw.fillStyle = '#d1242f'; draw.fillRect(0, 0, canvas.width, slot.height);
+      draw.fillStyle = '#0969da'; draw.fillRect(0, slot.height, canvas.width, canvas.height);
+    }
+    return { picture: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height, screen: Math.round(slot.height) };
+  };
   let found: (result: FindResult) => void = () => {};
   const searches: Parameters<Bridge['findInPage']>[] = [];
   const stopped: (string | undefined)[] = [];
@@ -60,7 +74,7 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
     tab = next;
     flushSync(() => fixture.root.render(<InAppBrowser tab={tab} tabs={[tab, ...otherTabs]} spaces={spaces} railPeek={false} beside={besideNow} besideFits
       onBeside={on => { actions.push(`beside ${on}`); }} error={null} onError={onError} onBack={onBack}
-      assistantOn onStartTask={draft => actions.push(`task ${draft}`)} />));
+      assistantOn onStartTask={draft => actions.push(`task ${draft}`)} attachTo={attachTo} onAttach={async kind => { actions.push(`attach ${kind}`); }} />));
   };
   const bridge = {
     mountInAppBrowser: async (_id, value) => { bounds = value; mounted = true; },
@@ -97,6 +111,14 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
     inAppGoBack: async id => { actions.push(`back ${id}`); },
     getPageSelection: async () => 'Tag the release only after the nightly build passes.',
     onInAppBrowserAsk: listener => { askRequested = listener; return () => { askRequested = () => {}; }; },
+    onInAppBrowserAttach: listener => { attachRequested = listener; return () => { attachRequested = () => {}; }; },
+    holdInAppPicture: async id => { actions.push(`hold ${id}`); return tallPicture(); },
+    pictureInAppArea: async (id, area) => {
+      actions.push(`area ${id} ${area === null ? 'null' : [area.x, area.y, area.width, area.height].map(Math.round).join(',')}`);
+      return { name: 'docs.png', bytes: 1 };
+    },
+    dropInAppPicture: async () => { actions.push('drop'); },
+    readInAppPageText: async id => { actions.push(`read ${id}`); return { name: 'docs.txt', characters: 540 }; },
     onInAppBrowserFill: listener => { fillRequested = listener; return () => { fillRequested = () => {}; }; },
     onInAppBrowserBookmark: listener => { bookmarkRequested = listener; return () => { bookmarkRequested = () => {}; }; },
     setInAppBrowserAppFocus: async focused => { appFocused = focused; },
@@ -135,6 +157,7 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
     requestFill: (id: string) => fillRequested(id),
     requestBookmark: (id: string) => bookmarkRequested(id),
     requestAsk: (ask: { tabId: string; quote: string; link: string | null }) => askRequested(ask),
+    requestAttach: (attach: { tabId: string; kind: 'picture' | 'text' }) => attachRequested(attach),
     found: (result: FindResult) => found(result),
     bounds: () => bounds,
     mounted: () => mounted,
@@ -331,6 +354,93 @@ async function historyPage() {
     assert(browser.actions[1] === 'clear all personal history cache', `Clearing sends the range, space and kinds: ${browser.actions[1]}`);
   }
   finally { browser.dispose(); }
+}
+
+function pointer(target: Element, type: string, clientX: number, clientY: number) {
+  target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX, clientY }));
+}
+
+async function attachPage() {
+  const browser = mount(page, [], undefined, 'Fix the release script');
+  try {
+    await until(() => browser.mounted(), 'The page is shown');
+    button('Page menu').click();
+    await until(() => document.querySelector('.page-menu') !== null, 'The page menu opens');
+    const pictureItem = [...document.querySelectorAll<HTMLButtonElement>('.page-menu__item')].find(item => item.textContent?.startsWith('Attach picture to a task…'));
+    assert(pictureItem?.textContent?.includes('To Fix the release script') === true, 'The picture item names the task: ' + pictureItem?.textContent);
+    pictureItem.click();
+    await until(() => document.querySelector('.picture-area') !== null && !browser.mounted(), 'The page holds still as a picture, with the live page off');
+    assert(element('.picture-area__hint').textContent?.includes('Fix the release script') === true, 'The hint names where the picture goes');
+
+    // Drag a box over part of the page.
+    const still = element('.picture-area__page');
+    const origin = still.getBoundingClientRect();
+    pointer(still, 'pointerdown', origin.left + 20, origin.top + 40);
+    pointer(still, 'pointermove', origin.left + 200, origin.top + 120);
+    pointer(still, 'pointerup', origin.left + 200, origin.top + 120);
+    await until(() => document.querySelector('.picture-area__bar') !== null, 'The box offers Attach');
+    assert(element('.picture-area__size').textContent === '180 × 80', 'The box shows its size: ' + element('.picture-area__size').textContent);
+    button('Attach to Fix the release script').click();
+    await until(() => browser.actions.includes('attach picture'), 'Attach hands the picture to the task');
+    assert(browser.actions.includes('area docs 20,40,180,80'), 'The picked area reaches main: ' + browser.actions.join(' | '));
+    await until(() => document.querySelector('.picture-area') === null && browser.mounted(), 'The live page comes back');
+
+    // The right-click menu picks too; Return takes what is on screen, and Return again attaches it.
+    browser.actions.length = 0;
+    browser.requestAttach({ tabId: page.id, kind: 'picture' });
+    await until(() => document.querySelector('.picture-area__hint') !== null, 'Right-click starts picking');
+    key(window, 'Enter');
+    await until(() => document.querySelector('.picture-area__bar') !== null, 'Return boxes the visible part');
+    const screen = Math.round(element('.picture-area__scroll').getBoundingClientRect().height);
+    key(window, 'Enter');
+    await until(() => browser.actions.includes('attach picture'), 'Return again attaches it');
+    const width = Math.round(element('.inapp-browser__slot').getBoundingClientRect().width);
+    assert(browser.actions.includes(`area docs 0,0,${width},${screen}`), 'The visible part is the first screen: ' + browser.actions.join(' | '));
+
+    // Held at the bottom edge, the picture scrolls to its end at 3 screens, which offers the page's text instead.
+    browser.actions.length = 0;
+    button('Page menu').click();
+    await until(() => document.querySelector('.page-menu') !== null, 'The page menu opens again');
+    button('Attach picture to a task…To Fix the release script').click();
+    await until(() => document.querySelector('.picture-area__page') !== null, 'Picking starts again');
+    const scroller = element('.picture-area__scroll');
+    const view = scroller.getBoundingClientRect();
+    const again = element('.picture-area__page');
+    pointer(again, 'pointerdown', view.left + 30, view.top + 60);
+    pointer(again, 'pointermove', view.left + 300, view.bottom - 4);
+    await until(() => scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1, 'Holding at the edge scrolls to the end of the picture');
+    pointer(again, 'pointerup', view.left + 300, view.bottom - 4);
+    await until(() => document.querySelector('.picture-area__cap') !== null, 'The end of 3 screens says so');
+    assert(element('.picture-area__size').textContent?.endsWith('3 screens, the most') === true, 'The box says it is at the most');
+    button('Attach page text').click();
+    await until(() => browser.actions.includes('attach text'), 'Attach page text takes the text instead');
+    assert(browser.actions.includes('drop') && browser.actions.includes('read docs'), 'The picture is let go and the text read: ' + browser.actions.join(' | '));
+
+    // Escape cancels picking and stays on the page.
+    browser.actions.length = 0;
+    browser.requestAttach({ tabId: page.id, kind: 'picture' });
+    await until(() => document.querySelector('.picture-area') !== null, 'Picking starts once more');
+    key(window, 'Escape');
+    await until(() => document.querySelector('.picture-area') === null && browser.mounted(), 'Escape cancels picking');
+    assert(browser.actions.includes('drop') && browser.back() === 0 && !browser.actions.includes('attach picture'), `Nothing is attached and the page stays: ${browser.actions.join(' | ')}, back ${browser.back()}`);
+
+    // The text item reads the whole page and hands it over.
+    browser.actions.length = 0;
+    button('Page menu').click();
+    await until(() => document.querySelector('.page-menu') !== null, 'The page menu opens for text');
+    button('Attach page text to a taskTo Fix the release script').click();
+    await until(() => browser.actions.join(' | ') === 'read docs | attach text', 'Page text is read and attached: ' + browser.actions.join(' | '));
+  }
+  finally { browser.dispose(); }
+
+  const nowhere = mount(page);
+  try {
+    button('Page menu').click();
+    await until(() => document.querySelector('.page-menu') !== null, 'The page menu opens without a workspace');
+    const items = [...document.querySelectorAll<HTMLButtonElement>('.page-menu__item')].filter(item => item.textContent?.startsWith('Attach'));
+    assert(items.length === 2 && items.every(item => item.disabled && item.textContent?.includes('Add a workspace first')), 'With nowhere to attach, both items say why they are off');
+  }
+  finally { nowhere.dispose(); }
 }
 
 async function privatePage() {
@@ -726,4 +836,6 @@ export const run = () => runScenarios([
   ['New pages focus the address field, search plain words, and enable page controls after navigation', blankPage],
   ['New pages list the pages opened lately, fold a long list, reopen a chosen page and clear', recentPages],
   ['A private page says so, has no Pin, Ask or Pop out, opens another, and its New page lists no History', privatePage],
+  ['Attach picture holds the page still to drag a box, scrolls to 3 screens, takes the visible part on Return, and Attach page text reads the page',
+    attachPage],
 ]);

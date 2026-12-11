@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Bookmark, Clock, Columns2, Copy, Download, ExternalLink, EyeOff, FileText, Minus, PanelsTopLeft, Plus, Printer, RotateCcw, Search, Settings } from 'lucide-react';
+import { Bookmark, Clock, Columns2, Copy, Download, ExternalLink, EyeOff, FileText, Minus, PanelsTopLeft, Plus, Printer, RotateCcw, ScanLine, Search, Settings } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { SpaceTile } from './BrowserRail';
@@ -19,17 +19,21 @@ import type { BrowserSpace, InAppBrowserTab } from './types';
 import { markdownLink } from './markdownLink';
 import { zoomLabel } from './zoomSteps';
 
-function Item({ icon, label, keys, disabled, onSelect }: { icon: ReactNode; label: ReactNode; keys?: string; disabled?: boolean; onSelect: () => void }) {
-  return <button type="button" role="menuitem" className="page-menu__item" disabled={disabled} onClick={onSelect}>
+function Item({ icon, label, detail, keys, disabled, onSelect }: { icon: ReactNode; label: ReactNode; detail?: string; keys?: string; disabled?: boolean; onSelect: () => void }) {
+  return <button type="button" role="menuitem" className={`page-menu__item${detail === undefined ? '' : ' has-detail'}`} disabled={disabled} onClick={onSelect}>
     <span className="page-menu__icon" aria-hidden="true">{icon}</span>
-    <span className="page-menu__label">{label}</span>
+    <span className="page-menu__label">{label}{detail !== undefined && <span className="page-menu__detail">{detail}</span>}</span>
     {keys && <kbd className="page-menu__keys">{keys}</kbd>}
   </button>;
 }
 
 /** The page menu (⋯): actions for the page that don't need a toolbar button of their own. */
-export default function PageMenu({ tab, spaces, run, onFind, onDownloads, onSettings, beside, besideFits, onBeside, onClose }: {
+export default function PageMenu({ tab, spaces, run, onFind, onDownloads, onSettings, beside, besideFits, onBeside, attachTo, onAttachPicture, onAttachText, onClose }: {
   tab: InAppBrowserTab;
+  /** The task an attached page goes to, as the menu names it; null with no workspace to start one in. */
+  attachTo: string | null;
+  onAttachPicture: () => void;
+  onAttachText: () => void;
   spaces: BrowserSpace[];
   run: (action: Promise<void>) => void;
   onFind: () => void;
@@ -59,6 +63,10 @@ export default function PageMenu({ tab, spaces, run, onFind, onDownloads, onSett
     <Item icon={<FileText size={14} />} label="Copy as Markdown link" disabled={!web}
       onSelect={pick(() => navigator.clipboard.writeText(markdownLink(tab.name ?? tab.title, tab.url)))} />
     <div className="page-menu__sep" role="separator" />
+    <Item icon={<ScanLine size={14} />} label="Attach picture to a task…" detail={attachTo === null ? 'Add a workspace first' : `To ${attachTo}`}
+      disabled={!web || attachTo === null} onSelect={() => { onClose(); onAttachPicture(); }} />
+    <Item icon={<FileText size={14} />} label="Attach page text to a task" detail={attachTo === null ? 'Add a workspace first' : `To ${attachTo}`}
+      disabled={!web || attachTo === null} onSelect={() => { onClose(); onAttachText(); }} />
     <Item icon={<PanelsTopLeft size={14} />} label="Pop out" disabled={!web || tab.private} onSelect={pick(() => window.bridge.inAppPopOut(tab.id))} />
     <Item icon={<Columns2 size={14} />} label={beside ? 'Show over the app' : 'Show beside the app'} disabled={!beside && !besideFits}
       onSelect={pick(() => onBeside(!beside))} />

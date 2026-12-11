@@ -488,3 +488,29 @@
 
 /* These popovers portal outside the inert app surface. */
 body:has(.inapp-browser) :is(.atn-menu-catcher, .ref-card) { visibility: hidden; }
+/* Picking part of a page for a task: the page held still and dimmed, a box dragged over it, and what to do with the box. */
+.picture-area { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--background); font-size: 13px; }
+.picture-area__scroll { flex: 1; min-height: 0; overflow: hidden auto; }
+.picture-area__page { position: relative; cursor: crosshair; touch-action: none; user-select: none; }
+.picture-area__page > img { display: block; pointer-events: none; }
+.picture-area__page.is-dim::after { content: ''; position: absolute; inset: 0; background: rgb(0 0 0 / 45%); pointer-events: none; }
+.picture-area__box { position: absolute; border: 2px solid var(--brand); border-radius: 3px; box-shadow: 0 0 0 9999px rgb(0 0 0 / 45%); pointer-events: none; }
+.picture-area__size { position: absolute; top: -26px; left: -2px; padding: 2px 6px; border-radius: 5px; background: var(--foreground); color: var(--background);
+  font: 11px/16px var(--font-mono); white-space: nowrap; }
+.picture-area__hint, .picture-area__bar, .picture-area__cap { display: flex; align-items: center; gap: 6px; padding: 5px; border-radius: 999px; background: var(--popover);
+  color: var(--popover-foreground); box-shadow: var(--shadow-lg); white-space: nowrap; cursor: default; }
+.picture-area__hint { position: absolute; top: 12px; left: 50%; padding-left: 14px; transform: translateX(-50%); }
+.picture-area__bar { position: absolute; z-index: 1; max-width: calc(100% - 16px); border-radius: var(--radius-lg); }
+.picture-area__cap { position: absolute; bottom: 16px; left: 50%; max-width: calc(100% - 32px); padding-left: 12px; border-radius: var(--radius-lg); white-space: normal;
+  transform: translateX(-50%); }
+.picture-area__cap > span { flex: 1; min-width: 0; }
+.picture-area__cap > svg { flex: none; color: var(--muted-foreground); }
+.picture-area__to { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 260px; padding: 3px 10px; border-radius: 999px; background: var(--fill); font-weight: 500; }
+.picture-area__to > span, .picture-area__attach > span { overflow: hidden; text-overflow: ellipsis; }
+.picture-area__attach, .picture-area__ghost { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 0;
+  border-radius: var(--radius-md); background: none; color: inherit; font: inherit; cursor: pointer; }
+.picture-area__attach { flex: 0 1 auto; min-width: 0; max-width: 300px; background: var(--primary); color: var(--primary-foreground); font-weight: 500; }
+.picture-area__ghost:hover { background: var(--fill); }
+.picture-area kbd { padding: 0 5px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted-foreground); font: 11px/16px var(--font-sans, inherit); }
+.page-menu__item.has-detail { height: auto; min-height: 30px; padding-block: 5px; }
+.page-menu__detail { display: block; max-width: 260px; overflow: hidden; color: var(--muted-foreground); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }

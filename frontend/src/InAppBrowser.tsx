@@ -32,6 +32,7 @@ import AskColumn, { ASK_MIN_WIDTH, PAGE_MIN_WIDTH, clampAskWidth, readAskWidth }
 import { DownloadsButton, DownloadsPanel, useWebDownloads } from './WebDownloads';
 import { zoomLabel } from './zoomSteps';
 import { useFocusBreakSurface } from './focus/background';
+import PictureArea, { type Area, type HeldPicture } from './PictureArea';
 
 type Props = {
   tab: InAppBrowserTab;
@@ -52,6 +53,10 @@ type Props = {
   assistantOn: boolean;
   /** Starts a task with this text drafted, from an answer in Ask. */
   onStartTask: (draft: string) => void;
+  /** The task an attached page goes to, as the page menu names it; null, or left out, with nowhere to attach it. */
+  attachTo?: string | null;
+  /** Hands what the page attached, held in main, to that task's composer. */
+  onAttach?: (kind: 'picture' | 'text') => Promise<void>;
 };
 
 function CopyLink({ url }: { url: string }) {
@@ -73,7 +78,7 @@ function coveredByModal(slot: HTMLElement | null): boolean {
     .some(dialog => !dialog.contains(slot) && !browser?.contains(dialog) && dialog.checkVisibility());
 }
 
-export default function InAppBrowser({ tab, tabs, spaces, railPeek, beside, besideFits, onBeside, error, onError, onBack, assistantOn, onStartTask }: Props) {
+export default function InAppBrowser({ tab, tabs, spaces, railPeek, beside, besideFits, onBeside, error, onError, onBack, assistantOn, onStartTask, attachTo = null, onAttach = async () => {} }: Props) {
   // One space needs no mark; with more, the page's own sign-ins are worth knowing.
   const space = spaces.length > 1 ? spaces.find(other => other.id === tab.spaceId) : undefined;
   useFocusBreakSurface(JSON.stringify([tab.id, tab.url, tab.loading]));
@@ -141,7 +146,35 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, beside, besi
   const closeDownloads = useCallback(() => setDownloadsOpen(false), []);
   const browserSettings = () => { onBack(); window.location.hash = settingsRoute('browser'); };
   const closeMenu = useCallback(() => setMenu(false), []);
-  useEffect(() => { closeMenu(); closeSite(); closeFill(); closeMark(); }, [tabId, closeMenu, closeSite, closeFill, closeMark]);
+  // Attaching to a task: the page holds still as a picture while the user picks the part to attach.
+  const [picking, setPicking] = useState<HeldPicture | null>(null);
+  const pickingRef = useRef(picking);
+  pickingRef.current = picking;
+  const stopPicking = useCallback(() => {
+    setPicking(null);
+    void window.bridge.dropInAppPicture().catch(() => {});
+  }, []);
+  const attachPicture = useCallback(() => {
+    if (attachTo === null) onError('Add a workspace first to attach a page to a task.');
+    else run(window.bridge.holdInAppPicture(tabId).then(setPicking));
+  }, [attachTo, onError, run, tabId]);
+  const attachText = useCallback(() => {
+    if (attachTo === null) onError('Add a workspace first to attach a page to a task.');
+    else run(window.bridge.readInAppPageText(tabId).then(() => onAttach('text')));
+  }, [attachTo, onAttach, onError, run, tabId]);
+  const attachArea = (area: Area) => run(window.bridge.pictureInAppArea(tabId, area).then(() => {
+    setPicking(null);
+    return onAttach('picture');
+  }));
+  useEffect(() => window.bridge.onInAppBrowserAttach(attach => {
+    if (attach.tabId !== tabId) return;
+    if (attach.kind === 'picture') attachPicture();
+    else attachText();
+  }), [tabId, attachPicture, attachText]);
+  useEffect(() => {
+    closeMenu(); closeSite(); closeFill(); closeMark();
+    if (pickingRef.current !== null) stopPicking();
+  }, [tabId, closeMenu, closeSite, closeFill, closeMark, stopPicking]);
   useEffect(() => window.bridge.onInAppBrowserAsk(ask => {
     if (ask.tabId !== tabId) return;
     if (ask.toggle) toggleAsk();
@@ -167,7 +200,8 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, beside, besi
   useEffect(() => window.bridge.onInAppBrowserFill(id => { if (id === tabId) setFillOpen(true); }), [tabId]);
   useEffect(() => window.bridge.onInAppBrowserBookmark(id => { if (id === tabId) setMarkOpen(true); }), [tabId]);
   const appOver = useAppOverPage(beside, slotRef);
-  const covered = menu || suggesting || downloadsOpen || siteOpen || fillOpen || markOpen || railPeek || appOver || Boolean(tab.passkeyPick) || Boolean(tab.loginPrompt);
+  const covered = menu || suggesting || downloadsOpen || siteOpen || fillOpen || markOpen || railPeek || appOver || picking !== null || Boolean(tab.passkeyPick)
+    || Boolean(tab.loginPrompt);
   useEffect(() => {
     if (!covered) {
       setFrozen(null);
@@ -185,7 +219,8 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, beside, besi
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented && !coveredByModal(slotRef.current)) {
+      // While picking part of the page, Escape cancels the picking instead.
+      if (event.key === 'Escape' && !event.defaultPrevented && pickingRef.current === null && !coveredByModal(slotRef.current)) {
         event.preventDefault();
         onBack();
       }
@@ -318,7 +353,8 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, beside, besi
           <button type="button" className={`inapp-browser__nav-btn${menu ? ' is-open' : ''}`} aria-label="Page menu" aria-haspopup="menu" aria-expanded={menu}
             title="Page menu" onClick={() => setMenu(open => !open)}><Ellipsis size={16} /></button>
           {menu && <PageMenu tab={tab} spaces={spaces} run={run} onClose={closeMenu} onFind={() => setFindRequest(count => count + 1)}
-            onDownloads={() => setDownloadsOpen(true)} onSettings={browserSettings} beside={beside} besideFits={besideFits} onBeside={onBeside} />}
+            onDownloads={() => setDownloadsOpen(true)} onSettings={browserSettings} beside={beside} besideFits={besideFits} onBeside={onBeside}
+            attachTo={attachTo} onAttachPicture={attachPicture} onAttachText={attachText} />}
         </span>
         <button type="button" className={`inapp-browser__nav-btn${beside ? ' is-on' : ''}`} aria-pressed={beside} disabled={!beside && !besideFits}
           title={beside ? 'Show over the app' : besideFits ? 'Show beside the app' : 'Showing beside the app needs a wider window'}
@@ -340,6 +376,8 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, beside, besi
       {error && <div className="inapp-browser__error" role="alert">{error}</div>}
       <div className="inapp-browser__slot" ref={slotRef}>
         {frozen && <img className="inapp-browser__frozen" src={frozen} alt="" />}
+        {picking !== null && attachTo !== null && <PictureArea held={picking} target={attachTo} onAttach={attachArea} onCancel={stopPicking}
+          onText={() => { stopPicking(); attachText(); }} />}
         {!tab.url && !tab.history && !tab.bookmarks && <NewWebPage key={tab.id} tabId={tab.id} spaceId={tab.spaceId} spaces={spaces} run={run} privately={tab.private === true} />}
         {tab.history && <WebHistory key={tab.id} spaces={spaces} run={run} />}
         {tab.bookmarks && <WebBookmarksPage key={tab.id} spaces={spaces} spaceId={tab.spaceId} run={run} />}

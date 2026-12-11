@@ -77,6 +77,7 @@ import {
   type DraftSubmissionTracker
 } from './model';
 import { prepareAgentInput, usePreparedAgentInput } from './preparedInput';
+import { splitPages } from './pageBlocks';
 import { commentFixPrompt, requestTaskFix, type FixableComment } from './taskFix';
 import { turnKey } from './transcript';
 
@@ -247,6 +248,12 @@ export default function AgentTaskScreen({
   const submissions = submissionRef.current;
   usePreparedAgentInput(taskId, (text, attachments) => {
     const draft = stateRef.current;
+    // A picture a web page attached is refused here, as the image button refuses one, when the task's model can't read it.
+    if (attachments.length > 0 && !acceptsPictures(draft) && splitPages(text).pages.some(page => page.kind === 'picture')) {
+      for (const attachment of attachments) void live().removeAgentAttachment(taskId, workspaceId, attachment.id).catch(() => {});
+      dispatch({ type: 'notice/changed', notice: 'This task\'s model can\'t read pictures, so nothing was added. Pick a model that can, or describe what you see.' });
+      return;
+    }
     const message = [draft.composer, text].filter(Boolean).join('\n\n');
     submissions.draftChanged(taskId, message, [...draft.attachments, ...attachments].map(attachment => attachment.id));
     dispatch({ type: 'composer/changed', text: message });
@@ -1059,13 +1066,13 @@ export default function AgentTaskScreen({
     }
   });
 
+  const acceptsPictures = (current: typeof stateRef.current): boolean => !isDeepSeekKeyLane(current.task?.laneId ?? '')
+    && (acceptsImages(models, current.task?.defaults.model, current.capabilities)
+      || (runtimeStatus(current) === 'running' && current.capabilities?.steering === true && acceptsImages(models, current.turn?.settings?.model, current.capabilities)));
   const attach = (source: 'picker' | 'clipboard' = 'picker') => run(async () => {
     const current = stateRef.current;
     const status = runtimeStatus(current);
-    const imagesAccepted = !isDeepSeekKeyLane(current.task?.laneId ?? '')
-      && (acceptsImages(models, current.task?.defaults.model, current.capabilities)
-        || (status === 'running' && current.capabilities?.steering === true && acceptsImages(models, current.turn?.settings?.model, current.capabilities)));
-    if (attachmentPendingRef.current || current.sending || !imagesAccepted || (status !== 'idle' && status !== 'running')) return;
+    if (attachmentPendingRef.current || current.sending || !acceptsPictures(current) || (status !== 'idle' && status !== 'running')) return;
     attachmentPendingRef.current = true;
     setAttaching(true);
     dispatch({ type: 'composer/sending', sending: true });

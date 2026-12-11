@@ -134,9 +134,9 @@ export function textLine(page: Pick<PageAttachment, 'title' | 'url'>, file?: { p
   return `${from}, saved as ${file.path} (${size}). Read the parts you need.`;
 }
 
-/** The line that tells the agent where a picture came from. */
-export function pictureLine(page: Pick<PageAttachment, 'title' | 'url'>): string {
-  return `Picture of “${page.title || page.url}” from ${page.url}`;
+/** The line that tells the agent where a picture came from, and which attached picture it is. */
+export function pictureLine(page: Pick<PageAttachment, 'title' | 'url' | 'name'>): string {
+  return `Picture of “${page.title || page.url}” from ${page.url}, attached as ${page.name}`;
 }
 
 /** The page from where it is scrolled, up to 3 screens tall, in CSS pixels; only the screen when the debugger is taken, as by an inspector. */
@@ -1513,6 +1513,14 @@ export class BrowserTabs {
       case 'paste': tab.typed = true; return contents.paste();
       case 'search': return this.addTab(search, false, tab.state.spaceId, false, tab.state.private === true);
       case 'look-up': return contents.showDefinitionForSelection();
+      case 'attach-picture':
+      case 'attach-text': {
+        const window = this.window();
+        if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return;
+        window.webContents.focus();
+        window.webContents.send('inapp:attach', { tabId: tab.state.id, kind: kind === 'attach-picture' ? 'picture' : 'text' });
+        return;
+      }
       case 'ask':
       case 'ask-link': {
         const window = this.window();

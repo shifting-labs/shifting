@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useEffect, useRef } from 'react';
-import type { AgentAttachmentDto } from '../types';
+import type { AgentAttachmentDto, AgentDraftAttachmentDto } from '../types';
 
 const pending = new Map<string, { text: string; attachments: AgentAttachmentDto[] }>();
 const CHANGED = 'shifting:prepared-agent-input';
@@ -38,4 +38,35 @@ export function usePreparedAgentInput(taskId: string | null, append: (text: stri
     window.addEventListener(CHANGED, take); take();
     return () => window.removeEventListener(CHANGED, take);
   }, [taskId]);
+}
+
+/** What waits for a new task's composer: words to add, pictures kept as drafts, and long page text kept in main by id. */
+export type NewTaskInput = { text: string; images: AgentDraftAttachmentDto[]; pageIds: string[] };
+const pendingNew = new Map<string, NewTaskInput>();
+
+/** Hands a new task's composer in this workspace what a web page attached; it adds it when it opens, or at once if it is open. */
+export function prepareNewTaskInput(workspaceId: string, input: NewTaskInput): void {
+  const previous = pendingNew.get(workspaceId);
+  pendingNew.set(workspaceId, {
+    text: [previous?.text, input.text].filter(Boolean).join('\n\n'),
+    images: [...previous?.images ?? [], ...input.images],
+    pageIds: [...previous?.pageIds ?? [], ...input.pageIds],
+  });
+  window.dispatchEvent(new Event(CHANGED));
+}
+
+export function usePreparedNewTaskInput(workspaceId: string | null, append: (input: NewTaskInput) => void): void {
+  const receive = useRef(append);
+  receive.current = append;
+  useEffect(() => {
+    if (workspaceId === null) return;
+    const take = () => {
+      const input = pendingNew.get(workspaceId);
+      if (input === undefined) return;
+      pendingNew.delete(workspaceId);
+      receive.current(input);
+    };
+    window.addEventListener(CHANGED, take); take();
+    return () => window.removeEventListener(CHANGED, take);
+  }, [workspaceId]);
 }

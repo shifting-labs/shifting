@@ -2916,6 +2916,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** "Ask about this" from a page's right-click menu: its selected text or a link. */
   /** Ask from the page: its menu's selected text or link, or ⇧⌘A pressed in the page, which opens or closes Ask. */
   onInAppBrowserAsk: (callback: (ask: { tabId: string; quote: string; link: string | null; toggle?: boolean }) => void) => () => void;
+  /** The page's right-click menu chose to attach the page to a task. */
+  onInAppBrowserAttach: (callback: (attach: { tabId: string; kind: 'picture' | 'text' }) => void) => () => void;
   /** The saved names for the page's site, to pick one to fill. */
   getPageLogins: (id: string) => Promise<SavedLogin[]>;
   fillPassword: (id: string, loginId: string) => Promise<void>;

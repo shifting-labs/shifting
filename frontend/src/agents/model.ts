@@ -77,6 +77,7 @@ export type AgentBridgePort = Pick<Bridge,
   | 'pickAgentDraftAttachments'
   | 'pasteAgentDraftAttachments'
   | 'discardAgentDraftAttachments'
+  | 'discardPageTextDrafts'
   | 'pickAgentAttachments'
   | 'pasteAgentAttachments'
   | 'readAgentAttachment'

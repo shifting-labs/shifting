@@ -360,6 +360,7 @@ const bridge: Bridge = {
   getPageSelection: invoke('inapp:selection'),
   readInAppPage: invoke('inapp:read'),
   onInAppBrowserAsk: callback => subscribe('inapp:ask', callback),
+  onInAppBrowserAttach: callback => subscribe('inapp:attach', callback),
   getPageLogins: invoke('inapp:password:logins'),
   fillPassword: invoke('inapp:password:fill'),
   onInAppBrowserFill: callback => subscribe('inapp:fill', callback),

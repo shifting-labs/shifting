@@ -195,6 +195,7 @@ export function createPreviewBridge(
       return [];
     },
     discardAgentDraftAttachments: async () => {},
+    discardPageTextDrafts: async () => {},
     getDevelopmentAutomation: async () => ({ level: 'CI_FIX', ciLaneId: null }),
     createAgentTask: async (request) => {
       record('createAgentTask', request);

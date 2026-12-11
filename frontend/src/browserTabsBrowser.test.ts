@@ -407,6 +407,13 @@ it('protects real page drafts, searches native page content and creates empty pa
           assert.equal(Math.round(blueMiddle.width / blueMiddle.height * 10), 13);
           assert.deepEqual([blue.name, blue.url, blue.title], ['bands-3.png', 'https://fixture.test/bands', 'Bands · 3']);
           assert.equal(tabs.takePageAttachment('picture'), null);
+          // The page menu hides the live page, and its item takes the picture then.
+          tabs.unmount(bandsId);
+          await tabs.holdPicture(bandsId);
+          tabs.pictureArea(bandsId, { x: 10, y: 1300, width: 50, height: 40 });
+          const hidden = middle(tabs.takePageAttachment('picture').png);
+          assert.ok(hidden.rgb[2] > 200 && hidden.rgb[0] < 60, 'pictured while hidden: ' + hidden.rgb);
+          tabs.mount(bandsId, { x: 0, y: 80, width: 900, height: 600 });
           await tabs.holdPicture(bandsId);
           tabs.pictureArea(bandsId, null);
           const screen = middle(tabs.takePageAttachment('picture').png);

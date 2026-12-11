@@ -80,6 +80,7 @@ import { AGENDA_CHANGED } from './home/useTodayAgenda';
 import type { AppNotice, NoticeSnapshot } from './notices/contracts';
 import type { About } from './ContextChip';
 import WorkItemsPage from './workitems/WorkItemsPage';
+import { prepareAgentInput, prepareNewTaskInput } from './agents/preparedInput';
 import {
   workspaceIssueRoute,
   workspaceIssueTaskRoute,
@@ -692,6 +693,57 @@ function AppContent() {
     setComposerFocus({ route, workspaceId });
   }, [navigateTo]);
 
+  // A web page attaches to the task you can see: the top layer's, or the one the route opened; with none, to a new task in the
+  // workspace used last. The page menu names it before anything is taken.
+  const topLayer = layers.at(-1);
+  const shownTask = topLayer?.kind === 'task' ? { workspaceId: topLayer.workspaceId, taskId: topLayer.taskId }
+    : page === 'workspaces' && workspace !== null && workspaceTab === 'tasks' && initialAgentTaskId !== null ? { workspaceId: workspace.id, taskId: initialAgentTaskId }
+      : null;
+  const shownTaskKey = shownTask === null ? '' : `${shownTask.workspaceId}/${shownTask.taskId}`;
+  const [attachTarget, setAttachTarget] = useState<{ workspaceId: string; taskId: string | null; name: string } | null>(null);
+  useEffect(() => {
+    if (!browserOpen) return;
+    let current = true;
+    const [workspaceId, taskId] = shownTaskKey === '' ? [null, null] : shownTaskKey.split('/');
+    const named = workspaceId !== null && taskId !== null
+      ? window.bridge.getAgentTask(taskId, workspaceId).then(task => task.title || 'this task', () => 'this task').then(name => ({ workspaceId, taskId, name }))
+      : window.bridge.listWorkspaces().then(list => {
+        const last = list.find(item => item.id === lastWorkspace()) ?? list[0];
+        return last === undefined ? null : { workspaceId: last.id, taskId: null, name: `a new task in ${last.monitoredOwner}/${last.monitoredRepo}` };
+      }, () => null);
+    void named.then(target => { if (current) setAttachTarget(target); });
+    return () => { current = false; };
+  }, [browserOpen, shownTaskKey]);
+  const attachTargetRef = useRef(attachTarget);
+  attachTargetRef.current = attachTarget;
+  const attachPage = useCallback(async (kind: 'picture' | 'text') => {
+    const target = attachTargetRef.current;
+    if (target === null) throw new Error('Add a workspace first to attach a page to a task.');
+    const { workspaceId, taskId } = target;
+    if (taskId !== null) {
+      if (kind === 'picture') {
+        const taken = await window.bridge.attachPagePicture(taskId, workspaceId);
+        if (taken !== null) prepareAgentInput(taskId, taken.line, taken.attachments);
+      }
+      else {
+        const taken = await window.bridge.attachPageText(taskId, workspaceId);
+        if (taken !== null) prepareAgentInput(taskId, taken.text);
+      }
+    }
+    else {
+      const taken = kind === 'picture'
+        ? await window.bridge.attachPagePictureDraft().then(found => found && { text: found.line, images: found.attachments, pageIds: [] })
+        : await window.bridge.attachPageTextDraft().then(found => found && { text: found.text, images: [], pageIds: found.pageId === undefined ? [] : [found.pageId] });
+      if (taken === null) return;
+      prepareNewTaskInput(workspaceId, taken);
+      const route = workspaceRoute(workspaceId, 'tasks');
+      navigateTo(route, 'push');
+      setComposerFocus({ route, workspaceId });
+    }
+    // Over the app, the page steps aside so the composer shows; beside it, both stay.
+    if (!besideNow.current) backToApp();
+  }, [backToApp, navigateTo]);
+
   const openTaskComposer = useCallback((workspaceId: string | null) => {
     const activeTasks = [...document.querySelectorAll<HTMLButtonElement>('[data-task-list="active"]')]
       .find(button => button.checkVisibility() && !button.closest('[inert]:not(.app-surfaces)'));
@@ -1044,7 +1096,8 @@ function AppContent() {
       {browserTab && <InAppBrowser tab={browserTab} tabs={browser.tabs} spaces={browser.spaces} railPeek={railPeek && !inSettings} beside={besideShown}
         besideFits={besideFits(room)} onBeside={on => { setBeside(on); saveBeside(on); }}
         error={browserError} onError={setBrowserError} onBack={backToApp}
-        assistantOn={assistantEnabled} onStartTask={draft => void startTaskWithDraft(draft)} />}
+        assistantOn={assistantEnabled} onStartTask={draft => void startTaskWithDraft(draft)}
+        attachTo={attachTarget?.name ?? null} onAttach={attachPage} />}
     </div>
     </FocusBreakProvider>
   );

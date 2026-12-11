@@ -4,10 +4,20 @@
 .agt-compose > .ctx-chips { box-sizing: border-box; padding: 10px 10px 0; }
 .ctx-chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; height: 26px; box-sizing: border-box; padding: 0 2px 0 6px;
   border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--fill); color: var(--foreground); font-size: 12px; }
-.ctx-chip > svg, .ctx-chip > img { flex: none; color: var(--muted-foreground); }
+.ctx-chip > svg, .ctx-chip > img, .ctx-chip__open > svg, .ctx-chip__open > img { flex: none; color: var(--muted-foreground); }
+.ctx-chip__open { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit;
+  cursor: pointer; }
+.ctx-chip.is-open { border-color: var(--ring); }
 .ctx-chip__name, .ctx-chip__detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ctx-chip__name { flex: 0 1 auto; }
 .ctx-chip__detail { flex: 0 2 auto; color: var(--muted-foreground); }
 .ctx-chip__x { display: inline-grid; flex: none; width: 20px; height: 20px; place-items: center; padding: 0; border: 0; border-radius: var(--radius-sm); background: none;
   color: var(--muted-foreground); cursor: pointer; }
 .ctx-chip__x:hover { background: var(--accent); color: var(--foreground); }
+/* A web page's chips: a picture's thumbnail, and a page's text opened below them. */
+.page-chips__thumb { width: 22px; height: 16px; border-radius: 3px; object-fit: cover; object-position: top; }
+.page-chips__text { display: flex; flex: 1 0 100%; flex-direction: column; gap: 6px; min-width: 0; }
+.page-chips__from { overflow: hidden; color: var(--muted-foreground); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.page-chips__text > pre { max-height: 200px; margin: 0; overflow: auto; padding: 8px 10px; border-radius: var(--radius-md); background: var(--fill);
+  color: var(--muted-foreground); font: 12px/18px var(--font-mono); white-space: pre; }
+.agt-user__bubble > .page-chips { margin-bottom: 8px; }

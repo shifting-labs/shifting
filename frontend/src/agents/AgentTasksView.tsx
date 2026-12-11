@@ -17,6 +17,9 @@ import { AgentSetupNotice, useAgentAvailability } from './availability';
 import { TaskShortcuts } from './TaskShortcuts';
 import PickedText from './PickedText';
 import { usePickedDraft } from './usePickedDraft';
+import { usePreparedNewTaskInput } from './preparedInput';
+import PageChips from './PageChips';
+import { joinPages, splitPages, type PageBlock } from './pageBlocks';
 import { useTaskSuggestions } from './useTaskSuggestions';
 import { editReferenceDraft, referenceDraft, removeReferenceDraft, type ComposerReference } from './composerReference';
 import { notifyJiraChanged, type JiraIssue } from '../jira/contracts';
@@ -430,6 +433,32 @@ export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpe
     void bridge().discardAgentDraftAttachments([id]).catch(() => {});
   }, [bridge]);
 
+  // Long text a web page attached waits in main by id until the task exists; its line in the draft names the file it becomes.
+  const pageDrafts = useRef(new Map<string, string>());
+  const clearPageDrafts = useCallback(() => {
+    const ids = [...pageDrafts.current.values()];
+    pageDrafts.current.clear();
+    if (ids.length > 0) void bridge().discardPageTextDrafts(ids).catch(() => {});
+  }, [bridge]);
+  useEffect(() => clearPageDrafts, [clearPageDrafts]);
+  usePreparedNewTaskInput(sourceIssueNumber === null && sourceJira === null && workItemId === undefined ? workspaceId : null, input => {
+    if (input.images.length > 0 && !imagesAccepted) {
+      void bridge().discardAgentDraftAttachments(input.images.map(image => image.id)).catch(() => {});
+      void bridge().discardPageTextDrafts(input.pageIds).catch(() => {});
+      setError('This model can\'t read pictures, so nothing was added. Choose a model that can, or describe what you see.');
+      return;
+    }
+    const added = input.images.map((image) => ({
+      id: image.id, name: image.name, url: URL.createObjectURL(new Blob([new Uint8Array(image.bytes)], { type: image.mediaType })),
+    }));
+    imagesRef.current = [...imagesRef.current, ...added];
+    setImages(imagesRef.current);
+    const files = splitPages(input.text).pages.flatMap(page => page.kind === 'file' ? [page.path] : []);
+    files.forEach((path, index) => { if (input.pageIds[index] !== undefined) pageDrafts.current.set(path, input.pageIds[index]); });
+    setDraft(current => [current, input.text].filter(Boolean).join('\n\n'));
+    setError(null);
+  });
+
   const create = useCallback(async () => {
     if (busyRef.current || selection === null || automation === null || blocker !== null || draft.trim() === '') return;
     const message = withAbout(about, draft.trim());
@@ -451,6 +480,8 @@ export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpe
       connectionId: sourceJira.connectionId, cloudId: sourceJira.cloudId, issueId: sourceJira.id,
       key: sourceJira.key, title: sourceJira.title, body: sourceJira.body, updatedAt: sourceJira.updatedAt, ...(replaces === undefined ? {} : { replaces }),
     }, workItemId);
+    const pageIds = splitPages(message).pages.flatMap(page => page.kind === 'file' ? [pageDrafts.current.get(page.path)].filter(id => id !== undefined) : []);
+    const sent = pageIds.length === 0 ? request : { ...request, draftPageIds: pageIds };
     // The create call blocks until the first turn is running; the backend names the step it is in meanwhile.
     let watching = true;
     const watch = setInterval(() => {
@@ -477,6 +508,7 @@ export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpe
       setAutomation(savedAutomation);
       setMcpServerIds([]);
       clearImages();
+      clearPageDrafts();
       setImages([]);
       setError(null);
       if (!activeRef.current) return;
@@ -485,7 +517,7 @@ export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpe
     };
     try {
       // Creation and its first turn are one replay-safe backend operation.
-      acceptCreatedTask(await bridge().createAgentTask(request));
+      acceptCreatedTask(await bridge().createAgentTask(sent));
     }
     catch (failure) {
       const unavailable = agentProviderUnavailableFrom(failure);
@@ -504,7 +536,7 @@ export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpe
         // A failed IPC answer is ambiguous. Replaying the whole composite request is what finishes
         // a task that persisted just before a crash; task existence alone does not prove its first
         // turn was accepted.
-        acceptCreatedTask(await bridge().createAgentTask(request));
+        acceptCreatedTask(await bridge().createAgentTask(sent));
       }
       catch {
         // Still unresolved: keep the exact request for a safe retry.
@@ -520,8 +552,8 @@ export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpe
         setOperation(null);
       }
     }
-  }, [about, blocker, bridge, clearImages, draft, images, issue, sourceJira, laneId, onOpenCreatedTask, onOpenTask, replaces, savedAutomation, selection, submissions, automation,
-    setTasks, workItemId, workspaceId, mcpServerIds]);
+  }, [about, blocker, bridge, clearImages, clearPageDrafts, draft, images, issue, sourceJira, laneId, onOpenCreatedTask, onOpenTask, replaces, savedAutomation, selection, submissions,
+    automation, setTasks, workItemId, workspaceId, mcpServerIds]);
 
   // A decided start reaches the composer that opens for it, or one already open on the same work; saying it was taken keeps a composer
   // opened later from sending it again.
@@ -624,8 +656,11 @@ export function StartingAgentTask({ draft, images, laneId, providers, models, se
   const model = models.find((candidate) => candidate.id === selection?.model);
   const steps = startupSteps(startup, provider, images.length > 0);
   const current = steps.find(step => step.state === 'current');
-  const attachments = images.length > 0 && <div className="agt-user__files">
-    {images.map(image => <ImageAttachment key={image.id} url={image.url} name={image.name} />)}
+  const { words, pages } = splitPages(draft.trim());
+  const pictureNames = new Set(pages.flatMap(page => page.kind === 'picture' ? [page.name] : []));
+  const shownImages = images.filter(image => !pictureNames.has(image.name));
+  const attachments = shownImages.length > 0 && <div className="agt-user__files">
+    {shownImages.map(image => <ImageAttachment key={image.id} url={image.url} name={image.name} />)}
   </div>;
   return (
     <div className="agt-screen">
@@ -641,8 +676,9 @@ export function StartingAgentTask({ draft, images, laneId, providers, models, se
           <div className="agt-user">
             <WorkItemPrompt workspaceId={workspaceId} itemId={workItemId} attachments={attachments}>
               <div className="agt-user__bubble">
+                <PageChips pages={pages} thumbnail={name => images.find(image => image.name === name)?.url} />
                 {attachments}
-                <div><PickedText text={draft.trim()} /></div>
+                {words !== '' && <div><PickedText text={words} /></div>}
               </div>
             </WorkItemPrompt>
           </div>
@@ -917,21 +953,30 @@ export function TaskComposer({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [asking, setAsking] = useState(false);
   const disabled = busy && !attaching;
-  const selected = onReferenceChange === undefined ? null : referenceDraft(draft, reference);
+  // What web pages attached waits after the words as chips; the field holds only the words.
+  const { words, pages } = splitPages(draft);
+  const changeWords = (text: string): void => onDraftChange(joinPages(text, pages));
+  const pictureNames = new Set(pages.flatMap(page => page.kind === 'picture' ? [page.name] : []));
+  const removePage = (page: PageBlock): void => {
+    const picture = page.kind === 'picture' ? images.find(image => image.name === page.name) : undefined;
+    if (picture !== undefined) onRemoveImage?.(picture.id);
+    onDraftChange(joinPages(words, pages.filter(each => each !== page)));
+  };
+  const selected = onReferenceChange === undefined ? null : referenceDraft(words, reference);
   // The @backport reference shows its title first; then each pick shows its label.
   const changeReferenceDraft = (text: string) => {
-    if (selected === null || reference === null) { onDraftChange(text); return; }
+    if (selected === null || reference === null) { changeWords(text); return; }
     const edited = editReferenceDraft(text, reference);
     onReferenceChange?.(edited.reference);
-    onDraftChange(edited.draft);
+    changeWords(edited.draft);
   };
-  const picks = usePickedDraft(selected?.text ?? draft, changeReferenceDraft, inputRef);
+  const picks = usePickedDraft(selected?.text ?? words, changeReferenceDraft, inputRef);
   const visibleDraft = picks.text;
   const changeVisibleDraft = picks.change;
   const removeReference = () => {
     if (selected === null) return;
     onReferenceChange?.(null);
-    onDraftChange(removeReferenceDraft(draft, reference));
+    changeWords(removeReferenceDraft(words, reference));
     requestAnimationFrame(() => {
       inputRef.current?.focus();
       inputRef.current?.setSelectionRange(selected.start, selected.start);
@@ -945,7 +990,7 @@ export function TaskComposer({
     onOpenMcp: workspaceId && onSelectMcpServers && !busy ? () => setMcpOpen(true) : undefined,
     onPick: picks.pick,
   });
-  const question = onAskArtifacts === undefined ? null : artifactsQuestion(draft);
+  const question = onAskArtifacts === undefined ? null : artifactsQuestion(words);
   const submit = (): void => {
     if (question === null) onCreate();
     else if (question !== '' && !asking && onAskArtifacts !== undefined) {
@@ -962,9 +1007,9 @@ export function TaskComposer({
   };
   /** Copying the whole field takes the full draft behind its reference rather than the text shown. */
   const copyWholeDraft = (event: React.ClipboardEvent<HTMLTextAreaElement>): boolean => {
-    if (visibleDraft === draft || event.currentTarget.selectionStart !== 0 || event.currentTarget.selectionEnd !== visibleDraft.length) return false;
+    if (visibleDraft === words || event.currentTarget.selectionStart !== 0 || event.currentTarget.selectionEnd !== visibleDraft.length) return false;
     event.preventDefault();
-    event.clipboardData.setData('text/plain', draft);
+    event.clipboardData.setData('text/plain', words);
     return true;
   };
   return (
@@ -994,7 +1039,8 @@ export function TaskComposer({
         submitTitle={question !== null ? 'Starts an Artifacts conversation with this question' : 'Sends the first message, which creates the task'}
         header={<>
           <AboutChip about={about} onRemove={() => onAboutChange?.(null)} />
-          <ComposerAttachments items={images.map(image => ({ ...image, preview: <ImageAttachment url={image.url} name={image.name} compact /> }))}
+          <PageChips pages={pages} thumbnail={name => images.find(image => image.name === name)?.url} disabled={busy} onRemove={removePage} />
+          <ComposerAttachments items={images.filter(image => !pictureNames.has(image.name)).map(image => ({ ...image, preview: <ImageAttachment url={image.url} name={image.name} compact /> }))}
             disabled={busy} onRemove={onRemoveImage} />
           {question !== null && <div className="agt-backport-hint" role="status">
             <strong>Artifacts</strong> · Asks in a new Artifacts conversation, which reads this repository and cannot change it.
@@ -1006,7 +1052,7 @@ export function TaskComposer({
         onCut={event => {
           if (!copyWholeDraft(event)) return;
           onReferenceChange?.(null);
-          onDraftChange('');
+          changeWords('');
         }}
         onKeyDown={event => {
           const caret = event.currentTarget.selectionStart;

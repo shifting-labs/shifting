@@ -47,6 +47,8 @@ import { DECIDE_FOR_ME } from './contracts';
 import { useAssistantSuggestion } from './assistantSuggestion';
 import { approvalDecisions, approvalQuestions, questionAnswers, type ApprovalQuestion, type PendingMessage } from './model';
 import Composer, { ComposerAttachments } from '../Composer';
+import PageChips from './PageChips';
+import { joinPages, splitPages, type PageBlock } from './pageBlocks';
 import ComposerModelControls from './ComposerModelControls';
 import { WorkItemPrompt } from './WorkItemPrompt';
 import { WorkingLabel } from './RunningTasks';
@@ -976,9 +978,18 @@ export function TurnView({ turn, repository, workspaceId, first, open, now, mode
           : index === 0 && refineRequest !== null ? { topic: refineRequest }
           : index === 0 && developmentRequest !== null ? developmentRequest
           : null;
-        const files = user.attachments.length > 0 && <div className="agt-user__files">
-          {user.attachments.map(attachment => <AttachmentTile key={attachment.id} attachment={attachment} preview={previews[attachment.id]} />)}
+        // Pages the message attached show as the chips its composer showed; their pictures leave the row of images.
+        const { words, pages } = splitPages(user.text);
+        const pictureNames = new Set(pages.flatMap(page => page.kind === 'picture' ? [page.name] : []));
+        const images = user.attachments.filter(attachment => !pictureNames.has(attachment.name));
+        const files = images.length > 0 && <div className="agt-user__files">
+          {images.map(attachment => <AttachmentTile key={attachment.id} attachment={attachment} preview={previews[attachment.id]} />)}
         </div>;
+        const pageChips = <PageChips pages={pages} thumbnail={name => {
+          const picture = user.attachments.find(attachment => attachment.name === name);
+          const preview = picture === undefined ? undefined : previews[picture.id];
+          return preview?.status === 'ready' ? preview.url : undefined;
+        }} />;
         return (
         <React.Fragment key={user.id}>
           {first && index === 0 && <div className="agt-stamp">{stamp(user.at, now)}</div>}
@@ -994,8 +1005,9 @@ export function TurnView({ turn, repository, workspaceId, first, open, now, mode
                   {generatedRequest && startsTurn && (
                     <div className="agt-user__attribution">Shifting · Review request</div>
                   )}
+                  {pageChips}
                   {files}
-                  <div><PickedText text={sent?.[2] ?? user.text} plain={part => linkIssueNumbers(part, repository)} /></div>
+                  {(sent?.[2] ?? words) !== '' && <div><PickedText text={sent?.[2] ?? words} plain={part => linkIssueNumbers(part, repository)} /></div>}
                   {user.delivery !== 'TURN' && (
                     <div className="agt-muted agt-small agt-user__delivery">
                       <Glyph icon={user.delivery === 'STEER' ? CornerDownRight : ListPlus} />
@@ -1504,7 +1516,17 @@ export function ConversationComposer({
   const mentionId = useId();
   const [mention, setMention] = useState<Mention | null>(null);
   const [chosen, setChosen] = useState(0);
-  const activeMention = (mentions || mention?.prefix === '/') && !disabled && mention?.value === value ? mention : null;
+  // What pages attached waits after the words as chips; the field holds only the words.
+  const { words: field, pages } = splitPages(value);
+  const change = (text: string): void => onChange(joinPages(text, pages));
+  const pictured = (name: string) => attachments.find(attachment => attachment.name === name);
+  const pictureNames = new Set(pages.flatMap(page => page.kind === 'picture' ? [page.name] : []));
+  const removePage = (page: PageBlock): void => {
+    const picture = page.kind === 'picture' ? pictured(page.name) : undefined;
+    if (picture !== undefined) onRemoveAttachment?.(picture.id);
+    onChange(joinPages(field, pages.filter(each => each !== page)));
+  };
+  const activeMention = (mentions || mention?.prefix === '/') && !disabled && mention?.value === field ? mention : null;
   const active = activeMention === null ? null : activeMention.options[Math.min(chosen, activeMention.options.length - 1)];
   const setComposerRef = useCallback((input: HTMLTextAreaElement | null) => {
     inputRef.current = input;
@@ -1531,14 +1553,14 @@ export function ConversationComposer({
   const select = (name: string): void => {
     if (activeMention === null) return;
     if (activeMention.prefix === '/') {
-      onChange((value.slice(0, activeMention.start) + value.slice(activeMention.end)).trimStart());
+      change((field.slice(0, activeMention.start) + field.slice(activeMention.end)).trimStart());
       setMention(null);
       onOpenMcp?.();
       return;
     }
-    const prefix = `${value.slice(0, activeMention.start)}@${name} `;
+    const prefix = `${field.slice(0, activeMention.start)}@${name} `;
     nextCaret.current = prefix.length;
-    onChange(prefix + value.slice(activeMention.end));
+    change(prefix + field.slice(activeMention.end));
     setMention(null);
   };
   useLayoutEffect(() => {
@@ -1549,12 +1571,17 @@ export function ConversationComposer({
   });
   return (
     <div className="agt-compose-dock is-task">
-      <Composer inputRef={setComposerRef} value={value} busy={sending} disabled={disabled}
+      <Composer inputRef={setComposerRef} value={field} busy={sending} disabled={disabled}
         aria-label="Message the agent" placeholder={connection === 'connecting' ? 'Connecting…' : closing ? 'Closing…' : placeholder}
         onSubmit={onSend} submitEnabled={sendEnabled} showSubmit={!running || routedToCi}
         submitLabel={routedToCi ? 'Send to CI agent' : 'Send message'} submitTitle={routedToCi ? 'Send to CI agent' : 'Send'}
         header={<>
-          <ComposerAttachments items={attachments.map(attachment => ({ id: attachment.id, name: attachment.name,
+          <PageChips pages={pages} disabled={sending} onRemove={removePage} thumbnail={name => {
+            const picture = pictured(name);
+            const preview = picture === undefined ? undefined : previews[picture.id];
+            return preview?.status === 'ready' ? preview.url : undefined;
+          }} />
+          <ComposerAttachments items={attachments.filter(attachment => !pictureNames.has(attachment.name)).map(attachment => ({ id: attachment.id, name: attachment.name,
             preview: <AttachmentTile attachment={attachment} preview={previews[attachment.id]} compact /> }))}
             disabled={sending} onRemove={onRemoveAttachment} />
           {activeMention !== null && <div className="agt-mentions" id={mentionId} role="listbox" aria-label="Mentions">
@@ -1568,7 +1595,7 @@ export function ConversationComposer({
         aria-autocomplete={mentions || onOpenMcp !== undefined ? 'list' : undefined} aria-controls={activeMention !== null ? mentionId : undefined}
         aria-activedescendant={active !== null ? `${mentionId}-${active.name}` : undefined}
         aria-describedby={ciMessageHint ? `${mentionId}-hint` : undefined}
-        onChange={event => { onChange(event.target.value); updateMention(event.currentTarget); }} onPaste={onPaste}
+        onChange={event => { change(event.target.value); updateMention(event.currentTarget); }} onPaste={onPaste}
         onFocus={event => updateMention(event.currentTarget)} onSelect={event => updateMention(event.currentTarget)}
         onBlur={() => setMention(null)}
         onCompositionStart={() => { composing.current = true; setMention(null); }}

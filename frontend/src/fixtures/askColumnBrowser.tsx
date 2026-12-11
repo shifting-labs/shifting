@@ -58,6 +58,7 @@ function mount({ front = DOCS, assistantOn = true, ready = true, summaries = [] 
     onInAppBrowserAddress: () => () => {},
     onInAppBrowserFill: () => () => {}, onInAppBrowserBookmark: () => () => {}, setInAppBrowserAppFocus: async () => {},
     onInAppBrowserAsk: listener => { askRequested = listener; return () => { askRequested = () => {}; }; },
+    onInAppBrowserAttach: () => () => {},
     onFindResult: () => () => {},
     getPageSelection: async () => QUOTE,
     getRecentWebPages: async () => [],
