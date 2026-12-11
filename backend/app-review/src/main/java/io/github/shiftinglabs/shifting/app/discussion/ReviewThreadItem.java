@@ -19,11 +19,12 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 /**
- * An open review thread: the comment that opened it, which replies address, and its latest comment.
+ * An unresolved review thread: the comment that opened it, which replies address, and its latest comment.
  *
  * @param body the latest comment's text, shown beside a reply the user checks before it posts
+ * @param outdated a later push changed the lines it comments on
  */
-record ReviewThreadItem(long rootCommentId, ReviewCommentItem latest, String body, Optional<String> url)
+record ReviewThreadItem(long rootCommentId, ReviewCommentItem latest, String body, Optional<String> url, boolean outdated)
 {
     ReviewThreadItem
     {

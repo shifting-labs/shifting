@@ -24,7 +24,11 @@ import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnService;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnSettings;
 import io.github.shiftinglabs.shifting.agent.core.AutomationLevel;
+import io.github.shiftinglabs.shifting.agent.core.BlobRef;
 import io.github.shiftinglabs.shifting.agent.core.DevelopmentAutomation;
+import io.github.shiftinglabs.shifting.agent.core.EventId;
+import io.github.shiftinglabs.shifting.agent.core.QueuedAgentInput;
+import io.github.shiftinglabs.shifting.agent.core.QueuedInputId;
 import io.github.shiftinglabs.shifting.agent.core.RepositoryIdentity;
 import io.github.shiftinglabs.shifting.agent.core.StartAgentTurnCommand;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
@@ -183,6 +187,121 @@ class TestReviewFixService
         assertThat(rows.values()).singleElement().satisfies(reply -> assertThat(reply.failure()).contains("The agent finished without answering this comment"));
         assertThat(service.summary(task.id().toString())).contains(new ReviewFixService.ReviewFixSummary(0, 0, 0, 1));
         verify(turns, times(2)).start(any());
+    }
+
+    @Test
+    void waitsForTheTaskToBeIdleInsteadOfQueueingTheRequest()
+    {
+        cache(thread(10, comment(11L, "bob", false, "Rename it.")));
+        when(turnStore.findActive(task.id())).thenReturn(Optional.of(turn("user-turn")));
+
+        service.request(task);
+
+        // A queued input's turn runs under the queue's key, which would hide that reviewers, not the user, asked for it.
+        verify(turns, never()).enqueue(any());
+        verify(turns, never()).start(any());
+        assertThat(rows).hasSize(1);
+
+        when(turnStore.findActive(task.id())).thenReturn(Optional.empty());
+        service.request(task);
+
+        ArgumentCaptor<StartAgentTurnCommand> started = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
+        verify(turns).start(started.capture());
+        assertThat(started.getValue().idempotencyKey()).isEqualTo("review-fix:" + task.id() + ":11");
+    }
+
+    @Test
+    void settlesARequestAnEarlierVersionQueuedByTheTurnItStarted()
+    {
+        cache(thread(10, comment(11L, "bob", false, "Rename it.")), thread(20, comment(21L, "carol", false, "Use a map.")));
+        service.request(task);
+        String key = "review-fix:" + task.id() + ":11";
+        AgentTurn finished = turn("queue:input:turn").markDeliveryStarted(NOW).running(new ProviderTurnRef("provider-turn"), Optional.empty())
+                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW);
+        when(turnStore.find(finished.id())).thenReturn(Optional.of(finished));
+        when(turns.findQueuedByIdempotencyKey(task.id(), key)).thenReturn(Optional.of(queued(key).starting(finished.id(), EventId.random(), NOW).started(NOW)));
+
+        service.request(task);
+
+        assertThat(rows.values()).allSatisfy(reply -> assertThat(reply.failure()).contains("The agent finished without answering this comment"));
+        assertThat(service.settled(task, pullRequest())).isFalse();
+        cache();
+        assertThat(service.settled(task, pullRequest())).isTrue();
+    }
+
+    @Test
+    void givesUpARequestTheUserRemovedFromTheQueue()
+    {
+        cache(thread(10, comment(11L, "bob", false, "Rename it.")));
+        service.request(task);
+        String key = "review-fix:" + task.id() + ":11";
+        when(turns.findQueuedByIdempotencyKey(task.id(), key)).thenReturn(Optional.of(queued(key).removed(NOW)));
+
+        service.request(task);
+
+        assertThat(rows.values()).singleElement().satisfies(reply -> assertThat(reply.failure()).contains("The request was removed from the task's queue before the agent saw it"));
+        verify(turns, times(1)).start(any());
+    }
+
+    @Test
+    void givesUpCommentsAFixTurnLeftOpenOnceALaterTurnDelivers()
+    {
+        cache(thread(10, comment(11L, "bob", false, "Rename it.")));
+        service.request(task);
+        String key = "review-fix:" + task.id() + ":11";
+        AgentTurn asked = turn(key).markDeliveryStarted(NOW).running(new ProviderTurnRef("provider-turn"), Optional.empty())
+                .withDevelopmentResult(new DevelopmentResultReport(false, Optional.of("Which name should it get?"), ImmutableList.of()))
+                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW);
+        when(turns.findTurnByIdempotencyKey(task.id(), key)).thenReturn(Optional.of(asked));
+        when(turnStore.find(asked.id())).thenReturn(Optional.of(asked));
+        when(turnStore.list(task.id())).thenReturn(ImmutableList.of(asked));
+
+        service.request(task);
+
+        // The question waits for the user.
+        assertThat(rows.values()).singleElement().satisfies(reply -> assertThat(reply.waiting()).isTrue());
+
+        AgentTurn delivered = turn("answer").markDeliveryStarted(NOW).running(new ProviderTurnRef("provider-turn-2"), Optional.empty())
+                .withDevelopmentResult(new DevelopmentResultReport(true, Optional.empty(), ImmutableList.of()))
+                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW);
+        when(turnStore.list(task.id())).thenReturn(ImmutableList.of(asked, delivered));
+
+        service.request(task);
+
+        assertThat(rows.values()).singleElement().satisfies(reply -> assertThat(reply.failure()).contains("The agent finished without answering this comment"));
+    }
+
+    @Test
+    void postsAndResolvesAThreadItsFixOutdated()
+    {
+        cache(thread(10, comment(11L, "bob", false, "Rename it.")));
+        service.request(task);
+        service.publish(task.id(), answered(new ReviewThreadReply(11, "Renamed it.", true)), true);
+        // The fix changed the commented line, which outdates the thread without resolving it.
+        cache(thread(10, PrTimelinePayload.builder().outdated(true), comment(11L, "bob", false, "Rename it.")));
+
+        at(ReviewFixService.HOLD);
+        service.postDueReplies();
+
+        verify(pullRequests).replyToReviewComment(REPO, 12, 10, "Renamed it.");
+        verify(pullRequests).setReviewThreadResolved(REPO, 12, 10, true);
+        // Until the refreshed detail shows it resolved, an outdated thread is as open as any other, so a merge waits.
+        assertThat(service.settled(task, pullRequest())).isFalse();
+    }
+
+    @Test
+    void leavesAThreadOpenWhenTheReviewerCommentedAgainDuringTheHold()
+    {
+        cache(thread(10, comment(11L, "bob", false, "Rename it.")));
+        service.request(task);
+        service.publish(task.id(), answered(new ReviewThreadReply(11, "Renamed it.", true)), true);
+        cache(thread(10, comment(11L, "bob", false, "Rename it."), comment(13L, "bob", false, "The test still uses the old name.")));
+
+        at(ReviewFixService.HOLD);
+        service.postDueReplies();
+
+        verify(pullRequests).replyToReviewComment(REPO, 12, 10, "Renamed it.");
+        verify(pullRequests, never()).setReviewThreadResolved(anyString(), anyInt(), anyLong(), eq(true));
     }
 
     @Test
@@ -490,8 +609,18 @@ class TestReviewFixService
 
     private AgentTurn turn(String key)
     {
-        return AgentTurn.accepted(TurnId.random(), task.id(), key, new AgentTurnSettings(Optional.of("model"), Optional.empty(), AgentPermissionPolicy.AUTO,
-                Duration.ofMinutes(5), ImmutableList.of(), Optional.empty(), Optional.empty()), CREATED);
+        return AgentTurn.accepted(TurnId.random(), task.id(), key, settings(), CREATED);
+    }
+
+    private QueuedAgentInput queued(String key)
+    {
+        return QueuedAgentInput.queued(QueuedInputId.random(), task.id(), 1, key, new BlobRef("queue/input.txt", "text/plain", 1), "Review fix request", settings(), CREATED);
+    }
+
+    private static AgentTurnSettings settings()
+    {
+        return new AgentTurnSettings(Optional.of("model"), Optional.empty(), AgentPermissionPolicy.AUTO, Duration.ofMinutes(5), ImmutableList.of(), Optional.empty(),
+                Optional.empty());
     }
 
     private void cache(PrTimelineEvent... timeline)

@@ -19,9 +19,11 @@ import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnService;
 import io.github.shiftinglabs.shifting.agent.core.DevelopmentAutomation;
+import io.github.shiftinglabs.shifting.agent.core.QueuedAgentInput;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TaskState;
 import io.github.shiftinglabs.shifting.agent.core.TurnId;
+import io.github.shiftinglabs.shifting.agent.core.TurnState;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTaskStore;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultReport;
@@ -156,6 +158,8 @@ public class ReviewFixService
         Set<Long> seen = handled.stream().map(ReviewFixReply::commentId).collect(toImmutableSet());
         Map<Long, Long> rounds = handled.stream().collect(groupingBy(ReviewFixReply::rootCommentId, counting()));
         List<ReviewThreadItem> candidates = comments.openThreads(pr.repo(), pr.number()).stream()
+                // An outdated thread comments on code a later push changed, so it is left to the user.
+                .filter(thread -> !thread.outdated())
                 // Shifting's own replies come from the author's account, so they never start another round.
                 .filter(thread -> !thread.latest().author().equalsIgnoreCase(pr.author()))
                 .filter(thread -> thread.latest().createdAt().filter(at -> !at.isBefore(task.createdAt())).isPresent())
@@ -279,7 +283,10 @@ public class ReviewFixService
         return lastCalls;
     }
 
-    /** Posts the due held replies, and returns those still held. A thread resolved during the hold gets no reply. */
+    /**
+     * Posts the due held replies, and returns those still held. A thread resolved during the hold gets no reply, and one
+     * with a newer comment than the answered one stays open for it.
+     */
     private synchronized List<ReviewFixReply> postHeld(AgentTask task, Predicate<ReviewFixReply> due)
     {
         Optional<PullRequest> current = current(task);
@@ -290,10 +297,11 @@ public class ReviewFixService
         List<ReviewFixReply> held = heldOn(task, pr);
         List<ReviewFixReply> posting = held.stream().filter(due).collect(toImmutableList());
         if (!posting.isEmpty()) {
-            Set<Long> open = comments.openThreads(pr.repo(), pr.number()).stream().map(ReviewThreadItem::rootCommentId).collect(toImmutableSet());
+            Map<Long, Long> latest = comments.openThreads(pr.repo(), pr.number()).stream()
+                    .collect(toImmutableMap(ReviewThreadItem::rootCommentId, ReviewThreadItem::latestCommentId, (first, second) -> first));
             for (ReviewFixReply reply : posting) {
-                if (open.contains(reply.rootCommentId())) {
-                    post(reply);
+                if (latest.containsKey(reply.rootCommentId())) {
+                    post(reply, latest.get(reply.rootCommentId()) == reply.commentId());
                 }
                 else {
                     store.update(reply.failed("The thread was resolved before this reply was posted"));
@@ -350,7 +358,7 @@ public class ReviewFixService
         }
     }
 
-    private void post(ReviewFixReply reply)
+    private void post(ReviewFixReply reply, boolean resolve)
     {
         reply = reply.postStarted(clock.instant());
         store.update(reply);
@@ -364,7 +372,7 @@ public class ReviewFixService
         }
         reply = reply.posted(clock.instant());
         store.update(reply);
-        if (reply.fixed()) {
+        if (reply.fixed() && resolve) {
             try {
                 pullRequests.setReviewThreadResolved(reply.repo(), reply.number(), reply.rootCommentId(), true);
                 store.update(reply.resolved(clock.instant()));
@@ -426,7 +434,8 @@ public class ReviewFixService
 
     /**
      * A request whose input was never accepted is sent again under its own key. One the agent finished without answering
-     * is given up, so no comment is asked about twice; a turn that is waiting for the user keeps its request open.
+     * is given up, so no comment is asked about twice; a turn that is waiting for the user keeps its request open until a
+     * later turn delivers.
      */
     private void settle(AgentTask task, PullRequest pr, List<ReviewFixReply> unanswered)
     {
@@ -446,9 +455,15 @@ public class ReviewFixService
                 }
                 continue;
             }
-            Optional<AgentTurn> turn = accepted.get().turnId().flatMap(turnStore::find);
+            // Earlier versions queued requests, and a queued input's turn runs under the queue's own key.
+            Optional<QueuedAgentInput> queued = accepted.get().queuedInputId().flatMap(_ -> turns.findQueuedByIdempotencyKey(task.id(), key));
+            if (queued.filter(input -> input.state() == QueuedAgentInput.State.REMOVED).isPresent()) {
+                requested.forEach(reply -> store.update(reply.failed("The request was removed from the task's queue before the agent saw it")));
+                continue;
+            }
+            Optional<AgentTurn> turn = accepted.get().turnId().or(() -> queued.flatMap(QueuedAgentInput::turnId)).flatMap(turnStore::find);
             boolean ended = turn.filter(value -> value.state().terminal()).isPresent() && !task.developmentContinuationUnfinished()
-                    && turn.flatMap(AgentTurn::developmentResult).map(DevelopmentResultReport::readyForDelivery).orElse(true);
+                    && (turn.flatMap(AgentTurn::developmentResult).map(DevelopmentResultReport::readyForDelivery).orElse(true) || deliveredAfter(task, turn.orElseThrow()));
             if (ended) {
                 // A lost continuation has no publication authority; keep its answers for the next authorized delivery.
                 saveAnswers(task.id(), turn.orElseThrow().id(), pr);
@@ -458,6 +473,14 @@ public class ReviewFixService
                         .forEach(reply -> store.update(reply.failed("The agent finished without answering this comment")));
             }
         }
+    }
+
+    /** Whether one of the user's turns after {@code turn} delivered, which answers any question {@code turn} left open. */
+    private boolean deliveredAfter(AgentTask task, AgentTurn turn)
+    {
+        return turnStore.list(task.id()).stream().dropWhile(earlier -> !earlier.id().equals(turn.id())).skip(1)
+                .anyMatch(later -> later.developmentOrigin().isEmpty() && later.state() == TurnState.COMPLETED
+                        && later.developmentResult().filter(DevelopmentResultReport::readyForDelivery).isPresent());
     }
 
     /** A post interrupted between being marked and its outcome is left for the user, never sent again. */
@@ -478,8 +501,11 @@ public class ReviewFixService
             retireReplies(task.id(), pr.repo(), pr.number());
             return;
         }
-        boolean busy = turnStore.findActive(task.id()).isPresent() || task.developmentContinuationUnfinished();
-        TaskInput.send(turns, task.id(), task.version(), prompt(pr, threads), key, busy, Optional.empty());
+        // A queued input's turn runs under the queue's key and would pass for the user's own words, so a busy task gets the request on a later pass.
+        if (turnStore.findActive(task.id()).isPresent() || task.developmentContinuationUnfinished()) {
+            return;
+        }
+        TaskInput.send(turns, task.id(), task.version(), prompt(pr, threads), key, false, Optional.empty());
     }
 
     static String prompt(PullRequest pr, List<ReviewThreadItem> threads)

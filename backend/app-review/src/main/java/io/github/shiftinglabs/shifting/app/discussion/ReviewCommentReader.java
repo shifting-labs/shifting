@@ -76,8 +76,9 @@ public final class ReviewCommentReader
     }
 
     /**
-     * The unresolved, current review threads in the cached detail, each with its latest comment captured like
-     * {@link #find}'s. A thread whose latest comment has no id or is over its budget is left out.
+     * The unresolved review threads in the cached detail, each with its latest comment captured like {@link #find}'s.
+     * Outdated threads are included and marked: a push that changes the commented lines outdates a thread without
+     * resolving it. A thread whose latest comment has no id or is over its budget is left out.
      */
     List<ReviewThreadItem> openThreads(String repo, int number)
     {
@@ -89,7 +90,7 @@ public final class ReviewCommentReader
         ImmutableList.Builder<ReviewThreadItem> threads = ImmutableList.builder();
         for (PrTimelineEvent event : detail.get().timeline()) {
             PrTimelinePayload payload = event.payload();
-            if (!"review_thread".equals(event.event()) || payload.resolved() || payload.outdated() || payload.comments().isEmpty()) {
+            if (!"review_thread".equals(event.event()) || payload.resolved() || payload.comments().isEmpty()) {
                 continue;
             }
             List<PrTimelineComment> thread = payload.comments();
@@ -104,7 +105,7 @@ public final class ReviewCommentReader
                 threads.add(new ReviewThreadItem(root.remoteId(), new ReviewCommentItem(
                         new ReviewCommentAnchor(repo, number, "review_comment:" + latest.remoteId(), snapshot),
                         requireNonNullElse(latest.actor(), ""), latest.actorBot(), Optional.ofNullable(latest.timestamp())),
-                        requireNonNullElse(latest.body(), ""), Optional.ofNullable(latest.htmlUrl())));
+                        requireNonNullElse(latest.body(), ""), Optional.ofNullable(latest.htmlUrl()), payload.outdated()));
             }
         }
         return threads.build();
