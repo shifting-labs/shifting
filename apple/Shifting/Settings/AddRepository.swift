@@ -43,6 +43,11 @@ struct WhatMovesPage: View {
         GroupedRow(title: String(localized: "Their tasks"), subtitle: String(localized: "Prompts, steps and results · until you remove the repository")) {
           IconTile(icon: "list-todo")
         }
+        GroupedRow(title: String(localized: "Your Macs’ tasks"),
+                   subtitle: String(localized: "Titles and repositories of the tasks behind pull requests, while your iPhones use the server · in memory only"))
+        {
+          IconTile(icon: "laptop")
+        }
         GroupedRow(title: String(localized: "Agent sign-ins"), subtitle: String(localized: "Codex and Claude, signed in on the host · until you delete the host")) {
           IconTile(icon: "bot")
         }

@@ -172,7 +172,8 @@ const pullRequest = fields({ ...envelope, ...pullRequestScope, provider: text(32
   state: text(32), draft: boolean, body: text(16 * 1024), expectedHead: nullable(head), requestedReviewers: list(id, 200), requestedReviewersComplete: boolean,
   viewerCanWrite: nullable(boolean), validatedAt: number, permissionsValidatedAt: number, checksValidatedAt: number, checks: list(check, 100), checksComplete: boolean,
   stale: boolean, headRef: nullable(text(1000)), baseRef: nullable(text(1000)),
-  linkedTask: nullable(fields({ ...pullRequestScope, number: positive, taskID: uuid, title: text(2000), state: oneOf('OPEN', 'COMPLETED', 'FAILED') })),
+  linkedTask: nullable(fields({ ...pullRequestScope, number: positive, taskID: uuid, title: text(2000), state: oneOf('OPEN', 'COMPLETED', 'FAILED'),
+    computerID: nullable(uuid) })),
   linksComplete: boolean, cardExpiresAt: nullable(number), facts });
 const section = { ...envelope, ...pullRequestScope, number: positive, expectedHead: head, validatedAt: number, stale: boolean };
 const discussionComment = fields({ id: nullable(positive), actor: text(256), at: nullable(number), body: text(2048), truncated: boolean, bot: nullable(boolean) });

@@ -360,7 +360,13 @@ note, which stays in iCloud, so the account's other phones follow it, and a
 phone that made a later choice tells a Mac whose note shows an older one. A
 task host answers a phone's pull request lists, pages, conversations, changed
 files and diffs from its own pull request data, with the task that opened the
-pull request; a read interest names those reads only for a host.
+pull request; a read interest names those reads only for a host. While the
+account's phones use the server, each Mac tells the host which of its tasks
+opened which pull request, through the backend calls its window onto the host
+uses, when that changes and every five minutes. The host's part names the
+calling computer as its helper checked it, keeps each Mac's word in memory for
+a quarter of an hour, and names a Mac's task, and that Mac, on a pull request's
+page when the host has none of its own.
 
 A Mac publishes references, not pull-request content: each watched repository
 with its provider, server, owner, name, and hosting-account login; Circle

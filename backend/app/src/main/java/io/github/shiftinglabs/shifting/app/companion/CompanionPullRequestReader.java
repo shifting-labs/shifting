@@ -80,11 +80,12 @@ public class CompanionPullRequestReader
     private final PullRequestRefreshService refresh;
     private final PullRequestTaskStore assignments;
     private final AgentTaskStore tasks;
+    private final CompanionComputers computers;
     private final ObjectMapper mapper;
     private final Clock clock;
 
     public CompanionPullRequestReader(CompanionCatalogService catalog, WorkspaceStore workspaces, PullRequestService pulls, PullRequestRefreshService refresh,
-            PullRequestTaskStore assignments, AgentTaskStore tasks, ObjectMapper mapper, Clock clock)
+            PullRequestTaskStore assignments, AgentTaskStore tasks, CompanionComputers computers, ObjectMapper mapper, Clock clock)
     {
         this.catalog = requireNonNull(catalog, "catalog is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
@@ -92,6 +93,7 @@ public class CompanionPullRequestReader
         this.refresh = requireNonNull(refresh, "refresh is null");
         this.assignments = requireNonNull(assignments, "assignments is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
+        this.computers = requireNonNull(computers, "computers is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -331,8 +333,18 @@ public class CompanionPullRequestReader
                 events, hasNext, truncated, page == 1 ? Optional.of(threads) : Optional.empty());
     }
 
-    /** The task the pull request was opened from, by the assignment the task made; a review is not one. */
+    /**
+     * The task the pull request was opened from, by the assignment the task made, a review not being one: this host's own, else one a
+     * Mac of the account said it has.
+     */
     private Optional<PullRequestTaskLink> task(Workspace workspace, WorkspaceHostingBinding binding, int number)
+    {
+        return hostTask(workspace, binding, number).or(() -> computers.task(workspace.server().host(), workspace.monitoredRepository().fullName(), number)
+                .map(found -> new PullRequestTaskLink(workspace.id(), binding.accountId(), binding.monitoredRepositoryId(), number, found.task().taskId(),
+                        found.task().title(), found.task().state(), Optional.of(found.computerId()))));
+    }
+
+    private Optional<PullRequestTaskLink> hostTask(Workspace workspace, WorkspaceHostingBinding binding, int number)
     {
         return assignments.find(workspace.id(), workspace.monitoredRepository().fullName(), number)
                 .flatMap(assignment -> {
@@ -345,7 +357,7 @@ public class CompanionPullRequestReader
                 })
                 .filter(task -> task.interactive() && task.workspaceId().filter(workspace.id()::equals).isPresent())
                 .map(task -> new PullRequestTaskLink(workspace.id(), binding.accountId(), binding.monitoredRepositoryId(), number, task.id().toString(),
-                        text(task.title(), 2000), task.state().name()));
+                        text(task.title(), 2000), task.state().name(), Optional.empty()));
     }
 
     private WorkspaceHostingBinding binding(String workspaceId)

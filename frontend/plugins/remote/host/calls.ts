@@ -123,7 +123,10 @@ export class BackendCalls {
       const { method, path, headers } = call.request;
       const response = await fetch(`${this.backend}${path}`, {
         method,
-        headers: { ...headers, 'X-Shifting-Session': this.session() },
+        // Who called, as the helper checked it against the account: the backend keeps a Mac's status by it. A caller's own
+        // X-Shifting headers, in any case, never reach the backend beside these.
+        headers: { ...Object.fromEntries(Object.entries(headers).filter(([name]) => !name.toLowerCase().startsWith('x-shifting-'))),
+          'X-Shifting-Session': this.session(), 'X-Shifting-Computer': call.from },
         body: call.chunks.length === 0 || method === 'GET' ? undefined : Buffer.concat(call.chunks),
         signal: call.abort.signal,
       });

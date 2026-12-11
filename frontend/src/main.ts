@@ -47,7 +47,9 @@ import { isAssistantShortcut, isNextTaskShortcut, isStarredShortcut } from './as
 import { APP_NAVIGATION_SHORTCUTS, type AppNavigationTarget } from './appNavigation';
 import { registerGoogleIpc } from '@shifting/google/main';
 import { RemoteInvites, registerRemoteIpc } from '@shifting/remote/main';
+import type { RemoteServerStatus } from '@shifting/remote/contracts';
 import { CloudHostWindows } from './cloudHostWindow';
+import { HostStatus } from './hostStatus';
 import { BrowserTabs, browserPreferences, limitBrowserPermissions, pictureLine, registerBrowserTabIpc, textLine, turnOnPasskeys, userActivation } from './browserTabs';
 import { openInOtherBrowser, openOutside, otherBrowsers } from './otherBrowsers';
 import { registerFocusBreakBackground } from './focusBreakBackground';
@@ -828,6 +830,14 @@ companionHelper.onLinkChange = () => companion.linkHint();
 // A task host's own windows, each calling the host's backend through this Mac's helper.
 const cloudHostWindows = new CloudHostWindows((operation, payload) => companionHelper.request(operation, payload));
 companionHelper.onCallsChange = () => cloudHostWindows.hint();
+// While the account's phones use its Cloud host, the host hears which of this Mac's tasks opened which pull request.
+const hostStatus = new HostStatus({
+  backend: path => backendJson(`${backendBase()}${path}`),
+  serverStatus: async () => ((await companionHelper.request('serverStatus')).server ?? null) as RemoteServerStatus | null,
+  call: deviceID => cloudHostWindows.backend(deviceID),
+});
+// ponytail: looks every 10 s; a push from the companion's own status changes if a task's pull request should show sooner.
+if (!isClient) setInterval(() => void hostStatus.tick().catch(() => undefined), 10_000).unref();
 
 // A client of your account: its own link and forwarder, or why it has none; its first screen shows which.
 let clientLink: ClientLink | null = null;

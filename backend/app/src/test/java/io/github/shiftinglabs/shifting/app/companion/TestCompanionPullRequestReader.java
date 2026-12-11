@@ -77,7 +77,8 @@ class TestCompanionPullRequestReader
     private final PullRequestRefreshService refresh = mock(PullRequestRefreshService.class);
     private final PullRequestTaskStore assignments = mock(PullRequestTaskStore.class);
     private final AgentTaskStore tasks = mock(AgentTaskStore.class);
-    private final CompanionPullRequestReader reader = new CompanionPullRequestReader(catalog, workspaces, pulls, refresh, assignments, tasks, MAPPER,
+    private final CompanionComputers computers = new CompanionComputers(workspaces, tasks, assignments, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final CompanionPullRequestReader reader = new CompanionPullRequestReader(catalog, workspaces, pulls, refresh, assignments, tasks, computers, MAPPER,
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
@@ -148,6 +149,18 @@ class TestCompanionPullRequestReader
         when(tasks.find(task.id())).thenReturn(Optional.of(created(task.id(), Optional.of("workspace"), false, "Review", AgentLaneId.CODEX_CLI,
                 RepositoryIdentity.valueOf("example/project"), Path.of("/tmp/project"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW)));
         assertThat(reader.pullRequest("workspace", 7).linkedTask()).isEmpty();
+
+        // With none of its own, the host names the task a Mac of the account said opened it, and that Mac.
+        String studio = "11111111-1111-4111-8111-111111111111";
+        computers.keep(studio, new CompanionComputerContract.ComputerStatus(1,
+                ImmutableList.of(new CompanionComputerContract.Repository("mac-workspace", "Example/Project", "GITHUB", "github.com")),
+                ImmutableList.of(new CompanionComputerContract.Task("22222222-2222-4222-8222-222222222222", "mac-workspace", "Fix it on the Mac", "OPEN", 7))));
+        assertThat(reader.pullRequest("workspace", 7).linkedTask()).hasValueSatisfying(link -> {
+            assertThat(link.taskId()).isEqualTo("22222222-2222-4222-8222-222222222222");
+            assertThat(link.workspaceId()).isEqualTo("workspace");
+            assertThat(link.computerId()).contains(studio);
+        });
+        assertThat(MAPPER.writeValueAsString(reader.pullRequest("workspace", 7))).contains("\"computerID\":\"" + studio + "\"");
     }
 
     @Test

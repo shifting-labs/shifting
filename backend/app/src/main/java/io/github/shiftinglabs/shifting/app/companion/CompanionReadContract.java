@@ -374,8 +374,14 @@ public final class CompanionReadContract
 
     public record Check(Optional<Long> id, String name, Optional<String> status, Optional<String> conclusion, Optional<Long> startedAt, Optional<Long> completedAt) {}
 
+    /**
+     * The task that opened a pull request.
+     *
+     * @param computerId the Mac the task runs on, when it isn't the one answering
+     */
     public record PullRequestTaskLink(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("hostingAccountID") long hostingAccountId,
-            @JsonProperty("hostingRepositoryID") long hostingRepositoryId, int number, @JsonProperty("taskID") String taskId, String title, String state) {}
+            @JsonProperty("hostingRepositoryID") long hostingRepositoryId, int number, @JsonProperty("taskID") String taskId, String title, String state,
+            @JsonProperty("computerID") Optional<String> computerId) {}
 
     /**
      * What the phone's Details tab and merge button read.

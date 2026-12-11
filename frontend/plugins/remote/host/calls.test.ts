@@ -106,7 +106,7 @@ describe('a task host answering its computers', () => {
   }
 
   it('answers with the backend’s status, the headers a caller reads and the body, calling with this host’s own session', async () => {
-    deliver(piece('call-1', 0, { headers: { accept: 'application/json', 'if-none-match': '"6"' } }));
+    deliver(piece('call-1', 0, { headers: { accept: 'application/json', 'if-none-match': '"6"', 'x-shifting-computer': 'someone-else', 'X-SHIFTING-SESSION': 'theirs' } }));
     await vi.waitFor(() => expect(helper.of('call-1').at(-1)?.end).toBe(true));
     const [answer] = helper.of('call-1');
     expect(answer).toMatchObject({ to: mac, part: 0, response: { status: 200, headers: { 'content-type': 'application/json', etag: '"7"' } }, end: true });
@@ -114,6 +114,9 @@ describe('a task host answering its computers', () => {
     expect(body(helper.of('call-1')).toString()).toBe('{"ready":true}');
     expect(seen[0]).toMatchObject({ path: '/json', session: 'host-session' });
     expect(seen[0].headers['if-none-match']).toBe('"6"');
+    // Who called, as the helper checked it, whatever the caller sent as that header.
+    expect(seen[0].headers['x-shifting-computer']).toBe(mac);
+    expect(seen[0].session).toBe('host-session');
   });
 
   it('takes a body in its pieces and calls once it’s whole', async () => {

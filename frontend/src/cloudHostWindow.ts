@@ -15,7 +15,8 @@ import { app } from 'electron';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { Forwarder, type ForwarderHelper, type RemoteHostWindow } from '@shifting/remote/main';
 
-type Open = { forwarder: Forwarder; child: ChildProcess; env: Record<string, string> };
+type Open = { child: ChildProcess; env: Record<string, string> };
+type Calling = { forwarder: Forwarder; url: Promise<string> };
 
 /**
  * A task host's own window on this Mac: this app again, in a process of its own with no backend, whose backend calls go to the
@@ -24,6 +25,8 @@ type Open = { forwarder: Forwarder; child: ChildProcess; env: Record<string, str
  */
 export class CloudHostWindows {
   private readonly open = new Map<string, Open>();
+  /** One forwarder per host, which its window and this Mac's status share: the helper hands each answer to one of them only. */
+  private readonly calling = new Map<string, Calling>();
 
   constructor(private readonly helper: ForwarderHelper, private readonly launch: typeof spawn = spawn) {}
 
@@ -34,28 +37,38 @@ export class CloudHostWindows {
       this.start(running.env);
       return;
     }
-    const forwarder = new Forwarder(this.helper, host.deviceID);
-    const url = await forwarder.listen();
-    const env = { SHIFTING_CLIENT_BACKEND: url, SHIFTING_DESKTOP_SESSION_TOKEN: forwarder.token, SHIFTING_CLIENT_NAME: host.name, SHIFTING_CLIENT_SERVER: host.server };
+    const { url, token } = await this.backend(host.deviceID);
+    const env = { SHIFTING_CLIENT_BACKEND: url, SHIFTING_DESKTOP_SESSION_TOKEN: token, SHIFTING_CLIENT_NAME: host.name, SHIFTING_CLIENT_SERVER: host.server };
     const child = this.start(env);
-    this.open.set(id, { forwarder, child, env });
+    this.open.set(id, { child, env });
     child.once('exit', () => {
-      forwarder.close();
       if (this.open.get(id)?.child === child) this.open.delete(id);
     });
   }
 
-  /** Answers wait in this Mac's helper: each window's forwarder takes its own. */
+  /** The host's backend as this Mac reaches it, an address on 127.0.0.1 with its session, kept while the app runs. */
+  async backend(deviceID: string): Promise<{ url: string; token: string }> {
+    const id = deviceID.toLowerCase();
+    let calling = this.calling.get(id);
+    if (calling === undefined) {
+      const forwarder = new Forwarder(this.helper, deviceID);
+      calling = { forwarder, url: forwarder.listen() };
+      this.calling.set(id, calling);
+      calling.url.catch(() => this.calling.delete(id));
+    }
+    return { url: await calling.url, token: calling.forwarder.token };
+  }
+
+  /** Answers wait in this Mac's helper: each host's forwarder takes its own. */
   hint(): void {
-    for (const { forwarder } of this.open.values()) forwarder.hint();
+    for (const { forwarder } of this.calling.values()) forwarder.hint();
   }
 
   close(): void {
-    for (const { forwarder, child } of this.open.values()) {
-      child.kill();
-      forwarder.close();
-    }
+    for (const { child } of this.open.values()) child.kill();
+    for (const { forwarder } of this.calling.values()) forwarder.close();
     this.open.clear();
+    this.calling.clear();
   }
 
   private start(env: Record<string, string>): ChildProcess {

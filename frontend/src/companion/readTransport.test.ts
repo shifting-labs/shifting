@@ -132,7 +132,8 @@ it('routes a task host\u2019s pull request list and page and keeps the task that
 
   const page = { kind: 'pullRequest' as const, workspaceID: 'workspace', number: 7 };
   expect(readRoute(page)).toBe('/pull-requests/7?workspaceID=workspace');
-  const task = { ...scope, number: 7, taskID: '00000000-0000-4000-8000-000000000007', title: 'Fix uploads', state: 'OPEN' };
+  const task = { ...scope, number: 7, taskID: '00000000-0000-4000-8000-000000000007', title: 'Fix uploads', state: 'OPEN',
+    computerID: '11111111-1111-4111-8111-111111111111' };
   const detail = { version: 1, generatedAt: 2, truncated: false, ...scope, provider: 'GITHUB', serverHost: 'github.com', id: 7, number: 7, title: 'Fix uploads',
     author: 'alice', state: 'open', draft: false, body: 'Body', expectedHead, requestedReviewers: ['bob'], requestedReviewersComplete: true, viewerCanWrite: true,
     validatedAt: 2, permissionsValidatedAt: 2, checksValidatedAt: 2, checks: [{ id: 77, name: 'build', status: 'completed', conclusion: 'failure', startedAt: 1, completedAt: 2 }],

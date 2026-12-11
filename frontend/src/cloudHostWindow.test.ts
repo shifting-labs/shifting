@@ -56,16 +56,19 @@ describe('a task host’s own window', () => {
     await expect(fetch(`${backend}/hello`)).rejects.toThrow();
   });
 
-  it('closes its forwarder once the window’s process ends, and starts afresh after', async () => {
+  it('keeps one forwarder per host, which this Mac\u2019s status shares, after the window\u2019s process ends', async () => {
     const { launch, started } = launcher();
     const windows = new CloudHostWindows(helper, launch);
+    const status = await windows.backend(host.deviceID);
     await windows.show(host);
-    const first = started[0].env.SHIFTING_CLIENT_BACKEND;
+    expect(started[0].env.SHIFTING_CLIENT_BACKEND).toBe(status.url);
+    expect(started[0].env.SHIFTING_DESKTOP_SESSION_TOKEN).toBe(status.token);
     started[0].child.emit('exit', 0);
-    await expect(fetch(`${first}/hello`)).rejects.toThrow();
+    expect((await fetch(`${status.url}/agent/tasks`)).status).toBe(403);
     await windows.show(host);
     expect(started).toHaveLength(2);
-    expect(started[1].env.SHIFTING_CLIENT_BACKEND).not.toBe(first);
+    expect(started[1].env.SHIFTING_CLIENT_BACKEND).toBe(status.url);
     windows.close();
+    await expect(fetch(`${status.url}/hello`)).rejects.toThrow();
   });
 });
