@@ -70,7 +70,7 @@ describe('Working sidebar', () => {
     expect(html).toContain('<span class="task-row__time app-sidebar__label">2m</span>');
     for (const fact of ['>Opus 5.5</span>', '812</span>', '31</span>', 'DEMO-7</span>']) expect(html).toContain(fact);
     // A pinned task and the tasks under it are drawn in Pinned instead.
-    expect(renderToStaticMarkup(<RunningTaskList tasks={[parent, live]} pinnedTaskIds={new Set(['parent'])} />)).toBe('');
+    expect(renderToStaticMarkup(<RunningTaskList tasks={[parent, live]} elsewhere={new Set(['parent'])} />)).toBe('');
   });
 
   it('lists a task that opened a pull request as that pull request until it finishes', () => {

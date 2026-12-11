@@ -1448,7 +1448,9 @@ as that pull request: its name and state come from the pull request, it opens
 the pull request, and the name shimmers while the task works. Once that task
 finishes, its pull request moves to **Focus**. Other finished tasks stay for
 eight hours after work ends, then move to **Focus** while its window lasts;
-a task and the tasks split from it share that time and move together. Finished tasks under a task
+a task and the tasks split from it share that time and move together. A
+finished review leaves at once when its pull request has a row of its own in
+the work list; the review stays on the pull request's page. Finished tasks under a task
 fold into one line, and the count beside a task folds everything under it.
 They remain available in **Tasks**.
 
@@ -1458,7 +1460,7 @@ request row's menu opens the pull request on GitHub, copies its link, or opens
 its task. The **Running** heading's menu archives every finished task at once.
 To keep an older task in the work list, pin it from its menu, its title menu or
 **Recent**: a pinned task keeps its row, with the tasks split from it, under
-**Pinned**.
+**Pinned**, and so does a pinned review.
 
 <a id="delivery-and-ci"></a>
 

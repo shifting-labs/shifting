@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import {
   Activity, Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDot, CircleUser, Gauge, Globe, KeyRound,
   Keyboard, LayoutGrid, ListChecks, ListFilter, PanelLeft, ScrollText, Search, Settings, SquareCheck,
@@ -146,12 +146,6 @@ export default function AppSidebar({
   const pinnedItems = usePinnedItems();
   const runningTasks = useRunningTasks();
   const allRunningTasks = useAllRunningTasks();
-  // A pinned task, or a task listed as a pinned pull request, shows under Pinned rather than under Running too.
-  const pinnedTaskIds = useMemo(() => {
-    const pulls = new Set(pinnedItems.flatMap(item => item.target.kind === 'pull' ? [pullKey(item.target.repo, item.target.number)] : []));
-    return new Set([...pinnedItems.flatMap(item => item.target.kind === 'task' ? [item.target.taskId] : []),
-      ...runningTasks.filter(task => standsForPullRequest(task) && pulls.has(pullKey(task.repository, task.pullRequestNumber))).map(task => task.id)]);
-  }, [pinnedItems, runningTasks]);
   // Typing narrows every section to rows that hold each word, in their title, number or repository.
   const [filter, setFilter] = useState('');
   const shownPins = pinnedItems.filter(item => matchesFilter(filter, item.title, item.reference, 'repo' in item.target ? item.target.repo : null));
@@ -162,7 +156,16 @@ export default function AppSidebar({
   const runningPulls = new Set(listed.filter(standsForPullRequest).map(task => pullKey(task.repository, task.pullRequestNumber)));
   const { focus, retiring, now } = useFocusRows(workspace?.id ?? null,
     row => shownAbove(row, pinnedItems, runningIds, runningPulls) || !matchesFilter(filter, row.title, row.number, row.repo));
-  const found = shownPins.length + shownTasks.filter(task => !pinnedTaskIds.has(task.id)).length + focus.length + retiring.length;
+  // Running leaves out a task with a row elsewhere: a pinned task or review, a task listed as a pinned pull request, and a finished review of
+  // a pull request with a row of its own, whose page holds the review.
+  const pinnedPulls = new Set(pinnedItems.flatMap(({ target }) => target.kind === 'pull' ? [pullKey(target.repo, target.number)] : []));
+  const pullRows = new Set([...pinnedPulls, ...runningPulls, ...[...focus, ...retiring].flatMap(({ row }) =>
+    row.type === 'PULL_REQUEST' && row.repo !== null && row.number !== null ? [pullKey(row.repo, row.number)] : [])]);
+  const onRow = (task: RunningTask, pulls: ReadonlySet<string>) => task.pullRequestNumber !== null && pulls.has(pullKey(task.repository, task.pullRequestNumber));
+  const elsewhere = new Set(runningTasks.filter(task => pinnedItems.some(({ target }) => target.kind === 'task' ? target.taskId === task.id
+    : target.kind === 'review' && task.kind === 'REVIEW' && target.reviewId === task.targetId)
+    || standsForPullRequest(task) && onRow(task, pinnedPulls) || task.kind === 'REVIEW' && task.status === 'COMPLETED' && onRow(task, pullRows)).map(task => task.id));
+  const found = shownPins.length + shownTasks.filter(task => runningIds.has(task.id) && !elsewhere.has(task.id)).length + focus.length + retiring.length;
   const pickerMenu = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (pickerOpen) pickerMenu.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -314,7 +317,7 @@ export default function AppSidebar({
           })}
         </nav>}
       </section>}
-      <RunningTaskList tasks={shownTasks} pinnedTaskIds={pinnedTaskIds} />
+      <RunningTaskList tasks={shownTasks} elsewhere={elsewhere} />
       <FocusSection label="Focus" items={focus} now={now} filtering={filter !== ''} onOpenRow={onOpenRecent} />
       <FocusSection label="Retiring" items={retiring} now={now} onOpenRow={onOpenRecent} />
       {filter !== '' && found === 0 && <div className="app-sidebar__empty">Nothing matches “{filter}”.</div>}

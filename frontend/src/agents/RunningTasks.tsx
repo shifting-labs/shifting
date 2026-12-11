@@ -142,15 +142,15 @@ export function runningTaskRoute(task: RunningTask): string {
   }
 }
 
-const NO_PINS: ReadonlySet<string> = new Set();
+const NONE: ReadonlySet<string> = new Set();
 
 /**
  * The sidebar's Working rows: each task under the one it was split from, 14px further in per level. A task's finished nested tasks fold into
- * one line, and a branch can fold to its first row. Tasks pinned above are drawn there instead.
+ * one line, and a branch can fold to its first row. Tasks with a row elsewhere in the work list, such as pinned ones, are drawn there instead.
  */
-export function RunningTaskList({ tasks, pinnedTaskIds: pinned = NO_PINS }: { tasks: RunningTask[]; pinnedTaskIds?: ReadonlySet<string> }) {
+export function RunningTaskList({ tasks, elsewhere = NONE }: { tasks: RunningTask[]; elsewhere?: ReadonlySet<string> }) {
   const [expanded, setExpanded] = useState(true);
-  const roots = runningBranches(taskTree(tasks)).filter(node => !pinned.has(node.task.id));
+  const roots = runningBranches(taskTree(tasks)).filter(node => !elsewhere.has(node.task.id));
   if (roots.length === 0) return null;
   return <section className="app-sidebar__running" aria-label="Running tasks">
     <div className="task-section-head">

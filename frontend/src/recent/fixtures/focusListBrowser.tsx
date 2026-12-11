@@ -17,6 +17,7 @@ import { FocusSection, useFocusRows } from '../FocusList';
 import { dayLabel, noteOpened } from '../focus';
 import type { AgentTaskDto, Bridge, RecentFilterQuery, RecentRowDto } from '../../types';
 import type { RunningTask } from '../../agents/runningTaskModel';
+import { setPinned } from '../../home/pinned';
 import { assert, button, changeInput, element, runScenarios, settle, textButton, until } from '../../fixtures/harness';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import '../../index.css';
@@ -214,15 +215,21 @@ async function dayLines() {
 }
 
 async function tasksAsPulls() {
+  window.localStorage.removeItem('shifting.attention.pinned.v1');
   const running = { id: 't6', workspaceId: 'a', title: 'Plan wide joins', repository: 'acme/lakehouse', kind: 'TASK', targetId: 't6', status: 'RUNNING', startedAt: ago(1),
     expiresAt: null, pullRequestNumber: 77, branch: null, parentId: null, endedAt: null, model: null, issueNumber: null, jiraKey: null, waiting: false } satisfies RunningTask;
+  const review = (id: string, title: string, status: RunningTask['status'], number: number): RunningTask =>
+    ({ ...running, id, targetId: id, kind: 'REVIEW', title: `Review: ${title}`, status, pullRequestNumber: number });
+  // Reviews of the pull request Focus lists (#3152), of the one Running lists (#77), and of one with no row (#9).
+  const reviews = [review('r1', 'Fix JSON codecs', 'COMPLETED', 3152), review('r2', 'Fix JSON codecs again', 'RUNNING', 3152),
+    review('r3', 'Speed up planning', 'COMPLETED', 77), review('r4', 'Add ORC bloom filters', 'COMPLETED', 9)];
   const pulls: Record<string, { number: number; title: string }> = { t5: { number: 3152, title: 'Fix JSON codecs' }, t6: { number: 77, title: 'Speed up planning for wide joins' } };
   bridge(async () => page([
     row('t5', 2, 'a', { type: 'TASK', itemKey: 'task:t5', title: 'Fix the codec' }),
     row('t6', 1, 'a', { type: 'TASK', itemKey: 'task:t6', title: 'Plan wide joins' }),
     row('p77', 1, 'a', { title: 'Speed up planning for wide joins', number: 77 }),
   ]), {
-    listRunningTasks: async () => [running],
+    listRunningTasks: async () => [running, ...reviews],
     getAgentTask: async (id: string) => ({ id, version: 1, archivedAt: null,
       pullRequest: pulls[id] === undefined ? null : { ...pulls[id], state: 'OPEN', draft: false } }) as unknown as AgentTaskDto,
     findStoredPullRequest: async () => null,
@@ -230,19 +237,33 @@ async function tasksAsPulls() {
   });
   const fixture = createFixtureRoot();
   flushSync(() => fixture.root.render(<AppSidebar workspace={null} onOpenRecent={() => {}} pane={{ width: 320, resizing: false, startResize: () => {} }} />));
+  const runningNames = () => [...document.querySelectorAll('[aria-label="Running task navigation"] .app-sidebar__running-item')]
+    .map(each => each.getAttribute('aria-label')?.split(', ')[0]).toSorted().join('|');
   try {
     await until(() => titles('Focus').includes('Fix JSON codecs'), 'A task that opened a pull request shows as that pull request');
     assert(JSON.stringify(titles('Focus')) === '["Fix JSON codecs"]', `Focus leaves out task rows and the pull request Running lists: ${titles('Focus').join()}`);
     assert(document.querySelector('[aria-label="Running tasks"] [aria-label^="Plan wide joins, pull request #77"]') !== null, 'Running lists the working task as its pull request');
+    assert(runningNames() === 'Add ORC bloom filters|Fix JSON codecs again|Plan wide joins',
+      `A finished review leaves Running once its pull request has a row; a running one, or one with no row, stays: ${runningNames()}`);
     button('More for Fix JSON codecs').click(); await settle();
     const items = [...element('[aria-label="Focus navigation"]').querySelectorAll('[role="menuitem"]')].map(item => item.textContent).join('|');
     assert(items === 'Pin|Open on GitHub|Copy link|Open its task|Remove from list', `Its menu reaches the task too: ${items}`);
+
+    setPinned({ key: 'acme/lakehouse#9', title: 'Add ORC bloom filters', reference: '#9', target: { kind: 'pull', repo: 'acme/lakehouse', number: 9, workspaceId: 'a' } }, true);
+    await until(() => runningNames() === 'Fix JSON codecs again|Plan wide joins', 'Pinning a pull request takes its finished review out of Running');
+    button('More for Review: Fix JSON codecs again').click(); await settle();
+    textButton('Pin', element('.task-row:has([aria-label="More for Review: Fix JSON codecs again"])')).click();
+    await until(() => runningNames() === 'Plan wide joins', 'A pinned review leaves Running');
+    assert(document.querySelector('[aria-label="Pinned navigation"] [aria-label="Review: Fix JSON codecs again, working"]') !== null, 'It works on under Pinned');
   }
-  finally { fixture.dispose(); }
+  finally {
+    fixture.dispose();
+    window.localStorage.removeItem('shifting.attention.pinned.v1');
+  }
 }
 
 export const run = () => runScenarios([
-  ['A task that opened a pull request is listed as it, once', tasksAsPulls],
+  ['A pull request shows once, in place of the task that opened it and its finished reviews', tasksAsPulls],
   ['Earlier days start with a short line that folds and keeps its fold', dayLines],
   ['Every row has one menu, from ⋯ or right-click, to pin, archive or reach it', rowMenus],
   ['A workspace change reads its own items even while the window is hidden', hiddenScopeChange],
