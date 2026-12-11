@@ -12,6 +12,8 @@
  * limitations under the License.
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { Terminal } from '@xterm/xterm';
+import { WebLinksAddon } from '@xterm/addon-web-links';
 import { attachTerminal } from './terminalSession';
 import type { Bridge } from './types';
 
@@ -25,6 +27,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('@xterm/xterm', () => ({ Terminal: vi.fn(() => mocks.terminal) }));
 vi.mock('@xterm/addon-fit', () => ({ FitAddon: vi.fn(() => ({ fit: mocks.fit })) }));
+vi.mock('@xterm/addon-web-links', () => ({ WebLinksAddon: vi.fn() }));
 
 let refit: () => void;
 const disconnectResize = vi.fn();
@@ -34,6 +37,7 @@ const stopEvents = vi.fn();
 const bridge = {
   writeReviewTerminal: vi.fn(), resizeReviewTerminal: vi.fn(),
   onReviewTerminalEvent: vi.fn((_listener: Parameters<Bridge['onReviewTerminalEvent']>[0]) => stopEvents),
+  openInAppBrowser: vi.fn(async (_url: string) => undefined),
 };
 const screen = { clientWidth: 600, clientHeight: 300 } as HTMLDivElement;
 
@@ -128,5 +132,14 @@ it('preserves opening failures for the caller to display', async () => {
   const dispose = attachTerminal(screen, bridge, () => Promise.reject(error), { scrollback: 2000, onStatus });
   await Promise.resolve();
   expect(onStatus).toHaveBeenLastCalledWith({ kind: 'failed', error });
+  dispose();
+});
+
+it('opens printed addresses and OSC 8 links as pages in Shifting', () => {
+  const dispose = attachTerminal(screen, bridge, () => new Promise(() => {}), { scrollback: 2000, onStatus: vi.fn() });
+  const click = {} as MouseEvent;
+  vi.mocked(WebLinksAddon).mock.calls[0][0]?.(click, 'https://accounts.example.com/o/oauth2/auth?state=1');
+  vi.mocked(Terminal).mock.calls[0][0]?.linkHandler?.activate(click, 'https://example.com/docs', { start: { x: 1, y: 1 }, end: { x: 5, y: 1 } });
+  expect(bridge.openInAppBrowser.mock.calls).toEqual([['https://accounts.example.com/o/oauth2/auth?state=1'], ['https://example.com/docs']]);
   dispose();
 });

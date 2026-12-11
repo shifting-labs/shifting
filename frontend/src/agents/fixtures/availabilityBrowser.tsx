@@ -126,6 +126,7 @@ async function cancelSignIn() {
       cancelProviderSignIn: async laneId => { canceled.push(laneId); },
       writeReviewTerminal: () => {}, resizeReviewTerminal: () => {},
       onReviewTerminalEvent: () => () => { detached = true; },
+      openInAppBrowser: async () => undefined,
     };
     const SignIn = () => {
       const [open, setOpen] = useState(true);
@@ -151,10 +152,42 @@ async function cancelSignIn() {
   }
 }
 
+async function signInLink() {
+  const view = createFixtureRoot();
+  const opened: string[] = [];
+  const link = `https://accounts.example.com/o/oauth2/auth?client_id=${'c'.repeat(180)}&state=abc`;
+  const bridge: SignInBridge = {
+    openProviderSignIn: async () => ({ terminalId: 'login', scrollback: `Open this link in a browser:\r\n\r\n  ${link}\r\n\r\nThen paste the code: ` }),
+    openProviderInstall: async () => ({ terminalId: 'login', scrollback: '' }),
+    cancelProviderSignIn: async () => undefined,
+    writeReviewTerminal: () => {}, resizeReviewTerminal: () => {}, onReviewTerminalEvent: () => () => {},
+    openInAppBrowser: async url => { opened.push(url); },
+  };
+  try {
+    flushSync(() => view.root.render(<ProviderSignInDialog laneId="antigravity" providerName="Antigravity" bridge={bridge} onClose={() => {}} />));
+    await settle();
+    const screen = element<HTMLElement>('.xterm-screen', view.host);
+    const rows = [...view.host.querySelectorAll('.xterm-rows > div')];
+    const first = rows.findIndex(row => row.textContent?.includes('https://accounts'));
+    assert(first >= 0 && rows[first + 1]?.textContent?.startsWith('c') === true, 'The sign-in link wraps onto the next row');
+    const box = screen.getBoundingClientRect();
+    const cell = { width: box.width / (rows[first].textContent ?? '').length, height: box.height / rows.length };
+    // A click on the wrapped part, far from where the address starts.
+    const at = { clientX: box.left + cell.width * 10.5, clientY: box.top + cell.height * (first + 1.5), bubbles: true, button: 0 };
+    screen.dispatchEvent(new MouseEvent('mousemove', at));
+    await settle();
+    for (const type of ['mousedown', 'mouseup', 'click']) screen.dispatchEvent(new MouseEvent(type, at));
+    await settle();
+    assert(opened.join('\n') === link, `Clicking a wrapped link opens the whole address in Shifting; opened ${JSON.stringify(opened)}`);
+  }
+  finally { view.dispose(); }
+}
+
 export async function run() {
   return runScenarios([
     ['Readiness changes and scope preserve history and gate new work', readinessAndScope],
     ['GitLab workspace Home and Tasks explain unavailable composers', workspaceComposers],
     ['Cancel and Escape stop pending and active provider sign-ins', cancelSignIn],
+    ['A link in the sign-in terminal opens in Shifting when clicked', signInLink],
   ]);
 }

@@ -183,6 +183,7 @@ export function createPreviewBridge(
     writeReviewTerminal: () => {},
     resizeReviewTerminal: () => {},
     onReviewTerminalEvent: () => () => {},
+    openInAppBrowser: async () => undefined,
 
     fetchWorkspaceIssue: async () => { throw new Error('No issue selected in this preview'); },
     listAgentTasks: async (id, limit) => {

@@ -22,6 +22,7 @@ const bridge: SignInBridge = {
   writeReviewTerminal: vi.fn(),
   resizeReviewTerminal: vi.fn(),
   onReviewTerminalEvent: vi.fn(() => () => {}),
+  openInAppBrowser: vi.fn(async () => undefined),
 };
 
 describe('provider sign-in dialog', () => {

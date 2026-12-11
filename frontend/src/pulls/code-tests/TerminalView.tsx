@@ -17,7 +17,7 @@ import type { Bridge } from '../../types';
 import { errorMessage } from '../../errorMessage';
 import { codeHostKey, type CodeHostRef } from './contracts';
 
-export type TerminalBridge = Pick<Bridge, 'openCodeTerminal' | 'writeReviewTerminal' | 'resizeReviewTerminal' | 'onReviewTerminalEvent'>;
+export type TerminalBridge = Pick<Bridge, 'openCodeTerminal' | 'writeReviewTerminal' | 'resizeReviewTerminal' | 'onReviewTerminalEvent' | 'openInAppBrowser'>;
 
 /** The host's login shell. Unmounting only detaches: the shell keeps running and replays its output on the next attach. */
 export default function TerminalView({ host: codeHost, bridge }: { host: CodeHostRef; bridge: TerminalBridge }) {

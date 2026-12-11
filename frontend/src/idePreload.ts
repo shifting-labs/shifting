@@ -28,6 +28,7 @@ const bridge: IdeWorkbenchBridge = {
       const exit = subscribe('terminal:exit', listener);
       return () => { data(); exit(); };
     },
+    openInAppBrowser: url => bridge.request('openInAppBrowser', url).then(() => undefined),
   },
   startExecution: request => ipcInvoke('ide:execution', { operation: 'start', request }),
   outputExecution: (id, request) => ipcInvoke('ide:execution', { operation: 'output', id, request }),

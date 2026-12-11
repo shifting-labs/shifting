@@ -13,11 +13,12 @@
  */
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
+import { WebLinksAddon } from '@xterm/addon-web-links';
 import '@xterm/xterm/css/xterm.css';
 import type { Bridge } from './types';
 
 export type TerminalStatus = { kind: 'opening' } | { kind: 'open' } | { kind: 'exited'; exitCode: number } | { kind: 'failed'; error: unknown };
-type TerminalBridge = Pick<Bridge, 'writeReviewTerminal' | 'resizeReviewTerminal' | 'onReviewTerminalEvent'>;
+type TerminalBridge = Pick<Bridge, 'writeReviewTerminal' | 'resizeReviewTerminal' | 'onReviewTerminalEvent' | 'openInAppBrowser'>;
 
 // GitHub light's ANSI palette; xterm's defaults are tuned for a dark ground.
 export const TERMINAL_THEME = {
@@ -56,9 +57,15 @@ export function attachTerminal(element: HTMLDivElement, bridge: TerminalBridge,
     exitMessage?: (exitCode: number) => string;
   },
 ): () => void {
-  const term = new Terminal({ fontFamily: "'Geist Mono Variable', ui-monospace, Menlo, monospace", fontSize: 12, cursorBlink: true, scrollback, theme: TERMINAL_THEME });
+  // Printed web addresses and OSC 8 links open as a page in Shifting; xterm's own handler asks first and then opens nothing.
+  const openLink = (_event: MouseEvent, url: string) => {
+    bridge.openInAppBrowser(url).catch((error: unknown) => console.warn('Unable to open the link', error));
+  };
+  const term = new Terminal({ fontFamily: "'Geist Mono Variable', ui-monospace, Menlo, monospace", fontSize: 12, cursorBlink: true, scrollback,
+    theme: TERMINAL_THEME, linkHandler: { activate: openLink } });
   const fit = new FitAddon();
   term.loadAddon(fit);
+  term.loadAddon(new WebLinksAddon(openLink));
   term.open(element);
   const stopTheme = followTerminalTheme(term);
   // Hidden panes measure zero, and fitting to zero would shrink the shell to one column.

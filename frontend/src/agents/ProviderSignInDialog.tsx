@@ -18,7 +18,7 @@ import { isAntigravityLane } from '../settings/model';
 import type { Bridge } from '../types';
 import './css/provider-signin.css';
 
-export type SignInBridge = Pick<Bridge, 'openProviderSignIn' | 'openProviderInstall' | 'cancelProviderSignIn' | 'writeReviewTerminal' | 'resizeReviewTerminal' | 'onReviewTerminalEvent'>;
+export type SignInBridge = Pick<Bridge, 'openProviderSignIn' | 'openProviderInstall' | 'cancelProviderSignIn' | 'writeReviewTerminal' | 'resizeReviewTerminal' | 'onReviewTerminalEvent' | 'openInAppBrowser'>;
 
 /**
  * Runs a provider's own sign-in command in a terminal, so the lane signs into Shifting's provider
