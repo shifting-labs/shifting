@@ -456,7 +456,7 @@ fetches its parts from a folder laid out like a release when
 `node --test scripts/part-bundles.test.mjs` for the build script's checks.
 
 Linux's app is a client of your account alone. From `frontend/`,
-`SHIFTING_CLIENT_ONLY=1 npx electron-forge package --platform=linux --arch=x64`
+`SHIFTING_CLIENT_ONLY=1 npm run package -- --platform=linux --arch=x64`
 packages it with the link helper, which the hook builds in Docker's
 `swift:6.3.3` image with Swift's static Linux SDK, so it runs on any
 distribution; the SDK installs into a Docker volume once. Then, on Linux,

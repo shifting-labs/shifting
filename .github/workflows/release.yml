@@ -179,7 +179,7 @@ jobs:
         env:
           SHIFTING_CLIENT_ONLY: '1'
           NODE_OPTIONS: --max-old-space-size=6144
-        run: npx electron-forge package --platform=linux --arch=x64
+        run: npm run package -- --platform=linux --arch=x64
 
       - name: Make the AppImage and .deb
         run: node scripts/linux-packages.mjs linux-x64
