@@ -733,9 +733,10 @@ final class CompanionSyncService {
     link.send(message, to: macID) || server.send(message, to: macID)
   }
 
-  /// For a Mac this phone doesn't reach directly now: its server, if this phone is on it, keeps a request until the Mac is back.
+  /// For a Mac this phone doesn't reach directly now: its server, if this phone is on it, keeps a request until the Mac is back. A task
+  /// host's requests go only this way, reachable or not: the outbox sends it nothing by the live lane.
   private func post(_ macID: UUID) -> (@MainActor (LinkMessage) async -> Bool?)? {
-    guard lane(macID) == nil else { return nil }
+    guard isHost(macID) || lane(macID) == nil else { return nil }
     return { @MainActor [server] message in await server.post(message, to: macID) }
   }
 
