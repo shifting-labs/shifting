@@ -137,6 +137,7 @@ struct AssistantHome: View {
 
   @ViewBuilder private var notices: some View {
     ICloudNotice()
+    ServerNotice()
     if notificationsOff {
       NoticeRow(icon: "bell-off", text: String(localized: "Notifications are off"), tone: .warn, action: String(localized: "Turn on")) {
         if let url = URL(string: UIApplication.openNotificationSettingsURLString) {

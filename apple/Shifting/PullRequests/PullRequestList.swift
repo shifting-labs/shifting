@@ -75,6 +75,7 @@ struct PullRequestList: View {
       .overlay(alignment: .bottom) { SlateDivider() }
       ScrollView {
         LazyVStack(spacing: 0) {
+          ServerNotice(readAt: search.answeredAt, inset: 16)
           if rows.isEmpty, hosted, search.loading || gap == .loading {
             ListLoadingRows()
           } else if rows.isEmpty, gap == nil, !hosted || search.failure == nil {
@@ -149,6 +150,8 @@ struct PullRequestList: View {
   }
 
   private func load(force: Bool = false) async {
+    // With the server down the list keeps what it last read; asking would only empty it.
+    guard !sync.serverDown else { return }
     await search.load(filter, sources: sync.hostSources(for: searched, store: store), force: force)
   }
 

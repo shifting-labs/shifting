@@ -111,6 +111,7 @@ struct PullRequestScreen: View {
       }
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
+          ServerNotice(readAt: state.data == nil ? nil : state.generatedAt)
           if let detail {
             header(detail, mac: mac)
             tabs(detail)
@@ -139,7 +140,16 @@ struct PullRequestScreen: View {
     .toolbar(.hidden, for: .navigationBar)
     .overlay(alignment: .bottom) {
       if let detail, detail.state.lowercased() == "open", askingFinding == nil {
-        bar(detail)
+        if sync.serverDown {
+          // Changes go only to the host in server mode; while it's away they wait, and the bar says so.
+          VStack(spacing: 8) {
+            Text(sync.canUseICloud ? String(localized: "Changes wait for your server, or for iCloud once you choose it.") : String(localized: "Changes wait for your server."))
+              .slateCaption().multilineTextAlignment(.center).padding(.horizontal, 16)
+            bar(detail).disabled(true)
+          }
+        } else {
+          bar(detail)
+        }
       }
     }
     // The agent sheet below hasn't moved to Slate.

@@ -269,7 +269,7 @@ struct ICloudNotice: View {
   }
 }
 
-/// The notice itself: a tinted wash, the kind's tile, its title and reason, the one thing that fixes it, and a ✕.
+/// The notice itself: the kind's tile, its title and reason, the one thing that fixes it, and a ✕.
 struct SyncNoticeRow: View {
   let kind: SyncNotice
   let reason: String
@@ -279,11 +279,27 @@ struct SyncNoticeRow: View {
 
   var body: some View {
     let look = kind.look
+    ClosableNotice(icon: look.icon, tint: look.hue.slate, title: kind.title, reason: reason, action: look.action, busy: busy, act: act, close: close)
+  }
+}
+
+/// A notice with its tile, title and reason, a ✕, and the one thing that fixes it under a line, if anything does.
+struct ClosableNotice: View {
+  let icon: String
+  let tint: Color
+  let title: String
+  let reason: String
+  var action: String?
+  var busy = false
+  let act: () -> Void
+  let close: () -> Void
+
+  var body: some View {
     SlateCard {
-      NoticeLine(icon: look.icon, tint: look.hue.slate, title: kind.title, detail: reason) {
+      NoticeLine(icon: icon, tint: tint, title: title, detail: reason) {
         SlateIconButton(icon: "x", color: Slate.mutedForeground, label: String(localized: "Close"), action: close)
       }
-      if let action = look.action {
+      if let action {
         SlateDivider()
         if busy {
           Spinner(size: 16, color: Slate.mutedForeground).padding(.horizontal, 16).frame(minHeight: 44)

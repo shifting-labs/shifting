@@ -396,6 +396,15 @@ too, under the host's own account from its last answer, never from the phone.
 The GitHub tab's pull request and issue lists, and an issue's page, are the
 host's reads too: it runs the phone's own GitHub.com searches with its sign-in,
 and each row stays in the repository the phone listed it under.
+
+The first time a phone has a Cloud host and no choice has reached it, it asks
+once whether to use the server for everything; Not now keeps iCloud on that
+phone without choosing for the account. In server mode with the server down,
+Home, Work, the lists and a pull request's page say the server can't be
+reached and when they last read from it, and a pull request's changes wait.
+Use iCloud switches the account back, offered only when the phone has a Mac
+paired over iCloud and a GitHub sign-in. Once the server is back, that phone
+says so with Switch to server; nothing switches by itself.
 With the server down, a page keeps what it showed, marked as not fresh, and says
 the server can't be reached; changes are refused the same way.
 

@@ -128,6 +128,12 @@ final class CompanionSyncService {
   private(set) var flow: AccountFlow?
   /// The choice each Mac was told this run, so a Mac whose note still shows an older one hears the newest once, not every refresh.
   private var toldFlow: [UUID: Int64] = [:]
+  /// This iPhone asked once whether to use the server, and Not now kept iCloud; that isn't a choice for the account.
+  private(set) var flowAsked = false
+  /// Set when this iPhone chose iCloud because the server was down, so it says when the server is back; and whether that line was
+  /// put away until the server goes down and comes back again.
+  private(set) var fellBack = false
+  private(set) var availableClosed = false
   private(set) var pending: [PendingPairing] = []
   private(set) var paired: [PairedMac] = []
   var isRefreshing: Bool {
@@ -301,6 +307,9 @@ final class CompanionSyncService {
       serverAddresses = saved.filter { id, address in address.macID == id && address.expiresAt > Self.now && paired.contains { $0.id == id } }
     }
     flow = defaults.data(forKey: "accountFlow").flatMap { try? JSONDecoder().decode(AccountFlow.self, from: $0) }
+    flowAsked = defaults.bool(forKey: "flowAsked")
+    fellBack = defaults.bool(forKey: "flowFellBack")
+    availableClosed = defaults.bool(forKey: "serverAvailableClosed")
   }
 
   /// The one switch every read and change looks at: through the account's Cloud host, once someone chose the server and this phone
@@ -314,6 +323,60 @@ final class CompanionSyncService {
   func chooseFlow(server: Bool, store: AppStore) async {
     adoptFlow(AccountFlow(server: server, chosenAt: Self.now))
     await tellMacs(store: store)
+  }
+
+  /// This iPhone reaches the Cloud host now, by the Wi-Fi link or the server.
+  var reachesHost: Bool {
+    cloudHost.map { link.linkedMacs.contains($0) || server.reachableMacs.contains($0) } ?? false
+  }
+
+  /// Server mode while the server is down: pages keep what they showed, and changes wait for it or for iCloud.
+  var serverDown: Bool {
+    usesServer && !reachesHost
+  }
+
+  /// Whether this iPhone could read without the server: a Mac paired over iCloud, and a GitHub sign-in here.
+  var canUseICloud: Bool {
+    paired.contains { !$0.grant.isHost && activeGrant($0.id) != nil } && hosting.accounts.contains { $0.provider == .github }
+  }
+
+  /// Asked once, the first time this iPhone has a Cloud host and no choice for the account reached it.
+  var asksFlow: Bool {
+    flow == nil && !flowAsked && cloudHost != nil
+  }
+
+  /// Not now: this iPhone stops asking and keeps iCloud, without choosing for the account, so another phone's choice still wins.
+  func keepICloudForNow() {
+    flowAsked = true
+    defaults.set(true, forKey: "flowAsked")
+  }
+
+  /// After this iPhone chose iCloud with the server down, once the server is back; nothing switches by itself.
+  var serverAvailable: Bool {
+    fellBack && flow?.server == false && reachesHost && !availableClosed
+  }
+
+  /// Use iCloud, from the line that says the server can't be reached: the whole account reads for itself again.
+  func useICloud(store: AppStore) async {
+    fellBack = true
+    availableClosed = false
+    defaults.set(true, forKey: "flowFellBack")
+    defaults.set(false, forKey: "serverAvailableClosed")
+    await chooseFlow(server: false, store: store)
+  }
+
+  /// Switch to server, from the line that says it's back, or Use server when asked.
+  func useServer(store: AppStore) async {
+    fellBack = false
+    flowAsked = true
+    defaults.set(false, forKey: "flowFellBack")
+    defaults.set(true, forKey: "flowAsked")
+    await chooseFlow(server: true, store: store)
+  }
+
+  func closeServerAvailable() {
+    availableClosed = true
+    defaults.set(true, forKey: "serverAvailableClosed")
   }
 
   private func adoptFlow(_ chosen: AccountFlow?) {
@@ -814,7 +877,12 @@ final class CompanionSyncService {
       guard let self, let store else { return }
       Task { _ = await refresh(store: store) }
     }
-    server.onPresence = { [weak store] presence in
+    server.onPresence = { [weak self, weak store] presence in
+      // The line that says the server is back shows again once it went away and came back.
+      if let self, availableClosed, !reachesHost {
+        availableClosed = false
+        defaults.set(false, forKey: "serverAvailableClosed")
+      }
       store?.adoptServer(asleep: presence.compactMapValues { $0.state == .asleep ? Date(milliseconds: $0.since) : nil },
                          connected: presence.compactMapValues { $0.state == .connected ? Date(milliseconds: $0.since) : nil })
     }
@@ -2144,6 +2212,10 @@ final class CompanionSyncService {
       flow = nil
       toldFlow = [:]
       defaults.removeObject(forKey: "accountFlow")
+      (flowAsked, fellBack, availableClosed) = (false, false, false)
+      for key in ["flowAsked", "flowFellBack", "serverAvailableClosed"] {
+        defaults.removeObject(forKey: key)
+      }
       snapshots = [:]
       if !signInKeys.isEmpty {
         signInNote = nil

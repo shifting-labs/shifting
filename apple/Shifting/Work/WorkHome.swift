@@ -30,6 +30,7 @@ struct WorkHome: View {
           ConnectionLine(macs: store.selectedMacID.map { [feed.mac($0)] } ?? feed.macs)
         }
         ICloudNotice()
+        ServerNotice()
         if feed.isWaitingForMacs {
           LoadingCards()
         } else if feed.macs.isEmpty {

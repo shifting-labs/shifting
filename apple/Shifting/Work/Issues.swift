@@ -91,6 +91,7 @@ struct IssueList: View {
       .overlay(alignment: .bottom) { SlateDivider() }
       ScrollView {
         LazyVStack(spacing: 0) {
+          ServerNotice(readAt: hosted ? search.answeredAt : nil, inset: 16)
           if !hosted, let message = gap?.message {
             SlateNotice(icon: "triangle-alert", text: message, action: String(localized: "Retry")) {
               sync.retrySignIns()
@@ -195,6 +196,8 @@ struct IssueList: View {
   }
 
   private func load(force: Bool = false) async {
+    // With the server down the list keeps what it last read; asking would only empty it.
+    guard !sync.serverDown else { return }
     await search.load(filter, sources: sync.hostSources(for: searched, store: store), force: force)
   }
 

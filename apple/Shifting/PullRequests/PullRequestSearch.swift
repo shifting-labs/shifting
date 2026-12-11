@@ -48,6 +48,11 @@ final class PagedSearch<Page: Sendable, Row> {
     fetchedAt != .distantPast
   }
 
+  /// When the rows shown were read.
+  var answeredAt: Date? {
+    answered ? fetchedAt : nil
+  }
+
   /// A nil cursor is a first page that can still be retried after a host failure.
   private struct PendingPage: Sendable {
     let request: Int

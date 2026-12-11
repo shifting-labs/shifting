@@ -1483,6 +1483,36 @@ struct CompanionSyncServiceTests {
     #expect(service.paired.first { $0.id == host.id }?.sources?.source.revision == 4)
   }
 
+  /// The first time this iPhone has a Cloud host it asks once, and Not now keeps iCloud here without choosing for the account. In server
+  /// mode with the host out of reach the server is down; Use iCloud chooses iCloud, and once the host is back a line says so until closed.
+  @Test func theChoiceIsAskedOnceAndTheServerLinesFollowTheHost() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let first = fixture.service()
+    let store = fixture.store()
+    let claim = try await fixture.pair(first, store: store)
+    try await fixture.publish(claim: claim)
+    await first.refresh(store: store)
+    let host = try fixture.addHost()
+    let service = fixture.service()
+    await service.refresh(store: store)
+    #expect(service.asksFlow && service.flow == nil)
+    service.keepICloudForNow()
+    #expect(!service.asksFlow && service.flow == nil && !fixture.service().asksFlow)
+
+    await service.useServer(store: store)
+    // No GitHub sign-in here, so iCloud can't stand in.
+    #expect(service.usesServer && service.serverDown && !service.canUseICloud)
+    await service.useICloud(store: store)
+    #expect(!service.usesServer && !service.serverDown && !service.serverAvailable)
+    _ = try fixture.linked(service, as: host)
+    #expect(service.reachesHost && service.serverAvailable)
+    service.closeServerAvailable()
+    #expect(!service.serverAvailable && !fixture.service().serverAvailable)
+    await service.useServer(store: store)
+    #expect(service.usesServer && !service.serverDown)
+  }
+
   /// In flow 2 a pull request read on a Mac's repository goes to the Cloud host by the repository's name and shows as the Mac's, with
   /// the task the host names; a change on it goes to the host under the host's own account. With the server down the page says so.
   @Test func inFlowTwoAMacsPullRequestIsReadAndChangedOnTheCloudHost() async throws {
@@ -2736,6 +2766,19 @@ private struct SyncFixture {
     try? FileManager.default.removeItem(at: failureLog)
     try? FileManager.default.removeItem(at: views)
     try? FileManager.default.removeItem(at: views.appendingPathExtension("lists"))
+  }
+
+  /// Saves a Cloud host's grant beside the Mac, as pairing through the server leaves it; a service made after sees it.
+  func addHost() throws -> DeviceIdentity {
+    let host = DeviceIdentity()
+    let grant = try PairingGrant(grantID: UUID(), claimID: UUID(), macID: host.id, accountScope: PairingAccount.scope(hostID: host.id), macName: "Cloud host",
+                                 macPublicKey: host.publicIdentity.publicKey, phoneID: phone.id, phoneName: "Test iPhone",
+                                 phonePublicKey: phone.publicIdentity.publicKey, issuedAt: now, expiresAt: now + 86_400_000, revision: 1, status: .active)
+    let data = try #require(defaults.data(forKey: "companionPairings"))
+    var saved = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    saved["paired"] = try #require(saved["paired"] as? [Any]) + [JSONSerialization.jsonObject(with: JSONEncoder().encode(["grant": grant]))]
+    try defaults.set(JSONSerialization.data(withJSONObject: saved), forKey: "companionPairings")
+    return host
   }
 
   func pair(_ service: CompanionSyncService, store: AppStore, via cloud: TestCompanionCloud? = nil) async throws -> PairingClaimPayload {

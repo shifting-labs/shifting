@@ -76,6 +76,7 @@ struct RootView: View {
       .background(Slate.background)
     }
     .modifier(ApprovalSheets())
+    .modifier(AsksFlow())
     .environment(shell)
     .environment(overlays)
     .environment(talk)
@@ -106,8 +107,9 @@ struct RootView: View {
     .background(TapOutsideEndsEditing())
     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in shell.keyboardVisible = true }
     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in shell.keyboardVisible = false }
-    .onChange(of: sync.hosting.accounts, initial: true) { _, accounts in
-      store.phoneAccounts = Set(accounts.map(\.id))
+    // In server mode the Cloud host reads every repository with its own sign-in, so none waits on one here.
+    .onChange(of: sync.usesServer ? nil : Set(sync.hosting.accounts.map(\.id)), initial: true) { _, accounts in
+      store.phoneAccounts = accounts
     }
     .onChange(of: store.deletedTasks) { _, deleted in memory.forgetWords(tasks: deleted, macs: nil) }
     .onChange(of: Set(sync.paired.filter { $0.grant.status == .active }.map(\.id))) { _, macs in

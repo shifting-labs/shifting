@@ -23,6 +23,7 @@ struct CloudMark: View {
     case ..<24: (11, 4)
     case ..<36: (16, 8)
     case ..<48: (20, 10)
+    case ..<60: (28, 14)
     default: (32, 16)
     }
     DesignIcon("cloud", size: glyph).foregroundStyle(Slate.primaryForeground)
