@@ -61,6 +61,8 @@ import io.github.shiftinglabs.shifting.core.store.PullRequestReplacementStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockMakers;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.file.Path;
 import java.time.Clock;
@@ -451,6 +453,19 @@ class TestAutoMergeService
     }
 
     @Test
+    void waitsWhileTheLatestRequestStillHasToBeDelivered()
+    {
+        service.advance(task);
+        clock.advance(Duration.ofHours(2));
+
+        // An error or a restart cut the delivery off: the request's turn completed, but its work never reached the pull request.
+        service.advance(task.withSettledDevelopmentContinuation(true, clock.instant()));
+
+        assertThat(summary().message()).contains("Waiting for the task to deliver its latest request");
+        verify(pullRequests, never()).mergePullRequest(eq(taskRoute), anyLong(), anyString(), anyString());
+    }
+
+    @Test
     void anyBlockerRestartsTheWaitAndSaysWhy()
     {
         service.advance(task);
@@ -499,6 +514,27 @@ class TestAutoMergeService
         clock.advance(Duration.ofMinutes(1));
         service.advance(task);
         verify(pullRequests).mergePullRequest(taskRoute, 12L, "default", HEAD);
+    }
+
+    @Test
+    void aMergeTheProviderRefusedWaitsForANewHead()
+    {
+        when(settings.preferences()).thenReturn(new AppPreferences(7, 14, AppTheme.SYSTEM, 30, 0, 2));
+        // GitHub answers a merge it refuses with an error status, not a result.
+        when(pullRequests.mergePullRequest(taskRoute, 12L, "default", HEAD)).thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Head branch was modified"));
+
+        service.advance(task);
+        service.advance(task);
+
+        verify(pullRequests, times(1)).mergePullRequest(eq(taskRoute), anyLong(), anyString(), anyString());
+        assertThat(summary().state()).isEqualTo("FAILED");
+        assertThat(summary().message()).contains("Head branch was modified");
+
+        String next = "d".repeat(40);
+        cache(next, false, "clean");
+        when(pullRequests.mergePullRequest(taskRoute, 12L, "default", next)).thenReturn(new MergeResult(next, true, "Merged"));
+        service.advance(task);
+        assertThat(summary().state()).isEqualTo("MERGED");
     }
 
     @Test

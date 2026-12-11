@@ -48,6 +48,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -284,7 +285,8 @@ public class AutoMergeService
             return Optional.of("Waiting for the task to finish its current work");
         }
         Optional<AgentTurn> latest = turns.list(task.id()).stream().filter(turn -> turn.developmentOrigin().isEmpty()).reduce((previous, next) -> next);
-        if (latest.filter(turn -> turn.state() == TurnState.COMPLETED && turn.cancellationRequestedAt().isEmpty()
+        // A delivery that an error or a restart cut off left the latest request's work unpublished, though its turn completed.
+        if (task.developmentDeliveryPending() || latest.filter(turn -> turn.state() == TurnState.COMPLETED && turn.cancellationRequestedAt().isEmpty()
                 && turn.developmentResult().filter(DevelopmentResultReport::readyForDelivery).isPresent()).isEmpty()) {
             return Optional.of("Waiting for the task to deliver its latest request");
         }
@@ -433,8 +435,14 @@ public class AutoMergeService
         }
         catch (RuntimeException failure) {
             log.warn("Auto-merge of {}#{} failed", pr.repo(), pr.number(), failure);
-            finished = started.ended(AutoMerge.Outcome.UNKNOWN, "The merge outcome is unknown; check the pull request before merging it: "
-                    + Optional.ofNullable(failure.getMessage()).orElse(failure.getClass().getSimpleName()));
+            // A 4xx answer, such as a head that moved or a base that blocks it, is the provider refusing: nothing merged, so it waits for a new head.
+            if (failure instanceof ResponseStatusException refused && refused.getStatusCode().is4xxClientError()) {
+                finished = started.ended(AutoMerge.Outcome.FAILED, Optional.ofNullable(refused.getReason()).orElse("The pull request was not merged"));
+            }
+            else {
+                finished = started.ended(AutoMerge.Outcome.UNKNOWN, "The merge outcome is unknown; check the pull request before merging it: "
+                        + Optional.ofNullable(failure.getMessage()).orElse(failure.getClass().getSimpleName()));
+            }
         }
         store.save(finished);
         store.save(new AutoMerge(operation, finished.headSha(), finished.readySince(), finished.startedAt(), finished.outcome(), finished.message(), finished.actionKey()));
