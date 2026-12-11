@@ -82,6 +82,9 @@ export function pointable(): Shown[] {
     if (element === null || !element.isConnected) continue;
     const box = element.getBoundingClientRect();
     if (box.width === 0 || box.height === 0 || box.bottom < 0 || box.right < 0 || box.top > window.innerHeight || box.left > window.innerWidth) continue;
+    // Its corner, where the letter goes, must not be under something else, such as a task open over Home; letters cover nothing.
+    const hit = document.elementFromPoint(Math.min(Math.max(box.left + 8, 0), window.innerWidth - 1), Math.min(Math.max(box.top + 8, 0), window.innerHeight - 1));
+    if (hit !== null && !element.contains(hit) && hit.closest('.point-overlay') === null) continue;
     shown.push({ target: entry.target, element, box });
   }
   return shown.sort((a, b) => a.box.top - b.box.top || a.box.left - b.box.left);

@@ -535,12 +535,14 @@ async function pointsAtThingsOnThePage(): Promise<void> {
   const chip = () => view.host.querySelector('.ask-bar__chip.is-target')?.textContent ?? null;
   const verbs = () => [...view.host.querySelectorAll('.ask-bar__choice .ask-bar__choice-title')].map(each => each.textContent);
   const pointables = () => [...page.host.querySelectorAll<HTMLElement>('div[style] > div')];
+  const cover = document.createElement('div');
   try {
     focusAskBar();
     await until(() => document.activeElement === view.host.querySelector('.ask-bar__field textarea'), '⌘J puts the caret in the bar');
     focusAskBar();
     await until(() => hints().length === 3, `⌘J again letters what can be pointed at: ${JSON.stringify(hints())}`);
     assert(JSON.stringify(hints()) === '["A","S","D"]', `Home row first, top to bottom: ${JSON.stringify(hints())}`);
+    assert(view.host.querySelectorAll('.ask-bar__choice').length === 0, 'The list gives way while letters show, so nothing is under it');
     press(field(), 'd');
     await until(() => chip() !== null, 'A letter picks');
     assert(chip() === 'retry.ts · lines 40–41' && hints().length === 0, `The bar names what was picked, and the letters go: ${chip()}`);
@@ -578,8 +580,17 @@ async function pointsAtThingsOnThePage(): Promise<void> {
     focusAskBar();
     await until(() => chip() === 'retry.ts · selection', `The selection is picked at once: ${chip()}`);
     assert(hints().length === 0, 'With no letters');
+
+    // Something drawn over a thing, such as a task open over Home, keeps its letter off it.
+    cover.style.cssText = 'position: fixed; top: 100px; left: 0; width: 600px; height: 80px; background: var(--background)';
+    document.body.append(cover);
+    focusAskBar();
+    await until(() => hints().length === 2, `What is under something else gets no letter: ${JSON.stringify(hints())}`);
+    press(field(), 'Escape');
+    await settle();
   }
   finally {
+    cover.remove();
     window.getSelection()?.removeAllRanges();
     page.dispose();
     view.dispose();

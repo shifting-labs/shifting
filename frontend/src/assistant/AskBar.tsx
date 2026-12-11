@@ -123,7 +123,8 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
   const typed = picks.text.trim();
   // An empty bar offers the newest conversations; typed words offer what to do with them, the guess first, then conversations they match.
   // Commands and words for an agent go where they say, so they offer nothing.
-  const choices: Choice[] = !inField || (suggestions.list !== null && suggestions.list !== false) || /^[@/]/.test(typed) ? []
+  // While letters show, the list gives way, so nothing on the page is under it.
+  const choices: Choice[] = pointing || !inField || (suggestions.list !== null && suggestions.list !== false) || /^[@/]/.test(typed) ? []
     : target !== null ? VERBS[target.kind].map(verb => ({ kind: 'verb' as const, verb }))
     : typed === '' ? (open ? [] : [...conversations.slice(0, 3).map(summary => ({ kind: 'conversation' as const, summary })), { kind: 'all' as const }])
       : [...intentChoices(typed, screen).map(intent => ({ kind: 'intent' as const, intent })),
