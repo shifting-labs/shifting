@@ -600,7 +600,7 @@ class TestServerSocket
     {
         String code = devices.setupCode();
         TestDevice elsewhere = new TestDevice().connect(port);
-        elsewhere.send(new Join(code, "Studio Mac", elsewhere.keys.getPublic().getEncoded(), elsewhere.hello("elsewhere.example")));
+        elsewhere.send(new Join(code, "Studio Mac", Account.Device.Kind.MAC, elsewhere.keys.getPublic().getEncoded(), elsewhere.hello("elsewhere.example")));
         assertThat(elsewhere.closeCode()).isEqualTo(4401);
         TestDevice guessing = new TestDevice().connect(port);
         guessing.joins("ABCD-EFGH-JKLM-NPQR", HOST);
@@ -694,6 +694,24 @@ class TestServerSocket
         TestDevice late = new TestDevice().connect(port);
         late.joins(sam.code(), HOST);
         assertThat(late.closeCode()).isEqualTo(4403);
+    }
+
+    @Test
+    void aClientJoinsAsAClientWithACodeOrByAsking()
+            throws Exception
+    {
+        TestDevice first = new TestDevice().asClient().connect(port);
+        assertThat(first.join(devices.setupCode(), HOST).admin()).isTrue();
+        assertThat(first.account(any -> true).devices()).extracting(Account.Device::kind).containsExactly(Account.Device.Kind.CLIENT);
+
+        TestDevice next = new TestDevice().asClient().connect(port);
+        assertThat(((Request) next.ask(ADMIN, true, HOST)).state()).isEqualTo(Request.State.WAITING);
+        assertThat(first.account(account -> !account.waiting().isEmpty()).waiting()).extracting(Account.Waiting::kind)
+                .containsExactly(Account.Device.Kind.CLIENT);
+        first.send(first.approve(next, TestDevice.name(ADMIN), first.id, System.currentTimeMillis()));
+        assertThat(((Welcome) next.next()).admin()).isTrue();
+        assertThat(first.account(account -> account.devices().size() == 2).devices()).extracting(Account.Device::kind)
+                .containsExactly(Account.Device.Kind.CLIENT, Account.Device.Kind.CLIENT);
     }
 
     @Test

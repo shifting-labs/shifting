@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-export type RemoteDeviceKind = 'mac' | 'host' | 'phone';
+export type RemoteDeviceKind = 'mac' | 'host' | 'client' | 'phone';
 
 /**
  * This Mac's account: the devices asking to join it, with the six digits once this Mac compares with one, and its devices. Times are

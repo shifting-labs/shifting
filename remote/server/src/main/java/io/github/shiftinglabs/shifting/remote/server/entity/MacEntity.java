@@ -27,7 +27,7 @@ import java.util.UUID;
 
 import static java.util.Objects.requireNonNull;
 
-/** A Mac or a task host on this server, by its pairing key, in one person's account. */
+/** A Mac, a task host or a client on this server, by its pairing key, in one person's account. */
 @Entity
 @Table(name = "mac", indexes = @Index(name = "ix_mac_account", columnList = "account_id"))
 @Getter
@@ -42,7 +42,7 @@ public class MacEntity
     @Column(nullable = false)
     private String name;
 
-    /** A Mac or a task host. */
+    /** A Mac, a task host or a client. */
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private Account.Device.Kind kind;

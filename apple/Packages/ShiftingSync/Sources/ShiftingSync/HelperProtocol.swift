@@ -640,9 +640,9 @@ public struct ServerAccount: Codable, Equatable, Sendable {
   }
 
   public struct Device: Codable, Equatable, Sendable {
-    /// A Mac or a task host, which run work; or a phone, which a Mac's or a host's note lets in.
+    /// A Mac or a task host, which run work; a client, which uses a task host's; or a phone, which a Mac's or a host's note lets in.
     public enum Kind: String, Codable, Sendable {
-      case mac, host, phone
+      case mac, host, client, phone
     }
 
     public let deviceID: UUID

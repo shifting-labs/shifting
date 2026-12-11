@@ -58,7 +58,7 @@ public class JoinRequestEntity
     @Column(nullable = false)
     private String name;
 
-    /** A Mac or a task host; a phone never asks. */
+    /** A Mac, a task host or a client; a phone never asks. */
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private Account.Device.Kind kind;

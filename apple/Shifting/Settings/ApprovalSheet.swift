@@ -26,7 +26,7 @@ struct ApprovalSheet: View {
         if device.kind == .host {
           CloudMark(size: 32)
         } else {
-          DesignIcon("laptop", size: 16).foregroundStyle(Slate.foreground).slateTile(32)
+          DesignIcon(device.kind == .client ? "monitor" : "laptop", size: 16).foregroundStyle(Slate.foreground).slateTile(32)
         }
         VStack(alignment: .leading, spacing: 0) {
           Text("\(device.name) wants to join your account")
@@ -46,7 +46,8 @@ struct ApprovalSheet: View {
       .frame(maxWidth: .infinity).padding(16)
       .background(Slate.muted, in: RoundedRectangle(cornerRadius: 10))
       .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Slate.border, lineWidth: 1) }
-      Text("\(device.confirmed ? "\(device.name) says" : "Approve once \(device.name) says") these digits match. "
+      Text((device.kind == .client ? "A client: it can do everything on your Cloud host that your Macs can. " : "")
+        + "\(device.confirmed ? "\(device.name) says" : "Approve once \(device.name) says") these digits match. "
         + "Once in, it reaches every computer in your account.")
         .slateText(.muted).foregroundStyle(Slate.foreground).fixedSize(horizontal: false, vertical: true)
       Button("Approve", action: approve).buttonStyle(SlateButtonStyle(wide: true)).disabled(device.digits == nil || !device.confirmed)

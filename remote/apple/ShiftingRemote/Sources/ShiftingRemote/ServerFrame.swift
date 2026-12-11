@@ -27,11 +27,12 @@ public enum ServerFrame: Equatable, Sendable {
   case check(code: String)
   /// Server to a checking device, before it closes: whose account the code makes, whether that's an admin's, and who invited them.
   case invitation(ServerInvitation)
-  /// A device that joins with a code, which it uses up, as its account's first device: its name and the key that signed the hello.
-  case join(code: String, name: String, publicKey: Data, hello: SignedPayload)
-  /// A person's next device, a Mac or a task host: the email of the account it asks to join, its name and the key that signed the
-  /// hello. It waits on the same connection until a device of that account approves it; `again` starts a new request where the last
-  /// one was answered.
+  /// A device that joins with a code, which it uses up, as its account's first device, a Mac or a client: its name and the key that
+  /// signed the hello.
+  case join(code: String, name: String, kind: ServerAccount.Device.Kind, publicKey: Data, hello: SignedPayload)
+  /// A person's next device, a Mac, a task host or a client: the email of the account it asks to join, its name and the key that
+  /// signed the hello. It waits on the same connection until a device of that account approves it; `again` starts a new request where
+  /// the last one was answered.
   case ask(email: String, name: String, kind: ServerAccount.Device.Kind, publicKey: Data, hello: SignedPayload, again: Bool)
   /// Server to an asking device: its request waits until its expiry, or how it was answered.
   case request(Request)
@@ -222,7 +223,8 @@ extension ServerFrame: Codable {
     case "invitation": self = try .invitation(ServerInvitation(from: decoder))
     case "join":
       self = try .join(code: values.decode(String.self, forKey: .code), name: values.decode(String.self, forKey: .name),
-                       publicKey: values.decode(Data.self, forKey: .publicKey), hello: values.decode(SignedPayload.self, forKey: .hello))
+                       kind: values.decode(ServerAccount.Device.Kind.self, forKey: .kind), publicKey: values.decode(Data.self, forKey: .publicKey),
+                       hello: values.decode(SignedPayload.self, forKey: .hello))
     case "ask":
       self = try .ask(email: values.decode(String.self, forKey: .email), name: values.decode(String.self, forKey: .name),
                       kind: values.decode(ServerAccount.Device.Kind.self, forKey: .kind), publicKey: values.decode(Data.self, forKey: .publicKey),
@@ -279,10 +281,11 @@ extension ServerFrame: Codable {
     case let .invitation(invitation):
       try values.encode("invitation", forKey: .type)
       try invitation.encode(to: encoder)
-    case let .join(code, name, publicKey, hello):
+    case let .join(code, name, kind, publicKey, hello):
       try values.encode("join", forKey: .type)
       try values.encode(code, forKey: .code)
       try values.encode(name, forKey: .name)
+      try values.encode(kind, forKey: .kind)
       try values.encode(publicKey, forKey: .publicKey)
       try values.encode(hello, forKey: .hello)
     case let .ask(email, name, kind, publicKey, hello, again):

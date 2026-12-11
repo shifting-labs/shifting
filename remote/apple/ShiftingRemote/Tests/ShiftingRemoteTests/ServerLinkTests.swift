@@ -178,6 +178,23 @@ private struct Connected {
   }
 }
 
+@Test func aClientJoinsAndAsksAsAClient() async throws {
+  for join in [ServerLink.Join.code(code: "ABCD-EFGH-JKLM-NPQR", name: "Work laptop"), .ask(email: "jane@example.com", name: "Work laptop", again: true)] {
+    let sockets = Sockets()
+    let link = ServerLink(host: host, kind: .client, identity: DeviceIdentity(), isMac: true, sealing: [SealingKeyPair(key: .init(), createdAt: .now)],
+                          join: join, socket: { sockets.make($0, $1) })
+    link.start()
+    try await eventually { sockets.all.count == 1 }
+    try sockets.all[0].deliver(.challenge(nonce: nonce))
+    try await eventually { !sockets.all[0].sent.isEmpty }
+    switch sockets.all[0].sent[0] {
+    case .join(_, "Work laptop", .client, _, _), .ask("jane@example.com", "Work laptop", .client, _, _, true): break
+    default: Issue.record("It joined as something else: \(sockets.all[0].sent[0])")
+    }
+    link.stop()
+  }
+}
+
 @Test func aFirstDeviceJoinsWithItsCodeOnceThenSaysHello() async throws {
   let mac = DeviceIdentity()
   let sockets = Sockets()
@@ -187,7 +204,7 @@ private struct Connected {
   try await eventually { sockets.all.count == 1 }
   try sockets.all[0].deliver(.challenge(nonce: nonce))
   try await eventually { !sockets.all[0].sent.isEmpty }
-  guard case let .join(code, name, publicKey, signed) = sockets.all[0].sent[0] else { throw PairingError.invalidData }
+  guard case let .join(code, name, .mac, publicKey, signed) = sockets.all[0].sent[0] else { throw PairingError.invalidData }
   let hello = try ServerHello.open(signed, publicKey: publicKey)
   let macKey = try mac.publicIdentity.publicKey
   #expect(code == "ABCD-EFGH-JKLM-NPQR" && name == "Studio Mac" && publicKey == macKey)

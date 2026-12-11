@@ -154,7 +154,7 @@ final class TestDevice
     void joins(String code, String server)
             throws Exception
     {
-        send(new Join(code, "Studio Mac", keys.getPublic().getEncoded(), hello(server)));
+        send(new Join(code, "Studio Mac", kind, keys.getPublic().getEncoded(), hello(server)));
     }
 
     /** What a code is for, or nothing for one nobody holds; the server closes the connection either way. */
@@ -183,6 +183,13 @@ final class TestDevice
     TestDevice asHost()
     {
         kind = Account.Device.Kind.HOST;
+        return this;
+    }
+
+    /** It joins or asks to join as a client. */
+    TestDevice asClient()
+    {
+        kind = Account.Device.Kind.CLIENT;
         return this;
     }
 

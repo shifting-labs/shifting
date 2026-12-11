@@ -380,7 +380,7 @@ public class ServerSocket
     {
         ServerHello hello = open(join.hello(), pairingKey(join.publicKey()));
         check(connection, hello);
-        return devices.join(hello.deviceId(), join.publicKey(), join.code(), join.name()).orElseThrow(() -> new Refused(CloseCode.NOT_ADMITTED));
+        return devices.join(hello.deviceId(), join.publicKey(), join.code(), join.name(), join.kind()).orElseThrow(() -> new Refused(CloseCode.NOT_ADMITTED));
     }
 
     private void ask(Connection connection, Ask ask)

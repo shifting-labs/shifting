@@ -134,25 +134,26 @@ public sealed interface ServerFrame
 
     /**
      * A device that joins with a code, which it uses up: the setup line's makes the admin's account, or starts it again with this
-     * device alone; an invite's makes the invited person's. It comes in as its account's first device, with its name and the key
-     * that signed the hello.
+     * device alone; an invite's makes the invited person's. It comes in as its account's first device, a Mac or a client, with its
+     * name and the key that signed the hello.
      */
-    record Join(String code, String name, byte[] publicKey, SignedPayload hello)
+    record Join(String code, String name, Account.Device.Kind kind, byte[] publicKey, SignedPayload hello)
             implements ServerFrame
     {
         public Join
         {
             checkCode(code);
             checkName(name);
+            checkArgument(requireNonNull(kind, "kind is null") != Account.Device.Kind.PHONE, "A phone joins by its Mac's note");
             pairingKey(requireNonNull(publicKey, "publicKey is null"));
             requireNonNull(hello, "hello is null");
         }
     }
 
     /**
-     * A person's next device, a Mac or a task host: the email of the account it asks to join, its name and the key that signed the
-     * hello. It waits on the same connection until a device of that account approves it; {@code again} starts a new request where
-     * the last one was answered.
+     * A person's next device, a Mac, a task host or a client: the email of the account it asks to join, its name and the key that
+     * signed the hello. It waits on the same connection until a device of that account approves it; {@code again} starts a new
+     * request where the last one was answered.
      */
     record Ask(String email, String name, Account.Device.Kind kind, byte[] publicKey, SignedPayload hello, boolean again)
             implements ServerFrame
@@ -267,11 +268,15 @@ public sealed interface ServerFrame
                 requireNonNull(kind, "kind is null");
             }
 
-            /** A Mac or a task host, which run work; or a phone, which a Mac's or a host's note lets in. */
+            /**
+             * A Mac or a task host, which run work; a client, which uses a task host's; or a phone, which a Mac's or a host's note
+             * lets in.
+             */
             public enum Kind
             {
                 @JsonProperty("mac") MAC,
                 @JsonProperty("host") HOST,
+                @JsonProperty("client") CLIENT,
                 @JsonProperty("phone") PHONE
             }
         }

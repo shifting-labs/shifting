@@ -46,7 +46,7 @@ private struct Devices: Decodable {
 @Test func signedExamplesOpenOnlyWithTheirSignersKeys() throws {
   let devices = try JSONDecoder().decode(Devices.self, from: Data(contentsOf: examples.appendingPathComponent("devices.json")))
   guard case let .challenge(nonce) = try frame("challenge"), case let .hello(signed) = try frame("hello"),
-        case let .join(code, name, publicKey, macHello) = try frame("join"), case let .member(member) = try frame("member"),
+        case let .join(code, name, .mac, publicKey, macHello) = try frame("join"), case let .member(member) = try frame("member"),
         case let .ask(email, askName, .mac, askKey, askHello, again) = try frame("ask"), case let .key(phoneKey) = try frame("key"),
         case let .welcome(_, _, _, keys, peers, admin) = try frame("welcome"), case let .request(request) = try frame("request"),
         case let .account(account) = try frame("account"), case let .decide(decided, choice, entry?) = try frame("decide"),

@@ -101,7 +101,7 @@ public final class ServerLink: @unchecked Sendable {
   public let host: String
   /// This device's name, as a device asking to join hears it when this one starts comparing digits.
   private let name: String
-  /// What this computer asks to join as: a Mac or a task host.
+  /// What this computer joins as: a Mac, a task host or a client.
   private let kind: ServerAccount.Device.Kind
   /// Where to connect, when not at the host's own address: a task host reaches its server inside Docker's network, while its
   /// hello still names the host.
@@ -837,7 +837,7 @@ public final class ServerLink: @unchecked Sendable {
       guard let hello = try? ServerHello(server: host, deviceID: identity.id, nonce: nonce).signed(by: identity),
             let publicKey = try? identity.publicIdentity.publicKey else { return }
       switch join {
-      case let .code(code, name): write(.join(code: code, name: name, publicKey: publicKey, hello: hello))
+      case let .code(code, name): write(.join(code: code, name: name, kind: kind, publicKey: publicKey, hello: hello))
       case let .ask(email, name, again):
         write(.ask(email: email, name: name, kind: kind, publicKey: publicKey, hello: hello, again: again))
         // Only the first ask may start a new request; asking again after a drop waits on the same one.

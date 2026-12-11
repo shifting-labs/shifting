@@ -210,12 +210,12 @@ public class Devices
     }
 
     /**
-     * Lets a device in with a code, which it uses up, as its account's first device. The setup line's makes the admin's account,
-     * or starts it again; an invite's makes the invited person's, or starts it again once it has no devices left. A device already
-     * in gets in again with its own key. Empty otherwise.
+     * Lets a device in with a code, which it uses up, as its account's first device, a Mac or a client. The setup line's makes the
+     * admin's account, or starts it again; an invite's makes the invited person's, or starts it again once it has no devices left. A
+     * device already in gets in again with its own key. Empty otherwise.
      */
     @Transactional
-    public Optional<Admitted> join(UUID deviceId, byte[] publicKey, String code, String name)
+    public Optional<Admitted> join(UUID deviceId, byte[] publicKey, String code, String name, Account.Device.Kind kind)
     {
         Optional<MacEntity> known = macs.findById(deviceId.toString());
         if (known.isPresent()) {
@@ -246,7 +246,7 @@ public class Devices
         invite.ifPresent(used -> used.use(now));
         accounts.save(joined);
         joins.deleteById(deviceId.toString());
-        macs.save(new MacEntity(deviceId, publicKey, name, Account.Device.Kind.MAC, joined.getId(), now));
+        macs.save(new MacEntity(deviceId, publicKey, name, kind, joined.getId(), now));
         return admitted(deviceId);
     }
 
