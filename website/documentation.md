@@ -1162,14 +1162,25 @@ and site data and cached files for all time; saved passwords and passkeys stay.
 After you sign in on a site, a bar offers to save the password: **Save**,
 **Never for this site** or **Not now**; a changed password offers **Update**.
 Next time, the key in the address bar, or **⌥⌘\\**, lists the site's saved
-sign-ins; pick one and it fills after Touch ID, on exactly the site it was saved
-for. Saved passwords are shared by every space and kept in Shifting, encrypted
-with a key in your Keychain; Shifting can't read the passwords in iCloud
-Keychain or Chrome. To bring them over, export a CSV from Chrome or Apple
-Passwords, choose **Settings → Browser → Import CSV…**, then delete the file.
-**Manage** lists every sign-in to search, show or copy (after Touch ID), edit
-or delete. On a Mac without Touch ID, saved passwords still fill, but Settings
-can't show or copy them. If you send a page a password you saved for another
+sign-ins; pick one and it fills on exactly the site it was saved for, once
+macOS's own box allows it: Touch ID, an Apple Watch, or **Use Password…** and
+your Mac password. Saved passwords are shared by every space and kept only on
+this Mac, in Shifting, encrypted with a key in your Keychain.
+
+**Settings → Browser → Import from…** brings passwords over. It lists each
+Chrome, Edge, Brave, Arc and Vivaldi profile on this Mac: pick one, and macOS
+asks once to let Shifting read that browser's key (type your Mac password and
+click **Allow**). Passwords saved on this Mac and in the browser's account come
+in, https sites only; a site and name you already have keep Shifting's copy,
+and the browser can stay open. Apple lets no app read Safari's passwords, so
+**Safari** walks you through the Passwords app's **File → Export All
+Passwords…**, then reads the file; **A CSV file…** takes an export from
+1Password, Firefox or another app. After a file, **Move to Trash** removes it,
+as it holds every password in plain text.
+
+**Manage** lists every sign-in to search, show, copy, edit or delete. Showing or
+copying asks macOS first, as filling does; once you allow it, the page doesn't
+ask again for a minute, and **Lock now** ends that sooner. If you send a page a password you saved for another
 site, a bar says which site it belongs to. **Change password on** that site
 opens its change-password page, **This site is fine** stops the warning for this
 site, and **Not now** hides it. The Passwords page's check-up counts passwords
@@ -1182,7 +1193,7 @@ with **Remove**.
 
 Internal tools that ask for a name and password in a box, such as Jenkins,
 get Shifting's sign-in dialog, which can save the sign-in or use a saved one
-after Touch ID. Over plain http the dialog says the name and password are sent
+once macOS allows it. Over plain http the dialog says the name and password are sent
 without encryption, and offers no saving. A site's sign-in window, such as
 **Sign in with Google**, names its site in the window's title bar. A page opens
 a new window or page only right after you click or type in it, one per click,
