@@ -49,6 +49,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockMakers;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
@@ -230,7 +231,11 @@ class TestWorkItemService
         assertThat(closer.close("workspace", id).closing()).map(WorkItemClosing::detail).contains("Moved DEMO-412 to Done");
         assertThat(closer.waiting()).isEmpty();
         closer.close("workspace", id);
-        verify(jira, times(2)).closeWork(any(), any(), any(), anyString());
+        ArgumentCaptor<String> operations = ArgumentCaptor.forClass(String.class);
+        verify(jira, times(2)).closeWork(any(), any(), any(), operations.capture());
+        assertThat(operations.getAllValues()).as("A retry with the same comment reuses its key").containsOnly(operations.getAllValues().getFirst());
+        assertThat(WorkItemCloser.closeOperation(ticket.identity(), Optional.of("The work is done:\n- org/repo#1 merged")))
+                .as("A comment a new link changed gets its own key").isNotEqualTo(operations.getAllValues().getFirst());
     }
 
     @Test

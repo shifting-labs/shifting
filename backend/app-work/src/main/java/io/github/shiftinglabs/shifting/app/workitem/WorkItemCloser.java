@@ -114,8 +114,7 @@ public class WorkItemCloser
             String done = switch (source.reference().kind()) {
                 case JIRA -> {
                     JiraIssueSource ticket = source.jiraSource().orElseThrow();
-                    String operationId = UUID.nameUUIDFromBytes(("close\n" + source.identity()).getBytes(UTF_8)).toString();
-                    JiraIssue moved = jira.closeWork(ticket, closing.rule().status(), comment, operationId);
+                    JiraIssue moved = jira.closeWork(ticket, closing.rule().status(), comment, closeOperation(source.identity(), comment));
                     yield "Moved " + ticket.key() + " to " + moved.status().name();
                 }
                 case ISSUE -> {
@@ -146,6 +145,15 @@ public class WorkItemCloser
         WorkItemClosing closing = work.view(work.requireItem(workspaceId, id)).closing().orElseThrow(() -> new IllegalArgumentException("This work has no close rule"));
         work.receipt(workspaceId, id, WorkItemService.CLOSE_DISMISSED + UUID.randomUUID(), "Not now: " + closing.source() + " stays open");
         return work.view(work.requireItem(workspaceId, id));
+    }
+
+    /**
+     * The Jira write's idempotency key. A retry with the same comment reuses it, so the comment is never posted twice; once a new link
+     * changes the comment, Jira would refuse the old key for the new words, so the new comment gets its own.
+     */
+    static String closeOperation(String identity, Optional<String> comment)
+    {
+        return UUID.nameUUIDFromBytes(("close\n" + identity + "\n" + comment.orElse("")).getBytes(UTF_8)).toString();
     }
 
     private static String comment(WorkItemView item)
