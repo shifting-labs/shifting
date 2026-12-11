@@ -33,7 +33,8 @@ export function WorkPlaceCard() {
   const [asking, setAsking] = useState<Place | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (here === null) return null;
+  // Nothing to switch where work can only run on your Cloud host.
+  if (here === null || window.bridge.canWorkHere === false) return null;
   const switchTo = (where: Place) => {
     setBusy(true);
     setError(null);

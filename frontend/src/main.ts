@@ -2488,6 +2488,7 @@ function registerIpc(): void {
   // Where this computer's work runs: kept for the next start, and the app starts again that way.
   ipcMain.handle('work:choose', (_event, where: unknown) => {
     if (where !== 'mac' && where !== 'host') throw new Error('Choose this Mac or your Cloud host.');
+    if (where === 'mac' && process.platform !== 'darwin') throw new Error('Shifting here works with your Cloud host.');
     chooseWork(where);
     app.relaunch();
     app.quit();

@@ -129,3 +129,23 @@ it('ships the licenses of the fonts and components copied into the app', () => {
     expect(readFileSync(join(__dirname, 'licenses', name), 'utf8'), name).toContain(text);
   }
 });
+
+it('packages a client of your account alone, as Linux’s app: the link helper and the notices, without Mac helpers, parts or node-pty', async () => {
+  vi.stubEnv('SHIFTING_CLIENT_ONLY', '1');
+  try {
+    vi.resetModules();
+    const client = (await import('./forge.config')).default;
+    expect(client.packagerConfig?.extraResource).toEqual([join(__dirname, 'vendor', 'client-link'), join(__dirname, 'licenses')]);
+    const { prePackage, generateAssets, packageAfterCopy } = client.hooks ?? {};
+    if (typeof prePackage !== 'function' || typeof generateAssets !== 'function' || typeof packageAfterCopy !== 'function') throw new Error('Missing packaging hooks');
+    vi.mocked(execFileSync).mockClear();
+    vi.mocked(execSync).mockClear();
+    await generateAssets(client as Parameters<typeof generateAssets>[0], 'linux', 'x64');
+    await prePackage(client as Parameters<typeof prePackage>[0], 'linux', 'x64');
+    await packageAfterCopy(client as Parameters<typeof packageAfterCopy>[0], '/nowhere', '44.5.1', 'linux', 'x64');
+    expect(vi.mocked(execFileSync).mock.calls).toEqual([[process.execPath, ['scripts/client-link.mjs', 'linux-x64'], { cwd: join(__dirname, '..'), stdio: 'inherit' }]]);
+    expect(execSync).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

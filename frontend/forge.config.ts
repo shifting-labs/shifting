@@ -39,6 +39,8 @@ const CLIENT_LINK = join(__dirname, 'vendor', 'client-link');
 const PARTS = join(__dirname, 'vendor', 'parts');
 const CARRIED_PARTS = process.env.SHIFTING_CARRY_PARTS === '1'
   ? ['Engine.bundle', 'Editor.bundle', 'Codex.bundle', 'parts.json'].map(name => join(PARTS, name)) : [];
+// A client of your account and nothing more, as Linux's app is: the link helper, no Mac helpers, parts or terminal.
+const CLIENT_ONLY = process.env.SHIFTING_CLIENT_ONLY === '1';
 
 const config: ForgeConfig = {
   packagerConfig: {
@@ -53,7 +55,7 @@ const config: ForgeConfig = {
     // purpose — electron-packager appends .icns on macOS.
     icon: '../build/icon',
     // extraResource copies each into Contents/Resources/, where process.resourcesPath resolves at runtime.
-    extraResource: [DICTATION, COMPANION, SLEEP_PERMISSION, CLIENT_LINK, LICENSES, ...CARRIED_PARTS],
+    extraResource: CLIENT_ONLY ? [CLIENT_LINK, LICENSES] : [DICTATION, COMPANION, SLEEP_PERMISSION, CLIENT_LINK, LICENSES, ...CARRIED_PARTS],
     extendInfo: {
       NSMicrophoneUsageDescription: 'Shifting uses the microphone for dictation. Speech is turned into text on this Mac.',
       // The iPhone helper advertises the same-Wi-Fi link, and macOS asks the app that launched it, so the prompt names Shifting.
@@ -68,6 +70,10 @@ const config: ForgeConfig = {
   hooks: {
     prePackage: async (_config, platform, arch) => {
       const root = join(__dirname, '..');
+      if (CLIENT_ONLY) {
+        execFileSync(process.execPath, ['scripts/client-link.mjs', `${platform}-${arch}`], { cwd: root, stdio: 'inherit' });
+        return;
+      }
       // A previous build can leave an old JAR or deleted classes in target. CI runs the backend gates separately.
       // skipTests still builds the test jars that other modules depend on.
       // eslint-disable-next-line no-console
@@ -95,6 +101,8 @@ const config: ForgeConfig = {
     // The Vite plugin ships only its bundles, so the one runtime native module is copied in: its JS, license and
     // this platform's N-API prebuild, without sources or other platforms.
     packageAfterCopy: async (_config, buildPath, _electronVersion, platform, arch) => {
+      // A client-only build has a stand-in in its place (vite.main.config.ts).
+      if (CLIENT_ONLY) return;
       const source = join(__dirname, 'node_modules', 'node-pty');
       const target = join(buildPath, 'node_modules', 'node-pty');
       const prebuild = join('prebuilds', `${platform}-${arch}`);
@@ -104,6 +112,7 @@ const config: ForgeConfig = {
       chmodSync(join(target, prebuild, 'spawn-helper'), 0o755);
     },
     generateAssets: async (_config, platform, arch) => {
+      if (CLIENT_ONLY) return;
       const root = join(__dirname, '..');
       execFileSync(process.execPath, ['scripts/ide-bundle.mjs', `${platform}-${arch}`], { cwd: root, stdio: 'inherit' });
       execFileSync(process.execPath, ['scripts/dictation-helper.mjs', `${platform}-${arch}`, '--optional'], { cwd: root, stdio: 'inherit' });

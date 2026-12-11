@@ -11,8 +11,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { join } from 'node:path';
 import { defineConfig } from 'vite';
 import { passkeyKeychainGroup } from './forge.signing';
+
+// A client-only build, Linux's, opens no terminal, so it has the stand-in in node-pty's place: node-pty ships prebuilds for macOS
+// and Windows only.
+const clientOnly = process.env.SHIFTING_CLIENT_ONLY === '1';
 
 // https://vitejs.dev/config
 export default defineConfig({
@@ -21,6 +26,7 @@ export default defineConfig({
     __SHIFTING_SIGNED_RELEASE__: process.env.SHIFTING_SIGN_RELEASE === '1',
     __SHIFTING_PASSKEY_KEYCHAIN_GROUP__: JSON.stringify(passkeyKeychainGroup()),
   },
+  ...clientOnly ? { resolve: { alias: { 'node-pty': join(__dirname, 'src', 'noTerminal.ts') } } } : {},
   // A native module loads from node_modules at runtime; bundling it would lose its prebuilds.
-  build: { rollupOptions: { external: ['node-pty'] } },
+  build: { rollupOptions: { external: clientOnly ? [] : ['node-pty'] } },
 });

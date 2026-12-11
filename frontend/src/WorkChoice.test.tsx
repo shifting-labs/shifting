@@ -39,6 +39,9 @@ it('shows in General where work runs, with the switch to the other place, and no
   expect(words(renderToStaticMarkup(<WorkPlaceCard />))).toContain('On this Mac Tasks run here, with your code and agents In use On your Cloud host');
   withBridge({ workRuns: null });
   expect(renderToStaticMarkup(<WorkPlaceCard />)).toBe('');
+  // Linux's app works with your Cloud host only: nothing to switch.
+  withBridge({ workRuns: 'host', canWorkHere: false });
+  expect(renderToStaticMarkup(<WorkPlaceCard />)).toBe('');
 });
 
 it('lists the parts on this Mac with their size or when they come, the engine staying and the others free to go', () => {

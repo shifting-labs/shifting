@@ -30,6 +30,8 @@ export const workFile = path.join(base, 'work.json');
 
 /** As chosen; an install that ran before there was a choice runs work on this Mac; a first start hasn't chosen yet. */
 function chosen(): WorkPlace | null {
+  // Linux's app is a client of your account: work on Linux itself comes later.
+  if (process.platform === 'linux') return 'host';
   try {
     const where = (JSON.parse(fs.readFileSync(workFile, 'utf8')) as { where?: unknown }).where;
     if (where === 'mac' || where === 'host') return where;

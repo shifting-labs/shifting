@@ -455,6 +455,14 @@ fetches its parts from a folder laid out like a release when
 `download/v<version>/` with `update-darwin-<arch>.json` and the part zips. Run
 `node --test scripts/part-bundles.test.mjs` for the build script's checks.
 
+Linux's app is a client of your account alone. From `frontend/`,
+`SHIFTING_CLIENT_ONLY=1 npx electron-forge package --platform=linux --arch=x64`
+packages it with the link helper, which the hook builds in Docker's
+`swift:6.3.3` image with Swift's static Linux SDK, so it runs on any
+distribution; the SDK installs into a Docker volume once. Then, on Linux,
+`node scripts/linux-packages.mjs linux-x64` makes the .deb and AppImage
+into `frontend/out/make`.
+
 GitHub releases use Developer ID signing and Apple notarization. See the
 [macOS release runbook](scripts/macos-release.md) for certificate secrets,
 notarization access, and verification before publishing.

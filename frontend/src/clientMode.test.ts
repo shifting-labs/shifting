@@ -99,6 +99,18 @@ describe('where this computer’s work runs', () => {
     });
   });
 
+  it('on Linux, works with your Cloud host from the first start, with no choice to make', async () => {
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' });
+    try {
+      const mode = await load({ link: '/opt/shifting-client-link' });
+      expect([mode.workRuns, mode.firstStart, mode.isClient, mode.clientLink]).toEqual(['host', false, true, '/opt/shifting-client-link']);
+      expect(setPath).toHaveBeenCalledWith('userData', path.join(userData, 'Client'));
+    } finally {
+      if (platform) Object.defineProperty(process, 'platform', platform);
+    }
+  });
+
   it('on this Mac, or with a forwarder that isn’t on this Mac, is the Mac app itself and changes nothing', async () => {
     fs.writeFileSync(path.join(userData, 'work.json'), JSON.stringify({ where: 'mac' }));
     for (const backend of [undefined, 'http://example.com:51849', 'http://127.0.0.1:51849/elsewhere']) {

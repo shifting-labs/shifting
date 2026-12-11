@@ -14,7 +14,7 @@ certificates, notarization credentials, and signing checks.
 | Stage         | How                                                                 |
 |---------------|---------------------------------------------------------------------|
 | Build the DMG | GitHub Actions on tag push (`release.yml`), signed with Developer ID and notarized |
-| Hosting       | GitHub Releases assets: DMG, ZIP, `update-darwin-<arch>.json`, and the parts' zips |
+| Hosting       | GitHub Releases assets: DMG, ZIP, `update-darwin-<arch>.json`, the parts' zips, and Linux's AppImage and .deb |
 | User installs | Download → standard "downloaded from the Internet" prompt → Open    |
 | User upgrades | Sidebar **Update to v…** button, from the first signed release on   |
 
@@ -95,6 +95,8 @@ any tag matching `v*`:
    matching GitHub Release.
 8. Marks the release as a pre-release if the tag contains a `-`
    (e.g. `v0.2.0-rc1`).
+9. Then, on an Ubuntu runner, packages Linux's app and uploads its
+   AppImage and .deb to the same release.
 
 If any check fails, nothing is uploaded. You only have to fill in the
 release notes on github.com.
@@ -108,6 +110,17 @@ without publishing.
 
 Don't publish a DMG built locally with `npm run make`. It is unsigned,
 so users would hit Gatekeeper's block, and it has no update manifest.
+
+---
+
+## Linux
+
+Linux's app is a client of your account: it opens onto your Cloud host
+and runs no work itself. `scripts/linux-packages.mjs` makes its .deb,
+which installs the libraries it needs and Chromium's sandbox helper
+setuid, and its AppImage, which needs a distribution that lets Chromium
+sandbox itself without that helper. Ubuntu 24.04 and later restrict
+that, so Ubuntu users take the .deb. Neither package updates itself.
 
 ---
 

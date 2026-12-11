@@ -151,3 +151,56 @@ jobs:
           fi
           rm -f "$RUNNER_TEMP/shifting-certificate.p12" "$RUNNER_TEMP/shifting-api-key.p8" "$RUNNER_TEMP/DeveloperIDG2CA.cer" \
             "$RUNNER_TEMP/shifting-helper.provisionprofile"
+
+  # Linux's app is a client of your account, packaged as an AppImage and a .deb. It follows the Mac job, so the two never race
+  # to create the same GitHub Release.
+  linux:
+    name: Linux — build AppImage + .deb
+    needs: macos
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up Node 24 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      # The packaging hook builds the link helper in Swift's container image, static, so it runs on any distribution.
+      - name: Package the client app
+        working-directory: frontend
+        env:
+          SHIFTING_CLIENT_ONLY: '1'
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: npx electron-forge package --platform=linux --arch=x64
+
+      - name: Make the AppImage and .deb
+        run: node scripts/linux-packages.mjs linux-x64
+
+      - name: Attach Linux packages to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          files: |
+            frontend/out/make/*.AppImage
+            frontend/out/make/*.deb
+          prerelease: ${{ contains(github.ref, '-') }}
+          fail_on_unmatched_files: true
+
+      - name: Retain Linux packages from manual branch builds
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-packages
+          path: |
+            frontend/out/make/*.AppImage
+            frontend/out/make/*.deb
+          if-no-files-found: error
+          retention-days: 7

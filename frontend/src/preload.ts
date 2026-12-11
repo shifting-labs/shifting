@@ -79,6 +79,7 @@ const bridge: Bridge = {
   firstStart: process.argv.includes('--shifting-first-start'),
   workRuns: workRuns(),
   chooseWork: invoke('work:choose'),
+  canWorkHere: process.platform === 'darwin',
   gettingReady: process.argv.includes('--shifting-getting-ready'),
   parts: {
     list: invoke('parts:list'),
