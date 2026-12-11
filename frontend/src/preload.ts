@@ -724,6 +724,7 @@ const bridge: Bridge = {
   holdInAppPicture: invoke('inapp:picture:hold'),
   pictureInAppArea: invoke('inapp:picture:area'),
   dropInAppPicture: invoke('inapp:picture:drop'),
+  readInAppPageText: invoke('inapp:page-text'),
   readAgentAttachment: invoke('agent:attachments:read'),
   removeAgentAttachment: invoke('agent:attachments:remove'),
   markAgentTaskFailed: invoke('agent:task:mark-failed'),

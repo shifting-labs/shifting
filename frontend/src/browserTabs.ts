@@ -99,14 +99,18 @@ const SIGN_IN_PRELOAD = 'shifting-sign-in';
 /** About six pages of a book: what Ask sends of one page, cut at a paragraph. */
 export const PAGE_TEXT_LIMIT = 24_000;
 // ponytail: a page's first 200,000 characters cross from the page; Ask sends far fewer anyway.
-const READ_PAGE = `(() => {
+// The page's visible text, up to a limit, with its headings; never a page holding a password field, nor a PDF.
+const readPageScript = (limit: number) => `(() => {
   const visible = input => input.getClientRects().length > 0 && !input.disabled;
   const password = [...document.querySelectorAll('input[type="password"]')].some(visible);
   const pdf = document.contentType === 'application/pdf';
   if (password || pdf || !document.body) return { password, pdf, text: '', headings: [] };
   const headings = [...document.querySelectorAll('h1, h2, h3')].map(heading => heading.innerText.trim().slice(0, 300)).filter(Boolean).slice(0, 500);
-  return { password, pdf, text: document.body.innerText.slice(0, 200000), headings };
+  return { password, pdf, text: document.body.innerText.slice(0, ${limit}), headings };
 })()`;
+const READ_PAGE = readPageScript(200_000);
+/** The most text a page attaches to a task, in characters. */
+const PAGE_TEXT_MAX = 20 * 1024 * 1024;
 const PAGE_LOAD_MS = 10_000;
 /** A picture runs at most this many screens tall: models shrink a taller one until its words can't be read. */
 const PICTURE_SCREENS = 3;
@@ -120,6 +124,14 @@ export type PageAttachment = { name: string; title: string; url: string } & ({ k
 export function pageFileName(title: string, url: string): string {
   const slug = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
   return slug(title) || slug(URL.parse(url)?.host ?? '') || 'page';
+}
+
+/** The line that tells the agent where a page's text came from: before the text itself, or naming the file it went to. */
+export function textLine(page: Pick<PageAttachment, 'title' | 'url'>, file?: { path: string; bytes: number }): string {
+  const from = `Text of “${page.title || page.url}” from ${page.url}`;
+  if (!file) return `${from}:`;
+  const size = file.bytes >= 1024 * 1024 ? `${(file.bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(file.bytes / 1024))} KB`;
+  return `${from}, saved as ${file.path} (${size}). Read the parts you need.`;
 }
 
 /** The line that tells the agent where a picture came from. */
@@ -695,6 +707,29 @@ export class BrowserTabs {
     const name = `${pageFileName(held.title, held.url)}.png`;
     this.pageAttachment = { kind: 'picture', png, name, title: held.title, url: held.url };
     return { name, bytes: png.length };
+  }
+
+  /** Reads the whole page's text for a task, by Ask's rules: never a sign-in page, and a PDF has no text to give. */
+  async pageText(id: string): Promise<{ name: string; characters: number }> {
+    const tab = this.requireTab(id);
+    const address = tab.committedUrl || tab.state.url;
+    const contents = tab.view?.webContents;
+    if (!contents || contents.isDestroyed() || !/^https?:/i.test(address)) throw new Error('Open a web page first.');
+    if (signInAddress(address)) throw new Error('Sign-in pages are never read.');
+    if (/\.pdf(?:[?#]|$)/i.test(new URL(address).pathname)) throw new Error('A PDF\'s text can\'t be read here. Attach a picture of it instead.');
+    const found: unknown = await contents.executeJavaScriptInIsolatedWorld(READ_WORLD, [{ code: readPageScript(PAGE_TEXT_MAX + 1) }]).catch(() => null);
+    if (!found || typeof found !== 'object') throw new Error('This page could not be read.');
+    const { password, pdf, text } = found as { password?: unknown; pdf?: unknown; text?: unknown };
+    if (password === true) throw new Error('Sign-in pages are never read.');
+    if (pdf === true) throw new Error('A PDF\'s text can\'t be read here. Attach a picture of it instead.');
+    const clean = typeof text === 'string' ? text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() : '';
+    if (!clean) throw new Error('This page has no text to attach.');
+    if (clean.length > PAGE_TEXT_MAX) throw new Error('This page\'s text is over 20 MB. Attach a picture of the part you need.');
+    const url = withoutSecrets(address);
+    const title = contents.getTitle() || tab.state.title;
+    const name = `${pageFileName(title, url)}.txt`;
+    this.pageAttachment = { kind: 'text', text: clean, name, title, url };
+    return { name, characters: clean.length };
   }
 
   /** Lets go of the held picture when picking stops. */
@@ -1963,6 +1998,7 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('inapp:picture:hold', (event, id: string) => { trusted(event); return tabs.holdPicture(id); });
   ipcMain.handle('inapp:picture:area', (event, id: string, area: unknown) => { trusted(event); return tabs.pictureArea(id, area); });
   ipcMain.handle('inapp:picture:drop', event => { trusted(event); tabs.dropPicture(); });
+  ipcMain.handle('inapp:page-text', (event, id: string) => { trusted(event); return tabs.pageText(id); });
   ipcMain.handle('inapp:print', (event, id: string) => { trusted(event); tabs.print(id); });
   ipcMain.handle('inapp:zoom', (event, id: string, direction: unknown) => { trusted(event); tabs.setZoom(id, direction); });
   ipcMain.handle('inapp:popup:open', (event, id: string) => { trusted(event); tabs.openBlockedPopup(id); });

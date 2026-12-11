@@ -70,6 +70,8 @@ it('protects real page drafts, searches native page content and creates empty pa
               .map(heading => '<h2>' + heading + '</h2>' + '<p>' + 'word '.repeat(2000) + '</p>').join(''), { headers: { 'content-type': 'text/html' } })
             : request.url.includes('/sign-in') ? new Response('<!doctype html><title>Sign in</title><form><input id="user" type="email"><input id="pass" type="password">'
               + '<button type="submit">Sign in</button></form>', { headers: { 'content-type': 'text/html' } })
+            : request.url.endsWith('/rawlog') ? new Response(Array.from({ length: 6000 }, (_, index) => '2026-12-11T09:14:' + String(index).padStart(5, '0') + ' step output line ' + index).join('\\n'),
+              { headers: { 'content-type': 'text/plain; charset=utf-8' } })
             : request.url.includes('/bands') ? new Response('<!doctype html><title>Bands · 3</title><body style="margin:0">'
               + ['#ff0000', '#00ff00', '#0000ff', '#ffff00'].map((color, index) => '<div style="height:' + (index === 3 ? 3000 : 600) + 'px;background:' + color + '"></div>').join(''),
               { headers: { 'content-type': 'text/html; charset=utf-8' } })
@@ -410,7 +412,18 @@ it('protects real page drafts, searches native page content and creates empty pa
           const screen = middle(tabs.takePageAttachment('picture').png);
           assert.ok(screen.rgb[0] > 200 && screen.rgb[1] < 60, 'the first screen is red: ' + screen.rgb);
           assert.equal(Math.round(screen.width / screen.height * 100), Math.round(held.width / held.screen * 100));
-          process.stdout.write(JSON.stringify({ drafts: true, find: true, newPages: true, picture: true, private: true, recent: true, reopen: true, sleep: true, spaces: true }) + '\\n');
+          // A page's whole text goes to a task, past Ask's cut; a sign-in page's never does.
+          await tabs.navigate(bandsId, 'https://fixture.test/rawlog');
+          await shown('https://fixture.test/rawlog');
+          const read = await tabs.pageText(bandsId);
+          const text = tabs.takePageAttachment('text');
+          assert.ok(read.characters > 200000 && text.text.endsWith('step output line 5999'), 'the whole log: ' + read.characters);
+          assert.deepEqual([read.name, text.name, text.url], ['fixture-test-rawlog.txt', 'fixture-test-rawlog.txt', 'https://fixture.test/rawlog']);
+          await tabs.navigate(bandsId, 'https://fixture.test/account');
+          await shown('https://fixture.test/account');
+          await assert.rejects(tabs.pageText(bandsId), /Sign-in pages are never read/);
+          assert.equal(tabs.takePageAttachment('text'), null);
+          process.stdout.write(JSON.stringify({ drafts: true, find: true, newPages: true, picture: true, private: true, recent: true, reopen: true, sleep: true, spaces: true, text: true }) + '\\n');
           tabs.releaseWindow();
           app.exit(0);
         }
@@ -423,7 +436,7 @@ it('protects real page drafts, searches native page content and creates empty pa
     const command = process.platform === 'linux' && !process.env.DISPLAY ? 'xvfb-run' : executable;
     const args = command === executable ? [script] : ['-a', executable, script];
     const result = await promisify(execFile)(command, args, { env: environment, timeout, killSignal: 'SIGKILL' });
-    expect(JSON.parse(result.stdout.trim())).toEqual({ drafts: true, find: true, newPages: true, picture: true, private: true, recent: true, reopen: true, sleep: true, spaces: true });
+    expect(JSON.parse(result.stdout.trim())).toEqual({ drafts: true, find: true, newPages: true, picture: true, private: true, recent: true, reopen: true, sleep: true, spaces: true, text: true });
   }
   finally { await rm(directory, { recursive: true, force: true }); }
 }, deadline(70_000));

@@ -3452,6 +3452,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** Crops the held picture to an area (null: its first screen) and keeps it for the task it goes to. */
   pictureInAppArea: (tabId: string, area: { x: number; y: number; width: number; height: number } | null) => Promise<{ name: string; bytes: number }>;
   dropInAppPicture: () => Promise<void>;
+  /** Reads a web page's whole text and keeps it for the task it goes to; refused for sign-in pages and PDFs. */
+  readInAppPageText: (tabId: string) => Promise<{ name: string; characters: number }>;
   readAgentAttachment: (taskId: string, workspaceId: string, attachmentId: string) => Promise<AgentAttachmentBytesDto>;
   removeAgentAttachment: (taskId: string, workspaceId: string, attachmentId: string) => Promise<void>;
   findPullRequestTask: (workspaceId: string, repo: string, number: number) => Promise<PullRequestTaskLink | null>;
