@@ -2582,8 +2582,6 @@ function registerIpc(): void {
     backendJson(workItemsUrl(workspaceId, `/${encodeURIComponent(itemId)}/close`), { method: 'POST' }).then(parseWorkItem));
   ipcMain.handle('work-items:close-dismiss', (_event, workspaceId: string, itemId: string) =>
     backendJson(workItemsUrl(workspaceId, `/${encodeURIComponent(itemId)}/close/dismiss`), { method: 'POST' }).then(parseWorkItem));
-  ipcMain.handle('work-items:adopt', (_event, workspaceId: string, kind: 'ISSUE' | 'JIRA', key: string) =>
-    backendJson(workItemsUrl(workspaceId, '/adopt'), jsonInit('POST', { kind, key })).then(parseWorkItem));
   ipcMain.handle('work-items:ready-to-close', () =>
     backendJson(`${backendBase()}/api/work-items/ready-to-close`).then(items => parseList(items, parseWorkItem, 'work items')));
   ipcMain.handle('work-items:draft', (_event, workspaceId: string | null, destination: WorkDraftDto['destination'], messages: WorkDraftMessage[]) =>

@@ -14,19 +14,17 @@
 
 import { Button } from '@shifting/ui/slate';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowUp, ChevronDown, ExternalLink, Layers, ListFilter, LockKeyhole, Plus, Search, Sparkles } from 'lucide-react';
+import { ArrowUp, ChevronDown, Layers, ListFilter, LockKeyhole, Plus, Search, Sparkles } from 'lucide-react';
 import { SourceIcon } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
-import { zoomReference } from '../githubReference';
 import { anyJiraConnected } from '../jira/contracts';
-import MarkdownBody from '../pulls/MarkdownBody';
 import type { WorkspaceDto } from '../types';
 import { GOALS_CHANGED } from './changes';
 import { workItemRoute, type HostingProviderName, type UnifiedWorkItem, type UnifiedWorkItemPage, type WorkItemDto } from './contracts';
 import { KIND_LABELS } from './model';
-import { workspaceRoute } from '../workspaces/model';
-import { appendNew, nearListEnd } from '../workspaces/WorkspaceIssuesScreen';
-import { CloseRuleCard, LinkedWork } from './LinkedWork';
+import { workspaceAgentTaskRoute, workspaceRoute } from '../workspaces/model';
+import WorkspaceIssuesScreen, { appendNew, nearListEnd } from '../workspaces/WorkspaceIssuesScreen';
+import { numberedKey, openGoalItem } from './open';
 import { LocalWorkItems } from './WorkItemsScreen';
 import NewWork, { type Destination } from './NewWork';
 import '../css/issues.css';
@@ -228,7 +226,8 @@ export default function WorkItemsPage({ workspace, issues, jira }: { workspace: 
             : group !== 'open' ? `No ${group} work.` : issuePage !== undefined ? 'No open issues in your watched repositories.' : 'No open work. Describe some below, or choose New.'}</p>}
           {visible.map(row => {
             const progress = linked(row);
-            return <button key={row.id} type="button" className="wi-item" aria-current={pane?.kind === 'row' && pane.id === row.id} onClick={() => setPane({ kind: 'row', id: row.id, ...(row.reference ? { ref: row.reference.key } : {}) })}>
+            return <button key={row.id} type="button" className="wi-item" aria-current={pane?.kind === 'row' && pane.id === row.id} onClick={() => row.work === null && row.reference?.kind === 'JIRA' ? openGoalItem(row.reference, '', () => {})
+              : setPane({ kind: 'row', id: row.id, ...(row.reference ? { ref: row.reference.key } : {}) })}>
               <span className="wi-tile">{row.work?.isEpic ? <Layers size={16} aria-hidden="true" /> : row.source === 'LOCAL' ? <LockKeyhole size={16} aria-hidden="true" />
                 : <SourceIcon source={row.source === 'JIRA' ? 'jira' : 'issue'} size={16} />}</span>
               <span className="wi-item__text">
@@ -270,48 +269,13 @@ export default function WorkItemsPage({ workspace, issues, jira }: { workspace: 
             ? <p className="wi-empty">Pick a work item to see what it links and when it closes.</p>
             : selected.work !== null && ownerOf !== null
               ? <LocalWorkItems key={selected.work.id} workspace={ownerOf} zoomedItemId={selected.work.id} />
-              : <SourceSummary row={selected} workspaces={workspaces} onChanged={reload} />}
+              // An issue no work holds shows as its repository shows it.
+              : selected.reference?.kind === 'ISSUE' && selected.workspaceId
+                ? <WorkspaceIssuesScreen key={selected.id} pane workspaceId={selected.workspaceId} repository={numberedKey(selected.reference.key).repo}
+                  initialIssueNumber={numberedKey(selected.reference.key).number}
+                  onViewTask={link => { window.location.hash = workspaceAgentTaskRoute(link.workspaceId, link.taskId); }} />
+                : <p className="wi-empty">Pick a work item to see what it links and when it closes.</p>}
       </section>
     </div>}
-  </div>;
-}
-
-/** An issue or ticket that no work holds yet: what it says, and the links and close rule that make it work on first use. */
-function SourceSummary({ row, workspaces, onChanged }: { row: UnifiedWorkItem; workspaces: WorkspaceDto[]; onChanged: () => Promise<void> }) {
-  const reference = row.reference;
-  if (reference === null || reference.kind === 'PULL_REQUEST' || reference.kind === 'TASK') return null;
-  const kind = reference.kind;
-  const open = () => {
-    if (kind === 'JIRA') {
-      const [connectionId, cloudId, issueId] = reference.key.split(':');
-      zoomReference({ kind: 'jira', connectionId, cloudId, issueId });
-    }
-    else {
-      const split = reference.key.lastIndexOf('#');
-      zoomReference({ kind: 'issue', workspaceId: row.workspaceId ?? '', repo: reference.key.slice(0, split), number: Number(reference.key.slice(split + 1)) });
-    }
-  };
-  // A ticket no workspace has yet joins the first one there is; linking a pull request elsewhere still works, as the work's links span repositories.
-  const owner = row.workspaceId ?? workspaces[0]?.id ?? null;
-  const adopt = async (): Promise<WorkItemDto> => {
-    if (owner === null) throw new Error('Add a workspace first: work lives in one, even when it links pull requests in others.');
-    return window.bridge.adoptWorkItem(owner, kind, reference.key);
-  };
-  return <div className="wi-summary">
-    <div className="wi-summary__key">
-      <SourceIcon source={kind === 'JIRA' ? 'jira' : 'issue'} size={16} />
-      <span className="wi-mono">{keyOf(row)}</span><span>·</span><span>{row.status}</span>
-      <span className="wi-spacer" />
-      <Button variant="ghost" size="icon-sm" type="button" aria-label={`Open ${reference.label}`} title={`Open ${reference.label}`} onClick={open}><ExternalLink size={16} aria-hidden="true" /></Button>
-    </div>
-    <h2>{row.title}</h2>
-    <div className="wi-chips">{(row.repositories ?? []).length === 0 ? <span className="wi-chip">No repository yet</span>
-      : (row.repositories ?? []).map(value => <span key={value} className="wi-chip wi-mono">{value}</span>)}</div>
-    <LinkedWork work={null} adopt={adopt} onChanged={onChanged} />
-    <CloseRuleCard work={null} source={{ kind, label: reference.label }} adopt={adopt} onChanged={onChanged} />
-    {row.description && <section className="wi-section" aria-label="Description">
-      <header className="wi-section__head"><h3>Description</h3></header>
-      <MarkdownBody body={row.description} repository={row.repositories?.[0] ?? ''} />
-    </section>}
   </div>;
 }

@@ -77,8 +77,6 @@ export type WorkItemBridge = {
   setWorkItemCloseRule: (workspaceId: string, itemId: string, expectedRevision: number, rule: CloseRule | null) => Promise<WorkItemDto>;
   closeWorkItemSource: (workspaceId: string, itemId: string) => Promise<WorkItemDto>;
   dismissWorkItemClose: (workspaceId: string, itemId: string) => Promise<WorkItemDto>;
-  /** The work an issue or ticket's links and close rule live in, made on first use. */
-  adoptWorkItem: (workspaceId: string, kind: 'ISSUE' | 'JIRA', key: string) => Promise<WorkItemDto>;
   /** Work whose issue or ticket waits on the user: ready while its rule asks first, or a close that failed. */
   workItemsReadyToClose: () => Promise<WorkItemDto[]>;
   /** The agent's next reply about new work; `workspaceId` null drafts across every repository. */

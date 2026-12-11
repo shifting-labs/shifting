@@ -254,7 +254,6 @@ const bridge: Bridge = {
   setWorkItemCloseRule: invoke('work-items:close-rule'),
   closeWorkItemSource: invoke('work-items:close'),
   dismissWorkItemClose: invoke('work-items:close-dismiss'),
-  adoptWorkItem: invoke('work-items:adopt'),
   workItemsReadyToClose: invoke('work-items:ready-to-close'),
   draftWork: invoke('work-items:draft'),
   listWorkItems: invoke('work-items:list'),

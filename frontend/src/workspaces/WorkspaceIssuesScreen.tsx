@@ -91,7 +91,7 @@ export async function loadWorkspaceIssueDetail(
     : detail;
 }
 
-export default function WorkspaceIssuesScreen({ workspaceId, repository, initialIssueNumber, onSelectIssue, onStartDevelopment, onViewTask, onClose, openOnWork = false }: {
+export default function WorkspaceIssuesScreen({ workspaceId, repository, initialIssueNumber, onSelectIssue, onStartDevelopment, onViewTask, onClose, pane = false, openOnWork = false }: {
   workspaceId: string;
   repository: string;
   initialIssueNumber: number | null;
@@ -100,11 +100,15 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
   onViewTask?: (link: IssueDevelopmentTaskDto) => void;
   /** Shows only initialIssueNumber over the current page, without the list or navigation. */
   onClose?: () => void;
+  /** Shows only initialIssueNumber in place, as another page's detail pane. */
+  pane?: boolean;
   /** Opened from the Epic drawer: an Epic shows its Work tab first. */
   openOnWork?: boolean;
 }) {
   const availability = useAgentAvailability(workspaceId);
   const overlay = onClose !== undefined;
+  // One issue and no list: over the page, or in another page's pane.
+  const single = overlay || pane;
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const close = useCallback(() => {
     if (initialIssueNumber !== null) void completeAttentionVisit(issueAttentionKey(repository, initialIssueNumber, workspaceId));
@@ -170,9 +174,9 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
     setSnapshot(value);
     setSelectedId(current => value.issues.some(issue => issue.id === current)
       ? current
-      // The overlay was opened on one issue; the first row of the list must never stand in for it.
-      : overlay ? null : value.issues[0]?.id ?? null);
-  }, [overlay]);
+      // A single issue was asked for; the first row of the list must never stand in for it.
+      : single ? null : value.issues[0]?.id ?? null);
+  }, [single]);
 
   const loadDetail = useCallback(async (issueNumber: number, refresh = false) => {
     const request = ++detailRequest.current;
@@ -320,8 +324,8 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
       .then(value => {
         if (cancelled) return;
         apply(value);
-        // The overlay shows one issue, which the backend's minute refresh keeps current; a full sync walks every open issue for nothing.
-        if (overlay || (value.syncedAt !== null && Date.now() - Date.parse(value.syncedAt) < ISSUES_SYNC_ON_OPEN_MS)) return;
+        // A single issue is kept current by the backend's minute refresh; a full sync walks every open issue for nothing.
+        if (single || (value.syncedAt !== null && Date.now() - Date.parse(value.syncedAt) < ISSUES_SYNC_ON_OPEN_MS)) return;
         // Quiet, like other background refreshes: the stored list stays on screen and a failure says nothing.
         void window.bridge.refreshWorkspaceIssues(workspaceId).then(fresh => {
           if (cancelled) return;
@@ -337,7 +341,7 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
       .then(value => { if (!cancelled) setMetadata(value); })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [apply, overlay, workspaceId]);
+  }, [apply, single, workspaceId]);
 
   // The backend keeps the stored issues current; reread the loaded pages so the open list follows it.
   useEffect(() => {
@@ -483,7 +487,7 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
     workspaceId,
   });
 
-  const paneShown = (paneOpen || overlay) && selected !== null;
+  const paneShown = (paneOpen || single) && selected !== null;
   const visit = useAttentionVisit(selected === null ? null : {
     ...issueAttentionItem(selected, repository, workspaceId),
     issueState: selected === previewIssue ? previewIssue.state : closedIssueId === selected.id ? 'closed' : 'open',
@@ -500,14 +504,14 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
     onToggleEpic={() => requestEpic(issue)} changingEpic={changingEpic !== null} />;
 
   return (
-    <div className={`pulls-page issues-page${overlay ? ' pulls-page--overlay' : ''}`}
+    <div className={`pulls-page issues-page${overlay ? ' pulls-page--overlay' : ''}${pane ? ' issues-page--pane' : ''}`}
       ref={overlayRef}
       role={overlay ? 'dialog' : undefined}
       aria-modal={overlay ? true : undefined}
       data-navigation-layer={overlay ? true : undefined}
       aria-label={overlay ? `Issue ${repository} #${initialIssueNumber}` : undefined}
       tabIndex={overlay ? -1 : undefined}>
-      {!overlay && <section className="pulls-list issues-list">
+      {!single && <section className="pulls-list issues-list">
         <header className="pulls-list__toolbar">
           <span className="pulls-scope" title={`Showing ${repository}`}>{repository}</span>
           <nav className="pulls-tabs" aria-label="Issue filters">
@@ -558,8 +562,8 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
 
       {overlay && !zoom.full && <ZoomScrim onClose={zoom.close} />}
 
-      {overlay && selected === null && (
-        <section className={`pull-detail issues-detail ${zoom.cardClass}`}>
+      {single && selected === null && (
+        <section className={`pull-detail issues-detail${overlay ? ` ${zoom.cardClass}` : ''}`}>
           <div className="pull-detail__body">
             {error
               ? <div className="pull-detail__error" role="alert">{error}</div>
@@ -570,8 +574,8 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
 
       {paneShown && selected && (
         <section className={`pull-detail issues-detail${overlay ? ` ${zoom.cardClass}` : ''}`}
-          style={overlay ? undefined : { width: detailWidth }}>
-          {!overlay && <div className="pull-detail__resize" role="separator" aria-orientation="vertical"
+          style={single ? undefined : { width: detailWidth }}>
+          {!single && <div className="pull-detail__resize" role="separator" aria-orientation="vertical"
             aria-label="Resize issue panes" onMouseDown={resizeDetail} title="Drag to resize" />}
           <header className="pull-detail__header pull-detail__header--tabs">
             <div className="pull-detail__toolbar">
@@ -584,7 +588,7 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
                   onClick={() => { void (selected === previewIssue ? refreshPreview(selected.number) : loadDetail(selected.number, true)); }}><RefreshIcon /></Button>
                 {overlay
                   ? <ZoomActions {...zoom} label="issue details" className="pull-detail__icon-action" />
-                  : <Button size="sm" className="pull-detail__review-action" type="button"
+                  : !pane && <Button size="sm" className="pull-detail__review-action" type="button"
                     onClick={() => { window.location.hash = `${workspaceRoute(workspaceId, 'issues')}?new=issue`; }}>
                     New issue
                   </Button>}

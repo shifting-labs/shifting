@@ -25,6 +25,7 @@
 .issues-row__assignees { min-width: 0; overflow: hidden; color: var(--muted-foreground); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 
 .issues-detail .pull-detail__toolbar { justify-content: flex-end; }
+.issues-page--pane > .issues-detail { flex: 1; }
 .issue-overview { max-width: 1240px; }
 .issue-overview .pr-overview__branches strong { color: var(--foreground); font-weight: 500; }
 .issue-overview .pr-state svg { width: 16px; height: 16px; }

@@ -31,16 +31,13 @@ const linkable = (link: GoalItemDto): link is GoalItemDto & { kind: Linkable } =
 /** A pull request's key names its repository; a task's names only itself. */
 const where = (link: GoalItemDto) => link.kind === 'PULL_REQUEST' ? link.key.slice(0, link.key.lastIndexOf('#')) : 'Agent task';
 
-/**
- * The pull requests and agent tasks one work item links, from any repository. `work` is null for an issue or ticket no work holds yet;
- * `adopt` makes that work on the first link.
- */
-export function LinkedWork({ work, adopt, onChanged }: { work: WorkItemDto | null; adopt: () => Promise<WorkItemDto>; onChanged: () => Promise<void> }) {
+/** The pull requests and agent tasks one work item links, from any repository. */
+export function LinkedWork({ work, onChanged }: { work: WorkItemDto; onChanged: () => Promise<void> }) {
   const [picking, setPicking] = useState(false);
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<GoalItemDto[] | null>(null);
   const { busy, error, setError, run } = useAsyncAction();
-  const links = (work?.links ?? []).filter(linkable);
+  const links = work.links.filter(linkable);
   const done = links.filter(link => link.state === 'MERGED' || link.state === 'ENDED').length;
   useEffect(() => {
     if (!picking) return;
@@ -53,13 +50,12 @@ export function LinkedWork({ work, adopt, onChanged }: { work: WorkItemDto | nul
     return () => { active = false; window.clearTimeout(timer); };
   }, [picking, query, setError]);
   const change = (kind: Linkable, key: string, remove: boolean) => run(async () => {
-    const target = work ?? await adopt();
-    if (remove) await window.bridge.unlinkWorkItem(target.workspaceId, target.id, target.revision, kind, key);
-    else await window.bridge.linkWorkItem(target.workspaceId, target.id, target.revision, kind, key);
+    if (remove) await window.bridge.unlinkWorkItem(work.workspaceId, work.id, work.revision, kind, key);
+    else await window.bridge.linkWorkItem(work.workspaceId, work.id, work.revision, kind, key);
     await onChanged();
-    window.dispatchEvent(new CustomEvent(GOALS_CHANGED, { detail: target.workspaceId }));
+    window.dispatchEvent(new CustomEvent(GOALS_CHANGED, { detail: work.workspaceId }));
   });
-  const open = (link: GoalItemDto) => openGoalItem(link, work?.workspaceId ?? '', taskId => zoomReference({ kind: 'task', workspaceId: work?.workspaceId ?? '', taskId }));
+  const open = (link: GoalItemDto) => openGoalItem(link, work.workspaceId, taskId => zoomReference({ kind: 'task', workspaceId: work.workspaceId, taskId }));
   const linked = new Set(links.map(link => `${link.kind}:${link.key.toLowerCase()}`));
   const choices = (found ?? []).filter(linkable).filter(item => !linked.has(`${item.kind}:${item.key.toLowerCase()}`));
   return <section className="wi-section" aria-label="Linked pull requests and tasks">
@@ -102,24 +98,22 @@ type Mode = 'OFF' | CloseRule['mode'];
 const MODES: [Mode, string][] = [['OFF', 'Off'], ['ASK', 'Ask me first'], ['AUTO', 'Close automatically']];
 
 /** When the work's issue or ticket closes: the rule, what it waits on, and the click that closes it when the rule asks first. */
-export function CloseRuleCard({ work, source, adopt, onChanged }: {
-  work: WorkItemDto | null; source: { kind: 'ISSUE' | 'JIRA'; label: string }; adopt: () => Promise<WorkItemDto>; onChanged: () => Promise<void>;
+export function CloseRuleCard({ work, source, onChanged }: {
+  work: WorkItemDto; source: { kind: 'ISSUE' | 'JIRA'; label: string }; onChanged: () => Promise<void>;
 }) {
-  const closing = work?.closing ?? null;
+  const closing = work.closing ?? null;
   const rule = closing?.rule ?? null;
   const [status, setStatus] = useState(rule?.status ?? '');
   const { busy, error, run } = useAsyncAction();
   useEffect(() => setStatus(rule?.status ?? ''), [rule?.status]);
   const jira = source.kind === 'JIRA';
   const save = (next: { mode?: Mode; status?: string; comment?: boolean }) => run(async () => {
-    const target = work ?? await adopt();
     const mode = next.mode ?? rule?.mode ?? 'ASK';
-    await window.bridge.setWorkItemCloseRule(target.workspaceId, target.id, target.revision, mode === 'OFF' ? null
+    await window.bridge.setWorkItemCloseRule(work.workspaceId, work.id, work.revision, mode === 'OFF' ? null
       : { mode, status: jira ? (next.status ?? status).trim() || null : null, comment: next.comment ?? rule?.comment ?? true });
     await onChanged();
   });
   const act = (dismiss: boolean) => run(async () => {
-    if (work === null) return;
     if (dismiss) await window.bridge.dismissWorkItemClose(work.workspaceId, work.id);
     else await window.bridge.closeWorkItemSource(work.workspaceId, work.id);
     await onChanged();

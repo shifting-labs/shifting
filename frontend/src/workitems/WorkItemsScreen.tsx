@@ -328,9 +328,9 @@ function WorkItemDetail({ workspace, item, all, catalog, epic, publishing, onPub
               ? `Pushed to ${remote.kind === 'JIRA' ? 'Jira as' : `${provider} as issue`} ${remote.label}. Local history and task conversations stay local.`
               : 'Private local work. Development can deliver a pull request without creating an issue or ticket.'}</footer>
           </article>
-          <LinkedWork work={work} adopt={async () => work} onChanged={onChanged} />
+          <LinkedWork work={work} onChanged={onChanged} />
           {remote && (remote.kind === 'ISSUE' || remote.kind === 'JIRA')
-            && <CloseRuleCard work={work} source={{ kind: remote.kind, label: remote.label }} adopt={async () => work} onChanged={onChanged} />}
+            && <CloseRuleCard work={work} source={{ kind: remote.kind, label: remote.label }} onChanged={onChanged} />}
           {/* Linked pull requests and tasks list themselves above; this card keeps the start, the source, the Epic and what it waits on. */}
           {(development.length === 0 || remote || epic !== null && progress !== null || blockers.length > 0) && <article className="pr-card">
             <header className="pr-card__header">

@@ -60,11 +60,8 @@ textarea.wi-input { padding: 10px 12px; line-height: 22px; resize: vertical; }
 .wi-composer:focus-within textarea, .wi-composer:focus-within .wi-composer__foot { border-color: var(--ring); }
 
 .wi-detail { flex: 1; min-width: 0; overflow-y: auto; }
-.wi-summary, .wi-new-work { display: flex; flex-direction: column; gap: 24px; max-width: 900px; padding: 28px 32px 32px; }
-.wi-summary h2, .wi-form__head h2 { margin: 0; font-size: 28px; line-height: 36px; font-weight: 600; letter-spacing: -0.01em; }
-.wi-summary__key { display: flex; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: 13px; }
-.wi-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.wi-chip { padding: 0 9px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; line-height: 22px; }
+.wi-new-work { display: flex; flex-direction: column; gap: 24px; max-width: 900px; padding: 28px 32px 32px; }
+.wi-form__head h2 { margin: 0; font-size: 28px; line-height: 36px; font-weight: 600; letter-spacing: -0.01em; }
 
 .wi-section { display: flex; flex-direction: column; gap: 10px; }
 .wi-section__head { display: flex; align-items: center; gap: 12px; }

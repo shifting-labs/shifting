@@ -28,6 +28,7 @@ import { ZOOM_REFERENCE, type ZoomedReference } from '../../githubReference';
 import { GOALS_CHANGED } from '../changes';
 import WorkspaceIssuesScreen from '../../workspaces/WorkspaceIssuesScreen';
 import WorkspaceItemLayer from '../../workspaces/WorkspaceItemLayer';
+import { issueReads } from '../../workspaces/fixtures/issuesScreenBrowser';
 import { workItemRoute } from '../contracts';
 import '../../css/base.css';
 import '../../css/pulls.css';
@@ -600,10 +601,15 @@ export async function homeIssues() {
     reference: { kind: 'ISSUE', key: `example-org/${repo}#${number}`, label: `#${number}`, title: '', addedAt: now }, work: null,
     workspaceId: repo === 'example-repo' ? workspace.id : other.id, repositories: [`example-org/${repo}`], provider: 'GITHUB' });
   const tracked: UnifiedWorkItem = { ...issue(1, 'example-repo', 0), id: 'tracked', work: local('tracked', 'Issue 1 of example-repo', '') };
+  const ticket: UnifiedWorkItem = { id: 'ticket', source: 'JIRA', title: 'Support ticket', description: '', status: 'To Do', closed: false, updatedAt: now,
+    reference: { kind: 'JIRA', key: 'connection:site:7', label: 'SH-7', title: 'Support ticket', addedAt: now }, work: null };
+  const cached = { id: 9009, epicId: 'ISSUE:github.com:9009', number: 9, title: 'Issue 9 of other-repo', body: 'Cached description', author: 'alice', authorAvatarUrl: '',
+    htmlUrl: 'https://github.com/example-org/other-repo/issues/9', labels: [], assignees: [], commentCount: 0, createdAt: now, updatedAt: now };
   const pages = [[issue(1, 'example-repo', 50), issue(9, 'other-repo', 40), issue(2, 'example-repo', 30)], [issue(3, 'example-repo', 20)]];
   const reads: string[] = [];
   Object.defineProperty(window, 'bridge', { configurable: true, value: {
-    listEveryWorkItem: async () => [tracked],
+    ...issueReads(() => [cached], { owner: 'example-org', repo: 'other-repo' }),
+    listEveryWorkItem: async () => [tracked, ticket],
     listWorkspaces: async () => [workspace, other],
     listJiraConnections: async () => [],
     listEveryIssue: async (provider: HostingProviderName, page: number, size: number) => {
@@ -619,19 +625,31 @@ export async function homeIssues() {
   assert(getComputedStyle(element('.wi-head')).paddingRight === '324px', `Home's header ends before the Assistant bar: ${getComputedStyle(element('.wi-head')).paddingRight}`);
   const counts = () => [...document.querySelectorAll('[role="tab"] .wi-count')].map(value => value.textContent).join('|');
   const titles = () => rows().map(row => row.textContent ?? '');
-  assert(tabs() === 'All|Local|GitHub' && counts() === '1|0|4', `No Jira tab without an account, and GitHub counts every stored open issue: ${tabs()} ${counts()}`);
+  assert(tabs() === 'All|Local|GitHub' && counts() === '2|0|4', `No Jira tab without an account, and GitHub counts every stored open issue: ${tabs()} ${counts()}`);
   assert(![...element<HTMLSelectElement>('[aria-label="Create in"]').options].some(option => option.value === 'JIRA'), 'The composer offers no Jira');
   button('New').click(); await settle();
   assert(![...document.querySelectorAll('[role="menuitem"]')].some(item => item.textContent?.includes('Jira')), 'New offers no Jira ticket');
   button('New').click(); await settle();
   tab('GitHub'); await settle();
-  assert(counts() === '1|0|4', `Loaded issue pages count only under their own tab: ${counts()}`);
+  assert(counts() === '2|0|4', `Loaded issue pages count only under their own tab: ${counts()}`);
   assert(titles().length === 3 && titles().filter(row => row.includes('Issue 1 of')).length === 1, `A tracked issue shows once, as its work: ${titles().join(' / ')}`);
   assert(titles().some(row => row.includes('Issue 9 of other-repo')) && titles().some(row => row.includes('Issue 2 of example-repo')), 'Issues of every watched repository');
   button('Load more issues').click(); await settle(); await settle();
   assert(titles().length === 4 && titles().some(row => row.includes('Issue 3 of example-repo')) && document.querySelector('.issues-load-more') === null,
     'Load more reads the next page, then stops');
   assert(reads.join(',') === 'GITHUB 0 50,GITHUB 1 50', `Pages are read one at a time: ${reads.join(',')}`);
+  rows().find(row => row.textContent?.includes('Issue 9 of other-repo'))?.click();
+  await until(() => document.querySelector('.wi-detail .issues-page--pane .issue-overview h1')?.textContent?.trim() === 'Issue 9 of other-repo #9',
+    'An issue opens in the issue view its repository uses');
+  assert(document.querySelector('.wi-detail .issues-list') === null && document.querySelector('.wi-detail')?.textContent?.includes('Cached description') === true,
+    'The pane shows that one issue, not another list');
+  const zooms: ZoomedReference[] = [];
+  const capture = (event: Event) => zooms.push((event as CustomEvent<ZoomedReference>).detail);
+  window.addEventListener(ZOOM_REFERENCE, capture);
+  tab('All'); await settle();
+  rows().find(row => row.textContent?.includes('Support ticket'))?.click(); await settle();
+  window.removeEventListener(ZOOM_REFERENCE, capture);
+  assert(zooms.length === 1 && zooms[0].kind === 'jira', 'A ticket no work holds opens in its own Jira view');
   root.unmount(); shell.remove();
   return true;
 }
