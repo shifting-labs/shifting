@@ -40,6 +40,10 @@ public final class WebSocketTaskSocket: ServerSocket, @unchecked Sendable {
   private let task: URLSessionWebSocketTask
   private let check: KeyCheck?
   private let session: URLSession
+  #if canImport(FoundationNetworking)
+  /// The frame on its way, in pieces; receives come one at a time, so its pieces do too.
+  private var pieces = FramePieces()
+  #endif
 
   public init(url: URL, pin: String? = nil) {
     check = pin.map(KeyCheck.init(pin:))
@@ -74,7 +78,18 @@ public final class WebSocketTaskSocket: ServerSocket, @unchecked Sendable {
   public func receive(_ completion: @escaping @Sendable (Result<String, any Error>) -> Void) {
     task.receive { result in
       switch result {
+      #if canImport(FoundationNetworking)
+      case let .success(.string(piece)):
+        if let frame = self.pieces.take(piece) {
+          completion(.success(frame))
+        } else if self.pieces.count > self.task.maximumMessageSize {
+          completion(.failure(URLError(.dataLengthExceedsMaximum)))
+        } else {
+          self.receive(completion)
+        }
+      #else
       case let .success(.string(text)): completion(.success(text))
+      #endif
       case .success: completion(.failure(URLError(.cannotParseResponse)))
       case let .failure(error): completion(.failure(error))
       }
@@ -109,6 +124,50 @@ public final class WebSocketTaskSocket: ServerSocket, @unchecked Sendable {
     return SHA256.hash(data: info).map { String(format: "%02X", $0) }.joined()
   }
   #endif
+}
+
+/// Whole server frames from the pieces Linux's Foundation hands over. It passes on what each of libcurl's 4 KB reads brought of a
+/// frame as a message of its own, so a frame that didn't come in one read arrives as several pieces, in order, none with two
+/// frames. Every server frame is one JSON object, whole once its outermost brace closes. The server writes frames in ASCII, so no
+/// piece splits a character, which would stop Foundation.
+struct FramePieces {
+  private var held = ""
+  private var depth = 0
+  private var quoted = false
+  private var escaped = false
+
+  /// The bytes held for a frame still coming.
+  var count: Int {
+    held.utf8.count
+  }
+
+  /// The frame this piece ends, if it ends one.
+  mutating func take(_ piece: String) -> String? {
+    for byte in piece.utf8 {
+      if escaped {
+        escaped = false
+      } else if quoted {
+        if byte == UInt8(ascii: "\\") {
+          escaped = true
+        } else if byte == UInt8(ascii: "\"") {
+          quoted = false
+        }
+      } else if byte == UInt8(ascii: "\"") {
+        quoted = true
+      } else if byte == UInt8(ascii: "{") {
+        depth += 1
+      } else if byte == UInt8(ascii: "}") {
+        depth -= 1
+      }
+    }
+    held += piece
+    guard depth <= 0 else { return nil }
+    defer {
+      held = ""
+      depth = 0
+    }
+    return held
+  }
 }
 
 private final class KeyCheck: NSObject, URLSessionDelegate, @unchecked Sendable {
