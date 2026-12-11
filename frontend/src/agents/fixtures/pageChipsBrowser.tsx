@@ -124,6 +124,9 @@ async function noPictures(): Promise<string> {
     await until(() => host.textContent?.includes('can\'t read pictures, so nothing was added') === true, 'The task says why nothing was added');
     assert(chips(host).length === 0 && element<HTMLTextAreaElement>('.agt-compose__input', host).value === '', 'Nothing lands in the composer');
     assert(bridge.commands.some(command => command.name === 'removeAgentAttachment' && command.args[2] === 'page-picture'), 'The uploaded picture is removed');
+    prepareAgentInput(taskId, TEXT);
+    await until(() => chips(host).length === 1, 'Page text still arrives');
+    assert(!host.textContent?.includes('can\'t read pictures'), 'What arrives next replaces the notice');
     return 'a model without pictures refuses a page picture';
   }
   finally { dispose(); }

@@ -255,6 +255,8 @@ export default function AgentTaskScreen({
       return;
     }
     const message = [draft.composer, text].filter(Boolean).join('\n\n');
+    // Like any action, what arrives replaces the last notice, such as a page picture refused just before.
+    dispatch({ type: 'notice/changed', notice: null });
     submissions.draftChanged(taskId, message, [...draft.attachments, ...attachments].map(attachment => attachment.id));
     dispatch({ type: 'composer/changed', text: message });
     dispatch({ type: 'attachments/added', attachments });
