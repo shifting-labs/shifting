@@ -16,9 +16,9 @@ import { AlarmClock, ArrowRight, CalendarClock, Check, ChevronRight, GitMerge, R
 import { useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { openTarget } from '../home/TodayList';
 import { shiftDay } from '../recent/model';
-import type { AgendaTargetDto, CalendarFinishedDto, CalendarMeetingDto, ReminderDto } from '../types';
+import type { CalendarMeetingDto, ReminderDto } from '../types';
 import { clock24, coversDay, meetingOnDay, monthItems, spanCounts, type MonthItem } from './day';
-import { Problems, tint, type DayViewProps } from './DayView';
+import { Problems, finishedTarget, tint, type DayViewProps } from './DayView';
 import { reminderKey, remindersOn } from './Reminders';
 import { KINDS, WEEKDAY_SHORT, daysAfter, monthCells, sameMonth, shade, shortDate, viewTitle, weekdayDate, type CalendarData, type Dated } from './model';
 
@@ -88,13 +88,6 @@ function Chip({ item, open, onClick }: { item: MonthItem; open: boolean; onClick
 }
 
 type Row = { key: string; at: number; time: string; title: string; mark: ReactNode; meeting: boolean; open: () => void };
-
-function finishedTarget(row: CalendarFinishedDto): AgendaTargetDto | null {
-  if (row.subject === null || !row.subject.includes('#')) return null;
-  const hash = row.subject.lastIndexOf('#');
-  return { kind: row.kind === 'closed' ? 'ISSUE' : 'PULL', workspaceId: row.workspaceId, repo: row.subject.slice(0, hash), number: Number(row.subject.slice(hash + 1)),
-    id: null, connectionId: null, cloudId: null };
-}
 
 /** The picked day in time order: its meetings, reminders, what it finished and what comes back. */
 function dayRows(day: string, data: CalendarData, meetings: CalendarMeetingDto[], reminders: ReminderDto[], showWork: boolean, onOpenDay: () => void): Row[] {
