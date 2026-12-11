@@ -57,7 +57,8 @@ export default function NewWork({ destination: initial, words, workspace, worksp
   const issue = destination === 'GITHUB' || destination === 'GITLAB';
   const choices = workspaces.filter(value => !issue || value.hostingServer.provider === destination);
   const [connectionId, cloudId] = site.split('/');
-  useEffect(() => { if (owner === '' && choices[0]) setOwner(choices[0].id); }, [owner, choices]);
+  // Switching between GitHub and GitLab narrows the repositories, so a pick the new list doesn't hold moves to its first.
+  useEffect(() => { if (workspace === null && !choices.some(value => value.id === owner) && choices[0]) setOwner(choices[0].id); }, [workspace, owner, choices]);
   useEffect(() => {
     if (destination === 'JIRA') void window.bridge.listJiraConnections().then(setConnections, cause => setError(errorMessage(cause)));
   }, [destination, setError]);
