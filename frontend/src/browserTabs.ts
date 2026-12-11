@@ -15,12 +15,13 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, sess
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { Bookmark, InAppBrowserState, InAppBrowserTab, PermissionChoice, RecentWebPage, SitePermission, SiteSettings, WebPageRead } from './types';
+import type { Bookmark, BrowserPasswordImport, InAppBrowserState, InAppBrowserTab, PasswordSource, PermissionChoice, RecentWebPage, SitePermission, SiteSettings, WebPageRead } from './types';
 import { BrowserSpaces, FIRST_SPACE, partitionOf } from './browserSpaces';
 import { BrowserDownloads } from './browserDownloads';
 import { BrowserPasswords, pwnedPasswords, type SavedLogin } from './browserPasswords';
 import { BrowserBookmarks } from './browserBookmarks';
 import { chromeBookmarks, chromeProfiles } from './chromeBookmarks';
+import { browserSecret, chromiumKey, passwordSources, profileLogins, sourceOf } from './chromiumPasswords';
 import { importedLogins } from './passwordCsv';
 import { ASKED, BrowserPermissions, originOf } from './browserPermissions';
 import { BrowserZoom, nextZoom } from './browserZoom';
@@ -405,6 +406,8 @@ export class BrowserTabs {
 
   private readonly permissions = new BrowserPermissions(() => path.join(path.dirname(this.storagePath()), 'browser-permissions.json'));
   readonly passwords = new BrowserPasswords(() => path.join(path.dirname(this.storagePath()), 'browser-passwords.json'));
+  /** The Mac helper that reads another browser's key from the Keychain; without it, passwords import only from a file. */
+  keyHelper: string | null = null;
   readonly bookmarks = new BrowserBookmarks(() => path.join(path.dirname(this.storagePath()), 'browser-bookmarks.json'));
   private readonly passkeyAnswers = new Map<string, (credentialId: string | null) => void>();
   private readonly loginAnswers = new Map<string, (answer: { username?: string; password?: string; save?: boolean; loginId?: string }) => void | Promise<void>>();
@@ -903,6 +906,28 @@ export class BrowserTabs {
     for (const tab of this.tabs.values()) this.countLogins(tab);
     this.emit();
     return { added: result.added, skipped: result.skipped + skipped };
+  }
+
+  /** The Chrome-family profiles on this Mac with saved passwords. */
+  passwordSources(): PasswordSource[] {
+    return this.keyHelper === null ? [] : passwordSources();
+  }
+
+  /** Imports one profile's saved passwords. macOS asks the user first, naming the helper; only counts come back. */
+  async importBrowserPasswords(id: unknown): Promise<BrowserPasswordImport> {
+    if (this.keyHelper === null) throw new Error('This copy of Shifting can\'t read other browsers. Import a CSV file instead.');
+    const source = sourceOf(id);
+    const secret = await browserSecret(this.keyHelper, source.service, source.name);
+    const key = chromiumKey(secret);
+    secret.fill(0);
+    try {
+      const found = profileLogins(source.folder, key);
+      const result = this.passwords.import(found.logins);
+      for (const tab of this.tabs.values()) this.countLogins(tab);
+      this.emit();
+      return { name: source.name, added: result.added, already: result.skipped, notHttps: found.notHttps, unreadable: found.unreadable };
+    }
+    finally { key.fill(0); }
   }
 
   /**
@@ -2076,6 +2101,8 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('passwords:never:remove', (event, origin: unknown) => { trusted(event); tabs.passwords.setNever(origin, false); });
   ipcMain.handle('passwords:offers', (event, offers: unknown) => { trusted(event); tabs.passwords.setOffers(offers); });
   ipcMain.handle('passwords:import', event => { trusted(event); return tabs.importPasswords(); });
+  ipcMain.handle('passwords:sources', event => { trusted(event); return tabs.passwordSources(); });
+  ipcMain.handle('passwords:import-browser', (event, id: unknown) => { trusted(event); return tabs.importBrowserPasswords(id); });
   ipcMain.handle('inapp:permission:answer', (event, id: string, choice: unknown) => { trusted(event); tabs.answerPermission(id, choice); });
   ipcMain.handle('inapp:site', (event, origin: unknown) => { trusted(event); return tabs.sitePermissions(origin); });
   ipcMain.handle('inapp:site:set', (event, origin: unknown, permission: unknown, choice: unknown) => { trusted(event); tabs.setSitePermission(origin, permission, choice); });

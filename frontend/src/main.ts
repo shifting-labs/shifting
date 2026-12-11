@@ -768,6 +768,8 @@ const companionApp = !app.isPackaged && process.env.SHIFTING_COMPANION_HELPER_AP
   ? path.resolve(process.env.SHIFTING_COMPANION_HELPER_APP)
   : path.join(app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'vendor'), 'companion', 'ShiftingMacHelper.app');
 const companionExecutable = path.join(companionApp, 'Contents', 'MacOS', 'ShiftingMacHelper');
+// The helper also reads other browsers' Keychain keys for the password import, with or without the phone link.
+browserTabs.keyHelper = process.platform === 'darwin' && fs.existsSync(companionExecutable) ? companionExecutable : null;
 function enabledCompanionHelper(): string | null {
   if (process.platform !== 'darwin' || !fs.existsSync(companionExecutable)) return null;
   try {

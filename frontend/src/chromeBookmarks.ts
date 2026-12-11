@@ -26,12 +26,13 @@ function json(file: string): Record<string, unknown> | null {
 }
 
 /** The Chrome profiles on this Mac that have bookmarks, by the names Chrome shows. */
-export function chromeProfiles(base = CHROME): ChromeProfile[] {
+/** The browser's profiles that hold `file`, by the names the browser gives them. */
+export function chromeProfiles(base = CHROME, file = 'Bookmarks'): ChromeProfile[] {
   const profile = json(path.join(base, 'Local State'))?.profile;
   const cache = profile && typeof profile === 'object' ? (profile as Record<string, unknown>).info_cache : null;
   if (!cache || typeof cache !== 'object') return [];
   return Object.entries(cache as Record<string, unknown>)
-    .filter(([dir]) => fs.existsSync(path.join(base, dir, 'Bookmarks')))
+    .filter(([dir]) => fs.existsSync(path.join(base, dir, file)))
     .map(([dir, info]) => {
       const name = info && typeof info === 'object' ? (info as Record<string, unknown>).name : null;
       return { dir, name: typeof name === 'string' && name ? name : dir };

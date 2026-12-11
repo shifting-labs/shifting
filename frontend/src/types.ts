@@ -770,6 +770,12 @@ export type StarredList = { slots: Array<StarredPage | null> };
 /** A Chrome profile with bookmarks: its folder under Chrome's data and the name Chrome shows. */
 export type ChromeProfile = { dir: string; name: string };
 
+/** A Chrome-family browser profile with saved passwords; `account` when some are saved to the browser's account too. */
+export type PasswordSource = { id: string; name: string; account: boolean };
+
+/** What importing a browser's passwords did, by count only: no password leaves main. */
+export type BrowserPasswordImport = { name: string; added: number; already: number; notHttps: number; unreadable: number };
+
 /** Each saved sign-in's marks, by id: how many sites share its password (0 when none other does), weak, leaked. */
 export type PasswordCheckUp = { marks: Record<string, { reusedOn: number; weak: boolean; leaked: boolean }>; leaksCheckedAt: string | null };
 
@@ -2966,6 +2972,10 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   setOfferPasswords: (offers: boolean) => Promise<void>;
   /** Null when the file picker is cancelled. */
   importPasswords: () => Promise<{ added: number; skipped: number } | null>;
+  /** Chrome-family browser profiles on this Mac with saved passwords. */
+  listPasswordSources: () => Promise<PasswordSource[]>;
+  /** Imports one profile's passwords after macOS asks the user; counts only. */
+  importBrowserPasswords: (id: string) => Promise<BrowserPasswordImport>;
   getSitePermissions: (origin: string) => Promise<Record<SitePermission, PermissionChoice>>;
   setSitePermission: (origin: string, permission: SitePermission, choice: PermissionChoice) => Promise<void>;
   listSiteSettings: () => Promise<SiteSettings[]>;

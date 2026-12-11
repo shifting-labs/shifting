@@ -392,6 +392,8 @@ const bridge: Bridge = {
   removeNeverSite: invoke('passwords:never:remove'),
   setOfferPasswords: invoke('passwords:offers'),
   importPasswords: invoke('passwords:import'),
+  listPasswordSources: invoke('passwords:sources'),
+  importBrowserPasswords: invoke('passwords:import-browser'),
   getSitePermissions: invoke('inapp:site'),
   setSitePermission: invoke('inapp:site:set'),
   listSiteSettings: invoke('inapp:sites'),
