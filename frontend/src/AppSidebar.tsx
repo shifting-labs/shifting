@@ -24,7 +24,8 @@ import RepoAvatar, { HostMark, shortWorkspaceName } from './RepoAvatar';
 import type { RecentRowDto, WorkspaceDto } from './types';
 import { FocusSection, useFocusRows } from './recent/FocusList';
 import { matchesFilter, pullKey, shownAbove } from './recent/focus';
-import { runningBranches, standsForPullRequest, taskTree, type RunningTask } from './agents/runningTaskModel';
+import { useRemovedRows } from './recent/removedRows';
+import { removedFromRunning, runningBranches, standsForPullRequest, taskTree, type RunningTask } from './agents/runningTaskModel';
 import { StoredPullRequestIcon } from './pulls/PullRequestStateIcon';
 import {
   SETTINGS_ENTRIES,
@@ -157,16 +158,18 @@ export default function AppSidebar({
   const { focus, retiring, now } = useFocusRows(workspace?.id ?? null,
     row => shownAbove(row, pinnedItems, runningIds, runningPulls) || !matchesFilter(filter, row.title, row.number, row.repo));
   // Running leaves out a task with a row elsewhere: a pinned task or review, a task listed as a pinned pull request, and a finished review or
-  // CI fix of a pull request with a row of its own, whose page holds its work.
+  // CI fix of a pull request with a row of its own, whose page holds its work. It also leaves out a finished row the user removed.
+  const removed = useRemovedRows();
   const pinnedPulls = new Set(pinnedItems.flatMap(({ target }) => target.kind === 'pull' ? [pullKey(target.repo, target.number)] : []));
   const pullRows = new Set([...pinnedPulls, ...runningPulls, ...[...focus, ...retiring].flatMap(({ row }) =>
     row.type === 'PULL_REQUEST' && row.repo !== null && row.number !== null ? [pullKey(row.repo, row.number)] : [])]);
   const onRow = (task: RunningTask, pulls: ReadonlySet<string>) => task.pullRequestNumber !== null && pulls.has(pullKey(task.repository, task.pullRequestNumber));
-  const elsewhere = new Set(runningTasks.filter(task => pinnedItems.some(({ target }) => target.kind === 'task' ? target.taskId === task.id
+  const leftOut = new Set(runningTasks.filter(task => pinnedItems.some(({ target }) => target.kind === 'task' ? target.taskId === task.id
     : target.kind === 'review' && task.kind === 'REVIEW' && target.reviewId === task.targetId)
     || standsForPullRequest(task) && onRow(task, pinnedPulls)
-    || (task.kind === 'REVIEW' || task.kind === 'CI_FIX') && task.status === 'COMPLETED' && onRow(task, pullRows)).map(task => task.id));
-  const found = shownPins.length + shownTasks.filter(task => runningIds.has(task.id) && !elsewhere.has(task.id)).length + focus.length + retiring.length;
+    || (task.kind === 'REVIEW' || task.kind === 'CI_FIX') && task.status === 'COMPLETED' && onRow(task, pullRows)
+    || removedFromRunning(task, removed)).map(task => task.id));
+  const found = shownPins.length + shownTasks.filter(task => runningIds.has(task.id) && !leftOut.has(task.id)).length + focus.length + retiring.length;
   const pickerMenu = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (pickerOpen) pickerMenu.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -318,7 +321,7 @@ export default function AppSidebar({
           })}
         </nav>}
       </section>}
-      <RunningTaskList tasks={shownTasks} elsewhere={elsewhere} />
+      <RunningTaskList tasks={shownTasks} leftOut={leftOut} />
       <FocusSection label="Focus" items={focus} now={now} filtering={filter !== ''} onOpenRow={onOpenRecent} />
       <FocusSection label="Retiring" items={retiring} now={now} onOpenRow={onOpenRecent} />
       {filter !== '' && found === 0 && <div className="app-sidebar__empty">Nothing matches “{filter}”.</div>}

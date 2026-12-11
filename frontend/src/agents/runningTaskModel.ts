@@ -94,6 +94,17 @@ export function taskTree(tasks: RunningTask[]): TaskNode[] {
   return roots;
 }
 
+/** A finished row the user removed from Running stays out until its work starts again or ends later. */
+export function removedFromRunning(task: RunningTask, removed: ReadonlyMap<string, number>): boolean {
+  const at = removed.get(runningRowKey(task));
+  return at !== undefined && !isLive(task) && Date.parse(task.endedAt ?? task.startedAt) <= at;
+}
+
+/** A Running row's key in the list's removed rows, apart from Focus's item keys. */
+export function runningRowKey(task: RunningTask): string {
+  return `running:${task.id}`;
+}
+
 /** Every task under a node, depth first. */
 export function descendants(node: TaskNode): RunningTask[] {
   return node.children.flatMap(child => [child.task, ...descendants(child)]);

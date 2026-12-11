@@ -18,6 +18,7 @@ import { dayLabel, noteOpened } from '../focus';
 import type { AgentTaskDto, Bridge, RecentFilterQuery, RecentRowDto } from '../../types';
 import type { RunningTask } from '../../agents/runningTaskModel';
 import { setPinned } from '../../home/pinned';
+import { refreshRunningTasks } from '../../agents/RunningTasks';
 import { assert, button, changeInput, element, runScenarios, settle, textButton, until } from '../../fixtures/harness';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import '../../index.css';
@@ -225,13 +226,16 @@ async function tasksAsPulls() {
   // Reviews and CI fixes of the pull request Focus lists (#3152), of the one Running lists (#77), and of one with no row (#9).
   const reviews = [review('r1', 'Retry stale snapshot reads', 'COMPLETED', 3152), review('r2', 'Retry stale snapshot reads again', 'RUNNING', 3152),
     review('r3', 'Speed up planning', 'COMPLETED', 77), review('r4', 'Add ORC bloom filters', 'COMPLETED', 9), ciFix('c1', 3152), ciFix('c2', 9)];
+  // A finished review with no pull request, whose work ends again later.
+  let trimEnded = ago(1);
+  const trim = (): RunningTask => ({ ...review('r5', 'Trim stale snapshots', 'COMPLETED', 1), pullRequestNumber: null, endedAt: trimEnded });
   const pulls: Record<string, { number: number; title: string }> = { t5: { number: 3152, title: 'Retry stale snapshot reads' }, t6: { number: 77, title: 'Speed up planning for wide joins' } };
   bridge(async () => page([
     row('t5', 2, 'a', { type: 'TASK', itemKey: 'task:t5', title: 'Retry the snapshot read' }),
     row('t6', 1, 'a', { type: 'TASK', itemKey: 'task:t6', title: 'Plan wide joins' }),
     row('p77', 1, 'a', { title: 'Speed up planning for wide joins', number: 77 }),
   ]), {
-    listRunningTasks: async () => [running, ...reviews],
+    listRunningTasks: async () => [running, ...reviews, trim()],
     getAgentTask: async (id: string) => ({ id, version: 1, archivedAt: null,
       pullRequest: pulls[id] === undefined ? null : { ...pulls[id], state: 'OPEN', draft: false } }) as unknown as AgentTaskDto,
     findStoredPullRequest: async () => null,
@@ -245,17 +249,25 @@ async function tasksAsPulls() {
     await until(() => titles('Focus').includes('Retry stale snapshot reads'), 'A task that opened a pull request shows as that pull request');
     assert(JSON.stringify(titles('Focus')) === '["Retry stale snapshot reads"]', `Focus leaves out task rows and the pull request Running lists: ${titles('Focus').join()}`);
     assert(document.querySelector('[aria-label="Running tasks"] [aria-label^="Plan wide joins, pull request #77"]') !== null, 'Running lists the working task as its pull request');
-    assert(runningNames() === 'Add ORC bloom filters|Get CI green on #9|Plan wide joins|Retry stale snapshot reads again',
+    assert(runningNames() === 'Add ORC bloom filters|Get CI green on #9|Plan wide joins|Retry stale snapshot reads again|Trim stale snapshots',
       `A finished review or CI fix leaves Running once its pull request has a row; a running one, or one with no row, stays: ${runningNames()}`);
+    button('More for Review: Trim stale snapshots').click(); await settle();
+    textButton('Remove from list', element('.task-row:has([aria-label="More for Review: Trim stale snapshots"])')).click();
+    await until(() => !runningNames().includes('Trim stale snapshots'), 'A finished review can be removed from Running');
+    trimEnded = new Date(Date.now() + 1000).toISOString();
+    refreshRunningTasks();
+    await until(() => runningNames().includes('Trim stale snapshots'), 'It comes back once its work ends again');
     button('More for Retry stale snapshot reads').click(); await settle();
     const items = [...element('[aria-label="Focus navigation"]').querySelectorAll('[role="menuitem"]')].map(item => item.textContent).join('|');
     assert(items === 'Pin|Open on GitHub|Copy link|Open its task|Remove from list', `Its menu reaches the task too: ${items}`);
 
     setPinned({ key: 'acme/lakehouse#9', title: 'Add ORC bloom filters', reference: '#9', target: { kind: 'pull', repo: 'acme/lakehouse', number: 9, workspaceId: 'a' } }, true);
-    await until(() => runningNames() === 'Plan wide joins|Retry stale snapshot reads again', 'Pinning a pull request takes its finished review and CI fix out of Running');
+    await until(() => runningNames() === 'Plan wide joins|Retry stale snapshot reads again|Trim stale snapshots', 'Pinning a pull request takes its finished review and CI fix out of Running');
     button('More for Review: Retry stale snapshot reads again').click(); await settle();
+    assert(textButton('Remove from list', element('.task-row:has([aria-label="More for Review: Retry stale snapshot reads again"])'))
+      .getAttribute('aria-disabled') === 'true', 'A running review stays until it finishes');
     textButton('Pin', element('.task-row:has([aria-label="More for Review: Retry stale snapshot reads again"])')).click();
-    await until(() => runningNames() === 'Plan wide joins', 'A pinned review leaves Running');
+    await until(() => runningNames() === 'Plan wide joins|Trim stale snapshots', 'A pinned review leaves Running');
     assert(document.querySelector('[aria-label="Pinned navigation"] [aria-label="Review: Retry stale snapshot reads again, working"]') !== null, 'It works on under Pinned');
   }
   finally {

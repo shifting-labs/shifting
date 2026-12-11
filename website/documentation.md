@@ -1472,7 +1472,8 @@ They remain available in **Tasks**.
 A row's **…** menu, also on right-click, pins, renames, folds, marks complete,
 archives or deletes the task; deleting asks first and names what goes. A pull
 request row's menu opens the pull request on GitHub, copies its link, or opens
-its task. The **Running** heading's menu archives every finished task at once.
+its task. A finished review, backport or CI fix has **Remove from list**, which
+hides its row until it runs again. The **Running** heading's menu archives every finished task at once.
 To keep an older task in the work list, pin it from its menu, its title menu or
 **Recent**: a pinned task keeps its row, with the tasks split from it, under
 **Pinned**, and so does a pinned review.

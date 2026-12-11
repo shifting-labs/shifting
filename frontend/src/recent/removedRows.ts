@@ -46,7 +46,7 @@ function read(storageKey: string): ReadonlyMap<string, number> {
 // The longest Focus window: a removal older than that has nothing left to hide.
 const removed = timedKeys('shifting:focus-removed', 7 * 24 * 3_600_000);
 
-/** Hides a Focus row until something new happens on it, kept across restarts. */
+/** Hides a Focus or Running row until something new happens on it, kept across restarts. */
 export function removeFromList(itemKey: string): void {
   removed.set(itemKey, Date.now());
 }

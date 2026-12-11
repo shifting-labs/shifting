@@ -13,15 +13,16 @@
  */
 import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { Archive, CheckCircle2, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleDot, CirclePause, CircleX, GitPullRequest, Hourglass,
-  LoaderCircle, Pencil, Pin, PinOff, SquareCheck, Trash2, TriangleAlert } from 'lucide-react';
+  LoaderCircle, Pencil, Pin, PinOff, SquareCheck, Trash2, TriangleAlert, X } from 'lucide-react';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { JiraIcon } from '@shifting/jira/renderer';
 import { loadPinned, PINNED_CHANGED, setPinned, usePinnedItems, type PinnedItem } from '../home/pinned';
 import { useRenameDraft } from '../renameDraft';
 import { errorMessage } from '../errorMessage';
 import { workspaceAgentTaskRoute, workspaceCherryPickRoute, workspacePullRequestRoute, workspaceReviewTaskRoute } from '../workspaces/model';
-import { descendants, isLive, rollup, runningBranches, RUNNING_TASK_LABELS, settledBranch, standsForPullRequest, taskTree, visibleRunningTasks,
+import { descendants, isLive, rollup, runningBranches, runningRowKey, RUNNING_TASK_LABELS, settledBranch, standsForPullRequest, taskTree, visibleRunningTasks,
   workingTaskType, type RunningTask, type TaskNode } from './runningTaskModel';
+import { removeFromList } from '../recent/removedRows';
 import { PullRequestStateIcon, useStoredPullRequest } from '../pulls/PullRequestStateIcon';
 import { TaskTypeIcon } from './TaskListCards';
 import { useSidebarRowStyle, type SidebarRowStyle } from './sidebarRowStyle';
@@ -146,11 +147,11 @@ const NONE: ReadonlySet<string> = new Set();
 
 /**
  * The sidebar's Working rows: each task under the one it was split from, 14px further in per level. A task's finished nested tasks fold into
- * one line, and a branch can fold to its first row. Tasks with a row elsewhere in the work list, such as pinned ones, are drawn there instead.
+ * one line, and a branch can fold to its first row. The work list leaves out tasks with a row elsewhere, such as pinned ones, and rows removed from it.
  */
-export function RunningTaskList({ tasks, elsewhere = NONE }: { tasks: RunningTask[]; elsewhere?: ReadonlySet<string> }) {
+export function RunningTaskList({ tasks, leftOut = NONE }: { tasks: RunningTask[]; leftOut?: ReadonlySet<string> }) {
   const [expanded, setExpanded] = useState(true);
-  const roots = runningBranches(taskTree(tasks)).filter(node => !elsewhere.has(node.task.id));
+  const roots = runningBranches(taskTree(tasks)).filter(node => !leftOut.has(node.task.id));
   if (roots.length === 0) return null;
   return <section className="app-sidebar__running" aria-label="Running tasks">
     <div className="task-section-head">
@@ -238,7 +239,7 @@ function TaskRow({ node, depth, folded, onFold }: { node: TaskNode; depth: numbe
   const pinned = usePinnedItems().some(item => item.key === pin?.key);
   const deletion = useDeleteTask(() => refreshRunningTasks());
   const url = pr?.htmlUrl ?? null;
-  const items = taskMenuItems(node, { pin, pinned, folded, onFold, onRename: rename.start, act, onDelete: () => deletion.request(task.targetId, task.workspaceId),
+  const items = taskMenuItems(node, { pin, pinned, removable: depth === 0, folded, onFold, onRename: rename.start, act, onDelete: () => deletion.request(task.targetId, task.workspaceId),
     pull: pull === null ? null : { host: hostOf(url), url: url === null ? storedPullUrl(task.repository, pull, task.workspaceId) : () => Promise.resolve(url) } });
   const Icon = task.status === 'COMPLETED' ? CheckCircle2 : task.status === 'FAILED' ? CircleX : task.status === 'STOPPED' ? CirclePause : TriangleAlert;
   // Running: how long it has run. Otherwise: how long since it last changed.
@@ -337,11 +338,13 @@ export function pinItems(pin: PinnedItem | null, pinned: boolean): RowMenuItem[]
 
 /**
  * A Running row's menu. A development task can be renamed, folded, completed, archived and deleted; a review, backport or
- * CI fix leaves with its own work, so its menu only pins it and reaches its pull request.
+ * CI fix leaves with its own work, so its menu pins it, reaches its pull request, and once finished takes it off the list.
  */
-function taskMenuItems(node: TaskNode, { pin, pinned, folded, onFold, onRename, act, onDelete, pull }: {
+function taskMenuItems(node: TaskNode, { pin, pinned, removable, folded, onFold, onRename, act, onDelete, pull }: {
   pin: PinnedItem | null;
   pinned: boolean;
+  /** A top row of Running; a nested one goes with its task. */
+  removable: boolean;
   folded: boolean;
   onFold: () => void;
   onRename: () => void;
@@ -357,6 +360,8 @@ function taskMenuItems(node: TaskNode, { pin, pinned, folded, onFold, onRename, 
   const archiveReason = working ?? (liveUnder > 0 ? `${liveUnder} ${liveUnder === 1 ? 'task' : 'tasks'} under it ${liveUnder === 1 ? 'is' : 'are'} still working` : undefined);
   const fold: RowMenuItem[] = node.children.length > 0 ? [{ label: folded ? 'Show nested tasks' : 'Fold nested tasks', run: onFold,
     icon: folded ? <ChevronsUpDown aria-hidden="true" /> : <ChevronsDownUp aria-hidden="true" /> }] : [];
+  const remove: RowMenuItem[] = removable && task.kind !== 'TASK' ? ['separator', { label: 'Remove from list', icon: <X aria-hidden="true" />,
+    disabled: working, run: () => removeFromList(runningRowKey(task)) }] : [];
   if (pull !== null) {
     return [
       ...pinItems(pin, pinned),
@@ -364,12 +369,12 @@ function taskMenuItems(node: TaskNode, { pin, pinned, folded, onFold, onRename, 
       { label: 'Open its task', icon: <SquareCheck aria-hidden="true" />, run: () => { window.location.hash = runningTaskRoute(task); } },
       ...fold,
       ...task.kind === 'TASK' ? ['separator' as const, { label: under.length > 0 ? `Archive the task with the ${under.length} under it` : 'Archive the task',
-        icon: <Archive aria-hidden="true" />, disabled: archiveReason, run: () => act(() => archiveTasks([task, ...under.filter(each => each.kind === 'TASK')])) }] : [],
+        icon: <Archive aria-hidden="true" />, disabled: archiveReason, run: () => act(() => archiveTasks([task, ...under.filter(each => each.kind === 'TASK')])) }] : remove,
     ];
   }
   if (task.kind !== 'TASK') {
     return [...pinItems(pin, pinned),
-      ...task.pullRequestNumber === null ? [] : linkItems('GitHub', storedPullUrl(task.repository, task.pullRequestNumber, task.workspaceId))];
+      ...task.pullRequestNumber === null ? [] : linkItems('GitHub', storedPullUrl(task.repository, task.pullRequestNumber, task.workspaceId)), ...remove];
   }
   const finishedUnder = archivable(node.children.filter(settledBranch));
   return [
