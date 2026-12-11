@@ -1449,9 +1449,15 @@ Epic and pushes it with the work item's own publish path, which refuses a second
 push while one's outcome is unknown. It is the one agent that names other tasks,
 and only through `assistant_act`: in a run the user's own message started, on
 cards visible when that message was sent or on references handed out in its
-conversation. A task it starts or replies to receives only the user's own words,
-beside the first message the app already builds for an item, and task automation
-comes from the user's saved settings. A reply to a task at work waits in its
+conversation. A task it starts receives the user's own words as the request,
+beside the first message the app already builds for an item, after the
+Assistant's notes on what it found, in a block that says they are context. The
+task page and the task's title show only the words, and only the words can ask
+for a push, a pull request or a comment. A reply to a task receives only the
+user's words, and task automation comes from the user's saved settings. Tab in
+the bar asks for the task as a draft instead: `assistant_show` shows the words
+and the notes, the user edits them, and their Start click starts the task once,
+under the id the draft names. A reply to a task at work waits in its
 queue behind the current turn; steering it into that turn stays the task page's
 button. Words the message says not to do, such as "push to main" in "don't push
 to main", are refused, and each receipt shows the exact words acted on. By words

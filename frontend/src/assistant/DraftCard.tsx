@@ -14,7 +14,7 @@
 import { Button } from '@shifting/ui/slate';
 import { useAsyncAction } from '../useAsyncAction';
 import { useState } from 'react';
-import { ArrowUpRight, Lock } from 'lucide-react';
+import { ArrowUpRight, Lock, Play } from 'lucide-react';
 import { SourceIcon } from '../cards/Card';
 import { OfferForm } from './Cards';
 import type { AgendaTargetDto, AssistantItemDto } from '../types';
@@ -76,6 +76,46 @@ export default function DraftCard({ item, created, onCreated, onOpen }: {
         <textarea className="assistant-draft__body" aria-label="Issue description" value={body} rows={4} disabled={busy || made} onChange={event => setBody(event.target.value)} />
         {locked && <Lock className="assistant-draft__lock" size={12} aria-hidden="true" />}
       </span>
+    </OfferForm>
+  );
+}
+
+/** The most notes a task reads before the user's words; the backend's AssistantActions.NOTES. */
+const NOTES = 4000;
+
+/**
+ * A task the Assistant drafted on the user's words, with the notes it reads first, for the user to look over. Their words stay the request,
+ * the only words that can ask for a push or a comment; the notes are context. Start starts it once, however often it is clicked.
+ */
+export function TaskDraftCard({ item, started, onStarted }: { item: AssistantItemDto; started: boolean; onStarted: () => void }): React.JSX.Element | null {
+  const [words, setWords] = useState(item.text);
+  const [notes, setNotes] = useState(item.taskDraft?.notes ?? '');
+  const { busy, error, run } = useAsyncAction();
+  const draft = item.taskDraft;
+  if (draft == null || started) return null;
+  const start = () => run(async () => {
+    await window.bridge.startAssistantDraft(item.conversationId, item.id, words.trim(), notes.trim());
+    onStarted();
+  });
+  return (
+    <OfferForm label="New task" busy={busy} error={error} ready={words.trim() !== ''} save="Start task" saving="Starting…" onSave={() => void start()}
+      head={<div className="assistant-draft__head">
+        <Play size={14} aria-hidden="true" />
+        <span>New task</span>
+        <span className="assistant-spacer" />
+        <span className="assistant-draft__repo">{draft.repository}</span>
+      </div>}
+      note={<span className="assistant-draft__note">Only your words can ask for a push; the notes are context</span>}>
+      <label className="assistant-draft__field">
+        <span className="assistant-draft__caption">Your words</span>
+        <textarea className="assistant-draft__body assistant-draft__words" aria-label="Your words" value={words} rows={1} disabled={busy}
+          onChange={event => setWords(event.target.value)} />
+      </label>
+      <label className="assistant-draft__field">
+        <span className="assistant-draft__caption">Notes for the task</span>
+        <textarea className="assistant-draft__body" aria-label="Notes for the task" value={notes} rows={6} maxLength={NOTES} disabled={busy}
+          onChange={event => setNotes(event.target.value)} />
+      </label>
     </OfferForm>
   );
 }

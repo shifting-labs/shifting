@@ -71,11 +71,12 @@ public record AssistantItem(
         Optional<String> read,
         Optional<AssistantSlackSend> slack,
         Optional<AssistantCalendarOffer> calendar,
-        Optional<Intent> intent)
+        Optional<Intent> intent,
+        Optional<AssistantTaskDraft> taskDraft)
 {
     public enum Kind
     {
-        USER, REPLY, RECEIPT, FAILURE, LIST, DRAFT, REPORT, RULE, PREFERENCE, STANDARDS, SLACK, CALENDAR
+        USER, REPLY, RECEIPT, FAILURE, LIST, DRAFT, REPORT, RULE, PREFERENCE, STANDARDS, SLACK, CALENDAR, TASK_DRAFT
     }
 
     /** What the user picked a message to do, from the bar's choices. */
@@ -86,7 +87,9 @@ public record AssistantItem(
         /** A new task on the user's words. */
         TASK,
         /** The next turn of the task on screen. */
-        THIS_TASK
+        THIS_TASK,
+        /** A task drafted with the assistant's notes for the user to look over, which only their Start button starts. */
+        BRIEF
     }
 
     public AssistantItem
@@ -112,13 +115,14 @@ public record AssistantItem(
         checkArgument(requireNonNull(slack, "slack is null").isPresent() == (kind == Kind.SLACK), "only an offered Slack message carries where it goes");
         checkArgument(requireNonNull(calendar, "calendar is null").isPresent() == (kind == Kind.CALENDAR), "only a Calendar offer carries its values");
         checkArgument(requireNonNull(intent, "intent is null").isEmpty() || kind == Kind.USER, "only a message carries what the user picked it to do");
+        checkArgument(requireNonNull(taskDraft, "taskDraft is null").isPresent() == (kind == Kind.TASK_DRAFT), "only a task draft carries where it runs");
     }
 
     /** The item as a view shows it: a page's text stays with the message, out of every poll. */
     public AssistantItem withoutPageText()
     {
         return ask.isEmpty() ? this : new AssistantItem(id, conversationId, at, kind, text, visible, onScreen, key, targets, notReady, receipt, list, draft, report, rule,
-                standards, ask.map(AssistantAsk::withoutText), read, slack, calendar, intent);
+                standards, ask.map(AssistantAsk::withoutText), read, slack, calendar, intent, taskDraft);
     }
 
     public static AssistantItem user(String conversationId, Instant at, String text, List<String> visible, Optional<String> onScreen, String key)
@@ -135,7 +139,8 @@ public record AssistantItem(
             Optional<Intent> intent)
     {
         return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.USER, text, visible, onScreen, Optional.of(key), ImmutableMap.of(), false, Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), ask, Optional.empty(), Optional.empty(), Optional.empty(), intent);
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), ask, Optional.empty(), Optional.empty(), Optional.empty(), intent,
+                Optional.empty());
     }
 
     public static AssistantItem reply(String conversationId, Instant at, String text, Map<String, AgendaTarget> targets)
@@ -147,14 +152,14 @@ public record AssistantItem(
     {
         return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.REPLY, text, ImmutableList.of(), Optional.empty(), Optional.empty(), targets, false,
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), read, Optional.empty(),
-                Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     public static AssistantItem receipt(String conversationId, Instant at, String text, AssistantReceipt receipt)
     {
         return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.RECEIPT, text, ImmutableList.of(), Optional.empty(), Optional.empty(), ImmutableMap.of(),
                 false, Optional.of(receipt), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     /** A reply-to-task receipt or an OPEN receipt under the original sender's key. */
@@ -162,21 +167,29 @@ public record AssistantItem(
     {
         return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.RECEIPT, text, ImmutableList.of(), Optional.empty(), Optional.of(key),
                 ImmutableMap.of(), false, Optional.of(receipt), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     public static AssistantItem list(String conversationId, Instant at, String title, AssistantList list)
     {
         return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.LIST, title, ImmutableList.of(), Optional.empty(), Optional.empty(), ImmutableMap.of(),
                 false, Optional.empty(), Optional.of(list), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     public static AssistantItem draft(String conversationId, Instant at, String title, AssistantDraft draft)
     {
         return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.DRAFT, title, ImmutableList.of(), Optional.empty(), Optional.empty(), ImmutableMap.of(),
                 false, Optional.empty(), Optional.empty(), Optional.of(draft), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+    }
+
+    /** A task the assistant drafted on the user's words, which are its text; only the user's Start button starts it. */
+    public static AssistantItem taskDraft(String conversationId, Instant at, String words, AssistantTaskDraft draft)
+    {
+        return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.TASK_DRAFT, words, ImmutableList.of(), Optional.empty(), Optional.empty(),
+                ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(draft));
     }
 
     /** A rule the assistant offers with the data behind it; saving it is the user's click. */
@@ -184,7 +197,7 @@ public record AssistantItem(
     {
         return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.RULE, why, ImmutableList.of(), Optional.empty(), Optional.empty(), ImmutableMap.of(),
                 false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(rule), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     /** A Slack message the assistant offers to send, in its exact words; only the user's Send posts it. */
@@ -192,7 +205,7 @@ public record AssistantItem(
     {
         return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.SLACK, words, ImmutableList.of(), Optional.empty(), Optional.empty(),
                 ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.of(send), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.of(send), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     /** An event, a move or an email offered from the Calendar, in its exact values; only the user's click sends it. */
@@ -200,7 +213,7 @@ public record AssistantItem(
     {
         return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.CALENDAR, offer.title(), ImmutableList.of(), Optional.empty(), Optional.empty(),
                 ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.of(offer), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.of(offer), Optional.empty(), Optional.empty());
     }
 
     /** A standing choice the user stated, which the assistant offers to keep as a Global skill; saving it is the user's click. */
@@ -208,7 +221,7 @@ public record AssistantItem(
     {
         return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.PREFERENCE, sentence, ImmutableList.of(), Optional.empty(), Optional.empty(),
                 ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     /** Pull request rules the user described, which the assistant offers to keep for briefs to check; saving them is the user's click. */
@@ -217,13 +230,13 @@ public record AssistantItem(
         checkArgument(!rules.isEmpty(), "pull request rules are empty");
         return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.STANDARDS, String.join("\n", rules), ImmutableList.of(), Optional.empty(),
                 Optional.empty(), ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(where),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     public static AssistantItem failure(String conversationId, Instant at, String reason, boolean notReady)
     {
         return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.FAILURE, reason, ImmutableList.of(), Optional.empty(), Optional.empty(), ImmutableMap.of(),
                 notReady, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 }

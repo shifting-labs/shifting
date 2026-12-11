@@ -2047,6 +2047,8 @@ function registerIpc(): void {
     backendJson(`${backendBase()}/api/assistant/answers`, jsonInit('POST', { conversationId, approvalId }, agentHeaders())));
   ipcMain.handle('assistant:drafted', (_event, conversationId: unknown, itemId: unknown) =>
     backendJson(`${backendBase()}/api/assistant/drafts`, jsonInit('POST', { conversationId, itemId }, agentHeaders())));
+  ipcMain.handle('assistant:start-draft', (_event, conversationId: unknown, itemId: unknown, words: unknown, notes: unknown) =>
+    backendJson(`${backendBase()}/api/assistant/task-drafts`, jsonInit('POST', { conversationId, itemId, words, notes }, agentHeaders())));
   ipcMain.handle('assistant:pull-acted', (_event, conversationId: unknown, ref: unknown, action: unknown) =>
     backendJson(`${backendBase()}/api/assistant/pull-actions`, jsonInit('POST', { conversationId, ref, action }, agentHeaders())));
   ipcMain.handle('assistant:rule', (_event, conversationId: unknown, itemId: unknown, text: unknown) =>

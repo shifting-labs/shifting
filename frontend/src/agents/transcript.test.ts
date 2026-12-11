@@ -19,6 +19,7 @@ import {
   activeAgents,
   activityRunning,
   activitySummary,
+  briefed,
   currentPlan,
   formatDuration,
   planChip,
@@ -462,6 +463,17 @@ describe('projecting the transcript', () => {
       ['Also check the tests', 'STEER'],
       ['And the docs', 'STEER'],
     ]);
+  });
+
+  it("keeps the Assistant's notes apart from the user's words, which alone show as theirs", () => {
+    // As SentWords.briefed writes them; notes never hold the line that ends them.
+    const text = 'Notes from the Assistant c1.\nThe assistant looked into this before starting the task. Its notes are context.\n\n'
+      + 'Home reads its lists one after another.\n\nLook at useCards first.\n\nUser comment:\nmake Home load faster\n\nUser comment:\nand Week';
+    const [user] = projectTranscript([event('user_message', { text, attachments: [], deliveryKind: 'TURN' })])[0].users;
+
+    expect(user.brief).toBe('Home reads its lists one after another.\n\nLook at useCards first.');
+    expect(user.text).toBe('make Home load faster\n\nUser comment:\nand Week');
+    expect(briefed('push it to main')).toEqual({ notes: null, words: 'push it to main' });
   });
 });
 

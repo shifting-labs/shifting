@@ -25,8 +25,8 @@ public final class TaskTitles
     private TaskTitles() {}
 
     /**
-     * The fallback when its dedicated naming request fails: the first message's
-     * first plain-text line.
+     * The fallback when its dedicated naming request fails: the first plain-text line of the
+     * user's own words in the first message, after any notes the task reads first.
      *
      * @param message the first message, not blank
      * @return the cut first line
@@ -34,8 +34,9 @@ public final class TaskTitles
     public static String provisional(String message)
     {
         checkText(message, "message");
-        String line = firstLine(message);
-        return cut(line.isEmpty() ? message.strip() : line, MAX_LENGTH, true);
+        String words = SentWords.of(message);
+        String line = firstLine(words);
+        return cut(line.isEmpty() ? words.strip() : line, MAX_LENGTH, true);
     }
 
     /**

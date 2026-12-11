@@ -198,9 +198,12 @@ const QUESTION = /^(?:what|why|how|when|where|who|which|whose|is|are|was|were|am
  * What the bar offers its words for, its guess first. The guess is made on this Mac with no model call: a question gets Just answer, words
  * on a task's page go on with that task, and anything else starts one.
  */
-export function intentChoices(text: string, onScreen: string | null): AssistantIntent[] {
+/** What the bar offers as rows; a brief is asked with Tab. */
+export type IntentChoice = Exclude<AssistantIntent, 'BRIEF'>;
+
+export function intentChoices(text: string, onScreen: string | null): IntentChoice[] {
   const words = text.trim();
-  const choices: AssistantIntent[] = onScreen?.startsWith('task:') === true ? ['THIS_TASK', 'TASK', 'ANSWER'] : ['TASK', 'ANSWER'];
+  const choices: IntentChoice[] = onScreen?.startsWith('task:') === true ? ['THIS_TASK', 'TASK', 'ANSWER'] : ['TASK', 'ANSWER'];
   return words.endsWith('?') || QUESTION.test(words) ? ['ANSWER', ...choices.filter(each => each !== 'ANSWER')] : choices;
 }
 
@@ -333,9 +336,10 @@ export function arrivedOpen(items: AssistantItemDto[], openedAt: number, followe
     && !item.key?.startsWith('companion:') && Date.parse(item.at) > openedAt && !followed.has(item.id)) ?? null;
 }
 
-/** The work items of the day's drafts that the user created, named by the receipts their clicks left. */
+/** What drafts' buttons made, named by the receipts the clicks left: the work items created and the tasks started. */
 export function createdDrafts(items: AssistantItemDto[]): ReadonlySet<string> {
-  return new Set(items.flatMap(item => item.receipt?.operation === 'CREATE_EPIC' && item.receipt.target?.id != null ? [item.receipt.target.id] : []));
+  return new Set(items.flatMap(item => (item.receipt?.operation === 'CREATE_EPIC' || item.receipt?.operation === 'START_TASK') && item.receipt.target?.id != null
+    ? [item.receipt.target.id] : []));
 }
 
 // Twins of AssistantRules.ANSWER, AssistantSlack.ANSWER and AssistantService's PREFERENCE_ANSWER and STANDARDS_ANSWER: the key of the

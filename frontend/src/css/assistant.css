@@ -1532,6 +1532,10 @@
   resize: vertical;
 }
 
+/* A task draft names its two boxes: the request is the user's words, the notes are context. */
+.assistant-draft__caption { display: block; margin-bottom: 4px; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
+.assistant-draft__words { min-height: 0; max-height: 160px; field-sizing: content; }
+
 .assistant-draft__title:disabled,
 .assistant-draft__body:disabled {
   background: var(--fill);
@@ -2165,6 +2169,9 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
 .task-pop__fold { display: inline-flex; align-items: center; gap: 4px; margin-left: -6px; padding: 2px 6px; border: 0; border-radius: var(--radius-sm);
   background: transparent; color: var(--muted-foreground); font: inherit; font-size: 13px; cursor: pointer; }
 .task-pop__fold:hover { background: var(--accent); color: var(--foreground); }
+.task-pop .agt-notes { align-items: flex-start; margin: 0; }
+.task-pop .agt-notes__fold { margin-left: -6px; }
+.task-pop .agt-notes__text { max-width: none; max-height: 200px; overflow-y: auto; }
 
 /* A narrow window keeps the page's own bar whole: the bar rests as its mark alone. */
 @media (max-width: 1279px) {

@@ -24,7 +24,7 @@ import type { AppNotice } from '../notices/contracts';
 import { settingsRoute } from '../settings/routes';
 import type { AgendaTargetDto, AssistantIntent, AssistantItemDto, AssistantReceiptDto, AssistantSummaryDto } from '../types';
 import { CONVERSATIONS_ROUTE, SUGGESTION, arrivedOpen, conversationRoute, conversationWhen, intentChoices, matchingConversations, onOpenAssistant, refLabel,
-  takesSuggestion } from './model';
+  takesSuggestion, type IntentChoice } from './model';
 import { openReceipt } from './openReceipt';
 import type { CardHost } from './ResultCards';
 import Transcript, { Digests } from './Transcript';
@@ -41,9 +41,9 @@ export const focusAskBar = (only = false): void => { window.dispatchEvent(new Cu
 type Outgoing = { conversation: string; text: string; screen: string | null; from: 'bar' | 'reply'; intent?: AssistantIntent };
 
 /** A row under the bar: something to do with its words, a conversation to go on with, or the list of them all. */
-type Choice = { kind: 'intent'; intent: AssistantIntent } | { kind: 'conversation'; summary: AssistantSummaryDto } | { kind: 'all' };
+type Choice = { kind: 'intent'; intent: IntentChoice } | { kind: 'conversation'; summary: AssistantSummaryDto } | { kind: 'all' };
 
-const INTENTS: Record<AssistantIntent, { name: string; icon: typeof Play; meta: (repository: string | null) => string }> = {
+const INTENTS: Record<IntentChoice, { name: string; icon: typeof Play; meta: (repository: string | null) => string }> = {
   ANSWER: { name: 'Just answer', icon: MessageSquareText, meta: () => 'No task; the answer shows under the bar' },
   TASK: { name: 'New task', icon: Play, meta: repository => repository === null ? 'Starts a task on your words' : `Starts a task in ${repository}` },
   THIS_TASK: { name: 'This task', icon: CornerDownRight, meta: () => 'Your words go into its next turn' },
@@ -322,6 +322,11 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
                 event.preventDefault();
                 ask('ANSWER');
               }
+              // With words in the bar, Tab asks for the task as a draft first: the Assistant's notes, which the user looks over and starts.
+              else if (event.key === 'Tab' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && typed !== '') {
+                event.preventDefault();
+                ask('BRIEF');
+              }
               else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && choices.length > 0) {
                 event.preventDefault();
                 setChosen((highlighted + (event.key === 'ArrowDown' ? 1 : choices.length - 1)) % choices.length);
@@ -368,6 +373,7 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
             {typed === '' ? <span>Type to ask</span> : null}
             <span><kbd>↑↓</kbd> choose</span>
             {typed !== '' && <span><kbd>↵</kbd> do it</span>}
+            {typed !== '' && <span><kbd>Tab</kbd> draft task</span>}
             {typed !== '' && <span><kbd>⌘↵</kbd> just answer</span>}
             <span><kbd>esc</kbd> close</span>
           </footer>

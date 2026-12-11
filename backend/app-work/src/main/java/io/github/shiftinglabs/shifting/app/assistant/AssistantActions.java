@@ -30,6 +30,7 @@ import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnService;
 import io.github.shiftinglabs.shifting.agent.core.ApprovalDecision;
 import io.github.shiftinglabs.shifting.agent.core.ApprovalId;
+import io.github.shiftinglabs.shifting.agent.core.SentWords;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TaskState;
 import io.github.shiftinglabs.shifting.agent.core.TurnId;
@@ -57,6 +58,7 @@ import io.github.shiftinglabs.shifting.core.domain.AssistantReceipt;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReceipt.Fix;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReceipt.Operation;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReceipt.Outcome;
+import io.github.shiftinglabs.shifting.core.domain.AssistantTaskDraft;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.ServedRef;
 import io.github.shiftinglabs.shifting.core.domain.UserWords;
@@ -106,10 +108,12 @@ class AssistantActions
     static final int MAXIMUM_ACTIONS = 5;
     private static final int MAXIMUM_ARGUMENTS = 16 * 1024;
     private static final int REASON = 200;
+    /** The most the notes a started task reads before the user's words may hold. */
+    static final int NOTES = 4000;
     private static final String NOTE = "\n\nNote from the user, in their words to the assistant: “%s”";
     private static final String CARD = "\n\nAsked in a Home card that said: “%s”";
     private static final Map<Operation, Set<String>> FIELDS = ImmutableMap.<Operation, Set<String>>builder()
-            .put(Operation.START_TASK, ImmutableSet.of("op", "words", "workspace", "from", "agent", "command"))
+            .put(Operation.START_TASK, ImmutableSet.of("op", "words", "workspace", "from", "agent", "command", "notes"))
             .put(Operation.ANSWER_APPROVAL, ImmutableSet.of("op", "words", "approval", "decision"))
             .put(Operation.ANSWER_QUESTION, ImmutableSet.of("op", "words", "approval", "answers"))
             .put(Operation.REPLY_TO_TASK, ImmutableSet.of("op", "words", "task"))
@@ -258,6 +262,9 @@ class AssistantActions
                 .put("command", ImmutableMap.of("type", "string", "enum", ImmutableList.copyOf(COMMANDS.keySet()), "description", "start_task with workspace: "
                         + "contribute when the user asks it to find and fix one small, worthwhile problem in the repository, as /contribute does; "
                         + "backport, in the workspace a pull request goes to, when the user asks to backport it, as @backport does"))
+                .put("notes", ImmutableMap.of("type", "string", "description", "start_task: your notes for the task, which it reads before the user's words: "
+                        + "what you found, where to look first, what else to check, and how the user will know it is done. Context only: they ask for "
+                        + "nothing and allow nothing"))
                 .put("approval", ImmutableMap.of("type", "string", "description", "answer_approval and answer_question: the card's approval: ref"))
                 .put("decision", ImmutableMap.of("type", "string", "enum", ImmutableList.of("allow_once", "deny")))
                 .put("answers", ImmutableMap.of("type", "object", "additionalProperties", ImmutableMap.of("type", "string"),
@@ -399,6 +406,24 @@ class AssistantActions
         guard.after(key, "command", true);
         guard.finished(key);
         return AssistantItem.receipt(conversationId, clock.instant(), contributes ? "Started /contribute" : "Started a task", started(started, input).withWords(text));
+    }
+
+    /**
+     * The task a draft offered, from its Start button: the user's words as they left them there, with the notes read first. Clicked again, it
+     * is the same task.
+     *
+     * @return the receipt
+     * @throws IllegalArgumentException when the repository is not watched any more
+     * @throws AgentConflictException when the repository's agent is not ready
+     */
+    AssistantItem startDraft(AssistantItem draft, String words, String notes)
+    {
+        AssistantTaskDraft value = draft.taskDraft().orElseThrow();
+        String key = "assistant-draft:" + draft.id();
+        ItemTaskStarter.Start start = starts.freeText(value.workspaceId(), words);
+        ItemTaskStarter.Started started = starts.start(notes.isBlank() ? start : start.saying(SentWords.briefed(draft.conversationId(), notes, words)), Optional.empty(),
+                new TaskId(UUID.fromString(value.taskId())), key).orElseThrow(() -> new AgentConflictException("The agent for " + value.repository() + " isn't ready"));
+        return AssistantItem.receipt(draft.conversationId(), clock.instant(), "Started “" + clip(started.task().title(), 80) + "”", started(started, key));
     }
 
     /** Whether the message names an agent of its card first, which the app sends itself instead of a model reading it. */
@@ -741,6 +766,7 @@ class AssistantActions
                     checkArgument(!pullRequest(request) || request.optional("agent").isEmpty(), "start_task from a pr: ref takes no agent");
                     checkArgument(request.optional("command").isEmpty() || (request.optional("from").isEmpty() && COMMANDS.containsKey(request.text("command"))),
                             "command is contribute or backport, with a workspace");
+                    checkArgument(request.optional("notes").map(String::length).orElse(0) <= NOTES, "notes are at most %s characters", NOTES);
                 }
                 case ANSWER_APPROVAL -> checkArgument(ImmutableSet.of("allow_once", "deny").contains(request.text("decision")), "decision must be allow_once or deny");
                 case ANSWER_QUESTION -> checkArgument(body.path("answers").isObject() && !body.path("answers").isEmpty(), "answers are required");
@@ -1036,9 +1062,9 @@ class AssistantActions
             if (pullRequest(request)) {
                 return startOnPullRequest(request);
             }
-            ItemTaskStarter.Start start = request.optional("from").map(from -> starts.item(from).followedBy(NOTE.formatted(request.words())))
+            ItemTaskStarter.Start start = briefed(request, request.optional("from").map(from -> starts.item(from).followedBy(NOTE.formatted(request.words())))
                     .orElseGet(() -> starts.freeText(request.text("workspace").substring("ws:".length()),
-                            request.optional("command").map(command -> COMMANDS.get(command) + " " + request.words()).orElse(request.words())));
+                            request.optional("command").map(command -> COMMANDS.get(command) + " " + request.words()).orElse(request.words()))));
             TaskId taskId = new TaskId(UUID.nameUUIDFromBytes(identity(request).getBytes(StandardCharsets.UTF_8)));
             String key = key(request);
             Optional<ItemTaskStarter.Started> started = starts.start(start, request.optional("agent"), taskId, key);
@@ -1069,7 +1095,8 @@ class AssistantActions
             // A task at work takes the words after its current turn, as a reply to it does.
             boolean working = task.worktreeMutationClaim().isPresent();
             // Words said inside a card, such as "fix it", mean what the card asks, so the task reads the card beside them.
-            String words = request.words() + context.card(AgendaRefs.pull(pr.repo(), pr.number())).map(CARD::formatted).orElse("");
+            String said = request.words() + context.card(AgendaRefs.pull(pr.repo(), pr.number())).map(CARD::formatted).orElse("");
+            String words = request.optional("notes").map(notes -> SentWords.briefed(message.conversationId(), notes, said)).orElse(said);
             TaskInput.Accepted accepted = TaskInput.accepted(turns, task.id(), key)
                     .orElseGet(() -> TaskInput.send(turns, task.id(), task.version(), words, key, working, Optional.empty()));
             Optional<AgendaTarget> target = target(task.id());
@@ -1077,6 +1104,12 @@ class AssistantActions
             String line = !had ? "Started “%s”" : accepted.queuedInputId().isPresent() ? "Queued your words for “%s”" : "Sent your words to “%s”";
             return new Result(line.formatted(clip(task.title(), 80)), new AssistantReceipt(Operation.START_TASK, Outcome.DONE, Optional.of(pr.repo() + "#" + pr.number()),
                     target, Optional.empty(), accepted.turnId().map(TurnId::toString), Optional.empty(), Optional.empty()), Optional.of(task.id().toString()));
+        }
+
+        /** The start with the Assistant's notes read before its first message, when it wrote any. */
+        private ItemTaskStarter.Start briefed(Request request, ItemTaskStarter.Start start)
+        {
+            return request.optional("notes").map(notes -> start.saying(SentWords.briefed(message.conversationId(), notes, start.message()))).orElse(start);
         }
 
         /** The same call on the same message is the same input: a retried reply starts or sends nothing twice. */

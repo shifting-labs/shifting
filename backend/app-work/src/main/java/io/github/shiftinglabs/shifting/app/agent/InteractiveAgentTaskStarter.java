@@ -22,6 +22,7 @@ import io.github.shiftinglabs.shifting.agent.core.AgentTaskNotFoundException;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskService;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnService;
 import io.github.shiftinglabs.shifting.agent.core.SendTiming;
+import io.github.shiftinglabs.shifting.agent.core.SentWords;
 import io.github.shiftinglabs.shifting.agent.core.StartAgentTurnCommand;
 import io.github.shiftinglabs.shifting.agent.core.StoreAgentAttachmentCommand;
 import io.github.shiftinglabs.shifting.agent.core.StoredAgentAttachment;
@@ -168,13 +169,15 @@ public class InteractiveAgentTaskStarter
             }
             AgentTask task = taskService.get(taskId);
             if (!replay) {
+                // A task is named, and its prompt filed, by the user's words, never by notes it reads before them.
+                String words = SentWords.of(start.message());
                 String context = source.map(issue -> "Issue #" + issue.number() + ": " + issue.title() + "\n" + issue.body()
-                                + "\n\nUser request:\n" + start.message())
+                                + "\n\nUser request:\n" + words)
                         .or(() -> jiraSource.map(issue -> "Jira " + issue.key() + ": " + issue.title() + "\n" + issue.body()
-                                + "\n\nUser request:\n" + start.message())).orElse(start.message());
+                                + "\n\nUser request:\n" + words)).orElse(words);
                 naming.schedule(taskId, start.laneId(), start.defaults(), context);
                 // Recent swallows its own failures, so filing the prompt never decides the response.
-                recent.taskPrompted(taskId.toString(), start.idempotencyKey(), start.message(), task.repository().toString(), task.laneId().value());
+                recent.taskPrompted(taskId.toString(), start.idempotencyKey(), words, task.repository().toString(), task.laneId().value());
             }
             return task;
         }

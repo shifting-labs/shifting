@@ -1526,6 +1526,14 @@
   margin-top: 12px;
 }
 
+/* The Assistant's notes a task read before the user's words fold under them, on the same side. */
+.agt-notes { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; margin-top: 4px; }
+.agt-notes__fold { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--muted-foreground); font: inherit; font-size: 13px; cursor: pointer; }
+.agt-notes__fold:hover { background: var(--accent); color: var(--foreground); }
+.agt-notes__text { max-width: 76%; margin: 0; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-xl);
+  color: var(--muted-foreground); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+
 .agt-user__bubble {
   max-width: 76%;
   background: var(--muted);

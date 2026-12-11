@@ -400,6 +400,14 @@ async function offersWhatEnterDoes(): Promise<void> {
     field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true }));
     await until(() => view.calls.sent.length === 4, '⌘↵ sends at once');
     assert(sent(3)[7] === 'ANSWER', `⌘↵ is always Just answer: ${JSON.stringify(sent(3))}`);
+
+    changeInput(field(), 'make Week load its lists together');
+    await settle();
+    assert(view.host.querySelector('.ask-bar__keys')?.textContent?.includes('Tab draft task') === true,
+      `The keys say what Tab does: ${view.host.querySelector('.ask-bar__keys')?.textContent}`);
+    press(field(), 'Tab');
+    await until(() => view.calls.sent.length === 5, 'Tab asks at once');
+    assert(sent(4)[1] === 'make Week load its lists together' && sent(4)[7] === 'BRIEF', `Tab asks for the task as a draft to look over: ${JSON.stringify(sent(4))}`);
   }
   finally { view.dispose(); }
 }
@@ -425,6 +433,10 @@ async function followsTasksFromPills(): Promise<void> {
   const hide = showPage();
   const media = window.matchMedia;
   const view = mount(VIEW, 0, NOTICES, tasks, undefined, undefined, { sendWordsToTask: async (...args: unknown[]) => { words.push(args); return { queued: false }; } });
+  // The working task was started by the Assistant, with its notes before the user's words.
+  history = [{ ...history[0], eventId: 'start-0', sequence: 0, type: 'user_message', payload: { attachments: [], deliveryKind: 'TURN',
+    text: 'Notes from the Assistant c0.\nThe assistant looked into this before starting the task.\n\nSnapshots are read in IcebergMetadata.\n\nUser comment:\nexpose the snapshot id' },
+  } as AgentEventEnvelope, ...history];
   const dock = createFixtureRoot();
   const draw = () => flushSync(() => dock.root.render(<div className="browser-workspace"><div className="ask-dock"><TaskPills notices={NOTICES} onActive={() => {}} /></div></div>));
   const pills = () => [...dock.host.querySelectorAll<HTMLButtonElement>('.task-pill')];
@@ -441,6 +453,12 @@ async function followsTasksFromPills(): Promise<void> {
       `It lists work, what waits on the user, and an unread report, in Running's order; a read one is not listed: ${JSON.stringify(rows.map(row => row.textContent))}`);
     rows[0].click();
     await until(() => popover()?.querySelector('.task-pop__steps li') != null, 'The working task opens to its newest steps');
+    const notes = element<HTMLButtonElement>('.task-pop .agt-notes__fold', dock.host, 'A task the Assistant started shows its notes');
+    assert(notes.getAttribute('aria-expanded') === 'false' && popover()?.querySelector('.agt-notes__text') === null, 'Folded, since its words are the request');
+    notes.click();
+    await settle();
+    assert(popover()?.querySelector('.agt-notes__text')?.textContent === 'Snapshots are read in IcebergMetadata.',
+      `Opened, they are what the task read first: ${popover()?.querySelector('.agt-notes__text')?.textContent}`);
     assert(popover()?.querySelector('.task-pop__meta')?.textContent?.startsWith('owner/repository · Working · ') === true,
       `Its line says where and how long: ${popover()?.querySelector('.task-pop__meta')?.textContent}`);
     const reply = element<HTMLTextAreaElement>('.assistant-reply-to textarea', dock.host, 'It has a box for its next turn');
@@ -898,6 +916,52 @@ const draftView = (created: boolean): AssistantViewDto => {
     receipt: { operation: 'CREATE_EPIC', outcome: 'DONE', detail: 'owner/repository#77', target: target('WORK', { id: 'w-new' }), page: null, turnId: null, fix: null, words: null } };
   return { ...VIEW, items: created ? [VIEW.items[0], draft, receipt] : [VIEW.items[0], draft] };
 };
+
+const taskDraftView = (started: boolean): AssistantViewDto => {
+  const draft: AssistantItemDto = { id: 'td1', conversationId: 'c0', at: '2026-10-16T07:06:10Z', kind: 'TASK_DRAFT', text: 'make Week load its lists together', targets: {},
+    notReady: false, receipt: null, list: null, draft: null, report: null,
+    taskDraft: { workspaceId: 'ws1', repository: 'owner/repository', notes: 'Week reads its lists one after another.', taskId: 't-new' } };
+  const receipt: AssistantItemDto = { id: 'c9', conversationId: 'c0', at: '2026-10-16T07:07:00Z', kind: 'RECEIPT', text: 'Started “Load Week’s lists together”',
+    targets: {}, notReady: false, list: null, draft: null, report: null,
+    receipt: { operation: 'START_TASK', outcome: 'DONE', detail: 'owner/repository · Claude Code', target: target('TASK', { id: 't-new' }), page: null, turnId: null, fix: null,
+      words: null } };
+  return { ...VIEW, items: started ? [VIEW.items[0], draft, receipt] : [VIEW.items[0], draft] };
+};
+
+/** Tab drafts the task first: the user's words and the Assistant's notes, which the user edits and starts with one click. */
+async function startsADraftedTask(): Promise<void> {
+  const starts: unknown[][] = [];
+  let started = false;
+  const view = mount(taskDraftView(false), 0, [], [], () => taskDraftView(started), () => taskDraftView(started), {
+    getAssistantConversation: async (id: string) => ({ ...taskDraftView(started), id }),
+    startAssistantDraft: async (...args: unknown[]) => { starts.push(args); started = true; },
+  });
+  try {
+    await settle();
+    const field = element<HTMLTextAreaElement>('.ask-bar__field textarea', view.host, 'The bar has its field');
+    changeInput(field, 'make Week load its lists together');
+    await settle();
+    press(field, 'Tab');
+    await until(() => view.host.querySelector('form.assistant-draft[aria-label="New task"]') !== null, 'The answer shows the task to look over');
+    const form = element<HTMLFormElement>('form.assistant-draft[aria-label="New task"]', view.host, 'The draft shows');
+    const words = element<HTMLTextAreaElement>('textarea[aria-label="Your words"]', form, 'It shows the words');
+    const notes = element<HTMLTextAreaElement>('textarea[aria-label="Notes for the task"]', form, 'It shows the notes');
+    assert(words.value === 'make Week load its lists together' && notes.value === 'Week reads its lists one after another.'
+      && form.querySelector('.assistant-draft__repo')?.textContent === 'owner/repository', 'The words are the request, the notes what the Assistant found, in its repository');
+    assert(starts.length === 0, 'Nothing starts until the user clicks');
+    changeInput(notes, 'Week reads its lists one after another. Keep Home as fast.');
+    await settle();
+    const start = element<HTMLButtonElement>('button[type="submit"]', form, 'It has one button');
+    assert(start.textContent === 'Start task', `Its button starts the task: ${start.textContent}`);
+    start.click();
+    await until(() => starts.length === 1, 'Start starts it');
+    assert(JSON.stringify(starts[0]) === '["c0","td1","make Week load its lists together","Week reads its lists one after another. Keep Home as fast."]',
+      `With the words and notes as the user left them: ${JSON.stringify(starts[0])}`);
+    await until(() => view.host.querySelector('form.assistant-draft') === null, 'Once started, the draft gives way to its receipt');
+    assert(view.host.querySelector('.assistant-receipt')?.textContent?.startsWith('Started “Load Week’s lists together”') === true, 'The receipt names the task');
+  }
+  finally { view.dispose(); }
+}
 
 async function createsADraftedIssueAsAnEpic(): Promise<void> {
   const steps: unknown[][] = [];
@@ -4247,7 +4311,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['waits in line while it answers', waitsInLineWhileItAnswers],
     ['stops a running reply', stopsARunningReply], ['shows a list as rows, cards or a timeline', showsAListAsRowsCardsOrATimeline],
     ['follows an open once when it arrives', followsAnOpenOnceWhenItArrives], ['completes a task from its card', completesATaskFromItsCard],
-    ['creates a drafted issue as an Epic', createsADraftedIssueAsAnEpic], ['reads the marks the assistant made', readsTheMarksTheAssistantMade],
+    ['creates a drafted issue as an Epic', createsADraftedIssueAsAnEpic], ['starts a drafted task', startsADraftedTask],
+    ['reads the marks the assistant made', readsTheMarksTheAssistantMade],
     ['acts on a pull request from its card', actsOnAPullRequestFromItsCard],
     ['asks to sign in when the model is not ready', asksToSignInWhenTheModelIsNotReady],
     ['reports what its tasks raised', reportsWhatItsTasksRaised], ['keeps the Assistant’s reading in the card', keepsTheAssistantsReadingInTheCard],

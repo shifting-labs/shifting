@@ -224,6 +224,17 @@ public class AssistantController
         assistant.drafted(request.conversationId(), request.itemId());
     }
 
+    /** A task the assistant drafted, started with the draft's own Start button and the words and notes the user left there; the conversation keeps its receipt. */
+    @PostMapping("/assistant/task-drafts")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void startDraft(@RequestBody TaskDraftRequest request)
+    {
+        checkConversation(request.conversationId());
+        checkText(request.itemId(), "itemId", REF);
+        checkText(request.words(), "words", AssistantService.MAXIMUM_TEXT);
+        assistant.startDraft(request.conversationId(), request.itemId(), request.words().strip(), Optional.ofNullable(request.notes()).orElse("").strip());
+    }
+
     /** A pull request the user approved, merged or closed with its card's own button in the panel; the conversation keeps its receipt. */
     @PostMapping("/assistant/pull-actions")
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -360,6 +371,11 @@ public class AssistantController
     public record AnsweredRequest(String conversationId, String approvalId) {}
 
     public record DraftedRequest(String conversationId, String itemId) {}
+
+    /**
+     * @param notes what the task reads before the words; empty for none
+     */
+    public record TaskDraftRequest(String conversationId, String itemId, String words, String notes) {}
 
     /**
      * @param ref the pull request's pr: ref

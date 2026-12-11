@@ -13,6 +13,7 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowUpRight, Check, ChevronDown, ChevronRight, ChevronUp, CircleHelp, LoaderCircle, TriangleAlert, X } from 'lucide-react';
+import AssistantNotes from '../agents/AssistantNotes';
 import { useRunningTasks } from '../agents/RunningTasks';
 import { IconButton } from '../cards/Card';
 import { zoomReference } from '../githubReference';
@@ -139,7 +140,7 @@ export default function TaskPills({ notices, onActive }: {
 /** One task under its pill: what it reported or asks, its newest steps, Stop, and a box for its next turn. */
 function TaskPopover({ pill, onClose }: { pill: TaskPill; onClose: () => void }) {
   const { task, state, notice } = pill;
-  const { steps, turnId } = useLive(task.id);
+  const { steps, turnId, brief } = useLive(task.id);
   const [stepsOpen, setStepsOpen] = useState(state === 'working');
   const [failure, setFailure] = useState<string | null>(null);
   const read = useMemo(() => notice === null ? NO_NOTICES : [notice], [notice]);
@@ -190,6 +191,7 @@ function TaskPopover({ pill, onClose }: { pill: TaskPill; onClose: () => void })
           )}
         </div>
       )}
+      {brief !== null && <AssistantNotes notes={brief} />}
       {state === 'working' && task.kind === 'TASK' && turnId !== null && <div className="task-pop__stop"><StopButton turnId={turnId} /></div>}
       {notice === null && task.kind === 'TASK' && <ReplyBox onSend={async (text, key) => { await sendToTask(task.id, text, key); }} onCancel={onClose} />}
       {failure !== null && <p className="assistant-error" role="alert">{failure}</p>}

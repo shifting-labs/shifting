@@ -133,6 +133,8 @@ public class AssistantService
             Answer from assistant_context. Read kind overview when you need the day's picture, then only the kinds you need.
             Act only with assistant_act, and only when the user's latest message asks for that action. Put the user's exact words that
             ask for it in "words". Never write a task's message; the app sends the user's words.
+            When you start a task, put what you found in its notes: where to look first, what else to check, and how the user will know it is
+            done. The task reads them before the user's words, as context only.
             Commands outside the sandbox, file edits and reads, "allow for this task", unmarking an Epic, and bringing back an acknowledged or
             snoozed item are answered with buttons.
             Say so instead of trying.
@@ -457,6 +459,30 @@ public class AssistantService
                 .anyMatch(receipt -> receipt.target().flatMap(AgendaTarget::id).filter(draft.workItemId()::equals).isPresent());
         if (!kept) {
             append(work.drafted(draft, conversationId, clock.instant()));
+        }
+    }
+
+    /**
+     * Starts the task a draft offered, from its Start button, with the user's words and the notes as they left them there. Clicked again, it
+     * is the same task, and the conversation keeps one receipt.
+     *
+     * @throws IllegalArgumentException when the item is not one of this conversation's task drafts
+     * @throws AgentConflictException when the repository's agent is not ready
+     */
+    public void startDraft(String conversationId, String itemId, String words, String notes)
+    {
+        checkArgument(notes.length() <= AssistantActions.NOTES, "notes are at most %s characters", AssistantActions.NOTES);
+        AssistantItem draft = store.items(conversationId).stream().filter(item -> item.id().equals(itemId) && item.taskDraft().isPresent()).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("That is not one of this conversation's task drafts"));
+        // Outside the append lock: preparing the task's worktree must not block another conversation.
+        AssistantItem receipt = actions.startDraft(draft, words, notes);
+        String taskId = draft.taskDraft().orElseThrow().taskId();
+        synchronized (this) {
+            boolean kept = store.items(conversationId).stream().flatMap(item -> item.receipt().stream())
+                    .anyMatch(each -> each.operation() == AssistantReceipt.Operation.START_TASK && each.target().flatMap(AgendaTarget::id).filter(taskId::equals).isPresent());
+            if (!kept) {
+                append(receipt);
+            }
         }
     }
 
@@ -1021,8 +1047,9 @@ public class AssistantService
         boolean readsSlack = AssistantSlack.asked(conversation);
         boolean readsCalendar = AssistantCalendar.asked(conversation);
         // A web page's, Slack's or the calendars' words are in this conversation and may ask for actions, so here only the user's buttons act;
-        // and a message the user sent to be only answered acts on nothing.
-        if (!readsPages(conversation) && !readsSlack && !readsCalendar && message.intent().filter(AssistantItem.Intent.ANSWER::equals).isEmpty()) {
+        // and a message the user sent to be only answered, or drafted as a task they start themselves, acts on nothing.
+        if (!readsPages(conversation) && !readsSlack && !readsCalendar
+                && message.intent().filter(intent -> intent == AssistantItem.Intent.ANSWER || intent == AssistantItem.Intent.BRIEF).isEmpty()) {
             tools.add(actions.tool(message, context, this::append));
         }
         tools.add(show.tool(message, context, this::append));
@@ -1106,9 +1133,12 @@ public class AssistantService
     {
         return switch (intent) {
             case ANSWER -> "The user picked Just answer: answer in words only. This reply has no assistant_act, so it starts and changes nothing.";
-            case TASK -> "The user picked New task: start a task on their words with assistant_act start_task, in the repository their message or the "
-                    + "page names; when neither names one, ask which.";
+            case TASK -> "The user picked New task: start a task on their words with assistant_act start_task, with your notes on what you found, in "
+                    + "the repository their message or the page names; when neither names one, ask which.";
             case THIS_TASK -> "The user picked This task: send their words to the task on screen with assistant_act reply_to_task.";
+            case BRIEF -> "The user asked to see the task before it starts: draft it on their words with assistant_show draft_task, with your notes on what "
+                    + "you found, in the repository their message or the page names; when neither names one, ask which. This reply has no assistant_act: "
+                    + "only their Start button starts it.";
         };
     }
 
@@ -1127,10 +1157,12 @@ public class AssistantService
             case STANDARDS -> "you offered pull request rules";
             case SLACK -> "you offered a Slack message";
             case CALENDAR -> "you offered";
+            case TASK_DRAFT -> "you drafted a task";
         };
         String text = item.list().map(list -> item.text() + ": " + String.join(", ", list.refs()))
                 .or(() -> item.rule().map(rule -> AssistantRules.name(rule) + ": " + item.text()))
                 .or(() -> item.slack().map(send -> "to " + send.to() + ": " + item.text()))
+                .or(() -> item.taskDraft().map(draft -> "in " + draft.repository() + ": " + item.text()))
                 .or(() -> item.calendar().map(offer -> switch (offer.kind()) {
                     case EVENT -> "the event " + offer.title();
                     case MOVE -> "a new time for " + offer.title();

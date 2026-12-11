@@ -542,6 +542,18 @@ describe('generated development request presentation', () => {
     expect(html([thread(message('ask', reply))], reply)).toContain('agt-user__bubble');
   });
 
+  it("shows the user's words as their message and folds the Assistant's notes under them", () => {
+    const markup = renderToStaticMarkup(<TurnView
+      turn={{ turnId: baseTurn.id, ordinal: 1, blocks: [], answer: null, startedAt: null, endedAt: null, outcome: null,
+        users: [{ id: 'start', text: 'make Home load faster', brief: 'Home reads its lists one after another.', attachments: [], delivery: 'TURN', at: '2026-01-01T12:00:00Z' }] }}
+      first={false} open={false} now={0} models={[]} durableTurns={{}} activityChoice={{}} previews={{}} agentLabels={{}}
+      onToggle={() => {}} onToggleActivity={() => {}} />);
+    expect(markup).toContain('<div class="agt-user__bubble"><div>make Home load faster</div></div>');
+    expect(markup).toContain('aria-expanded="false">Notes from the Assistant');
+    // Folded: the notes are context the task read, never the user's request.
+    expect(markup).not.toContain('Home reads its lists');
+  });
+
   it('uses Idle for settled runtime and preserves live automation and recovery precedence in task cards', () => {
     expect(taskHtml({ ...baseTurn, state: 'COMPLETED' })).toContain('>Idle<');
     const task = previewTask('workspace-1', baseTurn.taskId);

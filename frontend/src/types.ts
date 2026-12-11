@@ -2273,10 +2273,11 @@ export type AssistantItemDto = {
   id: string;
   conversationId: string;
   at: string;
-  kind: 'USER' | 'REPLY' | 'RECEIPT' | 'FAILURE' | 'LIST' | 'DRAFT' | 'REPORT' | 'RULE' | 'PREFERENCE' | 'STANDARDS' | 'SLACK' | 'CALENDAR';
+  kind: 'USER' | 'REPLY' | 'RECEIPT' | 'FAILURE' | 'LIST' | 'DRAFT' | 'REPORT' | 'RULE' | 'PREFERENCE' | 'STANDARDS' | 'SLACK' | 'CALENDAR' | 'TASK_DRAFT';
   /**
    * The user's words, the reply's Markdown, a receipt's or a report's line, a list's or a draft's title, the data behind an offered rule, an
-   * offered preference's sentence, offered pull request rules one a line, an offered Slack message's words, or why the reply failed.
+   * offered preference's sentence, offered pull request rules one a line, an offered Slack message's words, a task draft's request in the
+   * user's words, or why the reply failed.
    */
   text: string;
   /** Where each ref a reply names opens; only refs the conversation served. */
@@ -2300,6 +2301,8 @@ export type AssistantItemDto = {
   slack?: { serverId: string; channelId: string; threadTs: string | null; to: string } | null;
   /** An event, a move or an email offered from the Calendar, which only the user's click sends. */
   calendar?: AssistantCalendarOfferDto | null;
+  /** A task the Assistant drafted, which only the user's Start button starts. */
+  taskDraft?: AssistantTaskDraftDto | null;
   /** A message asked in the browser: the pages it was about. */
   ask?: AssistantAskDto | null;
   /** What a reply read to answer, such as "Read this page · Checked owner/repo#12". */
@@ -2375,6 +2378,9 @@ export type AttentionMarkDto = {
 
 /** The repository a drafted issue goes to, its description as drafted, and the local work item the click creates. */
 export type AssistantDraftDto = { workspaceId: string; repository: string; body: string; workItemId: string };
+
+/** Where a drafted task runs, the notes it reads before the user's words, and the id its Start button starts it under. */
+export type AssistantTaskDraftDto = { workspaceId: string; repository: string; notes: string; taskId: string };
 
 export type AssistantListStyle = 'ROWS' | 'CARDS' | 'TIMELINE';
 
@@ -2505,8 +2511,11 @@ export type AssistantPageDto = { url: string; title: string; read: WebPageRead['
 
 /** A question asked in the browser: its pages, the page in front first, and the text selected there. */
 export type AssistantAskDto = { pages: AssistantPageDto[]; quote?: string | null };
-/** What the user picks a message in the bar to do: only an answer, a new task, or the next turn of the task on screen. */
-export type AssistantIntent = 'ANSWER' | 'TASK' | 'THIS_TASK';
+/**
+ * What the user picks a message in the bar to do: only an answer, a new task, the next turn of the task on screen, or (Tab) a task drafted
+ * with the Assistant's notes for them to look over and start.
+ */
+export type AssistantIntent = 'ANSWER' | 'TASK' | 'THIS_TASK' | 'BRIEF';
 
 export type AgendaDay = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY';
 
@@ -3288,6 +3297,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   recordAssistantAnswer: (conversationId: string, approvalId: string) => Promise<void>;
   /** Keeps the receipt for a draft the user created with its own button. */
   recordAssistantDraft: (conversationId: string, itemId: string) => Promise<void>;
+  /** Starts a drafted task from its Start button, with the words and notes as the user left them; the conversation keeps the receipt. */
+  startAssistantDraft: (conversationId: string, itemId: string, words: string, notes: string) => Promise<void>;
   /** Saves a rule the assistant offered, as offered or edited, or with null leaves it unsaved; the conversation keeps the receipt. */
   answerAssistantRule: (conversationId: string, itemId: string, text: string | null) => Promise<void>;
   /** Saves a preference the assistant offered as a Global skill, as offered or reworded, or with null leaves it unsaved. */

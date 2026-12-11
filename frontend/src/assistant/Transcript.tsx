@@ -29,7 +29,7 @@ import type { SettingsSection } from '../settings/routes';
 import type { AgendaTargetDto, AssistantItemDto, AssistantReceiptDto, AssistantRowDto, AssistantViewDto } from '../types';
 import AssistantList from './AssistantList';
 import { ApprovalCard, NoticeCard, StopButton } from './Cards';
-import DraftCard from './DraftCard';
+import DraftCard, { TaskDraftCard } from './DraftCard';
 import PreferenceOfferCard from './PreferenceOfferCard';
 import RuleOfferCard from './RuleOfferCard';
 import SlackSendCard from './SlackSendCard';
@@ -179,7 +179,7 @@ function Entry({ item, waiting, rows, drafts, offersAnswered, model, retryable, 
   /** A message still in line behind the reply being written. */
   waiting: boolean;
   rows: Record<string, AssistantRowDto>;
-  /** The work items of the drafts the user already created. */
+  /** The work items of the drafts the user already created, and the tasks of those they started. */
   drafts: ReadonlySet<string>;
   /** The offered rules and preferences the user already saved or left unsaved. */
   offersAnswered: ReadonlySet<string>;
@@ -203,6 +203,7 @@ function Entry({ item, waiting, rows, drafts, offersAnswered, model, retryable, 
   if (item.kind === 'REPLY') return <div className="assistant-reply">{renderMarkdown(linkRefs(item.text, item.targets))}</div>;
   if (item.kind === 'LIST') return <AssistantList item={item} rows={rows} onOpen={onOpen} onComplete={onComplete} onPull={onPull} />;
   if (item.kind === 'DRAFT') return <DraftCard item={item} created={item.draft !== null && drafts.has(item.draft.workItemId)} onCreated={onRefresh} onOpen={onOpen} />;
+  if (item.kind === 'TASK_DRAFT') return <TaskDraftCard item={item} started={item.taskDraft != null && drafts.has(item.taskDraft.taskId)} onStarted={onRefresh} />;
   if (item.kind === 'RULE') return <RuleOfferCard item={item} answered={offersAnswered.has(item.id)} onAnswered={onRefresh} />;
   if (item.kind === 'PREFERENCE') return <PreferenceOfferCard item={item} answered={offersAnswered.has(item.id)} onAnswered={onRefresh} />;
   if (item.kind === 'STANDARDS') return <StandardsOfferCard item={item} answered={offersAnswered.has(item.id)} onAnswered={onRefresh} />;

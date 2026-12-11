@@ -33,6 +33,7 @@ import { useTimeLeft } from '../useNow';
 import { MEMORY_CHANGED } from '../memory/model';
 import type { AgentIssueSourceDto,AgentApprovalDecision,AgentAttachmentDto,AgentPendingApprovalDto,AgentQueuedInputDto,AgentStreamConnectionState,AgentTurnDto,AssistantSuggestionDto,ModelOptionDto,ModelProviderDto } from '../types';
 import { AgentMark } from './AgentMark';
+import AssistantNotes from './AssistantNotes';
 import { developmentTurnRequest,draftPullRequestRequest,refineSummaryRequest } from './DevelopmentFacts';
 import { ciAutofixRequest } from './ciAutofix';
 import { assistantAnswer, workflowRequest } from './WorkflowRequest';
@@ -1005,6 +1006,7 @@ export function TurnView({ turn, repository, workspaceId, first, open, now, mode
               </WorkItemPrompt>
             )}
           </div>}
+          {user.brief != null && <AssistantNotes notes={user.brief} />}
         </React.Fragment>
       ); })}
       {hasLog && (

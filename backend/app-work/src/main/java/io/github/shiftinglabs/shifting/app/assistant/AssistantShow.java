@@ -30,6 +30,7 @@ import io.github.shiftinglabs.shifting.core.domain.AssistantReceipt;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReceipt.Operation;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReceipt.Outcome;
 import io.github.shiftinglabs.shifting.core.domain.AssistantStandards;
+import io.github.shiftinglabs.shifting.core.domain.AssistantTaskDraft;
 import io.github.shiftinglabs.shifting.core.domain.UserWords;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
@@ -81,6 +82,7 @@ class AssistantShow
             "list", ImmutableSet.of("op", "style", "title", "refs"),
             "open", ImmutableSet.of("op", "ref", "page", "tab", "words"),
             "draft_epic", ImmutableSet.of("op", "workspace", "title", "body"),
+            "draft_task", ImmutableSet.of("op", "workspace", "words", "notes"),
             "preference", ImmutableSet.of("op", "body"),
             "standards", ImmutableSet.of("op", "rules", "workspace"));
     // Twins of WORKSPACE_TABS in AppSidebar.tsx, by the names the app shows.
@@ -149,16 +151,19 @@ class AssistantShow
                 .put("page", ImmutableMap.of("type", "string", "enum", ImmutableList.copyOf(PAGES.keySet()), "description", "open: a page of the app or a Settings section"))
                 .put("tab", ImmutableMap.of("type", "string", "enum", ImmutableList.copyOf(TABS.keySet()), "description", "open with a ws: ref: the repository's tab, home "
                         + "by default; prs is Pull requests, issues is Work items, context is Memory"))
-                .put("words", ImmutableMap.of("type", "string", "description", "open: the user's exact words in their latest message that ask for it"))
+                .put("words", ImmutableMap.of("type", "string", "description", "open: the user's exact words in their latest message that ask for it; draft_task: "
+                        + "their exact words that say what the task is to do"))
                 .put("workspace", ImmutableMap.of("type", "string", "description", "draft_epic: the ws: ref from start_options of the repository the issue goes to; "
-                        + "standards: that ref only when the user named one repository, left out for every repository"))
+                        + "draft_task: the repository the task runs in; standards: that ref only when the user named one repository, left out for every repository"))
+                .put("notes", ImmutableMap.of("type", "string", "description", "draft_task: your notes for the task, as start_task takes them, for the user to edit"))
                 .put("body", ImmutableMap.of("type", "string", "description", "draft_epic: the issue's description for the user to edit; preference: the standing "
                         + "choice in one sentence, in the user's words"))
                 .put("rules", ImmutableMap.of("type", "array", "items", ImmutableMap.of("type", "string"), "maxItems", STANDARDS,
                         "description", "standards: each check a pull request must pass to be good, one check a rule, in the user's words"))
                 .buildOrThrow(), "op");
         return ReviewTool.of(NAME, "Show the user several items as a list in the panel, which the app draws from its own data; open a page, a repository or an "
-                + "item when the user's latest message asks, with a receipt; draft a new issue that the user edits and creates as an Epic with a click; "
+                + "item when the user's latest message asks, with a receipt; draft a new issue that the user edits and creates as an Epic with a click; draft a task "
+                + "with your notes, which the user looks over and starts with a click; "
                 + "offer to keep a standing choice the user stated, or the rules they said make a pull request good, which they save with a click; or "
                 + "make today's agenda when the user's latest message asks.", schema,
                 arguments -> call(message, context, items, arguments));
@@ -174,6 +179,7 @@ class AssistantShow
                 case "open" -> open(message, context, items, body);
                 case "preference" -> preference(message, items, body);
                 case "standards" -> standards(message, context, items, body);
+                case "draft_task" -> draftTask(message, context, items, body);
                 default -> draft(message, context, items, body);
             };
         }
@@ -272,6 +278,29 @@ class AssistantShow
                 clip(body.path("body").asText("").strip(), DRAFT_BODY), UUID.randomUUID().toString());
         items.accept(AssistantItem.draft(message.conversationId(), clock.instant(), clip(title, DRAFT_TITLE), draft));
         return reply("done", "Showed the draft; the user edits it and creates the issue as an Epic with a click", ImmutableList.of());
+    }
+
+    /** Puts a task on the user's words in front of them with the notes it would read first; the assistant itself starts nothing. */
+    private String draftTask(AssistantItem message, AssistantContext context, Consumer<AssistantItem> items, JsonNode body)
+    {
+        String repository = body.path("workspace").asText("").strip();
+        String words = body.path("words").asText("").strip();
+        checkArgument(repository.startsWith("ws:"), "draft_task needs a ws: ref");
+        Optional<String> unsaid = UserWords.unsaid(message.text(), words);
+        if (unsaid.isPresent()) {
+            return reply("refused", unsaid.orElseThrow(), ImmutableList.of());
+        }
+        if (!actions.shown(message, context).contains(repository)) {
+            return reply("refused", "That repository isn't on screen or handed out in this conversation; read start_options first", ImmutableList.of());
+        }
+        Optional<Workspace> watched = workspaces.findById(repository.substring("ws:".length()));
+        if (watched.isEmpty()) {
+            return reply("refused", "That repository is not watched any more", ImmutableList.of());
+        }
+        AssistantTaskDraft draft = new AssistantTaskDraft(watched.orElseThrow().id(), watched.orElseThrow().monitoredRepository().fullName(),
+                clip(body.path("notes").asText("").strip(), AssistantActions.NOTES), UUID.randomUUID().toString());
+        items.accept(AssistantItem.taskDraft(message.conversationId(), clock.instant(), words, draft));
+        return reply("done", "Showed the draft; the user looks it over and starts the task with a click", ImmutableList.of());
     }
 
     /** Puts a standing choice the user stated in front of them to save as a Global skill; the assistant itself saves nothing. */

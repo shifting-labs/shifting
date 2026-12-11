@@ -70,6 +70,7 @@ import io.github.shiftinglabs.shifting.core.domain.AssistantReceipt;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReport;
 import io.github.shiftinglabs.shifting.core.domain.AssistantSlackSend;
 import io.github.shiftinglabs.shifting.core.domain.AssistantStandards;
+import io.github.shiftinglabs.shifting.core.domain.AssistantTaskDraft;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import io.github.shiftinglabs.shifting.integration.google.GoogleCalendars;
@@ -360,12 +361,20 @@ class TestAssistantConversation
         waitForReply();
         assertThat(prompts.get(2)).contains("On screen: task:t1", "The user picked This task: send their words to the task on screen with assistant_act reply_to_task.");
 
+        // Tab: the task drafted for the user to look over, so the reply starts nothing itself.
+        results.add(CompletableFuture.completedFuture(completed("Here is the task.")));
+        assistant.send(C1, "make Week load its lists together", ImmutableList.of(), Optional.empty(), "key-4", ImmutableList.of(), Optional.empty(),
+                Optional.of(AssistantItem.Intent.BRIEF), () -> {});
+        waitForReply();
+        assertThat(agent.opened().get(3).options().tools()).extracting(tool -> tool.name()).containsExactly("assistant_context", "assistant_show");
+        assertThat(prompts.get(3)).contains("The user asked to see the task before it starts: draft it on their words with assistant_show draft_task");
+
         // Without a pick, the Assistant decides as before.
         results.add(CompletableFuture.completedFuture(completed("Nothing waits.")));
-        assistant.send(C1, "anything else?", ImmutableList.of(), Optional.empty(), "key-4");
+        assistant.send(C1, "anything else?", ImmutableList.of(), Optional.empty(), "key-5");
         waitForReply();
-        assertThat(prompts.get(3)).doesNotContain("The user picked");
-        assertThat(agent.opened().get(3).options().tools()).extracting(tool -> tool.name()).contains("assistant_act");
+        assertThat(prompts.get(4)).doesNotContain("The user picked", "The user asked");
+        assertThat(agent.opened().get(4).options().tools()).extracting(tool -> tool.name()).contains("assistant_act");
     }
 
     @Test
@@ -713,6 +722,37 @@ class TestAssistantConversation
         assertThatThrownBy(() -> assistant.drafted(C1, store.items(C1).getFirst().id())).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("That is not one of this conversation's drafts");
         assertThatThrownBy(() -> assistant.drafted(C2, drafted.id())).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void startsADraftedTaskFromItsStartButtonWithOneReceipt()
+            throws Exception
+    {
+        AssistantTaskDraft draft = new AssistantTaskDraft("ws1", "owner/repository", "Start with useCards.", UUID.randomUUID().toString());
+        AssistantItem drafted = AssistantItem.taskDraft(C1, now.get(), "make Week load its lists together", draft);
+        store.add(AssistantItem.user(C1, now.get(), "make Week load its lists together", ImmutableList.of(), Optional.empty(), "key-1"));
+        store.add(drafted);
+        when(actions.startDraft(drafted, "make Week load its lists together", "Start with useCards and Week.tsx.")).thenReturn(AssistantItem.receipt(C1, now.get(),
+                "Started “Load Week's lists together”", new AssistantReceipt(AssistantReceipt.Operation.START_TASK, AssistantReceipt.Outcome.DONE,
+                        Optional.of("owner/repository"), Optional.of(AgendaTarget.of(AgendaTarget.Kind.TASK, "ws1", draft.taskId())), Optional.empty(), Optional.empty(),
+                        Optional.empty(), Optional.empty())));
+
+        MockMvc http = standaloneSetup(new AssistantController(assistant, mock(AssistantSettings.class), mock(Lately.class), mock(GrowthView.class),
+                        mock(AssistantDecisions.class)))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+        http.perform(post("/api/assistant/task-drafts").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"conversationId\": \"" + C1 + "\", \"itemId\": \"" + drafted.id() + "\", \"words\": \" make Week load its lists together \", "
+                                + "\"notes\": \"Start with useCards and Week.tsx.\"}"))
+                .andExpect(status().isNoContent());
+        // A second click finds the task the first one started, and the conversation keeps one receipt.
+        assistant.startDraft(C1, drafted.id(), "make Week load its lists together", "Start with useCards and Week.tsx.");
+        verify(actions, times(2)).startDraft(drafted, "make Week load its lists together", "Start with useCards and Week.tsx.");
+        assertThat(store.items(C1)).extracting(AssistantItem::kind).containsExactly(USER, AssistantItem.Kind.TASK_DRAFT, RECEIPT);
+
+        assertThatThrownBy(() -> assistant.startDraft(C1, store.items(C1).getFirst().id(), "go", "")).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("That is not one of this conversation's task drafts");
+        assertThatThrownBy(() -> assistant.startDraft(C1, drafted.id(), "go", "x".repeat(4001))).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("notes are at most 4000 characters");
     }
 
     @Test
@@ -1210,7 +1250,7 @@ class TestAssistantConversation
                 Optional.empty(), ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.of(new AssistantReport(AssistantReport.State.RESULT_READY, "finished:t1", STARTED, Optional.empty(), Optional.empty(), ImmutableList.of(),
                         ImmutableList.of(), Optional.empty())),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
         slow.complete(completed("First reply"));
         waitForReply();
 
@@ -1241,7 +1281,7 @@ class TestAssistantConversation
                 ImmutableList.of(), Optional.empty(), Optional.empty(), ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.of(new AssistantReport(AssistantReport.State.RESULT_READY, "finished:t1", STARTED, Optional.empty(), Optional.empty(), ImmutableList.of(),
                         ImmutableList.of(), Optional.empty())),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
         store.add(ready);
         now.set(asked.plusSeconds(400));
         when(actions.reply(C1, new TaskId(UUID.fromString(STARTED_ID)), "also update the README", "reply-1")).thenAnswer(call -> AssistantItem.receipt(C1, now.get(),
@@ -1351,7 +1391,7 @@ class TestAssistantConversation
                 Optional.empty(), Optional.empty(), ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.of(new AssistantReport(AssistantReport.State.RESULT_READY, "finished:t1", STARTED, Optional.empty(), Optional.empty(), ImmutableList.of(),
                         ImmutableList.of(), Optional.empty())),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
         doAnswer(call -> {
             call.<Consumer<AssistantItem>>getArgument(0).accept(result);
             return null;

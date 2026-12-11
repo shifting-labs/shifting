@@ -636,6 +636,7 @@ const bridge: Bridge = {
   retryAssistant: invoke('assistant:retry'),
   recordAssistantAnswer: invoke('assistant:answered'),
   recordAssistantDraft: invoke('assistant:drafted'),
+  startAssistantDraft: invoke('assistant:start-draft'),
   answerAssistantRule: invoke('assistant:rule'),
   answerAssistantPreference: invoke('assistant:preference'),
   answerAssistantStandards: invoke('assistant:standards'),

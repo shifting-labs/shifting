@@ -144,9 +144,21 @@ export function agentDisplayName(label: string): string {
     .replace(/\b(?:api|ci|cli|pr|sdk|ui)\b/gi, word => word.toUpperCase());
 }
 
+// Mirrors SentWords.briefed: the notes the Assistant wrote when it started the task, then the user's words.
+const BRIEFED = /^Notes from the Assistant \S+\.\n[^\n]*\n\n([\s\S]*?)\n\nUser comment:\n([\s\S]*)$/;
+
+/** A message's Assistant notes apart from the user's words, which alone show as theirs. */
+export function briefed(text: string): { notes: string | null; words: string } {
+  const match = BRIEFED.exec(text);
+  return match === null ? { notes: null, words: text } : { notes: match[1], words: match[2] };
+}
+
 type UserBlock = {
   id: string;
+  /** The user's own words; the Assistant's notes are apart, in brief. */
   text: string;
+  /** The notes the Assistant wrote when it started the task, which the task read first. */
+  brief?: string | null;
   attachments: Array<{ id: string; name: string; mediaType: string }>;
   delivery: string;
   at: string;
@@ -338,15 +350,18 @@ class TurnBuilder {
 
   apply(event: AgentEventEnvelope): void {
     switch (event.type) {
-      case 'user_message':
+      case 'user_message': {
+        const { notes, words } = briefed(event.payload.text);
         this.turn.users.push({
           id: event.eventId,
-          text: event.payload.text,
+          text: words,
+          brief: notes,
           attachments: event.payload.attachments.map((attachment) => ({ ...attachment })),
           delivery: event.payload.deliveryKind,
           at: event.occurredAt,
         });
         break;
+      }
       case 'assistant_message':
         this.message(event);
         break;

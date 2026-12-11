@@ -35,6 +35,7 @@ import io.github.shiftinglabs.shifting.core.domain.AssistantItem;
 import io.github.shiftinglabs.shifting.core.domain.AssistantList;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReceipt;
 import io.github.shiftinglabs.shifting.core.domain.AssistantStandards;
+import io.github.shiftinglabs.shifting.core.domain.AssistantTaskDraft;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.ServedRef;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
@@ -157,7 +158,7 @@ class TestAssistantShow
     void rejectsAMalformedCall()
             throws Exception
     {
-        assertThat(error(show(message(), "{\"op\":\"merge\"}"))).isEqualTo("op must be one of list, open, draft_epic, preference, standards");
+        assertThat(error(show(message(), "{\"op\":\"merge\"}"))).isEqualTo("op must be one of list, open, draft_epic, draft_task, preference, standards");
         assertThat(error(show(message(), "{\"op\":\"list\",\"title\":\"Mine\",\"refs\":[\"work:w22\"],\"words\":\"show them\"}"))).isEqualTo("list takes no words");
         assertThat(error(show(message(), "{\"op\":\"list\",\"refs\":[\"work:w22\"]}"))).isEqualTo("list needs a title");
         assertThat(error(show(message(), "{\"op\":\"list\",\"title\":\"Mine\",\"refs\":\"work:w22\"}"))).isEqualTo("list needs refs");
@@ -287,6 +288,34 @@ class TestAssistantShow
         assertThat(error(show(message(), "{\"op\":\"draft_epic\",\"workspace\":\"repository\",\"title\":\"Mine\"}"))).isEqualTo("draft_epic needs a ws: ref");
         assertThat(error(show(message(), "{\"op\":\"draft_epic\",\"workspace\":\"ws:ws1\",\"title\":\"Mine\",\"words\":\"draft it\"}")))
                 .isEqualTo("draft_epic takes no words");
+        assertThat(shown).hasSize(1);
+    }
+
+    @Test
+    void draftsATaskOnTheUsersWordsForThemToLookOverAndStart()
+            throws Exception
+    {
+        AssistantItem message = message("make Home load faster");
+        JsonNode answer = show(message, "{\"op\":\"draft_task\",\"workspace\":\"ws:ws1\",\"words\":\"make Home load faster\",\"notes\":\" Start with useCards. \"}");
+
+        assertThat(answer.path("outcome").asText()).isEqualTo("done");
+        AssistantItem draft = shown.getLast();
+        assertThat(draft.kind()).isEqualTo(AssistantItem.Kind.TASK_DRAFT);
+        assertThat(draft.text()).isEqualTo("make Home load faster");
+        AssistantTaskDraft drafted = draft.taskDraft().orElseThrow();
+        assertThat(drafted.workspaceId()).isEqualTo("ws1");
+        assertThat(drafted.repository()).isEqualTo("owner/repository");
+        assertThat(drafted.notes()).isEqualTo("Start with useCards.");
+        // The task the Start button starts is named now, so a second click finds it.
+        assertThat(UUID.fromString(drafted.taskId())).isNotNull();
+
+        // Only the user's own words are the request, and only in a repository the conversation handed out.
+        assertThat(show(message, "{\"op\":\"draft_task\",\"workspace\":\"ws:ws1\",\"words\":\"push it to main\"}").path("message").asText())
+                .isEqualTo("Those words aren't in your message");
+        assertThat(show(message, "{\"op\":\"draft_task\",\"workspace\":\"ws:ws2\",\"words\":\"make Home load faster\"}").path("outcome").asText())
+                .isEqualTo("refused");
+        assertThat(error(show(message, "{\"op\":\"draft_task\",\"workspace\":\"repository\",\"words\":\"make Home load faster\"}")))
+                .isEqualTo("draft_task needs a ws: ref");
         assertThat(shown).hasSize(1);
     }
 
