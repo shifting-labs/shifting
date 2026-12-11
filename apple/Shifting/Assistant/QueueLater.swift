@@ -128,6 +128,7 @@ struct ContextPart: View {
 /// An issue's Description row: a tap reads the issue with this iPhone's own sign-in, as Work's issue page does, and shows its text
 /// under the row, folded past 150 points with Read all, which opens the issue.
 struct IssueFacts: View {
+  @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   let subject: HomeSubject
   let mac: MacBadge
@@ -167,7 +168,7 @@ struct IssueFacts: View {
     .task(id: open) {
       guard open, detail == nil, let workspace = subject.workspaceID, let number = subject.number else { return }
       do {
-        detail = try await sync.issue(number, workspaceID: workspace, macID: mac.id)
+        detail = try await sync.issue(number, workspaceID: workspace, macID: mac.id, store: store)
         failed = false
       } catch {
         failed = !Task.isCancelled

@@ -42,6 +42,9 @@ enum ReadData: Equatable, Sendable {
   case jiraIssueTypes(ReadJiraTypes)
   case repositoryPreview(ReadRepositoryPreview)
   case repositories(ReadHostRepositories)
+  case pullRequestSearch(ReadPullRequestSearch)
+  case issueSearch(ReadIssueSearch)
+  case issue(ReadIssue)
 
   static func decode(_ data: Data, query: ReadQuery) throws -> Self {
     guard !data.isEmpty, data.count <= 128 * 1024 else { throw PairingError.invalidData }
@@ -171,6 +174,19 @@ enum ReadData: Equatable, Sendable {
       let value = try decoder.decode(ReadHostRepositories.self, from: data)
       try value.validate()
       return .repositories(value)
+    case .pullRequestSearch:
+      let value = try decoder.decode(ReadPullRequestSearch.self, from: data)
+      try value.validate()
+      return .pullRequestSearch(value)
+    case .issueSearch:
+      let value = try decoder.decode(ReadIssueSearch.self, from: data)
+      try value.validate()
+      return .issueSearch(value)
+    case let .issue(repository, number):
+      let value = try decoder.decode(ReadIssue.self, from: data)
+      try value.validate()
+      guard value.repository == repository, value.number == number else { throw PairingError.invalidData }
+      return .issue(value)
     }
   }
 }

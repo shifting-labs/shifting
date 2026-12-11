@@ -393,6 +393,9 @@ opened it, which may be a Mac's. A Mac's repository, or one only the phone
 follows, goes to the host by its GitHub.com name, and the phone shows the answer
 under that repository as it would show its own read. A change goes to the host
 too, under the host's own account from its last answer, never from the phone.
+The GitHub tab's pull request and issue lists, and an issue's page, are the
+host's reads too: it runs the phone's own GitHub.com searches with its sign-in,
+and each row stays in the repository the phone listed it under.
 With the server down, a page keeps what it showed, marked as not fresh, and says
 the server can't be reached; changes are refused the same way.
 

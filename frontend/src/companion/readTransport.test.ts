@@ -291,3 +291,39 @@ it('routes a page of open tasks with its search and keeps only their row fields'
   expect(() => readProjection({ ...query, pageSize: 1 }, { ...page, pageSize: 1, tasks: [row, row] })).toThrow();
 });
 
+
+it('routes a Cloud host’s GitHub.com searches and issue page and keeps only the rows the phone shows', () => {
+  const search = { kind: 'pullRequestSearch' as const, repositories: ['owner/app', 'owner/site.io'], involvement: 'reviewRequested', closed: false,
+    text: 'fix upload', requester: true, after: null };
+  expect(readRequests([{ request: signed, query: search }])).toEqual([{ request: signed, query: search }]);
+  expect(readRoute(search)).toBe('/github/pull-requests?repository=owner%2Fapp&repository=owner%2Fsite.io&involvement=reviewRequested&closed=false'
+    + '&text=fix+upload&requester=true');
+  const issues = { kind: 'issueSearch' as const, repositories: ['owner/app'], involvement: 'mentioned', closed: true, text: '', after: 'Y3Vyc29y' };
+  expect(readRoute(readRequests([{ request: signed, query: issues }])[0].query)).toBe('/github/issues?repository=owner%2Fapp&involvement=mentioned&closed=true&text=&after=Y3Vyc29y');
+  const page = { kind: 'issue' as const, repository: 'owner/app', number: 12 };
+  expect(readRoute(readRequests([{ request: signed, query: page }])[0].query)).toBe('/github/issues/12?repository=owner%2Fapp');
+  for (const unsafe of [{ ...search, repositories: [] }, { ...search, repositories: ['owner/..'] }, { ...search, repositories: ['owner'] },
+    { ...search, involvement: 'everyone' }, { ...search, text: 'a\nb' }, { ...issues, after: '' }, { ...page, repository: '../app' }, { ...page, number: 0 }]) {
+    expect(() => readRequests([{ request: signed, query: unsafe }])).toThrow();
+  }
+
+  const row = { repository: 'owner/app', number: 7, title: 'Fix the upload', author: 'sam', state: 'open', draft: false, updatedAt: 1, endedAt: null,
+    headSha: 'abc', requestedReviewers: ['core'], viewerRequested: true, reviewRequester: 'lee', checks: 'failing', checkCounts: { passed: 5, failed: 1, pending: 2 },
+    comments: 3, labels: ['bug'], reviewDecision: null };
+  const found = { version: 1, generatedAt: 2, truncated: false, viewer: 'alex', pullRequests: [row], next: 'bmV4dA' };
+  expect(JSON.parse(Buffer.from(readProjection(search, { ...found, pullRequests: [{ ...row, url: 'https://github.com/owner/app/pull/7' }] }), 'base64').toString()))
+    .toEqual(found);
+  expect(() => readProjection(search, { ...found, pullRequests: Array(26).fill(row) })).toThrow();
+  expect(() => readProjection(search, { ...found, pullRequests: [{ ...row, state: 'draft' }] })).toThrow();
+
+  const issue = { repository: 'owner/app', number: 12, title: 'Uploads fail', author: 'ghost', closed: true, updatedAt: 3, labels: [], comments: 2,
+    linkedPullRequests: 1 };
+  const detail = { version: 1, generatedAt: 4, truncated: false, repository: 'owner/app', number: 12, issue, body: 'Large files fail.',
+    url: 'https://github.com/owner/app/issues/12', comments: [{ author: 'sam', at: 5, body: 'Same here.' }], assignees: ['alex'], milestone: null,
+    linked: [{ number: 7, title: 'Fix the upload', closed: true }] };
+  expect(JSON.parse(Buffer.from(readProjection(page, detail), 'base64').toString())).toEqual(detail);
+  expect(() => readProjection(page, { ...detail, repository: 'owner/other' })).toThrow();
+  expect(() => readProjection(page, { ...detail, number: 13 })).toThrow();
+  expect(JSON.parse(Buffer.from(readProjection(issues, { version: 1, generatedAt: 2, truncated: false, issues: [issue], next: null }), 'base64').toString()).issues)
+    .toEqual([issue]);
+});

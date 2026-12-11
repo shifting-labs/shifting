@@ -1525,8 +1525,22 @@ struct CompanionSyncServiceTests {
     let onHost = try fixture.linked(service, as: host)
     onHost.refusal = "Seen by the host"
     onHost.reply = { query in
-      guard query == .pullRequest(workspaceID: named, number: 7) else { return nil }
       let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+      let issue: [String: Any] = ["repository": "owner/workspace-1", "number": 12, "title": "Uploads fail", "author": "ghost", "closed": false, "updatedAt": now,
+                                  "labels": [], "comments": 1, "linkedPullRequests": NSNull()]
+      switch query {
+      case .pullRequestSearch(["owner/workspace-1"], "authored", false, "", false, nil):
+        return ["version": 1, "generatedAt": now, "truncated": false, "viewer": "alex", "next": NSNull(), "pullRequests": [[
+          "repository": "owner/workspace-1", "number": 7, "title": "Fix the upload", "author": "alex", "state": "open", "draft": false, "updatedAt": now,
+          "endedAt": NSNull(), "headSha": head, "requestedReviewers": [], "viewerRequested": false, "reviewRequester": NSNull(), "checks": "passing",
+          "checkCounts": ["passed": 2, "failed": 0, "pending": 0], "comments": 1, "labels": ["bug"], "reviewDecision": NSNull(),
+        ]]]
+      case .issue("owner/workspace-1", 12):
+        return ["version": 1, "generatedAt": now, "truncated": false, "repository": "owner/workspace-1", "number": 12, "issue": issue, "body": "Large files fail.",
+                "url": NSNull(), "comments": [["author": "sam", "at": now, "body": "Same here."]], "assignees": [], "milestone": NSNull(), "linked": []]
+      case .pullRequest(named, 7): break
+      default: return nil
+      }
       return ["version": 1, "generatedAt": now, "workspaceID": named, "hostingAccountID": 42, "hostingRepositoryID": 9_000_000_000, "provider": "GITHUB",
               "serverHost": "github.com", "id": 7, "number": 7, "title": "Fix the upload", "author": "alex", "state": "OPEN", "draft": false, "body": "",
               "expectedHead": head, "requestedReviewers": [], "requestedReviewersComplete": true, "viewerCanWrite": true, "validatedAt": now,
@@ -1545,6 +1559,17 @@ struct CompanionSyncServiceTests {
     #expect(refused == .refused("Seen by the host"))
     let target = PullRequestTarget(workspaceID: named, hostingAccountID: "42", number: 7, expectedHead: head)
     #expect(onHost.requests.map(\.operation) == [.changePullRequest(target: target, change: .comment(body: "Looks good"))] && mac.requests.isEmpty)
+
+    // A list searches GitHub.com on the host and keeps the Mac's repository as the row's; an issue's page is the host's read too.
+    let watched = WatchedRepository(id: "workspace-1", macID: fixture.mac.id, name: "owner/workspace-1", provider: "GITHUB", accountLabel: "github.com",
+                                    serverHost: "github.com", hostingLogin: nil)
+    let sources = service.hostSources(for: [watched], store: store)
+    #expect(sources.map(\.macID) == [fixture.mac.id] && sources.first?.repositories.map(\.workspace.id) == ["workspace-1"])
+    let found = try await #require(sources.first).client.searchPullRequests(HostingPullRequestSearch(repositories: ["owner/workspace-1"], involvement: .authored),
+                                                                            after: nil)
+    #expect(found.viewer == "alex" && found.pullRequests.map(\.pullRequest.number) == [7] && found.pullRequests.first?.pullRequest.checks == .passing)
+    let issue = try await service.issue(12, workspaceID: "workspace-1", macID: fixture.mac.id, store: store)
+    #expect(issue.issue.title == "Uploads fail" && issue.comments.map(\.body) == ["Same here."])
   }
 
   /// In flow 2 a Mac's status and source come by the server, as a Cloud host's do, and iCloud's older copy changes nothing. Back on

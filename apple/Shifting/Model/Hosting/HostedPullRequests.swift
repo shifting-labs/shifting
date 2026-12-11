@@ -430,7 +430,8 @@ extension ReadQuery {
   /// The Mac workspace a read names, if any.
   var workspaceID: String? {
     switch self {
-    case .catalog, .conversations, .assistantHome, .messages, .jiraTicket, .openTasks, .usage, .repositorySearch, .repositoryPreview, .repositories, .workLinkCandidates, .workDraft, .jiraSites, .jiraIssueTypes: nil
+    case .catalog, .conversations, .assistantHome, .messages, .jiraTicket, .openTasks, .usage, .repositorySearch, .repositoryPreview, .repositories, .workLinkCandidates, .workDraft,
+         .jiraSites, .jiraIssueTypes, .pullRequestSearch, .issueSearch, .issue: nil
     case let .pullRequests(id, _, _), let .pullRequest(id, _), let .workItems(id), let .workItem(id, _), let .taskResults(id), let .task(id, _),
          let .taskTurns(id, _, _), let .taskStep(id, _, _, _), let .taskTurnFile(id, _, _, _), let .pullRequestDiscussion(id, _, _, _, _),
          let .pullRequestFiles(id, _, _, _, _), let .pullRequestPatch(id, _, _, _), let .pullRequestReview(id, _, _, _, _): id

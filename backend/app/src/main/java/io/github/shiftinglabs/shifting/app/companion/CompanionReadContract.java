@@ -324,6 +324,47 @@ public final class CompanionReadContract
     public record OpenTask(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("taskID") String taskId, String title, String repository, String agent,
             String line, long at) {}
 
+    /** Pull requests a Cloud host found on GitHub.com with its own sign-in, as a phone's list asks; {@code viewer} is that sign-in's login. */
+    public record PullRequestSearch(int version, long generatedAt, String viewer, List<FoundPullRequest> pullRequests, Optional<String> next, boolean truncated)
+    {
+        public PullRequestSearch
+        {
+            pullRequests = ImmutableList.copyOf(pullRequests);
+        }
+    }
+
+    /**
+     * A pull request row as the phone's own GitHub search reads it.
+     *
+     * @param state open, closed or merged
+     * @param checks passing, failing or pending
+     */
+    public record FoundPullRequest(String repository, int number, String title, String author, String state, boolean draft, long updatedAt, Optional<Long> endedAt,
+            String headSha, List<String> requestedReviewers, boolean viewerRequested, Optional<String> reviewRequester, Optional<String> checks,
+            Optional<CheckCounts> checkCounts, Optional<Integer> comments, List<String> labels, Optional<String> reviewDecision) {}
+
+    public record CheckCounts(int passed, int failed, int pending) {}
+
+    /** Issues a Cloud host found on GitHub.com, as a phone's list asks. */
+    public record IssueSearch(int version, long generatedAt, List<FoundIssue> issues, Optional<String> next, boolean truncated)
+    {
+        public IssueSearch
+        {
+            issues = ImmutableList.copyOf(issues);
+        }
+    }
+
+    public record FoundIssue(String repository, int number, String title, String author, boolean closed, long updatedAt, List<String> labels,
+            Optional<Integer> comments, Optional<Integer> linkedPullRequests) {}
+
+    /** An issue's page, read by a Cloud host: its latest comments, oldest first, and the pull requests that close it. */
+    public record Issue(int version, long generatedAt, String repository, int number, FoundIssue issue, String body, Optional<String> url,
+            List<IssueComment> comments, List<String> assignees, Optional<String> milestone, List<IssueLink> linked, boolean truncated) {}
+
+    public record IssueComment(String author, Optional<Long> at, String body) {}
+
+    public record IssueLink(int number, String title, boolean closed) {}
+
     /** A page of a task host's pull requests, from its own pull request data. */
     public record PullRequests(int version, long generatedAt, @JsonProperty("workspaceID") String workspaceId, @JsonProperty("hostingAccountID") long hostingAccountId,
             @JsonProperty("hostingRepositoryID") long hostingRepositoryId, String provider, String serverHost, Optional<Long> lastMetadataSyncAt, int page, int pageSize,

@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -36,8 +37,9 @@ class TestCompanionReadController
     private final CompanionPullRequestRefresh refresh = mock(CompanionPullRequestRefresh.class);
     private final CompanionOpenTaskReader openTasks = mock(CompanionOpenTaskReader.class);
     private final CompanionPullRequestReader pullRequests = mock(CompanionPullRequestReader.class);
+    private final CompanionGitHubReader gitHub = mock(CompanionGitHubReader.class);
     private final CompanionReadController controller = new CompanionReadController(pairing, catalog, conversations, work, reviews, refresh, mock(CompanionJiraReader.class),
-            openTasks, mock(CompanionRepositoryReader.class), pullRequests);
+            openTasks, mock(CompanionRepositoryReader.class), pullRequests, gitHub);
 
     @Test
     void everyReadRequiresAPairedPhone()
@@ -55,7 +57,10 @@ class TestCompanionReadController
         assertThatThrownBy(() -> controller.discussion(7, "workspace", "a".repeat(40), 1, 20)).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> controller.files(7, "workspace", "a".repeat(40), 1, 30)).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> controller.patch(7, "workspace", "a".repeat(40), "src/app.ts")).isInstanceOf(ResponseStatusException.class);
-        verifyNoInteractions(catalog, conversations, work, reviews, refresh, openTasks, pullRequests);
+        assertThatThrownBy(() -> controller.searchPullRequests(List.of("owner/app"), "any", false, "", false, Optional.empty())).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> controller.searchIssues(List.of("owner/app"), "assigned", false, "", Optional.empty())).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> controller.issue(12, "owner/app")).isInstanceOf(ResponseStatusException.class);
+        verifyNoInteractions(catalog, conversations, work, reviews, refresh, openTasks, pullRequests, gitHub);
 
         doNothing().when(pairing).requirePaired();
         controller.catalog();

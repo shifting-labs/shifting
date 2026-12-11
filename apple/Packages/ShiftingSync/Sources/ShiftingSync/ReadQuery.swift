@@ -60,9 +60,20 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
   case repositoryPreview(repositoryID: Int64)
   /// A task host's repositories, with GitHub's visibility and their tasks.
   case repositories
+  /// Pull requests a Cloud host finds with its own GitHub sign-in in these GitHub.com repositories, as `owner/name`, newest first:
+  /// `involvement` is any, authored or reviewRequested; `requester` also reads who asked for each review; `after` is the last page's cursor.
+  case pullRequestSearch(repositories: [String], involvement: String, closed: Bool, text: String, requester: Bool, after: String?)
+  /// Issues a Cloud host finds the same way: `involvement` is assigned, created or mentioned.
+  case issueSearch(repositories: [String], involvement: String, closed: Bool, text: String, after: String?)
+  /// An issue's page, read by a Cloud host.
+  case issue(repository: String, number: Int)
 
-  private enum Field: String, CodingKey { case kind, conversationID, limit, workspaceID, page, pageSize, number, taskID, expectedHead, path, workItemID, before, turnID, step, cloudID, issueID, search, zone, repositoryID, connectionID, project }
-  private enum Kind: String, Codable { case catalog, conversations, assistantHome, messages, pullRequests, pullRequest, workItems, workItem, taskResults, task, taskTurns, taskStep, taskTurnFile, pullRequestDiscussion, pullRequestFiles, pullRequestPatch, pullRequestReview, jiraTicket, openTasks, usage, repositorySearch, repositoryPreview, repositories, workLinkCandidates, workDraft, jiraSites, jiraIssueTypes }
+  private enum Field: String, CodingKey {
+    case kind, conversationID, limit, workspaceID, page, pageSize, number, taskID, expectedHead, path, workItemID, before, turnID, step, cloudID, issueID, search, zone,
+         repositoryID, connectionID, project, repositories, involvement, closed, text, requester, after, repository
+  }
+
+  private enum Kind: String, Codable { case catalog, conversations, assistantHome, messages, pullRequests, pullRequest, workItems, workItem, taskResults, task, taskTurns, taskStep, taskTurnFile, pullRequestDiscussion, pullRequestFiles, pullRequestPatch, pullRequestReview, jiraTicket, openTasks, usage, repositorySearch, repositoryPreview, repositories, workLinkCandidates, workDraft, jiraSites, jiraIssueTypes, pullRequestSearch, issueSearch, issue }
 
   public init(from decoder: any Decoder) throws {
     let v = try decoder.container(keyedBy: Field.self)
@@ -106,6 +117,14 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
     case .workLinkCandidates: self = try .workLinkCandidates(search: v.decode(String.self, forKey: .search))
     case .repositoryPreview: self = try .repositoryPreview(repositoryID: v.decode(Int64.self, forKey: .repositoryID))
     case .repositories: self = .repositories
+    case .pullRequestSearch:
+      self = try .pullRequestSearch(repositories: v.decode([String].self, forKey: .repositories), involvement: v.decode(String.self, forKey: .involvement),
+                                    closed: v.decode(Bool.self, forKey: .closed), text: v.decode(String.self, forKey: .text), requester: v.decode(Bool.self, forKey: .requester),
+                                    after: v.decodeIfPresent(String.self, forKey: .after))
+    case .issueSearch:
+      self = try .issueSearch(repositories: v.decode([String].self, forKey: .repositories), involvement: v.decode(String.self, forKey: .involvement),
+                              closed: v.decode(Bool.self, forKey: .closed), text: v.decode(String.self, forKey: .text), after: v.decodeIfPresent(String.self, forKey: .after))
+    case .issue: self = try .issue(repository: v.decode(String.self, forKey: .repository), number: v.decode(Int.self, forKey: .number))
     case .workDraft: self = try .workDraft(conversationID: v.decode(String.self, forKey: .conversationID))
     case .jiraSites: self = .jiraSites
     case .jiraIssueTypes:
@@ -201,6 +220,25 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
       try v.encode(Kind.repositoryPreview, forKey: .kind)
       try v.encode(repositoryID, forKey: .repositoryID)
     case .repositories: try v.encode(Kind.repositories, forKey: .kind)
+    case let .pullRequestSearch(repositories, involvement, closed, text, requester, after):
+      try v.encode(Kind.pullRequestSearch, forKey: .kind)
+      try v.encode(repositories, forKey: .repositories)
+      try v.encode(involvement, forKey: .involvement)
+      try v.encode(closed, forKey: .closed)
+      try v.encode(text, forKey: .text)
+      try v.encode(requester, forKey: .requester)
+      try v.encodeIfPresent(after, forKey: .after)
+    case let .issueSearch(repositories, involvement, closed, text, after):
+      try v.encode(Kind.issueSearch, forKey: .kind)
+      try v.encode(repositories, forKey: .repositories)
+      try v.encode(involvement, forKey: .involvement)
+      try v.encode(closed, forKey: .closed)
+      try v.encode(text, forKey: .text)
+      try v.encodeIfPresent(after, forKey: .after)
+    case let .issue(repository, number):
+      try v.encode(Kind.issue, forKey: .kind)
+      try v.encode(repository, forKey: .repository)
+      try v.encode(number, forKey: .number)
     case let .workDraft(conversationID):
       try v.encode(Kind.workDraft, forKey: .kind)
       try v.encode(conversationID, forKey: .conversationID)
@@ -222,7 +260,7 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
   /// Pull requests are read by the phone from GitHub or GitLab, or answered by a task host; only a private review's findings come from a Mac.
   public var isAnsweredByMac: Bool {
     switch self {
-    case .pullRequests, .pullRequest, .pullRequestDiscussion, .pullRequestFiles, .pullRequestPatch: false
+    case .pullRequests, .pullRequest, .pullRequestDiscussion, .pullRequestFiles, .pullRequestPatch, .pullRequestSearch, .issueSearch, .issue: false
     default: true
     }
   }
@@ -286,7 +324,29 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
             !search.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { throw PairingError.invalidData }
     case let .repositoryPreview(repositoryID):
       guard repositoryID > 0 else { throw PairingError.invalidData }
+    case let .pullRequestSearch(repositories, involvement, _, text, _, after):
+      try Self.search(repositories, involvement, ["any", "authored", "reviewRequested"], text, after)
+    case let .issueSearch(repositories, involvement, _, text, after):
+      try Self.search(repositories, involvement, ["assigned", "created", "mentioned"], text, after)
+    case let .issue(repository, number):
+      guard Self.isRepository(repository), (1 ... 2_147_483_647).contains(number) else { throw PairingError.invalidData }
     }
+  }
+
+  /// GitHub.com's `owner/name`: letters, digits, `-`, `_` and `.`, never a parent step.
+  private static func isRepository(_ name: String) -> Bool {
+    let parts = name.split(separator: "/", omittingEmptySubsequences: false)
+    return name.utf8.count <= 200 && parts.count == 2 && parts.allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." && $0.utf8.allSatisfy {
+      (48 ... 57).contains($0) || (65 ... 90).contains($0) || (97 ... 122).contains($0) || [UInt8(ascii: "-"), UInt8(ascii: "_"), UInt8(ascii: ".")].contains($0)
+    } }
+  }
+
+  /// Words as typed go to GitHub's search with the repositories; a cursor is GitHub's own.
+  private static func search(_ repositories: [String], _ involvement: String, _ involvements: Set<String>, _ text: String, _ after: String?) throws {
+    guard (1 ... 50).contains(repositories.count), repositories.allSatisfy(isRepository), involvements.contains(involvement), text.utf8.count <= 256,
+          !text.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains),
+          after.map({ (1 ... 200).contains($0.utf8.count) && !$0.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) }) ?? true
+    else { throw PairingError.invalidData }
   }
 
   public func encoded() throws -> Data {

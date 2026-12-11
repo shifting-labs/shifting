@@ -963,6 +963,31 @@ final class CompanionSyncService {
     }
   }
 
+  /// Flow 2: one GitHub.com read of the Cloud host's, asked anew and waited for, as a list or issue page waits on GitHub in flow 1.
+  func askHost(_ query: ReadQuery, store: AppStore) async throws -> ReadData {
+    guard let host = cloudHost, lane(host) != nil else { throw HostRead.unreachable }
+    await loadAnswers([ReadAddress(macID: host, query: query)], store: store, forceRefresh: true, until: ContinuousClock.now.advanced(by: .seconds(20)),
+                      every: .milliseconds(500))
+    let state = reads.state(query, macID: host)
+    if let data = state.data, !state.isCached, state.message == nil {
+      return data
+    }
+    throw HostRead.failed(state.message ?? String(localized: "Your Cloud host didn't answer. Try again."))
+  }
+
+  /// Why a Cloud host's read has nothing to show, in the user's words.
+  enum HostRead: Error, LocalizedError {
+    case unreachable
+    case failed(String)
+
+    var errorDescription: String? {
+      switch self {
+      case .unreachable: CompanionSyncService.serverUnreachable
+      case let .failed(message): message
+      }
+    }
+  }
+
   /// The account's Cloud host, which answers everything in flow 2.
   var cloudHost: UUID? {
     paired.first { $0.grant.isHost && $0.grant.status == .active }?.id
@@ -1368,8 +1393,15 @@ final class CompanionSyncService {
     return try await client.job(repository: repository.workspace.repository, id: id)
   }
 
-  /// An issue's description and latest comments, read from GitHub or GitLab with this iPhone's sign-in.
-  func issue(_ number: Int, workspaceID: String, macID: UUID) async throws -> HostingIssueDetail {
+  /// An issue's description and latest comments, read from GitHub or GitLab with this iPhone's sign-in, or in flow 2 by the Cloud host.
+  func issue(_ number: Int, workspaceID: String, macID: UUID, store: AppStore) async throws -> HostingIssueDetail {
+    if usesServer {
+      guard let workspace = repository(workspaceID, macID: macID), HostedPullRequests.named(workspace) != nil else { throw HostingClientError.notFound }
+      guard case let .issue(page) = try await askHost(.issue(repository: workspace.repository, number: number), store: store) else {
+        throw HostingClientError.invalidResponse
+      }
+      return page.detail
+    }
     guard case let .ready(client, repository, _) = hostedBinding(workspaceID, macID: macID) else { throw HostingClientError.unavailable }
     return try await client.issue(repository: repository.workspace.repository, number: number)
   }
@@ -1395,8 +1427,25 @@ final class CompanionSyncService {
   /// The host requests a pull request list makes for these repositories, each with this iPhone's sign-in. GitHub searches several
   /// repositories in one request, up to its query length; GitLab one project a request. Repositories without a sign-in here are
   /// left out.
-  func hostSources(for watched: [WatchedRepository]) -> [HostSource] {
+  func hostSources(for watched: [WatchedRepository], store: AppStore) -> [HostSource] {
     var groups: [(key: String, source: HostSource)] = []
+    // Flow 2: the Cloud host searches GitHub.com with its own sign-in; each Mac's repositories stay that Mac's rows.
+    if usesServer {
+      let client = CloudHostGitHub { [weak self, weak store] query in
+        guard let self, let store else { throw HostingClientError.unavailable }
+        return try await askHost(query, store: store)
+      }
+      for repository in watched {
+        guard let workspace = self.repository(repository.id, macID: repository.macID), HostedPullRequests.named(workspace) != nil else { continue }
+        let bound = HostedPullRequests.Repository(workspace: workspace, accountID: workspace.hostingAccountID ?? 0, repositoryID: workspace.hostingRepositoryID ?? 0)
+        if let index = groups.firstIndex(where: { $0.key == repository.macID.uuidString }) {
+          groups[index].source.repositories.append(bound)
+        } else {
+          groups.append((repository.macID.uuidString, HostSource(client: client, macID: repository.macID, repositories: [bound])))
+        }
+      }
+      return groups.flatMap { $0.source.split() }
+    }
     for repository in watched {
       guard case let .ready(client, bound, account) = hostedBinding(repository.id, macID: repository.macID) else { continue }
       let key = "\(repository.macID.uuidString)|\(account.id)"
@@ -1413,8 +1462,12 @@ final class CompanionSyncService {
   /// loading or failed, no repository with a sign-in on this iPhone, or no sign-in that reads the ones searched. Nil when it
   /// searched, or when only its filters left nothing to search.
   func hostListGap(searched: [WatchedRepository], macs: [UUID], store: AppStore) -> HostListGap? {
+    if usesServer {
+      guard !searched.isEmpty, hostSources(for: searched, store: store).isEmpty else { return nil }
+      return .message(String(localized: "Your Cloud host reads GitHub.com repositories only."))
+    }
     if !searched.isEmpty {
-      guard hostSources(for: searched).isEmpty else { return nil }
+      guard hostSources(for: searched, store: store).isEmpty else { return nil }
       for repository in searched {
         if case let .missing(reason, _) = hostedBinding(repository.id, macID: repository.macID) {
           return .message(reason)

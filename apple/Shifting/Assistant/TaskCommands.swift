@@ -290,7 +290,7 @@ struct ItemSuggestions: View {
         .filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) || String($0.number) == query }
         .map { Item(number: $0.number, title: $0.title, author: $0.author) }
     }
-    guard let client = sync.hostSources(for: [repository]).first?.client else {
+    guard let client = sync.hostSources(for: [repository], store: store).first?.client else {
       throw SearchError(text: String(localized: "Sign in to \(host) in Settings to search \(repository.name) here."))
     }
     let page = try await client.searchPullRequests(HostingPullRequestSearch(repositories: [repository.name], closed: true, text: query), after: nil)

@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.Optional;
 
 import static java.util.Objects.requireNonNull;
@@ -42,10 +43,11 @@ public class CompanionReadController
     private final CompanionOpenTaskReader openTasks;
     private final CompanionRepositoryReader repositories;
     private final CompanionPullRequestReader pullRequests;
+    private final CompanionGitHubReader gitHub;
 
     public CompanionReadController(CompanionPairingService pairing, CompanionCatalogService catalog, CompanionConversationReader conversations, CompanionWorkReader work,
             CompanionPullRequestReviewReader reviews, CompanionPullRequestRefresh refresh, CompanionJiraReader jira, CompanionOpenTaskReader openTasks,
-            CompanionRepositoryReader repositories, CompanionPullRequestReader pullRequests)
+            CompanionRepositoryReader repositories, CompanionPullRequestReader pullRequests, CompanionGitHubReader gitHub)
     {
         this.pairing = requireNonNull(pairing, "pairing is null");
         this.catalog = requireNonNull(catalog, "catalog is null");
@@ -57,6 +59,7 @@ public class CompanionReadController
         this.openTasks = requireNonNull(openTasks, "openTasks is null");
         this.repositories = requireNonNull(repositories, "repositories is null");
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
+        this.gitHub = requireNonNull(gitHub, "gitHub is null");
     }
 
     @GetMapping("/catalog")
@@ -185,6 +188,29 @@ public class CompanionReadController
     }
 
     /** GitHub repositories the phone may add here, found with this computer's GitHub sign-in. */
+    @GetMapping("/github/pull-requests")
+    public CompanionReadContract.PullRequestSearch searchPullRequests(@RequestParam("repository") List<String> repositories, @RequestParam String involvement,
+            @RequestParam boolean closed, @RequestParam(defaultValue = "") String text, @RequestParam boolean requester, @RequestParam Optional<String> after)
+    {
+        pairing.requirePaired();
+        return gitHub.pullRequests(repositories, involvement, closed, text, requester, after);
+    }
+
+    @GetMapping("/github/issues")
+    public CompanionReadContract.IssueSearch searchIssues(@RequestParam("repository") List<String> repositories, @RequestParam String involvement,
+            @RequestParam boolean closed, @RequestParam(defaultValue = "") String text, @RequestParam Optional<String> after)
+    {
+        pairing.requirePaired();
+        return gitHub.issues(repositories, involvement, closed, text, after);
+    }
+
+    @GetMapping("/github/issues/{number}")
+    public CompanionReadContract.Issue issue(@PathVariable int number, @RequestParam String repository)
+    {
+        pairing.requirePaired();
+        return gitHub.issue(repository, number);
+    }
+
     @GetMapping("/repository-search")
     public CompanionReadContract.RepositorySearch repositorySearch(@RequestParam(defaultValue = "") String search)
     {

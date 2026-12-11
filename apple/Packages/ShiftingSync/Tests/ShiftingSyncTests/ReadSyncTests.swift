@@ -163,6 +163,33 @@ import Testing
   }
 }
 
+/// A Cloud host searches GitHub.com for a list, or reads an issue's page, with its own sign-in: only for a host, and only with
+/// `owner/name` repositories, a known involvement and words that carry no control characters.
+@Test func searchesAndIssuePagesGoOnlyToACloudHost() throws {
+  let f = try ReadFixture()
+  let host = UUID()
+  let queries = [ReadQuery.pullRequestSearch(repositories: ["owner/app", "owner/site.github.io"], involvement: "reviewRequested", closed: false, text: "fix upload",
+                                             requester: true, after: nil),
+                 .issueSearch(repositories: ["owner/app"], involvement: "mentioned", closed: true, text: "", after: "Y3Vyc29yOjI1"),
+                 .issue(repository: "owner/app", number: 12)]
+  for query in queries {
+    #expect(!query.isAnsweredByMac)
+    let asked = try ReadInterest(grantID: UUID(), phoneID: f.phone.id, destinationMacID: host, accountScope: PairingAccount.scope(hostID: host),
+                                 createdAt: f.now, expiresAt: f.now + 60000, query: query)
+    #expect(try ReadInterest.decode(asked.encoded()).query == query)
+    #expect(throws: PairingError.invalidData) { try f.interest(query) }
+  }
+  for unsafe in [ReadQuery.pullRequestSearch(repositories: [], involvement: "any", closed: false, text: "", requester: false, after: nil),
+                 .pullRequestSearch(repositories: ["owner/../app"], involvement: "any", closed: false, text: "", requester: false, after: nil),
+                 .pullRequestSearch(repositories: ["owner/app"], involvement: "everyone", closed: false, text: "", requester: false, after: nil),
+                 .issueSearch(repositories: ["owner/app"], involvement: "assigned", closed: false, text: "a\nb", after: nil),
+                 .issueSearch(repositories: ["owner/app"], involvement: "assigned", closed: false, text: "", after: ""),
+                 .issue(repository: "owner", number: 1), .issue(repository: "owner/app", number: 0)]
+  {
+    #expect(throws: PairingError.invalidData) { try unsafe.validate() }
+  }
+}
+
 @Test func openTaskPagesCarryOnlyTheirPageAndTrimmedSearch() throws {
   let f = try ReadFixture()
   for query in [ReadQuery.openTasks(page: 1, pageSize: 20, search: nil), .openTasks(page: 3, pageSize: 20, search: "plugin/storage reader")] {

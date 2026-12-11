@@ -195,7 +195,7 @@ struct IssueList: View {
   }
 
   private func load(force: Bool = false) async {
-    await search.load(filter, sources: sync.hostSources(for: searched), force: force)
+    await search.load(filter, sources: sync.hostSources(for: searched, store: store), force: force)
   }
 
   private func reload() async {
@@ -647,7 +647,7 @@ struct HostIssueScreen: View {
 
   private func load() async {
     do {
-      detail = try await sync.issue(route.number, workspaceID: route.workspaceID, macID: route.macID)
+      detail = try await sync.issue(route.number, workspaceID: route.workspaceID, macID: route.macID, store: store)
       failure = nil
     } catch {
       guard !Task.isCancelled else { return }

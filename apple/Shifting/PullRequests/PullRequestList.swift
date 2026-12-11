@@ -149,7 +149,7 @@ struct PullRequestList: View {
   }
 
   private func load(force: Bool = false) async {
-    await search.load(filter, sources: sync.hostSources(for: searched), force: force)
+    await search.load(filter, sources: sync.hostSources(for: searched, store: store), force: force)
   }
 
   private var filtered: Bool {
