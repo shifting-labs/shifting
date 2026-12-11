@@ -19,7 +19,7 @@ import type { CompanionState, CompanionView } from './contracts';
 
 const id = '11111111-1111-4111-8111-111111111111';
 const state: CompanionState = { version: 1, enabled: true, macID: id, accountScope: 'a'.repeat(64), macName: 'Office Mac', macPublicKey: 'YQ==',
-  revision: 1, invitation: null, pendingClaim: null, grants: [] };
+  revision: 1, invitation: null, pendingClaim: null, grants: [], flow: null };
 const source = { epoch: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', revision: 0 };
 const sources = { version: 1, macID: id, accountScope: state.accountScope, current: source, pending: [],
   checkpoint: { version: 1, macID: id, accountScope: state.accountScope, source, recent: [] } };

@@ -45,6 +45,7 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
 import io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest;
 import io.github.shiftinglabs.shifting.app.agenda.ItemTaskStarter;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantService;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Flow;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.AddRepository;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.AnswerWorkItemClose;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ApprovalAnswer;
@@ -52,6 +53,7 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.As
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.AssistantMessage;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ChangeIssue;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ChangePullRequest;
+import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ChooseFlow;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ContinueTask;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.CreateWork;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.DraftWork;
@@ -349,6 +351,21 @@ class TestCompanionCommandExecutor
         assertThatThrownBy(() -> new Request(1, ID, PHONE, MAC, ACCOUNT, NOW, NOW + CompanionRequestContract.DAY + 1, action)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new Request(1, ID, PHONE, MAC, ACCOUNT, NOW, NOW + CompanionRequestContract.DAY, new Stop(new TaskTarget(ID, MAC))))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void keepsAPhonesChoiceOfFlowThatWaitedForTheMacToWake()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        Flow flow = new Flow(true, NOW);
+        Request request = new Request(1, ID, PHONE, MAC, ACCOUNT, NOW, NOW + CompanionRequestContract.DAY, new ChooseFlow(flow));
+        test.service.accept(CompanionRequestsFixture.signed(request));
+        Clock woke = Clock.fixed(Instant.ofEpochMilli(NOW + 2 * 3_600_000), ZoneOffset.UTC);
+        CompanionRequest.Result result = executor(test, woke).execute(request, test.rows.get(ID)).result();
+        verify(test.pairing).chooseFlow(flow);
+        assertThat(result.kind()).isEqualTo("flow");
+        assertThat(result.id()).isEqualTo("server");
     }
 
     @Test

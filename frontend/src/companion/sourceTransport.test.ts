@@ -20,7 +20,7 @@ const deletionID = '22222222-2222-4222-8222-222222222222';
 const sourceID = '33333333-3333-4333-8333-333333333333';
 const epoch = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const state: CompanionState = { version: 1, enabled: true, macID, accountScope: 'a'.repeat(64), macName: 'Office Mac', macPublicKey: 'YQ==',
-  revision: 1, invitation: null, pendingClaim: null, grants: [] };
+  revision: 1, invitation: null, pendingClaim: null, grants: [], flow: null };
 const source = { epoch, revision: 1 };
 const marker = { version: 1, macID, accountScope: state.accountScope, deletionID, source, kind: 'task', sourceID, workspaceID: 'workspace',
   deletedAt: 1, issuedAt: 10, expiresAt: 10 + 30 * 86_400_000 };

@@ -276,12 +276,15 @@ public struct HelperState: Decodable, Sendable {
   public let invitation: HelperInvitation?
   public let pendingClaim: PairingClaim?
   public let grants: [PairingGrant]
+  /// How the account's phones read and write, as the newest phone's choice this Mac has; nil until one chose.
+  public let flow: AccountFlow?
 
   public func validate(identity: DevicePublicIdentity, scope: String) throws {
     guard version == 1, revision >= 0, grants.count <= 32,
           Set(grants.map(\.grantID)).count == grants.count,
           pendingClaim == nil || invitation != nil,
-          enabled || (invitation == nil && pendingClaim == nil && !grants.contains(where: { $0.status == .active }))
+          enabled || (invitation == nil && pendingClaim == nil && !grants.contains(where: { $0.status == .active })),
+          (flow?.chosenAt ?? 1) > 0
     else { throw HelperError.invalidRequest }
     guard macID == identity.id, macPublicKey == identity.publicKey else { throw HelperError.identityChanged }
     guard accountScope == scope else { throw CloudKitConnectionError.accountChanged }

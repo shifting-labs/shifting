@@ -350,6 +350,18 @@ A new ticket stays a request to that Mac, naming its connection, since the Mac
 also makes the work item. Forgetting the Mac deletes its Jira accounts from the
 phone.
 
+An account with a Cloud host has one choice of how its phones read and write:
+through the host, or each phone itself. It changes only when someone taps, and
+every phone and Mac follows the newest choice by the time it was made. The
+phone that chose sends it as a request to each of its Macs on a server, by the
+link, the server, or iCloud when the server is down, and a Mac keeps the newest
+with its phone-access state. Each Mac puts that choice in its signed server
+note, which stays in iCloud, so the account's other phones follow it, and a
+phone that made a later choice tells a Mac whose note shows an older one. A
+task host answers a phone's pull request lists, pages, conversations, changed
+files and diffs from its own pull request data, with the task that opened the
+pull request; a read interest names those reads only for a host.
+
 A Mac publishes references, not pull-request content: each watched repository
 with its provider, server, owner, name, and hosting-account login; Circle
 definitions; and, for each task or review, the pull request it owns or opened.

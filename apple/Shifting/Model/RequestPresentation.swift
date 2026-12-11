@@ -91,6 +91,7 @@ extension OutboxEntry {
     case .draftWork: "Draft new work"
     case .createWork: "Create new work"
     case .changePullRequest, .changeIssue: "Change on GitHub"
+    case let .chooseFlow(flow): flow.server ? "Use your server" : "Use iCloud"
     }
   }
 }

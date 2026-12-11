@@ -172,7 +172,7 @@ actor CompanionTransport {
           var note: String?
           // A server this Mac just joined reaches its phones within a look, not at the next full sync; unchanged, it writes nothing.
           try await deferrable("Your iPhones could not be told about the Remote server. It will retry.", to: &note) {
-            try await shareServer(server.settings, identity: identity, scope: scope, cloud: cloud)
+            try await shareServer(server.settings, flow: state.flow, identity: identity, scope: scope, cloud: cloud)
           }
           try await deferrable("Task status could not be published. It will retry.", to: &note) {
             try await markPresenceIfDue(identity: identity, scope: scope, cloud: cloud)
@@ -386,7 +386,7 @@ actor CompanionTransport {
     }
     // Phones need the server only while they may reach this Mac.
     try await deferrable("Your iPhones could not be told about the Remote server. It will retry.", to: &maintenanceMessage) {
-      try await shareServer(authorized ? server.settings : nil, identity: identity, scope: scope, cloud: cloud)
+      try await shareServer(authorized ? server.settings : nil, flow: state.flow, identity: identity, scope: scope, cloud: cloud)
     }
     if !authorized {
       guard snapshot == nil, source == nil else { throw HelperError.invalidRequest }
@@ -516,9 +516,10 @@ actor CompanionTransport {
     }
   }
 
-  /// Tells this Mac's phones its server once the server has let it in, renewing the note halfway through its life, and takes it back
-  /// when the Mac leaves, is turned away, or has no phone to tell. A link that hasn't started yet changes nothing.
-  private func shareServer(_ settings: ServerPath.Settings?, identity: DeviceIdentity, scope: String, cloud: CloudKitConnection) async throws {
+  /// Tells this Mac's phones its server once the server has let it in, with the account's newest choice of flow, renewing the note
+  /// halfway through its life or when the choice changes, and takes it back when the Mac leaves, is turned away, or has no phone to
+  /// tell. A link that hasn't started yet changes nothing.
+  private func shareServer(_ settings: ServerPath.Settings?, flow: AccountFlow?, identity: DeviceIdentity, scope: String, cloud: CloudKitConnection) async throws {
     let key = CloudDocument.key(.remoteServer, id: identity.id)
     var wanted = settings.flatMap { $0.join == nil ? $0 : nil }
     switch server.link?.currentState {
@@ -528,12 +529,12 @@ actor CompanionTransport {
     }
     let now = milliseconds()
     if let wanted {
-      if case let .address(shared) = sharedServer, shared.host == wanted.host, shared.pin == wanted.pin, shared.root == wanted.root,
+      if case let .address(shared) = sharedServer, shared.host == wanted.host, shared.pin == wanted.pin, shared.root == wanted.root, shared.flow == flow,
          shared.expiresAt - now > ServerAddress.maximumLifetime / 2
       {
         return
       }
-      let note = ServerAddress(macID: identity.id, host: wanted.host, pin: wanted.pin, root: wanted.root, issuedAt: now,
+      let note = ServerAddress(macID: identity.id, host: wanted.host, pin: wanted.pin, root: wanted.root, flow: flow, issuedAt: now,
                                expiresAt: now + ServerAddress.maximumLifetime)
       try await cloud.putDocument(CloudDocument(key: key, kind: .remoteServer, macID: identity.id, expiresAt: date(note.expiresAt),
                                                 payload: note.signed(by: identity).encoded()), accountScope: scope)

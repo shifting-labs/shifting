@@ -21,7 +21,7 @@ const grantID = '33333333-3333-4333-8333-333333333333';
 const requestID = '44444444-4444-4444-8444-444444444444';
 const state: CompanionState = { version: 1, enabled: true, macID, accountScope: 'a'.repeat(64), macName: 'Mac', macPublicKey: 'YQ==', revision: 1,
   invitation: null, pendingClaim: null, grants: [{ version: 1, grantID, claimID: requestID, phoneID, phoneName: 'iPhone', phonePublicKey: 'YQ==', macID,
-    accountScope: 'a'.repeat(64), macName: 'Mac', macPublicKey: 'YQ==', issuedAt: 1, expiresAt: 1000, revision: 1, status: 'active' }] };
+    accountScope: 'a'.repeat(64), macName: 'Mac', macPublicKey: 'YQ==', issuedAt: 1, expiresAt: 1000, revision: 1, status: 'active' }], flow: null };
 const receipt = { version: 1, requestID, grantID, phoneID, macID, accountScope: state.accountScope, wireHash: 'b'.repeat(64), requestExpiresAt: 1000,
   revision: 1, status: 'completed', protectedOutcome: false, message: 'Task started', acceptedAt: 1, updatedAt: 2, expiresAt: 2000,
   result: { kind: 'task', id: 'task-1', workspaceID: 'workspace-1' } };
@@ -70,6 +70,7 @@ it('relays a completed result as the backend sends it, without a pull request ou
   expect(requestReceipts(feed([{ ...receipt, result: { kind: 'review', id: 'review-1', workspaceID: null } }]), state)[0].result?.workspaceID).toBeNull();
   expect(requestReceipts(feed([{ ...receipt, result: { kind: 'homeAction', id: 'pick:pr:sample/app#142', workspaceID: null } }]), state)[0].result?.kind).toBe('homeAction');
   expect(requestReceipts(feed([{ ...receipt, result: { kind: 'change', id: 'mergeQueued', workspaceID: 'workspace-1' } }]), state)[0].result?.id).toBe('mergeQueued');
+  expect(requestReceipts(feed([{ ...receipt, result: { kind: 'flow', id: 'server', workspaceID: null } }]), state)[0].result?.id).toBe('server');
   expect(() => requestReceipts(feed([{ ...receipt, result: { kind: 'agendaItem', id: 'pr:sample/app#142', workspaceID: null } }]), state)).toThrow();
   expect(() => requestReceipts(feed([{ ...receipt, result: { kind: 'pullRequest', id: '42', workspaceID: 'workspace-1' } }]), state)).toThrow();
   const signIn = { kind: 'signIn', id: 'accounts', workspaceID: null, sealed: 'c2VhbGVk' };

@@ -369,6 +369,8 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
   case changePullRequest(target: PullRequestTarget, change: PullRequestChange)
   /// Makes a change on an issue, by its number in the workspace's repository, with the computer's own sign-in.
   case changeIssue(workspaceID: String, number: Int64, change: IssueChange)
+  /// Tells a Mac how the account's phones now read and write; it keeps the newest choice and tells its other phones.
+  case chooseFlow(AccountFlow)
 
   /// What a finding's page can ask its Mac to do with it.
   public static let findingActions: Set<String> = ["add", "remove", "post", "ask", "dismiss"]
@@ -376,13 +378,13 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
   private enum CodingKeys: String, CodingKey {
     case kind, conversationID, text, context, workspaceID, prompt, action, target, decisionID, taskID, turnID, sourceDeadline, answer, expectedTaskVersion, workItemID, expectedRevision, source, commits, card, option, findings, publicKey, provider, queuedInputID
     case reviewID, findingID, revision, version, event, body, repositoryID, fullName, confirm, repository, createFork
-    case link, key, linked, mode, status, comment, close, destination, connectionID, cloudID, project, issueTypeID, change, number
+    case link, key, linked, mode, status, comment, close, destination, connectionID, cloudID, project, issueTypeID, change, number, flow
   }
 
   private enum Kind: String, Codable {
     case assistantMessage, startTask, startWorkItem, continueTask, startReview, stop, steer, replyToDecision, homeAction, shareSignIn, openTask, queueTask, sendQueuedNow, removeQueued
     case findingAction, submitReview, addRepository, removeRepository
-    case linkWorkItem, setWorkItemCloseRule, answerWorkItemClose, draftWork, createWork, changePullRequest, changeIssue
+    case linkWorkItem, setWorkItemCloseRule, answerWorkItemClose, draftWork, createWork, changePullRequest, changeIssue, chooseFlow
   }
 
   public init(from decoder: any Decoder) throws {
@@ -460,6 +462,8 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
     case .changeIssue:
       self = try .changeIssue(workspaceID: v.decode(String.self, forKey: .workspaceID), number: v.decode(Int64.self, forKey: .number),
                               change: v.decode(IssueChange.self, forKey: .change))
+    case .chooseFlow:
+      self = try .chooseFlow(v.decode(AccountFlow.self, forKey: .flow))
     }
   }
 
@@ -605,13 +609,17 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       try v.encode(workspaceID, forKey: .workspaceID)
       try v.encode(number, forKey: .number)
       try v.encode(change, forKey: .change)
+    case let .chooseFlow(flow):
+      try v.encode(Kind.chooseFlow, forKey: .kind)
+      try v.encode(flow, forKey: .flow)
     }
   }
 
   public var maximumLifetime: TimeInterval {
     switch self {
     // A Home answer waits on the phone while its Mac sleeps; the Mac still refuses one its card no longer offers.
-    case .assistantMessage, .startTask, .homeAction: 24 * 60 * 60
+    // A choice of flow waits on the phone while its Mac sleeps, as the server may be down; the newest still wins when it arrives.
+    case .assistantMessage, .startTask, .homeAction, .chooseFlow: 24 * 60 * 60
     case .startWorkItem, .continueTask, .startReview, .stop, .steer, .replyToDecision, .shareSignIn, .queueTask, .sendQueuedNow, .removeQueued, .findingAction,
          .submitReview, .addRepository, .removeRepository, .linkWorkItem, .setWorkItemCloseRule, .answerWorkItemClose, .draftWork, .createWork: 5 * 60
     // Opening a task is only worth it while the user is still looking at it.
@@ -774,6 +782,8 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       try validateID(workspaceID, field: "workspaceID")
       guard (1 ... Int64(Int32.max)).contains(number) else { throw RequestError.invalidField("number") }
       try change.validate()
+    case let .chooseFlow(flow):
+      guard flow.chosenAt > 0, Double(flow.chosenAt) <= expiresAt.timeIntervalSince1970 * 1000 else { throw RequestError.invalidField("flow") }
     }
   }
 }

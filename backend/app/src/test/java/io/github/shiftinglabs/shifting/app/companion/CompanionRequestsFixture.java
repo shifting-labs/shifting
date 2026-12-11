@@ -85,7 +85,7 @@ final class CompanionRequestsFixture
             return call.<Function<Grant, Object>>getArgument(1).apply(grant);
         });
         when(pairing.state()).thenReturn(new CompanionHttpContract.State(1, true, Optional.of(MAC), Optional.of(ACCOUNT), Optional.of("Fixture Mac"),
-                Optional.of(claim.phonePublicKey()), 1, Optional.empty(), Optional.empty(), ImmutableList.of(grant)));
+                Optional.of(claim.phonePublicKey()), 1, Optional.empty(), Optional.empty(), ImmutableList.of(grant), Optional.empty()));
         when(store.find(anyString())).thenAnswer(call -> Optional.ofNullable(rows.get(call.<String>getArgument(0))));
         doAnswer(call -> {
             CompanionRequest value = call.getArgument(0);

@@ -80,7 +80,8 @@ public final class CompanionRequestContract
             checkArgument(accountScope != null && accountScope.matches("[0-9a-f]{64}"), "Invalid account scope");
             requireNonNull(operation, "operation is null");
             // A Home answer waits on the phone while its Mac sleeps; the Mac re-derives its card before acting on it.
-            long maximum = operation instanceof AssistantMessage || operation instanceof StartTask || operation instanceof HomeAction ? DAY : SHORT_LIFETIME;
+            long maximum = operation instanceof AssistantMessage || operation instanceof StartTask || operation instanceof HomeAction || operation instanceof ChooseFlow
+                    ? DAY : SHORT_LIFETIME;
             checkArgument(createdAt >= 0 && expiresAt <= 253_402_300_799_999L && expiresAt > createdAt && expiresAt - createdAt <= maximum, "Invalid request lifetime");
             if (operation instanceof ReplyToDecision reply) {
                 checkArgument(expiresAt <= reply.sourceDeadline(), "Request outlives its decision");
@@ -119,11 +120,12 @@ public final class CompanionRequestContract
             @JsonSubTypes.Type(value = DraftWork.class, name = "draftWork"),
             @JsonSubTypes.Type(value = CreateWork.class, name = "createWork"),
             @JsonSubTypes.Type(value = ChangePullRequest.class, name = "changePullRequest"),
-            @JsonSubTypes.Type(value = ChangeIssue.class, name = "changeIssue")})
+            @JsonSubTypes.Type(value = ChangeIssue.class, name = "changeIssue"),
+            @JsonSubTypes.Type(value = ChooseFlow.class, name = "chooseFlow")})
     public sealed interface Operation
             permits AssistantMessage, StartTask, StartWorkItem, ContinueTask, StartReview, Stop, Steer, ReplyToDecision, HomeAction, ShareSignIn, OpenTask, QueueTask,
             SendQueuedNow, RemoveQueued, FindingAction, SubmitReview, AddRepository, RemoveRepository, LinkWorkItem, SetWorkItemCloseRule, AnswerWorkItemClose,
-            DraftWork, CreateWork, ChangePullRequest, ChangeIssue {}
+            DraftWork, CreateWork, ChangePullRequest, ChangeIssue, ChooseFlow {}
 
     public record AssistantMessage(@JsonProperty("conversationID") String conversationId, String text, AssistantContext context)
             implements Operation
@@ -328,6 +330,16 @@ public final class CompanionRequestContract
     }
 
     /** Makes a change on an issue of the workspace's repository with this computer's own sign-in. */
+    /** A phone's choice of how the account's phones read and write; this Mac keeps the newest. */
+    public record ChooseFlow(CompanionHttpContract.Flow flow)
+            implements Operation
+    {
+        public ChooseFlow
+        {
+            requireNonNull(flow, "flow is null");
+        }
+    }
+
     public record ChangeIssue(@JsonProperty("workspaceID") String workspaceId, int number, IssueChange change)
             implements Operation
     {

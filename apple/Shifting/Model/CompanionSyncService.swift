@@ -121,6 +121,11 @@ final class CompanionSyncService {
   let server: CompanionServer
   /// The Remote server each paired Mac names, from its own signed note in iCloud.
   private(set) var serverAddresses: [UUID: ServerAddress] = [:]
+  /// How this account's phones read and write, as the newest choice any phone made: this one, or another, through a Mac's note.
+  /// Nil until someone chose, which reads as each phone reading for itself.
+  private(set) var flow: AccountFlow?
+  /// The choice each Mac was told this run, so a Mac whose note still shows an older one hears the newest once, not every refresh.
+  private var toldFlow: [UUID: Int64] = [:]
   private(set) var pending: [PendingPairing] = []
   private(set) var paired: [PairedMac] = []
   var isRefreshing: Bool {
@@ -292,6 +297,40 @@ final class CompanionSyncService {
     // Each Mac's last server, so the app reaches it as soon as the account checks out, not after iCloud's answer about the Mac.
     if let data = defaults.data(forKey: "macServers"), let saved = try? JSONDecoder().decode([UUID: ServerAddress].self, from: data) {
       serverAddresses = saved.filter { id, address in address.macID == id && address.expiresAt > Self.now && paired.contains { $0.id == id } }
+    }
+    flow = defaults.data(forKey: "accountFlow").flatMap { try? JSONDecoder().decode(AccountFlow.self, from: $0) }
+  }
+
+  /// The one switch every read and change looks at: through the account's Cloud host, once someone chose the server and this phone
+  /// has the host.
+  var usesServer: Bool {
+    flow?.server == true && paired.contains { $0.grant.isHost }
+  }
+
+  /// Someone tapped: this phone follows at once, and each of its Macs on a server hears it by whatever path reaches it now, iCloud too
+  /// when the server is down.
+  func chooseFlow(server: Bool, store: AppStore) async {
+    adoptFlow(AccountFlow(server: server, chosenAt: Self.now))
+    await tellMacs(store: store)
+  }
+
+  private func adoptFlow(_ chosen: AccountFlow?) {
+    guard let newest = AccountFlow.newest(flow, chosen), newest != flow else { return }
+    flow = newest
+    defaults.set(try? JSONEncoder().encode(newest), forKey: "accountFlow")
+  }
+
+  /// A Mac on a server whose note shows an older choice, or none, is told the newest; a Mac without a server has only one way.
+  private func tellMacs(store: AppStore) async {
+    guard let flow else { return }
+    for entry in paired where !entry.grant.isHost && (serverAddresses[entry.id]?.flow?.chosenAt ?? 0) < flow.chosenAt
+      && serverAddresses[entry.id] != nil && toldFlow[entry.id] != flow.chosenAt
+    {
+      toldFlow[entry.id] = flow.chosenAt
+      // Not sent, as when the Mac runs another companion version: a later refresh tries again.
+      if await send(.chooseFlow(flow), macID: entry.id, store: store, quiet: true) == nil {
+        toldFlow[entry.id] = nil
+      }
     }
   }
 
@@ -1797,6 +1836,11 @@ final class CompanionSyncService {
       saveServers()
       server.follow(serverAddresses, grants: paired.map(\.grant))
     }
+    // Another phone's choice reaches this one through the Mac it told; one this phone made later goes back to that Mac.
+    adoptFlow(address?.flow)
+    if address != nil, (address?.flow?.chosenAt ?? 0) < (flow?.chosenAt ?? 0) {
+      Task { await tellMacs(store: store) }
+    }
     try await synchronizeSources(grant: grant, store: store, generation: current, prefetched: documents)
     guard let snapshotDocument = documents[CloudDocument.key(.macSnapshot, id: entry.id)] else {
       removeSnapshot(entry.id)
@@ -1942,6 +1986,9 @@ final class CompanionSyncService {
     if let savedScope, savedScope != scope {
       pending = []
       paired = []
+      flow = nil
+      toldFlow = [:]
+      defaults.removeObject(forKey: "accountFlow")
       snapshots = [:]
       if !signInKeys.isEmpty {
         signInNote = nil

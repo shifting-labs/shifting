@@ -33,8 +33,10 @@ it('forwards only the identity fields and limits invitations to five minutes', (
 
 it('accepts unpaired state but rejects enabled state without an identity or unbounded grants', () => {
   const empty = { version: 1, enabled: false, macID: null, accountScope: null, macName: null, macPublicKey: null,
-    revision: 0, invitation: null, pendingClaim: null, grants: [] };
+    revision: 0, invitation: null, pendingClaim: null, grants: [], flow: null };
   expect(parseState(empty)).toEqual(empty);
+  expect(parseState({ ...empty, flow: { server: true, chosenAt: 5 } }).flow).toEqual({ server: true, chosenAt: 5 });
+  expect(() => parseState({ ...empty, flow: { server: true, chosenAt: 0 } })).toThrow();
   expect(() => parseState({ ...empty, enabled: true })).toThrow();
   expect(() => parseState({ ...empty, grants: Array(33).fill({}) })).toThrow();
 });

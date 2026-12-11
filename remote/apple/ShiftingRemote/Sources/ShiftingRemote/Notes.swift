@@ -128,8 +128,9 @@ public struct SealingKey: Codable, Equatable, Sendable {
 }
 
 /// A Mac's note telling its phones which Remote server it's on: the address, for a private address the server's TLS key hash to
-/// pin, so a phone needs no typing, and its account's first device, which every entry in the account's list leads back to. A Mac
-/// shares it once the server has let it in, renews it, and takes it back when it leaves.
+/// pin, so a phone needs no typing, its account's first device, which every entry in the account's list leads back to, and the newest
+/// choice of how the account's phones read and write. A Mac shares it once the server has let it in, renews it, and takes it back when
+/// it leaves.
 public struct ServerAddress: Codable, Equatable, Sendable {
   public static let maximumLifetime: Int64 = 30 * 86_400_000
   public let version: Int
@@ -139,15 +140,17 @@ public struct ServerAddress: Codable, Equatable, Sendable {
   public let pin: String?
   /// Known once the Mac joined; a phone trusts a task host of the account only through it.
   public let root: ServerLink.Root?
+  public let flow: AccountFlow?
   public let issuedAt: Int64
   public let expiresAt: Int64
 
-  public init(macID: UUID, host: String, pin: String?, root: ServerLink.Root? = nil, issuedAt: Int64, expiresAt: Int64) {
+  public init(macID: UUID, host: String, pin: String?, root: ServerLink.Root? = nil, flow: AccountFlow? = nil, issuedAt: Int64, expiresAt: Int64) {
     version = 1
     self.macID = macID
     self.host = host
     self.pin = pin
     self.root = root
+    self.flow = flow
     self.issuedAt = issuedAt
     self.expiresAt = expiresAt
   }
@@ -161,7 +164,8 @@ public struct ServerAddress: Codable, Equatable, Sendable {
     guard note.version == 1 else { throw PairingError.unsupportedVersion }
     guard note.issuedAt >= 0, note.expiresAt > note.issuedAt, note.expiresAt - note.issuedAt <= maximumLifetime, note.host.utf8.count <= 253,
           note.host.range(of: #"^[a-z0-9.-]+(:[0-9]{1,5})?$"#, options: .regularExpression) != nil,
-          note.pin.map({ $0.range(of: #"^[0-9A-F]{8}([0-9A-F]{56})?$"#, options: .regularExpression) != nil }) ?? true
+          note.pin.map({ $0.range(of: #"^[0-9A-F]{8}([0-9A-F]{56})?$"#, options: .regularExpression) != nil }) ?? true,
+          (note.flow?.chosenAt ?? 1) > 0
     else { throw PairingError.invalidData }
     return note
   }

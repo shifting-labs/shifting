@@ -403,7 +403,7 @@ extension RemoteOperation {
          let .createWork(_, id, _, _, _, _), let .changeIssue(id, _, _): [id]
     case let .startReview(target, _), let .findingAction(target, _, _, _, _, _, _), let .submitReview(target, _, _, _), let .changePullRequest(target, _): [target.workspaceID]
     case let .assistantMessage(_, _, context): context.observedPullRequests.map(\.workspaceID)
-    case .stop, .steer, .replyToDecision, .homeAction, .shareSignIn, .addRepository, .draftWork: []
+    case .stop, .steer, .replyToDecision, .homeAction, .shareSignIn, .addRepository, .draftWork, .chooseFlow: []
     }
   }
 }

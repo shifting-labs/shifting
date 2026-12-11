@@ -96,6 +96,10 @@ private struct Devices: Decodable {
   let rooted = ServerAddress(macID: mac.id, host: "shifting.example.com", pin: nil, root: .init(id: mac.id, publicKey: macKey), issuedAt: 1000,
                              expiresAt: 2000)
   #expect(try ServerAddress.open(rooted.signed(by: mac), macPublicKey: macKey) == rooted)
+  // And the newest choice of how the account's phones read and write, which the Mac's other phones follow.
+  let chosen = ServerAddress(macID: mac.id, host: "shifting.example.com", pin: nil, flow: AccountFlow(server: true, chosenAt: 1500), issuedAt: 1000,
+                             expiresAt: 2000)
+  #expect(try ServerAddress.open(chosen.signed(by: mac), macPublicKey: macKey).flow == AccountFlow(server: true, chosenAt: 1500))
   let good = ServerAddress(macID: mac.id, host: "shifting.example.com", pin: nil, issuedAt: 1000, expiresAt: 2000)
   #expect(throws: (any Error).self) { try ServerAddress.open(good.signed(by: DeviceIdentity()), macPublicKey: macKey) }
   // A member note never passes for an address.
@@ -105,7 +109,8 @@ private struct Devices: Decodable {
               ServerAddress(macID: mac.id, host: "a b", pin: nil, issuedAt: 1000, expiresAt: 2000),
               ServerAddress(macID: mac.id, host: "10.0.4.20", pin: "7f3a91c2", issuedAt: 1000, expiresAt: 2000),
               ServerAddress(macID: mac.id, host: "10.0.4.20", pin: "7F3A", issuedAt: 1000, expiresAt: 2000),
-              ServerAddress(macID: mac.id, host: "shifting.example.com", pin: nil, issuedAt: 1000, expiresAt: 1000 + ServerAddress.maximumLifetime + 1)]
+              ServerAddress(macID: mac.id, host: "shifting.example.com", pin: nil, issuedAt: 1000, expiresAt: 1000 + ServerAddress.maximumLifetime + 1),
+              ServerAddress(macID: mac.id, host: "shifting.example.com", pin: nil, flow: AccountFlow(server: false, chosenAt: 0), issuedAt: 1000, expiresAt: 2000)]
   {
     #expect(throws: PairingError.invalidData) { try ServerAddress.open(bad.signed(by: mac), macPublicKey: macKey) }
   }

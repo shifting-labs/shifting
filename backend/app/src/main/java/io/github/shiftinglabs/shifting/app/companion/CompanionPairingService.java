@@ -25,6 +25,7 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Accou
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Approval;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Claim;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.ClaimEnvelope;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Flow;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Grant;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Identity;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Invitation;
@@ -133,7 +134,8 @@ public class CompanionPairingService
             return leased(old);
         }
         return save(new State(1, true, Optional.of(identity.macId()), Optional.of(identity.accountScope()), Optional.of(identity.macName()),
-                Optional.of(identity.macPublicKey()), next(old), Optional.empty(), Optional.empty(), same ? retained(old) : ImmutableList.of()));
+                Optional.of(identity.macPublicKey()), next(old), Optional.empty(), Optional.empty(), same ? retained(old) : ImmutableList.of(),
+                same ? old.flow() : Optional.empty()));
     }
 
     /**
@@ -151,7 +153,7 @@ public class CompanionPairingService
         List<Grant> grants = retained(old).stream().map(grant -> grant.status() == Grant.Status.ACTIVE ? grant.rename(rename.macName(), revision) : grant)
                 .collect(toImmutableList());
         return save(new State(1, true, old.macId(), old.accountScope(), Optional.of(rename.macName()), old.macPublicKey(), revision, old.invitation(),
-                old.pendingClaim(), grants));
+                old.pendingClaim(), grants, old.flow()));
     }
 
     public synchronized State disable()
@@ -326,6 +328,18 @@ public class CompanionPairingService
         }).orElseGet(ImmutableMap::of);
     }
 
+    /** Keeps a phone's choice of flow when it is newer than the one held; an older one, arriving late, changes nothing. */
+    public synchronized State chooseFlow(Flow flow)
+    {
+        requireNonNull(flow, "flow is null");
+        State old = read();
+        if (!old.enabled() || old.flow().filter(held -> held.chosenAt() >= flow.chosenAt()).isPresent()) {
+            return leased(old);
+        }
+        return save(new State(1, true, old.macId(), old.accountScope(), old.macName(), old.macPublicKey(), old.revision(), old.invitation(), old.pendingClaim(),
+                old.grants(), Optional.of(flow)));
+    }
+
     public synchronized State revoke(Revocation revocation)
     {
         requireNonNull(revocation, "revocation is null");
@@ -446,7 +460,7 @@ public class CompanionPairingService
 
     private static State copy(State old, boolean enabled, long revision, Optional<Invitation> invitation, Optional<ClaimEnvelope> pendingClaim, List<Grant> grants)
     {
-        return new State(1, enabled, old.macId(), old.accountScope(), old.macName(), old.macPublicKey(), revision, invitation, pendingClaim, grants);
+        return new State(1, enabled, old.macId(), old.accountScope(), old.macName(), old.macPublicKey(), revision, invitation, pendingClaim, grants, old.flow());
     }
 
     private static long next(State old)

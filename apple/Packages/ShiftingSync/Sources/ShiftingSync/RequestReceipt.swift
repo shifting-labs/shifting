@@ -28,7 +28,7 @@ public struct RequestReceipt: Codable, Equatable, Sendable {
   }
 
   public struct Result: Codable, Equatable, Sendable {
-    public enum Kind: String, Codable, Sendable { case assistantMessage, task, review, turn, assistantReply, decision, signIn, homeAction, openTask, queued, repository, workItem, change }
+    public enum Kind: String, Codable, Sendable { case assistantMessage, task, review, turn, assistantReply, decision, signIn, homeAction, openTask, queued, repository, workItem, change, flow }
     public let kind: Kind
     public let id: String
     public let workspaceID: String?

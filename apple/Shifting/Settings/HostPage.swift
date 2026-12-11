@@ -53,6 +53,14 @@ struct HostPage: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier("addRepository")
       }
+      GroupedSection(footer: String(localized: "Your iPhones read GitHub, Jira and your Macs’ work through this host, and send changes to it. Off, each iPhone reads them itself and reaches your Macs through iCloud. Every iPhone and Mac follows the last choice.")) {
+        Toggle(isOn: Binding(get: { sync.flow?.server == true }, set: { on in Task { await sync.chooseFlow(server: on, store: store) } })) {
+          Text("Use your server for everything").slateText(.ui).foregroundStyle(Slate.foreground)
+        }
+        .toggleStyle(SlateToggleStyle())
+        .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 52)
+        .accessibilityIdentifier("useServer")
+      }
       GroupedSection {
         NavigationLink(value: SettingsRoute.whatMoves(hostID, adding: false)) {
           GroupedRow(title: String(localized: "What the host keeps"), chevron: true) { IconTile(icon: "shield-check") }

@@ -20,6 +20,7 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Accou
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Approval;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Claim;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.ClaimEnvelope;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Flow;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Grant;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Identity;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Invitation;
@@ -350,6 +351,27 @@ class TestCompanionPairingService
         }
         test.service.disable();
         assertThatThrownBy(() -> test.service.rename(new Rename("Desk Mac"))).hasFieldOrPropertyWithValue("statusCode", HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void keepsThePhonesNewestChoiceOfFlowAndReadsAStateSavedWithoutOne()
+            throws Exception
+    {
+        Harness test = new Harness();
+        assertThat(test.service.chooseFlow(new Flow(true, 2_000)).flow()).isEmpty();
+        test.enable();
+        assertThat(test.service.chooseFlow(new Flow(true, 2_000)).flow()).contains(new Flow(true, 2_000));
+        // A choice made earlier that arrives later, as one waiting in iCloud while the server answered, changes nothing.
+        int writes = test.writes.get();
+        assertThat(test.service.chooseFlow(new Flow(false, 1_000)).flow()).contains(new Flow(true, 2_000));
+        assertThat(test.writes.get()).isEqualTo(writes);
+        State chosen = test.service.chooseFlow(new Flow(false, 3_000));
+        assertThat(chosen.flow()).contains(new Flow(false, 3_000));
+        assertThat(test.service.rename(new Rename("Studio Mac")).flow()).contains(new Flow(false, 3_000));
+        assertThat(MAPPER.writeValueAsString(chosen)).contains("\"flow\":{\"server\":false,\"chosenAt\":3000}");
+        String saved = MAPPER.writeValueAsString(chosen).replace(",\"flow\":{\"server\":false,\"chosenAt\":3000}", "");
+        assertThat(MAPPER.readValue(saved, State.class).flow()).isEmpty();
+        assertThatThrownBy(() -> new Flow(true, 0)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

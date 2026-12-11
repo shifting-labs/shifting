@@ -126,6 +126,43 @@ struct CompanionSyncServiceTests {
     #expect(f.service().serverAddresses.isEmpty)
   }
 
+  /// A choice of flow goes to each Mac on a server, by whatever reaches it now; another phone's later choice comes back in a Mac's
+  /// note, and this phone follows it.
+  @Test func aChoiceOfFlowReachesTheMacsOnAServerAndTheNewestWins() async throws {
+    let f = try SyncFixture()
+    defer { f.clean() }
+    let service = f.service()
+    let store = f.store()
+    let claim = try await f.pair(service, store: store)
+    try await f.publish(claim: claim)
+    // A Mac on no server has only one way to reach this phone, so it isn't told; nor does this phone use a server it has no host on.
+    await service.chooseFlow(server: true, store: store)
+    let chosen = try #require(service.flow)
+    #expect(chosen.server && !service.usesServer)
+    #expect(service.outbox.visibleEntries.isEmpty)
+    func note(_ flow: AccountFlow?) async throws {
+      let address = ServerAddress(macID: f.mac.id, host: "shifting.example.com", pin: nil, flow: flow, issuedAt: f.now, expiresAt: f.now + 86_400_000)
+      try await f.cloud.set(CloudDocument(key: CloudDocument.key(.remoteServer, id: f.mac.id), kind: .remoteServer, macID: f.mac.id,
+                                          expiresAt: Date(milliseconds: address.expiresAt), payload: address.signed(by: f.mac).encoded()))
+    }
+    // On a server, a Mac whose note shows no choice yet hears this one, once.
+    try await note(nil)
+    await service.refresh(store: store)
+    try await eventually { service.outbox.visibleEntries.contains { $0.request.operation == .chooseFlow(chosen) } }
+    await service.refresh(store: store)
+    #expect(service.outbox.visibleEntries.count { $0.request.operation == .chooseFlow(chosen) } == 1)
+    // Another phone chose later, through this Mac: this phone follows, and keeps following after a launch.
+    let later = AccountFlow(server: false, chosenAt: chosen.chosenAt + 1)
+    try await note(later)
+    await service.refresh(store: store)
+    #expect(service.flow == later)
+    #expect(f.service().flow == later)
+    // An older choice in a note changes nothing here.
+    try await note(chosen)
+    await service.refresh(store: store)
+    #expect(service.flow == later)
+  }
+
   /// The app may start its connections before any refresh names a server, and its loop then waits a minute. A server a later
   /// refresh names, whichever refresh it is, is reached at once while the app is open, and not after it leaves.
   @Test func aServerARefreshNamesIsReachedAtOnce() async throws {

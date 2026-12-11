@@ -50,6 +50,7 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.Ap
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.AssistantMessage;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ChangeIssue;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ChangePullRequest;
+import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ChooseFlow;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ContinueTask;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.CreateWork;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.DraftWork;
@@ -396,6 +397,14 @@ public class CompanionCommandExecutor
                     throw Refused.of(busy, "This repository can't be removed now; try again when its tasks end");
                 }
                 yield done("Removed " + remove.repository(), "repository", remove.workspaceId(), Optional.empty());
+            }
+            case ChooseFlow choose -> {
+                // Waits out the Mac's sleep, as a server that is down leaves only iCloud; the newest choice wins whenever it comes.
+                authorizePairing(request, accepted);
+                require(clock.millis() < request.expiresAt(), "This choice expired; choose again");
+                pairing.chooseFlow(choose.flow());
+                yield done(choose.flow().server() ? "Phones use the server" : "Phones read for themselves", "flow", choose.flow().server() ? "server" : "phone",
+                        Optional.empty());
             }
             case ShareSignIn share -> {
                 authorize(request, accepted);
@@ -776,6 +785,7 @@ public class CompanionCommandExecutor
             case SendQueuedNow value -> requireTask(value.workspaceId(), value.taskId(), observedAt);
             case RemoveQueued value -> requireTask(value.workspaceId(), value.taskId(), observedAt);
             case ShareSignIn ignored -> {}
+            case ChooseFlow ignored -> {}
             case AddRepository ignored -> {}
             case RemoveRepository value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.workspaceId(), observedAt);
             case LinkWorkItem value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.workspaceId(), observedAt);

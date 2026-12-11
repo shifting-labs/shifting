@@ -146,10 +146,11 @@ public final class CompanionHttpContract
 
     public record State(int version, boolean enabled, @JsonProperty("macID") Optional<String> macId, Optional<String> accountScope,
             Optional<String> macName, Optional<String> macPublicKey, long revision, Optional<Invitation> invitation,
-            Optional<ClaimEnvelope> pendingClaim, List<Grant> grants)
+            Optional<ClaimEnvelope> pendingClaim, List<Grant> grants, Optional<Flow> flow)
     {
         public State
         {
+            requireNonNull(flow, "flow is null");
             checkArgument(version == 1, "Unsupported companion state version");
             macId = requireNonNull(macId, "macId is null").map(CompanionHttpContract::uuid);
             requireNonNull(accountScope, "accountScope is null");
@@ -175,7 +176,22 @@ public final class CompanionHttpContract
 
         static State empty()
         {
-            return new State(1, false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 0, Optional.empty(), Optional.empty(), ImmutableList.of());
+            return new State(1, false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 0, Optional.empty(), Optional.empty(), ImmutableList.of(),
+                    Optional.empty());
+        }
+    }
+
+    /**
+     * How the account's phones read and write, as a phone last chose: through the account's Cloud host on the server, or each phone itself.
+     * This Mac keeps the newest choice and tells its other phones in its server note.
+     *
+     * @param chosenAt when the phone chose it, in milliseconds
+     */
+    public record Flow(boolean server, long chosenAt)
+    {
+        public Flow
+        {
+            checkArgument(chosenAt > 0, "Invalid flow choice time");
         }
     }
 

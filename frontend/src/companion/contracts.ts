@@ -17,7 +17,9 @@ export type CompanionClaim = { payload: string; signature: string; authenticatio
 export type CompanionGrant = CompanionIdentity & { version: 1; grantID: string; claimID: string; phoneID: string; phoneName: string;
   phonePublicKey: string; issuedAt: number; expiresAt: number; revision: number; status: 'active' | 'revoked' };
 export type CompanionState = { version: 1; enabled: boolean; macID: string | null; accountScope: string | null; macName: string | null;
-  macPublicKey: string | null; revision: number; invitation: CompanionInvitation | null; pendingClaim: CompanionClaim | null; grants: CompanionGrant[] };
+  macPublicKey: string | null; revision: number; invitation: CompanionInvitation | null; pendingClaim: CompanionClaim | null; grants: CompanionGrant[];
+  /** How the account's phones read and write, as the newest phone's choice: the helper tells this Mac's phones in its server note. */
+  flow: { server: boolean; chosenAt: number } | null };
 export type CompanionView = {
   enabled: boolean;
   availability: 'unavailable' | 'disabled' | 'connecting' | 'ready' | 'error';
@@ -143,6 +145,9 @@ export function parseState(value: unknown): CompanionState {
   else if (data.enabled || data.accountScope !== null || data.macName !== null || data.macPublicKey !== null) throw new Error('Incomplete companion identity.');
   if (data.invitation !== null) parseInvitation(data.invitation);
   if (data.pendingClaim !== null) parseClaim(data.pendingClaim);
+  if (data.flow !== null && (typeof object(data.flow).server !== 'boolean' || !count(object(data.flow).chosenAt) || object(data.flow).chosenAt === 0)) {
+    throw new Error('Invalid companion flow.');
+  }
   for (const item of data.grants) {
     const grant = object(item);
     parseIdentity(grant); companionID(grant.grantID); companionID(grant.claimID); companionID(grant.phoneID); companionName(grant.phoneName);

@@ -220,6 +220,12 @@ private func fixture(replacing old: String = "", with new: String = "") throws -
   #expect(throws: RequestError.invalidField("publicKey")) { try request(.shareSignIn(publicKey: "bm90IGEga2V5", provider: "GITHUB")) }
   #expect(throws: RequestError.invalidField("provider")) { try request(.shareSignIn(publicKey: key, provider: "BITBUCKET")) }
   #expect(try request(.shareSignIn(publicKey: key, provider: "JIRA")).operation == .shareSignIn(publicKey: key, provider: "JIRA"))
+  // A choice of flow waits a day for a sleeping Mac, and was made before it was sent.
+  let flow = try request(.chooseFlow(AccountFlow(server: true, chosenAt: 1_800_000_000_000)))
+  #expect(try RemoteRequest.decode(flow.encoded()).operation == .chooseFlow(AccountFlow(server: true, chosenAt: 1_800_000_000_000)))
+  #expect(flow.operation.maximumLifetime == 24 * 60 * 60)
+  #expect(!flow.operation.isLiveOnly)
+  #expect(throws: RequestError.invalidField("flow")) { try request(.chooseFlow(AccountFlow(server: false, chosenAt: 0))) }
   let open = try request(.openTask(workspaceID: "workspace", taskID: "0B4E4D7C-0D5C-4C5E-9D0A-3B1A2F6E7D81"))
   #expect(try RemoteRequest.decode(open.encoded()).operation == .openTask(workspaceID: "workspace", taskID: "0B4E4D7C-0D5C-4C5E-9D0A-3B1A2F6E7D81"))
   #expect(open.operation.maximumLifetime == 60)
