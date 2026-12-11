@@ -1119,6 +1119,18 @@ make and files you download stay. A private page never asks to send
 notifications or know your location, and Ask, Pin and Pop out are off there.
 Sites, your network and your internet provider can still see what you visit.
 
+**Attach picture to a task…**, in the page menu or the page's right-click menu,
+holds the page still so you can drag a box over the part you mean; drag past the
+bottom edge and it scrolls, up to three screens. **Return** takes what's on
+screen and **Esc** cancels. **Attach page text to a task** takes the whole page's
+text instead, for docs, tickets and logs; for all of a long CI log, open its raw
+view and attach that page's text. Either goes to the task you can see, beside or
+under the page, or to a new task in the workspace you used last, and the menu
+names it first. It waits in the composer as a chip, and nothing is sent until you
+press Send; click a text chip to read the text. Text over 8,000 characters is
+saved as a file in the task's folder, which git ignores, and the agent reads the
+parts it needs. Sign-in pages are never read.
+
 The link button at the end of the address copies it. When a page is zoomed, its
 zoom shows there too; click it to go back to your default, which you set under
 **Settings → Browser → Page zoom**. Each site keeps the zoom you give it. The
