@@ -108,9 +108,12 @@ struct RemoteOutboxTests {
     let id = try outbox.enqueue(.startTask(workspaceID: "workspace", prompt: "Run on the host"), grant: f.grant, phone: f.phone, now: f.now)
     let entry = try #require(outbox.visibleEntries.first)
     #expect(entry.request.accountScope == PairingAccount.scope(hostID: f.mac.id) && entry.request.accountScope != f.account)
-    // The server can't take it now: nothing goes to iCloud instead.
+    // The phone isn't on the host's server: nothing goes to iCloud instead, and the request stays unsent, so it can be discarded.
+    await outbox.deliver(id, via: f.cloud, grant: f.grant, now: f.now, viaServer: { _ in nil })
+    #expect(await f.cloud.writes.isEmpty && outbox.message != nil && outbox.visibleEntries.first?.state(now: f.now) == .localUnsent)
+    // The server didn't answer in time and may have it: no longer unsent.
     await outbox.deliver(id, via: f.cloud, grant: f.grant, now: f.now, viaServer: { _ in false })
-    #expect(await f.cloud.writes.isEmpty && outbox.message != nil)
+    #expect(await f.cloud.writes.isEmpty && outbox.visibleEntries.first?.state(now: f.now) == .deliveryUnconfirmed)
     var sent: [LinkMessage] = []
     await outbox.deliver(id, via: f.cloud, grant: f.grant, now: f.now, viaServer: { sent.append($0); return true })
     #expect(sent == [.request(entry.signedRequest)] && outbox.visibleEntries.first?.onServer == true)

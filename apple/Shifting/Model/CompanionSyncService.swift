@@ -734,7 +734,7 @@ final class CompanionSyncService {
   }
 
   /// For a Mac this phone doesn't reach directly now: its server, if this phone is on it, keeps a request until the Mac is back.
-  private func post(_ macID: UUID) -> (@MainActor (LinkMessage) async -> Bool)? {
+  private func post(_ macID: UUID) -> (@MainActor (LinkMessage) async -> Bool?)? {
     guard lane(macID) == nil else { return nil }
     return { @MainActor [server] message in await server.post(message, to: macID) }
   }

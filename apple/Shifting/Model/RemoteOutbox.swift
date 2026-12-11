@@ -264,9 +264,10 @@ final class RemoteOutbox {
 
   /// `viaLink` is the same-Wi-Fi link to the Mac, tried first; its receipt within the link's timeout settles delivery, so the
   /// request never also goes to iCloud. Without one in time the request goes to iCloud as before.
+  /// `viaServer` answers as `CompanionServer.post`: nil when nothing left this phone.
   func deliver(_ requestID: UUID, via cloud: any CompanionCloud, grant: PairingGrant, now: Date = .now,
                viaLink: (@MainActor (LinkMessage, UUID) async -> SignedPayload?)? = nil,
-               viaServer: (@MainActor (LinkMessage) async -> Bool)? = nil) async
+               viaServer: (@MainActor (LinkMessage) async -> Bool?)? = nil) async
   {
     guard isEnabled, !busy.contains(requestID), let entry = entries.first(where: { $0.id == requestID }), isActive(entry.request.accountScope),
           entry.withdrawnAt == nil else { return }
@@ -291,7 +292,13 @@ final class RemoteOutbox {
       try replace(attempted)
       guard viaICloud else {
         // A task host has no iCloud: its server carries the request, again after a failed try, and its receipt comes back that way.
-        guard let viaServer, await viaServer(.request(entry.signedRequest)) else { throw OutboxError.unavailable }
+        guard let viaServer, let taken = await viaServer(.request(entry.signedRequest)) else {
+          // Nothing left this phone, so it stays as it was: one never sent can still be discarded.
+          try check(current)
+          try replace(entry)
+          throw OutboxError.unavailable
+        }
+        guard taken else { throw OutboxError.unavailable }
         try check(current)
         attempted.onServer = true
         try replace(attempted)
@@ -308,7 +315,7 @@ final class RemoteOutbox {
         }
       }
       // A Mac that isn't connected gets it from its server when it's back, sooner than from iCloud.
-      if entry.delivery == .localUnsent, let viaServer, await viaServer(.request(entry.signedRequest)) {
+      if entry.delivery == .localUnsent, let viaServer, await viaServer(.request(entry.signedRequest)) == true {
         try check(current)
         attempted.onServer = true
         try replace(attempted)
