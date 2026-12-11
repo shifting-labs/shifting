@@ -212,11 +212,6 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, beside, besi
     return () => { current = false; };
   }, [covered, tabId]);
 
-  useEffect(() => window.bridge.onInAppBrowserAddress(id => {
-    if (id !== tabId) return;
-    document.querySelector<HTMLInputElement>('.inapp-browser [aria-label="Web address"]')?.focus();
-  }), [tabId]);
-
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       // While picking part of the page, Escape cancels the picking instead.

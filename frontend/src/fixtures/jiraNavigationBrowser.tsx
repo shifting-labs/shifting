@@ -72,7 +72,7 @@ export async function run(): Promise<{ name: string }[]> {
     mountInAppBrowser: async () => {},
     setInAppBrowserBounds: async () => {},
     unmountInAppBrowser: async () => {},
-    onInAppBrowserFind: () => () => {}, onInAppBrowserAddress: () => () => {}, onInAppBrowserFill: () => () => {}, onInAppBrowserBookmark: () => () => {}, setInAppBrowserAppFocus: async () => {}, onInAppBrowserAsk: () => () => {}, onInAppBrowserAttach: () => () => {}, getWebDownloads: async () => [], onWebDownloads: () => () => {},
+    onInAppBrowserFind: () => () => {}, onInAppBrowserFill: () => () => {}, onInAppBrowserBookmark: () => () => {}, setInAppBrowserAppFocus: async () => {}, onInAppBrowserAsk: () => () => {}, onInAppBrowserAttach: () => () => {}, getWebDownloads: async () => [], onWebDownloads: () => () => {},
     setPrAttentionHandled: async () => {},
     onPrAttentionUpdated: () => () => {},
     onPrNotificationOpen: callback => { notificationOpens = callback; return () => { notificationOpens = () => {}; }; },

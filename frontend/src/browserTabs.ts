@@ -65,7 +65,7 @@ export function pullRequestLink(url: string): boolean {
 }
 
 /** What a key does to the page in front; see the Keyboard shortcuts page. */
-export type PageKey = 'fill' | 'bookmark' | 'find' | 'address' | 'ask' | 'new' | 'close' | 'reload' | 'hard-reload' | 'back' | 'forward' | 'next' | 'previous'
+export type PageKey = 'fill' | 'bookmark' | 'find' | 'ask' | 'new' | 'close' | 'reload' | 'hard-reload' | 'back' | 'forward' | 'next' | 'previous'
   | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'print' | 'inspect' | 'copy-link' | `page-${number}`;
 
 /** The page key an input means, by physical key so ⌥ and keyboard layouts don't change it. */
@@ -81,7 +81,7 @@ export function pageKey(input: Pick<Electron.Input, 'type' | 'code' | 'meta' | '
   if (digit === '0') return 'zoom-reset';
   if (digit) return `page-${Number(digit)}`;
   const keys: Record<string, PageKey> = {
-    KeyL: 'address', KeyT: 'new', KeyW: 'close', KeyR: 'reload', BracketLeft: 'back', BracketRight: 'forward',
+    KeyT: 'new', KeyW: 'close', KeyR: 'reload', BracketLeft: 'back', BracketRight: 'forward',
     Equal: 'zoom-in', Minus: 'zoom-out', KeyP: 'print', KeyD: 'bookmark',
   };
   return keys[code] ?? null;
@@ -1453,7 +1453,6 @@ export class BrowserTabs {
         window.webContents.send('inapp:bookmark-box', tab.state.id);
         return;
       case 'find':
-      case 'address':
       case 'fill':
         if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return;
         window.webContents.focus();

@@ -44,7 +44,6 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
   let bounds: Bounds | undefined;
   let mounted = false;
   let findRequested: (id: string) => void = () => {};
-  let addressRequested: (id: string) => void = () => {};
   let downloadsChanged: (list: WebDownload[]) => void = () => {};
   let fillRequested: (id: string) => void = () => {};
   let bookmarkRequested: (id: string) => void = () => {};
@@ -92,7 +91,6 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
     openInOtherBrowser: async (url, path) => { actions.push(`outside ${url} ${path}`); },
     inAppStop: async id => { actions.push(`stop ${id}`); },
     onInAppBrowserFind: listener => { findRequested = listener; return () => { findRequested = () => {}; }; },
-    onInAppBrowserAddress: listener => { addressRequested = listener; return () => { addressRequested = () => {}; }; },
     getWebDownloads: async () => downloads,
     onWebDownloads: listener => { downloadsChanged = listener; return () => { downloadsChanged = () => {}; }; },
     cancelWebDownload: async id => { actions.push(`cancel ${id}`); },
@@ -152,7 +150,6 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
   return {
     render, dispose: fixture.dispose, searches, stopped, navigated, actions,
     requestFind: (id: string) => findRequested(id),
-    requestAddress: (id: string) => addressRequested(id),
     setDownloads: (list: WebDownload[]) => downloadsChanged(list),
     requestFill: (id: string) => fillRequested(id),
     requestBookmark: (id: string) => bookmarkRequested(id),
@@ -509,8 +506,6 @@ async function pageMenu() {
     await until(() => item('Find in page') !== undefined, 'Find is in the menu');
     item('Find in page')?.click();
     await until(() => document.querySelector('[aria-label="Find in page"]') !== null && browser.mounted(), 'Find opens with the page live again');
-    browser.requestAddress(page.id);
-    await until(() => document.activeElement === element('[aria-label="Web address"]'), '⌘L in the page focuses the address');
   }
   finally { browser.dispose(); }
 }

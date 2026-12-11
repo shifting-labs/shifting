@@ -1214,8 +1214,8 @@ conversation about pages; acting is your click. Ask answers with the **Browser**
 model in **Settings → Models**, which follows Development until you choose
 another. In a narrow window Ask takes the page area, with **Back to page**.
 
-While a page is in front, the usual browser keys work on it: **⌘L** for the
-address, **⌘T** and **⌘W** to open and close a page, **⌘R** to reload it,
+While a page is in front, the usual browser keys work on it: **⌘T** and **⌘W**
+to open and close a page, **⌘R** to reload it,
 **⌘[** and **⌘]** to go back and forward, **⌃Tab** for the next page and
 **⌘1**–**⌘9** for a page by its place. **Help → Keyboard shortcuts** lists them
 all. Swiping back and forward works when macOS is set to swipe between pages
