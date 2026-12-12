@@ -13,7 +13,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import type { SlackViewDto } from '../types';
+import type { SlackGroupWorkspaceDto, SlackViewDto } from '../types';
 
 // Read once per window; Settings → Slack publishes every change it makes, so nothing here goes stale.
 let read: Promise<SlackViewDto | null> | null = null;
@@ -43,15 +43,39 @@ export function useSlackView(): SlackViewDto | null {
   return view;
 }
 
-/** Whether Slack shows: until the user adds it, and while they hide it, Shifting shows no Slack anywhere but Settings. */
-export function useSlackAdded(): boolean {
-  const view = useSlackView();
-  return view !== null && view.shown && view.workspaces.length > 0;
+// A Slack group's workspaces change as its pages sign in and out, so they are read again at most once a minute while something shows them.
+const GROUP_REREAD_MS = 60_000;
+let groupRead: Promise<SlackGroupWorkspaceDto[]> | null = null;
+let groupReadAt = 0;
+
+/** The workspaces a Slack group is signed in to, each named by its team id. */
+export function useSlackGroupWorkspaces(): SlackGroupWorkspaceDto[] {
+  const [workspaces, setWorkspaces] = useState<SlackGroupWorkspaceDto[]>([]);
+  useEffect(() => {
+    let live = true;
+    if (groupRead === null || Date.now() - groupReadAt > GROUP_REREAD_MS) {
+      groupReadAt = Date.now();
+      // A bridge without Slack groups, as in a test's window, has none.
+      groupRead = Promise.resolve().then(() => window.bridge.getSlackGroupSettings?.() ?? []).catch(() => []);
+    }
+    void groupRead.then(found => { if (live) setWorkspaces(found); });
+    return () => { live = false; };
+  }, []);
+  return workspaces;
 }
 
-/** The user's own Slack user ID in one Slack workspace, as Settings → Slack read it. */
+/** Whether Slack shows: until the user adds it or signs in through a Slack group, and while they hide it, Shifting shows no Slack anywhere but Settings. */
+export function useSlackAdded(): boolean {
+  const view = useSlackView();
+  const group = useSlackGroupWorkspaces();
+  return view !== null && view.shown && view.workspaces.length + group.length > 0;
+}
+
+/** The user's own Slack user ID in one Slack workspace, as Settings → Slack or the Slack group read it. */
 export function useSlackMe(serverId: string): string | null {
-  return useSlackView()?.workspaces.find(workspace => workspace.serverId === serverId)?.profile?.userId ?? null;
+  const group = useSlackGroupWorkspaces();
+  return useSlackView()?.workspaces.find(workspace => workspace.serverId === serverId)?.profile?.userId
+    ?? group.find(workspace => workspace.team === serverId)?.userId ?? null;
 }
 
 /** Each Slack workspace's name by its server, once two or more are signed in; none while one is, since one needs no name. */
@@ -62,9 +86,10 @@ export function useSentUsing(serverId: string): 'Claude' | 'ChatGPT' {
 
 export function useSlackWorkspaceNames(): Map<string, string> {
   const view = useSlackView();
+  const group = useSlackGroupWorkspaces();
   return useMemo(() => {
-    const known = (view?.workspaces ?? []).flatMap(workspace => workspace.profile === null || workspace.profile.workspace === ''
-      ? [] : [[workspace.serverId, workspace.profile.workspace] as [string, string]]);
+    const known = [...(view?.workspaces ?? []).flatMap(workspace => workspace.profile === null || workspace.profile.workspace === ''
+      ? [] : [[workspace.serverId, workspace.profile.workspace] as [string, string]]), ...group.map(workspace => [workspace.team, workspace.name] as [string, string])];
     return new Map(known.length > 1 ? known : []);
-  }, [view]);
+  }, [view, group]);
 }

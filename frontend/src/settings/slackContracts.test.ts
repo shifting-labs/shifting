@@ -85,7 +85,7 @@ describe('Slack group settings', () => {
     settings: { everyMinutes: 15, dms: 'EVERY_MESSAGE', mpims: 'MENTIONS', channels: { C1: { reach: 'CATCH_UP', days: ['MONDAY', 'THURSDAY'] } } }, checkedAt: '2026-12-12T08:00:00Z' };
 
   it('reads each workspace with its settings, and refuses what the backend never sends', () => {
-    expect(parseSlackGroupSettings([view])).toEqual([{ team: 'T1', name: 'Acme', url: 'https://acme.slack.com/', live: false, mentions: [{ id: 'S1', handle: 'release-crew' }],
+    expect(parseSlackGroupSettings([view])).toEqual([{ team: 'T1', name: 'Acme', url: 'https://acme.slack.com/', userId: 'U1', live: false, mentions: [{ id: 'S1', handle: 'release-crew' }],
       everyMinutes: 15, dms: 'EVERY_MESSAGE', mpims: 'MENTIONS', channels: { C1: { reach: 'CATCH_UP', days: ['MONDAY', 'THURSDAY'] } }, checkedAt: '2026-12-12T08:00:00Z' }]);
     expect(parseSlackGroupSettings([{ ...view, checkedAt: null }])[0].checkedAt).toBeNull();
     expect(() => parseSlackGroupSettings([{ ...view, settings: { ...view.settings, everyMinutes: 5 } }])).toThrow();

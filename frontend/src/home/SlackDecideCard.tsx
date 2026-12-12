@@ -145,9 +145,9 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
   useEffect(() => {
     if (dm) return;
     let live = true;
-    window.bridge.getSlackThread(card.channelId, card.threadTs).then(read => { if (live) setThread(read); }, () => {});
+    window.bridge.getSlackThread(card.channelId, card.threadTs, card.serverId).then(read => { if (live) setThread(read); }, () => {});
     return () => { live = false; };
-  }, [card.channelId, card.threadTs, dm]);
+  }, [card.channelId, card.threadTs, card.serverId, dm]);
 
   const kind = slackKind(card);
   const where = slackWhere(card);

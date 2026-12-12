@@ -64,6 +64,8 @@ type Backend = {
   workspaces: (workspaces: (Workspace & { live: boolean; mentions: { id: string; handle: string }[] })[]) => Promise<void>;
 };
 type Page = { contents: WebContents; groupId: string };
+/** A thread read from a group's page: its first message, then each reply, with Slack's structure. */
+export type GroupThread = { channelId: string; posts: { ts: string; authorId: string; authorName: string; text: string; blocks: string | null }[] };
 
 /** The workspace a Slack page shows, from its address: app.slack.com/client/<team>/… */
 export function pageTeam(url: string): string | null {
@@ -135,6 +137,7 @@ export class SlackGroupReader {
   private readonly pausedUntil = new Map<string, number>();
   private readonly checking = new Map<string, Promise<void>>();
   private readonly names = new Map<string, string>();
+  private readonly faces = new Map<string, Map<string, string>>();
   private readonly conversations = new Map<string, { name: string; type: 'im' | 'mpim' | 'channel' }>();
   private reported = '';
   /** Who the user is in each signed-in workspace, as the pages last said. */
@@ -200,6 +203,28 @@ export class SlackGroupReader {
       // A little spread, so checks don't land on the minute every time.
       if (every > 0 && this.now() - last >= every * 60_000 * (0.9 + 0.2 * this.jitter())) await this.check(workspace.team, plan);
     }
+  }
+
+  /** A thread, read through a page signed in to its workspace; Shifting's other features read it from the backend next. */
+  async thread(team: string, channel: string, ts: string): Promise<GroupThread> {
+    const page = await this.pageFor(team);
+    if (!page) throw new Error('Open a page of the Slack group first.');
+    const answer = await this.call(page, team, 'conversations.replies', { channel, ts, limit: 200 });
+    if (!answer) throw new Error('Slack didn\'t return the thread. Try again.');
+    const posts = [];
+    for (const message of Array.isArray(answer.messages) ? answer.messages as Record<string, unknown>[] : []) {
+      if (typeof message.ts !== 'string' || !WRITTEN.has(message.subtype as string | undefined)) continue;
+      const user = typeof message.user === 'string' ? message.user : null;
+      const bot = (message.bot_profile as { name?: string } | undefined)?.name ?? (typeof message.username === 'string' ? message.username : null);
+      posts.push({ ts: message.ts, authorId: user ?? String(message.bot_id ?? ''), authorName: user ? await this.userName(page, team, user) : bot ?? 'Slack',
+        text: typeof message.text === 'string' ? message.text : '', blocks: structure(message) ?? null });
+    }
+    return { channelId: channel, posts };
+  }
+
+  /** The pictures of the people the group named, by workspace. */
+  pictures(): { serverId: string; pictures: Record<string, string> }[] {
+    return [...this.faces].map(([team, pictures]) => ({ serverId: team, pictures: Object.fromEntries(pictures) }));
   }
 
   /** The channels the user is in, for the group's settings, by name. */
@@ -299,9 +324,12 @@ export class SlackGroupReader {
     const known = this.names.get(key);
     if (known !== undefined) return known;
     const answer = await this.call(page, team, 'users.info', { user });
-    const profile = (answer?.user as { real_name?: string; name?: string; profile?: { display_name?: string } } | undefined);
+    const profile = (answer?.user as { real_name?: string; name?: string; profile?: { display_name?: string; image_72?: string } } | undefined);
     const name = profile?.profile?.display_name || profile?.real_name || profile?.name || user;
     this.names.set(key, name);
+    const picture = profile?.profile?.image_72;
+    // Slack's pictures are on its public picture host, so they show without the session.
+    if (picture?.startsWith('https://')) this.faces.set(team, (this.faces.get(team) ?? new Map<string, string>()).set(user, picture));
     return name;
   }
 

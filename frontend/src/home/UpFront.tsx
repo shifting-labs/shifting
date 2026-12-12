@@ -655,11 +655,11 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const [, second] = queue;
   const next = tab === 'decide' && second !== undefined && (isAgendaCard(second) || isSlackCard(second) || isCloseCard(second) || 'notice' in second) ? second : undefined;
   // A Slack card reads its thread when it comes up; reading the next one now has it ready by then.
-  const nextThread = next !== undefined && isSlackCard(next) && next.slack.channelName !== 'DM' ? `${next.slack.channelId} ${next.slack.threadTs}` : null;
+  const nextThread = next !== undefined && isSlackCard(next) && next.slack.channelName !== 'DM' ? `${next.slack.channelId} ${next.slack.threadTs} ${next.slack.serverId}` : null;
   useEffect(() => {
     if (nextThread === null) return;
-    const [channel, ts] = nextThread.split(' ');
-    void window.bridge.getSlackThread(channel, ts).catch(() => {});
+    const [channel, ts, server] = nextThread.split(' ');
+    void window.bridge.getSlackThread(channel, ts, server).catch(() => {});
   }, [nextThread]);
 
   const bar = (

@@ -151,7 +151,8 @@ export function parseSlackGroupSettings(value: unknown): SlackGroupWorkspaceDto[
     const workspace = object(view.workspace, 'workspace');
     const settings = object(view.settings, 'settings');
     return {
-      team: slackId(workspace.team), name: text(workspace.name, 'workspace name'), url: text(workspace.url, 'workspace address'), live: flag(workspace.live, 'live'),
+      team: slackId(workspace.team), name: text(workspace.name, 'workspace name'), url: text(workspace.url, 'workspace address'), userId: slackId(workspace.userId),
+      live: flag(workspace.live, 'live'),
       mentions: list(workspace.mentions, 'team mentions').map(item => {
         const mention = object(item, 'team mention');
         return { id: slackId(mention.id), handle: text(mention.handle, 'handle') };

@@ -1006,7 +1006,7 @@ export type SlackGroupChannelRule = { reach: SlackGroupReach; days: SlackGroupDa
  * checked every `everyMinutes`, or never at 0. `channels` holds the channels whose rule isn't mentions only.
  */
 export type SlackGroupWorkspaceDto = {
-  team: string; name: string; url: string; live: boolean; mentions: { id: string; handle: string }[];
+  team: string; name: string; url: string; userId: string; live: boolean; mentions: { id: string; handle: string }[];
   everyMinutes: number; dms: SlackGroupReach; mpims: SlackGroupReach; channels: Record<string, SlackGroupChannelRule>; checkedAt: string | null;
 };
 /** What to change of one workspace's settings; a channel set to mentions only goes back to the default. */
@@ -1104,7 +1104,8 @@ export type SlackChannelReadDto = {
 export type SlackSentDto = { permalink: string; ts: string };
 
 /** A Slack thread as Slack returns it: its first message, then each reply. */
-export type SlackThreadDto = { channelId: string; posts: { ts: string; authorId: string; authorName: string; text: string }[] };
+/** A thread; a post read from a Slack group's page carries Slack's structure as JSON. */
+export type SlackThreadDto = { channelId: string; posts: { ts: string; authorId: string; authorName: string; text: string; blocks?: string | null }[] };
 
 /** Settings → Slack: the Messages model's account that signs in to Slack, and each Slack workspace; none when a server of the user's took the name Slack. */
 export type SlackViewDto = {

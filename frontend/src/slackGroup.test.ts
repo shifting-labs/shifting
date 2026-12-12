@@ -166,6 +166,20 @@ it('lists the channels the user is in by name, through a page signed in to the w
   expect(calls.at(-1)).toEqual({ method: 'users.conversations', params: { types: 'public_channel,private_channel', exclude_archived: true, limit: 1000 } });
 });
 
+it('reads a card\'s thread in the page, with Slack\'s structure, its people named and their pictures kept', async () => {
+  const group = reader();
+  group.watch(slackPage() as unknown as WebContents, 'g');
+  answers['users.info'] = ({ user }) => ({ ok: true, user: { real_name: `Person ${String(user)}`, profile: { image_72: `https://avatars.slack-edge.com/${String(user)}.png` } } });
+  answers['conversations.replies'] = () => ({ ok: true, messages: [
+    { ts: '1797079000.000001', user: 'U3', text: 'Is the build green?', blocks: [{ type: 'rich_text' }] },
+    { ts: '1797079001.000001', subtype: 'channel_join', user: 'U4', text: 'joined' },
+    { ts: '1797079002.000001', bot_id: 'B1', bot_profile: { name: 'CI' }, text: 'Build passed' }] });
+  expect(await group.thread('T1', 'C1', '1797079000.000001')).toEqual({ channelId: 'C1', posts: [
+    { ts: '1797079000.000001', authorId: 'U3', authorName: 'Person U3', text: 'Is the build green?', blocks: '{"blocks":[{"type":"rich_text"}]}' },
+    { ts: '1797079002.000001', authorId: 'B1', authorName: 'CI', text: 'Build passed', blocks: null }] });
+  expect(group.pictures()).toEqual([{ serverId: 'T1', pictures: { U3: 'https://avatars.slack-edge.com/U3.png' } }]);
+});
+
 it('stays idle without a Slack group', async () => {
   await reader().tick();
   expect([calls, reported, sent]).toEqual([[], [], []]);

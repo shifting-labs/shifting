@@ -13,8 +13,11 @@
  */
 package io.github.shiftinglabs.shifting.app.web;
 
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.app.slack.SlackGroup;
+import io.github.shiftinglabs.shifting.app.slack.SlackThread;
+import io.github.shiftinglabs.shifting.app.slack.SlackThreads;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -35,10 +38,12 @@ import static java.util.Objects.requireNonNull;
 public class SlackGroupController
 {
     private final SlackGroup group;
+    private final SlackThreads threads;
 
-    public SlackGroupController(SlackGroup group)
+    public SlackGroupController(SlackGroup group, SlackThreads threads)
     {
         this.group = requireNonNull(group, "group is null");
+        this.threads = requireNonNull(threads, "threads is null");
     }
 
     /** What the desktop reads next. */
@@ -67,6 +72,13 @@ public class SlackGroupController
     public void checked(@RequestBody CheckedRequest request)
     {
         group.checked(request.team());
+    }
+
+    /** A thread the desktop read from the group's page, kept for Polish, replies drafted from an answer, and tickets. */
+    @PostMapping("/thread")
+    public void thread(@RequestBody ThreadRequest request)
+    {
+        threads.given(request.team(), new SlackThread(request.channelId(), request.posts()), request.threadTs());
     }
 
     @GetMapping("/settings")
@@ -105,6 +117,17 @@ public class SlackGroupController
         public CheckedRequest
         {
             requireNonNull(team, "team is null");
+        }
+    }
+
+    public record ThreadRequest(String team, String channelId, String threadTs, List<SlackThread.Post> posts)
+    {
+        public ThreadRequest
+        {
+            requireNonNull(team, "team is null");
+            requireNonNull(channelId, "channelId is null");
+            requireNonNull(threadTs, "threadTs is null");
+            posts = ImmutableList.copyOf(requireNonNull(posts, "posts is null"));
         }
     }
 

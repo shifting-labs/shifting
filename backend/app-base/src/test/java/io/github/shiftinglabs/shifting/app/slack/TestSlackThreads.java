@@ -62,4 +62,18 @@ class TestSlackThreads
         assertThatThrownBy(() -> threads.read("C0ELSEWHERE", "1796724964.417239")).hasMessageContaining("not on Home");
         verify(turns, never()).run(any(), any(), any(), any());
     }
+
+    @Test
+    void readsASlackGroupsThreadFromTheCopyTheDesktopGave()
+    {
+        SlackThread thread = new SlackThread("C0RELEASE", ImmutableList.of(new SlackThread.Post("1796724964.417239", "U1", "Ada", "Is the build green?")));
+        when(messages.serverId("C0RELEASE")).thenReturn(Optional.of("T0ACME"));
+
+        assertThatThrownBy(() -> threads.read("C0RELEASE", "1796724964.417239")).hasMessageContaining("Open the card again");
+        threads.given("T0ACME", thread, "1796724964.417239");
+
+        assertThat(threads.read("C0RELEASE", "1796724964.417239")).isEqualTo(thread);
+        assertThatThrownBy(() -> threads.given("slack-1", thread, "1796724964.417239")).hasMessageContaining("Unknown Slack workspace");
+        verify(turns, never()).run(any(), any(), any(), any());
+    }
 }

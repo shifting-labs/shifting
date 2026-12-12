@@ -22,6 +22,7 @@ import type { AgentStreamMessage, Bridge, WindowState } from './types';
 import { observeNoticeOcclusion } from './notices/occlusion';
 
 ipcRenderer.on('github:account-changed', () => window.dispatchEvent(new Event('shifting:github-account-changed')));
+ipcRenderer.on('slack:cards-changed', () => window.dispatchEvent(new Event('shifting:slack-cards-changed')));
 
 
 /**
