@@ -31,7 +31,7 @@ import '../css/review-tasks.css';
 import { isFindShortcut } from '../FindBar';
 import { getCached } from '../dataCache';
 import { ATTENTION_SEED, pullRequestAttentionKey, pullRequestItem } from '../home/attention';
-import RepoAvatar from '../RepoAvatar';
+import RepoCrumb from '../RepoCrumb';
 import { zoomReference } from '../githubReference';
 import { completeAttentionVisit, recordAttentionAction, useAttentionVisit } from '../home/useAttentionVisit';
 import type { NavigationMode } from '../navigationHistory';
@@ -1403,7 +1403,6 @@ export function PullDetailHeader({
   // A draft staged in Overview must also be sendable from the regular pane.
   const reviewInBar = zoom !== undefined || tab === 'code'
     || (tab === 'overview' && (pendingComments.length > 0 || pendingDraftCount(review?.draft ?? null) > 0 || !!review?.draft?.body.trim()));
-  const [owner, repo = ''] = pr?.repo.split('/') ?? [];
   const views: PanelView[] = [
     { key: 'overview', label: pr === null ? 'Pull request' : `Pull request #${pr.number}`, icon: VIEW_ICONS.pr },
     { key: pr === null ? 'changes' : 'files', label: 'Changes', icon: VIEW_ICONS.changes },
@@ -1417,7 +1416,7 @@ export function PullDetailHeader({
     <header ref={head} className="pull-detail__header pull-detail__header--bar">
       <div className="tb-panel pull-detail__bar" role="tablist" aria-label="Pull request views">
         {pr !== null && <>
-          <span className="tb-repo" title={pr.repo}><RepoAvatar owner={owner} repo={repo} size={16} radius={4} /><span>{repo}</span></span>
+          <RepoCrumb repo={pr.repo} label={pr.repo.split('/')[1]} size={16} radius={4} className="tb-repo" />
           <span className="tb-slash" aria-hidden="true">/</span>
           <TaskTitleMenu title={detail?.title ?? pr.title} suffix={`#${pr.number}`}
             pin={{ key: pullRequestAttentionKey(pr), title: detail?.title ?? pr.title, reference: `${pr.repo} #${pr.number}`,

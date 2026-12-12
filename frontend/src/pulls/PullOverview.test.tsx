@@ -64,6 +64,17 @@ describe('PullOverview', () => {
     expect(header({ ...detail(), draft: true, viewerCanWrite: false }, 'OTHER')).not.toContain('Ready for review</button>');
   });
 
+  it('opens the workspace on screen from the repository only when that workspace watches it', () => {
+    const overview = <PullOverview pr={pullRequest()} detail={detail()} onRefresh={async () => {}} />;
+    const header = (repository?: string) => renderToStaticMarkup(repository === undefined ? overview
+      : <PullRequestWorkspaceProvider workspaceId="workspace" repository={repository}>{overview}</PullRequestWorkspaceProvider>);
+    const link = `<button type="button" class="pr-overview__repo" title="Open the ${detail().repo} workspace">`;
+    expect(header(detail().repo.toUpperCase())).toContain(link);
+    expect(header('other/repo')).not.toContain(link);
+    expect(header()).not.toContain(link);
+    expect(header()).toContain(`<span class="pr-overview__repo" title="${detail().repo}">`);
+  });
+
   it.each([true, false])('switches the draft state and applies it before refreshing (draft: %s)', async draft => {
     const markPrReadyForReview = vi.fn(async () => {});
     const convertPrToDraft = vi.fn(async () => {});

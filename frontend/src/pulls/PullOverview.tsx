@@ -30,7 +30,7 @@ import LearnFromPullButton from '../memory/LearnFromPullButton';
 import ReplayReviewButton from '../memory/ReplayReviewButton';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import Avatar from '../Avatar';
-import RepoAvatar from '../RepoAvatar';
+import RepoCrumb from '../RepoCrumb';
 import type {
   Bridge,
   PullCommentTarget,
@@ -131,7 +131,6 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
   // Only the user's own pull requests come from their development tasks, so only those can deliver an Epic's work.
   const authored = pr.origin === 'AUTHORED' || (viewerLogin !== undefined && detail.author?.toLowerCase() === viewerLogin.toLowerCase());
   const epic = usePullRequestEpic(authored ? workspaceId : undefined, detail.repo, detail.number);
-  const [repoOwner, repoName = ''] = detail.repo.split('/');
   const state = detail.state ?? pr.state;
   const displayState = state === 'merged'
     ? 'Merged'
@@ -184,8 +183,7 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
         </div>
         <div className="pr-overview__branches">
           <span className="pr-overview__base-branch">
-            <RepoAvatar owner={repoOwner} repo={repoName} size={24} />
-            <span>{detail.repo}</span>
+            <RepoCrumb repo={detail.repo} size={24} className="pr-overview__repo" />
             <Badge asChild variant="outline" className={BRANCH_BADGE}><code>{detail.baseRef ?? 'base unavailable'}</code></Badge>
           </span>
           <ArrowLeft className="size-4" aria-hidden="true" />

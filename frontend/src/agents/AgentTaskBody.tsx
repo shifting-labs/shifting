@@ -46,7 +46,7 @@ import { IssueAttachment } from './IssueAttachment';
 import { LinkedWorkCard, LinkedWorkRequest, SplitChips, SplitWaitRows, useLinkedWorkspaceWork } from './LinkedWorkspaceWork';
 import TaskHeader from './TaskHeader';
 import { StateChip, TaskTitleMenu, type StateKind } from './TaskTopBar';
-import RepoAvatar from '../RepoAvatar';
+import RepoCrumb from '../RepoCrumb';
 import TaskPaneDivider, { useTaskPane } from './TaskPaneDivider';
 import { NO_PULL_REQUEST_CHANGES, NO_PULL_REQUEST_DETAIL, samePullRequest, taskPullRequest, type TaskPullRequestChanges, type TaskPullRequestDetail } from './TaskPullRequestPanel';
 import { ProviderRecoveryCard, RecoveryCard, TerminalSummary } from './TaskRecovery';
@@ -481,10 +481,8 @@ export function AgentTaskBody({
       <section className="agt-task-column" aria-label="Agent conversation">
       <TaskHeader ref={head} topbar onBack={onBack} backLabel={backLabel} nav={navAction}
         title={<>
-          {repository !== null && <><span className="tb-repo" title={repository}>
-            <RepoAvatar owner={repository.split('/')[0]} repo={repository.split('/')[1] ?? ''} size={16} radius={4} />
-            <span>{repository.split('/')[1] ?? repository}</span>
-          </span><span className="tb-slash" aria-hidden="true">/</span></>}
+          {repository !== null && <><RepoCrumb repo={repository} label={repository.split('/')[1] ?? repository} size={16} radius={4} className="tb-repo"
+            workspaceId={state.task?.workspaceId} /><span className="tb-slash" aria-hidden="true">/</span></>}
           <TaskTitleMenu
             title={state.task?.title ?? 'Agent task'}
             provisional={state.task?.titleSource === 'PROVISIONAL'}

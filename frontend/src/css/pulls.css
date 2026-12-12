@@ -573,6 +573,8 @@
 .pr-overview__branches button:not(:where(dialog button, [data-slot])):disabled { opacity: .4; cursor: not-allowed; }
 .pr-task-message { flex-basis: 100%; font-size: 12px; }
 .pr-overview__branches .pr-epic-link { display: inline-flex; width: auto; min-width: 0; max-width: 260px; gap: 4px; padding: 0 8px; font-size: 12px; white-space: nowrap; }
+/* As a button it opens its workspace; the negative margin keeps the avatar on the title's edge under the hover tint. */
+.pr-overview__branches .pr-overview__repo { display: inline-flex; width: auto; height: 32px; min-width: 0; align-items: center; gap: 8px; margin: 0 -6px; padding: 0 6px; color: inherit; }
 .pr-epic-link svg { flex: none; }
 .pr-epic-link span, .pr-epic-card__next li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pull-detail__body--overview { container: pr-body / inline-size; }

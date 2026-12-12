@@ -19,6 +19,8 @@
 
 .tb-repo { display: inline-flex; flex: 0 4 auto; min-width: 46px; max-width: 160px; align-items: center; gap: 6px; margin-left: 4px; color: var(--muted-foreground); font-size: 14px; }
 .tb-repo > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+button.tb-repo { padding: 0; border: 0; background: none; }
+button.tb-repo:hover { color: var(--foreground); }
 .tb-slash { flex: none; color: var(--muted-foreground); }
 .tb-title-host { position: relative; display: inline-flex; flex: 0 1 auto; min-width: 40px; margin-left: -4px; }
 /* The host carries the pull-in: a negative margin on the button itself came off its width and cut the title's last letters. */
