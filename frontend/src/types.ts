@@ -996,18 +996,22 @@ export type McpLaneDto = {
 export type SlackProfileDto = { userId: string; name: string; workspace: string };
 
 /** One Slack message on a Home card, in its sender's words. */
-export type SlackPostDto = { ts: string; authorId: string; authorName: string; text: string; permalink: string; sentAt: string };
+/** One message on a card; `blocks` is Slack's own structure of it as JSON, for a message read from a Slack group's page. */
+export type SlackPostDto = { ts: string; authorId: string; authorName: string; text: string; permalink: string; sentAt: string; blocks?: string | null };
 
 /** One Home card: a Slack thread, or a DM conversation, with the messages for the user since their own last word there. */
 export type SlackCardDto = {
   key: string;
-  /** The Slack workspace's server that found it, which its replies go through. */
+  /** The Slack workspace: its team id for a message read from a Slack group, or the MCP server that found it. */
   serverId: string;
   channelId: string;
   channelName: string;
   threadTs: string;
-  /** Why it is here: a mention of the user or of one of their groups, a DM, or someone's reply in a thread the user wrote in. */
-  kind: 'MENTION' | 'GROUP' | 'DM' | 'THREAD';
+  /**
+   * Why it is here: a mention of the user or of one of their groups, a DM, someone's reply in a thread the user wrote in, a channel
+   * read whole, or a channel's catch-up.
+   */
+  kind: 'MENTION' | 'GROUP' | 'DM' | 'THREAD' | 'CHANNEL' | 'CATCHUP';
   /** Whether the user started the thread. */
   yours: boolean;
   group: string | null;

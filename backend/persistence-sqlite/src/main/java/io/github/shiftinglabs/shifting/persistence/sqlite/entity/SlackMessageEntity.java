@@ -68,6 +68,9 @@ public class SlackMessageEntity
     @Column(name = "first_seen", nullable = false)
     private Instant firstSeen;
 
+    @Column(columnDefinition = "TEXT")
+    private String blocks;
+
     public SlackMessageEntity() {}
 
     public static SlackMessageEntity of(SlackMessage message)
@@ -86,6 +89,7 @@ public class SlackMessageEntity
         entity.kind = message.kind().name();
         entity.groupHandle = message.group().orElse(null);
         entity.firstSeen = message.firstSeen();
+        entity.blocks = message.blocks().orElse(null);
         return entity;
     }
 
@@ -97,6 +101,12 @@ public class SlackMessageEntity
     public SlackMessage toDomain()
     {
         return new SlackMessage(serverId, channelId, channelName, ts, Optional.ofNullable(threadTs), authorId, authorName, text, permalink, SlackMessage.Kind.valueOf(kind),
-                Optional.ofNullable(groupHandle), firstSeen);
+                Optional.ofNullable(groupHandle), firstSeen, Optional.ofNullable(blocks));
+    }
+
+    public void edit(String text, Optional<String> blocks)
+    {
+        this.text = text;
+        this.blocks = blocks.orElse(null);
     }
 }

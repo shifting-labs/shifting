@@ -89,7 +89,7 @@ public class SlackAccount
                 .map(id -> new SlackView.Workspace(id, profile(id), groups(id), agent(agents.model(id)), agents.on(id), server.codex(id)))
                 .collect(toImmutableList());
         return new SlackView(model.configId(), model.label(), new AgentLaneId(model.configId()).usesClaude(), shown(), workspaces,
-                settings.get(SlackReader.CHECKED_KEY).map(Instant::parse));
+                settings.get(SlackGroup.CHECKED_KEY).map(Instant::parse));
     }
 
     /** Adds a Slack workspace for the user to sign in to. */
@@ -167,7 +167,6 @@ public class SlackAccount
         checkArgument(!server.codex(serverId), "A Slack workspace reached through Codex signs out in the Codex app");
         mcpLanes.signOut(serverId, turns.lane(serverId));
         settings.delete(PROFILE_KEY + serverId);
-        settings.delete(SlackReader.cursorsKey(serverId));
         return view();
     }
 
@@ -181,7 +180,6 @@ public class SlackAccount
         server.remove(serverId);
         settings.delete(PROFILE_KEY + serverId);
         settings.delete(GROUPS_KEY + serverId);
-        settings.delete(SlackReader.cursorsKey(serverId));
         messages.deleteServer(serverId);
         agents.forget(serverId);
         channels.forget(serverId);
@@ -225,7 +223,6 @@ public class SlackAccount
             checkCodexAgent(Optional.of(serverId), choice.orElseThrow(() -> new IllegalArgumentException("A Slack workspace reached through Codex needs a Codex account")));
             // Another account's Slack app may be signed in to another workspace, so who the user is gets read again.
             settings.delete(PROFILE_KEY + serverId);
-            settings.delete(SlackReader.cursorsKey(serverId));
         }
         else {
             choice.ifPresent(chosen -> checkArgument(new AgentLaneId(chosen.configId()).usesClaude(), "Slack works with Claude accounts"));

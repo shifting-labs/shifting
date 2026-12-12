@@ -155,7 +155,7 @@ public class SlackReplies
         Sent sent = sent(result, place.channelId()).orElseThrow(() -> new AgentUnavailableException("Slack did not confirm the reply. Check Slack before you send it again."));
         // The user's own message never heads a card, so its channel name is never shown.
         messages.saveNew(ImmutableList.of(new SlackMessage(serverId, sent.channelId(), "", sent.ts(), place.threadTs(), me.userId(), me.name(), words, sent.permalink(),
-                SlackMessage.Kind.OWN, Optional.empty(), clock.instant())));
+                SlackMessage.Kind.OWN, Optional.empty(), clock.instant(), Optional.empty())));
         return sent;
     }
 

@@ -73,7 +73,7 @@ class TestSlackTickets
                 NOW, Optional.of(NOW), Optional.empty(), false)));
         when(cards.cards()).thenReturn(ImmutableList.of(new SlackCards.Card(CARD, "slack-1", "C0ESC", "#customer-escalations", "1796720000.000100", SlackMessage.Kind.MENTION,
                 false, Optional.empty(), ImmutableList.of(new SlackCards.Post("1796720000.000100", "U0MORGAN", "Morgan", "a customer hit a hang",
-                        "https://example.slack.com/archives/C0ESC/p1796720000000100", NOW)), Optional.empty())));
+                        "https://example.slack.com/archives/C0ESC/p1796720000000100", NOW, Optional.empty())), Optional.empty())));
         when(connections.list()).thenReturn(ImmutableList.of(new JiraDtos.Connection("conn-1", "CONNECTED", ImmutableList.of(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.of(new JiraDtos.Account("acct-sam", "Sam Rivera", Optional.empty())), Optional.empty(), "oauth", Optional.empty())));
         when(jira.publishWorkItem(eq("conn-1"), eq("cloud-1"), eq("DEMO"), eq("10004"), anyString(), anyString()))

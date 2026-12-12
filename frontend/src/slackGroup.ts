@@ -43,9 +43,24 @@ export type ReadingPlan = {
   channels: { team: string; channel: string }[];
   threads: { team: string; channel: string; ts: string }[];
 };
+/** A message as the backend takes it: a new one, an edit or a deletion, named, with Slack's own structure as JSON. */
+export type GroupEvent = {
+  change: 'MESSAGE' | 'EDIT' | 'DELETE';
+  channel: string;
+  ts: string;
+  bot: boolean;
+  channelName?: string;
+  channelType?: 'im' | 'mpim' | 'channel';
+  threadTs?: string;
+  user?: string;
+  userName?: string;
+  text?: string;
+  structure?: string;
+};
 type Backend = {
   plan: () => Promise<ReadingPlan>;
-  events: (team: string, events: SlackEvent[]) => Promise<void>;
+  events: (team: string, userId: string, events: GroupEvent[]) => Promise<void>;
+  checked: (team: string) => Promise<void>;
   workspaces: (workspaces: (Workspace & { live: boolean; mentions: { id: string; handle: string }[] })[]) => Promise<void>;
 };
 type Page = { contents: WebContents; groupId: string };
@@ -81,6 +96,33 @@ export function pageCall(team: string, method: string, params: Record<string, st
 })()`;
 }
 
+/** Kinds of message that are words someone wrote; joins, topic changes and the like are left out. */
+const WRITTEN = new Set([undefined, 'thread_broadcast', 'file_share', 'me_message']);
+
+/** Slack's own structure of a message, as the backend keeps it. */
+function structure(message: Record<string, unknown>): string | undefined {
+  const parts = Object.fromEntries(['blocks', 'files', 'attachments'].filter(key => message[key] !== undefined).map(key => [key, message[key]]));
+  return Object.keys(parts).length > 0 ? JSON.stringify(parts) : undefined;
+}
+
+/** One Slack event as the backend takes it, or null for one that isn't someone's words, an edit or a deletion. */
+export function groupEvent(event: SlackEvent): GroupEvent | null {
+  const text = (value: unknown) => typeof value === 'string' ? value : '';
+  if (event.subtype === 'message_deleted') return typeof event.deleted_ts === 'string' ? { change: 'DELETE', channel: event.channel, ts: event.deleted_ts, bot: false } : null;
+  if (event.subtype === 'message_changed') {
+    const message = event.message as Record<string, unknown> | undefined;
+    return typeof message?.ts === 'string' ? { change: 'EDIT', channel: event.channel, ts: message.ts, text: text(message.text), structure: structure(message), bot: false } : null;
+  }
+  if (!WRITTEN.has(event.subtype as string | undefined) || typeof event.ts !== 'string') return null;
+  return {
+    change: 'MESSAGE', channel: event.channel, ts: event.ts, bot: typeof event.bot_id === 'string',
+    ...(typeof event.thread_ts === 'string' ? { threadTs: event.thread_ts } : {}), ...(typeof event.user === 'string' ? { user: event.user } : {}),
+    ...(typeof event.user_name === 'string' ? { userName: event.user_name } : {}), ...(typeof event.channel_name === 'string' ? { channelName: event.channel_name } : {}),
+    ...(typeof event.channel_type === 'string' ? { channelType: event.channel_type as GroupEvent['channelType'] } : {}),
+    text: text(event.text), structure: structure(event),
+  };
+}
+
 /** The workspaces the page's Slack is signed in to, without their tokens. */
 const SIGNED_IN = `(() => Object.values(JSON.parse(localStorage.getItem('localConfig_v2') || '{}').teams || {})
   .filter(team => team && team.token).map(team => ({ team: team.id, name: team.name, url: team.url, userId: team.user_id })))()`;
@@ -95,6 +137,8 @@ export class SlackGroupReader {
   private readonly names = new Map<string, string>();
   private readonly channels = new Map<string, { name: string; type: 'im' | 'mpim' | 'channel' }>();
   private reported = '';
+  /** Who the user is in each signed-in workspace, as the pages last said. */
+  private readonly known = new Map<string, Workspace>();
   private timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(private readonly backend: Backend, private readonly cursorsFile: () => string,
@@ -158,6 +202,11 @@ export class SlackGroupReader {
     }
   }
 
+  /** Check now: every signed-in workspace, live ones too, as after a wake. */
+  async checkAll(): Promise<void> {
+    for (const { workspace } of await this.signedIn()) await this.check(workspace.team);
+  }
+
   /**
    * Reads what changed in one workspace since the last look: its unread DMs, channels that mention the user, channels read
    * whole, and replies in the user's threads. One check at a time per workspace.
@@ -178,6 +227,7 @@ export class SlackGroupReader {
     const counts = await this.call(page, team, 'client.counts', { thread_counts_by_channel: true });
     if (!counts) return;
     this.checkedAt.set(team, this.now());
+    await this.backend.checked(team);
     const whole = new Set(plan.channels.filter(entry => entry.team === team).map(entry => entry.channel));
     const listed = (key: string) => (Array.isArray(counts[key]) ? counts[key] : []) as { id: string; has_unreads?: boolean; mention_count?: number; latest?: string }[];
     const due = [
@@ -212,7 +262,12 @@ export class SlackGroupReader {
       named.push({ ...event, ...(author && page ? { user_name: await this.userName(page, team, author) } : {}),
         ...(conversation ? { channel_name: conversation.name, channel_type: conversation.type } : {}) });
     }
-    await this.backend.events(team, named);
+    if (!this.known.has(team)) await this.signedIn();
+    const userId = this.known.get(team)?.userId;
+    // Without who the user is there, nothing can be told apart; the cursors stay, so the next check reads these again.
+    if (userId === undefined) return;
+    const posts = named.flatMap(event => groupEvent(event as SlackEvent) ?? []);
+    if (posts.length > 0) await this.backend.events(team, userId, posts);
     // A thread's reply moves only its thread: a catch-up reads a channel's own messages from its cursor.
     for (const event of events) {
       if (typeof event.ts === 'string' && !event.subtype && (event.thread_ts === undefined || event.thread_ts === event.ts)) this.advance(team, event.channel, event.ts);
@@ -265,7 +320,10 @@ export class SlackGroupReader {
     for (const page of this.pages.values()) {
       if (page.contents.isDestroyed() || !page.contents.getURL().startsWith('https://app.slack.com/')) continue;
       const workspaces = await page.contents.executeJavaScript(SIGNED_IN).catch(() => []) as Workspace[];
-      for (const workspace of workspaces) if (!found.has(workspace.team)) found.set(workspace.team, { page, workspace });
+      for (const workspace of workspaces) {
+        this.known.set(workspace.team, workspace);
+        if (!found.has(workspace.team)) found.set(workspace.team, { page, workspace });
+      }
     }
     return [...found.values()];
   }

@@ -17,7 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { WebContents } from 'electron';
-import { frameMessages, pageCall, pageTeam, SlackGroupReader, type ReadingPlan, type SlackEvent } from './slackGroup';
+import { frameMessages, groupEvent, pageCall, pageTeam, SlackGroupReader, type GroupEvent, type ReadingPlan, type SlackEvent } from './slackGroup';
 
 vi.mock('electron', () => ({}));
 
@@ -26,7 +26,8 @@ const SIGNED_IN = [{ team: 'T1', name: 'Acme', url: 'https://acme.slack.com/', u
 let directory: string;
 let calls: { method: string; params: Record<string, unknown> }[];
 let answers: Record<string, (params: Record<string, unknown>) => unknown>;
-let sent: { team: string; events: SlackEvent[] }[];
+let sent: { team: string; userId: string; events: GroupEvent[] }[];
+let checked: string[];
 let reported: unknown[];
 let plan: ReadingPlan;
 let now: number;
@@ -52,7 +53,8 @@ function slackPage(url = 'https://app.slack.com/client/T1/C1') {
 function reader() {
   return new SlackGroupReader({
     plan: async () => plan,
-    events: async (team, events) => { sent.push({ team, events }); },
+    events: async (team, userId, events) => { sent.push({ team, userId, events }); },
+    checked: async team => { checked.push(team); },
     workspaces: async workspaces => { reported.push(workspaces); },
   }, () => path.join(directory, 'reads.json'), () => now, () => 0.5);
 }
@@ -61,6 +63,7 @@ beforeEach(() => {
   directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shifting-slack-group-'));
   calls = [];
   sent = [];
+  checked = [];
   reported = [];
   now = NOW;
   plan = { quiet: false, workspaces: [], channels: [], threads: [] };
@@ -79,6 +82,17 @@ it('knows a page\'s workspace by its address, and the messages in a frame of its
   expect(frameMessages('[{"type":"message","channel":"C1","subtype":"message_deleted"},{"type":"presence_change"},{"type":"message"}]'))
     .toEqual([{ type: 'message', channel: 'C1', subtype: 'message_deleted' }]);
   expect(frameMessages('not json')).toEqual([]);
+});
+
+it('turns Slack\'s events into what the backend takes: words, edits and deletions, with Slack\'s structure', () => {
+  const event = (fields: Record<string, unknown>) => ({ type: 'message', channel: 'C1', ...fields }) as SlackEvent;
+  expect(groupEvent(event({ ts: '1.1', user: 'U2', text: 'hi', thread_ts: '1.0', blocks: [{ type: 'rich_text' }], bot_id: 'B1', extra: 1 }))).toEqual({
+    change: 'MESSAGE', channel: 'C1', ts: '1.1', bot: true, threadTs: '1.0', user: 'U2', text: 'hi', structure: '{"blocks":[{"type":"rich_text"}]}' });
+  expect(groupEvent(event({ subtype: 'message_changed', message: { ts: '1.1', text: 'edited', files: [1] } })))
+    .toEqual({ change: 'EDIT', channel: 'C1', ts: '1.1', bot: false, text: 'edited', structure: '{"files":[1]}' });
+  expect(groupEvent(event({ subtype: 'message_deleted', deleted_ts: '1.1' }))).toEqual({ change: 'DELETE', channel: 'C1', ts: '1.1', bot: false });
+  expect([groupEvent(event({ subtype: 'channel_join', ts: '1.2' })), groupEvent(event({ subtype: 'message_replied' })), groupEvent(event({}))]).toEqual([null, null, null]);
+  expect(groupEvent(event({ subtype: 'file_share', ts: '1.3', user: 'U2' }))).toMatchObject({ change: 'MESSAGE', ts: '1.3' });
 });
 
 it('makes each call inside the page, to the page\'s own origin, with the token the page keeps', () => {
@@ -101,7 +115,8 @@ it('sends what a live page\'s stream holds, named, once the page has loaded, and
     expect(page.debugger.sendCommand).toHaveBeenCalledWith('Network.enable');
     page.debugger.emit('message', {}, 'Network.webSocketFrameReceived', { response: { opcode: 1, payloadData: '{"type":"message","channel":"D7","user":"U2","ts":"1797079000.000100","text":"hi"}' } });
     await vi.waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toEqual({ team: 'T1', events: [{ type: 'message', channel: 'D7', user: 'U2', ts: '1797079000.000100', text: 'hi', user_name: 'Person U2', channel_name: 'DM', channel_type: 'im' }] });
+    expect(sent[0]).toEqual({ team: 'T1', userId: 'U1', events: [{ change: 'MESSAGE', channel: 'D7', ts: '1797079000.000100', bot: false, user: 'U2', userName: 'Person U2',
+      channelName: 'DM', channelType: 'im', text: 'hi' }] });
     expect(JSON.parse(fs.readFileSync(path.join(directory, 'reads.json'), 'utf8'))).toEqual({ T1: { D7: '1797079000.000100' } });
     page.debugger.emit('message', {}, 'Network.webSocketFrameReceived', { response: { opcode: 1, payloadData: '{"type":"presence_change"}' } });
     answers['client.counts'] = () => ({ ok: true, ims: [], mpims: [], channels: [], threads: {} });
@@ -131,6 +146,7 @@ it('reads, oldest first, only what changed: DMs, channels that mention the user,
   expect(calls.filter(call => call.method === 'conversations.history').map(call => call.params.channel)).toEqual(['D1', 'C1', 'C3']);
   expect(calls.find(call => call.method === 'conversations.history')?.params.oldest).toBe(String(NOW / 1000 - 24 * 60 * 60));
   expect(calls.filter(call => call.method === 'conversations.replies').map(call => call.params.ts)).toEqual(['1797070000.000001']);
+  expect(checked).toEqual(['T1']);
   expect(sent.map(batch => batch.events.map(event => `${event.channel} ${String(event.text)}`))).toEqual([
     ['D1 older', 'D1 newer'], ['C1 older', 'C1 newer'], ['C3 older', 'C3 newer'], ['C4 a reply']]);
   expect(JSON.parse(fs.readFileSync(path.join(directory, 'reads.json'), 'utf8')).T1).toMatchObject({ D1: '1797079999.000002', 'C4/1797070000.000001': '1797079995.000009' });

@@ -38,7 +38,7 @@ import '../css/slack-page.css';
 
 type Group = { name: string; cards: SlackCardDto[] };
 
-/** The inbox's sections: mentions of the user or their groups, others' replies in the user's threads, and DMs; newest first in each. */
+/** The inbox's sections: mentions of the user or their groups, others' replies in the user's threads, DMs, and channels read whole or caught up on; newest first in each. */
 export function inboxGroups(cards: SlackCardDto[], filter: string): Group[] {
   const words = filter.trim().toLowerCase().split(/\s+/).filter(word => word !== '');
   const shown = cards
@@ -47,7 +47,7 @@ export function inboxGroups(cards: SlackCardDto[], filter: string): Group[] {
       return words.every(word => haystack.includes(word));
     })
     .sort((left, right) => latest(right).localeCompare(latest(left)));
-  return ([['Mentions', ['MENTION', 'GROUP']], ['Threads', ['THREAD']], ['DMs', ['DM']]] as const)
+  return ([['Mentions', ['MENTION', 'GROUP']], ['Threads', ['THREAD']], ['DMs', ['DM']], ['Channels', ['CHANNEL', 'CATCHUP']]] as const)
     .map(([name, kinds]) => ({ name, cards: shown.filter(card => (kinds as readonly string[]).includes(card.kind)) }))
     .filter(group => group.cards.length > 0);
 }

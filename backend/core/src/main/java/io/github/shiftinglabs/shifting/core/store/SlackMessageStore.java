@@ -32,6 +32,12 @@ public interface SlackMessageStore
     /** Drops every message one Slack workspace's server found, when that workspace is removed. */
     void deleteServer(String serverId);
 
+    /** A kept message as Slack says it was edited; one never kept stays unkept. */
+    void edit(String channelId, String ts, String text, Optional<String> blocks);
+
+    /** Forgets a message deleted in Slack. */
+    void delete(String channelId, String ts);
+
     /** The Slack workspace's server that first found a message kept from the channel, which its replies go through. */
     Optional<String> serverId(String channelId);
 }

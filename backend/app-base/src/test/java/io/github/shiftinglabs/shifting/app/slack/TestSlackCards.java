@@ -41,7 +41,8 @@ class TestSlackCards
     private final SlackMessageStore store = mock(SlackMessageStore.class);
     private final AttentionMarkService marks = mock(AttentionMarkService.class);
     private final SlackHandoffs handoffs = mock(SlackHandoffs.class);
-    private final SlackCards cards = new SlackCards(store, marks, handoffs, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final SlackGroup group = mock(SlackGroup.class);
+    private final SlackCards cards = new SlackCards(store, marks, handoffs, group, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void setUp()
@@ -84,6 +85,23 @@ class TestSlackCards
                 tuple("slack:C0REL:1796720000.000100", SlackMessage.Kind.THREAD, true),
                 // A mention in a thread the user only replied in shows as the mention.
                 tuple("slack:C0OPS:1796719000.000100", SlackMessage.Kind.MENTION, false));
+    }
+
+    @Test
+    void showsAChannelReadWholeByMessageAndACatchUpAsOneCardOnlyOnItsDay()
+    {
+        messages(
+                message("C0INCIDENTS", "1796720000.000100", Optional.empty(), SlackMessage.Kind.CHANNEL, "U0LEE", 0),
+                message("C0DESIGN", "1796720100.000100", Optional.empty(), SlackMessage.Kind.CATCHUP, "U0LEE", 60),
+                message("C0DESIGN", "1796720200.000100", Optional.empty(), SlackMessage.Kind.CATCHUP, "U0ALEX", 120));
+        when(group.catchUpDue("slack-1", "C0DESIGN")).thenReturn(false);
+        assertThat(cards.cards()).extracting(SlackCards.Card::key, SlackCards.Card::kind)
+                .containsExactly(tuple("slack:C0INCIDENTS:1796720000.000100", SlackMessage.Kind.CHANNEL));
+
+        when(group.catchUpDue("slack-1", "C0DESIGN")).thenReturn(true);
+        assertThat(cards.cards()).extracting(SlackCards.Card::key, SlackCards.Card::kind, card -> card.posts().size()).containsExactly(
+                tuple("slack:C0INCIDENTS:1796720000.000100", SlackMessage.Kind.CHANNEL, 1),
+                tuple("slack:C0DESIGN:catchup", SlackMessage.Kind.CATCHUP, 2));
     }
 
     @Test
@@ -176,7 +194,7 @@ class TestSlackCards
     {
         return new SlackMessage("slack-1", channel, channel.startsWith("D") ? "DM" : "#release", ts, threadTs, author, author.substring(2), "please look",
                 "https://example.slack.com/p", kind, kind == SlackMessage.Kind.GROUP ? Optional.of("@platform-team") : Optional.empty(),
-                NOW.minus(Duration.ofHours(1)).plusSeconds(seenAfter));
+                NOW.minus(Duration.ofHours(1)).plusSeconds(seenAfter), Optional.empty());
     }
 
     private static AttentionMark done(String key, Instant at)

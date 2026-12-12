@@ -439,7 +439,8 @@ const browserTabs = new BrowserTabs(() => mainWindow, () => path.join(app.getPat
 // A Slack group's pages are read here; what they hold goes to the backend, which decides what reaches Home.
 const slackGroup = new SlackGroupReader({
   plan: () => backendJson<ReadingPlan>(`${backendBase()}/api/slack/group/reading`),
-  events: async (team, events) => { await backendJson(`${backendBase()}/api/slack/group/events`, jsonPost({ team, events })); },
+  events: async (team, userId, events) => { await backendJson(`${backendBase()}/api/slack/group/events`, jsonPost({ team, userId, events })); },
+  checked: async team => { await backendJson(`${backendBase()}/api/slack/group/checked`, jsonPost({ team })); },
   workspaces: async workspaces => { await backendJson(`${backendBase()}/api/slack/group/workspaces`, jsonPost({ workspaces })); },
 }, () => path.join(app.getPath('userData'), 'slack-group-reads.json'));
 browserTabs.watchLivePages((contents, groupId) => slackGroup.watch(contents, groupId));
@@ -1856,7 +1857,11 @@ function registerIpc(): void {
     backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/on`), jsonInit('PUT', { on: on === true })).then(parseSlackView));
   ipcMain.handle('slack:cards', event => backendJson(slackUrl(event, '/cards')).then(parseSlackCards));
   ipcMain.handle('slack:done-cards', event => backendJson(slackUrl(event, '/cards/done')).then(parseSlackCards));
-  ipcMain.handle('slack:check', event => backendJson(slackUrl(event, '/check'), { method: 'POST' }).then(parseSlackCards));
+  // Check now reads every workspace of the Slack group, then shows the cards after it.
+  ipcMain.handle('slack:check', async event => {
+    await slackGroup.checkAll();
+    return parseSlackCards(await backendJson(slackUrl(event, '/cards')));
+  });
   ipcMain.handle('slack:thread', (event, channelId: unknown, threadTs: unknown, serverId: unknown) =>
     backendJson(slackUrl(event, `/thread?${new URLSearchParams({ channel: slackId(channelId), ts: slackTs(threadTs),
       ...(serverId == null ? {} : { server: mcpServerId(serverId) }) })}`)).then(parseSlackThread));

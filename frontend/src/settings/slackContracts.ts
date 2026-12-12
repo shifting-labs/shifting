@@ -143,14 +143,14 @@ export function parseSlackCards(value: unknown): SlackCardDto[] {
       channelId: slackId(card.channelId),
       channelName: text(card.channelName, 'channel'),
       threadTs: slackTs(card.threadTs),
-      kind: oneOf(card.kind, ['MENTION', 'GROUP', 'DM', 'THREAD'] as const, 'card kind'),
+      kind: oneOf(card.kind, ['MENTION', 'GROUP', 'DM', 'THREAD', 'CHANNEL', 'CATCHUP'] as const, 'card kind'),
       yours: flag(card.yours, 'started the thread'),
       group: optionalText(card.group, 'group'),
       posts: list(card.posts, 'messages').map(item => {
         const post = object(item, 'message');
         return {
           ts: slackTs(post.ts), authorId: text(post.authorId, 'author'), authorName: text(post.authorName, 'author name'), text: text(post.text, 'message'),
-          permalink: text(post.permalink, 'link'), sentAt: text(post.sentAt, 'sent'),
+          permalink: text(post.permalink, 'link'), sentAt: text(post.sentAt, 'sent'), blocks: optionalText(post.blocks, 'structure'),
         };
       }),
       handoff: card.handoff == null ? null : slackHandoff(card.handoff),

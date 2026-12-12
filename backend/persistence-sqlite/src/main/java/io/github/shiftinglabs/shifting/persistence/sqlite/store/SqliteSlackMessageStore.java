@@ -77,6 +77,20 @@ public class SqliteSlackMessageStore
     }
 
     @Override
+    @Transactional
+    public void edit(String channelId, String ts, String text, Optional<String> blocks)
+    {
+        messages.findById(channelId + ":" + ts).ifPresent(entity -> entity.edit(text, blocks));
+    }
+
+    @Override
+    @Transactional
+    public void delete(String channelId, String ts)
+    {
+        messages.deleteById(channelId + ":" + ts);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Optional<String> serverId(String channelId)
     {

@@ -54,13 +54,15 @@ public class SlackCards
     private final SlackMessageStore messages;
     private final AttentionMarkService marks;
     private final SlackHandoffs handoffs;
+    private final SlackGroup group;
     private final Clock clock;
 
-    public SlackCards(SlackMessageStore messages, AttentionMarkService marks, SlackHandoffs handoffs, Clock clock)
+    public SlackCards(SlackMessageStore messages, AttentionMarkService marks, SlackHandoffs handoffs, SlackGroup group, Clock clock)
     {
         this.messages = requireNonNull(messages, "messages is null");
         this.marks = requireNonNull(marks, "marks is null");
         this.handoffs = requireNonNull(handoffs, "handoffs is null");
+        this.group = requireNonNull(group, "group is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -68,8 +70,9 @@ public class SlackCards
      * One message on a card, in its sender's words.
      *
      * @param sentAt when Slack says it was sent
+     * @param blocks Slack's own structure of it as JSON, for a message read from a Slack group's page
      */
-    public record Post(String ts, String authorId, String authorName, String text, String permalink, Instant sentAt) {}
+    public record Post(String ts, String authorId, String authorName, String text, String permalink, Instant sentAt, Optional<String> blocks) {}
 
     /**
      * One card.
@@ -77,7 +80,8 @@ public class SlackCards
      * @param key the card's key for Done and Later: its thread's first message, or a DM conversation's first unanswered one
      * @param serverId the Slack workspace's server that found it, which its replies go through
      * @param threadTs the thread's first message, whose replies the card folds
-     * @param kind why the card is here: a mention of the user, of one of their groups, a DM, or a reply in the user's thread
+     * @param kind why the card is here: a mention of the user, of one of their groups, a DM, a reply in the user's thread, a channel read
+     *         whole, or a channel's catch-up
      * @param yours whether the user started the thread
      * @param posts the messages for the user, oldest first
      * @param handoff where the question the user handed to an agent stands
@@ -134,7 +138,10 @@ public class SlackCards
     private List<Open> open()
     {
         Map<String, SlackHandoff> handedOff = handoffs.all().stream().collect(toImmutableMap(SlackHandoff::card, handoff -> handoff));
-        List<SlackMessage> recent = messages.since(clock.instant().minus(SHOWN));
+        // A channel's catch-up waits for its day; its messages are kept until then.
+        List<SlackMessage> recent = messages.since(clock.instant().minus(SHOWN)).stream()
+                .filter(message -> message.kind() != SlackMessage.Kind.CATCHUP || group.catchUpDue(message.serverId(), message.channelId()))
+                .collect(toImmutableList());
         Set<String> dms = recent.stream().filter(message -> message.kind() == SlackMessage.Kind.DM).map(SlackMessage::channelId).collect(toImmutableSet());
         return recent.stream()
                 .collect(groupingBy(message -> conversation(message, dms)))
@@ -146,9 +153,15 @@ public class SlackCards
 
     private record Open(Card card, Instant newest) {}
 
-    /** A thread, or, in a DM conversation, everything outside a thread, which the user's own messages there answer too. */
+    /**
+     * A thread, or, in a DM conversation, everything outside a thread, which the user's own messages there answer too; a channel's
+     * catch-up is one card for the channel.
+     */
     private static String conversation(SlackMessage message, Set<String> dms)
     {
+        if (message.kind() == SlackMessage.Kind.CATCHUP) {
+            return message.channelId() + ":catchup";
+        }
         return message.channelId() + ":" + (dms.contains(message.channelId()) && message.threadTs().isEmpty() ? "" : message.threadRoot());
     }
 
@@ -175,24 +188,24 @@ public class SlackCards
             return Optional.empty();
         }
         SlackMessage first = open.getFirst();
-        // A mention of the user outranks one of their groups, which outranks a DM, which outranks a reply in their thread.
+        // A mention of the user outranks one of their groups, a DM, a reply in their thread, a channel read whole, then a catch-up.
         SlackMessage strongest = open.stream().min(Comparator.comparing(SlackMessage::kind)).orElseThrow();
         String threadTs = first.threadRoot();
         boolean yours = sorted.stream().anyMatch(message -> message.kind() == SlackMessage.Kind.OWN && message.ts().equals(threadTs));
         String key = key(first);
         boolean answered = replied;
         List<Post> posts = open.stream()
-                .map(message -> new Post(message.ts(), message.authorId(), message.authorName(), message.text(), message.permalink(), sentAt(message.ts())))
+                .map(message -> new Post(message.ts(), message.authorId(), message.authorName(), message.text(), message.permalink(), sentAt(message.ts()), message.blocks()))
                 .collect(toImmutableList());
         Instant newest = open.stream().map(SlackMessage::firstSeen).max(Comparator.naturalOrder()).orElseThrow();
         return Optional.of(new Open(new Card(key, first.serverId(), first.channelId(), first.channelName(), threadTs, strongest.kind(), yours, strongest.group(), posts,
                 view.filter(_ -> handoff.orElseThrow().card().equals(key)).map(found -> found.withReplied(answered))), newest));
     }
 
-    /** The key of the card a message would head. */
+    /** The key of the card a message would head; a channel's catch-up has one key, so Done holds until its next messages. */
     private static String key(SlackMessage message)
     {
-        return "slack:" + message.channelId() + ":" + message.threadRoot();
+        return "slack:" + message.channelId() + ":" + (message.kind() == SlackMessage.Kind.CATCHUP ? "catchup" : message.threadRoot());
     }
 
     /** Done holds until a message the reader finds after it. */

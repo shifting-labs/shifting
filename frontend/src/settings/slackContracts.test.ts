@@ -89,8 +89,12 @@ describe('Slack cards and threads', () => {
     questions: ['Is the 403 a bug?'], plan: 'Reproduce on release-4.12', letThemKnow: 'Looking into it.', at: '2026-12-08T10:05:00Z', endedAt: null, replied: false, ticket: null };
 
   it('reads cards, including a message with no words, and where a hand-off stands', () => {
-    expect(parseSlackCards([card])).toEqual([card]);
-    expect(parseSlackCards([{ ...card, handoff }])).toEqual([{ ...card, handoff }]);
+    const read = { ...card, posts: card.posts.map(post => ({ ...post, blocks: null })) };
+    expect(parseSlackCards([card])).toEqual([read]);
+    expect(parseSlackCards([{ ...card, handoff }])).toEqual([{ ...read, handoff }]);
+    const structured = { ...card, kind: 'CHANNEL', serverId: 'T0ACME', posts: card.posts.map(post => ({ ...post, blocks: '{"blocks":[]}' })) };
+    expect(parseSlackCards([structured])).toEqual([structured]);
+    expect(parseSlackCards([{ ...card, kind: 'CATCHUP' }])[0].kind).toBe('CATCHUP');
     expect(() => parseSlackCards([{ ...card, handoff: { ...handoff, status: 'DONE' } }])).toThrow();
     expect(parseSlackCards([{ ...card, kind: 'THREAD', yours: true }])[0]).toMatchObject({ kind: 'THREAD', yours: true });
     expect(() => parseSlackCards([{ ...card, kind: 'OWN' }])).toThrow();

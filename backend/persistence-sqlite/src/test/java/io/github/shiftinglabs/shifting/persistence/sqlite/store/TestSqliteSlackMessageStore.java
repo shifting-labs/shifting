@@ -49,10 +49,31 @@ class TestSqliteSlackMessageStore
     }
 
     @Test
+    void keepsSlacksStructureAndTakesItsEditsAndDeletions()
+    {
+        SlackMessage read = new SlackMessage("T0ACME", "C0RELEASE", "#release", "1796725300.000100", Optional.empty(), "U0PRIYA", "Priya Shah", "*first*",
+                "https://acme.slack.com/archives/C0RELEASE/p1796725300000100", SlackMessage.Kind.CHANNEL, Optional.empty(), MONDAY, Optional.of("{\"blocks\":[1]}"));
+        store.saveNew(ImmutableList.of(read));
+        assertThat(store.since(Instant.EPOCH)).containsExactly(read);
+
+        store.edit("C0RELEASE", "1796725300.000100", "*second*", Optional.of("{\"blocks\":[2]}"));
+        store.edit("C0RELEASE", "1796725399.000100", "never kept", Optional.empty());
+        assertThat(store.since(Instant.EPOCH)).singleElement().satisfies(message -> {
+            assertThat(message.text()).isEqualTo("*second*");
+            assertThat(message.blocks()).contains("{\"blocks\":[2]}");
+            assertThat(message.kind()).isEqualTo(SlackMessage.Kind.CHANNEL);
+        });
+
+        store.delete("C0RELEASE", "1796725300.000100");
+        store.delete("C0RELEASE", "1796725399.000100");
+        assertThat(store.since(Instant.EPOCH)).isEmpty();
+    }
+
+    @Test
     void namesTheWorkspaceThatFirstFoundAChannel()
     {
         SlackMessage partner = new SlackMessage("slack-2", "C0SHARED", "#shared", "1796725100.000100", Optional.empty(), "U0LEE", "Lee Park", "join the call?",
-                "https://partner.slack.com/archives/C0SHARED/p1796725100000100", SlackMessage.Kind.MENTION, Optional.empty(), MONDAY);
+                "https://partner.slack.com/archives/C0SHARED/p1796725100000100", SlackMessage.Kind.MENTION, Optional.empty(), MONDAY, Optional.empty());
         store.saveNew(ImmutableList.of(partner, message("C0SHARED", "1796725200.000100", Optional.empty(), SlackMessage.Kind.MENTION, Optional.empty(),
                 MONDAY.plusSeconds(60))));
 
@@ -67,6 +88,6 @@ class TestSqliteSlackMessageStore
     private static SlackMessage message(String channel, String ts, Optional<String> threadTs, SlackMessage.Kind kind, Optional<String> group, Instant seen)
     {
         return new SlackMessage("slack-1", channel, "#release", ts, threadTs, "U0PRIYA", "Priya Shah", "can you check the release notes before Friday?",
-                "https://example.slack.com/archives/" + channel + "/p" + ts.replace(".", ""), kind, group, seen);
+                "https://example.slack.com/archives/" + channel + "/p" + ts.replace(".", ""), kind, group, seen, Optional.empty());
     }
 }

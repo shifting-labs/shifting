@@ -13,7 +13,7 @@
  */
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { Button } from '@shifting/ui/slate';
-import { ArrowUpRight, AtSign, Check, ChevronDown, Clock, FilePen, LoaderCircle, Lock, MessageSquare, Reply, Send, Sparkles, Users, X } from 'lucide-react';
+import { ArrowUpRight, AtSign, CalendarClock, Check, ChevronDown, Clock, FilePen, Hash, LoaderCircle, Lock, MessageSquare, Reply, Send, Sparkles, Users, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { SlackCardDto, SlackReplyInput, SlackThreadDto, SlackTicketCreatedDto, SlackTicketDraftDto } from '../types';
 import { errorMessage } from '../errorMessage';
@@ -40,7 +40,9 @@ import { SlackMark } from '../slack/SlackMark';
 export function slackKind(card: SlackCardDto): CardKind {
   return card.kind === 'MENTION' ? { label: 'Mentioned you', icon: AtSign }
     : card.kind === 'GROUP' ? { label: card.group ?? 'Your group', icon: Users }
-      : card.kind === 'THREAD' ? { label: card.yours ? 'Your thread' : 'You replied', icon: Reply } : { label: 'DM', icon: MessageSquare };
+      : card.kind === 'THREAD' ? { label: card.yours ? 'Your thread' : 'You replied', icon: Reply }
+        : card.kind === 'CHANNEL' ? { label: 'Every message', icon: Hash }
+          : card.kind === 'CATCHUP' ? { label: 'Catch-up', icon: CalendarClock } : { label: 'DM', icon: MessageSquare };
 }
 
 /** Where the card's messages are: a channel, or the people in a DM. */

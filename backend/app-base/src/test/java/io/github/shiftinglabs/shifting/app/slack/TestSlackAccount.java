@@ -78,7 +78,6 @@ class TestSlackAccount
     {
         profileReads("slack-1", "U0DEMO7", "Platform Co");
         account.saveGroups("slack-1", ImmutableList.of("@platform-team"));
-        settings.put(SlackReader.cursorsKey("slack-1"), "{\"searches\":{\"mention\":1796725200}}");
 
         assertThat(account.readProfile("slack-1").workspaces().getFirst().profile()).contains(SAM);
         assertThat(account.view().workspaces().getFirst().profile()).contains(SAM);
@@ -87,7 +86,6 @@ class TestSlackAccount
         verify(mcpLanes).signOut("slack-1", CLAUDE);
         verify(server, never()).remove(any());
         verify(messages, never()).deleteServer(any());
-        assertThat(settings.get(SlackReader.cursorsKey("slack-1"))).isEmpty();
     }
 
     @Test
@@ -139,7 +137,6 @@ class TestSlackAccount
         profileReads("slack-2", "U0OTHER", "Partner Co");
         account.readProfile("slack-2");
         account.saveGroups("slack-2", ImmutableList.of("@partner-team"));
-        settings.put(SlackReader.cursorsKey("slack-2"), "{\"searches\":{\"mention\":1796725200}}");
 
         account.remove("slack-2");
 
@@ -149,7 +146,6 @@ class TestSlackAccount
         verify(channels).forget("slack-2");
         assertThat(account.profile("slack-2")).isEmpty();
         assertThat(account.groups("slack-2")).isEmpty();
-        assertThat(settings.get(SlackReader.cursorsKey("slack-2"))).isEmpty();
     }
 
     @Test

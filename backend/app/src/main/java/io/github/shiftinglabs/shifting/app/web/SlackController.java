@@ -21,7 +21,6 @@ import io.github.shiftinglabs.shifting.app.slack.SlackCards;
 import io.github.shiftinglabs.shifting.app.slack.SlackChannelRead;
 import io.github.shiftinglabs.shifting.app.slack.SlackChannels;
 import io.github.shiftinglabs.shifting.app.slack.SlackPeople;
-import io.github.shiftinglabs.shifting.app.slack.SlackReader;
 import io.github.shiftinglabs.shifting.app.slack.SlackReplies;
 import io.github.shiftinglabs.shifting.app.slack.SlackThread;
 import io.github.shiftinglabs.shifting.app.slack.SlackThreads;
@@ -56,12 +55,11 @@ public class SlackController
     private final SlackReplies replies;
     private final SlackTickets tickets;
     private final JiraService jira;
-    private final SlackReader reader;
     private final SlackChannels channels;
     private final SlackPeople people;
 
-    public SlackController(SlackAccount account, SlackCards cards, SlackThreads threads, SlackReplies replies, SlackTickets tickets, JiraService jira, SlackReader reader,
-            SlackChannels channels, SlackPeople people)
+    public SlackController(SlackAccount account, SlackCards cards, SlackThreads threads, SlackReplies replies, SlackTickets tickets, JiraService jira, SlackChannels channels,
+            SlackPeople people)
     {
         this.account = requireNonNull(account, "account is null");
         this.cards = requireNonNull(cards, "cards is null");
@@ -69,7 +67,6 @@ public class SlackController
         this.replies = requireNonNull(replies, "replies is null");
         this.tickets = requireNonNull(tickets, "tickets is null");
         this.jira = requireNonNull(jira, "jira is null");
-        this.reader = requireNonNull(reader, "reader is null");
         this.channels = requireNonNull(channels, "channels is null");
         this.people = requireNonNull(people, "people is null");
     }
@@ -134,14 +131,6 @@ public class SlackController
     public List<SlackCards.Card> doneCards()
     {
         return account.shown() ? cards.done() : ImmutableList.of();
-    }
-
-    /** Checks Slack now, the same check the reader runs every five minutes, and returns the cards after it. */
-    @PostMapping("/check")
-    public List<SlackCards.Card> check()
-    {
-        reader.read();
-        return cards();
     }
 
     /** Reads a card's thread through the agent's Slack sign-in; Home asks when the card comes up. */
