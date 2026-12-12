@@ -20,6 +20,8 @@ testBrowserScenarios([
     expected: 5, timeout: 30_000,
     fixture: { prefix: 'shifting-slack-handoff-', entry: 'src/home/fixtures/slackHandoffBrowser.tsx', global: 'SlackHandoffTests', styles: true, width: 960, height: 900,
       body: `
+        window.webContents.debugger.attach('1.3');
+        await window.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
         const results = await window.webContents.executeJavaScript('SlackHandoffTests.run()');
         if (process.env.SHIFTING_HANDOFF_SCREENSHOTS) {
           const { writeFile } = require('node:fs/promises');

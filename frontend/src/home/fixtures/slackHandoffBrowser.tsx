@@ -114,6 +114,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       try {
         await settle();
         const box = element<HTMLTextAreaElement>('textarea', fixture.host);
+        box.focus();
+        assert(getComputedStyle(box).outlineStyle === 'none', `The reply box draws the only ring, none on the field inside it: ${getComputedStyle(box).outline}`);
         changeInput(box, '@'); await settle();
         const list = element('[role="listbox"]', fixture.host);
         assert(text(list).startsWith('In Shifting, not postedAssistanthands it to an agent') && text(list).includes('Jordan Mbeki') && !text(list).includes('Sam Rivera'),

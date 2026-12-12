@@ -89,6 +89,8 @@
 .home-reply > label { display: flex; align-items: center; gap: 6px; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
 .home-reply > label.is-ai { color: var(--brand-text); }
 
+/* The box shows the focus; the app's field ring outranks the outline below. */
+:root :is(.home-reply, .slack-box__field) > textarea:focus-visible { outline: none; }
 /* A Slack card's box wraps its textarea with the Assistant token and the @ list. */
 .home-reply > textarea, .slack-box__field > textarea {
   display: block;
