@@ -70,7 +70,8 @@ struct TaskList: View {
               SlateDivider()
             }
             if group.left > 0 {
-              Button("Show 20 more · \(group.left) left") { pages += 1 }
+              let page = OpenTaskPages.pageSize
+              Button(group.left > page ? "Show \(page) more · \(group.left) left" : "Show \(group.left) more") { pages += 1 }
                 .buttonStyle(SlateButtonStyle(kind: .ghost)).padding(.horizontal, 8).padding(.top, 4)
             }
           }

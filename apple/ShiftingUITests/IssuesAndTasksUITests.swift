@@ -71,7 +71,7 @@ final class IssuesAndTasksUITests: XCTestCase {
       _ = app.buttons["Back to Work"].firstMatch.waitForNonExistence(timeout: 5)
 
       // Open: the Macs' older open tasks, five at first and the rest a tap away; search narrows every group.
-      let more = app.buttons["Show 20 more · 6 left"]
+      let more = app.buttons["Show 6 more"]
       for _ in 0 ..< 8 where !more.exists || !more.isHittable {
         app.swipeUp()
         more.settles()
