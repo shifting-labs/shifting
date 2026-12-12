@@ -54,25 +54,43 @@ struct WorkHome: View {
     .background(Slate.background)
     .toolbar(.hidden, for: .navigationBar)
     .modifier(ReadPolling(addresses: feed.macs.map { ReadAddress(macID: $0.id, query: .catalog) }))
-    .modifier(ReadPolling(addresses: Self.countReads(store), interval: .seconds(120)))
+    .modifier(ReadPolling(addresses: Self.countReads(store, macs: feed.macs.map(\.id)), interval: .seconds(120)))
   }
 
   /// What My work counts, read here so a count is right before its list has been opened: yours and those asking for your
-  /// review from each repository's first page, as Home does, and the Macs' open work items.
-  static func countReads(_ store: AppStore) -> [ReadAddress] {
+  /// review from each repository's first page, as Home does, the Macs' open work items, and how many tasks each has open.
+  static func countReads(_ store: AppStore, macs: [UUID]) -> [ReadAddress] {
     store.repositories.filter { store.canRead($0) }.map(PullRequestList.firstPage) + IssueList.trackedReads(store)
+      + macs.map { ReadAddress(macID: $0, query: .openTasks(page: 1, pageSize: OpenTaskPages.pageSize, search: nil)) }
+  }
+
+  /// The Macs' first Open page, as the Tasks page reads it, for how many tasks are open beyond the ones their status shows.
+  private static func openTasks(_ macs: [UUID], store: AppStore, sync: CompanionSyncService) -> OpenTaskPages {
+    OpenTaskPages(macs: macs, pages: 1, search: nil, shown: Set(store.tasks.map(\.scopedID))) { address in
+      if case let .openTasks(page) = sync.reads.state(address.query, macID: address.macID).data {
+        page
+      } else {
+        nil
+      }
+    }
   }
 
   @ViewBuilder private func content(_ feed: Feed) -> some View {
     let macs = Set(feed.macs.map(\.id)).filter { store.selectedMacID == nil || $0 == store.selectedMacID }
     let pulls = store.pullRequests.filter { macs.contains($0.macID) && $0.state == .open && ($0.isMine || $0.reviewRequested) }
+    let pullReads = store.repositories.filter { macs.contains($0.macID) && store.canRead($0) }.map(PullRequestList.firstPage)
     let tasks = store.tasks.filter { macs.contains($0.macID) }
     let needs = tasks.filter { $0.status == .needsInput }.count
+    // The Tasks page's Needs you, Running and Open: what is still open, not what finished today.
+    let open = Self.openTasks(Array(macs), store: store, sync: sync)
+    let active = tasks.filter { $0.status == .needsInput || $0.status == .running }.count + open.total
     if case let .signIn(macID, provider)? = sync.signInGap(store.repositories.filter { macs.contains($0.macID) && !store.canRead($0) }) {
       MacSignInNotice(macID: macID, provider: provider)
     }
+    // A count still being read shows none rather than a number that is about to change; sample data is never read.
+    let reading = { (addresses: [ReadAddress]) in !store.isPreview && sync.macListGap(addresses) == .loading }
     section("My work") {
-      tile("Pull requests", icon: "git-pull-request", count: pulls.count) {
+      tile("Pull requests", icon: "git-pull-request", count: reading(pullReads) ? nil : pulls.count) {
         shell.workPath.append(PullRequestListRoute())
       }
       SlateDivider()
@@ -81,7 +99,7 @@ struct WorkHome: View {
         shell.workPath.append(WorkListRoute.issues)
       }
       SlateDivider()
-      tile("Tasks", icon: "square-terminal", count: tasks.count, needs: needs) {
+      tile("Tasks", icon: "square-terminal", count: reading(open.addresses) ? nil : active, needs: needs) {
         shell.workPath.append(WorkListRoute.tasks)
       }
     }
@@ -142,7 +160,7 @@ struct WorkHome: View {
     }
   }
 
-  private func tile(_ title: String, icon: String, count: Int, needs: Int = 0, ready: Int = 0, open: @escaping () -> Void) -> some View {
+  private func tile(_ title: String, icon: String, count: Int?, needs: Int = 0, ready: Int = 0, open: @escaping () -> Void) -> some View {
     Button(action: open) {
       ListRow(icon: icon, tint: Slate.foreground, tile: true, chevron: true) {
         Text(title)
@@ -155,7 +173,9 @@ struct WorkHome: View {
           SlateBadge(text: String(ready), icon: "circle-check", tint: Slate.successText)
             .accessibilityElement(children: .ignore).accessibilityLabel("\(ready) ready to close")
         }
-        Text(String(count)).slateText(.muted).monospacedDigit().foregroundStyle(Slate.mutedForeground)
+        if let count {
+          Text(String(count)).slateText(.muted).monospacedDigit().foregroundStyle(Slate.mutedForeground)
+        }
       }
     }
     .buttonStyle(.plain)

@@ -412,7 +412,7 @@ struct AppStoreTests {
     #expect(store.filteredPullRequests(section: .recent).count == 3)
   }
 
-  /// Work home counts the Macs' open work items, so it reads them itself rather than waiting for the Issues page to.
+  /// Work home counts the Macs' open work items and open tasks, so it reads them itself rather than waiting for their pages to.
   @Test func workHomeReadsTheWorkItemsItCounts() throws {
     let suite = "ShiftingWorkHome.\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
@@ -431,9 +431,10 @@ struct AppStoreTests {
     }
     let catalog = ReadCatalog(version: 1, generatedAt: milliseconds, workspaces: workspaces, circles: [], truncated: false, mac: ReadMacFacts(model: "Mac Studio", version: "0.6.0"))
     store.apply(ReadViewState(data: .catalog(catalog), generatedAt: now), query: .catalog, macID: mac)
-    let reads = WorkHome.countReads(store)
+    let reads = WorkHome.countReads(store, macs: [mac])
     #expect(reads.contains(ReadAddress(macID: mac, query: .workItems(workspaceID: "app"))))
     #expect(reads.contains(ReadAddress(macID: mac, query: .workItems(workspaceID: "library"))))
+    #expect(reads.contains(ReadAddress(macID: mac, query: .openTasks(page: 1, pageSize: OpenTaskPages.pageSize, search: nil))))
   }
 
   private func makePR(
