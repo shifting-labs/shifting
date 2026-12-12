@@ -431,6 +431,14 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
                   event.preventDefault();
                   setDraft(SUGGESTION);
                 }
+                // Backspace at the start takes the chip next to the caret; held down to clear the words, it stops there.
+                else if (event.key === 'Backspace' && !event.repeat && event.currentTarget.selectionStart === 0 && event.currentTarget.selectionEnd === 0
+                  && (about ?? target ?? screen) !== null) {
+                  event.preventDefault();
+                  if (about !== null) setAbout(null);
+                  else if (target !== null) setTarget(null);
+                  else setHiddenScreen(screen);
+                }
                 else if (event.key === 'Enter' && event.metaKey && typed !== '') {
                   event.preventDefault();
                   ask('ANSWER');

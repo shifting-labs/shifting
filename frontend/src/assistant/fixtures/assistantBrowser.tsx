@@ -641,6 +641,11 @@ async function pointsAtThingsOnThePage(): Promise<void> {
     await until(() => chip() !== null, 'A click picks');
     assert(chip() === '#87 Retry uploads after a timeout' && JSON.stringify(verbs()) === '["Explain this pull request","Start a task on this pull request"]',
       `What was clicked, with its own verbs: ${chip()} ${JSON.stringify(verbs())}`);
+    field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', repeat: true, bubbles: true, cancelable: true }));
+    await settle();
+    assert(chip() !== null, 'Backspace held down to clear the words keeps the pick');
+    press(field(), 'Backspace');
+    await until(() => chip() === null, 'Backspace in the empty box takes the pick away');
 
     // Words selected on the page before ⌘J are what the message is about.
     press(field(), 'Escape');
