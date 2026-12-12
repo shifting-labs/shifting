@@ -162,10 +162,23 @@ final class Feed {
     !store.isPreview && store.macs.isEmpty && sync.paired.contains { $0.grant.status == .active }
   }
 
-  /// A Mac with no status here is away only while a recent sync found none.
+  /// Every computer paired with this iPhone, as Settings lists them: one paired a moment ago is there before its first status.
+  var paired: [MacBadge] {
+    macs + sync.paired.map(\.id).filter { macsByID[$0] == nil && sync.activeGrant($0) != nil }.map(mac)
+  }
+
+  /// A Mac with no status here goes by its pairing, and is away only once a recent sync found none long after it last heard from it.
   func mac(_ id: UUID) -> MacBadge {
-    macsByID[id] ?? MacBadge(id: id, name: String(localized: "Mac"), icon: "monitor", colorIndex: 0,
-                             online: sync.lastSyncedAt.map { !Self.isRecent($0, now: now) } ?? true, needsUpdate: false, lastContact: .distantPast)
+    if let mac = macsByID[id] {
+      return mac
+    }
+    let entry = sync.paired.first { $0.id == id }
+    let contact = entry.map { Date(milliseconds: max($0.grant.issuedAt, $0.lastPublishedAt ?? 0)) } ?? .distantPast
+    let quietUntil = sync.lastSyncedAt.flatMap { Self.isRecent($0, now: now) ? $0 : nil }
+    let host = entry?.grant.isHost == true
+    return MacBadge(id: id, name: entry?.grant.macName ?? String(localized: "Mac"), icon: host ? "cloud" : "monitor", colorIndex: 0,
+                    online: quietUntil.map { $0.timeIntervalSince(contact) < MacBadge.awakeWindow(everyMinute: false) } ?? true,
+                    needsUpdate: false, lastContact: contact, isHost: host)
   }
 
   // MARK: Decisions

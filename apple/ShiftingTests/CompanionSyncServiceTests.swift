@@ -93,6 +93,24 @@ struct CompanionSyncServiceTests {
     }
   }
 
+  /// A Mac paired a moment ago is in Settings by its pairing's name before its first status comes, and reads offline only once a
+  /// sync long after the pairing still found none.
+  @Test func aPairedMacIsListedBeforeItsFirstStatus() async throws {
+    let f = try SyncFixture()
+    defer { f.clean() }
+    let clock = TestClock(Date(milliseconds: f.now))
+    let service = f.service(clock: clock)
+    let store = f.store()
+    let claim = try await f.pair(service, store: store)
+    try await f.publish(claim: claim, snapshot: false)
+    await service.refresh(store: store)
+    let feed = Feed(store: store, sync: service, now: clock.now)
+    #expect(feed.macs.isEmpty && feed.paired.map(\.name) == ["Test Mac"] && feed.paired.map(\.online) == [true])
+    clock.now = f.hourLater
+    await service.refresh(store: store)
+    #expect(Feed(store: store, sync: service, now: clock.now).paired.map(\.online) == [false])
+  }
+
   /// A Mac's state as Home, its pages and chats tell it. Its dot, the pickers and Settings must never say otherwise.
   private func state(_ macID: UUID, _ store: AppStore, _ service: CompanionSyncService, at now: Date) -> MacState {
     let feed = Feed(store: store, sync: service, now: now)

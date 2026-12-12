@@ -102,7 +102,7 @@ struct SettingsHome: View {
         VStack(alignment: .leading, spacing: 12) {
           Text("Computers").slateText(.h4).foregroundStyle(Slate.foreground).accessibilityAddTraits(.isHeader)
           // A task host has its own card above the Macs, one tap from its page.
-          ForEach(feed.macs.filter(\.isHost)) { host in
+          ForEach(feed.paired.filter(\.isHost)) { host in
             link(.mac(host.id)) {
               SlateCard {
                 HStack(spacing: 12) {
@@ -121,7 +121,7 @@ struct SettingsHome: View {
             .accessibilityIdentifier("cloudHost")
           }
           GroupedSection(footer: slowMacs ? String(localized: "Local Network is off for Shifting, so your Macs are reached through iCloud and taps take a few seconds. Turn it on in iOS Settings › Shifting › Local Network.") : nil) {
-            ForEach(feed.macs.filter { !$0.isHost }) { mac in
+            ForEach(feed.paired.filter { !$0.isHost }) { mac in
               link(.mac(mac.id)) {
                 HStack(spacing: 12) {
                   MacTile(icon: mac.icon)
