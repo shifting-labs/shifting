@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.companion;
 
+import com.google.common.util.concurrent.Futures;
 import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
 import io.github.shiftinglabs.shifting.app.service.settings.ProviderUsageService;
 import io.github.shiftinglabs.shifting.app.service.settings.TokenUsageService;
@@ -23,6 +24,9 @@ import java.time.Clock;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
@@ -47,9 +51,14 @@ public class CompanionUsageReader
 
     public Usage usage(ZoneId zone)
     {
-        List<Account> accounts = usage.accounts().stream()
-                .map(account -> new Account(account.id(), account.label(), usage.usage(account.id())))
-                .collect(toImmutableList());
+        List<Account> accounts;
+        // An account not read in the last minute asks its provider, a few seconds each, so the phone waits for the slowest rather than for all of them.
+        try (ExecutorService readers = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<Account>> reads = usage.accounts().stream()
+                    .map(account -> readers.submit(() -> new Account(account.id(), account.label(), usage.usage(account.id()))))
+                    .collect(toImmutableList());
+            accounts = reads.stream().map(Futures::getUnchecked).collect(toImmutableList());
+        }
         TokenUsage counted = tokens.tokens(zone);
         // The phone has no model catalog, so the Mac names each model as its own Settings does.
         Map<String, String> names = models.get().providers().stream()

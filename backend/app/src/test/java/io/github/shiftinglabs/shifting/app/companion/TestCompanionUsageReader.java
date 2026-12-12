@@ -28,9 +28,12 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
 
+import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -64,6 +67,30 @@ class TestCompanionUsageReader
         // A model the catalog no longer lists keeps its id as its name.
         assertThat(answer).isEqualTo(new CompanionUsageReader.Usage(1, now.toEpochMilli(), ImmutableList.of(new CompanionUsageReader.Account("codex", "Codex", codex)),
                 counted, ImmutableList.of("GPT-5.6-Codex", "retired-model"), false));
+    }
+
+    @Test
+    void readsTheAccountsSideBySideInTheirOrder()
+            throws Exception
+    {
+        Instant now = Instant.parse("2026-12-06T10:00:00Z");
+        ProviderUsageService usage = mock(ProviderUsageService.class);
+        TokenUsageService tokens = mock(TokenUsageService.class);
+        ModelSettingsService models = mock(ModelSettingsService.class);
+        when(usage.accounts()).thenReturn(ImmutableList.of(new ProviderUsageService.Account("codex", "Codex"), new ProviderUsageService.Account("claude", "Claude")));
+        // Each read waits until the other has started: read one after the other, neither would return.
+        CountDownLatch started = new CountDownLatch(2);
+        when(usage.usage(anyString())).thenAnswer(invocation -> {
+            started.countDown();
+            assertThat(started.await(10, SECONDS)).isTrue();
+            return new ProviderUsageService.Usage(invocation.getArgument(0), Optional.empty(), ImmutableList.of(), ImmutableList.of(), now, Optional.empty());
+        });
+        when(tokens.tokens(SHANGHAI)).thenReturn(new TokenUsageService.TokenUsage(ImmutableList.of(), ImmutableList.of(), ImmutableList.of()));
+        when(models.get()).thenReturn(new ModelSettingsService.ModelSettings(ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), Optional.empty()));
+
+        CompanionUsageReader.Usage answer = new CompanionUsageReader(usage, tokens, models, Clock.fixed(now, ZoneOffset.UTC)).usage(SHANGHAI);
+
+        assertThat(answer.accounts()).extracting(CompanionUsageReader.Account::id).containsExactly("codex", "claude");
     }
 
     @Test
