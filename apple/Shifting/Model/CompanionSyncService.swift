@@ -663,8 +663,11 @@ final class CompanionSyncService {
           } else if asked || snapshots[entry.id] == nil && !linked && lasting(error) {
             // A record that didn't check out is iCloud trailing or racing the link, not a pairing problem. A directly reached Mac's
             // reads and requests go that way, so iCloud trailing it is nothing the user needs to hear about.
-            message = error as? PairingError == .invalidData
-              ? "What iCloud has for \(entry.grant.macName) didn't check out. Shifting reads it again on the next refresh." : Self.safeMessage(error)
+            message = switch error as? PairingError {
+            case .invalidData: "What iCloud has for \(entry.grant.macName) didn't check out. Shifting reads it again on the next refresh."
+            case .revoked: entry.grant.macName + Self.removedPhone
+            default: Self.safeMessage(error)
+            }
             noteFailure(error, during: "refresh", linked: linked, shown: true)
           } else {
             noteFailure(error, during: "refresh", linked: linked, shown: false)
@@ -1995,7 +1998,7 @@ final class CompanionSyncService {
     if grant.status == .revoked {
       removeSnapshot(mac.id)
       showMacs(store: store)
-      message = Self.safeMessage(PairingError.revoked)
+      message = grant.macName + Self.removedPhone
     }
     persist()
     return true
@@ -2429,6 +2432,9 @@ final class CompanionSyncService {
     }
     return nil
   }
+
+  /// How a note about a Mac that removed this iPhone ends, after its name, which titles its notice.
+  nonisolated static let removedPhone = " removed this iPhone. Create a pairing code on it to pair again."
 
   /// How a note about a Mac too old for this iPhone ends; its notice is titled "Update Shifting on" that Mac.
   nonisolated static let olderMac = " runs an older version that can’t read requests from this iPhone."

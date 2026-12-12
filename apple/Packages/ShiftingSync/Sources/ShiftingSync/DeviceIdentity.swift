@@ -32,7 +32,7 @@ public enum PairingError: Error, LocalizedError, Equatable, Sendable {
     case .wrongDevice: String(localized: "This pairing information belongs to another device or invitation.")
     case .invalidSignature, .invalidInvitationProof: String(localized: "The device's pairing proof could not be verified.")
     case .codeRejected: String(localized: "The code did not match. Check the six digits on your Mac and try again.")
-    case .revoked: String(localized: "This Mac has revoked the pairing. Create a new invitation to reconnect.")
+    case .revoked: String(localized: "The Mac removed this iPhone. Create a new pairing code on the Mac to pair again.")
     case .keychainUnavailable: String(localized: "Shifting could not access this device's pairing key. Unlock the device and try again.")
     case .randomGenerationFailed: String(localized: "A secure pairing invitation could not be created. Try again.")
     }

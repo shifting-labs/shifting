@@ -332,6 +332,7 @@ enum SyncNotice: Equatable {
     case PairingError.notYetValid.localizedDescription: .clock
     case PairingError.keychainUnavailable.localizedDescription: .locked
     case _ where message.contains(Self.unconfirmed): .pairing(mac: message.components(separatedBy: Self.unconfirmed).first)
+    case _ where message.hasSuffix(CompanionSyncService.removedPhone): .pairing(mac: String(message.dropLast(CompanionSyncService.removedPhone.count)))
     case _ where pairing.contains(where: { $0.localizedDescription == message }) || message.hasPrefix("Remove an old pairing")
       || message.hasPrefix("This invitation already has") || message.hasSuffix("Approve this iPhone in Shifting on your Mac."):
       .pairing(mac: nil)
@@ -348,7 +349,7 @@ enum SyncNotice: Equatable {
     case .full: String(localized: "iCloud storage is full")
     case .offline: String(localized: "Can’t reach iCloud")
     case let .update(mac): mac.map { String(localized: "Update Shifting on \($0)") } ?? String(localized: "Shifting needs an update")
-    case let .pairing(mac): mac.map { String(localized: "\($0) doesn’t recognise this iPhone") } ?? String(localized: "Your Mac doesn’t recognise this iPhone")
+    case let .pairing(mac): mac.map { String(localized: "\($0) doesn’t recognize this iPhone") } ?? String(localized: "Your Mac doesn’t recognize this iPhone")
     case .clock: String(localized: "Your iPhone’s date and time are off")
     case .locked: String(localized: "Unlock to load new updates")
     case .notSent: String(localized: "Couldn’t send to your Mac")
