@@ -1901,9 +1901,15 @@ final class CompanionSyncService {
     }
     signInKeys[id] = (key, provider, grant)
     signInNotes[provider] = String(localized: "Asking your Mac…")
-    for _ in 0 ..< 12 where signInKeys[id] != nil {
-      do { try await Task.sleep(for: .seconds(10)) } catch { break }
-      _ = await refresh(store: store, receiveOnly: true)
+    // A linked Mac's answer comes over the link at once, so the outbox is checked twice a second; iCloud is asked only every 10 s,
+    // as each look there is a request.
+    for tick in 1 ... 240 where signInKeys[id] != nil {
+      do { try await Task.sleep(for: .milliseconds(500)) } catch { break }
+      if tick.isMultiple(of: 20) {
+        _ = await refresh(store: store, receiveOnly: true)
+      } else {
+        await adoptSignIns()
+      }
     }
     if signInKeys.removeValue(forKey: id) != nil {
       signInNotes[provider] = String(localized: "Your Mac didn't answer. Check that Shifting is open on it, then try again.")
