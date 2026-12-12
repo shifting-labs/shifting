@@ -77,13 +77,13 @@ struct IssueList: View {
             ForEach([(Involvement.assigned, String(localized: "Assigned")), (.created, String(localized: "Created")), (.mentioned, String(localized: "Mentioned"))],
                     id: \.0)
             { value, label in
-              FilterButton(label: label, on: involvement == value, chevron: false) { involvement = value }
+              FilterButton(label: label, picked: involvement == value, chevron: false) { involvement = value }
                 .accessibilityAddTraits(involvement == value ? .isSelected : [])
             }
           }
-          FilterButton(label: String(localized: "Open"), on: !closed, chevron: false) { closed = false }
+          FilterButton(label: String(localized: "Open"), picked: !closed, chevron: false) { closed = false }
             .accessibilityAddTraits(closed ? [] : .isSelected)
-          FilterButton(label: String(localized: "Closed"), on: closed, chevron: false) { closed = true }
+          FilterButton(label: String(localized: "Closed"), picked: closed, chevron: false) { closed = true }
             .accessibilityAddTraits(closed ? .isSelected : [])
         }
         .padding(.horizontal, 16).padding(.vertical, 8)

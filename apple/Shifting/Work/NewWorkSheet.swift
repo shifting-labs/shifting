@@ -51,7 +51,7 @@ struct NewWorkSheet: View {
       HStack(spacing: 8) {
         ForEach(Self.places, id: \.0) { value, label in
           Button(label) { destination = value }
-            .buttonStyle(SlateButtonStyle(kind: goes == value ? .secondary : .outline))
+            .buttonStyle(SlateButtonStyle(kind: goes == value ? .default : .outline))
             .accessibilityAddTraits(goes == value ? .isSelected : [])
             .disabled(draft?.draft != nil)
         }

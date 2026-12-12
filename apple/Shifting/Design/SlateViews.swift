@@ -582,11 +582,13 @@ struct UnderlineTabs<Value: Hashable>: View {
   }
 }
 
-/// A filter, outlined until it narrows the list; its words start 12 points from its edge.
+/// A filter, outlined until it narrows the list; its words start 12 points from its edge. One of a few choices, such as Open or
+/// Closed, fills like a primary button once picked, as a narrowing filter's quiet fill is hard to tell from outlined in dark mode.
 struct FilterButton: View {
   let label: String
   var icon: String?
   var on = false
+  var picked = false
   var chevron = true
   let action: () -> Void
 
@@ -603,7 +605,7 @@ struct FilterButton: View {
       }
       .padding(.horizontal, -4)
     }
-    .buttonStyle(SlateButtonStyle(kind: on ? .secondary : .outline))
+    .buttonStyle(SlateButtonStyle(kind: picked ? .default : on ? .secondary : .outline))
   }
 }
 
