@@ -177,6 +177,8 @@ final class PagedSearch<Page: Sendable, Row> {
 enum HostListGap: Equatable {
   case loading
   case message(String)
+  /// No sign-in on this iPhone reads the Macs' repositories; this Mac can hand over its own.
+  case signIn(macID: UUID, provider: HostingAccount.Provider)
 
   var message: String? {
     if case let .message(text) = self {

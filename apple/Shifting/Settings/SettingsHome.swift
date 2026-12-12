@@ -401,6 +401,10 @@ struct PairPage: View {
             Text(model).slateText(.muted).foregroundStyle(Slate.mutedForeground)
           }
           Button("Done") { dismiss() }.buttonStyle(SlateButtonStyle(wide: true)).frame(width: 176)
+          // Its repositories show here only with a sign-in, which this iPhone doesn't keep from an earlier pairing.
+          if case let .signIn(macID, provider)? = sync.signInGap(store.repositories.filter { $0.macID == newMac.id && !store.canRead($0) }) {
+            MacSignInNotice(macID: macID, provider: provider).padding(.horizontal, 16).padding(.top, 12)
+          }
         }
         .padding(.top, 40)
         Spacer()

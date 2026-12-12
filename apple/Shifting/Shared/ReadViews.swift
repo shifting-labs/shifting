@@ -132,6 +132,31 @@ struct ReadPolling: ViewModifier {
   }
 }
 
+/// No sign-in on this iPhone reads a Mac's repositories: one tap asks that Mac for its own, as Settings does, with how it went.
+struct MacSignInNotice: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  let macID: UUID
+  let provider: HostingAccount.Provider
+  @State private var asking = false
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      SlateNotice(icon: "triangle-alert", text: String(localized: "Sign in to \(provider.title) on this iPhone to read pull requests and issues."),
+                  action: asking ? nil : String(localized: "Use \(Feed(store: store, sync: sync).mac(macID).name)'s sign-in")) {
+        Task {
+          asking = true
+          await sync.useSignIn(from: macID, provider: provider, store: store)
+          asking = false
+        }
+      }
+      if let note = sync.signInNotes[provider.rawValue] {
+        Text(note).slateText(.muted).foregroundStyle(Slate.mutedForeground).padding(.horizontal, 4)
+      }
+    }
+  }
+}
+
 /// Displays a failed page's retry where the next page would have appeared.
 struct HostSearchFooter<Page: Sendable, Row>: View {
   let search: PagedSearch<Page, Row>
@@ -151,6 +176,8 @@ struct HostSearchFooter<Page: Sendable, Row>: View {
       }
       .disabled(search.loading || search.retrying)
       .padding(16)
+    } else if case let .signIn(macID, provider) = gap {
+      MacSignInNotice(macID: macID, provider: provider).padding(16)
     }
     if search.hasMore {
       Spinner(size: 16, color: Slate.mutedForeground).frame(maxWidth: .infinity, minHeight: 64)

@@ -68,6 +68,9 @@ struct WorkHome: View {
     let pulls = store.pullRequests.filter { macs.contains($0.macID) && $0.state == .open && ($0.isMine || $0.reviewRequested) }
     let tasks = store.tasks.filter { macs.contains($0.macID) }
     let needs = tasks.filter { $0.status == .needsInput }.count
+    if case let .signIn(macID, provider)? = sync.signInGap(store.repositories.filter { macs.contains($0.macID) && !store.canRead($0) }) {
+      MacSignInNotice(macID: macID, provider: provider)
+    }
     section("My work") {
       tile("Pull requests", icon: "git-pull-request", count: pulls.count) {
         shell.workPath.append(PullRequestListRoute())

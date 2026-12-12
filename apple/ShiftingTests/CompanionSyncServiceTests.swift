@@ -965,6 +965,23 @@ struct CompanionSyncServiceTests {
     #expect(service.hostListGap(searched: [], macs: [fixture.mac.id], store: store) == .loading)
   }
 
+  /// Repositories no sign-in here reads name their paired Mac to ask for its own sign-in, on the host they are on; a Mac this
+  /// iPhone isn't paired with is never asked.
+  @Test func unreadRepositoriesAskTheirPairedMacForItsSignIn() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    let repository = { (macID: UUID, provider: String) in
+      WatchedRepository(id: "app", macID: macID, name: "example/app", provider: provider, accountLabel: "", serverHost: "github.com", hostingLogin: "example-user")
+    }
+    #expect(service.signInGap([repository(fixture.mac.id, "GITHUB")]) == nil)
+    let claim = try await fixture.pair(service, store: store)
+    try await fixture.publish(claim: claim)
+    await service.refresh(store: store)
+    #expect(service.signInGap([repository(UUID(), "GITHUB"), repository(fixture.mac.id, "GITLAB")]) == .signIn(macID: fixture.mac.id, provider: .gitlab))
+  }
+
   /// A list the Macs read, such as Tracked issues, waits for each Mac's answer instead of saying it has nothing.
   @Test func aMacListBeforeItsFirstAnswerIsLoading() throws {
     let fixture = try SyncFixture()

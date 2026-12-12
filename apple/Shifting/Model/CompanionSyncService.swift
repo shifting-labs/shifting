@@ -1577,7 +1577,15 @@ final class CompanionSyncService {
       return gap
     }
     guard !macs.isEmpty, !store.repositories.contains(where: { macs.contains($0.macID) && store.canRead($0) }) else { return nil }
-    return .message(String(localized: "Sign in to GitHub or GitLab in Settings to read pull requests and issues on this iPhone."))
+    return signInGap(store.repositories.filter { macs.contains($0.macID) })
+      ?? .message(String(localized: "Sign in to GitHub or GitLab in Settings to read pull requests and issues on this iPhone."))
+  }
+
+  /// The first of `repositories` no sign-in on this iPhone reads whose Mac is still paired, as the Mac to ask for its sign-in.
+  func signInGap(_ repositories: [WatchedRepository]) -> HostListGap? {
+    repositories.lazy.compactMap { repository in
+      HostingAccount.Provider(rawValue: repository.provider).flatMap { self.activeGrant(repository.macID) == nil ? nil : .signIn(macID: repository.macID, provider: $0) }
+    }.first
   }
 
   /// Why a list the Macs read has nothing to show yet: a read still on its way, or why one failed; nil once each has answered.
