@@ -38,7 +38,7 @@ import { ARTIFACT_NOTICE, REMINDER_NOTICE, reminderNotice } from './notices/cont
 import { NoticeHost } from './notices/host';
 import { mcpAuthorizationUrl, mcpLaneId, mcpServerId, parseMcpLanes, parseMcpServers } from './settings/mcpContracts';
 import {
-  parseSlackCards, parseSlackChannelRead, parseSlackChannels, parseSlackPolished, parseSlackSent, parseSlackThread, parseSlackTicketCreated, parseSlackTicketDraft,
+  parseSlackCards, parseSlackChannelRead, parseSlackGroupChannels, parseSlackGroupSettings, slackGroupChange, parseSlackChannels, parseSlackPolished, parseSlackSent, parseSlackThread, parseSlackTicketCreated, parseSlackTicketDraft,
   parseSlackPictures, parseSlackView, parseSlackWorkspaceChannels, slackAgentChoice, slackCard, slackChannels, slackGroups, slackId, slackReply,
   slackTicketRequest, slackTs,
 } from './settings/slackContracts';
@@ -1857,6 +1857,11 @@ function registerIpc(): void {
     backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/on`), jsonInit('PUT', { on: on === true })).then(parseSlackView));
   ipcMain.handle('slack:cards', event => backendJson(slackUrl(event, '/cards')).then(parseSlackCards));
   ipcMain.handle('slack:done-cards', event => backendJson(slackUrl(event, '/cards/done')).then(parseSlackCards));
+  ipcMain.handle('slack-group:settings', event => backendJson(slackUrl(event, '/group/settings')).then(parseSlackGroupSettings));
+  ipcMain.handle('slack-group:update', async (event, team: unknown, change: unknown) => {
+    await backendJson(slackUrl(event, `/group/settings/${slackId(team)}`), jsonInit('PUT', slackGroupChange(change)));
+  });
+  ipcMain.handle('slack-group:channels', async (_event, team: unknown) => parseSlackGroupChannels(await slackGroup.channels(slackId(team))));
   // Check now reads every workspace of the Slack group, then shows the cards after it.
   ipcMain.handle('slack:check', async event => {
     await slackGroup.checkAll();

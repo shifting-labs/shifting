@@ -996,6 +996,23 @@ export type McpLaneDto = {
 export type SlackProfileDto = { userId: string; name: string; workspace: string };
 
 /** One Slack message on a Home card, in its sender's words. */
+/** What a channel, or a kind of DM, brings to Home in a Slack group. */
+export type SlackGroupReach = 'EVERY_MESSAGE' | 'MENTIONS' | 'CATCH_UP' | 'OFF';
+export type SlackGroupDay = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY';
+/** One channel's rule; a catch-up names its days. */
+export type SlackGroupChannelRule = { reach: SlackGroupReach; days: SlackGroupDay[] };
+/**
+ * A workspace a Slack group is signed in to, with its settings: `live` while a page of the group shows it; otherwise it is
+ * checked every `everyMinutes`, or never at 0. `channels` holds the channels whose rule isn't mentions only.
+ */
+export type SlackGroupWorkspaceDto = {
+  team: string; name: string; url: string; live: boolean; mentions: { id: string; handle: string }[];
+  everyMinutes: number; dms: SlackGroupReach; mpims: SlackGroupReach; channels: Record<string, SlackGroupChannelRule>; checkedAt: string | null;
+};
+/** What to change of one workspace's settings; a channel set to mentions only goes back to the default. */
+export type SlackGroupChange = { everyMinutes?: number; dms?: SlackGroupReach; mpims?: SlackGroupReach; channels?: Record<string, SlackGroupChannelRule> };
+export type SlackGroupChannelDto = { id: string; name: string; private: boolean };
+
 /** One message on a card; `blocks` is Slack's own structure of it as JSON, for a message read from a Slack group's page. */
 export type SlackPostDto = { ts: string; authorId: string; authorName: string; text: string; permalink: string; sentAt: string; blocks?: string | null };
 
@@ -3188,6 +3205,11 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   getSlackDoneCards: () => Promise<SlackCardDto[]>;
   /** Checks Slack now, as the reader does every five minutes, and returns the cards after it. */
   checkSlack: () => Promise<SlackCardDto[]>;
+  /** Each workspace the Slack group is signed in to, with its settings. */
+  getSlackGroupSettings: () => Promise<SlackGroupWorkspaceDto[]>;
+  updateSlackGroupSettings: (team: string, change: SlackGroupChange) => Promise<void>;
+  /** The channels the user is in, read through the Slack group's page. */
+  listSlackGroupChannels: (team: string) => Promise<SlackGroupChannelDto[]>;
   /** Reads a card's thread through the agent's Slack sign-in; a read from the last two minutes is reused. */
   /** Reads a thread; `serverId` names the Slack workspace for a channel the user added, else the card's workspace reads it. */
   getSlackThread: (channelId: string, threadTs: string, serverId?: string) => Promise<SlackThreadDto>;

@@ -34,6 +34,7 @@ import { zoomLabel } from './zoomSteps';
 import { useFocusBreakSurface } from './focus/background';
 import PictureArea, { type Area, type HeldPicture } from './PictureArea';
 import { GroupTabs, type BrowserGroup } from './BrowserGroup';
+import SlackGroupSettings from './SlackGroupSettings';
 
 type Props = {
   tab: InAppBrowserTab;
@@ -101,6 +102,9 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
     };
   }, [beside, pageHasFocus]);
   const slotRef = useRef<HTMLDivElement>(null);
+  // Which group's Settings tab is open; another group, or a page picked, shows pages again.
+  const [settingsOf, setSettingsOf] = useState<string | null>(null);
+  const settingsOpen = group !== null && settingsOf === group.space.id;
   const keepDomFocus = useRef<string | null>(null);
   const [menu, setMenu] = useState(false);
   // A picture of the page, shown while a panel covers it: the live page draws above everything Shifting draws.
@@ -280,7 +284,7 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
       // Detach the native surface; its live page belongs to the tab, not this component.
       void window.bridge.unmountInAppBrowser(tabId).catch(() => {});
     };
-  }, [tabId, pageError, displayMode, onError, isFrozen, takeover]);
+  }, [tabId, pageError, displayMode, onError, isFrozen, takeover, settingsOpen]);
 
   return (
     <div ref={overlayRef} className={`inapp-browser-overlay${zoomed ? ' is-zoomed' : ''}${beside ? ' is-beside' : ''}`}>
@@ -303,7 +307,8 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
               disabled={!tab.url} title="Reload (⌘R)" aria-label="Reload"><RotateCw size={16} /></button>}
         </div>
         {group !== null && <span className="group-sep" aria-hidden="true" />}
-        {group !== null && <GroupTabs group={group} activeId={tab.id} onError={message => onError(message)} />}
+        {group !== null && <GroupTabs group={group} activeId={tab.id} onError={message => onError(message)}
+          settings={group.space.type === 'slack' ? { open: settingsOpen, onOpen: open => setSettingsOf(open ? group.space.id : null) } : null} />}
         {group !== null && <span className="group-sep" aria-hidden="true" />}
         {group === null && (tab.private
           ? <span className="inapp-browser__space is-private" title="A private page: its sign-ins and site data go when the last private page closes">
@@ -376,7 +381,7 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
       <PasswordWarningBar tab={tab} run={run} />
       <FindBar key={`${tab.id}:${tab.url}`} browserTabId={tab.id} openRequest={findRequest} shortcutHere={pageHasFocus} />
       {error && <div className="inapp-browser__error" role="alert">{error}</div>}
-      <div className="inapp-browser__slot" ref={slotRef}>
+      {settingsOpen ? <SlackGroupSettings onError={message => onError(message)} /> : <div className="inapp-browser__slot" ref={slotRef}>
         {frozen && <img className="inapp-browser__frozen" src={frozen} alt="" />}
         {picking !== null && attachTo !== null && <PictureArea held={picking} target={attachTo} onAttach={attachArea} onCancel={stopPicking}
           onText={() => { stopPicking(); attachText(); }} />}
@@ -391,7 +396,7 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
           <Globe size={30} /><h1>Unable to display this page</h1><p>{tab.error}</p>
           <button type="button" className="sh-button" onClick={() => run(window.bridge.inAppReload(tab.id))}>Try again</button>
         </div>}
-      </div>
+      </div>}
       </div>
       {askShown && <AskColumn tab={tab} tabs={tabs} spaces={spaces} width={shownAskWidth} onWidth={setAskWidth} takeover={takeover} assistantOn={assistantOn}
         quote={askQuote} onClose={() => setAskOpen(false)} onLeave={go => { onBack(); go(); }} onStartTask={draft => { onBack(); onStartTask(draft); }} />}

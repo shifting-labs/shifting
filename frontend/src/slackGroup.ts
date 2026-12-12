@@ -23,7 +23,7 @@ import { writePrivateJson } from './privateFile';
  */
 
 /** The only methods Shifting calls; each reads. Sending is a separate, explicit path. */
-const READS = new Set(['client.counts', 'conversations.history', 'conversations.replies', 'conversations.info', 'usergroups.list', 'users.info']);
+const READS = new Set(['client.counts', 'conversations.history', 'conversations.replies', 'conversations.info', 'usergroups.list', 'users.info', 'users.conversations']);
 const TICK_MS = 60_000;
 /** After a page's live connection opens again, as after the Mac wakes, what it missed is read once things settle. */
 const RECONNECT_CATCH_UP_MS = 5_000;
@@ -135,7 +135,7 @@ export class SlackGroupReader {
   private readonly pausedUntil = new Map<string, number>();
   private readonly checking = new Map<string, Promise<void>>();
   private readonly names = new Map<string, string>();
-  private readonly channels = new Map<string, { name: string; type: 'im' | 'mpim' | 'channel' }>();
+  private readonly conversations = new Map<string, { name: string; type: 'im' | 'mpim' | 'channel' }>();
   private reported = '';
   /** Who the user is in each signed-in workspace, as the pages last said. */
   private readonly known = new Map<string, Workspace>();
@@ -200,6 +200,17 @@ export class SlackGroupReader {
       // A little spread, so checks don't land on the minute every time.
       if (every > 0 && this.now() - last >= every * 60_000 * (0.9 + 0.2 * this.jitter())) await this.check(workspace.team, plan);
     }
+  }
+
+  /** The channels the user is in, for the group's settings, by name. */
+  async channels(team: string): Promise<{ id: string; name: string; private: boolean }[]> {
+    const page = await this.pageFor(team);
+    if (!page) throw new Error('Open a page of the Slack group first.');
+    const answer = await this.call(page, team, 'users.conversations', { types: 'public_channel,private_channel', exclude_archived: true, limit: 1000 });
+    if (!answer) throw new Error('Slack didn\'t list the channels. Try again.');
+    return (Array.isArray(answer.channels) ? answer.channels as { id: string; name?: string; is_private?: boolean }[] : [])
+      .map(channel => ({ id: channel.id, name: channel.name ?? channel.id, private: channel.is_private === true }))
+      .sort((left, right) => left.name.localeCompare(right.name));
   }
 
   /** Check now: every signed-in workspace, live ones too, as after a wake. */
@@ -296,13 +307,13 @@ export class SlackGroupReader {
 
   private async conversation(page: Page, team: string, channel: string): Promise<{ name: string; type: 'im' | 'mpim' | 'channel' } | null> {
     const key = `${team}/${channel}`;
-    const known = this.channels.get(key);
+    const known = this.conversations.get(key);
     if (known) return known;
     const answer = await this.call(page, team, 'conversations.info', { channel });
     const info = answer?.channel as { name?: string; is_im?: boolean; is_mpim?: boolean } | undefined;
     if (!info) return null;
     const found = { name: info.is_im ? 'DM' : info.is_mpim ? 'Multi-person DM' : `#${info.name ?? channel}`, type: info.is_im ? 'im' as const : info.is_mpim ? 'mpim' as const : 'channel' as const };
-    this.channels.set(key, found);
+    this.conversations.set(key, found);
     return found;
   }
 

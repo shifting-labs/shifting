@@ -157,6 +157,15 @@ it('reads, oldest first, only what changed: DMs, channels that mention the user,
   expect(calls.filter(call => call.method === 'conversations.history').map(call => call.params.channel)).toEqual(['D3']);
 });
 
+it('lists the channels the user is in by name, through a page signed in to the workspace', async () => {
+  const group = reader();
+  await expect(group.channels('T1')).rejects.toThrow('Open a page of the Slack group first.');
+  group.watch(slackPage('https://app.slack.com/client/T2/C1') as unknown as WebContents, 'g');
+  answers['users.conversations'] = () => ({ ok: true, channels: [{ id: 'C2', name: 'release', is_private: true }, { id: 'C1', name: 'general' }] });
+  expect(await group.channels('T1')).toEqual([{ id: 'C1', name: 'general', private: false }, { id: 'C2', name: 'release', private: true }]);
+  expect(calls.at(-1)).toEqual({ method: 'users.conversations', params: { types: 'public_channel,private_channel', exclude_archived: true, limit: 1000 } });
+});
+
 it('stays idle without a Slack group', async () => {
   await reader().tick();
   expect([calls, reported, sent]).toEqual([[], [], []]);

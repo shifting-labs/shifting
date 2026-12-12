@@ -14,7 +14,7 @@
 import { useState, type FormEvent, type MouseEvent } from 'react';
 import { Button } from '@shifting/ui/slate';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
-import { Columns2, Ellipsis, EyeOff, Layers, LoaderCircle, LogIn, Pencil, Plus, Radio, Trash2, TriangleAlert, X } from 'lucide-react';
+import { Columns2, Ellipsis, EyeOff, Layers, LoaderCircle, LogIn, Pencil, Plus, Radio, Settings2, Trash2, TriangleAlert, X } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
 import { PageIcon } from './BrowserRail';
 import { MenuItem } from './PageMenu';
@@ -39,12 +39,16 @@ export function GroupMark({ type, size = 16 }: { type: BrowserGroupType; size?: 
   return type === 'slack' ? <SlackMark size={size} /> : <Layers size={size} aria-hidden="true" />;
 }
 
-/** A page's mark in its group: the workspace's letter in its own tint for a page the group reads, else the site's icon. */
-function PageMark({ type, tab }: { type: BrowserGroupType; tab: InAppBrowserTab }) {
-  if (!GROUP_TYPES[type].live || !fitsGroup(type, tab.url)) return <PageIcon tab={tab} />;
-  const name = groupPageName(type, tab);
+/** A workspace's letter in a tint of its own, the same wherever the workspace shows. */
+export function WorkspaceTile({ name }: { name: string }) {
   const tone = [...name].reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % TONES;
   return <span className="space-tile" data-tone={tone} aria-hidden="true">{[...name][0]?.toUpperCase() ?? '?'}</span>;
+}
+
+/** A page's mark in its group: the workspace's tile for a page the group reads, else the site's icon. */
+function PageMark({ type, tab }: { type: BrowserGroupType; tab: InAppBrowserTab }) {
+  if (!GROUP_TYPES[type].live || !fitsGroup(type, tab.url)) return <PageIcon tab={tab} />;
+  return <WorkspaceTile name={groupPageName(type, tab)} />;
 }
 
 function StateIcon({ state }: { state: GroupPageState }) {
@@ -101,20 +105,29 @@ function RemovePage({ group, tab, onDone, onError }: { group: BrowserGroup['spac
   </ConfirmDialog>;
 }
 
-/** The group's own row of pages, in place of the address bar: one tab each, with how it stands, then Add a page. */
-export function GroupTabs({ group, activeId, onError }: { group: BrowserGroup; activeId: string; onError: (message: string) => void }) {
+/**
+ * The group's own row of pages, in place of the address bar: one tab each, with how it stands, then Add a page, then
+ * Settings for a type that has them.
+ */
+export function GroupTabs({ group, activeId, settings = null, onError }: {
+  group: BrowserGroup; activeId: string; settings?: { open: boolean; onOpen: (open: boolean) => void } | null; onError: (message: string) => void;
+}) {
   const { space, pages } = group;
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<InAppBrowserTab | null>(null);
   const addHost = usePopoverDismiss<HTMLSpanElement>(() => setAdding(false), false, adding);
-  const select = (id: string) => void window.bridge.selectInAppBrowserTab(id).catch(cause => onError(message(cause, 'Unable to open the page.')));
+  const select = (id: string) => {
+    settings?.onOpen(false);
+    void window.bridge.selectInAppBrowserTab(id).catch(cause => onError(message(cause, 'Unable to open the page.')));
+  };
+  const on = (id: string) => id === activeId && settings?.open !== true;
   return <div className="group-tabs" role="tablist" aria-label={`${space.name} pages`}>
     {pages.map(tab => {
       const name = groupPageName(space.type, tab);
       const state = groupPageState(space.type, tab);
       const remove = (event: MouseEvent) => { event.preventDefault(); event.stopPropagation(); setRemoving(tab); };
-      return <span key={tab.id} className={`group-tab${tab.id === activeId ? ' is-on' : ''}`} onContextMenu={remove}>
-        <button type="button" role="tab" aria-selected={tab.id === activeId} className="group-tab__page" onClick={() => select(tab.id)}
+      return <span key={tab.id} className={`group-tab${on(tab.id) ? ' is-on' : ''}`} onContextMenu={remove}>
+        <button type="button" role="tab" aria-selected={on(tab.id)} className="group-tab__page" onClick={() => select(tab.id)}
           title={[name, state === 'not-read' ? `${tab.url} · not read` : state === null ? null : STATE_LABEL[state]].filter(Boolean).join(' · ')}>
           <PageMark type={space.type} tab={tab} />
           <span className="group-tab__name">{name}</span>
@@ -129,6 +142,11 @@ export function GroupTabs({ group, activeId, onError }: { group: BrowserGroup; a
       </button>
       {adding && <div className="group-pop" role="dialog" aria-label="Add a page"><AddPage group={space} onDone={() => setAdding(false)} /></div>}
     </span>
+    {settings !== null && <span className={`group-tab group-tab--settings${settings.open ? ' is-on' : ''}`}>
+      <button type="button" role="tab" aria-selected={settings.open} className="group-tab__page" onClick={() => settings.onOpen(true)}>
+        <Settings2 size={14} aria-hidden="true" /><span className="group-tab__name">Settings</span>
+      </button>
+    </span>}
     {removing !== null && <RemovePage group={space} tab={removing} onDone={() => setRemoving(null)} onError={onError} />}
   </div>;
 }

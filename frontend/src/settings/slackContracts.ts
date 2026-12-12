@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { flag, list, object, oneOf, optionalText, text } from '../pulls/wireParse';
-import type { SlackAgentDto, SlackCardDto, SlackChannelDto, SlackChannelReadDto, SlackWorkspaceChannelsDto, SlackWorkspacePicturesDto, SlackHandoffDto, SlackReplyInput, SlackSentDto, SlackThreadDto, SlackTicketCreatedDto, SlackTicketDestination, SlackTicketDraftDto, SlackTicketDto,
+import type { SlackAgentDto, SlackCardDto, SlackGroupChange, SlackGroupChannelDto, SlackGroupChannelRule, SlackGroupDay, SlackGroupReach, SlackGroupWorkspaceDto, SlackChannelDto, SlackChannelReadDto, SlackWorkspaceChannelsDto, SlackWorkspacePicturesDto, SlackHandoffDto, SlackReplyInput, SlackSentDto, SlackThreadDto, SlackTicketCreatedDto, SlackTicketDestination, SlackTicketDraftDto, SlackTicketDto,
   SlackViewDto } from '../types';
 import { mcpLaneId, mcpServerId } from './mcpContracts';
 
@@ -123,6 +123,63 @@ export function slackGroups(value: unknown): string[] {
 }
 
 /** A Slack channel or user id, as the renderer may name one to the backend. */
+const REACHES = ['EVERY_MESSAGE', 'MENTIONS', 'CATCH_UP', 'OFF'] as const;
+const DAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'] as const;
+const EVERY = [0, 2, 15, 60];
+
+function channelRule(value: unknown): SlackGroupChannelRule {
+  const rule = object(value, 'channel rule');
+  const days = list(rule.days, 'days').map(day => oneOf(day, DAYS, 'day') as SlackGroupDay);
+  const reach = oneOf(rule.reach, REACHES, 'reach') as SlackGroupReach;
+  if (reach === 'CATCH_UP' && days.length === 0) throw new Error('Pick the days to catch up');
+  return { reach, days };
+}
+
+function channelRules(value: unknown): Record<string, SlackGroupChannelRule> {
+  return Object.fromEntries(Object.entries(object(value, 'channel rules')).map(([channel, rule]) => [slackId(channel), channelRule(rule)]));
+}
+
+function every(value: unknown): number {
+  if (typeof value !== 'number' || !EVERY.includes(value)) throw new Error('Check every 2, 15 or 60 minutes, or never');
+  return value;
+}
+
+/** The Slack group's workspaces and their settings, as the backend keeps them. */
+export function parseSlackGroupSettings(value: unknown): SlackGroupWorkspaceDto[] {
+  return list(value, 'Slack group workspaces').map(entry => {
+    const view = object(entry, 'Slack group workspace');
+    const workspace = object(view.workspace, 'workspace');
+    const settings = object(view.settings, 'settings');
+    return {
+      team: slackId(workspace.team), name: text(workspace.name, 'workspace name'), url: text(workspace.url, 'workspace address'), live: flag(workspace.live, 'live'),
+      mentions: list(workspace.mentions, 'team mentions').map(item => {
+        const mention = object(item, 'team mention');
+        return { id: slackId(mention.id), handle: text(mention.handle, 'handle') };
+      }),
+      everyMinutes: every(settings.everyMinutes), dms: oneOf(settings.dms, REACHES, 'DMs') as SlackGroupReach, mpims: oneOf(settings.mpims, REACHES, 'multi-person DMs') as SlackGroupReach,
+      channels: channelRules(settings.channels), checkedAt: optionalText(view.checkedAt, 'checked'),
+    };
+  });
+}
+
+/** A change the renderer asks for, checked before it reaches the backend. */
+export function slackGroupChange(value: unknown): SlackGroupChange {
+  const change = object(value, 'Slack group change');
+  return {
+    ...(change.everyMinutes === undefined ? {} : { everyMinutes: every(change.everyMinutes) }),
+    ...(change.dms === undefined ? {} : { dms: oneOf(change.dms, REACHES, 'DMs') as SlackGroupReach }),
+    ...(change.mpims === undefined ? {} : { mpims: oneOf(change.mpims, REACHES, 'multi-person DMs') as SlackGroupReach }),
+    ...(change.channels === undefined ? {} : { channels: channelRules(change.channels) }),
+  };
+}
+
+export function parseSlackGroupChannels(value: unknown): SlackGroupChannelDto[] {
+  return list(value, 'channels').map(entry => {
+    const channel = object(entry, 'channel');
+    return { id: slackId(channel.id), name: text(channel.name, 'channel name'), private: flag(channel.private, 'private') };
+  });
+}
+
 export function slackId(value: unknown): string {
   if (typeof value !== 'string' || !/^[A-Z0-9]{1,32}$/.test(value)) throw new Error('Invalid Slack id');
   return value;

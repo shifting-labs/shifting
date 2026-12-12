@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { describe, expect, it } from 'vitest';
-import { parseSlackCards, parseSlackChannelRead, parseSlackPictures, parseSlackWorkspaceChannels, slackChannels, parseSlackPolished, parseSlackSent, parseSlackThread, parseSlackView, slackAgentChoice, slackGroups, slackId, slackReply, slackTs } from './slackContracts';
+import { parseSlackCards, parseSlackChannelRead, parseSlackGroupSettings, slackGroupChange, parseSlackPictures, parseSlackWorkspaceChannels, slackChannels, parseSlackPolished, parseSlackSent, parseSlackThread, parseSlackView, slackAgentChoice, slackGroups, slackId, slackReply, slackTs } from './slackContracts';
 
 describe('parseSlackView', () => {
   it('reads each Slack workspace, signed out or with a known profile', () => {
@@ -77,6 +77,28 @@ describe('slackGroups', () => {
     expect(slackGroups(['@platform-team', 'release-crew'])).toEqual(['@platform-team', 'release-crew']);
     expect(() => slackGroups(Array.from({ length: 21 }, (_, index) => `@g${index}`))).toThrow('at most 20');
     expect(() => slackGroups('@platform-team')).toThrow();
+  });
+});
+
+describe('Slack group settings', () => {
+  const view = { workspace: { team: 'T1', name: 'Acme', url: 'https://acme.slack.com/', userId: 'U1', live: false, mentions: [{ id: 'S1', handle: 'release-crew' }] },
+    settings: { everyMinutes: 15, dms: 'EVERY_MESSAGE', mpims: 'MENTIONS', channels: { C1: { reach: 'CATCH_UP', days: ['MONDAY', 'THURSDAY'] } } }, checkedAt: '2026-12-12T08:00:00Z' };
+
+  it('reads each workspace with its settings, and refuses what the backend never sends', () => {
+    expect(parseSlackGroupSettings([view])).toEqual([{ team: 'T1', name: 'Acme', url: 'https://acme.slack.com/', live: false, mentions: [{ id: 'S1', handle: 'release-crew' }],
+      everyMinutes: 15, dms: 'EVERY_MESSAGE', mpims: 'MENTIONS', channels: { C1: { reach: 'CATCH_UP', days: ['MONDAY', 'THURSDAY'] } }, checkedAt: '2026-12-12T08:00:00Z' }]);
+    expect(parseSlackGroupSettings([{ ...view, checkedAt: null }])[0].checkedAt).toBeNull();
+    expect(() => parseSlackGroupSettings([{ ...view, settings: { ...view.settings, everyMinutes: 5 } }])).toThrow();
+    expect(() => parseSlackGroupSettings([{ ...view, settings: { ...view.settings, dms: 'SOMETIMES' } }])).toThrow();
+  });
+
+  it('checks a change before it reaches the backend', () => {
+    expect(slackGroupChange({ everyMinutes: 0 })).toEqual({ everyMinutes: 0 });
+    expect(slackGroupChange({ channels: { C1: { reach: 'OFF', days: [] } } })).toEqual({ channels: { C1: { reach: 'OFF', days: [] } } });
+    expect(() => slackGroupChange({ everyMinutes: 1 })).toThrow();
+    expect(() => slackGroupChange({ channels: { C1: { reach: 'CATCH_UP', days: [] } } })).toThrow('Pick the days to catch up');
+    expect(() => slackGroupChange({ channels: { 'C1/../x': { reach: 'OFF', days: [] } } })).toThrow();
+    expect(() => slackGroupChange({ channels: { C1: { reach: 'OFF', days: ['SOMEDAY'] } } })).toThrow();
   });
 });
 
