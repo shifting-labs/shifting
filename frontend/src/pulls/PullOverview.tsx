@@ -22,7 +22,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode,
 import type { TaskDiscussionDto } from '../agents/discussions/contracts';
 import { PullSplitMarks } from '../agents/LinkedWorkspaceWork';
 import CopyLinkButton from '@shifting/ui/CopyLinkButton';
-import { parseUnifiedDiff } from '../diffParse';
+import { parseUnifiedDiff, type DiffRow } from '../diffParse';
 import { openWebLink } from '../githubReference';
 import { pullRequestAttentionKey } from '../home/attention';
 import { recordAttentionAction } from '../home/useAttentionVisit';
@@ -747,7 +747,7 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
   usePointTarget(thread, opener === undefined ? null : { kind: 'comment', ref: pullRef(pr.repo, pr.number),
     label: `${displayActor(opener.actor || 'github')}’s comment on ${threadLocation(payload.path, targetLine, payload.side,
       payload.line === null ? payload.originalStartLine : payload.startLine)}` });
-  const commentedLines = showCode ? threadCommentedLines(payload) : [];
+  const commentedLines = showCode ? threadCodeLines(payload) : [];
   const suggestion = reviewThreadSuggestion(payload);
   const rootCommentId = payload.comments.find(comment => comment.inReplyToId === null)?.remoteId
     ?? payload.comments[0]?.remoteId;
@@ -1035,18 +1035,34 @@ export function CommentEditor({ pr, target, commentId, body, draft, suggestion, 
   );
 }
 
+const codeLine = (row: DiffRow, left: boolean): ReviewCommentLine => ({
+  lineNumber: left ? row.oldLine : row.newLine,
+  prefix: row.kind === 'add' ? '+' : row.kind === 'del' ? '-' : ' ',
+  text: row.content,
+});
+
 /** The commented lines of a range, read from a thread's diff_hunk or from a whole-file patch of several hunks. */
 export function commentedCodeLines(patch: string | null, side: string | null, startLine: number | null, endLine: number | null): ReviewCommentLine[] {
   if (endLine === null) return [];
   const left = side?.toUpperCase() === 'LEFT';
   const first = startLine ?? endLine;
   return parseUnifiedDiff(patch).flatMap(hunk => hunk.rows)
-    .map((row): ReviewCommentLine => ({
-      lineNumber: left ? row.oldLine : row.newLine,
-      prefix: row.kind === 'add' ? '+' : row.kind === 'del' ? '-' : ' ',
-      text: row.content,
-    }))
+    .map(row => codeLine(row, left))
     .filter(line => line.lineNumber !== null && line.lineNumber >= first && line.lineNumber <= endLine);
+}
+
+/** A one-line thread's card shows this many rows above its line, where its diff_hunk has them. */
+const ROWS_ABOVE = 5;
+
+/** The code a thread's card shows, as GitHub shows a thread: a range just its lines, one line marked under the rows above it. */
+export function threadCodeLines(payload: PullTimelinePayloadDto): ReviewCommentLine[] {
+  const range = threadHunkRange(payload);
+  if (range === null || range.start !== range.end) return threadCommentedLines(payload);
+  const left = payload.side?.toUpperCase() === 'LEFT';
+  const rows = parseUnifiedDiff(payload.diffHunk).flatMap(hunk => hunk.rows);
+  const at = rows.findIndex(row => (left ? row.oldLine : row.newLine) === range.end);
+  const first = Math.max(0, at - ROWS_ABOVE);
+  return at === -1 ? [] : rows.slice(first, at + 1).map((row, index) => ({ ...codeLine(row, false), oldLine: row.oldLine, covered: first + index === at }));
 }
 
 /** A thread's range in its own diff_hunk, which GitHub records as the diff at the comment's original commit. */

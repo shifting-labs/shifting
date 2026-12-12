@@ -1158,8 +1158,8 @@
 .pull-diff-code tr.is-add .is-line { border-color: var(--diff-add-num); background: var(--diff-add-num); color: var(--foreground); }
 .pull-diff-code tr.is-del .is-source { background: var(--diff-del); }
 .pull-diff-code tr.is-del .is-line { border-color: var(--diff-del-num); background: var(--diff-del-num); color: var(--foreground); }
-.pull-diff-code tr.is-selected .is-line,
-.pull-diff-code tr.is-selected .is-source { border-color: color-mix(in oklab, var(--warning) 40%, transparent); background: var(--diff-selected); color: var(--foreground); }
+.pull-diff-code tr:is(.is-selected, .is-covered) .is-line,
+.pull-diff-code tr:is(.is-selected, .is-covered) .is-source { border-color: color-mix(in oklab, var(--warning) 40%, transparent); background: var(--diff-selected); color: var(--foreground); }
 .pull-diff-file.is-selecting .pull-diff-code { user-select: none; }
 .pull-diff-code tr.is-scope .is-source { background: var(--fill); }
 .pull-diff-code tr.is-hunk td { background: var(--fill); color: var(--muted-foreground); overflow-wrap: anywhere; padding: 4px 14px; font-size: var(--pr-code-font-size); white-space: pre-wrap; word-break: break-word; }

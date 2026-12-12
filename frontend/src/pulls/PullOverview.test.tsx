@@ -18,7 +18,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { InlineReviewCommentDto, PullRequestDetailDto, PullRequestDto, PullTimelineCommentDto, PullTimelinePayloadDto } from '../types';
 import MarkdownBody, { markdownBlocks } from './MarkdownBody';
 import { canSubmitReview, EMPTY_TIMELINE_PAYLOAD as emptyPayload, isReviewRequestedForViewer, remotePullRequest } from './model';
-import PullOverview, { appendQuotedReply, canUpdateComment, commentedCodeLines, CommentEditor, DraftToggle, groupTimelineActivities, isViewerComment, ReviewThread, reviewThreadSuggestion, submitPullRequestComment, updateReviewThreadResolution } from './PullOverview';
+import PullOverview, { appendQuotedReply, canUpdateComment, commentedCodeLines, CommentEditor, DraftToggle, groupTimelineActivities, isViewerComment, ReviewThread, reviewThreadSuggestion, submitPullRequestComment, threadCodeLines, updateReviewThreadResolution } from './PullOverview';
 import { applyViewerReaction, nextViewerReaction, submitPullReaction } from './PullReactions';
 import { displayedMetadataPickerOptions, MAX_UNSELECTED_PEOPLE_PICKER_OPTIONS, MetadataPicker, peoplePickerCandidates } from './PullMetadata';
 import MergeBox, { checkJobId, hasMergeConflicts, isAutoMergeEnabled, mergeAction, unresolvedReviewCount } from './MergeBox';
@@ -823,9 +823,26 @@ describe('PullOverview', () => {
     ]);
     expect(commentedCodeLines(patch, 'RIGHT', null, 3)).toEqual([]);
     expect(html).toContain('<code>src/PageSourceProvider.java</code></bdi></span><span class="lrc__badge is-warn">Outdated</span>');
-    expect(html).toContain('<tr class="is-add"><td class="is-line">44</td>');
+    // One line, marked, among the rows above it that its diff_hunk has.
+    expect(html).toContain('<tr class="is-context"><td class="is-line">41</td><td class="is-line">41</td>');
+    expect(html).toContain('createTracker');
+    expect(html).toContain('<tr class="is-add is-covered"><td class="is-line"></td><td class="is-line">44</td>');
     expect(html).toContain('<span class="hljs-keyword">interface</span>');
-    expect(html).not.toContain('createTracker');
+  });
+
+  it('shows up to five rows above a one-line thread and none below it', () => {
+    const hunk = '@@ -1,7 +1,8 @@\n one\n two\n three\n four\n five\n six\n+seven\n eight';
+    const payload: PullTimelinePayloadDto = { ...emptyPayload, path: 'A.java', side: 'RIGHT', diffHunk: hunk, line: 7, originalLine: 7 };
+    const shown = (value: PullTimelinePayloadDto) => threadCodeLines(value).map(line => `${line.covered ? '>' : ' '}${line.oldLine ?? '-'} ${line.lineNumber ?? '-'}`);
+    expect(shown(payload)).toEqual([' 2 2', ' 3 3', ' 4 4', ' 5 5', ' 6 6', '>- 7']);
+    // Fewer where the hunk starts sooner, on either side; a range shows just its lines.
+    expect(shown({ ...payload, side: 'LEFT', line: 2, originalLine: 2 })).toEqual([' 1 1', '>2 2']);
+    expect(threadCodeLines({ ...payload, startLine: 6, originalStartLine: 6 }).map(line => line.lineNumber)).toEqual([6, 7]);
+    expect(threadCodeLines({ ...payload, line: 40, originalLine: 40 })).toEqual([]);
+    // In a changed block, removed lines count among the rows above an added one; a removed line ends before what replaced it.
+    const update = { ...payload, diffHunk: '@@ -1,3 +1,3 @@\n one\n-two\n-three\n+2\n+3', line: 3, originalLine: 3 };
+    expect(shown(update)).toEqual([' 1 1', ' 2 -', ' 3 -', ' - 2', '>- 3']);
+    expect(shown({ ...update, side: 'LEFT', line: 2, originalLine: 2 })).toEqual([' 1 1', '>2 -']);
   });
 
   it('shows every line of a multi-line review comment', () => {
@@ -886,8 +903,9 @@ describe('PullOverview', () => {
       onDetailUpdate={() => {}} activity={timelineActivity({}, { path: 'src/Example.java', line: 11, originalLine: 11, side: 'RIGHT', resolved,
           diffHunk: '@@ -10,2 +10,2 @@ class Example\n a\n+b' })} />);
 
-    expect(html).toContain('<table class="pull-diff-code is-excerpt">');
-    expect(html).toContain('<td class="is-line">11</td><td class="is-source"><span>+</span><code class="hljs">b</code></td>');
+    expect(html).toContain('<table class="pull-diff-code is-excerpt is-comment">');
+    expect(html).toContain('<tr class="is-context"><td class="is-line">10</td><td class="is-line">10</td>');
+    expect(html).toContain('<tr class="is-add is-covered"><td class="is-line"></td><td class="is-line">11</td>');
   });
 
   it('reads a new-side thread suggestion base from its original hunk lines', () => {
