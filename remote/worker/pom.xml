@@ -7,7 +7,7 @@
     <parent>
         <groupId>io.github.shifting-labs</groupId>
         <artifactId>backend</artifactId>
-        <version>0.6.1</version>
+        <version>0.6.2</version>
         <relativePath>../../backend/pom.xml</relativePath>
     </parent>
 
