@@ -37,10 +37,12 @@ final class PullRequestUITests: XCTestCase {
       capture("Diff · \(suffix)")
       rates.tapWhenStill()
 
-      // The host review: Request changes needs words; Approve goes without; the findings in your review go with it.
+      // The host review starts on Comment; Request changes needs words; Approve goes without; the findings in your review go with it.
       app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Review")).firstMatch.tapWhenStill()
       let submit = app.buttons["Submit review · 1 comment"]
       XCTAssertTrue(submit.waitForExistence(timeout: 5))
+      XCTAssertTrue(app.buttons["Comment"].isSelected)
+      XCTAssertFalse(app.buttons["Approve"].isSelected)
       XCTAssertTrue(app.staticTexts["1 comment in this review"].waitForExistence(timeout: 5))
       app.buttons["Request changes"].tapWhenStill()
       XCTAssertTrue(waits(5) { !submit.isEnabled })

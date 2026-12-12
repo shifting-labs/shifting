@@ -253,7 +253,8 @@ struct ReviewSheet: View {
 
   var body: some View {
     let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    let choice = choice ?? choices.first(where: { $0 == .approve }) ?? .comment
+    // Starts on Comment, as the host's own form does, so approving is always a choice the person made here.
+    let choice = choice ?? .comment
     // Approve may go without words, and so may a comment that carries comments; the rest say something.
     let ready = !sending && !stale && (choice == .approve || !message.isEmpty || choice == .comment && !comments.isEmpty)
     VStack(alignment: .leading, spacing: 12) {
