@@ -64,9 +64,23 @@ public class ContextBuildStore
         });
     }
 
+    /** Every turn in the workspace asks, so a run this version cannot read fails only its own task, never a review beside it. */
     public Optional<ContextBuild> findByTask(String taskId)
     {
-        return tasks.find(TaskId.valueOf(taskId)).flatMap(task -> task.workspaceId().flatMap(this::find)).filter(build -> build.taskId().equals(taskId));
+        return tasks.find(TaskId.valueOf(taskId)).flatMap(task -> task.workspaceId()).filter(workspaceId -> savedTaskId(workspaceId).filter(taskId::equals).isPresent())
+                .flatMap(this::find).filter(build -> build.taskId().equals(taskId));
+    }
+
+    private Optional<String> savedTaskId(String workspaceId)
+    {
+        return settings.get(PREFIX + workspaceId).flatMap(json -> {
+            try {
+                return Optional.ofNullable(mapper.readTree(json).path("taskId").textValue());
+            }
+            catch (JsonProcessingException unreadable) {
+                return Optional.empty();
+            }
+        });
     }
 
     public ContextBuild save(Optional<ContextBuild> expected, ContextBuild replacement)

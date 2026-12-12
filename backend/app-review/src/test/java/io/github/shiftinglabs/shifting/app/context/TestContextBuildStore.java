@@ -120,6 +120,25 @@ class TestContextBuildStore
         assertThat(store.findByTask(TASK.toString())).isEmpty();
     }
 
+    @Test
+    void aRunThisVersionCannotReadFailsOnlyItsOwnTask()
+            throws Exception
+    {
+        store.save(Optional.empty(), build());
+        ObjectNode json = (ObjectNode) mapper.readTree(settings.get(ContextBuildStore.PREFIX + WORKSPACE).orElseThrow());
+        json.put("fieldOfALaterVersion", true);
+        settings.put(ContextBuildStore.PREFIX + WORKSPACE, json.toString());
+        AgentTask task = task(WORKSPACE);
+        TaskId review = TaskId.valueOf("22222222-2222-4222-8222-222222222222");
+        when(tasks.find(TASK)).thenReturn(Optional.of(task));
+        when(tasks.find(review)).thenReturn(Optional.of(task));
+
+        assertThat(store.findByTask(review.toString())).isEmpty();
+        assertThatThrownBy(() -> store.findByTask(TASK.toString())).isInstanceOf(ContextStorageException.class);
+        settings.put(ContextBuildStore.PREFIX + WORKSPACE, "not json");
+        assertThat(store.findByTask(review.toString())).isEmpty();
+    }
+
     private static AgentTask task(String workspaceId)
     {
         return created(TASK, Optional.of(workspaceId), false, "Check repository", new AgentLaneId("codex"), new RepositoryIdentity("owner", "repository"),
