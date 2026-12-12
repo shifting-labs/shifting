@@ -597,6 +597,18 @@ async function peekAndTips() {
     button('Home').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     await until(() => document.querySelector('.browser-rail.is-peek') === null && document.activeElement === button('Show names'), 'Escape puts it back');
 
+    button('Home').focus();
+    await settle();
+    assert(element('.browser-rail__tip').textContent?.startsWith('Home') === true, 'Keyboard focus names an icon');
+    button('Page action').focus();
+    await settle();
+    assert(document.querySelector('.browser-rail__tip') === null, 'Focus leaving the column takes the name down');
+    // As when a page closes and focus comes back to the row that was clicked: no keyboard, so no name.
+    button('Page a').focus({ focusVisible: false } as FocusOptions);
+    await settle();
+    assert(!button('Page a').matches(':focus-visible') && document.querySelector('.browser-rail__tip') === null,
+      'Focus coming back to a clicked row names nothing');
+
     flushSync(() => fixture.root.render(<Host update={{ status: 'error', version: '0.6.0', message: 'The download stopped. Shifting is still running.' }} />));
     await until(() => document.querySelector('.browser-rail__tip')?.textContent?.startsWith('Update failed') === true,
       'A failed update opens its tip without being pointed at');

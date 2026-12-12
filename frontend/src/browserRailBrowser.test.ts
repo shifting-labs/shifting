@@ -18,6 +18,12 @@ it('moves, pins and mutes pages, groups them by space, names icons and pops the 
   const results = await runBrowserFixture<ScenarioResult[]>({
     prefix: 'shifting-browser-rail-', entry: 'src/fixtures/browserRail.tsx', global: 'BrowserRail',
     styles: true, width: 900, height: 700,
+    // :focus-visible needs a focused window, which a hidden fixture window never is.
+    body: `
+      window.webContents.debugger.attach('1.3');
+      await window.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+      const results = await window.webContents.executeJavaScript('BrowserRail.run()');
+    `,
   });
   expect(results).toHaveLength(16);
   expect(results.filter(result => result.error)).toEqual([]);

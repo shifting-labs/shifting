@@ -225,13 +225,20 @@ export default function BrowserRail({ state, peek, onPeek, error, places, tools,
   };
   return (
     <div id="browser-rail" ref={rail} className={`browser-rail${peek ? ' is-expanded is-peek' : ''}`}
-      onPointerOver={event => showTip(event.target)} onFocus={event => showTip(event.target)} onScroll={() => setTip(null)}
+      // Only keyboard focus names an icon: focus that came back to a clicked row, as it does when a page closes,
+      // would leave the name up with no pointer here to take it down.
+      onPointerOver={event => showTip(event.target)} onScroll={() => setTip(null)}
+      onFocus={event => { if (event.target.matches(':focus-visible')) showTip(event.target); }}
       onPointerEnter={() => window.clearTimeout(closing.current)}
       onPointerLeave={() => {
         setTip(null);
         if (peek) closing.current = window.setTimeout(() => onPeek(false), 200);
       }}
-      onBlur={event => { if (peek && !event.currentTarget.contains(event.relatedTarget as Node | null)) onPeek(false); }}
+      onBlur={event => {
+        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+        setTip(current => current?.opened ? current : null);
+        if (peek) onPeek(false);
+      }}
       onKeyDown={event => {
         if (event.key !== 'Escape' || !peek) return;
         event.preventDefault();
