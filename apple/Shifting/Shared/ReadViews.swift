@@ -143,7 +143,8 @@ struct MacSignInNotice: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       SlateNotice(icon: "triangle-alert", text: String(localized: "Sign in to \(provider.title) on this iPhone to read pull requests and issues."),
-                  action: asking ? nil : String(localized: "Use \(Feed(store: store, sync: sync).mac(macID).name)'s sign-in")) {
+                  action: asking ? nil : String(localized: "Use \(Feed(store: store, sync: sync).mac(macID).name)'s sign-in"))
+      {
         Task {
           asking = true
           await sync.useSignIn(from: macID, provider: provider, store: store)
