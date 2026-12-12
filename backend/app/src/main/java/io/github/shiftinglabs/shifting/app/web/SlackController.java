@@ -78,6 +78,14 @@ public class SlackController
         return new Polished(replies.polish(place(request), request.conversationTs(), request.text()));
     }
 
+    /** A catch-up card's messages in a few lines; nothing is posted. */
+    @PostMapping("/summary")
+    public Polished summary(@RequestBody CardRequest request)
+    {
+        return new Polished(replies.summary(cards.cards().stream().filter(card -> card.key().equals(request.card())).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("This catch-up is not on Home"))));
+    }
+
     /** A reply drafted from the agent's answer to the card's handed-off question; nothing is posted. */
     @PostMapping("/answer-reply")
     public Polished answerReply(@RequestBody CardRequest request)

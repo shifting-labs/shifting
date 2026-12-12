@@ -3228,6 +3228,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   polishSlackReply: (reply: SlackReplyInput) => Promise<string>;
   /** A reply drafted from the agent's answer to the card's handed-off question; nothing is posted. */
   draftSlackReplyFromAnswer: (card: string) => Promise<string>;
+  /** A catch-up card's messages in a few lines. */
+  summarizeSlackCatchUp: (card: string) => Promise<string>;
   /** A Jira ticket drafted from the agent's answer; nothing is created. */
   draftSlackTicket: (card: string) => Promise<SlackTicketDraftDto>;
   /** Creates the ticket as the user with exactly these words. */

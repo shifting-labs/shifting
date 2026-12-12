@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { describe, expect, it } from 'vitest';
-import { parseSlackCards, parseSlackChannelRead, parseSlackGroupSettings, slackGroupChange, parseSlackPictures, parseSlackWorkspaceChannels, slackChannels, parseSlackPolished, parseSlackSent, parseSlackThread, parseSlackView, slackAgentChoice, slackGroups, slackId, slackReply, slackTs } from './slackContracts';
+import { parseSlackCards, parseSlackChannelRead, parseSlackGroupSettings, slackGroupChange, parseSlackPictures, parseSlackWorkspaceChannels, slackChannels, parseSlackPolished, parseSlackSent, parseSlackThread, parseSlackView, slackAgentChoice, slackCard, slackGroups, slackId, slackReply, slackTs } from './slackContracts';
 
 describe('parseSlackView', () => {
   it('reads each Slack workspace, signed out or with a known profile', () => {
@@ -138,6 +138,7 @@ describe('Slack replies', () => {
     expect(slackReply(reply)).toEqual({ ...reply, serverId: null });
     expect(slackReply({ ...reply, threadTs: null }).threadTs).toBeNull();
     expect(() => slackReply({ ...reply, text: '  ' })).toThrow();
+    expect(slackReply({ ...reply, text: '' }, true).text).toBe('');
     expect(() => slackReply({ ...reply, text: 'x'.repeat(5001) })).toThrow();
     expect(() => slackReply({ ...reply, channelId: 'c0rel' })).toThrow();
   });
@@ -145,5 +146,7 @@ describe('Slack replies', () => {
   it('reads what Send and Polish return', () => {
     expect(parseSlackSent({ permalink: 'https://example.slack.com/archives/C0REL/p1796730000123456', ts: '1796730000.123456' }).ts).toBe('1796730000.123456');
     expect(parseSlackPolished({ text: 'Yes, it is in.' })).toBe('Yes, it is in.');
+    expect([slackCard('slack:C0REL:catchup'), slackCard('slack:C0REL:1796720000.000100')]).toEqual(['slack:C0REL:catchup', 'slack:C0REL:1796720000.000100']);
+    expect(() => slackCard('slack:C0REL:later')).toThrow();
   });
 });

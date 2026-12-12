@@ -74,6 +74,17 @@ describe('SlackDecideCard', () => {
     expect(html).toContain('placeholder="Reply in thread, or type @Assistant to hand it off"');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*?Send<\/button>/);
     expect(html).toContain('Slack adds “Sent using Claude”');
+    // With nothing typed, Polish drafts a reply from the thread.
+    expect(html).toMatch(/<button(?![^>]*disabled="")[^>]*title="Drafts a reply from the thread[^"]*"[^>]*>.*?Draft a reply<\/button>/);
+  });
+
+  it('folds a catch-up\'s messages under its summary and messages the channel', () => {
+    const catchUp: SlackCardDto = { ...MENTION, key: 'slack:C0REL:catchup', kind: 'CATCHUP' };
+    const html = renderToStaticMarkup(<SlackDecideCard card={catchUp} now={NOW} hold={() => {}} more={() => null} />);
+    expect(html).toContain('Catch-up');
+    expect(html).toContain('Summarizing');
+    expect(html).toContain('placeholder="Message #release, or type @Assistant to hand it off"');
+    expect(html).not.toContain('<span class="slack-men">@sam</span>');
   });
 
   it('names the reply box after the people in a DM and shows why a send failed', () => {

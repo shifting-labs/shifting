@@ -112,7 +112,9 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
   const [thread, setThread] = useState<SlackThreadDto | null>(null);
   const [later, setLater] = useState<DOMRect | null>(null);
   const [text, setText] = useState(() => replies.get(card.key) ?? '');
-  const [polish, setPolish] = useState<{ phase: 'polishing'; ask: string | null } | { phase: 'polished'; ask: string | null; text: string } | null>(null);
+  // A polish of an empty box drafts a reply from the thread.
+  const [polish, setPolish] = useState<{ phase: 'polishing'; ask: string | null; blank: boolean } | { phase: 'polished'; ask: string | null; blank: boolean; text: string } | null>(null);
+  const [summary, setSummary] = useState<string | null>(null);
   const [note, setNote] = useState<{ error: boolean; words: string } | null>(null);
   const [assistant, setAssistant] = useState(() => toAssistant.has(card.key));
   const [caret, setCaret] = useState<number | null>(null);
@@ -132,6 +134,17 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
   const workspace = useSlackWorkspaceNames().get(card.serverId);
   const sentUsing = useSentUsing(card.serverId);
   const dm = card.kind === 'DM' && card.channelName === 'DM';
+  // A catch-up is a channel's messages, not a thread: a reply goes to the channel.
+  const catchUp = card.kind === 'CATCHUP';
+  const flat = dm || catchUp;
+  const lastTs = card.posts.at(-1)?.ts;
+  useEffect(() => {
+    if (!catchUp) return;
+    let live = true;
+    setSummary(null);
+    window.bridge.summarizeSlackCatchUp(card.key).then(found => { if (live) setSummary(found); }, () => {});
+    return () => { live = false; };
+  }, [catchUp, card.key, lastTs]);
   // The Assistant's turn saves the hand-off as it ends, so the cards are read again then.
   const wasRunning = useRef(talk.running);
   useEffect(() => {
@@ -143,11 +156,11 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
     if (box.current !== null) box.current.style.textIndent = assistant && token.current !== null ? `${token.current.offsetWidth + 6}px` : '';
   }, [assistant]);
   useEffect(() => {
-    if (dm) return;
+    if (flat) return;
     let live = true;
     window.bridge.getSlackThread(card.channelId, card.threadTs, card.serverId).then(read => { if (live) setThread(read); }, () => {});
     return () => { live = false; };
-  }, [card.channelId, card.threadTs, card.serverId, dm]);
+  }, [card.channelId, card.threadTs, card.serverId, flat]);
 
   const kind = slackKind(card);
   const where = slackWhere(card);
@@ -160,9 +173,9 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
   const mark = (entry: HandledEntry) => async () => { saveHandled({ ...loadHandled(), [card.key]: entry }); };
   const done = () => hold(card.key, { pending: 'Marking done', done: 'Done', icon: Check, tone: 'muted' }, subject,
     mark({ kind: 'ack', until: null, seenUpdatedAt: new Date().toISOString(), label: 'done' }));
-  const place = dm ? `Reply to ${where}` : 'Reply in thread';
+  const place = dm ? `Reply to ${where}` : catchUp ? `Message ${where}` : 'Reply in thread';
   const words = text.trim();
-  const reply = (body: string): SlackReplyInput => ({ channelId: card.channelId, threadTs: dm ? null : card.threadTs, conversationTs: card.threadTs, text: body });
+  const reply = (body: string): SlackReplyInput => ({ channelId: card.channelId, threadTs: flat ? null : card.threadTs, conversationTs: card.threadTs, text: body });
   const type = (next: string) => {
     setText(next);
     replies.set(card.key, next);
@@ -269,12 +282,13 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
     });
   };
   const polishNow = async () => {
-    if (words === '' || polish?.phase === 'polishing') return;
+    if (polish?.phase === 'polishing') return;
     const ask = polishAsk(text);
-    setPolish({ phase: 'polishing', ask });
+    const blank = words === '';
+    setPolish({ phase: 'polishing', ask, blank });
     setNote(null);
     try {
-      setPolish({ phase: 'polished', ask, text: await window.bridge.polishSlackReply(reply(text)) });
+      setPolish({ phase: 'polished', ask, blank, text: await window.bridge.polishSlackReply(reply(text)) });
     }
     catch (failure) {
       setPolish(null);
@@ -296,6 +310,13 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
   const lastAsk = talk.messages.filter(message => message.mine).at(-1);
   const hasTalk = handoff !== null || talk.messages.length > 0 || talk.running;
   const listId = `slack-mention:${card.key}`;
+  const posts = () => card.posts.map((post, index) => {
+    const sameAuthor = index > 0 && card.posts[index - 1].authorId === post.authorId;
+    return sameAuthor
+      ? <div key={post.ts} className="slack-post is-more"><SlackMessage text={post.text} blocks={post.blocks} names={names} /></div>
+      : <SlackPost key={post.ts} serverId={card.serverId} userId={post.authorId} name={post.authorName} text={post.text} blocks={post.blocks} names={names}
+        time={flat ? relativeTime(post.sentAt, { suffix: false, now }) : undefined} />;
+  });
   const source = workspace === undefined ? where : `${where} · ${workspace}`;
 
   return (
@@ -306,16 +327,20 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
         </span>} />
       {failed !== undefined && <FailTile why={failed} onRetry={send} />}
       <div className="upfront-pick__main">
-        <div className="slack-posts">
-          {card.posts.map((post, index) => {
-            const sameAuthor = index > 0 && card.posts[index - 1].authorId === post.authorId;
-            return sameAuthor
-              ? <div key={post.ts} className="slack-post is-more"><SlackMessage text={post.text} blocks={post.blocks} names={names} /></div>
-              : <SlackPost key={post.ts} serverId={card.serverId} userId={post.authorId} name={post.authorName} text={post.text} blocks={post.blocks} names={names}
-                time={dm ? relativeTime(post.sentAt, { suffix: false, now }) : undefined} />;
-          })}
-        </div>
-        {!dm && replyList.length > 0 && (
+        {catchUp && <div className="slack-polish slack-summary" role="status" aria-live="polite">
+          <div className="slack-polish__head">
+            {summary === null ? <span className="sh-spinner is-spinning"><LoaderCircle size={14} aria-hidden="true" /></span> : <Sparkles size={14} aria-hidden="true" />}
+            <span className="slack-polish__label">{summary === null ? 'Summarizing' : 'Summary'}</span>
+          </div>
+          {summary === null ? <><div className="slack-skel" /><div className="slack-skel is-short" /></> : <p className="slack-polish__text">{summary}</p>}
+        </div>}
+        {catchUp ? <Folds>
+          <Fold item={card.key} name="messages" label="Messages" count={card.posts.length}
+            hint={[...new Set(card.posts.map(post => post.authorName.split(' ')[0]))].slice(0, 4).join(', ')}>
+            {() => <div className="slack-posts">{posts()}<FoldEnd item={card.key} name="messages" label="Fold messages" /></div>}
+          </Fold>
+        </Folds> : <div className="slack-posts">{posts()}</div>}
+        {!flat && replyList.length > 0 && (
           <Folds>
             <Fold item={card.key} name="replies" label="Replies" count={replyList.length} hint={[replyWho, latest === null ? null : `latest ${latest}`].filter(Boolean).join(' · ')}>
               {() => (
@@ -332,7 +357,7 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
           <div className="slack-polish" role="status" aria-live="polite">
             <div className="slack-polish__head">
               {polish.phase === 'polishing' ? <span className="sh-spinner is-spinning"><LoaderCircle size={14} aria-hidden="true" /></span> : <Sparkles size={14} aria-hidden="true" />}
-              <span className="slack-polish__label">{polish.phase === 'polishing' ? 'Polishing' : 'Polished'}</span>
+              <span className="slack-polish__label">{polish.phase === 'polishing' ? polish.blank ? 'Drafting a reply' : 'Polishing' : polish.blank ? 'Drafted' : 'Polished'}</span>
               {polish.ask !== null && <span className="slack-cap">{polish.ask}</span>}
               <span className="upfront__spacer" />
               {polish.phase === 'polished' && <>
@@ -443,9 +468,11 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
           <Button size="sm" type="button" className="upfront-button is-primary" disabled={words === ''} title="Posts it in Slack as you, after 5 seconds with Undo" onClick={send}>
             <Send size={14} aria-hidden="true" />Send
           </Button>
-          <Button variant="ghost" size="sm" type="button" className="upfront-button" disabled={words === '' || polishing}
-            title="Better words for your reply; the last line can say how, such as “more formal”" onClick={() => void polishNow()}>
-            {polishing ? <span className="sh-spinner is-spinning"><LoaderCircle size={14} aria-hidden="true" /></span> : <Sparkles size={14} aria-hidden="true" />}{polishing ? 'Polishing' : 'Polish'}
+          <Button variant="ghost" size="sm" type="button" className="upfront-button" disabled={polishing}
+            title={words === '' ? 'Drafts a reply from the thread for you to change; Send posts it'
+              : 'Better words for your reply; the last line can say how, such as “more formal”'} onClick={() => void polishNow()}>
+            {polishing ? <span className="sh-spinner is-spinning"><LoaderCircle size={14} aria-hidden="true" /></span> : <Sparkles size={14} aria-hidden="true" />}
+            {polishing ? polish?.blank ? 'Drafting' : 'Polishing' : words === '' ? 'Draft a reply' : 'Polish'}
           </Button>
         </>}
         <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Clears it until someone writes again" onClick={done}>

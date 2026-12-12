@@ -540,6 +540,7 @@ const bridge: Bridge = {
   readSlackChannel: invoke('slack:channel'),
   polishSlackReply: invoke('slack:polish'),
   draftSlackReplyFromAnswer: invoke('slack:answer-reply'),
+  summarizeSlackCatchUp: invoke('slack:summary'),
   draftSlackTicket: invoke('slack:ticket-draft'),
   createSlackTicket: invoke('slack:ticket'),
   slackJiraTypes: invoke('slack:jira-types'),

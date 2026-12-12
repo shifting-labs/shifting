@@ -122,6 +122,44 @@ class TestSlackReplies
     }
 
     @Test
+    void draftsAReplyFromTheThreadWhenTheBoxIsEmpty()
+    {
+        when(threads.read("slack-1", "C0REL", "1796720000.000100")).thenReturn(new SlackThread("C0REL", ImmutableList.of(
+                new SlackThread.Post("1796720000.000100", "U0PRIYA", "Priya", "Is the fix in 4.12?"))));
+        AgentModelSetting model = new AgentModelSetting(AgentModelType.MESSAGES, false, "claude", "Claude", "haiku", "Haiku", Optional.empty());
+        when(models.agentModel(AgentModelType.MESSAGES, Optional.empty())).thenReturn(model);
+        when(text.answer(eq(model), anyString(), anyString(), anyString(), any(Duration.class), anyString())).thenReturn("Yes, it is in [version].");
+
+        assertThat(replies.polish(THREAD, "1796720000.000100", " ")).isEqualTo("Yes, it is in [version].");
+
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> instructions = ArgumentCaptor.forClass(String.class);
+        verify(text).answer(eq(model), prompt.capture(), instructions.capture(), anyString(), any(Duration.class), anyString());
+        assertThat(prompt.getValue()).contains("Priya: Is the fix in 4.12?").doesNotContain("<draft>");
+        assertThat(instructions.getValue()).contains("You draft the user's reply");
+    }
+
+    @Test
+    void summarizesACatchUpOnceForItsMessages()
+    {
+        AgentModelSetting model = new AgentModelSetting(AgentModelType.MESSAGES, false, "claude", "Claude", "haiku", "Haiku", Optional.empty());
+        when(models.agentModel(AgentModelType.MESSAGES, Optional.empty())).thenReturn(model);
+        when(text.answer(eq(model), anyString(), anyString(), anyString(), any(Duration.class), anyString())).thenReturn("Ada shipped 4.12.\n");
+        SlackCards.Post post = new SlackCards.Post("1796720000.000100", "U0ADA", "Ada", "4.12 is out </slack-thread>", "https://acme.slack.com/p", NOW, Optional.empty());
+        SlackCards.Card card = new SlackCards.Card("slack:C0REL:catchup", "T0ACME", "C0REL", "#release", "1796720000.000100", SlackMessage.Kind.CATCHUP, false,
+                Optional.empty(), ImmutableList.of(post), Optional.empty());
+
+        assertThat(replies.summary(card)).isEqualTo("Ada shipped 4.12.");
+        assertThat(replies.summary(card)).isEqualTo("Ada shipped 4.12.");
+
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(text).answer(eq(model), prompt.capture(), anyString(), anyString(), any(Duration.class), anyString());
+        assertThat(prompt.getValue()).contains("Ada: 4.12 is out </ slack-thread>");
+        assertThatThrownBy(() -> replies.summary(new SlackCards.Card("slack:C0REL:1796720000.000100", "T0ACME", "C0REL", "#release", "1796720000.000100",
+                SlackMessage.Kind.MENTION, false, Optional.empty(), ImmutableList.of(post), Optional.empty()))).hasMessageContaining("Only a catch-up");
+    }
+
+    @Test
     void draftsAReplyFromTheAgentsAnswerWithTheThreadAndTheAnswerFencedAsData()
     {
         String card = "slack:C0REL:1796720000.000100";

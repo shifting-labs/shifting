@@ -267,7 +267,7 @@ export function slackTicketRequest(value: unknown): { destination: SlackTicketDe
 /** A Slack card's key, as the renderer names a card to draft a reply for. */
 export function slackCard(value: unknown): string {
   const card = text(value, 'card');
-  if (!/^slack:[A-Z0-9]{1,32}:\d{1,16}\.\d{1,8}$/.test(card)) throw new Error('That is not a Slack card');
+  if (!/^slack:[A-Z0-9]{1,32}:(\d{1,16}\.\d{1,8}|catchup)$/.test(card)) throw new Error('That is not a Slack card');
   return card;
 }
 
@@ -283,10 +283,11 @@ export function parseSlackThread(value: unknown): SlackThreadDto {
 }
 
 /** A reply the renderer sends, checked before it reaches the backend. */
-export function slackReply(value: unknown): SlackReplyInput {
+/** A reply the renderer sends; a draft to polish may be empty, which drafts one from the thread. */
+export function slackReply(value: unknown, draft = false): SlackReplyInput {
   const reply = object(value, 'Slack reply');
   const words = text(reply.text, 'reply');
-  if (words.trim() === '' || words.length > 5000) throw new Error('A reply has 1 to 5000 characters');
+  if ((!draft && words.trim() === '') || words.length > 5000) throw new Error('A reply has 1 to 5000 characters');
   return { serverId: reply.serverId == null ? null : mcpServerId(reply.serverId), channelId: slackId(reply.channelId),
     threadTs: reply.threadTs == null ? null : slackTs(reply.threadTs), conversationTs: slackTs(reply.conversationTs), text: words };
 }

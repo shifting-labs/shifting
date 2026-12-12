@@ -1896,7 +1896,9 @@ function registerIpc(): void {
     backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/channel?${new URLSearchParams({ channel: slackId(channelId), fresh: String(fresh === true),
       ...(typeof cursor === 'string' && /^[A-Za-z0-9+/=_-]{1,200}$/.test(cursor) ? { cursor } : {}) })}`)).then(parseSlackChannelRead));
   ipcMain.handle('slack:polish', (event, reply: unknown) =>
-    backendJson(slackUrl(event, '/polish'), jsonInit('POST', slackReply(reply))).then(parseSlackPolished));
+    backendJson(slackUrl(event, '/polish'), jsonInit('POST', slackReply(reply, true))).then(parseSlackPolished));
+  ipcMain.handle('slack:summary', (event, card: unknown) =>
+    backendJson(slackUrl(event, '/summary'), jsonInit('POST', { card: slackCard(card) })).then(parseSlackPolished));
   ipcMain.handle('slack:answer-reply', (event, card: unknown) =>
     backendJson(slackUrl(event, '/answer-reply'), jsonInit('POST', { card: slackCard(card) })).then(parseSlackPolished));
   ipcMain.handle('slack:ticket-draft', (event, card: unknown) =>
