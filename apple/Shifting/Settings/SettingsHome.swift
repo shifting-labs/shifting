@@ -584,7 +584,7 @@ private struct AccountPage: View {
               .disabled(asking != nil)
             }
           }
-          if let note = sync.signInNote {
+          if let note = sync.signInNotes[provider.rawValue] {
             Text(note).slateText(.muted).foregroundStyle(Slate.mutedForeground).padding(.horizontal, 4)
           }
         }
@@ -680,7 +680,7 @@ private struct JiraPage: View {
             .disabled(asking != nil)
           }
         }
-        if let note = sync.signInNote {
+        if let note = sync.signInNotes["JIRA"] {
           Text(note).slateText(.muted).foregroundStyle(Slate.mutedForeground).padding(.horizontal, 4)
         }
       }

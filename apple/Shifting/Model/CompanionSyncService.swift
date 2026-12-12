@@ -210,8 +210,8 @@ final class CompanionSyncService {
   private(set) var contentBytes: Int64?
   /// This iPhone's GitHub, GitLab and Jira sign-ins, used to read pull requests and tickets without a Mac.
   let hosting: HostingAccounts
-  /// How the last "Use my Mac's sign-in" went, for Settings.
-  private(set) var signInNote: String?
+  /// How the last "Use my Mac's sign-in" went, by provider (GITHUB, GITLAB or JIRA), for that provider's Settings page.
+  private(set) var signInNotes: [String: String] = [:]
   /// One-time keys for sign-in hand-overs still on their way, by request. Never saved: after a restart the user asks again,
   /// and once a key is gone nothing the Mac sealed for it can be opened.
   @ObservationIgnored private var signInKeys: [UUID: (key: P256.KeyAgreement.PrivateKey, provider: String, grant: PairingGrant)] = [:]
@@ -774,10 +774,7 @@ final class CompanionSyncService {
     server.stop()
     reads.pause()
     outbox.suspend()
-    if !signInKeys.isEmpty {
-      signInNote = nil
-    }
-    signInKeys.removeAll()
+    dropSignIns { _ in true }
   }
 
   /// No usable iCloud account: hide connected data until a check finds one again, but keep history and open screens.
@@ -916,10 +913,7 @@ final class CompanionSyncService {
     generation = UUID()
     hosting.accounts.filter { $0.macID == macID }.forEach { reads.removeLists(account: $0.id) }
     hosting.remove(from: macID)
-    if signInKeys.values.contains(where: { $0.grant.macID == macID }) {
-      signInNote = nil
-    }
-    signInKeys = signInKeys.filter { $0.value.grant.macID != macID }
+    dropSignIns { $0.grant.macID == macID }
     paired.removeAll { $0.id == macID }
     kept[macID] = nil
     serverAddresses[macID] = nil
@@ -1887,6 +1881,14 @@ final class CompanionSyncService {
     renewals.forgetFailures()
   }
 
+  /// Forgets the hand-overs `matching` picks, with their providers' notes: nothing sealed for them can be opened any more.
+  private func dropSignIns(_ matching: (_ asked: (key: P256.KeyAgreement.PrivateKey, provider: String, grant: PairingGrant)) -> Bool) {
+    for (id, asked) in signInKeys where matching(asked) {
+      signInNotes[asked.provider] = nil
+      signInKeys[id] = nil
+    }
+  }
+
   /// Returns whether a sign-in arrived and was saved. Only `provider`'s sign-in leaves the Mac: GITHUB, GITLAB or JIRA.
   private func requestSignIn(from macID: UUID, provider: String, store: AppStore) async -> Bool {
     let key = P256.KeyAgreement.PrivateKey()
@@ -1894,17 +1896,17 @@ final class CompanionSyncService {
     guard let grant = activeGrant(macID), let id = await send(operation, macID: macID, store: store, quiet: true),
           activeGrant(macID)?.grantID == grant.grantID
     else {
-      signInNote = String(localized: "The request couldn't be sent. Check that this iPhone is still paired with the Mac.")
+      signInNotes[provider] = String(localized: "The request couldn't be sent. Check that this iPhone is still paired with the Mac.")
       return false
     }
     signInKeys[id] = (key, provider, grant)
-    signInNote = String(localized: "Asking your Mac…")
+    signInNotes[provider] = String(localized: "Asking your Mac…")
     for _ in 0 ..< 12 where signInKeys[id] != nil {
       do { try await Task.sleep(for: .seconds(10)) } catch { break }
       _ = await refresh(store: store, receiveOnly: true)
     }
     if signInKeys.removeValue(forKey: id) != nil {
-      signInNote = String(localized: "Your Mac didn't answer. Check that Shifting is open on it, then try again.")
+      signInNotes[provider] = String(localized: "Your Mac didn't answer. Check that Shifting is open on it, then try again.")
     }
     return signInOutcomes.removeValue(forKey: id) ?? false
   }
@@ -1919,22 +1921,22 @@ final class CompanionSyncService {
         guard receipt.status == .completed, let sealed = receipt.result?.sealed,
               let signIns = try? JiraSignIn.open(sealed, key: asked.key, requestID: entry.request.requestID)
         else {
-          signInNote = receipt.message
+          signInNotes[asked.provider] = receipt.message
           continue
         }
         do {
           try hosting.setJira(signIns, from: macID)
           signInOutcomes[id] = true
-          signInNote = String(localized: "Signed in to Jira as \(Set(signIns.map(\.name)).sorted().formatted()).")
+          signInNotes[asked.provider] = String(localized: "Signed in to Jira as \(Set(signIns.map(\.name)).sorted().formatted()).")
         } catch {
-          signInNote = error.localizedDescription
+          signInNotes[asked.provider] = error.localizedDescription
         }
         continue
       }
       guard receipt.status == .completed, let sealed = receipt.result?.sealed,
             let signIns = try? SignIn.open(sealed, key: asked.key, requestID: entry.request.requestID)
       else {
-        signInNote = receipt.message
+        signInNotes[asked.provider] = receipt.message
         continue
       }
       var added: [String] = [], failed: [String] = []
@@ -1950,8 +1952,8 @@ final class CompanionSyncService {
       }
       guard canSave() else { continue }
       signInOutcomes[id] = !added.isEmpty
-      signInNote = [added.isEmpty ? nil : String(localized: "Signed in as \(added.formatted())."),
-                    failed.isEmpty ? nil : String(localized: "This iPhone couldn't reach \(failed.formatted()).")]
+      signInNotes[asked.provider] = [added.isEmpty ? nil : String(localized: "Signed in as \(added.formatted())."),
+                                     failed.isEmpty ? nil : String(localized: "This iPhone couldn't reach \(failed.formatted()).")]
         .compactMap(\.self).joined(separator: " ")
     }
   }
@@ -2243,10 +2245,7 @@ final class CompanionSyncService {
         defaults.removeObject(forKey: key)
       }
       snapshots = [:]
-      if !signInKeys.isEmpty {
-        signInNote = nil
-      }
-      signInKeys.removeAll()
+      dropSignIns { _ in true }
       hostedCursors.removeAll()
       hostedPatches.removeAll()
       pairingMacs = []
