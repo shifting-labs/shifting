@@ -200,9 +200,10 @@ export default function TeamsPage() {
         if (keys.current.popover !== null) setPopover(null);
         else if (keys.current.inspect !== null) setInspect(null);
       }
-      else if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && /^[1-4]$/.test(event.key)) {
+      // ⌥⌘1–⌥⌘4, by physical key since ⌥ changes the character; ⌘1–⌘9 belong to the column's places.
+      else if ((event.metaKey || event.ctrlKey) && event.altKey && !event.shiftKey && /^Digit[1-4]$/.test(event.code)) {
         event.preventDefault();
-        setView(current => ({ ...current, tab: TABS[Number(event.key) - 1][0] }));
+        setView(current => ({ ...current, tab: TABS[Number(event.code.slice(5)) - 1][0] }));
         setPopover(null); setLimit(100);
       }
     };

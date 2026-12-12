@@ -147,7 +147,7 @@ export async function run(): Promise<{ name: string }[]> {
     await at('#/recent', true, false);
 
     const places = [...document.querySelectorAll('[aria-label="Places"] button')].map(button => button.getAttribute('aria-label'));
-    assert(JSON.stringify(places) === JSON.stringify(['Home', 'Recent', 'Pull requests', 'Work items', 'Workspaces', 'Circles', 'Calendar', 'Jira']), 'The places keep their order, Jira last');
+    assert(JSON.stringify(places) === JSON.stringify(['Home', 'Workspaces', 'Recent', 'Pull requests', 'Work items', 'Circles', 'Calendar', 'Jira']), 'The places keep their order, Jira last');
     element<HTMLButtonElement>('[aria-label="Show names"]').click();
     await settle();
     const label = jiraButton()?.querySelector('.app-sidebar__label');
@@ -191,30 +191,30 @@ export async function run(): Promise<{ name: string }[]> {
       await until(() => window.location.hash === hash, `Native navigation did not reach ${hash}`);
       await settle();
     };
-    for (const target of ['home', 'workspaces', 'teams', 'pulls'] as const) {
-      await go(target);
-      const label = target === 'home' ? 'Home' : target === 'workspaces' ? 'Workspaces' : target === 'teams' ? 'Circles' : 'Pull requests';
+    // ⌘1–⌘9 open the places by where they sit in the column.
+    for (const [place, page, label] of [[1, 'home', 'Home'], [2, 'workspaces', 'Workspaces'], [6, 'teams', 'Circles'], [4, 'pulls', 'Pull requests']] as const) {
+      await go(place, `#/${page}`);
       const item = element<HTMLButtonElement>(`#browser-rail [aria-label="${label}"]`);
-      assert(item.getAttribute('aria-current') === 'page', `${label} is selected after its native command`);
-      assert(item.title.includes('⌥⌘'), `${label} exposes its shortcut in the folded column`);
+      assert(item.getAttribute('aria-current') === 'page', `${label} is selected after ⌘${place}`);
+      assert(item.title === `${label} (⌘${place})`, `${label} exposes its shortcut in the folded column`);
     }
     await go('shortcuts', '#/settings/app/shortcuts');
     assert(document.querySelector('.setw-page h1')?.textContent === 'Keyboard shortcuts', 'Help opens the shortcut reference in Settings');
     const search = element<HTMLInputElement>('[aria-label="Search account and settings"]');
     search.focus();
-    navigate('recent');
+    navigate(3);
     await until(() => window.location.hash === '#/recent', 'Native navigation also works while an input is focused');
     await settle();
     await go('settings', '#/settings');
     assert(document.querySelector('.setw-page h1')?.textContent === 'Keyboard shortcuts', 'Settings reopens the last section outside a workspace');
     assert(document.querySelector('#browser-rail') === null && document.querySelector('[aria-label="Search account and settings"]') !== null,
       'Settings takes the whole left side: its own nav, and no column of places');
-    await go('recent');
+    await go(3, '#/recent');
     navigate('work-list');
     await until(() => document.querySelector('.app-sidebar') === null, 'The work list hides');
     await go('settings', '#/settings');
     assert(document.querySelector('[aria-label="Search account and settings"]') !== null, 'Settings shows its nav even while the work list is hidden');
-    await go('recent');
+    await go(3, '#/recent');
     assert(document.querySelector('.app-sidebar') === null && document.querySelector('#browser-rail') !== null,
       'Leaving Settings brings the column back and keeps the work list hidden');
     navigate('work-list');
@@ -244,7 +244,7 @@ export async function run(): Promise<{ name: string }[]> {
     referenceLayer.setAttribute('data-navigation-layer', '');
     referenceLayer.textContent = 'Pull request details';
     document.body.append(referenceLayer);
-    await go('recent');
+    await go(3, '#/recent');
     const reviewForm = document.createElement('section');
     reviewForm.setAttribute('aria-modal', 'true');
     reviewForm.textContent = 'Unfinished review';
@@ -256,7 +256,7 @@ export async function run(): Promise<{ name: string }[]> {
     await go('home');
     referenceLayer.remove();
 
-    await go('recent');
+    await go(3, '#/recent');
     browser = { tabs: [{ id: 'docs', url: 'https://example.com/docs', title: 'Docs', name: null, favicon: null, pinned: false,
       canGoBack: false, canGoForward: false, loading: false, error: null, audible: false, muted: false, spaceId: 'default', history: false, zoom: 1 }], spaces: [{ id: 'default', name: 'Work' }], linksSpace: null, activeTabId: 'docs' };
     browserChanged(browser);
@@ -276,7 +276,7 @@ export async function run(): Promise<{ name: string }[]> {
     browserChanged(browser);
     await until(() => document.querySelector('.inapp-browser') !== null, 'The browser shows again');
     const hiddenBefore = browserHidden;
-    await go('recent');
+    await go(3, '#/recent');
     await until(() => document.querySelector('.inapp-browser') === null, 'Navigating to the current app page hides the browser');
     assert(browserHidden > hiddenBefore && browser.tabs.length === 1, 'Leaving the native browser preserves its tab');
 
@@ -294,9 +294,9 @@ export async function run(): Promise<{ name: string }[]> {
     settingsItem()?.click();
     await until(() => window.location.hash === '#/settings/workspace/workspace/repository', 'Your menu and native Settings share the workspace destination');
 
-    await go('recent');
+    await go(3, '#/recent');
     await go('new-task', '#/workspaces');
-    await go('recent');
+    await go(3, '#/recent');
     navigate('switch-task');
     await until(() => document.querySelector('[aria-label="All tasks"]') !== null, 'Outside a workspace, Switch task opens every workspace\'s tasks');
     assert(window.location.hash === '#/recent', 'The all-workspace switcher stays on the current page');
@@ -345,7 +345,7 @@ export async function run(): Promise<{ name: string }[]> {
     navigate('switch-task');
     await until(() => document.querySelector('[aria-label="All tasks"]') === null, 'Repeating Switch task closes its overview');
     assert(draft.value === 'Keep this unfinished task request', 'Opening and closing the switcher keeps the composer draft');
-    await go('recent');
+    await go(3, '#/recent');
     zoomReference({ kind: 'task', workspaceId: workspace.id, taskId: 'task-from-recent' });
     await until(() => document.querySelector('[aria-label="Task"][data-navigation-layer]') !== null,
       'A task detail layer opens over a global page');
@@ -371,7 +371,7 @@ export async function run(): Promise<{ name: string }[]> {
     assert(window.location.hash === '#/workspaces/workspace' && homeDraft.value === 'Keep the Home draft',
       'New task keeps Home mounted with its unsent draft');
 
-    await go('recent');
+    await go(3, '#/recent');
     const reference = { repo: 'team/project', number: 7 };
     const pullLayers = () => [...document.querySelectorAll<HTMLElement>('[aria-label="Pull request team/project #7"]')];
     notificationOpens({ ...reference, accountId: 11 });

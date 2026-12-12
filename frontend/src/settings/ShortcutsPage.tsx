@@ -23,8 +23,8 @@ const SCOPED_SHORTCUTS: { title: string; rows: { label: string; keys: string; de
     { label: 'Next / previous match', keys: 'Enter / ⇧Enter', detail: 'While Find is open; Escape closes it.' },
   ] },
   { title: 'Pull requests and Circles', rows: [
-    { label: 'Select a PR list filter', keys: '⌘1–6', detail: 'Open, Review, My work, Monitored, Reviewed, Closed.' },
-    { label: 'Select a Circle tab', keys: '⌘1–4', detail: 'Needs you, Activity, Members, Insights.' },
+    { label: 'Select a PR list filter', keys: '⌥⌘1–6', detail: 'Open, Review, My work, Monitored, Reviewed, Closed.' },
+    { label: 'Select a Circle tab', keys: '⌥⌘1–4', detail: 'Needs you, Activity, Members, Insights.' },
     { label: 'Submit a PR comment', keys: '⌘Enter', detail: 'In a comment editor; Escape cancels where available.' },
   ] },
   { title: 'Tasks and the Assistant', rows: [
@@ -46,7 +46,7 @@ const SCOPED_SHORTCUTS: { title: string; rows: { label: string; keys: string; de
     { label: 'Reload / reload without the cache', keys: '⌘R / ⇧⌘R', detail: 'While a page is in front; Shifting itself does not reload.' },
     { label: 'Back / forward', keys: '⌘[ / ⌘]', detail: 'A three-finger swipe works too, when macOS swipes between pages with three fingers.' },
     { label: 'Next / previous page', keys: '⌃Tab / ⌃⇧Tab', detail: 'In the order of the Web pages column.' },
-    { label: 'Page by place', keys: '⌘1–⌘9', detail: '⌘9 is the last page.' },
+    { label: 'Page by place', keys: '⌥⌘1–⌥⌘9', detail: '⌥⌘9 is the last page.' },
     { label: 'Zoom in / out / reset', keys: '⌘+ / ⌘− / ⌘0', detail: 'Each site keeps its zoom.' },
     { label: 'Copy the page link', keys: '⇧⌘C' },
     { label: 'Ask about this page', keys: '⇧⌘A', detail: 'Opens and closes Ask beside the page, with the text you selected.' },
@@ -85,6 +85,7 @@ export default function ShortcutsPage() {
     </SettingsCard>
     <h2 className="setw-section">Across Shifting</h2>
     <SettingsCard>
+      <SettingsRow title="Places in the column" subtitle="Top to bottom: ⌘1 is the first place, ⌘2 the second."><kbd>⌘1–⌘9</kbd></SettingsRow>
       {APP_NAVIGATION_SHORTCUTS.map(shortcut => <SettingsRow key={shortcut.page} title={shortcut.label}
         subtitle={shortcut.page === 'settings' ? 'Opens repository settings when you are in a workspace.'
           : shortcut.page === 'new-task' ? 'Focuses or opens the task composer in the current workspace. Send creates the task.'

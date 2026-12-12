@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import AppSidebar, { WindowBar, type AppPage } from './AppSidebar';
 import AssistantPage from './assistant/AssistantPage';
 import AskBar, { focusAskBar } from './assistant/AskBar';
@@ -19,12 +19,13 @@ import TaskPills from './assistant/TaskPills';
 import { conversationFromRoute, screenRef } from './assistant/model';
 import BrowserRail from './BrowserRail';
 import { useResizablePane } from './useResizablePane';
-import { RailPlaces, RailTools } from './RailPlaces';
+import { RailPlaces, RailTools, railPlaces } from './RailPlaces';
 import FindBar from './FindBar';
 import { FocusBreakProvider } from './focus/FocusBreakProvider';
 import JiraScreen, { JiraTicketLayer } from './jira/JiraScreen';
 import { GmailScreen } from './integrations/google';
 import { SlackScreen } from './slack/SlackScreen';
+import { useSlackAdded } from './slack/slackWorkspaces';
 import { useGoogle, type GoogleSubject } from '@shifting/google/renderer';
 import { JIRA_CHANGED, anyJiraConnected, type JiraConnection } from './jira/contracts';
 import HomePage from './home/HomePage';
@@ -151,6 +152,10 @@ function AppContent() {
   const [relatedWorkspaceId, setRelatedWorkspaceId] = useState<string | null>(null);
   const [jiraConnected, setJiraConnected] = useState(false);
   const { status: googleStatus } = useGoogle(window.bridge);
+  const googleConnected = (googleStatus?.accounts.length ?? 0) > 0;
+  const slackAdded = useSlackAdded();
+  const placeFlags = useMemo(() => ({ githubConnected, jiraConnected, googleConnected, slackAdded }),
+    [githubConnected, jiraConnected, googleConnected, slackAdded]);
   const [initialPr, setInitialPr] = useState<{ repo: string; number: number } | undefined>();
   const [initialWorkspacePrNumber, setInitialWorkspacePrNumber] = useState<number | null>(null);
   const [initialIssueNumber, setInitialIssueNumber] = useState<number | null>(null);
@@ -822,8 +827,10 @@ function AppContent() {
     return window.bridge.onRemoteInvite?.(open);
   }, [navigateTo, ready]);
 
-  useEffect(() => window.bridge.onAppNavigation?.(target => {
+  useEffect(() => window.bridge.onAppNavigation?.(shortcut => {
     if (status !== 'ready') return;
+    const target = typeof shortcut === 'number' ? railPlaces(placeFlags)[shortcut - 1]?.page : shortcut;
+    if (target === undefined) return;
     if (target === 'work-list') {
       toggleList();
       return;
@@ -850,7 +857,7 @@ function AppContent() {
       navigateTo(settingsRoute('shortcuts'), 'push');
     }
     else navigatePage(target);
-  }), [backToApp, initialAgentTaskId, layers, navigatePage, navigateTo, openTaskComposer, status, taskSwitcher, toggleList, workspace]);
+  }), [backToApp, initialAgentTaskId, layers, navigatePage, navigateTo, openTaskComposer, placeFlags, status, taskSwitcher, toggleList, workspace]);
 
   const inWorkspace = page === 'workspaces' && workspace !== null;
   const currentPlace: AppPage | null = appCovered ? null : page === 'work' ? 'home' : page;
@@ -926,7 +933,7 @@ function AppContent() {
     } as CSSProperties}>
       {!inSettings && <BrowserRail state={browser} peek={railPeek} onPeek={setRailPeek} error={browserError}
         places={<RailPlaces current={currentPlace} onNavigate={openPlace} githubConnected={githubConnected} jiraConnected={jiraConnected}
-          googleConnected={(googleStatus?.accounts.length ?? 0) > 0} />}
+          googleConnected={googleConnected} />}
         tools={<RailTools current={currentPlace} onNavigate={openPlace} githubConnected={githubConnected} />}
         onNewPage={space => browserAction(window.bridge.newInAppBrowserPage(space))}
         onClosePrivate={() => browserAction(window.bridge.closePrivateInAppBrowserPages())}

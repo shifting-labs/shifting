@@ -16,7 +16,6 @@ import { Calendar, History, House, LayoutGrid, ListChecks, Mail, NotebookPen, Us
 import { JiraIcon } from '@shifting/jira/renderer';
 import type { AppPage } from './AppSidebar';
 import { NavRow } from './NavRow';
-import { APP_NAVIGATION_SHORTCUTS } from './appNavigation';
 import { AccountButton } from './AccountMenu';
 import UpdateButton from './updates/UpdateButton';
 import { SlackMark } from './slack/SlackMark';
@@ -33,10 +32,33 @@ type PlaceProps = {
   onNavigate: (page: AppPage) => void;
 };
 
-function place({ current, onNavigate }: PlaceProps, page: AppPage, label: string, glyph: ReactNode) {
-  const shortcut = APP_NAVIGATION_SHORTCUTS.find(item => item.page === page);
-  return <NavRow key={page} label={label} icon={glyph} active={current === page}
-    title={shortcut ? `${label} (${shortcut.hint})` : label} onClick={() => onNavigate(page)} />;
+type PlaceFlags = {
+  /** Home shows the desktop GitHub sign-in's work, so a GitLab-only setup has no Home. */
+  githubConnected: boolean;
+  jiraConnected: boolean;
+  /** A Google account is signed in, so Gmail is listed; Google calendars show in the Calendar. */
+  googleConnected: boolean;
+  /** Slack shows only for someone who added it in Settings. */
+  slackAdded: boolean;
+};
+
+type Place = { page: AppPage; label: string; glyph: ReactNode };
+
+/** The places in the column, top to bottom; ⌘1–⌘9 open the first nine. */
+export function railPlaces(flags: PlaceFlags): Place[] {
+  const places: (Place | false)[] = [
+    flags.githubConnected && { page: 'home', label: 'Home', glyph: icon(House) },
+    { page: 'workspaces', label: 'Workspaces', glyph: icon(LayoutGrid) },
+    { page: 'recent', label: 'Recent', glyph: icon(History) },
+    { page: 'pulls', label: 'Pull requests', glyph: icon(ListChecks) },
+    { page: 'work-items', label: 'Work items', glyph: icon(NotebookPen) },
+    { page: 'teams', label: 'Circles', glyph: icon(Users) },
+    { page: 'calendar', label: 'Calendar', glyph: icon(Calendar) },
+    flags.slackAdded && { page: 'slack', label: 'Slack', glyph: <SlackMark size={16} /> },
+    flags.jiraConnected && { page: 'jira', label: 'Jira', glyph: <JiraIcon size={16} /> },
+    flags.googleConnected && { page: 'gmail', label: 'Gmail', glyph: icon(Mail) },
+  ];
+  return places.filter(place => place !== false);
 }
 
 type CloudHost = { deviceID: string; name: string; online: boolean };
@@ -67,29 +89,15 @@ function HostCard() {
 }
 
 /** Where you can go in the app, at the top of the column beside the sidebar. */
-export function RailPlaces(props: PlaceProps & {
-  /** Home shows the desktop GitHub sign-in's work, so a GitLab-only setup has no Home. */
-  githubConnected: boolean;
-  jiraConnected: boolean;
-  /** A Google account is signed in, so Gmail is listed; Google calendars show in the Calendar. */
-  googleConnected: boolean;
-}) {
-  // Slack shows only for someone who added it in Settings.
-  const slack = useSlackAdded();
+export function RailPlaces(props: PlaceProps & Omit<PlaceFlags, 'slackAdded'>) {
+  const slackAdded = useSlackAdded();
   const host = useCloudHost();
   return (
     <nav className="app-sidebar__nav browser-rail__places" aria-label="Places">
       {isClientWindow() && <HostCard />}
-      {props.githubConnected && place(props, 'home', 'Home', icon(House))}
-      {place(props, 'recent', 'Recent', icon(History))}
-      {place(props, 'pulls', 'Pull requests', icon(ListChecks))}
-      {place(props, 'work-items', 'Work items', icon(NotebookPen))}
-      {place(props, 'workspaces', 'Workspaces', icon(LayoutGrid))}
-      {place(props, 'teams', 'Circles', icon(Users))}
-      {place(props, 'calendar', 'Calendar', icon(Calendar))}
-      {slack && place(props, 'slack', 'Slack', <SlackMark size={16} />)}
-      {props.jiraConnected && place(props, 'jira', 'Jira', <JiraIcon size={16} />)}
-      {props.googleConnected && place(props, 'gmail', 'Gmail', icon(Mail))}
+      {railPlaces({ ...props, slackAdded }).map(({ page, label, glyph }, index) =>
+        <NavRow key={page} label={label} icon={glyph} active={props.current === page}
+          title={index < 9 ? `${label} (⌘${index + 1})` : label} onClick={() => props.onNavigate(page)} />)}
       {host !== null && <>
         <div className="browser-rail__label">On your server</div>
         <NavRow label={host.name} icon={<CloudMark />} meta={host.online ? 'Online' : 'Offline'} active={false} disabled={!host.online}

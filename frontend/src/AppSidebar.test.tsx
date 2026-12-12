@@ -15,7 +15,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import AppSidebar, { WindowBar, type AppPage } from './AppSidebar';
 import { APP_NAVIGATION_SHORTCUTS } from './appNavigation';
-import { RailPlaces, RailTools } from './RailPlaces';
+import { RailPlaces, RailTools, railPlaces } from './RailPlaces';
 import WorkspaceBar from './workspaces/WorkspaceBar';
 import { loadPinned, openPinned, PINNED_CHANGED, setPinned, type PinnedItem } from './home/pinned';
 import { ZOOM_REFERENCE } from './githubReference';
@@ -87,12 +87,22 @@ describe('workspace bar', () => {
 });
 
 describe('places in the column', () => {
-  it('lists Home, Recent, Pull requests, Workspaces, Circles and Calendar in that order, with you below', () => {
-    expect(navLabels(column('home'), 'Places')).toEqual(['Home', 'Recent', 'Pull requests', 'Work items', 'Workspaces', 'Circles', 'Calendar']);
-    expect(navLabels(column('pulls', { githubConnected: false }), 'Places')).toEqual(['Recent', 'Pull requests', 'Work items', 'Workspaces', 'Circles', 'Calendar']);
+  it('lists Home, Workspaces, Recent, Pull requests, Work items, Circles and Calendar in that order, with you below', () => {
+    expect(navLabels(column('home'), 'Places')).toEqual(['Home', 'Workspaces', 'Recent', 'Pull requests', 'Work items', 'Circles', 'Calendar']);
+    expect(navLabels(column('pulls', { githubConnected: false }), 'Places')).toEqual(['Workspaces', 'Recent', 'Pull requests', 'Work items', 'Circles', 'Calendar']);
     // Usage, Resources and Settings live in your menu; the column keeps only you at its foot.
     expect(navLabels(column('home'), 'Tools')).toEqual(['Account']);
     expect(column('home')).toContain('aria-haspopup="dialog"');
+  });
+
+  it('numbers the places ⌘1–⌘9 by where they sit, so a missing place moves the rest up', () => {
+    expect(column('home')).toContain('aria-label="Home" aria-current="page" title="Home (⌘1)"');
+    expect(column('home')).toContain('aria-label="Workspaces" title="Workspaces (⌘2)"');
+    expect(column('home', { githubConnected: false })).toContain('aria-label="Workspaces" title="Workspaces (⌘1)"');
+    expect(column('home', { jiraConnected: true, googleConnected: true })).toContain('aria-label="Gmail" title="Gmail (⌘9)"');
+    // With Slack too, the tenth place has no number.
+    expect(railPlaces({ githubConnected: true, jiraConnected: true, googleConnected: true, slackAdded: true }).map(place => place.page))
+      .toEqual(['home', 'workspaces', 'recent', 'pulls', 'work-items', 'teams', 'calendar', 'slack', 'jira', 'gmail']);
   });
 
   it('marks the place whose page shows, and none while a web page covers the app', () => {

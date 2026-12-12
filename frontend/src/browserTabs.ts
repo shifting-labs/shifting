@@ -78,14 +78,13 @@ export function pageKey(input: Pick<Electron.Input, 'type' | 'code' | 'meta' | '
   if (control && !meta && !alt && code === 'Tab') return shift ? 'previous' : 'next';
   if ((meta || control) && !alt && !shift && code === 'KeyF') return 'find';
   if (!meta || control) return null;
-  if (alt) return shift ? null : code === 'KeyI' ? 'inspect' : code === 'Backslash' ? 'fill' : null;
+  // ⌘1–⌘9 belong to the column's places, so pages take ⌥⌘1–⌥⌘9.
+  const digit = /^Digit([1-9])$/.exec(code)?.[1];
+  if (alt) return shift ? null : code === 'KeyI' ? 'inspect' : code === 'Backslash' ? 'fill' : digit ? `page-${Number(digit)}` : null;
   if (shift) return code === 'KeyC' ? 'copy-link' : code === 'KeyR' ? 'hard-reload' : code === 'Equal' ? 'zoom-in' : code === 'KeyA' ? 'ask' : null;
-  const digit = /^Digit([0-9])$/.exec(code)?.[1];
-  if (digit === '0') return 'zoom-reset';
-  if (digit) return `page-${Number(digit)}`;
   const keys: Record<string, PageKey> = {
     KeyT: 'new', KeyW: 'close', KeyR: 'reload', BracketLeft: 'back', BracketRight: 'forward',
-    Equal: 'zoom-in', Minus: 'zoom-out', KeyP: 'print', KeyD: 'bookmark',
+    Equal: 'zoom-in', Minus: 'zoom-out', Digit0: 'zoom-reset', KeyP: 'print', KeyD: 'bookmark',
   };
   return keys[code] ?? null;
 }

@@ -13,15 +13,12 @@
  */
 
 export const APP_NAVIGATION_SHORTCUTS = [
-  { page: 'home', label: 'Home', accelerator: 'Command+H', hint: '⌘H / ⌥⌘1' },
-  { page: 'workspaces', label: 'Workspaces', accelerator: 'Alt+Command+2', hint: '⌥⌘2' },
-  { page: 'teams', label: 'Circles', accelerator: 'Alt+Command+3', hint: '⌥⌘3' },
-  { page: 'recent', label: 'Recent', accelerator: 'Alt+Command+4', hint: '⌥⌘4' },
-  { page: 'pulls', label: 'Pull requests', accelerator: 'Alt+Command+5', hint: '⌥⌘5' },
+  { page: 'home', label: 'Home', accelerator: 'Command+H', hint: '⌘H' },
   { page: 'settings', label: 'Settings', accelerator: 'Command+,', hint: '⌘,' },
   { page: 'new-task', label: 'New task', accelerator: 'Shift+Command+N', hint: '⇧⌘N' },
   { page: 'switch-task', label: 'Switch task', accelerator: 'Command+\\', hint: '⌘\\ / ⌃⌘T' },
   { page: 'work-list', label: 'Show or hide your work', accelerator: 'Control+Command+S', hint: '⌃⌘S' },
 ] as const;
 
-export type AppNavigationTarget = typeof APP_NAVIGATION_SHORTCUTS[number]['page'] | 'shortcuts';
+/** A number is ⌘1–⌘9: the place at that position in the column, counted from 1. */
+export type AppNavigationTarget = typeof APP_NAVIGATION_SHORTCUTS[number]['page'] | 'shortcuts' | number;

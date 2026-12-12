@@ -549,7 +549,9 @@ function configureApplication(): void {
       { role: 'viewMenu' },
       { label: 'Go', submenu: [
         ...navigationItems.filter(item => item.id !== 'settings'),
-        { label: 'Home', accelerator: 'Alt+Command+1', visible: false, acceleratorWorksWhenHidden: true, click: () => navigate('home') },
+        ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(place => ({
+          label: `Place ${place}`, accelerator: `Command+${place}`, visible: false, acceleratorWorksWhenHidden: true, click: () => navigate(place),
+        })),
         { label: 'Switch task', accelerator: 'Control+Command+T', visible: false, acceleratorWorksWhenHidden: true, click: () => navigate('switch-task') },
         { label: 'Reopen closed page', accelerator: 'Shift+Command+T', visible: false, acceleratorWorksWhenHidden: true, click: () => browserTabs.reopenClosed() },
         { label: 'History', accelerator: 'Command+Y', visible: false, acceleratorWorksWhenHidden: true, click: () => browserTabs.openHistory() },

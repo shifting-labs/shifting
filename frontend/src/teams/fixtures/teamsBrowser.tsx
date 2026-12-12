@@ -491,8 +491,8 @@ async function accountChoice() {
 async function rememberedView() {
   await mount();
   await switcher('Platform team');
-  await press('', '4', { metaKey: true });
-  assert(selectedTab() === 'Insights', '⌘4 must open Insights');
+  await press('', '¢', { code: 'Digit4', metaKey: true, altKey: true });
+  assert(selectedTab() === 'Insights', '⌥⌘4 must open Insights');
   await mount(seededDirectory(), { keepStorage: true });
   assert(pageTitle() === 'Platform team' && selectedTab() === 'Insights', 'The last circle and view must reopen');
 }

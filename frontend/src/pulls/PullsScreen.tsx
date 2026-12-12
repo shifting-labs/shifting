@@ -197,11 +197,12 @@ export function tabKeyTarget(key: string, index: number, count: number): number 
   return null;
 }
 
-/** Filter a Command-digit press selects, or null. */
-export function shortcutTab(event: Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'key' | 'metaKey'>): PullTab | null {
-  if (!event.metaKey || event.ctrlKey || event.altKey) return null;
-  const index = Number(event.key) - 1;
-  return Number.isInteger(index) && index >= 0 && index < PULL_TABS.length ? PULL_TABS[index].key : null;
+/** Filter an Option-Command-digit press selects, or null; ⌘1–⌘9 belong to the column's places. */
+export function shortcutTab(event: Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'code' | 'metaKey'>): PullTab | null {
+  if (!event.metaKey || event.ctrlKey || !event.altKey) return null;
+  // By physical key: ⌥ turns the digit's character into another one.
+  const index = Number(/^Digit([1-9])$/.exec(event.code)?.[1]) - 1;
+  return index >= 0 && index < PULL_TABS.length ? PULL_TABS[index].key : null;
 }
 
 /**

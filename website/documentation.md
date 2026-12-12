@@ -76,11 +76,8 @@ or the code editor. Finish or dismiss an open dialog before navigating.
 
 | Shortcut | Open |
 | --- | --- |
-| **⌘H** or **⌥⌘1** | Home |
-| **⌥⌘2** | Workspaces |
-| **⌥⌘3** | Circles |
-| **⌥⌘4** | Recent |
-| **⌥⌘5** | Pull requests |
+| **⌘1**–**⌘9** | The places in the column, top to bottom: Home, Workspaces, Recent, Pull requests, Work items, Circles, Calendar, then Slack, Jira and Gmail when you have them |
+| **⌘H** | Home |
 | **⌘,** | Settings; repository settings from a workspace |
 | **⌘J** | The Assistant's bar; press it again there to point at something on the page |
 | **⇧⌘N** | Focus or open the current workspace's task composer |
@@ -98,7 +95,7 @@ then press the shortcut again. **⇧⌘J** jumps directly to the next task waiti
 on you.
 
 On app pages, **⌘K** opens Recent search and **⌘[ / ⌘]** goes back or
-forward. **⌘1–6** selects PR list filters; **⌘1–4** selects Circle tabs.
+forward. **⌥⌘1–6** selects PR list filters; **⌥⌘1–4** selects Circle tabs.
 
 **⌘L** opens your starred pages from anywhere, a web page or the code editor
 included. Star a page with the star next to its title: a pull request, a task,
@@ -1229,7 +1226,7 @@ another. In a narrow window Ask takes the page area, with **Back to page**.
 While a page is in front, the usual browser keys work on it: **⌘T** and **⌘W**
 to open and close a page, **⌘R** to reload it,
 **⌘[** and **⌘]** to go back and forward, **⌃Tab** for the next page and
-**⌘1**–**⌘9** for a page by its place. **Help → Keyboard shortcuts** lists them
+**⌥⌘1**–**⌥⌘9** for a page by its place. **Help → Keyboard shortcuts** lists them
 all. Swiping back and forward works when macOS is set to swipe between pages
 with three fingers; Shifting can't follow the two-finger swipe. A video played
 full screen fills the window.

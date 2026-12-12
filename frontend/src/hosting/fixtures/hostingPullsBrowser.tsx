@@ -78,7 +78,7 @@ async function sharedRequests(workspace: WorkspaceDto) {
     assert(view.host.textContent?.includes('Shared request') === true && view.host.querySelector('.pull-row') !== null, 'Both providers must use the existing rich row');
     assert(view.host.textContent?.includes('Passed') === true, 'Normalized checks must remain visible');
     button(`Monitor PR: ${repository} #7`, view.host).click(); await until(() => monitored, 'Monitoring did not save');
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: '5', metaKey: true, bubbles: true })); await settle();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '∞', code: 'Digit5', metaKey: true, altKey: true, bubbles: true })); await settle();
     assert(view.host.querySelector('.pull-row__title')?.textContent?.includes('Shared request') === true, 'Reviewed filter must remain available');
     const before = reads; synced?.(); await until(() => reads > before, 'Shared refresh did not reload the cache');
     failSync = true; button('Sync pull requests', view.host).click();

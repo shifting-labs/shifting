@@ -441,14 +441,15 @@ describe('filter keyboard', () => {
     expect(tabKeyTarget('Enter', 2, 5)).toBeNull();
   });
 
-  it('reaches every filter by Command digit, hidden ones included', () => {
-    const press = { altKey: false, ctrlKey: false, metaKey: true };
-    expect(PULL_TABS.map((_, index) => shortcutTab({ ...press, key: String(index + 1) })))
+  it('reaches every filter by Option-Command digit, hidden ones included', () => {
+    const press = { altKey: true, ctrlKey: false, metaKey: true };
+    expect(PULL_TABS.map((_, index) => shortcutTab({ ...press, code: `Digit${index + 1}` })))
       .toEqual(['all', 'req', 'active', 'monitored', 'reviewed', 'done']);
     expect(visibleTabs('reviewed', 300)).toContain('reviewed');
-    expect(shortcutTab({ ...press, key: '7' })).toBeNull();
-    expect(shortcutTab({ ...press, key: 'f' })).toBeNull();
-    expect(shortcutTab({ ...press, altKey: true, key: '1' })).toBeNull();
-    expect(shortcutTab({ ...press, metaKey: false, key: '1' })).toBeNull();
+    expect(shortcutTab({ ...press, code: 'Digit7' })).toBeNull();
+    expect(shortcutTab({ ...press, code: 'KeyF' })).toBeNull();
+    // ⌘1 opens the column's first place.
+    expect(shortcutTab({ ...press, altKey: false, code: 'Digit1' })).toBeNull();
+    expect(shortcutTab({ ...press, metaKey: false, code: 'Digit1' })).toBeNull();
   });
 });
