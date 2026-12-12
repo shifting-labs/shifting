@@ -69,7 +69,13 @@ extension OutboxEntry {
     case .steer: "Steer turn"
     case .replyToDecision: "Decision response"
     case .homeAction: "Answer on Home"
-    case .shareSignIn: "Use Mac's sign-in"
+    case let .shareSignIn(_, provider):
+      switch provider {
+      case "GITHUB": "Use Mac's GitHub sign-in"
+      case "GITLAB": "Use Mac's GitLab sign-in"
+      case "JIRA": "Use Mac's Jira sign-in"
+      default: "Use Mac's sign-in"
+      }
     case .openTask: "Open on Mac"
     case .queueTask: "Run next"
     case .sendQueuedNow: "Send now"
