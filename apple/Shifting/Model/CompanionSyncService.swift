@@ -877,6 +877,15 @@ final class CompanionSyncService {
       guard let self, let store else { return }
       Task { _ = await refresh(store: store) }
     }
+    // A Mac that removed this iPhone closes its link and says so in iCloud, which a refresh then finds at once rather than at the
+    // next look; the wait lets the Mac's own save reach iCloud first.
+    link.onLost = { [weak self, weak store] _ in
+      Task {
+        try? await Task.sleep(for: .seconds(3))
+        guard let self, let store else { return }
+        _ = await self.refresh(store: store)
+      }
+    }
     server.onPresence = { [weak self, weak store] presence in
       // The line that says the server is back shows again once it went away and came back.
       if let self, availableClosed, !reachesHost {

@@ -65,6 +65,8 @@ final class CompanionLink {
 
   /// A receipt, projection or snapshot a verified Mac sent.
   @ObservationIgnored var onMessage: ((UUID, LinkMessage) -> Void)?
+  /// A verified link dropped, as when its Mac removes this iPhone or goes to sleep.
+  @ObservationIgnored var onLost: ((UUID) -> Void)?
   @ObservationIgnored private var browser: NWBrowser?
   @ObservationIgnored private var phone: DeviceIdentity?
   @ObservationIgnored private var grants: [UUID: PairingGrant] = [:]
@@ -246,13 +248,17 @@ final class CompanionLink {
   func failed(_ channel: LinkChannel, to macID: UUID) {
     guard current(channel, macID) != nil else { return }
     // A verified link that drops says it is reconnecting; a try that fails after that leaves the Mac on iCloud.
-    if linkedMacs.contains(macID) {
+    let verified = linkedMacs.contains(macID)
+    if verified {
       reconnecting.insert(macID)
     } else {
       reconnecting.remove(macID)
     }
     drop(macID)
     settle(macID)
+    if verified {
+      onLost?(macID)
+    }
     guard phone != nil else { return }
     let count = (failures[macID] ?? 0) + 1
     failures[macID] = count
