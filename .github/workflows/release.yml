@@ -43,9 +43,6 @@ jobs:
       SHIFTING_SIGN_RELEASE: '1'
       # A part whose contents match the latest release keeps that release's zip, so updates download only what changed.
       SHIFTING_REUSE_PARTS: '1'
-      # This release carries its parts in the app as well, so an update from it copies the ones the next release didn't
-      # change. Remove it once this release is out: the releases after it leave the parts out of the app.
-      SHIFTING_CARRY_PARTS: '1'
       SHIFTING_NOTARY_PROFILE: shifting-release
       APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
       APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
