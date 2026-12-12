@@ -57,12 +57,17 @@ struct NewWorkSheet: View {
         }
       }
       if conversation == nil {
+        // Without a site there is nowhere to make the ticket, so it says how to get one before the Mac drafts anything.
+        let noSite = goes == "JIRA" && jiraSites.isEmpty
+        if noSite, let note = sync.reads.state(.jiraSites, macID: macID).message {
+          Text(note).slateCaption()
+        }
         PromptField(text: $words, target: "new-work", placeholder: "Describe the work", send: start)
         Button(action: start) {
           Label { Text("Draft it") } icon: { DesignIcon("sparkles", size: 16) }
         }
         .buttonStyle(SlateButtonStyle(wide: true))
-        .disabled(words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        .disabled(noSite || words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
       } else {
         talk(draft)
         if let found = draft?.draft, draft?.state != .drafting {
@@ -165,12 +170,17 @@ struct NewWorkSheet: View {
   }
 
   /// The ticket's site, project and work type: the Mac's Jira sign-ins, the project's key, then the types that project takes.
-  @ViewBuilder private var jira: some View {
-    let sites = if case let .jiraSites(value) = sync.reads.state(.jiraSites, macID: macID).data {
+  /// The Jira sites of the sign-ins this Mac handed to this iPhone; none until they are read.
+  private var jiraSites: [ReadJiraSites.Site] {
+    if case let .jiraSites(value) = sync.reads.state(.jiraSites, macID: macID).data {
       value.sites
     } else {
-      [ReadJiraSites.Site]()
+      []
     }
+  }
+
+  @ViewBuilder private var jira: some View {
+    let sites = jiraSites
     let types = site.flatMap { site -> [ReadJiraTypes.Choice]? in
       guard !asked.isEmpty else { return nil }
       if case let .jiraIssueTypes(value) = sync.reads.state(.jiraIssueTypes(connectionID: site.connectionID, cloudID: site.cloudID, project: asked), macID: macID).data {
@@ -255,7 +265,7 @@ struct NewWorkSheet: View {
 
   private func start() {
     let text = words.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !text.isEmpty, text.utf8.count <= 8000 else { return }
+    guard !text.isEmpty, text.utf8.count <= 8000, destination != "JIRA" || !jiraSites.isEmpty else { return }
     // Sample data shows the design's draft, as nothing goes to a Mac.
     if store.isPreview {
       conversation = SampleData.draftConversation
