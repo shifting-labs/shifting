@@ -17,7 +17,7 @@ import { ArrowUpRight, AtSign, CalendarClock, Check, ChevronDown, Clock, FilePen
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { SlackCardDto, SlackReplyInput, SlackThreadDto, SlackTicketCreatedDto, SlackTicketDraftDto } from '../types';
 import { errorMessage } from '../errorMessage';
-import { SlackText } from '../slack/slackText';
+import { SlackMessage } from '../slack/SlackMessage';
 import { useCardThread } from './askInCard';
 import { SourceIcon } from '../cards/Card';
 import { CardHead, FailTile, type CardKind } from './HomeCard';
@@ -66,15 +66,15 @@ export function slackReplies(card: SlackCardDto, thread: SlackThreadDto | null):
   return thread.posts.filter(post => !shown.has(post.ts));
 }
 
-function SlackPost({ serverId, userId, name, text, time, names }: {
-  serverId: string; userId: string; name: string; text: string; time?: string; names: Record<string, string>;
+function SlackPost({ serverId, userId, name, text, blocks, time, names }: {
+  serverId: string; userId: string; name: string; text: string; blocks?: string | null; time?: string; names: Record<string, string>;
 }) {
   return (
     <div className="slack-post">
       <SlackFace serverId={serverId} userId={userId} name={name} className="slack-ava" />
       <div className="slack-post__body">
         <div className="slack-who"><span>{name}</span>{time !== undefined && <span className="slack-cap">{time}</span>}</div>
-        <SlackText text={text} names={names} />
+        <SlackMessage text={text} blocks={blocks} names={names} />
       </div>
     </div>
   );
@@ -310,8 +310,8 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
           {card.posts.map((post, index) => {
             const sameAuthor = index > 0 && card.posts[index - 1].authorId === post.authorId;
             return sameAuthor
-              ? <div key={post.ts} className="slack-post is-more"><SlackText text={post.text} names={names} /></div>
-              : <SlackPost key={post.ts} serverId={card.serverId} userId={post.authorId} name={post.authorName} text={post.text} names={names}
+              ? <div key={post.ts} className="slack-post is-more"><SlackMessage text={post.text} blocks={post.blocks} names={names} /></div>
+              : <SlackPost key={post.ts} serverId={card.serverId} userId={post.authorId} name={post.authorName} text={post.text} blocks={post.blocks} names={names}
                 time={dm ? relativeTime(post.sentAt, { suffix: false, now }) : undefined} />;
           })}
         </div>
@@ -320,7 +320,8 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
             <Fold item={card.key} name="replies" label="Replies" count={replyList.length} hint={[replyWho, latest === null ? null : `latest ${latest}`].filter(Boolean).join(' · ')}>
               {() => (
                 <div className="slack-replies">
-                  {replyList.map(post => <SlackPost key={post.ts} serverId={card.serverId} userId={post.authorId} name={post.authorName} text={post.text} names={names} />)}
+                  {replyList.map(post => <SlackPost key={post.ts} serverId={card.serverId} userId={post.authorId} name={post.authorName} text={post.text}
+                    blocks={post.blocks} names={names} />)}
                   <FoldEnd item={card.key} name="replies" label="Fold replies" />
                 </div>
               )}

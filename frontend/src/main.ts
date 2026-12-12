@@ -1866,6 +1866,10 @@ function registerIpc(): void {
     await backendJson(slackUrl(event, `/group/settings/${slackId(team)}`), jsonInit('PUT', slackGroupChange(change)));
   });
   ipcMain.handle('slack-group:channels', async (_event, team: unknown) => parseSlackGroupChannels(await slackGroup.channels(slackId(team))));
+  ipcMain.handle('slack-group:picture', (_event, url: unknown) => {
+    if (typeof url !== 'string') throw new Error('That isn\'t a Slack picture.');
+    return slackGroup.picture(url);
+  });
   // Check now reads every workspace of the Slack group, then shows the cards after it.
   ipcMain.handle('slack:check', async event => {
     await slackGroup.checkAll();

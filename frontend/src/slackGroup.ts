@@ -98,13 +98,22 @@ export function pageCall(team: string, method: string, params: Record<string, st
 })()`;
 }
 
+const PICTURE_BYTES = 25 * 1024 * 1024;
+
 /** Kinds of message that are words someone wrote; joins, topic changes and the like are left out. */
 const WRITTEN = new Set([undefined, 'thread_broadcast', 'file_share', 'me_message']);
 
-/** Slack's own structure of a message, as the backend keeps it. */
+/** Slack's own structure of a message, as the backend keeps it, with the names of the people it mentions. */
 function structure(message: Record<string, unknown>): string | undefined {
-  const parts = Object.fromEntries(['blocks', 'files', 'attachments'].filter(key => message[key] !== undefined).map(key => [key, message[key]]));
+  const parts = Object.fromEntries(['blocks', 'files', 'attachments', 'mention_names'].filter(key => message[key] !== undefined)
+    .map(key => [key === 'mention_names' ? 'names' : key, message[key]]));
   return Object.keys(parts).length > 0 ? JSON.stringify(parts) : undefined;
+}
+
+/** The people a message mentions, in its words and its structure. */
+export function mentionedUsers(message: Record<string, unknown>): string[] {
+  const found = JSON.stringify([message.text, message.blocks, message.attachments]).matchAll(/<@([UW][A-Z0-9]+)|"user_id":"([UW][A-Z0-9]+)"/g);
+  return [...new Set([...found].map(match => match[1] ?? match[2]))];
 }
 
 /** One Slack event as the backend takes it, or null for one that isn't someone's words, an edit or a deletion. */
@@ -217,9 +226,24 @@ export class SlackGroupReader {
       const user = typeof message.user === 'string' ? message.user : null;
       const bot = (message.bot_profile as { name?: string } | undefined)?.name ?? (typeof message.username === 'string' ? message.username : null);
       posts.push({ ts: message.ts, authorId: user ?? String(message.bot_id ?? ''), authorName: user ? await this.userName(page, team, user) : bot ?? 'Slack',
-        text: typeof message.text === 'string' ? message.text : '', blocks: structure(message) ?? null });
+        text: typeof message.text === 'string' ? message.text : '', blocks: structure({ ...message, ...await this.mentionNames(page, team, message) }) ?? null });
     }
     return { channelId: channel, posts };
+  }
+
+  /** A picture or file from a message, opened with the group's own sign-in; Slack's token stays in its page. */
+  async picture(url: string): Promise<{ type: string; bytes: Uint8Array<ArrayBuffer> }> {
+    const address = new URL(url);
+    if (address.protocol !== 'https:' || address.hostname !== 'files.slack.com') throw new Error('That isn\'t a Slack picture.');
+    const page = [...this.pages.values()].find(found => !found.contents.isDestroyed());
+    if (!page) throw new Error('Open a page of the Slack group first.');
+    const response = await page.contents.session.fetch(address.href, { credentials: 'include' });
+    const type = response.headers.get('content-type') ?? '';
+    // Without the sign-in Slack answers with its sign-in page, not the picture.
+    if (!response.ok || !type.startsWith('image/')) throw new Error('Slack didn\'t send the picture.');
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.length > PICTURE_BYTES) throw new Error('The picture is too large to show here.');
+    return { type, bytes };
   }
 
   /** The pictures of the people the group named, by workspace. */
@@ -295,6 +319,8 @@ export class SlackGroupReader {
       const author = typeof event.user === 'string' ? event.user : typeof (event.message as Record<string, unknown> | undefined)?.user === 'string'
         ? (event.message as Record<string, string>).user : null;
       const conversation = page ? await this.conversation(page, team, event.channel) : null;
+      const shown = event.subtype === 'message_changed' ? event.message as Record<string, unknown> : event;
+      if (page && shown) Object.assign(shown, await this.mentionNames(page, team, shown));
       named.push({ ...event, ...(author && page ? { user_name: await this.userName(page, team, author) } : {}),
         ...(conversation ? { channel_name: conversation.name, channel_type: conversation.type } : {}) });
     }
@@ -317,6 +343,14 @@ export class SlackGroupReader {
     if (answer?.ok) return answer;
     if (answer?.error === 'ratelimited') this.pausedUntil.set(team, this.now() + BACK_OFF_MS);
     return null;
+  }
+
+  private async mentionNames(page: Page, team: string, message: Record<string, unknown>): Promise<{ mention_names?: Record<string, string> }> {
+    const users = mentionedUsers(message);
+    if (users.length === 0) return {};
+    const names: Record<string, string> = {};
+    for (const user of users) names[user] = await this.userName(page, team, user);
+    return { mention_names: names };
   }
 
   private async userName(page: Page, team: string, user: string): Promise<string> {

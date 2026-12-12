@@ -171,13 +171,31 @@ it('reads a card\'s thread in the page, with Slack\'s structure, its people name
   group.watch(slackPage() as unknown as WebContents, 'g');
   answers['users.info'] = ({ user }) => ({ ok: true, user: { real_name: `Person ${String(user)}`, profile: { image_72: `https://avatars.slack-edge.com/${String(user)}.png` } } });
   answers['conversations.replies'] = () => ({ ok: true, messages: [
-    { ts: '1797079000.000001', user: 'U3', text: 'Is the build green?', blocks: [{ type: 'rich_text' }] },
+    { ts: '1797079000.000001', user: 'U3', text: '<@U5> is the build green?', blocks: [{ type: 'rich_text', elements: [{ type: 'user', user_id: 'U5' }] }] },
     { ts: '1797079001.000001', subtype: 'channel_join', user: 'U4', text: 'joined' },
     { ts: '1797079002.000001', bot_id: 'B1', bot_profile: { name: 'CI' }, text: 'Build passed' }] });
   expect(await group.thread('T1', 'C1', '1797079000.000001')).toEqual({ channelId: 'C1', posts: [
-    { ts: '1797079000.000001', authorId: 'U3', authorName: 'Person U3', text: 'Is the build green?', blocks: '{"blocks":[{"type":"rich_text"}]}' },
+    { ts: '1797079000.000001', authorId: 'U3', authorName: 'Person U3', text: '<@U5> is the build green?',
+      blocks: '{"blocks":[{"type":"rich_text","elements":[{"type":"user","user_id":"U5"}]}],"names":{"U5":"Person U5"}}' },
     { ts: '1797079002.000001', authorId: 'B1', authorName: 'CI', text: 'Build passed', blocks: null }] });
-  expect(group.pictures()).toEqual([{ serverId: 'T1', pictures: { U3: 'https://avatars.slack-edge.com/U3.png' } }]);
+  expect(group.pictures()).toEqual([{ serverId: 'T1', pictures: { U3: 'https://avatars.slack-edge.com/U3.png', U5: 'https://avatars.slack-edge.com/U5.png' } }]);
+});
+
+it('opens a message\'s picture with the group\'s sign-in, only from Slack\'s file host', async () => {
+  const group = reader();
+  await expect(group.picture('https://files.slack.com/a.png')).rejects.toThrow('Open a page of the Slack group first.');
+  const page = slackPage();
+  const fetch = vi.fn(async (url: string) => url.endsWith('login.png')
+    ? new Response('<html>', { headers: { 'content-type': 'text/html' } })
+    : new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/png' } }));
+  Object.assign(page, { session: { fetch } });
+  group.watch(page as unknown as WebContents, 'g');
+  expect(await group.picture('https://files.slack.com/files-pri/T1-F1/a.png')).toEqual({ type: 'image/png', bytes: new Uint8Array([1, 2, 3]) });
+  expect(fetch).toHaveBeenCalledWith('https://files.slack.com/files-pri/T1-F1/a.png', { credentials: 'include' });
+  await expect(group.picture('https://files.slack.com/login.png')).rejects.toThrow('Slack didn\'t send the picture.');
+  await expect(group.picture('https://evil.example.com/a.png')).rejects.toThrow('That isn\'t a Slack picture.');
+  await expect(group.picture('http://files.slack.com/a.png')).rejects.toThrow('That isn\'t a Slack picture.');
+  expect(fetch).toHaveBeenCalledTimes(2);
 });
 
 it('stays idle without a Slack group', async () => {

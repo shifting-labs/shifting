@@ -108,7 +108,7 @@ function pieceNodes(pieces: SlackPiece[]): ReactNode[] {
 /** Code longer than this many lines shows its first ones until asked, so a pasted log never makes a card a page long. */
 const SHOWN_CODE_LINES = 8;
 
-function Code({ text }: { text: string }) {
+export function SlackCode({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   const lines = text.split('\n');
   const folded = !open && lines.length > SHOWN_CODE_LINES + 2;
@@ -124,7 +124,7 @@ export function SlackText({ text, names }: { text: string; names?: Record<string
   return (
     <div className="slack-text">
       {slackBlocks(text, names).map((block, index) => block.kind === 'pre'
-        ? <Code key={index} text={block.text} />
+        ? <SlackCode key={index} text={block.text} />
         : block.kind === 'quote' ? <blockquote key={index}>{pieceNodes(block.pieces)}</blockquote> : <p key={index}>{pieceNodes(block.pieces)}</p>)}
     </div>
   );
