@@ -50,7 +50,7 @@ import { RemoteInvites, registerRemoteIpc } from '@shifting/remote/main';
 import type { RemoteServerStatus } from '@shifting/remote/contracts';
 import { CloudHostWindows } from './cloudHostWindow';
 import { HostStatus } from './hostStatus';
-import { SlackGroupReader, type ReadingPlan } from './slackGroup';
+import { conversationAddress, fillSlackBox, pageTeam, SlackGroupReader, type ReadingPlan } from './slackGroup';
 import { BrowserTabs, browserPreferences, limitBrowserPermissions, pictureLine, refusePageCalls, registerBrowserTabIpc, textLine, titleBySite, turnOnPasskeys, userActivation } from './browserTabs';
 import { openInOtherBrowser, openOutside, otherBrowsers } from './otherBrowsers';
 import { registerFocusBreakBackground } from './focusBreakBackground';
@@ -1866,6 +1866,23 @@ function registerIpc(): void {
     await backendJson(slackUrl(event, `/group/settings/${slackId(team)}`), jsonInit('PUT', slackGroupChange(change)));
   });
   ipcMain.handle('slack-group:channels', async (_event, team: unknown) => parseSlackGroupChannels(await slackGroup.channels(slackId(team))));
+  // Points the workspace's page in the Slack group at the conversation, for Open in Slack and Put in Slack.
+  ipcMain.handle('slack-group:open', async (_event, team: unknown, channel: unknown, threadTs: unknown) => {
+    const workspace = slackId(team);
+    const pages = browserTabs.groupPages('slack');
+    const page = pages.find(found => pageTeam(found.contents.getURL()) === workspace) ?? pages[0];
+    if (!page) throw new Error('Add a Slack page to a group first.');
+    const address = conversationAddress(workspace, slackId(channel), threadTs == null ? null : slackTs(threadTs));
+    // ponytail: loading the address reloads Slack's app, a few seconds; use Slack's own in-page routing if that wait matters.
+    if (page.contents.getURL() !== address) await browserTabs.navigate(page.id, address);
+    return page.id;
+  });
+  ipcMain.handle('slack-group:fill', async (_event, tabId: unknown, text: unknown, thread: unknown) => {
+    const page = browserTabs.groupPages('slack').find(found => found.id === tabId);
+    if (!page) throw new Error('The Slack page closed.');
+    if (typeof text !== 'string' || text.trim() === '' || text.length > 5000) throw new Error('A reply has 1 to 5000 characters');
+    await fillSlackBox(page.contents, text, thread === true);
+  });
   ipcMain.handle('slack-group:picture', (_event, url: unknown) => {
     if (typeof url !== 'string') throw new Error('That isn\'t a Slack picture.');
     return slackGroup.picture(url);
@@ -1907,7 +1924,13 @@ function registerIpc(): void {
     backendJson(slackUrl(event, '/ticket'), jsonInit('POST', { card: slackCard(card), ticket: slackTicketRequest(ticket) })).then(parseSlackTicketCreated));
   ipcMain.handle('slack:jira-types', (event, connectionId: unknown, cloudId: unknown, project: unknown) =>
     backendJson(slackUrl(event, `/jira-types?${new URLSearchParams({ connectionId: String(connectionId), cloudId: String(cloudId), project: String(project) })}`)));
-  ipcMain.handle('slack:send', (event, reply: unknown) => backendJson(slackUrl(event, '/send'), jsonInit('POST', slackReply(reply))).then(parseSlackSent));
+  ipcMain.handle('slack:send', (event, reply: unknown) => {
+    const checked = slackReply(reply);
+    // A Slack group's card posts through the group's page, as the user, with no "Sent using" line.
+    const team = checked.serverId;
+    if (typeof team === 'string' && /^[TE][A-Z0-9]{1,31}$/.test(team)) return slackGroup.post(team, checked.channelId, checked.threadTs, checked.text);
+    return backendJson(slackUrl(event, '/send'), jsonInit('POST', checked)).then(parseSlackSent);
+  });
   ipcMain.handle('slack:draft', async (event, reply: unknown) => { await backendJson(slackUrl(event, '/draft'), jsonInit('POST', slackReply(reply))); });
   ipcMain.handle('slack:groups', (event, serverId: unknown, groups: unknown) =>
     backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/groups`), jsonInit('PUT', { groups: slackGroups(groups) })).then(parseSlackView));

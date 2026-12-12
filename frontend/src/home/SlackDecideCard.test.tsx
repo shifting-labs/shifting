@@ -78,6 +78,11 @@ describe('SlackDecideCard', () => {
     expect(html).toMatch(/<button(?![^>]*disabled="")[^>]*title="Drafts a reply from the thread[^"]*"[^>]*>.*?Draft a reply<\/button>/);
   });
 
+  it('says nothing of "Sent using" on a Slack group\'s card, which posts as the user', () => {
+    const html = renderToStaticMarkup(<SlackDecideCard card={{ ...MENTION, serverId: 'T0ACME' }} now={NOW} hold={() => {}} more={() => null} />);
+    expect(html).not.toContain('Sent using');
+  });
+
   it('folds a catch-up\'s messages under its summary and messages the channel', () => {
     const catchUp: SlackCardDto = { ...MENTION, key: 'slack:C0REL:catchup', kind: 'CATCHUP' };
     const html = renderToStaticMarkup(<SlackDecideCard card={catchUp} now={NOW} hold={() => {}} more={() => null} />);

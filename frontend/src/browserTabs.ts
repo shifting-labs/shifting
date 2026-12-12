@@ -1342,6 +1342,12 @@ export class BrowserTabs {
   }
 
   /** The type of the group a page is in, or null for a page of an ordinary space or a private one. */
+  /** The running pages of every group of a type, for that type's reader to show a conversation in. */
+  groupPages(type: BrowserGroupType): { id: string; contents: WebContents }[] {
+    return [...this.tabs.values()].flatMap(tab => this.groupOf(tab) === type && tab.view && !tab.view.webContents.isDestroyed()
+      ? [{ id: tab.state.id, contents: tab.view.webContents }] : []);
+  }
+
   private groupOf(tab: Tab): BrowserGroupType | null {
     return tab.state.private ? null : this.spaces.group(tab.state.spaceId);
   }

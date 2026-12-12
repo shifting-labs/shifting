@@ -3213,6 +3213,10 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   listSlackGroupChannels: (team: string) => Promise<SlackGroupChannelDto[]>;
   /** A picture from a Slack group's message, opened with the group's sign-in. */
   getSlackGroupPicture: (url: string) => Promise<{ type: string; bytes: Uint8Array<ArrayBuffer> }>;
+  /** Points the workspace's page in the Slack group at a conversation; answers the page's tab id. */
+  openSlackInGroup: (team: string, channel: string, threadTs: string | null) => Promise<string>;
+  /** Puts the words in Slack's own message box in that page, as typing; Slack's own Send is left to the user. */
+  putInSlack: (tabId: string, text: string, thread: boolean) => Promise<void>;
   /** Reads a card's thread through the agent's Slack sign-in; a read from the last two minutes is reused. */
   /** Reads a thread; `serverId` names the Slack workspace for a channel the user added, else the card's workspace reads it. */
   getSlackThread: (channelId: string, threadTs: string, serverId?: string) => Promise<SlackThreadDto>;

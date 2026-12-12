@@ -33,6 +33,7 @@ import { JIRA_CHANGED, anyJiraConnected, type JiraConnection } from './jira/cont
 import HomePage from './home/HomePage';
 import { showDecide } from './home/UpFront';
 import { useSlackCards } from './home/useSlackCards';
+import { SHOW_GROUP_PAGE } from './browserGroups';
 import TeamsPage from './teams/TeamsPage';
 import { GITHUB_ACCOUNT_CHANGED } from './teams/useTeams';
 import { reloadHandled } from './home/attention';
@@ -228,6 +229,18 @@ function AppContent() {
     setRailPeek(false);
     if (page) browserAction(window.bridge.selectInAppBrowserTab(page.id));
   }, [browserAction, browserGroups]);
+  // A Slack card's Open in Slack shows the group's page beside the app.
+  useEffect(() => {
+    const show = (event: Event) => {
+      const tabId = (event as CustomEvent<unknown>).detail;
+      if (typeof tabId !== 'string') return;
+      setBeside(true);
+      saveBeside(true);
+      browserAction(window.bridge.selectInAppBrowserTab(tabId));
+    };
+    window.addEventListener(SHOW_GROUP_PAGE, show);
+    return () => window.removeEventListener(SHOW_GROUP_PAGE, show);
+  }, [browserAction]);
   const backToApp = useCallback(() => {
     // The first time a group is hidden, say that its pages go on running.
     if (tabGroup && !groupLeaveTold()) {

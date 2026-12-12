@@ -18,6 +18,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import type { SlackCardDto, SlackReplyInput, SlackThreadDto, SlackTicketCreatedDto, SlackTicketDraftDto } from '../types';
 import { errorMessage } from '../errorMessage';
 import { SlackMessage } from '../slack/SlackMessage';
+import { SHOW_GROUP_PAGE } from '../browserGroups';
 import { useCardThread } from './askInCard';
 import { SourceIcon } from '../cards/Card';
 import { CardHead, FailTile, type CardKind } from './HomeCard';
@@ -138,6 +139,8 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
   const catchUp = card.kind === 'CATCHUP';
   const flat = dm || catchUp;
   const lastTs = card.posts.at(-1)?.ts;
+  // A Slack group's card is named by its workspace's team id: it posts through the group's page and opens there.
+  const group = /^[TE][A-Z0-9]+$/.test(card.serverId);
   useEffect(() => {
     if (!catchUp) return;
     let live = true;
@@ -274,7 +277,7 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
     // While the agent still has the question, a reply only tells the sender so: it is a part of the card, which stays on its hand-off.
     const working = handoff !== null && (handoffLive(handoff) || handoff.status === 'NEEDS_YOU');
     hold(working ? `${card.key}:reply` : card.key, { pending: 'Sending reply', done: 'Reply sent', icon: Send, tone: 'link' }, subject, async () => {
-      const sent = await window.bridge.sendSlackReply(reply(body));
+      const sent = await window.bridge.sendSlackReply(group ? { ...reply(body), serverId: card.serverId } : reply(body));
       replies.delete(card.key);
       setPicked([]);
       setDrafted(false);
@@ -292,6 +295,23 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
     }
     catch (failure) {
       setPolish(null);
+      setNote({ error: true, words: errorMessage(failure) });
+    }
+  };
+  /** The conversation in the Slack group's page, beside the app. */
+  const openInSlack = async () => {
+    const tabId = await window.bridge.openSlackInGroup(card.serverId, card.channelId, flat ? null : card.threadTs);
+    window.dispatchEvent(new CustomEvent(SHOW_GROUP_PAGE, { detail: tabId }));
+    return tabId;
+  };
+  const putInSlack = async () => {
+    if (words === '') return;
+    setNote(null);
+    try {
+      await window.bridge.putInSlack(await openInSlack(), text, !flat);
+      setNote({ error: false, words: 'In Slack’s message box · send it there' });
+    }
+    catch (failure) {
       setNote({ error: true, words: errorMessage(failure) });
     }
   };
@@ -452,7 +472,8 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
       {sentReply !== null && (
         <div className="slack-sent" role="status">
           <Check size={14} className="is-good" aria-hidden="true" /><span>Sent in thread</span><span className="slack-cap slack-sent__words">{sentReply.words}</span>
-          <Button variant="ghost" size="sm" type="button" className="upfront-button" onClick={() => { void window.bridge.openInAppBrowser(sentReply.permalink); }}>
+          <Button variant="ghost" size="sm" type="button" className="upfront-button"
+            onClick={() => { void (group ? openInSlack() : window.bridge.openInAppBrowser(sentReply.permalink)).catch(failure => setNote({ error: true, words: errorMessage(failure) })); }}>
             Open in Slack<ArrowUpRight size={14} aria-hidden="true" />
           </Button>
         </div>
@@ -482,12 +503,16 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
           onClick={event => setLater(event.currentTarget.getBoundingClientRect())}>
           Later<ChevronDown size={14} aria-hidden="true" />
         </Button>
-        {more(words === '' || assistant ? [] : [{ id: 'draft', label: 'Save as Slack draft', icon: <FilePen size={14} aria-hidden="true" />, hint: 'send it from Slack',
+        {more(group ? [
+          { id: 'open', label: 'Open in Slack', icon: <ArrowUpRight size={14} aria-hidden="true" />, hint: 'beside Home',
+            run: () => void openInSlack().catch(failure => setNote({ error: true, words: errorMessage(failure) })) },
+          ...words === '' || assistant ? [] : [{ id: 'put', label: 'Put in Slack', icon: <FilePen size={14} aria-hidden="true" />, hint: 'send it from Slack', run: () => void putInSlack() }],
+        ] : words === '' || assistant ? [] : [{ id: 'draft', label: 'Save as Slack draft', icon: <FilePen size={14} aria-hidden="true" />, hint: 'send it from Slack',
           run: () => void saveDraft() }])}
         <span className="upfront__spacer" />
         {assistant
           ? <span className="slack-cap slack-stays"><Lock size={12} aria-hidden="true" />Stays in Shifting</span>
-          : <span className="slack-cap" title="Slack adds this line under every message sent from Shifting">Slack adds “Sent using {sentUsing}”</span>}
+          : !group && <span className="slack-cap" title="Slack adds this line under every message sent from Shifting">Slack adds “Sent using {sentUsing}”</span>}
       </ActingButtons></div>
       {later !== null && <SnoozeMenu anchor={later} onClose={() => setLater(null)} onPick={option => {
         setLater(null);

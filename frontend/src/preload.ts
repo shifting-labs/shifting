@@ -532,6 +532,8 @@ const bridge: Bridge = {
   updateSlackGroupSettings: invoke('slack-group:update'),
   listSlackGroupChannels: invoke('slack-group:channels'),
   getSlackGroupPicture: invoke('slack-group:picture'),
+  openSlackInGroup: invoke('slack-group:open'),
+  putInSlack: invoke('slack-group:fill'),
   getSlackThread: invoke('slack:thread'),
   getSlackChannels: invoke('slack:channels'),
   getSlackPictures: invoke('slack:pictures'),

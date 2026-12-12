@@ -99,6 +99,34 @@ export function pageCall(team: string, method: string, params: Record<string, st
 }
 
 const PICTURE_BYTES = 25 * 1024 * 1024;
+const BOX_WAIT_MS = 15_000;
+const BOX_POLL_MS = 250;
+
+/** Where Slack's web app shows a conversation; a thread opens in its side pane. */
+export function conversationAddress(team: string, channel: string, threadTs: string | null): string {
+  return `https://app.slack.com/client/${team}/${channel}${threadTs === null ? '' : `/thread/${channel}-${threadTs}`}`;
+}
+
+/**
+ * Puts the user's words in Slack's own message box, as typing, replacing what was there; Slack's own Send is left to the user.
+ * A thread's box is the one labeled "Reply…", a conversation's "Message…".
+ */
+export async function fillSlackBox(contents: WebContents, text: string, thread: boolean, wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))): Promise<void> {
+  const focus = `(() => {
+  const box = [...document.querySelectorAll('.ql-editor[data-qa="texty_input"]')].find(found => (found.getAttribute('aria-label') || '').startsWith(${JSON.stringify(thread ? 'Reply' : 'Message')}));
+  if (!box) return false;
+  box.focus();
+  return document.activeElement === box;
+})()`;
+  for (let waited = 0; ; waited += BOX_POLL_MS) {
+    if (await contents.executeJavaScript(focus).catch(() => false) === true) break;
+    if (waited >= BOX_WAIT_MS) throw new Error('Slack\'s message box didn\'t open. Type your words in Slack.');
+    await wait(BOX_POLL_MS);
+  }
+  contents.focus();
+  contents.selectAll();
+  await contents.insertText(text);
+}
 
 /** Kinds of message that are words someone wrote; joins, topic changes and the like are left out. */
 const WRITTEN = new Set([undefined, 'thread_broadcast', 'file_share', 'me_message']);
@@ -244,6 +272,32 @@ export class SlackGroupReader {
     const bytes = new Uint8Array(await response.arrayBuffer());
     if (bytes.length > PICTURE_BYTES) throw new Error('The picture is too large to show here.');
     return { type, bytes };
+  }
+
+  /**
+   * Posts the user's words as them, once, on their click. A post whose answer is lost may still have landed, as Slack runs a call
+   * the browser refuses to answer, so it is never sent again here: the user checks Slack first.
+   */
+  async post(team: string, channel: string, threadTs: string | null, text: string): Promise<{ permalink: string; ts: string }> {
+    const page = await this.pageFor(team);
+    if (!page) throw new Error('Open a page of the Slack group first.');
+    const params = { channel, text, ...(threadTs === null ? {} : { thread_ts: threadTs }) };
+    const answer = await page.contents.executeJavaScript(pageCall(team, 'chat.postMessage', params)).catch(() => null) as Answer | null;
+    if (!answer?.ok || typeof answer.ts !== 'string') {
+      throw new Error(answer?.error === 'not_signed_in' ? 'Sign in to this workspace in the Slack group first.'
+        : 'Slack didn\'t confirm the message. Check Slack before you send it again.');
+    }
+    const posted = typeof answer.channel === 'string' ? answer.channel : channel;
+    if (!this.known.has(team)) await this.signedIn().catch(() => []);
+    const workspace = this.known.get(team);
+    // The post counts as the user's at once, so its card leaves Home; the stream brings the same message again later, kept once.
+    if (workspace) {
+      await this.backend.events(team, workspace.userId, [{ change: 'MESSAGE', channel: posted, ts: answer.ts, bot: false, user: workspace.userId, text,
+        ...(threadTs === null ? {} : { threadTs }) }]).catch(() => {});
+    }
+    const base = workspace?.url.startsWith('https://') ? workspace.url.replace(/\/?$/, '/') : `https://app.slack.com/client/${team}/`;
+    const link = `${base}archives/${posted}/p${answer.ts.replace('.', '')}`;
+    return { permalink: threadTs === null ? link : `${link}?thread_ts=${threadTs}&cid=${posted}`, ts: answer.ts };
   }
 
   /** The pictures of the people the group named, by workspace. */

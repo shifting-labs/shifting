@@ -19,6 +19,9 @@ import { host } from './webAddress';
  * sleep and keep their timers running while hidden, because Shifting reads them. A later type adds an entry here and its
  * settings tab; the group's layout stays the same.
  */
+/** Asks the app to show a group's page beside the app; its detail is the page's tab id. */
+export const SHOW_GROUP_PAGE = 'shifting:show-group-page';
+
 export const GROUP_TYPES: Record<BrowserGroupType, GroupKind> = {
   plain: { label: 'Plain', live: false, fits: () => true, inPage: () => false, signedIn: () => true, firstPage: null },
   slack: {

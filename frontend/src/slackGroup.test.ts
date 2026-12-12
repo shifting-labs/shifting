@@ -17,7 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { WebContents } from 'electron';
-import { frameMessages, groupEvent, pageCall, pageTeam, SlackGroupReader, type GroupEvent, type ReadingPlan, type SlackEvent } from './slackGroup';
+import { conversationAddress, fillSlackBox, frameMessages, groupEvent, pageCall, pageTeam, SlackGroupReader, type GroupEvent, type ReadingPlan, type SlackEvent } from './slackGroup';
 
 vi.mock('electron', () => ({}));
 
@@ -196,6 +196,37 @@ it('opens a message\'s picture with the group\'s sign-in, only from Slack\'s fil
   await expect(group.picture('https://evil.example.com/a.png')).rejects.toThrow('That isn\'t a Slack picture.');
   await expect(group.picture('http://files.slack.com/a.png')).rejects.toThrow('That isn\'t a Slack picture.');
   expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it('posts the user\'s words once through the page, counts them as the user\'s, and never sends again when Slack\'s answer is lost', async () => {
+  const group = reader();
+  const page = slackPage();
+  group.watch(page as unknown as WebContents, 'g');
+  answers['chat.postMessage'] = () => ({ ok: true, channel: 'C1', ts: '1797080001.000100' });
+  expect(await group.post('T1', 'C1', '1797079000.000001', 'On it')).toEqual({
+    permalink: 'https://acme.slack.com/archives/C1/p1797080001000100?thread_ts=1797079000.000001&cid=C1', ts: '1797080001.000100' });
+  expect(calls.filter(call => call.method === 'chat.postMessage')).toEqual([{ method: 'chat.postMessage', params: { channel: 'C1', text: 'On it', thread_ts: '1797079000.000001' } }]);
+  expect(sent.at(-1)).toEqual({ team: 'T1', userId: 'U1', events: [{ change: 'MESSAGE', channel: 'C1', ts: '1797080001.000100', bot: false, user: 'U1', text: 'On it',
+    threadTs: '1797079000.000001' }] });
+  calls.length = 0;
+  answers['chat.postMessage'] = () => { throw new Error('Failed to fetch'); };
+  await expect(group.post('T1', 'C1', null, 'Again')).rejects.toThrow('Check Slack before you send it again.');
+  expect(calls.filter(call => call.method === 'chat.postMessage')).toHaveLength(1);
+});
+
+it('opens a conversation at its address and types the words into Slack\'s own box once it shows', async () => {
+  expect([conversationAddress('T1', 'C1', null), conversationAddress('T1', 'C1', '1797079000.000001')])
+    .toEqual(['https://app.slack.com/client/T1/C1', 'https://app.slack.com/client/T1/C1/thread/C1-1797079000.000001']);
+  let shown = 2;
+  const contents = { executeJavaScript: vi.fn(async (code: string) => code.includes('"Reply"') && --shown <= 0), focus: vi.fn(), selectAll: vi.fn(), insertText: vi.fn(async () => {}) };
+  const waits: number[] = [];
+  await fillSlackBox(contents as unknown as WebContents, 'On it', true, async ms => { waits.push(ms); });
+  expect(waits).toEqual([250]);
+  expect(contents.selectAll).toHaveBeenCalledOnce();
+  expect(contents.insertText).toHaveBeenCalledWith('On it');
+  const never = { ...contents, executeJavaScript: vi.fn(async () => false), insertText: vi.fn(async () => {}) };
+  await expect(fillSlackBox(never as unknown as WebContents, 'On it', false, async () => {})).rejects.toThrow('Type your words in Slack.');
+  expect(never.insertText).not.toHaveBeenCalled();
 });
 
 it('stays idle without a Slack group', async () => {
