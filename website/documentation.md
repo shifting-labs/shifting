@@ -1995,50 +1995,50 @@ site logo; mail from a personal address shows a plain person mark.
 **Experimental.** Slack works, with the limits below, and may change or be
 replaced by a different approach.
 
-1. Slack stays out of Shifting until you add it. In **Settings → Integrations →
-   Slack**, choose **Add Slack** and finish signing in to Slack in Shifting's
-   browser; Slack's page asks for your workspace's
-   address, such as `acme.slack.com`. **Add Slack** signs in with the Claude
-   account Messages uses in **Settings → Agents → Models**. To use Codex
-   instead, first connect Slack in the Codex app's Apps, then choose **Add with
-   Codex**: Shifting signs in to nothing and reaches the workspace through that
-   Slack app. Each Codex account reaches one workspace.
-2. To get messages from another Slack workspace too, choose **Add Slack
-   workspace** and sign in to it. Shifting holds up to five. Each workspace
-   has its own **Agent**: for one added with Claude, Messages in **Settings →
-   Agents → Models** unless you pick another Claude account; for one added with
-   Codex, the Codex account and model it uses. Each also has a switch that stops checking it
-   while keeping its sign-in. Checks only fetch messages, so they run at the
-   agent's lowest effort.
-3. Under **Groups that mean me**, add the group handles you belong to in each
-   workspace, such as `@platform-team`. Slack doesn't say which groups you're in.
-4. Messages that mention you or one of those groups, DMs, and others' replies
-   in threads you started or replied in come to **Decide** as one card per
-   thread, beside people's asks. With two or more workspaces, each card names
-   its workspace, and your reply goes through it. The **Slack** page in the
-   left column lists the same cards as an inbox, grouped Mentions, Threads and
-   DMs, with a filter and **Check now**; its connections button opens the
-   same settings as Settings → Slack. Picking one shows its card with the
-   reply box, **Ask about this** asks the Assistant about it with `@slack`, and
-   **Done** under the inbox lists what you marked done this week, to reopen.
-   **Channels** holds only the channels you add with **Add channel**; opening
-   one reads its latest messages, a message's replies open its thread, and the
-   box posts to the channel or thread. Slack doesn't share unread counts, so
-   channels show none. With two or more workspaces, the switch beside the
-   page's title shows one workspace at a time. People show their Slack
-   pictures once the workspace's agent has looked each new person up, which
-   it does once per person; workspaces show their initials, because Slack
-   doesn't share workspace icons with agents.
-5. Write a reply under the card. **Polish** suggests better words, following a
-   short last line such as `more formal`. **Send** posts it as you after five
-   seconds with Undo; **More** can save it as a Slack draft instead.
+1. Make a Slack group: in **Settings → Browser → Groups**, choose **Add a
+   group**, name it, pick **Slack**, and sign in to Slack in its first page.
+   The group is one row in the left column. It is Slack's own web app signed in
+   as you, so it needs no Slack app and no admin's approval. With **+** in the
+   group's tab row, add a page for each workspace you want live; a page that
+   isn't Slack is added only after a warning, and isn't read.
+2. A workspace with a page in the group is live: its messages reach Home about
+   a second after they're sent. The other workspaces Slack's page is signed in
+   to are checked every 15 minutes; in the group's **Settings** tab choose 2, 15
+   or 60 minutes, or **Off**, or **Check now**. Group pages never sleep, and
+   each uses about what a Slack tab does in a browser. Closing the group only
+   hides it; remove a page with its **×**, and the group once it has none.
+3. In the group's **Settings** tab, pick a workspace to choose what comes to
+   Home: DMs, multi-person DMs, and each channel: **Every message**, **Mentions
+   only** (the default), **Catch-up** on the days you pick, or **Off**.
+   Mentions of your Slack user groups count as mentions of you. **Find**, the
+   filters and **Set to** change many channels at once.
+4. Messages for you come to **Decide** as one card per thread, beside people's
+   asks, as Slack lays them out: lists, quotes, code, forwards, files, and
+   pictures that open full size. A catch-up is one card for its channel on its
+   days from 8:00, with a few lines on what was decided or asked and its
+   messages folded. The group's row counts the cards waiting. The **Slack** page
+   in the left column lists the same cards as an inbox, grouped Mentions,
+   Threads, DMs and Channels, with a filter and **Check now**; **Done** under
+   the inbox lists what you marked done this week, to reopen.
+5. Write a reply under the card. With the box empty, **Draft a reply** writes
+   one from the thread for you to change; with words in it, **Polish** suggests
+   better ones, following a short last line such as `more formal`. **Send**
+   posts it as you after five seconds with Undo, with no “Sent using” line.
+   **More → Put in Slack** puts your words in Slack's own box, shown beside
+   Home, for you to finish and send there; **More → Open in Slack** shows the
+   conversation.
 6. **Done** clears a card until someone writes again; **Later** brings it back
    when you say.
-7. To ask about Slack, start an Assistant message with `@slack`, such as
-   `@slack what did the release channel decide?`. That conversation reads every
-   workspace from then on, and it can't act on your work. To send something, it
-   shows the message and who it goes to as a card, naming the workspace when you
-   have two or more; nothing posts until you click **Send**.
+7. To ask about Slack beyond what came to Home, add Slack in **Settings →
+   Integrations → Slack** with **Add Slack**, which signs in with the Claude
+   account Messages uses in **Settings → Agents → Models**, or with **Add with
+   Codex** after connecting Slack in the Codex app's Apps. Then start an
+   Assistant message with `@slack`, such as `@slack what did the release channel
+   decide?`. That conversation reads every workspace added there from then on,
+   and it can't act on your work. To send something, it shows the message and
+   who it goes to as a card; nothing posts until you click **Send**. The Slack
+   page's **Channels**, which you add with **Add channel**, read through the same
+   sign-in.
 8. When a question needs the code to answer, type `@` at the start of the
    card's reply box and pick **Assistant**, then say what you want found out.
    The Assistant starts one task for it and the card shows the task's steps;
@@ -2047,20 +2047,19 @@ replaced by a different approach.
    **Use as reply** drafts your reply from the answer, and **Draft Jira ticket**
    drafts a ticket you can change before **Create in Jira** makes it as you.
 
-Shifting checks Slack every five minutes while it's open, so a card shows up a
-few minutes after the message. Each check is a short agent turn on your
-subscription, a little longer for each workspace; a Codex turn reads more than
-a Claude one. Through Claude, Slack adds “Sent using Claude” under every message
-sent from Shifting, and each workspace's admin must allow Claude's Slack app;
-through Codex, it adds “Sent using ChatGPT” and the admin must allow ChatGPT's
-Slack app. Switching off **Show Slack** in Settings hides Slack
-everywhere but Settings and stops checks; you stay signed in. **Remove Slack**
-signs out of every workspace and forgets the messages Shifting kept; Slack
-keeps everything. Done and
-Later stay in Shifting; Slack's own unread marks are left alone. A hand-off is a
-full development task on your subscription. Its brief tells it to read and
-reproduce on this Mac only, to ask before starting containers or touching
-anything outside its worktree, and never to push or post.
+Shifting never holds your Slack token: every call it makes runs inside Slack's
+own page in the group. A post is made once; if Slack's answer is lost, the card
+asks you to check Slack before sending again. Reading for Home marks nothing
+read in Slack; opening a conversation in the group's page does, as in Slack.
+Slack's terms may treat a session an app drives as automated use. Messages sent
+through **Settings → Integrations → Slack** are short agent turns on your
+subscription; Slack adds “Sent using Claude” under them, or “Sent using ChatGPT”
+through Codex, and each workspace's admin must allow that Slack app. Switching
+off **Show Slack** in Settings hides Slack everywhere but Settings; you stay
+signed in. Done and Later stay in Shifting. A hand-off is a full development
+task on your subscription. Its brief tells it to read and reproduce on this Mac
+only, to ask before starting containers or touching anything outside its
+worktree, and never to push or post.
 
 ## Take a companion break
 

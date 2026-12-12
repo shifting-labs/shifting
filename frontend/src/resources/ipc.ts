@@ -30,7 +30,8 @@ type ResourceHost = {
   window: () => BrowserWindow | null;
   editors: { processIds(): Array<{ taskId: string; pid: number }>; visibleTask(): string | null; closeTask(taskId: string): Promise<boolean> };
   terminals: { processes(): Array<{ hostKey: string; pid: number }> };
-  pages: { processIds(): number[] };
+  /** The browser's pages; `live` only those of groups that read them, which never sleep. */
+  pages: { processIds(live?: boolean): number[] };
 };
 
 const BROWSER_PARTITION = 'persist:inapp-browser';
@@ -56,6 +57,7 @@ async function readTable(host: ResourceHost): Promise<{ rows: PsRow[]; roots: Ma
   // Later roots win, so the most specific owner of a pid is set last.
   const roots = new Map<number, Owner>([[process.pid, { kind: 'app', part: 'windows' }]]);
   for (const pid of host.pages.processIds()) roots.set(pid, { kind: 'app', part: 'web' });
+  for (const pid of host.pages.processIds(true)) roots.set(pid, { kind: 'app', part: 'groups' });
   if (backend && backend.backendPid > 0) {
     roots.set(backend.backendPid, { kind: 'app', part: 'backend' });
     for (const root of backend.roots) roots.set(root.pid, { kind: 'task', taskId: root.taskId, part: root.role === 'EDITOR' ? 'editor' : 'agent' });

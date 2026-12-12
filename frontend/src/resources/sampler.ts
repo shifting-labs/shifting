@@ -18,11 +18,11 @@ export type PsRow = { pid: number; ppid: number; cpu: number; rssKb: number; com
 /** What a process works for: a task's agent, editor or terminal, or one of Shifting's own parts. */
 export type Owner =
   | { kind: 'task'; taskId: string; part: 'agent' | 'editor' | 'terminal' }
-  | { kind: 'app'; part: 'backend' | 'windows' | 'web' };
+  | { kind: 'app'; part: 'backend' | 'windows' | 'web' | 'groups' };
 
 export type ProcessUse = { name: string; cpu: number; memoryBytes: number };
 export type TaskUse = { cpu: number; memoryBytes: number; processes: ProcessUse[] };
-export type AppUse = { backend: ProcessUse; windows: ProcessUse; web: ProcessUse };
+export type AppUse = { backend: ProcessUse; windows: ProcessUse; web: ProcessUse; groups: ProcessUse };
 export type ResourceNow = { cores: number; memoryBytes: number; cpu: number; usedBytes: number; tasks: Record<string, TaskUse>; app: AppUse };
 
 /** Parses `ps -A -o pid=,ppid=,%cpu=,rss=,comm=`; the command is last, so it may hold spaces. */
@@ -112,7 +112,8 @@ export function summarize(rows: PsRow[], roots: Map<number, Owner>, cores: numbe
   const byPid = new Map(rows.map(row => [row.pid, row]));
   const tasks: Record<string, TaskUse> = {};
   const parts = new Map<string, Map<string, ProcessUse & { count: number }>>();
-  const app: AppUse = { backend: { name: 'Backend', cpu: 0, memoryBytes: 0 }, windows: { name: 'App windows', cpu: 0, memoryBytes: 0 }, web: { name: 'Web pages', cpu: 0, memoryBytes: 0 } };
+  const app: AppUse = { backend: { name: 'Backend', cpu: 0, memoryBytes: 0 }, windows: { name: 'App windows', cpu: 0, memoryBytes: 0 }, web: { name: 'Web pages', cpu: 0, memoryBytes: 0 },
+    groups: { name: 'Group pages', cpu: 0, memoryBytes: 0 } };
   const total: Totals = { cpu: 0, memoryBytes: 0 };
   for (const row of rows) {
     const owner = owners.get(row.pid);

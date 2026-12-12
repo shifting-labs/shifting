@@ -49,14 +49,15 @@ const DISK: ResourceDiskDto = {
 const NOW: ResourceNow = {
   cores: 10, memoryBytes: 32 * GB, cpu: 30, usedBytes: 8 * GB,
   tasks: { b: { cpu: 20, memoryBytes: 3 * GB, processes: [{ name: 'Claude Code', cpu: 2, memoryBytes: GB }] } },
-  app: { backend: { name: 'Backend', cpu: 4, memoryBytes: GB }, windows: { name: 'App windows', cpu: 2, memoryBytes: GB }, web: { name: 'Web pages', cpu: 1, memoryBytes: GB } },
+  app: { backend: { name: 'Backend', cpu: 4, memoryBytes: GB }, windows: { name: 'App windows', cpu: 2, memoryBytes: GB }, web: { name: 'Web pages', cpu: 1, memoryBytes: GB },
+    groups: { name: 'Group pages', cpu: 0.5, memoryBytes: GB / 4 } },
 };
 
 describe('the resources model', () => {
   it('groups running, open, finished and Shifting rows, with sums', () => {
     const groups = groupRows(TASKS, NOW, DISK, null);
     expect(groups.map(group => [group.name, group.rows.map(row => row.id)])).toEqual([
-      ['Running', ['b', 'd']], ['Open', ['a']], ['Finished', ['c']], ['Shifting', ['app:backend', 'app:windows', 'app:web', 'app:repositories']],
+      ['Running', ['b', 'd']], ['Open', ['a']], ['Finished', ['c']], ['Shifting', ['app:backend', 'app:windows', 'app:web', 'app:groups', 'app:repositories']],
     ]);
     const open = groups[1];
     expect(open.disk).toBeCloseTo(2.15 * GB);
@@ -64,7 +65,7 @@ describe('the resources model', () => {
     expect(groups[0].rows[0]).toMatchObject({ cpu: 20, memory: 3 * GB, yourTime: 60, diskBytes: 0 });
     expect(groups[0].rows[1].cpu).toBe(0);
     expect(groups[2].rows[0].sub).toBe('acme/payments · Claude · finished 3 days ago');
-    expect(groups[3].rows[3]).toMatchObject({ cpu: null, memory: null, diskBytes: 9 * GB });
+    expect(groups[3].rows[4]).toMatchObject({ cpu: null, memory: null, diskBytes: 9 * GB });
   });
 
   it('sorts inside each group and shows nothing measured as unknown', () => {

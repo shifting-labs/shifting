@@ -34,6 +34,16 @@ the browser's passkeys in the app's own Touch ID keychain group, which the
 release's provisioning profile grants; Electron keeps them per browser session.
 Each named sign-in space is a browser session of its own.
 
+A browser group is a sign-in space with a type, Plain or Slack, shown as one
+entry in the column; its pages are tabs in a row of their own in place of the
+address bar. Every page in a group is pinned: closing the group only hides it,
+and a group can be removed only once it has no pages. A page that doesn't fit
+the group's type is added only after a warning, as a page the group doesn't read.
+Links from a group's page open as ordinary pages in the space links open in. A
+Slack group's pages load at launch, never sleep and keep their timers while
+hidden, since the group reads them; each costs about what a Slack tab does in a
+browser.
+
 Web pages get one preload of Shifting's, for saved passwords, in Electron's
 isolated world and only in the top frame: the page's scripts can't see or call
 it. It reports a sign-in form's name and password when the form is sent, and
@@ -1176,23 +1186,65 @@ server; the task's agent starts the connector itself, so every agent can use it.
 composer of the workspace used last with the email or event named and that
 server picked.
 
-Slack is read and written through Slack's own MCP server, signed in by a Claude
-account with Claude Code's approved Slack client, so
-Shifting registers no Slack app and holds no Slack token. There is no Slack
-server until the user adds Slack; then each Slack workspace the user adds is its
-own server in the MCP server list, for no repository: Slack, Slack 2 and on, at
-most five. Removing one drops what Shifting kept for it. A server keeps the name it was
-made with, because Claude keeps each sign-in under the server's name. The user's
-profile, group handles and the reader's cursors are kept per server, and so is
-its agent: the Messages model unless the user chose another Claude account and
-model for that workspace; the account signs in to it. Every Slack turn runs on
-one agent at that model's lowest effort, because it only makes the calls it is
-given; it is tools-only with only the Slack servers it needs,
-and denies every Slack tool except the ones that turn needs, as rules in
-Claude's own settings that no permission mode overrides; a server whose sign-in
-ended is left out of the turn. Shifting takes Slack's results from the turn's
-tool events, not from the model's answer, and parses Slack's fixed fields, so a
-card holds the sender's exact words.
+Home's Slack cards come from Slack groups. A Slack group's pages are Slack's own
+web app, signed in as the user, so Shifting registers no Slack app. Main follows
+each page's own live stream through Electron's debugger, network events only,
+and takes its message, edit and deletion frames, so a message reaches Home about
+a second after it is sent. A page shows one workspace live; every other
+workspace the page's Slack is signed in to is checked every 2, 15 or 60 minutes,
+or never (15 by default), with a little jitter, outside quiet hours, and after a
+reconnect or a start: `client.counts` names the conversations with unread
+messages, and only those are read from their own cursors, kept in main.
+
+Every Slack call runs inside a Slack page of the group, to
+`https://app.slack.com/api/<method>` with the token Slack keeps in that page and
+its cookies, and only Slack's JSON answer comes back, so Shifting's own processes
+never read or hold the token. Calls go only to that origin, since the browser
+refuses the answer from a workspace's own host after Slack has run the call.
+Reads come from a fixed list of methods, and a scheduled check waits after
+Slack's `ratelimited`. Pictures load from `files.slack.com` with the group's
+session cookies, without the token. Signing out happens in Slack's page.
+
+The backend keeps what needs the user by each workspace's rules: a mention of
+the user or of their user groups, which come from Slack; DMs and multi-person
+DMs by their rule; others' replies in the user's threads; and each channel's
+rule: every message, mentions only (the default), a catch-up on chosen days, or
+off. A catch-up's messages wait for its day and show from 8:00 as one card for
+the channel. Messages keep Slack's own structure, the people they mention by
+name, and Slack's edits and deletions; they are kept for thirty days. Home groups
+them into one card per thread, or per DM conversation, holding the messages
+since the user's own last word there; a reply from Shifting or in Slack takes
+the card away, and Done and Later are attention marks. A card's thread is read
+in the group's page when the card comes up, and the backend keeps a copy for an
+hour for the features that need its words.
+
+Polish is a text-only turn with the thread fenced as data and no tool, so it can
+only suggest words; with an empty box it drafts a reply from the thread. A
+catch-up's summary is the same kind of turn over its messages, once for each new
+batch. Send posts the user's approved words through the group's page with
+`chat.postMessage`, as the user and with no "Sent using" line, after five
+seconds with Undo. A post is made once: a call whose answer is lost may still
+have landed, so the card asks the user to check Slack instead of sending again.
+The post is kept as the user's own message at once. Put in Slack types the draft
+into Slack's own message box in the group's page (`selectAll`, then
+`insertText`), and Slack's own Send is left to the user; Open in Slack shows that
+page at the conversation beside Home.
+
+Slack's own MCP server stays for `@Slack` and for the Slack page's added
+channels. Settings → Slack signs in to it with a Claude account and Claude
+Code's approved Slack client; each Slack workspace the user adds there is its own
+server in the MCP server list, for no repository: Slack, Slack 2 and on, at most
+five. Removing one drops what Shifting kept for it. A server keeps the name it
+was made with, because Claude keeps each sign-in under the server's name. The
+user's profile and group handles are kept per server, and so is its agent: the
+Messages model unless the user chose another Claude account and model for that
+workspace; the account signs in to it. Every Slack turn runs on one agent at
+that model's lowest effort, because it only makes the calls it is given; it is
+tools-only with only the Slack servers it needs, and denies every Slack tool
+except the ones that turn needs, as rules in Claude's own settings that no
+permission mode overrides; a server whose sign-in ended is left out of the turn.
+Shifting takes Slack's results from the turn's tool events, not from the model's
+answer, and parses Slack's fixed fields.
 
 A workspace can instead be reached through Codex: the Slack app the user
 connected to their ChatGPT account in the Codex app, under Codex's built-in
@@ -1204,37 +1256,15 @@ account connected stays off, and each result is the Codex call's own text.
 Reading who the user is says whether that Slack app is connected. The
 Assistant's `@Slack` reads only workspaces added with Claude.
 
-The Slack page reads nothing on its own beyond what the reader keeps: opening
-a channel the user added is one short turn that reads its latest messages
-(kept two minutes), and the picker's list of the user's channels is read once
-and kept until asked again. Slack's results name each author's email, so a new
-author is looked up once through `slack_search_users` in a background turn and
-their picture is kept, a miss included; a failed look-up waits an hour.
-
-A reader check every five minutes while the app runs, outside quiet hours, is
-one turn per agent and skips workspaces the user switched off. It searches each
-signed-in Slack workspace for others' replies in the threads the user wrote in
-during the last week (a thread search in each of the few channels they wrote in
-lately), and for mentions of the user and of the
-group handles they typed there, for DMs, and for the user's own messages. The
-turn's request names each workspace's search tool by the agent's name for it,
-and each result is matched to its workspace by the tool that returned it. Each
-search reads oldest first from its own cursor, two minutes back for Slack's
-search delay. Each message keeps the workspace that found it, and its card's
-thread, replies and drafts go through that workspace; a message in a channel two
-of the user's workspaces share is kept once, with the first workspace that found
-it. Messages are kept for thirty days without authors' emails. Home groups them
-into one card per thread, or per DM conversation, holding the messages since the
-user's own last word there; a reply from Shifting or in Slack takes the card
-away, and Done and Later are attention marks. A card's thread is read when the
-card comes up, and a read is reused for two minutes.
-
-Polish is a text-only turn with the thread fenced as data and no tool, so it can
-only suggest words. Send and Save as Slack draft each run a turn that holds one
-Slack write tool and carries only the channel, the thread and the approved
-words; a send counts only when Slack's answer links to the post in the same
-conversation, and the post is then kept as the user's own message. A new DM sent
-to a person's user ID counts when the link is to the DM it opened.
+Opening a channel the user added on the Slack page is one short turn that reads
+its latest messages (kept two minutes), and the picker's list of the user's
+channels is read once and kept until asked again. Slack's results name each
+author's email, so a new author is looked up once through `slack_search_users`
+in a background turn and their picture is kept, a miss included; a failed
+look-up waits an hour. A reply from that page runs a turn that holds one Slack
+write tool and carries only the channel, the thread and the approved words; it
+counts only when Slack's answer links to the post in the same conversation. A
+new DM sent to a person's user ID counts when the link is to the DM it opened.
 
 `@Slack` in an Assistant message gives that conversation every signed-in Slack
 workspace's search and read tools, every Slack write tool denied, on the

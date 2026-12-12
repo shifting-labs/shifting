@@ -430,8 +430,8 @@ export class BrowserTabs {
   private tabs = new Map<string, Tab>();
 
   /** Each open page's renderer process. */
-  processIds(): number[] {
-    return [...this.tabs.values()].flatMap(tab => tab.view && !tab.view.webContents.isDestroyed() ? [tab.view.webContents.getOSProcessId()] : []);
+  processIds(live = false): number[] {
+    return [...this.tabs.values()].flatMap(tab => tab.view && !tab.view.webContents.isDestroyed() && (!live || this.live(tab)) ? [tab.view.webContents.getOSProcessId()] : []);
   }
   private restored = false;
   private sleepMinutes: number | null | undefined;

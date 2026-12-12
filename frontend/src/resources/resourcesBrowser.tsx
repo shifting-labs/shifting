@@ -67,7 +67,8 @@ const NOW: ResourceNow = {
     ] },
     t2: { cpu: 0.5, memoryBytes: 1.9 * GB, processes: [{ name: 'Codex', cpu: 0, memoryBytes: 360 * MB }] },
   },
-  app: { backend: { name: 'Backend', cpu: 3.6, memoryBytes: 870 * MB }, windows: { name: 'App windows', cpu: 1.9, memoryBytes: 640 * MB }, web: { name: 'Web pages', cpu: 0.8, memoryBytes: 520 * MB } },
+  app: { backend: { name: 'Backend', cpu: 3.6, memoryBytes: 870 * MB }, windows: { name: 'App windows', cpu: 1.9, memoryBytes: 640 * MB }, web: { name: 'Web pages', cpu: 0.8, memoryBytes: 520 * MB },
+    groups: { name: 'Group pages', cpu: 0.4, memoryBytes: 264 * MB } },
 };
 
 const app = (name: string, kind: MacApp['kind'], cpu: number, processes: number, memoryGb: number, sub: string): MacApp => ({ name, kind, cpu, processes, memoryBytes: memoryGb * GB, sub });
@@ -124,8 +125,8 @@ export async function run() {
   assert(text.includes('31%') && text.includes('11.0 GB'), 'CPU and memory totals are missing');
   assert(text.includes('112 GB free on this Mac'), 'Free space is missing');
   assert(text.includes('1h 01m'), 'Your time today is missing');
-  assert([...document.querySelectorAll('.rs-gbtn')].map(button => button.textContent).join('|') === 'Running2|Open1|Finished2|Shifting4', 'Groups are wrong');
-  assert(document.querySelectorAll('.rs-row').length === 2 + 1 + 4, 'Finished tasks must start folded');
+  assert([...document.querySelectorAll('.rs-gbtn')].map(button => button.textContent).join('|') === 'Running2|Open1|Finished2|Shifting5', 'Groups are wrong');
+  assert(document.querySelectorAll('.rs-row').length === 2 + 1 + 5, 'Finished tasks must start folded');
   assert(text.includes('$12.40') && text.includes('—'), 'A priced task shows its cost; an unpriced one a dash');
   assert(text.includes('Old workspace folders') && text.includes('Web page cache') && text.includes('Editor data of closed tasks'), 'Clean-up rows are missing');
   checkLayout();
