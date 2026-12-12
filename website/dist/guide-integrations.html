@@ -144,74 +144,81 @@
             </p>
             <ol>
               <li>
-                Slack stays out of Shifting until you add it. In
-                <strong>Settings → Integrations → Slack</strong>, choose
-                <strong>Add Slack</strong> and finish signing in to Slack in
-                Shifting’s browser; Slack’s page asks for your workspace’s
-                address, such as <code>acme.slack.com</code>. Slack works with
-                Claude only: Messages in
-                <strong>Settings → Agents → Models</strong> must use a Claude
-                model.
+                Make a Slack group: in
+                <strong>Settings → Browser → Groups</strong>, choose
+                <strong>Add a group</strong>, name it, pick
+                <strong>Slack</strong>, and sign in to Slack in its first page.
+                The group is one row in the left column. It is Slack’s own web
+                app signed in as you, so it needs no Slack app and no admin’s
+                approval. With <strong>+</strong> in the group’s tab row, add a
+                page for each workspace you want live; a page that isn’t Slack
+                is added only after a warning, and isn’t read.
               </li>
               <li>
-                To get messages from another Slack workspace too, choose
-                <strong>Add Slack workspace</strong> and sign in to it.
-                Shifting holds up to five. Each workspace has its own
-                <strong>Agent</strong>, Messages in
-                <strong>Settings → Agents → Models</strong> unless you pick
-                another Claude account for it, and a switch that stops checking
-                it while keeping its sign-in. Checks only fetch messages, so
-                they run at the agent’s lowest effort.
+                A workspace with a page in the group is live: its messages reach
+                Home about a second after they’re sent. The other workspaces
+                Slack’s page is signed in to are checked every 15 minutes; in
+                the group’s <strong>Settings</strong> tab choose 2, 15 or 60
+                minutes, or <strong>Off</strong>, or <strong>Check now</strong>.
+                Group pages never sleep, and each uses about what a Slack tab
+                does in a browser. Closing the group only hides it; remove a
+                page with its <strong>×</strong>, and the group once it has
+                none.
               </li>
               <li>
-                Under <strong>Groups that mean me</strong>, add the group
-                handles you belong to in each workspace, such as
-                <code>@platform-team</code>. Slack doesn’t say which groups
-                you’re in.
+                In the group’s <strong>Settings</strong> tab, pick a workspace
+                to choose what comes to Home: DMs, multi-person DMs, and each
+                channel: <strong>Every message</strong>,
+                <strong>Mentions only</strong> (the default),
+                <strong>Catch-up</strong> on the days you pick, or
+                <strong>Off</strong>. Mentions of your Slack user groups count
+                as mentions of you. <strong>Find</strong>, the filters and
+                <strong>Set to</strong> change many channels at once.
               </li>
               <li>
-                Messages that mention you or one of those groups, DMs, and
-                others’ replies in threads you started or replied in come to
-                <strong>Decide</strong> as one card per thread, beside people’s
-                asks. With two or more workspaces, each card names its
-                workspace, and your reply goes through it. The
+                Messages for you come to <strong>Decide</strong> as one card per
+                thread, beside people’s asks, as Slack lays them out: lists,
+                quotes, code, forwards, files, and pictures that open full size.
+                A catch-up is one card for its channel on its days from 8:00,
+                with a few lines on what was decided or asked and its messages
+                folded. The group’s row counts the cards waiting. The
                 <strong>Slack</strong> page in the left column lists the same
-                cards as an inbox, grouped Mentions, Threads and DMs, with a
-                filter and <strong>Check now</strong>; its connections button
-                opens the same settings as Settings → Slack. Picking one shows
-                its card with the reply box, <strong>Ask about this</strong>
-                asks the Assistant about it with <code>@slack</code>, and
-                <strong>Done</strong> under the inbox lists what you marked
-                done this week, to reopen. <strong>Channels</strong> holds only
-                the channels you add with <strong>Add channel</strong>; opening
-                one reads its latest messages, a message’s replies open its
-                thread, and the box posts to the channel or thread. Slack
-                doesn’t share unread counts, so channels show none. With two or
-                more workspaces, the switch beside the page’s title shows one
-                workspace at a time. People show their Slack pictures once the
-                workspace’s agent has looked each new person up, which it does
-                once per person; workspaces show their initials, because Slack
-                doesn’t share workspace icons with agents.
+                cards as an inbox, grouped Mentions, Threads, DMs and Channels,
+                with a filter and <strong>Check now</strong>;
+                <strong>Done</strong> under the inbox lists what you marked done
+                this week, to reopen.
               </li>
               <li>
-                Write a reply under the card. <strong>Polish</strong> suggests
-                better words, following a short last line such as
+                Write a reply under the card. With the box empty,
+                <strong>Draft a reply</strong> writes one from the thread for
+                you to change; with words in it, <strong>Polish</strong>
+                suggests better ones, following a short last line such as
                 <code>more formal</code>. <strong>Send</strong> posts it as you
-                after five seconds with Undo; <strong>More</strong> can save it
-                as a Slack draft instead.
+                after five seconds with Undo, with no “Sent using” line.
+                <strong>More → Put in Slack</strong> puts your words in Slack’s
+                own box, shown beside Home, for you to finish and send there;
+                <strong>More → Open in Slack</strong> shows the conversation.
               </li>
               <li>
                 <strong>Done</strong> clears a card until someone writes again;
                 <strong>Later</strong> brings it back when you say.
               </li>
               <li>
-                To ask about Slack, start an Assistant message with
+                To ask about Slack beyond what came to Home, add Slack in
+                <strong>Settings → Integrations → Slack</strong> with
+                <strong>Add Slack</strong>, which signs in with the Claude
+                account Messages uses in
+                <strong>Settings → Agents → Models</strong>, or with
+                <strong>Add with Codex</strong> after connecting Slack in the
+                Codex app’s Apps. Then start an Assistant message with
                 <code>@slack</code>, such as
                 <code>@slack what did the release channel decide?</code>. That
-                conversation reads every workspace from then on, and it can’t
-                act on your work. To send something, it shows the message and
-                who it goes to as a card, naming the workspace when you have two
-                or more; nothing posts until you click <strong>Send</strong>.
+                conversation reads every workspace added there from then on, and
+                it can’t act on your work. To send something, it shows the
+                message and who it goes to as a card; nothing posts until you
+                click <strong>Send</strong>. The Slack page’s
+                <strong>Channels</strong>, which you add with
+                <strong>Add channel</strong>, read through the same sign-in.
               </li>
               <li>
                 When a question needs the code to answer, type <code>@</code>
@@ -227,16 +234,19 @@
               </li>
             </ol>
             <p>
-              Shifting checks Slack every five minutes while it’s open, so a
-              card shows up a few minutes after the message. Each check is a
-              short Claude turn on your subscription, a little longer for each
-              workspace. Slack adds “Sent using Claude” under every message
-              sent from Shifting, and each workspace’s admin must allow
-              Claude’s Slack app. Switching off <strong>Show Slack</strong> in
-              Settings hides Slack everywhere but Settings and stops checks; you
-              stay signed in. <strong>Remove Slack</strong> signs out of every
-              workspace and forgets the messages Shifting kept; Slack keeps
-              everything. Done and Later stay in Shifting; Slack’s own unread marks are left alone. A
+              Shifting never holds your Slack token: every call it makes runs
+              inside Slack’s own page in the group. A post is made once; if
+              Slack’s answer is lost, the card asks you to check Slack before
+              sending again. Reading for Home marks nothing read in Slack;
+              opening a conversation in the group’s page does, as in Slack.
+              Slack’s terms may treat a session an app drives as automated use.
+              Messages sent through
+              <strong>Settings → Integrations → Slack</strong> are short agent
+              turns on your subscription; Slack adds “Sent using Claude” under
+              them, or “Sent using ChatGPT” through Codex, and each workspace’s
+              admin must allow that Slack app. Switching off
+              <strong>Show Slack</strong> in Settings hides Slack everywhere but
+              Settings; you stay signed in. Done and Later stay in Shifting. A
               hand-off is a full development task on your subscription. Its
               brief tells it to read and reproduce on this Mac only, to ask
               before starting containers or touching anything outside its
