@@ -19,8 +19,8 @@ import { RemoteAccessContents } from './RemoteAccessPage';
 
 const base: CompanionView = { enabled: false, availability: 'disabled', macName: null, invitation: null, pendingPhone: null,
   phones: [], localNetworkDenied: false, lastSyncedAt: null, contentBytes: null, message: null };
-function render(value: Partial<CompanionView>, now = 100, lidClosed: LidClosedStatus | null = null) {
-  return renderToStaticMarkup(<RemoteAccessContents value={{ ...base, ...value }} busy={false} name="Office Mac" setName={() => {}} copied={false} now={now}
+function render(value: Partial<CompanionView>, now = 100, lidClosed: LidClosedStatus | null = null, busy = false) {
+  return renderToStaticMarkup(<RemoteAccessContents value={{ ...base, ...value }} busy={busy} name="Office Mac" setName={() => {}} copied={false} now={now}
     act={() => {}} renamePhone={() => {}} copy={() => {}} openLocalNetwork={() => {}} lidClosed={lidClosed} />);
 }
 
@@ -97,4 +97,16 @@ it('says what iPhone access shares, the iCloud connection and the synced storage
   expect(html).toContain('<input aria-label="iPhone name" class="setw-phone-name" maxLength="120" value="Work iPhone"/>');
   expect(html.indexOf('>iCloud connection<')).toBeLessThan(html.indexOf('>Wi-Fi link<'));
   expect(render({ enabled: true })).toContain('No successful sync yet.');
+});
+
+it('shows the iCloud sync that turning access on waits for', () => {
+  const turningOn = render({ enabled: true, availability: 'connecting' }, 100, null, true);
+  expect(turningOn).toContain('Connecting to iCloud. The first sync can take a while.');
+  expect(turningOn).toContain('sh-spinner is-spinning');
+  expect(turningOn).toContain('You can create a code once iCloud connects.');
+  expect(turningOn).not.toContain('No successful sync yet.');
+  expect(render({ enabled: true, availability: 'connecting', lastSyncedAt: 1 }, 100, null, true)).toContain('Connecting to iCloud…');
+  const ready = render({ enabled: true, availability: 'ready', lastSyncedAt: 1 });
+  expect(ready).not.toContain('sh-spinner');
+  expect(ready).toContain('A code can pair one phone.');
 });

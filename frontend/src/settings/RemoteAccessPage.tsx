@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import { Cloud, Server, Smartphone, TriangleAlert, Wifi } from 'lucide-react';
+import { Cloud, LoaderCircle, Server, Smartphone, TriangleAlert, Wifi } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CompanionView } from '../companion/contracts';
 import { errorMessage } from '../errorMessage';
@@ -67,6 +67,8 @@ export function RemoteAccessContents({ value, busy, name, setName, copied, now, 
   const invitation = value.invitation !== null && value.invitation.expiresAt > now ? value.invitation : null;
   const phone = value.pendingPhone !== null && value.pendingPhone.expiresAt > now ? value.pendingPhone : null;
   const unavailable = value.availability === 'unavailable';
+  // Turning access on waits for a whole iCloud sync, which can run for minutes and keeps the buttons off until it ends.
+  const connecting = value.availability === 'connecting';
   // With access off, the name waits for the switch; with it on, a changed name saves and an emptied one goes back to the saved name.
   const rename = () => {
     if (!value.enabled) return;
@@ -85,7 +87,10 @@ export function RemoteAccessContents({ value, busy, name, setName, copied, now, 
         <input aria-label="Mac name" className="setw-input" value={name} disabled={busy} maxLength={120} onChange={event => setName(event.target.value)}
           onBlur={rename} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) rename(); }} />
       </SettingsRow>
-      <SettingsRow title="iCloud connection" subtitle={value.lastSyncedAt === null ? 'No successful sync yet.'
+      <SettingsRow title="iCloud connection" subtitle={connecting ? <span className="setw-link-note">
+        <span className="sh-spinner is-spinning"><LoaderCircle size={14} aria-hidden /></span>
+        {value.lastSyncedAt === null ? 'Connecting to iCloud. The first sync can take a while.' : 'Connecting to iCloud…'}
+      </span> : value.lastSyncedAt === null ? 'No successful sync yet.'
         : <span className="setw-link-note"><span className="setw-dot is-ok" />Connected · last sync {new Date(value.lastSyncedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>}>
         <Button variant="outline" type="button" className="setw-btn" disabled={busy || unavailable} onClick={() => act('check')}>Check connection</Button>
       </SettingsRow>
@@ -106,7 +111,7 @@ export function RemoteAccessContents({ value, busy, name, setName, copied, now, 
     {value.enabled && <>
       <div className="setw-section"><span className="setw-section-title">Pair an iPhone</span></div>
       <SettingsCard footer={<div className="setw-foot-row"><span>Enter the pairing code in the iPhone app, then approve that phone here. Codes expire after five minutes.</span></div>}>
-        <SettingsRow title={invitation === null ? 'New pairing code' : 'Pairing code ready'} subtitle={invitation === null ? 'A code can pair one phone.' : `Expires ${new Date(invitation.expiresAt).toLocaleTimeString()}`}>
+        <SettingsRow title={invitation === null ? 'New pairing code' : 'Pairing code ready'} subtitle={invitation === null ? busy && connecting ? 'You can create a code once iCloud connects.' : 'A code can pair one phone.' : `Expires ${new Date(invitation.expiresAt).toLocaleTimeString()}`}>
           <Button variant="outline" type="button" className="setw-btn" disabled={busy || unavailable} onClick={() => act('invite')}>{invitation === null ? 'Create code' : 'Replace code'}</Button>
         </SettingsRow>
         {invitation !== null && <SettingsRow title="Enter this code on your iPhone">
