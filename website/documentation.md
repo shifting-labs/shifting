@@ -1968,6 +1968,9 @@ PRs no longer post to this ticket. Then choose **Start development** again.
 
 ## Connect Gmail and Calendar
 
+**Experimental.** Gmail and Calendar work, with the limits below, and may change
+or be replaced by a different approach.
+
 1. In **Settings → Integrations → Google Workspace**, choose **Install**, then
    **Add account** and finish signing in to Google in your browser.
 2. Open **Gmail** or **Calendar** in the left column.
@@ -1986,6 +1989,9 @@ site logo; mail from a personal address shows a plain person mark.
 <a id="slack"></a>
 
 ## Answer Slack messages
+
+**Experimental.** Slack works, with the limits below, and may change or be
+replaced by a different approach.
 
 1. Slack stays out of Shifting until you add it. In **Settings → Integrations →
    Slack**, choose **Add Slack** and finish signing in to Slack in Shifting's

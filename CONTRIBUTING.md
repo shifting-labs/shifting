@@ -258,6 +258,9 @@ it is not confined to the task worktree.
 
 ## Google Workspace
 
+Google Workspace and Slack are experimental: both work with known limits, and
+either may change or be replaced by a different approach.
+
 Gmail, Google Calendar and agent access use the Google Workspace extension for
 Gemini CLI as a local connector. Install Gemini CLI and Node.js, then choose
 **Settings → Integrations → Google Workspace → Install** and **Add account**.

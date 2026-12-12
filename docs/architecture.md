@@ -1147,6 +1147,9 @@ of its own, so it uses only servers that need none. Each agent's own reviewer ap
 its MCP calls, as it does its other tools: Claude Code's permission mode, and
 Codex's automatic reviewer.
 
+Google Workspace and Slack are experimental: both work with known limits, and
+either may change or be replaced by a different approach.
+
 Google Workspace uses the installed Workspace extension's local MCP server.
 The backend keeps one connector process per signed-in account while it is in
 use and checks, each time it starts one, that the sign-in still belongs to that

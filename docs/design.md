@@ -38,13 +38,15 @@ and the resulting changes close enough to inspect together.
 | Work items | Read GitHub issues, Jira tickets, and private local work together; retain their context through development and optional publication. |
 | Memory and specifications | Retain useful repository guidance and compare code with its intended behavior. |
 | Related workspaces and backports | Follow changes across related repositories and choose where they should be carried next. |
-| Google Workspace | Read and search Gmail and every account's calendars by day or week, and send mail or change events after reviewing them; agents use the same sign-in when a task picks it. |
-| Slack | Messages that mention the user or their groups, and DMs, in every Slack workspace they sign in to, wait in Decide as one card per thread; the user replies there, with words the Assistant can polish, and nothing posts before they click Send. `@Slack` lets the Assistant read Slack and offer a message as a card the user sends. From a card, `@Assistant` hands a question that needs the code to one agent task; the card leaves Decide while it works and comes back when the agent needs the user or answers, and the answer becomes a reply or a Jira ticket on the user's click. |
+| Google Workspace (experimental) | Read and search Gmail and every account's calendars by day or week, and send mail or change events after reviewing them; agents use the same sign-in when a task picks it. |
+| Slack (experimental) | Messages that mention the user or their groups, and DMs, in every Slack workspace they sign in to, wait in Decide as one card per thread; the user replies there, with words the Assistant can polish, and nothing posts before they click Send. `@Slack` lets the Assistant read Slack and offer a message as a card the user sends. From a card, `@Assistant` hands a question that needs the code to one agent task; the card leaves Decide while it works and comes back when the agent needs the user or answers, and the answer becomes a reply or a Jira ticket on the user's click. |
 | Circles | Keep a personal view of the people and work that matter to you. |
 
 These are feature descriptions, not fixed screen layouts or promises about every
 provider and release. The app, source, tests, and release notes describe the
 available behavior. The website provides short guides and representative app views.
+Experimental features work but have known limits, and they may change or be
+replaced by a different approach.
 
 ## iOS companion direction
 
