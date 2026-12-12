@@ -314,6 +314,23 @@ class TestAgentReviewService
     }
 
     @Test
+    void remoteWholeReviewRetriesARunThatDidNotFinish()
+    {
+        threeCommits(fixture);
+        String reviewId = fixture.service.startAtHead(WORKSPACE, REPO, NUMBER, HEAD, ImmutableList.of(), () -> {}).review().id();
+        ReviewRun failed = fixture.store.listRuns(reviewId).getLast();
+        fixture.store.updateRun(failed.ended(ReviewRun.State.FAILED, Optional.of("Investigation interrupted"), NOW));
+        when(fixture.turns.get(TURN_ONE)).thenReturn(settledTurn(TURN_ONE, TurnState.FAILED, Optional.of("Investigation interrupted")));
+
+        fixture.service.startAtHead(WORKSPACE, REPO, NUMBER, HEAD, ImmutableList.of(), () -> {});
+
+        ReviewRun retry = fixture.store.listRuns(reviewId).getLast();
+        assertThat(retry.id()).isNotEqualTo(failed.id());
+        assertThat(retry.state()).isEqualTo(ReviewRun.State.RUNNING);
+        assertThat(retry.scope()).isEqualTo(ReviewRun.Scope.FULL);
+    }
+
+    @Test
     void remoteStartReviewsTheChosenCommitsFirst()
     {
         threeCommits(fixture);

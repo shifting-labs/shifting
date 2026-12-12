@@ -333,7 +333,8 @@ public class AgentReviewService
     /**
      * Starts only the revision the remote user previewed; the snapshot, not an earlier cache read, supplies the comparison.
      *
-     * @param commits consecutive pull request commits, oldest first, to review instead of the whole change; an open review at that head runs again for them
+     * @param commits consecutive pull request commits, oldest first, to review instead of the whole change; an open review at that head resumes:
+     *         chosen commits run again, and the whole change retries a run that did not finish
      */
     public AgentReviewProjection startAtHead(String workspaceId, String repo, int number, String expectedHead, List<String> commits, Runnable authorize)
     {
@@ -363,9 +364,7 @@ public class AgentReviewService
                     }
                     checkArgument(expectedHead.orElseThrow().equalsIgnoreCase(runs.getLast().headSha()), "The open review is at another revision; refresh the pull request");
                     authorize.run();
-                    if (!commits.isEmpty()) {
-                        return resume(reviewId, commits);
-                    }
+                    return resume(reviewId, commits);
                 }
                 return withLock(locks.lock(reviewId), () -> {
                     if (!startReview || !store.listRuns(reviewId).isEmpty()) {
