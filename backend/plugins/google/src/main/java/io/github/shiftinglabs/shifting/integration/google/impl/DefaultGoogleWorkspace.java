@@ -208,6 +208,8 @@ public class DefaultGoogleWorkspace
             finally {
                 synchronized (this) {
                     signingIn = Optional.empty();
+                    // A finished sign-in clears only here, so status never shows it done while Add and Remove still refuse.
+                    signIn = signIn.filter(ended -> ended.state() == SignInState.REFUSED || ended.state() == SignInState.FAILED);
                 }
             }
         }));
@@ -236,7 +238,6 @@ public class DefaultGoogleWorkspace
             accounts.put(target, new Stored(target, id, email, name));
             troubles.remove(target);
             saveAccounts();
-            signIn = Optional.empty();
         }
         listener.accountsChanged(status().accounts());
     }

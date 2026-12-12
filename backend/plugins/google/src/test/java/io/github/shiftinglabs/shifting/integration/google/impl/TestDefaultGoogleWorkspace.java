@@ -327,7 +327,7 @@ class TestDefaultGoogleWorkspace
             watched.loadAccounts();
             watched.addAccount();
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-            while (watched.status().accounts().isEmpty() && System.nanoTime() < deadline) {
+            while (watched.status().signIn().isPresent() && System.nanoTime() < deadline) {
                 Thread.sleep(10);
             }
             watched.remove(watched.status().accounts().getFirst().profile());
@@ -336,6 +336,25 @@ class TestDefaultGoogleWorkspace
         finally {
             watched.close();
         }
+    }
+
+    @Test
+    void aSignInShowsUntilItsSessionHasClosed()
+            throws Exception
+    {
+        CountDownLatch closing = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        doAnswer(call -> {
+            closing.countDown();
+            release.await(5, TimeUnit.SECONDS);
+            return null;
+        }).when(signInSession).close();
+        google.addAccount();
+        assertThat(closing.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(google.status().accounts()).hasSize(1);
+        assertThat(google.status().signIn()).isPresent();
+        release.countDown();
+        assertThat(await(done()).signIn()).isEmpty();
     }
 
     @Test
