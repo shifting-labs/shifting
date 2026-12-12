@@ -36,6 +36,8 @@ struct LaterSheet: View {
     }
     .padding(.horizontal, 16).padding(.top, 24)
     .presentationDetents([.medium])
+    // Opaque like the app's own sheets: the system's see-through one shows the card behind it.
+    .presentationBackground(Slate.popover)
     .presentationDragIndicator(.visible)
   }
 
