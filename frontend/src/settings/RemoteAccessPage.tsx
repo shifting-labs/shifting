@@ -18,7 +18,7 @@ import type { CompanionView } from '../companion/contracts';
 import { errorMessage } from '../errorMessage';
 import { useLidClosed } from './LidClosedCard';
 import { lidClosedStopsPhones, type LidClosedStatus } from './lidClosedModel';
-import { SettingsCard, SettingsRow, Toggle } from './primitives';
+import { Dialog, SettingsCard, SettingsRow, Toggle } from './primitives';
 import { settingsRoute } from './routes';
 
 /** "just now", "3 min ago", "2 h ago", or the day after a day. */
@@ -64,6 +64,8 @@ export function RemoteAccessContents({ value, busy, name, setName, copied, now, 
   /** The Lid closed setting, read with the page; its row shows only while it keeps phones from reaching this Mac. */
   lidClosed?: LidClosedStatus | null;
 }) {
+  // Remove takes effect on the iPhone at once and only a new code brings it back, so it asks first.
+  const [removing, setRemoving] = useState<CompanionView['phones'][number] | null>(null);
   const invitation = value.invitation !== null && value.invitation.expiresAt > now ? value.invitation : null;
   const phone = value.pendingPhone !== null && value.pendingPhone.expiresAt > now ? value.pendingPhone : null;
   const unavailable = value.availability === 'unavailable';
@@ -135,10 +137,17 @@ export function RemoteAccessContents({ value, busy, name, setName, copied, now, 
           <div className="setw-row-sub"><PhoneRoute phone={phone} now={now} /></div>
         </div>
         <div className="setw-row-controls">
-          <Button variant="destructive" type="button" className="setw-btn is-danger" disabled={busy} onClick={() => act('revoke', phone.grantID)}>Remove</Button>
+          <Button variant="destructive" type="button" className="setw-btn is-danger" disabled={busy} onClick={() => setRemoving(phone)}>Remove</Button>
         </div>
       </div>)}
     </SettingsCard>
+    {removing !== null && <Dialog title={`Remove ${removing.name}?`} confirmLabel="Remove iPhone" danger confirmDisabled={busy}
+      onCancel={() => setRemoving(null)} onConfirm={() => {
+        act('revoke', removing.grantID);
+        setRemoving(null);
+      }}>
+      <p>It stops seeing and answering this Mac’s work at once. To use it again, pair it with a new code.</p>
+    </Dialog>}
   </div>;
 }
 

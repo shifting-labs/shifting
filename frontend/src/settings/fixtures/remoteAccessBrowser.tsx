@@ -25,6 +25,7 @@ export async function run(): Promise<{ name: string }[]> {
     phones: [], localNetworkDenied: false, lastSyncedAt: null, contentBytes: null, message: null };
   let receive: ((next: CompanionView) => void) | undefined;
   let approvals = 0;
+  let revokes = 0;
   const renames: string[] = [];
   let finishCheck: ((next: CompanionView) => void) | undefined;
   const publish = (change: Partial<CompanionView>) => { value = { ...value, ...change }; receive?.(value); return value; };
@@ -40,7 +41,10 @@ export async function run(): Promise<{ name: string }[]> {
       approvals++;
       return publish({ phones: [{ grantID: 'grant', name: 'My iPhone', pairedAt: Date.now(), reachedAt: null, linked: false, onServer: false }], pendingPhone: null, invitation: null });
     },
-    revokeCompanion: async () => publish({ phones: [] }),
+    revokeCompanion: async () => {
+      revokes++;
+      return publish({ phones: [] });
+    },
     renameCompanionPhone: async (grantID, name) => publish({ phones: value.phones.map(phone => phone.grantID === grantID ? { ...phone, name } : phone) }),
     openLocalNetworkPrivacy: async () => {},
     onCompanionChanged: callback => { receive = callback; return () => { receive = undefined; }; },
@@ -101,6 +105,17 @@ export async function run(): Promise<{ name: string }[]> {
     phoneName().dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
     await settle();
     assert(phoneName().value === 'Work iPhone' && value.phones[0]?.name === 'Work iPhone', 'An emptied phone name goes back to the saved one');
+
+    button('Remove')?.click();
+    await until(() => button('Remove iPhone') !== undefined, 'Remove asks before it takes the phone away');
+    button('Cancel')?.click();
+    await until(() => button('Remove iPhone') === undefined, 'Cancel closes the question');
+    assert(revokes === 0 && Number(value.phones.length) === 1, 'Cancel keeps the phone');
+    button('Remove')?.click();
+    await until(() => button('Remove iPhone') !== undefined, 'Remove asks again');
+    button('Remove iPhone')?.click();
+    await until(() => value.phones.length === 0 && button('Remove iPhone') === undefined, 'Remove iPhone takes the phone away');
+    assert(Number(revokes) === 1, 'One confirmed Remove revokes once');
 
     button('Check connection')?.click();
     await until(() => finishCheck !== undefined, 'Connection check is in flight');
