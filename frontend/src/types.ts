@@ -806,8 +806,14 @@ export type WebDownload = {
   startedAt: string;
 };
 
-/** A named set of sign-ins, such as Work or Personal: its pages share cookies with each other and with no other space. */
-export type BrowserSpace = { id: string; name: string };
+/** What a group holds: plain pinned pages, or Slack workspaces Shifting reads. */
+export type BrowserGroupType = 'plain' | 'slack';
+
+/**
+ * A named set of sign-ins, such as Work or Personal: its pages share cookies with each other and with no other space.
+ * With a type it is a group: one entry in the column, its pages always pinned, its sign-ins its own.
+ */
+export type BrowserSpace = { id: string; name: string; type?: BrowserGroupType };
 
 /** A web page visited in the last 30 days: one line per page, space and day. */
 export type RecentWebPage = Pick<InAppBrowserTab, 'url' | 'title' | 'favicon' | 'spaceId'> & { visitedAt: string };
@@ -2892,8 +2898,14 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   setInAppBrowserTabSpace: (id: string, spaceId: string) => Promise<void>;
   addBrowserSpace: (name: string) => Promise<void>;
   renameBrowserSpace: (id: string, name: string) => Promise<void>;
-  /** Closes the space's pages and clears its sign-ins and site data. */
+  /** Closes the space's pages and clears its sign-ins and site data; a group must have no pages left. */
   removeBrowserSpace: (id: string) => Promise<void>;
+  /** Makes a group and, with an address, opens its first page; resolves to the group's id. */
+  addBrowserGroup: (name: string, type: BrowserGroupType, url?: string, anyway?: boolean) => Promise<string>;
+  /** Adds a page to a group and shows it; `anyway` keeps a page that doesn't fit the group's type. */
+  addBrowserGroupPage: (groupId: string, url: string, anyway?: boolean) => Promise<void>;
+  /** The only way a group's page closes. */
+  removeBrowserGroupPage: (tabId: string) => Promise<void>;
   setBrowserLinksSpace: (id: string | null) => Promise<void>;
   /** Opens a web address outside Shifting: the default browser, or another one when Shifting is the default. */
   openExternal: (url: string) => Promise<void>;

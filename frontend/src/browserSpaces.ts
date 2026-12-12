@@ -13,7 +13,8 @@
  */
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
-import type { BrowserSpace } from './types';
+import { isGroupType } from './browserGroups';
+import type { BrowserGroupType, BrowserSpace } from './types';
 import { writePrivateJson } from './privateFile';
 
 /** Its pages use the session every page used before spaces existed, so no one is signed out. */
@@ -39,13 +40,16 @@ function savedSpaces(value: unknown): Saved {
   const record = value && typeof value === 'object' ? value as Record<string, unknown> : {};
   const ids = new Set<string>();
   const spaces = (Array.isArray(record.spaces) ? record.spaces : []).flatMap((item: unknown) => {
-    const { id, name } = item && typeof item === 'object' ? item as Record<string, unknown> : {};
+    const { id, name, type } = item && typeof item === 'object' ? item as Record<string, unknown> : {};
     if (typeof id !== 'string' || !SPACE_ID.test(id) || ids.has(id) || typeof name !== 'string' || !name.trim()) return [];
+    // The first space keeps the session pages used before spaces, so it never becomes a group.
+    const group = id !== FIRST_SPACE && isGroupType(type) ? { type } : {};
     ids.add(id);
-    return [{ id, name: name.trim().slice(0, NAME_LIMIT) }];
+    return [{ id, name: name.trim().slice(0, NAME_LIMIT), ...group }];
   });
-  if (spaces.length === 0) return { spaces: [{ id: FIRST_SPACE, name: 'Work' }], linksSpace: null };
-  return { spaces, linksSpace: typeof record.linksSpace === 'string' && ids.has(record.linksSpace) ? record.linksSpace : null };
+  if (!spaces.some(space => !space.type)) spaces.unshift({ id: FIRST_SPACE, name: 'Work' });
+  const links = spaces.find(space => space.id === record.linksSpace && !space.type);
+  return { spaces, linksSpace: links ? links.id : null };
 }
 
 /** The named sign-in spaces, kept on this Mac only. */
@@ -67,8 +71,14 @@ export class BrowserSpaces {
     return this.read().linksSpace;
   }
 
-  add(name: unknown): BrowserSpace {
-    const space = { id: randomUUID(), name: spaceName(name) };
+  /** The group's type, or null for an ordinary space or one that is gone. */
+  group(id: unknown): BrowserGroupType | null {
+    return this.read().spaces.find(space => space.id === id)?.type ?? null;
+  }
+
+  add(name: unknown, type?: unknown): BrowserSpace {
+    if (type !== undefined && !isGroupType(type)) throw new Error('Pick the kind of group.');
+    const space: BrowserSpace = { id: randomUUID(), name: spaceName(name), ...(type === undefined ? {} : { type }) };
     this.write({ ...this.read(), spaces: [...this.read().spaces, space] });
     return space;
   }
@@ -81,11 +91,12 @@ export class BrowserSpaces {
   remove(id: unknown): void {
     const gone = this.existing(id);
     const { spaces, linksSpace } = this.read();
-    if (spaces.length === 1) throw new Error('Keep at least one space.');
+    if (!this.group(gone) && spaces.filter(space => !space.type).length === 1) throw new Error('Keep at least one space.');
     this.write({ spaces: spaces.filter(space => space.id !== gone), linksSpace: linksSpace === gone ? null : linksSpace });
   }
 
   setLinksSpace(id: unknown): void {
+    if (id !== null && this.group(id)) throw new Error('Links open in a space, not a group.');
     this.write({ ...this.read(), linksSpace: id === null ? null : this.existing(id) });
   }
 

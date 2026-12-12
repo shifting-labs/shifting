@@ -1160,6 +1160,92 @@ it('opens no window or page the user did not just click or type for, one per cli
   finally { vi.useRealTimers(); }
 });
 
+it('makes a group whose pages stay pinned, only hide when closed, and leave only when removed', async () => {
+  const group = tabs.addGroup('Slack', 'slack');
+  const state = tabs.getState();
+  expect(state.spaces).toContainEqual({ id: group, name: 'Slack', type: 'slack' });
+  expect(state.tabs).toEqual([expect.objectContaining({ id: state.activeTabId, url: 'https://app.slack.com/client', pinned: true, spaceId: group })]);
+  expect(view(0).options.webPreferences?.partition).toBe(`persist:inapp-browser-${group}`);
+  const page = state.activeTabId as string;
+  tabs.close(page);
+  expect(tabs.getState()).toMatchObject({ activeTabId: null, tabs: [{ id: page }] });
+  expect(view(0).webContents.close).not.toHaveBeenCalled();
+  expect(() => tabs.pin(page, false)).toThrow('A group\'s pages stay pinned.');
+  expect(() => tabs.move(page, null, false)).toThrow('A group\'s pages stay pinned.');
+  await expect(tabs.removeSpace(group)).rejects.toThrow('Remove the group\'s pages first.');
+  tabs.removeGroupPage(page);
+  expect(tabs.getState().tabs).toEqual([]);
+  tabs.reopenClosed();
+  expect(tabs.getState().tabs).toEqual([]);
+  await tabs.removeSpace(group);
+  expect(electron.cleared).toEqual([`storage persist:inapp-browser-${group}`, `cache persist:inapp-browser-${group}`]);
+  expect(tabs.getState().spaces).toEqual([{ id: 'default', name: 'Work' }]);
+  expect(() => tabs.addGroup('Chat', 'chat')).toThrow('Pick the kind of group.');
+  expect(() => tabs.removeGroupPage(open('https://example.com/'))).toThrow('This page isn\'t in a group.');
+});
+
+it('adds a page a Slack group can\'t read only anyway, and reads only its Slack pages', () => {
+  const group = tabs.addGroup('Slack', 'slack', 'acme.slack.com');
+  expect(tabs.getState().tabs[0].url).toBe('https://acme.slack.com/');
+  expect(() => tabs.addGroupPage(group, 'https://example.com/')).toThrow('This page isn\'t Slack, so Shifting can\'t read it.');
+  expect(() => tabs.addGroup('Other', 'slack', 'example.com')).toThrow('This page isn\'t Slack');
+  expect(tabs.getState().spaces.map(space => space.name)).toEqual(['Work', 'Slack']);
+  tabs.addGroupPage(group, 'https://example.com/', true);
+  expect(tabs.getState().tabs.map(tab => [tab.url, tab.pinned, tab.spaceId])).toEqual([['https://acme.slack.com/', true, group], ['https://example.com/', true, group]]);
+  expect(view(0).options.webPreferences?.backgroundThrottling).toBe(false);
+  expect(view(1).options.webPreferences?.backgroundThrottling).toBeUndefined();
+  const plain = tabs.addGroup('Docs', 'plain', 'https://example.com/docs');
+  expect(tabs.getState().tabs.at(-1)).toMatchObject({ spaceId: plain, pinned: true });
+  expect(view(2).options.webPreferences?.backgroundThrottling).toBeUndefined();
+});
+
+it('keeps groups out of where ordinary pages and links go', async () => {
+  const group = tabs.addGroup('Slack', 'slack');
+  expect(() => tabs.setLinksSpace(group)).toThrow('Links open in a space, not a group.');
+  tabs.open('https://example.com/');
+  expect(tabs.getState().tabs.at(-1)?.spaceId).toBe('default');
+  tabs.newPage();
+  const blank = tabs.getState().activeTabId as string;
+  expect(tabs.getState().tabs.at(-1)?.spaceId).toBe('default');
+  expect(() => tabs.setTabSpace(blank, group)).toThrow('A page joins a group from inside the group.');
+  await expect(tabs.removeSpace('default')).rejects.toThrow('Keep at least one space.');
+  tabs.open('https://example.com/menu');
+  const menu = view(1).webContents;
+  menu.emit('context-menu', {}, { linkURL: 'https://example.com/x', mediaType: 'none', selectionText: '', isEditable: false, editFlags: {}, x: 0, y: 0 });
+  expect(JSON.stringify(electron.menus.at(-1))).not.toContain('Slack');
+});
+
+it('loads a Slack group\'s pages at launch and never lets them sleep', () => {
+  const group = tabs.addGroup('Slack', 'slack');
+  tabs.addGroupPage(group, 'https://example.com/', true);
+  tabs.hide();
+  tabs.releaseWindow();
+  electron.views.length = 0;
+  tabs = new BrowserTabs(() => window, () => file);
+  const state = tabs.getState();
+  expect(state.tabs.map(tab => [tab.url, tab.spaceId, tab.pinned, tab.asleep])).toEqual([
+    ['https://app.slack.com/client', group, true, false], ['https://example.com/', group, true, true]]);
+  expect(electron.views).toHaveLength(1);
+  expect(view(0).webContents.loadURL).toHaveBeenCalledWith('https://app.slack.com/client');
+  tabs.sleepUnused(Date.now() + 10 * 60 * 60_000);
+  expect(tabs.getState().tabs[0].asleep).toBe(false);
+});
+
+it('opens a group page\'s links outside the group, keeping Slack\'s own app in the page and its files in a signed-in window', () => {
+  const group = tabs.addGroup('Slack', 'slack');
+  const page = tabs.getState().activeTabId as string;
+  const handler = view(0).webContents.setWindowOpenHandler.mock.calls[0][0] as (details: { url: string; disposition: string }) => { action: string };
+  clickIn(view(0).webContents);
+  expect(handler({ url: 'https://example.com/out', disposition: 'foreground-tab' })).toEqual({ action: 'deny' });
+  expect(tabs.getState().tabs.find(tab => tab.url === 'https://example.com/out')?.spaceId).toBe('default');
+  clickIn(view(0).webContents);
+  expect(handler({ url: 'https://files.slack.com/files-pri/T1-F1/a.png', disposition: 'foreground-tab' })).toMatchObject({ action: 'allow' });
+  clickIn(view(0).webContents);
+  expect(handler({ url: 'https://app.slack.com/client/T1/C1', disposition: 'foreground-tab' })).toEqual({ action: 'deny' });
+  expect(view(0).webContents.loadURL).toHaveBeenLastCalledWith('https://app.slack.com/client/T1/C1');
+  expect(tabs.getState().tabs.filter(tab => tab.spaceId === group).map(tab => tab.id)).toEqual([page]);
+});
+
 it('opens a link from a page and a reopened page in that page\'s space, and drops pages of a deleted space on restore', () => {
   tabs.addSpace('Personal');
   const personal = tabs.getState().spaces[1].id;
