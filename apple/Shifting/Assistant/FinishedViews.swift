@@ -26,7 +26,7 @@ struct FinishedTab: View {
 
   var body: some View {
     if home.work.isEmpty, home.decisions.isEmpty {
-      QueueNote(icon: "history", title: String(localized: "Nothing finished in the last day."))
+      QueueNote(icon: "history", title: String(localized: "No picks or decisions in the last day."))
     } else {
       if !home.work.isEmpty {
         group(String(localized: "Today’s work"), rows: (all ? home.work : Array(home.work.prefix(3))).map(row), more: home.work.count > 3)

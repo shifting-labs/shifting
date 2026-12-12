@@ -437,7 +437,11 @@ struct UpFront: View {
       }
     } else {
       ForEach(queues.pickLines) { FoldedRow(line: $0, actions: actions) }
-      QueueNote(icon: "sun", title: String(localized: "Nothing to decide, nothing picked."), sub: String(localized: "A quiet day loses nothing."))
+      if queues.cards.isEmpty {
+        QueueNote(icon: "sun", title: String(localized: "Nothing to decide, nothing picked."), sub: String(localized: "A quiet day loses nothing."))
+      } else {
+        QueueNote(icon: "sun", title: String(localized: "Nothing picked for today."))
+      }
     }
   }
 }
