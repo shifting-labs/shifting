@@ -485,6 +485,8 @@ export class BrowserTabs {
   /** A page's https address tried in place of the http one it asked for, by its contents id, until it answers. */
   private readonly upgrades = new Map<number, { http: string; https: string; timer: ReturnType<typeof setTimeout> }>();
   private readonly sleepCheck: ReturnType<typeof setInterval>;
+  /** Hears of each page Shifting reads as its page process starts. */
+  private liveWatcher: ((contents: WebContents, groupId: string) => void) | null = null;
 
   constructor(private readonly window: () => BrowserWindow | null, private readonly storagePath: () => string, private readonly onPresent: () => void = () => {}) {
     asker = {
@@ -493,6 +495,12 @@ export class BrowserTabs {
       pickPasskey: (contents, details, callback) => this.pickPasskey(contents, details, callback),
     };
     this.sleepCheck = setInterval(() => this.sleepUnused(), SLEEP_CHECK_MS).unref();
+  }
+
+  /** Shifting reads the pages of a Slack group: each one's contents go to the reader as they are made. */
+  watchLivePages(watch: (contents: WebContents, groupId: string) => void): void {
+    this.liveWatcher = watch;
+    for (const tab of this.tabs.values()) if (tab.view && !tab.view.webContents.isDestroyed() && this.live(tab)) watch(tab.view.webContents, tab.state.spaceId);
   }
 
   /** Quitting: no page sleeps from here on. It closes no page. */
@@ -1870,6 +1878,7 @@ export class BrowserTabs {
     if (this.live(tab)) webPreferences.backgroundThrottling = false;
     const view = new WebContentsView({ webPreferences });
     tab.view = view;
+    if (this.live(tab)) this.liveWatcher?.(view.webContents, tab.state.spaceId);
     tab.asleep = null;
     tab.typed = false;
     view.setVisible(false);

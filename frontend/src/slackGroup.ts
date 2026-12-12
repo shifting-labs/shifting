@@ -1,0 +1,306 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import fs from 'node:fs';
+import type { WebContents } from 'electron';
+import { writePrivateJson } from './privateFile';
+
+/**
+ * Reads a Slack group's pages. A page Shifting reads is Slack's own web app, signed in by the user; Shifting listens to
+ * the messages Slack sends that page (Electron's debugger, network events only), and asks Slack's API from inside a page
+ * of the group, at the page's own origin with the token the page keeps, so the token never leaves the page. What it reads
+ * goes to the backend, which decides what reaches Home.
+ */
+
+/** The only methods Shifting calls; each reads. Sending is a separate, explicit path. */
+const READS = new Set(['client.counts', 'conversations.history', 'conversations.replies', 'conversations.info', 'usergroups.list', 'users.info']);
+const TICK_MS = 60_000;
+/** After a page's live connection opens again, as after the Mac wakes, what it missed is read once things settle. */
+const RECONNECT_CATCH_UP_MS = 5_000;
+/** A workspace never read before is read back this far. */
+const FIRST_LOOK_S = 24 * 60 * 60;
+/** After Slack says to slow down, a workspace waits this long. */
+const BACK_OFF_MS = 10 * 60_000;
+const HISTORY_PAGE = 100;
+
+export type SlackEvent = Record<string, unknown> & { type: 'message'; channel: string };
+type Answer = Record<string, unknown> & { ok?: boolean; error?: string };
+type Workspace = { team: string; name: string; url: string; userId: string };
+/** What the backend wants read: each workspace's schedule, the channels read whole, and the user's threads to watch. */
+export type ReadingPlan = {
+  quiet: boolean;
+  workspaces: { team: string; everyMinutes: number }[];
+  channels: { team: string; channel: string }[];
+  threads: { team: string; channel: string; ts: string }[];
+};
+type Backend = {
+  plan: () => Promise<ReadingPlan>;
+  events: (team: string, events: SlackEvent[]) => Promise<void>;
+  workspaces: (workspaces: (Workspace & { live: boolean; mentions: { id: string; handle: string }[] })[]) => Promise<void>;
+};
+type Page = { contents: WebContents; groupId: string };
+
+/** The workspace a Slack page shows, from its address: app.slack.com/client/<team>/… */
+export function pageTeam(url: string): string | null {
+  // An Enterprise Grid organization names its pages by the organization's id, E…, in place of a workspace's T….
+  return /^https:\/\/app\.slack\.com\/client\/([TE][A-Z0-9]+)(?:[/?#]|$)/.exec(url)?.[1] ?? null;
+}
+
+/** The message events in one frame of Slack's live stream; anything else in it is left out. */
+export function frameMessages(payload: string): SlackEvent[] {
+  let data: unknown;
+  try { data = JSON.parse(payload); }
+  catch { return []; }
+  return (Array.isArray(data) ? data : [data]).filter((item): item is SlackEvent =>
+    item !== null && typeof item === 'object' && (item as Record<string, unknown>).type === 'message' && typeof (item as Record<string, unknown>).channel === 'string');
+}
+
+/**
+ * A call made inside Slack's page, to the page's own origin: a call to the workspace's own host is refused by the browser
+ * after Slack has run it, so a second address would run a call twice. Only Slack's answer comes back.
+ */
+export function pageCall(team: string, method: string, params: Record<string, string | number | boolean>): string {
+  return `(async () => {
+  const team = (JSON.parse(localStorage.getItem('localConfig_v2') || '{}').teams || {})[${JSON.stringify(team)}];
+  if (!team || !team.token) return { ok: false, error: 'not_signed_in' };
+  const form = new FormData();
+  form.append('token', team.token);
+  for (const [key, value] of Object.entries(${JSON.stringify(params)})) form.append(key, String(value));
+  const response = await fetch('https://app.slack.com/api/' + ${JSON.stringify(method)}, { method: 'POST', body: form, credentials: 'include' });
+  return response.ok ? response.json() : { ok: false, error: 'http_' + response.status };
+})()`;
+}
+
+/** The workspaces the page's Slack is signed in to, without their tokens. */
+const SIGNED_IN = `(() => Object.values(JSON.parse(localStorage.getItem('localConfig_v2') || '{}').teams || {})
+  .filter(team => team && team.token).map(team => ({ team: team.id, name: team.name, url: team.url, userId: team.user_id })))()`;
+
+export class SlackGroupReader {
+  private readonly pages = new Map<number, Page>();
+  /** The newest message read in each conversation, by workspace and channel; a thread's replies by channel and thread. */
+  private cursors: Record<string, Record<string, string>> | null = null;
+  private readonly checkedAt = new Map<string, number>();
+  private readonly pausedUntil = new Map<string, number>();
+  private readonly checking = new Map<string, Promise<void>>();
+  private readonly names = new Map<string, string>();
+  private readonly channels = new Map<string, { name: string; type: 'im' | 'mpim' | 'channel' }>();
+  private reported = '';
+  private timer: ReturnType<typeof setInterval> | null = null;
+
+  constructor(private readonly backend: Backend, private readonly cursorsFile: () => string,
+    private readonly now: () => number = Date.now, private readonly jitter: () => number = Math.random) {}
+
+  start(): void {
+    this.timer ??= setInterval(() => void this.tick().catch(error => console.warn('Unable to check Slack', error)), TICK_MS);
+    this.timer.unref?.();
+  }
+
+  dispose(): void {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
+
+  /** A page Shifting reads was made: its stream is listened to once it has loaded, since the debugger answers only a page. */
+  watch(contents: WebContents, groupId: string): void {
+    this.pages.set(contents.id, { contents, groupId });
+    contents.once('destroyed', () => this.pages.delete(contents.id));
+    const listen = () => {
+      if (contents.isDestroyed() || contents.debugger.isAttached()) return;
+      try { contents.debugger.attach('1.3'); }
+      catch (error) {
+        // DevTools on the page holds the debugger; reading resumes the next time the page loads.
+        console.warn('Unable to read a Slack page', error);
+        return;
+      }
+      contents.debugger.on('message', (_event, method, params: Record<string, unknown>) => {
+        const team = pageTeam(contents.getURL());
+        if (team === null) return;
+        if (method === 'Network.webSocketCreated') {
+          setTimeout(() => void this.check(team).catch(error => console.warn('Unable to catch up on Slack', error)), RECONNECT_CATCH_UP_MS).unref?.();
+        }
+        else if (method === 'Network.webSocketFrameReceived') {
+          const response = params.response as { opcode?: number; payloadData?: string } | undefined;
+          if (response?.opcode !== 1 || typeof response.payloadData !== 'string') return;
+          const events = frameMessages(response.payloadData);
+          if (events.length > 0) void this.send(team, events, contents).catch(error => console.warn('Unable to keep Slack messages', error));
+        }
+      });
+      void contents.debugger.sendCommand('Network.enable').catch(error => console.warn('Unable to read a Slack page', error));
+    };
+    contents.on('did-navigate', listen);
+  }
+
+  /** One pass: tell the backend which workspaces are signed in, then check each one without a live page that is due. */
+  async tick(): Promise<void> {
+    // Without a Slack group there is nothing to read and nothing to ask the backend.
+    if (this.pages.size === 0) return;
+    const signedIn = await this.signedIn();
+    const live = new Set([...this.pages.values()].flatMap(page => pageTeam(page.contents.getURL()) ?? []));
+    await this.report(signedIn, live);
+    const plan = await this.backend.plan();
+    if (plan.quiet) return;
+    for (const { workspace } of signedIn) {
+      if (live.has(workspace.team)) continue;
+      const every = plan.workspaces.find(entry => entry.team === workspace.team)?.everyMinutes ?? 15;
+      const last = this.checkedAt.get(workspace.team) ?? 0;
+      // A little spread, so checks don't land on the minute every time.
+      if (every > 0 && this.now() - last >= every * 60_000 * (0.9 + 0.2 * this.jitter())) await this.check(workspace.team, plan);
+    }
+  }
+
+  /**
+   * Reads what changed in one workspace since the last look: its unread DMs, channels that mention the user, channels read
+   * whole, and replies in the user's threads. One check at a time per workspace.
+   */
+  check(team: string, known?: ReadingPlan): Promise<void> {
+    const running = this.checking.get(team);
+    if (running) return running;
+    const work = this.read(team, known).finally(() => this.checking.delete(team));
+    this.checking.set(team, work);
+    return work;
+  }
+
+  private async read(team: string, known?: ReadingPlan): Promise<void> {
+    if ((this.pausedUntil.get(team) ?? 0) > this.now()) return;
+    const page = await this.pageFor(team);
+    if (!page) return;
+    const plan = known ?? await this.backend.plan();
+    const counts = await this.call(page, team, 'client.counts', { thread_counts_by_channel: true });
+    if (!counts) return;
+    this.checkedAt.set(team, this.now());
+    const whole = new Set(plan.channels.filter(entry => entry.team === team).map(entry => entry.channel));
+    const listed = (key: string) => (Array.isArray(counts[key]) ? counts[key] : []) as { id: string; has_unreads?: boolean; mention_count?: number; latest?: string }[];
+    const due = [
+      ...listed('ims'), ...listed('mpims'),
+      ...listed('channels').filter(channel => (channel.mention_count ?? 0) > 0 || whole.has(channel.id)),
+    ].filter(channel => channel.latest !== undefined && channel.latest > this.cursor(team, channel.id));
+    for (const channel of due) {
+      const answer = await this.call(page, team, 'conversations.history', { channel: channel.id, oldest: this.cursor(team, channel.id), limit: HISTORY_PAGE });
+      const messages = Array.isArray(answer?.messages) ? answer.messages as Record<string, unknown>[] : [];
+      // Slack lists the newest first, without the channel; the backend takes them oldest first.
+      await this.send(team, messages.reverse().map(message => ({ ...message, type: 'message', channel: channel.id }) as SlackEvent), page.contents);
+    }
+    const unreadThreads = (counts.threads as { unread_count_by_channel?: Record<string, number> } | undefined)?.unread_count_by_channel ?? {};
+    for (const thread of plan.threads.filter(entry => entry.team === team && (unreadThreads[entry.channel] ?? 0) > 0)) {
+      const key = `${thread.channel}/${thread.ts}`;
+      const answer = await this.call(page, team, 'conversations.replies', { channel: thread.channel, ts: thread.ts, oldest: this.cursor(team, key) });
+      const replies = (Array.isArray(answer?.messages) ? answer.messages as Record<string, unknown>[] : []).filter(reply => reply.ts !== thread.ts);
+      if (replies.length > 0) this.advance(team, key, String(replies.at(-1)?.ts));
+      await this.send(team, replies.map(reply => ({ ...reply, type: 'message', channel: thread.channel }) as SlackEvent), page.contents);
+    }
+  }
+
+  /** Names each event's author and conversation, then hands the events to the backend and moves the cursors past them. */
+  private async send(team: string, events: SlackEvent[], contents: WebContents): Promise<void> {
+    if (events.length === 0) return;
+    const page = [...this.pages.values()].find(other => other.contents === contents) ?? await this.pageFor(team);
+    const named = [];
+    for (const event of events) {
+      const author = typeof event.user === 'string' ? event.user : typeof (event.message as Record<string, unknown> | undefined)?.user === 'string'
+        ? (event.message as Record<string, string>).user : null;
+      const conversation = page ? await this.conversation(page, team, event.channel) : null;
+      named.push({ ...event, ...(author && page ? { user_name: await this.userName(page, team, author) } : {}),
+        ...(conversation ? { channel_name: conversation.name, channel_type: conversation.type } : {}) });
+    }
+    await this.backend.events(team, named);
+    // A thread's reply moves only its thread: a catch-up reads a channel's own messages from its cursor.
+    for (const event of events) {
+      if (typeof event.ts === 'string' && !event.subtype && (event.thread_ts === undefined || event.thread_ts === event.ts)) this.advance(team, event.channel, event.ts);
+    }
+  }
+
+  private async call(page: Page, team: string, method: string, params: Record<string, string | number | boolean>): Promise<Answer | null> {
+    if (!READS.has(method)) throw new Error(`Shifting doesn't call ${method}.`);
+    // A page between two of its own loads has no answer to give; the next check asks again.
+    const answer = await page.contents.executeJavaScript(pageCall(team, method, params)).catch(() => null) as Answer | null;
+    if (answer?.ok) return answer;
+    if (answer?.error === 'ratelimited') this.pausedUntil.set(team, this.now() + BACK_OFF_MS);
+    return null;
+  }
+
+  private async userName(page: Page, team: string, user: string): Promise<string> {
+    const key = `${team}/${user}`;
+    const known = this.names.get(key);
+    if (known !== undefined) return known;
+    const answer = await this.call(page, team, 'users.info', { user });
+    const profile = (answer?.user as { real_name?: string; name?: string; profile?: { display_name?: string } } | undefined);
+    const name = profile?.profile?.display_name || profile?.real_name || profile?.name || user;
+    this.names.set(key, name);
+    return name;
+  }
+
+  private async conversation(page: Page, team: string, channel: string): Promise<{ name: string; type: 'im' | 'mpim' | 'channel' } | null> {
+    const key = `${team}/${channel}`;
+    const known = this.channels.get(key);
+    if (known) return known;
+    const answer = await this.call(page, team, 'conversations.info', { channel });
+    const info = answer?.channel as { name?: string; is_im?: boolean; is_mpim?: boolean } | undefined;
+    if (!info) return null;
+    const found = { name: info.is_im ? 'DM' : info.is_mpim ? 'Multi-person DM' : `#${info.name ?? channel}`, type: info.is_im ? 'im' as const : info.is_mpim ? 'mpim' as const : 'channel' as const };
+    this.channels.set(key, found);
+    return found;
+  }
+
+  /** A page of the group that is signed in to the workspace: its page if live, else any page whose Slack holds its sign-in. */
+  private async pageFor(team: string): Promise<Page | null> {
+    const pages = [...this.pages.values()].filter(page => !page.contents.isDestroyed());
+    const own = pages.find(page => pageTeam(page.contents.getURL()) === team);
+    if (own) return own;
+    for (const { page, workspace } of await this.signedIn()) if (workspace.team === team) return page;
+    return null;
+  }
+
+  private async signedIn(): Promise<{ page: Page; workspace: Workspace }[]> {
+    const found = new Map<string, { page: Page; workspace: Workspace }>();
+    for (const page of this.pages.values()) {
+      if (page.contents.isDestroyed() || !page.contents.getURL().startsWith('https://app.slack.com/')) continue;
+      const workspaces = await page.contents.executeJavaScript(SIGNED_IN).catch(() => []) as Workspace[];
+      for (const workspace of workspaces) if (!found.has(workspace.team)) found.set(workspace.team, { page, workspace });
+    }
+    return [...found.values()];
+  }
+
+  /** Tells the backend the signed-in workspaces when they or their live pages change: who the user is and which handles mean them. */
+  private async report(signedIn: { page: Page; workspace: Workspace }[], live: Set<string>): Promise<void> {
+    const key = JSON.stringify(signedIn.map(({ workspace }) => [workspace.team, workspace.name, live.has(workspace.team)]));
+    if (key === this.reported) return;
+    const workspaces = [];
+    for (const { page, workspace } of signedIn) {
+      const groups = await this.call(page, workspace.team, 'usergroups.list', { include_users: true });
+      const mine = (Array.isArray(groups?.usergroups) ? groups.usergroups as { id: string; handle: string; users?: string[] }[] : [])
+        .filter(group => group.users?.includes(workspace.userId)).map(group => ({ id: group.id, handle: group.handle }));
+      workspaces.push({ ...workspace, live: live.has(workspace.team), mentions: mine });
+    }
+    await this.backend.workspaces(workspaces);
+    this.reported = key;
+  }
+
+  private cursor(team: string, key: string): string {
+    return this.readCursors()[team]?.[key] ?? String(Math.floor(this.now() / 1000) - FIRST_LOOK_S);
+  }
+
+  private advance(team: string, key: string, ts: string): void {
+    const cursors = this.readCursors();
+    if ((cursors[team]?.[key] ?? '') >= ts) return;
+    cursors[team] = { ...cursors[team], [key]: ts };
+    try { writePrivateJson(this.cursorsFile(), cursors); }
+    catch (error) { console.warn('Unable to keep how far Slack was read', error); }
+  }
+
+  private readCursors(): Record<string, Record<string, string>> {
+    if (this.cursors) return this.cursors;
+    try { this.cursors = JSON.parse(fs.readFileSync(this.cursorsFile(), 'utf8')) as Record<string, Record<string, string>>; }
+    catch { this.cursors = {}; }
+    return this.cursors;
+  }
+}

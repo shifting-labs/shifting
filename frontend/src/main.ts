@@ -50,6 +50,7 @@ import { RemoteInvites, registerRemoteIpc } from '@shifting/remote/main';
 import type { RemoteServerStatus } from '@shifting/remote/contracts';
 import { CloudHostWindows } from './cloudHostWindow';
 import { HostStatus } from './hostStatus';
+import { SlackGroupReader, type ReadingPlan } from './slackGroup';
 import { BrowserTabs, browserPreferences, limitBrowserPermissions, pictureLine, refusePageCalls, registerBrowserTabIpc, textLine, titleBySite, turnOnPasskeys, userActivation } from './browserTabs';
 import { openInOtherBrowser, openOutside, otherBrowsers } from './otherBrowsers';
 import { registerFocusBreakBackground } from './focusBreakBackground';
@@ -435,6 +436,17 @@ const artifactView = new ArtifactView(() => mainWindow,
   target => backendJson(workspaceUrl(target.workspaceId, `/artifacts/${encodeURIComponent(target.artifactId)}/pages/${encodeURIComponent(target.pageId)}`))
     .then(parseArtifactPage), () => appNotices.raise());
 const browserTabs = new BrowserTabs(() => mainWindow, () => path.join(app.getPath('userData'), 'browser-tabs.json'), () => appNotices.raise());
+// A Slack group's pages are read here; what they hold goes to the backend, which decides what reaches Home.
+const slackGroup = new SlackGroupReader({
+  plan: () => backendJson<ReadingPlan>(`${backendBase()}/api/slack/group/reading`),
+  events: async (team, events) => { await backendJson(`${backendBase()}/api/slack/group/events`, jsonPost({ team, events })); },
+  workspaces: async workspaces => { await backendJson(`${backendBase()}/api/slack/group/workspaces`, jsonPost({ workspaces })); },
+}, () => path.join(app.getPath('userData'), 'slack-group-reads.json'));
+browserTabs.watchLivePages((contents, groupId) => slackGroup.watch(contents, groupId));
+
+function jsonPost(body: unknown): RequestInit {
+  return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+}
 let pendingWindow: Promise<void> | null = null;
 
 if (!app.requestSingleInstanceLock()) {
@@ -2845,6 +2857,8 @@ function startBackendServices(): void {
   if (!isClient) void companion.start();
   ideViews.startQueries();
   appNotices.start();
+  // A client of a Cloud host reads no Slack of its own: the host does.
+  if (!isClient) slackGroup.start();
   refreshDashboardInBackground();
   void pollPrNotifications();
   prNotificationTimer = setInterval(() => { void pollPrNotifications(); }, 5_000);
@@ -2961,6 +2975,7 @@ app.on('before-quit', () => {
   void resourceIpc?.stop();
   stopDesktopServices();
   ideViews.dispose();
+  slackGroup.dispose();
   browserTabs.dispose();
   clearInterval(hostStatusTimer);
   killBackend();

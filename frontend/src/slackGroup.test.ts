@@ -1,0 +1,178 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { WebContents } from 'electron';
+import { frameMessages, pageCall, pageTeam, SlackGroupReader, type ReadingPlan, type SlackEvent } from './slackGroup';
+
+vi.mock('electron', () => ({}));
+
+const NOW = 1_797_080_000_000;
+const SIGNED_IN = [{ team: 'T1', name: 'Acme', url: 'https://acme.slack.com/', userId: 'U1' }, { team: 'T2', name: 'Side project', url: 'https://side.slack.com/', userId: 'U9' }];
+let directory: string;
+let calls: { method: string; params: Record<string, unknown> }[];
+let answers: Record<string, (params: Record<string, unknown>) => unknown>;
+let sent: { team: string; events: SlackEvent[] }[];
+let reported: unknown[];
+let plan: ReadingPlan;
+let now: number;
+
+/** A Slack page: it answers the calls Shifting makes inside it from `answers`, by method. */
+function slackPage(url = 'https://app.slack.com/client/T1/C1') {
+  const contents = Object.assign(new EventEmitter(), {
+    id: Math.floor(Math.random() * 1e6), url, destroyed: false,
+    getURL: () => contents.url, isDestroyed: () => contents.destroyed,
+    debugger: Object.assign(new EventEmitter(), { attached: false, isAttached: () => contents.debugger.attached,
+      attach: vi.fn(() => { contents.debugger.attached = true; }), sendCommand: vi.fn(async () => ({})) }),
+    executeJavaScript: vi.fn(async (code: string) => {
+      if (!code.includes('fetch(')) return SIGNED_IN;
+      const method = /'https:\/\/app\.slack\.com\/api\/' \+ "([^"]+)"/.exec(code)?.[1] ?? '';
+      const params = JSON.parse(/Object\.entries\((\{.*?\})\)\)/.exec(code)?.[1] ?? '{}') as Record<string, unknown>;
+      calls.push({ method, params });
+      return (answers[method] ?? (() => ({ ok: false, error: 'unknown_method' })))(params);
+    }),
+  });
+  return contents;
+}
+
+function reader() {
+  return new SlackGroupReader({
+    plan: async () => plan,
+    events: async (team, events) => { sent.push({ team, events }); },
+    workspaces: async workspaces => { reported.push(workspaces); },
+  }, () => path.join(directory, 'reads.json'), () => now, () => 0.5);
+}
+
+beforeEach(() => {
+  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shifting-slack-group-'));
+  calls = [];
+  sent = [];
+  reported = [];
+  now = NOW;
+  plan = { quiet: false, workspaces: [], channels: [], threads: [] };
+  answers = {
+    'users.info': ({ user }) => ({ ok: true, user: { real_name: `Person ${String(user)}`, profile: { display_name: '' } } }),
+    'conversations.info': ({ channel }) => ({ ok: true, channel: String(channel).startsWith('D') ? { is_im: true } : { name: `room-${String(channel)}` } }),
+    'usergroups.list': () => ({ ok: true, usergroups: [{ id: 'S1', handle: 'backend-team', users: ['U1'] }, { id: 'S2', handle: 'others', users: ['U5'] }] }),
+  };
+});
+afterEach(() => fs.rmSync(directory, { recursive: true, force: true }));
+
+it('knows a page\'s workspace by its address, and the messages in a frame of its stream', () => {
+  expect([pageTeam('https://app.slack.com/client/T1/C1'), pageTeam('https://app.slack.com/client/E07ORG/C1'), pageTeam('https://app.slack.com/client'),
+    pageTeam('https://slack.com/signin'), pageTeam('https://app.slack.com/client/T1x')]).toEqual(['T1', 'E07ORG', null, null, null]);
+  expect(frameMessages('{"type":"message","channel":"D1","ts":"1.1","text":"hi"}')).toEqual([{ type: 'message', channel: 'D1', ts: '1.1', text: 'hi' }]);
+  expect(frameMessages('[{"type":"message","channel":"C1","subtype":"message_deleted"},{"type":"presence_change"},{"type":"message"}]'))
+    .toEqual([{ type: 'message', channel: 'C1', subtype: 'message_deleted' }]);
+  expect(frameMessages('not json')).toEqual([]);
+});
+
+it('makes each call inside the page, to the page\'s own origin, with the token the page keeps', () => {
+  const code = pageCall('T1', 'conversations.history', { channel: 'C1', limit: 5 });
+  expect(code).toContain('\'https://app.slack.com/api/\' + "conversations.history"');
+  expect(code).toContain('localStorage.getItem(\'localConfig_v2\')');
+  expect(code).toContain('"T1"');
+  expect(code).not.toMatch(/acme\.slack\.com|xox/);
+});
+
+it('sends what a live page\'s stream holds, named, once the page has loaded, and catches up when its connection opens again', async () => {
+  vi.useFakeTimers();
+  try {
+    const group = reader();
+    const page = slackPage();
+    group.watch(page as unknown as WebContents, 'g');
+    expect(page.debugger.attach).not.toHaveBeenCalled();
+    page.emit('did-navigate');
+    expect(page.debugger.attach).toHaveBeenCalledWith('1.3');
+    expect(page.debugger.sendCommand).toHaveBeenCalledWith('Network.enable');
+    page.debugger.emit('message', {}, 'Network.webSocketFrameReceived', { response: { opcode: 1, payloadData: '{"type":"message","channel":"D7","user":"U2","ts":"1797079000.000100","text":"hi"}' } });
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toEqual({ team: 'T1', events: [{ type: 'message', channel: 'D7', user: 'U2', ts: '1797079000.000100', text: 'hi', user_name: 'Person U2', channel_name: 'DM', channel_type: 'im' }] });
+    expect(JSON.parse(fs.readFileSync(path.join(directory, 'reads.json'), 'utf8'))).toEqual({ T1: { D7: '1797079000.000100' } });
+    page.debugger.emit('message', {}, 'Network.webSocketFrameReceived', { response: { opcode: 1, payloadData: '{"type":"presence_change"}' } });
+    answers['client.counts'] = () => ({ ok: true, ims: [], mpims: [], channels: [], threads: {} });
+    page.debugger.emit('message', {}, 'Network.webSocketCreated', { url: 'wss://wss-primary.slack.com/' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(calls.filter(call => call.method === 'client.counts')).toHaveLength(1);
+    expect(sent).toHaveLength(1);
+  }
+  finally { vi.useRealTimers(); }
+});
+
+it('reads, oldest first, only what changed: DMs, channels that mention the user, channels read whole, and replies in the user\'s threads', async () => {
+  const group = reader();
+  const page = slackPage();
+  group.watch(page as unknown as WebContents, 'g');
+  plan = { quiet: false, workspaces: [], channels: [{ team: 'T1', channel: 'C3' }], threads: [{ team: 'T1', channel: 'C4', ts: '1797070000.000001' }, { team: 'T1', channel: 'C5', ts: '1797070000.000002' }] };
+  answers['client.counts'] = () => ({
+    ok: true,
+    ims: [{ id: 'D1', has_unreads: true, latest: '1797079900.000001' }, { id: 'D2', has_unreads: false, latest: '1700000000.000001' }],
+    mpims: [],
+    channels: [{ id: 'C1', mention_count: 1, latest: '1797079800.000001' }, { id: 'C2', mention_count: 0, latest: '1797079800.000002' }, { id: 'C3', latest: '1797079700.000001' }],
+    threads: { unread_count_by_channel: { C4: 1 } },
+  });
+  answers['conversations.history'] = ({ channel }) => ({ ok: true, messages: [{ ts: `1797079999.00000${channel === 'D1' ? 2 : 4}`, text: 'newer', user: 'U3' }, { ts: '1797079990.000001', text: 'older', user: 'U3' }] });
+  answers['conversations.replies'] = ({ ts }) => ({ ok: true, messages: [{ ts, text: 'parent' }, { ts: '1797079995.000009', thread_ts: ts, text: 'a reply', user: 'U4' }] });
+  await group.check('T1');
+  expect(calls.filter(call => call.method === 'conversations.history').map(call => call.params.channel)).toEqual(['D1', 'C1', 'C3']);
+  expect(calls.find(call => call.method === 'conversations.history')?.params.oldest).toBe(String(NOW / 1000 - 24 * 60 * 60));
+  expect(calls.filter(call => call.method === 'conversations.replies').map(call => call.params.ts)).toEqual(['1797070000.000001']);
+  expect(sent.map(batch => batch.events.map(event => `${event.channel} ${String(event.text)}`))).toEqual([
+    ['D1 older', 'D1 newer'], ['C1 older', 'C1 newer'], ['C3 older', 'C3 newer'], ['C4 a reply']]);
+  expect(JSON.parse(fs.readFileSync(path.join(directory, 'reads.json'), 'utf8')).T1).toMatchObject({ D1: '1797079999.000002', 'C4/1797070000.000001': '1797079995.000009' });
+  calls.length = 0;
+  answers['client.counts'] = () => ({ ok: true, ims: [{ id: 'D1', latest: '1797079999.000002' }, { id: 'D3', latest: '1797080100.000001' }], mpims: [], channels: [], threads: {} });
+  await group.check('T1');
+  // Nothing in D1 is newer than what was read; D3 is new.
+  expect(calls.filter(call => call.method === 'conversations.history').map(call => call.params.channel)).toEqual(['D3']);
+});
+
+it('stays idle without a Slack group', async () => {
+  await reader().tick();
+  expect([calls, reported, sent]).toEqual([[], [], []]);
+});
+
+it('checks a workspace without a live page on its schedule, skips quiet hours, waits after "slow down", and reports who the user is', async () => {
+  const group = reader();
+  const page = slackPage();
+  group.watch(page as unknown as WebContents, 'g');
+  answers['client.counts'] = () => ({ ok: true, ims: [], mpims: [], channels: [], threads: {} });
+  plan = { quiet: false, workspaces: [{ team: 'T2', everyMinutes: 15 }], channels: [], threads: [] };
+  await group.tick();
+  expect(reported).toEqual([[
+    { team: 'T1', name: 'Acme', url: 'https://acme.slack.com/', userId: 'U1', live: true, mentions: [{ id: 'S1', handle: 'backend-team' }] },
+    { team: 'T2', name: 'Side project', url: 'https://side.slack.com/', userId: 'U9', live: false, mentions: [] }]]);
+  // T1 is live, so only T2 is checked.
+  expect(calls.filter(call => call.method === 'client.counts')).toHaveLength(1);
+  now += 10 * 60_000;
+  await group.tick();
+  expect(calls.filter(call => call.method === 'client.counts')).toHaveLength(1);
+  expect(reported).toHaveLength(1);
+  now += 6 * 60_000;
+  plan = { ...plan, quiet: true };
+  await group.tick();
+  expect(calls.filter(call => call.method === 'client.counts')).toHaveLength(1);
+  plan = { ...plan, quiet: false };
+  answers['client.counts'] = () => ({ ok: false, error: 'ratelimited' });
+  await group.tick();
+  expect(calls.filter(call => call.method === 'client.counts')).toHaveLength(2);
+  now += 20 * 60_000;
+  await group.tick();
+  await group.check('T2');
+  expect(calls.filter(call => call.method === 'client.counts')).toHaveLength(3);
+  expect(calls.every(call => ['client.counts', 'conversations.history', 'conversations.replies', 'conversations.info', 'usergroups.list', 'users.info'].includes(call.method))).toBe(true);
+});
