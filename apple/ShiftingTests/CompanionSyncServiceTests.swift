@@ -1986,6 +1986,31 @@ struct CompanionSyncServiceTests {
     #expect(await !fixture.cloud.writtenKinds.contains(.readInterest))
   }
 
+  /// A Mac that removes this iPhone takes back what it handed over: its GitHub and Jira sign-ins leave, and one typed here stays.
+  @Test func aMacThatRemovesThisIPhoneTakesItsSignInsBack() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let hosting = HostingAccounts(defaults: fixture.defaults, tokens: MemoryHostingTokens(), session: HostingStub.session)
+    let service = fixture.service(hosting: hosting)
+    let store = fixture.store()
+    let claim = try await fixture.pair(service, store: store)
+    try await fixture.publish(claim: claim)
+    await service.refresh(store: store)
+    let token = HostingStub.route { _ in StubResponse(json: #"{"login":"example-user"}"#) }
+    defer { HostingStub.forget(token) }
+    _ = try await hosting.add(provider: .github, serverHost: "github.com", token: token, from: fixture.mac.id)
+    _ = try await hosting.add(provider: .github, serverHost: "github.example.com", token: token)
+    try hosting.setJira(JSONDecoder().decode([JiraSignIn].self, from: Data(#"""
+    [{"connectionID":"token","name":"Sample User","email":"dev@example.com","broker":null,"token":"api-secret",
+      "sites":[{"cloudID":"11111111-2222-3333-4444-555555555555","name":"Example","url":"https://example.atlassian.net"}]}]
+    """#.utf8)), from: fixture.mac.id)
+    #expect(hosting.accounts.count == 2 && hosting.jiraAccounts.count == 1)
+    try await fixture.grant(claim: claim, status: .revoked, revision: 2)
+    await service.refresh(store: store)
+    #expect(service.activeGrant(fixture.mac.id) == nil)
+    #expect(hosting.accounts.map(\.macID) == [nil] && hosting.jiraAccounts.isEmpty)
+  }
+
   /// An open app tells each Mac off the link so, at most every 2 minutes, and takes the word back when it leaves.
   @Test func anOpenAppMarksItsMacsSessionAndTakesItBackWhenItLeaves() async throws {
     let fixture = try SyncFixture()

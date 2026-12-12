@@ -2186,7 +2186,8 @@ sign-in, encrypted for this phone. Or paste a personal access token, change the
 server if needed, and tap **Sign in**: a GitHub token needs `repo` and
 `read:org`, a GitLab token `api` and `read_user`. Sign in as the account your
 Mac uses; **Work** lists a Mac's repositories only for that account. The
-sign-in stays in the phone's Keychain. A pull request or issue link opens in
+sign-in stays in the phone's Keychain; one a Mac sent is deleted when you
+forget that Mac or it removes this phone. A pull request or issue link opens in
 the app when a Mac lists its repository or you signed in to its host.
 
 Approve, merge, comments and other changes on GitHub go to the repository's Mac

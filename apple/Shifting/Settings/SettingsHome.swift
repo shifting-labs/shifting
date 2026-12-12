@@ -568,7 +568,7 @@ private struct AccountPage: View {
         }
       } else {
         if !macs.isEmpty {
-          GroupedSection(footer: String(localized: "The Mac sends only its \(provider.title) sign-in, encrypted so only this iPhone can read it. Forgetting the Mac deletes it here.")) {
+          GroupedSection(footer: String(localized: "The Mac sends only its \(provider.title) sign-in, encrypted so only this iPhone can read it. It’s deleted here when you forget the Mac or the Mac removes this iPhone.")) {
             ForEach(macs) { mac in
               Button { Task { await useSignIn(from: mac.id) } } label: {
                 HStack(spacing: 12) {
@@ -664,7 +664,7 @@ private struct JiraPage: View {
       if macs.isEmpty {
         Text("Pair a Mac that's signed in to Jira, then use its sign-in here.").slateText(.muted).foregroundStyle(Slate.mutedForeground).padding(.horizontal, 4)
       } else {
-        GroupedSection(footer: String(localized: "The Mac sends only its Jira sign-ins, encrypted so only this iPhone can read them. Forgetting the Mac deletes them here.")) {
+        GroupedSection(footer: String(localized: "The Mac sends only its Jira sign-ins, encrypted so only this iPhone can read them. They’re deleted here when you forget the Mac or the Mac removes this iPhone.")) {
           ForEach(macs) { mac in
             Button { Task { await useSignIn(from: mac.id) } } label: {
               HStack(spacing: 12) {

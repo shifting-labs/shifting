@@ -321,8 +321,8 @@ P-256 key that never leaves its memory. The Mac seals the tokens to that key
 with ECDH, HKDF-SHA256 bound to the request, and AES-256-GCM, and returns them
 in its signed receipt. CloudKit, the relay, and the receipt history hold only
 ciphertext, and once the key is gone nothing can open it. The phone then has
-the same access as the Mac's token, and forgetting that Mac deletes the tokens
-it handed over. Some CLI sign-ins expire within hours, so when the host refuses
+the same access as the Mac's token, and forgetting that Mac, or that Mac
+removing the phone, deletes the tokens it handed over. Some CLI sign-ins expire within hours, so when the host refuses
 a token a Mac handed over, the phone asks that Mac for it again once, without a
 tap, and reads again. One request per Mac is in flight at a time, and after one
 goes unanswered the phone waits ten minutes or for the user's Retry before

@@ -923,9 +923,7 @@ final class CompanionSyncService {
 
   func forget(_ macID: UUID, store: AppStore) {
     generation = UUID()
-    hosting.accounts.filter { $0.macID == macID }.forEach { reads.removeLists(account: $0.id) }
-    hosting.remove(from: macID)
-    dropSignIns { $0.grant.macID == macID }
+    forgetSignIns(from: macID)
     paired.removeAll { $0.id == macID }
     kept[macID] = nil
     serverAddresses[macID] = nil
@@ -1893,6 +1891,14 @@ final class CompanionSyncService {
     renewals.forgetFailures()
   }
 
+  /// Deletes the GitHub, GitLab and Jira sign-ins `macID` handed over, and those still on their way, once this iPhone forgets that Mac
+  /// or the Mac removes this iPhone: a Mac that lets a lost iPhone go takes back what it shared with it.
+  private func forgetSignIns(from macID: UUID) {
+    hosting.accounts.filter { $0.macID == macID }.forEach { reads.removeLists(account: $0.id) }
+    hosting.remove(from: macID)
+    dropSignIns { $0.grant.macID == macID }
+  }
+
   /// Forgets the hand-overs `matching` picks, with their providers' notes: nothing sealed for them can be opened any more.
   private func dropSignIns(_ matching: (_ asked: (key: P256.KeyAgreement.PrivateKey, provider: String, grant: PairingGrant)) -> Bool) {
     for (id, asked) in signInKeys where matching(asked) {
@@ -2006,6 +2012,7 @@ final class CompanionSyncService {
     pending.removeAll { $0.id == entry.id }
     if grant.status == .revoked {
       removeSnapshot(mac.id)
+      forgetSignIns(from: mac.id)
       showMacs(store: store)
       message = grant.macName + Self.removedPhone
     }
@@ -2086,6 +2093,7 @@ final class CompanionSyncService {
     paired[grantIndex].grant = grant
     if grant.status == .revoked {
       removeSnapshot(entry.id)
+      forgetSignIns(from: entry.id)
       throw PairingError.revoked
     }
     let address = documents[CloudDocument.key(.remoteServer, id: entry.id)].flatMap { Self.serverAddress($0, mac: mac) }
