@@ -17,6 +17,7 @@ import { getCached, getCachedFresh, setCached } from '../dataCache';
 import { pullRequestNeedsReview } from '../pulls/model';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import RepoAvatar from '../RepoAvatar';
+import StarButton, { workspaceCard } from '../starred/StarButton';
 import Toast from '../Toast';
 import type { CherryPickExecution, PullRequestDto, WorkspaceDto } from '../types';
 import DeleteWorkspaceDialog from './DeleteWorkspaceDialog';
@@ -254,10 +255,6 @@ export default function WorkspacesPage({ onOpen, defaultProvider = 'GITHUB' }: {
     <div className="ws-page">
       <div className="ws-head">
         <h1>Workspaces</h1>
-        <div className="ws-spacer" />
-        <button className="ws-new" type="button" onClick={() => openWatch()}>
-          <span aria-hidden="true">＋</span> New workspace
-        </button>
       </div>
       <div className="ws-tabs" aria-label="Workspace views">
         <button type="button" aria-pressed={tab === 'watched'} onClick={() => setTab('watched')}>
@@ -476,6 +473,7 @@ export function WorkspaceCards({
               <span className={`ws-topo${failure ? ' is-failed' : fork ? ' is-fork' : ''}`}>
                 {failure ? 'needs attention' : fork ? `⑂ ${name}` : 'direct'}
               </span>
+              <StarButton card={workspaceCard(workspace)} visits={false} />
             </div>
             <div className="ws-card-path">
               {fork ? `${defaultBranch} · follows ${name}` : defaultBranch}

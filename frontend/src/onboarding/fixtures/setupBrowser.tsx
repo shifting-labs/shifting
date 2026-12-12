@@ -237,8 +237,8 @@ export async function run() {
       assert(window.location.hash === '#/workspaces' && githubReads === 0, 'GitLab-only setup must open Workspaces without fetching GitHub profile');
       view.reloadApp(); await until(() => view.host.querySelector('.ws-head h1')?.textContent === 'Workspaces', 'Workspaces did not reopen');
       assert(view.host.querySelector('.hosting-onboarding') === null && githubReads === 0, 'Stored GitLab account must satisfy startup readiness');
-      const create = view.host.querySelector<HTMLButtonElement>('.ws-new');
-      assert(create !== null, 'Missing New workspace'); create.click(); await settle();
+      const create = view.host.querySelector<HTMLButtonElement>('.ws-new-tile');
+      assert(create !== null, 'Missing Watch a repository'); create.click(); await settle();
       assert(view.host.querySelector('[aria-label="Search GitLab projects"]') !== null, 'GitLab-only users must start repository search on GitLab');
     } finally { view.dispose(); }
   });

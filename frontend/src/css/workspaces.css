@@ -60,21 +60,6 @@
 
 .ws-empty { margin-top: 20px; color: var(--muted-foreground); font-size: var(--ui-font-size); }
 
-.ws-new {
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--primary);
-  color: var(--primary-foreground);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.ws-new:hover { background: color-mix(in oklab, var(--primary) 90%, transparent); }
-
 .ws-lede {
   margin: 4px 0 0;
   font-size: 14px;
@@ -188,6 +173,9 @@
 
 .ws-topo.is-fork { color: var(--foreground); background: var(--muted); }
 .ws-topo.is-failed { color: var(--destructive); background: var(--destructive-subtle); }
+
+/* Above the card's link, at the title row's end. */
+.ws-card-title .star-button { position: relative; z-index: 2; margin: -4px -6px -4px auto; }
 
 .ws-card-path {
   font-family: var(--font-mono);

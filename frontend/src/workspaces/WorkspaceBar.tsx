@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import StarButton from '../starred/StarButton';
+import StarButton, { workspaceCard } from '../starred/StarButton';
 import RepoAvatar from '../RepoAvatar';
 import { useMemoryNeeds } from '../memory/needs';
 import type { WorkspaceDto } from '../types';
@@ -48,7 +48,7 @@ export default function WorkspaceBar({ workspace, tab, relatedWorkspaceId, tasks
           <span className="ws-bar__repo">{workspace.name.slice(slash + 1)}</span>
         </span>
       </span>
-      <StarButton card={{ target: { kind: 'workspace', workspaceId: workspace.id }, title: workspace.name.slice(slash + 1), meta: `Workspace · ${workspace.monitoredOwner}` }} />
+      <StarButton card={workspaceCard(workspace)} />
       <nav className="ws-bar__tabs" aria-label="Workspace navigation">
         {TABS.map(each => {
           const current = relatedWorkspaceId === null && (tab === each.tab || each.tab === 'issues' && tab === 'jira');

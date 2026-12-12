@@ -15,7 +15,7 @@ import { Button } from '@shifting/ui/slate';
 import { Star } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { pullRequestState } from '../pulls/PullRequestStateIcon';
-import type { PullRequestDto, StarCard } from '../types';
+import type { PullRequestDto, StarCard, WorkspaceDto } from '../types';
 import { starKey } from './model';
 import { useStarredPages } from './useStarredPages';
 import '../css/starred.css';
@@ -35,8 +35,13 @@ export function pullCard(pr: PullRequestDto, title: string, workspaceId?: string
   };
 }
 
-/** The star right after a page's title: adds the page to ⌘L, or takes it off. */
-export default function StarButton({ card }: { card: StarCard }) {
+/** A workspace's card, the same from its own bar and from its card on Workspaces. */
+export function workspaceCard(workspace: WorkspaceDto): StarCard {
+  return { target: { kind: 'workspace', workspaceId: workspace.id }, title: workspace.name.slice(workspace.name.lastIndexOf('/') + 1), meta: `Workspace · ${workspace.monitoredOwner}` };
+}
+
+/** The star right after a page's title: adds the page to ⌘L, or takes it off. A star shown away from its page passes `visits={false}`. */
+export default function StarButton({ card, visits = true }: { card: StarCard; visits?: boolean }) {
   const list = useStarredPages();
   const key = starKey(card.target);
   const starred = list?.slots.some(page => page?.key === key) === true;
@@ -46,7 +51,7 @@ export default function StarButton({ card }: { card: StarCard }) {
   // The page is shown whenever its title is: each time the star comes into view counts as a visit, and brings the card the page's words.
   useEffect(() => {
     const element = button.current;
-    if (!starred || element === null) return;
+    if (!visits || !starred || element === null) return;
     let shown = false;
     const observer = new IntersectionObserver(entries => {
       const now = entries.some(entry => entry.isIntersecting);
@@ -55,7 +60,7 @@ export default function StarButton({ card }: { card: StarCard }) {
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [key, starred]);
+  }, [key, starred, visits]);
   const toggle = () => {
     if (starred) {
       void window.bridge.unstarPage(key).catch(() => {});
