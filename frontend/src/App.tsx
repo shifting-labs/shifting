@@ -18,6 +18,8 @@ import AskBar, { focusAskBar } from './assistant/AskBar';
 import TaskPills from './assistant/TaskPills';
 import { conversationFromRoute, screenRef } from './assistant/model';
 import BrowserRail from './BrowserRail';
+import type { BrowserGroup } from './BrowserGroup';
+import Toast from './Toast';
 import { useResizablePane } from './useResizablePane';
 import { RailPlaces, RailTools, railPlaces } from './RailPlaces';
 import FindBar from './FindBar';
@@ -185,6 +187,16 @@ function AppContent() {
   const assistantAvailable = assistantEnabled && availability.development;
   const browserTab = browser.tabs.find(tab => tab.id === browser.activeTabId) ?? null;
   const browserOpen = browserTab !== null;
+  // Groups are spaces with a type; the column, the toolbar and Settings show them apart from the sign-in spaces.
+  const browserSpaces = useMemo(() => browser.spaces.filter(space => !space.type), [browser.spaces]);
+  const browserGroups = useMemo(() => browser.spaces.flatMap((space): BrowserGroup[] => space.type
+    ? [{ space: { ...space, type: space.type }, pages: browser.tabs.filter(tab => tab.spaceId === space.id && !tab.private) }] : []), [browser.spaces, browser.tabs]);
+  const railBrowser = useMemo(() => ({ ...browser, spaces: browserSpaces }), [browser, browserSpaces]);
+  const tabGroup = browserGroups.find(group => group.space.id === browserTab?.spaceId) ?? null;
+  // Opening a group goes back to the page used last in it.
+  const lastGroupPage = useRef<Record<string, string>>({});
+  if (tabGroup && browserTab) lastGroupPage.current[tabGroup.space.id] = browserTab.id;
+  const [groupNotice, setGroupNotice] = useState<{ id: string; text: string } | null>(null);
   // A page shows over the app, or beside it when chosen and both sides fit right of the rail and the work list.
   const [beside, setBeside] = useState(readBeside);
   const [wantedBesideWidth, setWantedBesideWidth] = useState(readBesideWidth);
@@ -202,9 +214,20 @@ function AppContent() {
   // A pull request link from a page or another app opens Shifting's pull request page when it can.
   useEffect(() => window.bridge.onInAppBrowserPull(({ url, tabId }) => browserAction(openPullRequestLink(url,
     () => tabId === null ? window.bridge.openInAppBrowser(url, undefined, true) : window.bridge.inAppNavigate(tabId, url, true), besideNow.current))), [browserAction]);
+  const openGroup = useCallback((groupId: string) => {
+    const pages = browserGroups.find(group => group.space.id === groupId)?.pages ?? [];
+    const page = pages.find(tab => tab.id === lastGroupPage.current[groupId]) ?? pages[0];
+    setRailPeek(false);
+    if (page) browserAction(window.bridge.selectInAppBrowserTab(page.id));
+  }, [browserAction, browserGroups]);
   const backToApp = useCallback(() => {
+    // The first time a group is hidden, say that its pages go on running.
+    if (tabGroup && !groupLeaveTold()) {
+      setGroupNotice({ id: tabGroup.space.id, text: `${tabGroup.space.name} is hidden. Its pages keep running.` });
+      tellGroupLeave();
+    }
     browserAction(window.bridge.hideInAppBrowser());
-  }, [browserAction]);
+  }, [browserAction, tabGroup]);
   /** Issues, pull requests and Jira tickets shown over the page, the one opened last on top. */
   const [layers, setLayers] = useState<ZoomedReference[]>([]);
   // Coming back from an item or a web page is when a pick may have finished: Today, Lately and Growth read again.
@@ -931,7 +954,9 @@ function AppContent() {
       '--page-beside-width': `${besideShown ? pageBesideWidth : 0}px`,
       '--work-list-width': listHidden ? '0px' : `${workListPane.width}px`,
     } as CSSProperties}>
-      {!inSettings && <BrowserRail state={browser} peek={railPeek} onPeek={setRailPeek} error={browserError}
+      {!inSettings && <BrowserRail state={railBrowser} groups={browserGroups} groupWaiting={{}} onOpenGroup={openGroup}
+        onGroupBeside={groupId => { setBeside(true); saveBeside(true); openGroup(groupId); }} onGroupError={setBrowserError}
+        peek={railPeek} onPeek={setRailPeek} error={browserError}
         places={<RailPlaces current={currentPlace} onNavigate={openPlace} githubConnected={githubConnected} jiraConnected={jiraConnected}
           googleConnected={googleConnected} />}
         tools={<RailTools current={currentPlace} onNavigate={openPlace} githubConnected={githubConnected} />}
@@ -1100,12 +1125,26 @@ function AppContent() {
         </div>
       )}
       {besideShown && <BesideEdge width={pageBesideWidth} room={room} onWidth={setWantedBesideWidth} />}
-      {browserTab && <InAppBrowser tab={browserTab} tabs={browser.tabs} spaces={browser.spaces} railPeek={railPeek && !inSettings} beside={besideShown}
+      {browserTab && <InAppBrowser tab={browserTab} group={tabGroup} tabs={browser.tabs} spaces={browserSpaces} railPeek={railPeek && !inSettings} beside={besideShown}
         besideFits={besideFits(room)} onBeside={on => { setBeside(on); saveBeside(on); }}
         error={browserError} onError={setBrowserError} onBack={backToApp}
         assistantOn={assistantEnabled} onStartTask={draft => void startTaskWithDraft(draft)}
         attachTo={attachTarget?.name ?? null} onAttach={attachPage} />}
+      {groupNotice && <Toast key={groupNotice.id} text={groupNotice.text} actionLabel="Show" durationMs={8000}
+        onUndo={() => { setGroupNotice(null); openGroup(groupNotice.id); }} onDismiss={() => setGroupNotice(null)} />}
     </div>
     </FocusBreakProvider>
   );
+}
+
+const GROUP_LEAVE_KEY = 'shifting.group-leave-told';
+
+function groupLeaveTold(): boolean {
+  try { return localStorage.getItem(GROUP_LEAVE_KEY) === '1'; }
+  catch { return true; }
+}
+
+function tellGroupLeave(): void {
+  try { localStorage.setItem(GROUP_LEAVE_KEY, '1'); }
+  catch { /* said again next time */ }
 }

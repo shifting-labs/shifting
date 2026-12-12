@@ -15,10 +15,19 @@ import { useCallback, useEffect, useRef, useState, type DragEvent, type Keyboard
 import { Bookmark, ChevronDown, ChevronRight, ChevronsLeft, ChevronsRight, EyeOff, Globe, History, Pencil, Pin, Plus, TriangleAlert, Volume2, VolumeX, X } from 'lucide-react';
 import { useRenameDraft } from './renameDraft';
 import type { BrowserSpace, InAppBrowserState, InAppBrowserTab } from './types';
+import { GroupRow, type BrowserGroup } from './BrowserGroup';
 import { host } from './webAddress';
 
 type Props = {
+  /** The browser, its spaces without the groups. */
   state: InAppBrowserState;
+  /** Each group, as one row above the spaces; its pages show in the group, not in the column. */
+  groups: BrowserGroup[];
+  /** Items each group has waiting on Home, by group id. */
+  groupWaiting: Record<string, number>;
+  onOpenGroup: (groupId: string) => void;
+  onGroupBeside: (groupId: string) => void;
+  onGroupError: (message: string) => void;
   /** Popped out from its foot: the column shows its names over the page beside it, moving nothing. */
   peek: boolean;
   onPeek: (open: boolean) => void;
@@ -117,7 +126,7 @@ function PageRow({ tab, space, active, expanded, dropBefore, onSelect, onClose, 
   );
 }
 
-export default function BrowserRail({ state, peek, onPeek, error, places, tools, onNewPage, onClosePrivate, onSelect, onClose, onRename, onMove, onMute }: Props) {
+export default function BrowserRail({ state, groups, groupWaiting, onOpenGroup, onGroupBeside, onGroupError, peek, onPeek, error, places, tools, onNewPage, onClosePrivate, onSelect, onClose, onRename, onMove, onMute }: Props) {
   const [dragging, setDragging] = useState<string | null>(null);
   const expanded = peek;
   const rail = useRef<HTMLDivElement>(null);
@@ -205,7 +214,9 @@ export default function BrowserRail({ state, peek, onPeek, error, places, tools,
   };
   const endMark = (isPinned: boolean, spaceId: string) =>
     dragging !== null && drop?.before === null && drop.pinned === isPinned && drop.spaceId === spaceId ? ' is-drop-end' : '';
-  const shared = state.tabs.filter(tab => !tab.private);
+  const inGroups = new Set(groups.map(group => group.space.id));
+  const shared = state.tabs.filter(tab => !tab.private && !inGroups.has(tab.spaceId));
+  const activeGroup = groups.find(group => group.pages.some(tab => tab.id === state.activeTabId))?.space.id ?? null;
   const privately = state.tabs.filter(tab => tab.private);
   const pages = (tabs: InAppBrowserTab[], spaceId: string, label: string) => {
     const pinned = tabs.filter(tab => tab.pinned);
@@ -247,10 +258,18 @@ export default function BrowserRail({ state, peek, onPeek, error, places, tools,
       }}
       // Picking a place or a page while popped out goes there and puts the column back.
       onClickCapture={event => {
-        if (peek && (event.target as Element).closest('.app-sidebar__item:not([aria-expanded]), .browser-rail__page, .browser-rail__new')) onPeek(false);
+        if (peek && (event.target as Element).closest('.app-sidebar__item:not([aria-expanded]), .browser-rail__page:not(.group-row .browser-rail__page), .browser-rail__new')) onPeek(false);
       }}>
       {places}
       <nav className="browser-rail__pages" aria-label="Web pages">
+        {groups.length > 0 && <>
+          <div className="browser-rail__group" role="group" aria-label="Groups">
+            {groups.map(group => <GroupRow key={group.space.id} group={group} active={activeGroup === group.space.id} expanded={expanded}
+              waiting={groupWaiting[group.space.id] ?? 0} onOpen={() => onOpenGroup(group.space.id)} onBeside={() => onGroupBeside(group.space.id)}
+              onError={onGroupError} />)}
+          </div>
+          <hr />
+        </>}
         {state.spaces.length < 2 ? pages(shared, state.spaces[0]?.id ?? '', '') : state.spaces.map(space => {
           const own = shared.filter(tab => tab.spaceId === space.id);
           const open = !folded.includes(space.id);
@@ -284,7 +303,7 @@ export default function BrowserRail({ state, peek, onPeek, error, places, tools,
           </div>
           <div className="browser-rail__group" role="group" aria-label="Private pages">{privately.map(tab => row(tab, privately))}</div>
         </section>}
-        {expanded && state.tabs.length === 0 && <p className="browser-rail__empty">Open a page, then pin it here.</p>}
+        {expanded && shared.length === 0 && privately.length === 0 && groups.length === 0 && <p className="browser-rail__empty">Open a page, then pin it here.</p>}
       </nav>
       <button type="button" className="browser-rail__action browser-rail__new"
         onClick={() => onNewPage()} title="Open a new web page" aria-label="Open a new web page">

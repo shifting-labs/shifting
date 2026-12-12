@@ -14,6 +14,7 @@
 import { flushSync } from 'react-dom';
 import InAppBrowser from '../InAppBrowser';
 import type { BookmarkList, Bridge, BrowserSpace, FindResult, InAppBrowserTab, RecentWebPage, WebDownload } from '../types';
+import type { BrowserGroup } from '../BrowserGroup';
 import { assert, button, changeInput, element, runScenarios, settle, until } from './harness';
 import { createFixtureRoot } from './reactFixture';
 import '../index.css';
@@ -36,6 +37,8 @@ let besideNow = false;
 let appFocused = false;
 /** Downloads the browser starts with. */
 let downloads: WebDownload[] = [];
+/** The group the page is in, for the scenarios about a group's toolbar. */
+let groupNow: BrowserGroup | null = null;
 
 function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: BrowserSpace[] = [{ id: 'default', name: 'Work' }], attachTo: string | null = null) {
   const fixture = createFixtureRoot();
@@ -71,7 +74,7 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
   const onError = (message: string | null) => { if (message !== null) throw new Error(message); };
   const render = (next: InAppBrowserTab) => {
     tab = next;
-    flushSync(() => fixture.root.render(<InAppBrowser tab={tab} tabs={[tab, ...otherTabs]} spaces={spaces} railPeek={false} beside={besideNow} besideFits
+    flushSync(() => fixture.root.render(<InAppBrowser tab={tab} group={groupNow} tabs={[tab, ...otherTabs]} spaces={spaces} railPeek={false} beside={besideNow} besideFits
       onBeside={on => { actions.push(`beside ${on}`); }} error={null} onError={onError} onBack={onBack}
       assistantOn onStartTask={draft => actions.push(`task ${draft}`)} attachTo={attachTo} onAttach={async kind => { actions.push(`attach ${kind}`); }} />));
   };
@@ -815,6 +818,53 @@ async function pageDialogs() {
   finally { browser.dispose(); }
 }
 
+
+async function groupToolbar() {
+  const slack = { id: 'g-slack', name: 'Slack', type: 'slack' as const };
+  const acme = { ...page, id: 'acme', spaceId: slack.id, pinned: true, url: 'https://app.slack.com/client/T1/C1', title: '#release (Channel) - Acme - Slack' };
+  const side = { ...page, id: 'side', spaceId: slack.id, pinned: true, url: 'https://slack.com/signin', title: 'Sign in | Slack' };
+  groupNow = { space: slack, pages: [acme, side] };
+  const browser = mount(acme);
+  const asked: string[] = [];
+  Object.assign(window.bridge, {
+    addBrowserGroupPage: async (id: string, url: string, anyway?: boolean) => { asked.push(`add ${id} ${url} ${anyway === true}`); },
+    removeBrowserGroupPage: async (id: string) => { asked.push(`remove ${id}`); },
+  });
+  try {
+    assert(document.querySelector('.web-address') === null, 'A group page shows its tabs in place of the address bar');
+    assert(document.querySelector('[aria-label="Pin page"], [aria-label="Unpin page"], [aria-label="Ask about this page"], [aria-label="Page menu"]') === null,
+      'A group page has no Pin, Ask or page menu');
+    const names = [...document.querySelectorAll('.group-tab__name')].map(name => name.textContent).join(', ');
+    assert(names === 'Acme, Sign in to Slack', `Each tab is named for its workspace, or its sign-in: ${names}`);
+    assert(element('.group-tab.is-on [role="img"]').getAttribute('aria-label') === 'Live', 'The page in front is live');
+    assert(document.querySelectorAll('[role="img"][aria-label="Signed out"]').length === 1, 'A page on Slack\'s sign-in says it is signed out');
+    element<HTMLButtonElement>('.group-tab:not(.is-on) .group-tab__page').click();
+    assert(browser.actions.at(-1) === 'select side', 'A tab opens its page');
+    button('Add a page').click();
+    await settle();
+    changeInput(element<HTMLInputElement>('input[aria-label="Address"]'), 'status.example.com');
+    button('Add page').click();
+    await settle();
+    assert(element('.group-add__warn').textContent?.includes('Not a Slack page'), 'A page that isn\'t Slack is warned about first');
+    assert(asked.length === 0, 'Nothing is added before the answer');
+    button('Add anyway').click();
+    await until(() => asked.length === 1, 'Add anyway adds the page');
+    assert(asked[0].startsWith('add g-slack https://status.example.com') && asked[0].endsWith(' true'), `It is added as a page not read: ${asked[0]}`);
+    button('Remove Acme').click();
+    await settle();
+    assert(element('.sh-confirm-dialog').textContent?.includes('moves to checks every 15 minutes'), 'Removing a live page says it moves to checks');
+    button('Remove page').click();
+    await until(() => asked.length === 2, 'Remove page removes it');
+    assert(asked[1] === 'remove acme', 'The right page goes');
+    button('Back to app').click();
+    assert(browser.back() === 1, 'Back to app hides the group');
+  }
+  finally {
+    groupNow = null;
+    browser.dispose();
+  }
+}
+
 export const run = () => runScenarios([
   ['The passkey picker, a site\'s sign-in box and the certificate warning show in the page area and answer through main', pageDialogs],
   ['A sign-in offers to save it in a bar, a changed one offers Update, and the key fills a saved one', passwords],
@@ -831,6 +881,7 @@ export const run = () => runScenarios([
   ['New pages focus the address field, search plain words, and enable page controls after navigation', blankPage],
   ['New pages list the pages opened lately, fold a long list, reopen a chosen page and clear', recentPages],
   ['A private page says so, has no Pin, Ask or Pop out, opens another, and its New page lists no History', privatePage],
+  ['A group page shows its group\'s tabs with how each stands, adds a page with a warning when it isn\'t Slack, and removes one', groupToolbar],
   ['Attach picture holds the page still to drag a box, scrolls to 3 screens, takes the visible part on Return, and Attach page text reads the page',
     attachPage],
 ]);

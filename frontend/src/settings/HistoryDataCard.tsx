@@ -29,7 +29,7 @@ export function HistoryDataCard() {
   const countBookmarks = () => window.bridge.listBookmarks().then(list => setBookmarks(list.items.filter(item => item.kind === 'page').length), () => {});
   useEffect(() => {
     let current = true;
-    void window.bridge.getInAppBrowserState().then(state => { if (current) setSpaces(state.spaces); }, () => {});
+    void window.bridge.getInAppBrowserState().then(state => { if (current) setSpaces(state.spaces.filter(space => !space.type)); }, () => {});
     void window.bridge.listBookmarks().then(list => { if (current) setBookmarks(list.items.filter(item => item.kind === 'page').length); }, () => {});
     return () => { current = false; };
   }, []);

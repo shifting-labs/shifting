@@ -11,7 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import type { BrowserGroupType } from './types';
+import type { BrowserGroupType, InAppBrowserTab } from './types';
+import { host } from './webAddress';
 
 /**
  * What each kind of group is: which pages fit it, and whether its pages are live, which means they load at launch, never
@@ -19,8 +20,12 @@ import type { BrowserGroupType } from './types';
  * settings tab; the group's layout stays the same.
  */
 export const GROUP_TYPES: Record<BrowserGroupType, GroupKind> = {
-  plain: { label: 'Plain', live: false, fits: () => true, inPage: () => false, firstPage: null },
-  slack: { label: 'Slack', live: true, fits: slackAddress, inPage: url => hostOf(url) === 'app.slack.com', firstPage: 'https://app.slack.com/client' },
+  plain: { label: 'Plain', live: false, fits: () => true, inPage: () => false, signedIn: () => true, firstPage: null },
+  slack: {
+    label: 'Slack', live: true, fits: slackAddress, inPage: url => hostOf(url) === 'app.slack.com',
+    // Slack's app lives under app.slack.com/client/<team>; any other Slack address is a sign-in step.
+    signedIn: url => url.startsWith('https://app.slack.com/client/T'), firstPage: 'https://app.slack.com/client',
+  },
 };
 
 type GroupKind = {
@@ -30,9 +35,32 @@ type GroupKind = {
   fits: (url: string) => boolean;
   /** A link to this address stays in the page that opened it, as the app's own pages do. */
   inPage: (url: string) => boolean;
+  /** A page at this address is past signing in. */
+  signedIn: (url: string) => boolean;
   /** Where a new group of this kind starts. */
   firstPage: string | null;
 };
+
+/** How a group's page stands for its tab: read live, loading, waiting for a sign-in, or not one the group reads. */
+export type GroupPageState = 'live' | 'loading' | 'signed-out' | 'not-read';
+
+export function groupPageState(type: BrowserGroupType, tab: Pick<InAppBrowserTab, 'url' | 'loading'>): GroupPageState | null {
+  const kind = GROUP_TYPES[type];
+  if (!kind.live) return null;
+  if (!kind.fits(tab.url)) return 'not-read';
+  if (tab.loading) return 'loading';
+  return kind.signedIn(tab.url) ? 'live' : 'signed-out';
+}
+
+/** A group page's name: the one the user gave it, else, for Slack, the workspace its title names, else its title or site. */
+export function groupPageName(type: BrowserGroupType, tab: Pick<InAppBrowserTab, 'name' | 'title' | 'url'>): string {
+  if (tab.name) return tab.name;
+  // Slack titles its pages "#release (Channel) - Acme - Slack".
+  const parts = type === 'slack' && GROUP_TYPES.slack.fits(tab.url) ? tab.title.split(' - ') : [];
+  if (parts.length >= 3 && parts[parts.length - 1] === 'Slack') return parts[parts.length - 2].trim();
+  if (type === 'slack' && GROUP_TYPES.slack.fits(tab.url) && !GROUP_TYPES.slack.signedIn(tab.url)) return 'Sign in to Slack';
+  return tab.title || host(tab.url) || 'New page';
+}
 
 export function isGroupType(value: unknown): value is BrowserGroupType {
   return typeof value === 'string' && Object.hasOwn(GROUP_TYPES, value);

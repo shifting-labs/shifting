@@ -25,6 +25,6 @@ it('moves, pins and mutes pages, groups them by space, names icons and pops the 
       const results = await window.webContents.executeJavaScript('BrowserRail.run()');
     `,
   });
-  expect(results).toHaveLength(16);
+  expect(results).toHaveLength(17);
   expect(results.filter(result => result.error)).toEqual([]);
 }, deadline(30_000));

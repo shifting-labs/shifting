@@ -32,6 +32,8 @@ import '../css/settings-window.css';
 
 const WORK: BrowserSpace = { id: 'default', name: 'Work' };
 const PERSONAL: BrowserSpace = { id: 'personal', name: 'Personal' };
+/** No groups, for the scenarios about pages and spaces. */
+const NO_GROUPS = { groups: [], groupWaiting: {}, onOpenGroup: () => {}, onGroupBeside: () => {}, onGroupError: () => {} };
 
 function page(id: string, pinned = false, sound: Partial<Pick<InAppBrowserTab, 'audible' | 'muted' | 'spaceId' | 'asleep' | 'private'>> = {}): InAppBrowserTab {
   return {
@@ -47,7 +49,7 @@ function mount(tabs: InAppBrowserTab[], spaces = [WORK], activeTabId: string | n
   const newPages: (string | undefined)[] = [];
   let closedPrivate = 0;
   const render = (next: InAppBrowserTab[]) => flushSync(() => fixture.root.render(
-    <BrowserRail state={{ tabs: next, activeTabId, spaces, linksSpace: null }} peek onPeek={() => {}} error={null} places={null} tools={null}
+    <BrowserRail {...NO_GROUPS} state={{ tabs: next, activeTabId, spaces, linksSpace: null }} peek onPeek={() => {}} error={null} places={null} tools={null}
       onClosePrivate={() => { closedPrivate++; }} onNewPage={space => newPages.push(space)}
       onSelect={() => {}} onClose={() => {}} onRename={() => {}}
       onMove={(id, before, pinned) => moves.push([id, before, pinned])} onMute={(id, muted) => mutes.push([id, muted])} />,
@@ -469,7 +471,7 @@ async function windowRow() {
   const render = (hidden: boolean, fullScreen = false, inactive = false) => flushSync(() => fixture.root.render(
     <div className={`browser-workspace${hidden ? ' is-banded' : ''}${fullScreen ? ' is-full-screen' : ''}${inactive ? ' is-inactive' : ''}`}
       style={{ '--browser-rail-width': '40px', '--work-list-width': hidden ? '0px' : '320px' } as CSSProperties}>
-      <BrowserRail state={{ tabs: [], activeTabId: null, spaces: [WORK], linksSpace: null }} peek={false} onPeek={() => {}} error={null}
+      <BrowserRail {...NO_GROUPS} state={{ tabs: [], activeTabId: null, spaces: [WORK], linksSpace: null }} peek={false} onPeek={() => {}} error={null}
         places={null} tools={null} onClosePrivate={() => {}} onNewPage={() => {}} onSelect={() => {}} onClose={() => {}} onRename={() => {}} onMove={() => {}} onMute={() => {}} />
       <div className="app-surfaces"><div className="app-shell">
         {!hidden && <aside className="app-sidebar" style={{ width: 320, flexBasis: 320 }}><div className="app-sidebar__traffic" /></aside>}
@@ -548,7 +550,7 @@ async function peekAndTips() {
     const [peek, setPeek] = useState(false);
     return (
       <div className="browser-workspace is-banded" style={{ '--browser-rail-width': '40px', '--work-list-width': '0px' } as CSSProperties}>
-        <BrowserRail state={{ tabs: [page('a')], activeTabId: null, spaces: [WORK], linksSpace: null }} peek={peek} onPeek={setPeek} error={null}
+        <BrowserRail {...NO_GROUPS} state={{ tabs: [page('a')], activeTabId: null, spaces: [WORK], linksSpace: null }} peek={peek} onPeek={setPeek} error={null}
           places={<RailPlaces current="pulls" onNavigate={place => visits.push(place)} githubConnected jiraConnected={false} googleConnected={false} />}
           tools={<UpdateAction state={update} onClick={() => {}} />} onClosePrivate={() => {}} onNewPage={() => {}} onSelect={() => {}} onClose={() => {}} onRename={() => {}} onMove={() => {}} onMute={() => {}} />
         <div className="app-surfaces"><div className="app-shell">
@@ -687,6 +689,43 @@ async function cloudHost() {
   finally { fixture.dispose(); }
 }
 
+
+async function groupsInRail() {
+  const fixture = createFixtureRoot();
+  const opened: string[] = [];
+  const slack = { id: 'g-slack', name: 'Slack', type: 'slack' as const };
+  const docs = { id: 'g-docs', name: 'Docs', type: 'plain' as const };
+  const live = { ...page('acme', true, { spaceId: slack.id }), url: 'https://app.slack.com/client/T1/C1', title: '#release (Channel) - Acme - Slack' };
+  const out = { ...page('side', true, { spaceId: slack.id }), url: 'https://slack.com/signin', title: 'Sign in | Slack' };
+  const groups = [{ space: slack, pages: [live, out] }, { space: docs, pages: [] }];
+  const render = (peek: boolean) => flushSync(() => fixture.root.render(
+    <BrowserRail groups={groups} groupWaiting={{ [slack.id]: 4 }} onOpenGroup={id => opened.push(id)} onGroupBeside={() => {}} onGroupError={() => {}}
+      state={{ tabs: [page('a'), live, out], activeTabId: null, spaces: [WORK], linksSpace: null }} peek={peek} onPeek={() => {}} error={null} places={null} tools={null}
+      onClosePrivate={() => {}} onNewPage={() => {}} onSelect={() => {}} onClose={() => {}} onRename={() => {}} onMove={() => {}} onMute={() => {}} />));
+  try {
+    render(false);
+    const slackRow = button('Slack group, 4 on Home, needs signing in');
+    assert(slackRow.querySelector('.group-row__badge')?.textContent === '4', 'Folded, the group shows its waiting count as a badge');
+    assert(slackRow.querySelector('.group-row__dot') !== null, 'Folded, a page that needs signing in shows a dot');
+    assert(document.querySelector('[aria-label="#release (Channel) - Acme - Slack (pinned)"]') === null, 'A group\'s pages stay out of the column');
+    assert(document.querySelector('[aria-label="Page a"]') !== null, 'Ordinary pages still show');
+    render(true);
+    assert(button('Slack group, 4 on Home, needs signing in').querySelector('.group-row__meta')?.textContent === '4', 'Unfolded, the count shows beside the name');
+    button('Slack group, 4 on Home, needs signing in').click();
+    assert(opened.join() === slack.id, 'Picking the group opens it');
+    button('Slack group menu').click();
+    await settle();
+    const remove = [...document.querySelectorAll<HTMLButtonElement>('.group-menu [role="menuitem"]')].find(item => item.textContent?.startsWith('Remove group'));
+    assert(remove !== undefined, 'The group menu offers Remove group');
+    assert(remove.disabled && remove.textContent?.includes('Remove its 2 pages first'), 'Remove group waits until its pages are gone, and says so');
+    button('Docs group').click();
+    await settle();
+    assert(element('[aria-label="Add a page to Docs"]').textContent?.includes('No pages yet'), 'An empty group asks for a page');
+    assert(opened.length === 1, 'An empty group has no page to open');
+  }
+  finally { fixture.dispose(); }
+}
+
 export const run = () => runScenarios([
   ['The window row keeps its buttons in one place, and a page\'s own bar moves up beside them when the list is hidden', windowRow],
   ['The column names an icon at once, and pops all its names out over the page from its foot', peekAndTips],
@@ -703,5 +742,6 @@ export const run = () => runScenarios([
   ['A page playing sound shows a speaker that mutes it', soundMark],
   ['A sleeping page is faded and says so in its tooltip', sleepingPage],
   ['Private pages sit in their own group at the end, with a count and Close all', privateGroup],
+  ['A group is one row in the column, with its waiting count and a sign-in mark, a menu, and a prompt when empty', groupsInRail],
   ['The Mac lists its Cloud host under its server and opens the host’s own window; that window names the host at the top', cloudHost],
 ]);

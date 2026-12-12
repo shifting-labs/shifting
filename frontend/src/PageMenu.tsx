@@ -19,7 +19,8 @@ import type { BrowserSpace, InAppBrowserTab } from './types';
 import { markdownLink } from './markdownLink';
 import { zoomLabel } from './zoomSteps';
 
-function Item({ icon, label, detail, keys, disabled, onSelect }: { icon: ReactNode; label: ReactNode; detail?: string; keys?: string; disabled?: boolean; onSelect: () => void }) {
+/** One row of a page or group menu; a disabled one can say why in its detail. */
+export function MenuItem({ icon, label, detail, keys, disabled, onSelect }: { icon: ReactNode; label: ReactNode; detail?: string; keys?: string; disabled?: boolean; onSelect: () => void }) {
   return <button type="button" role="menuitem" className={`page-menu__item${detail === undefined ? '' : ' has-detail'}`} disabled={disabled} onClick={onSelect}>
     <span className="page-menu__icon" aria-hidden="true">{icon}</span>
     <span className="page-menu__label">{label}{detail !== undefined && <span className="page-menu__detail">{detail}</span>}</span>
@@ -59,23 +60,23 @@ export default function PageMenu({ tab, spaces, run, onFind, onDownloads, onSett
     return () => { current = false; };
   }, []);
   return <div ref={host} className="page-menu" role="menu" aria-label="Page menu">
-    <Item icon={<Copy size={14} />} label="Copy link" keys="⇧⌘C" disabled={!web} onSelect={pick(() => navigator.clipboard.writeText(tab.url))} />
-    <Item icon={<FileText size={14} />} label="Copy as Markdown link" disabled={!web}
+    <MenuItem icon={<Copy size={14} />} label="Copy link" keys="⇧⌘C" disabled={!web} onSelect={pick(() => navigator.clipboard.writeText(tab.url))} />
+    <MenuItem icon={<FileText size={14} />} label="Copy as Markdown link" disabled={!web}
       onSelect={pick(() => navigator.clipboard.writeText(markdownLink(tab.name ?? tab.title, tab.url)))} />
     <div className="page-menu__sep" role="separator" />
-    <Item icon={<ScanLine size={14} />} label="Attach picture to a task…" detail={attachTo === null ? 'Add a workspace first' : `To ${attachTo}`}
+    <MenuItem icon={<ScanLine size={14} />} label="Attach picture to a task…" detail={attachTo === null ? 'Add a workspace first' : `To ${attachTo}`}
       disabled={!web || attachTo === null} onSelect={() => { onClose(); onAttachPicture(); }} />
-    <Item icon={<FileText size={14} />} label="Attach page text to a task" detail={attachTo === null ? 'Add a workspace first' : `To ${attachTo}`}
+    <MenuItem icon={<FileText size={14} />} label="Attach page text to a task" detail={attachTo === null ? 'Add a workspace first' : `To ${attachTo}`}
       disabled={!web || attachTo === null} onSelect={() => { onClose(); onAttachText(); }} />
-    <Item icon={<PanelsTopLeft size={14} />} label="Pop out" disabled={!web || tab.private} onSelect={pick(() => window.bridge.inAppPopOut(tab.id))} />
-    <Item icon={<Columns2 size={14} />} label={beside ? 'Show over the app' : 'Show beside the app'} disabled={!beside && !besideFits}
+    <MenuItem icon={<PanelsTopLeft size={14} />} label="Pop out" disabled={!web || tab.private} onSelect={pick(() => window.bridge.inAppPopOut(tab.id))} />
+    <MenuItem icon={<Columns2 size={14} />} label={beside ? 'Show over the app' : 'Show beside the app'} disabled={!beside && !besideFits}
       onSelect={pick(() => onBeside(!beside))} />
-    {others.map(space => <Item key={space.id} icon={<SpaceTile space={space} spaces={spaces} />} label={`Open in ${space.name}`} disabled={!web}
+    {others.map(space => <MenuItem key={space.id} icon={<SpaceTile space={space} spaces={spaces} />} label={`Open in ${space.name}`} disabled={!web}
       onSelect={pick(() => window.bridge.openInAppBrowser(tab.url, space.id))} />)}
     {browsers !== null && browsers.length > 0 && <div className="page-menu__heading" role="presentation">Open in another browser</div>}
-    {browsers?.map(browser => <Item key={browser.path} icon={<ExternalLink size={14} />} label={browser.name} disabled={!web}
+    {browsers?.map(browser => <MenuItem key={browser.path} icon={<ExternalLink size={14} />} label={browser.name} disabled={!web}
       onSelect={pick(() => window.bridge.openInOtherBrowser(tab.url, browser.path))} />)}
-    {browsers?.length === 0 && <Item icon={<ExternalLink size={14} />} label="Open in default browser" disabled={!web}
+    {browsers?.length === 0 && <MenuItem icon={<ExternalLink size={14} />} label="Open in default browser" disabled={!web}
       onSelect={pick(() => window.bridge.openExternal(tab.url))} />}
     <div className="page-menu__sep" role="separator" />
     <div className="page-menu__zoom" role="group" aria-label="Zoom">
@@ -86,14 +87,14 @@ export default function PageMenu({ tab, spaces, run, onFind, onDownloads, onSett
       <button type="button" className="page-menu__step" aria-label="Zoom in" title="Zoom in (⌘+)" disabled={!web}
         onClick={() => run(window.bridge.zoomInAppPage(tab.id, 'in'))}><Plus size={14} /></button>
     </div>
-    <Item icon={<Search size={14} />} label="Find in page" keys="⌘F" disabled={!web} onSelect={() => { onClose(); onFind(); }} />
-    <Item icon={<Printer size={14} />} label="Print…" keys="⌘P" disabled={!web} onSelect={pick(() => window.bridge.printInAppPage(tab.id))} />
+    <MenuItem icon={<Search size={14} />} label="Find in page" keys="⌘F" disabled={!web} onSelect={() => { onClose(); onFind(); }} />
+    <MenuItem icon={<Printer size={14} />} label="Print…" keys="⌘P" disabled={!web} onSelect={pick(() => window.bridge.printInAppPage(tab.id))} />
     <div className="page-menu__sep" role="separator" />
-    <Item icon={<EyeOff size={14} />} label="New private page" keys="⇧⌘P" onSelect={pick(() => window.bridge.newPrivateInAppBrowserPage())} />
-    <Item icon={<RotateCcw size={14} />} label="Reopen closed page" keys="⇧⌘T" onSelect={pick(() => window.bridge.reopenClosedInAppPage())} />
-    <Item icon={<Clock size={14} />} label="History" keys="⌘Y" onSelect={pick(() => window.bridge.openInAppHistory())} />
-    <Item icon={<Bookmark size={14} />} label="Bookmarks" keys="⌥⌘B" onSelect={pick(() => window.bridge.openInAppBookmarks())} />
-    <Item icon={<Download size={14} />} label="Downloads" onSelect={() => { onClose(); onDownloads(); }} />
-    <Item icon={<Settings size={14} />} label="Browser settings" onSelect={() => { onClose(); onSettings(); }} />
+    <MenuItem icon={<EyeOff size={14} />} label="New private page" keys="⇧⌘P" onSelect={pick(() => window.bridge.newPrivateInAppBrowserPage())} />
+    <MenuItem icon={<RotateCcw size={14} />} label="Reopen closed page" keys="⇧⌘T" onSelect={pick(() => window.bridge.reopenClosedInAppPage())} />
+    <MenuItem icon={<Clock size={14} />} label="History" keys="⌘Y" onSelect={pick(() => window.bridge.openInAppHistory())} />
+    <MenuItem icon={<Bookmark size={14} />} label="Bookmarks" keys="⌥⌘B" onSelect={pick(() => window.bridge.openInAppBookmarks())} />
+    <MenuItem icon={<Download size={14} />} label="Downloads" onSelect={() => { onClose(); onDownloads(); }} />
+    <MenuItem icon={<Settings size={14} />} label="Browser settings" onSelect={() => { onClose(); onSettings(); }} />
   </div>;
 }
