@@ -41,6 +41,8 @@ import '../../css/base.css';
 // The Summary's frame is styled by the review's sheets, which the app loads after the pull request's.
 import '../../css/agent-review.css';
 import '../../css/review-summary.css';
+// The Assistant bar's room in the window's top row, which the app loads with the bar.
+import '../../css/assistant.css';
 
 export async function run(keepMounted = false, showChanges = false, zoomChanges = false): Promise<string> {
   const desktop = installDesktopFixture();
@@ -418,6 +420,12 @@ export async function taskHeaderLayout(): Promise<string> {
       const overview = header.querySelector<HTMLElement>('.agt-overview-toggle');
       if (overview !== null) assert(getComputedStyle(overview).position === 'static', 'Starting tasks must keep overview inside the action group');
       if (label === 'Thumbnail') assert(header.querySelector('button, input, [tabindex]') === null, 'A thumbnail header must remain noninteractive');
+    }
+    // The Assistant bar sits in the window's top row, so a task's panel bar leaves it room only when it is that row.
+    for (const [frame, room] of [['ws-frame', '6px'], ['zoom-card', '6px'], ['zoom-card is-full', '324px']]) {
+      host.innerHTML = `<div class="browser-workspace"><div class="${frame}"><aside class="agt-panel"><div class="tb-panel"></div></aside></div></div>`;
+      const padding = getComputedStyle(element('.tb-panel', host)).paddingRight;
+      assert(padding === room, `A task's panel bar in ${frame} must end ${room} before the edge: ${padding}`);
     }
     host.replaceChildren();
     const renamed: string[] = [];
