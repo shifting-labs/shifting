@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { expect, it } from 'vitest';
-import { fitsType, groupPageName, groupPageState, isPageType, PAGE_TYPES, typeFor } from './browserGroups';
+import { fitsType, groupPageName, groupPageState, isPageType, PAGE_TYPES, pageTeam, typeFor } from './browserGroups';
 
 it('fits only Slack\'s own https addresses to a Slack page, and any address to a plain one', () => {
   for (const url of ['https://app.slack.com/client', 'https://acme.slack.com/', 'https://files.slack.com/files-pri/x', 'https://slack.com/signin']) {
@@ -48,4 +48,9 @@ it('names a Slack page by its workspace, also while Slack counts unread items in
   expect(page('new-channel (Channel) - Acme - 3 new items - Slack')).toBe('Acme');
   expect(page('Alex (DM) - Acme Labs - 1 new item - Slack')).toBe('Acme Labs');
   expect(page('new-channel (Channel) - Acme - Slack', 'plain')).toBe('new-channel (Channel) - Acme - Slack');
+});
+
+it('knows a Slack page\'s workspace by its address', () => {
+  expect([pageTeam('https://app.slack.com/client/T1/C1'), pageTeam('https://app.slack.com/client/E07ORG/C1'), pageTeam('https://app.slack.com/client'),
+    pageTeam('https://slack.com/signin'), pageTeam('https://app.slack.com/client/T1x')]).toEqual(['T1', 'E07ORG', null, null, null]);
 });

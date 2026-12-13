@@ -13,6 +13,7 @@
  */
 import fs from 'node:fs';
 import type { WebContents } from 'electron';
+import { pageTeam } from './browserGroups';
 import { writePrivateJson } from './privateFile';
 
 /**
@@ -68,12 +69,6 @@ type Backend = {
 type Page = { contents: WebContents; groupId: string };
 /** A thread read from a group's page: its first message, then each reply, with Slack's structure. */
 export type GroupThread = { channelId: string; posts: { ts: string; authorId: string; authorName: string; text: string; blocks: string | null }[] };
-
-/** The workspace a Slack page shows, from its address: app.slack.com/client/<team>/… */
-export function pageTeam(url: string): string | null {
-  // An Enterprise Grid organization names its pages by the organization's id, E…, in place of a workspace's T….
-  return /^https:\/\/app\.slack\.com\/client\/([TE][A-Z0-9]+)(?:[/?#]|$)/.exec(url)?.[1] ?? null;
-}
 
 /** The message events in one frame of Slack's live stream; anything else in it is left out. */
 export function frameMessages(payload: string): SlackEvent[] {

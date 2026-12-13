@@ -66,6 +66,12 @@ export function groupPageName(tab: Pick<InAppBrowserTab, 'name' | 'title' | 'url
   return tab.title || host(tab.url) || 'New page';
 }
 
+/** The workspace a Slack page shows, from its address: app.slack.com/client/<team>/… */
+export function pageTeam(url: string): string | null {
+  // An Enterprise Grid organization names its pages by the organization's id, E…, in place of a workspace's T….
+  return /^https:\/\/app\.slack\.com\/client\/([TE][A-Z0-9]+)(?:[/?#]|$)/.exec(url)?.[1] ?? null;
+}
+
 export function isPageType(value: unknown): value is PageType {
   return typeof value === 'string' && Object.hasOwn(PAGE_TYPES, value);
 }

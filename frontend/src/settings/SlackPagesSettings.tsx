@@ -14,10 +14,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button } from '@shifting/ui/slate';
 import { ChevronRight, EyeOff, Hash, Lock, Radio, RotateCw, Search } from 'lucide-react';
-import type { SlackGroupChannelDto, SlackGroupChannelRule, SlackGroupDay, SlackGroupReach, SlackGroupWorkspaceDto } from './types';
+import type { SlackGroupChannelDto, SlackGroupChannelRule, SlackGroupDay, SlackGroupReach, SlackGroupWorkspaceDto } from '../types';
 import { relativeTime } from '@shifting/ui/relativeTime';
-import { WorkspaceTile as Tile } from './BrowserGroup';
-import './css/slack-group-settings.css';
+import { WorkspaceTile as Tile } from '../BrowserGroup';
+import '../css/slack-group-settings.css';
 
 const REACH: Record<SlackGroupReach, string> = { EVERY_MESSAGE: 'Every message', MENTIONS: 'Mentions only', CATCH_UP: 'Catch-up', OFF: 'Off' };
 const DAYS: [SlackGroupDay, string][] = [['MONDAY', 'Mo'], ['TUESDAY', 'Tu'], ['WEDNESDAY', 'We'], ['THURSDAY', 'Th'], ['FRIDAY', 'Fr'], ['SATURDAY', 'Sa'], ['SUNDAY', 'Su']];
@@ -47,7 +47,7 @@ function ReachSelect({ label, value, onPick, catchUp = false }: { label: string;
  * A Slack group's Settings tab: each signed-in workspace, live while a page shows it or checked on its schedule, then the
  * picked workspace's DMs, team mentions and channels, with what each brings to Home.
  */
-export default function SlackGroupSettings({ onError }: { onError: (message: string) => void }) {
+export default function SlackPagesSettings({ onError }: { onError: (message: string) => void }) {
   const [workspaces, setWorkspaces] = useState<SlackGroupWorkspaceDto[] | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [channels, setChannels] = useState<SlackGroupChannelDto[] | null>(null);

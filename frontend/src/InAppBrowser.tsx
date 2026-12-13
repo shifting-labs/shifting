@@ -34,7 +34,7 @@ import { zoomLabel } from './zoomSteps';
 import { useFocusBreakSurface } from './focus/background';
 import PictureArea, { type Area, type HeldPicture } from './PictureArea';
 import { GroupTabs, type BrowserGroup } from './BrowserGroup';
-import SlackGroupSettings from './SlackGroupSettings';
+import SlackPagesSettings from './settings/SlackPagesSettings';
 
 type Props = {
   tab: InAppBrowserTab;
@@ -382,7 +382,7 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
       <PasswordWarningBar tab={tab} run={run} />
       <FindBar key={`${tab.id}:${tab.url}`} browserTabId={tab.id} openRequest={findRequest} shortcutHere={pageHasFocus} />
       {error && <div className="inapp-browser__error" role="alert">{error}</div>}
-      {settingsOpen ? <SlackGroupSettings onError={message => onError(message)} /> : <div className="inapp-browser__slot" ref={slotRef}>
+      {settingsOpen ? <SlackPagesSettings onError={message => onError(message)} /> : <div className="inapp-browser__slot" ref={slotRef}>
         {frozen && <img className="inapp-browser__frozen" src={frozen} alt="" />}
         {picking !== null && attachTo !== null && <PictureArea held={picking} target={attachTo} onAttach={attachArea} onCancel={stopPicking}
           onText={() => { stopPicking(); attachText(); }} />}

@@ -17,7 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { WebContents } from 'electron';
-import { conversationAddress, fillSlackBox, frameMessages, groupEvent, pageCall, pageTeam, SlackGroupReader, type GroupEvent, type ReadingPlan, type SlackEvent } from './slackGroup';
+import { conversationAddress, fillSlackBox, frameMessages, groupEvent, pageCall, SlackGroupReader, type GroupEvent, type ReadingPlan, type SlackEvent } from './slackGroup';
 
 vi.mock('electron', () => ({}));
 
@@ -75,9 +75,7 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(directory, { recursive: true, force: true }));
 
-it('knows a page\'s workspace by its address, and the messages in a frame of its stream', () => {
-  expect([pageTeam('https://app.slack.com/client/T1/C1'), pageTeam('https://app.slack.com/client/E07ORG/C1'), pageTeam('https://app.slack.com/client'),
-    pageTeam('https://slack.com/signin'), pageTeam('https://app.slack.com/client/T1x')]).toEqual(['T1', 'E07ORG', null, null, null]);
+it('knows the messages in a frame of a page\'s stream', () => {
   expect(frameMessages('{"type":"message","channel":"D1","ts":"1.1","text":"hi"}')).toEqual([{ type: 'message', channel: 'D1', ts: '1.1', text: 'hi' }]);
   expect(frameMessages('[{"type":"message","channel":"C1","subtype":"message_deleted"},{"type":"presence_change"},{"type":"message"}]'))
     .toEqual([{ type: 'message', channel: 'C1', subtype: 'message_deleted' }]);
