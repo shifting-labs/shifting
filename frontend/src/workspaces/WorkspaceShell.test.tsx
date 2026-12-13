@@ -232,7 +232,8 @@ describe('watched repository workspace UI', () => {
     expect(home).toContain('title="upstream/project · tasks start in this repo"');
     expect(home).toContain('Open tasks · 0');
     expect(home).toContain('aria-label="Describe a task"');
-    expect(home).toContain('agt-headbtn agt-overview-toggle"');
+    // Overview's own Show all link opens the task overview, so its header carries no toggle.
+    expect(home).not.toContain('agt-overview-toggle');
 
     // The route, not component memory, decides which task is open.
     const open = renderToStaticMarkup(

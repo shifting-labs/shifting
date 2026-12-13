@@ -372,7 +372,7 @@ export async function run(): Promise<{ name: string }[]> {
     const homeDraft = element<HTMLTextAreaElement>('.agt-home [aria-label="Describe a task"]');
     changeInput(homeDraft, 'Keep the Home draft');
     await settle();
-    element<HTMLButtonElement>('[aria-label="Show all tasks"]').click();
+    element<HTMLButtonElement>('.agt-open-tasks__head .agt-link').click();
     await until(() => document.querySelector('[aria-label="All tasks"]') !== null, 'Home opens its local overview');
     navigate('new-task');
     await until(() => document.querySelector('[aria-label="All tasks"]') === null && document.activeElement === homeDraft,

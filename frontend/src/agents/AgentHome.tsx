@@ -15,6 +15,7 @@
 import { useAgentAvailability } from './availability';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Eye, EyeOff, Pencil, SquareCheck, Sun } from 'lucide-react';
+import { Button } from '@shifting/ui/slate';
 import AttentionList from '../home/AttentionList';
 import TodayList, { ACTION_ICONS, openTarget, useWideWindow } from '../home/TodayList';
 import { showsToday, todayKeys } from '../home/today';
@@ -78,9 +79,31 @@ function saveHiddenTasks(workspaceId: string, hidden: ReadonlyMap<string, number
   catch { /* A full or disabled store just means the window comes back next time. */ }
 }
 
+const TODAY_FOLDED_KEY = 'sh.home.todayFolded';
+
+/** Whether the user folded Overview's Today card to its icon: one choice for every workspace, kept across restarts. */
+function useTodayFolded(): [boolean, (folded: boolean) => void] {
+  const [folded, setFolded] = useState(() => {
+    try {
+      return window.localStorage.getItem(TODAY_FOLDED_KEY) === '1';
+    }
+    catch {
+      return false;
+    }
+  });
+  const fold = useCallback((next: boolean) => {
+    setFolded(next);
+    try {
+      if (next) window.localStorage.setItem(TODAY_FOLDED_KEY, '1');
+      else window.localStorage.removeItem(TODAY_FOLDED_KEY);
+    }
+    catch { /* A full or disabled store just means the card opens again next time. */ }
+  }, []);
+  return [folded, fold];
+}
+
 interface AgentHomeProps {
   workspaceId: string;
-  headerAction?: React.ReactNode;
   /** "owner/repo", the monitored repository the page belongs to. */
   repository: string;
   /** The workspace's tasks and what they wait on, read once for all its pages. */
@@ -100,7 +123,7 @@ interface AgentHomeProps {
 }
 
 export default function AgentHome({
-  workspaceId, headerAction, repository, taskAttention, attention, bridge: explicitBridge, onOpenTask, onOpenReview, onOpenSettings, onShowAll, onOpenPullRequest, onOpenIssue, onStartIssue, backports,
+  workspaceId, repository, taskAttention, attention, bridge: explicitBridge, onOpenTask, onOpenReview, onOpenSettings, onShowAll, onOpenPullRequest, onOpenIssue, onStartIssue, backports,
 }: AgentHomeProps): React.JSX.Element {
   const live = useCallback((): AgentBridgePort => explicitBridge ?? window.bridge, [explicitBridge]);
   const creation = useAgentTaskCreation({ workspaceId, bridge: live, onOpenTask, taskAttention });
@@ -150,7 +173,6 @@ export default function AgentHome({
   }, [onOpenIssue, onOpenPullRequest, onOpenTask]);
   return (
     <AgentHomeView
-      headerAction={headerAction}
       backports={backports}
       {...creation.composer}
       onAskArtifacts={askArtifacts}
@@ -186,7 +208,7 @@ export default function AgentHome({
 }
 
 export function AgentHomeView({
-  repository, workspaceId = '', headerAction, tasks, reviews = [], onOpenTask, onOpenReview, onShowAll,
+  repository, workspaceId = '', tasks, reviews = [], onOpenTask, onOpenReview, onShowAll,
   activity = {}, changes = {}, hiddenTasks, onHideTask, onRenameTask, now = Date.now(),
   attention = [], handled = {}, viewerLogin = null, onHandledChange = () => {}, onOpenAttention = () => {},
   onStartIssue, attentionError, jiraConnected = false, startup = null, error = null, today, backports = true, ...composer
@@ -219,7 +241,6 @@ export function AgentHomeView({
   onOpenTask: (taskId: string) => void;
   onOpenReview: (review: AgentReviewDto) => void;
   onShowAll: () => void;
-  headerAction?: React.ReactNode;
   error?: string | null;
   /** Which creation step the in-flight create request is in, for the starting screen. */
   startup?: AgentTaskStartupPhase | null;
@@ -229,8 +250,9 @@ export function AgentHomeView({
   const { draft, images = [], laneId, providers, models, selection, busy = false, attaching = false, onDraftChange } = composer;
   const availability = useAgentAvailability(workspaceId);
   const wide = useWideWindow();
+  const [todayFolded, foldToday] = useTodayFolded();
   const attentionScope = useMemo(() => ({ workspaceId, repository }), [workspaceId, repository]);
-  if (busy && !attaching) return <StartingAgentTask {...{ draft, images, laneId, providers, models, selection, startup, error, headerAction }} />;
+  if (busy && !attaching) return <StartingAgentTask {...{ draft, images, laneId, providers, models, selection, startup, error }} />;
   const onToday = todayKeys(today?.agenda ?? null);
   // Open items only: a chip opens the work, and a done or set-aside one has nothing left to start.
   const startHere = today?.agenda?.items.filter(item => item.status === 'open') ?? [];
@@ -238,18 +260,17 @@ export function AgentHomeView({
     ...tasks.map(task => developmentItem(task, activity[task.id] ?? null, changes[task.id] ?? null, providers)),
     ...reviews.map(reviewItem).filter(item => item.state.label === 'Running' || item.state.label === 'Needs you'),
   ].sort((left, right) => Number(right.state.spinning) - Number(left.state.spinning));
-  // A card in the corner beside the page on wide windows, else at the top of the page.
-  const todayCard = today === undefined || !showsToday(today.agenda, 'workspace') ? null : <TodayList today={today} scope="workspace" variant="card" />;
+  // A card in the corner beside the page on wide windows, else at the top of the page; folded, an icon in the corner either way.
+  const todayCard = today === undefined || !showsToday(today.agenda, 'workspace') ? null
+    : <TodayList today={today} scope="workspace" variant="card" onFoldAway={() => foldToday(true)} />;
   return (
     <div className="agt-home">
       <div className="agt-page">
         <div className="agt-page-head">
           {/* The workspace bar above names the workspace; the page is named like its tab, as Tasks and Memory are. */}
           <h1>Overview</h1>
-          <span className="agt-spacer" />
-          {headerAction}
         </div>
-        {!wide && todayCard}
+        {!wide && !todayFolded && todayCard}
         {attentionError && <div className="ws-error" role="alert">{attentionError}</div>}
         <AttentionList
           scope={attentionScope}
@@ -318,7 +339,15 @@ export function AgentHomeView({
           <TaskComposer {...composer} workspaceId={workspaceId} backport={backports} />
         </ComposerDock>
       </div>
-      {wide && todayCard !== null && <aside className="agt-today">{todayCard}</aside>}
+      {todayCard !== null && (wide || todayFolded) && (
+        <aside className={`agt-today${todayFolded ? ' is-folded' : ''}`}>
+          {todayFolded
+            ? <Button variant="ghost" size="icon-sm" className="agt-today-icon" aria-label="Show Today" title="Show Today" onClick={() => foldToday(false)}>
+              <Sun size={16} aria-hidden="true" />
+            </Button>
+            : todayCard}
+        </aside>
+      )}
     </div>
   );
 }

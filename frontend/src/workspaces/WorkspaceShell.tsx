@@ -364,7 +364,6 @@ function WorkspaceContent({ mcpServerId, mcpDraft, mcpAbout, onMcpLaunchTaken, w
       <AgentHome
         workspaceId={workspace.id}
         backports={workspace.capabilities?.forkWorkflows !== false}
-        headerAction={overviewOpen ? undefined : overviewToggle}
         repository={monitoredRepository}
         taskAttention={taskAttention}
         attention={attention}

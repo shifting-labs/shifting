@@ -16,7 +16,7 @@ import { shortDate } from '@shifting/ui/displayText';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
   AlarmClock, ArrowUpRight, Check, ChevronUp, CircleCheck, CircleHelp, Compass, CornerDownRight, Eye, GitMerge, GitPullRequestArrow, Info, Lightbulb,
-  LoaderCircle, MessageSquareReply, Play, RefreshCw, ThumbsDown, TriangleAlert, Undo2, UserRoundCheck, type LucideIcon,
+  LoaderCircle, MessageSquareReply, Minimize2, Play, RefreshCw, ThumbsDown, TriangleAlert, Undo2, UserRoundCheck, type LucideIcon,
 } from 'lucide-react';
 import { useRunningTasks } from '../agents/RunningTasks';
 import type { RunningTask } from '../agents/runningTaskModel';
@@ -124,12 +124,14 @@ export function openTarget(target: AgendaTargetDto): void {
  * the next. A pick done or set aside is one line where it stood, and an Up next sits under the pick it followed. The list ends; when
  * nothing is open it says All caught up.
  */
-export default function TodayList({ today, scope, onOpen = openTarget, variant = 'section' }: {
+export default function TodayList({ today, scope, onOpen = openTarget, variant = 'section', onFoldAway }: {
   today: TodayAgenda;
   scope: TodayScope;
   /** The Assistant panel shows the app before opening, since it can sit beside an open web page. */
   onOpen?: (target: AgendaTargetDto) => void;
   variant?: 'section' | 'card';
+  /** Folds the whole list to an icon; the page that holds it draws the icon. */
+  onFoldAway?: () => void;
 }): React.JSX.Element | null {
   const { agenda, error, mark, gotIt, start, reload } = today;
   const [sheet, setSheet] = useState(false);
@@ -182,6 +184,7 @@ export default function TodayList({ today, scope, onOpen = openTarget, variant =
           <button type="button" className="today-fact today-fact--button" aria-haspopup="dialog" title="How picks are chosen" onClick={() => setSheet(true)}>
             <CircleHelp size={14} aria-hidden="true" />Why these
           </button>
+          {onFoldAway !== undefined && <IconButton label="Fold Today" title="Fold Today to an icon" onClick={onFoldAway}><Minimize2 size={14} aria-hidden="true" /></IconButton>}
         </span>
       </div>
       {stretch !== null && <StretchMarker stretch={stretch} next={next} keyOf={itemKey} onNext={() => { if (next !== undefined) point(next.ref); }} />}

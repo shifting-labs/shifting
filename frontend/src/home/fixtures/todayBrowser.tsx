@@ -486,8 +486,23 @@ export function workspaceTodayFits(minimumWidth: number, besidePage: boolean): P
       assert(line.getBoundingClientRect().left + line.scrollWidth <= pickCard.getBoundingClientRect().right,
         'The open pick’s metadata and fold button fit the card');
       assert(home.scrollWidth <= home.clientWidth + 1, 'Workspace Home fits without horizontal scrolling');
+
+      element<HTMLButtonElement>('[aria-label="Fold Today"]', card).click();
+      await settle();
+      const icon = element<HTMLButtonElement>('.agt-today.is-folded [aria-label="Show Today"]', home, 'Folded, Today is an icon in the corner');
+      assert(home.querySelector('.today--card') === null, 'Folded, Today draws no card');
+      const iconBox = icon.getBoundingClientRect();
+      assert(iconBox.width <= 32 && iconBox.right <= home.getBoundingClientRect().right, `The folded icon is ${iconBox.width}px wide, inside the page`);
+      assert(home.scrollWidth <= home.clientWidth + 1, 'Folded Today fits without horizontal scrolling');
+      icon.click();
+      await settle();
+      assert(home.querySelector('.today--card') !== null && window.localStorage.getItem('sh.home.todayFolded') === null, 'Show Today opens the card again');
     }
-    finally { flushSync(() => root.unmount()); host.remove(); }
+    finally {
+      flushSync(() => root.unmount());
+      host.remove();
+      window.localStorage.removeItem('sh.home.todayFolded');
+    }
   }]]);
 }
 

@@ -3710,6 +3710,27 @@ button:is(.agt-type-chip, .agt-type-tile) {
   margin-top: 22px;
 }
 
+/* Folded, Today is one icon level with the heading, still in view while the page scrolls. */
+.agt-home:has(> .agt-today.is-folded) {
+  --agt-today-width: 48px;
+}
+
+.agt-today.is-folded {
+  padding-top: 24px;
+}
+
+.agt-today-icon {
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--muted-foreground);
+  box-shadow: var(--shadow-sm);
+}
+
+.agt-today-icon:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
 .agt-page-head {
   display: flex;
   align-items: center;
