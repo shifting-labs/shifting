@@ -20,7 +20,6 @@ import java.util.List;
 import static com.google.common.base.Preconditions.checkArgument;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 import static io.github.shiftinglabs.shifting.core.review.ReviewCandidateValidation.Outcome.NEEDS_EVIDENCE;
-import static io.github.shiftinglabs.shifting.core.review.ReviewCandidateValidation.Outcome.UNRESOLVED;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -53,8 +52,9 @@ public record ReviewValidation(
         checkText(selectionExplanation, "selectionExplanation");
         threadVerdicts = ImmutableList.copyOf(threadVerdicts);
         checkArgument(threadVerdicts.stream().map(ReviewThreadVerdict::threadId).distinct().count() == threadVerdicts.size(), "thread verdicts are duplicated");
-        checkArgument(!coverage.complete() || candidates.stream().noneMatch(value -> value.outcome() == NEEDS_EVIDENCE || value.outcome() == UNRESOLVED),
-                "complete coverage cannot contain unresolved candidates");
+        // An unresolved candidate is an answer naming what could not be checked; only a pending evidence request leaves the report open.
+        checkArgument(!coverage.complete() || candidates.stream().noneMatch(value -> value.outcome() == NEEDS_EVIDENCE),
+                "complete coverage cannot contain candidates awaiting evidence");
     }
 
     public boolean needsEvidence()

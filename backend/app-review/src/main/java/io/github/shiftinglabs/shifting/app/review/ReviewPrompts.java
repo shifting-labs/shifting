@@ -197,7 +197,8 @@ final class ReviewPrompts
                     + "then seal review_finish for the assigned investigationStep. Unselected support is not rejection. "
                     + "At most " + ReviewToolDefinitions.MAX_SELECTED_QUESTIONS + " of the selected findings may be questions. "
                     + "Use NEEDS_EVIDENCE with a specific missing proposition, next check, and resolving criterion if another inspection is necessary. "
-                    + "Use UNRESOLVED when missing evidence prevents settling a candidate; zero findings is valid. "
+                    + "Use UNRESOLVED when missing evidence prevents settling a candidate, naming in its conclusion what could not be checked and why; "
+                    + "alone it does not make the review incomplete. Zero findings is valid. "
                     + "Unavailable tests alone are warnings, not omissions, and do not prevent a complete review. "
                     + "For fixes/features, HEAD-pass and old-behavior-fail support only the behavior tested. A remaining defect must exist at frozen HEAD. "
                     + TEST_CHECK_VALIDATION + " " + OWN_THREADS_REQUEST + " " + MAVEN_REQUEST;

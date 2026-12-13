@@ -2214,7 +2214,31 @@ class TestAgentReviewService
     }
 
     @Test
-    void anUnresolvedCandidateStopsWithoutSpendingAnEvidenceRound()
+    void anUnresolvedCandidateKeepsTheSelectedFindingWithoutAnEvidenceRound()
+    {
+        ReviewRun validating = beginCandidateValidation(fixture, ImmutableList.of("The parser may leak", "A caller in another repository may reuse the parser"));
+        ReviewFinding finding = fixture.store.insertFinding(finding("finding-1", validating.reviewId(), validating.id(), 1, ReviewFinding.State.OPEN));
+        ReviewCandidateValidation supported = new ReviewCandidateValidation(1, ReviewCandidateValidation.Outcome.SUPPORTED, "The owner never closes the parser",
+                ImmutableList.of("E1"), "No caller cleanup exists", Optional.of(finding.id()), Optional.of(finding.revision()), Optional.empty());
+        ReviewCandidateValidation unresolved = new ReviewCandidateValidation(2, ReviewCandidateValidation.Outcome.UNRESOLVED,
+                "The other repository cannot be read from this run", ImmutableList.of(), "", Optional.empty(), Optional.empty(), Optional.empty());
+        ReviewValidation report = new ReviewValidation(1, ImmutableList.of(supported, unresolved), coverage(), ImmutableList.of(), ImmutableList.of(finding.id()),
+                "Select the supported defect", ImmutableList.of());
+        fixture.store.updateRun(validating.replaceCurrentStep(validating.currentStep().orElseThrow().withValidation(report), NOW));
+        settleCurrentTurn(fixture, validating);
+
+        fixture.service.reconcile(validating.reviewId());
+
+        ReviewRun accepted = fixture.store.findRun(validating.id()).orElseThrow();
+        assertThat(accepted.state()).isEqualTo(ReviewRun.State.ACCEPTED);
+        assertThat(accepted.steps()).hasSize(2);
+        assertThat(fixture.store.findReview(validating.reviewId()).orElseThrow().latestCompletedRunId()).contains(validating.id());
+        assertThat(ReviewSelection.selected(finding, fixture.store.listRuns(validating.reviewId()))).isTrue();
+        verify(fixture.turns, times(2)).start(any(StartAgentTurnCommand.class));
+    }
+
+    @Test
+    void reportedIncompleteCoverageStopsWithoutSpendingAnEvidenceRound()
     {
         ReviewRun validating = beginCandidateValidation(fixture);
         submitCandidateValidation(fixture, validating, ReviewCandidateValidation.Outcome.UNRESOLVED);
@@ -3768,10 +3792,19 @@ class TestAgentReviewService
 
     private static ReviewRun beginCandidateValidation(Fixture fixture)
     {
+        return beginCandidateValidation(fixture, ImmutableList.of("The parser may leak"));
+    }
+
+    private static ReviewRun beginCandidateValidation(Fixture fixture, List<String> hypotheses)
+    {
         String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
         ReviewRun run = fixture.store.listRuns(reviewId).getLast();
+        ImmutableList.Builder<ReviewCandidate> candidates = ImmutableList.builder();
+        for (int index = 0; index < hypotheses.size(); index++) {
+            candidates.add(discoveryCandidate(index + 1, hypotheses.get(index)));
+        }
         ReviewInvestigation investigation = new ReviewInvestigation("Parser lifetime", ImmutableList.of("src/App.java"), ImmutableList.of("E1"),
-                ImmutableList.of(discoveryCandidate(1, "The parser may leak")), ImmutableList.of(), ImmutableList.of(), Optional.empty(), perspectives(), Optional.empty());
+                candidates.build(), ImmutableList.of(), ImmutableList.of(), Optional.empty(), perspectives(), Optional.empty());
         ReviewEvidence evidence = new ReviewEvidence("E1", "src/App.java", "frozen head", "new Parser()", "allocation");
         fixture.store.updateRun(sealInvestigation(run.withInvestigation(investigation, NOW).withEvidence("E1", evidence, NOW)));
         settleCurrentTurn(fixture, run);

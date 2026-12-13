@@ -17,23 +17,23 @@ import ReviewDetails from './ReviewDetails';
 import { parseAgentReview } from './contracts';
 import { reviewFixture } from './fixtures/review';
 
-/** The fixture review as the backend would send it, with these verdicts on its validation. */
-function reviewWithVerdicts(threadVerdicts: unknown[]) {
+/** The fixture review as the backend would send it, with these fields changed on its validation. */
+function reviewWithValidation(changes: Record<string, unknown>) {
   const base = reviewFixture();
-  const steps = base.runs[0].steps.map(step => step.validation === null ? step : { ...step, validation: { ...step.validation, threadVerdicts } });
+  const steps = base.runs[0].steps.map(step => step.validation === null ? step : { ...step, validation: { ...step.validation, ...changes } });
   return parseAgentReview(JSON.parse(JSON.stringify({ ...base, runs: [{ ...base.runs[0], steps }] })));
 }
 
 describe('ReviewDetails', () => {
   it('lists the verdicts on the comments the user made, what is still open first', () => {
-    const review = reviewWithVerdicts([
+    const review = reviewWithValidation({ threadVerdicts: [
       { threadId: '51', verdict: 'ADDRESSED', explanation: 'Both paths run now.', evidenceRefs: ['E4'], path: 'src/App.java', line: 12,
         opening: 'Please preserve both paths.', resolved: true },
       { threadId: '61', verdict: 'NOT_ADDRESSED', explanation: 'The second lookup is still there.', evidenceRefs: [], path: 'src/Lookup.java', line: null,
         opening: 'Can the second lookup go?', resolved: false },
       { threadId: '71', verdict: 'AWAITING_REPLY', explanation: 'The author asks which caller needs it.', evidenceRefs: [], path: 'src/Lookup.java', line: 40,
         opening: 'Is this cache needed?', resolved: false },
-    ]);
+    ] });
 
     const html = renderToStaticMarkup(<ReviewDetails run={review.runs[0]} repository={review.repo} />);
 
@@ -48,7 +48,7 @@ describe('ReviewDetails', () => {
   });
 
   it('says nothing about comments when the review judged none', () => {
-    const review = reviewWithVerdicts([]);
+    const review = reviewWithValidation({ threadVerdicts: [] });
     expect(review.runs[0].steps[0].validation?.threadVerdicts).toEqual([]);
 
     const html = renderToStaticMarkup(<ReviewDetails run={review.runs[0]} repository={review.repo} />);
@@ -61,7 +61,20 @@ describe('ReviewDetails', () => {
   });
 
   it('refuses a verdict the screen has no words for', () => {
-    expect(() => reviewWithVerdicts([{ threadId: '51', verdict: 'FIXED', explanation: 'Done.', evidenceRefs: [], path: 'src/App.java', line: 12,
-      opening: 'Please preserve both paths.', resolved: true }])).toThrow('Malformed thread verdict');
+    expect(() => reviewWithValidation({ threadVerdicts: [{ threadId: '51', verdict: 'FIXED', explanation: 'Done.', evidenceRefs: [], path: 'src/App.java', line: 12,
+      opening: 'Please preserve both paths.', resolved: true }] })).toThrow('Malformed thread verdict');
+  });
+
+  it('lists the claims the review could not check, each with what stopped it', () => {
+    const supported = reviewFixture().runs[0].steps[0].validation?.candidates ?? [];
+    const review = reviewWithValidation({ candidates: [...supported, { candidate: 4, outcome: 'UNRESOLVED',
+      conclusion: 'The recipe lives in another repository, which this run cannot read.', evidenceRefs: [], counterevidence: '', findingId: null, findingRevision: null,
+      request: null }] });
+
+    const html = renderToStaticMarkup(<ReviewDetails run={review.runs[0]} repository={review.repo} />);
+
+    expect(html).toContain('Review details <span class="agr-learning-cards__scope"> · 1 claim not checked</span>');
+    expect(html).toContain('<h3>Not checked</h3><ul><li>The recipe lives in another repository, which this run cannot read.</li></ul>');
+    expect(html).not.toContain('Confirmed against source.');
   });
 });

@@ -323,8 +323,10 @@ discussions, resumed turns, and report repair.
    written test. Use one GitHub ```suggestion block only for an exact replacement
    covering the complete selected RIGHT-side range, with no diff markers.
 8. Refresh the map against each run's frozen source, even after new commits
-   or rewritten history. Name unreviewed essential scope
-   and unresolved candidates in review_finish omissions, with complete=false.
+   or rewritten history. Name unreviewed essential scope, candidates awaiting
+   evidence, and open findings you could not reassess in review_finish
+   omissions, with complete=false. Any other unresolved candidate is an answer,
+   not an omission: its conclusion names what could not be checked and why.
    First make an unavailable test runnable: a missing or outdated module of this
    project is rebuilt from the worktree, not reported. Tests that remain
    unavailable because of missing credentials, external services, unobtainable
@@ -337,9 +339,10 @@ discussions, resumed turns, and report repair.
    that can run in the worktree. Warnings are only for checks that could not
    run: a caveat about how strong a piece of evidence is, such as a rough timing
    measurement, stays with the candidate conclusion or finding evidence it
-   qualifies. If all required scope was reviewed and every candidate
-   is supported or rejected with sufficient evidence, finish with complete=true,
-   omissions=[], and these warnings. Finishing a review does not claim every test
+   qualifies. If all required scope was reviewed, every open finding is
+   supported or withdrawn, and every other candidate is supported or rejected
+   with sufficient evidence or unresolved with its limit named, finish with
+   complete=true, omissions=[], and these warnings. Finishing a review does not claim every test
    ran or passed. If an unavailable check leaves a candidate unsupported, keep
    that candidate unresolved; a warning cannot substitute for its evidence.
    Discussion answers reassess the selected claim without repeating the whole
@@ -386,8 +389,9 @@ later pages. Tool descriptions define pagination, fields and evidence refs.
   findingRevision; REJECTED explains disproof, never a selection limit. Choose
   decisive citations within the tool's evidence limit; the SUPPORTED assessment
   includes every ref cited by its saved finding. NEEDS_EVIDENCE supplies question,
-  check and resolvesWhen; UNRESOLVED explains the limit. Both require
-  complete=false and omissions. Newly discovered hypotheses use the same
+  check and resolvesWhen, and requires complete=false and omissions. UNRESOLVED
+  names in its conclusion what could not be checked and why; alone it does not
+  make the review incomplete. Newly discovered hypotheses use the same
   structured fields in review_finish newCandidates, are numbered after existing
   ones, and are assessed NEEDS_EVIDENCE. Do not rewrite sealed investigation input.
   When ready, seal review_finish for the assigned investigationStep with

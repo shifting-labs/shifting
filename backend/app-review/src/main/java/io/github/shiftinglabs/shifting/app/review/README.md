@@ -59,8 +59,8 @@ flowchart TD
     D --> E[Validate every candidate]
     E -->|Specific missing evidence, at most two follow-ups| F[Collect evidence and seal updated report]
     F --> E
-    E -->|Settled and covered| G[Classify, deduplicate, rank and present]
-    E -->|Unresolved or omitted scope| H[Retain partial work and report incomplete]
+    E -->|Assessed and covered| G[Classify, deduplicate, rank and present]
+    E -->|Omitted scope or evidence still missing| H[Retain partial work and report incomplete]
 ```
 
 The durable step kinds are `INVESTIGATE`, `VALIDATE` and `COLLECT_EVIDENCE`.
@@ -598,6 +598,13 @@ outcomes. For every candidate, check reachability, independent contract basis,
 counterevidence, downstream effect, and the smallest useful proof. A substantive
 simplification needs a concrete alternative and preserved behavior; a design
 question needs a specific unresolved tradeoff, not a speculative bug label.
+
+`UNRESOLVED` is an answer: its conclusion names what the run could not check
+with the evidence it can reach, and why. It is neither rejected nor selected,
+and alone it does not make coverage incomplete, so one unchecked candidate does
+not withhold the run's supported findings; Review details lists it as not
+checked. Unreviewed scope, an open finding the run could not reassess, or a
+pending evidence request still leaves coverage incomplete.
 
 Keep the existing classification vocabulary. Bugs, useful suggestions, and pure
 nits have different evidence and presentation requirements. A useful test or design

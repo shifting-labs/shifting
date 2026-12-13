@@ -816,7 +816,8 @@ public class ReviewTools
             throw new ReviewInvalidRequestException("complete: a complete review cannot list omissions");
         }
         if (!complete.asBoolean() && omissions.isEmpty()) {
-            throw new ReviewInvalidRequestException("omissions: explain unreviewed scope or unresolved candidates; unavailable checks alone belong in warnings");
+            throw new ReviewInvalidRequestException("omissions: explain unreviewed scope or candidates awaiting evidence; an UNRESOLVED conclusion names its own limit, "
+                    + "and unavailable checks alone belong in warnings");
         }
         ReviewStep step = call.step().filter(value -> call.run().active())
                 .orElseThrow(() -> new ReviewInvalidRequestException("validation: only the assigned review turn can report completion"));
@@ -887,8 +888,8 @@ public class ReviewTools
             else if (item.hasNonNull("request")) {
                 throw new ReviewInvalidRequestException("request: only NEEDS_EVIDENCE may request another check");
             }
-            if (complete.asBoolean() && (outcome == NEEDS_EVIDENCE || outcome == UNRESOLVED)) {
-                throw new ReviewInvalidRequestException("complete: unsettled candidates require complete=false and explicit omissions");
+            if (complete.asBoolean() && outcome == NEEDS_EVIDENCE) {
+                throw new ReviewInvalidRequestException("complete: candidates awaiting evidence require complete=false and explicit omissions");
             }
             validations.add(new ReviewCandidateValidation(candidate, outcome, text(item, "conclusion", 2000), refs,
                     text(item, "counterevidence", 2000), findingId, findingRevision, request));

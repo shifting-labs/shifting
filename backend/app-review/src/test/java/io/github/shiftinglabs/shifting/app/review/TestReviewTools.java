@@ -2636,7 +2636,7 @@ class TestReviewTools
                 .putAll(finish("unresolved", ImmutableList.of(assessment(1, "UNRESOLVED"))))
                 .put("warnings", warnings)
                 .buildOrThrow();
-        assertThat(call("review_finish", unresolved).at("/error/field").asText()).isEqualTo("complete");
+        assertThat(call("review_finish", unresolved).at("/error/field").asText()).isEqualTo("validations");
         assertThat(store.findRun(RUN_ID).orElseThrow().coverage()).isEmpty();
 
         Map<String, Object> supported = ImmutableMap.<String, Object>builder()
@@ -2650,6 +2650,29 @@ class TestReviewTools
         assertThat(coverage.omissions()).isEmpty();
         assertThat(coverage.warnings()).containsExactly(warning + " (" + commandRef + ")");
         assertThat(run.currentStep().orElseThrow().validation().orElseThrow().coverage()).isEqualTo(coverage);
+    }
+
+    @Test
+    void anUnresolvedCandidateKeepsTheReviewCompleteWithItsSupportedFinding()
+    {
+        store.updateRun(run(RUN_ID, 1, PATCH, false));
+        readSource();
+        assertThat(discoverAndSeal(investigation("investigate", ImmutableList.of(DIFF_PATH), ImmutableList.of("E1"),
+                ImmutableList.of(CANDIDATE, "A caller in another repository may pass unchecked input"))).path("status").asText()).isEqualTo("accepted");
+        advance(VALIDATE);
+        String id = call("review_save_finding", finding("finding", "Unchecked input", "A2", ImmutableList.of(evidence("E1")))).path("findingId").asText();
+        assertThat(call("review_finish", finish("awaiting", ImmutableList.of(supported(1, id, 1), needsEvidence(2)))).at("/error/field").asText()).isEqualTo("complete");
+
+        JsonNode finished = call("review_finish", with(finish("unchecked", ImmutableList.of(supported(1, id, 1), assessment(2, "UNRESOLVED"))),
+                "unchecked", "selectedFindingIds", ImmutableList.of(id)));
+
+        assertThat(finished.path("status").asText()).isEqualTo("accepted");
+        ReviewRun run = store.findRun(RUN_ID).orElseThrow();
+        assertThat(run.coverage().orElseThrow().complete()).isTrue();
+        ReviewValidation validation = run.currentStep().orElseThrow().validation().orElseThrow();
+        assertThat(validation.candidates()).extracting(ReviewCandidateValidation::outcome)
+                .containsExactly(ReviewCandidateValidation.Outcome.SUPPORTED, ReviewCandidateValidation.Outcome.UNRESOLVED);
+        assertThat(validation.selectedFindingIds()).containsExactly(id);
     }
 
     @Test

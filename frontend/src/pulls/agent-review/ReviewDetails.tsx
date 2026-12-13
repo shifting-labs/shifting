@@ -36,16 +36,21 @@ function ThreadVerdicts({ verdicts, repository, runId }: { verdicts: ReviewThrea
 export default function ReviewDetails({ run, repository }: { run: ReviewRunDto; repository: string }) {
   const threadVerdicts = run.steps.findLast(step => (step.validation?.threadVerdicts?.length ?? 0) > 0)?.validation?.threadVerdicts ?? [];
   const omissions = run.coverage?.omissions ?? [];
-  if (threadVerdicts.length === 0 && omissions.length === 0) return null;
+  // A claim the run could not check is an answer, not a gap in coverage; its conclusion says what stopped the check.
+  const unchecked = run.steps.findLast(step => step.validation !== null)?.validation?.candidates.filter(candidate => candidate.outcome === 'UNRESOLVED') ?? [];
+  if (threadVerdicts.length === 0 && omissions.length === 0 && unchecked.length === 0) return null;
   return <details className="agr-review-details">
     <summary>Review details <span className="agr-learning-cards__scope">
       {omissions.length > 0 ? ` · ${omissions.length} ${omissions.length === 1 ? 'item' : 'items'} not reviewed` : ''}
+      {unchecked.length > 0 ? ` · ${unchecked.length} ${unchecked.length === 1 ? 'claim' : 'claims'} not checked` : ''}
       {threadVerdicts.length > 0 ? ` · ${threadVerdicts.length} of your ${threadVerdicts.length === 1 ? 'comment' : 'comments'} followed up` : ''}
     </span></summary>
     <div className="agr-review-details__body">
       {threadVerdicts.length > 0 && <ThreadVerdicts verdicts={threadVerdicts} repository={repository} runId={run.id} />}
       {omissions.length > 0 && <><h3>Not reviewed</h3>
         <ul>{omissions.map(omission => <li key={omission}>{omission}</li>)}</ul></>}
+      {unchecked.length > 0 && <><h3>Not checked</h3>
+        <ul>{unchecked.map(candidate => <li key={candidate.candidate}>{candidate.conclusion}</li>)}</ul></>}
     </div>
   </details>;
 }
