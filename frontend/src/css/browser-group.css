@@ -1,31 +1,51 @@
-/* A browser group: its row in the column, its tabs in place of the address bar, and its small dialogs. */
+/* A browser group: its row in the column, its page rail beside the page, a Slack page's type chip, and its small dialogs. */
 
 .group-state { display: inline-flex; flex: none; color: var(--muted-foreground); }
 .group-state.is-live { color: var(--success-text); }
 .group-state.is-signed-out { color: var(--warning-text); }
 
-.inapp-browser__toolbar .group-sep { flex: none; width: 1px; height: 18px; margin: 0 4px; background: var(--border); }
-
 /* The group's own buttons draw no native frame. */
-.group-tab__page, .group-tab__remove, .group-new__type { appearance: none; margin: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.group-rail__page, .group-rail__plus, .type-chip, .group-new__type { appearance: none; margin: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 
-.group-tabs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; }
-/* Each tab is outlined; the picked one is filled dark, as the pull request list marks its picked tab. */
-.group-tabs { gap: 4px; }
-.group-tab { position: relative; display: inline-flex; flex: 0 1 180px; min-width: 44px; align-items: center; border-radius: var(--radius-md); color: var(--muted-foreground); box-shadow: inset 0 0 0 1px var(--border); }
-.group-tab:hover { background: var(--fill); color: var(--foreground); }
-.group-tab.is-on { background: var(--primary); color: var(--primary-foreground); box-shadow: none; }
-/* Settings needs only its own width, which leaves the pages' names more room. */
-.group-tab.is-on .group-state:not(.is-signed-out), .group-tab.is-on .group-tab__remove:not(:hover) { color: inherit; }
-.group-tab__page { display: inline-flex; flex: 1; min-width: 0; align-items: center; justify-content: center; gap: 8px; height: 30px; padding: 0 10px; border-radius: inherit; font-size: 13px; white-space: nowrap; }
-.group-tab__name { flex: 1; min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; }
-.group-tab__remove { display: none; flex: none; width: 20px; height: 20px; margin-right: 4px; place-items: center; border-radius: var(--radius-sm); color: var(--muted-foreground); }
-.group-tab:hover .group-tab__remove, .group-tab:focus-within .group-tab__remove { display: grid; }
-.group-tab:hover .group-state, .group-tab:focus-within .group-state { display: none; }
-.group-tab__remove:hover { background: var(--accent); color: var(--foreground); }
-.group-tabs__add { position: relative; flex: none; }
-/* Add a page sits at the end of the tabs, so its box opens leftward. */
-.group-tabs__add > .group-pop { left: auto; right: 0; }
+/*
+ * The page rail: a tile per page, as Slack lists its workspaces. State is a ring, never a number: blue while Slack counts
+ * new items, amber while the page waits for a sign-in, and a dark outer ring, clear of it, for the page in front.
+ */
+/* No scrolling, since a scroller would clip the menus that open to its right; a short window draws smaller tiles so 8 still fit. */
+.group-rail { flex: none; width: 72px; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 12px 0; border-right: 1px solid var(--border); background: var(--sidebar); }
+.group-rail__name { width: 64px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; text-align: center; font-size: 11px; font-weight: 600; line-height: 14px; }
+.group-rail__sep { flex: none; width: 28px; height: 1px; background: var(--border); }
+.group-rail__pages { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.group-rail__tile { position: relative; }
+.group-rail__page { --ring-gap: var(--sidebar); display: grid; width: 40px; height: 40px; padding: 0; place-items: center; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; background: var(--background); }
+.group-rail__page .space-tile { width: 100%; height: 100%; flex-basis: auto; border-radius: 0; font-size: 16px; }
+.group-rail__page img { width: 20px; height: 20px; }
+.group-rail__page:hover { border-color: var(--muted-foreground); }
+.group-rail__page.is-unread { box-shadow: 0 0 0 2px var(--info); }
+.group-rail__page.is-out { box-shadow: 0 0 0 2px var(--warning); }
+.group-rail__page.is-on { box-shadow: 0 0 0 2px var(--ring-gap), 0 0 0 4px var(--foreground); }
+.group-rail__page.is-on.is-unread { box-shadow: 0 0 0 2px var(--info), 0 0 0 4px var(--ring-gap), 0 0 0 6px var(--foreground); }
+.group-rail__page.is-on.is-out { box-shadow: 0 0 0 2px var(--warning), 0 0 0 4px var(--ring-gap), 0 0 0 6px var(--foreground); }
+/* The page's menu and the Add a page box open to the rail's right, over the page. */
+.group-rail__menu { top: 0; right: auto; left: calc(100% + 10px); }
+.group-rail__add { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.group-rail__add > .group-pop { top: 0; left: calc(100% + 10px); }
+.group-rail__plus { display: grid; width: 40px; height: 40px; place-items: center; border: 1.5px dashed var(--muted-foreground); border-radius: 10px; color: var(--muted-foreground); }
+.group-rail__plus:hover:not(:disabled) { color: var(--foreground); border-color: var(--foreground); }
+.group-rail__plus:disabled { opacity: 0.5; cursor: default; }
+.group-rail__count { color: var(--muted-foreground); font-size: 11px; }
+@media (max-height: 760px) {
+  .group-rail__pages { gap: 8px; }
+  .group-rail__page, .group-rail__plus { width: 34px; height: 34px; }
+}
+
+/* A Slack page's type and state at the end of the address bar. */
+.type-chip__host { position: relative; display: inline-flex; flex: none; }
+.type-chip { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 7px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--background); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.type-chip:hover, .type-chip.is-open { background: var(--fill); }
+.type-chip__state { color: var(--muted-foreground); font-weight: 400; }
+
+.group-pop { left: auto; right: 0; }
 
 .group-pop {
   position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; display: flex; flex-direction: column; gap: 12px; width: 340px; padding: 14px;

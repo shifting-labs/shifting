@@ -72,6 +72,12 @@ export function pageTeam(url: string): string | null {
   return /^https:\/\/app\.slack\.com\/client\/([TE][A-Z0-9]+)(?:[/?#]|$)/.exec(url)?.[1] ?? null;
 }
 
+/** How many new items Slack counts in a Slack page's title ("… - Acme - 3 new items - Slack"); 0 for any other page. */
+export function unreadOf(tab: Pick<InAppBrowserTab, 'title' | 'url' | 'type'>): number {
+  if (tab.type !== 'slack' || !slackAddress(tab.url)) return 0;
+  return Number(/ - (\d+) new items? - Slack$/.exec(tab.title)?.[1] ?? 0);
+}
+
 export function isPageType(value: unknown): value is PageType {
   return typeof value === 'string' && Object.hasOwn(PAGE_TYPES, value);
 }

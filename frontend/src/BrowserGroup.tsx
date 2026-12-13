@@ -11,15 +11,15 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useState, type FormEvent, type MouseEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Button } from '@shifting/ui/slate';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
-import { Columns2, Ellipsis, EyeOff, Globe, Layers, LoaderCircle, LogIn, Pencil, Plus, Radio, Trash2, X } from 'lucide-react';
+import { ChevronDown, Columns2, Ellipsis, EyeOff, Globe, Layers, LoaderCircle, LogIn, Pencil, Plus, Radio, Trash2 } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
 import { PageIcon } from './BrowserTiles';
-import { MenuItem } from './PageMenu';
+import { MenuItem, TypeItems } from './PageMenu';
 import { SlackMark } from './slack/SlackMark';
-import { fitsType, groupPageName, groupPageState, PAGE_TYPES, typeFor, type GroupPageState } from './browserGroups';
+import { fitsType, GROUP_PAGE_LIMIT, groupPageName, groupPageState, PAGE_TYPES, typeFor, unreadOf, type GroupPageState } from './browserGroups';
 import { useRenameDraft } from './renameDraft';
 import type { BrowserSpace, InAppBrowserTab, PageType } from './types';
 import { normalizeWebAddress } from './webAddress';
@@ -121,40 +121,73 @@ function RemovePage({ group, tab, onDone, onError }: { group: BrowserSpace; tab:
 }
 
 /**
- * The group's own row of pages, in place of the address bar: one tab each, with how it stands, then Add a page. The
- * browser keeps whether Add a page is open, since its box opens over the page.
+ * The group's pages down the left of the page, as Slack lists its workspaces: a tile each, ringed while Slack counts new
+ * items in it, ringed amber while it waits for a sign-in, and ringed dark for the page in front; then Add a page. The
+ * browser keeps which box is open, since each opens over the page.
  */
-export function GroupTabs({ group, activeId, adding, onAdding: setAdding, onError }: {
-  group: BrowserGroup; activeId: string; adding: boolean; onAdding: (open: boolean) => void; onError: (message: string) => void;
+export function GroupRail({ group, activeId, adding, onAdding: setAdding, menuOf, onMenuOf: setMenuOf, run, onError }: {
+  group: BrowserGroup; activeId: string; adding: boolean; onAdding: (open: boolean) => void;
+  /** The page whose menu is open, if any. */
+  menuOf: string | null; onMenuOf: (id: string | null) => void;
+  run: (action: Promise<void>) => void;
+  onError: (message: string) => void;
 }) {
   const { space, pages } = group;
   const [removing, setRemoving] = useState<InAppBrowserTab | null>(null);
   const addHost = usePopoverDismiss<HTMLSpanElement>(() => setAdding(false), false, adding);
-  const select = (id: string) => void window.bridge.selectInAppBrowserTab(id).catch(cause => onError(message(cause, 'Unable to open the page.')));
-  const on = (id: string) => id === activeId;
-  return <div className="group-tabs" role="tablist" aria-label={`${space.name} pages`}>
-    {pages.map(tab => {
-      const name = groupPageName(tab);
-      const state = groupPageState(tab);
-      const remove = (event: MouseEvent) => { event.preventDefault(); event.stopPropagation(); setRemoving(tab); };
-      return <span key={tab.id} className={`group-tab${on(tab.id) ? ' is-on' : ''}`} onContextMenu={remove}>
-        <button type="button" role="tab" aria-selected={on(tab.id)} className="group-tab__page" onClick={() => select(tab.id)}
-          title={[name, state === 'not-read' ? `${tab.url} · not read` : state === null ? null : STATE_LABEL[state]].filter(Boolean).join(' · ')}>
-          <PageMark tab={tab} />
-          <span className="group-tab__name">{name}</span>
-          {state !== null && <StateIcon state={state} />}
-        </button>
-        <button type="button" className="group-tab__remove" aria-label={`Remove ${name}`} title="Remove this page from the group" onClick={remove}><X size={12} /></button>
-      </span>;
-    })}
-    <span ref={addHost} className="group-tabs__add">
-      <button type="button" className="inapp-browser__nav-btn" aria-label="Add a page" title="Add a page" aria-expanded={adding} onClick={() => setAdding(!adding)}>
-        <Plus size={16} />
-      </button>
+  const menuHost = usePopoverDismiss<HTMLDivElement>(() => setMenuOf(null), true, menuOf !== null);
+  const full = pages.length >= GROUP_PAGE_LIMIT;
+  // ponytail: the group's own menu (rename, beside the app, remove) stays on its row in the app rail.
+  return <nav className="group-rail" aria-label={`${space.name} pages`}>
+    <span className="group-rail__name" title={space.name}>{space.name}</span>
+    <span className="group-rail__sep" aria-hidden="true" />
+    <div className="group-rail__pages" role="tablist" aria-orientation="vertical">
+      {pages.map(tab => {
+        const name = groupPageName(tab);
+        const state = groupPageState(tab);
+        const unread = unreadOf(tab);
+        const on = tab.id === activeId;
+        const words = [name, PAGE_TYPES[tab.type].label, state === null ? null : STATE_LABEL[state], unread > 0 ? `${unread} new` : null].filter(Boolean).join(' · ');
+        return <span key={tab.id} className="group-rail__tile">
+          <button type="button" role="tab" aria-selected={on} aria-label={words} title={words}
+            className={`group-rail__page${on ? ' is-on' : ''}${unread > 0 ? ' is-unread' : state === 'signed-out' ? ' is-out' : ''}`}
+            onClick={() => run(window.bridge.selectInAppBrowserTab(tab.id))}
+            onContextMenu={event => { event.preventDefault(); setMenuOf(tab.id); }}>
+            <PageMark tab={tab} />
+          </button>
+          {menuOf === tab.id && <div ref={menuHost} className="page-menu group-rail__menu" role="menu" aria-label={name}>
+            <div className="page-menu__heading" role="presentation">Type</div>
+            <TypeItems tab={tab} run={run} onDone={() => setMenuOf(null)} />
+            <div className="page-menu__sep" role="separator" />
+            <MenuItem icon={<Trash2 size={14} />} label="Remove from group" onSelect={() => { setMenuOf(null); setRemoving(tab); }} />
+          </div>}
+        </span>;
+      })}
+    </div>
+    <span ref={addHost} className="group-rail__add">
+      <button type="button" className="group-rail__plus" aria-label={`Add a page, ${pages.length} of ${GROUP_PAGE_LIMIT}`} aria-expanded={adding} disabled={full}
+        title={full ? `${space.name} holds ${GROUP_PAGE_LIMIT} pages, the most a group can. Remove one to add another.` : 'Add a page'}
+        onClick={() => setAdding(!adding)}><Plus size={16} /></button>
+      <span className="group-rail__count" aria-hidden="true">{pages.length} of {GROUP_PAGE_LIMIT}</span>
       {adding && <div className="group-pop" role="dialog" aria-label="Add a page"><AddPage group={space} onDone={() => setAdding(false)} /></div>}
     </span>
     {removing !== null && <RemovePage group={space} tab={removing} onDone={() => setRemoving(null)} onError={onError} />}
-  </div>;
+  </nav>;
+}
+
+/** A Slack page's type and how it stands, at the end of the address bar; it opens the page's Type choice. */
+export function TypeChip({ tab, open, onOpen, run }: { tab: InAppBrowserTab; open: boolean; onOpen: (open: boolean) => void; run: (action: Promise<void>) => void }) {
+  const state = groupPageState(tab);
+  const host = usePopoverDismiss<HTMLDivElement>(() => onOpen(false), true, open);
+  const label = PAGE_TYPES[tab.type].label;
+  return <span className="type-chip__host">
+    <button type="button" className={`type-chip${open ? ' is-open' : ''}`} aria-haspopup="menu" aria-expanded={open}
+      aria-label={`Type: ${label}${state === null ? '' : `, ${STATE_LABEL[state]}`}. Change the type`} onClick={() => onOpen(!open)}>
+      {state !== null && <StateIcon state={state} />}{label}{state !== null && <span className="type-chip__state">· {STATE_LABEL[state]}</span>}
+      <ChevronDown size={12} aria-hidden="true" />
+    </button>
+    {open && <div ref={host} className="page-menu type-chip__menu" role="menu" aria-label="Type"><TypeItems tab={tab} run={run} onDone={() => onOpen(false)} /></div>}
+  </span>;
 }
 
 /** Makes a group: a name and, if given, its first page with that page's type; more pages are added from the group. */

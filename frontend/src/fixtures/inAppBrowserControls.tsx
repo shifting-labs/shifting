@@ -819,28 +819,60 @@ async function pageDialogs() {
 }
 
 
-async function groupToolbar() {
-  const slack = { id: 'g-slack', name: 'Slack', group: true as const };
-  const acme = { ...page, id: 'acme', spaceId: slack.id, pinned: true, url: 'https://app.slack.com/client/T1/C1', title: '#release (Channel) - Acme - Slack', type: 'slack' as const };
-  const side = { ...page, id: 'side', spaceId: slack.id, pinned: true, url: 'https://slack.com/signin', title: 'Sign in | Slack', type: 'slack' as const };
-  groupNow = { space: slack, pages: [acme, side] };
+async function groupRail() {
+  const team = { id: 'g-team', name: 'Team chat', group: true as const };
+  const slack = (id: string, url: string, title: string) => ({ ...page, id, spaceId: team.id, pinned: true, url, title, type: 'slack' as const });
+  const acme = slack('acme', 'https://app.slack.com/client/T1/C1', '#release (Channel) - Acme - Slack');
+  const north = slack('north', 'https://app.slack.com/client/T2/C1', '#design (Channel) - Northwind - 3 new items - Slack');
+  const side = slack('side', 'https://slack.com/signin', 'Sign in | Slack');
+  const docs = { ...page, spaceId: team.id, pinned: true };
+  groupNow = { space: team, pages: [acme, north, side, docs] };
   const browser = mount(acme);
   const asked: string[] = [];
   Object.assign(window.bridge, {
     addBrowserGroupPage: async (id: string, url: string, type: string) => { asked.push(`add ${id} ${url} ${type}`); },
     removeBrowserGroupPage: async (id: string) => { asked.push(`remove ${id}`); },
+    setInAppPageType: async (id: string, type: string) => { asked.push(`type ${id} ${type}`); },
   });
+  const item = (host: string, label: string) => [...document.querySelectorAll<HTMLButtonElement>(`${host} [role="menuitem"]`)].find(entry => entry.textContent?.startsWith(label));
   try {
-    assert(document.querySelector('.web-address') === null, 'A group page shows its tabs in place of the address bar');
-    assert(document.querySelector('[aria-label="Pin page"], [aria-label="Unpin page"], [aria-label="Ask about this page"], [aria-label="Page menu"]') === null,
-      'A group page has no Pin, Ask or page menu');
-    const names = [...document.querySelectorAll('.group-tab__name')].map(name => name.textContent).join(', ');
-    assert(names === 'Acme, Sign in to Slack', `Each tab is named for its workspace, or its sign-in: ${names}`);
-    assert(element('.group-tab.is-on [role="img"]').getAttribute('aria-label') === 'Live', 'The page in front is live');
-    assert(document.querySelectorAll('[role="img"][aria-label="Signed out"]').length === 1, 'A page on Slack\'s sign-in says it is signed out');
-    element<HTMLButtonElement>('.group-tab:not(.is-on) .group-tab__page').click();
-    assert(browser.actions.at(-1) === 'select side', 'A tab opens its page');
-    button('Add a page').click();
+    assert(document.querySelector('.web-address') !== null, 'A group page keeps the address bar');
+    assert(document.querySelector('[aria-label="Ask about this page"]') !== null && document.querySelector('[aria-label="Page menu"]') !== null, 'A group page has Ask and the page menu');
+    assert(document.querySelector('[aria-label="Pin page"], [aria-label="Unpin page"], [aria-label="Close page"], [aria-label="Minimize page"]') === null,
+      'A group page has no Pin and no Close');
+    const tiles = [...document.querySelectorAll<HTMLButtonElement>('.group-rail__page')];
+    const names = tiles.map(tile => tile.getAttribute('aria-label')).join(' | ');
+    assert(names === 'Acme · Slack · Live | Northwind · Slack · Live · 3 new | Sign in to Slack · Slack · Signed out | Docs · Plain',
+      `Each tile says its name, type, state and new items: ${names}`);
+    assert(tiles[0].classList.contains('is-on') && !tiles[0].classList.contains('is-unread'), 'The page in front has its dark ring');
+    assert(tiles[1].classList.contains('is-unread') && tiles[2].classList.contains('is-out') && !/is-/.test(tiles[3].className), 'New items ring blue, a sign-in amber, a plain page nothing');
+    assert(tiles.every(tile => !/\d/.test(tile.textContent ?? '')), 'No tile shows a number');
+    assert(getComputedStyle(tiles[1]).boxShadow !== 'none', 'The ring is drawn');
+    assert(element('.group-rail__count').textContent === '4 of 8', 'The rail counts its pages against the limit');
+    tiles[1].click();
+    assert(browser.actions.at(-1) === 'select north', 'A tile opens its page');
+    button('Type: Slack, Live. Change the type').click();
+    await settle();
+    assert(!browser.mounted(), 'The type menu covers the page, so the native page comes down');
+    item('.type-chip__menu', 'Plain')?.click();
+    await until(() => asked.length === 1, 'Picking Plain changes the type');
+    assert(asked[0] === 'type acme plain', `The page in front becomes plain: ${asked[0]}`);
+    button('Page menu').click();
+    await settle();
+    assert(item('.page-menu', 'Slack')?.textContent?.includes('Read for Home') === true, 'The page menu offers the type too');
+    button('Page menu').click();
+    await settle();
+    tiles[3].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    await settle();
+    const slackItem = item('.group-rail__menu', 'Slack');
+    assert(slackItem?.disabled === true && slackItem.textContent?.includes('Only for a slack.com address'), 'A page that isn\'t Slack can\'t be made Slack, and says why');
+    item('.group-rail__menu', 'Remove from group')?.click();
+    await settle();
+    assert(element('.sh-confirm-dialog').textContent?.includes('The page closes'), 'Removing a plain page says it closes');
+    button('Remove page').click();
+    await until(() => asked.length === 2, 'Remove page removes it');
+    assert(asked[1] === 'remove docs', `The right page goes: ${asked[1]}`);
+    element<HTMLButtonElement>('.group-rail__plus').click();
     await settle();
     const address = element<HTMLInputElement>('input[aria-label="Address"]');
     const picked = () => element('.group-add [role="radio"][aria-checked="true"]').textContent ?? '';
@@ -853,14 +885,13 @@ async function groupToolbar() {
     const slackChoice = [...document.querySelectorAll<HTMLButtonElement>('.group-add [role="radio"]')].find(choice => choice.textContent?.startsWith('Slack'));
     assert(slackChoice?.disabled === true, 'Slack is offered only for a Slack address');
     button('Add page').click();
-    await until(() => asked.length === 1, 'Add page adds the page');
-    assert(asked[0].startsWith('add g-slack https://status.example.com') && asked[0].endsWith(' plain'), `It is added as a plain page: ${asked[0]}`);
-    button('Remove Acme').click();
+    await until(() => asked.length === 3, 'Add page adds the page');
+    assert(asked[2].startsWith('add g-team https://status.example.com') && asked[2].endsWith(' plain'), `It is added as a plain page: ${asked[2]}`);
+    groupNow = { space: team, pages: Array.from({ length: 8 }, (_, index) => ({ ...docs, id: `p${index}` })) };
+    browser.render({ ...docs, id: 'p0' });
     await settle();
-    assert(element('.sh-confirm-dialog').textContent?.includes('moves to checks every 15 minutes'), 'Removing a live page says it moves to checks');
-    button('Remove page').click();
-    await until(() => asked.length === 2, 'Remove page removes it');
-    assert(asked[1] === 'remove acme', 'The right page goes');
+    assert(element<HTMLButtonElement>('.group-rail__plus').disabled && element('.group-rail__plus').getAttribute('title')?.includes('holds 8 pages') === true,
+      'A full group greys Add a page and says why');
     button('Back to app').click();
     assert(browser.back() === 1, 'Back to app hides the group');
   }
@@ -886,7 +917,7 @@ export const run = () => runScenarios([
   ['New pages focus the address field, search plain words, and enable page controls after navigation', blankPage],
   ['New pages list the pages opened lately, fold a long list, reopen a chosen page and clear', recentPages],
   ['A private page says so, has no Pin, Ask or Pop out, opens another, and its New page lists no History', privatePage],
-  ['A group page shows its group\'s tabs with how each stands, adds a page with a warning when it isn\'t Slack, and removes one', groupToolbar],
+  ['A group\'s pages sit in a rail with rings for new items, sign-ins and the page in front; type, add and remove work from it', groupRail],
   ['Attach picture holds the page still to drag a box, scrolls to 3 screens, takes the visible part on Return, and Attach page text reads the page',
     attachPage],
 ]);

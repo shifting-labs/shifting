@@ -33,7 +33,7 @@ import { DownloadsButton, DownloadsPanel, useWebDownloads } from './WebDownloads
 import { zoomLabel } from './zoomSteps';
 import { useFocusBreakSurface } from './focus/background';
 import PictureArea, { type Area, type HeldPicture } from './PictureArea';
-import { GroupTabs, type BrowserGroup } from './BrowserGroup';
+import { GroupRail, TypeChip, type BrowserGroup } from './BrowserGroup';
 
 type Props = {
   tab: InAppBrowserTab;
@@ -123,6 +123,8 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
   const [fillOpen, setFillOpen] = useState(false);
   const [markOpen, setMarkOpen] = useState(false);
   const [addingPage, setAddingPage] = useState(false);
+  const [railMenu, setRailMenu] = useState<string | null>(null);
+  const [typeOpen, setTypeOpen] = useState(false);
   // Ask is a column beside the page, so it covers nothing; it stays open from page to page.
   const [askOpen, setAskOpen] = useState(false);
   const [askQuote, setAskQuote] = useState<{ text: string } | null>(null);
@@ -205,7 +207,7 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
   useEffect(() => window.bridge.onInAppBrowserFill(id => { if (id === tabId) setFillOpen(true); }), [tabId]);
   useEffect(() => window.bridge.onInAppBrowserBookmark(id => { if (id === tabId) setMarkOpen(true); }), [tabId]);
   const appOver = useAppOverPage(beside, slotRef);
-  const covered = menu || suggesting || downloadsOpen || siteOpen || fillOpen || markOpen || addingPage || railPeek || appOver || picking !== null
+  const covered = menu || suggesting || downloadsOpen || siteOpen || fillOpen || markOpen || addingPage || railMenu !== null || typeOpen || railPeek || appOver || picking !== null
     || Boolean(tab.passkeyPick) || Boolean(tab.loginPrompt);
   useEffect(() => {
     if (!covered) {
@@ -304,9 +306,6 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
             : <button type="button" className="inapp-browser__nav-btn" onClick={() => run(window.bridge.inAppReload(tab.id))}
               disabled={!tab.url} title="Reload (⌘R)" aria-label="Reload"><RotateCw size={16} /></button>}
         </div>
-        {group !== null && <span className="group-sep" aria-hidden="true" />}
-        {group !== null && <GroupTabs group={group} activeId={tab.id} adding={addingPage} onAdding={setAddingPage} onError={message => onError(message)} />}
-        {group !== null && <span className="group-sep" aria-hidden="true" />}
         {group === null && (tab.private
           ? <span className="inapp-browser__space is-private" title="A private page: its sign-ins and site data go when the last private page closes">
             <EyeOff size={14} aria-hidden="true" /><span className="inapp-browser__label">Private</span>
@@ -314,7 +313,7 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
           : space && <span className="inapp-browser__space" title={`This page uses the sign-ins of the ${space.name} space`}>
             <SpaceTile space={space} spaces={spaces} /><span className="inapp-browser__label">{space.name}</span>
           </span>)}
-        {group === null && <WebAddressForm key={tab.id} url={tab.url} autoFocus={!tab.url && !tab.history && !tab.bookmarks}
+        <WebAddressForm key={tab.id} url={tab.url} autoFocus={!tab.url && !tab.history && !tab.bookmarks}
           placeholder={tab.history ? 'History' : tab.bookmarks ? 'Bookmarks' : undefined}
           onNavigate={url => window.bridge.inAppNavigate(tab.id, url)} onSuggesting={setSuggesting}
           pages={{ tabs, currentId: tab.id, onSelect: id => run(window.bridge.selectInAppBrowserTab(id)) }}
@@ -338,8 +337,9 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
               <Star size={14} fill={tab.bookmarked ? 'currentColor' : 'none'} /></button>
             {markOpen && <BookmarkBox tab={tab} run={run} onClose={closeMark} />}
           </span>}
+          {tab.type === 'slack' && tab.url && <TypeChip tab={tab} open={typeOpen} onOpen={setTypeOpen} run={run} />}
           {tab.url && <CopyLink url={tab.url} />}
-        </WebAddressForm>}
+        </WebAddressForm>
         {group === null && <button type="button" className={`inapp-browser__open-external${tab.pinned ? ' is-pinned' : ''}`}
           disabled={!tab.url || tab.private}
           onClick={() => run(window.bridge.pinInAppBrowserTab(tab.id, !tab.pinned))}
@@ -347,19 +347,19 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
           aria-pressed={tab.pinned} aria-label={tab.pinned ? 'Unpin page' : 'Pin page'}>
           <Pin size={16} /><span className="inapp-browser__label">{tab.pinned ? 'Pinned' : 'Pin'}</span>
         </button>}
-        {group === null && !tab.private && <button type="button" className={`inapp-browser__ask${askOpen ? ' is-open' : ''}`} aria-label="Ask about this page" aria-pressed={askOpen}
+        {!tab.private && <button type="button" className={`inapp-browser__ask${askOpen ? ' is-open' : ''}`} aria-label="Ask about this page" aria-pressed={askOpen}
           title="Ask about this page (⇧⌘A)" onClick={toggleAsk}><Sparkles size={14} aria-hidden="true" /><span className="inapp-browser__label">Ask</span></button>}
         {(downloads.length > 0 || downloadsOpen) && <span className="inapp-browser__menu">
           <DownloadsButton downloads={downloads} open={downloadsOpen} onToggle={() => setDownloadsOpen(open => !open)} />
           {downloadsOpen && <DownloadsPanel downloads={downloads} run={run} onClose={closeDownloads} onSettings={browserSettings} />}
         </span>}
-        {group === null && <span className="inapp-browser__menu">
+        <span className="inapp-browser__menu">
           <button type="button" className={`inapp-browser__nav-btn${menu ? ' is-open' : ''}`} aria-label="Page menu" aria-haspopup="menu" aria-expanded={menu}
             title="Page menu" onClick={() => setMenu(open => !open)}><Ellipsis size={16} /></button>
           {menu && <PageMenu tab={tab} spaces={spaces} run={run} onClose={closeMenu} onFind={() => setFindRequest(count => count + 1)}
             onDownloads={() => setDownloadsOpen(true)} onSettings={browserSettings} beside={beside} besideFits={besideFits} onBeside={onBeside}
             attachTo={attachTo} onAttachPicture={attachPicture} onAttachText={attachText} />}
-        </span>}
+        </span>
         <button type="button" className={`inapp-browser__nav-btn${beside ? ' is-on' : ''}`} aria-pressed={beside} disabled={!beside && !besideFits}
           title={beside ? 'Show over the app' : besideFits ? 'Show beside the app' : 'Showing beside the app needs a wider window'}
           aria-label={beside ? 'Show over the app' : 'Show beside the app'} onClick={() => onBeside(!beside)}><Columns2 size={16} /></button>
@@ -372,6 +372,8 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
       </div>
       {tab.loading && <span className="inapp-browser__progress" aria-hidden="true" />}
       <div className={`inapp-browser__body${takeover ? ' is-ask-takeover' : ''}`} ref={bodyRef}>
+      {group !== null && <GroupRail group={group} activeId={tab.id} adding={addingPage} onAdding={setAddingPage} menuOf={railMenu} onMenuOf={setRailMenu}
+        run={run} onError={message => onError(message)} />}
       <div className="inapp-browser__page">
       <PermissionBar tab={tab} run={run} />
       <PasswordBar tab={tab} run={run} />

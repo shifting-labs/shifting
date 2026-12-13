@@ -11,11 +11,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Bookmark, Clock, Columns2, Copy, Download, ExternalLink, EyeOff, FileText, Minus, PanelsTopLeft, Plus, Printer, RotateCcw, ScanLine, Search, Settings } from 'lucide-react';
+import { Bookmark, Check, Clock, Columns2, Copy, Download, ExternalLink, EyeOff, FileText, Minus, PanelsTopLeft, Plus, Printer, RotateCcw, ScanLine, Search, Settings } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { SpaceTile } from './BrowserTiles';
-import type { BrowserSpace, InAppBrowserTab } from './types';
+import { fitsType, PAGE_TYPES } from './browserGroups';
+import type { BrowserSpace, InAppBrowserTab, PageType } from './types';
 import { markdownLink } from './markdownLink';
 import { zoomLabel } from './zoomSteps';
 
@@ -26,6 +27,19 @@ export function MenuItem({ icon, label, detail, keys, disabled, onSelect }: { ic
     <span className="page-menu__label">{label}{detail !== undefined && <span className="page-menu__detail">{detail}</span>}</span>
     {keys && <kbd className="page-menu__keys">{keys}</kbd>}
   </button>;
+}
+
+/** A page's type as menu rows, the current one checked; Slack only for a Slack address. */
+export function TypeItems({ tab, run, onDone }: { tab: InAppBrowserTab; run: (action: Promise<void>) => void; onDone: () => void }) {
+  const slack = fitsType('slack', tab.url);
+  const pick = (type: PageType) => {
+    onDone();
+    if (type !== tab.type) run(window.bridge.setInAppPageType(tab.id, type));
+  };
+  return <>{(['plain', 'slack'] as const).map(type => <MenuItem key={type} label={PAGE_TYPES[type].label}
+    icon={<Check size={14} style={{ visibility: tab.type === type ? 'visible' : 'hidden' }} />}
+    detail={type === 'plain' ? 'Shown only' : slack ? 'Read for Home; never sleeps' : 'Only for a slack.com address'}
+    disabled={type === 'slack' && !slack} onSelect={() => pick(type)} />)}</>;
 }
 
 /** The page menu (⋯): actions for the page that don't need a toolbar button of their own. */
@@ -64,6 +78,11 @@ export default function PageMenu({ tab, spaces, run, onFind, onDownloads, onSett
     <MenuItem icon={<FileText size={14} />} label="Copy as Markdown link" disabled={!web}
       onSelect={pick(() => navigator.clipboard.writeText(markdownLink(tab.name ?? tab.title, tab.url)))} />
     <div className="page-menu__sep" role="separator" />
+    {web && !tab.private && <>
+      <div className="page-menu__heading" role="presentation">Type</div>
+      <TypeItems tab={tab} run={run} onDone={onClose} />
+      <div className="page-menu__sep" role="separator" />
+    </>}
     <MenuItem icon={<ScanLine size={14} />} label="Attach picture to a task…" detail={attachTo === null ? 'Add a workspace first' : `To ${attachTo}`}
       disabled={!web || attachTo === null} onSelect={() => { onClose(); onAttachPicture(); }} />
     <MenuItem icon={<FileText size={14} />} label="Attach page text to a task" detail={attachTo === null ? 'Add a workspace first' : `To ${attachTo}`}
