@@ -15,8 +15,10 @@ package io.github.shiftinglabs.shifting.app.agent;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.agent.core.AgentConflictException;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
@@ -31,6 +33,7 @@ import io.github.shiftinglabs.shifting.app.workitem.WorkItemCatalog;
 import io.github.shiftinglabs.shifting.core.domain.Epic;
 import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
 import io.github.shiftinglabs.shifting.core.domain.IssueTask;
+import io.github.shiftinglabs.shifting.core.domain.JiraIssueSource;
 import io.github.shiftinglabs.shifting.core.domain.JiraIssueTask;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
@@ -74,6 +77,7 @@ public class IssueContextBridgeResolverImpl
     private static final int MAXIMUM_EPIC_DESCRIPTION = 12_000;
     private static final int MAXIMUM_EPIC_ENTRIES = 100;
     private static final int MAXIMUM_SIBLING_DONE_WHEN = 600;
+    private static final int MAXIMUM_LINKED_DESCRIPTION = 4_000;
     private final AgentTaskStore tasks;
     private final IssueDevelopmentStore sources;
     private final JiraIssueTaskStore jiraSources;
@@ -254,8 +258,30 @@ public class IssueContextBridgeResolverImpl
                 .map(comment -> new JiraCommentContext(comment.id(), "commented", comment.author().displayName(), comment.created(), comment.updated(),
                         cut(comment.body(), MAXIMUM_EVENT_BODY), comment.body().length() > MAXIMUM_EVENT_BODY))
                 .collect(toImmutableList())));
+        result.set("linkedTickets", linkedTickets(link.source(), cached.isPresent()));
         taskWork(taskId).ifPresent(item -> addWorkContext(result, item));
         return result.toString();
+    }
+
+    /** The tickets the accepted ticket points to, as Shifting saved them when its task started; none while the ticket itself isn't saved. */
+    private ObjectNode linkedTickets(JiraIssueSource source, boolean saved)
+    {
+        ObjectNode linked = objectMapper.createObjectNode();
+        linked.put("coverage", "One level: the ticket's parent, its Jira links and the tickets its description names, at most ten, as saved when the task "
+                + "started. They are context, not work assigned to you, and may be stale; a missing ticket was not saved or could not be read.");
+        List<JiraService.LinkedTicket> keys = saved ? jira.linkedTickets(source.connectionId(), source.cloudId(), source.issueId()) : ImmutableList.of();
+        Map<String, JiraIssue> tickets = keys.isEmpty() ? ImmutableMap.of() : jira.searchableCachedIssues().stream()
+                .filter(ticket -> ticket.cloudId().equals(source.cloudId())).collect(toImmutableMap(JiraIssue::key, ticket -> ticket, (first, second) -> first));
+        ArrayNode entries = linked.putArray("tickets");
+        for (JiraService.LinkedTicket key : keys) {
+            ObjectNode entry = entries.addObject().put("key", key.key()).put("relation", key.relation());
+            Optional<JiraIssue> ticket = Optional.ofNullable(tickets.get(key.key()));
+            entry.put("status", ticket.isPresent() ? "saved" : "missing");
+            ticket.ifPresent(found -> entry.put("title", found.title()).put("type", found.type()).put("issueStatus", found.status().name()).put("url", found.url())
+                    .put("updatedAt", found.updatedAt().toString()).put("description", cut(found.body(), MAXIMUM_LINKED_DESCRIPTION))
+                    .put("descriptionTruncated", found.body().length() > MAXIMUM_LINKED_DESCRIPTION));
+        }
+        return linked;
     }
 
     private Optional<JiraIssue> cachedJira(JiraIssueTask link)

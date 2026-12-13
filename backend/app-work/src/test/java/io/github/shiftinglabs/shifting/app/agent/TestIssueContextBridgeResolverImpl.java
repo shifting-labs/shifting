@@ -154,6 +154,50 @@ class TestIssueContextBridgeResolverImpl
     }
 
     @Test
+    void jiraContextListsTheTicketsItPointsToAsSavedWithoutAskingJira()
+            throws Exception
+    {
+        when(sources.findByTaskId(taskId.toString())).thenReturn(Optional.empty());
+        JiraIssueSource source = new JiraIssueSource("connection", "cloud", "10001", "APP-7", "https://company.atlassian.net/browse/APP-7",
+                "Accepted Jira title", "Accepted Jira body", NOW);
+        when(jiraSources.findByTaskId(taskId.toString())).thenReturn(Optional.of(new JiraIssueTask(taskId.toString(), "workspace", source, "Implement Jira scope", NOW)));
+        JiraIssue accepted = saved("cloud", "10001", "APP-7", "Accepted Jira body");
+        when(jira.issue("connection", "cloud", "10001")).thenReturn(accepted);
+        when(jira.linkedTickets("connection", "cloud", "10001"))
+                .thenReturn(ImmutableList.of(new JiraService.LinkedTicket("APP-1", "parent"), new JiraService.LinkedTicket("APP-2", "is blocked by")));
+        when(jira.searchableCachedIssues()).thenReturn(ImmutableList.of(accepted, saved("cloud", "10002", "APP-1", "y".repeat(4_500)),
+                saved("other-cloud", "20002", "APP-2", "Another site's ticket")));
+
+        IssueContextBridge bridge = resolver.resolve(taskId.toString()).orElseThrow();
+        JsonNode linked = mapper.readTree(bridge.read().get()).path("linkedTickets");
+        assertThat(linked.path("coverage").asText()).contains("not work assigned to you");
+        JsonNode parent = linked.at("/tickets/0");
+        assertThat(parent.path("key").asText()).isEqualTo("APP-1");
+        assertThat(parent.path("relation").asText()).isEqualTo("parent");
+        assertThat(parent.path("status").asText()).isEqualTo("saved");
+        assertThat(parent.path("title").asText()).isEqualTo("Ticket APP-1");
+        assertThat(parent.path("issueStatus").asText()).isEqualTo("In progress");
+        assertThat(parent.path("description").asText()).hasSize(4_000);
+        assertThat(parent.path("descriptionTruncated").asBoolean()).isTrue();
+        JsonNode blocking = linked.at("/tickets/1");
+        assertThat(blocking.path("key").asText()).isEqualTo("APP-2");
+        assertThat(blocking.path("status").asText()).isEqualTo("missing");
+        assertThat(blocking.has("title")).isFalse();
+
+        when(jira.issue("connection", "cloud", "10001")).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND));
+        assertThat(mapper.readTree(bridge.read().get()).at("/linkedTickets/tickets")).isEmpty();
+        verify(jira, never()).readLinkedTickets(anyString(), anyString(), anyString());
+        verify(jira, never()).refreshIssueByKey(anyString(), anyString(), anyString());
+    }
+
+    private static JiraIssue saved(String cloudId, String id, String key, String body)
+    {
+        return new JiraIssue("connection", cloudId, id, key, "https://company.atlassian.net/browse/" + key, "Ticket " + key, body, "Story",
+                new JiraDtos.Status("3", "In progress", "indeterminate"), Optional.empty(), ImmutableList.of(), Optional.empty(), Optional.empty(), false, false, NOW,
+                Optional.empty(), Optional.empty(), ImmutableList.of(), false, Optional.empty(), Optional.empty());
+    }
+
+    @Test
     void returnsAcceptedDescriptionAndExplicitlyCachedMetadataWithBoundedTimeline()
             throws Exception
     {
