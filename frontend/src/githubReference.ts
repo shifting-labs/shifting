@@ -66,12 +66,17 @@ export function pullRequestFromRoute(hash: string): { repo: string; number: numb
   }
 }
 
-async function findIssueWorkspace(reference: GitHubReference): Promise<string | null> {
-  const slug = `${reference.owner}/${reference.repo}`.toLowerCase();
+/** The workspace that watches "owner/repo", or null. */
+export async function findRepositoryWorkspace(repo: string): Promise<string | null> {
+  const slug = repo.toLowerCase();
   const workspaces = await window.bridge.listWorkspaces();
   const workspace = workspaces.find(candidate =>
     `${candidate.monitoredOwner}/${candidate.monitoredRepo}`.toLowerCase() === slug);
   return workspace?.id ?? null;
+}
+
+function findIssueWorkspace(reference: GitHubReference): Promise<string | null> {
+  return findRepositoryWorkspace(`${reference.owner}/${reference.repo}`);
 }
 
 export async function resolveGitHubReference(reference: GitHubReference): Promise<GitHubReferencePreview | null> {
