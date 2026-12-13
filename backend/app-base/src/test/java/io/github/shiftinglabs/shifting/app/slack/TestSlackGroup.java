@@ -77,7 +77,7 @@ class TestSlackGroup
                 message("C0RANDOM", "1797000008.000100", "channel", "U0LEE", "<@U0SAM> look at this cat"),
                 message("C0RELEASE", "1797000009.000100", "channel", ME, "on it"),
                 new SlackGroup.Event(SlackGroup.Change.MESSAGE, "C0RELEASE", Optional.of("#release"), Optional.of("channel"), "1797000010.000100", Optional.empty(),
-                        Optional.of("U0BOT"), Optional.of("Deploy bot"), Optional.of("<@U0SAM> deployed"), Optional.empty(), true));
+                        Optional.empty(), Optional.of("U0BOT"), Optional.of("Deploy bot"), Optional.of("<@U0SAM> deployed"), Optional.empty(), true));
 
         assertThat(kept).extracting(SlackMessage::channelId, SlackMessage::kind, SlackMessage::group).containsExactly(
                 tuple("D0PRIYA", SlackMessage.Kind.DM, Optional.empty()),
@@ -103,12 +103,12 @@ class TestSlackGroup
                 SlackMessage.Kind.OWN, Optional.empty(), NOW.minus(Duration.ofDays(1)), Optional.empty());
         when(messages.since(NOW.minus(Duration.ofDays(7)))).thenReturn(ImmutableList.of(own));
         SlackGroup.Event reply = new SlackGroup.Event(SlackGroup.Change.MESSAGE, "C0RELEASE", Optional.of("#release"), Optional.of("channel"), "1797000050.000100",
-                Optional.of("1797000000.000100"), Optional.of("U0LEE"), Optional.of("Lee"), Optional.of("I do"), Optional.empty(), false);
+                Optional.of("1797000000.000100"), Optional.empty(), Optional.of("U0LEE"), Optional.of("Lee"), Optional.of("I do"), Optional.empty(), false);
         List<SlackMessage> kept = receive(reply,
                 new SlackGroup.Event(SlackGroup.Change.EDIT, "C0RELEASE", Optional.empty(), Optional.empty(), "1797000000.000100", Optional.empty(), Optional.empty(),
-                        Optional.empty(), Optional.of("who owns the release?"), Optional.of("{\"blocks\":[2]}"), false),
+                        Optional.empty(), Optional.empty(), Optional.of("who owns the release?"), Optional.of("{\"blocks\":[2]}"), false),
                 new SlackGroup.Event(SlackGroup.Change.DELETE, "C0RELEASE", Optional.empty(), Optional.empty(), "1797000040.000100", Optional.empty(), Optional.empty(),
-                        Optional.empty(), Optional.empty(), Optional.empty(), false));
+                        Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false));
 
         assertThat(kept).singleElement().satisfies(message -> {
             assertThat(message.kind()).isEqualTo(SlackMessage.Kind.THREAD);
@@ -117,6 +117,20 @@ class TestSlackGroup
         });
         verify(messages).edit("C0RELEASE", "1797000000.000100", "who owns the release?", Optional.of("{\"blocks\":[2]}"));
         verify(messages).delete("C0RELEASE", "1797000040.000100");
+    }
+
+    @Test
+    void keepsRepliesInAThreadTheUserStartedBeforeAnyOfTheirWordsWereKept()
+    {
+        when(messages.since(NOW.minus(Duration.ofDays(7)))).thenReturn(ImmutableList.of());
+        List<SlackMessage> kept = receive(
+                reply("1797000050.000100", ME),
+                reply("1797000051.000100", "U0PRIYA"));
+
+        assertThat(kept).singleElement().satisfies(message -> {
+            assertThat(message.ts()).isEqualTo("1797000050.000100");
+            assertThat(message.kind()).isEqualTo(SlackMessage.Kind.THREAD);
+        });
     }
 
     @Test
@@ -188,8 +202,14 @@ class TestSlackGroup
 
     private static SlackGroup.Event message(String channel, String ts, String type, String user, String text)
     {
-        return new SlackGroup.Event(SlackGroup.Change.MESSAGE, channel, Optional.empty(), Optional.of(type), ts, Optional.empty(), Optional.of(user),
+        return new SlackGroup.Event(SlackGroup.Change.MESSAGE, channel, Optional.empty(), Optional.of(type), ts, Optional.empty(), Optional.empty(), Optional.of(user),
                 Optional.of("Person " + user), Optional.of(text), Optional.of("{\"blocks\":[]}"), false);
+    }
+
+    private static SlackGroup.Event reply(String ts, String startedBy)
+    {
+        return new SlackGroup.Event(SlackGroup.Change.MESSAGE, "C0RELEASE", Optional.of("#release"), Optional.of("channel"), ts, Optional.of("1797000000.000100"),
+                Optional.of(startedBy), Optional.of("U0LEE"), Optional.of("Lee"), Optional.of("I do"), Optional.empty(), false);
     }
 
     private static SlackMessage own(String channel, String ts, Optional<String> threadTs)

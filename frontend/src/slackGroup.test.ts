@@ -86,8 +86,8 @@ it('knows a page\'s workspace by its address, and the messages in a frame of its
 
 it('turns Slack\'s events into what the backend takes: words, edits and deletions, with Slack\'s structure', () => {
   const event = (fields: Record<string, unknown>) => ({ type: 'message', channel: 'C1', ...fields }) as SlackEvent;
-  expect(groupEvent(event({ ts: '1.1', user: 'U2', text: 'hi', thread_ts: '1.0', blocks: [{ type: 'rich_text' }], bot_id: 'B1', extra: 1 }))).toEqual({
-    change: 'MESSAGE', channel: 'C1', ts: '1.1', bot: true, threadTs: '1.0', user: 'U2', text: 'hi', structure: '{"blocks":[{"type":"rich_text"}]}' });
+  expect(groupEvent(event({ ts: '1.1', user: 'U2', text: 'hi', thread_ts: '1.0', parent_user_id: 'U1', blocks: [{ type: 'rich_text' }], bot_id: 'B1', extra: 1 })))
+    .toEqual({ change: 'MESSAGE', channel: 'C1', ts: '1.1', bot: true, threadTs: '1.0', parentUser: 'U1', user: 'U2', text: 'hi', structure: '{"blocks":[{"type":"rich_text"}]}' });
   expect(groupEvent(event({ subtype: 'message_changed', message: { ts: '1.1', text: 'edited', files: [1] } })))
     .toEqual({ change: 'EDIT', channel: 'C1', ts: '1.1', bot: false, text: 'edited', structure: '{"files":[1]}' });
   expect(groupEvent(event({ subtype: 'message_deleted', deleted_ts: '1.1' }))).toEqual({ change: 'DELETE', channel: 'C1', ts: '1.1', bot: false });

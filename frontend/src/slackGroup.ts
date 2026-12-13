@@ -52,6 +52,8 @@ export type GroupEvent = {
   channelName?: string;
   channelType?: 'im' | 'mpim' | 'channel';
   threadTs?: string;
+  /** Who started the thread a reply is in. */
+  parentUser?: string;
   user?: string;
   userName?: string;
   text?: string;
@@ -155,7 +157,8 @@ export function groupEvent(event: SlackEvent): GroupEvent | null {
   if (!WRITTEN.has(event.subtype as string | undefined) || typeof event.ts !== 'string') return null;
   return {
     change: 'MESSAGE', channel: event.channel, ts: event.ts, bot: typeof event.bot_id === 'string',
-    ...(typeof event.thread_ts === 'string' ? { threadTs: event.thread_ts } : {}), ...(typeof event.user === 'string' ? { user: event.user } : {}),
+    ...(typeof event.thread_ts === 'string' ? { threadTs: event.thread_ts } : {}), ...(typeof event.parent_user_id === 'string' ? { parentUser: event.parent_user_id } : {}),
+    ...(typeof event.user === 'string' ? { user: event.user } : {}),
     ...(typeof event.user_name === 'string' ? { userName: event.user_name } : {}), ...(typeof event.channel_name === 'string' ? { channelName: event.channel_name } : {}),
     ...(typeof event.channel_type === 'string' ? { channelType: event.channel_type as GroupEvent['channelType'] } : {}),
     text: text(event.text), structure: structure(event),

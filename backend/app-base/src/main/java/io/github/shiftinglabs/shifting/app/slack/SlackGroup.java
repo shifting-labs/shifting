@@ -154,10 +154,11 @@ public class SlackGroup
      * One message as the desktop read it from Slack, named: a new one, an edit of one, or a deletion.
      *
      * @param channelType im, mpim or channel
+     * @param parentUser who started the thread a reply is in, as Slack says
      * @param structure Slack's own structure of the message as JSON: its blocks, files and attachments
      */
     public record Event(Change change, String channel, Optional<String> channelName, Optional<String> channelType, String ts, Optional<String> threadTs,
-            Optional<String> user, Optional<String> userName, Optional<String> text, Optional<String> structure, boolean bot)
+            Optional<String> parentUser, Optional<String> user, Optional<String> userName, Optional<String> text, Optional<String> structure, boolean bot)
     {
         public Event
         {
@@ -319,7 +320,9 @@ public class SlackGroup
         if (!type.equals("channel")) {
             return reach == Reach.EVERY_MESSAGE ? Optional.of(new Found(SlackMessage.Kind.DM, Optional.empty())) : Optional.empty();
         }
-        if (event.threadTs().filter(thread -> !thread.equals(event.ts()) && ownThreads.contains(event.channel() + ":" + thread)).isPresent()) {
+        // A thread the user started is theirs from Slack's word; one they only wrote in, from what Shifting kept of their words.
+        if (event.threadTs().filter(thread -> !thread.equals(event.ts())
+                && (event.parentUser().filter(userId::equals).isPresent() || ownThreads.contains(event.channel() + ":" + thread))).isPresent()) {
             return Optional.of(new Found(SlackMessage.Kind.THREAD, Optional.empty()));
         }
         return switch (reach) {
