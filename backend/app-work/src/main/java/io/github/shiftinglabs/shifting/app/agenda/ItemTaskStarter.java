@@ -136,6 +136,12 @@ public class ItemTaskStarter
     /** The item's own first message, as its Start button sends it. */
     public Start item(String ref)
     {
+        return item(ref, Optional.empty());
+    }
+
+    /** {@link #item(String)}, with a Jira ticket that has no repository yet assigned to {@code workspaceId} first. */
+    public Start item(String ref, Optional<String> workspaceId)
+    {
         return switch (AgendaRefs.kind(ref)) {
             case WORK -> {
                 WorkItem item = workItems.find(AgendaRefs.id(ref)).orElseThrow(() -> new IllegalArgumentException("That work item is gone"));
@@ -153,7 +159,13 @@ public class ItemTaskStarter
                 String[] parts = AgendaRefs.id(ref).split(":", 2);
                 checkArgument(parts.length == 2, "That Jira ref is not valid");
                 JiraIssue ticket = jira.cachedIssue(parts[0], parts[1]).orElseThrow(() -> new IllegalArgumentException("That ticket is not cached; open it on the Mac first"));
-                String workspace = ticket.workspace().orElseThrow(() -> new IllegalArgumentException("Assign that ticket to a repository on the Mac first")).id();
+                Optional<String> assigned = ticket.workspace().map(link -> link.id());
+                if (assigned.isEmpty() && workspaceId.isPresent()) {
+                    jira.assignWorkspace(ticket.connectionId(), ticket.cloudId(), ticket.id(), workspaceId.orElseThrow());
+                    assigned = workspaceId;
+                }
+                String workspace = assigned.orElseThrow(() -> new IllegalArgumentException("Assign that ticket to a repository on the Mac first"));
+                checkArgument(workspaceId.map(workspace::equals).orElse(true), "That ticket belongs to another repository");
                 yield new Start(workspace, JIRA_START.formatted(ticket.key(), ticket.title()), Optional.empty(), Optional.of(new JiraSourceInput(ticket.connectionId(),
                         ticket.cloudId(), ticket.id(), ticket.key(), ticket.title(), ticket.body(), ticket.updatedAt(), Optional.empty())), Optional.empty());
             }

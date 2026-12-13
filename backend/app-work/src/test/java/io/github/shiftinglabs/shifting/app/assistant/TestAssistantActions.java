@@ -975,6 +975,37 @@ class TestAssistantActions
     }
 
     @Test
+    void startsATicketWithNoRepositoryInTheRepositoryNamedBesideIt()
+    {
+        JiraIssue ticket = new JiraIssue("connection", "cloud", "10043", "ICE-8", "https://company.atlassian.net/browse/ICE-8", "Expire snapshots by tag", "As described",
+                "Story", new JiraDtos.Status("1", "To do", "new"), Optional.empty(), ImmutableList.of(), Optional.empty(), Optional.empty(), false, false,
+                NOW, Optional.empty(), Optional.empty(), ImmutableList.of(), false, Optional.empty(), Optional.empty());
+        when(jira.cachedIssue("cloud", "10043")).thenReturn(Optional.of(ticket));
+        String start = "{\"op\":\"start_task\",\"from\":\"jira:cloud:10043\",\"workspace\":\"%s\",\"words\":\"resolve ICE-8\"}";
+
+        // The repository must have been shown too.
+        act(message("resolve ICE-8", ImmutableList.of()), ImmutableMap.of("jira:cloud:10043", SERVED), start.formatted("ws:ws1"));
+        assertRefused("That isn't on screen", Optional.empty());
+        verify(jira, never()).assignWorkspace(any(), any(), any(), any());
+
+        act(message("resolve ICE-8", ImmutableList.of()), ImmutableMap.of("jira:cloud:10043", SERVED, "ws:ws1", SERVED), start.formatted("ws:ws1"));
+        verify(jira).assignWorkspace("connection", "cloud", "10043", "ws1");
+        InteractiveTaskStart started = started();
+        assertThat(started.workspaceId()).isEqualTo("ws1");
+        assertThat(started.jiraSource().orElseThrow().key()).isEqualTo("ICE-8");
+
+        assertThat(act(message("start it", ImmutableList.of()), ImmutableMap.of("work:w22", SERVED, "ws:ws1", SERVED),
+                "{\"op\":\"start_task\",\"from\":\"work:w22\",\"workspace\":\"ws:ws1\",\"words\":\"start it\"}"))
+                .isEqualTo("{\"outcome\":\"error\",\"message\":\"start_task takes a workspace beside from only for a jira: ref\"}");
+
+        // A ticket that has a repository starts only there.
+        when(jira.cachedIssue("cloud", "10043")).thenReturn(Optional.of(ticket.withMetadata(false, Optional.empty(), Optional.of(new JiraDtos.WorkspaceLink("ws2", "Other")))));
+        assertThat(act(message("resolve ICE-8", ImmutableList.of()), ImmutableMap.of("jira:cloud:10043", SERVED, "ws:ws1", SERVED), start.formatted("ws:ws1")))
+                .contains("That ticket belongs to another repository");
+        verify(jira, times(1)).assignWorkspace(any(), any(), any(), any());
+    }
+
+    @Test
     void sendsTheWordsAfterAtDevToTheUsersPullRequestTaskWithNoModelBetween()
     {
         assertThat(AssistantActions.isAgentMessage(" @Dev rebase it")).isTrue();

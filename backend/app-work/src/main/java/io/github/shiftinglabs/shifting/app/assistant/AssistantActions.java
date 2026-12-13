@@ -254,8 +254,8 @@ class AssistantActions
         Map<String, Object> schema = object(ImmutableMap.<String, Object>builder()
                 .put("op", ImmutableMap.of("type", "string", "enum", ImmutableList.copyOf(OPERATIONS.keySet())))
                 .put("words", ImmutableMap.of("type", "string", "description", "The user's exact words in their latest message that ask for this action"))
-                .put("workspace", ImmutableMap.of("type", "string", "description", "start_task without from, and create_work_item outside an Epic: a ws: ref "
-                        + "from start_options"))
+                .put("workspace", ImmutableMap.of("type", "string", "description", "start_task without from, start_task from a jira: ref whose ticket has "
+                        + "no repository yet, and create_work_item outside an Epic: a ws: ref from start_options"))
                 .put("from", ImmutableMap.of("type", "string", "description", "start_task: the work:, issue: or jira: ref of the item to start, "
                         + "or the pr: ref of the user's own pull request, whose development task gets the user's words"))
                 .put("agent", ImmutableMap.of("type", "string", "description", "start_task: an agent id from start_options; the repository's default when absent; "
@@ -787,6 +787,8 @@ class AssistantActions
             switch (operation) {
                 case START_TASK -> {
                     checkArgument(request.optional("from").isPresent() || request.optional("workspace").isPresent(), "start_task needs from or workspace");
+                    checkArgument(request.optional("from").isEmpty() || request.optional("workspace").isEmpty() || AgendaRefs.kind(request.text("from")) == Kind.JIRA,
+                            "start_task takes a workspace beside from only for a jira: ref");
                     checkArgument(!pullRequest(request) || request.optional("agent").isEmpty(), "start_task from a pr: ref takes no agent");
                     checkArgument(request.optional("command").isEmpty() || (request.optional("from").isEmpty() && COMMANDS.containsKey(request.text("command"))),
                             "command is contribute or backport, with a workspace");
@@ -896,7 +898,8 @@ class AssistantActions
                 return shown.contains(request.text("review"));
             }
             if (request.operation() == Operation.START_TASK && request.optional("from").isPresent()) {
-                return START_FROM.contains(AgendaRefs.kind(request.text("from"))) && shown.contains(request.text("from"));
+                return START_FROM.contains(AgendaRefs.kind(request.text("from"))) && shown.contains(request.text("from"))
+                        && request.optional("workspace").map(workspace -> AgendaRefs.kind(workspace) == Kind.WORKSPACE && shown.contains(workspace)).orElse(true);
             }
             String ref = request.target();
             Kind kind = AgendaRefs.kind(ref);
@@ -1086,8 +1089,9 @@ class AssistantActions
             if (pullRequest(request)) {
                 return startOnPullRequest(request);
             }
-            ItemTaskStarter.Start start = briefed(request, request.optional("from").map(from -> starts.item(from).followedBy(NOTE.formatted(request.words())))
-                    .orElseGet(() -> starts.freeText(request.text("workspace").substring("ws:".length()),
+            Optional<String> named = request.optional("workspace").map(ref -> ref.substring("ws:".length()));
+            ItemTaskStarter.Start start = briefed(request, request.optional("from").map(from -> starts.item(from, named).followedBy(NOTE.formatted(request.words())))
+                    .orElseGet(() -> starts.freeText(named.orElseThrow(),
                             request.optional("command").map(command -> COMMANDS.get(command) + " " + request.words()).orElse(request.words()))));
             TaskId taskId = new TaskId(UUID.nameUUIDFromBytes(identity(request).getBytes(StandardCharsets.UTF_8)));
             String key = key(request);
