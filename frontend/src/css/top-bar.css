@@ -112,6 +112,8 @@ button.tb-split:hover { background: var(--accent); }
 .pull-detail__bar .rel-popover { right: 0; left: auto; }
 /* The title takes the free width, so the views and agent links sit at the bar's end; it alone gives way, so the PR number stays whole. */
 .pull-detail__bar .tb-title-host { flex: 1 1 auto; }
+/* Beside a page the pane can be too narrow for every button; the title gives way wholly there, as the overview names the PR just below. */
+.browser-workspace.is-beside .pull-detail__bar .tb-title-host { min-width: 0; }
 .pull-detail__bar .rel-switcher-host { flex-shrink: 0; }
 .pull-detail__bar .tb-title-host ~ .tb-gap { flex: none; }
 .tb-title__suffix { flex: none; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }

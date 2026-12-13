@@ -318,7 +318,8 @@
 .pull-detail {
   position: relative;
   display: flex;
-  min-width: 460px;
+  /* Beside a page the list and this pane share less than the window, so this pane gives way before the list's 240px. */
+  min-width: min(460px, calc(100% - 240px));
   min-height: 0;
   flex: 0 1 auto;
   flex-direction: column;
@@ -1241,7 +1242,6 @@
 }
 
 @media (max-width: 760px) {
-  .pull-detail { min-width: 460px; }
   .pr-overview { padding: 22px 14px 48px; }
   .pr-overview__title h2,
   .pr-overview__title h1 { font-size: 18px; }
