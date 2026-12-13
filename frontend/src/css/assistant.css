@@ -1942,9 +1942,9 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
   line-height: normal;
   -webkit-app-region: no-drag;
 }
-/* A web page asks about itself from its own toolbar, so over one or beside one the bar and its pills step away and the toolbar keeps its
-   whole row; ⌘J still lifts the bar, which leaves the page. A zoomed page floats below the app's top row, where the bar stays. */
-.browser-workspace.is-browsing:has(> .inapp-browser-overlay:not(.is-zoomed)) > .ask-dock { visibility: hidden; }
+/* A web page asks about itself from its own toolbar, so while one is open, full, floating or beside, the bar and its pills step away;
+   ⌘J still lifts the bar, which leaves the page. */
+.browser-workspace.is-browsing > .ask-dock { visibility: hidden; }
 .ask-bar {
   --ask-rest: 300px;
   --island-open: min(640px, calc(100vw - 24px));
