@@ -12,10 +12,9 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import { ArrowLeft, ArrowUp, BookOpen, Clock, FileText, Files, LoaderCircle, Lock, TriangleAlert } from 'lucide-react';
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ArrowLeft, BookOpen, Clock, FileText, Files, LoaderCircle, TriangleAlert } from 'lucide-react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusBreakSurface } from '../focus/background';
-import Composer from '../Composer';
 import { AgentConversation, ConversationComposer, useConversationHistory, type ApprovalDecider, type ConversationHistory } from '../agents/AgentConversation';
 import type { AgentEventEnvelope } from '../agents/events';
 import type { PendingMessage } from '../agents/model';
@@ -34,8 +33,6 @@ import '../css/artifacts.css';
 
 const LIST_POLL_MS = 2_000;
 const VIEW_POLL_MS = 1_000;
-// The backend's limit on one message.
-const MAXIMUM_MESSAGE = 4_000;
 const BUSY = 'Wait for';
 const MAX_EVENTS = 1000;
 
@@ -82,19 +79,27 @@ function ConversationList({ workspaceId, onOpen }: { workspaceId: string; onOpen
   useEffect(() => { void refresh(); }, [refresh]);
   usePoll(refresh, rows?.some(row => row.artifact.working) ?? false, LIST_POLL_MS);
 
-  const start = (text: string) => {
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  // Success opens the conversation, which replaces this list, so only a failure hands the box back.
+  const start = () => {
+    const text = draft.trim();
+    if (text === '' || sending) return;
     setStartError(null);
-    return window.bridge.startArtifact(workspaceId, text).then(view => onOpen(view.artifact.id, view), failure => {
-      if (live.current) setStartError(errorMessage(failure));
-      throw failure;
+    setSending(true);
+    window.bridge.startArtifact(workspaceId, text).then(view => onOpen(view.artifact.id, view), failure => {
+      if (!live.current) return;
+      setStartError(errorMessage(failure));
+      setSending(false);
     });
   };
   return <section className="artifacts-page" aria-label="Artifacts">
     <header className="artifacts-bar"><span className="artifacts-bar__title">Artifacts</span></header>
     <div className="artifacts-scroll">
       <div className="artifacts-list">
-        <MessageBox className="is-start" label="Ask about this repository" placeholder="Ask about this repository…" rows={2} send={start}
-          extra={<span className="artifacts-lock" title="The agent reads this repository and cannot change it"><Lock size={14} aria-hidden="true" /></span>} />
+        <ConversationComposer value={draft} onChange={setDraft} onSend={start} onStop={() => {}} onSteer={() => {}} onQueue={() => {}}
+          running={false} sending={sending} disabled={false} sendEnabled={draft.trim() !== '' && !sending}
+          steerEnabled={false} queueEnabled={false} models={[]} model={null} connection="open" placeholder="Ask about this repository…" turnControls={false} />
         {startError !== null && <Notice text={startError} />}
         {error !== null ? <p className="artifacts-hint" role="alert">{error}</p>
           : rows?.length === 0 ? <p className="artifacts-hint">Ask about this repository; the agent can turn the conversation into a page.</p>
@@ -361,30 +366,6 @@ function PagePanel({ workspaceId, artifactId, pages, page, title, since }: {
         </div>
       </>}
   </section>;
-}
-
-/** A message box: Enter sends, Shift+Enter adds a line, and the text stays when sending fails. */
-function MessageBox({ label, placeholder, rows = 1, working = false, className = '', extra, onStop, send }: {
-  label: string; placeholder: string; rows?: number; working?: boolean; className?: string; extra?: ReactNode; onStop?: () => void;
-  send: (text: string) => Promise<unknown>;
-}) {
-  const [draft, setDraft] = useState('');
-  const [sending, setSending] = useState(false);
-  const submit = () => {
-    const text = draft.trim();
-    if (text === '' || sending || working) return;
-    setSending(true);
-    send(text).then(() => setDraft(current => current.trim() === text ? '' : current), () => {}).finally(() => setSending(false));
-  };
-  return <Composer className={`artifacts-compose ${className}`} aria-label={label} placeholder={placeholder} rows={rows} value={draft} maxLength={MAXIMUM_MESSAGE}
-    onChange={event => setDraft(event.target.value)} busy={sending} onSubmit={submit}
-    submitEnabled={draft.trim() !== '' && !sending && !working} showSubmit={!working} submitLabel="Send" submitTitle="Send (Enter)"
-    submitContent={<ArrowUp size={16} aria-hidden="true" />}
-    trailingActions={working && <button type="button" className="agt-send is-stop" aria-label="Stop" title="Stop" onClick={onStop}>
-      <span className="agt-stop-square" aria-hidden="true" />
-    </button>}>
-    {extra}
-  </Composer>;
 }
 
 function Elapsed({ since }: { since: string }) {

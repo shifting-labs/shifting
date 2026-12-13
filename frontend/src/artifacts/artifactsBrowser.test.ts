@@ -371,8 +371,8 @@ const failure = await until(() => inApp("document.querySelector('.agt-error')?.t
 await capture('failure');
 
 await click('[aria-label="Back to Artifacts"]');
-await type('Ask about this repository', 'Where are dynamic filters applied?');
-await send('Send');
+await type('Message the agent', 'Where are dynamic filters applied?');
+await send('Send message');
 const started = await until(async () => { const bubbles = await text('.agt-user__bubble'); return bubbles.length === 1 && bubbles; }, 'the new conversation');
 const results = { rows, turnCount, asked, answered, offered, questionClosed, making: making.replace(/\\d+:\\d\\d/, 'm:ss'), checks, tried, modalHidesPage, modalRetainedPage, entranceRetainedPage, entranceKeepsNewFocus, stayed, navigationBlocked, placed,
   light, dark, panel, pageLine, keptVisible, versions, delayedBreakBackground, refused, kept, counted, hiddenOnList, missing, failure, started, calls };`;

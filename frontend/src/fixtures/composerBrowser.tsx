@@ -19,7 +19,6 @@ import { assert, changeInput, element } from './harness';
 import { errorMessage } from '../errorMessage';
 import '../css/base.css';
 import '../css/assistant.css';
-import '../css/artifacts.css';
 
 export function run(): { name: string; error?: string }[] {
   const { host, root, dispose: disposeRoot } = createFixtureRoot();
@@ -93,11 +92,11 @@ export function run(): { name: string; error?: string }[] {
       assert(!host.querySelector('.has-keywords') && input.value === draft && mirror.textContent === `${draft}\n`, 'Editing clears the highlight and keeps the actual draft');
 
       const longDraft = Array.from({ length: 30 }, (_, index) => `${index} @backport ${'long-word-'.repeat(12)}`).join('\n') + '\n';
-      for (const surface of ['', 'assistant-head', 'artifacts-host']) {
+      for (const surface of ['', 'assistant-head']) {
         host.className = surface;
         for (const width of [280, 680]) {
           host.style.width = `${width}px`;
-          mount({ value: longDraft, className: surface === '' ? 'is-new-task' : surface === 'artifacts-host' ? 'artifacts-compose' : '' });
+          mount({ value: longDraft, className: surface === '' ? 'is-new-task' : '' });
           assert(mirror.clientWidth === input.clientWidth && mirror.clientHeight === input.clientHeight,
             `${surface || 'task'} at ${width}: highlight viewport ${mirror.clientWidth}×${mirror.clientHeight}, textarea ${input.clientWidth}×${input.clientHeight}`);
           assert(mirror.scrollHeight === input.scrollHeight && input.scrollHeight > input.clientHeight,

@@ -167,56 +167,6 @@
   white-space: nowrap;
 }
 
-/* The message box: one row, text first, then a borderless arrow or Stop. */
-.artifacts-compose.agt-compose {
-  display: flex;
-  min-height: 44px;
-  max-width: none;
-  align-items: flex-end;
-  gap: 6px;
-  padding: 8px 8px 8px 14px;
-}
-
-.artifacts-compose.is-start { min-height: 72px; }
-
-.artifacts-compose .agt-compose__highlights,
-.artifacts-compose .agt-compose__input {
-  min-width: 0;
-  flex: 1;
-  align-self: stretch;
-  padding: 4px 0;
-  line-height: 1.5;
-}
-
-.artifacts-compose .agt-compose__row {
-  gap: 6px;
-  padding: 0;
-}
-
-.artifacts-compose .agt-send,
-.artifacts-compose .agt-send.is-label {
-  display: grid;
-  width: 28px;
-  height: 28px;
-  place-items: center;
-  padding: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--foreground);
-}
-
-.artifacts-compose .agt-send:hover:not(:disabled) { background: var(--artifacts-hover); }
-.artifacts-compose .agt-send:disabled { background: transparent; color: var(--muted-foreground); }
-.artifacts-compose .agt-send.is-stop { color: var(--foreground); }
-.artifacts-compose .agt-stop-square { background: currentColor; }
-
-.artifacts-lock {
-  display: grid;
-  height: 28px;
-  place-items: center;
-  color: var(--muted-foreground);
-}
-
 /* A conversation: chat alone in a centred column, then chat on the left and the page on the right. */
 .artifacts-conversation { flex-direction: row; }
 
