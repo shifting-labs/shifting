@@ -1422,7 +1422,8 @@ export function PullDetailHeader({
             pin={{ key: pullRequestAttentionKey(pr), title: detail?.title ?? pr.title, reference: `${pr.repo} #${pr.number}`,
               target: { kind: 'pull', repo: pr.repo, number: pr.number, workspaceId } }}
             extra={[{ label: 'Open on GitHub', onSelect: () => { void window.bridge.openInAppBrowser(detail?.htmlUrl ?? pr.htmlUrl, undefined, true); } }]} />
-          <StarButton card={pullCard(pr, detail?.title ?? pr.title, workspaceId)} />
+          {/* The kit's buttons set their display as !important, so a narrow bar hides the star through its box. */}
+          <span className="tb-star"><StarButton card={pullCard(pr, detail?.title ?? pr.title, workspaceId)} /></span>
           {/* The title names this PR, so the switcher shows only where there is a task to switch within and link to. */}
           {tab === 'overview' && developerTask != null && <RelatedPrSwitcher items={related.items} current={{ repo: pr.repo, number: pr.number }} ownRepo={pr.repo}
             onLink={related.link} onUnlink={related.unlink} onPick={item => {
