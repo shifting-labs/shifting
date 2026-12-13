@@ -939,7 +939,6 @@ samp {
 }
 .app-sidebar__pinned-heading > svg:first-child { display: none; }
 .app-sidebar__pinned-heading:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.app-sidebar__pinned-empty { margin: 0; padding: 2px 8px 6px; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
 .pin-button {
   display: inline-flex;
   align-items: center;

@@ -301,7 +301,6 @@ export default function AppSidebar({
           {pinsExpanded ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
         </button>
         {pinsExpanded && <nav id="pinned-items" className="app-sidebar__nav app-sidebar__pinned-list" aria-label="Pinned navigation">
-          {pinnedItems.length === 0 && <p className="app-sidebar__pinned-empty">Pin a row from its menu to keep it here.</p>}
           {shownPins.map(item => {
             // A pinned task the read knows draws as a Working row, with the tasks split from it under it.
             const facts = item.target.kind === 'task' ? allRunningTasks.find(task => item.target.kind === 'task' && task.id === item.target.taskId) : undefined;

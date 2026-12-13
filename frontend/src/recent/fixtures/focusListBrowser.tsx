@@ -154,7 +154,7 @@ async function rowMenus() {
   const items = (name: string) => [...rowOf(name).querySelectorAll('[role="menuitem"]')].map(item => item.textContent).join('|');
   try {
     await until(() => titles('Focus').length === 3, 'Focus lists the rows');
-    assert(element('.app-sidebar__pinned-empty').textContent === 'Pin a row from its menu to keep it here.', 'Pinned shows with nothing in it');
+    assert(element('section[aria-label="Pinned"]').textContent === 'Pinned', 'Only the heading shows when nothing is pinned');
     button('More for Cache Parquet footers').click(); await settle();
     assert(items('Cache Parquet footers') === 'Pin|Open on GitHub|Copy link|Remove from list', `A pull request's menu: ${items('Cache Parquet footers')}`);
     assert(document.activeElement?.textContent === 'Pin', `The open menu takes focus: ${document.activeElement?.textContent}`);
@@ -170,8 +170,7 @@ async function rowMenus() {
     button('More for Cache Parquet footers').click(); await settle();
     textButton('Pin', rowOf('Cache Parquet footers')).click();
     await until(() => document.querySelector('[aria-label="Pinned navigation"] [aria-label="Cache Parquet footers"]') !== null, 'Pin moves the row to Pinned');
-    assert(!titles('Focus').includes('Cache Parquet footers') && document.querySelector('.app-sidebar__pinned-empty') === null,
-      'A pinned row leaves Focus, and Pinned drops its hint');
+    assert(!titles('Focus').includes('Cache Parquet footers'), 'A pinned row leaves Focus');
     button('More for Reject invalid table properties').click(); await settle();
     textButton('Remove from list', rowOf('Reject invalid table properties')).click();
     await until(() => !titles('Focus').includes('Reject invalid table properties'), 'Remove from list takes the row off Focus');
