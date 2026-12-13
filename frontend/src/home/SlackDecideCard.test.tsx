@@ -39,7 +39,11 @@ describe('Slack card words', () => {
   });
 
   it('reads the first words as the queue line, mentions by name', () => {
-    expect(slackVerdict(MENTION)).toBe('Priya Natarajan-Whitfield: sam can you confirm the fix made the `4.12` cut?');
+    expect(slackVerdict(MENTION)).toBe('Priya Natarajan-Whitfield: @sam can you confirm the fix made the `4.12` cut?');
+    const named = { ...MENTION.posts[0], text: '<@U0SAM>  please look', blocks: JSON.stringify({ names: { U0SAM: 'sam.lee' } }) };
+    expect(slackVerdict({ ...MENTION, posts: [named] })).toBe('Priya Natarajan-Whitfield: @sam.lee  please look');
+    const team = { ...MENTION.posts[0], text: '<!subteam^S0ONCALL>  pager went off' };
+    expect(slackVerdict({ ...MENTION, kind: 'GROUP', group: '@oncall', posts: [team] })).toBe('Priya Natarajan-Whitfield: @oncall  pager went off');
   });
 
   it('folds only the replies the card does not show', () => {

@@ -88,7 +88,10 @@ function reference(inner: string, names: Record<string, string>): SlackPiece {
   const [target, label] = inner.split('|', 2);
   if (target.startsWith('@')) return { kind: 'mention', text: `@${label ?? names[target.slice(1)] ?? target.slice(1)}` };
   if (target.startsWith('#')) return { kind: 'mention', text: `#${label ?? target.slice(1)}` };
-  if (target.startsWith('!subteam^')) return { kind: 'mention', text: label === undefined ? '@group' : label.startsWith('@') ? label : `@${label}` };
+  if (target.startsWith('!subteam^')) {
+    const name = label ?? names[target.slice('!subteam^'.length)];
+    return { kind: 'mention', text: name === undefined ? '@group' : name.startsWith('@') ? name : `@${name}` };
+  }
   if (target.startsWith('!')) return { kind: 'mention', text: `@${label ?? target.slice(1)}` };
   const url = decode(target);
   return /^https?:\/\//.test(url) ? { kind: 'link', url, text: decode(label ?? url) } : { kind: 'text', text: decode(`<${inner}>`) };

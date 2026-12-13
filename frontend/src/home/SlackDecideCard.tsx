@@ -17,7 +17,8 @@ import { ArrowUpRight, AtSign, CalendarClock, Check, ChevronDown, Clock, FilePen
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { SlackCardDto, SlackReplyInput, SlackThreadDto, SlackTicketCreatedDto, SlackTicketDraftDto } from '../types';
 import { errorMessage } from '../errorMessage';
-import { SlackMessage } from '../slack/SlackMessage';
+import { SlackMessage, slackStructure } from '../slack/SlackMessage';
+import { slackPieces } from '../slack/slackText';
 import { SHOW_GROUP_PAGE } from '../browserGroups';
 import { useCardThread } from './askInCard';
 import { SourceIcon } from '../cards/Card';
@@ -57,7 +58,11 @@ export function slackVerdict(card: SlackCardDto): string {
   const first = card.posts[0];
   if (first === undefined) return slackWhere(card);
   const line = first.text.split('\n').find(each => each.trim() !== '') ?? '';
-  return `${first.authorName}: ${line.replace(/<[^<>|]*\|([^<>]+)>/g, '$1').replace(/<([^<>]+)>/g, '$1')}`.slice(0, 160);
+  // People are named from what the reader kept; a team mention's card carries its team's handle.
+  const team = /<!subteam\^([A-Z0-9]+)/.exec(line)?.[1];
+  const names = { ...slackStructure(first.blocks)?.names, ...(team !== undefined && card.group ? { [team]: card.group.replace(/^@/, '') } : {}) };
+  const words = slackPieces(line, names).map(piece => piece.kind === 'code' ? `\`${piece.text}\`` : piece.text).join('');
+  return `${first.authorName}: ${words}`.slice(0, 160);
 }
 
 /** The thread's replies the card does not show already, with who wrote them. */
