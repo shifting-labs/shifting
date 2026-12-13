@@ -140,7 +140,7 @@ async function sleepingPage() {
   try {
     const sleeping = button('Page b, sleeping');
     const opacity = (row: Element, part: string) => getComputedStyle(row.querySelector(part) as Element).opacity;
-    assert(opacity(sleeping, '.browser-rail__icon') === '0.5' && opacity(sleeping, '.browser-rail__label') === '0.5', 'A sleeping page is faded');
+    assert(opacity(sleeping, '.browser-rail__icon') === '1' && opacity(sleeping, '.browser-rail__label') === '0.5', 'A sleeping page fades its name, not its icon');
     assert(opacity(button('Page a'), '.browser-rail__label') === '1', 'An awake page is not');
     assert(sleeping.title.split('\n')[1].endsWith('sleeping'), 'Its tooltip says it is sleeping');
     rail.render([page('a'), page('b')]);
@@ -740,7 +740,7 @@ export const run = () => runScenarios([
   ['With nothing pinned, dragging offers a place to pin', pinByDragging],
   ['⌥↑ and ⌥↓ move a page with the keyboard', moveWithKeys],
   ['A page playing sound shows a speaker that mutes it', soundMark],
-  ['A sleeping page is faded and says so in its tooltip', sleepingPage],
+  ['A sleeping page fades its name and says so in its tooltip', sleepingPage],
   ['Private pages sit in their own group at the end, with a count and Close all', privateGroup],
   ['A group is one row in the column, with its waiting count and a sign-in mark, a menu, and a prompt when empty', groupsInRail],
   ['The Mac lists its Cloud host under its server and opens the host’s own window; that window names the host at the top', cloudHost],

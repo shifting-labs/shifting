@@ -448,12 +448,15 @@
 .browser-rail__page { min-width: 0; flex: 1; min-height: 32px; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 6px; border-radius: var(--left-nav-row-radius); }
 .browser-rail__icon { position: relative; display: inline-flex; flex: 0 0 16px; width: 16px; height: 16px; align-items: center; justify-content: center; }
 .browser-rail__icon img { width: 16px; height: 16px; object-fit: contain; border-radius: 4px; }
+/* A nearly white icon sits on a fixed dark tile, which shows it in both themes. */
+.browser-rail__icon img.is-light { padding: 2px; background: #1f2328; }
 .browser-rail__loading { position: absolute; inset: -3px; border: 2px solid var(--border); border-top-color: color-mix(in oklab, var(--info) 40%, transparent); border-radius: 50%; animation: sh-spin 1s linear infinite; }
 
 @media (prefers-reduced-motion: reduce) { .browser-rail__loading { animation: none; } }
 .browser-rail__label { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; text-align: left; }
-/* A sleeping page has freed its memory and loads again when picked. */
-.browser-rail__row.is-asleep :is(.browser-rail__icon, .browser-rail__label) { opacity: 0.5; }
+/* A sleeping page has freed its memory and loads again when picked. Only its name fades: the folded column shows just the icon,
+   and a pinned page sleeps most of the time. */
+.browser-rail__row.is-asleep .browser-rail__label { opacity: 0.5; }
 .browser-rail__tool { display: flex; align-items: center; justify-content: center; width: 24px; height: 28px; flex: 0 0 24px; border-radius: 4px; opacity: 0; }
 .browser-rail__close { margin-right: 4px; }
 .browser-rail__row:hover .browser-rail__tool, .browser-rail__row:focus-within .browser-rail__tool, .browser-rail__row.is-active .browser-rail__tool { opacity: 1; }
