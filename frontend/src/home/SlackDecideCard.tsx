@@ -120,7 +120,8 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
   const [text, setText] = useState(() => replies.get(card.key) ?? '');
   // A polish of an empty box drafts a reply from the thread.
   const [polish, setPolish] = useState<{ phase: 'polishing'; ask: string | null; blank: boolean } | { phase: 'polished'; ask: string | null; blank: boolean; text: string } | null>(null);
-  const [summary, setSummary] = useState<string | null>(null);
+  // A catch-up's summary: while it is made, then its words, or why there are none.
+  const [summary, setSummary] = useState<{ text: string } | { failed: string } | null>(null);
   const [note, setNote] = useState<{ error: boolean; words: string } | null>(null);
   const [assistant, setAssistant] = useState(() => toAssistant.has(card.key));
   const [caret, setCaret] = useState<number | null>(null);
@@ -150,7 +151,7 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
     if (!catchUp) return;
     let live = true;
     setSummary(null);
-    window.bridge.summarizeSlackCatchUp(card.key).then(found => { if (live) setSummary(found); }, () => {});
+    window.bridge.summarizeSlackCatchUp(card.key).then(text => { if (live) setSummary({ text }); }, failure => { if (live) setSummary({ failed: errorMessage(failure) }); });
     return () => { live = false; };
   }, [catchUp, card.key, lastTs]);
   // The Assistant's turn saves the hand-off as it ends, so the cards are read again then.
@@ -355,9 +356,10 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
         {catchUp && <div className="slack-polish slack-summary" role="status" aria-live="polite">
           <div className="slack-polish__head">
             {summary === null ? <span className="sh-spinner is-spinning"><LoaderCircle size={14} aria-hidden="true" /></span> : <Sparkles size={14} aria-hidden="true" />}
-            <span className="slack-polish__label">{summary === null ? 'Summarizing' : 'Summary'}</span>
+            <span className="slack-polish__label">{summary === null ? 'Summarizing' : 'text' in summary ? 'Summary' : 'No summary'}</span>
           </div>
-          {summary === null ? <><div className="slack-skel" /><div className="slack-skel is-short" /></> : <p className="slack-polish__text">{summary}</p>}
+          {summary === null ? <><div className="slack-skel" /><div className="slack-skel is-short" /></>
+            : 'text' in summary ? <p className="slack-polish__text">{summary.text}</p> : <p className="slack-polish__text slack-cap">{summary.failed}</p>}
         </div>}
         {catchUp ? <Folds>
           <Fold item={card.key} name="messages" label="Messages" count={card.posts.length}
