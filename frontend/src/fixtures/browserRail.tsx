@@ -468,7 +468,7 @@ async function windowRow() {
     listRunningTasks: async () => [],
   } satisfies Partial<Bridge> as unknown as Bridge;
   // As App lays it out; App adds is-banded while the work list is hidden.
-  const render = (hidden: boolean, fullScreen = false, inactive = false) => flushSync(() => fixture.root.render(
+  const render = (hidden: boolean, fullScreen = false, inactive = false, floating = false) => flushSync(() => fixture.root.render(
     <div className={`browser-workspace${hidden ? ' is-banded' : ''}${fullScreen ? ' is-full-screen' : ''}${inactive ? ' is-inactive' : ''}`}
       style={{ '--browser-rail-width': '40px', '--work-list-width': hidden ? '0px' : '320px' } as CSSProperties}>
       <BrowserRail {...NO_GROUPS} state={{ tabs: [], activeTabId: null, spaces: [WORK], linksSpace: null }} peek={false} onPeek={() => {}} error={null}
@@ -480,6 +480,7 @@ async function windowRow() {
       <div className="ask-dock"><div className="ask-bar"><div className="ask-bar__island">
         <button type="button" className="ask-bar__field is-resting" aria-label="Ask the Assistant">Ask</button>
       </div></div></div>
+      {floating && <div className="inapp-browser-overlay is-zoomed"><button type="button" className="inapp-browser__backdrop" aria-label="Back to Shifting" /></div>}
       <WindowBar fullScreen={fullScreen} folded={hidden} onToggleWorkList={() => calls.push('toggle')} canGoBack canGoForward={false} onBack={() => {}} onForward={() => {}} />
     </div>,
   ));
@@ -521,6 +522,10 @@ async function windowRow() {
     button('Minimize').click();
     element('.window-bar .work-toggle').click();
     assert(calls.join() === 'minimize,toggle', `The row's buttons reach main and the list: ${calls.join()}`);
+    render(true, false, false, true);
+    const backdrop = button('Back to Shifting');
+    assert(document.elementFromPoint(300, 20) === backdrop && /^linear-gradient\(rgba\(0, 0, 0, 0\) 40px,/.test(getComputedStyle(backdrop).backgroundImage),
+      `A floating page's backdrop still takes the row's clicks but leaves it light, like the column: ${getComputedStyle(backdrop).backgroundImage}`);
     render(true, false, true);
     assert(getComputedStyle(button('Close')).backgroundColor !== 'rgb(255, 95, 87)', 'A window in the background greys its buttons');
     render(true, true);
