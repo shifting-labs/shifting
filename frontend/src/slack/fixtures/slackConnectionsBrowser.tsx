@@ -20,11 +20,9 @@ import { SlackConnections } from '../SlackConnections';
 import '../../css/base.css';
 
 const MESSAGES: SlackAgentDto = { laneId: 'claude', label: 'Claude', model: 'haiku', modelLabel: 'Haiku', explicit: false, claude: true };
-const PLATFORM: SlackWorkspaceDto = { serverId: 'slack-1', profile: { userId: 'U0SAM', name: 'Sam Rivera', workspace: 'Platform Co' }, groups: ['@platform-team'],
-  agent: MESSAGES, on: true, codex: false };
-const PARTNER: SlackWorkspaceDto = { serverId: 'slack-2', profile: { userId: 'U0SAM2', name: 'Sam Rivera', workspace: 'Partner Co' }, groups: [],
-  agent: MESSAGES, on: true, codex: false };
-const VIEW: SlackViewDto = { laneId: 'claude', laneLabel: 'Claude', claude: true, shown: true, workspaces: [], checkedAt: null };
+const PLATFORM: SlackWorkspaceDto = { serverId: 'slack-1', profile: { userId: 'U0SAM', name: 'Sam Rivera', workspace: 'Platform Co' }, agent: MESSAGES, codex: false };
+const PARTNER: SlackWorkspaceDto = { serverId: 'slack-2', profile: { userId: 'U0SAM2', name: 'Sam Rivera', workspace: 'Partner Co' }, agent: MESSAGES, codex: false };
+const VIEW: SlackViewDto = { laneId: 'claude', laneLabel: 'Claude', claude: true, workspaces: [] };
 
 const provider = (id: string, label: string, models: string[][]) => ({
   id, label, readiness: 'READY' as const, version: '1', diagnostic: '', capabilities: NO_AGENT_CAPABILITIES,
@@ -45,11 +43,11 @@ function lanes(serverIds: string[], laneId: string): McpLaneDto[] {
 
 const CODEX: SlackAgentDto = { laneId: 'codex', label: 'Codex', model: 'gpt-6', modelLabel: 'GPT-6', explicit: true, claude: false };
 
-type Calls = { added: number; signIns: string[]; agents: unknown[][]; switches: unknown[][]; removed: number; shows: boolean[]; codex: unknown[]; codexReady: boolean };
+type Calls = { added: number; signIns: string[]; agents: unknown[][]; removed: number; codex: unknown[]; codexReady: boolean };
 
 function mount(start: SlackViewDto) {
   let view = start;
-  const calls: Calls = { added: 0, signIns: [], agents: [], switches: [], removed: 0, shows: [], codex: [], codexReady: false };
+  const calls: Calls = { added: 0, signIns: [], agents: [], removed: 0, codex: [], codexReady: false };
   const change = (next: SlackViewDto) => { view = next; return Promise.resolve(next); };
   const workspace = (serverId: string, update: Partial<SlackWorkspaceDto>) =>
     ({ ...view, workspaces: view.workspaces.map(entry => entry.serverId === serverId ? { ...entry, ...update } : entry) });
@@ -63,11 +61,11 @@ function mount(start: SlackViewDto) {
         : Promise.reject(new Error('Slack could not be read: Slack returned nothing')),
     addSlackCodexWorkspace: (agent: { configId: string; model: string }) => {
       calls.codex.push(agent);
-      return change({ ...view, workspaces: [...view.workspaces, { serverId: 'codex-slack-1', profile: null, groups: [], agent: CODEX, on: true, codex: true }] });
+      return change({ ...view, workspaces: [...view.workspaces, { serverId: 'codex-slack-1', profile: null, agent: CODEX, codex: true }] });
     },
     addSlackWorkspace: () => {
       calls.added++;
-      return change({ ...view, workspaces: [...view.workspaces, { serverId: 'slack-1', profile: null, groups: [], agent: MESSAGES, on: true, codex: false }] });
+      return change({ ...view, workspaces: [...view.workspaces, { serverId: 'slack-1', profile: null, agent: MESSAGES, codex: false }] });
     },
     signInMcpServer: (serverId: string, laneId: string) => { calls.signIns.push(`${serverId} ${laneId}`); return Promise.resolve(); },
     chooseSlackAgent: (serverId: string, agent: { configId: string; model: string } | null) => {
@@ -75,10 +73,7 @@ function mount(start: SlackViewDto) {
       return change(workspace(serverId, { agent: agent === null ? MESSAGES
         : { laneId: agent.configId, label: 'Claude · Work', model: agent.model, modelLabel: 'Sonnet', explicit: true, claude: true } }));
     },
-    turnSlackWorkspace: (serverId: string, on: boolean) => { calls.switches.push([serverId, on]); return change(workspace(serverId, { on })); },
     removeSlack: () => { calls.removed++; return change({ ...view, workspaces: [] }); },
-    showSlack: (shown: boolean) => { calls.shows.push(shown); return change({ ...view, shown }); },
-    saveSlackGroups: (serverId: string, groups: string[]) => change(workspace(serverId, { groups })),
   } as unknown as Bridge;
   const { host, root, dispose } = createFixtureRoot();
   flushSync(() => root.render(<SlackConnections onOpenModels={() => {}} />));
@@ -96,7 +91,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       await until(() => calls.signIns.length === 1, 'The sign-in starts');
       assert(calls.added === 1 && calls.signIns[0] === 'slack-1 claude', 'The new workspace signs in with the Messages account');
     }],
-    ['each workspace picks a Claude agent and can be switched off', async () => {
+    ['each workspace picks a Claude agent', async () => {
       const { host, calls } = current = mount({ ...VIEW, workspaces: [PLATFORM, PARTNER] });
       await until(() => host.textContent?.includes('Signed in as Sam Rivera') === true, 'Each workspace shows who is signed in');
       assert(host.textContent?.includes('Partner Co · with Claude') === true, 'The row names the agent');
@@ -109,10 +104,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       await until(() => calls.agents.length === 1, 'The choice is saved');
       assert(JSON.stringify(calls.agents[0]) === JSON.stringify(['slack-2', { configId: 'claude-account-work', model: 'sonnet' }]), 'The chosen account and model are saved');
       await until(() => button('Agent for Partner Co', host).textContent?.includes('Sonnet · Claude · Work') === true, 'The pill names the new agent');
-      button('Check Platform Co for messages', host).click();
-      await until(() => calls.switches.length === 1, 'The switch is saved');
-      assert(JSON.stringify(calls.switches[0]) === JSON.stringify(['slack-1', false]), 'Platform Co is switched off');
-      await until(() => host.textContent?.includes('Off · Platform Co') === true, 'The row says the workspace is off');
+      assert(host.textContent?.includes('reads it for @Slack') === true, 'The agent row says what it is for');
+      assert(!host.textContent?.includes('Groups that mean me') && !host.textContent?.includes('Show Slack'), 'Nothing of the old reader is left');
     }],
     ['Remove asks first, then removes every workspace', async () => {
       const { host, calls } = current = mount({ ...VIEW, workspaces: [PLATFORM] });
@@ -125,20 +118,9 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       await until(() => host.textContent?.includes('Slack is not added') === true, 'Slack is gone');
       assert(removed() === 1, 'Every workspace is removed once');
     }],
-    ['Show Slack hides Slack and shows it again without a sign-in', async () => {
-      const { host, calls } = current = mount({ ...VIEW, workspaces: [PLATFORM] });
-      await until(() => host.textContent?.includes('Slack is in the left column') === true, 'Slack shows');
-      button('Show Slack', host).click();
-      await until(() => host.textContent?.includes('You stay signed in') === true, 'Hidden says the sign-ins stay');
-      assert(host.textContent?.includes('Signed in as Sam Rivera') === true, 'The workspace stays signed in');
-      button('Show Slack', host).click();
-      await until(() => calls.shows.length === 2, 'Both changes are saved');
-      assert(JSON.stringify(calls.shows) === JSON.stringify([false, true]), 'Hidden, then shown');
-      assert(calls.signIns.length === 0 && calls.removed === 0, 'Nothing signs in or is removed');
-    }],
     ['Add with Codex reads Slack through the Codex app and says when Slack is not connected there', async () => {
       const { host, calls } = current = mount(VIEW);
-      await until(() => host.textContent?.includes('Slack is not added') === true, 'Slack starts out not added');
+      await until(() => host.textContent?.includes('Add with Codex') === true, 'Slack starts out not added, and Codex is offered once the accounts are read');
       button('Add with Codex', host).click();
       await until(() => calls.codex.length === 1, 'The Codex workspace is added');
       assert(JSON.stringify(calls.codex[0]) === JSON.stringify({ configId: 'codex', model: 'gpt-6' }), 'It uses the Codex account');

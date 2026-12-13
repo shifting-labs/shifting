@@ -1230,15 +1230,14 @@ into Slack's own message box in the group's page (`selectAll`, then
 `insertText`), and Slack's own Send is left to the user; Open in Slack shows that
 page at the conversation beside Home.
 
-Slack's own MCP server stays for `@Slack` and for the Slack page's added
-channels. Settings → Slack signs in to it with a Claude account and Claude
-Code's approved Slack client; each Slack workspace the user adds there is its own
-server in the MCP server list, for no repository: Slack, Slack 2 and on, at most
-five. Removing one drops what Shifting kept for it. A server keeps the name it
-was made with, because Claude keeps each sign-in under the server's name. The
-user's profile and group handles are kept per server, and so is its agent: the
-Messages model unless the user chose another Claude account and model for that
-workspace; the account signs in to it. Every Slack turn runs on one agent at
+Slack's own MCP server stays only for `@Slack`'s reads. Settings → Slack signs
+in to it with a Claude account and Claude Code's approved Slack client; each
+Slack workspace the user adds there is its own server in the MCP server list, for
+no repository: Slack, Slack 2 and on, at most five. Removing one drops what
+Shifting kept for it. A server keeps the name it was made with, because Claude
+keeps each sign-in under the server's name. The user's profile is kept per
+server, and so is its agent: the Messages model unless the user chose another
+Claude account and model for that workspace; the account signs in to it. Every Slack turn runs on one agent at
 that model's lowest effort, because it only makes the calls it is given; it is
 tools-only with only the Slack servers it needs, and denies every Slack tool
 except the ones that turn needs, as rules in Claude's own settings that no
@@ -1256,22 +1255,14 @@ account connected stays off, and each result is the Codex call's own text.
 Reading who the user is says whether that Slack app is connected. The
 Assistant's `@Slack` reads only workspaces added with Claude.
 
-Opening a channel the user added on the Slack page is one short turn that reads
-its latest messages (kept two minutes), and the picker's list of the user's
-channels is read once and kept until asked again. Slack's results name each
-author's email, so a new author is looked up once through `slack_search_users`
-in a background turn and their picture is kept, a miss included; a failed
-look-up waits an hour. A reply from that page runs a turn that holds one Slack
-write tool and carries only the channel, the thread and the approved words; it
-counts only when Slack's answer links to the post in the same conversation. A
-new DM sent to a person's user ID counts when the link is to the DM it opened.
-
 `@Slack` in an Assistant message gives that conversation every signed-in Slack
 workspace's search and read tools, every Slack write tool denied, on the
 Messages model from then on. Its turns hold no tool that acts on the user's
 work, because Slack text is other people's words. To send, the Assistant offers
-the workspace, the recipient and the exact words as a card; the user's Send runs
-the same send turn through that workspace, once per offer.
+the workspace, the recipient and the exact words as a card. The user's Send posts
+them through the page of the same workspace in the Slack group, matched by the
+workspace's name, as a card's Send does, once per offer; a workspace with no page
+in a group cannot send from the card.
 
 A Slack card's question can be handed to an agent. Words sent to the Assistant
 from the card's box start a turn whose only acting tool, `assistant_handoff`,

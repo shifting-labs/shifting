@@ -15,7 +15,7 @@
 import { flushSync } from 'react-dom';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import { assert, button, changeInput, element, runScenarios, settle, until } from '../../fixtures/harness';
-import type { AssistantViewDto, Bridge, SlackCardDto, SlackHandoffDto, SlackReplyInput } from '../../types';
+import type { AssistantViewDto, Bridge, SlackCardDto, SlackHandoffDto, SlackSendInput } from '../../types';
 import { SlackDecideCard } from '../SlackDecideCard';
 import '../../index.css';
 import '../../css/home-cards.css';
@@ -25,7 +25,7 @@ const KEY = 'slack:C0ESC:1796720000.000100';
 const post = (ts: string, authorId: string, authorName: string, text: string, sentAt: string) =>
   ({ ts, authorId, authorName, text, permalink: `https://example.slack.com/archives/C0ESC/p${ts.replace('.', '')}`, sentAt });
 const CARD: SlackCardDto = {
-  key: KEY, serverId: 'slack', channelId: 'C0ESC', channelName: '#customer-escalations', threadTs: '1796720000.000100', kind: 'MENTION', yours: false, group: null, handoff: null,
+  key: KEY, serverId: 'T0DEMO', channelId: 'C0ESC', channelName: '#customer-escalations', threadTs: '1796720000.000100', kind: 'MENTION', yours: false, group: null, handoff: null,
   posts: [post('1796720000.000100', 'U0MORGAN', 'Morgan Ellis-Fairbanks', '<@U0SAM> a customer hit a hang on the Hive connector, can you take a look? Two asks:\n'
     + '1. Is hive.s3.max-error-retries=1 the right setting?\n2. Why is it slower, and is it a bug?', '2026-12-09T09:54:00Z')],
 };
@@ -54,7 +54,7 @@ const ANSWER = `All three confirmed on 4.12.
 - S3RetryPolicy.java:88 and S3FileSystem.java:412
 - 10 timed scans, 5 with the setting and 5 without`;
 
-type Calls = { asked: unknown[][]; sent: SlackReplyInput[]; opened?: string[]; tickets?: unknown[][] };
+type Calls = { asked: unknown[][]; sent: SlackSendInput[]; opened?: string[]; tickets?: unknown[][] };
 
 function stub(calls: Calls): void {
   const view = (): AssistantViewDto => ({ assessing: 0, id: 'conv-1', model: null, running: false, waiting: [], rows: {}, items: [] });
@@ -65,14 +65,15 @@ function stub(calls: Calls): void {
       { ts: '1796720100.000100', authorId: 'U0JORDAN', authorName: 'Jordan Mbeki', text: 'Might be the same 403 retry problem Alex posted in #connectors.' },
       { ts: '1796720150.000100', authorId: 'U0SAM', authorName: 'Sam Rivera', text: 'Looking.' },
     ] }),
-    getSlack: async () => ({ laneId: 'claude', laneLabel: 'Claude', claude: true, shown: true,
-      workspaces: [{ serverId: 'slack', profile: { userId: 'U0SAM', name: 'Sam Rivera', workspace: 'Demo' }, groups: [],
-        agent: { laneId: 'claude', label: 'Claude', model: 'haiku', modelLabel: 'Haiku', explicit: false, claude: true }, on: true }], checkedAt: null }),
+    getSlackGroupSettings: async () => [{ team: 'T0DEMO', name: 'Demo', url: 'https://demo.slack.com/', userId: 'U0SAM', live: true, mentions: [],
+      everyMinutes: 15, dms: 'EVERY_MESSAGE', mpims: 'MENTIONS', channels: {}, checkedAt: null }],
     cardThread: async (_key: string, create: boolean) => create ? 'conv-1' : null,
     cardTalk: async () => ({ answers: [], shares: [], offers: [], startsReview: false }),
     getAssistantConversation: async () => view(),
     sendAssistantMessage: async (...args: unknown[]) => { calls.asked.push(args); return 'item-1'; },
-    sendSlackReply: async (reply: SlackReplyInput) => { calls.sent.push(reply); return { permalink: 'https://example.slack.com/p', ts: '1796720200.000100' }; },
+    sendSlack: async (send: SlackSendInput) => { calls.sent.push(send); return { permalink: 'https://example.slack.com/p', ts: '1796720200.000100' }; },
+    // Open in Slack points the workspace's page in the Slack group at the conversation.
+    openSlackInGroup: async (team: string, channel: string, threadTs: string | null) => { calls.opened?.push(`${team} ${channel} ${threadTs}`); return 'tab-1'; },
     readAgentPendingApprovals: async () => [],
     draftSlackReplyFromAnswer: async () => '1. It ends the hang but lowers every retry.\n2. 503s rerun splits: 41 min instead of 29.\n3. A bug; filing a ticket.',
     openInAppBrowser: async (url: string) => { calls.opened?.push(url); },
@@ -227,7 +228,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
           'Send posts it and the suggestion goes');
         assert(heldKeys.at(-1) === `${KEY}:reply`, `While the agent works, the reply is a part of the card, which stays: ${heldKeys.at(-1)}`);
         button('Open in Slack', fixture.host).click();
-        assert(calls.opened?.[0] === 'https://example.slack.com/p', 'Open in Slack opens the post');
+        await until(() => calls.opened?.length === 1, 'Open in Slack opens the conversation');
+        assert(calls.opened?.[0] === 'T0DEMO C0ESC 1796720000.000100', `Open in Slack opens the thread in the group's page: ${calls.opened?.[0]}`);
         fixture.dispose();
 
         fixture = show({ ...CARD, key: 'slack:C0ESC:1796720009.000100', handoff: { ...HANDOFF, replied: true } });

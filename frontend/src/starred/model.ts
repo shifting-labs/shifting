@@ -17,7 +17,7 @@ import type { PullState, StarCard, StarTarget } from '../types';
 export const STAR_SLOTS = 8;
 
 const TEXT_LIMIT = 300;
-const PAGES = ['gmail', 'calendar', 'slack'] as const;
+const PAGES = ['gmail', 'calendar'] as const;
 const PULL_STATES: readonly PullState[] = ['open', 'draft', 'merged', 'closed'];
 
 /** One page's identity, the same however its card's words change. */

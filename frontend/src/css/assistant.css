@@ -1924,7 +1924,7 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
    outlined meanwhile. */
 .browser-workspace { --ask-bar-room: calc(324px + var(--ask-pills-width, 0px)); }
 /* Beside a page the bar rests over the page's toolbar, so the app's own rows keep their whole width. */
-.browser-workspace:not(.is-beside) :is(.cal-top, .slk-head, .gw-head, .jira-header, .ws-bar, .pulls-toolbar, .assistant-page__head, .rc-head),
+.browser-workspace:not(.is-beside) :is(.cal-top, .gw-head, .jira-header, .ws-bar, .pulls-toolbar, .assistant-page__head, .rc-head),
 /* A zoomed page floats below the bar, so its toolbar keeps the whole row. */
 .browser-workspace .inapp-browser-overlay:not(.is-zoomed) .inapp-browser__toolbar,
 /* A task's panel bar is the window's top row only in a full-screen layer; in a repository the repository's bar is. */

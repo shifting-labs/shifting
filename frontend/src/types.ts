@@ -764,7 +764,7 @@ export type StarTarget =
   | { kind: 'task'; workspaceId: string; taskId: string }
   | { kind: 'workspace'; workspaceId: string }
   | { kind: 'circle'; accountId: number; circleId: string }
-  | { kind: 'page'; page: 'gmail' | 'calendar' | 'slack' };
+  | { kind: 'page'; page: 'gmail' | 'calendar' };
 export type PullState = 'open' | 'draft' | 'merged' | 'closed';
 /** A starred page's card as the page last described itself; a pull request adds its author and state. */
 export type StarCard = { target: StarTarget; title: string; meta: string; author?: { login: string; avatarUrl: string | null }; state?: PullState };
@@ -1079,49 +1079,37 @@ export type SlackTicketDraftDto = { title: string; description: string; labels: 
 
 export type SlackTicketCreatedDto = { ticket: SlackTicketDto; url: string; warning: string | null };
 
-/** A reply to a card's conversation: the thread it answers, or none for a DM outside any thread, and the card's first message. */
-/** A reply; `serverId` names the Slack workspace for a channel the user added there, else the one that found the card goes. */
+/**
+ * A reply to a card's conversation: the Slack group's workspace (its team id; Polish finds the card's when none), the thread it answers,
+ * or none for a DM outside any thread, and the card's first message.
+ */
 export type SlackReplyInput = { serverId?: string | null; channelId: string; threadTs: string | null; conversationTs: string; text: string };
 
-/** One Slack channel; `name` has no `#`. */
-export type SlackChannelDto = { id: string; name: string; secret: boolean; purpose: string };
+/** Words to post as the user through the page of a Slack group's workspace, named by its team id. */
+export type SlackSendInput = { team: string; channelId: string; threadTs: string | null; text: string };
 
-/** The channels the user added from one Slack workspace. */
-export type SlackWorkspaceChannelsDto = { serverId: string; channels: SlackChannelDto[] };
 /** Each person's Slack picture in one workspace, by Slack user ID. */
 export type SlackWorkspacePicturesDto = { serverId: string; pictures: Record<string, string> };
-
-/** Messages in one channel, oldest first; `earlier` pages back, `readAt` is when Shifting read it. */
-export type SlackChannelReadDto = {
-  channelId: string;
-  channelName: string;
-  messages: { ts: string; authorId: string; authorName: string; text: string; replies: number }[];
-  earlier: string | null;
-  readAt: string;
-};
 
 /** A posted reply, as Slack's own link names it. */
 export type SlackSentDto = { permalink: string; ts: string };
 
-/** A Slack thread as Slack returns it: its first message, then each reply. */
-/** A thread; a post read from a Slack group's page carries Slack's structure as JSON. */
+/** A thread as the Slack group's page read it: its first message, then each reply, with Slack's structure as JSON. */
 export type SlackThreadDto = { channelId: string; posts: { ts: string; authorId: string; authorName: string; text: string; blocks?: string | null }[] };
 
-/** Settings → Slack: the Messages model's account that signs in to Slack, and each Slack workspace; none when a server of the user's took the name Slack. */
+/** Settings → Slack, the sign-ins `@Slack` reads through: the Messages model's account that signs in to Slack, and each Slack workspace. */
 export type SlackViewDto = {
   laneId: string;
   laneLabel: string;
   claude: boolean;
-  /** Whether Shifting shows Slack; hidden, it checks nothing and only Settings shows Slack, with every sign-in kept. */
-  shown: boolean;
   workspaces: SlackWorkspaceDto[];
-  /** When Shifting last checked Slack, as ISO time. */
-  checkedAt: string | null;
 };
 
-/** One Slack workspace: its Slack MCP server, who the user is there once read, the group handles that mean them there, its agent, and whether it is checked. */
-/** `codex`: reached through the Slack app connected in the Codex app, rather than a sign-in Claude makes here. */
-export type SlackWorkspaceDto = { serverId: string; profile: SlackProfileDto | null; groups: string[]; agent: SlackAgentDto; on: boolean; codex: boolean };
+/**
+ * One Slack workspace `@Slack` reads: its Slack MCP server, who the user is there once read, and its agent. `codex`: reached through the
+ * Slack app connected in the Codex app, rather than a sign-in Claude makes here.
+ */
+export type SlackWorkspaceDto = { serverId: string; profile: SlackProfileDto | null; agent: SlackAgentDto; codex: boolean };
 
 /** The agent a Slack workspace uses: the Messages model (`explicit` false) until the user chooses another account and model for it. */
 export type SlackAgentDto = { laneId: string; label: string; model: string; modelLabel: string; explicit: boolean; claude: boolean };
@@ -3191,20 +3179,14 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   removeSlackWorkspace: (serverId: string) => Promise<SlackViewDto>;
   /** Removes every Slack workspace, taking Slack out of Shifting. */
   removeSlack: () => Promise<SlackViewDto>;
-  showSlack: (shown: boolean) => Promise<SlackViewDto>;
   /** Gives one Slack workspace its own agent, or the Messages model again with null. */
   chooseSlackAgent: (serverId: string, agent: { configId: string; model: string } | null) => Promise<SlackViewDto>;
-  /** Turns checks for one Slack workspace on or off; off keeps its sign-in. */
-  turnSlackWorkspace: (serverId: string, on: boolean) => Promise<SlackViewDto>;
-  saveSlackGroups: (serverId: string, groups: string[]) => Promise<SlackViewDto>;
   /** Adds a Slack workspace to sign in to. */
   addSlackWorkspace: () => Promise<SlackViewDto>;
   /** Adds the Slack workspace a Codex account reaches through the Slack app connected in the Codex app. */
   addSlackCodexWorkspace: (agent: { configId: string; model: string }) => Promise<SlackViewDto>;
   getSlackCards: () => Promise<SlackCardDto[]>;
-  /** The cards the user marked done in the last week, latest first, to reopen one. */
-  getSlackDoneCards: () => Promise<SlackCardDto[]>;
-  /** Checks Slack now, as the reader does every five minutes, and returns the cards after it. */
+  /** Reads every workspace of the Slack group now, and returns the cards after it. */
   checkSlack: () => Promise<SlackCardDto[]>;
   /** Each workspace the Slack group is signed in to, with its settings. */
   getSlackGroupSettings: () => Promise<SlackGroupWorkspaceDto[]>;
@@ -3217,17 +3199,10 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   openSlackInGroup: (team: string, channel: string, threadTs: string | null) => Promise<string>;
   /** Puts the words in Slack's own message box in that page, as typing; Slack's own Send is left to the user. */
   putInSlack: (tabId: string, text: string, thread: boolean) => Promise<void>;
-  /** Reads a card's thread through the agent's Slack sign-in; a read from the last two minutes is reused. */
-  /** Reads a thread; `serverId` names the Slack workspace for a channel the user added, else the card's workspace reads it. */
-  getSlackThread: (channelId: string, threadTs: string, serverId?: string) => Promise<SlackThreadDto>;
-  /** The channels the user added, by Slack workspace. */
-  getSlackChannels: () => Promise<SlackWorkspaceChannelsDto[]>;
+  /** Reads a card's thread in its Slack group workspace's page, named by its team id. */
+  getSlackThread: (channelId: string, threadTs: string, team: string) => Promise<SlackThreadDto>;
+  /** The pictures of the people the Slack group read, by workspace. */
   getSlackPictures: () => Promise<SlackWorkspacePicturesDto[]>;
-  saveSlackChannels: (serverId: string, channels: SlackChannelDto[]) => Promise<SlackChannelDto[]>;
-  /** The channels the user is in, for the picker; read once and kept unless `fresh`. */
-  getMySlackChannels: (serverId: string, fresh: boolean) => Promise<SlackChannelDto[]>;
-  /** One channel's newest messages, or the ones before `cursor`; a read from the last two minutes is reused unless `fresh`. */
-  readSlackChannel: (serverId: string, channelId: string, cursor: string | null, fresh: boolean) => Promise<SlackChannelReadDto>;
   /** Better words for a draft from the Messages model; nothing is posted. */
   polishSlackReply: (reply: SlackReplyInput) => Promise<string>;
   /** A reply drafted from the agent's answer to the card's handed-off question; nothing is posted. */
@@ -3240,9 +3215,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   createSlackTicket: (card: string, ticket: { destination: SlackTicketDestination; title: string; description: string; labels: string[] }) => Promise<SlackTicketCreatedDto>;
   /** The work types a Jira project takes. */
   slackJiraTypes: (connectionId: string, cloudId: string, project: string) => Promise<{ id: string; name: string }[]>;
-  /** Posts the user's approved words to Slack as them. */
-  sendSlackReply: (reply: SlackReplyInput) => Promise<SlackSentDto>;
-  saveSlackDraft: (reply: SlackReplyInput) => Promise<void>;
+  /** Posts the user's approved words to Slack as them, through the page of the Slack group's workspace. */
+  sendSlack: (send: SlackSendInput) => Promise<SlackSentDto>;
   getAgentSkills: () => Promise<AgentSkillDto[]>;
   addAgentSkill: (skill: AgentSkillInput) => Promise<AgentSkillDto[]>;
   updateAgentSkill: (id: string, skill: AgentSkillInput) => Promise<AgentSkillDto[]>;
@@ -3410,7 +3384,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** Saves the pull request rules the assistant offered that the user kept, for briefs to check, or with null leaves them unsaved. */
   answerAssistantStandards: (conversationId: string, itemId: string, rules: string[] | null) => Promise<void>;
   /** Send, with the words the user approved, posts an offered Slack message as the user; null is Not now. */
-  answerAssistantSlack: (conversationId: string, itemId: string, text: string | null) => Promise<void>;
+  /** Says whether an offered Slack message was posted through the Slack group's page, or not sent. */
+  answerAssistantSlack: (conversationId: string, itemId: string, sent: boolean) => Promise<void>;
   /** Sends a Calendar offer as the user chose it, or records Cancel; Google is reached only from here. */
   answerAssistantCalendar: (conversationId: string, itemId: string, answer: AssistantCalendarAnswer) => Promise<void>;
   /** Undo on a reminder the Assistant set: removes it. */

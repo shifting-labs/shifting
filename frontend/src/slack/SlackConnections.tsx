@@ -12,14 +12,14 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import { AlertTriangle, Check, LoaderCircle, LogOut, X } from 'lucide-react';
-import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { AlertTriangle, Check, LoaderCircle, LogOut } from 'lucide-react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import type { McpLaneDto, ModelSettingsDto, SlackAgentDto, SlackWorkspaceDto } from '../types';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { errorMessage } from '../errorMessage';
 import { ProviderIcon, providerBrand } from '../agents/ProviderIcon';
 import { modelOptions } from '../settings/ModelsPage';
-import { SelectPill, SettingsCard, Toggle } from '../settings/primitives';
+import { SelectPill, SettingsCard } from '../settings/primitives';
 import { useMcpLanes } from '../settings/mcpLanes';
 import { SlackMark } from './SlackMark';
 import { publishSlackView, useSlackView } from './slackWorkspaces';
@@ -81,7 +81,7 @@ export function slackAccountRow(workspace: SlackWorkspaceDto, lane: McpLaneDto |
           ['Reconnect', 'Sign out'], true);
     case 'SIGN_IN_NEEDED':
       return who === null
-        ? row('Not signed in', `Sign in through ${agent.label} to get Slack messages that need you on Home.`, 'slack', ['Sign in', 'Remove'])
+        ? row('Not signed in', `Sign in through ${agent.label} so @Slack can read this workspace.`, 'slack', ['Sign in', 'Remove'])
         : row('Sign-in expired', who, 'warn', ['Reconnect', 'Sign out']);
     case 'WAITING': return row('Waiting for the browser', 'Finish signing in to Slack on the page that opened.', 'busy', ['Cancel']);
     case 'FAILED': return row('Slack could not be reached', found.detail ?? 'Try again in a moment.', 'warn', ['Try again']);
@@ -89,11 +89,7 @@ export function slackAccountRow(workspace: SlackWorkspaceDto, lane: McpLaneDto |
   }
 }
 
-/**
- * Show Slack, then every Slack workspace the user added, each with its sign-in, its agent, its on/off switch and its group handles, plus Add
- * and Remove.
- * Settings → Slack and the Slack page's connections dialog both show this.
- */
+/** Settings → Slack: every Slack workspace `@Slack` reads, each with its sign-in and its agent, plus Add and Remove. */
 export function SlackConnections({ onOpenModels }: { onOpenModels: () => void }) {
   const view = useSlackView();
   const [error, setError] = useState<string | null>(null);
@@ -208,21 +204,9 @@ export function SlackConnections({ onOpenModels }: { onOpenModels: () => void })
     if (chosen !== undefined && chosen.agent.claude) await recheck([chosen.serverId], chosen.agent.laneId);
   });
 
-  const turn = (workspace: SlackWorkspaceDto, on: boolean) => step(async () => {
-    publishSlackView(await window.bridge.turnSlackWorkspace(workspace.serverId, on));
-  });
-
-  const saveGroups = (workspace: SlackWorkspaceDto, groups: string[]) => step(async () => {
-    publishSlackView(await window.bridge.saveSlackGroups(workspace.serverId, groups));
-  });
-
   const removeAll = () => step(async () => {
     publishSlackView(await window.bridge.removeSlack());
     setRemoving(false);
-  });
-
-  const show = (shown: boolean) => step(async () => {
-    publishSlackView(await window.bridge.showSlack(shown));
   });
 
   // A Claude account signs in to Slack here; a Codex account reaches the Slack app connected in the Codex app, one workspace each.
@@ -239,23 +223,6 @@ export function SlackConnections({ onOpenModels }: { onOpenModels: () => void })
     <>
       {problem !== null && <div className="setw-error" role="alert">{problem}</div>}
 
-      {view.workspaces.length > 0 && (
-        <SettingsCard>
-          <div className="setw-row">
-            <span className="slack-tile"><SlackMark /></span>
-            <div className="setw-row-main">
-              <div className="setw-row-title">Show Slack</div>
-              <div className="setw-row-sub">{view.shown
-                ? 'Slack is in the left column and on Home, and checks run.'
-                : 'Hidden: no checks run and Slack shows only here. You stay signed in, so showing it again needs no sign-in.'}</div>
-            </div>
-            <div className="setw-row-controls">
-              <Toggle on={view.shown} label="Show Slack" disabled={busy} onChange={on => void show(on)} />
-            </div>
-          </div>
-        </SettingsCard>
-      )}
-
       {view.workspaces.length === 0 && (
         <SettingsCard>
           <div className="setw-row">
@@ -263,7 +230,7 @@ export function SlackConnections({ onOpenModels }: { onOpenModels: () => void })
             <div className="setw-row-main">
               <div className="setw-row-title">Slack is not added</div>
               <div className="setw-row-sub">{view.claude || canAddCodex
-                ? 'Add Slack to get messages that mention you and your DMs on Home, and a Slack page in the left column.'
+                ? 'Add Slack so @Slack in the Assistant can read it. Home\'s Slack cards come from a Slack group in the browser.'
                 : `Messages uses ${view.laneLabel}. Slack works with Claude or Codex accounts, so choose one for Messages first.`}</div>
             </div>
             <div className="setw-row-controls">
@@ -301,7 +268,7 @@ export function SlackConnections({ onOpenModels }: { onOpenModels: () => void })
                 </span>
                 <div className="setw-row-main">
                   <div className="setw-row-title">{row.signedIn && row.tile === 'slack' && <Check size={14} className="slack-ok" aria-hidden="true" />}{row.title}</div>
-                  <div className="setw-row-sub">{workspace.on ? row.sub : `Off · ${row.sub}`}</div>
+                  <div className="setw-row-sub">{row.sub}</div>
                 </div>
                 <div className="setw-row-controls">
                   {row.actions.map((action, actionIndex) => (
@@ -311,13 +278,12 @@ export function SlackConnections({ onOpenModels }: { onOpenModels: () => void })
                       {action === 'Sign out' && <LogOut size={14} aria-hidden="true" />}{action}
                     </Button>
                   ))}
-                  <Toggle on={workspace.on} label={`Check ${name === 'Account' ? 'Slack' : name} for messages`} disabled={busy} onChange={on => void turn(workspace, on)} />
                 </div>
               </div>
               <div className="setw-row">
                 <div className="setw-row-main">
                   <div className="setw-row-title">Agent</div>
-                  <div className="setw-row-sub">{workspace.codex ? 'Checks this workspace and sends your replies through its Slack app' : 'Signs in to this workspace, checks it, and sends your replies'}</div>
+                  <div className="setw-row-sub">{workspace.codex ? 'Reads this workspace for @Slack through its Slack app' : 'Signs in to this workspace and reads it for @Slack'}</div>
                 </div>
                 <div className="setw-row-controls">
                   <SelectPill wide ariaLabel={`Agent for ${name === 'Account' ? 'Slack' : name}`} value={agentValue} disabled={busy}
@@ -329,15 +295,6 @@ export function SlackConnections({ onOpenModels }: { onOpenModels: () => void })
                     onSelect={value => void choose(workspace, value)} />
                 </div>
               </div>
-              <div className="setw-row">
-                <div className="setw-row-main">
-                  <div className="setw-row-title">Groups that mean me</div>
-                  <div className="setw-row-sub">Their mentions land with yours. Slack doesn’t say which groups you’re in.</div>
-                </div>
-              </div>
-              <div className="setw-row">
-                <GroupHandles groups={workspace.groups} onChange={groups => void saveGroups(workspace, groups)} />
-              </div>
             </SettingsCard>
           </Fragment>
         );
@@ -345,12 +302,11 @@ export function SlackConnections({ onOpenModels }: { onOpenModels: () => void })
 
       {view.workspaces.length > 0 && (
         <>
-          <p className="setw-footnote">Checks only fetch messages, so they always run at the agent’s lowest effort. Polish and replies use each agent as you set it.</p>
           <SettingsCard>
             <div className="setw-row">
               <div className="setw-row-main">
                 <div className="setw-row-title">Remove Slack</div>
-                <div className="setw-row-sub">Signs out of every Slack workspace and forgets what Shifting kept from Slack. To pause Slack instead, switch off Show Slack.</div>
+                <div className="setw-row-sub">Signs out of every Slack workspace @Slack reads. A Slack group in the browser keeps its own sign-ins.</div>
               </div>
               <div className="setw-row-controls">
                 <Button type="button" size="sm" variant="outline" className="setw-btn" disabled={busy} onClick={() => setRemoving(true)}>Remove</Button>
@@ -361,41 +317,9 @@ export function SlackConnections({ onOpenModels }: { onOpenModels: () => void })
       )}
       {removing && (
         <ConfirmDialog title="Remove Slack?" confirmLabel="Remove" destructive busy={busy} onConfirm={() => void removeAll()} onCancel={() => setRemoving(false)}>
-          Shifting signs out of every Slack workspace and forgets its Slack messages and group handles. Slack itself keeps everything.
+          Shifting signs out of every Slack workspace @Slack reads. Slack itself keeps everything.
         </ConfirmDialog>
       )}
     </>
-  );
-}
-
-function GroupHandles({ groups, onChange }: { groups: string[]; onChange: (groups: string[]) => void }) {
-  const inputId = useId();
-  const [draft, setDraft] = useState('');
-  const add = () => {
-    const handles = draft.split(/[\s,]+/).map(handle => handle.trim()).filter(handle => handle !== '' && handle !== '@');
-    setDraft('');
-    if (handles.length > 0) onChange([...groups, ...handles]);
-  };
-  const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Enter' || event.key === ',') {
-      event.preventDefault();
-      add();
-    }
-    else if (event.key === 'Backspace' && draft === '' && groups.length > 0) onChange(groups.slice(0, -1));
-  };
-  return (
-    <div className="slack-groups">
-      <label className="sr-only" htmlFor={inputId}>Add a group handle</label>
-      {groups.map(group => (
-        <span key={group} className="slack-chip">
-          {group}
-          <Button type="button" variant="ghost" size="icon-xs" aria-label={`Remove ${group}`} onClick={() => onChange(groups.filter(entry => entry !== group))}>
-            <X aria-hidden="true" />
-          </Button>
-        </span>
-      ))}
-      <input id={inputId} className="slack-group-input" value={draft} placeholder="Add a group, like @oncall"
-        onChange={event => setDraft(event.target.value)} onKeyDown={onKey} onBlur={add} />
-    </div>
   );
 }

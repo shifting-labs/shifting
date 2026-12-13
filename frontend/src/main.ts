@@ -38,9 +38,8 @@ import { ARTIFACT_NOTICE, REMINDER_NOTICE, reminderNotice } from './notices/cont
 import { NoticeHost } from './notices/host';
 import { mcpAuthorizationUrl, mcpLaneId, mcpServerId, parseMcpLanes, parseMcpServers } from './settings/mcpContracts';
 import {
-  parseSlackCards, parseSlackChannelRead, parseSlackGroupChannels, parseSlackGroupSettings, slackGroupChange, parseSlackChannels, parseSlackPolished, parseSlackSent, parseSlackThread, parseSlackTicketCreated, parseSlackTicketDraft,
-  parseSlackPictures, parseSlackView, parseSlackWorkspaceChannels, slackAgentChoice, slackCard, slackChannels, slackGroups, slackId, slackReply,
-  slackTicketRequest, slackTs,
+  parseSlackCards, parseSlackGroupChannels, parseSlackGroupSettings, slackGroupChange, parseSlackPolished, parseSlackTicketCreated, parseSlackTicketDraft,
+  parseSlackView, slackAgentChoice, slackCard, slackId, slackReply, slackSend, slackTeam, slackTicketRequest, slackTs,
 } from './settings/slackContracts';
 import { AGY_INSTALL_COMMAND } from './settings/model';
 import { isAssistantShortcut, isNextTaskShortcut, isStarredShortcut } from './assistantShortcut';
@@ -1854,13 +1853,9 @@ function registerIpc(): void {
   ipcMain.handle('slack:remove', (event, serverId: unknown) =>
     backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/remove`), { method: 'POST' }).then(parseSlackView));
   ipcMain.handle('slack:remove-all', event => backendJson(slackUrl(event, '/remove-all'), { method: 'POST' }).then(parseSlackView));
-  ipcMain.handle('slack:show', (event, shown: unknown) => backendJson(slackUrl(event, '/shown'), jsonInit('PUT', { shown: shown === true })).then(parseSlackView));
   ipcMain.handle('slack:agent', (event, serverId: unknown, agent: unknown) =>
     backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/agent`), jsonInit('PUT', { agent: slackAgentChoice(agent) })).then(parseSlackView));
-  ipcMain.handle('slack:on', (event, serverId: unknown, on: unknown) =>
-    backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/on`), jsonInit('PUT', { on: on === true })).then(parseSlackView));
   ipcMain.handle('slack:cards', event => backendJson(slackUrl(event, '/cards')).then(parseSlackCards));
-  ipcMain.handle('slack:done-cards', event => backendJson(slackUrl(event, '/cards/done')).then(parseSlackCards));
   ipcMain.handle('slack-group:settings', event => backendJson(slackUrl(event, '/group/settings')).then(parseSlackGroupSettings));
   ipcMain.handle('slack-group:update', async (event, team: unknown, change: unknown) => {
     await backendJson(slackUrl(event, `/group/settings/${slackId(team)}`), jsonInit('PUT', slackGroupChange(change)));
@@ -1892,28 +1887,16 @@ function registerIpc(): void {
     await slackGroup.checkAll();
     return parseSlackCards(await backendJson(slackUrl(event, '/cards')));
   });
-  ipcMain.handle('slack:thread', async (event, channelId: unknown, threadTs: unknown, serverId: unknown) => {
-    // A Slack group's workspace is named by its team id; its thread is read in the group's page, and the backend keeps a copy for Polish and the rest.
-    if (typeof serverId === 'string' && /^[TE][A-Z0-9]{1,31}$/.test(serverId)) {
-      const thread = await slackGroup.thread(serverId, slackId(channelId), slackTs(threadTs));
-      await backendJson(slackUrl(event, '/group/thread'), jsonInit('POST', { team: serverId, channelId: thread.channelId, threadTs: slackTs(threadTs),
-        posts: thread.posts.map(post => ({ ts: post.ts, authorId: post.authorId, authorName: post.authorName, text: post.text })) }));
-      return thread;
-    }
-    return backendJson(slackUrl(event, `/thread?${new URLSearchParams({ channel: slackId(channelId), ts: slackTs(threadTs),
-      ...(serverId == null ? {} : { server: mcpServerId(serverId) }) })}`)).then(parseSlackThread);
+  // A card's thread is read in its Slack group workspace's page; the backend keeps a copy for Polish and the rest.
+  ipcMain.handle('slack:thread', async (event, channelId: unknown, threadTs: unknown, team: unknown) => {
+    const thread = await slackGroup.thread(slackTeam(team), slackId(channelId), slackTs(threadTs));
+    await backendJson(slackUrl(event, '/group/thread'), jsonInit('POST', { team, channelId: thread.channelId, threadTs: slackTs(threadTs),
+      posts: thread.posts.map(post => ({ ts: post.ts, authorId: post.authorId, authorName: post.authorName, text: post.text })) }));
+    return thread;
   });
-  ipcMain.handle('slack:channels', event => backendJson(slackUrl(event, '/channels')).then(parseSlackWorkspaceChannels));
-  ipcMain.handle('slack:pictures', async event => [...parseSlackPictures(await backendJson(slackUrl(event, '/pictures'))), ...slackGroup.pictures()]);
-  ipcMain.handle('slack:save-channels', (event, serverId: unknown, channels: unknown) =>
-    backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/channels`), jsonInit('PUT', { channels: slackChannels(channels) })).then(parseSlackChannels));
-  ipcMain.handle('slack:my-channels', (event, serverId: unknown, fresh: unknown) =>
-    backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/channels/mine?${new URLSearchParams({ fresh: String(fresh === true) })}`)).then(parseSlackChannels));
-  ipcMain.handle('slack:channel', (event, serverId: unknown, channelId: unknown, cursor: unknown, fresh: unknown) =>
-    backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/channel?${new URLSearchParams({ channel: slackId(channelId), fresh: String(fresh === true),
-      ...(typeof cursor === 'string' && /^[A-Za-z0-9+/=_-]{1,200}$/.test(cursor) ? { cursor } : {}) })}`)).then(parseSlackChannelRead));
+  ipcMain.handle('slack:pictures', () => slackGroup.pictures());
   ipcMain.handle('slack:polish', (event, reply: unknown) =>
-    backendJson(slackUrl(event, '/polish'), jsonInit('POST', slackReply(reply, true))).then(parseSlackPolished));
+    backendJson(slackUrl(event, '/polish'), jsonInit('POST', slackReply(reply))).then(parseSlackPolished));
   ipcMain.handle('slack:summary', (event, card: unknown) =>
     backendJson(slackUrl(event, '/summary'), jsonInit('POST', { card: slackCard(card) })).then(parseSlackPolished));
   ipcMain.handle('slack:answer-reply', (event, card: unknown) =>
@@ -1924,16 +1907,11 @@ function registerIpc(): void {
     backendJson(slackUrl(event, '/ticket'), jsonInit('POST', { card: slackCard(card), ticket: slackTicketRequest(ticket) })).then(parseSlackTicketCreated));
   ipcMain.handle('slack:jira-types', (event, connectionId: unknown, cloudId: unknown, project: unknown) =>
     backendJson(slackUrl(event, `/jira-types?${new URLSearchParams({ connectionId: String(connectionId), cloudId: String(cloudId), project: String(project) })}`)));
-  ipcMain.handle('slack:send', (event, reply: unknown) => {
-    const checked = slackReply(reply);
-    // A Slack group's card posts through the group's page, as the user, with no "Sent using" line.
-    const team = checked.serverId;
-    if (typeof team === 'string' && /^[TE][A-Z0-9]{1,31}$/.test(team)) return slackGroup.post(team, checked.channelId, checked.threadTs, checked.text);
-    return backendJson(slackUrl(event, '/send'), jsonInit('POST', checked)).then(parseSlackSent);
+  // Posts through the page of the Slack group's workspace, as the user.
+  ipcMain.handle('slack:send', (_event, send: unknown) => {
+    const checked = slackSend(send);
+    return slackGroup.post(checked.team, checked.channelId, checked.threadTs, checked.text);
   });
-  ipcMain.handle('slack:draft', async (event, reply: unknown) => { await backendJson(slackUrl(event, '/draft'), jsonInit('POST', slackReply(reply))); });
-  ipcMain.handle('slack:groups', (event, serverId: unknown, groups: unknown) =>
-    backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/groups`), jsonInit('PUT', { groups: slackGroups(groups) })).then(parseSlackView));
   ipcMain.handle('settings:agent-skills', () =>
     backendJson(`${backendBase()}/api/settings/agent-skills`).then(parseAgentSkills));
   ipcMain.handle('settings:agent-skills:add', (_event, skill: unknown) =>
@@ -2208,8 +2186,8 @@ function registerIpc(): void {
     backendJson(`${backendBase()}/api/assistant/preferences`, jsonInit('POST', { conversationId, itemId, text }, agentHeaders())));
   ipcMain.handle('assistant:standards', (_event, conversationId: unknown, itemId: unknown, rules: unknown) =>
     backendJson(`${backendBase()}/api/assistant/standards`, jsonInit('POST', { conversationId, itemId, rules }, agentHeaders())));
-  ipcMain.handle('assistant:slack', (_event, conversationId: unknown, itemId: unknown, text: unknown) =>
-    backendJson(`${backendBase()}/api/assistant/slack`, jsonInit('POST', { conversationId, itemId, text }, agentHeaders())));
+  ipcMain.handle('assistant:slack', (_event, conversationId: unknown, itemId: unknown, sent: unknown) =>
+    backendJson(`${backendBase()}/api/assistant/slack`, jsonInit('POST', { conversationId, itemId, sent: sent === true }, agentHeaders())));
   ipcMain.handle('assistant:calendar', (_event, conversationId: unknown, itemId: unknown, answer: unknown) => {
     const chosen = typeof answer === 'object' && answer !== null ? answer as Record<string, unknown> : {};
     const { send, time, remind, subject, body, edited } = chosen;

@@ -99,7 +99,7 @@ forward. **⌥⌘1–6** selects PR list filters; **⌥⌘1–4** selects Circle
 
 **⌘L** opens your starred pages from anywhere, a web page or the code editor
 included. Star a page with the star next to its title: a pull request, a task,
-a workspace, a circle, or the Gmail, Calendar or Slack page. You can star up to
+a workspace, a circle, or the Gmail or Calendar page. You can star up to
 8; with 8 starred, the next star asks you to remove one, and the new page takes
 its place. In the box, **1–8** opens a page, the arrow keys move, and **⌫**
 removes the chosen one. Each card shows how long ago you starred it and last
@@ -2016,10 +2016,7 @@ replaced by a different approach.
    asks, as Slack lays them out: lists, quotes, code, forwards, files, and
    pictures that open full size. A catch-up is one card for its channel on its
    days from 8:00, with a few lines on what was decided or asked and its
-   messages folded. The group's row counts the cards waiting. The **Slack** page
-   in the left column lists the same cards as an inbox, grouped Mentions,
-   Threads, DMs and Channels, with a filter and **Check now**; **Done** under
-   the inbox lists what you marked done this week, to reopen.
+   messages folded. The group's row counts the cards waiting.
 5. Write a reply under the card. With the box empty, **Draft a reply** writes
    one from the thread for you to change; with words in it, **Polish** suggests
    better ones, following a short last line such as `more formal`. **Send**
@@ -2036,9 +2033,8 @@ replaced by a different approach.
    Assistant message with `@slack`, such as `@slack what did the release channel
    decide?`. That conversation reads every workspace added there from then on,
    and it can't act on your work. To send something, it shows the message and
-   who it goes to as a card; nothing posts until you click **Send**. The Slack
-   page's **Channels**, which you add with **Add channel**, read through the same
-   sign-in.
+   who it goes to as a card; nothing posts until you click **Send**, which
+   posts it as you through the same workspace's page in your Slack group.
 8. When a question needs the code to answer, type `@` at the start of the
    card's reply box and pick **Assistant**, then say what you want found out.
    The Assistant starts one task for it and the card shows the task's steps;
@@ -2051,12 +2047,10 @@ Shifting never holds your Slack token: every call it makes runs inside Slack's
 own page in the group. A post is made once; if Slack's answer is lost, the card
 asks you to check Slack before sending again. Reading for Home marks nothing
 read in Slack; opening a conversation in the group's page does, as in Slack.
-Slack's terms may treat a session an app drives as automated use. Messages sent
-through **Settings → Integrations → Slack** are short agent turns on your
-subscription; Slack adds “Sent using Claude” under them, or “Sent using ChatGPT”
-through Codex, and each workspace's admin must allow that Slack app. Switching
-off **Show Slack** in Settings hides Slack everywhere but Settings; you stay
-signed in. Done and Later stay in Shifting. A hand-off is a full development
+Slack's terms may treat a session an app drives as automated use. `@slack`'s
+reads through **Settings → Integrations → Slack** are short agent turns on your
+subscription, and each workspace's admin must allow that Slack app. Done and
+Later stay in Shifting. A hand-off is a full development
 task on your subscription. Its brief tells it to read and reproduce on this Mac
 only, to ask before starting containers or touching anything outside its
 worktree, and never to push or post.

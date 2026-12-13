@@ -26,8 +26,6 @@ import FindBar from './FindBar';
 import { FocusBreakProvider } from './focus/FocusBreakProvider';
 import JiraScreen, { JiraTicketLayer } from './jira/JiraScreen';
 import { GmailScreen } from './integrations/google';
-import { SlackScreen } from './slack/SlackScreen';
-import { useSlackAdded } from './slack/slackWorkspaces';
 import { useGoogle, type GoogleSubject } from '@shifting/google/renderer';
 import { JIRA_CHANGED, anyJiraConnected, type JiraConnection } from './jira/contracts';
 import HomePage from './home/HomePage';
@@ -113,7 +111,7 @@ function pageFromRoute(hash: string): AppPage {
   if (hash.startsWith('#/teams?')) return 'teams';
   if (settingsLocationFromRoute(hash) !== null) return 'settings';
   if (conversationFromRoute(hash) !== undefined) return 'assistant';
-  const match = /^#\/(home|work|work-items|recent|calendar|pulls|workspaces|teams|gmail|slack)$/.exec(hash);
+  const match = /^#\/(home|work|work-items|recent|calendar|pulls|workspaces|teams|gmail)$/.exec(hash);
   return match ? match[1] as AppPage : 'home';
 }
 
@@ -157,9 +155,8 @@ function AppContent() {
   const [jiraConnected, setJiraConnected] = useState(false);
   const { status: googleStatus } = useGoogle(window.bridge);
   const googleConnected = (googleStatus?.accounts.length ?? 0) > 0;
-  const slackAdded = useSlackAdded();
-  const placeFlags = useMemo(() => ({ githubConnected, jiraConnected, googleConnected, slackAdded }),
-    [githubConnected, jiraConnected, googleConnected, slackAdded]);
+  const placeFlags = useMemo(() => ({ githubConnected, jiraConnected, googleConnected }),
+    [githubConnected, jiraConnected, googleConnected]);
   const [initialPr, setInitialPr] = useState<{ repo: string; number: number } | undefined>();
   const [initialWorkspacePrNumber, setInitialWorkspacePrNumber] = useState<number | null>(null);
   const [initialIssueNumber, setInitialIssueNumber] = useState<number | null>(null);
@@ -1024,7 +1021,6 @@ function AppContent() {
           {page === 'jira' && <JiraScreen />}
           {page === 'gmail' && <GmailScreen askAbout={askAboutGoogle} askBlocked={googleWorkspaceIds?.length === 0 ? 'Add a workspace first' : undefined} />}
           {page === 'teams' && <TeamsPage />}
-          {page === 'slack' && <SlackScreen />}
           {page === 'assistant' && <AssistantPage notices={notices} chatEnabled={assistantAvailable} />}
           {page === 'pulls' && (
             <PullsScreen

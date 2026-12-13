@@ -64,26 +64,12 @@ export function useSlackGroupWorkspaces(): SlackGroupWorkspaceDto[] {
   return workspaces;
 }
 
-/** Whether Slack shows: until the user adds it or signs in through a Slack group, and while they hide it, Shifting shows no Slack anywhere but Settings. */
-export function useSlackAdded(): boolean {
-  const view = useSlackView();
-  const group = useSlackGroupWorkspaces();
-  return view !== null && view.shown && view.workspaces.length + group.length > 0;
-}
-
-/** The user's own Slack user ID in one Slack workspace, as Settings → Slack or the Slack group read it. */
-export function useSlackMe(serverId: string): string | null {
-  const group = useSlackGroupWorkspaces();
-  return useSlackView()?.workspaces.find(workspace => workspace.serverId === serverId)?.profile?.userId
-    ?? group.find(workspace => workspace.team === serverId)?.userId ?? null;
+/** The user's own Slack user ID in one Slack group workspace. */
+export function useSlackMe(team: string): string | null {
+  return useSlackGroupWorkspaces().find(workspace => workspace.team === team)?.userId ?? null;
 }
 
 /** Each Slack workspace's name by its server, once two or more are signed in; none while one is, since one needs no name. */
-/** The app Slack names under a message sent to this workspace: Claude's, or ChatGPT's for one reached through Codex. */
-export function useSentUsing(serverId: string): 'Claude' | 'ChatGPT' {
-  return useSlackView()?.workspaces.find(workspace => workspace.serverId === serverId)?.codex === true ? 'ChatGPT' : 'Claude';
-}
-
 export function useSlackWorkspaceNames(): Map<string, string> {
   const view = useSlackView();
   const group = useSlackGroupWorkspaces();

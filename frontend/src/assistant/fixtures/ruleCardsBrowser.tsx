@@ -13,7 +13,7 @@
  */
 import { flushSync } from 'react-dom';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
-import { assert, button, changeInput, element, runScenarios, settle } from '../../fixtures/harness';
+import { assert, button, changeInput, element, runScenarios, settle, until } from '../../fixtures/harness';
 import type { AppNotice } from '../../notices/contracts';
 import type { AssistantCalendarOfferDto, AssistantItemDto, AssistantReportDto, Bridge, HeldReviewReplyDto } from '../../types';
 import { NoticeCard } from '../Cards';
@@ -245,49 +245,58 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       }
       finally { fixture.dispose(); window.bridge = previous; }
     }],
-    ['sends an offered Slack message as the user changed it, says why a send failed, or posts nothing', async () => {
+    ['sends an offered Slack message through the Slack group\'s page, says why a send failed, or posts nothing', async () => {
       const fixture = createFixtureRoot();
       const answers: unknown[][] = [];
+      const posts: unknown[] = [];
       let refuse = true;
       let answered = 0;
       const answeredCount = () => answered;
       const previous = window.bridge;
+      const agent = { laneId: 'claude', label: 'Claude', model: 'haiku', modelLabel: 'Haiku', explicit: false, claude: true };
       window.bridge = { ...previous,
-        getSlack: async () => ({ laneId: 'claude', laneLabel: 'Claude', claude: true, shown: true, workspaces: [
-          { serverId: 'slack-1', profile: { userId: 'U0SAM', name: 'Sam Rivera', workspace: 'Platform Co' }, groups: [], agent: { laneId: 'claude', label: 'Claude', model: 'haiku', modelLabel: 'Haiku', explicit: false, claude: true }, on: true, codex: false },
-          { serverId: 'slack-2', profile: { userId: 'U0SAM2', name: 'Sam Rivera', workspace: 'Partner Co' }, groups: [], agent: { laneId: 'claude', label: 'Claude', model: 'haiku', modelLabel: 'Haiku', explicit: false, claude: true }, on: true, codex: false },
-        ], checkedAt: null }),
-        answerAssistantSlack: async (...args: unknown[]) => {
-          answers.push(args);
+        getSlack: async () => ({ laneId: 'claude', laneLabel: 'Claude', claude: true, workspaces: [
+          { serverId: 'slack-1', profile: { userId: 'U0SAM', name: 'Sam Rivera', workspace: 'Platform Co' }, agent, codex: false },
+          { serverId: 'slack-2', profile: { userId: 'U0SAM2', name: 'Sam Rivera', workspace: 'Partner Co' }, agent, codex: false },
+        ] }),
+        // Only Platform Co has a page in the Slack group.
+        getSlackGroupSettings: async () => [{ team: 'T0PLAT', name: 'Platform Co', url: 'https://platform-co.slack.com/', userId: 'U0SAM', live: true, mentions: [],
+          everyMinutes: 15, dms: 'EVERY_MESSAGE', mpims: 'MENTIONS', channels: {}, checkedAt: null }],
+        sendSlack: async (send: unknown) => {
+          posts.push(send);
           if (refuse) {
             refuse = false;
-            throw new Error('Slack did not confirm the reply. Check Slack before you send it again.');
+            throw new Error('Slack didn\'t confirm the message. Check Slack before you send it again.');
           }
+          return { permalink: 'https://platform-co.slack.com/archives/C0REL/p1796730000123456', ts: '1796730000.123456' };
         },
+        answerAssistantSlack: async (...args: unknown[]) => { answers.push(args); },
       } as Bridge;
       const show = (item: AssistantItemDto, done: boolean) => flushSync(() => fixture.root.render(
         <SlackSendCard key={item.id} item={item} answered={done} onAnswered={() => { answered++; }} />));
       try {
         show(SLACK, false);
-        await settle();
+        await until(() => (fixture.host.textContent ?? '').includes('Posts as you in Slack'), 'The card finds the workspace in the Slack group');
         const text = fixture.host.textContent ?? '';
-        assert(text.includes('To #release · Platform Co · in its thread') && text.includes('Posts as you in Slack'),
-          `The card says where it goes, in which Slack workspace, and what Send does: ${text}`);
+        assert(text.includes('To #release · Platform Co · in its thread'), `The card says where it goes and in which Slack workspace: ${text}`);
         const box = element<HTMLTextAreaElement>('textarea', fixture.host);
         assert(box.value === 'Yes, it is in the 4.12 cut.', 'The offered words show, to change in place');
         changeInput(box, ' Yes, it is in the 4.12 cut. '); await settle();
         button('Send', fixture.host).click(); await settle();
         const alert = fixture.host.querySelector('[role="alert"]')?.textContent ?? '';
-        assert(alert.includes('Check Slack') && answeredCount() === 0, `A failed send says why and keeps the card: ${alert}`);
+        assert(alert.includes('Check Slack') && answeredCount() === 0 && answers.length === 0, `A failed send says why and keeps the card: ${alert}`);
         button('Send', fixture.host).click(); await settle();
-        assert(JSON.stringify(answers[1]) === JSON.stringify(['c1', 'slack-1', 'Yes, it is in the 4.12 cut.']) && answeredCount() === 1,
-          `Send posts the words as shown: ${JSON.stringify(answers)}`);
+        assert(JSON.stringify(posts[1]) === JSON.stringify({ team: 'T0PLAT', channelId: 'C0REL', threadTs: '1796720000.000100', text: 'Yes, it is in the 4.12 cut.' }),
+          `Send posts the words as shown through the group's workspace: ${JSON.stringify(posts)}`);
+        assert(JSON.stringify(answers[0]) === JSON.stringify(['c1', 'slack-1', true]) && answeredCount() === 1, `The answer says it was sent: ${JSON.stringify(answers)}`);
         button('Not now', fixture.host).click(); await settle();
-        assert(JSON.stringify(answers[2]) === JSON.stringify(['c1', 'slack-1', null]) && answeredCount() === 2, 'Not now posts nothing');
+        assert(JSON.stringify(answers[1]) === JSON.stringify(['c1', 'slack-1', false]) && posts.length === 2 && answeredCount() === 2, 'Not now posts nothing');
         show({ ...SLACK, id: 'slack-2', slack: { serverId: 'slack-2', channelId: 'U0PRIYA', threadTs: null, to: 'Priya' } }, false);
         await settle();
-        assert((fixture.host.textContent ?? '').includes('To Priya · Partner Co') && !(fixture.host.textContent ?? '').includes('in its thread'),
-          `A new DM names the person: ${fixture.host.textContent}`);
+        const partner = fixture.host.textContent ?? '';
+        assert(partner.includes('To Priya · Partner Co') && !partner.includes('in its thread'), `A new DM names the person: ${partner}`);
+        assert(partner.includes('Add this workspace’s page to a Slack group to send') && button('Send', fixture.host).disabled,
+          'A workspace with no page in the Slack group cannot send from here');
         show(SLACK, true);
         assert(fixture.host.querySelector('form') === null, 'An answered offer leaves only its receipt');
       }

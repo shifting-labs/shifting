@@ -100,9 +100,8 @@ describe('places in the column', () => {
     expect(column('home')).toContain('aria-label="Workspaces" title="Workspaces (⌘2)"');
     expect(column('home', { githubConnected: false })).toContain('aria-label="Workspaces" title="Workspaces (⌘1)"');
     expect(column('home', { jiraConnected: true, googleConnected: true })).toContain('aria-label="Gmail" title="Gmail (⌘9)"');
-    // With Slack too, the tenth place has no number.
-    expect(railPlaces({ githubConnected: true, jiraConnected: true, googleConnected: true, slackAdded: true }).map(place => place.page))
-      .toEqual(['home', 'workspaces', 'recent', 'pulls', 'work-items', 'teams', 'calendar', 'slack', 'jira', 'gmail']);
+    expect(railPlaces({ githubConnected: true, jiraConnected: true, googleConnected: true }).map(place => place.page))
+      .toEqual(['home', 'workspaces', 'recent', 'pulls', 'work-items', 'teams', 'calendar', 'jira', 'gmail']);
   });
 
   it('marks the place whose page shows, and none while a web page covers the app', () => {

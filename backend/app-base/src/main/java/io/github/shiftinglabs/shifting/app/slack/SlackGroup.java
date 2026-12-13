@@ -51,8 +51,6 @@ import static java.util.Objects.requireNonNull;
 @Service
 public class SlackGroup
 {
-    /** When Slack was last read, for the Slack page. */
-    static final String CHECKED_KEY = "slack.reader.checked";
     private static final String WORKSPACES_KEY = "slack.group.workspaces";
     private static final String SETTINGS_KEY = "slack.group.settings.";
     private static final String CHECKED_TEAM_KEY = "slack.group.checked.";
@@ -201,9 +199,7 @@ public class SlackGroup
 
     public void checked(String team)
     {
-        String now = clock.instant().toString();
-        settings.put(CHECKED_TEAM_KEY + team, now);
-        settings.put(CHECKED_KEY, now);
+        settings.put(CHECKED_TEAM_KEY + team, clock.instant().toString());
     }
 
     public Settings settings(String team)

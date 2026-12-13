@@ -17,7 +17,7 @@ import { SourceIcon } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
 import type { ComposerItemDto, ComposerItemKind, ComposerSuggestionDto } from '../types';
 import { referenceLabel } from './composerReference';
-import { useSlackAdded } from '../slack/slackWorkspaces';
+import { useSlackView } from '../slack/slackWorkspaces';
 
 const COMMANDS = [
   { name: 'backport', detail: 'Backport a PR through related workspaces', icon: GitBranch },
@@ -127,7 +127,8 @@ export function useTaskSuggestions({ draft, onDraftChange, workspaceId, inputRef
   const [loaded, setLoaded] = useState<{ key: string; items: ComposerSuggestionDto[]; error: string | null; page: number; more: boolean } | null>(null);
   const [loadingMore, setLoadingMore] = useState<string | null>(null);
   const [picked, setPicked] = useState<{ key: string; items: ComposerItemDto[]; error: string | null } | null>(null);
-  const slack = useSlackAdded();
+  // @Slack reads through the Settings → Slack sign-ins, so it is offered once there is one.
+  const slack = (useSlackView()?.workspaces.length ?? 0) > 0;
   const offered = agents ?? (scoped ? (slack ? [REPOSITORY, SLACK] : [REPOSITORY]) : COMMANDS.filter(entry => entry.name === 'artifacts' ? artifacts : backport));
   const current = !disabled && cursor?.value === draft && cursor.caret === cursor.end ? cursor : null;
   const typed = current === null || referenceSelected || !backport ? null : itemSearch(current);

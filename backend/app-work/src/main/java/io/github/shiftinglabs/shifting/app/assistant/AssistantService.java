@@ -45,7 +45,6 @@ import io.github.shiftinglabs.shifting.app.service.settings.AgentModelType;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentSkillScope;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentSkillService;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupSettingsService;
-import io.github.shiftinglabs.shifting.app.slack.SlackReplies;
 import io.github.shiftinglabs.shifting.app.slack.SlackTurns;
 import io.github.shiftinglabs.shifting.core.discussion.DiscussionSession;
 import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
@@ -194,7 +193,6 @@ public class AssistantService
     private final AssistantRules ruleOffers;
     private final AssistantSlack slackOffers;
     private final SlackTurns slack;
-    private final SlackReplies slackReplies;
     private final AssistantHandoff handoff;
     private final AssistantCalendar calendar;
     private final Set<String> sending = ConcurrentHashMap.newKeySet();
@@ -213,7 +211,7 @@ public class AssistantService
 
     AssistantService(AssistantStore store, AssistantReader reader, AssistantActions actions, AssistantShow show, AssistantRows rows, AssistantWork work,
             AssistantFollowing following, AgentRuleService rules, AssistantRules ruleOffers, AgentSkillService skills, BriefRules standards, SlackTurns slack,
-            SlackReplies slackReplies, AssistantHandoff handoff, AssistantCalendar calendar, WorkspaceStore workspaces, SetupSettingsService setup, LaneAgents agents,
+            AssistantHandoff handoff, AssistantCalendar calendar, WorkspaceStore workspaces, SetupSettingsService setup, LaneAgents agents,
             AgentProperties properties, ObjectMapper mapper, List<AssistantListener> listeners, Clock clock, @Qualifier(IO_EXECUTOR) ExecutorService executor)
     {
         this.store = requireNonNull(store, "store is null");
@@ -228,7 +226,6 @@ public class AssistantService
         this.skills = requireNonNull(skills, "skills is null");
         this.standards = requireNonNull(standards, "standards is null");
         this.slack = requireNonNull(slack, "slack is null");
-        this.slackReplies = requireNonNull(slackReplies, "slackReplies is null");
         this.handoff = requireNonNull(handoff, "handoff is null");
         this.calendar = requireNonNull(calendar, "calendar is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
@@ -551,38 +548,27 @@ public class AssistantService
     }
 
     /**
-     * Keeps the user's answer on a Slack message the assistant offered, once: posted as the user with the words they approved, or not
-     * sent. The post runs outside the conversation's lock, since it is an agent turn; a second click while it runs does nothing.
+     * Keeps the user's answer on a Slack message the assistant offered, once: posted already by the desktop through the Slack group's
+     * page, as the user, or not sent.
      *
-     * @param text the words to send, as offered or as the user changed them, or empty for Not now
+     * @param sent whether the desktop posted it; false for Not now
      * @throws IllegalArgumentException when the item is not one of the conversation's offered Slack messages
-     * @throws AgentUnavailableException when Slack did not take the message; nothing is recorded, so the user can try again
      */
-    public void slackAnswered(String conversationId, String itemId, Optional<String> text)
+    public void slackAnswered(String conversationId, String itemId, boolean sent)
     {
         String key = AssistantSlack.ANSWER + itemId;
-        AssistantSlackSend send;
         synchronized (this) {
             List<AssistantItem> items = store.items(conversationId);
-            send = items.stream().filter(item -> item.id().equals(itemId)).findFirst().flatMap(AssistantItem::slack)
+            AssistantSlackSend send = items.stream().filter(item -> item.id().equals(itemId)).findFirst().flatMap(AssistantItem::slack)
                     .orElseThrow(() -> new IllegalArgumentException("That is not one of this conversation's offered Slack messages"));
-            if (items.stream().anyMatch(item -> item.key().filter(key::equals).isPresent()) || !sending.add(key)) {
+            if (items.stream().anyMatch(item -> item.key().filter(key::equals).isPresent())) {
                 return;
             }
-            if (text.isEmpty()) {
-                sending.remove(key);
-                append(AssistantItem.receipt(conversationId, clock.instant(), "Not sent · to " + send.to(),
-                        AssistantReceipt.refused(AssistantReceipt.Operation.COMMENT, Optional.empty()), key));
-                return;
-            }
-        }
-        try {
-            slackReplies.send(new SlackReplies.Place(send.serverId(), send.channelId(), send.threadTs()), text.orElseThrow());
-            append(AssistantItem.receipt(conversationId, clock.instant(), "Sent to " + send.to() + " in Slack",
-                    AssistantReceipt.done(AssistantReceipt.Operation.COMMENT, Optional.empty()), key));
-        }
-        finally {
-            sending.remove(key);
+            append(sent
+                    ? AssistantItem.receipt(conversationId, clock.instant(), "Sent to " + send.to() + " in Slack",
+                            AssistantReceipt.done(AssistantReceipt.Operation.COMMENT, Optional.empty()), key)
+                    : AssistantItem.receipt(conversationId, clock.instant(), "Not sent · to " + send.to(),
+                            AssistantReceipt.refused(AssistantReceipt.Operation.COMMENT, Optional.empty()), key));
         }
     }
 

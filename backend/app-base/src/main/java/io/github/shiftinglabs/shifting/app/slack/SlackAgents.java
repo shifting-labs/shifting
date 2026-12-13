@@ -34,7 +34,6 @@ import static java.util.Objects.requireNonNull;
 public class SlackAgents
 {
     private static final String AGENT_KEY = "slack.agent.";
-    private static final String OFF_KEY = "slack.off.";
     private static final ObjectMapper JSON = JsonContracts.mapper();
 
     private final ModelSettingsService models;
@@ -88,26 +87,9 @@ public class SlackAgents
         JsonSettings.write(settings, JSON, AGENT_KEY + serverId, chosen);
     }
 
-    /** Whether Shifting checks one Slack workspace for messages; a workspace that is off keeps its sign-in. */
-    public boolean on(String serverId)
-    {
-        return settings.get(OFF_KEY + serverId).isEmpty();
-    }
-
-    public void turn(String serverId, boolean on)
-    {
-        if (on) {
-            settings.delete(OFF_KEY + serverId);
-        }
-        else {
-            settings.put(OFF_KEY + serverId, "true");
-        }
-    }
-
     /** Drops what was set for a Slack workspace that is removed. */
     public void forget(String serverId)
     {
         settings.delete(AGENT_KEY + serverId);
-        settings.delete(OFF_KEY + serverId);
     }
 }

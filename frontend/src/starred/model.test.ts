@@ -33,7 +33,7 @@ it('keys a page by what it is, and keeps a pull request\'s author and state only
   expect(starKey({ kind: 'circle', accountId: 3, circleId: 'c1' })).toBe('circle:3:c1');
   expect(parseCard({ target: { kind: 'pull', repo: 'owner/repo', number: 4 }, title: ' Fix ', meta: 'owner/repo #4', author: { login: 'octo' }, state: 'merged' }))
     .toEqual({ target: { kind: 'pull', repo: 'owner/repo', number: 4 }, title: 'Fix', meta: 'owner/repo #4', author: { login: 'octo', avatarUrl: null }, state: 'merged' });
-  expect(parseCard({ target: { kind: 'page', page: 'slack' }, title: 'Slack', meta: 'Example', author: { login: 'octo' }, state: 'open' }))
-    .toEqual({ target: { kind: 'page', page: 'slack' }, title: 'Slack', meta: 'Example' });
+  expect(parseCard({ target: { kind: 'page', page: 'gmail' }, title: 'Gmail', meta: 'Example', author: { login: 'octo' }, state: 'open' }))
+    .toEqual({ target: { kind: 'page', page: 'gmail' }, title: 'Gmail', meta: 'Example' });
   expect(() => parseCard({ target: { kind: 'pull', repo: 'no-slash', number: 4 }, title: 'x' })).toThrow();
 });

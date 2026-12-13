@@ -268,14 +268,14 @@ public class AssistantController
         assistant.preferred(request.conversationId(), request.itemId(), request.text());
     }
 
-    /** What the user answered on a Slack message the assistant offered: Send, with the words they approved, or Not now. */
+    /** What the user answered on a Slack message the assistant offered: sent through the Slack group's page, or Not now. */
     @PostMapping("/assistant/slack")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void slackAnswered(@RequestBody RuledRequest request)
+    public void slackAnswered(@RequestBody SlackAnswerRequest request)
     {
         checkConversation(request.conversationId());
         checkText(request.itemId(), "itemId", REF);
-        assistant.slackAnswered(request.conversationId(), request.itemId(), request.text());
+        assistant.slackAnswered(request.conversationId(), request.itemId(), request.sent());
     }
 
     /** What the user answered on an event, a move or an email the assistant offered on the Calendar. */
@@ -392,6 +392,13 @@ public class AssistantController
      * @param text the rule or the preference to save, as offered or as the user edited it; absent for Not now
      */
     public record RuledRequest(String conversationId, String itemId, Optional<String> text) {}
+
+    /**
+     * The user's answer on an offered Slack message.
+     *
+     * @param sent whether the desktop posted it through the Slack group's page; false for Not now
+     */
+    public record SlackAnswerRequest(String conversationId, String itemId, boolean sent) {}
 
     /**
      * @param send Send invite, Move and send or Send; false for Cancel

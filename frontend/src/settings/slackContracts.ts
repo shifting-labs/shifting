@@ -12,8 +12,8 @@
  * limitations under the License.
  */
 import { flag, list, object, oneOf, optionalText, text } from '../pulls/wireParse';
-import type { SlackAgentDto, SlackCardDto, SlackGroupChange, SlackGroupChannelDto, SlackGroupChannelRule, SlackGroupDay, SlackGroupReach, SlackGroupWorkspaceDto, SlackChannelDto, SlackChannelReadDto, SlackWorkspaceChannelsDto, SlackWorkspacePicturesDto, SlackHandoffDto, SlackReplyInput, SlackSentDto, SlackThreadDto, SlackTicketCreatedDto, SlackTicketDestination, SlackTicketDraftDto, SlackTicketDto,
-  SlackViewDto } from '../types';
+import type { SlackAgentDto, SlackCardDto, SlackGroupChange, SlackGroupChannelDto, SlackGroupChannelRule, SlackGroupDay, SlackGroupReach, SlackGroupWorkspaceDto,
+  SlackHandoffDto, SlackReplyInput, SlackSendInput, SlackTicketCreatedDto, SlackTicketDestination, SlackTicketDraftDto, SlackTicketDto, SlackViewDto } from '../types';
 import { mcpLaneId, mcpServerId } from './mcpContracts';
 
 export function parseSlackView(value: unknown): SlackViewDto {
@@ -22,7 +22,6 @@ export function parseSlackView(value: unknown): SlackViewDto {
     laneId: mcpLaneId(row.laneId),
     laneLabel: text(row.laneLabel, 'account'),
     claude: flag(row.claude, 'Claude account'),
-    shown: flag(row.shown, 'Slack shown'),
     workspaces: list(row.workspaces, 'Slack workspaces').map(entry => {
       const workspace = object(entry, 'Slack workspace');
       const profile = workspace.profile == null ? null : object(workspace.profile, 'Slack profile');
@@ -33,13 +32,10 @@ export function parseSlackView(value: unknown): SlackViewDto {
           name: text(profile.name, 'Slack name'),
           workspace: optionalText(profile.workspace, 'Slack workspace') ?? '',
         },
-        groups: list(workspace.groups, 'groups').map(group => text(group, 'group')),
         agent: slackAgent(workspace.agent),
-        on: flag(workspace.on, 'Slack workspace on'),
         codex: flag(workspace.codex, 'Codex Slack workspace'),
       };
     }),
-    checkedAt: optionalText(row.checkedAt, 'checked'),
   };
 }
 
@@ -62,67 +58,6 @@ export function slackAgentChoice(value: unknown): { configId: string; model: str
   return { configId: mcpLaneId(choice.configId), model: text(choice.model, 'model') };
 }
 
-function slackChannel(value: unknown): SlackChannelDto {
-  const channel = object(value, 'Slack channel');
-  return { id: slackId(channel.id), name: text(channel.name, 'channel name'), secret: flag(channel.secret, 'private channel'), purpose: text(channel.purpose, 'purpose') };
-}
-
-export function parseSlackChannels(value: unknown): SlackChannelDto[] {
-  return list(value, 'Slack channels').map(slackChannel);
-}
-
-export function parseSlackWorkspaceChannels(value: unknown): SlackWorkspaceChannelsDto[] {
-  return list(value, 'Slack workspaces').map(entry => {
-    const workspace = object(entry, 'Slack workspace');
-    return { serverId: mcpServerId(workspace.serverId), channels: parseSlackChannels(workspace.channels) };
-  });
-}
-
-/** People's Slack pictures by workspace; only https links to Slack's and Gravatar's image hosts are kept. */
-export function parseSlackPictures(value: unknown): SlackWorkspacePicturesDto[] {
-  return list(value, 'Slack workspaces').map(entry => {
-    const workspace = object(entry, 'Slack workspace');
-    const pictures = Object.entries(object(workspace.pictures, 'Slack pictures')).flatMap(([userId, link]) => {
-      if (!/^[UW][A-Z0-9]+$/.test(userId) || typeof link !== 'string') return [];
-      const url = URL.canParse(link) ? new URL(link) : null;
-      return url?.protocol === 'https:' && (url.hostname === 'secure.gravatar.com' || url.hostname.endsWith('.slack-edge.com')) ? [[userId, link] as const] : [];
-    });
-    return { serverId: mcpServerId(workspace.serverId), pictures: Object.fromEntries(pictures) };
-  });
-}
-
-/** The channels the renderer saves for one workspace, checked before they reach the backend. */
-export function slackChannels(value: unknown): SlackChannelDto[] {
-  const channels = parseSlackChannels(value);
-  if (channels.length > 30) throw new Error('Add at most 30 channels');
-  return channels;
-}
-
-export function parseSlackChannelRead(value: unknown): SlackChannelReadDto {
-  const read = object(value, 'Slack channel');
-  return {
-    channelId: slackId(read.channelId),
-    channelName: text(read.channelName, 'channel name'),
-    messages: list(read.messages, 'messages').map(item => {
-      const message = object(item, 'message');
-      const replies = message.replies;
-      if (typeof replies !== 'number' || !Number.isInteger(replies) || replies < 0) throw new Error('Invalid reply count');
-      return { ts: slackTs(message.ts), authorId: text(message.authorId, 'author'), authorName: text(message.authorName, 'author name'),
-        text: text(message.text, 'message'), replies };
-    }),
-    earlier: optionalText(read.earlier, 'cursor'),
-    readAt: text(read.readAt, 'read'),
-  };
-}
-
-/** The group handles the renderer sends, checked before they reach the backend, which normalizes them. */
-export function slackGroups(value: unknown): string[] {
-  const groups = list(value, 'groups').map(group => text(group, 'group'));
-  if (groups.length > 20) throw new Error('Add at most 20 groups');
-  return groups;
-}
-
-/** A Slack channel or user id, as the renderer may name one to the backend. */
 const REACHES = ['EVERY_MESSAGE', 'MENTIONS', 'CATCH_UP', 'OFF'] as const;
 const DAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'] as const;
 const EVERY = [0, 2, 15, 60];
@@ -271,30 +206,28 @@ export function slackCard(value: unknown): string {
   return card;
 }
 
-export function parseSlackThread(value: unknown): SlackThreadDto {
-  const thread = object(value, 'Slack thread');
-  return {
-    channelId: slackId(thread.channelId),
-    posts: list(thread.posts, 'messages').map(item => {
-      const post = object(item, 'message');
-      return { ts: slackTs(post.ts), authorId: text(post.authorId, 'author'), authorName: text(post.authorName, 'author name'), text: text(post.text, 'message') };
-    }),
-  };
-}
-
-/** A reply the renderer sends, checked before it reaches the backend. */
-/** A reply the renderer sends; a draft to polish may be empty, which drafts one from the thread. */
-export function slackReply(value: unknown, draft = false): SlackReplyInput {
+/** A reply to polish, checked before it reaches the backend; an empty draft drafts one from the thread. */
+export function slackReply(value: unknown): SlackReplyInput {
   const reply = object(value, 'Slack reply');
   const words = text(reply.text, 'reply');
-  if ((!draft && words.trim() === '') || words.length > 5000) throw new Error('A reply has 1 to 5000 characters');
-  return { serverId: reply.serverId == null ? null : mcpServerId(reply.serverId), channelId: slackId(reply.channelId),
+  if (words.length > 5000) throw new Error('A reply has at most 5000 characters');
+  return { serverId: reply.serverId == null ? null : slackTeam(reply.serverId), channelId: slackId(reply.channelId),
     threadTs: reply.threadTs == null ? null : slackTs(reply.threadTs), conversationTs: slackTs(reply.conversationTs), text: words };
 }
 
-export function parseSlackSent(value: unknown): SlackSentDto {
-  const sent = object(value, 'sent reply');
-  return { permalink: text(sent.permalink, 'link'), ts: slackTs(sent.ts) };
+/** A Slack group's workspace, named by its team id. */
+export function slackTeam(value: unknown): string {
+  const team = text(value, 'Slack workspace');
+  if (!/^[TE][A-Z0-9]{1,31}$/.test(team)) throw new Error('That is not a Slack group workspace');
+  return team;
+}
+
+/** Words to post through a Slack group's page, checked before they reach it. */
+export function slackSend(value: unknown): SlackSendInput {
+  const send = object(value, 'Slack message');
+  const words = text(send.text, 'message');
+  if (words.trim() === '' || words.length > 5000) throw new Error('A message has 1 to 5000 characters');
+  return { team: slackTeam(send.team), channelId: slackId(send.channelId), threadTs: send.threadTs == null ? null : slackTs(send.threadTs), text: words };
 }
 
 export function parseSlackPolished(value: unknown): string {

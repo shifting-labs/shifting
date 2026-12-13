@@ -20,11 +20,11 @@ const NOW = Date.parse('2026-12-08T10:42:00Z');
 const post = (ts: string, authorId: string, authorName: string, text: string, sentAt: string) =>
   ({ ts, authorId, authorName, text, permalink: `https://example.slack.com/archives/C0REL/p${ts.replace('.', '')}`, sentAt });
 const MENTION: SlackCardDto = {
-  key: 'slack:C0REL:1796720000.000100', serverId: 'slack-1', channelId: 'C0REL', channelName: '#release', threadTs: '1796720000.000100', kind: 'MENTION', yours: false, group: null, handoff: null,
+  key: 'slack:C0REL:1796720000.000100', serverId: 'T0ACME', channelId: 'C0REL', channelName: '#release', threadTs: '1796720000.000100', kind: 'MENTION', yours: false, group: null, handoff: null,
   posts: [post('1796720000.000100', 'U0PRIYA', 'Priya Natarajan-Whitfield', '<@U0SAM|sam> can you confirm the fix made the `4.12` cut?', '2026-12-08T10:00:00Z')],
 };
 const DM: SlackCardDto = {
-  key: 'slack:D0PRIYA:1796720000.000100', serverId: 'slack-1', channelId: 'D0PRIYA', channelName: 'DM', threadTs: '1796720000.000100', kind: 'DM', yours: false, group: null, handoff: null,
+  key: 'slack:D0PRIYA:1796720000.000100', serverId: 'T0ACME', channelId: 'D0PRIYA', channelName: 'DM', threadTs: '1796720000.000100', kind: 'DM', yours: false, group: null, handoff: null,
   posts: [post('1796720000.000100', 'U0PRIYA', 'Priya Shah', 'are you around after standup?', '2026-12-08T10:38:00Z'),
     post('1796720030.000100', 'U0PRIYA', 'Priya Shah', 'want to walk through the rollback plan', '2026-12-08T10:40:00Z')],
 };
@@ -77,13 +77,12 @@ describe('SlackDecideCard', () => {
     expect(html).not.toMatch(/<(b|strong)>/);
     expect(html).toContain('placeholder="Reply in thread, or type @Assistant to hand it off"');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*?Send<\/button>/);
-    expect(html).toContain('Slack adds “Sent using Claude”');
     // With nothing typed, Polish drafts a reply from the thread.
     expect(html).toMatch(/<button(?![^>]*disabled="")[^>]*title="Drafts a reply from the thread[^"]*"[^>]*>.*?Draft a reply<\/button>/);
   });
 
-  it('says nothing of "Sent using" on a Slack group\'s card, which posts as the user', () => {
-    const html = renderToStaticMarkup(<SlackDecideCard card={{ ...MENTION, serverId: 'T0ACME' }} now={NOW} hold={() => {}} more={() => null} />);
+  it('says nothing of "Sent using": a card posts as the user through the Slack group\'s page', () => {
+    const html = renderToStaticMarkup(<SlackDecideCard card={MENTION} now={NOW} hold={() => {}} more={() => null} />);
     expect(html).not.toContain('Sent using');
   });
 

@@ -16,7 +16,7 @@ import type { McpLaneDto, McpLaneState, SlackWorkspaceDto } from '../types';
 import { codexAccountRow, slackAccountRow } from './SlackConnections';
 
 const AGENT = { laneId: 'claude', label: 'Claude', model: 'haiku', modelLabel: 'Haiku', explicit: false, claude: true };
-const WORKSPACE: SlackWorkspaceDto = { serverId: 'slack-1', profile: null, groups: [], agent: AGENT, on: true, codex: false };
+const WORKSPACE: SlackWorkspaceDto = { serverId: 'slack-1', profile: null, agent: AGENT, codex: false };
 const PROFILE = { userId: 'U0DEMO7', name: 'Sam Rivera', workspace: 'Platform Co' };
 
 function lane(state: McpLaneState, detail: string | null = null): McpLaneDto {
@@ -42,7 +42,7 @@ describe('codexAccountRow', () => {
 describe('slackAccountRow', () => {
   it('offers a sign-in before the account ever signed in', () => {
     expect(slackAccountRow(WORKSPACE, lane('SIGN_IN_NEEDED'), false)).toEqual({
-      title: 'Not signed in', sub: 'Sign in through Claude to get Slack messages that need you on Home.', tile: 'slack', actions: ['Sign in', 'Remove'], signedIn: false,
+      title: 'Not signed in', sub: 'Sign in through Claude so @Slack can read this workspace.', tile: 'slack', actions: ['Sign in', 'Remove'], signedIn: false,
     });
   });
 

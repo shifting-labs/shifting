@@ -53,7 +53,6 @@ import io.github.shiftinglabs.shifting.app.service.settings.ModelCatalogs;
 import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupPreferences;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupSettingsService;
-import io.github.shiftinglabs.shifting.app.slack.SlackReplies;
 import io.github.shiftinglabs.shifting.app.slack.SlackTurns;
 import io.github.shiftinglabs.shifting.app.web.AssistantController;
 import io.github.shiftinglabs.shifting.app.web.GlobalExceptionHandler;
@@ -166,7 +165,6 @@ class TestAssistantConversation
     private final AgentSkillService skills = mock(AgentSkillService.class);
     private final BriefRules standards = new BriefRules(new InMemoryAppSettingsStore());
     private final SlackTurns slackTurns = mock(SlackTurns.class);
-    private final SlackReplies slackReplies = mock(SlackReplies.class);
     private final AssistantHandoff handoff = mock(AssistantHandoff.class);
     private final CalendarMeetings calendarMeetings = mock(CalendarMeetings.class);
     private final GoogleMailbox mailbox = mock(GoogleMailbox.class);
@@ -251,7 +249,7 @@ class TestAssistantConversation
         LaneAgents agents = LaneFixtures.lanes(properties, resources, LaneFixtures.lane(LANE, agent));
         setup = new SetupSettingsService(settings, mock(AppSettingsService.class), models, mock(ModelCatalogs.class), agents, AgendaFixtures.mapper());
         AssistantCalendar calendar = new AssistantCalendar(calendarMeetings, mock(GoogleCalendars.class), mailbox, reminders, AgendaFixtures.mapper(), clock);
-        assistant = new AssistantService(store, reader, actions, show, rows, work, following, rules, ruleOffers, skills, standards, slackTurns, slackReplies,
+        assistant = new AssistantService(store, reader, actions, show, rows, work, following, rules, ruleOffers, skills, standards, slackTurns,
                 handoff, calendar, workspaces, setup, agents, properties, AgendaFixtures.mapper(), ImmutableList.of(changes::incrementAndGet), clock, executor);
     }
 
@@ -856,7 +854,7 @@ class TestAssistantConversation
     }
 
     @Test
-    void sendsAnOfferedSlackMessageOnceWithTheWordsTheUserApproved()
+    void recordsAnOfferedSlackMessageTheDesktopSentOnceAndOneNotSent()
             throws Exception
     {
         AssistantItem asked = AssistantItem.user(C1, now.get(), "@Slack tell Priya I'm on it", ImmutableList.of(), Optional.empty(), "key-1");
@@ -865,21 +863,19 @@ class TestAssistantConversation
         store.add(asked);
         store.add(offered);
         store.add(declined);
-        when(slackReplies.send(any(), any())).thenReturn(new SlackReplies.Sent("https://example.slack.com/archives/C0REL/p1796730000123456", "C0REL", "1796730000.123456"));
 
         MockMvc http = standaloneSetup(new AssistantController(assistant, mock(AssistantSettings.class), mock(Lately.class), mock(GrowthView.class),
                         mock(AssistantDecisions.class)))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
         http.perform(post("/api/assistant/slack").contentType(MediaType.APPLICATION_JSON)
-                        .content(AgendaFixtures.mapper().writeValueAsString(ImmutableMap.of("conversationId", C1, "itemId", offered.id(), "text", "On it, Priya!"))))
+                        .content(AgendaFixtures.mapper().writeValueAsString(ImmutableMap.of("conversationId", C1, "itemId", offered.id(), "sent", true))))
                 .andExpect(status().isNoContent());
-        // A click recorded twice still posts once.
-        assistant.slackAnswered(C1, offered.id(), Optional.of("On it, Priya!"));
+        // An answer recorded twice is kept once.
+        assistant.slackAnswered(C1, offered.id(), true);
         http.perform(post("/api/assistant/slack").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"conversationId\": \"" + C1 + "\", \"itemId\": \"" + declined.id() + "\"}"))
+                        .content("{\"conversationId\": \"" + C1 + "\", \"itemId\": \"" + declined.id() + "\", \"sent\": false}"))
                 .andExpect(status().isNoContent());
 
-        verify(slackReplies, times(1)).send(new SlackReplies.Place("slack-1", "C0REL", Optional.of("1796720000.000100")), "On it, Priya!");
         assertThat(store.items(C1)).extracting(AssistantItem::kind).containsExactly(USER, AssistantItem.Kind.SLACK, AssistantItem.Kind.SLACK, RECEIPT, RECEIPT);
         assertThat(store.items(C1).get(3).text()).isEqualTo("Sent to #release in Slack");
         assertThat(store.items(C1).get(3).key()).contains("slack-offer:" + offered.id());

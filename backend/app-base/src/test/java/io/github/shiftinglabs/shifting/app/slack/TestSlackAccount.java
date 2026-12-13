@@ -23,12 +23,10 @@ import io.github.shiftinglabs.shifting.app.service.InMemoryAppSettingsStore;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelSetting;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelType;
 import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
-import io.github.shiftinglabs.shifting.core.store.SlackMessageStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
-import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,10 +50,8 @@ class TestSlackAccount
     private final McpLanes mcpLanes = mock(McpLanes.class);
     private final ModelSettingsService models = mock(ModelSettingsService.class);
     private final InMemoryAppSettingsStore settings = new InMemoryAppSettingsStore();
-    private final SlackMessageStore messages = mock(SlackMessageStore.class);
     private final SlackAgents agents = new SlackAgents(models, settings);
-    private final SlackChannels channels = mock(SlackChannels.class);
-    private final SlackAccount account = new SlackAccount(server, turns, mcpLanes, models, settings, messages, agents, channels);
+    private final SlackAccount account = new SlackAccount(server, turns, mcpLanes, models, settings, agents);
 
     @BeforeEach
     void setUp()
@@ -70,22 +66,20 @@ class TestSlackAccount
     void showsTheMessagesAccountBeforeAnySignIn()
     {
         assertThat(account.view())
-                .isEqualTo(new SlackView("claude", "Claude", true, true, ImmutableList.of(workspace("slack-1", Optional.empty(), ImmutableList.of())), Optional.empty()));
+                .isEqualTo(new SlackView("claude", "Claude", true, ImmutableList.of(workspace("slack-1", Optional.empty()))));
     }
 
     @Test
     void keepsTheProfileItReadAndForgetsItOnSignOutButKeepsTheWorkspace()
     {
         profileReads("slack-1", "U0DEMO7", "Platform Co");
-        account.saveGroups("slack-1", ImmutableList.of("@platform-team"));
 
         assertThat(account.readProfile("slack-1").workspaces().getFirst().profile()).contains(SAM);
         assertThat(account.view().workspaces().getFirst().profile()).contains(SAM);
 
-        assertThat(account.signOut("slack-1").workspaces()).containsExactly(workspace("slack-1", Optional.empty(), ImmutableList.of("@platform-team")));
+        assertThat(account.signOut("slack-1").workspaces()).containsExactly(workspace("slack-1", Optional.empty()));
         verify(mcpLanes).signOut("slack-1", CLAUDE);
         verify(server, never()).remove(any());
-        verify(messages, never()).deleteServer(any());
     }
 
     @Test
@@ -114,7 +108,7 @@ class TestSlackAccount
     }
 
     @Test
-    void keepsEachWorkspacesProfileAndGroupsApart()
+    void keepsEachWorkspacesProfileApart()
     {
         when(server.ids()).thenReturn(ImmutableList.of("slack-1", "slack-2"));
         profileReads("slack-1", "U0DEMO7", "Platform Co");
@@ -122,12 +116,10 @@ class TestSlackAccount
 
         account.readProfile("slack-1");
         account.readProfile("slack-2");
-        account.saveGroups("slack-2", ImmutableList.of("@partner-team"));
 
-        assertThat(account.profiles().keySet()).containsExactly("slack-1", "slack-2");
         assertThat(account.view().workspaces()).containsExactly(
-                workspace("slack-1", Optional.of(SAM), ImmutableList.of()),
-                workspace("slack-2", Optional.of(new SlackProfile("U0OTHER", "Sam Rivera", "Partner Co")), ImmutableList.of("@partner-team")));
+                workspace("slack-1", Optional.of(SAM)),
+                workspace("slack-2", Optional.of(new SlackProfile("U0OTHER", "Sam Rivera", "Partner Co"))));
     }
 
     @Test
@@ -136,36 +128,27 @@ class TestSlackAccount
         when(server.ids()).thenReturn(ImmutableList.of("slack-1", "slack-2"));
         profileReads("slack-2", "U0OTHER", "Partner Co");
         account.readProfile("slack-2");
-        account.saveGroups("slack-2", ImmutableList.of("@partner-team"));
 
         account.remove("slack-2");
 
         verify(mcpLanes).signOutEverywhere("slack-2");
         verify(server).remove("slack-2");
-        verify(messages).deleteServer("slack-2");
-        verify(channels).forget("slack-2");
         assertThat(account.profile("slack-2")).isEmpty();
-        assertThat(account.groups("slack-2")).isEmpty();
     }
 
     @Test
-    void removingSlackRemovesEveryWorkspaceAndShowsItAgainOnceAdded()
+    void removingSlackRemovesEveryWorkspace()
     {
         when(server.ids()).thenReturn(ImmutableList.of("slack-1", "slack-2"));
-        account.show(false);
 
         account.removeAll();
 
-        assertThat(account.shown()).isTrue();
-
         verify(server).remove("slack-1");
         verify(server).remove("slack-2");
-        verify(messages).deleteServer("slack-1");
-        verify(messages).deleteServer("slack-2");
     }
 
     @Test
-    void givesAWorkspaceItsOwnClaudeAgentOrTheMessagesModelAgainAndTurnsItOff()
+    void givesAWorkspaceItsOwnClaudeAgentOrTheMessagesModelAgain()
     {
         when(models.described(AgentModelType.MESSAGES, "claude-account-work", "sonnet"))
                 .thenReturn(new AgentModelSetting(AgentModelType.MESSAGES, true, "claude-account-work", "Claude (work)", "sonnet", "Sonnet", Optional.empty()));
@@ -177,27 +160,6 @@ class TestSlackAccount
         verify(models).validateSelection("claude-account-work", "sonnet", Optional.empty(), Optional.empty());
         assertThatThrownBy(() -> account.chooseAgent("slack-1", Optional.of(new SlackAgents.Choice("codex", "gpt")))).hasMessageContaining("Claude accounts");
         assertThat(account.chooseAgent("slack-1", Optional.empty()).workspaces().getFirst().agent().explicit()).isFalse();
-
-        assertThat(account.turn("slack-1", false).workspaces().getFirst().on()).isFalse();
-        assertThat(account.checked()).isEmpty();
-        assertThat(account.turn("slack-1", true).workspaces().getFirst().on()).isTrue();
-        assertThat(account.checked()).containsOnlyKeys("slack-1");
-    }
-
-    @Test
-    void hidingSlackStopsChecksButKeepsEverySignInAndWhatWasFound()
-    {
-        profileReads("slack-1", "U0DEMO7", "Platform Co");
-        account.readProfile("slack-1");
-
-        assertThat(account.show(false).shown()).isFalse();
-        assertThat(account.checked()).isEmpty();
-        assertThat(account.view().workspaces().getFirst().profile()).contains(SAM);
-        verify(mcpLanes, never()).signOut(any(), any());
-        verify(messages, never()).deleteServer(any());
-
-        assertThat(account.show(true).shown()).isTrue();
-        assertThat(account.checked()).containsOnlyKeys("slack-1");
     }
 
     @Test
@@ -235,17 +197,6 @@ class TestSlackAccount
         assertThatThrownBy(() -> account.readProfile("docs-1")).hasMessageContaining("Unknown Slack workspace");
         assertThatThrownBy(() -> account.signOut("docs-1")).hasMessageContaining("Unknown Slack workspace");
         assertThatThrownBy(() -> account.remove("docs-1")).hasMessageContaining("Unknown Slack workspace");
-        assertThatThrownBy(() -> account.saveGroups("docs-1", ImmutableList.of())).hasMessageContaining("Unknown Slack workspace");
-    }
-
-    @Test
-    void savesGroupHandlesAsSlackWritesThem()
-    {
-        assertThat(account.saveGroups("slack-1", ImmutableList.of(" Platform-Team ", "@release-crew", "platform-team")).workspaces().getFirst().groups())
-                .containsExactly("@platform-team", "@release-crew");
-        assertThat(account.groups("slack-1")).containsExactly("@platform-team", "@release-crew");
-        assertThatThrownBy(() -> account.saveGroups("slack-1", ImmutableList.of("@on call"))).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("@on call");
-        assertThat(account.groups("slack-1")).containsExactly("@platform-team", "@release-crew");
     }
 
     private void profileReads(String serverId, String userId, String workspace)
@@ -254,8 +205,8 @@ class TestSlackAccount
                 new SlackTurns.Result(serverId, "{\"result\":\"User ID: " + userId + "\\nReal Name: Sam Rivera\\nOrganization Name: " + workspace + "\\n\"}")));
     }
 
-    private static SlackView.Workspace workspace(String serverId, Optional<SlackProfile> profile, List<String> groups)
+    private static SlackView.Workspace workspace(String serverId, Optional<SlackProfile> profile)
     {
-        return new SlackView.Workspace(serverId, profile, groups, new SlackView.Agent("claude", "Claude", "haiku", "Haiku", false, true), true, false);
+        return new SlackView.Workspace(serverId, profile, new SlackView.Agent("claude", "Claude", "haiku", "Haiku", false, true), false);
     }
 }

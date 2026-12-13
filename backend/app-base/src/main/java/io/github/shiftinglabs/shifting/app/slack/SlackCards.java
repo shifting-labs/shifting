@@ -111,22 +111,6 @@ public class SlackCards
                 .collect(toImmutableList());
     }
 
-    /** The cards the user marked done in the last week that no newer message brought back, the latest marked first, to reopen one. */
-    public List<Card> done()
-    {
-        Instant since = clock.instant().minus(SHOWN);
-        Map<String, AttentionMark> acknowledged = acknowledged();
-        return open().stream()
-                .flatMap(card -> Optional.ofNullable(acknowledged.get(card.card().key().toLowerCase(Locale.ROOT)))
-                        .filter(mark -> !seenAfter(card.newest(), mark))
-                        .flatMap(mark -> markedAt(mark).filter(at -> at.isAfter(since)))
-                        .map(at -> Map.entry(at, card.card()))
-                        .stream())
-                .sorted(Map.Entry.<Instant, Card>comparingByKey().reversed())
-                .map(Map.Entry::getValue)
-                .collect(toImmutableList());
-    }
-
     private Map<String, AttentionMark> acknowledged()
     {
         return marks.marks().stream()

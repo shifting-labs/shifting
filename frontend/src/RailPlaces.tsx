@@ -18,8 +18,6 @@ import type { AppPage } from './AppSidebar';
 import { NavRow } from './NavRow';
 import { AccountButton } from './AccountMenu';
 import UpdateButton from './updates/UpdateButton';
-import { SlackMark } from './slack/SlackMark';
-import { useSlackAdded } from './slack/slackWorkspaces';
 import { ClientHostContext, isClientWindow, isMacHostWindow } from './clientWindow';
 import { CloudMark } from './CloudMark';
 import { usePoll } from './resources/live';
@@ -38,8 +36,6 @@ type PlaceFlags = {
   jiraConnected: boolean;
   /** A Google account is signed in, so Gmail is listed; Google calendars show in the Calendar. */
   googleConnected: boolean;
-  /** Slack shows only for someone who added it in Settings. */
-  slackAdded: boolean;
 };
 
 type Place = { page: AppPage; label: string; glyph: ReactNode };
@@ -54,7 +50,6 @@ export function railPlaces(flags: PlaceFlags): Place[] {
     { page: 'work-items', label: 'Work items', glyph: icon(NotebookPen) },
     { page: 'teams', label: 'Circles', glyph: icon(Users) },
     { page: 'calendar', label: 'Calendar', glyph: icon(Calendar) },
-    flags.slackAdded && { page: 'slack', label: 'Slack', glyph: <SlackMark size={16} /> },
     flags.jiraConnected && { page: 'jira', label: 'Jira', glyph: <JiraIcon size={16} /> },
     flags.googleConnected && { page: 'gmail', label: 'Gmail', glyph: icon(Mail) },
   ];
@@ -89,13 +84,12 @@ function HostCard() {
 }
 
 /** Where you can go in the app, at the top of the column beside the sidebar. */
-export function RailPlaces(props: PlaceProps & Omit<PlaceFlags, 'slackAdded'>) {
-  const slackAdded = useSlackAdded();
+export function RailPlaces(props: PlaceProps & PlaceFlags) {
   const host = useCloudHost();
   return (
     <nav className="app-sidebar__nav browser-rail__places" aria-label="Places">
       {isClientWindow() && <HostCard />}
-      {railPlaces({ ...props, slackAdded }).map(({ page, label, glyph }, index) =>
+      {railPlaces(props).map(({ page, label, glyph }, index) =>
         <NavRow key={page} label={label} icon={glyph} active={props.current === page}
           title={index < 9 ? `${label} (⌘${index + 1})` : label} onClick={() => props.onNavigate(page)} />)}
       {host !== null && <>

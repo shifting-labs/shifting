@@ -29,7 +29,7 @@ const star = (fields: Omit<StarredPage, 'starredAt' | 'openedAt'>, openedDaysAgo
 const pull = star({ key: 'pull:owner/repo#4821', target: { kind: 'pull', repo: 'owner/repo', number: 4821 }, title: 'Retry flaky checkout step',
   meta: 'owner/repo #4821', author: { login: 'octo', avatarUrl: null }, state: 'merged' });
 const workspace = star({ key: 'workspace:w1', target: { kind: 'workspace', workspaceId: 'w1' }, title: 'payments-service', meta: 'Workspace · owner' }, 12);
-const slack = star({ key: 'page:slack', target: { kind: 'page', page: 'slack' }, title: 'Slack', meta: 'Example workspace' }, 41);
+const gmail = star({ key: 'page:gmail', target: { kind: 'page', page: 'gmail' }, title: 'Gmail', meta: 'Example account' }, 41);
 const list = (...slots: Array<StarredPage | null>): StarredList => ({ slots: [...slots, ...Array(8 - slots.length).fill(null)] });
 
 function bridge(removed: string[], extra: Partial<Bridge> = {}) {
@@ -52,10 +52,10 @@ async function cardsKeysAndRemoval() {
   bridge(removed);
   const fixture = createFixtureRoot();
   try {
-    flushSync(() => fixture.root.render(<StarredBox list={list(pull, null, workspace, slack)} pending={null} onOpen={link => opened.push(link)} onClose={() => {}} />));
+    flushSync(() => fixture.root.render(<StarredBox list={list(pull, null, workspace, gmail)} pending={null} onOpen={link => opened.push(link)} onClose={() => {}} />));
     await settle();
     const titles = [...document.querySelectorAll('.starred-card__title')].map(each => each.textContent);
-    assert(JSON.stringify(titles) === '["Retry flaky checkout step","payments-service","Slack"]', `Cards keep their slots: ${titles.join()}`);
+    assert(JSON.stringify(titles) === '["Retry flaky checkout step","payments-service","Gmail"]', `Cards keep their slots: ${titles.join()}`);
     assert(document.querySelectorAll('.starred-slot').length === 5, 'An empty slot shows as Empty');
     assert(element('.starred-box__count').textContent === '3 of 8', 'The head counts the stars');
     assert(document.activeElement === button('Retry flaky checkout step'), 'The first card has focus when the box opens');
@@ -63,9 +63,9 @@ async function cardsKeysAndRemoval() {
     await until(() => button('payments-service').querySelector('.starred-mark__tile') === null, 'A workspace card shows its repository\'s avatar once workspaces are read');
 
     const fade = (title: string) => getComputedStyle(button(title).parentElement as HTMLElement).getPropertyValue('--fade').trim();
-    assert(fade('Retry flaky checkout step') === '0' && Number(fade('payments-service')) > 0.2 && fade('Slack') === '1',
-      `A card grays after a week without a visit: ${fade('Retry flaky checkout step')}, ${fade('payments-service')}, ${fade('Slack')}`);
-    assert(button('Slack').querySelector('[title^="Last opened"]')?.getAttribute('title') === 'Last opened 41 days ago', 'The hover says how long since the last visit');
+    assert(fade('Retry flaky checkout step') === '0' && Number(fade('payments-service')) > 0.2 && fade('Gmail') === '1',
+      `A card grays after a week without a visit: ${fade('Retry flaky checkout step')}, ${fade('payments-service')}, ${fade('Gmail')}`);
+    assert(button('Gmail').querySelector('[title^="Last opened"]')?.getAttribute('title') === 'Last opened 41 days ago', 'The hover says how long since the last visit');
 
     press('3');
     assert(opened[0] === workspaceRoute('w1'), `3 opens the third slot's page: ${JSON.stringify(opened)}`);
@@ -77,7 +77,7 @@ async function cardsKeysAndRemoval() {
     press('ArrowRight');
     assert(document.activeElement === button('payments-service'), 'Right moves past an empty slot to the next card');
     press('Backspace');
-    assert(removed.join() === 'workspace:w1' && document.activeElement === button('Slack'), 'Backspace removes the chosen card and moves to the next');
+    assert(removed.join() === 'workspace:w1' && document.activeElement === button('Gmail'), 'Backspace removes the chosen card and moves to the next');
   }
   finally { fixture.dispose(); }
 }

@@ -13,17 +13,11 @@
  */
 package io.github.shiftinglabs.shifting.app.web;
 
-import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.jira.JiraService;
 import io.github.shiftinglabs.shifting.app.slack.SlackAccount;
 import io.github.shiftinglabs.shifting.app.slack.SlackAgents;
 import io.github.shiftinglabs.shifting.app.slack.SlackCards;
-import io.github.shiftinglabs.shifting.app.slack.SlackChannelRead;
-import io.github.shiftinglabs.shifting.app.slack.SlackChannels;
-import io.github.shiftinglabs.shifting.app.slack.SlackPeople;
 import io.github.shiftinglabs.shifting.app.slack.SlackReplies;
-import io.github.shiftinglabs.shifting.app.slack.SlackThread;
-import io.github.shiftinglabs.shifting.app.slack.SlackThreads;
 import io.github.shiftinglabs.shifting.app.slack.SlackTickets;
 import io.github.shiftinglabs.shifting.app.slack.SlackView;
 import io.github.shiftinglabs.shifting.integration.jira.JiraDtos;
@@ -37,38 +31,29 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
-/** Settings → Slack and Home's Slack cards. Signing in and checking the sign-in go through the Slack MCP server's own routes. */
+/** Home's Slack cards and Settings → Slack's sign-ins for {@code @Slack}. Signing in goes through the Slack MCP server's own routes. */
 @RestController
 @RequestMapping("/api/slack")
 public class SlackController
 {
     private final SlackAccount account;
     private final SlackCards cards;
-    private final SlackThreads threads;
     private final SlackReplies replies;
     private final SlackTickets tickets;
     private final JiraService jira;
-    private final SlackChannels channels;
-    private final SlackPeople people;
 
-    public SlackController(SlackAccount account, SlackCards cards, SlackThreads threads, SlackReplies replies, SlackTickets tickets, JiraService jira, SlackChannels channels,
-            SlackPeople people)
+    public SlackController(SlackAccount account, SlackCards cards, SlackReplies replies, SlackTickets tickets, JiraService jira)
     {
         this.account = requireNonNull(account, "account is null");
         this.cards = requireNonNull(cards, "cards is null");
-        this.threads = requireNonNull(threads, "threads is null");
         this.replies = requireNonNull(replies, "replies is null");
         this.tickets = requireNonNull(tickets, "tickets is null");
         this.jira = requireNonNull(jira, "jira is null");
-        this.channels = requireNonNull(channels, "channels is null");
-        this.people = requireNonNull(people, "people is null");
     }
 
     /** Better words for the user's draft; nothing is posted. */
@@ -115,76 +100,10 @@ public class SlackController
         return jira.publicationTypes(connectionId, cloudId, project);
     }
 
-    /** Posts the user's approved words to Slack as them, on their click. */
-    @PostMapping("/send")
-    public SlackReplies.Sent send(@RequestBody ReplyRequest request)
-    {
-        return replies.send(place(request), request.text());
-    }
-
-    @PostMapping("/draft")
-    public void saveDraft(@RequestBody ReplyRequest request)
-    {
-        replies.saveDraft(place(request), request.text());
-    }
-
     @GetMapping("/cards")
     public List<SlackCards.Card> cards()
     {
-        return account.shown() ? cards.cards() : ImmutableList.of();
-    }
-
-    /** The cards the user marked done in the last week, to reopen one. */
-    @GetMapping("/cards/done")
-    public List<SlackCards.Card> doneCards()
-    {
-        return account.shown() ? cards.done() : ImmutableList.of();
-    }
-
-    /** Reads a card's thread through the agent's Slack sign-in; Home asks when the card comes up. */
-    /** A thread, read through the Slack workspace named, or else through the one that found its card. */
-    @GetMapping("/thread")
-    public SlackThread thread(@RequestParam String channel, @RequestParam String ts, @RequestParam Optional<String> server)
-    {
-        return server.map(id -> threads.read(id, channel, ts)).orElseGet(() -> threads.read(channel, ts));
-    }
-
-    /** The channels the user added, by Slack workspace. */
-    @GetMapping("/channels")
-    public List<WorkspaceChannels> channels()
-    {
-        return account.view().workspaces().stream()
-                .map(workspace -> new WorkspaceChannels(workspace.serverId(), channels.added(workspace.serverId())))
-                .collect(toImmutableList());
-    }
-
-    /** The pictures of the people Shifting showed Slack messages from, by Slack workspace. */
-    @GetMapping("/pictures")
-    public List<WorkspacePictures> pictures()
-    {
-        return account.view().workspaces().stream()
-                .map(workspace -> new WorkspacePictures(workspace.serverId(), people.pictures(workspace.serverId())))
-                .collect(toImmutableList());
-    }
-
-    @PutMapping("/workspaces/{serverId}/channels")
-    public List<SlackChannels.Channel> saveChannels(@PathVariable String serverId, @RequestBody ChannelsRequest request)
-    {
-        return channels.saveAdded(serverId, request.channels());
-    }
-
-    /** The channels the user is in, for the picker. */
-    @GetMapping("/workspaces/{serverId}/channels/mine")
-    public List<SlackChannels.Channel> myChannels(@PathVariable String serverId, @RequestParam(defaultValue = "false") boolean fresh)
-    {
-        return channels.mine(serverId, fresh);
-    }
-
-    @GetMapping("/workspaces/{serverId}/channel")
-    public SlackChannelRead channel(@PathVariable String serverId, @RequestParam String channel, @RequestParam Optional<String> cursor,
-            @RequestParam(defaultValue = "false") boolean fresh)
-    {
-        return channels.read(serverId, channel, cursor, fresh);
+        return cards.cards();
     }
 
     @GetMapping
@@ -235,24 +154,6 @@ public class SlackController
     public SlackView chooseAgent(@PathVariable String serverId, @RequestBody AgentRequest request)
     {
         return account.chooseAgent(serverId, request.agent());
-    }
-
-    @PutMapping("/shown")
-    public SlackView show(@RequestBody ShownRequest request)
-    {
-        return account.show(request.shown());
-    }
-
-    @PutMapping("/workspaces/{serverId}/on")
-    public SlackView turn(@PathVariable String serverId, @RequestBody OnRequest request)
-    {
-        return account.turn(serverId, request.on());
-    }
-
-    @PutMapping("/workspaces/{serverId}/groups")
-    public SlackView saveGroups(@PathVariable String serverId, @RequestBody GroupsRequest request)
-    {
-        return account.saveGroups(serverId, request.groups());
     }
 
     /**
@@ -313,24 +214,6 @@ public class SlackController
         public AgentRequest
         {
             requireNonNull(agent, "agent is null");
-        }
-    }
-
-    public record OnRequest(boolean on) {}
-
-    public record ShownRequest(boolean shown) {}
-
-    public record WorkspaceChannels(String serverId, List<SlackChannels.Channel> channels) {}
-
-    public record WorkspacePictures(String serverId, Map<String, String> pictures) {}
-
-    public record ChannelsRequest(List<SlackChannels.Channel> channels) {}
-
-    public record GroupsRequest(List<String> groups)
-    {
-        public GroupsRequest
-        {
-            requireNonNull(groups, "groups is null");
         }
     }
 }

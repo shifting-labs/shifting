@@ -188,7 +188,6 @@ class TestSlackGroup
             assertThat(view.checkedAt()).contains(NOW);
             assertThat(view.settings()).isEqualTo(SlackGroup.Settings.DEFAULT);
         });
-        assertThat(settings.get(SlackGroup.CHECKED_KEY)).contains(NOW.toString());
     }
 
     private List<SlackMessage> receive(SlackGroup.Event... events)
