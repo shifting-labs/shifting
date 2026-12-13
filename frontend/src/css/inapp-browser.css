@@ -245,28 +245,27 @@
   font-size: var(--font-size-sm);
   overflow-wrap: anywhere;
 }
+/* The way back is quiet: the place it goes back to, in the muted colour, framed only on hover. */
 .inapp-browser__back-to-app {
-  gap: 6px;
+  gap: 4px;
   appearance: none;
-  background: var(--fill);
-  border: 1px solid var(--border);
+  background: none;
+  border: 0;
   border-radius: var(--radius-md);
   height: 28px;
-  padding: 0 12px;
+  padding: 0 10px 0 6px;
   font: inherit;
   font-size: var(--ui-font-size);
-  font-weight: 600;
-  color: var(--foreground);
+  font-weight: 500;
+  color: var(--muted-foreground);
   cursor: pointer;
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
+  white-space: nowrap;
 }
-.inapp-browser__back-to-app:hover {
-  background: color-mix(in oklab, var(--primary) 90%, transparent);
-  border-color: var(--foreground);
-  color: var(--primary-foreground);
-}
+.inapp-browser__back-to-app:hover { background: var(--fill); color: var(--foreground); }
 .inapp-browser__open-external {
   appearance: none;
   background: transparent;

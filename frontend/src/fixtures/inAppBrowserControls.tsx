@@ -75,7 +75,7 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
   const render = (next: InAppBrowserTab) => {
     tab = next;
     flushSync(() => fixture.root.render(<InAppBrowser tab={tab} group={groupNow} tabs={[tab, ...otherTabs]} spaces={spaces} railPeek={false} beside={besideNow} besideFits
-      onBeside={on => { actions.push(`beside ${on}`); }} error={null} onError={onError} onBack={onBack}
+      onBeside={on => { actions.push(`beside ${on}`); }} error={null} onError={onError} onBack={onBack} backTo="Pull requests"
       assistantOn onStartTask={draft => actions.push(`task ${draft}`)} attachTo={attachTo} onAttach={async kind => { actions.push(`attach ${kind}`); }} />));
   };
   const bridge = {
@@ -892,8 +892,11 @@ async function groupRail() {
     await settle();
     assert(element<HTMLButtonElement>('.group-rail__plus').disabled && element('.group-rail__plus').getAttribute('title')?.includes('holds 8 pages') === true,
       'A full group greys Add a page and says why');
-    button('Back to app').click();
-    assert(browser.back() === 1, 'Back to app hides the group');
+    const back = button('Back to Pull requests');
+    assert(back.textContent === 'Pull requests' && (back.getAttribute('title') ?? '').startsWith('Back to Pull requests (Esc). Team chat keeps running'),
+      `The way back names the place under the page: ${back.textContent} / ${back.getAttribute('title')}`);
+    back.click();
+    assert(browser.back() === 1, 'It hides the group');
   }
   finally {
     groupNow = null;

@@ -86,7 +86,7 @@ function mountBrowser(capture: (tabId: string | null, url: string, loading: bool
         <button type="button" style={{ position: 'fixed', left: 320, top: 220, width: 180, height: 40 }} onClick={() => { workClicks++; }}>Current app action</button>
       </div>
       {tabId !== null && <InAppBrowser tab={{ id: tabId, url, title: tabId, canGoBack: false, canGoForward: false,
-        loading, pinned: false, name: null, favicon: null, error: null, audible: false, muted: false, spaceId: 'default', type: 'plain', history: false, zoom: 1 }} tabs={[]} spaces={[{ id: 'default', name: 'Work' }]} railPeek={false} beside={false} besideFits onBeside={() => {}} error={null} onError={onError} onBack={() => setTabId(null)} assistantOn onStartTask={() => {}} />}
+        loading, pinned: false, name: null, favicon: null, error: null, audible: false, muted: false, spaceId: 'default', type: 'plain', history: false, zoom: 1 }} tabs={[]} spaces={[{ id: 'default', name: 'Work' }]} railPeek={false} beside={false} besideFits onBeside={() => {}} error={null} onError={onError} onBack={() => setTabId(null)} backTo="Home" assistantOn onStartTask={() => {}} />}
     </>;
   }
   flushSync(() => view.root.render(<FocusBreakProvider><BrowserPage /></FocusBreakProvider>));
@@ -384,7 +384,7 @@ export async function run() {
         assert(previous.checkVisibility(), 'The native browser has a captured background during entrance');
         assert(Number(getComputedStyle(element('.focus-break', view.host)).zIndex) > Number(getComputedStyle(element('.inapp-browser-overlay', view.host)).zIndex),
           'The companion and captured page render above the browser DOM during entrance');
-        await clickLikeUser(button('Back to app', view.host));
+        await clickLikeUser(button('Back to Home', view.host));
         assert(view.host.querySelector('.inapp-browser') === null && !previous.isConnected,
           'Returning to the app removes the old browser pixels with the browser');
         assert(view.host.querySelector('.focus-break__background') === null && view.workClicks() === 0,

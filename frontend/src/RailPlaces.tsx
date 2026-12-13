@@ -56,6 +56,11 @@ export function railPlaces(flags: PlaceFlags): Place[] {
   return places.filter(place => place !== false);
 }
 
+/** The place a page belongs to, as its rail entry names it, for the way back from a web page; a page with none is Shifting. */
+export function placeLabel(page: AppPage, flags: PlaceFlags): string {
+  return railPlaces(flags).find(place => place.page === (page === 'work' ? 'home' : page))?.label ?? 'Shifting';
+}
+
 type CloudHost = { deviceID: string; name: string; online: boolean };
 
 /** The task host of this Mac's account, while this Mac is on its server: checked while the window shows, as this Mac's helper knows it. */

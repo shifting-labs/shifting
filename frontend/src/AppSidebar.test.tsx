@@ -15,7 +15,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import AppSidebar, { WindowBar, type AppPage } from './AppSidebar';
 import { APP_NAVIGATION_SHORTCUTS } from './appNavigation';
-import { RailPlaces, RailTools, railPlaces } from './RailPlaces';
+import { placeLabel, RailPlaces, RailTools, railPlaces } from './RailPlaces';
 import WorkspaceBar from './workspaces/WorkspaceBar';
 import { loadPinned, openPinned, PINNED_CHANGED, setPinned, type PinnedItem } from './home/pinned';
 import { ZOOM_REFERENCE } from './githubReference';
@@ -102,6 +102,12 @@ describe('places in the column', () => {
     expect(column('home', { jiraConnected: true, googleConnected: true })).toContain('aria-label="Gmail" title="Gmail (⌘9)"');
     expect(railPlaces({ githubConnected: true, jiraConnected: true, googleConnected: true }).map(place => place.page))
       .toEqual(['home', 'workspaces', 'recent', 'pulls', 'work-items', 'teams', 'calendar', 'jira', 'gmail']);
+  });
+
+  it('names the place under a web page for its way back, and Shifting for a page with no place of its own', () => {
+    const flags = { githubConnected: true, jiraConnected: false, googleConnected: false };
+    expect([placeLabel('pulls', flags), placeLabel('work', flags), placeLabel('assistant', flags), placeLabel('home', { ...flags, githubConnected: false })])
+      .toEqual(['Pull requests', 'Home', 'Shifting', 'Shifting']);
   });
 
   it('marks the place whose page shows, and none while a web page covers the app', () => {

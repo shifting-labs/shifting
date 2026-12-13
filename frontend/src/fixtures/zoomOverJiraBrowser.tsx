@@ -213,7 +213,7 @@ async function pageHeaders(): Promise<void> {
           const date = element('.cal-title');
           assert(onTop(date) && date.scrollWidth <= date.clientWidth + 1, `${state}: date needs ${date.scrollWidth}px, got ${date.clientWidth}px`);
         }
-        const right = beside ? [button('Back to app'), button('Show over the app'), button('Close page')] : [element('.ask-bar')];
+        const right = beside ? [element('.inapp-browser__back-to-app'), button('Show over the app'), button('Close page')] : [element('.ask-bar')];
         for (const control of [first, ...actions.map(item => element(item)), ...right]) {
           const name = control.ariaLabel || control.className || control.tagName;
           const center = middle(control.getBoundingClientRect());

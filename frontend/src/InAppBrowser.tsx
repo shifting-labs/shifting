@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppWindow, ArrowLeft, ArrowRight, Check, Columns2, Ellipsis, EyeOff, Globe, KeyRound, Link, Maximize2, Minimize2, Pin, RotateCw, Sparkles, Star, X } from 'lucide-react';
+import { AppWindow, ArrowLeft, ArrowRight, Check, ChevronLeft, Columns2, Ellipsis, EyeOff, Globe, KeyRound, Link, Maximize2, Minimize2, Pin, RotateCw, Sparkles, Star, X } from 'lucide-react';
 import { readBrowserDisplayMode } from './browserPreferences';
 import type { BrowserSpace, InAppBrowserTab } from './types';
 import { SpaceTile } from './BrowserTiles';
@@ -52,6 +52,8 @@ type Props = {
   error: string | null;
   onError: (message: string | null) => void;
   onBack: () => void;
+  /** The place under the page, which the way back names: Pull requests, say. */
+  backTo?: string;
   /** Whether the Assistant is on, which answers Ask. */
   assistantOn: boolean;
   /** Starts a task with this text drafted, from an answer in Ask. */
@@ -81,7 +83,7 @@ function coveredByModal(slot: HTMLElement | null): boolean {
     .some(dialog => !dialog.contains(slot) && !browser?.contains(dialog) && dialog.checkVisibility());
 }
 
-export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek, beside, besideFits, onBeside, error, onError, onBack, assistantOn, onStartTask, attachTo = null, onAttach = async () => {} }: Props) {
+export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek, beside, besideFits, onBeside, error, onError, onBack, backTo = 'Shifting', assistantOn, onStartTask, attachTo = null, onAttach = async () => {} }: Props) {
   // One space needs no mark; with more, the page's own sign-ins are worth knowing.
   const space = spaces.length > 1 ? spaces.find(other => other.id === tab.spaceId) : undefined;
   useFocusBreakSurface(JSON.stringify([tab.id, tab.url, tab.loading]));
@@ -101,7 +103,6 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
     };
   }, [beside, pageHasFocus]);
   const slotRef = useRef<HTMLDivElement>(null);
-  // Which group's Settings tab is open; another group, or a page picked, shows pages again.
   const keepDomFocus = useRef<string | null>(null);
   const [menu, setMenu] = useState(false);
   // A picture of the page, shown while a panel covers it: the live page draws above everything Shifting draws.
@@ -291,9 +292,9 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
       {zoomed && <button type="button" className="inapp-browser__backdrop" aria-label="Back to Shifting" onClick={onBack} />}
     <section className="inapp-browser" role="dialog" aria-label={tab.title || 'Web browser'}>
       <div className="inapp-browser__toolbar">
-        <button type="button" className="inapp-browser__back-to-app" onClick={onBack} aria-label="Back to app"
-          title={group === null ? 'Return to Shifting and keep your pages open' : `Back to app, ${group.space.name} keeps running`}>
-          <ArrowLeft size={16} aria-hidden="true" /><span className="inapp-browser__label">Back to app</span>
+        <button type="button" className="inapp-browser__back-to-app" onClick={onBack} aria-label={`Back to ${backTo}`}
+          title={`Back to ${backTo} (Esc). ${group === null ? 'Your pages stay open.' : `${group.space.name} keeps running.`}`}>
+          <ChevronLeft size={16} aria-hidden="true" /><span className="inapp-browser__label">{backTo}</span>
         </button>
         <div className="inapp-browser__nav" role="group" aria-label="In-app browser navigation">
           <button type="button" className="inapp-browser__nav-btn" onClick={() => run(window.bridge.inAppGoBack(tab.id))}
