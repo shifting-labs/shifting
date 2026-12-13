@@ -182,8 +182,10 @@ export function TypeChip({ tab, open, onOpen, run }: { tab: InAppBrowserTab; ope
   const label = PAGE_TYPES[tab.type].label;
   return <span className="type-chip__host">
     <button type="button" className={`type-chip${open ? ' is-open' : ''}`} aria-haspopup="menu" aria-expanded={open}
-      aria-label={`Type: ${label}${state === null ? '' : `, ${STATE_LABEL[state]}`}. Change the type`} onClick={() => onOpen(!open)}>
-      {state !== null && <StateIcon state={state} />}{label}{state !== null && <span className="type-chip__state">· {STATE_LABEL[state]}</span>}
+      aria-label={`Type: ${label}${state === null ? '' : `, ${STATE_LABEL[state]}`}. Change the type`}
+      title={`${label}${state === null ? '' : ` · ${STATE_LABEL[state]}`}`} onClick={() => onOpen(!open)}>
+      {state !== null && <StateIcon state={state} />}
+      <span className="type-chip__words">{label}{state !== null && <span className="type-chip__state">· {STATE_LABEL[state]}</span>}</span>
       <ChevronDown size={12} aria-hidden="true" />
     </button>
     {open && <div ref={host} className="page-menu type-chip__menu" role="menu" aria-label="Type"><TypeItems tab={tab} run={run} onDone={() => onOpen(false)} /></div>}

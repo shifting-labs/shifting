@@ -44,6 +44,9 @@
 .type-chip { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 7px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--background); font-size: 12px; font-weight: 500; white-space: nowrap; }
 .type-chip:hover, .type-chip.is-open { background: var(--fill); }
 .type-chip__state { color: var(--muted-foreground); font-weight: 400; }
+/* Where the address bar is short, beside the app or in a narrow window, the chip keeps its state icon and leaves the words to its tooltip. */
+.inapp-browser-overlay.is-beside .type-chip__words { display: none; }
+@media (max-width: 1180px) { .type-chip__words { display: none; } }
 
 .group-pop { left: auto; right: 0; }
 
