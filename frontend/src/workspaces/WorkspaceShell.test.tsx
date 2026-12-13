@@ -223,32 +223,27 @@ describe('watched repository workspace UI', () => {
     const tasks = renderToStaticMarkup(<WorkspaceShell {...props} />);
     expect(tasks).toContain('aria-label="Task types"');
     expect(tasks).toContain('Describe a task');
-    // Every agent screen carries the overview control.
-    expect(tasks).toContain('aria-label="Show all tasks"');
-    expect(tasks).toContain('agt-headbtn agt-overview-toggle"');
+    // ⌘\ and Overview's Show all open the task overview; no header carries a button for it.
+    expect(tasks).not.toContain('Show all tasks');
     expect(tasks).toContain('title="upstream/project · tasks start in this repo"');
     const home = renderToStaticMarkup(<WorkspaceShell {...props} tab="home" />);
     expect(home).toContain('<h1>Overview</h1>');
     expect(home).toContain('title="upstream/project · tasks start in this repo"');
     expect(home).toContain('Open tasks · 0');
     expect(home).toContain('aria-label="Describe a task"');
-    // Overview's own Show all link opens the task overview, so its header carries no toggle.
-    expect(home).not.toContain('agt-overview-toggle');
+    expect(home).not.toContain('Show all tasks');
 
     // The route, not component memory, decides which task is open.
     const open = renderToStaticMarkup(
       <WorkspaceShell {...props} initialAgentTaskId="task-1" />);
     expect(open).toContain('Message the agent');
-    expect(open.match(/aria-label="Show all tasks"/g)).toHaveLength(1);
-    // Show all tasks is navigation, so it sits beside Back in the task's half of the top bar.
-    expect(open).toMatch(/<header class="agt-screen-head is-topbar"><button[^>]*aria-label="Back to tasks"[^>]*>.*?<\/button><button[^>]*aria-label="Show all tasks"/);
-    expect(open).not.toContain('agt-overview-toggle');
+    expect(open).not.toContain('Show all tasks');
 
     const review = renderToStaticMarkup(<WorkspaceShell {...props} initialAgentReviewId="review-1" />);
     expect(review).toContain('aria-label="Review task"');
     expect(review).toContain('Loading review task…');
     expect(review).not.toContain('Message the agent');
-    expect(review.match(/aria-label="Show all tasks"/g)).toHaveLength(1);
+    expect(review).not.toContain('Show all tasks');
   });
 
   it('keeps repository-scoped PRs and Issues available before metadata is synchronized', () => {

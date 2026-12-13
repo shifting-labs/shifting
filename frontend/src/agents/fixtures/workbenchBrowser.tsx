@@ -408,8 +408,7 @@ export async function taskHeaderLayout(): Promise<string> {
   };
   try {
     const previews = [
-      ['Starting', <StartingAgentTask draft="Fix the header" images={[]} laneId="codex" providers={[]} models={[]} selection={null}
-        headerAction={<button className="agt-headbtn agt-overview-toggle" aria-label="Show all tasks" />} />],
+      ['Starting', <StartingAgentTask draft="Fix the header" images={[]} laneId="codex" providers={[]} models={[]} selection={null} />],
       ['Review loading', <ReviewTaskScreen workspaceId="workspace-1" reviewId="review-1" browserOpen={false} onBack={() => {}} />],
       ['Cherry-pick loading', <CherryPickTaskScreen executionId="execution-1" onBack={() => {}} />],
       ['Thumbnail', <TaskCard task={task} events={[]} providers={[]} width={294} now={0} onOpen={() => {}} />],
@@ -417,8 +416,6 @@ export async function taskHeaderLayout(): Promise<string> {
     for (const [label, preview] of previews) {
       host.innerHTML = renderToStaticMarkup(preview);
       const header = layout(label);
-      const overview = header.querySelector<HTMLElement>('.agt-overview-toggle');
-      if (overview !== null) assert(getComputedStyle(overview).position === 'static', 'Starting tasks must keep overview inside the action group');
       if (label === 'Thumbnail') assert(header.querySelector('button, input, [tabindex]') === null, 'A thumbnail header must remain noninteractive');
     }
     // The Assistant bar sits in the window's top row, so a task's panel bar leaves it room only when it is that row.
@@ -432,8 +429,7 @@ export async function taskHeaderLayout(): Promise<string> {
     const invoked: string[] = [];
     flushSync(() => root.render(<AgentTaskBody {...TASK_BODY_NOOPS} models={[]} state={{ ...initialAgentTaskState(), task, connection: 'open' }}
       onBack={() => invoked.push('back')} onRename={title => renamed.push(title)} onArchive={() => {}}
-      headerAction={<><ZoomActions full={false} toggle={() => invoked.push('zoom')} close={() => invoked.push('close')} label="task" className="agt-headbtn" />
-        <button type="button" className="agt-headbtn agt-overview-toggle" aria-label="Show all tasks" onClick={() => invoked.push('overview')} /></>} />));
+      headerAction={<ZoomActions full={false} toggle={() => invoked.push('zoom')} close={() => invoked.push('close')} label="task" className="agt-headbtn" />} />));
     await settle();
     for (const width of [480, 800]) {
       host.style.width = `${width}px`;
@@ -459,13 +455,13 @@ export async function taskHeaderLayout(): Promise<string> {
     flushSync(() => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     await settle();
     assert(renamed.length === 1 && renamed[0] === 'Tighten the header', 'Enter must still commit a renamed task exactly once');
-    for (const label of ['Back to tasks', 'Show all tasks', 'Enter full screen', 'Close task']) {
+    for (const label of ['Back to tasks', 'Enter full screen', 'Close task']) {
       const control = element<HTMLButtonElement>(`button[aria-label="${label}"]`, host);
       control.focus();
       assert(document.activeElement === control, `${label}: the shared header must retain keyboard focus`);
       control.click();
     }
-    assert(invoked.join(',') === 'back,overview,zoom,close', 'Back, overview and fragment zoom controls must keep their own actions');
+    assert(invoked.join(',') === 'back,zoom,close', 'Back and fragment zoom controls must keep their own actions');
     return 'Shared task headers keep compact geometry, editable titles and accessible actions';
   }
   finally { dispose(); Object.assign(window, { bridge: originalBridge }); }

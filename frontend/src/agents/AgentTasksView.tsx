@@ -86,7 +86,6 @@ interface AgentTasksViewProps {
   backports?: boolean;
   sourceIssueNumber?: number | null;
   onOpenCreatedTask?: (task: AgentTaskDto) => void;
-  headerAction?: React.ReactNode;
   /** Electron's bridge unless a test supplies its own. */
   bridge?: AgentBridgePort;
   /** The route owns which task is open, so opening one is a navigation. */
@@ -639,7 +638,7 @@ export function startupSteps(
 }
 
 /** The first message is visible while the existing create-and-start request is in flight. */
-export function StartingAgentTask({ draft, images, laneId, providers, models, selection, startup = null, error = null, headerAction, workspaceId, workItemId }: {
+export function StartingAgentTask({ draft, images, laneId, providers, models, selection, startup = null, error = null, workspaceId, workItemId }: {
   draft: string;
   images: DraftImage[];
   laneId: string;
@@ -648,7 +647,6 @@ export function StartingAgentTask({ draft, images, laneId, providers, models, se
   selection: TaskModelSelection | null;
   startup?: AgentTaskStartupPhase | null;
   error?: string | null;
-  headerAction?: React.ReactNode;
   workspaceId?: string;
   workItemId?: string;
 }): React.JSX.Element {
@@ -669,7 +667,7 @@ export function StartingAgentTask({ draft, images, laneId, providers, models, se
         <span className="agt-mono agt-meta">
           <ProviderIcon id={laneId} size={12} /> {provider} · {displayModelName(model?.name ?? selection?.model ?? '')}{selection?.effort ? ` · ${selection.effort}` : ''}
         </span>
-      </>} actions={headerAction} />
+      </>} />
       {error !== null && <div className="agt-notice" role="alert">{error}</div>}
       <div className="agt-transcript" aria-label="Starting task conversation">
         <div>
@@ -771,7 +769,6 @@ export default function AgentTasksView({
   repository,
   sourceIssueNumber = null,
   onOpenCreatedTask,
-  headerAction,
   bridge: explicitBridge,
   onOpenTask,
   onOpenReview,
@@ -848,7 +845,6 @@ export default function AgentTasksView({
   return (
     <AgentTaskList
       workItemId={workItemId}
-      headerAction={headerAction}
       repository={repository}
       backports={backports}
       {...creation.composer}
@@ -1110,7 +1106,7 @@ function inType(item: TaskListItem, type: TypeTab): boolean {
 }
 
 export function AgentTaskList({
-  workItemId, tasks, items = [], activity = {}, loading, error, headerAction, repository,
+  workItemId, tasks, items = [], activity = {}, loading, error, repository,
   onOpenTask, onOpenItem, onOpenReviewWorkspace, onNewItem, onArchive, onDelete,
   startup = null, now = Date.now(), initialTab = 'active', initialType = 'all', changes = {}, backports = true, ...composer
 }: TaskComposerProps & {
@@ -1122,7 +1118,6 @@ export function AgentTaskList({
   activity?: Record<string, AgentTaskActivityDto>;
   loading: boolean;
   error: string | null;
-  headerAction?: React.ReactNode;
   /** "owner/repo" new tasks start in. */
   repository?: string;
   /** Whether the workspace's provider supports backports. */
@@ -1166,7 +1161,7 @@ export function AgentTaskList({
     return () => window.removeEventListener('keydown', onKey);
   }, [selecting]);
 
-  if (busy && !attaching) return <StartingAgentTask {...{ draft, images, laneId, providers, models, selection, startup, error, headerAction, workspaceId, workItemId }} />;
+  if (busy && !attaching) return <StartingAgentTask {...{ draft, images, laneId, providers, models, selection, startup, error, workspaceId, workItemId }} />;
 
   const active = tab === 'active';
   const linkedShelf = linked.links.filter(work => work.archived === !active);
@@ -1261,8 +1256,6 @@ export function AgentTaskList({
       <div className="agt-page">
         <div className="agt-tasks-head">
           <h1>Tasks</h1>
-          <span className="agt-spacer" />
-          {headerAction}
         </div>
         <div className="agt-type-tabs">
           <div className="agt-type-tabs__list" role="tablist" aria-label="Task types">

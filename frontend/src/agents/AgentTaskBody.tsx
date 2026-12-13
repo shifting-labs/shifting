@@ -139,7 +139,7 @@ function completeTitle(status: AgentRuntimeStatus, state: AgentTaskState): strin
 
 /** The task view renders supplied task state; AgentTaskScreen owns its stream, actions, and clock. */
 export function AgentTaskBody({
-  state, models, onBack, backLabel, navAction, onSend: send, onCancel, onComplete, onDecide, onCompose, onSelectModel, onSelectMcpServers,
+  state, models, onBack, backLabel, onSend: send, onCancel, onComplete, onDecide, onCompose, onSelectModel, onSelectMcpServers,
   discussions, onSelectPassage, onOpenDiscussion, onJumpToPassage, onHoverDiscussion, discussionFocus,
   onStopServer, onMarkFailed, onRename, onArchive, composerRef,
   provider = '',
@@ -254,8 +254,6 @@ export function AgentTaskBody({
   onBack: () => void;
   /** Names what Back returns to when the task was opened over another one. */
   backLabel?: string;
-  /** Navigation that sits beside Back, such as Show all tasks. */
-  navAction?: React.ReactNode;
   onSend: () => void;
   onCancel: () => void;
   onComplete: () => void;
@@ -479,7 +477,7 @@ export function AgentTaskBody({
     <div className="agt-screen">
       <div className="agt-body" onClickCapture={selectPullRequestTab}>
       <section className="agt-task-column" aria-label="Agent conversation">
-      <TaskHeader ref={head} topbar onBack={onBack} backLabel={backLabel} nav={navAction}
+      <TaskHeader ref={head} topbar onBack={onBack} backLabel={backLabel}
         title={<>
           {repository !== null && <><RepoCrumb repo={repository} label={repository.split('/')[1] ?? repository} size={16} radius={4} className="tb-repo"
             workspaceId={state.task?.workspaceId} /><span className="tb-slash" aria-hidden="true">/</span></>}

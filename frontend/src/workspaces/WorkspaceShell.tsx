@@ -11,7 +11,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Button } from '@shifting/ui/slate';
 import React, { Activity, useCallback, useEffect, useState } from 'react';
 import AgentHome from '../agents/AgentHome';
 import type { TaskAttention } from '../agents/attention';
@@ -117,7 +116,6 @@ function WorkspaceContent({ mcpServerId, mcpDraft, mcpAbout, onMcpLaunchTaken, w
   const startTaken = useCallback(() => setStartNow(undefined), []);
   const monitoredRepository = `${workspace.monitoredOwner}/${workspace.monitoredRepo}`;
   const agentScreens = tab === 'home' || tab === 'tasks';
-  const taskDetail = tab === 'tasks' && (initialAgentTaskId !== null || initialAgentReviewId !== null);
   const openTaskPage: TaskPage | null = tab !== 'tasks' ? null
     : initialCherryPickId !== null ? { kind: 'cherry-pick', id: initialCherryPickId }
     : initialAgentReviewId !== null ? { kind: 'review', id: initialAgentReviewId }
@@ -156,25 +154,9 @@ function WorkspaceContent({ mcpServerId, mcpDraft, mcpAbout, onMcpLaunchTaken, w
     window.location.hash = workspaceReviewTaskRoute(review.workspaceId, review.id);
   };
   useEffect(() => { if (!agentScreens) setOverviewOpen(false); }, [agentScreens]);
-  const overviewToggle = (
-    <Button variant="ghost" size="icon-sm"
-      type="button"
-      className={`agt-headbtn${taskDetail && !overviewOpen ? '' : ' agt-overview-toggle'}`}
-      aria-pressed={overviewOpen}
-      aria-label="Show all tasks"
-      title={'Show all tasks (⌘\\)'}
-      onClick={() => setOverviewOpen((open) => !open)}
-    >
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <rect x="2" y="5" width="9" height="9" rx="1.6" stroke="currentColor" strokeWidth="1.3" />
-        <path d="M5.5 5V3.6A1.6 1.6 0 0 1 7.1 2h5.3A1.6 1.6 0 0 1 14 3.6v5.3a1.6 1.6 0 0 1-1.6 1.6H11" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-      </svg>
-    </Button>
-  );
   const stage = (content: React.ReactNode) => (
     <div className="agt-stage">
       {content}
-      {overviewOpen && overviewToggle}
       {overviewOpen && (
         <TaskOverview
           workspaceId={workspace.id}
@@ -317,7 +299,6 @@ function WorkspaceContent({ mcpServerId, mcpDraft, mcpAbout, onMcpLaunchTaken, w
               setStartWork(undefined);
               window.location.hash = workspaceAgentTaskRoute(task.workspaceId, task.id);
             }}
-            headerAction={overviewOpen || zoomedCherryPick ? undefined : overviewToggle}
             onOpenReview={review => review.number === null ? openReviewWorkspace(review) : setOpenReview({ id: review.id, repo: review.repo, number: review.number })}
             onOpenReviewWorkspace={openReviewWorkspace}
             onOpenCherryPick={execution => setOpenCherryPick(execution.executionId)}
@@ -380,11 +361,10 @@ function WorkspaceContent({ mcpServerId, mcpDraft, mcpAbout, onMcpLaunchTaken, w
 
   function renderTaskPage(page: TaskPage): React.JSX.Element {
     const onBack = () => onSelectAgentTask(null, 'push');
-    const headerAction = overviewOpen ? undefined : overviewToggle;
-    if (page.kind === 'cherry-pick') return <CherryPickTaskScreen executionId={page.id} onBack={onBack} headerAction={headerAction} onOpenPullRequest={zoomPullRequest} />;
-    if (page.kind === 'review') return <ReviewTaskScreen workspaceId={workspace.id} reviewId={page.id} onBack={onBack} headerAction={headerAction} browserOpen={browserOpen} />;
+    if (page.kind === 'cherry-pick') return <CherryPickTaskScreen executionId={page.id} onBack={onBack} onOpenPullRequest={zoomPullRequest} />;
+    if (page.kind === 'review') return <ReviewTaskScreen workspaceId={workspace.id} reviewId={page.id} onBack={onBack} browserOpen={browserOpen} />;
     // Not wrapped in ws-tab-page: the screen scrolls its transcript, not the whole page.
-    return <AgentTaskScreen workspaceId={workspace.id} taskId={page.id} onBack={onBack} navAction={headerAction} onOpenPullRequest={zoomPullRequest}
+    return <AgentTaskScreen workspaceId={workspace.id} taskId={page.id} onBack={onBack} onOpenPullRequest={zoomPullRequest}
       workspace={workspace} onOpenSettings={() => { window.location.hash = settingsRoute('ws-agents', workspace.id); }} />;
   }
 }
