@@ -83,6 +83,14 @@ const GROWTH_EVENT = 'shifting:upfront-growth';
 let asked: string | null = null;
 /** Decide was asked for while Home was away; the window opens on it once it mounts. */
 let decideAsked = false;
+/**
+ * The card on screen, kept first while Decide shows; whatever arrives queues behind it. It outlives the window, so a page opened from a
+ * card and left another way than Home, such as Back, still finds that card first when Home shows again.
+ */
+const onScreen: { current: string | null } = { current: null };
+
+/** Starts Decide on its queue's own first card, as a test fixture does between mounts. */
+export const forgetDecideCard = (): void => { onScreen.current = null; };
 
 /** Brings Home's Up front window to Decide, as a line elsewhere that counts what waits there does; an alert's card comes first. */
 export const showDecide = (card?: string): void => {
@@ -447,24 +455,20 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
     .toSorted((left, right) => (left.item.at === null ? Infinity : Date.parse(left.item.at)) - (right.item.at === null ? Infinity : Date.parse(right.item.at)));
   const heldNotices = new Set(today.agenda?.heldNotices);
   // Build the queue before hiding held notices, so an agenda card for the same PR does not take the notice's place.
-  // The card on screen, kept first while Decide shows.
-  const onScreenKey = useRef<string | null>(null);
   // A Slack card whose question an agent works on leaves Decide once the user moves on; its chip in the bar brings it back.
   const [openedHandoff, setOpenedHandoff] = useState<string | null>(null);
   const handedOff = slackCards.filter(card => handoffLive(card.handoff));
   const natural = upFrontQueue(cards, waiting, target => pullTask(tasks, target) !== undefined, engaged, slackCards, closing)
     .filter(card => (!ran(card.key) || busyOf(card.key) !== null) && (isAgendaCard(card) || !heldNotices.has(card.key)))
-    .filter(card => !isSlackCard(card) || !handoffLive(card.slack.handoff) || card.key === onScreenKey.current || card.key === openedHandoff);
+    .filter(card => !isSlackCard(card) || !handoffLive(card.slack.handoff) || card.key === onScreen.current || card.key === openedHandoff);
   // A card whose action waits or runs is decided already, though it stays on screen until the action ends.
   const count = natural.filter(card => !isFyi(card) && busyOf(card.key) === null).length;
   const fyi = natural.filter(card => isFyi(card) && busyOf(card.key) === null).length;
   const tab = shownTab(state, count);
-  // The card on screen stays first while Decide shows; whatever arrives queues behind it. An alert's card takes its place once it is in
-  // the queue, and is let go once shown or once the reads say it waits no more.
-  const onScreen = onScreenKey;
   // Next steps past the card on screen: it waits behind the others until they have had their turn.
   const [passed, setPassed] = useState<readonly string[]>([]);
   const ordered = steppedQueue(natural, passed);
+  // An alert's card takes the place of the one on screen once it is in the queue, and is let go once shown or once the reads say it waits no more.
   const queue = deadlineNext(tab === 'decide' ? pinnedHead(ordered, asked ?? onScreen.current) : ordered, passed);
   // An open comment of the card on screen takes its place, wider and taller.
   // A comment open under its card keeps ⌘↵ for its own words.

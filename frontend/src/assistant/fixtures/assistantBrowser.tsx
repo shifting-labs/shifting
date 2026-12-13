@@ -14,7 +14,7 @@
 import { useRef, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { controlClock, createFixtureRoot } from '../../fixtures/reactFixture';
-import UpFront, { showDecide, showGrowth } from '../../home/UpFront';
+import UpFront, { forgetDecideCard, showDecide, showGrowth } from '../../home/UpFront';
 import { AskProvider } from '../../home/askInCard';
 import { keepDraft } from '../../home/askTarget';
 import type { StoredThread } from '../../home/storedThreads';
@@ -1553,9 +1553,10 @@ function upFrontFixture({ waiting = [], id = 'question:turn-up', reads = {}, que
   notices?: AppNotice[]; items?: AgendaDto['items']; running?: RunningTask[]; work?: WorkItem[]; recap?: RecapDto | null; lately?: LatelyDto | null;
   attention?: AttentionItem[]; results?: Record<string, ResultDigest> } = {}): {
   host: HTMLElement; asked: AppNotice; words: unknown[][]; marks: unknown[][]; held: unknown[][]; wrongs: unknown[];
-  redraw: () => void; queue: (next: WaitingDto[]) => void; dispose: () => void } {
+  redraw: () => void; queue: (next: WaitingDto[]) => void; leave: () => void; dispose: () => void } {
   window.localStorage.removeItem('shifting.home-folds');
   resetFolds();
+  forgetDecideCard();
   const asked = { ...notice(id, 'QUESTION', 'task-up', 'Rename the retry setting'), pullRequest: 'owner/repository#58',
     message: 'Keep max_retries working for one more release?' };
   const words: unknown[][] = [];
@@ -1587,7 +1588,8 @@ function upFrontFixture({ waiting = [], id = 'question:turn-up', reads = {}, que
     <HomeComposer />
   </div></AskProvider>));
   draw();
-  return { host: fixture.host, asked, words, marks, held, wrongs, redraw: draw, dispose: () => { fixture.dispose(); window.bridge = base; },
+  return { host: fixture.host, asked, words, marks, held, wrongs, redraw: draw, leave: () => flushSync(() => fixture.root.render(null)),
+    dispose: () => { fixture.dispose(); window.bridge = base; },
     queue: next => { today = { ...today, agenda: { ...AGENDA, waiting: next, reads } }; draw(); } };
 }
 
@@ -2062,6 +2064,26 @@ async function keepsEachCardsWords(): Promise<void> {
     await step('Previous card');
     assert(shown() === 'Words one' && askInput(view.host).value === 'This one fails' && view.host.querySelector('.card-thread') === null,
       `The words that were not taken are back on their own card: "${askInput(view.host).value}"`);
+  }
+  finally { view.dispose(); }
+}
+
+/** Home left for another page, such as by Back from a pull request a card opened, comes back on the card it showed. */
+async function comesBackOnTheCardItShowed(): Promise<void> {
+  const first = { ...QUEUE_REVIEW, item: { ...QUEUE_REVIEW.item, ref: 'pr:owner/repository#5301', title: 'Waits first', target: target('PULL', { repo: 'owner/repository', number: 5301 }) } };
+  const second = { ...QUEUE_MERGE, item: { ...QUEUE_MERGE.item, ref: 'pr:owner/repository#5302', title: 'Was on screen', target: target('PULL', { repo: 'owner/repository', number: 5302 }) } };
+  const view = upFrontFixture({ question: false, waiting: [first, second] });
+  const shown = () => view.host.querySelector('.upfront-pick')?.getAttribute('aria-label');
+  try {
+    await settle();
+    element<HTMLButtonElement>('[aria-label="Next card"]', view.host, 'The window has a next card').click();
+    await settle();
+    assert(shown() === 'Was on screen', `The second card shows: ${shown()}`);
+    view.leave();
+    await settle();
+    view.redraw();
+    await settle();
+    assert(shown() === 'Was on screen', `Home comes back on it, not on the queue's first card: ${shown()}`);
   }
   finally { view.dispose(); }
 }
@@ -4095,7 +4117,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['lists updates', listsUpdates], ['runs my work steps', runsMyWorkSteps],
     ['sends the picked answer after its Undo', sendsThePickedAnswerAfterItsUndo], ['keeps the card frame in place', keepsTheCardFrameInPlace], ['grows for an open fold', growsForAnOpenFold], ['centers the send arrow', centersTheSendArrow],
     ['shares a card’s talk between two agents', sharesACardsTalk], ['fits what is shared', fitsWhatIsShared], ['sends straight to a card’s agent', sendsStraightToACardsAgent], ['keeps each card’s words', keepsEachCardsWords],
-    ['never moves words to another card', neverMovesWordsToAnotherCard], ['offers only a card’s own agents', offersOnlyACardsOwnAgents],
+    ['comes back on the card it showed', comesBackOnTheCardItShowed], ['never moves words to another card', neverMovesWordsToAnotherCard], ['offers only a card’s own agents', offersOnlyACardsOwnAgents],
     ['asks about one line', asksAboutOneLine], ['keeps what the buttons send in view', keepsWhatTheButtonsSendInView], ['keeps an open report whole while asking', keepsAnOpenReportWholeWhileAsking],
     ['keeps dictation with its card', keepsDictationWithItsCard], ['shows a comment’s code', showsACommentsCode],
     ['keeps a private talk private', keepsAPrivateTalkPrivate],
