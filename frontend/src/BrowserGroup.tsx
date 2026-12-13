@@ -143,7 +143,7 @@ export function GroupTabs({ group, activeId, settings = null, adding, onAdding: 
       {adding && <div className="group-pop" role="dialog" aria-label="Add a page"><AddPage group={space} onDone={() => setAdding(false)} /></div>}
     </span>
     {settings !== null && <span className={`group-tab group-tab--settings${settings.open ? ' is-on' : ''}`}>
-      <button type="button" role="tab" aria-selected={settings.open} className="group-tab__page" onClick={() => settings.onOpen(true)}>
+      <button type="button" role="tab" aria-selected={settings.open} className="group-tab__page" aria-label="Settings" title="Settings" onClick={() => settings.onOpen(true)}>
         <Settings2 size={14} aria-hidden="true" /><span className="group-tab__name">Settings</span>
       </button>
     </span>}

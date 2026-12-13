@@ -18,7 +18,7 @@
 /* Settings needs only its own width, which leaves the pages' names more room. */
 .group-tab--settings { flex: none; }
 .group-tab.is-on .group-state:not(.is-signed-out), .group-tab.is-on .group-tab__remove:not(:hover) { color: inherit; }
-.group-tab__page { display: inline-flex; flex: 1; min-width: 0; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border-radius: inherit; font-size: 13px; white-space: nowrap; }
+.group-tab__page { display: inline-flex; flex: 1; min-width: 0; align-items: center; justify-content: center; gap: 8px; height: 30px; padding: 0 10px; border-radius: inherit; font-size: 13px; white-space: nowrap; }
 .group-tab__name { flex: 1; min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; }
 .group-tab__remove { display: none; flex: none; width: 20px; height: 20px; margin-right: 4px; place-items: center; border-radius: var(--radius-sm); color: var(--muted-foreground); }
 .group-tab:hover .group-tab__remove, .group-tab:focus-within .group-tab__remove { display: grid; }
