@@ -13,12 +13,13 @@
  */
 import { Button } from '@shifting/ui/slate';
 import { Pencil, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { SpaceTile } from '../BrowserTiles';
 import { GroupMark, NewGroupDialog } from '../BrowserGroup';
 import { GROUP_LIMIT } from '../browserGroups';
-import type { BrowserSpace, InAppBrowserState } from '../types';
+import type { BrowserSpace } from '../types';
 import { AddAction, Dialog, SelectPill, SettingsCard, SettingsRow } from './primitives';
+import { useBrowserState } from './useBrowserState';
 
 const LAST_USED = 'last';
 
@@ -48,19 +49,12 @@ function NameDialog({ space, onSave, onCancel }: { space: BrowserSpace | null; o
 
 /** Settings → Browser → Sign-in spaces: each space keeps its own sign-ins. */
 export function BrowserSpacesCard() {
-  const [state, setState] = useState<InAppBrowserState | null>(null);
   const [naming, setNaming] = useState<BrowserSpace | 'new' | null>(null);
   const [removing, setRemoving] = useState<BrowserSpace | null>(null);
   const [makingGroup, setMakingGroup] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let current = true;
-    void window.bridge.getInAppBrowserState().then(next => { if (current) setState(next); }, cause => setError(message(cause)));
-    const off = window.bridge.onInAppBrowserState(next => setState(next));
-    return () => { current = false; off(); };
-  }, []);
+  const state = useBrowserState(cause => setError(message(cause)));
 
   if (state === null) return null;
   // Groups have their own section, and links never open in one.
