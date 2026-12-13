@@ -534,9 +534,31 @@ class TestAssistantContext
         assertThat(context.served()).containsEntry("work:w22", new ServedRef("search", Optional.of(AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "w22"))))
                 .containsEntry("epic:LOCAL:w1", new ServedRef("search", Optional.of(AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "w1"))))
                 .containsEntry("pr:owner/repository#31402", new ServedRef("search", Optional.of(AgendaTarget.pull(7, "owner/repository", 31402, Optional.of("ws1")))));
-        // Tickets come from Jira's cache; a search never asks Jira.
+        // A saved key, a title or a number never asks Jira.
         verify(jira, times(4)).searchableCachedIssues();
         verifyNoMoreInteractions(jira);
+    }
+
+    @Test
+    void searchReadsAKeyNoSavedTicketHasFromJira()
+            throws Exception
+    {
+        when(issues.findPage(any(), any(), anyInt(), eq(200))).thenReturn(new RepositoryIssuePage(1, RepoRef.of("owner", "repository"), ImmutableList.of(), 0, 200, 0, false,
+                Optional.empty()));
+        JiraIssue read = new JiraIssue("connection", "cloud", "10043", "ICE-8", "https://company.atlassian.net/browse/ICE-8", "Expire snapshots by tag", "As described",
+                "Story", new JiraDtos.Status("1", "To do", "new"), Optional.empty(), ImmutableList.of(), Optional.empty(), Optional.empty(), false, false,
+                NOW.minusSeconds(300), Optional.empty(), Optional.empty(), ImmutableList.of(), false, Optional.empty(), Optional.empty());
+        when(jira.readByKey(eq("ICE-8"), eq(Optional.empty()), any())).thenReturn(Optional.of(read));
+        AssistantContext context = context(Optional.empty(), ImmutableMap.of());
+        Tool tool = context.tool();
+
+        JsonNode found = search(tool, "{\"kind\":\"search\",\"query\":\"ice-8\"}");
+        assertThat(refs(found)).containsExactly("jira:cloud:10043");
+        assertThat(found.path("entries").path(0).path("title").asText()).isEqualTo("ICE-8 Expire snapshots by tag");
+        assertThat(context.served()).containsEntry("jira:cloud:10043", new ServedRef("search", Optional.of(AgendaTarget.jira("connection", "cloud", "10043", Optional.empty()))));
+        // A key no connected site has finds nothing.
+        assertThat(refs(search(tool, "{\"kind\":\"search\",\"query\":\"ICE-9\"}"))).isEmpty();
+        verify(jira).readByKey(eq("ICE-9"), eq(Optional.empty()), any());
     }
 
     @Test

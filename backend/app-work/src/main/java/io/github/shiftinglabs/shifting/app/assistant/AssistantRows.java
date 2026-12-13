@@ -95,6 +95,7 @@ class AssistantRows
     private static final int ISSUE_PAGES = 5;
     private static final int TASKS = 500;
     private static final Pattern NUMBER = Pattern.compile("#?(\\d{1,9})");
+    private static final Pattern TICKET_KEY = Pattern.compile("[A-Z][A-Z0-9_]+-[1-9][0-9]*");
     /** What a task does while its turn or its automation is still at work; a settled turn leaves the task idle. */
     private static final Set<RunningTask.Status> WORKING = Sets.immutableEnumSet(RunningTask.Status.RUNNING, RunningTask.Status.WAITING, RunningTask.Status.BLOCKED);
     /** A pull request's timeline events in the words Home's Needs attention uses for them (EVENT_VERBS in its attention model). */
@@ -416,13 +417,17 @@ class AssistantRows
             }
             epics(workspace, items, words, found);
         }
+        boolean savedKey = false;
         for (JiraIssue ticket : jira.searchableCachedIssues()) {
             boolean exact = ticket.key().equalsIgnoreCase(asked);
+            savedKey |= exact;
             if (exact || matches(ticket.key() + " " + ticket.title(), words)) {
-                add(found, new Found(AgendaRefs.jira(ticket.cloudId(), ticket.id()), ticket.key() + " " + ticket.title(), Optional.of(ticket.status().name()),
-                        Optional.of(ticket.updatedAt()), AgendaTarget.jira(ticket.connectionId(), ticket.cloudId(), ticket.id(), ticket.workspace().map(link -> link.id())),
-                        exact));
+                add(found, found(ticket, exact));
             }
+        }
+        String key = asked.toUpperCase(Locale.ROOT);
+        if (!savedKey && TICKET_KEY.matcher(key).matches()) {
+            unsaved(key).ifPresent(ticket -> add(found, found(ticket, true)));
         }
         for (AgentTask task : tasks.listRecent(TASKS)) {
             // A review task is found by its pull request; only the user's own tasks are found by title.
@@ -476,6 +481,24 @@ class AssistantRows
     private static void add(Map<String, Found> found, Found item)
     {
         found.merge(item.ref(), item, (first, again) -> again.exact() && !first.exact() ? again : first);
+    }
+
+    private static Found found(JiraIssue ticket, boolean exact)
+    {
+        return new Found(AgendaRefs.jira(ticket.cloudId(), ticket.id()), ticket.key() + " " + ticket.title(), Optional.of(ticket.status().name()),
+                Optional.of(ticket.updatedAt()), AgendaTarget.jira(ticket.connectionId(), ticket.cloudId(), ticket.id(), ticket.workspace().map(link -> link.id())), exact);
+    }
+
+    /** A key no saved ticket has, read from Jira now. Each Jira request has its own timeout, which bounds the wait. */
+    private Optional<JiraIssue> unsaved(String key)
+    {
+        try {
+            return jira.readByKey(key, Optional.empty(), () -> {});
+        }
+        catch (RuntimeException failure) {
+            log.debug("Jira ticket {} not read: {}", key, failure.toString());
+            return Optional.empty();
+        }
     }
 
     private static boolean matches(String title, List<String> words)
