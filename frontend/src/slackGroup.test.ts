@@ -128,6 +128,21 @@ it('sends what a live page\'s stream holds, named, once the page has loaded, and
   finally { vi.useRealTimers(); }
 });
 
+it('asks once per thread who started it, since Slack\'s live stream leaves that out of a reply', async () => {
+  const group = reader();
+  const page = slackPage();
+  group.watch(page as unknown as WebContents, 'g');
+  page.emit('did-navigate');
+  answers['conversations.replies'] = () => ({ ok: true, messages: [{ ts: '1797079000.000100', user: 'U1' }] });
+  const reply = (ts: string) => ({ response: { opcode: 1, payloadData: JSON.stringify({ type: 'message', channel: 'C7', user: 'U2', ts, thread_ts: '1797079000.000100', text: 'on it' }) } });
+  page.debugger.emit('message', {}, 'Network.webSocketFrameReceived', reply('1797079100.000100'));
+  await vi.waitFor(() => expect(sent).toHaveLength(1));
+  page.debugger.emit('message', {}, 'Network.webSocketFrameReceived', reply('1797079200.000100'));
+  await vi.waitFor(() => expect(sent).toHaveLength(2));
+  expect(sent.map(batch => batch.events[0].parentUser)).toEqual(['U1', 'U1']);
+  expect(calls.filter(call => call.method === 'conversations.replies')).toEqual([{ method: 'conversations.replies', params: { channel: 'C7', ts: '1797079000.000100', limit: 1 } }]);
+});
+
 it('reads, oldest first, only what changed: DMs, channels that mention the user, channels read whole, and replies in the user\'s threads', async () => {
   const group = reader();
   const page = slackPage();
@@ -141,7 +156,9 @@ it('reads, oldest first, only what changed: DMs, channels that mention the user,
     threads: { unread_count_by_channel: { C4: 1 } },
   });
   answers['conversations.history'] = ({ channel }) => ({ ok: true, messages: [{ ts: `1797079999.00000${channel === 'D1' ? 2 : 4}`, text: 'newer', user: 'U3' }, { ts: '1797079990.000001', text: 'older', user: 'U3' }] });
-  answers['conversations.replies'] = ({ ts }) => ({ ok: true, messages: [{ ts, text: 'parent' }, { ts: '1797079995.000009', thread_ts: ts, text: 'a reply', user: 'U4' }] });
+  // A thread's history names who started it in each reply, as Slack's does.
+  answers['conversations.replies'] = ({ ts }) => ({ ok: true, messages: [{ ts, text: 'parent', user: 'U1' },
+    { ts: '1797079995.000009', thread_ts: ts, parent_user_id: 'U1', text: 'a reply', user: 'U4' }] });
   await group.check('T1');
   expect(calls.filter(call => call.method === 'conversations.history').map(call => call.params.channel)).toEqual(['D1', 'C1', 'C3']);
   expect(calls.find(call => call.method === 'conversations.history')?.params.oldest).toBe(String(NOW / 1000 - 24 * 60 * 60));

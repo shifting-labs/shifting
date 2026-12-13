@@ -177,6 +177,9 @@ export class SlackGroupReader {
   private readonly pausedUntil = new Map<string, number>();
   private readonly checking = new Map<string, Promise<void>>();
   private readonly names = new Map<string, string>();
+  /** Who started each thread a reply came in, by workspace, channel and thread. */
+  // ponytail: kept until the app quits; one short entry per thread replied in.
+  private readonly starters = new Map<string, string>();
   private readonly faces = new Map<string, Map<string, string>>();
   private readonly conversations = new Map<string, { name: string; type: 'im' | 'mpim' | 'channel' }>();
   private reported = '';
@@ -378,7 +381,8 @@ export class SlackGroupReader {
       const conversation = page ? await this.conversation(page, team, event.channel) : null;
       const shown = event.subtype === 'message_changed' ? event.message as Record<string, unknown> : event;
       if (page && shown) Object.assign(shown, await this.mentionNames(page, team, shown));
-      named.push({ ...event, ...(author && page ? { user_name: await this.userName(page, team, author) } : {}),
+      const starter = page ? await this.threadStarter(page, team, event) : undefined;
+      named.push({ ...event, ...(starter === undefined ? {} : { parent_user_id: starter }), ...(author && page ? { user_name: await this.userName(page, team, author) } : {}),
         ...(conversation ? { channel_name: conversation.name, channel_type: conversation.type } : {}) });
     }
     if (!this.known.has(team)) await this.signedIn();
@@ -408,6 +412,20 @@ export class SlackGroupReader {
     const names: Record<string, string> = {};
     for (const user of users) names[user] = await this.userName(page, team, user);
     return { mention_names: names };
+  }
+
+  /** Who started a reply's thread: Slack says so in a thread's history, but not in its live stream, so it's asked once per thread. */
+  private async threadStarter(page: Page, team: string, event: SlackEvent): Promise<string | undefined> {
+    if (typeof event.parent_user_id === 'string') return event.parent_user_id;
+    if (typeof event.thread_ts !== 'string' || event.thread_ts === event.ts || event.subtype !== undefined && event.subtype !== 'thread_broadcast') return undefined;
+    const key = `${team}/${event.channel}/${event.thread_ts}`;
+    if (!this.starters.has(key)) {
+      const answer = await this.call(page, team, 'conversations.replies', { channel: event.channel, ts: event.thread_ts, limit: 1 });
+      const user = (Array.isArray(answer?.messages) ? answer.messages[0] as { user?: unknown } | undefined : undefined)?.user;
+      if (typeof user !== 'string') return undefined;
+      this.starters.set(key, user);
+    }
+    return this.starters.get(key);
   }
 
   private async userName(page: Page, team: string, user: string): Promise<string> {
