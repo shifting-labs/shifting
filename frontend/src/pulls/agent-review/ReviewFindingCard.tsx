@@ -260,7 +260,14 @@ export default function ReviewFindingCard({
       id={`agent-review-finding-${finding.id}`} data-finding-id={finding.id} data-review-closed={withdrawn || resolved || undefined}>
       <details open={defaultOpen ?? !(resolved || withdrawn)}>
         <summary className="fc__head">
-          <SeverityTile severity={severity} quiet={resolved || withdrawn} />
+          {/* A comment that can join the user's review is ticked in or out of it here; one that can't shows its severity. */}
+          {mine || publication.kind === 'publishable' || provisional
+            ? <input type="checkbox" className="fc__pick" checked={mine} disabled={actionsDisabled || awaitingConfirmation || provisional}
+              aria-label={`${finding.label} in my review`}
+              title={`${severity} severity · ${disabledReason ?? (provisional ? 'Wait for the review to finish. Provisional findings can change.'
+                : mine ? 'In your draft review. Untick to take it out.' : 'Tick to add it to your draft review. Nothing posts until you submit it.')}`}
+              onChange={() => { if (mine) remove(); else add(); }} />
+            : <SeverityTile severity={severity} quiet={resolved || withdrawn} />}
           {place === 'summary'
             ? lines === null ? <span className="fc__where is-whole is-open"><Layers size={14} aria-hidden="true" />Whole change</span>
               : <span className="fc__where is-open" title={`${lines.path}:${span}`}>

@@ -196,6 +196,8 @@
 .fc > details > summary { list-style: none; }
 .fc > details > summary::-webkit-details-marker { display: none; }
 .fc__head { display: flex; min-height: 36px; align-items: center; gap: 8px; padding: 6px 12px 0; cursor: pointer; }
+.fc__pick { flex: none; width: 16px; height: 16px; margin: 0; cursor: pointer; }
+.fc__pick:disabled { cursor: default; }
 .fc__head > :is(.sm-ib, .fc__chev):last-of-type { margin-right: -6px; }
 .fc:not(.can-fold) > details[open] > .fc__head > .sm-ib { margin-right: -6px; }
 .fc > details:not([open]) > .fc__head { min-height: 40px; padding-bottom: 6px; }

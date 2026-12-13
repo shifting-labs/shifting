@@ -2553,11 +2553,14 @@ async function keepsAPrivateTalkPrivate(): Promise<void> {
     assert(JSON.stringify(calls) === JSON.stringify({ added: [], posted: [], asked: ['Are you sure about this one?'] }) && words(1).startsWith('When two writes'),
       `What is said privately is only ever a question: ${JSON.stringify(calls)}`);
 
-    // It joins the review, and leaves it again, with nothing posted.
-    buttonIn(comment(1), 'Add to review')?.click();
-    await until(() => comment(1).querySelector('.sm-chip.is-mine') !== null && head() === '1 in your review', 'It joins the review');
-    buttonIn(comment(1), 'Remove')?.click();
-    await until(() => comment(1).querySelector('.sm-chip.is-mine') === null && head() === '0 in your review', 'It leaves the review');
+    // Its tick box takes it into the review and out again, with nothing posted, and the comment stays open.
+    const tick = () => element<HTMLInputElement>('.fc__pick', comment(1), 'The comment has its tick box');
+    assert(!tick().checked, 'It starts out of the review');
+    tick().click();
+    await until(() => tick().checked && comment(1).querySelector('.sm-chip.is-mine') !== null && head() === '1 in your review', 'It joins the review');
+    tick().click();
+    await until(() => !tick().checked && comment(1).querySelector('.sm-chip.is-mine') === null && head() === '0 in your review', 'It leaves the review');
+    assert(comment(1).querySelector('details')?.open === true, 'Ticking leaves the comment open');
     assert(JSON.stringify(calls.added) === '["f1"]' && calls.posted.length === 0, `Nothing was posted: ${JSON.stringify(calls)}`);
 
     for (const width of ['1136px', '760px', '440px']) {

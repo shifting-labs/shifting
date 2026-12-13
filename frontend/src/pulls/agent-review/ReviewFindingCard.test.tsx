@@ -195,12 +195,27 @@ describe('the finding card', () => {
     expect(html).toContain('>Resolve</button>');
   });
 
+  it('ticks a comment into the review or out of it in place of its severity, and keeps the severity where it cannot be', () => {
+    const box = (html: string) => html.match(/<input type="checkbox" class="fc__pick"[^>]*>/)?.[0] ?? null;
+    expect(box(render(finding))).not.toContain('checked');
+    expect(box(render(finding))).toContain('title="Critical severity · Tick to add it to your draft review. Nothing posts until you submit it."');
+    expect(box(render(finding, draftItem))).toContain('checked=""');
+    expect(box(render(finding, draftItem))).not.toContain('disabled');
+    const posted = render(finding, { ...draftItem, published: true, publication: {
+      state: 'PUBLISHED', remoteReviewId: 1, remoteCommentId: 2, url: 'https://github.com/owner/repository/pull/30304#discussion_r2', at: finding.updatedAt } });
+    for (const html of [posted, render({ ...finding, state: 'RESOLVED' }), render({ ...finding, state: 'WITHDRAWN' })]) {
+      expect(box(html)).toBeNull();
+      expect(html).toContain('title="Critical severity"');
+    }
+  });
+
   it('offers a provisional finding for questions only, and says why it cannot be added yet', () => {
     const review = reviewFixture();
     const html = render(finding, undefined, 'summary', [], { runs: [{ ...review.runs[0], state: 'RUNNING', endedAt: null, coverage: null }] });
     expect(html).toContain('Provisional</span>');
     expect(html).toContain('<button type="button" class="fc-act is-main" disabled="" title="Wait for the review to finish. Provisional findings can change.">Add to review</button>');
     expect(html).toContain('>Ask</button>');
+    expect(html).toMatch(/<input type="checkbox" class="fc__pick" disabled=""[^>]*title="Critical severity · Wait for the review to finish\. Provisional findings can change\."/);
   });
 
   it('tints the lines the change added and leaves context plain, as Changes does', () => {
@@ -257,7 +272,7 @@ describe('the finding card', () => {
     expect(html).toContain('title="Adds this text to your review summary, which you can edit before submitting">Add to review</button>');
     expect(html).not.toContain('View in Changes');
     // A finding with no severity is drawn as the lowest.
-    expect(html).toContain('title="Low severity"');
+    expect(html).toContain('title="Low severity · Tick to add it to your draft review.');
 
     const inSummary = renderToStaticMarkup(<ReviewFindingCard viewerLogin="reviewer" viewerAvatarUrl={null} finding={whole}
       review={reviewFixture({ findings: [whole], draft: reviewDraftFixture({ body: `Thanks.\n\n${whole.body}`, version: 2, updatedAt: whole.updatedAt }) })} actions={actions} />);
