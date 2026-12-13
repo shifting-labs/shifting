@@ -15,6 +15,7 @@ import { flushSync } from 'react-dom';
 import { useState, type CSSProperties } from 'react';
 import { WindowBar } from '../AppSidebar';
 import BrowserRail from '../BrowserRail';
+import type { BrowserGroup } from '../BrowserGroup';
 import { RailPlaces } from '../RailPlaces';
 import { ClientHostContext } from '../clientWindow';
 import { BrowserSpacesCard } from '../settings/BrowserSpacesCard';
@@ -34,7 +35,7 @@ import '../css/settings-window.css';
 const WORK: BrowserSpace = { id: 'default', name: 'Work' };
 const PERSONAL: BrowserSpace = { id: 'personal', name: 'Personal' };
 /** No groups, for the scenarios about pages and spaces. */
-const NO_GROUPS = { groups: [], groupWaiting: {}, onOpenGroup: () => {}, onGroupBeside: () => {}, onGroupError: () => {} };
+const NO_GROUPS = { groups: [], onOpenGroup: () => {}, onGroupBeside: () => {}, onGroupError: () => {} };
 
 function page(id: string, pinned = false, sound: Partial<Pick<InAppBrowserTab, 'audible' | 'muted' | 'spaceId' | 'asleep' | 'private'>> = {}): InAppBrowserTab {
   return {
@@ -701,23 +702,28 @@ async function groupsInRail() {
   const opened: string[] = [];
   const slack = { id: 'g-slack', name: 'Slack', group: true as const };
   const docs = { id: 'g-docs', name: 'Docs', group: true as const };
-  const live = { ...page('acme', true, { spaceId: slack.id }), url: 'https://app.slack.com/client/T1/C1', title: '#release (Channel) - Acme - Slack', type: 'slack' as const };
+  const live = { ...page('acme', true, { spaceId: slack.id }), url: 'https://app.slack.com/client/T1/C1', title: '#release (Channel) - Acme - 2 new items - Slack', type: 'slack' as const };
   const out = { ...page('side', true, { spaceId: slack.id }), url: 'https://slack.com/signin', title: 'Sign in | Slack', type: 'slack' as const };
-  const groups = [{ space: slack, pages: [live, out] }, { space: docs, pages: [] }];
-  const render = (peek: boolean) => flushSync(() => fixture.root.render(
-    <BrowserRail groups={groups} groupWaiting={{ [slack.id]: 4 }} onOpenGroup={id => opened.push(id)} onGroupBeside={() => {}} onGroupError={() => {}}
+  const render = (peek: boolean, groups: BrowserGroup[]) => flushSync(() => fixture.root.render(
+    <BrowserRail groups={groups} onOpenGroup={id => opened.push(id)} onGroupBeside={() => {}} onGroupError={() => {}}
       state={{ tabs: [page('a'), live, out], activeTabId: null, spaces: [WORK], linksSpace: null }} peek={peek} onPeek={() => {}} error={null} places={null} tools={null}
       onClosePrivate={() => {}} onNewPage={() => {}} onSelect={() => {}} onClose={() => {}} onRename={() => {}} onMove={() => {}} onMute={() => {}} />));
+  const groups = [{ space: slack, pages: [live, out] }, { space: docs, pages: [] }];
   try {
-    render(false);
-    const slackRow = button('Slack group, 4 on Home, needs signing in');
-    assert(slackRow.querySelector('.group-row__badge')?.textContent === '4', 'Folded, the group shows its waiting count as a badge');
-    assert(slackRow.querySelector('.group-row__dot') !== null, 'Folded, a page that needs signing in shows a dot');
-    assert(document.querySelector('[aria-label="#release (Channel) - Acme - Slack (pinned)"]') === null, 'A group\'s pages stay out of the column');
+    render(false, groups);
+    const slackRow = button('Slack group, new messages, needs signing in');
+    assert(slackRow.querySelectorAll('.group-tile__mini').length === 4, 'Folded, a group is a square of four page marks');
+    assert(slackRow.querySelector('.group-row__icon.is-unread') !== null, 'New items in one of its pages ring it blue, ahead of the sign-in');
+    assert(getComputedStyle(element('.group-row__icon.is-unread .group-tile')).boxShadow !== 'none', 'The ring is drawn');
+    assert(!/\d/.test(slackRow.textContent ?? ''), 'The tile shows no number');
+    assert((slackRow.getAttribute('title') ?? '').includes('Acme: 2 new'), `Its tooltip has the count: ${slackRow.getAttribute('title')}`);
+    assert(button('Docs group').querySelector('.group-row__icon.is-unread, .group-row__icon.is-out') === null, 'A quiet group has no ring');
+    assert(document.querySelector('[aria-label="#release (Channel) - Acme - 2 new items - Slack (pinned)"]') === null, 'A group\'s pages stay out of the column');
     assert(document.querySelector('[aria-label="Page a"]') !== null, 'Ordinary pages still show');
-    render(true);
-    assert(button('Slack group, 4 on Home, needs signing in').querySelector('.group-row__meta')?.textContent === '4', 'Unfolded, the count shows beside the name');
-    button('Slack group, 4 on Home, needs signing in').click();
+    render(true, groups);
+    const unfolded = button('Slack group, new messages, needs signing in');
+    assert(unfolded.querySelector('.browser-rail__label')?.textContent === 'Slack' && !/\d/.test(unfolded.textContent ?? ''), 'Unfolded, the name shows beside the tile, still with no number');
+    button('Slack group, new messages, needs signing in').click();
     assert(opened.join() === slack.id, 'Picking the group opens it');
     button('Slack group menu').click();
     await settle();
@@ -728,6 +734,15 @@ async function groupsInRail() {
     await settle();
     assert(element('[aria-label="Add a page to Docs"]').textContent?.includes('No pages yet'), 'An empty group asks for a page');
     assert(opened.length === 1, 'An empty group has no page to open');
+    button('New group, 2 of 5').click();
+    await settle();
+    assert(element('.sh-confirm-dialog').textContent?.includes('New group'), 'The dashed tile makes a group');
+    button('Cancel').click();
+    await settle();
+    const five = ['A', 'B', 'C', 'D', 'E'].map(name => ({ space: { id: `g-${name}`, name, group: true as const }, pages: [] }));
+    render(false, five);
+    const full = button('New group, 5 of 5');
+    assert(full.disabled && (full.getAttribute('title') ?? '').includes('the most you can keep'), 'At five groups New group is greyed and says why');
   }
   finally { fixture.dispose(); }
 }
@@ -800,7 +815,7 @@ export const run = () => runScenarios([
   ['A page playing sound shows a speaker that mutes it', soundMark],
   ['A sleeping page fades its name and says so in its tooltip', sleepingPage],
   ['Private pages sit in their own group at the end, with a count and Close all', privateGroup],
-  ['A group is one row in the column, with its waiting count and a sign-in mark, a menu, and a prompt when empty', groupsInRail],
+  ['A group is a square of its pages in the column, ringed for new items or a sign-in, with a menu, a prompt when empty, and New group up to five', groupsInRail],
   ['The Mac lists its Cloud host under its server and opens the host’s own window; that window names the host at the top', cloudHost],
   ['Settings → Slack lists each workspace under the group of its Slack page, shows its schedule and saves channel rules one at a time or many', slackPagesSettings],
 ]);

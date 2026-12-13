@@ -216,16 +216,21 @@ export function NewGroupDialog({ onCancel, onMade }: { onCancel: () => void; onM
   </ConfirmDialog>;
 }
 
+/** A group's mark: its first four pages' marks in a square, like a folder of pages, so it never reads as one page. */
+export function GroupTile({ pages }: { pages: InAppBrowserTab[] }) {
+  return <span className="group-tile" aria-hidden="true">
+    {[0, 1, 2, 3].map(index => <span key={index} className="group-tile__mini">{pages[index] !== undefined && <PageMark tab={pages[index]} />}</span>)}
+  </span>;
+}
+
 /**
- * A group's row in the column: its mark, name and, for a group Shifting reads, how many of its items wait on Home and
- * whether a page needs signing in again. Folded, those show as a badge and a dot.
+ * A group's row in the column: its tile and name. The tile is ringed blue while Slack counts new items in one of its
+ * pages, else amber while one waits for a sign-in; the counts are in its tooltip, never on the tile.
  */
-export function GroupRow({ group, active, expanded, waiting, onOpen, onBeside, onError }: {
+export function GroupRow({ group, active, expanded, onOpen, onBeside, onError }: {
   group: BrowserGroup;
   active: boolean;
   expanded: boolean;
-  /** Items of this group waiting on Home; zero shows nothing. */
-  waiting: number;
   onOpen: () => void;
   onBeside: () => void;
   onError: (message: string) => void;
@@ -239,25 +244,18 @@ export function GroupRow({ group, active, expanded, waiting, onOpen, onBeside, o
   const addHost = usePopoverDismiss<HTMLDivElement>(() => setAdding(false), true, adding);
   const rename = useRenameDraft(space.name, name => void window.bridge.renameBrowserSpace(space.id, name).catch(cause => onError(message(cause, 'Unable to rename the group.'))));
   const signedOut = pages.filter(tab => groupPageState(tab) === 'signed-out');
-  const running = pages.filter(read).length;
-  const tip = [space.name, running > 0 ? `${running} ${running === 1 ? 'page' : 'pages'} running` : `${pages.length} ${pages.length === 1 ? 'page' : 'pages'}`,
-    ...signedOut.map(tab => `${groupPageName(tab)} needs signing in`), waiting > 0 ? `${waiting} on Home` : null].filter(Boolean).join(' · ');
+  const unread = pages.filter(tab => unreadOf(tab) > 0);
+  const ring = unread.length > 0 ? ' is-unread' : signedOut.length > 0 ? ' is-out' : '';
+  const tip = [space.name, `${pages.length} of ${GROUP_PAGE_LIMIT} pages`, ...unread.map(tab => `${groupPageName(tab)}: ${unreadOf(tab)} new`),
+    ...signedOut.map(tab => `${groupPageName(tab)} needs signing in`)].join(' · ');
   return <div className={`browser-rail__row group-row${active ? ' is-active' : ''}`} onContextMenu={event => { event.preventDefault(); setMenu(true); }}>
     {rename.editing
-      ? <span className="browser-rail__page"><span className="browser-rail__icon"><GroupMark /></span>
+      ? <span className="browser-rail__page"><span className="browser-rail__icon group-row__icon"><GroupTile pages={pages} /></span>
         <input className="browser-rail__rename" {...rename.inputProps} aria-label="Group name" /></span>
       : <button type="button" className="browser-rail__page" onClick={() => pages.length === 0 ? setAdding(open => !open) : onOpen()} title={tip} aria-current={active ? 'page' : undefined}
-        aria-label={`${space.name} group${waiting > 0 ? `, ${waiting} on Home` : ''}${signedOut.length > 0 ? ', needs signing in' : ''}`}>
-        <span className="browser-rail__icon">
-          <GroupMark />
-          {!expanded && waiting > 0 && <span className="group-row__badge" aria-hidden="true">{waiting}</span>}
-          {!expanded && signedOut.length > 0 && <span className="group-row__dot" aria-hidden="true" />}
-        </span>
+        aria-label={`${space.name} group${unread.length > 0 ? ', new messages' : ''}${signedOut.length > 0 ? ', needs signing in' : ''}`}>
+        <span className={`browser-rail__icon group-row__icon${ring}`}><GroupTile pages={pages} /></span>
         {expanded && <span className="browser-rail__label">{space.name}</span>}
-        {expanded && (waiting > 0 || signedOut.length > 0) && <span className="group-row__meta">
-          {signedOut.length > 0 && <LogIn size={14} className="group-row__out" aria-hidden="true" />}
-          {waiting > 0 && <span>{waiting}</span>}
-        </span>}
       </button>}
     {expanded && !rename.editing && <button type="button" className="browser-rail__tool" aria-label={`${space.name} group menu`} aria-expanded={menu}
       onClick={() => setMenu(open => !open)}><Ellipsis size={14} /></button>}

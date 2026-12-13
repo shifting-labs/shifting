@@ -15,7 +15,8 @@ import { useCallback, useEffect, useRef, useState, type DragEvent, type Keyboard
 import { ChevronDown, ChevronRight, ChevronsLeft, ChevronsRight, EyeOff, Pencil, Pin, Plus, TriangleAlert, Volume2, VolumeX, X } from 'lucide-react';
 import { useRenameDraft } from './renameDraft';
 import type { InAppBrowserState, InAppBrowserTab } from './types';
-import { GroupRow, type BrowserGroup } from './BrowserGroup';
+import { GroupRow, NewGroupDialog, type BrowserGroup } from './BrowserGroup';
+import { GROUP_LIMIT } from './browserGroups';
 import { PageIcon, SpaceTile } from './BrowserTiles';
 import { host } from './webAddress';
 
@@ -24,8 +25,6 @@ type Props = {
   state: InAppBrowserState;
   /** Each group, as one row above the spaces; its pages show in the group, not in the column. */
   groups: BrowserGroup[];
-  /** Items each group has waiting on Home, by group id. */
-  groupWaiting: Record<string, number>;
   onOpenGroup: (groupId: string) => void;
   onGroupBeside: (groupId: string) => void;
   onGroupError: (message: string) => void;
@@ -105,7 +104,7 @@ function PageRow({ tab, space, active, expanded, dropBefore, onSelect, onClose, 
   );
 }
 
-export default function BrowserRail({ state, groups, groupWaiting, onOpenGroup, onGroupBeside, onGroupError, peek, onPeek, error, places, tools, onNewPage, onClosePrivate, onSelect, onClose, onRename, onMove, onMute }: Props) {
+export default function BrowserRail({ state, groups, onOpenGroup, onGroupBeside, onGroupError, peek, onPeek, error, places, tools, onNewPage, onClosePrivate, onSelect, onClose, onRename, onMove, onMute }: Props) {
   const [dragging, setDragging] = useState<string | null>(null);
   const expanded = peek;
   const rail = useRef<HTMLDivElement>(null);
@@ -142,6 +141,7 @@ export default function BrowserRail({ state, groups, groupWaiting, onOpenGroup, 
     return () => { node.removeEventListener('rail-tip', open); window.clearTimeout(timer); };
   }, [showTip]);
   const [folded, setFolded] = useState(readFolded);
+  const [makingGroup, setMakingGroup] = useState(false);
   const fold = (spaceId: string) => setFolded(current => {
     const next = current.includes(spaceId) ? current.filter(id => id !== spaceId) : [...current, spaceId];
     saveFolded(next);
@@ -241,14 +241,20 @@ export default function BrowserRail({ state, groups, groupWaiting, onOpenGroup, 
       }}>
       {places}
       <nav className="browser-rail__pages" aria-label="Web pages">
-        {groups.length > 0 && <>
-          <div className="browser-rail__group" role="group" aria-label="Groups">
-            {groups.map(group => <GroupRow key={group.space.id} group={group} active={activeGroup === group.space.id} expanded={expanded}
-              waiting={groupWaiting[group.space.id] ?? 0} onOpen={() => onOpenGroup(group.space.id)} onBeside={() => onGroupBeside(group.space.id)}
-              onError={onGroupError} />)}
+        <div className="browser-rail__group" role="group" aria-label="Groups">
+          {groups.map(group => <GroupRow key={group.space.id} group={group} active={activeGroup === group.space.id} expanded={expanded}
+            onOpen={() => onOpenGroup(group.space.id)} onBeside={() => onGroupBeside(group.space.id)} onError={onGroupError} />)}
+          <div className="browser-rail__row">
+            <button type="button" className="browser-rail__page group-row__new" disabled={groups.length >= GROUP_LIMIT} onClick={() => setMakingGroup(true)}
+              aria-label={`New group, ${groups.length} of ${GROUP_LIMIT}`}
+              title={groups.length >= GROUP_LIMIT ? `You have ${GROUP_LIMIT} groups, the most you can keep. Remove one to make another.` : `New group (${groups.length} of ${GROUP_LIMIT})`}>
+              <span className="browser-rail__icon group-row__icon"><Plus size={12} aria-hidden="true" /></span>
+              {expanded && <span className="browser-rail__label">New group</span>}
+            </button>
           </div>
-          <hr />
-        </>}
+        </div>
+        <hr />
+        {makingGroup && <NewGroupDialog onCancel={() => setMakingGroup(false)} onMade={() => setMakingGroup(false)} />}
         {state.spaces.length < 2 ? pages(shared, state.spaces[0]?.id ?? '', '') : state.spaces.map(space => {
           const own = shared.filter(tab => tab.spaceId === space.id);
           const open = !folded.includes(space.id);

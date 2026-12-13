@@ -30,7 +30,6 @@ import { useGoogle, type GoogleSubject } from '@shifting/google/renderer';
 import { JIRA_CHANGED, anyJiraConnected, type JiraConnection } from './jira/contracts';
 import HomePage from './home/HomePage';
 import { showDecide } from './home/UpFront';
-import { useSlackCards } from './home/useSlackCards';
 import { SHOW_GROUP_PAGE } from './browserGroups';
 import TeamsPage from './teams/TeamsPage';
 import { GITHUB_ACCOUNT_CHANGED } from './teams/useTeams';
@@ -192,13 +191,6 @@ function AppContent() {
     ? [{ space, pages: browser.tabs.filter(tab => tab.spaceId === space.id && !tab.private) }] : []), [browser.spaces, browser.tabs]);
   const railBrowser = useMemo(() => ({ ...browser, spaces: browserSpaces }), [browser, browserSpaces]);
   const tabGroup = browserGroups.find(group => group.space.id === browserTab?.spaceId) ?? null;
-  // A group with a Slack page counts the Slack cards waiting on Home that its workspaces found, named by team id.
-  // ponytail: every Slack group shows the same count; split by each group's own workspaces if someone keeps two.
-  const slackCards = useSlackCards();
-  const groupWaiting = useMemo(() => {
-    const waiting = slackCards.filter(card => /^[TE][A-Z0-9]+$/.test(card.serverId)).length;
-    return Object.fromEntries(browserGroups.filter(group => group.pages.some(page => page.type === 'slack')).map(group => [group.space.id, waiting]));
-  }, [slackCards, browserGroups]);
   // Opening a group goes back to the page used last in it.
   const lastGroupPage = useRef<Record<string, string>>({});
   if (tabGroup && browserTab) lastGroupPage.current[tabGroup.space.id] = browserTab.id;
@@ -975,7 +967,7 @@ function AppContent() {
       '--page-beside-width': `${besideShown ? pageBesideWidth : 0}px`,
       '--work-list-width': listHidden ? '0px' : `${workListPane.width}px`,
     } as CSSProperties}>
-      {!inSettings && <BrowserRail state={railBrowser} groups={browserGroups} groupWaiting={groupWaiting} onOpenGroup={openGroup}
+      {!inSettings && <BrowserRail state={railBrowser} groups={browserGroups} onOpenGroup={openGroup}
         onGroupBeside={groupId => { setBeside(true); saveBeside(true); openGroup(groupId); }} onGroupError={setBrowserError}
         peek={railPeek} onPeek={setRailPeek} error={browserError}
         places={<RailPlaces current={currentPlace} onNavigate={openPlace} githubConnected={githubConnected} jiraConnected={jiraConnected}

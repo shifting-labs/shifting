@@ -53,13 +53,9 @@
 }
 .group-add { display: flex; flex-direction: column; gap: 12px; }
 .group-add__field { width: 100%; height: 32px; padding: 0 10px; border: 1px solid var(--input); border-radius: var(--radius-md); background: var(--background); color: var(--foreground); font: inherit; font-size: 13px; }
-.group-add__warn { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; }
-.group-add__title { display: block; }
 .group-add__detail { display: block; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
 .group-add__error { color: var(--destructive); font-size: 12px; }
 .group-add__buttons { display: flex; justify-content: flex-end; gap: 8px; }
-.group-tile { display: grid; flex: none; width: 24px; height: 24px; place-items: center; border-radius: var(--radius-sm); background: var(--muted); color: var(--muted-foreground); }
-.group-tile.is-warn { background: var(--warning-subtle); color: var(--warning-text); }
 
 .group-new { display: flex; flex-direction: column; gap: 16px; font-size: 14px; }
 .group-new__field { display: flex; flex-direction: column; gap: 6px; }
@@ -73,12 +69,21 @@
 .group-new__type-name { display: flex; align-items: center; gap: 6px; }
 .group-new__hint { display: block; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
 
-.group-row__badge {
-  position: absolute; top: -6px; right: -8px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 9999px;
-  background: var(--foreground); color: var(--background); font-size: 10px; line-height: 15px; text-align: center; font-variant-numeric: tabular-nums;
-}
-.group-row__dot { position: absolute; right: -4px; bottom: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--warning); box-shadow: 0 0 0 2px var(--sidebar); }
-.group-row__meta { display: inline-flex; flex: none; align-items: center; gap: 4px; margin-left: auto; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
-.group-row__out { color: var(--warning-text); }
+/*
+ * A group in the app rail: a small square of its first four pages' marks, like a folder, so it never reads as one page.
+ * Blue while Slack counts new items in one of its pages, else amber while one waits for a sign-in.
+ */
+.group-row .browser-rail__icon.group-row__icon { flex: 0 0 24px; width: 24px; height: 24px; }
+/* The wider tile takes its room from the gap, so a group's name lines up with the pages' names. */
+.browser-rail.is-expanded :is(.group-row .browser-rail__page, .browser-rail__page.group-row__new) { gap: calc(var(--left-nav-row-gap) - 8px); }
+.group-tile { display: grid; grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); gap: 2px; width: 24px; height: 24px; padding: 2px; border: 1px solid var(--border); border-radius: 7px; background: var(--background); }
+.group-tile__mini { display: grid; min-width: 0; overflow: hidden; border-radius: 2px; }
+.group-tile__mini :is(span:not(.browser-rail__loading), img, svg) { width: 100%; height: 100%; flex-basis: auto; padding: 0; border-radius: 0; font-size: 0; }
+/* At this size a letter can't show, so each page's tint is drawn deeper to stay apart from its neighbours. */
+.group-tile__mini .space-tile { background: color-mix(in oklab, var(--tone) 55%, transparent); }
+.group-row__icon.is-unread .group-tile { box-shadow: 0 0 0 2px var(--info); }
+.group-row__icon.is-out .group-tile { box-shadow: 0 0 0 2px var(--warning); }
+.group-row__new .group-row__icon { flex: 0 0 24px; width: 24px; height: 24px; border: 1.5px dashed var(--muted-foreground); border-radius: 7px; color: var(--muted-foreground); }
+.group-row__new:disabled { opacity: 0.5; cursor: default; }
 .group-menu { top: calc(100% + 2px); right: 4px; }
 .group-row__add { top: calc(100% + 2px); left: 4px; }
