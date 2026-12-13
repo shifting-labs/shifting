@@ -14,7 +14,7 @@
 import { Button } from '@shifting/ui/slate';
 import { Pencil, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { SpaceTile } from '../BrowserRail';
+import { SpaceTile } from '../BrowserTiles';
 import { GroupMark, NewGroupDialog } from '../BrowserGroup';
 import { GROUP_TYPES } from '../browserGroups';
 import type { BrowserSpace, InAppBrowserState } from '../types';

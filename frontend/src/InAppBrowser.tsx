@@ -15,7 +15,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppWindow, ArrowLeft, ArrowRight, Check, Columns2, Ellipsis, EyeOff, Globe, KeyRound, Link, Maximize2, Minimize2, Pin, RotateCw, Sparkles, Star, X } from 'lucide-react';
 import { readBrowserDisplayMode } from './browserPreferences';
 import type { BrowserSpace, InAppBrowserTab } from './types';
-import { SpaceTile } from './BrowserRail';
+import { SpaceTile } from './BrowserTiles';
 import NewWebPage from './NewWebPage';
 import WebHistory from './WebHistory';
 import WebAddressForm from './WebAddressForm';

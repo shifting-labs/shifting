@@ -14,7 +14,7 @@
 import { Bookmark, Clock, Columns2, Copy, Download, ExternalLink, EyeOff, FileText, Minus, PanelsTopLeft, Plus, Printer, RotateCcw, ScanLine, Search, Settings } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
-import { SpaceTile } from './BrowserRail';
+import { SpaceTile } from './BrowserTiles';
 import type { BrowserSpace, InAppBrowserTab } from './types';
 import { markdownLink } from './markdownLink';
 import { zoomLabel } from './zoomSteps';

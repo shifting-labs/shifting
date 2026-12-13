@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { GitPullRequest, Search } from 'lucide-react';
-import { PageIcon } from './BrowserRail';
+import { PageIcon } from './BrowserTiles';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import type { Bookmark, InAppBrowserTab, RecentWebPage } from './types';
 import { host, typedWebAddress } from './webAddress';

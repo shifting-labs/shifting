@@ -12,10 +12,11 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { Bookmark, ChevronDown, ChevronRight, ChevronsLeft, ChevronsRight, EyeOff, Globe, History, Pencil, Pin, Plus, TriangleAlert, Volume2, VolumeX, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronsLeft, ChevronsRight, EyeOff, Pencil, Pin, Plus, TriangleAlert, Volume2, VolumeX, X } from 'lucide-react';
 import { useRenameDraft } from './renameDraft';
-import type { BrowserSpace, InAppBrowserState, InAppBrowserTab } from './types';
+import type { InAppBrowserState, InAppBrowserTab } from './types';
 import { GroupRow, type BrowserGroup } from './BrowserGroup';
+import { PageIcon, SpaceTile } from './BrowserTiles';
 import { host } from './webAddress';
 
 type Props = {
@@ -51,8 +52,6 @@ type Props = {
 /** Where a dragged page would land. Pages stay in their space, whose session holds their sign-ins. */
 type Drop = { before: string | null; pinned: boolean; spaceId: string };
 
-const TONES = 6;
-
 const FOLDED_KEY = 'shifting.web-spaces-folded';
 const readFolded = (): string[] => {
   try {
@@ -62,26 +61,6 @@ const readFolded = (): string[] => {
   catch { return []; }
 };
 const saveFolded = (ids: string[]) => { try { localStorage.setItem(FOLDED_KEY, JSON.stringify(ids)); } catch { /* the fold is a preference */ } };
-
-/** Where a page lives, for its tooltip in the folded column. */
-/** A space's letter in its own tint, the same in the rail, the toolbar, the New page and Settings. */
-export function SpaceTile({ space, spaces }: { space: BrowserSpace; spaces: BrowserSpace[] }) {
-  return <span className="space-tile" data-tone={Math.max(0, spaces.findIndex(other => other.id === space.id)) % TONES} aria-hidden="true">
-    {[...space.name][0]?.toUpperCase() ?? '?'}
-  </span>;
-}
-
-export function PageIcon({ tab }: { tab: { favicon: string | null; loading?: boolean; history?: boolean; bookmarks?: boolean } }) {
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  return (
-    <span className="browser-rail__icon" aria-hidden="true">
-      {tab.history ? <History size={16} /> : tab.bookmarks ? <Bookmark size={16} /> : tab.favicon && tab.favicon !== failedUrl
-        ? <img src={tab.favicon} alt="" referrerPolicy="no-referrer" onError={() => setFailedUrl(tab.favicon)} />
-        : <Globe size={16} />}
-      {tab.loading && <span className="browser-rail__loading" />}
-    </span>
-  );
-}
 
 function PageRow({ tab, space, active, expanded, dropBefore, onSelect, onClose, onRename, onMute, onKeyMove, drag }: {
   tab: InAppBrowserTab;

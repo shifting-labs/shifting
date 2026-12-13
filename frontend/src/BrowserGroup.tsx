@@ -16,7 +16,7 @@ import { Button } from '@shifting/ui/slate';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { Columns2, Ellipsis, EyeOff, Layers, LoaderCircle, LogIn, Pencil, Plus, Radio, Settings2, Trash2, TriangleAlert, X } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
-import { PageIcon } from './BrowserRail';
+import { PageIcon } from './BrowserTiles';
 import { MenuItem } from './PageMenu';
 import { SlackMark } from './slack/SlackMark';
 import { fitsGroup, GROUP_TYPES, groupPageName, groupPageState, type GroupPageState } from './browserGroups';

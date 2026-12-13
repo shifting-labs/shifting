@@ -14,7 +14,7 @@
 import { Bell, Camera, Laptop, Lock, MapPin, Minus, Plus, Settings, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
-import { SpaceTile } from './BrowserRail';
+import { SpaceTile } from './BrowserTiles';
 import WebChoices from './WebChoices';
 import type { BrowserSpace, InAppBrowserTab, PermissionChoice, SitePermission } from './types';
 import { host, onThisMac } from './webAddress';

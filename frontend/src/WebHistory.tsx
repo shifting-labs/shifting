@@ -14,7 +14,7 @@
 import { Button } from '@shifting/ui/slate';
 import { Search } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { PageIcon, SpaceTile } from './BrowserRail';
+import { PageIcon, SpaceTile } from './BrowserTiles';
 import { ItemRow } from './cards/Card';
 import ClearBrowsingData from './ClearBrowsingData';
 import WebChoices from './WebChoices';

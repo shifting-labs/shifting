@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useState } from 'react';
-import { SpaceTile } from './BrowserRail';
+import { SpaceTile } from './BrowserTiles';
 import { ConfirmDialog } from './ConfirmDialog';
 import WebChoices from './WebChoices';
 import type { BrowserSpace } from './types';

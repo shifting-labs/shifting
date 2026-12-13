@@ -15,7 +15,7 @@ import { Button } from '@shifting/ui/slate';
 import { ChevronRight, Folder, Pencil, Search, Star, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
-import { PageIcon, SpaceTile } from './BrowserRail';
+import { PageIcon, SpaceTile } from './BrowserTiles';
 import { CardActions, IconButton, ItemRow } from './cards/Card';
 import { ConfirmDialog } from './ConfirmDialog';
 import WebChoices from './WebChoices';
