@@ -2534,7 +2534,10 @@ async function keepsAPrivateTalkPrivate(): Promise<void> {
     assert(places.join() === 'cache.ts:141–143,TableStatisticsCacheInvalidation.java:88–101', `Each says where it is: ${places.join()}`);
     assert(words(1).startsWith('When two writes') && comment(1).querySelector('.fc__comment code')?.textContent === 'commit()', `Its words show as they post: ${words(1).slice(0, 40)}`);
     const code = [...comment(1).querySelectorAll('.cx tr')].map(row => row.textContent?.trim()).filter(Boolean);
-    assert(code.length === 3 && code[0]?.startsWith('141') === true, `Its code shows under its words: ${JSON.stringify(code)}`);
+    const lead = comment(1).querySelector('.cx')?.compareDocumentPosition(element('.fc__comment', comment(1), 'The comment has its words'));
+    assert(lead !== undefined && (lead & Node.DOCUMENT_POSITION_FOLLOWING) !== 0, 'Its code shows above its words');
+    assert(code.length === 7 && code[0]?.startsWith('138') === true && code[2]?.startsWith('−') === true && code[4]?.startsWith('141') === true,
+      `Its code starts with the diff's lines above it: ${JSON.stringify(code)}`);
 
     // Asking stays local, in the comment's own card.
     const input = await view.open(1);

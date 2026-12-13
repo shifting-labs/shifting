@@ -210,6 +210,19 @@ describe('the finding card', () => {
     expect(html.indexOf('<tr class="is-context">')).toBeLessThan(html.indexOf('<tr class="is-add">'));
   });
 
+  it('shows its code above its words, led by up to five lines of the diff above the commented ones', () => {
+    const row = (kind: 'context' | 'add' | 'del', oldLine: number | null, newLine: number | null) => ({ kind, oldLine, newLine, content: `line ${oldLine ?? newLine}` });
+    const rows = [row('context', 111, 111), row('context', 112, 112), row('del', 113, null), row('add', null, 113), row('context', 114, 114), row('context', 115, 115),
+      row('context', 116, 116), row('context', 117, 117), row('context', 118, 118), row('add', null, 119)];
+    const html = render({ ...finding, body: 'Guard the empty value.', rows });
+    const numbers = [...html.matchAll(/<td class="is-line">(\d*)<\/td>/g)].map(match => match[1]);
+    expect(numbers).toEqual(['113', '114', '115', '116', '117', '118', '119']);
+    expect(html.indexOf('class="cx')).toBeLessThan(html.indexOf('class="fc__comment'));
+    // A range that folds keeps its own lines in view instead.
+    const long = render({ ...finding, endLine: 125, range: 'R118–R125', excerpt: Array.from({ length: 8 }, (_, index) => `step${index}();`), body: 'Eight lines.', rows });
+    expect(long.match(/<td class="is-line">/g)).toHaveLength(8);
+  });
+
   it('folds a long excerpt to eight lines, and to six in a narrow card', () => {
     const lines = Array.from({ length: 20 }, (_, index) => `    step${index}();`);
     const html = render({ ...finding, endLine: 137, range: 'R118–R137', excerpt: lines, body: 'Twenty lines.' });

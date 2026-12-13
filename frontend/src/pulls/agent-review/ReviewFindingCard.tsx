@@ -19,6 +19,7 @@ import {
 import Avatar from '../../Avatar';
 import MarkdownBody, { markdownBlocks } from '../MarkdownBody';
 import CodeExcerpt from '../CodeExcerpt';
+import type { DiffRow } from '../../diffParse';
 import { commentIndexTarget } from '../ReviewCommentIndex';
 import { findingConversation } from '../local-review/conversation';
 import ReviewComposer from './ReviewComposer';
@@ -54,6 +55,7 @@ export type FindingPlace = 'summary' | 'inline' | 'file';
 // An excerpt longer than this folds; a narrow card folds two lines sooner, which the stylesheet does.
 const EXCERPT_LINES = 8;
 const NARROW_EXCERPT_LINES = 6;
+const LINES_ABOVE = 5;
 
 /** The first sentence of a comment as plain words, for the one row a folded card has. */
 function firstLine(body: string): string {
@@ -62,7 +64,7 @@ function firstLine(body: string): string {
 }
 
 /**
- * One finding: where it is, the comment that would be posted, the code it is about, and what can be done with it.
+ * One finding: where it is, the code it is about, the comment that would be posted, and what can be done with it.
  *
  * The same card is drawn on every surface, with one finding ID and one discussion. A card under its own diff line leaves
  * out the path and the code those rows already show, and a card on Home starts as one row.
@@ -241,6 +243,12 @@ export default function ReviewFindingCard({
     text: source,
   }));
   const folds = !allLines && rows.length > NARROW_EXCERPT_LINES;
+  // The diff's lines just above the commented ones, as the review read them, so a range shown whole reads in its place.
+  const lineOf = (row: DiffRow) => lines?.side === 'LEFT' ? row.oldLine : row.newLine;
+  const diffRows = finding.rows ?? [];
+  const first = lines === null ? -1 : diffRows.findIndex(row => lineOf(row) === lines.startLine);
+  const above = folds || !completeExcerpt || first < 1 ? [] : diffRows.slice(Math.max(0, first - LINES_ABOVE), first)
+    .map(row => ({ lineNumber: lineOf(row), prefix: row.kind === 'add' ? '+' as const : row.kind === 'del' ? '-' as const : ' ' as const, text: row.content }));
   // The bar can point at a finding; the Assistant reads it from its review.
   const card = useRef<HTMLElement>(null);
   usePointTarget(card, { kind: 'finding', ref: `review:${review.id}`, label: `${finding.label} ${finding.title}` });
@@ -279,18 +287,18 @@ export default function ReviewFindingCard({
             <span>GitHub did not confirm this comment. Check the <a href={review.pullRequest?.htmlUrl}>pull request in your browser</a>, then open Submit review and choose
               Confirmed posted if it is there, or Confirmed not posted to prepare it again. It is saved here and is not sent again by itself.</span>
           </div>}
-          <div className="fc__comment"
-            {...commentIndexTarget('agent', `Agent review · ${finding.label} · ${finding.state.toLowerCase()} · ${finding.outdated ? 'Outdated · ' : ''}${finding.title}`, finding.body)}>
-            <MarkdownBody body={comment} repository={review.repo} suggestion={suggestion} />
-          </div>
           {(place === 'summary' || place === 'file') && lines !== null && rows.length > 0 && !suggests && <div className={`cx${folds ? ' is-folded' : ''}`}>
-            <CodeExcerpt path={lines.path} lines={allLines ? rows : rows.slice(0, EXCERPT_LINES)} />
+            <CodeExcerpt path={lines.path} lines={[...above, ...allLines ? rows : rows.slice(0, EXCERPT_LINES)]} />
             {folds && <button type="button" className={`cx__more${rows.length > EXCERPT_LINES ? '' : ' is-narrow-only'}`} onClick={() => setAllLines(true)}>
               <ChevronDown size={12} aria-hidden="true" />
               {rows.length > EXCERPT_LINES && <span className="is-wide-only">{rows.length - EXCERPT_LINES} more lines</span>}
               <span className="is-narrow-only">{rows.length - NARROW_EXCERPT_LINES} more lines</span>
             </button>}
           </div>}
+          <div className="fc__comment"
+            {...commentIndexTarget('agent', `Agent review · ${finding.label} · ${finding.state.toLowerCase()} · ${finding.outdated ? 'Outdated · ' : ''}${finding.title}`, finding.body)}>
+            <MarkdownBody body={comment} repository={review.repo} suggestion={suggestion} />
+          </div>
         </div>
         {walkthroughOpen && finding.walkthrough != null && <div className="fc__sub">
           <div className="fc__sub-head"><span className="sm-label">Walkthrough</span><span className="sm-dim sm-small">never posted</span></div>
