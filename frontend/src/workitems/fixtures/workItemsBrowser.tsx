@@ -29,7 +29,9 @@ import { GOALS_CHANGED } from '../changes';
 import WorkspaceItemLayer from '../../workspaces/WorkspaceItemLayer';
 import { issueReads } from '../../workspaces/fixtures/issuesScreenBrowser';
 import { workItemRoute } from '../contracts';
+import { WindowBar } from '../../AppSidebar';
 import '../../css/base.css';
+import '../../css/inapp-browser.css';
 import '../../css/pulls.css';
 import '../../css/reference-card.css';
 import '../../css/assistant.css';
@@ -633,6 +635,7 @@ export async function homeIssues() {
     listEveryWorkItem: async () => [tracked, ticket],
     listWorkspaces: async () => [workspace, other],
     listJiraConnections: async () => [],
+    listRunningTasks: async () => [],
     listEveryIssue: async (provider: HostingProviderName, page: number, size: number) => {
       reads.push(`${provider} ${page} ${size}`);
       return { issues: pages[page] ?? [], page, totalIssues: 4, hasMore: page < pages.length - 1, syncedAt: now };
@@ -644,6 +647,18 @@ export async function homeIssues() {
   const root = createRoot(host);
   root.render(<WorkItemsPage workspace={null} />); await settle(); await settle(); await settle();
   assert(getComputedStyle(element('.wi-head')).paddingRight === '324px', `Home's header ends before the Assistant bar: ${getComputedStyle(element('.wi-head')).paddingRight}`);
+  // With the work list hidden the page reaches under the window row, so its header moves up into the row, after the row's last button.
+  shell.classList.add('is-banded'); shell.style.setProperty('--browser-rail-width', '0px');
+  const bar = document.createElement('div'); shell.append(bar);
+  const barRoot = createRoot(bar);
+  barRoot.render(<WindowBar fullScreen={false} folded onToggleWorkList={() => {}} canGoBack canGoForward={false} onBack={() => {}} onForward={() => {}} />); await settle();
+  const forward = element('[aria-label="Forward"]').getBoundingClientRect();
+  const middle = (box: DOMRect) => (box.top + box.bottom) / 2;
+  const title = element('.wi-head h1').getBoundingClientRect();
+  const sources = element('.wi-head [role="tablist"]').getBoundingClientRect();
+  assert(title.left - forward.right === 12 && [title, sources].every(box => Math.abs(middle(box) - middle(forward)) <= 1),
+    `The title and tabs sit in the row after its buttons (title at ${title.left}, ${middle(title)}; tabs at ${middle(sources)}; Forward ends ${forward.right}, ${middle(forward)})`);
+  barRoot.unmount(); bar.remove(); shell.classList.remove('is-banded'); shell.style.removeProperty('--browser-rail-width');
   const counts = () => [...document.querySelectorAll('[role="tab"]')].map(value => value.textContent).join('|');
   const titles = () => rows().map(row => row.textContent ?? '');
   assert(tabs() === 'All|Local|GitHub' && counts() === 'All5|Local|GitHub4',
