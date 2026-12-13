@@ -1834,7 +1834,7 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
 .assistant-page__head {
   display: flex;
   min-width: 0;
-  height: 48px;
+  min-height: var(--window-row-height);
   flex: none;
   box-sizing: border-box;
   align-items: center;
@@ -1842,7 +1842,7 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
   padding: 0 12px 0 16px;
   border-bottom: 1px solid var(--border);
 }
-.assistant-page__title { min-width: 0; margin: 0; overflow: hidden; font-size: 15px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.assistant-page__title { min-width: 0; margin: 0; overflow: hidden; font-size: var(--font-size-xl); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .assistant-page__link {
   display: inline-flex;
   flex: none;
@@ -1851,8 +1851,8 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
   padding: 0 8px;
   border-radius: var(--radius-md);
   color: var(--muted-foreground);
-  font-size: 13px;
-  line-height: 28px;
+  font-size: var(--font-size-lg);
+  line-height: 32px;
   text-decoration: none;
 }
 .assistant-page__link:hover { background: var(--accent); color: var(--foreground); }
@@ -1891,7 +1891,8 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
 .assistant-page__task-meta { overflow: hidden; color: var(--muted-foreground); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .assistant-page__search {
   display: flex;
-  width: min(320px, 40vw);
+  min-width: 0;
+  width: min(320px, 50%);
   height: 32px;
   box-sizing: border-box;
   align-items: center;
@@ -1901,7 +1902,7 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
   border-radius: var(--radius-md);
   color: var(--muted-foreground);
 }
-.assistant-page__search > input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: var(--foreground); font: inherit; font-size: 13px; }
+.assistant-page__search > input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: var(--foreground); font: inherit; }
 .assistant-page__list { display: flex; max-width: 760px; box-sizing: border-box; flex-direction: column; margin: 0 auto; padding: 12px 24px 32px; }
 .assistant-page__day { margin: 16px 0 4px; padding: 0 10px; color: var(--muted-foreground); font-size: 12px; font-weight: 400; }
 .assistant-page__row { display: flex; min-width: 0; align-items: center; gap: 12px; padding: 9px 10px; border-radius: var(--radius-md); color: inherit; text-decoration: none; }
@@ -1922,24 +1923,17 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
    rest in, which the pills measure for themselves. ⌘J or a click lifts the bar out of its spot to the top middle, as an island holding its
    field, its list and its answer; a grip on its top edge drags it anywhere over the page, and Esc folds it back into the spot, which stays
    outlined meanwhile. */
-.browser-workspace { --ask-bar-room: calc(324px + var(--ask-pills-width, 0px)); }
-/* The row the bar rests over is the window's top row: a page's own header, not one inside a repository under its bar; the pull request
-   list's toolbar only while no details pane holds the top right; a task's bar in a full-screen layer. The row ends before the bar's room,
-   and the bar's middle meets the middle of the row's first item, so it sits level with the row's first line on every page. */
-.browser-workspace:not(.is-beside) :is(.app-content > * > :is(.cal-top, .gw-head, .jira-header, .ws-bar, .ws-head, .assistant-page__head, .rc-head, .wi-head),
-  .app-content > .cir-page .cir-work > .sh-page-header,
-  .app-content > .pulls-page:not(:has(> .pull-detail:not(.is-zoomed) .pull-detail__bar)) > .pulls-list > .pulls-toolbar,
-  .app-content > .pulls-page > .pull-detail:not(.is-zoomed) .pull-detail__bar, .zoom-card.is-full .agt-panel .tb-panel,
-  .home-main.is-window > .home-top) { padding-right: var(--ask-bar-room); }
-.browser-workspace:not(.is-beside) :is(.app-content > * > :is(.cal-top, .gw-head, .jira-header, .ws-bar, .ws-head, .assistant-page__head, .rc-head, .wi-head),
-  .app-content > .cir-page .cir-work > .sh-page-header,
-  .app-content > .pulls-page:not(:has(> .pull-detail:not(.is-zoomed) .pull-detail__bar)) > .pulls-list > .pulls-toolbar,
-  .app-content > .pulls-page > .pull-detail:not(.is-zoomed) .pull-detail__bar, .zoom-card.is-full .agt-panel .tb-panel,
-  .home-main.is-window > .home-top) > :first-child { anchor-name: --ask-line; }
+.browser-workspace:not(.is-beside) { --ask-bar-room: calc(324px + var(--ask-pills-width, 0px)); }
+/* Split views leave space only in the pane at the window's right edge. */
+.browser-workspace:not(.is-beside) :is(
+  .app-content > .pulls-page:not(:has(> .pull-detail:not(.is-zoomed))) > .pulls-list > .pulls-toolbar,
+  .app-content > .pulls-page > .pull-detail:not(.is-zoomed) .pull-detail__bar,
+  .zoom-card.is-full .agt-panel .tb-panel,
+  .zoom-card.is-full:not(:has(.agt-panel)) :is(.agt-screen-head, .pull-detail__header)
+) { padding-right: var(--ask-bar-room); }
 .ask-dock {
   position: fixed;
-  /* Level with the traffic lights on a page with no top row. */
-  top: calc(anchor(--ask-line center, 20px) - 16px);
+  top: var(--space-1);
   right: 12px;
   z-index: 1102;
   display: flex;
@@ -2286,7 +2280,7 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
 
 /* A narrow window keeps the page's own bar whole: the bar rests as its mark alone. */
 @media (max-width: 1279px) {
-  .browser-workspace { --ask-bar-room: calc(56px + var(--ask-pills-width, 0px)); }
+  .browser-workspace:not(.is-beside) { --ask-bar-room: calc(56px + var(--ask-pills-width, 0px)); }
   .ask-bar { --ask-rest: 32px; }
   .ask-bar:not(.is-focused) .ask-bar__field { justify-content: center; padding: 0; }
   .ask-bar:not(.is-focused) :is(.ask-bar__hint, kbd) { display: none; }

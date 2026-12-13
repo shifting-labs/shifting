@@ -44,11 +44,12 @@
   white-space: nowrap;
 }
 
-/* The settings content pane. .app-content clips, so this is what scrolls. */
+/* The title belongs to the window row. Only the settings beneath it scroll. */
 .setw-scroll {
-  height: 100%;
+  margin-top: var(--window-row-height);
+  height: calc(100% - var(--window-row-height));
   overflow: auto;
-  padding: 34px 44px 48px;
+  padding: var(--space-4) 44px 48px;
 }
 
 /* A fixed reading column, centred in whatever width the pane has: settings owns the
@@ -60,9 +61,7 @@
 
 .setw-page h1 {
   margin: 0 0 22px;
-  font-size: 24px;
-  font-weight: 600;
-  letter-spacing: -0.3px;
+  font: 600 var(--font-size-xl)/32px var(--font-sans);
 }
 
 .setw-eyebrow {
@@ -806,12 +805,11 @@
 
 /* ── Type ─────────────────────────────────────────────────────────────────── */
 
-:root .setw-page > h1 {
-  margin-bottom: 32px;
-  font-size: 24px;
-  font-weight: 600;
-  line-height: 32px;
-  letter-spacing: -0.025em;
+.app-content > .setw-scroll > .setw-page > :is(h1, .mcp-head) {
+  position: absolute;
+  inset: var(--space-1) var(--space-6) auto var(--window-row-inset, var(--space-6));
+  margin: 0;
+  letter-spacing: normal;
 }
 
 :root .setw-section {
@@ -855,7 +853,6 @@
 /* A note sits close to what it explains; whatever follows starts a new section. */
 :root .setw-footnote { margin-top: 16px; }
 :root .setw-page > h1 + .setw-footnote { margin-top: 0; }
-:root .setw-page > h1:has(+ .setw-footnote) { margin-bottom: 8px; }
 :root .setw-page > :is(.setw-footnote, section) + :is(section, .setw-section) { margin-top: 32px; }
 
 /* ── Card and rows ────────────────────────────────────────────────────────── */

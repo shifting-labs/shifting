@@ -21,6 +21,10 @@ import type { WorkItemDto, UnifiedWorkItem } from '../workitems/contracts';
 import { createPreviewBridge, PREVIEW_CATALOG } from '../agents/fixtures/previewBridge';
 import { jiraRoute, type JiraConnection, type JiraIssueDetail } from '../jira/contracts';
 import { jiraDetail, jiraIssue } from '../jira/fixtures/jira';
+import { reviewDraftFixture } from '../pulls/agent-review/fixtures/review';
+import { pr, prDetail } from '../pulls/fixtures/pullRequest';
+import { isoDay } from '../recent/model';
+import { workspaceFixture } from '../workspaces/fixtures/workspace';
 import type { Bridge, InAppBrowserState, RepositoryIssueSnapshotDto, WorkspaceDto } from '../types';
 import { assert, button, changeInput, element, settle, until, runScenarios } from './harness';
 import '../index.css';
@@ -45,6 +49,8 @@ function onTop(element: Element | null): boolean {
   const box = element.getBoundingClientRect();
   return element.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
 }
+
+const middle = (rect: DOMRect) => (rect.top + rect.bottom) / 2;
 
 const opened: string[] = [];
 const lookups: string[] = [];
@@ -135,6 +141,121 @@ async function withApp(hash: string, scenario: () => Promise<void>, bridge: Part
   finally { disposeRoot(); await settle(); }
 }
 
+async function workItemFilters(state: string, compact: boolean): Promise<void> {
+  assert(element('.wi-tabs').getBoundingClientRect().right <= element('.wi-sync').getBoundingClientRect().left,
+    `${state}: all sources fit before Sync`);
+  const filters = element('.wi-filters');
+  const oneRow = () => assert(filters.scrollHeight <= 56 && filters.scrollWidth <= filters.clientWidth + 1,
+    `${state}: work item filters wrap or overflow (${filters.scrollWidth}×${filters.scrollHeight} in ${filters.clientWidth}px)`);
+  oneRow();
+  assert(onTop(element('.wi-search', filters)) && onTop(element('[aria-label="State"]', filters)), `${state}: search and state stay visible`);
+  if (compact) {
+    const open = button('Filters', filters);
+    assert(onTop(open), `${state}: Filters stays in reach`);
+    open.click();
+    await settle();
+    const trigger = open.getBoundingClientRect();
+    const popup = element(':popover-open', filters).getBoundingClientRect();
+    assert(popup.top >= trigger.bottom && Math.abs(popup.right - trigger.right) <= 1, `${state}: Filters opens below its button`);
+  }
+  assert(onTop(element('[aria-label="Epic"]', filters)), `${state}: Epic is in reach`);
+  const kind = element<HTMLSelectElement>('select[aria-label="Kind"]', filters);
+  kind.selectedIndex = 1;
+  kind.dispatchEvent(new Event('change', { bubbles: true }));
+  await settle();
+  oneRow();
+  button('Clear filters', filters).click();
+  await settle();
+  assert(kind.value === '', `${state}: clearing filters resets Kind`);
+  filters.querySelector<HTMLElement>(':popover-open')?.hidePopover();
+  oneRow();
+}
+
+async function pageHeaders(): Promise<void> {
+  const detail = prDetail({});
+  const today = isoDay(new Date());
+  await withApp('#/work-items', async () => {
+    await until(() => document.querySelector('.wi-head h1') !== null, 'Work items opens');
+    const toggle = () => element<HTMLButtonElement>('.window-bar .work-toggle');
+    const origin = toggle().getBoundingClientRect();
+    const font = getComputedStyle(element('.wi-head h1')).font;
+    const pages = [
+      ['work-items', '.wi-head h1', '.wi-tabs [role="tab"]', '.wi-sync', '.wi-new button'],
+      ['home', '.home-top .upfront__tab'],
+      ['work', '.home-top .mw-filters .atn-head__label'],
+      ['assistant', '.assistant-page__head .assistant-zoom__mark', '.assistant-page__title'],
+      ['calendar', '.cal-top h1', '.cal-seg [role="tab"]', '.cal-step'],
+      ['jira', '.jira-header h1', '.jira-tabs button', '[aria-label="Refresh tickets"]'],
+      ['recent', '.rc-head h1'],
+      ['workspaces', '.ws-head h1'],
+      ['pulls', '.pulls-toolbar [role="tab"]', '[aria-label="Sync pull requests"]', '[aria-label="Toggle pull request details"]', '[aria-label="Refresh pull request"]'],
+    ];
+    const browserEdge = () => element('.inapp-browser-overlay.is-beside').getBoundingClientRect().left;
+    const check = async ([page, selector, ...actions]: string[], edge?: number) => {
+      window.location.hash = `#/${page}`;
+      const beside = edge !== undefined;
+      await until(() => [selector, ...actions].every(item => document.querySelector(item)?.checkVisibility()), `${page} opens`);
+      for (const action of ['open', 'fold', 'unfold']) {
+        if (action !== 'open') toggle().click();
+        await settle();
+        const state = `${page}${beside ? ' beside browser' : ''}, ${action}`;
+        const folded = action === 'fold';
+        if (beside) assert(browserEdge() === edge, `${state}: the browser edge moved from ${edge} to ${browserEdge()}`);
+        assert((document.querySelector('.app-sidebar') === null) === folded, `${state}: the toggle changes the work list`);
+        const box = toggle().getBoundingClientRect();
+        assert(box.x === origin.x && box.y === origin.y && onTop(toggle()), `${state}: the toggle stays in reach at the same spot`);
+        const first = element(selector);
+        const gap = first.getBoundingClientRect().left - element('.window-bar [aria-label="Forward"]').getBoundingClientRect().right;
+        assert(folded ? Math.abs(gap - 12) <= 1 : gap >= 12, `${state}: gap after Forward is ${gap}px`);
+        if (first.matches('h1')) assert(getComputedStyle(first).font === font, `${state}: title font differs from Work items`);
+        if (page === 'work-items') await workItemFilters(state, beside && !folded);
+        if (page === 'calendar') {
+          const date = element('.cal-title');
+          assert(onTop(date) && date.scrollWidth <= date.clientWidth + 1, `${state}: date needs ${date.scrollWidth}px, got ${date.clientWidth}px`);
+        }
+        const right = beside ? [button('Back to app'), button('Show over the app'), button('Close page')] : [element('.ask-bar')];
+        for (const control of [first, ...actions.map(item => element(item)), ...right]) {
+          const name = control.ariaLabel || control.className || control.tagName;
+          const center = middle(control.getBoundingClientRect());
+          assert(onTop(control), `${state}: ${name} must be visible and unobstructed`);
+          assert(Math.abs(center - middle(box)) <= 1, `${state}: ${name} center is ${center}, expected ${middle(box)}`);
+        }
+      }
+    };
+    for (const page of pages) await check(page);
+    await window.bridge.openInAppBrowser('https://example.com/');
+    await until(() => document.querySelector('.inapp-browser') !== null, 'The browser opens');
+    button('Show beside the app').click();
+    await until(() => document.querySelector('.browser-workspace.is-beside') !== null, 'The browser moves beside the app');
+    const edge = browserEdge();
+    for (const page of pages) await check(page, edge);
+  }, {
+    listWorkspaces: async () => [workspaceFixture(), workspaceFixture({
+      id: 'other', hostingServer: { provider: 'GITLAB', webBaseUrl: 'https://gitlab.example.com', apiBaseUrl: 'https://gitlab.example.com/api/v4' },
+    })],
+    listRetiredWorkspaces: async () => [], listCherryPickExecutions: async () => [],
+    listEveryWorkItem: async () => [],
+    listEveryIssue: async () => ({ issues: [], page: 0, totalIssues: 123456, hasMore: false, syncedAt: issue.updatedAt }),
+    fetchRecentChanges: async () => [],
+    fetchRecent: async () => ({ day: null, rows: [], nextCursor: null, endOfWindow: true, activeDays: [], retentionDays: 14 }),
+    listRunningTasks: async () => [],
+    listAssistantConversations: async () => [],
+    getCalendarDays: async () => ({ today, days: [] }),
+    getCalendarSources: async () => ({ work: true, reminders: true, accounts: [] }),
+    getCalendarMeetings: async () => ({ meetings: [], problems: [] }),
+    getGoogleStatus: async () => ({ connector: { state: 'READY', step: 0, failure: null }, accounts: [], signIn: null }),
+    getReminders: async () => [], getWeeklyReportMarks: async () => [], listCalendarConversations: async () => [],
+    getAgendaToday: async () => ({ day: today, generatedAt: new Date().toISOString(), items: [], calendar: null, stepUp: null, lesson: null, lessons: {}, stories: {}, reads: {} }),
+    fetchPrs: async () => ({ pullRequests: [pr({})], page: 0, pageSize: 50, totalPullRequests: 1, openPullRequests: 1, hasMore: false }),
+    fetchPullRequestDetailByRef: async () => detail,
+    refreshPullRequestDetailByRef: async () => ({ full: true, detail, status: null }),
+    refreshAllPullRequestDetailByRef: async () => detail,
+    captureInAppPage: async () => null,
+    listLocalReviewComments: async () => [], listAgentReviews: async () => [],
+    getReviewDraft: async () => reviewDraftFixture({ repo: detail.repo, number: detail.number, version: 0 }),
+  });
+}
+
 async function pageBesideTheApp(): Promise<void> {
   await withApp('#/home', async () => {
     await until(() => document.querySelector('main.app-content') !== null, 'The app shows');
@@ -157,7 +278,6 @@ async function pageBesideTheApp(): Promise<void> {
     const toolbar = element('.inapp-browser__toolbar');
     const line = toolbar.getBoundingClientRect().bottom - parseFloat(getComputedStyle(toolbar).borderBottomWidth);
     const edge = element('.browser-rail').getBoundingClientRect().top;
-    const middle = (rect: DOMRect) => (rect.top + rect.bottom) / 2;
     assert(Math.abs(line - edge) < 0.1 && Math.abs(middle(element('.inapp-browser__back-to-app').getBoundingClientRect())
       - middle(element('.window-bar [aria-label="Back"]').getBoundingClientRect())) <= 1,
       `The page's toolbar is the row's height, so its line meets the column's edge and its buttons line up: line at ${line}, edge at ${edge}`);
@@ -336,6 +456,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['the bar takes the caret above a Jira ticket', assistantOverTicket],
     ['Local Epic cards and task links retain the underlying layers', localWorkAndTasksOverEpic],
     ['a page shows beside the app, which stays live, and goes back over it', pageBesideTheApp],
+    ['page headers stay aligned and clear of the window buttons when the work list folds and unfolds', pageHeaders],
   ]);
   return results;
 }

@@ -39,8 +39,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: var(--space-2);
-  min-height: 44px;
+  padding: var(--space-1) var(--space-2);
+  min-height: var(--window-row-height);
   flex-wrap: wrap;
   background: var(--popover);
   border-bottom: var(--divider-width) solid var(--border);
@@ -383,33 +383,34 @@
   flex-direction: column;
   gap: 4px;
   /* The window row covers the top 40 px. */
-  padding: 44px 4px 4px;
+  padding: calc(var(--window-row-height) + 4px) 4px 4px;
   color: var(--foreground);
   background: var(--sidebar);
 }
 /* The edge starts under the window row, so no line runs through its buttons when they reach past the folded column. */
-.browser-rail::after { content: ''; position: absolute; top: 40px; right: 0; bottom: 0; width: var(--divider-width); background: var(--border); pointer-events: none; }
+.browser-rail::after { content: ''; position: absolute; top: var(--window-row-height); right: 0; bottom: 0; width: var(--divider-width); background: var(--border); pointer-events: none; }
 /* The window's own row: above both columns (rendered after them), below the Assistant (1102). It has no colour of its own,
    so it takes the colour of whatever is under it. Full screen drops the window buttons and fold moves over the column's icons;
    so does Linux, whose title bar has the buttons. */
-.window-bar { position: fixed; top: 0; left: 0; z-index: 1101; display: flex; align-items: center; height: 40px; padding-left: 14px; }
+.window-bar { position: fixed; top: 0; left: 0; z-index: 1101; display: flex; align-items: center; height: var(--window-row-height); padding-left: 14px; }
 .has-title-bar .window-bar .app-sidebar__lights { display: none; }
 /* 4 px centres fold over the folded column's 40 px. */
 .browser-workspace.is-full-screen .window-bar,
 .has-title-bar .window-bar { padding-left: 4px; }
-/* Folded column, hidden list: the row reaches past the column, so the column starts under it and a page's top bar starts
-   12 px after the row's last button, at 190 px with the window buttons and 116 px without them. The inset is that bar's left
-   padding, counted from the column's edge. */
-.browser-workspace.is-banded { --window-row-inset: calc(190px - var(--browser-rail-width)); }
-.browser-workspace.is-banded.is-full-screen,
-.has-title-bar .browser-workspace.is-banded { --window-row-inset: calc(116px - var(--browser-rail-width)); }
-.browser-workspace.is-banded .browser-rail { top: 40px; padding-top: 4px; }
+/* The page starts 12px past Forward when it extends under the window buttons.
+   Full-size layers always cover the work list, even when it is open. */
+.browser-workspace { --window-controls-end: 190px; }
+.browser-workspace.is-full-screen,
+.has-title-bar .browser-workspace { --window-controls-end: 116px; }
+.browser-workspace.is-banded,
+.browser-workspace .zoom-card.is-full { --window-row-inset: calc(var(--window-controls-end) - var(--browser-rail-width)); }
+.browser-workspace.is-banded .browser-rail { top: var(--window-row-height); padding-top: 4px; }
 /* With the list hidden, the column is only icons beside the page, so it takes the page's colour and the window reads as one surface;
    the place in front becomes a grey tile, as a raised white one would vanish. */
 .browser-workspace.is-banded .browser-rail { background: var(--background); }
 .browser-workspace.is-banded .browser-rail :is(.browser-rail__action, .browser-rail__row, .app-sidebar__item).is-active { background: var(--sidebar-accent); box-shadow: none; }
 /* Popped out from its foot, the column floats over the page in its own colour with every name, under the window row, and moves nothing. */
-.browser-workspace .browser-rail.is-peek { top: 40px; width: 220px; padding-top: 4px; z-index: 1102; box-shadow: var(--shadow-lg); }
+.browser-workspace .browser-rail.is-peek { top: var(--window-row-height); width: 220px; padding-top: 4px; z-index: 1102; box-shadow: var(--shadow-lg); }
 .browser-rail__peek { color: var(--muted-foreground); }
 /* An icon's name, beside the column the moment it is pointed at. */
 .browser-rail__tip { position: fixed; left: calc(var(--browser-rail-width) + 6px); z-index: 1103; transform: translateY(-50%); padding: 4px 8px;
@@ -417,18 +418,46 @@
   font-size: 12px; line-height: 16px; white-space: nowrap; pointer-events: none; }
 .browser-rail__tip-more { max-width: 240px; white-space: normal; color: color-mix(in oklab, var(--background) 70%, transparent); }
 .browser-workspace.is-banded .browser-rail::after { top: 0; }
-/* A page's own top bar moves up into the window row: 40 px tall like the row, starting after its last button. */
-.browser-workspace.is-banded :is(.ws-bar, .pulls-toolbar, .gw-head, .jira-header, .assistant-page__head, .app-content > .wi-page > .wi-head) { min-height: 40px; padding-block: 4px; padding-left: var(--window-row-inset); }
-.browser-workspace.is-banded .jira-header { height: 40px; }
-/* So do the top bars of a web page shown in place and of a layer made full size. */
+
+/* Only the first row shares space with the fixed window controls and Assistant.
+   A page inside a workspace or a Work items tab already sits below that row. */
+.browser-workspace :is(
+  .app-content > * > :is(.cal-top, .gw-head, .jira-header, .ws-bar, .ws-head, .assistant-page__head, .wi-head, .rs-head),
+  .app-content > .rc-page > .rc-head > .rc-head__row,
+  .app-content > .cir-page .cir-work > .sh-page-header,
+  .app-content > .ws-bar,
+  .home-main.is-window > .home-top
+) {
+  flex: none;
+  align-items: center;
+  box-sizing: border-box;
+  height: auto;
+  min-height: var(--window-row-height);
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-1) var(--ask-bar-room, var(--space-6)) var(--space-1) var(--window-row-inset, var(--space-6));
+  font: var(--font-size-lg)/20px var(--font-sans);
+  -webkit-font-smoothing: auto;
+
+  & > h1, & > .cir-switcher > h1, & .mw-filters > .atn-head__label {
+    margin: 0;
+    color: var(--foreground);
+    font: 600 var(--font-size-xl)/32px var(--font-sans);
+    letter-spacing: normal;
+  }
+}
+.app-content > .rs-page > .rs-head { --ask-bar-room: initial; }
+.app-content > .pulls-page > .pulls-list > .pulls-toolbar { padding-left: var(--window-row-inset, var(--space-6)); }
+.app-content > * > .jira-header { flex-wrap: wrap; }
 .browser-workspace.is-banded:not(.is-beside) .inapp-browser-overlay:not(.is-zoomed) .inapp-browser__toolbar {
-  min-height: 40px; padding-block: 4px; padding-left: var(--window-row-inset); }
+  padding-left: var(--window-row-inset); }
 /* A floating page's backdrop leaves the row light, as a layer's does, or the window buttons sit half on the light column and half on the dark backdrop.
    It still covers the row, so a click there goes back to the app as before. */
-.browser-workspace.is-banded .inapp-browser__backdrop { background: linear-gradient(transparent 40px, var(--scrim) 40px); }
-.browser-workspace.is-banded .zoom-card.is-full :is(.agt-screen-head, .pull-detail__header) { padding-left: var(--window-row-inset); }
-/* A page whose title sits in its own padding starts that title under the row instead. */
-.browser-workspace.is-banded :is(.ws-page, .rs-page) { padding-top: 48px; }
+.browser-workspace.is-banded .inapp-browser__backdrop { background: linear-gradient(transparent var(--window-row-height), var(--scrim) var(--window-row-height)); }
+.browser-workspace .zoom-card.is-full :is(.agt-screen-head, .pull-detail__header):not(.agt-panel *, .agt-card__open *) {
+  padding-left: var(--window-row-inset);
+}
+.zoom-card.is-full .pull-detail__header--tabs { padding-block: var(--space-1); }
+.zoom-card.is-full :is(.agt-screen-head.is-topbar, .tb-panel) { height: var(--window-row-height); min-height: var(--window-row-height); }
 .browser-rail button { font: inherit; color: inherit; border: 0; cursor: pointer; background: transparent; }
 .browser-rail button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .browser-rail__action { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 32px; border-radius: var(--left-nav-row-radius); flex-shrink: 0; }

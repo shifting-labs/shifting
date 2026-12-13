@@ -14,8 +14,8 @@
 
 import { Button } from '@shifting/ui/slate';
 import { relativeTime } from '@shifting/ui/relativeTime';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowUp, ChevronDown, CircleDot, Layers, LockKeyhole, Plus, PlusCircle, RefreshCw, Search, Sparkles, X } from 'lucide-react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ArrowUp, ChevronDown, CircleDot, Layers, LockKeyhole, Plus, RefreshCw, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import Avatar from '../Avatar';
 import { SourceIcon } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
@@ -82,11 +82,13 @@ const keyOf = (row: UnifiedWorkItem) => row.reference?.kind === 'ISSUE' ? `${row
   : row.reference?.label ?? 'Local';
 const repoOf = (workspace: WorkspaceDto) => `${workspace.monitoredOwner}/${workspace.monitoredRepo}`;
 
-/** A filter whose values a native menu lists; dashed until one is chosen, then it shows the value. */
+/** The same native choices sit inline or in the compact Filters popover. */
 function FilterChip({ name, value, options, onChange }: { name: string; value: string; options: [string, string][]; onChange: (value: string) => void }) {
   const chosen = options.find(([option]) => option === value)?.[1] ?? value;
-  return <span className={`wi-chip${value === '' ? '' : ' is-on'}`}>
-    {value === '' ? <><PlusCircle size={16} aria-hidden="true" />{name}</> : <>{name}<span className="wi-chip__value">{chosen}</span></>}
+  return <span className={`wi-chip${value === '' ? '' : ' is-on'}`} title={chosen ? `${name}: ${chosen}` : name}>
+    <span className="wi-chip__name">{name}</span>
+    {chosen && <span className="wi-chip__value">{chosen}</span>}
+    <ChevronDown size={14} aria-hidden="true" />
     <select aria-label={name} value={value} onChange={event => onChange(event.target.value)}>
       <option value="">Any {name.toLowerCase()}</option>
       {options.map(([option, label]) => <option key={option} value={option}>{label}</option>)}
@@ -116,6 +118,15 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
   const [epic, setEpic] = useState('');
   const [kind, setKind] = useState('');
   const [repository, setRepository] = useState('');
+  const filtersId = useId();
+  const [compactFilters, setCompactFilters] = useState(false);
+  const measureFilters = useCallback((bar: HTMLDivElement | null) => {
+    if (!bar) return;
+    // The work list and browser can both resize the pane without resizing the window.
+    const observer = new ResizeObserver(([entry]) => setCompactFilters(entry.contentRect.width < 760));
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, []);
   const [pane, setPane] = useState<Pane>(null);
   const [menu, setMenu] = useState(false);
   const [words, setWords] = useState('');
@@ -226,7 +237,8 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
   // In a workspace the Jira tab is its own page, which counts and pages its tickets itself.
   const own = tab === 'JIRA' && jira !== undefined ? jira : null;
   const text = query.trim().toLowerCase();
-  const filtering = text !== '' || label !== '' || assignee !== '' || epic !== '' || kind !== '' || repository !== '';
+  const filterCount = [label, assignee, epic, kind, repository].filter(Boolean).length;
+  const filtering = text !== '' || filterCount > 0;
   // Issues are open, carry no kind or Epic, and come filtered by the backend; work carries no label or assignee.
   const issuesShown = group === 'open' && kind === '' && epic === '';
   const workShown = label === '' && assignee === '';
@@ -299,39 +311,48 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
           {name}{counted && own === null && value !== 'JIRA' && count(value) > 0 && <span className="wi-count">{count(value).toLocaleString()}</span>}
         </button>)}
       </div>
-      <span className="wi-spacer" />
-      {own === null && syncedAt !== null && <span className="wi-muted" title={new Date(syncedAt).toLocaleString()}>Synced {relativeTime(syncedAt)}</span>}
-      {own === null && <Button variant="ghost" size="icon-sm" type="button" className="wi-sync" aria-label="Sync now" title="Sync now" disabled={syncing}
-        onClick={() => { void sync(); }}><RefreshCw size={16} aria-hidden="true" className={syncing ? 'is-spinning' : undefined} /></Button>}
-      <div className="wi-new">
-        <Button size="sm" type="button" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><Plus size={16} aria-hidden="true" />New<ChevronDown size={16} aria-hidden="true" /></Button>
-        {menu && <div role="menu" className="wi-menu" aria-label="New">
-          <button type="button" role="menuitem" onClick={() => { setMenu(false); setTab(tab === 'GITHUB' || tab === 'GITLAB' || tab === 'JIRA' ? 'ALL' : tab); composer.current?.focus(); }}>
-            <Sparkles size={16} aria-hidden="true" className="wi-ai" />Describe it to the agent</button>
-          <hr />
-          {providers.map(value => <button key={value} type="button" role="menuitem" onClick={() => create(value === 'GITLAB' ? 'GITLAB' : 'GITHUB')}>
-            <SourceIcon source="issue" size={16} />{PROVIDER[value]} issue{workspace && <small>{repoOf(workspace)}</small>}</button>)}
-          {jiraConnected && <button type="button" role="menuitem" onClick={() => create('JIRA')}><SourceIcon source="jira" size={16} />Jira ticket</button>}
-          <button type="button" role="menuitem" onClick={() => create('LOCAL')}><LockKeyhole size={16} aria-hidden="true" />Local work item</button>
-          <button type="button" role="menuitem" onClick={() => create('EPIC')}><Layers size={16} aria-hidden="true" />Epic<small>Local, kept in Shifting</small></button>
-        </div>}
+      <select className="wi-source" aria-label="Source" value={tab} onChange={event => setTab(event.target.value as Tab)}>
+        {tabs.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+      </select>
+      <div className="wi-head__actions">
+        {own === null && syncedAt !== null && <span className="wi-muted" title={new Date(syncedAt).toLocaleString()}>Synced {relativeTime(syncedAt)}</span>}
+        {own === null && <Button variant="ghost" size="icon-sm" type="button" className="wi-sync" aria-label="Sync now" title={syncedAt ? `Sync now · Synced ${relativeTime(syncedAt)}` : 'Sync now'} disabled={syncing}
+          onClick={() => { void sync(); }}><RefreshCw size={16} aria-hidden="true" className={syncing ? 'is-spinning' : undefined} /></Button>}
+        <div className="wi-new">
+          <Button size="sm" type="button" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><Plus size={16} aria-hidden="true" />New<ChevronDown size={16} aria-hidden="true" /></Button>
+          {menu && <div role="menu" className="wi-menu" aria-label="New">
+            <button type="button" role="menuitem" onClick={() => { setMenu(false); setTab(tab === 'GITHUB' || tab === 'GITLAB' || tab === 'JIRA' ? 'ALL' : tab); composer.current?.focus(); }}>
+              <Sparkles size={16} aria-hidden="true" className="wi-ai" />Describe it to the agent</button>
+            <hr />
+            {providers.map(value => <button key={value} type="button" role="menuitem" onClick={() => create(value === 'GITLAB' ? 'GITLAB' : 'GITHUB')}>
+              <SourceIcon source="issue" size={16} />{PROVIDER[value]} issue{workspace && <small>{repoOf(workspace)}</small>}</button>)}
+            {jiraConnected && <button type="button" role="menuitem" onClick={() => create('JIRA')}><SourceIcon source="jira" size={16} />Jira ticket</button>}
+            <button type="button" role="menuitem" onClick={() => create('LOCAL')}><LockKeyhole size={16} aria-hidden="true" />Local work item</button>
+            <button type="button" role="menuitem" onClick={() => create('EPIC')}><Layers size={16} aria-hidden="true" />Epic<small>Local, kept in Shifting</small></button>
+          </div>}
+        </div>
       </div>
     </header>
-    {own === null && <div className="wi-filters" role="group" aria-label="Filters">
+    {own === null && <div className="wi-filters" role="group" aria-label="Filters" ref={measureFilters}>
       <label className="wi-search"><Search size={16} aria-hidden="true" />
-        <input type="search" aria-label="Search work items" placeholder="Search title, #number or @author" value={query} onChange={event => setQuery(event.target.value)} /></label>
-      <span className="wi-divider" aria-hidden="true" />
+        <input type="search" aria-label="Search work items" placeholder="Title, #number or @author" value={query} onChange={event => setQuery(event.target.value)} /></label>
       <span className="wi-chip is-on"><CircleDot size={16} aria-hidden="true" className="wi-state" />{GROUPS.find(([value]) => value === group)?.[1]}
         <ChevronDown size={16} aria-hidden="true" className="wi-muted" />
         <select aria-label="State" value={group} onChange={event => setGroup(event.target.value as Group)}>
           {GROUPS.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
         </select></span>
-      {workspace === null && <FilterChip name="Repository" value={repository} options={repositories.map(value => [value, value])} onChange={setRepository} />}
-      <FilterChip name="Label" value={label} options={labels.map(value => [value, value])} onChange={setLabel} />
-      <FilterChip name="Assignee" value={assignee} options={people.map(value => [value, value])} onChange={setAssignee} />
-      <FilterChip name="Kind" value={kind} options={Object.entries(KIND_LABELS)} onChange={setKind} />
-      <FilterChip name="Epic" value={epic} options={epics.map(row => [row.work?.isEpic ? `LOCAL:${row.id}` : row.id, row.title])} onChange={setEpic} />
-      {filtering && <Button variant="ghost" size="sm" type="button" className="wi-clear" onClick={clear}>Clear filters<X size={16} aria-hidden="true" /></Button>}
+      {compactFilters && <button type="button" className={`wi-chip wi-more${filterCount ? ' is-on' : ''}`} popoverTarget={filtersId} aria-haspopup="dialog">
+        <SlidersHorizontal size={14} aria-hidden="true" />Filters{filterCount > 0 && <span className="wi-count">{filterCount}</span>}
+      </button>}
+      <div className="wi-options" id={filtersId} popover={compactFilters ? 'auto' : undefined}
+        role={compactFilters ? 'dialog' : 'group'} aria-label="More filters">
+        {workspace === null && <FilterChip name="Repository" value={repository} options={repositories.map(value => [value, value])} onChange={setRepository} />}
+        <FilterChip name="Label" value={label} options={labels.map(value => [value, value])} onChange={setLabel} />
+        <FilterChip name="Assignee" value={assignee} options={people.map(value => [value, value])} onChange={setAssignee} />
+        <FilterChip name="Kind" value={kind} options={Object.entries(KIND_LABELS)} onChange={setKind} />
+        <FilterChip name="Epic" value={epic} options={epics.map(row => [row.work?.isEpic ? `LOCAL:${row.id}` : row.id, row.title])} onChange={setEpic} />
+      </div>
+      {filtering && <Button variant="ghost" size="icon-sm" type="button" className="wi-clear" aria-label="Clear filters" title="Clear filters" onClick={clear}><X size={16} aria-hidden="true" /></Button>}
     </div>}
     {own ?? <div className="wi-body">
       <section className="wi-list" aria-label="Work items">

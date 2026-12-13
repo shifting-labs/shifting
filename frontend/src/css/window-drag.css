@@ -8,7 +8,7 @@
   content: '';
   position: absolute;
   inset: 0 0 auto;
-  height: 40px;
+  height: var(--window-row-height);
   pointer-events: none;
 }
 

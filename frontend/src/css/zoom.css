@@ -43,9 +43,9 @@
   background: var(--scrim);
   /* The window row is chrome too: dimming the list under it would split the window buttons between the light rail
      and the backdrop. With the list open the row is the list's top 40 px; with it hidden, the whole top bar. */
-  clip-path: polygon(var(--work-list-width, 0px) 0, 100% 0, 100% 100%, 0 100%, 0 40px, var(--work-list-width, 0px) 40px);
+  clip-path: polygon(var(--work-list-width, 0px) 0, 100% 0, 100% 100%, 0 100%, 0 var(--window-row-height), var(--work-list-width, 0px) var(--window-row-height));
 }
 .browser-workspace.is-banded .zoom-scrim {
-  top: 40px;
+  top: var(--window-row-height);
   clip-path: none;
 }

@@ -431,17 +431,18 @@ function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef:
           </button>
         </div>
         <Button variant="outline" size="sm" type="button" onClick={() => move({ cursor: today })}>Today</Button>
-        <h2 className="cal-title">{viewTitle(view, cursor)}</h2>
-        <span className="cal-top__grow" />
-        <Button variant="ghost" size="icon-sm" type="button" className="cal-quiet" aria-label="Refresh" title="Refresh" onClick={refresh}>
-          <RefreshCw aria-hidden="true" />
-        </Button>
-        <Button size="sm" variant="outline" type="button" aria-label="Reminder" title="Reminder" onClick={() => setForm({ reminder: null })}><AlarmClock aria-hidden="true" /><span className="cal-label">Reminder</span></Button>
-        {accounts.length > 0 && <Button size="sm" type="button" aria-label="Event" title="Event" onClick={layer.create}><Plus aria-hidden="true" /><span className="cal-label">Event</span></Button>}
-        <span className="cal-wide"><Button variant="ghost" size="icon-sm" type="button" className="cal-quiet" aria-expanded={!folded}
-          aria-label={folded ? 'Show the right column' : 'Hide the right column'} title={folded ? 'Show the right column' : 'Hide the right column'} onClick={() => setFolded(!folded)}>
-          {folded ? <PanelRightOpen aria-hidden="true" /> : <PanelRightClose aria-hidden="true" />}
-        </Button></span>
+        <div className="cal-top__actions">
+          <h2 className="cal-title">{viewTitle(view, cursor)}</h2>
+          <Button variant="ghost" size="icon-sm" type="button" className="cal-quiet" aria-label="Refresh" title="Refresh" onClick={refresh}>
+            <RefreshCw aria-hidden="true" />
+          </Button>
+          <Button size="sm" variant="outline" type="button" aria-label="Reminder" title="Reminder" onClick={() => setForm({ reminder: null })}><AlarmClock aria-hidden="true" /><span className="cal-label">Reminder</span></Button>
+          {accounts.length > 0 && <Button size="sm" type="button" aria-label="Event" title="Event" onClick={layer.create}><Plus aria-hidden="true" /><span className="cal-label">Event</span></Button>}
+          <span className="cal-wide"><Button variant="ghost" size="icon-sm" type="button" className="cal-quiet" aria-expanded={!folded}
+            aria-label={folded ? 'Show the right column' : 'Hide the right column'} title={folded ? 'Show the right column' : 'Hide the right column'} onClick={() => setFolded(!folded)}>
+            {folded ? <PanelRightOpen aria-hidden="true" /> : <PanelRightClose aria-hidden="true" />}
+          </Button></span>
+        </div>
       </header>
       {(storyError ?? reportError ?? (data === null ? error : null)) !== null && (
         <div className="cal-note" role="alert">{storyError ?? reportError ?? error}</div>

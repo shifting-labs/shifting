@@ -46,8 +46,9 @@
 .cir-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 28px 32px; }
 
 /* The page title is the circle switcher. */
-.cir-switcher { flex: 0 1 auto; min-width: 0; }
-.cir-switcher__button { display: flex; align-items: center; gap: 8px; margin-left: -6px; padding: 4px 8px 4px 6px; border: 0; border-radius: var(--radius-md);
+.cir-switcher { display: flex; align-items: center; flex: 0 1 auto; min-width: 0; }
+.cir-switcher h1 { min-width: 0; }
+.cir-switcher__button { display: flex; max-width: 100%; align-items: center; gap: 8px; padding: 0 6px; border: 0; border-radius: var(--radius-md);
   background: transparent; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; }
 .cir-switcher__button:hover, .cir-switcher__button[aria-expanded="true"] { background: var(--accent); }
 .cir-switcher__button > svg { flex: none; color: var(--muted-foreground); }

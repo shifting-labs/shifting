@@ -41,7 +41,7 @@
  * row's line across the whole column. It stays put while the column scrolls under it, so nothing passes behind the window's buttons;
  * its line shows only while something is under it.
  */
-.home-main.is-window { padding-top: 0; scroll-padding-top: calc(40px + var(--space-4)); }
+.home-main.is-window { padding-top: 0; scroll-padding-top: calc(var(--window-row-height) + var(--space-4)); }
 .home-main.is-window > .home-top {
   position: sticky;
   top: 0;
@@ -51,10 +51,8 @@
   gap: var(--space-2);
   width: auto;
   max-width: none;
-  min-height: 40px;
+  min-height: var(--window-row-height);
   margin-inline: calc(-1 * var(--space-6)) calc(9px - var(--space-6));
-  /* With the column folded and the list hidden, the row starts after the window's buttons, as every page's top bar does there. */
-  padding: 2px calc(var(--space-6) - 9px) 2px max(var(--space-6), var(--window-row-inset, 0px));
   background: var(--background);
   container-type: scroll-state;
 }
@@ -64,6 +62,7 @@
 }
 .home-top__tabs { flex: 1; min-width: 0; font-size: 14px; font-weight: 450; }
 .home-top__tabs > .upfront__bar { min-height: 32px; }
+.home-top__tabs :is(.mw-tab, .mw-select) { height: 32px; max-width: 100%; font-size: var(--font-size-lg); }
 
 /* Shared card base for Home. */
 .home-card {

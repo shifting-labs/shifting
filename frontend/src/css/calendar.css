@@ -156,12 +156,11 @@ button.cal-plan__title:hover { text-decoration: underline; }
 
 /* The frame: a header over the calendars, the view, and the day beside it. */
 .cal-page :where(h1, h2, h3, p) { margin: 0; }
-/* The window row's height, so the header lines up with the window's buttons; with the list hidden it starts after them, as every page's top bar does. */
-.cal-top { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 40px; padding: 2px 16px 2px max(24px, var(--window-row-inset, 0px));
+.cal-top { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: var(--window-row-height); padding: 0 24px;
   box-sizing: border-box; border-bottom: var(--divider-width, 1px) solid var(--cal-border); }
 .cal-top h1 { font-size: 18px; line-height: 28px; font-weight: 600; }
-.cal-title { min-width: 0; font-size: 14px; line-height: 20px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cal-top__grow { flex: 1; }
+.cal-top__actions { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; gap: 8px; }
+.cal-title { min-width: 0; margin-right: auto; font-size: var(--font-size-lg); line-height: 20px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cal-quiet { color: var(--cal-text2); }
 .cal-page > .cal-note { margin: 0; padding: 8px 24px; }
 .cal-body { position: relative; flex: 1; min-height: 0; display: flex; }
@@ -490,14 +489,11 @@ button.cal-peekrow:hover { background: color-mix(in oklab, var(--cal-hover) 70%,
   background: var(--cal-bg); color: var(--foreground); font: inherit; font-size: 12px; line-height: 16px; white-space: nowrap; cursor: pointer; }
 .cal-chip:hover { background: var(--cal-hover); }
 
-/* A narrow page, as beside a page, keeps the grid whole: the calendars column goes first, then the right column with its toggle; the
-   header keeps one row, its buttons as icons, without the page's name and star, and the date gives way last. Last in the file, so
-   these win over the columns' own rules. */
+/* On narrow pages the date and its actions wrap together below the view controls. */
 @container (max-width: 1060px) {
   .cal-sources { display: none; }
 }
 .cal-wide { display: contents; }
 @container (max-width: 860px) {
-  .cal-col, .cal-top :is(h1, .cal-wide, .cal-label) { display: none; }
-  .cal-top { flex-wrap: nowrap; }
+  .cal-col, .cal-top :is(.cal-wide, .cal-label) { display: none; }
 }

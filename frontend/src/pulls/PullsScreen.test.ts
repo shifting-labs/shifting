@@ -326,9 +326,9 @@ function tabLabels(tab: PullTab, width = 640): string[] {
 }
 
 describe('responsive tab slots', () => {
-  it('gives the pane two tabs under 320px, three under 430px, and never more than four', () => {
-    expect([288, 300, 319, 320, 352, 429, 430, 640, 1200].map(tabSlots))
-      .toEqual([2, 2, 2, 3, 3, 3, 4, 4, 4]);
+  it('keeps one to four tabs in the space left by the window controls', () => {
+    expect([220, 259, 260, 300, 319, 320, 352, 429, 430, 640, 1200].map(tabSlots))
+      .toEqual([1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4]);
   });
 
   it('fills slots from the fixed order, so a tab never moves as the pane resizes', () => {
@@ -348,7 +348,7 @@ describe('responsive tab slots', () => {
   });
 
   it('keeps every filter reachable, on a tab or in the menu', () => {
-    for (const width of [288, 300, 352, 430, 640]) {
+    for (const width of [220, 288, 300, 352, 430, 640]) {
       for (const item of PULL_TABS) {
         const visible = visibleTabs(item.key, width);
         expect(visible).toContain(item.key);
@@ -406,7 +406,7 @@ describe('the strip never overflows its row', () => {
       expect.arrayContaining(['background: var(--accent)', 'color: var(--foreground)', 'font-weight: 600']),
     );
     expect(declarations('.pulls-tab')).toEqual(
-      expect.arrayContaining(['flex: none', 'padding: 4px 8px', 'border-radius: var(--radius-sm)', 'font-size: 12px']),
+      expect.arrayContaining(['flex: none', 'padding: 4px 8px', 'border-radius: var(--radius-sm)', 'font-size: var(--font-size-lg)']),
     );
   });
 
@@ -415,7 +415,7 @@ describe('the strip never overflows its row', () => {
       expect(declarations(selector), selector).toContain('flex: none');
     }
     expect(declarations('.pulls-toolbar__spacer')).toEqual(expect.arrayContaining(['flex: 1', 'min-width: 6px']));
-    expect(declarations('.pulls-toolbar .pulls-toolbar-button')).toContain('flex: 0 0 26px');
+    expect(declarations('.pulls-toolbar .pulls-toolbar-button')).toContain('flex: none');
     expect(properties('.pulls-toolbar')).not.toContain('overflow');
   });
 

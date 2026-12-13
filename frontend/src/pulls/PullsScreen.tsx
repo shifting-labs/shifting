@@ -208,11 +208,11 @@ export function shortcutTab(event: Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'c
 }
 
 /**
- * Tabs the strip has room for at a pane width. Four is a cap rather than a
+ * Tabs the strip has room for inside the toolbar. Four is a cap rather than a
  * fit: a fifth tab still fits a wide pane but stops being scannable.
  */
 export function tabSlots(width: number) {
-  return width < 320 ? 2 : width < 430 ? 3 : 4;
+  return width < 260 ? 1 : width < 320 ? 2 : width < 430 ? 3 : 4;
 }
 
 /**
@@ -246,7 +246,7 @@ export function PullFilterTabs({ tab, searching, counts, width, panelId, onSelec
   /** A search overrides the filter, so no tab reads as selected while one runs. */
   searching: boolean;
   counts: string[];
-  /** Of the list pane, not the window: the list also renders beside the detail pane. */
+  /** Available after the window controls and Assistant have taken their space. */
   width: number;
   panelId: string;
   onSelect: (tab: PullTab) => void;
@@ -640,7 +640,7 @@ function PullsContent({
   useEffect(() => {
     const node = toolbar.current;
     if (node === null) return;
-    const observer = new ResizeObserver(entries => setToolbarWidth(entries[0].borderBoxSize[0].inlineSize));
+    const observer = new ResizeObserver(entries => setToolbarWidth(entries[0].contentRect.width));
     observer.observe(node);
     return () => observer.disconnect();
   }, []);

@@ -89,9 +89,19 @@
   display: flex;
   flex: none;
   align-items: center;
+  min-height: var(--window-row-height);
   gap: 4px;
-  padding: 8px 10px;
+  padding: 0 10px;
   border-bottom: var(--divider-width) solid var(--border);
+}
+
+/* A very narrow split cannot hold even one filter and both actions after Forward. */
+.browser-workspace.is-banded .app-content > .pulls-page > .pulls-list { container: pull-list / inline-size; }
+@container pull-list (width < 380px) {
+  .browser-workspace.is-banded .pulls-list > .pulls-toolbar {
+    padding-left: 10px;
+    padding-block: calc(var(--window-row-height) + var(--space-1)) var(--space-1);
+  }
 }
 
 /* Anchors the overflow menu, so no ancestor of the strip may clip. */
@@ -112,18 +122,19 @@
 
 .pulls-toolbar__spacer { min-width: 6px; flex: 1; }
 
-.pulls-toolbar .pulls-toolbar-button { width: 26px; height: 26px; flex: 0 0 26px; }
+.pulls-toolbar .pulls-toolbar-button { flex: none; }
 
 .pulls-tab {
   display: inline-flex;
   flex: none;
   align-items: center;
+  height: 32px;
   padding: 4px 8px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--font-size-lg);
   font-weight: 400;
   white-space: nowrap;
 }
@@ -132,7 +143,7 @@
 
 .pulls-tab-more {
   display: inline-flex;
-  height: 26px;
+  height: 32px;
   flex: none;
   align-items: center;
   justify-content: center;
@@ -149,7 +160,7 @@
   position: absolute;
   z-index: 6;
   top: calc(100% + 6px);
-  left: 0;
+  left: -6px;
   width: 218px;
   box-sizing: border-box;
   padding: 4px;
@@ -1483,6 +1494,10 @@
 
 /* ── Top bar ──────────────────────────────────────────────────────────────── */
 
+.pulls-list ~ .pull-detail .pull-detail__bar {
+  height: var(--window-row-height);
+  min-height: var(--window-row-height);
+}
 :root .pull-detail__bar { border-color: var(--border); background: var(--background); }
 :root .pull-detail__bar :is(.tb-icon, .tb-view, .tb-link) { height: 32px; border-radius: var(--radius-md); }
 :root .pull-detail__bar :is(.tb-icon, .tb-view) { min-width: 32px; }

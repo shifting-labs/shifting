@@ -661,9 +661,12 @@ function AppContent() {
   const inSettings = settingsPage !== null;
   const listHidden = inSettings ? settingsNavHidden : workListHidden;
   const toggleList = useCallback(() => {
+    // Keep the divider where it is. Folding gives the space back to the app,
+    // even when the browser's preferred width was clamped to fit.
+    if (besideShown && !listHidden) setWantedBesideWidth(pageBesideWidth);
     if (inSettings) setSettingsNavHidden(value => !value);
     else toggleWorkList();
-  }, [inSettings, toggleWorkList]);
+  }, [besideShown, listHidden, pageBesideWidth, inSettings, toggleWorkList]);
 
   const loadSettingsWorkspaces = useCallback(() => {
     void window.bridge.listWorkspaces().then(setSettingsWorkspaces).catch(() => {});
@@ -967,7 +970,7 @@ function AppContent() {
 
   return (
     <FocusBreakProvider>
-    <div className={`browser-workspace${browserOpen ? ' is-browsing' : ''}${besideShown ? ' is-beside' : ''}${listHidden && !inSettings ? ' is-banded' : ''}${windowState.fullScreen ? ' is-full-screen' : ''}${windowState.focused ? '' : ' is-inactive'}`} style={{
+    <div className={`browser-workspace${browserOpen ? ' is-browsing' : ''}${besideShown ? ' is-beside' : ''}${listHidden ? ' is-banded' : ''}${windowState.fullScreen ? ' is-full-screen' : ''}${windowState.focused ? '' : ' is-inactive'}`} style={{
       '--browser-rail-width': inSettings ? '0px' : `${RAIL_WIDTH}px`,
       '--page-beside-width': `${besideShown ? pageBesideWidth : 0}px`,
       '--work-list-width': listHidden ? '0px' : `${workListPane.width}px`,

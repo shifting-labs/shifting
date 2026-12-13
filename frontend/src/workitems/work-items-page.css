@@ -1,7 +1,8 @@
 /* One Work items page: a title row with the source tabs, a filter bar, the list with its composer, and the detail. */
-.wi-page { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--background); color: var(--foreground); }
-.wi-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; min-height: 60px; padding: 8px 24px; box-sizing: border-box; }
-.wi-head h1 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; }
+.wi-page { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--background); color: var(--foreground); container: work-items / inline-size; }
+.wi-head { display: flex; align-items: center; gap: 12px; padding: 4px 24px; container: work-heading / inline-size; }
+.wi-head h1 { margin: 0; font: 600 var(--font-size-xl)/32px var(--font-sans); white-space: nowrap; }
+.wi-head__actions { display: flex; align-items: center; justify-content: flex-end; flex: 1; gap: 8px; white-space: nowrap; container: work-actions / inline-size; }
 .wi-spacer { flex: 1; }
 .wi-muted { color: var(--muted-foreground); font-size: 13px; }
 .wi-mono { font-family: var(--font-mono); }
@@ -18,9 +19,9 @@ textarea.wi-input { padding: 10px 12px; line-height: 22px; resize: vertical; }
     linear-gradient(135deg, var(--muted-foreground) 50%, transparent 50%) right 11px center / 5px 5px no-repeat; }
 .wi-select.is-quiet { min-height: 28px; border-color: transparent; color: var(--muted-foreground); font-size: 13px; }
 .wi-input:focus-visible, .wi-select:focus-visible { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); }
-.wi-search { display: flex; align-items: center; gap: 8px; width: 320px; height: 32px; padding: 0 10px; box-sizing: border-box; border: 1px solid var(--input);
+.wi-search { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 120px; max-width: 360px; height: 32px; padding: 0 10px; box-sizing: border-box; border: 1px solid var(--input);
   border-radius: var(--radius-md); background: color-mix(in oklch, var(--foreground) 4%, transparent); color: var(--muted-foreground); }
-.wi-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--foreground); font: inherit; font-size: 13px; }
+.wi-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--foreground); font: inherit; font-size: 13px; text-overflow: ellipsis; }
 
 .wi-new { position: relative; }
 .wi-menu { position: absolute; z-index: 20; top: calc(100% + 6px); right: 0; width: 300px; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius-lg);
@@ -31,28 +32,52 @@ textarea.wi-input { padding: 10px 12px; line-height: 22px; resize: vertical; }
 .wi-menu small { margin-left: auto; color: var(--muted-foreground); font-size: 12px; }
 .wi-menu hr { margin: 6px 4px; border: 0; border-top: 1px solid var(--border); }
 
-.wi-tabs { display: flex; flex-wrap: wrap; gap: 2px; }
+.wi-tabs { display: flex; gap: 2px; }
 .wi-tabs [role="tab"] { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 0; border-radius: var(--radius-md);
   background: transparent; color: var(--muted-foreground); font: inherit; font-size: 14px; cursor: pointer; }
 .wi-tabs [role="tab"]:hover { color: var(--foreground); }
 .wi-tabs [role="tab"][aria-selected="true"] { background: var(--muted); color: var(--foreground); }
 .wi-count { padding: 0 6px; border-radius: 999px; background: color-mix(in oklch, var(--foreground) 8%, transparent); font-size: 12px; line-height: 18px;
   font-variant-numeric: tabular-nums; }
-.wi-sync { margin-left: -14px; }
+.wi-source { display: none; min-width: 0; height: 32px; padding: 0 8px; border: 0; border-radius: var(--radius-md); background: var(--muted); color: inherit; font: inherit; }
+/* Source tabs vary by account. Show the timestamp only if it fits beside Sync and New. */
+@container work-actions (width < 280px) {
+  .wi-head__actions > .wi-muted { display: none; }
+}
+@container work-heading (width < 820px) {
+  .wi-tabs:has(> :nth-child(4)) [aria-selected="false"] .wi-count { display: none; }
+}
+@container work-heading (width < 680px) {
+  .wi-tabs .wi-count { display: none; }
+  .wi-tabs [role="tab"] { padding-inline: 6px; }
+}
+@container work-heading (width < 510px) {
+  .wi-tabs { display: none; }
+  .wi-source { display: block; }
+}
 .wi-sync .is-spinning { animation: wi-spin 1s linear infinite; }
 @keyframes wi-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .wi-sync .is-spinning { animation: none; } }
 
-/* The filter bar: search, then a chip per filter; a chip is dashed until it holds a value, and its native menu lies over it. */
-.wi-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 24px 12px; border-bottom: 1px solid var(--border); }
-.wi-divider { width: 1px; height: 20px; margin: 0 4px; background: var(--border); }
-.wi-chip { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; box-sizing: border-box;
-  border: 1px dashed color-mix(in oklch, var(--foreground) 20%, transparent); border-radius: var(--radius-md); color: var(--muted-foreground); font-size: 13px; }
-.wi-chip:hover { color: var(--foreground); }
-.wi-chip.is-on { border-style: solid; border-color: var(--input); background: var(--card); color: var(--foreground); }
+/* The filter row keeps its height as values are picked and cleared. */
+.wi-filters { display: flex; flex: none; align-items: center; gap: 6px; padding: 2px 24px 6px; border-bottom: var(--divider-width) solid var(--border); }
+.wi-options:not([popover]) { display: flex; min-width: 0; gap: 6px; }
+.wi-chip { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 8px; box-sizing: border-box;
+  border: 1px solid transparent; border-radius: var(--radius-md); background: transparent; color: var(--muted-foreground); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; }
+.wi-chip > svg { flex: none; }
+.wi-more { anchor-name: --wi-filters; }
+.wi-chip:hover, .wi-more:has(+ :popover-open) { background: var(--muted); color: var(--foreground); }
+.wi-chip.is-on, .wi-more { border-color: var(--input); color: var(--foreground); }
+.wi-options .wi-chip.is-on { min-width: 0; background: var(--muted); }
+.wi-options:not([popover]) .is-on .wi-chip__name { display: none; }
 .wi-chip:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); }
 .wi-chip select { position: absolute; inset: 0; width: 100%; opacity: 0; font: inherit; cursor: pointer; }
-.wi-chip__value { max-width: 220px; overflow: hidden; padding: 0 6px; border-radius: var(--radius-sm); background: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.wi-chip__value { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.wi-options[popover] { position: fixed; position-anchor: --wi-filters; inset: auto; top: calc(anchor(bottom) + 6px); right: anchor(right); margin: 0; width: 280px; padding: 6px;
+  border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--popover); box-shadow: var(--shadow-md); }
+.wi-options[popover] .wi-chip { display: flex; gap: 8px; border: 0; color: var(--foreground); }
+.wi-options[popover] .wi-chip__name { margin-right: auto; }
+.wi-options[popover] .wi-chip__value { color: var(--muted-foreground); }
 .wi-state { color: var(--success-text); }
 .wi-clear { color: var(--muted-foreground); }
 
@@ -109,9 +134,10 @@ textarea.wi-input { padding: 10px 12px; line-height: 22px; resize: vertical; }
 .wi-talk__reply { display: flex; gap: 8px; }
 .wi-talk__reply .wi-input { flex: 1; }
 
-@media (max-width: 760px) {
+/* A web page can narrow this pane without resizing the window. */
+@container work-items (max-width: 760px) {
   .wi-body { flex-direction: column; }
-  .wi-list { flex-basis: auto; border-right: 0; border-bottom: 1px solid var(--border); }
-  .wi-search { width: 100%; }
-  .wi-divider { display: none; }
+  .wi-list { flex: 1; min-height: 0; border-right: 0; border-bottom: 1px solid var(--border); }
+  .wi-detail:has(> .wi-empty:only-child) { display: none; }
+  .wi-search { max-width: none; }
 }

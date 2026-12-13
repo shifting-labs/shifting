@@ -151,6 +151,7 @@
   --font-size-sm:  12px; /* compact supporting text */
   --font-size-lg:  14px; /* section headings */
   --font-size-xl:  18px; /* page titles */
+  --window-row-height: 40px;
 
   /* One visual contract for every app left navigation. */
   --left-nav-font-weight: 400;
@@ -725,7 +726,7 @@ samp {
 .app-sidebar.is-resizing .app-sidebar__resize::after { background: var(--info); }
 
 /* The window row sits over this band. */
-.app-sidebar__traffic { flex: 0 0 40px; }
+.app-sidebar__traffic { flex: 0 0 var(--window-row-height); }
 
 /* macOS's own sizes: 12 px buttons, 20 px apart. */
 .app-sidebar__lights {

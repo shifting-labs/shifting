@@ -21,8 +21,7 @@ import { prDetail } from '../pulls/fixtures/pullRequest';
 import { JIRA_CHANGED, type JiraConnection } from '../jira/contracts';
 import type { Bridge, InAppBrowserState, PullRequestRoute, WorkspaceDto } from '../types';
 import { assert, settle, until, element, changeInput } from './harness';
-import '../css/base.css';
-import '../css/inapp-browser.css';
+import '../index.css';
 
 const connected: JiraConnection = {
   id: 'connection', authType: 'api_token', tokenEmail: 'alex@example.com', state: 'connected',
@@ -176,14 +175,15 @@ export async function run(): Promise<{ name: string }[]> {
     const icon = jiraButton()?.querySelector('svg');
     const column = document.querySelector('#browser-rail');
     assert(icon !== null && icon !== undefined && column !== null, 'Folded, Jira keeps its icon');
-    const bounds = icon.getBoundingClientRect();
     const columnBounds = column.getBoundingClientRect();
-    assert(bounds.width === 16 && bounds.left >= columnBounds.left && bounds.right <= columnBounds.right, 'The Jira outline fits the folded column');
     assert(getComputedStyle(icon).fill === 'none', 'The Jira icon stays an outline');
     assert([...column.querySelectorAll('.app-sidebar__label')].every(part => getComputedStyle(part).display === 'none'), 'The folded column shows no names');
-    for (const control of column.querySelectorAll<HTMLElement>('[aria-label="Jira"], [aria-label="Home"]')) {
+    for (const control of column.querySelectorAll<HTMLElement>('[aria-label="Places"] button')) {
       const box = control.getBoundingClientRect();
       assert(box.height === 34 && box.left >= columnBounds.left && box.right <= columnBounds.right, `${control.ariaLabel} is an icon button inside the folded column`);
+      const bounds = control.querySelector('svg')?.getBoundingClientRect();
+      assert(bounds?.width === 18 && bounds.height === 18 && bounds.left === box.left + (box.width - bounds.width) / 2
+        && bounds.top === box.top + (box.height - bounds.height) / 2, `${control.ariaLabel} uses a centered 18px icon`);
     }
 
     const go = async (target: AppNavigationTarget, hash = `#/${target}`) => {
@@ -200,6 +200,15 @@ export async function run(): Promise<{ name: string }[]> {
     }
     await go('shortcuts', '#/settings/app/shortcuts');
     assert(document.querySelector('.setw-page h1')?.textContent === 'Keyboard shortcuts', 'Help opens the shortcut reference in Settings');
+    for (const folded of [true, false]) {
+      element<HTMLButtonElement>('.window-bar .work-toggle').click();
+      await settle();
+      const title = element('.setw-page h1').getBoundingClientRect();
+      const nav = forward().getBoundingClientRect();
+      assert((document.querySelector('.app-sidebar') === null) === folded, `The settings list should be ${folded ? 'hidden' : 'visible'}`);
+      assert(title.left >= nav.right + 12 && Math.abs(title.top + title.height / 2 - nav.top - nav.height / 2) <= 1,
+        `Settings stays beside the window controls: title ${JSON.stringify(title)}, Forward ${JSON.stringify(nav)}`);
+    }
     const search = element<HTMLInputElement>('[aria-label="Search account and settings"]');
     search.focus();
     navigate(3);

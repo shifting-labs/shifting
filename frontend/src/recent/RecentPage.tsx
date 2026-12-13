@@ -251,7 +251,6 @@ export default function RecentPage({ active = true, onOpenRow }: {
       <header className="rc-head" onClick={event => event.stopPropagation()}>
         <div className="rc-head__row">
           <h1>Recent</h1>
-          <span className="rc-head__spacer" />
           <div className="rc-head__tools">
             <span className="rc-menu-anchor">
               {menuButton('range', <CalendarIcon size={14} className="rc-tool__icon" aria-hidden="true" />,
