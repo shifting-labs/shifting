@@ -230,7 +230,7 @@ export function SlackConnections({ onOpenModels }: { onOpenModels: () => void })
             <div className="setw-row-main">
               <div className="setw-row-title">Slack is not added</div>
               <div className="setw-row-sub">{view.claude || canAddCodex
-                ? 'Add Slack so @Slack in the Assistant can read it. Home\'s Slack cards come from a Slack group in the browser.'
+                ? 'Add Slack so @Slack in the Assistant can read it. Home\'s Slack cards come from Slack pages in the browser.'
                 : `Messages uses ${view.laneLabel}. Slack works with Claude or Codex accounts, so choose one for Messages first.`}</div>
             </div>
             <div className="setw-row-controls">

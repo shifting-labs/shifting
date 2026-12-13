@@ -79,7 +79,7 @@ function every(value: unknown): number {
   return value;
 }
 
-/** The Slack group's workspaces and their settings, as the backend keeps them. */
+/** The Slack pages' workspaces and their settings, as the backend keeps them. */
 export function parseSlackGroupSettings(value: unknown): SlackGroupWorkspaceDto[] {
   return list(value, 'Slack group workspaces').map(entry => {
     const view = object(entry, 'Slack group workspace');

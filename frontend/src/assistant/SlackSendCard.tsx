@@ -24,7 +24,7 @@ const MAXIMUM = 5000;
 
 /**
  * A Slack message the assistant offered, with where it goes. The user may change the words in place; Send posts them as the user through
- * the page of the same workspace in the Slack group, and Not now posts nothing. The assistant posts nothing; once answered, the receipt
+ * the same workspace's Slack page, and Not now posts nothing. The assistant posts nothing; once answered, the receipt
  * says what became of it and the card goes.
  */
 export default function SlackSendCard({ item, answered, onAnswered }: {
@@ -41,14 +41,14 @@ export default function SlackSendCard({ item, answered, onAnswered }: {
   const posted = useRef(false);
   if (item.slack == null || answered) return null;
   const { serverId, channelId, threadTs } = item.slack;
-  // @Slack reads through a Settings → Slack sign-in; the same workspace in the Slack group, matched by its name, posts.
+  // @Slack reads through a Settings → Slack sign-in; the same workspace's Slack page, matched by its name, posts.
   const name = view?.workspaces.find(workspace => workspace.serverId === serverId)?.profile?.workspace;
   const team = groups.find(workspace => name !== undefined && name !== '' && workspace.name === name)?.team ?? null;
   const to = [item.slack.to, workspaces.get(item.slack.serverId), item.slack.threadTs != null ? 'in its thread' : undefined]
     .filter(part => part !== undefined).join(' · ');
   const answer = (words: string | null) => run(async () => {
     if (words !== null && !posted.current) {
-      if (team === null) throw new Error('Add this workspace\'s page to a Slack group to send from here.');
+      if (team === null) throw new Error('Open this workspace as a Slack page to send from here.');
       await window.bridge.sendSlack({ team, channelId, threadTs, text: words });
       posted.current = true;
     }
@@ -59,7 +59,7 @@ export default function SlackSendCard({ item, answered, onAnswered }: {
     <OfferForm label="Offered Slack message" busy={busy} error={error} ready={text.trim() !== '' && team !== null} save="Send" saving="Sending…"
       onSave={() => void answer(text.trim())} onNotNow={() => void answer(null)}
       head={<div className="assistant-draft__head"><SlackMark size={14} /><span>To {to}</span></div>}
-      note={<span className="assistant-draft__note">{team === null ? 'Add this workspace’s page to a Slack group to send' : 'Posts as you in Slack'}</span>}>
+      note={<span className="assistant-draft__note">{team === null ? 'Open this workspace as a Slack page to send' : 'Posts as you in Slack'}</span>}>
       <textarea className="assistant-draft__body" aria-label="Slack message" value={text} maxLength={MAXIMUM} disabled={busy}
         onChange={event => setText(event.target.value)} />
     </OfferForm>

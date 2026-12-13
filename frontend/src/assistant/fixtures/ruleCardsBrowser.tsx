@@ -295,7 +295,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         await settle();
         const partner = fixture.host.textContent ?? '';
         assert(partner.includes('To Priya · Partner Co') && !partner.includes('in its thread'), `A new DM names the person: ${partner}`);
-        assert(partner.includes('Add this workspace’s page to a Slack group to send') && button('Send', fixture.host).disabled,
+        assert(partner.includes('Open this workspace as a Slack page to send') && button('Send', fixture.host).disabled,
           'A workspace with no page in the Slack group cannot send from here');
         show(SLACK, true);
         assert(fixture.host.querySelector('form') === null, 'An answered offer leaves only its receipt');

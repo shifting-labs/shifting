@@ -506,7 +506,7 @@ export class BrowserTabs {
     this.sleepCheck = setInterval(() => this.sleepUnused(), SLEEP_CHECK_MS).unref();
   }
 
-  /** Shifting reads the pages of a Slack group: each one's contents go to the reader as they are made. */
+  /** Shifting reads the Slack pages: each one's contents go to the reader as they are made. */
   watchLivePages(watch: (contents: WebContents, groupId: string) => void): void {
     this.liveWatcher = watch;
     for (const tab of this.tabs.values()) if (tab.view && !tab.view.webContents.isDestroyed() && this.live(tab)) watch(tab.view.webContents, tab.state.spaceId);

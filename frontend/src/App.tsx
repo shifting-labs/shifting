@@ -218,7 +218,7 @@ function AppContent() {
     setRailPeek(false);
     if (page) browserAction(window.bridge.selectInAppBrowserTab(page.id));
   }, [browserAction, browserGroups]);
-  // A Slack card's Open in Slack shows the group's page beside the app.
+  // A Slack card's Open in Slack shows its Slack page beside the app.
   useEffect(() => {
     const show = (event: Event) => {
       const tabId = (event as CustomEvent<unknown>).detail;

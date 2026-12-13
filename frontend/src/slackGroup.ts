@@ -17,7 +17,7 @@ import { pageTeam } from './browserGroups';
 import { writePrivateJson } from './privateFile';
 
 /**
- * Reads a Slack group's pages. A page Shifting reads is Slack's own web app, signed in by the user; Shifting listens to
+ * Reads the Slack pages. A page Shifting reads is Slack's own web app, signed in by the user; Shifting listens to
  * the messages Slack sends that page (Electron's debugger, network events only), and asks Slack's API from inside a page
  * of the group, at the page's own origin with the token the page keeps, so the token never leaves the page. What it reads
  * goes to the backend, which decides what reaches Home.
@@ -227,7 +227,7 @@ export class SlackGroupReader {
 
   /** One pass: tell the backend which workspaces are signed in, then check each one without a live page that is due. */
   async tick(): Promise<void> {
-    // Without a Slack group there is nothing to read and nothing to ask the backend.
+    // Without a Slack page there is nothing to read and nothing to ask the backend.
     if (this.pages.size === 0) return;
     const signedIn = await this.signedIn();
     const live = new Set([...this.pages.values()].flatMap(page => pageTeam(page.contents.getURL()) ?? []));
@@ -246,7 +246,7 @@ export class SlackGroupReader {
   /** A thread, read through a page signed in to its workspace; Shifting's other features read it from the backend next. */
   async thread(team: string, channel: string, ts: string): Promise<GroupThread> {
     const page = await this.pageFor(team);
-    if (!page) throw new Error('Open a page of the Slack group first.');
+    if (!page) throw new Error('Open a Slack page first.');
     const answer = await this.call(page, team, 'conversations.replies', { channel, ts, limit: 200 });
     if (!answer) throw new Error('Slack didn\'t return the thread. Try again.');
     const posts = [];
@@ -265,7 +265,7 @@ export class SlackGroupReader {
     const address = new URL(url);
     if (address.protocol !== 'https:' || address.hostname !== 'files.slack.com') throw new Error('That isn\'t a Slack picture.');
     const page = [...this.pages.values()].find(found => !found.contents.isDestroyed());
-    if (!page) throw new Error('Open a page of the Slack group first.');
+    if (!page) throw new Error('Open a Slack page first.');
     const response = await page.contents.session.fetch(address.href, { credentials: 'include' });
     const type = response.headers.get('content-type') ?? '';
     // Without the sign-in Slack answers with its sign-in page, not the picture.
@@ -281,11 +281,11 @@ export class SlackGroupReader {
    */
   async post(team: string, channel: string, threadTs: string | null, text: string): Promise<{ permalink: string; ts: string }> {
     const page = await this.pageFor(team);
-    if (!page) throw new Error('Open a page of the Slack group first.');
+    if (!page) throw new Error('Open a Slack page first.');
     const params = { channel, text, ...(threadTs === null ? {} : { thread_ts: threadTs }) };
     const answer = await page.contents.executeJavaScript(pageCall(team, 'chat.postMessage', params)).catch(() => null) as Answer | null;
     if (!answer?.ok || typeof answer.ts !== 'string') {
-      throw new Error(answer?.error === 'not_signed_in' ? 'Sign in to this workspace in the Slack group first.'
+      throw new Error(answer?.error === 'not_signed_in' ? 'Sign in to this workspace in its Slack page first.'
         : 'Slack didn\'t confirm the message. Check Slack before you send it again.');
     }
     const posted = typeof answer.channel === 'string' ? answer.channel : channel;
@@ -309,7 +309,7 @@ export class SlackGroupReader {
   /** The channels the user is in, for the group's settings, by name. */
   async channels(team: string): Promise<{ id: string; name: string; private: boolean }[]> {
     const page = await this.pageFor(team);
-    if (!page) throw new Error('Open a page of the Slack group first.');
+    if (!page) throw new Error('Open a Slack page first.');
     const answer = await this.call(page, team, 'users.conversations', { types: 'public_channel,private_channel', exclude_archived: true, limit: 1000 });
     if (!answer) throw new Error('Slack didn\'t list the channels. Try again.');
     return (Array.isArray(answer.channels) ? answer.channels as { id: string; name?: string; is_private?: boolean }[] : [])

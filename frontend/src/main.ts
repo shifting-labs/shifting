@@ -436,7 +436,7 @@ const artifactView = new ArtifactView(() => mainWindow,
   target => backendJson(workspaceUrl(target.workspaceId, `/artifacts/${encodeURIComponent(target.artifactId)}/pages/${encodeURIComponent(target.pageId)}`))
     .then(parseArtifactPage), () => appNotices.raise());
 const browserTabs = new BrowserTabs(() => mainWindow, () => path.join(app.getPath('userData'), 'browser-tabs.json'), () => appNotices.raise());
-// A Slack group's pages are read here; what they hold goes to the backend, which decides what reaches Home.
+// Slack pages are read here; what they hold goes to the backend, which decides what reaches Home.
 const slackGroup = new SlackGroupReader({
   plan: () => backendJson<ReadingPlan>(`${backendBase()}/api/slack/group/reading`),
   events: async (team, userId, events) => {
@@ -1862,7 +1862,7 @@ function registerIpc(): void {
     await backendJson(slackUrl(event, `/group/settings/${slackId(team)}`), jsonInit('PUT', slackGroupChange(change)));
   });
   ipcMain.handle('slack-group:channels', async (_event, team: unknown) => parseSlackGroupChannels(await slackGroup.channels(slackId(team))));
-  // Points the workspace's page in the Slack group at the conversation, for Open in Slack and Put in Slack.
+  // Points the workspace's Slack page at the conversation, for Open in Slack and Put in Slack.
   ipcMain.handle('slack-group:open', async (_event, team: unknown, channel: unknown, threadTs: unknown) => {
     const workspace = slackId(team);
     const pages = browserTabs.typedPages('slack');
@@ -1883,12 +1883,12 @@ function registerIpc(): void {
     if (typeof url !== 'string') throw new Error('That isn\'t a Slack picture.');
     return slackGroup.picture(url);
   });
-  // Check now reads every workspace of the Slack group, then shows the cards after it.
+  // Check now reads every workspace the Slack pages are signed in to, then shows the cards after it.
   ipcMain.handle('slack:check', async event => {
     await slackGroup.checkAll();
     return parseSlackCards(await backendJson(slackUrl(event, '/cards')));
   });
-  // A card's thread is read in its Slack group workspace's page; the backend keeps a copy for Polish and the rest.
+  // A card's thread is read in its workspace's Slack page; the backend keeps a copy for Polish and the rest.
   ipcMain.handle('slack:thread', async (event, channelId: unknown, threadTs: unknown, team: unknown) => {
     const thread = await slackGroup.thread(slackTeam(team), slackId(channelId), slackTs(threadTs));
     await backendJson(slackUrl(event, '/group/thread'), jsonInit('POST', { team, channelId: thread.channelId, threadTs: slackTs(threadTs),
@@ -1908,7 +1908,7 @@ function registerIpc(): void {
     backendJson(slackUrl(event, '/ticket'), jsonInit('POST', { card: slackCard(card), ticket: slackTicketRequest(ticket) })).then(parseSlackTicketCreated));
   ipcMain.handle('slack:jira-types', (event, connectionId: unknown, cloudId: unknown, project: unknown) =>
     backendJson(slackUrl(event, `/jira-types?${new URLSearchParams({ connectionId: String(connectionId), cloudId: String(cloudId), project: String(project) })}`)));
-  // Posts through the page of the Slack group's workspace, as the user.
+  // Posts through the workspace's Slack page, as the user.
   ipcMain.handle('slack:send', (_event, send: unknown) => {
     const checked = slackSend(send);
     return slackGroup.post(checked.team, checked.channelId, checked.threadTs, checked.text);

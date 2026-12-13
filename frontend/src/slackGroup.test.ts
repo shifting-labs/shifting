@@ -174,7 +174,7 @@ it('reads, oldest first, only what changed: DMs, channels that mention the user,
 
 it('lists the channels the user is in by name, through a page signed in to the workspace', async () => {
   const group = reader();
-  await expect(group.channels('T1')).rejects.toThrow('Open a page of the Slack group first.');
+  await expect(group.channels('T1')).rejects.toThrow('Open a Slack page first.');
   group.watch(slackPage('https://app.slack.com/client/T2/C1') as unknown as WebContents, 'g');
   answers['users.conversations'] = () => ({ ok: true, channels: [{ id: 'C2', name: 'release', is_private: true }, { id: 'C1', name: 'general' }] });
   expect(await group.channels('T1')).toEqual([{ id: 'C1', name: 'general', private: false }, { id: 'C2', name: 'release', private: true }]);
@@ -198,7 +198,7 @@ it('reads a card\'s thread in the page, with Slack\'s structure, its people name
 
 it('opens a message\'s picture with the group\'s sign-in, only from Slack\'s file host', async () => {
   const group = reader();
-  await expect(group.picture('https://files.slack.com/a.png')).rejects.toThrow('Open a page of the Slack group first.');
+  await expect(group.picture('https://files.slack.com/a.png')).rejects.toThrow('Open a Slack page first.');
   const page = slackPage();
   const fetch = vi.fn(async (url: string) => url.endsWith('login.png')
     ? new Response('<html>', { headers: { 'content-type': 'text/html' } })

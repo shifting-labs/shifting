@@ -72,7 +72,7 @@ public class SlackThreads
         checkArgument(channelId.matches("[A-Z0-9]{1,32}") && threadTs.matches("\\d{1,16}\\.\\d{1,8}"), "Unknown Slack thread");
         Read read = given.get(team + ":" + channelId + ":" + threadTs);
         if (read == null || read.at().isBefore(clock.instant().minus(KEPT))) {
-            throw new AgentUnavailableException("Open the card again so Shifting reads its thread from the Slack group");
+            throw new AgentUnavailableException("Open the card again so Shifting reads its thread from its Slack page");
         }
         return read.thread();
     }

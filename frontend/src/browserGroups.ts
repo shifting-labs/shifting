@@ -14,7 +14,7 @@
 import type { InAppBrowserTab, PageType } from './types';
 import { host } from './webAddress';
 
-/** Asks the app to show a group's page beside the app; its detail is the page's tab id. */
+/** Asks the app to show a Slack page beside the app; its detail is the page's tab id. */
 export const SHOW_GROUP_PAGE = 'shifting:show-group-page';
 /** The most groups one can keep, and the most pages a group holds. */
 export const GROUP_LIMIT = 5;

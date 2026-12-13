@@ -998,13 +998,13 @@ export type McpLaneDto = {
 export type SlackProfileDto = { userId: string; name: string; workspace: string };
 
 /** One Slack message on a Home card, in its sender's words. */
-/** What a channel, or a kind of DM, brings to Home in a Slack group. */
+/** What a channel, or a kind of DM, brings to Home from a workspace a Slack page shows. */
 export type SlackGroupReach = 'EVERY_MESSAGE' | 'MENTIONS' | 'CATCH_UP' | 'OFF';
 export type SlackGroupDay = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY';
 /** One channel's rule; a catch-up names its days. */
 export type SlackGroupChannelRule = { reach: SlackGroupReach; days: SlackGroupDay[] };
 /**
- * A workspace a Slack group is signed in to, with its settings: `live` while a page of the group shows it; otherwise it is
+ * A workspace the Slack pages are signed in to, with its settings: `live` while a Slack page shows it; otherwise it is
  * checked every `everyMinutes`, or never at 0. `channels` holds the channels whose rule isn't mentions only.
  */
 export type SlackGroupWorkspaceDto = {
@@ -1015,13 +1015,13 @@ export type SlackGroupWorkspaceDto = {
 export type SlackGroupChange = { everyMinutes?: number; dms?: SlackGroupReach; mpims?: SlackGroupReach; channels?: Record<string, SlackGroupChannelRule> };
 export type SlackGroupChannelDto = { id: string; name: string; private: boolean };
 
-/** One message on a card; `blocks` is Slack's own structure of it as JSON, for a message read from a Slack group's page. */
+/** One message on a card; `blocks` is Slack's own structure of it as JSON, for a message read from a Slack page. */
 export type SlackPostDto = { ts: string; authorId: string; authorName: string; text: string; permalink: string; sentAt: string; blocks?: string | null };
 
 /** One Home card: a Slack thread, or a DM conversation, with the messages for the user since their own last word there. */
 export type SlackCardDto = {
   key: string;
-  /** The Slack workspace: its team id for a message read from a Slack group, or the MCP server that found it. */
+  /** The Slack workspace: its team id for a message read from a Slack page, or the MCP server that found it. */
   serverId: string;
   channelId: string;
   channelName: string;
@@ -1082,12 +1082,12 @@ export type SlackTicketDraftDto = { title: string; description: string; labels: 
 export type SlackTicketCreatedDto = { ticket: SlackTicketDto; url: string; warning: string | null };
 
 /**
- * A reply to a card's conversation: the Slack group's workspace (its team id; Polish finds the card's when none), the thread it answers,
+ * A reply to a card's conversation: the Slack page's workspace (its team id; Polish finds the card's when none), the thread it answers,
  * or none for a DM outside any thread, and the card's first message.
  */
 export type SlackReplyInput = { serverId?: string | null; channelId: string; threadTs: string | null; conversationTs: string; text: string };
 
-/** Words to post as the user through the page of a Slack group's workspace, named by its team id. */
+/** Words to post as the user through a workspace's Slack page, named by its team id. */
 export type SlackSendInput = { team: string; channelId: string; threadTs: string | null; text: string };
 
 /** Each person's Slack picture in one workspace, by Slack user ID. */
@@ -1096,7 +1096,7 @@ export type SlackWorkspacePicturesDto = { serverId: string; pictures: Record<str
 /** A posted reply, as Slack's own link names it. */
 export type SlackSentDto = { permalink: string; ts: string };
 
-/** A thread as the Slack group's page read it: its first message, then each reply, with Slack's structure as JSON. */
+/** A thread as its Slack page read it: its first message, then each reply, with Slack's structure as JSON. */
 export type SlackThreadDto = { channelId: string; posts: { ts: string; authorId: string; authorName: string; text: string; blocks?: string | null }[] };
 
 /** Settings → Slack, the sign-ins `@Slack` reads through: the Messages model's account that signs in to Slack, and each Slack workspace. */
@@ -3190,22 +3190,22 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** Adds the Slack workspace a Codex account reaches through the Slack app connected in the Codex app. */
   addSlackCodexWorkspace: (agent: { configId: string; model: string }) => Promise<SlackViewDto>;
   getSlackCards: () => Promise<SlackCardDto[]>;
-  /** Reads every workspace of the Slack group now, and returns the cards after it. */
+  /** Reads every workspace the Slack pages are signed in to now, and returns the cards after it. */
   checkSlack: () => Promise<SlackCardDto[]>;
-  /** Each workspace the Slack group is signed in to, with its settings. */
+  /** Each workspace the Slack pages are signed in to, with its settings. */
   getSlackGroupSettings: () => Promise<SlackGroupWorkspaceDto[]>;
   updateSlackGroupSettings: (team: string, change: SlackGroupChange) => Promise<void>;
-  /** The channels the user is in, read through the Slack group's page. */
+  /** The channels the user is in, read through its Slack page. */
   listSlackGroupChannels: (team: string) => Promise<SlackGroupChannelDto[]>;
-  /** A picture from a Slack group's message, opened with the group's sign-in. */
+  /** A picture from a Slack message, opened with its Slack page's sign-in. */
   getSlackGroupPicture: (url: string) => Promise<{ type: string; bytes: Uint8Array<ArrayBuffer> }>;
-  /** Points the workspace's page in the Slack group at a conversation; answers the page's tab id. */
+  /** Points the workspace's Slack page at a conversation; answers the page's tab id. */
   openSlackInGroup: (team: string, channel: string, threadTs: string | null) => Promise<string>;
   /** Puts the words in Slack's own message box in that page, as typing; Slack's own Send is left to the user. */
   putInSlack: (tabId: string, text: string, thread: boolean) => Promise<void>;
-  /** Reads a card's thread in its Slack group workspace's page, named by its team id. */
+  /** Reads a card's thread in its workspace's Slack page, named by its team id. */
   getSlackThread: (channelId: string, threadTs: string, team: string) => Promise<SlackThreadDto>;
-  /** The pictures of the people the Slack group read, by workspace. */
+  /** The pictures of the people the Slack pages read, by workspace. */
   getSlackPictures: () => Promise<SlackWorkspacePicturesDto[]>;
   /** Better words for a draft from the Messages model; nothing is posted. */
   polishSlackReply: (reply: SlackReplyInput) => Promise<string>;
@@ -3219,7 +3219,7 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   createSlackTicket: (card: string, ticket: { destination: SlackTicketDestination; title: string; description: string; labels: string[] }) => Promise<SlackTicketCreatedDto>;
   /** The work types a Jira project takes. */
   slackJiraTypes: (connectionId: string, cloudId: string, project: string) => Promise<{ id: string; name: string }[]>;
-  /** Posts the user's approved words to Slack as them, through the page of the Slack group's workspace. */
+  /** Posts the user's approved words to Slack as them, through the workspace's Slack page. */
   sendSlack: (send: SlackSendInput) => Promise<SlackSentDto>;
   getAgentSkills: () => Promise<AgentSkillDto[]>;
   addAgentSkill: (skill: AgentSkillInput) => Promise<AgentSkillDto[]>;
@@ -3388,7 +3388,7 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** Saves the pull request rules the assistant offered that the user kept, for briefs to check, or with null leaves them unsaved. */
   answerAssistantStandards: (conversationId: string, itemId: string, rules: string[] | null) => Promise<void>;
   /** Send, with the words the user approved, posts an offered Slack message as the user; null is Not now. */
-  /** Says whether an offered Slack message was posted through the Slack group's page, or not sent. */
+  /** Says whether an offered Slack message was posted through its Slack page, or not sent. */
   answerAssistantSlack: (conversationId: string, itemId: string, sent: boolean) => Promise<void>;
   /** Sends a Calendar offer as the user chose it, or records Cancel; Google is reached only from here. */
   answerAssistantCalendar: (conversationId: string, itemId: string, answer: AssistantCalendarAnswer) => Promise<void>;
