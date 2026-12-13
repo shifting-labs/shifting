@@ -14,7 +14,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import {
   Activity, Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDot, CircleUser, Gauge, Globe, KeyRound,
-  Keyboard, LayoutGrid, ListChecks, ListFilter, PanelLeft, ScrollText, Search, Settings, SquareCheck,
+  FolderGit2, Keyboard, ListChecks, ListFilter, PanelLeft, ScrollText, Search, Settings, SquareCheck,
   Pin, Plug, Server, Smartphone, Sparkles, Sun, Tags, ToggleRight, TriangleAlert, X,
 } from 'lucide-react';
 import { JiraIcon } from '@shifting/jira/renderer';
@@ -371,7 +371,7 @@ function WorkspaceSwitcher({ workspace }: { workspace: WorkspaceDto }) {
             </button>
           ))}
           <button type="button" role="option" aria-selected={false} className="setw-menu-item" onClick={() => go('#/workspaces')}>
-            <LayoutGrid size={16} aria-hidden="true" />
+            <FolderGit2 size={16} aria-hidden="true" />
             <span className="setw-menu-label">All workspaces</span>
           </button>
         </div>

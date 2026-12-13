@@ -437,6 +437,8 @@
 /* The app's places and tools use the sidebar's rows; folded, each is an icon with its name on hover. */
 .browser-rail .app-sidebar__nav { flex: none; gap: 2px; padding: 0; }
 .browser-rail__places { padding-bottom: 6px; }
+/* The places are only icons, so they draw full strength rather than the sidebar's grey. */
+.browser-rail__places .app-sidebar__item > span:first-child { width: 18px; flex-basis: 18px; color: var(--foreground); }
 .browser-rail__tools { padding-top: 4px; border-top: var(--divider-width) solid var(--border); }
 .browser-rail:not(.is-expanded) :is(.app-sidebar__label, .app-sidebar__meta, .app-sidebar__fold, .app-sidebar__badge, .app-sidebar__update-meta, .app-sidebar__update-error) { display: none; }
 .browser-rail:not(.is-expanded) .app-sidebar__item { height: 34px; justify-content: center; gap: 0; padding: 0; }

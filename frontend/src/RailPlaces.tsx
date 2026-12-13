@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useContext, useState, type ReactNode } from 'react';
-import { Calendar, History, House, LayoutGrid, ListChecks, Mail, NotebookPen, Users } from 'lucide-react';
+import { Calendar, CircleDot, FolderGit2, GitPullRequest, History, House, Mail, Users } from 'lucide-react';
 import { JiraIcon } from '@shifting/jira/renderer';
 import type { AppPage } from './AppSidebar';
 import { NavRow } from './NavRow';
@@ -22,7 +22,7 @@ import { ClientHostContext, isClientWindow, isMacHostWindow } from './clientWind
 import { CloudMark } from './CloudMark';
 import { usePoll } from './resources/live';
 
-const icon = (Icon: typeof House) => <Icon size={16} aria-hidden="true" />;
+const icon = (Icon: typeof House) => <Icon size={18} aria-hidden="true" />;
 
 type PlaceProps = {
   /** The place whose page shows; null while a web page covers the app. */
@@ -44,13 +44,13 @@ type Place = { page: AppPage; label: string; glyph: ReactNode };
 export function railPlaces(flags: PlaceFlags): Place[] {
   const places: (Place | false)[] = [
     flags.githubConnected && { page: 'home', label: 'Home', glyph: icon(House) },
-    { page: 'workspaces', label: 'Workspaces', glyph: icon(LayoutGrid) },
+    { page: 'workspaces', label: 'Workspaces', glyph: icon(FolderGit2) },
     { page: 'recent', label: 'Recent', glyph: icon(History) },
-    { page: 'pulls', label: 'Pull requests', glyph: icon(ListChecks) },
-    { page: 'work-items', label: 'Work items', glyph: icon(NotebookPen) },
+    { page: 'pulls', label: 'Pull requests', glyph: icon(GitPullRequest) },
+    { page: 'work-items', label: 'Work items', glyph: icon(CircleDot) },
     { page: 'teams', label: 'Circles', glyph: icon(Users) },
     { page: 'calendar', label: 'Calendar', glyph: icon(Calendar) },
-    flags.jiraConnected && { page: 'jira', label: 'Jira', glyph: <JiraIcon size={16} /> },
+    flags.jiraConnected && { page: 'jira', label: 'Jira', glyph: <JiraIcon size={18} /> },
     flags.googleConnected && { page: 'gmail', label: 'Gmail', glyph: icon(Mail) },
   ];
   return places.filter(place => place !== false);
