@@ -797,6 +797,11 @@ Ask it to backport a pull request into a repository and it starts a
 **@backport** task there. The pull request doesn't have to be merged: the
 backport waits for the merge, then opens its PR.
 
+Name a Jira ticket by its key, as in "resolve DEMO-7", and it starts a task for
+that ticket. A ticket Shifting hasn't saved yet is read from your connected
+Jira sites. The task runs in the ticket's repository; a ticket with no
+repository takes the one on screen or the one you name.
+
 To start a task yourself, type **@repo-** and choose a watched repository; type
 any part of its name to narrow the list. The repository on screen comes first.
 The message then reads `@repo-project` followed by your words, and goes to that
@@ -1865,7 +1870,9 @@ repository. They search every stored open issue, not only the ones on screen.
    describe the work in the box under the list: the agent drafts it, and
    nothing is created until you choose **Create**.
 2. **Start development** starts the agent. Issues and tickets open a prepared
-   composer first.
+   composer first. A ticket's agent also reads the tickets it points to: its
+   parent, its Jira links and the tickets its description names, up to ten,
+   as Jira had them when the task started.
 3. Under **Linked pull requests and tasks**, **Link** adds pull requests and
    tasks from any repository; the **×** on a row removes it.
 4. **When to close** decides what happens to the issue or ticket once all
