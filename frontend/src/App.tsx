@@ -77,7 +77,8 @@ import WorkspacesPage from './workspaces/WorkspacesPage';
 import WorkspaceShell from './workspaces/WorkspaceShell';
 import WorkspaceBar from './workspaces/WorkspaceBar';
 import WorkspaceItemLayer from './workspaces/WorkspaceItemLayer';
-import { LayerCovered } from './Zoom';
+import { LayerCovered, ZoomAsPage } from './Zoom';
+import { OPEN_AS_PAGE, openFromWorkList, type PageTarget } from './workListOpening';
 import { AGENDA_CHANGED } from './home/useTodayAgenda';
 import type { AppNotice, NoticeSnapshot } from './notices/contracts';
 import type { About } from './ContextChip';
@@ -240,8 +241,15 @@ function AppContent() {
   }, [browserAction, tabGroup]);
   /** Issues, pull requests and Jira tickets shown over the page, the one opened last on top. */
   const [layers, setLayers] = useState<ZoomedReference[]>([]);
+  // A pull request, issue or work item the work list opened as the page beside it, over the route's page; navigating leaves it as it leaves layers.
+  const [pageLayer, setPageLayer] = useState<PageTarget | null>(null);
+  // Back first returns to the page under it, which is still the route's.
+  const goBack = useCallback(() => {
+    if (pageLayer !== null) setPageLayer(null);
+    else if (window.navigation.canGoBack) window.history.back();
+  }, [pageLayer]);
   // Coming back from an item or a web page is when a pick may have finished: Today, Lately and Growth read again.
-  const over = layers.length + (browserOpen ? 1 : 0);
+  const over = layers.length + (pageLayer === null ? 0 : 1) + (browserOpen ? 1 : 0);
   const wasOver = useRef(over);
   useEffect(() => {
     if (over < wasOver.current) window.dispatchEvent(new Event(AGENDA_CHANGED));
@@ -286,6 +294,7 @@ function AppContent() {
   // Opening the page already under a layer fires no hashchange, so what covers it closes here.
   const openPage = useCallback((hash: string) => {
     setLayers([]);
+    setPageLayer(null);
     setTaskSwitcher(null);
     navigateTo(hash, 'push');
   }, [navigateTo]);
@@ -441,6 +450,7 @@ function AppContent() {
     }
     backToApp();
     setLayers([]);
+    setPageLayer(null);
     setPaletteOpen(false);
     if (target.artifact) openArtifact(target.workspaceId, target.taskId);
     else if (target.reviewId !== null) navigateTo(workspaceReviewTaskRoute(target.workspaceId, target.reviewId), 'push');
@@ -474,6 +484,7 @@ function AppContent() {
       // A link back to the task under the layers returns to it instead of stacking a second copy on top.
       if (target.kind === 'task' && window.location.hash === workspaceAgentTaskRoute(target.workspaceId, target.taskId)) {
         setLayers([]);
+        setPageLayer(null);
         return;
       }
       // A reference that is already open comes back to the top, as it was, instead of opening twice; a start, such as an Epic's Run,
@@ -484,8 +495,18 @@ function AppContent() {
           ? undefined : current.find(layer => layerKey(layer) === layerKey(target))) ?? target,
       ]);
     };
+    const openAsPage = (event: Event) => {
+      if (!besideNow.current) backToApp();
+      setPaletteOpen(false);
+      setLayers([]);
+      setPageLayer((event as CustomEvent<PageTarget>).detail);
+    };
     window.addEventListener(ZOOM_REFERENCE, open);
-    return () => window.removeEventListener(ZOOM_REFERENCE, open);
+    window.addEventListener(OPEN_AS_PAGE, openAsPage);
+    return () => {
+      window.removeEventListener(ZOOM_REFERENCE, open);
+      window.removeEventListener(OPEN_AS_PAGE, openAsPage);
+    };
   }, [backToApp]);
 
   useEffect(() => {
@@ -542,6 +563,7 @@ function AppContent() {
       // Navigating leaves every open layer; the first route of the session must not, or it
       // races the pull request a notification asked to show while the app was still starting.
       setLayers([]);
+      setPageLayer(null);
       setTaskSwitcher(null);
       applyRoute();
     };
@@ -572,12 +594,12 @@ function AppContent() {
       // Inside a code editor or terminal these keys belong to it (indent, outdent).
       if (direction === 0 || (event.target instanceof Element && event.target.closest('.cm-editor, .xterm') !== null)) return;
       event.preventDefault();
-      if (direction < 0 && window.navigation.canGoBack) window.history.back();
+      if (direction < 0) goBack();
       if (direction > 0 && window.navigation.canGoForward) window.history.forward();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [appCovered, status]);
+  }, [appCovered, goBack, status]);
 
   const selectGlobalPullRequest = useCallback((reference: { repo: string; number: number }, mode: NavigationMode) => {
     const slash = reference.repo.indexOf('/');
@@ -612,7 +634,8 @@ function AppContent() {
     if (current) navigateTo(workspaceIssueRoute(current.id, number), mode);
   }, [navigateTo]);
 
-  const openRecentItem = async (item: Pick<RecentRowDto, 'type' | 'itemKey' | 'workspaceId' | 'htmlUrl' | 'repo' | 'number'>, textId: string | null) => {
+  const openRecentItem = async (item: Pick<RecentRowDto, 'type' | 'itemKey' | 'workspaceId' | 'htmlUrl' | 'repo' | 'number'>, textId: string | null,
+    fromWorkList = false) => {
     setPaletteOpen(false);
     const connections = item.type === 'JIRA' ? await window.bridge.listJiraConnections().catch((): JiraConnection[] => []) : [];
     const target = recentItemTarget(item, connections);
@@ -621,13 +644,14 @@ function AppContent() {
       return;
     }
     if (typeof target === 'string') window.location.hash = target;
+    else if (fromWorkList) openFromWorkList(target);
     else zoomReference(target);
     if (item.type === 'PULL_REQUEST') scrollToWrittenText(textId);
   };
   // Whatever opens from ⌘K or a list goes to the top of the work list's Focus at once.
-  const openRecentRow = (row: RecentRowDto) => {
+  const openRecentRow = (row: RecentRowDto, fromWorkList = false) => {
     noteOpened(row);
-    void openRecentItem(row, row.textId);
+    void openRecentItem(row, row.textId, fromWorkList);
   };
   const openRecentWordHit = (hit: RecentWordHitDto) => {
     noteOpened({ id: hit.id, type: hit.type, itemKey: hit.itemKey, number: hit.number, title: hit.title ?? hit.sentence, repo: hit.repo, workspaceId: hit.workspaceId,
@@ -805,6 +829,7 @@ function AppContent() {
     if (workspaceId === null) { navigatePage('workspaces'); return; }
     const route = workspaceRoute(workspaceId, 'tasks');
     setLayers([]);
+    setPageLayer(null);
     navigateTo(route, 'push');
     setComposerFocus({ route, workspaceId });
   }, [navigatePage, navigateTo, taskSwitcher]);
@@ -876,7 +901,7 @@ function AppContent() {
     backToApp();
     setPaletteOpen(false);
     if (target === 'new-task' || target === 'switch-task') {
-      const layer = layers.at(-1);
+      const layer = layers.at(-1) ?? pageLayer ?? undefined;
       const workspaceId = layer ? ('workspaceId' in layer ? layer.workspaceId ?? null : null) : workspace?.id ?? null;
       if (target === 'new-task') openTaskComposer(workspaceId);
       else {
@@ -888,17 +913,20 @@ function AppContent() {
       return;
     }
     setLayers([]);
+    setPageLayer(null);
     setTaskSwitcher(null);
     if (target === 'shortcuts') {
       navigateTo(settingsRoute('shortcuts'), 'push');
     }
     else navigatePage(target);
-  }), [backToApp, initialAgentTaskId, layers, navigatePage, navigateTo, openTaskComposer, placeFlags, status, taskSwitcher, toggleList, workspace]);
+  }), [backToApp, initialAgentTaskId, layers, navigatePage, navigateTo, openTaskComposer, pageLayer, placeFlags, status, taskSwitcher, toggleList, workspace]);
 
   const inWorkspace = page === 'workspaces' && workspace !== null;
   const currentPlace: AppPage | null = appCovered ? null : page === 'work' ? 'home' : page;
   const openPlace = (next: AppPage) => {
     if (appCovered) backToApp();
+    // The place under a page may be the one picked, which navigates nowhere.
+    setPageLayer(null);
     navigatePage(next);
   };
   const taskAttention = useTaskAttention(status === 'ready' && inWorkspace
@@ -943,8 +971,8 @@ function AppContent() {
     window.location.hash = workspaceRoute(workspaceId);
   };
 
-  const onScreen = page === 'calendar' && layers.length === 0 ? calendarScreen
-    : screenRef(layers.at(-1), window.location.hash, inWorkspace ? `${workspace.monitoredOwner}/${workspace.monitoredRepo}` : null);
+  const onScreen = page === 'calendar' && layers.length === 0 && pageLayer === null ? calendarScreen
+    : screenRef(layers.at(-1) ?? pageLayer ?? undefined, window.location.hash, inWorkspace ? `${workspace.monitoredOwner}/${workspace.monitoredRepo}` : null);
   // Only the tasks tab swaps its whole page for a route-owned task, so clicking that tab with
   // one open returns to the task list instead of doing nothing.
   const taskPageOpen = workspaceTab === 'tasks'
@@ -959,6 +987,36 @@ function AppContent() {
       window.location.hash = workspaceRoute(workspace.id, next);
     }
   };
+
+  // One view per reference, whether it opens as a card in the stack or as the page beside the work list.
+  const layerView = (layer: ZoomedReference, onClose: () => void) => <>
+    {layer.kind === 'pull' && (
+      <AccountPullRequestScope accountId={layer.workspaceId === undefined ? layer.accountId : undefined}>
+      <PullsScreen
+        initialPr={layer}
+        initialReviewId={layer.reviewId}
+        repositoryScope={layer.workspaceId === undefined
+          ? undefined
+          : { workspaceId: layer.workspaceId, repository: layer.repo, ...workspacePresentation(layer.workspaceId) }}
+        browserOpen={appCovered}
+        onClose={onClose}
+      />
+      </AccountPullRequestScope>
+    )}
+    {layer.kind === 'issue' && (
+      <PullRequestWorkspaceProvider workspaceId={layer.workspaceId} repository={layer.repo}
+        server={workspacePresentation(layer.workspaceId).server}>
+      <WorkspaceIssuesScreen
+        workspaceId={layer.workspaceId}
+        repository={layer.repo}
+        initialIssueNumber={layer.number}
+        onClose={onClose}
+      />
+      </PullRequestWorkspaceProvider>
+    )}
+    {(layer.kind === 'work' || layer.kind === 'task' || layer.kind === 'review') && <WorkspaceItemLayer target={layer} onClose={onClose} />}
+    {layer.kind === 'jira' && <JiraTicketLayer location={layer} start={layer.start} draft={layer.draft} replaces={layer.replaces} send={layer.send} onClose={onClose} />}
+  </>;
 
   return (
     <FocusBreakProvider>
@@ -986,6 +1044,8 @@ function AppContent() {
         {/* A web page over the app sits beside the work list; a row picked there brings the app back first. */}
         {!listHidden && <div style={{ display: 'contents' }} onClickCapture={event => {
           if (appCovered && (event.target as Element).closest('.app-sidebar__item, .setw-menu-item')) backToApp();
+          // A row opens its own page in place of one opened from the list, even the route's page under it, which navigates nowhere.
+          if ((event.target as Element).closest('.nav-row > .app-sidebar__item, .app-sidebar__running-item')) setPageLayer(null);
         }}><AppSidebar
           pane={workListPane}
           settings={settingsPage === null ? undefined : {
@@ -998,9 +1058,10 @@ function AppContent() {
             onExit: () => { window.location.hash = '#/home'; },
           }}
           workspace={inWorkspace ? workspace : null}
-          onOpenRecent={row => { if (appCovered) backToApp(); openRecentRow(row); }}
+          onOpenRecent={row => { if (appCovered) backToApp(); openRecentRow(row, true); }}
         /></div>}
-        <main className="app-content" inert={appCovered}>
+        <LayerCovered.Provider value={appCovered || askActive || pillsActive || layers.length > 0 || pageLayer !== null}>
+        <main className="app-content" inert={appCovered || pageLayer !== null}>
           {githubConnected && (page === 'home' || page === 'work') && (
             <HomePage
               allWork={page === 'work'}
@@ -1011,7 +1072,7 @@ function AppContent() {
             />
           )}
           {page === 'work-items' && <WorkItemsPage workspace={null} />}
-          <RecentPage active={page === 'recent'} onOpenRow={openRecentRow} />
+          <RecentPage active={page === 'recent'} onOpenRow={row => openRecentRow(row)} />
           {page === 'calendar' && <CalendarPage assistantOn={assistantAvailable} />}
           {page === 'jira' && <JiraScreen />}
           {page === 'gmail' && <GmailScreen askAbout={askAboutGoogle} askBlocked={googleWorkspaceIds?.length === 0 ? 'Add a workspace first' : undefined} />}
@@ -1069,6 +1130,10 @@ function AppContent() {
           />
         )}
       </main>
+      </LayerCovered.Provider>
+      {pageLayer !== null && <ZoomAsPage.Provider value>
+        <div key={layerKey(pageLayer)} style={{ display: 'contents' }} inert={appCovered}>{layerView(pageLayer, () => setPageLayer(null))}</div>
+      </ZoomAsPage.Provider>}
     </div>
     </LayerCovered.Provider>
       {layers.map((layer, index) => {
@@ -1077,32 +1142,7 @@ function AppContent() {
         return (
           <LayerCovered.Provider key={key} value={appCovered || askActive || pillsActive || covered}>
             <div style={{ display: 'contents' }} inert={covered || appCovered}>
-              {layer.kind === 'pull' && (
-                <AccountPullRequestScope accountId={layer.workspaceId === undefined ? layer.accountId : undefined}>
-                <PullsScreen
-                  initialPr={layer}
-                  initialReviewId={layer.reviewId}
-                  repositoryScope={layer.workspaceId === undefined
-                    ? undefined
-                    : { workspaceId: layer.workspaceId, repository: layer.repo, ...workspacePresentation(layer.workspaceId) }}
-                  browserOpen={appCovered}
-                  onClose={() => closeLayer(key)}
-                />
-                </AccountPullRequestScope>
-              )}
-              {layer.kind === 'issue' && (
-                <PullRequestWorkspaceProvider workspaceId={layer.workspaceId} repository={layer.repo}
-                  server={workspacePresentation(layer.workspaceId).server}>
-                <WorkspaceIssuesScreen
-                  workspaceId={layer.workspaceId}
-                  repository={layer.repo}
-                  initialIssueNumber={layer.number}
-                  onClose={() => closeLayer(key)}
-                />
-                </PullRequestWorkspaceProvider>
-              )}
-              {(layer.kind === 'work' || layer.kind === 'task' || layer.kind === 'review') && <WorkspaceItemLayer target={layer} onClose={() => closeLayer(key)} />}
-              {layer.kind === 'jira' && <JiraTicketLayer location={layer} start={layer.start} draft={layer.draft} replaces={layer.replaces} send={layer.send} onClose={() => closeLayer(key)} />}
+              {layerView(layer, () => closeLayer(key))}
             </div>
           </LayerCovered.Provider>
         );
@@ -1114,7 +1154,7 @@ function AppContent() {
       {paletteOpen && (
         <RecentPalette
           onClose={() => setPaletteOpen(false)}
-          onOpenRow={openRecentRow}
+          onOpenRow={row => openRecentRow(row)}
           onOpenWordHit={openRecentWordHit}
         />
       )}
@@ -1123,6 +1163,7 @@ function AppContent() {
         onOpenTask={(taskId, workspaceId) => {
           setTaskSwitcher(null);
           setLayers([]);
+          setPageLayer(null);
           navigateTo(workspaceAgentTaskRoute(workspaceId, taskId), 'push');
         }}
         onNewTask={() => openTaskComposer(taskSwitcher.workspaceId)} onDismiss={() => setTaskSwitcher(null)} />}
@@ -1143,8 +1184,8 @@ function AppContent() {
         attachTo={attachTarget?.name ?? null} onAttach={attachPage} />}
       {/* After the web page: Electron takes window drag areas in page order, not by what is drawn on top, so the page's toolbar, a drag
           area under the row, would turn clicks on the row's buttons into window drags. */}
-      <WindowBar fullScreen={windowState.fullScreen} settings={inSettings} folded={listHidden} onToggleWorkList={toggleList} canGoBack={navigation.canGoBack} canGoForward={navigation.canGoForward}
-        onBack={() => window.history.back()} onForward={() => window.history.forward()} />
+      <WindowBar fullScreen={windowState.fullScreen} settings={inSettings} folded={listHidden} onToggleWorkList={toggleList} canGoBack={navigation.canGoBack || pageLayer !== null} canGoForward={navigation.canGoForward}
+        onBack={goBack} onForward={() => window.history.forward()} />
       {groupNotice && <Toast key={groupNotice.id} text={groupNotice.text} actionLabel="Show" durationMs={8000}
         onUndo={() => { setGroupNotice(null); openGroup(groupNotice.id); }} onDismiss={() => setGroupNotice(null)} />}
     </div>

@@ -392,7 +392,7 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
     <div className={`pulls-page issues-page${overlay ? ' pulls-page--overlay' : ' issues-page--pane'}`}
       ref={overlayRef}
       role={overlay ? 'dialog' : undefined}
-      aria-modal={overlay ? true : undefined}
+      aria-modal={overlay && !zoom.page ? true : undefined}
       data-navigation-layer={overlay ? true : undefined}
       aria-label={overlay ? `Issue ${repository} #${initialIssueNumber}` : undefined}
       tabIndex={overlay ? -1 : undefined}>

@@ -22,6 +22,7 @@ import { AutomationSlider, CiProviderSelect } from '../agents/AutomationControl'
 import { AgentModelControls, type ModelChoice } from '../settings/ModelsPage';
 import { modelEffort } from '../settings/model';
 import { SettingsCard, SettingsRow, Toggle } from '../settings/primitives';
+import { WorkListOpeningCard } from '../settings/PersonalPages';
 import type { AppPreferencesDto, AppThemeDto, AssistantPermissionsDto, DevelopmentAutomationDto, ModelSettingsDto, SetupPreferencesDto, SetupStep } from '../types';
 import AgentSetup from './AgentSetup';
 import FeaturePreview from './FeaturePreview';
@@ -153,6 +154,7 @@ export default function SetupFlow({ initial, connected, revisit = false, onSaved
               </button>)}
           </div>
           <p className="setup-hint">System follows your Mac’s appearance, including automatic changes.</p>
+          <WorkListOpeningCard noteClass="setup-hint" />
           <FeaturePreview feature="development" />
         </>}
         {step === 'GITHUB' && <HostingOnboarding embedded onSaved={onConnected} />}

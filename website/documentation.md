@@ -1498,6 +1498,12 @@ own in the work list; its work stays on the pull request's page. Finished tasks 
 fold into one line, and the count beside a task folds everything under it.
 They remain available in **Tasks**.
 
+A pull request or issue picked in the work list opens as the page beside it,
+like a task, with the list still in view; **Back** returns to the page you were
+on. **Settings → Appearance → Open from the work list → Card** opens them over
+that page instead; the setup guide offers the same choice. A link or a comment
+always opens a card.
+
 A row's **…** menu, also on right-click, pins, renames, folds, marks complete,
 archives or deletes the task; deleting asks first and names what goes. A pull
 request row's menu opens the pull request on GitHub, copies its link, or opens

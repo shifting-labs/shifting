@@ -450,7 +450,9 @@
 /* A floating page's backdrop leaves the row light, as a layer's does, or the window buttons sit half on the light column and half on the dark backdrop.
    It still covers the row, so a click there goes back to the app as before. */
 .browser-workspace.is-banded .inapp-browser__backdrop { background: linear-gradient(transparent var(--window-row-height), var(--scrim) var(--window-row-height)); }
-.browser-workspace .zoom-card.is-full :is(.agt-screen-head, .pull-detail__header):not(.agt-panel *, .agt-card__open *) {
+/* A page beside the open work list is clear of the window buttons, so its header keeps its own padding. */
+:is(.browser-workspace .zoom-card.is-full:not(.is-page), .browser-workspace.is-banded .zoom-card.is-page)
+  :is(.agt-screen-head, .pull-detail__header):not(.agt-panel *, .agt-card__open *) {
   padding-left: var(--window-row-inset);
 }
 .zoom-card.is-full .pull-detail__header--tabs { padding-block: var(--space-1); }

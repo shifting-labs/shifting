@@ -19,6 +19,7 @@ import { placeLabel, RailPlaces, RailTools, railPlaces } from './RailPlaces';
 import WorkspaceBar from './workspaces/WorkspaceBar';
 import { loadPinned, openPinned, PINNED_CHANGED, setPinned, type PinnedItem } from './home/pinned';
 import { ZOOM_REFERENCE } from './githubReference';
+import { OPEN_AS_PAGE, saveWorkListOpening } from './workListOpening';
 import type { WorkspaceDto } from './types';
 import type { WorkspaceTab } from './workspaces/model';
 
@@ -258,20 +259,24 @@ describe('global pinned items', () => {
     expect(navLabels(markup, 'Pinned navigation')).toEqual([]);
   });
 
-  it('opens stored references, including tasks, over the current page', () => {
-    const { dispatchEvent } = storage();
+  it('opens a pinned pull request or issue as the page beside the list unless Card is chosen, and tickets and tasks over the page', () => {
+    const { dispatchEvent, values } = storage();
     const issue: PinnedItem = { key: 'owner/repository#5', title: 'Connector issue', target: { kind: 'issue', repo: 'owner/repository', number: 5, workspaceId: 'ws-2' } };
     const jira: PinnedItem = { key: 'jira:cloud:6', title: 'Connector ticket', target: { kind: 'jira', connectionId: 'connection', cloudId: 'cloud', issueId: '6' } };
-    for (const item of [pull, issue, jira, task]) {
-      setPinned(item, true);
-      const restored = loadPinned().find(candidate => candidate.key === item.key);
-      expect(restored).toBeDefined();
-      if (restored === undefined) throw new Error('Pin was not restored');
-      openPinned(restored);
-      const event = dispatchEvent.mock.calls.at(-1)?.[0] as CustomEvent;
-      expect(event.type).toBe(ZOOM_REFERENCE);
-      expect(event.detail).toEqual(item.target.kind === 'jira' ? { ...item.target, start: false } : item.target);
-      expect(window.location.hash).toBe('#/');
+    for (const opening of ['page', 'card'] as const) {
+      saveWorkListOpening(opening);
+      expect(values.get('shifting.work-list-opening')).toBe(opening);
+      for (const item of [pull, issue, jira, task]) {
+        setPinned(item, true);
+        const restored = loadPinned().find(candidate => candidate.key === item.key);
+        expect(restored).toBeDefined();
+        if (restored === undefined) throw new Error('Pin was not restored');
+        openPinned(restored);
+        const event = dispatchEvent.mock.calls.at(-1)?.[0] as CustomEvent;
+        expect(event.type).toBe(opening === 'page' && (item === pull || item === issue) ? OPEN_AS_PAGE : ZOOM_REFERENCE);
+        expect(event.detail).toEqual(item.target.kind === 'jira' ? { ...item.target, start: false } : item.target);
+        expect(window.location.hash).toBe('#/');
+      }
     }
     const review: PinnedItem = { key: 'review:review-1', title: 'Local review', target: { kind: 'review', workspaceId: 'ws-3', reviewId: 'review-1' } };
     setPinned(review, true);

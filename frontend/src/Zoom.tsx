@@ -23,6 +23,12 @@ import './css/zoom.css';
  */
 export const LayerCovered = createContext(false);
 
+/**
+ * A layer the work list opened as the page beside it, like a task's page: full size without the card's backdrop or its
+ * full-screen toggle, and Escape leaves it alone, as it leaves any page.
+ */
+export const ZoomAsPage = createContext(false);
+
 export type ZoomControls = {
   full: boolean;
   toggle: () => void;
@@ -33,14 +39,15 @@ export type ZoomControls = {
  * One zoom layer over the page or layer that opened it: a card by default, the whole window when
  * full. Escape leaves the layer from either state instead of unwinding it one step at a time.
  */
-export function useZoom(onClose: () => void, open = true): ZoomControls & { cardClass: string } {
+export function useZoom(onClose: () => void, open = true): ZoomControls & { cardClass: string; page: boolean } {
   const [full, setFull] = useState(false);
   const covered = useContext(LayerCovered);
+  const page = useContext(ZoomAsPage);
   const close = useCallback(() => { setFull(false); onClose(); }, [onClose]);
   useEffect(() => {
     // A layer closed from outside, such as by the route, must not reopen full.
     if (!open) { setFull(false); return; }
-    if (covered) return;
+    if (covered || page) return;
     const leave = (event: KeyboardEvent): void => {
       if (event.defaultPrevented || event.key !== 'Escape') return;
       // An editor or a terminal answers Escape itself.
@@ -50,8 +57,9 @@ export function useZoom(onClose: () => void, open = true): ZoomControls & { card
     };
     window.addEventListener('keydown', leave);
     return () => window.removeEventListener('keydown', leave);
-  }, [close, covered, open]);
-  return { full, close, toggle: () => setFull(value => !value), cardClass: `zoom-card${full ? ' is-full' : ''}` };
+  }, [close, covered, open, page]);
+  // A page takes every full-size rule, and is-page moves its left edge past the work list.
+  return { full: full || page, page, close, toggle: () => setFull(value => !value), cardClass: `zoom-card${page ? ' is-full is-page' : full ? ' is-full' : ''}` };
 }
 
 /** The backdrop that dims the page under a card; full screen covers that page itself. */
@@ -65,18 +73,19 @@ export function ZoomActions({ full, toggle, close, label, className }: ZoomContr
   label: string;
   className: string;
 }) {
+  const page = useContext(ZoomAsPage);
   return (
     <>
-      <Button variant="ghost" size="icon-sm" className={className} type="button"
+      {!page && <Button variant="ghost" size="icon-sm" className={className} type="button"
         title={full ? 'Exit full screen' : 'Enter full screen'}
         aria-label={full ? 'Exit full screen' : 'Enter full screen'}
         aria-pressed={full} onClick={toggle}>
         {full
           ? <Minimize2 size={16} aria-hidden="true" />
           : <Maximize2 size={16} aria-hidden="true" />}
-      </Button>
+      </Button>}
       <Button variant="ghost" size="icon-sm" className={className} type="button"
-        title="Close (Esc)" aria-label={`Close ${label}`} onClick={close}>
+        title={page ? 'Close' : 'Close (Esc)'} aria-label={`Close ${label}`} onClick={close}>
         <X size={16} aria-hidden="true" />
       </Button>
     </>

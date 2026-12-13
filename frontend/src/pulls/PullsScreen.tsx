@@ -1049,7 +1049,7 @@ function PullsContent({
     <div className={`pulls-page${overlay ? ' pulls-page--overlay' : ''}${reviewWorkspace === undefined ? '' : ' pulls-page--review-workspace'}`}
       ref={overlayRef}
       role={overlay ? 'dialog' : undefined}
-      aria-modal={overlay ? true : undefined}
+      aria-modal={overlay && !zoom.page ? true : undefined}
       data-navigation-layer={overlay ? true : undefined}
       aria-label={overlay ? `Pull request ${initialPr?.repo} #${initialPr?.number}` : undefined}
       tabIndex={overlay ? -1 : undefined}>

@@ -20,6 +20,7 @@ import { loadPinned, PINNED_CHANGED, setPinned, usePinnedItems, type PinnedItem 
 import { useRenameDraft } from '../renameDraft';
 import { errorMessage } from '../errorMessage';
 import { workspaceAgentTaskRoute, workspaceCherryPickRoute, workspacePullRequestRoute, workspaceReviewTaskRoute } from '../workspaces/model';
+import { openFromWorkList } from '../workListOpening';
 import { descendants, isLive, rollup, runningBranches, runningRowKey, RUNNING_TASK_LABELS, settledBranch, standsForPullRequest, taskTree, visibleRunningTasks,
   workingTaskType, type RunningTask, type TaskNode } from './runningTaskModel';
 import { removeFromList } from '../recent/removedRows';
@@ -261,7 +262,7 @@ function TaskRow({ node, depth, folded, onFold }: { node: TaskNode; depth: numbe
       : <button type="button" className={`app-sidebar__item app-sidebar__running-item is-${task.status.toLowerCase()}`}
         aria-label={`${name}, ${pull === null ? TASK_TYPES[type].label : `pull request #${pull}`}, ${label}, ${task.repository}`}
         title={`${name} · ${task.repository} · ${label}`}
-        onClick={() => { window.location.hash = pull === null ? runningTaskRoute(task) : workspacePullRequestRoute(task.workspaceId, pull); }}>
+        onClick={() => { if (pull === null) window.location.hash = runningTaskRoute(task); else openFromWorkList({ kind: 'pull', repo: task.repository, number: pull, workspaceId: task.workspaceId }); }}>
         <span aria-hidden="true">{pull === null ? <TaskTypeIcon type={type} size={16} /> : <PullRequestStateIcon pullRequest={pr} size={16} />}</span>
         <span className="task-row__body">
           <span className="task-row__l1">

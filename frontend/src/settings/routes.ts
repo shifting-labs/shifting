@@ -77,7 +77,7 @@ const ALL_SETTINGS_ENTRIES: SettingsEntry[] = [
     rows: ['Setup guide', 'Focus breaks', 'Break reminders', 'Break companion', 'Chubby orange cat', 'Windows update', 'Focus time', 'Break time', 'Background refresh', 'Quiet hours',
       'Keep detailed task runtime', 'Lid closed', 'When you close the lid', 'Sleep permission', 'Keep what you touched', 'Clear history', 'Recent'],
   },
-  { section: 'appearance', group: 'App', label: 'Appearance', slug: 'appearance', rows: ['Theme'] },
+  { section: 'appearance', group: 'App', label: 'Appearance', slug: 'appearance', rows: ['Theme', 'Open from the work list'] },
   { section: 'remote-access', group: 'App', label: 'iPhone access', slug: 'iphone', rows: ['Remote access', 'iCloud', 'Pair an iPhone', 'Paired iPhones', 'Mac name'] },
   { section: 'remote-server', group: 'App', label: 'Remote server', slug: 'remote', rows: ['Invite or setup line', 'Add this Mac', 'Server address', 'Your email',
     'Waiting for you', 'Your devices', 'People', 'Invite someone'] },

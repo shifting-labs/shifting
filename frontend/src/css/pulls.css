@@ -349,6 +349,8 @@
   background: none;
   outline: none;
 }
+/* As a page it keeps clear of the work list beside it, which stays in use. */
+.pulls-page--overlay:has(> .zoom-card.is-page) { left: calc(var(--browser-rail-width, 0px) + var(--work-list-width, 0px)); }
 
 .pull-detail__resize {
   position: absolute;

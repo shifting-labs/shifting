@@ -12,7 +12,8 @@
  * limitations under the License.
  */
 import { useEffect, useState } from 'react';
-import { zoomReference, type ZoomedReference } from '../githubReference';
+import type { ZoomedReference } from '../githubReference';
+import { openFromWorkList } from '../workListOpening';
 import { workspaceReviewTaskRoute } from '../workspaces/model';
 
 export type PinnedItem = {
@@ -81,5 +82,5 @@ export function usePinnedItems(): PinnedItem[] {
 
 export function openPinned({ target }: PinnedItem): void {
   if (target.kind === 'review') window.location.hash = workspaceReviewTaskRoute(target.workspaceId, target.reviewId);
-  else zoomReference(target.kind === 'jira' ? { ...target, start: false } : target);
+  else openFromWorkList(target.kind === 'jira' ? { ...target, start: false } : target);
 }

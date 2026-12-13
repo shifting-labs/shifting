@@ -16,6 +16,7 @@ import { assert, element, settle } from '../../fixtures/harness';
 import { RunningTaskList, useRunningTasks } from '../RunningTasks';
 import { saveSidebarRowStyle } from '../sidebarRowStyle';
 import type { RunningTask } from '../runningTaskModel';
+import { OPEN_AS_PAGE } from '../../workListOpening';
 import '../../index.css';
 
 function RunningTasks() {
@@ -196,8 +197,14 @@ export async function run() {
   await settle(); await settle();
   assert(row()?.getAttribute('aria-label') === 'Retry stale snapshot reads in the scanner, pull request #3152, Running, owner/repo'
     && row()?.querySelector('.agt-pr-icon.is-open') !== null, `The row is the pull request (${row()?.getAttribute('aria-label')})`);
+  const pages: unknown[] = [];
+  const asPage = (event: Event) => pages.push((event as CustomEvent).detail);
+  window.addEventListener(OPEN_AS_PAGE, asPage);
+  const before = hash();
   row()?.click();
-  assert(hash() === '#/workspaces/ws-2/prs/3152', `It opens the pull request (${hash()})`);
+  window.removeEventListener(OPEN_AS_PAGE, asPage);
+  assert(JSON.stringify(pages) === JSON.stringify([{ kind: 'pull', repo: 'owner/repo', number: 3152, workspaceId: 'ws-2' }]) && hash() === before,
+    `It opens the pull request as the page beside the list (${JSON.stringify(pages)}, ${hash()})`);
   element('.task-row__menu', rows()[0]).click(); await settle();
   const pullItems = [...rows()[0].querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
   assert(pullItems.map(item => item.textContent).join('|') === 'Pin|Open on GitHub|Copy link|Open its task|Archive the task'

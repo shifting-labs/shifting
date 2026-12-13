@@ -32,6 +32,7 @@ import { SidebarRowPreview } from '../agents/RunningTasks';
 import { saveSidebarRowStyle, useSidebarRowStyle, type SidebarRowStyle } from '../agents/sidebarRowStyle';
 import { isClientWindow } from '../clientWindow';
 import { PartsCard, WorkPlaceCard } from './WorkPlaceCard';
+import { readWorkListOpening, saveWorkListOpening, type WorkListOpening } from '../workListOpening';
 
 const ROW_STYLES: { value: SidebarRowStyle; label: string }[] = [{ value: 'full', label: 'Full' }, { value: 'compact', label: 'Single line' }];
 
@@ -183,8 +184,27 @@ export function AppearancePage({ preferences, error, onChange }: {
         </div>
       </SettingsCard>
       <div className="setw-footnote">Full adds each task’s time, model, and pull request, issue or ticket on a second line.</div>
+      <WorkListOpeningCard noteClass="setw-footnote" />
     </div>
   );
+}
+
+/** How a work-list row opens what it names; Appearance and the setup guide both offer it. */
+export function WorkListOpeningCard({ noteClass }: { noteClass: string }) {
+  const [opening, setOpening] = useState(readWorkListOpening);
+  return <>
+    <SettingsCard>
+      <SettingsRow title="Open from the work list" subtitle="Pull requests, issues, and work items">
+        <Segmented<WorkListOpening>
+          label="Open from the work list"
+          value={opening}
+          options={[{ value: 'page', label: 'Page' }, { value: 'card', label: 'Card' }]}
+          onChange={next => { saveWorkListOpening(next); setOpening(next); }}
+        />
+      </SettingsRow>
+    </SettingsCard>
+    <div className={noteClass}>Page shows it beside the list, like a task. Card opens it over the page you’re on. Links and comments always open a card.</div>
+  </>;
 }
 
 export function BrowserPage() {
