@@ -563,6 +563,16 @@ async function followsTasksFromPills(): Promise<void> {
     await settle();
     assert(JSON.stringify(opened) === '[{"kind":"task","taskId":"run-1","workspaceId":"ws1"}]' && popover() === null,
       `Open the task shows it over the page and puts the popover away: ${JSON.stringify(opened)}`);
+    // A review's own task is not one the task layer opens, so a review opens its conversation.
+    pills()[2].click();
+    await until(() => popover()?.getAttribute('aria-label') === 'Retry commit on conflict', 'The ended review opens again');
+    opened.length = 0;
+    window.addEventListener('shifting:zoom-reference', listener);
+    try { element<HTMLButtonElement>('button[aria-label="Open the task"]', dock.host, 'It opens the whole review').click(); }
+    finally { window.removeEventListener('shifting:zoom-reference', listener); }
+    await settle();
+    assert(JSON.stringify(opened) === '[{"kind":"review","reviewId":"r7","workspaceId":"ws1"}]',
+      `A review opens its own conversation, not its task: ${JSON.stringify(opened)}`);
   }
   finally {
     window.matchMedia = media;
