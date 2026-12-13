@@ -1132,8 +1132,6 @@ function AppContent() {
         }}
         onNewTask={() => openTaskComposer(taskSwitcher.workspaceId)} onDismiss={() => setTaskSwitcher(null)} />}
       </div>
-      <WindowBar fullScreen={windowState.fullScreen} settings={inSettings} folded={listHidden} onToggleWorkList={toggleList} canGoBack={navigation.canGoBack} canGoForward={navigation.canGoForward}
-        onBack={() => window.history.back()} onForward={() => window.history.forward()} />
       {status === 'ready' && !inSettings && (
         <div className="ask-dock">
           <AskBar chatEnabled={assistantAvailable} onScreen={onScreen} notices={notices} onLeaveWebPage={backToApp} onPage={openPage}
@@ -1147,6 +1145,10 @@ function AppContent() {
         error={browserError} onError={setBrowserError} onBack={backToApp}
         assistantOn={assistantEnabled} onStartTask={draft => void startTaskWithDraft(draft)}
         attachTo={attachTarget?.name ?? null} onAttach={attachPage} />}
+      {/* After the web page: Electron takes window drag areas in page order, not by what is drawn on top, so the page's toolbar, a drag
+          area under the row, would turn clicks on the row's buttons into window drags. */}
+      <WindowBar fullScreen={windowState.fullScreen} settings={inSettings} folded={listHidden} onToggleWorkList={toggleList} canGoBack={navigation.canGoBack} canGoForward={navigation.canGoForward}
+        onBack={() => window.history.back()} onForward={() => window.history.forward()} />
       {groupNotice && <Toast key={groupNotice.id} text={groupNotice.text} actionLabel="Show" durationMs={8000}
         onUndo={() => { setGroupNotice(null); openGroup(groupNotice.id); }} onDismiss={() => setGroupNotice(null)} />}
     </div>

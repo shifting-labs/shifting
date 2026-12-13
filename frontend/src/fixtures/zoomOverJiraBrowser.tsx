@@ -142,6 +142,18 @@ async function pageBesideTheApp(): Promise<void> {
     await until(() => document.querySelector('.inapp-browser') !== null, 'A page opens over the app');
     const app = () => element<HTMLElement>('main.app-content');
     assert(app().inert, 'Over the app, the app waits behind the page');
+    // Full size beside the folded column, the page's toolbar, a window drag area, runs under the window row. Electron takes drag areas
+    // in page order, so one after a button that covers it turns the button's clicks into window drags.
+    if (document.querySelector('.browser-workspace.is-banded') === null) element<HTMLButtonElement>('.work-toggle').click();
+    element<HTMLButtonElement>('.inapp-browser__size').click();
+    await until(() => document.querySelector('.browser-workspace.is-banded .inapp-browser-overlay:not(.is-zoomed)') !== null, 'The page fills the app');
+    for (const control of element('.window-bar').querySelectorAll('button')) {
+      const box = control.getBoundingClientRect();
+      const drags = [...document.querySelectorAll('*')].filter(other => (control.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+        && getComputedStyle(other).getPropertyValue('-webkit-app-region') === 'drag' && (({ left, right, top, bottom }) =>
+          left < box.right && right > box.left && top < box.bottom && bottom > box.top)(other.getBoundingClientRect()));
+      assert(drags.length === 0, `${control.getAttribute('aria-label')} takes clicks, not a later drag area: ${drags.map(other => other.className).join()}`);
+    }
     if (button('Show beside the app').disabled) element<HTMLButtonElement>('.work-toggle').click();
     await until(() => !button('Show beside the app').disabled, 'With the work list folded, both sides fit');
     button('Show beside the app').click();
