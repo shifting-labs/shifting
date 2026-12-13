@@ -339,6 +339,8 @@ const bridge: Bridge = {
   setBrowserLinksSpace: invoke('inapp:spaces:links'),
   addBrowserGroup: invoke('inapp:groups:add'),
   addBrowserGroupPage: invoke('inapp:groups:add-page'),
+  addPageToGroup: invoke('inapp:groups:add-open-page'),
+  movePageToGroup: invoke('inapp:groups:move'),
   setInAppPageType: invoke('inapp:page-type'),
   removeBrowserGroupPage: invoke('inapp:groups:remove-page'),
   openExternal: invoke('external:open'),

@@ -21,7 +21,7 @@ import { BrowserTabs, browserBounds, cutPageText, limitBrowserPermissions, pageF
 
 const electron = vi.hoisted(() => ({
   views: [] as unknown[], handlers: new Map<string, (...args: unknown[]) => unknown>(), appForProtocol: vi.fn(), showMessageBox: vi.fn(), showMessageBoxSync: vi.fn(),
-  configureWebAuthn: vi.fn(), cleared: [] as string[], copied: [] as string[], touchId: true, promptTouchID: vi.fn(async () => {}), menus: [] as Electron.MenuItemConstructorOptions[][],
+  configureWebAuthn: vi.fn(), cleared: [] as string[], copied: [] as string[], cookies: {} as Record<string, Partial<Electron.Cookie & Electron.CookiesSetDetails>[]>, touchId: true, promptTouchID: vi.fn(async () => {}), menus: [] as Electron.MenuItemConstructorOptions[][],
   /** Keeps a page's first load from finishing while it is set. */
   hold: null as Promise<void> | null,
 }));
@@ -42,6 +42,10 @@ vi.mock('electron', async () => {
       clearStorageData: async (options?: { origin?: string }) => { electron.cleared.push(`storage ${partition}${options?.origin ? ` ${options.origin}` : ''}`); },
       clearCache: async () => { electron.cleared.push(`cache ${partition}`); },
       clearAuthCache: async () => { electron.cleared.push(`auth ${partition}`); },
+      cookies: {
+        get: async () => electron.cookies[partition] ?? [],
+        set: async (details: Electron.CookiesSetDetails) => { (electron.cookies[partition] ??= []).push(details); },
+      },
     }) },
     WebContentsView: class {
       webContents = Object.assign(new EventEmitter(), {
@@ -1210,6 +1214,70 @@ it('keeps a group to 8 pages and you to 5 groups', () => {
   for (const name of ['Two', 'Three', 'Four', 'Five']) tabs.addGroup(name, []);
   expect(() => tabs.addGroup('Six', [])).toThrow('You have 5 groups, the most you can keep.');
   expect(tabs.getState().spaces.filter(space => space.group)).toHaveLength(5);
+});
+
+it('opens a page in a group with its sign-ins, adds it with a type, and never keeps one left unadded', async () => {
+  const group = tabs.addGroup('Team chat', [{ url: 'https://example.com/docs', type: 'plain' }]);
+  const docs = tabs.getState().activeTabId as string;
+  tabs.newPage(group);
+  const opened = tabs.getState().activeTabId as string;
+  expect(tabs.getState().tabs.find(tab => tab.id === opened)).toMatchObject({ url: '', spaceId: group, pinned: false, type: 'plain' });
+  expect(() => tabs.addToGroup(opened, 'plain')).toThrow('Open a web address first.');
+  await tabs.navigate(opened, 'https://app.slack.com/client/T1/C1');
+  const last = () => view(electron.views.length - 1);
+  const contents = last().webContents;
+  expect(last().options.webPreferences?.partition).toBe(`persist:inapp-browser-${group}`);
+  expect(JSON.parse(fs.readFileSync(file, 'utf8')).map((tab: { id: string }) => tab.id)).toEqual([docs]);
+  // Its links open as more pages in the group, with its sign-ins, not added either.
+  const handler = contents.setWindowOpenHandler.mock.calls[0][0] as (details: { url: string; disposition: string }) => { action: string };
+  clickIn(contents);
+  expect(handler({ url: 'https://example.com/out', disposition: 'foreground-tab' })).toEqual({ action: 'deny' });
+  const child = tabs.getState().tabs.find(tab => tab.url === 'https://example.com/out');
+  expect(child).toMatchObject({ spaceId: group, pinned: false });
+  expect(() => tabs.pin(opened, true)).toThrow('Add the page to its group instead.');
+  expect(() => tabs.addToGroup(opened, 'chat')).toThrow('Pick the page\'s type.');
+  tabs.addToGroup(opened, 'slack');
+  expect(tabs.getState().tabs.find(tab => tab.id === opened)).toMatchObject({ pinned: true, type: 'slack' });
+  expect(last().options.webPreferences?.backgroundThrottling).toBe(false);
+  expect(JSON.parse(fs.readFileSync(file, 'utf8')).map((tab: { id: string }) => tab.id)).toEqual([docs, opened]);
+  tabs.close(child?.id as string);
+  expect(tabs.getState().tabs.map(tab => tab.id)).toEqual([docs, opened]);
+  // A group with only unadded pages left can be removed; they close with it.
+  const scratch = tabs.addGroup('Scratch', []);
+  tabs.newPage(scratch);
+  await tabs.removeSpace(scratch);
+  expect(tabs.getState().tabs.map(tab => tab.id)).toEqual([docs, opened]);
+  const full = tabs.addGroup('Full', Array.from({ length: 8 }, (_, index) => ({ url: `https://example.com/${index}`, type: 'plain' })));
+  tabs.newPage(full);
+  const extra = tabs.getState().activeTabId as string;
+  await tabs.navigate(extra, 'https://example.com/9');
+  expect(() => tabs.addToGroup(extra, 'plain')).toThrow('Full holds 8 pages, the most a group can.');
+});
+
+it('moves a page into a group signed in, copying the cookies its space sends to its address', async () => {
+  const group = tabs.addGroup('Team chat', []);
+  const page = open('https://app.slack.com/client/T1/C1');
+  electron.cookies['persist:inapp-browser'] = [
+    { name: 'd', value: 'session', domain: '.slack.com', hostOnly: false, path: '/', secure: true, httpOnly: true, sameSite: 'lax', expirationDate: 2_000_000_000 },
+    { name: '__Host-x', value: 'y', domain: 'app.slack.com', hostOnly: true, path: '/', secure: true, httpOnly: false, sameSite: 'strict' },
+  ];
+  await tabs.moveToGroup(page, group);
+  expect(electron.cookies[`persist:inapp-browser-${group}`]).toEqual([
+    { url: 'https://slack.com/', name: 'd', value: 'session', path: '/', secure: true, httpOnly: true, sameSite: 'lax', expirationDate: 2_000_000_000, domain: '.slack.com' },
+    { url: 'https://app.slack.com/', name: '__Host-x', value: 'y', path: '/', secure: true, httpOnly: false, sameSite: 'strict', expirationDate: undefined },
+  ]);
+  const state = tabs.getState();
+  expect(state.tabs.map(tab => [tab.url, tab.spaceId, tab.pinned, tab.type])).toEqual([['https://app.slack.com/client/T1/C1', group, true, 'slack']]);
+  expect(state.activeTabId).toBe(state.tabs[0].id);
+  expect(view(1).options.webPreferences?.partition).toBe(`persist:inapp-browser-${group}`);
+  expect(electron.cookies['persist:inapp-browser']).toHaveLength(2);
+  tabs.reopenClosed();
+  expect(tabs.getState().tabs).toHaveLength(1);
+  await expect(tabs.moveToGroup(state.tabs[0].id, group)).rejects.toThrow('This page is in a group already.');
+  tabs.newPrivatePage();
+  await expect(tabs.moveToGroup(tabs.getState().activeTabId as string, group)).rejects.toThrow('A private page can\'t join a group.');
+  delete electron.cookies['persist:inapp-browser'];
+  delete electron.cookies[`persist:inapp-browser-${group}`];
 });
 
 it('reads any page set to Slack, in a group or not, and stops when it is set back to plain', () => {

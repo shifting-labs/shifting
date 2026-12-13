@@ -15,9 +15,9 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, sess
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { Bookmark, BrowserPasswordImport, InAppBrowserState, InAppBrowserTab, PasswordSource, PageType, PermissionChoice, RecentWebPage, SitePermission, SiteSettings, WebPageRead } from './types';
+import type { Bookmark, BrowserPasswordImport, BrowserSpace, InAppBrowserState, InAppBrowserTab, PasswordSource, PageType, PermissionChoice, RecentWebPage, SitePermission, SiteSettings, WebPageRead } from './types';
 import { BrowserSpaces, FIRST_SPACE, partitionOf } from './browserSpaces';
-import { fitsType, GROUP_PAGE_LIMIT, isPageType, PAGE_TYPES } from './browserGroups';
+import { fitsType, GROUP_PAGE_LIMIT, isPageType, PAGE_TYPES, typeFor } from './browserGroups';
 import { BrowserDownloads } from './browserDownloads';
 import { BrowserPasswords, pwnedPasswords, type SavedLogin } from './browserPasswords';
 import { BrowserBookmarks } from './browserBookmarks';
@@ -384,6 +384,20 @@ function privatePartition(): string {
 
 // Earlier releases could pin a page of the Lab, which every launch served at an address of its own. Nothing serves one now.
 const LAB_PAGE = /^http:\/\/127\.0\.0\.1:\d+\/lab-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?=[/?#]|$)/;
+
+/**
+ * Copies the cookies one session sends to an address into another, so a page moved between them stays signed in.
+ * ponytail: only the cookies sent to that address; a site that signs in on another of its hosts asks again there.
+ */
+async function copyCookies(from: string, to: string, url: string): Promise<void> {
+  const target = sessions.fromPartition(to);
+  const cookies = await sessions.fromPartition(from).cookies.get({ url });
+  await Promise.all(cookies.map(cookie => target.cookies.set({
+    url: `${cookie.secure ? 'https' : 'http'}://${(cookie.domain ?? '').replace(/^\./, '')}${cookie.path ?? '/'}`,
+    name: cookie.name, value: cookie.value, path: cookie.path, secure: cookie.secure, httpOnly: cookie.httpOnly, sameSite: cookie.sameSite,
+    expirationDate: cookie.expirationDate, ...(cookie.hostOnly ? {} : { domain: cookie.domain }),
+  }).catch(error => console.warn(`Unable to copy the cookie ${cookie.name}`, error))));
+}
 
 /** A page for a group: its address, and a type that fits it. */
 function groupPage(address: unknown, type: unknown): { url: string; type: PageType } {
@@ -1209,9 +1223,10 @@ export class BrowserTabs {
     if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('inapp:pull', { url, tabId });
   }
 
+  /** A New page in a space, or in a group, where it uses the group's sign-ins but stays out of it until it is added. */
   newPage(space?: unknown): void {
     this.restore();
-    this.addTab('', false, this.space(space));
+    this.addTab('', false, typeof space === 'string' && this.spaces.isGroup(space) ? space : this.space(space));
   }
 
   /** A page whose sign-ins, site data and history go when the last private page closes. */
@@ -1270,7 +1285,7 @@ export class BrowserTabs {
     const group = this.spaces.isGroup(spaceId);
     if (!group && this.spaces.list().filter(space => !space.group).length === 1) throw new Error('Keep at least one space.');
     this.restore();
-    if (group && [...this.tabs.values()].some(tab => tab.state.spaceId === spaceId)) throw new Error('Remove the group\'s pages first.');
+    if (group && [...this.tabs.values()].some(tab => tab.state.spaceId === spaceId && this.inGroup(tab))) throw new Error('Remove the group\'s pages first.');
     for (const tab of [...this.tabs.values()].filter(other => other.state.spaceId === spaceId && !other.state.private)) {
       if (this.activeTabId === tab.state.id) this.hide();
       this.tabs.delete(tab.state.id);
@@ -1311,12 +1326,51 @@ export class BrowserTabs {
     const group = this.spaces.list().find(space => space.id === groupId && space.group);
     if (!group) throw new Error('This group no longer exists.');
     const page = groupPage(address, type);
-    if ([...this.tabs.values()].filter(tab => tab.state.spaceId === group.id).length >= GROUP_PAGE_LIMIT) {
-      throw new Error(`${group.name} holds ${GROUP_PAGE_LIMIT} pages, the most a group can. Remove one to add another.`);
-    }
+    this.checkRoom(group);
     const id = this.putGroupPage(group.id, page);
     this.saveQuietly();
     this.select(id);
+  }
+
+  /** A page opened in a group joins it as a page of the given type; until then, leaving the group closes it. */
+  addToGroup(id: string, type: unknown): void {
+    const tab = this.requireTab(id);
+    const group = this.spaces.list().find(space => space.id === tab.state.spaceId && space.group);
+    if (!group || tab.state.private) throw new Error('This page isn\'t in a group.');
+    if (tab.state.pinned) return;
+    const url = tab.committedUrl || tab.state.url;
+    if (!url) throw new Error('Open a web address first.');
+    const page = groupPage(url, type);
+    this.checkRoom(group);
+    tab.state.pinned = true;
+    this.setPageType(id, page.type);
+    this.saveQuietly();
+    this.emit();
+  }
+
+  /**
+   * Moves a page from a space into a group, signed in as it was: its space's cookies for its address are copied into
+   * the group's sign-ins, and it loads again there. The space keeps its copy, so its other pages stay signed in.
+   */
+  async moveToGroup(id: string, groupId: unknown): Promise<void> {
+    const tab = this.requireTab(id);
+    const group = this.spaces.list().find(space => space.id === groupId && space.group);
+    if (!group) throw new Error('This group no longer exists.');
+    if (tab.state.private) throw new Error('A private page can\'t join a group.');
+    if (this.spaces.isGroup(tab.state.spaceId)) throw new Error('This page is in a group already.');
+    const url = tab.committedUrl || tab.state.url;
+    if (!url) throw new Error('Open a web address first.');
+    this.checkRoom(group);
+    await copyCookies(this.partition(tab), partitionOf(group.id), url);
+    const page = this.putGroupPage(group.id, { url, type: typeFor(url) });
+    this.select(page);
+    this.drop(tab);
+  }
+
+  private checkRoom(group: BrowserSpace): void {
+    if ([...this.tabs.values()].filter(tab => tab.state.spaceId === group.id && this.inGroup(tab)).length >= GROUP_PAGE_LIMIT) {
+      throw new Error(`${group.name} holds ${GROUP_PAGE_LIMIT} pages, the most a group can. Remove one to add another.`);
+    }
   }
 
   private putGroupPage(groupId: string, { url, type }: { url: string; type: PageType }): string {
@@ -1363,6 +1417,11 @@ export class BrowserTabs {
   removeGroupPage(id: string): void {
     const tab = this.requireTab(id);
     if (!this.inGroup(tab)) throw new Error('This page isn\'t in a group.');
+    this.drop(tab);
+  }
+
+  /** Closes a page that was removed or moved, so Reopen closed page doesn't bring it back. */
+  private drop(tab: Tab): void {
     tab.reopen = null;
     if (tab.view && !tab.view.webContents.isDestroyed()) {
       tab.closing = true;
@@ -1397,8 +1456,14 @@ export class BrowserTabs {
       ? [{ id: tab.state.id, contents: tab.view.webContents }] : []);
   }
 
+  /** One of a group's own pages. A page opened in a group isn't, until it is added: it is pinned then. */
   private inGroup(tab: Tab): boolean {
-    return !tab.state.private && this.spaces.isGroup(tab.state.spaceId);
+    return !tab.state.private && tab.state.pinned && this.spaces.isGroup(tab.state.spaceId);
+  }
+
+  /** A page joins a group by being added and leaves it by being removed, never by a pin. */
+  private checkGroupPin(tab: Tab, pinned: boolean): void {
+    if (this.spaces.isGroup(tab.state.spaceId) && pinned !== tab.state.pinned) throw new Error(pinned ? 'Add the page to its group instead.' : 'A group\'s pages stay pinned.');
   }
 
   /** A page Shifting reads: it loads at launch, never sleeps and keeps its timers while hidden. One that browsed away isn't read. */
@@ -1413,7 +1478,7 @@ export class BrowserTabs {
     this.leaveFront();
     this.activeTabId = id;
     tab.usedAt = Date.now();
-    if (!this.inGroup(tab)) this.lastSpaceId = tab.state.spaceId;
+    if (!this.spaces.isGroup(tab.state.spaceId)) this.lastSpaceId = tab.state.spaceId;
     if (tab.state.url && (!tab.view || tab.view.webContents.isDestroyed())) {
       const history = tab.asleep ?? undefined;
       this.createView(tab);
@@ -1427,7 +1492,7 @@ export class BrowserTabs {
     if (typeof pinned !== 'boolean') throw new Error('Invalid pinned state.');
     if (pinned && this.requireTab(id).state.private) throw new Error('A private page can\'t be pinned.');
     if (pinned && !this.requireTab(id).state.url) throw new Error('Open a web address before pinning this page.');
-    if (!pinned && this.inGroup(this.requireTab(id))) throw new Error('A group\'s pages stay pinned.');
+    this.checkGroupPin(this.requireTab(id), pinned);
     this.persist(id, { pinned });
   }
 
@@ -1446,7 +1511,7 @@ export class BrowserTabs {
     const target = before === null ? null : this.requireTab(before);
     if (tab.state.private || target?.state.private) throw new Error('Private pages stay with the private pages.');
     if (target && target.state.spaceId !== tab.state.spaceId) throw new Error('A page stays in its space.');
-    if (!pinned && this.inGroup(tab)) throw new Error('A group\'s pages stay pinned.');
+    this.checkGroupPin(tab, pinned);
     const order = [...this.tabs.values()].filter(other => other !== tab);
     const at = target ? order.indexOf(target) : order.length;
     order.splice(at, 0, tab);
@@ -1856,7 +1921,8 @@ export class BrowserTabs {
   private save(): void {
     const saved: SavedTab[] = [...this.tabs.values()].filter(tab => !tab.state.private)
       .map(({ state: { id, url, title, name, favicon, pinned, spaceId, type }, committedUrl }) => ({ id, url: committedUrl || url, title, name, favicon, pinned, spaceId, type }))
-      .filter(tab => tab.url && (tab.pinned || safeToKeep(tab.url)));
+      // A page opened in a group but never added closes when the group is left, so it never comes back.
+      .filter(tab => tab.url && (tab.pinned || !this.spaces.isGroup(tab.spaceId) && safeToKeep(tab.url)));
     writePrivateJson(this.storagePath(), saved);
   }
 
@@ -2284,6 +2350,8 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('inapp:spaces:links', (event, id: unknown) => { trusted(event); tabs.setLinksSpace(id); });
   ipcMain.handle('inapp:groups:add', (event, name: unknown, pages: unknown) => { trusted(event); return tabs.addGroup(name, pages); });
   ipcMain.handle('inapp:groups:add-page', (event, groupId: unknown, url: unknown, type: unknown) => { trusted(event); tabs.addGroupPage(groupId, url, type); });
+  ipcMain.handle('inapp:groups:add-open-page', (event, id: string, type: unknown) => { trusted(event); tabs.addToGroup(id, type); });
+  ipcMain.handle('inapp:groups:move', (event, id: string, groupId: unknown) => { trusted(event); return tabs.moveToGroup(id, groupId); });
   ipcMain.handle('inapp:page-type', (event, id: string, type: unknown) => { trusted(event); tabs.setPageType(id, type); });
   ipcMain.handle('inapp:groups:remove-page', (event, id: string) => { trusted(event); tabs.removeGroupPage(id); });
   ipcMain.handle('inapp:select', (event, id: string) => { trusted(event); tabs.select(id); });

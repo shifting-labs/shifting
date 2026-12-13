@@ -35,7 +35,7 @@ import '../css/settings-window.css';
 const WORK: BrowserSpace = { id: 'default', name: 'Work' };
 const PERSONAL: BrowserSpace = { id: 'personal', name: 'Personal' };
 /** No groups, for the scenarios about pages and spaces. */
-const NO_GROUPS = { groups: [], onOpenGroup: () => {}, onGroupBeside: () => {}, onGroupError: () => {} };
+const NO_GROUPS = { groups: [], onOpenGroup: () => {}, onGroupBeside: () => {}, onGroupError: () => {}, onMoveToGroup: () => {} };
 
 function page(id: string, pinned = false, sound: Partial<Pick<InAppBrowserTab, 'audible' | 'muted' | 'spaceId' | 'asleep' | 'private'>> = {}): InAppBrowserTab {
   return {
@@ -700,15 +700,16 @@ async function cloudHost() {
 async function groupsInRail() {
   const fixture = createFixtureRoot();
   const opened: string[] = [];
+  const moved: string[] = [];
   const slack = { id: 'g-slack', name: 'Slack', group: true as const };
   const docs = { id: 'g-docs', name: 'Docs', group: true as const };
   const live = { ...page('acme', true, { spaceId: slack.id }), url: 'https://app.slack.com/client/T1/C1', title: '#release (Channel) - Acme - 2 new items - Slack', type: 'slack' as const };
   const out = { ...page('side', true, { spaceId: slack.id }), url: 'https://slack.com/signin', title: 'Sign in | Slack', type: 'slack' as const };
   const render = (peek: boolean, groups: BrowserGroup[]) => flushSync(() => fixture.root.render(
-    <BrowserRail groups={groups} onOpenGroup={id => opened.push(id)} onGroupBeside={() => {}} onGroupError={() => {}}
+    <BrowserRail groups={groups} onOpenGroup={id => opened.push(id)} onGroupBeside={() => {}} onGroupError={() => {}} onMoveToGroup={(id, group) => moved.push(`${id} ${group}`)}
       state={{ tabs: [page('a'), live, out], activeTabId: null, spaces: [WORK], linksSpace: null }} peek={peek} onPeek={() => {}} error={null} places={null} tools={null}
       onClosePrivate={() => {}} onNewPage={() => {}} onSelect={() => {}} onClose={() => {}} onRename={() => {}} onMove={() => {}} onMute={() => {}} />));
-  const groups = [{ space: slack, pages: [live, out] }, { space: docs, pages: [] }];
+  const groups = [{ space: slack, pages: [live, out], loose: [] }, { space: docs, pages: [], loose: [] }];
   try {
     render(false, groups);
     const slackRow = button('Slack group, new messages, needs signing in');
@@ -720,15 +721,26 @@ async function groupsInRail() {
     assert(button('Docs group').querySelector('.group-row__icon.is-unread, .group-row__icon.is-out') === null, 'A quiet group has no ring');
     assert(document.querySelector('[aria-label="#release (Channel) - Acme - 2 new items - Slack (pinned)"]') === null, 'A group\'s pages stay out of the column');
     assert(document.querySelector('[aria-label="Page a"]') !== null, 'Ordinary pages still show');
-    button('Docs group').click();
+    const docsRow = button('Docs group').closest('.browser-rail__row') as HTMLElement;
+    let data = drag('dragstart', row('a'));
     await settle();
-    const box = element('[aria-label="Add a page to Docs"]');
-    const edge = box.getBoundingClientRect();
-    assert(box.matches(':popover-open') && edge.left > button('Docs group').getBoundingClientRect().right && box.contains(document.elementFromPoint(edge.right - 8, edge.top + 8)),
-      `Folded, an empty group's box opens whole beside its row: ${JSON.stringify(edge)}`);
-    assert(document.activeElement === box.querySelector('input'), 'Its address field takes focus');
-    button('Docs group').click();
+    const over = new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: data });
+    docsRow.dispatchEvent(over);
     await settle();
+    assert(over.defaultPrevented && docsRow.classList.contains('is-drop'), 'A page dragged over a group outlines it as a place to drop');
+    assert(getComputedStyle(docsRow).outlineStyle === 'solid', 'The outline is drawn');
+    drag('drop', docsRow, 'top', data);
+    await settle();
+    assert(moved.join() === 'a g-docs', `Dropping it moves the page into the group: ${moved.join()}`);
+    assert(!docsRow.classList.contains('is-drop'), 'The outline goes with the drop');
+    render(false, [{ space: slack, pages: Array.from({ length: 8 }, (_, index) => ({ ...live, id: `full${index}` })), loose: [] }, groups[1]]);
+    data = drag('dragstart', row('a'));
+    await settle();
+    const full = new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: data });
+    button('Slack group, new messages').closest('.browser-rail__row')?.dispatchEvent(full);
+    assert(!full.defaultPrevented, 'A full group takes no more pages');
+    drag('dragend', row('a'), 'top', data);
+    render(false, groups);
     render(true, groups);
     const unfolded = button('Slack group, new messages, needs signing in');
     assert(unfolded.querySelector('.browser-rail__label')?.textContent === 'Slack' && !/\d/.test(unfolded.textContent ?? ''), 'Unfolded, the name shows beside the tile, still with no number');
@@ -740,9 +752,7 @@ async function groupsInRail() {
     assert(remove !== undefined, 'The group menu offers Remove group');
     assert(remove.disabled && remove.textContent?.includes('Remove its 2 pages first'), 'Remove group waits until its pages are gone, and says so');
     button('Docs group').click();
-    await settle();
-    assert(element('[aria-label="Add a page to Docs"]').textContent?.includes('No pages yet'), 'An empty group asks for a page');
-    assert(opened.length === 1, 'An empty group has no page to open');
+    assert(opened.join() === `${slack.id},${docs.id}`, 'An empty group opens too, where the app gives it a New page');
     assert(document.querySelector('[aria-label^="New group"]') === null, 'The column makes no groups');
     assert(getComputedStyle(element('.browser-rail__new .browser-rail__icon')).borderStyle === 'dashed', 'New page is a dashed tile');
     render(false, []);
@@ -819,7 +829,7 @@ export const run = () => runScenarios([
   ['A page playing sound shows a speaker that mutes it', soundMark],
   ['A sleeping page fades its name and says so in its tooltip', sleepingPage],
   ['Private pages sit in their own group at the end, with a count and Close all', privateGroup],
-  ['A group is a square of its pages in the column, ringed for new items or a sign-in, with a menu and a prompt when empty', groupsInRail],
+  ['A group is a square of its pages in the column, ringed for new items or a sign-in, with a menu, opens even when empty, and takes a page dropped on it', groupsInRail],
   ['The Mac lists its Cloud host under its server and opens the host’s own window; that window names the host at the top', cloudHost],
   ['Settings → Slack lists each workspace under the group of its Slack page, shows its schedule and saves channel rules one at a time or many', slackPagesSettings],
 ]);

@@ -1,11 +1,11 @@
-/* A browser group: its row in the column, its page rail beside the page, a Slack page's type chip, and its small dialogs. */
+/* A browser group: its row in the column, its page rail beside the page, a Slack page's type chip, and its dialogs. */
 
 .group-state { display: inline-flex; flex: none; color: var(--muted-foreground); }
 .group-state.is-live { color: var(--success-text); }
 .group-state.is-signed-out { color: var(--warning-text); }
 
 /* The group's own buttons draw no native frame. */
-.group-rail__page, .group-rail__plus, .type-chip, .group-new__type { appearance: none; margin: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.group-rail__page, .group-rail__plus, .type-chip { appearance: none; margin: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 
 /*
  * The page rail: a tile per page, as Slack lists its workspaces. State is a ring, never a number: blue while Slack counts
@@ -26,10 +26,11 @@
 .group-rail__page.is-on { box-shadow: 0 0 0 2px var(--ring-gap), 0 0 0 4px var(--foreground); }
 .group-rail__page.is-on.is-unread { box-shadow: 0 0 0 2px var(--info), 0 0 0 4px var(--ring-gap), 0 0 0 6px var(--foreground); }
 .group-rail__page.is-on.is-out { box-shadow: 0 0 0 2px var(--warning), 0 0 0 4px var(--ring-gap), 0 0 0 6px var(--foreground); }
-/* The page's menu and the Add a page box open to the rail's right, over the page. */
+/* A page opened in the group but not added is dashed, like New page, until it is added. */
+.group-rail__page.is-loose { border: 1.5px dashed var(--muted-foreground); }
+/* The page's menu opens to the rail's right, over the page. */
 .group-rail__menu { top: 0; right: auto; left: calc(100% + 10px); }
-.group-rail__add { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.group-rail__add > .group-pop { top: 0; left: calc(100% + 10px); }
+.group-rail__add { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .group-rail__plus { display: grid; width: 40px; height: 40px; place-items: center; border: 1.5px dashed var(--muted-foreground); border-radius: 10px; color: var(--muted-foreground); }
 .group-rail__plus:hover:not(:disabled) { color: var(--foreground); border-color: var(--foreground); }
 .group-rail__plus:disabled { opacity: 0.5; cursor: default; }
@@ -48,28 +49,11 @@
 .inapp-browser-overlay.is-beside .type-chip__words { display: none; }
 @media (max-width: 1180px) { .type-chip__words { display: none; } }
 
-.group-pop { left: auto; right: 0; }
-
-.group-pop {
-  position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; display: flex; flex-direction: column; gap: 12px; width: 340px; padding: 14px;
-  border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--popover); color: var(--popover-foreground); box-shadow: var(--shadow-lg);
-}
-.group-add { display: flex; flex-direction: column; gap: 12px; }
-.group-add__field { width: 100%; height: 32px; padding: 0 10px; border: 1px solid var(--input); border-radius: var(--radius-md); background: var(--background); color: var(--foreground); font: inherit; font-size: var(--ui-font-size); }
-.group-add__detail { display: block; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
 .group-add__error { color: var(--destructive); font-size: 12px; }
-.group-add__buttons { display: flex; justify-content: flex-end; gap: 8px; }
 
 .group-new { display: flex; flex-direction: column; gap: 16px; font-size: 14px; }
 .group-new__field { display: flex; flex-direction: column; gap: 6px; }
 .group-new__field > input { height: 34px; padding: 0 10px; border: 1px solid var(--input); border-radius: var(--radius-md); background: var(--background); color: var(--foreground); font: inherit; }
-.group-new__types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.group-new__type { display: flex; align-items: flex-start; gap: 12px; padding: 12px; border: 1px solid var(--border); border-style: solid; border-radius: var(--radius-lg); text-align: left; }
-.group-new__type.is-on { border-color: var(--foreground); box-shadow: 0 0 0 1px var(--foreground); }
-.group-new__radio { display: grid; flex: none; width: 16px; height: 16px; margin-top: 2px; place-items: center; border: 1px solid var(--input); border-radius: 50%; }
-.group-new__type.is-on .group-new__radio { border-color: var(--foreground); }
-.group-new__type.is-on .group-new__radio::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--foreground); }
-.group-new__type-name { display: flex; align-items: center; gap: 6px; }
 .group-new__hint { display: block; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
 
 /*
@@ -86,7 +70,9 @@
 .group-tile__mini .space-tile { background: color-mix(in oklab, var(--tone) 55%, transparent); }
 .group-row__icon.is-unread .group-tile { box-shadow: 0 0 0 2px var(--info); }
 .group-row__icon.is-out .group-tile { box-shadow: 0 0 0 2px var(--warning); }
-/* A group's menu and its Add a page box sit in the top layer, so the column can't cut them off; they open beside the row. */
+/* A page dragged over a group outlines the group's row: dropping it moves the page in. */
+.group-row.is-drop { outline: 2px solid var(--primary); outline-offset: -2px; background: var(--sidebar-accent); }
+/* A group's menu sits in the top layer, so the column can't cut it off; it opens beside the row. */
 .group-row { anchor-name: --group-row; anchor-scope: --group-row; }
 .group-row > [popover] { position: fixed; inset: auto; margin: 0; position-anchor: --group-row; top: anchor(top); left: calc(anchor(right) + 6px); position-try-fallbacks: flip-block; }
 
@@ -117,7 +103,7 @@
 .web-recent__add .page-menu .group-tile { width: 16px; height: 16px; padding: 1px; gap: 1px; border-radius: 4px; }
 .web-recent__empty { margin-top: 8px; color: var(--muted-foreground); }
 
-/* New group's list of pages to tick, each ticked one with its type. */
+/* New group's and leaving a group's list of pages to tick, each ticked one with its type. */
 .group-new__head { display: flex; align-items: baseline; justify-content: space-between; }
 .group-new__list { display: flex; flex-direction: column; max-height: 240px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-lg); }
 .group-new__pick { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--border); }

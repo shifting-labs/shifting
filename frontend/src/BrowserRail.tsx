@@ -44,6 +44,8 @@ type Props = {
   onRename: (id: string, name: string) => void;
   /** Puts a page before another, or at the end of its group when `before` is null. */
   onMove: (id: string, before: string | null, pinned: boolean) => void;
+  /** Moves a page dropped on a group into it, with its sign-in. */
+  onMoveToGroup: (id: string, groupId: string) => void;
   onMute: (id: string, muted: boolean) => void;
 };
 
@@ -103,7 +105,7 @@ function PageRow({ tab, space, active, expanded, dropBefore, onSelect, onClose, 
   );
 }
 
-export default function BrowserRail({ state, groups, onOpenGroup, onGroupBeside, onGroupError, peek, onPeek, error, places, tools, onNewPage, onClosePrivate, onSelect, onClose, onRename, onMove, onMute }: Props) {
+export default function BrowserRail({ state, groups, onOpenGroup, onGroupBeside, onGroupError, peek, onPeek, error, places, tools, onNewPage, onClosePrivate, onSelect, onClose, onRename, onMove, onMoveToGroup, onMute }: Props) {
   const [dragging, setDragging] = useState<string | null>(null);
   const expanded = peek;
   const rail = useRef<HTMLDivElement>(null);
@@ -145,7 +147,8 @@ export default function BrowserRail({ state, groups, onOpenGroup, onGroupBeside,
     saveFolded(next);
     return next;
   });
-  const draggedSpace = state.tabs.find(tab => tab.id === dragging)?.spaceId ?? null;
+  const dragged = state.tabs.find(tab => tab.id === dragging);
+  const draggedSpace = dragged?.spaceId ?? null;
   const [drop, setDrop] = useState<Drop | null>(null);
   const finish = () => { setDragging(null); setDrop(null); };
   const dropHere = (event: DragEvent, target: Drop) => {
@@ -193,7 +196,7 @@ export default function BrowserRail({ state, groups, onOpenGroup, onGroupBeside,
     dragging !== null && drop?.before === null && drop.pinned === isPinned && drop.spaceId === spaceId ? ' is-drop-end' : '';
   const inGroups = new Set(groups.map(group => group.space.id));
   const shared = state.tabs.filter(tab => !tab.private && !inGroups.has(tab.spaceId));
-  const activeGroup = groups.find(group => group.pages.some(tab => tab.id === state.activeTabId))?.space.id ?? null;
+  const activeGroup = groups.find(group => [...group.pages, ...group.loose].some(tab => tab.id === state.activeTabId))?.space.id ?? null;
   const privately = state.tabs.filter(tab => tab.private);
   const pages = (tabs: InAppBrowserTab[], spaceId: string, label: string) => {
     const pinned = tabs.filter(tab => tab.pinned);
@@ -242,7 +245,8 @@ export default function BrowserRail({ state, groups, onOpenGroup, onGroupBeside,
         {groups.length > 0 && <>
           <div className="browser-rail__group" role="group" aria-label="Groups">
             {groups.map(group => <GroupRow key={group.space.id} group={group} active={activeGroup === group.space.id} expanded={expanded}
-              onOpen={() => onOpenGroup(group.space.id)} onBeside={() => onGroupBeside(group.space.id)} onError={onGroupError} />)}
+              onOpen={() => onOpenGroup(group.space.id)} onBeside={() => onGroupBeside(group.space.id)} onError={onGroupError}
+              onDropPage={dragged?.url && !dragged.private ? () => { onMoveToGroup(dragged.id, group.space.id); finish(); } : undefined} />)}
           </div>
           <hr />
         </>}

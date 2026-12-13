@@ -65,8 +65,11 @@ export default function NewWebPage({ tabId, spaceId, spaces, groups = [], onOpen
     return () => { current = false; };
   }, [privately]);
 
-  // A page from history opens in the space it was visited in, where its sign-in is.
+  // A New page in a group opens a page from history in place, with the group's sign-ins, to be added to it.
+  const grouped = groups.some(group => group.space.id === spaceId);
+  // Elsewhere, a page from history opens in the space it was visited in, where its sign-in is.
   async function open(page: RecentWebPage) {
+    if (grouped) return window.bridge.inAppNavigate(tabId, page.url);
     await window.bridge.openInAppBrowser(page.url, page.spaceId);
     await window.bridge.closeInAppBrowserTab(tabId);
   }
@@ -79,14 +82,14 @@ export default function NewWebPage({ tabId, spaceId, spaces, groups = [], onOpen
       <p>Sites, your network and your internet provider can still see what you visit.</p>
     </div>;
   }
-  const picker = <SpacePicker tabId={tabId} spaceId={spaceId} spaces={spaces} run={run} />;
+  const picker = grouped ? null : <SpacePicker tabId={tabId} spaceId={spaceId} spaces={spaces} run={run} />;
   if (pages === null) return null;
   // A page put in a group opens there, so this new page has done its job.
   const added = (action: Promise<void>) => run(action.then(() => window.bridge.closeInAppBrowserTab(tabId)));
   return (
     <div className="web-recent">
       <div className="web-recent__content">
-        <GroupCards groups={groups} onOpen={onOpenGroup} />
+        {!grouped && <GroupCards groups={groups} onOpen={onOpenGroup} />}
         {pages.length === 0 ? <div className="web-recent__empty"><p>Search Google or enter a web address above.</p>{picker}</div> : <section aria-labelledby="web-recent-title">
           <div className="web-recent__head">
             <h1 id="web-recent-title">Last 3 days</h1>

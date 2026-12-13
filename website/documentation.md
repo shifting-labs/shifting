@@ -1256,8 +1256,13 @@ have 5. Make one with **New group** on a new page or in
 **Settings → Browser → Groups**, and tick the pages to put in it; a page from
 history goes into a group with its **Add to group**. In the left column a group
 is a small square of its pages. Open it and its pages sit as tiles down the left
-of the page: right-click a tile to change its type or remove it, and the dashed
-**+** adds a page. Each page is **Plain**, only shown, or **Slack**, which
+of the page: right-click a tile to change its type or remove it. The dashed
+**+** opens a new page with the group's sign-ins; go anywhere, then choose
+**Add to group** in the toolbar, or **Add as Slack** on a Slack page. Until
+then the page's tile is dashed, and leaving the group asks which of those pages
+to add; the rest close. You can also drag a page from the column onto a group:
+it moves in still signed in, since that site's cookies are copied to the
+group. Each page is **Plain**, only shown, or **Slack**, which
 Shifting reads for Home; see [Answer Slack messages](#slack).
 
 **New page** also shows your groups, then the pages you viewed in the last 3
@@ -2021,9 +2026,10 @@ site logo; mail from a personal address shows a plain person mark.
 replaced by a different approach.
 
 1. Open Slack's web app as a Slack page. Make a group with **New group** on a
-   new page or in **Settings → Browser → Groups**, name it, and tick or paste
-   `app.slack.com`; a slack.com address starts as **Slack**. Or set any page's
-   type with **⋯ → Type → Slack**. Sign in to Slack in the page. It is Slack's
+   new page or in **Settings → Browser → Groups** and open it. Go to
+   `slack.com` in its new page, sign in, and choose **Add as Slack** in the
+   toolbar. Or drag a Slack page you're signed in to onto the group, or set any
+   page's type with **⋯ → Type → Slack**. It is Slack's
    own web app signed in as you, so it needs no Slack app and no admin's
    approval. Add a page for each workspace you want live.
 2. A workspace with a Slack page is live: its messages reach Home about a

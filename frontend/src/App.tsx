@@ -18,7 +18,7 @@ import AskBar, { focusAskBar } from './assistant/AskBar';
 import TaskPills from './assistant/TaskPills';
 import { conversationFromRoute, screenRef } from './assistant/model';
 import BrowserRail from './BrowserRail';
-import type { BrowserGroup } from './BrowserGroup';
+import { LeaveGroup, type BrowserGroup } from './BrowserGroup';
 import Toast from './Toast';
 import { useResizablePane } from './useResizablePane';
 import { placeLabel, RailPlaces, RailTools, railPlaces } from './RailPlaces';
@@ -188,8 +188,11 @@ function AppContent() {
   const browserOpen = browserTab !== null;
   // Groups are spaces with a type; the column, the toolbar and Settings show them apart from the sign-in spaces.
   const browserSpaces = useMemo(() => browser.spaces.filter(space => !space.group), [browser.spaces]);
-  const browserGroups = useMemo(() => browser.spaces.flatMap((space): BrowserGroup[] => space.group
-    ? [{ space, pages: browser.tabs.filter(tab => tab.spaceId === space.id && !tab.private) }] : []), [browser.spaces, browser.tabs]);
+  const browserGroups = useMemo(() => browser.spaces.flatMap((space): BrowserGroup[] => {
+    if (!space.group) return [];
+    const tabs = browser.tabs.filter(tab => tab.spaceId === space.id && !tab.private);
+    return [{ space, pages: tabs.filter(tab => tab.pinned), loose: tabs.filter(tab => !tab.pinned) }];
+  }), [browser.spaces, browser.tabs]);
   const railBrowser = useMemo(() => ({ ...browser, spaces: browserSpaces }), [browser, browserSpaces]);
   const tabGroup = browserGroups.find(group => group.space.id === browserTab?.spaceId) ?? null;
   // Opening a group goes back to the page used last in it.
@@ -213,11 +216,13 @@ function AppContent() {
   // A pull request link from a page or another app opens Shifting's pull request page when it can.
   useEffect(() => window.bridge.onInAppBrowserPull(({ url, tabId }) => browserAction(openPullRequestLink(url,
     () => tabId === null ? window.bridge.openInAppBrowser(url, undefined, true) : window.bridge.inAppNavigate(tabId, url, true), besideNow.current))), [browserAction]);
+  // An empty group opens a New page in it, to find the first page to add.
   const openGroup = useCallback((groupId: string) => {
-    const pages = browserGroups.find(group => group.space.id === groupId)?.pages ?? [];
+    const group = browserGroups.find(found => found.space.id === groupId);
+    const pages = group === undefined ? [] : [...group.pages, ...group.loose];
     const page = pages.find(tab => tab.id === lastGroupPage.current[groupId]) ?? pages[0];
     setRailPeek(false);
-    if (page) browserAction(window.bridge.selectInAppBrowserTab(page.id));
+    browserAction(page ? window.bridge.selectInAppBrowserTab(page.id) : window.bridge.newInAppBrowserPage(groupId));
   }, [browserAction, browserGroups]);
   // A Slack card's Open in Slack shows its Slack page beside the app.
   useEffect(() => {
@@ -1041,6 +1046,7 @@ function AppContent() {
         onClose={id => browserAction(window.bridge.closeInAppBrowserTab(id))}
         onRename={(id, name) => browserAction(window.bridge.renameInAppBrowserTab(id, name))}
         onMove={(id, before, pinned) => browserAction(window.bridge.moveInAppBrowserTab(id, before, pinned))}
+        onMoveToGroup={(id, groupId) => browserAction(window.bridge.movePageToGroup(id, groupId))}
         onMute={(id, muted) => browserAction(window.bridge.muteInAppBrowserTab(id, muted))} />}
       <div className="app-surfaces">
     <LayerCovered.Provider value={appCovered || askActive || pillsActive || layers.length > 0}>
@@ -1180,6 +1186,7 @@ function AppContent() {
         </div>
       )}
       {besideShown && <BesideEdge width={pageBesideWidth} room={room} onWidth={setWantedBesideWidth} />}
+      <LeaveGroup groups={browserGroups} shown={tabGroup?.space.id ?? null} onBack={openGroup} onError={setBrowserError} />
       {browserTab && <InAppBrowser tab={browserTab} group={tabGroup} tabs={browser.tabs} spaces={browserSpaces} railPeek={railPeek && !inSettings} beside={besideShown}
         besideFits={besideFits(room)} onBeside={on => { setBeside(on); saveBeside(on); }}
         error={browserError} onError={setBrowserError} onBack={backToApp}

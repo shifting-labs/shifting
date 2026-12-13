@@ -2904,6 +2904,7 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   openInAppBrowser: (url: string, spaceId?: string, asWebPage?: boolean) => Promise<void>;
   /** A github.com pull request link a page or another app opened; `tabId` is the page it was opened from. */
   onInAppBrowserPull: (callback: (link: { url: string; tabId: string | null }) => void) => () => void;
+  /** A New page in a space, or in a group, which keeps it only once it is added. */
   newInAppBrowserPage: (spaceId?: string) => Promise<void>;
   newPrivateInAppBrowserPage: () => Promise<void>;
   closePrivateInAppBrowserPages: () => Promise<void>;
@@ -2916,6 +2917,10 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   addBrowserGroup: (name: string, pages: { url: string; type: PageType }[]) => Promise<string>;
   /** Adds a page of the given type to a group and shows it. */
   addBrowserGroupPage: (groupId: string, url: string, type: PageType) => Promise<void>;
+  /** Adds a page opened in a group to that group, as a page of the given type. */
+  addPageToGroup: (tabId: string, type: PageType) => Promise<void>;
+  /** Moves a page from a space into a group with its sign-in: its site's cookies for its address are copied there. */
+  movePageToGroup: (tabId: string, groupId: string) => Promise<void>;
   /** Changes what Shifting does with a page; Slack only for a Slack address. */
   setInAppPageType: (id: string, type: PageType) => Promise<void>;
   /** The only way a group's page closes. */

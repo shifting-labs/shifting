@@ -33,7 +33,7 @@ import { DownloadsButton, DownloadsPanel, useWebDownloads } from './WebDownloads
 import { zoomLabel } from './zoomSteps';
 import { useFocusBreakSurface } from './focus/background';
 import PictureArea, { type Area, type HeldPicture } from './PictureArea';
-import { GroupRail, TypeChip, type BrowserGroup } from './BrowserGroup';
+import { AddPageButton, GroupRail, TypeChip, type BrowserGroup } from './BrowserGroup';
 
 type Props = {
   tab: InAppBrowserTab;
@@ -126,7 +126,6 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
   const [siteOpen, setSiteOpen] = useState(false);
   const [fillOpen, setFillOpen] = useState(false);
   const [markOpen, setMarkOpen] = useState(false);
-  const [addingPage, setAddingPage] = useState(false);
   const [railMenu, setRailMenu] = useState<string | null>(null);
   const [typeOpen, setTypeOpen] = useState(false);
   // Ask is a column beside the page, so it covers nothing; it stays open from page to page.
@@ -156,6 +155,12 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
   const closeSite = useCallback(() => setSiteOpen(false), []);
   const closeDownloads = useCallback(() => setDownloadsOpen(false), []);
   const browserSettings = () => { onBack(); window.location.hash = settingsRoute('browser'); };
+  // Closing a page opened in a group stays in the group, on another of its pages, rather than leaving it.
+  const closePage = async () => {
+    const next = group === null ? undefined : [...group.pages, ...group.loose].find(other => other.id !== tab.id);
+    if (next !== undefined) await window.bridge.selectInAppBrowserTab(next.id);
+    await window.bridge.closeInAppBrowserTab(tab.id);
+  };
   const closeMenu = useCallback(() => setMenu(false), []);
   // Attaching to a task: the page holds still as a picture while the user picks the part to attach.
   const [picking, setPicking] = useState<HeldPicture | null>(null);
@@ -211,7 +216,7 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
   useEffect(() => window.bridge.onInAppBrowserFill(id => { if (id === tabId) setFillOpen(true); }), [tabId]);
   useEffect(() => window.bridge.onInAppBrowserBookmark(id => { if (id === tabId) setMarkOpen(true); }), [tabId]);
   const appOver = useAppOverPage(beside, slotRef);
-  const covered = menu || suggesting || downloadsOpen || siteOpen || fillOpen || markOpen || addingPage || railMenu !== null || typeOpen || railPeek || appOver || picking !== null
+  const covered = menu || suggesting || downloadsOpen || siteOpen || fillOpen || markOpen || railMenu !== null || typeOpen || railPeek || appOver || picking !== null
     || Boolean(tab.passkeyPick) || Boolean(tab.loginPrompt);
   useEffect(() => {
     if (!covered) {
@@ -344,6 +349,7 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
           {tab.type === 'slack' && tab.url && <TypeChip tab={tab} open={typeOpen} onOpen={setTypeOpen} run={run} />}
           {tab.url && <CopyLink url={tab.url} />}
         </WebAddressForm>
+        {group !== null && !tab.pinned && <AddPageButton tab={tab} group={group} run={run} />}
         {group === null && <button type="button" className={`inapp-browser__open-external${tab.pinned ? ' is-pinned' : ''}`}
           disabled={!tab.url || tab.private}
           onClick={() => run(window.bridge.pinInAppBrowserTab(tab.id, !tab.pinned))}
@@ -371,12 +377,12 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
           title={zoomed ? 'Full screen' : 'Restore zoom view'} aria-label={zoomed ? 'Full screen' : 'Restore zoom view'}>
           {zoomed ? <Maximize2 size={16} /> : <Minimize2 size={16} />}
         </button>}
-        {group === null && <button type="button" className="inapp-browser__nav-btn" onClick={() => run(window.bridge.closeInAppBrowserTab(tab.id))}
+        {(group === null || !tab.pinned) && <button type="button" className="inapp-browser__nav-btn" onClick={() => run(closePage())}
           title={tab.pinned ? 'Minimize page and keep pin' : 'Close page'} aria-label={tab.pinned ? 'Minimize page' : 'Close page'}><X size={16} /></button>}
       </div>
       {tab.loading && <span className="inapp-browser__progress" aria-hidden="true" />}
       <div className={`inapp-browser__body${takeover ? ' is-ask-takeover' : ''}`} ref={bodyRef}>
-      {group !== null && <GroupRail group={group} activeId={tab.id} adding={addingPage} onAdding={setAddingPage} menuOf={railMenu} onMenuOf={setRailMenu}
+      {group !== null && <GroupRail group={group} activeId={tab.id} menuOf={railMenu} onMenuOf={setRailMenu}
         run={run} onError={message => onError(message)} />}
       <div className="inapp-browser__page">
       <PermissionBar tab={tab} run={run} />
