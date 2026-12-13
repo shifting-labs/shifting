@@ -404,10 +404,8 @@
 .browser-workspace.is-banded,
 .browser-workspace .zoom-card.is-full { --window-row-inset: calc(var(--window-controls-end) - var(--browser-rail-width)); }
 .browser-workspace.is-banded .browser-rail { top: var(--window-row-height); padding-top: 4px; }
-/* With the list hidden, the column is only icons beside the page, so it takes the page's colour and the window reads as one surface;
-   the place in front becomes a grey tile, as a raised white one would vanish. */
+/* With the list hidden, the column is only icons beside the page, so it takes the page's colour and the window reads as one surface. */
 .browser-workspace.is-banded .browser-rail { background: var(--background); }
-.browser-workspace.is-banded .browser-rail :is(.browser-rail__action, .browser-rail__row, .app-sidebar__item).is-active { background: var(--sidebar-accent); box-shadow: none; }
 /* Popped out from its foot, the column floats over the page in its own colour with every name, under the window row, and moves nothing. */
 .browser-workspace .browser-rail.is-peek { top: var(--window-row-height); width: 220px; padding-top: 4px; z-index: 1102; box-shadow: var(--shadow-lg); }
 .browser-rail__peek { color: var(--muted-foreground); }
@@ -463,8 +461,8 @@
 /* Named, every row in the column has the places' own padding, gap and type, so icons and names line up down the column. */
 .browser-rail.is-expanded :is(.browser-rail__action, .browser-rail__page) { justify-content: flex-start; gap: var(--left-nav-row-gap); padding: var(--left-nav-row-padding); font-size: 14px; }
 .browser-rail__action:hover, .browser-rail__row:hover { background: var(--sidebar-accent); }
-/* The place or page in front is a raised tile, in both widths. */
-.browser-rail__action.is-active, .browser-rail__row.is-active, .browser-rail .app-sidebar__item.is-active { background: var(--background); color: var(--foreground); box-shadow: var(--shadow-xs); }
+/* The place or page in front is a solid grey tile, darker than hover, so it stands out on the column's grey and on white alike. */
+.browser-rail__action.is-active, .browser-rail__row.is-active, .browser-rail .app-sidebar__item.is-active { background: var(--border); color: var(--foreground); }
 .browser-rail__pages { flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; min-height: 0; padding-top: 6px; border-top: var(--divider-width) solid var(--border); }
 /* The app's places and tools use the sidebar's rows; folded, each is an icon with its name on hover. */
 .browser-rail .app-sidebar__nav { flex: none; gap: 2px; padding: 0; }
