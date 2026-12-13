@@ -293,6 +293,13 @@ describe('agent task layout', () => {
     expect(body({ task: held, connection: 'open' })).toContain('Could not verify shutdown');
   });
 
+  it('says a task that could not be opened cannot open, rather than Connecting forever', () => {
+    const missing = body({ task: null, connection: 'failed', notice: 'agent task not found: t-9' });
+    expect(missing).toContain('>Couldn’t open<');
+    expect(missing).toContain('agent task not found: t-9');
+    expect(missing).not.toContain('Connecting');
+  });
+
   it('settles the final displayed turn when a terminal task lacks its old turn-end event', () => {
     const completed = {
       ...task('t-1', 'COMPLETED', 'Finished work'),

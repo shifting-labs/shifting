@@ -443,7 +443,9 @@ export function AgentTaskBody({
       autoMerge: autoMerge ?? null,
       now,
     })} />;
-  const statusLabel =question !== null ? 'Waiting for your response'
+  // A task that never loaded and will not be read again says so rather than spinning as Connecting.
+  const unopened = state.task === null && state.connection === 'failed';
+  const statusLabel = unopened ? 'Couldn’t open' : question !== null ? 'Waiting for your response'
     : status === 'running' && waiting ? 'Needs approval'
     : status === 'running' && generatedActivity !== null ? generatedActivity
     : STATUS_LABELS[status];
@@ -492,7 +494,7 @@ export function AgentTaskBody({
           />
           {state.task !== null && <StarButton card={{ target: { kind: 'task', workspaceId: state.task.workspaceId, taskId: state.task.id }, title: state.task.title,
             meta: repository === null ? 'Task' : `Task · ${repository}` }} />}
-          <StateChip kind={stateKind(status, question !== null, waiting)} label={statusLabel} />
+          <StateChip kind={unopened ? 'failed' : stateKind(status, question !== null, waiting)} label={statusLabel} />
           <SplitChips taskId={state.task?.id} links={linkedWork.links} incoming={linkedWork.incoming} onShowSplits={showPullRequest} />
           {attentionStatus && <span className="attention-visit-status" role="status">{attentionStatus}</span>}
         </>}

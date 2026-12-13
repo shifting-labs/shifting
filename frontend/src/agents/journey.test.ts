@@ -61,6 +61,18 @@ describe('a task that has already ended', () => {
   });
 });
 
+describe('a task that cannot be opened', () => {
+  it('stops connecting, since nothing reads it again', async () => {
+    const bridge = createPreviewBridge('workspace-1');
+    const missing = { ...bridge, getAgentTask: async () => { throw new Error('agent task not found: task-9'); } };
+    let state = initialAgentTaskState();
+    await expect(startAgentTaskSession(missing, 'task-9', 'workspace-1', (action: AgentTaskAction) => {
+      state = agentTaskReducer(state, action);
+    })).rejects.toThrow('agent task not found');
+    expect(state.connection).toBe('failed');
+  });
+});
+
 describe('a task window', () => {
   it('keeps the poll in flight after one request fails until its other request settles', async () => {
     const failure = new Error('Task detail unavailable');

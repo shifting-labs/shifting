@@ -510,6 +510,17 @@ export async function readRecentAgentHistory(bridge: Pick<Bridge, 'readAgentHist
   return { page, earlier };
 }
 
+/** Nothing retries a session that could not start, so it stops saying Connecting; the caller shows why. */
+async function starting<T>(work: Promise<T>, dispatch: (action: AgentTaskAction) => void, isActive: () => boolean): Promise<T> {
+  try {
+    return await work;
+  }
+  catch (failure) {
+    if (isActive()) dispatch({ type: 'connection/changed', state: 'failed' });
+    throw failure;
+  }
+}
+
 /** Opens a bounded recent window, then observes live events without retaining their payloads. */
 export async function startAgentTaskSession(
   bridge: AgentTaskSessionBridge,
@@ -520,7 +531,7 @@ export async function startAgentTaskSession(
   isLivePage: () => boolean = () => true,
 ): Promise<() => void> {
   const noop = (): void => {};
-  const task = await bridge.getAgentTask(taskId, workspaceId);
+  const task = await starting(bridge.getAgentTask(taskId, workspaceId), dispatch, isActive);
   if (!isActive()) return noop;
   dispatch({ type: 'task/loaded', task });
   return startAgentConversationSession(bridge, taskId, dispatch, isActive, isLivePage, task.state === 'OPEN');
@@ -536,7 +547,7 @@ export async function startAgentConversationSession(
   subscribe = true,
 ): Promise<() => void> {
   const noop = (): void => {};
-  let recent = await readRecentAgentHistory(bridge, taskId);
+  let recent = await starting(readRecentAgentHistory(bridge, taskId), dispatch, isActive);
   if (!isActive()) return noop;
   dispatch({ type: 'history/loaded', ...recent, direction: 'latest' });
   if (!subscribe) {
@@ -577,7 +588,7 @@ export async function startAgentConversationSession(
       }, delay);
     }
   };
-  const stop = await bridge.subscribeAgentTask(taskId, recent.page.latestSequence, (message) => {
+  const stop = await starting(bridge.subscribeAgentTask(taskId, recent.page.latestSequence, (message) => {
     if (!isActive() || stopped) return;
     if (message.kind === 'events' || message.kind === 'changed') {
       if (message.kind === 'events') dispatch({ type: 'events/observed', events: message.events });
@@ -598,7 +609,7 @@ export async function startAgentConversationSession(
         connectionOpened = true;
       }
     }
-  }, true);
+  }, true), dispatch, isActive);
   const close = (): void => {
     stopped = true;
     if (timer !== undefined) clearTimeout(timer);
