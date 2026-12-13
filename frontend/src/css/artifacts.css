@@ -61,19 +61,25 @@
 .artifacts-icon-button:hover { background: var(--artifacts-hover); }
 
 .artifacts-scroll {
+  display: flex;
   min-height: 0;
   flex: 1;
+  flex-direction: column;
   overflow: auto;
   padding: 28px 24px;
 }
 
 .artifacts-list {
   display: flex;
+  width: 100%;
   max-width: 720px;
   flex-direction: column;
   gap: 14px;
   margin: 0 auto;
 }
+
+/* With nothing listed yet, the box waits in the middle of the page, as a new task's does. */
+.artifacts-list.is-empty { margin: auto; }
 
 .artifacts-hint {
   margin: 0;

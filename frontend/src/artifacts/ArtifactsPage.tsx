@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import { ArrowLeft, BookOpen, Clock, FileText, Files, LoaderCircle, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, BookOpen, Clock, FileText, Files, LoaderCircle, MessagesSquare, TriangleAlert } from 'lucide-react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusBreakSurface } from '../focus/background';
 import { AgentConversation, ConversationComposer, useConversationHistory, type ApprovalDecider, type ConversationHistory } from '../agents/AgentConversation';
@@ -96,7 +96,7 @@ function ConversationList({ workspaceId, onOpen }: { workspaceId: string; onOpen
   return <section className="artifacts-page" aria-label="Artifacts">
     <header className="artifacts-bar"><span className="artifacts-bar__title">Artifacts</span></header>
     <div className="artifacts-scroll">
-      <div className="artifacts-list">
+      <div className={`artifacts-list${rows !== null && rows.length > 0 ? '' : ' is-empty'}`}>
         <ConversationComposer value={draft} onChange={setDraft} onSend={start} onStop={() => {}} onSteer={() => {}} onQueue={() => {}}
           running={false} sending={sending} disabled={false} sendEnabled={draft.trim() !== '' && !sending}
           steerEnabled={false} queueEnabled={false} models={[]} model={null} connection="open" placeholder="Ask about this repository…" turnControls={false} />
@@ -105,7 +105,7 @@ function ConversationList({ workspaceId, onOpen }: { workspaceId: string; onOpen
           : rows?.length === 0 ? <p className="artifacts-hint">Ask about this repository; the agent can turn the conversation into a page.</p>
             : rows !== null && <div className="artifacts-rows">
               {rows.map(({ artifact, pages }) => <button key={artifact.id} type="button" className="artifacts-row" onClick={() => onOpen(artifact.id, null)}>
-                {artifact.story === null ? <FileText size={16} className="artifacts-row__icon" aria-hidden="true" />
+                {artifact.story === null ? <MessagesSquare size={16} className="artifacts-row__icon" aria-hidden="true" />
                   : <BookOpen size={16} className="artifacts-row__icon" aria-label="Story" />}
                 <span className="artifacts-row__title">{artifact.title}</span>
                 {artifact.story?.state === 'DRAFT' && <span className="artifacts-row__draft" title="A story Shifting drafted from your finished work; open it to keep or discard it">
