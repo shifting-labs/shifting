@@ -359,6 +359,14 @@ export function GroupRow({ group, active, expanded, onOpen, onBeside, onError }:
   const [adding, setAdding] = useState(false);
   const menuHost = usePopoverDismiss<HTMLDivElement>(() => setMenu(false), true, menu);
   const addHost = usePopoverDismiss<HTMLDivElement>(() => setAdding(false), true, adding);
+  // The column cuts off whatever is wider than itself, so both open in the top layer, beside the row. A hidden popover
+  // can't take focus, so the address field takes it only once its box shows.
+  useEffect(() => { if (menu) menuHost.current?.showPopover(); }, [menu, menuHost]);
+  useEffect(() => {
+    if (!adding) return;
+    addHost.current?.showPopover();
+    addHost.current?.querySelector('input')?.focus();
+  }, [adding, addHost]);
   const rename = useRenameDraft(space.name, name => void window.bridge.renameBrowserSpace(space.id, name).catch(cause => onError(message(cause, 'Unable to rename the group.'))));
   const { signedOut, unread, ring } = groupState(pages);
   const tip = [space.name, `${pages.length} of ${GROUP_PAGE_LIMIT} pages`, ...unread.map(tab => `${groupPageName(tab)}: ${unreadOf(tab)} new`),
@@ -374,7 +382,7 @@ export function GroupRow({ group, active, expanded, onOpen, onBeside, onError }:
       </button>}
     {expanded && !rename.editing && <button type="button" className="browser-rail__tool" aria-label={`${space.name} group menu`} aria-expanded={menu}
       onClick={() => setMenu(open => !open)}><Ellipsis size={14} /></button>}
-    {menu && <div ref={menuHost} className="page-menu group-menu" role="menu" aria-label={`${space.name} group`}>
+    {menu && <div ref={menuHost} className="page-menu group-menu" role="menu" popover="manual" aria-label={`${space.name} group`}>
       <MenuItem icon={<Columns2 size={14} />} label="Open beside the app" disabled={pages.length === 0} onSelect={() => { setMenu(false); onBeside(); }} />
       <MenuItem icon={<Pencil size={14} />} label="Rename" onSelect={() => { setMenu(false); rename.start(); }} />
       <div className="page-menu__sep" role="separator" />
@@ -382,7 +390,7 @@ export function GroupRow({ group, active, expanded, onOpen, onBeside, onError }:
         detail={pages.length > 0 ? `Remove its ${pages.length === 1 ? 'page' : `${pages.length} pages`} first` : undefined}
         onSelect={() => { setMenu(false); setRemoving(true); }} />
     </div>}
-    {adding && <div ref={addHost} className="group-pop group-row__add" role="dialog" aria-label={`Add a page to ${space.name}`}>
+    {adding && <div ref={addHost} className="group-pop group-row__add" role="dialog" popover="manual" aria-label={`Add a page to ${space.name}`}>
       <span className="group-add__detail">No pages yet. Add one to keep it here.</span>
       <AddPage group={space} onDone={() => setAdding(false)} />
     </div>}

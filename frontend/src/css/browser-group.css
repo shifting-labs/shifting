@@ -88,8 +88,9 @@
 .group-row__icon.is-out .group-tile { box-shadow: 0 0 0 2px var(--warning); }
 .group-row__new .group-row__icon { flex: 0 0 24px; width: 24px; height: 24px; border: 1.5px dashed var(--muted-foreground); border-radius: 7px; color: var(--muted-foreground); }
 .group-row__new:disabled { opacity: 0.5; cursor: default; }
-.group-menu { top: calc(100% + 2px); right: 4px; }
-.group-row__add { top: calc(100% + 2px); left: 4px; }
+/* A group's menu and its Add a page box sit in the top layer, so the column can't cut them off; they open beside the row. */
+.group-row { anchor-name: --group-row; anchor-scope: --group-row; }
+.group-row > [popover] { position: fixed; inset: auto; margin: 0; position-anchor: --group-row; top: anchor(top); left: calc(anchor(right) + 6px); position-try-fallbacks: flip-block; }
 
 /* The web home's groups: a card each, then New group. */
 .web-groups { margin-bottom: 28px; }

@@ -720,6 +720,15 @@ async function groupsInRail() {
     assert(button('Docs group').querySelector('.group-row__icon.is-unread, .group-row__icon.is-out') === null, 'A quiet group has no ring');
     assert(document.querySelector('[aria-label="#release (Channel) - Acme - 2 new items - Slack (pinned)"]') === null, 'A group\'s pages stay out of the column');
     assert(document.querySelector('[aria-label="Page a"]') !== null, 'Ordinary pages still show');
+    button('Docs group').click();
+    await settle();
+    const box = element('[aria-label="Add a page to Docs"]');
+    const edge = box.getBoundingClientRect();
+    assert(box.matches(':popover-open') && edge.left > button('Docs group').getBoundingClientRect().right && box.contains(document.elementFromPoint(edge.right - 8, edge.top + 8)),
+      `Folded, an empty group's box opens whole beside its row: ${JSON.stringify(edge)}`);
+    assert(document.activeElement === box.querySelector('input'), 'Its address field takes focus');
+    button('Docs group').click();
+    await settle();
     render(true, groups);
     const unfolded = button('Slack group, new messages, needs signing in');
     assert(unfolded.querySelector('.browser-rail__label')?.textContent === 'Slack' && !/\d/.test(unfolded.textContent ?? ''), 'Unfolded, the name shows beside the tile, still with no number');
