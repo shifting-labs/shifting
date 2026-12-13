@@ -421,7 +421,8 @@
 .browser-workspace.is-banded :is(.ws-bar, .pulls-toolbar, .gw-head, .jira-header, .assistant-page__head) { min-height: 40px; padding-block: 4px; padding-left: var(--window-row-inset); }
 .browser-workspace.is-banded .jira-header { height: 40px; }
 /* So do the top bars of a web page shown in place and of a layer made full size. */
-.browser-workspace.is-banded:not(.is-beside) .inapp-browser-overlay:not(.is-zoomed) .inapp-browser__toolbar { padding-left: var(--window-row-inset); }
+.browser-workspace.is-banded:not(.is-beside) .inapp-browser-overlay:not(.is-zoomed) .inapp-browser__toolbar {
+  min-height: 40px; padding-block: 4px; padding-left: var(--window-row-inset); }
 /* A floating page's backdrop leaves the row light, as a layer's does, or the window buttons sit half on the light column and half on the dark backdrop.
    It still covers the row, so a click there goes back to the app as before. */
 .browser-workspace.is-banded .inapp-browser__backdrop { background: linear-gradient(transparent 40px, var(--scrim) 40px); }

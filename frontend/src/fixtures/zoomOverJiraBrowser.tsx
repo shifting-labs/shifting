@@ -154,6 +154,13 @@ async function pageBesideTheApp(): Promise<void> {
           left < box.right && right > box.left && top < box.bottom && bottom > box.top)(other.getBoundingClientRect()));
       assert(drags.length === 0, `${control.getAttribute('aria-label')} takes clicks, not a later drag area: ${drags.map(other => other.className).join()}`);
     }
+    const toolbar = element('.inapp-browser__toolbar');
+    const line = toolbar.getBoundingClientRect().bottom - parseFloat(getComputedStyle(toolbar).borderBottomWidth);
+    const edge = element('.browser-rail').getBoundingClientRect().top;
+    const middle = (rect: DOMRect) => (rect.top + rect.bottom) / 2;
+    assert(Math.abs(line - edge) < 0.1 && Math.abs(middle(element('.inapp-browser__back-to-app').getBoundingClientRect())
+      - middle(element('.window-bar [aria-label="Back"]').getBoundingClientRect())) <= 1,
+      `The page's toolbar is the row's height, so its line meets the column's edge and its buttons line up: line at ${line}, edge at ${edge}`);
     if (button('Show beside the app').disabled) element<HTMLButtonElement>('.work-toggle').click();
     await until(() => !button('Show beside the app').disabled, 'With the work list folded, both sides fit');
     button('Show beside the app').click();
