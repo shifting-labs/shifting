@@ -309,7 +309,7 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
         </div>
         {group !== null && <span className="group-sep" aria-hidden="true" />}
         {group !== null && <GroupTabs group={group} activeId={tab.id} adding={addingPage} onAdding={setAddingPage} onError={message => onError(message)}
-          settings={group.space.type === 'slack' ? { open: settingsOpen, onOpen: open => setSettingsOf(open ? group.space.id : null) } : null} />}
+          settings={group.pages.some(page => page.type === 'slack') ? { open: settingsOpen, onOpen: open => setSettingsOf(open ? group.space.id : null) } : null} />}
         {group !== null && <span className="group-sep" aria-hidden="true" />}
         {group === null && (tab.private
           ? <span className="inapp-browser__space is-private" title="A private page: its sign-ins and site data go when the last private page closes">

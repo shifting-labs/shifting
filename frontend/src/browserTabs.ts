@@ -15,9 +15,9 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, sess
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { Bookmark, BrowserGroupType, BrowserPasswordImport, InAppBrowserState, InAppBrowserTab, PasswordSource, PermissionChoice, RecentWebPage, SitePermission, SiteSettings, WebPageRead } from './types';
+import type { Bookmark, BrowserPasswordImport, InAppBrowserState, InAppBrowserTab, PasswordSource, PageType, PermissionChoice, RecentWebPage, SitePermission, SiteSettings, WebPageRead } from './types';
 import { BrowserSpaces, FIRST_SPACE, partitionOf } from './browserSpaces';
-import { fitsGroup, GROUP_TYPES, isGroupType } from './browserGroups';
+import { fitsType, GROUP_PAGE_LIMIT, isPageType, PAGE_TYPES } from './browserGroups';
 import { BrowserDownloads } from './browserDownloads';
 import { BrowserPasswords, pwnedPasswords, type SavedLogin } from './browserPasswords';
 import { BrowserBookmarks } from './browserBookmarks';
@@ -89,7 +89,7 @@ export function pageKey(input: Pick<Electron.Input, 'type' | 'code' | 'meta' | '
   };
   return keys[code] ?? null;
 }
-type SavedTab = Pick<InAppBrowserTab, 'id' | 'url' | 'title' | 'name' | 'favicon' | 'pinned' | 'spaceId'>;
+type SavedTab = Pick<InAppBrowserTab, 'id' | 'url' | 'title' | 'name' | 'favicon' | 'pinned' | 'spaceId' | 'type'>;
 /** A closed page and its back history, kept so ⇧⌘T can bring it back. */
 type ClosedPage = Pick<InAppBrowserTab, 'title' | 'name' | 'favicon' | 'spaceId'> & Electron.RestoreOptions & { index: number };
 
@@ -385,6 +385,14 @@ function privatePartition(): string {
 // Earlier releases could pin a page of the Lab, which every launch served at an address of its own. Nothing serves one now.
 const LAB_PAGE = /^http:\/\/127\.0\.0\.1:\d+\/lab-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?=[/?#]|$)/;
 
+/** A page for a group: its address, and a type that fits it. */
+function groupPage(address: unknown, type: unknown): { url: string; type: PageType } {
+  const url = normalizeWebAddress(address);
+  if (!isPageType(type)) throw new Error('Pick the page\'s type.');
+  if (!fitsType(type, url)) throw new Error(`Only a ${PAGE_TYPES[type].label} address can be a ${PAGE_TYPES[type].label} page.`);
+  return { url, type };
+}
+
 function restoredTabs(value: unknown): SavedTab[] {
   if (!Array.isArray(value)) return [];
   const ids = new Set<string>();
@@ -399,7 +407,8 @@ function restoredTabs(value: unknown): SavedTab[] {
       const name = typeof tab.name === 'string' ? tab.name.trim() : '';
       // Earlier releases saved pinned pages only, without the flag, all in the session the first space keeps.
       const spaceId = typeof tab.spaceId === 'string' ? tab.spaceId : FIRST_SPACE;
-      return [{ id: tab.id, url, title: tab.title, name: name === '' ? null : name, favicon: faviconUrl(tab.favicon), pinned: tab.pinned !== false, spaceId }];
+      const type = isPageType(tab.type) ? tab.type : 'plain';
+      return [{ id: tab.id, url, title: tab.title, name: name === '' ? null : name, favicon: faviconUrl(tab.favicon), pinned: tab.pinned !== false, spaceId, type }];
     }
     catch { return []; }
   });
@@ -1226,7 +1235,7 @@ export class BrowserTabs {
     const tab = this.requireTab(id);
     const spaceId = this.spaces.existing(space);
     if (tab.state.url || tab.view || tab.state.private) throw new Error('Only a New page can change its space.');
-    if (this.spaces.group(spaceId)) throw new Error('A page joins a group from inside the group.');
+    if (this.spaces.isGroup(spaceId)) throw new Error('A page joins a group from inside the group.');
     tab.state.spaceId = spaceId;
     this.lastSpaceId = spaceId;
     this.emit();
@@ -1258,8 +1267,8 @@ export class BrowserTabs {
   /** Closes the space's pages and signs out of every site in it before the space goes. */
   async removeSpace(id: unknown): Promise<void> {
     const spaceId = this.spaces.existing(id);
-    const group = this.spaces.group(spaceId);
-    if (!group && this.spaces.list().filter(space => !space.type).length === 1) throw new Error('Keep at least one space.');
+    const group = this.spaces.isGroup(spaceId);
+    if (!group && this.spaces.list().filter(space => !space.group).length === 1) throw new Error('Keep at least one space.');
     this.restore();
     if (group && [...this.tabs.values()].some(tab => tab.state.spaceId === spaceId)) throw new Error('Remove the group\'s pages first.');
     for (const tab of [...this.tabs.values()].filter(other => other.state.spaceId === spaceId && !other.state.private)) {
@@ -1279,41 +1288,81 @@ export class BrowserTabs {
     this.emit();
   }
 
-  /** An ordinary space for a page that isn't a group's: a group gets pages only from inside it. */
-  /** Makes a group and opens its first page, the type's own when none is given; a page that doesn't fit needs `anyway`. */
-  addGroup(name: unknown, type: unknown, address?: unknown, anyway?: unknown): string {
-    if (!isGroupType(type)) throw new Error('Pick the kind of group.');
+  /** Makes a group with up to 8 pages, each of its own type, and shows the first; a group may start empty. */
+  addGroup(name: unknown, pages: unknown): string {
+    if (!Array.isArray(pages)) throw new Error('Invalid group pages.');
+    if (pages.length > GROUP_PAGE_LIMIT) throw new Error(`A group holds ${GROUP_PAGE_LIMIT} pages at most.`);
+    const wanted = pages.map((page: unknown) => {
+      const { url, type } = page && typeof page === 'object' ? page as Record<string, unknown> : {};
+      return groupPage(url, type);
+    });
     this.restore();
-    const group = this.spaces.add(name, type);
-    const first = address === undefined || address === null || address === '' ? GROUP_TYPES[type].firstPage : address;
-    if (first !== null) {
-      try { this.addGroupPage(group.id, first, anyway); }
-      catch (error) {
-        this.spaces.remove(group.id);
-        throw error;
-      }
-    }
-    this.emit();
+    const group = this.spaces.add(name, true);
+    const ids = wanted.map(page => this.putGroupPage(group.id, page));
+    this.saveQuietly();
+    if (ids.length > 0) this.select(ids[0]);
+    else this.emit();
     return group.id;
   }
 
-  /** A group's pages are pinned and stay in the group; one its type can't read is added only `anyway`. */
-  addGroupPage(groupId: unknown, address: unknown, anyway?: unknown): void {
+  /** A group's pages are pinned and stay in the group, up to 8 of them. */
+  addGroupPage(groupId: unknown, address: unknown, type: unknown): void {
     this.restore();
-    const type = this.spaces.group(groupId);
-    if (!type) throw new Error('This group no longer exists.');
-    const url = normalizeWebAddress(address);
-    if (!fitsGroup(type, url) && anyway !== true) throw new Error(`This page isn't ${GROUP_TYPES[type].label}, so Shifting can't read it.`);
-    const id = randomUUID();
-    this.tabs.set(id, this.tab({ id, url, title: '', name: null, favicon: null, pinned: true, spaceId: groupId as string }));
+    const group = this.spaces.list().find(space => space.id === groupId && space.group);
+    if (!group) throw new Error('This group no longer exists.');
+    const page = groupPage(address, type);
+    if ([...this.tabs.values()].filter(tab => tab.state.spaceId === group.id).length >= GROUP_PAGE_LIMIT) {
+      throw new Error(`${group.name} holds ${GROUP_PAGE_LIMIT} pages, the most a group can. Remove one to add another.`);
+    }
+    const id = this.putGroupPage(group.id, page);
     this.saveQuietly();
     this.select(id);
+  }
+
+  private putGroupPage(groupId: string, { url, type }: { url: string; type: PageType }): string {
+    const id = randomUUID();
+    const tab = this.tab({ id, url, title: '', name: null, favicon: null, pinned: true, spaceId: groupId, type });
+    this.tabs.set(id, tab);
+    // A page Shifting reads loads now, as at launch, whether or not it is shown.
+    if (this.live(tab)) {
+      this.createView(tab);
+      void this.load(tab, url);
+    }
+    return id;
+  }
+
+  /**
+   * What Shifting does with a page. A view keeps the timers and the reader it was made with, so a page that starts or
+   * stops being read loads again where it was, in a new view.
+   */
+  setPageType(id: string, type: unknown): void {
+    if (!isPageType(type)) throw new Error('Pick the page\'s type.');
+    const tab = this.requireTab(id);
+    if (tab.state.private) throw new Error('A private page is never read.');
+    const url = tab.committedUrl || tab.state.url;
+    if (!url) throw new Error('Open a web address first.');
+    if (!fitsType(type, url)) throw new Error(`Only a ${PAGE_TYPES[type].label} address can be a ${PAGE_TYPES[type].label} page.`);
+    if (tab.state.type === type) return;
+    const wasLive = this.live(tab);
+    tab.state.type = type;
+    this.saveQuietly();
+    const view = tab.view && !tab.view.webContents.isDestroyed() ? tab.view : null;
+    if (wasLive !== this.live(tab) && (view || this.live(tab))) {
+      const shown = view !== null && this.attached === view;
+      if (shown) this.detach();
+      if (view) this.sleep(tab);
+      const history = tab.asleep ?? undefined;
+      this.createView(tab);
+      void this.load(tab, tab.state.url, history);
+      if (shown) this.present();
+    }
+    this.emit();
   }
 
   /** The only way a group's page closes; its workspace stays signed in, in the group's session. */
   removeGroupPage(id: string): void {
     const tab = this.requireTab(id);
-    if (!this.groupOf(tab)) throw new Error('This page isn\'t in a group.');
+    if (!this.inGroup(tab)) throw new Error('This page isn\'t in a group.');
     tab.reopen = null;
     if (tab.view && !tab.view.webContents.isDestroyed()) {
       tab.closing = true;
@@ -1324,11 +1373,12 @@ export class BrowserTabs {
   }
 
   /**
-   * A link from a group's page: the app's own address stays in the page; another address the group reads, such as a
-   * Slack file, opens in a window with the group's sign-ins; anything else opens as an ordinary page, where links open.
+   * A link from a group's page or a page Shifting reads: the app's own address stays in the page; another address of
+   * its type, such as a Slack file, opens in a window with the page's sign-ins; anything else opens as an ordinary
+   * page, where links open.
    */
-  private linkFromGroup(type: BrowserGroupType, tab: Tab, url: string): Electron.WindowOpenHandlerResponse {
-    const kind = GROUP_TYPES[type];
+  private linkFromTyped(tab: Tab, url: string): Electron.WindowOpenHandlerResponse {
+    const kind = PAGE_TYPES[tab.state.type];
     if (kind.inPage(url)) void this.navigate(tab.state.id, url).catch(() => {});
     else if (kind.live && kind.fits(url)) return { action: 'allow', overrideBrowserWindowOptions: this.popupOptions() };
     else this.open(url);
@@ -1336,26 +1386,24 @@ export class BrowserTabs {
   }
 
   private space(requested: unknown, preferred: string | null = null): string {
-    for (const id of [requested, preferred, this.lastSpaceId]) if (this.spaces.has(id) && !this.spaces.group(id)) return id;
+    for (const id of [requested, preferred, this.lastSpaceId]) if (this.spaces.has(id) && !this.spaces.isGroup(id)) return id;
     // BrowserSpaces always keeps one ordinary space.
-    return (this.spaces.list().find(space => !space.type) ?? this.spaces.list()[0]).id;
+    return (this.spaces.list().find(space => !space.group) ?? this.spaces.list()[0]).id;
   }
 
-  /** The type of the group a page is in, or null for a page of an ordinary space or a private one. */
-  /** The running pages of every group of a type, for that type's reader to show a conversation in. */
-  groupPages(type: BrowserGroupType): { id: string; contents: WebContents }[] {
-    return [...this.tabs.values()].flatMap(tab => this.groupOf(tab) === type && tab.view && !tab.view.webContents.isDestroyed()
+  /** The running pages of a type, for that type's reader to show a conversation in. */
+  typedPages(type: PageType): { id: string; contents: WebContents }[] {
+    return [...this.tabs.values()].flatMap(tab => !tab.state.private && tab.state.type === type && tab.view && !tab.view.webContents.isDestroyed()
       ? [{ id: tab.state.id, contents: tab.view.webContents }] : []);
   }
 
-  private groupOf(tab: Tab): BrowserGroupType | null {
-    return tab.state.private ? null : this.spaces.group(tab.state.spaceId);
+  private inGroup(tab: Tab): boolean {
+    return !tab.state.private && this.spaces.isGroup(tab.state.spaceId);
   }
 
-  /** A page Shifting reads: it loads at launch, never sleeps and keeps its timers while hidden. A page added anyway isn't read. */
+  /** A page Shifting reads: it loads at launch, never sleeps and keeps its timers while hidden. One that browsed away isn't read. */
   private live(tab: Tab): boolean {
-    const type = this.groupOf(tab);
-    return type !== null && GROUP_TYPES[type].live && fitsGroup(type, tab.committedUrl || tab.state.url);
+    return !tab.state.private && PAGE_TYPES[tab.state.type].live && fitsType(tab.state.type, tab.committedUrl || tab.state.url);
   }
 
   select(id: string): void {
@@ -1365,7 +1413,7 @@ export class BrowserTabs {
     this.leaveFront();
     this.activeTabId = id;
     tab.usedAt = Date.now();
-    if (!this.groupOf(tab)) this.lastSpaceId = tab.state.spaceId;
+    if (!this.inGroup(tab)) this.lastSpaceId = tab.state.spaceId;
     if (tab.state.url && (!tab.view || tab.view.webContents.isDestroyed())) {
       const history = tab.asleep ?? undefined;
       this.createView(tab);
@@ -1379,7 +1427,7 @@ export class BrowserTabs {
     if (typeof pinned !== 'boolean') throw new Error('Invalid pinned state.');
     if (pinned && this.requireTab(id).state.private) throw new Error('A private page can\'t be pinned.');
     if (pinned && !this.requireTab(id).state.url) throw new Error('Open a web address before pinning this page.');
-    if (!pinned && this.groupOf(this.requireTab(id))) throw new Error('A group\'s pages stay pinned.');
+    if (!pinned && this.inGroup(this.requireTab(id))) throw new Error('A group\'s pages stay pinned.');
     this.persist(id, { pinned });
   }
 
@@ -1398,7 +1446,7 @@ export class BrowserTabs {
     const target = before === null ? null : this.requireTab(before);
     if (tab.state.private || target?.state.private) throw new Error('Private pages stay with the private pages.');
     if (target && target.state.spaceId !== tab.state.spaceId) throw new Error('A page stays in its space.');
-    if (!pinned && this.groupOf(tab)) throw new Error('A group\'s pages stay pinned.');
+    if (!pinned && this.inGroup(tab)) throw new Error('A group\'s pages stay pinned.');
     const order = [...this.tabs.values()].filter(other => other !== tab);
     const at = target ? order.indexOf(target) : order.length;
     order.splice(at, 0, tab);
@@ -1774,9 +1822,9 @@ export class BrowserTabs {
     else this.select(id);
   }
 
-  private tab(saved: SavedTab): Tab {
+  private tab(saved: Omit<SavedTab, 'type'> & { type?: PageType }): Tab {
     return {
-      state: { ...saved, loading: false, canGoBack: false, canGoForward: false, error: null, audible: false, muted: false, history: false, zoom: 1 },
+      state: { ...saved, type: saved.type ?? 'plain', loading: false, canGoBack: false, canGoForward: false, error: null, audible: false, muted: false, history: false, zoom: 1 },
       view: null, loadVersion: 0, committedUrl: saved.url, closing: false, usedAt: Date.now(),
     };
   }
@@ -1786,8 +1834,8 @@ export class BrowserTabs {
     this.restored = true;
     try {
       for (const saved of restoredTabs(JSON.parse(fs.readFileSync(this.storagePath(), 'utf8')))) {
-        const spaceId = this.spaces.group(saved.spaceId) ? saved.spaceId : this.space(saved.spaceId);
-        this.tabs.set(saved.id, this.tab({ ...saved, spaceId, pinned: saved.pinned || spaceId === saved.spaceId && this.spaces.group(spaceId) !== null }));
+        const spaceId = this.spaces.isGroup(saved.spaceId) ? saved.spaceId : this.space(saved.spaceId);
+        this.tabs.set(saved.id, this.tab({ ...saved, spaceId, pinned: saved.pinned || spaceId === saved.spaceId && this.spaces.isGroup(spaceId) }));
       }
     }
     catch (error) {
@@ -1807,7 +1855,7 @@ export class BrowserTabs {
    */
   private save(): void {
     const saved: SavedTab[] = [...this.tabs.values()].filter(tab => !tab.state.private)
-      .map(({ state: { id, url, title, name, favicon, pinned, spaceId }, committedUrl }) => ({ id, url: committedUrl || url, title, name, favicon, pinned, spaceId }))
+      .map(({ state: { id, url, title, name, favicon, pinned, spaceId, type }, committedUrl }) => ({ id, url: committedUrl || url, title, name, favicon, pinned, spaceId, type }))
       .filter(tab => tab.url && (tab.pinned || safeToKeep(tab.url)));
     writePrivateJson(this.storagePath(), saved);
   }
@@ -1971,7 +2019,7 @@ export class BrowserTabs {
     contents.on('page-title-updated', update);
     contents.on('context-menu', (_event, params) => {
       if (!current()) return;
-      const entries = contextMenuEntries(params, { spaces: this.spaces.list().filter(space => !space.type), spaceId: tab.state.spaceId, browsers: otherBrowsers(), private: tab.state.private === true });
+      const entries = contextMenuEntries(params, { spaces: this.spaces.list().filter(space => !space.group), spaceId: tab.state.spaceId, browsers: otherBrowsers(), private: tab.state.private === true });
       const item = (entry: MenuEntry): Electron.MenuItemConstructorOptions => entry === 'separator' ? { type: 'separator' } : {
         label: entry.label, enabled: entry.enabled ?? true,
         ...(entry.submenu ? { submenu: entry.submenu.map(item) } : { click: () => this.runMenu(entry.action, tab, params) }),
@@ -2100,10 +2148,10 @@ export class BrowserTabs {
         }
         return { action: 'deny' };
       }
-      const group = this.groupOf(tab);
+      const typed = this.inGroup(tab) || PAGE_TYPES[tab.state.type].live;
       if (!tab.githubWeb && pullRequestLink(url)) this.sendPull(url, null);
       // Chromium supplies tab dispositions for modified clicks and target="_blank".
-      else if ((disposition === 'background-tab' || disposition === 'foreground-tab') && group) return this.linkFromGroup(group, tab, url);
+      else if ((disposition === 'background-tab' || disposition === 'foreground-tab') && typed) return this.linkFromTyped(tab, url);
       else if (disposition === 'background-tab' || disposition === 'foreground-tab') this.addTab(url, disposition === 'background-tab', tab.state.spaceId, false, tab.state.private === true);
       // A window.open with a size, such as "Sign in with Google", is a small window that keeps its opener and closes itself.
       else if (disposition === 'new-window') return { action: 'allow', overrideBrowserWindowOptions: this.popupOptions() };
@@ -2129,7 +2177,7 @@ export class BrowserTabs {
       try { url = normalizeWebAddress(url); }
       catch { return { action: 'deny' }; }
       if (disposition === 'new-window') return { action: 'allow', overrideBrowserWindowOptions: this.popupOptions() };
-      if (this.groupOf(tab)) this.open(url);
+      if (this.inGroup(tab)) this.open(url);
       else this.addTab(url, disposition === 'background-tab', tab.state.spaceId, false, tab.state.private === true);
       return { action: 'deny' };
     });
@@ -2234,8 +2282,9 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('inapp:spaces:rename', (event, id: unknown, name: unknown) => { trusted(event); tabs.renameSpace(id, name); });
   ipcMain.handle('inapp:spaces:remove', (event, id: unknown) => { trusted(event); return tabs.removeSpace(id); });
   ipcMain.handle('inapp:spaces:links', (event, id: unknown) => { trusted(event); tabs.setLinksSpace(id); });
-  ipcMain.handle('inapp:groups:add', (event, name: unknown, type: unknown, url: unknown, anyway: unknown) => { trusted(event); return tabs.addGroup(name, type, url, anyway); });
-  ipcMain.handle('inapp:groups:add-page', (event, groupId: unknown, url: unknown, anyway: unknown) => { trusted(event); tabs.addGroupPage(groupId, url, anyway); });
+  ipcMain.handle('inapp:groups:add', (event, name: unknown, pages: unknown) => { trusted(event); return tabs.addGroup(name, pages); });
+  ipcMain.handle('inapp:groups:add-page', (event, groupId: unknown, url: unknown, type: unknown) => { trusted(event); tabs.addGroupPage(groupId, url, type); });
+  ipcMain.handle('inapp:page-type', (event, id: string, type: unknown) => { trusted(event); tabs.setPageType(id, type); });
   ipcMain.handle('inapp:groups:remove-page', (event, id: string) => { trusted(event); tabs.removeGroupPage(id); });
   ipcMain.handle('inapp:select', (event, id: string) => { trusted(event); tabs.select(id); });
   ipcMain.handle('inapp:pin', (event, id: string, pinned: boolean) => { trusted(event); tabs.pin(id, pinned); });

@@ -17,7 +17,7 @@ import type { Bookmark, InAppBrowserTab, RecentWebPage } from './types';
 
 const tab = (id: string, url: string, title: string): InAppBrowserTab => ({
   id, url, title, name: null, favicon: null, pinned: false, canGoBack: false, canGoForward: false, loading: false, error: null,
-  audible: false, muted: false, spaceId: 'default', history: false, zoom: 1,
+  audible: false, muted: false, spaceId: 'default', type: 'plain', history: false, zoom: 1,
 });
 const visit = (url: string, title: string): RecentWebPage => ({ url, title, favicon: null, spaceId: 'default', visitedAt: '2026-01-10T09:00:00Z' });
 

@@ -16,7 +16,7 @@ import { Pencil, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { SpaceTile } from '../BrowserTiles';
 import { GroupMark, NewGroupDialog } from '../BrowserGroup';
-import { GROUP_TYPES } from '../browserGroups';
+import { GROUP_LIMIT } from '../browserGroups';
 import type { BrowserSpace, InAppBrowserState } from '../types';
 import { AddAction, Dialog, SelectPill, SettingsCard, SettingsRow } from './primitives';
 
@@ -63,9 +63,9 @@ export function BrowserSpacesCard() {
   }, []);
 
   if (state === null) return null;
-  // Groups are spaces with a type: they have their own section, and links never open in one.
-  const spaces = state.spaces.filter(space => !space.type);
-  const groups = state.spaces.filter(space => space.type);
+  // Groups have their own section, and links never open in one.
+  const spaces = state.spaces.filter(space => !space.group);
+  const groups = state.spaces.filter(space => space.group);
   const { tabs } = state;
   const pagesIn = (space: BrowserSpace) => tabs.filter(tab => tab.spaceId === space.id && tab.url).length;
   const act = (action: Promise<void>) => {
@@ -96,13 +96,13 @@ export function BrowserSpacesCard() {
     </SettingsCard>
     <div className="setw-section">
       <span className="setw-section-title">Groups</span>
-      <span className="setw-section-note">A group is one row in the column. Its pages stay pinned and keep their own sign-ins; a Slack group's pages are read for Home.</span>
+      <span className="setw-section-note">A group is one entry in the column with up to 8 pages. Its pages stay pinned and keep their own sign-ins; a Slack page is read for Home.</span>
     </div>
-    <SettingsCard footer={<AddAction label="Add a group" onClick={() => setMakingGroup(true)} />}>
+    <SettingsCard footer={groups.length < GROUP_LIMIT && <AddAction label="Add a group" onClick={() => setMakingGroup(true)} />}>
       {groups.map(group => {
         const count = pagesIn(group);
-        return <SettingsRow key={group.id} title={<span className="setw-space-name">{group.type && <GroupMark type={group.type} />}{group.name}</span>}
-          subtitle={`${group.type ? GROUP_TYPES[group.type].label : ''} · ${count === 1 ? '1 page' : `${count} pages`}`}>
+        return <SettingsRow key={group.id} title={<span className="setw-space-name"><GroupMark />{group.name}</span>}
+          subtitle={count === 1 ? '1 page' : `${count} pages`}>
           <Button variant="ghost" size="icon" type="button" aria-label={`Rename ${group.name}`} title="Rename" onClick={() => setNaming(group)}><Pencil size={16} /></Button>
           <Button variant="ghost" size="icon" type="button" aria-label={`Delete ${group.name}`} disabled={count > 0}
             title={count > 0 ? `Remove its ${count === 1 ? 'page' : `${count} pages`} in the group first` : 'Delete'} onClick={() => setRemoving(group)}><Trash2 size={16} /></Button>
@@ -116,7 +116,7 @@ export function BrowserSpacesCard() {
         await (naming === 'new' ? window.bridge.addBrowserSpace(name) : window.bridge.renameBrowserSpace(naming.id, name));
         setNaming(null);
       }} />}
-    {removing !== null && <Dialog title={`Delete the ${removing.name} ${removing.type ? 'group' : 'space'}?`} confirmLabel={busy ? 'Deleting…' : removing.type ? 'Delete group' : 'Delete space'} danger
+    {removing !== null && <Dialog title={`Delete the ${removing.name} ${removing.group ? 'group' : 'space'}?`} confirmLabel={busy ? 'Deleting…' : removing.group ? 'Delete group' : 'Delete space'} danger
       confirmDisabled={busy} onCancel={() => { if (!busy) setRemoving(null); }}
       onConfirm={() => {
         setBusy(true);

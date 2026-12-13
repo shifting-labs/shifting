@@ -719,6 +719,8 @@ export type InAppBrowserTab = InAppNavState & {
   muted: boolean;
   /** The sign-in space whose session the page uses. */
   spaceId: string;
+  /** What Shifting does with the page; a Slack page loads at launch, never sleeps, and is read for Home. */
+  type: PageType;
   /** Shifting's History page, shown in place of a web page until an address is opened. */
   history: boolean;
   /** The page's zoom factor; 1 is 100%. */
@@ -806,14 +808,14 @@ export type WebDownload = {
   startedAt: string;
 };
 
-/** What a group holds: plain pinned pages, or Slack workspaces Shifting reads. */
-export type BrowserGroupType = 'plain' | 'slack';
+/** What Shifting does with a page: a plain page is only shown; a Slack page is read for Home. */
+export type PageType = 'plain' | 'slack';
 
 /**
  * A named set of sign-ins, such as Work or Personal: its pages share cookies with each other and with no other space.
- * With a type it is a group: one entry in the column, its pages always pinned, its sign-ins its own.
+ * A group is one too: one entry in the column holding up to 8 pages of any type, always pinned, with sign-ins of its own.
  */
-export type BrowserSpace = { id: string; name: string; type?: BrowserGroupType };
+export type BrowserSpace = { id: string; name: string; group?: true };
 
 /** A web page visited in the last 30 days: one line per page, space and day. */
 export type RecentWebPage = Pick<InAppBrowserTab, 'url' | 'title' | 'favicon' | 'spaceId'> & { visitedAt: string };
@@ -2910,10 +2912,12 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   renameBrowserSpace: (id: string, name: string) => Promise<void>;
   /** Closes the space's pages and clears its sign-ins and site data; a group must have no pages left. */
   removeBrowserSpace: (id: string) => Promise<void>;
-  /** Makes a group and, with an address, opens its first page; resolves to the group's id. */
-  addBrowserGroup: (name: string, type: BrowserGroupType, url?: string, anyway?: boolean) => Promise<string>;
-  /** Adds a page to a group and shows it; `anyway` keeps a page that doesn't fit the group's type. */
-  addBrowserGroupPage: (groupId: string, url: string, anyway?: boolean) => Promise<void>;
+  /** Makes a group with up to 8 pages and shows the first; resolves to the group's id. */
+  addBrowserGroup: (name: string, pages: { url: string; type: PageType }[]) => Promise<string>;
+  /** Adds a page of the given type to a group and shows it. */
+  addBrowserGroupPage: (groupId: string, url: string, type: PageType) => Promise<void>;
+  /** Changes what Shifting does with a page; Slack only for a Slack address. */
+  setInAppPageType: (id: string, type: PageType) => Promise<void>;
   /** The only way a group's page closes. */
   removeBrowserGroupPage: (tabId: string) => Promise<void>;
   setBrowserLinksSpace: (id: string | null) => Promise<void>;

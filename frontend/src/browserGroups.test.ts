@@ -12,28 +12,40 @@
  * limitations under the License.
  */
 import { expect, it } from 'vitest';
-import { fitsGroup, GROUP_TYPES, groupPageName, isGroupType } from './browserGroups';
+import { fitsType, groupPageName, groupPageState, isPageType, PAGE_TYPES, typeFor } from './browserGroups';
 
-it('fits only Slack\'s own https addresses to a Slack group, and any page to a plain one', () => {
+it('fits only Slack\'s own https addresses to a Slack page, and any address to a plain one', () => {
   for (const url of ['https://app.slack.com/client', 'https://acme.slack.com/', 'https://files.slack.com/files-pri/x', 'https://slack.com/signin']) {
-    expect(fitsGroup('slack', url)).toBe(true);
+    expect(fitsType('slack', url)).toBe(true);
+    expect(typeFor(url)).toBe('slack');
   }
   for (const url of ['http://app.slack.com/', 'https://slack.com.example.com/', 'https://notslack.com/', 'https://example.com/slack.com', 'not a url']) {
-    expect(fitsGroup('slack', url)).toBe(false);
+    expect(fitsType('slack', url)).toBe(false);
+    expect(typeFor(url)).toBe('plain');
   }
-  expect(fitsGroup('plain', 'https://example.com/')).toBe(true);
+  expect(fitsType('plain', 'https://example.com/')).toBe(true);
 });
 
-it('keeps only Slack\'s app address in the page, and knows its kinds', () => {
-  expect(GROUP_TYPES.slack.inPage('https://app.slack.com/client/T1')).toBe(true);
-  expect(GROUP_TYPES.slack.inPage('https://files.slack.com/x')).toBe(false);
-  expect(GROUP_TYPES.plain.inPage('https://example.com/')).toBe(false);
-  expect([isGroupType('slack'), isGroupType('plain'), isGroupType('chat'), isGroupType('toString')]).toEqual([true, true, false, false]);
+it('keeps only Slack\'s app address in the page, and knows its types', () => {
+  expect(PAGE_TYPES.slack.inPage('https://app.slack.com/client/T1')).toBe(true);
+  expect(PAGE_TYPES.slack.inPage('https://files.slack.com/x')).toBe(false);
+  expect(PAGE_TYPES.plain.inPage('https://example.com/')).toBe(false);
+  expect([isPageType('slack'), isPageType('plain'), isPageType('chat'), isPageType('toString')]).toEqual([true, true, false, false]);
+});
+
+it('says how a Slack page stands, and nothing for a plain one', () => {
+  const state = (url: string, type: 'plain' | 'slack' = 'slack', loading = false) => groupPageState({ url, type, loading });
+  expect(state('https://app.slack.com/client/T1/C1')).toBe('live');
+  expect(state('https://app.slack.com/client/T1/C1', 'slack', true)).toBe('loading');
+  expect(state('https://slack.com/signin')).toBe('signed-out');
+  expect(state('https://example.com/')).toBe('not-read');
+  expect(state('https://app.slack.com/client/T1/C1', 'plain')).toBeNull();
 });
 
 it('names a Slack page by its workspace, also while Slack counts unread items in its title', () => {
-  const page = (title: string) => groupPageName('slack', { name: '', title, url: 'https://app.slack.com/client/T1/C1' });
+  const page = (title: string, type: 'plain' | 'slack' = 'slack') => groupPageName({ name: '', title, url: 'https://app.slack.com/client/T1/C1', type });
   expect(page('new-channel (Channel) - Acme - Slack')).toBe('Acme');
   expect(page('new-channel (Channel) - Acme - 3 new items - Slack')).toBe('Acme');
   expect(page('Alex (DM) - Acme Labs - 1 new item - Slack')).toBe('Acme Labs');
+  expect(page('new-channel (Channel) - Acme - Slack', 'plain')).toBe('new-channel (Channel) - Acme - Slack');
 });

@@ -14,19 +14,19 @@
 import { useState, type FormEvent, type MouseEvent } from 'react';
 import { Button } from '@shifting/ui/slate';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
-import { Columns2, Ellipsis, EyeOff, Layers, LoaderCircle, LogIn, Pencil, Plus, Radio, Settings2, Trash2, TriangleAlert, X } from 'lucide-react';
+import { Columns2, Ellipsis, EyeOff, Globe, Layers, LoaderCircle, LogIn, Pencil, Plus, Radio, Settings2, Trash2, X } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
 import { PageIcon } from './BrowserTiles';
 import { MenuItem } from './PageMenu';
 import { SlackMark } from './slack/SlackMark';
-import { fitsGroup, GROUP_TYPES, groupPageName, groupPageState, type GroupPageState } from './browserGroups';
+import { fitsType, groupPageName, groupPageState, PAGE_TYPES, typeFor, type GroupPageState } from './browserGroups';
 import { useRenameDraft } from './renameDraft';
-import type { BrowserGroupType, BrowserSpace, InAppBrowserTab } from './types';
+import type { BrowserSpace, InAppBrowserTab, PageType } from './types';
 import { normalizeWebAddress } from './webAddress';
 import './css/browser-group.css';
 
 /** A group as the app draws it: the space and its pages, in rail order. */
-export type BrowserGroup = { space: BrowserSpace & { type: BrowserGroupType }; pages: InAppBrowserTab[] };
+export type BrowserGroup = { space: BrowserSpace; pages: InAppBrowserTab[] };
 
 const TONES = 6;
 const STATE_LABEL: Record<GroupPageState, string> = { live: 'Live', loading: 'Loading', 'signed-out': 'Signed out', 'not-read': 'Not read' };
@@ -35,8 +35,8 @@ function message(cause: unknown, fallback: string): string {
   return cause instanceof Error ? cause.message : fallback;
 }
 
-export function GroupMark({ type, size = 16 }: { type: BrowserGroupType; size?: number }) {
-  return type === 'slack' ? <SlackMark size={size} /> : <Layers size={size} aria-hidden="true" />;
+export function GroupMark({ size = 16 }: { size?: number }) {
+  return <Layers size={size} aria-hidden="true" />;
 }
 
 /** A workspace's letter in a tint of its own, the same wherever the workspace shows. */
@@ -45,10 +45,35 @@ export function WorkspaceTile({ name }: { name: string }) {
   return <span className="space-tile" data-tone={tone} aria-hidden="true">{[...name][0]?.toUpperCase() ?? '?'}</span>;
 }
 
-/** A page's mark in its group: the workspace's tile for a page the group reads, else the site's icon. */
-function PageMark({ type, tab }: { type: BrowserGroupType; tab: InAppBrowserTab }) {
-  if (!GROUP_TYPES[type].live || !fitsGroup(type, tab.url)) return <PageIcon tab={tab} />;
-  return <WorkspaceTile name={groupPageName(type, tab)} />;
+/** Whether Shifting reads the page: its type is live and its address fits that type. */
+function read(tab: InAppBrowserTab): boolean {
+  return PAGE_TYPES[tab.type].live && fitsType(tab.type, tab.url);
+}
+
+/** A page's mark in its group: the workspace's tile for a page Shifting reads, else the site's icon. */
+function PageMark({ tab }: { tab: InAppBrowserTab }) {
+  return read(tab) ? <WorkspaceTile name={groupPageName(tab)} /> : <PageIcon tab={tab} />;
+}
+
+/** The type a typed address starts as, and whether it can be Slack; a type the user picked holds while it fits. */
+function addressType(address: string, picked: PageType | null): { type: PageType; slack: boolean } {
+  let url: string | null = null;
+  try { url = address.trim() ? normalizeWebAddress(address) : null; }
+  catch { url = null; }
+  const slack = url !== null && fitsType('slack', url);
+  return { type: picked === 'slack' && !slack ? 'plain' : picked ?? (url === null ? 'plain' : typeFor(url)), slack };
+}
+
+/** Plain or Slack for a page; Slack only for a Slack address. */
+function TypeChoice({ value, slack, onPick }: { value: PageType; slack: boolean; onPick: (type: PageType) => void }) {
+  return <div className="group-new__types" role="radiogroup" aria-label="Type">
+    {(['plain', 'slack'] as const).map(option => <button key={option} type="button" role="radio" aria-checked={value === option}
+      disabled={option === 'slack' && !slack} className={`group-new__type${value === option ? ' is-on' : ''}`} onClick={() => onPick(option)}>
+      <span className="group-new__radio" aria-hidden="true" />
+      <span><span className="group-new__type-name">{option === 'slack' ? <SlackMark size={16} /> : <Globe size={16} aria-hidden="true" />}{PAGE_TYPES[option].label}</span>
+        <span className="group-new__hint">{option === 'plain' ? 'A page you keep open' : slack ? 'Reads new messages and brings what needs you to Home' : 'Only for a slack.com address'}</span></span>
+    </button>)}
+  </div>;
 }
 
 function StateIcon({ state }: { state: GroupPageState }) {
@@ -59,49 +84,39 @@ function StateIcon({ state }: { state: GroupPageState }) {
   </span>;
 }
 
-/**
- * The address box that adds a page to a group. A page the group's type can't read asks first, and is then added as a
- * plain page that isn't read.
- */
-function AddPage({ group, onDone }: { group: BrowserGroup['space']; onDone: () => void }) {
-  const type = group.type;
+/** The address box that adds a page to a group, with the page's type. */
+function AddPage({ group, onDone }: { group: BrowserSpace; onDone: () => void }) {
   const [address, setAddress] = useState('');
-  const [unfit, setUnfit] = useState(false);
+  const [picked, setPicked] = useState<PageType | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { type, slack } = addressType(address, picked);
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
     let url: string;
     try { url = normalizeWebAddress(address); }
     catch (cause) { setError(message(cause, 'Enter a web address.')); return; }
-    if (!unfit && !fitsGroup(type, url)) { setUnfit(true); return; }
     setBusy(true);
-    void window.bridge.addBrowserGroupPage(group.id, url, unfit).then(onDone, cause => { setError(message(cause, 'Unable to add the page.')); setBusy(false); });
+    void window.bridge.addBrowserGroupPage(group.id, url, type).then(onDone, cause => { setError(message(cause, 'Unable to add the page.')); setBusy(false); });
   };
-  const kind = GROUP_TYPES[type];
   return <form className="group-add" onSubmit={submit}>
-    <input className="group-add__field" aria-label="Address" value={address} autoFocus disabled={busy} placeholder={type === 'slack' ? 'acme.slack.com' : 'Address'}
-      spellCheck={false} onChange={event => { setAddress(event.target.value); setUnfit(false); setError(null); }} />
-    {unfit && <div className="group-add__warn" role="alert">
-      <span className="group-tile is-warn" aria-hidden="true"><TriangleAlert size={14} /></span>
-      <span><span className="group-add__title">Not a {kind.label} page</span>
-        <span className="group-add__detail">Shifting can't read messages from it. Added anyway, it's a plain page in this group.</span></span>
-    </div>}
+    <input className="group-add__field" aria-label="Address" value={address} autoFocus disabled={busy} placeholder="Address"
+      spellCheck={false} onChange={event => { setAddress(event.target.value); setError(null); }} />
+    <TypeChoice value={type} slack={slack} onPick={setPicked} />
     {error !== null && <div className="group-add__error" role="alert">{error}</div>}
     <div className="group-add__buttons">
       <Button variant="outline" size="sm" type="button" onClick={onDone}>Cancel</Button>
-      <Button size="sm" type="submit" disabled={busy || address.trim() === ''}>{unfit ? 'Add anyway' : 'Add page'}</Button>
+      <Button size="sm" type="submit" disabled={busy || address.trim() === ''}>Add page</Button>
     </div>
   </form>;
 }
 
 /** What removing a page says: a page the group reads moves to scheduled checks and stays signed in. */
-function RemovePage({ group, tab, onDone, onError }: { group: BrowserGroup['space']; tab: InAppBrowserTab; onDone: () => void; onError: (message: string) => void }) {
-  const name = groupPageName(group.type, tab);
-  const read = GROUP_TYPES[group.type].live && fitsGroup(group.type, tab.url);
+function RemovePage({ group, tab, onDone, onError }: { group: BrowserSpace; tab: InAppBrowserTab; onDone: () => void; onError: (message: string) => void }) {
+  const name = groupPageName(tab);
   return <ConfirmDialog title={`Remove ${name} from ${group.name}?`} confirmLabel="Remove page" destructive onCancel={onDone}
     onConfirm={() => { void window.bridge.removeBrowserGroupPage(tab.id).catch(cause => onError(message(cause, 'Unable to remove the page.'))); onDone(); }}>
-    <p>{read ? `You stay signed in. ${name} moves to checks every 15 minutes; change that in Settings.` : 'The page closes. The group keeps its sign-ins.'}</p>
+    <p>{read(tab) ? `You stay signed in. ${name} moves to checks every 15 minutes; change that in Settings.` : 'The page closes. The group keeps its sign-ins.'}</p>
   </ConfirmDialog>;
 }
 
@@ -123,13 +138,13 @@ export function GroupTabs({ group, activeId, settings = null, adding, onAdding: 
   const on = (id: string) => id === activeId && settings?.open !== true;
   return <div className="group-tabs" role="tablist" aria-label={`${space.name} pages`}>
     {pages.map(tab => {
-      const name = groupPageName(space.type, tab);
-      const state = groupPageState(space.type, tab);
+      const name = groupPageName(tab);
+      const state = groupPageState(tab);
       const remove = (event: MouseEvent) => { event.preventDefault(); event.stopPropagation(); setRemoving(tab); };
       return <span key={tab.id} className={`group-tab${on(tab.id) ? ' is-on' : ''}`} onContextMenu={remove}>
         <button type="button" role="tab" aria-selected={on(tab.id)} className="group-tab__page" onClick={() => select(tab.id)}
           title={[name, state === 'not-read' ? `${tab.url} · not read` : state === null ? null : STATE_LABEL[state]].filter(Boolean).join(' · ')}>
-          <PageMark type={space.type} tab={tab} />
+          <PageMark tab={tab} />
           <span className="group-tab__name">{name}</span>
           {state !== null && <StateIcon state={state} />}
         </button>
@@ -151,42 +166,27 @@ export function GroupTabs({ group, activeId, settings = null, adding, onAdding: 
   </div>;
 }
 
-/** Makes a group: a name, a type that stays, and its first page, where a Slack group signs in next. */
+/** Makes a group: a name and, if given, its first page with that page's type; more pages are added from the group. */
 export function NewGroupDialog({ onCancel, onMade }: { onCancel: () => void; onMade: (id: string) => void }) {
-  const [name, setName] = useState('Slack');
-  const [type, setType] = useState<BrowserGroupType>('slack');
+  const [name, setName] = useState('');
   const [address, setAddress] = useState('');
+  const [picked, setPicked] = useState<PageType | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { type, slack } = addressType(address, picked);
   const create = () => {
     setBusy(true);
     setError(null);
-    void window.bridge.addBrowserGroup(name, type, address.trim() || undefined).then(onMade, cause => { setError(message(cause, 'Unable to make the group.')); setBusy(false); });
-  };
-  const pick = (next: BrowserGroupType) => {
-    if (name === GROUP_TYPES[type].label) setName(GROUP_TYPES[next].label);
-    setType(next);
+    void window.bridge.addBrowserGroup(name, address.trim() ? [{ url: address.trim(), type }] : []).then(onMade, cause => { setError(message(cause, 'Unable to make the group.')); setBusy(false); });
   };
   return <ConfirmDialog title="New group" confirmLabel="Create group" busy={busy} confirmDisabled={name.trim() === ''} onConfirm={create} onCancel={onCancel}>
     <div className="group-new">
       <label className="group-new__field"><span>Name</span>
-        <input value={name} maxLength={40} autoFocus onChange={event => setName(event.target.value)} /></label>
-      <div className="group-new__field" role="radiogroup" aria-label="Type">
-        <span>Type</span>
-        <div className="group-new__types">
-          {(['slack', 'plain'] as const).map(option => <button key={option} type="button" role="radio" aria-checked={type === option}
-            className={`group-new__type${type === option ? ' is-on' : ''}`} onClick={() => pick(option)}>
-            <span className="group-new__radio" aria-hidden="true" />
-            <span><span className="group-new__type-name"><GroupMark type={option} />{GROUP_TYPES[option].label}</span>
-              <span className="group-new__hint">{option === 'slack' ? 'Reads new messages and brings what needs you to Home' : 'Holds pinned pages'}</span></span>
-          </button>)}
-        </div>
-        <span className="group-new__hint">Set once. The group keeps its own sign-ins.</span>
-      </div>
-      <label className="group-new__field"><span>{type === 'slack' ? 'First workspace' : 'First page'}</span>
-        <input value={address} placeholder={type === 'slack' ? 'acme.slack.com' : 'Address'} spellCheck={false}
-          onChange={event => setAddress(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && name.trim()) create(); }} />
-        {type === 'slack' && <span className="group-new__hint">You sign in on Slack's own page next.</span>}</label>
+        <input value={name} maxLength={40} autoFocus placeholder="Team chat" onChange={event => setName(event.target.value)} /></label>
+      <label className="group-new__field"><span>First page</span>
+        <input value={address} placeholder="Address" spellCheck={false}
+          onChange={event => setAddress(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && name.trim()) create(); }} /></label>
+      <div className="group-new__field"><span>Type</span><TypeChoice value={type} slack={slack} onPick={setPicked} /></div>
       {error !== null && <div className="group-add__error" role="alert">{error}</div>}
     </div>
   </ConfirmDialog>;
@@ -214,18 +214,18 @@ export function GroupRow({ group, active, expanded, waiting, onOpen, onBeside, o
   const menuHost = usePopoverDismiss<HTMLDivElement>(() => setMenu(false), true, menu);
   const addHost = usePopoverDismiss<HTMLDivElement>(() => setAdding(false), true, adding);
   const rename = useRenameDraft(space.name, name => void window.bridge.renameBrowserSpace(space.id, name).catch(cause => onError(message(cause, 'Unable to rename the group.'))));
-  const signedOut = pages.filter(tab => groupPageState(space.type, tab) === 'signed-out');
-  const running = GROUP_TYPES[space.type].live ? pages.filter(tab => fitsGroup(space.type, tab.url)).length : 0;
+  const signedOut = pages.filter(tab => groupPageState(tab) === 'signed-out');
+  const running = pages.filter(read).length;
   const tip = [space.name, running > 0 ? `${running} ${running === 1 ? 'page' : 'pages'} running` : `${pages.length} ${pages.length === 1 ? 'page' : 'pages'}`,
-    ...signedOut.map(tab => `${groupPageName(space.type, tab)} needs signing in`), waiting > 0 ? `${waiting} on Home` : null].filter(Boolean).join(' · ');
+    ...signedOut.map(tab => `${groupPageName(tab)} needs signing in`), waiting > 0 ? `${waiting} on Home` : null].filter(Boolean).join(' · ');
   return <div className={`browser-rail__row group-row${active ? ' is-active' : ''}`} onContextMenu={event => { event.preventDefault(); setMenu(true); }}>
     {rename.editing
-      ? <span className="browser-rail__page"><span className="browser-rail__icon"><GroupMark type={space.type} /></span>
+      ? <span className="browser-rail__page"><span className="browser-rail__icon"><GroupMark /></span>
         <input className="browser-rail__rename" {...rename.inputProps} aria-label="Group name" /></span>
       : <button type="button" className="browser-rail__page" onClick={() => pages.length === 0 ? setAdding(open => !open) : onOpen()} title={tip} aria-current={active ? 'page' : undefined}
         aria-label={`${space.name} group${waiting > 0 ? `, ${waiting} on Home` : ''}${signedOut.length > 0 ? ', needs signing in' : ''}`}>
         <span className="browser-rail__icon">
-          <GroupMark type={space.type} />
+          <GroupMark />
           {!expanded && waiting > 0 && <span className="group-row__badge" aria-hidden="true">{waiting}</span>}
           {!expanded && signedOut.length > 0 && <span className="group-row__dot" aria-hidden="true" />}
         </span>
@@ -246,14 +246,12 @@ export function GroupRow({ group, active, expanded, waiting, onOpen, onBeside, o
         onSelect={() => { setMenu(false); setRemoving(true); }} />
     </div>}
     {adding && <div ref={addHost} className="group-pop group-row__add" role="dialog" aria-label={`Add a page to ${space.name}`}>
-      <span className="group-add__detail">{space.type === 'slack' ? 'No pages yet. Add a Slack workspace to read it here.' : 'No pages yet. Add one to keep it here.'}</span>
+      <span className="group-add__detail">No pages yet. Add one to keep it here.</span>
       <AddPage group={space} onDone={() => setAdding(false)} />
     </div>}
     {removing && <ConfirmDialog title={`Remove the ${space.name} group?`} confirmLabel="Remove group" destructive onCancel={() => setRemoving(false)}
       onConfirm={() => { setRemoving(false); void window.bridge.removeBrowserSpace(space.id).catch(cause => onError(message(cause, 'Unable to remove the group.'))); }}>
-      <p>{GROUP_TYPES[space.type].live
-        ? 'Its sign-ins go with it, so its workspaces stop being checked. Cards already on Home stay.'
-        : 'Its sign-ins and site data go with it.'}</p>
+      <p>Its sign-ins and site data go with it, so Slack workspaces signed in there stop being checked. Cards already on Home stay.</p>
     </ConfirmDialog>}
   </div>;
 }

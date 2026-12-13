@@ -1864,7 +1864,7 @@ function registerIpc(): void {
   // Points the workspace's page in the Slack group at the conversation, for Open in Slack and Put in Slack.
   ipcMain.handle('slack-group:open', async (_event, team: unknown, channel: unknown, threadTs: unknown) => {
     const workspace = slackId(team);
-    const pages = browserTabs.groupPages('slack');
+    const pages = browserTabs.typedPages('slack');
     const page = pages.find(found => pageTeam(found.contents.getURL()) === workspace) ?? pages[0];
     if (!page) throw new Error('Add a Slack page to a group first.');
     const address = conversationAddress(workspace, slackId(channel), threadTs == null ? null : slackTs(threadTs));
@@ -1873,7 +1873,7 @@ function registerIpc(): void {
     return page.id;
   });
   ipcMain.handle('slack-group:fill', async (_event, tabId: unknown, text: unknown, thread: unknown) => {
-    const page = browserTabs.groupPages('slack').find(found => found.id === tabId);
+    const page = browserTabs.typedPages('slack').find(found => found.id === tabId);
     if (!page) throw new Error('The Slack page closed.');
     if (typeof text !== 'string' || text.trim() === '' || text.length > 5000) throw new Error('A reply has 1 to 5000 characters');
     await fillSlackBox(page.contents, text, thread === true);

@@ -1161,10 +1161,10 @@ it('opens no window or page the user did not just click or type for, one per cli
 });
 
 it('makes a group whose pages stay pinned, only hide when closed, and leave only when removed', async () => {
-  const group = tabs.addGroup('Slack', 'slack');
+  const group = tabs.addGroup('Slack', [{ url: 'https://app.slack.com/client', type: 'slack' }]);
   const state = tabs.getState();
-  expect(state.spaces).toContainEqual({ id: group, name: 'Slack', type: 'slack' });
-  expect(state.tabs).toEqual([expect.objectContaining({ id: state.activeTabId, url: 'https://app.slack.com/client', pinned: true, spaceId: group })]);
+  expect(state.spaces).toContainEqual({ id: group, name: 'Slack', group: true });
+  expect(state.tabs).toEqual([expect.objectContaining({ id: state.activeTabId, url: 'https://app.slack.com/client', pinned: true, spaceId: group, type: 'slack' })]);
   expect(view(0).options.webPreferences?.partition).toBe(`persist:inapp-browser-${group}`);
   const page = state.activeTabId as string;
   tabs.close(page);
@@ -1180,27 +1180,57 @@ it('makes a group whose pages stay pinned, only hide when closed, and leave only
   await tabs.removeSpace(group);
   expect(electron.cleared).toEqual([`storage persist:inapp-browser-${group}`, `cache persist:inapp-browser-${group}`]);
   expect(tabs.getState().spaces).toEqual([{ id: 'default', name: 'Work' }]);
-  expect(() => tabs.addGroup('Chat', 'chat')).toThrow('Pick the kind of group.');
+  expect(() => tabs.addGroup('Chat', [{ url: 'example.com', type: 'chat' }])).toThrow('Pick the page\'s type.');
+  expect(tabs.getState().spaces).toHaveLength(1);
   expect(() => tabs.removeGroupPage(open('https://example.com/'))).toThrow('This page isn\'t in a group.');
 });
 
-it('adds a page a Slack group can\'t read only anyway, and reads only its Slack pages', () => {
-  const group = tabs.addGroup('Slack', 'slack', 'acme.slack.com');
-  expect(tabs.getState().tabs[0].url).toBe('https://acme.slack.com/');
-  expect(() => tabs.addGroupPage(group, 'https://example.com/')).toThrow('This page isn\'t Slack, so Shifting can\'t read it.');
-  expect(() => tabs.addGroup('Other', 'slack', 'example.com')).toThrow('This page isn\'t Slack');
-  expect(tabs.getState().spaces.map(space => space.name)).toEqual(['Work', 'Slack']);
-  tabs.addGroupPage(group, 'https://example.com/', true);
-  expect(tabs.getState().tabs.map(tab => [tab.url, tab.pinned, tab.spaceId])).toEqual([['https://acme.slack.com/', true, group], ['https://example.com/', true, group]]);
+it('gives each page of a group its own type, Slack only for a Slack address, and reads only Slack pages', () => {
+  const group = tabs.addGroup('Team chat', [{ url: 'acme.slack.com', type: 'slack' }, { url: 'https://example.com/', type: 'plain' }]);
+  expect(tabs.getState().tabs.map(tab => [tab.url, tab.pinned, tab.spaceId, tab.type])).toEqual([
+    ['https://acme.slack.com/', true, group, 'slack'], ['https://example.com/', true, group, 'plain']]);
+  // The Slack page loads at once and keeps its timers; the plain one waits until it is picked.
+  expect(electron.views).toHaveLength(1);
   expect(view(0).options.webPreferences?.backgroundThrottling).toBe(false);
+  expect(() => tabs.addGroupPage(group, 'https://example.com/x', 'slack')).toThrow('Only a Slack address can be a Slack page.');
+  expect(() => tabs.addGroup('Other', [{ url: 'example.com', type: 'slack' }])).toThrow('Only a Slack address');
+  expect(tabs.getState().spaces.map(space => space.name)).toEqual(['Work', 'Team chat']);
+  const empty = tabs.addGroup('Docs', []);
+  expect(tabs.getState().tabs.filter(tab => tab.spaceId === empty)).toEqual([]);
+  tabs.addGroupPage(empty, 'https://example.com/docs', 'plain');
+  expect(tabs.getState().tabs.at(-1)).toMatchObject({ spaceId: empty, pinned: true, type: 'plain' });
   expect(view(1).options.webPreferences?.backgroundThrottling).toBeUndefined();
-  const plain = tabs.addGroup('Docs', 'plain', 'https://example.com/docs');
-  expect(tabs.getState().tabs.at(-1)).toMatchObject({ spaceId: plain, pinned: true });
-  expect(view(2).options.webPreferences?.backgroundThrottling).toBeUndefined();
+});
+
+it('keeps a group to 8 pages and you to 5 groups', () => {
+  const pages = (count: number) => Array.from({ length: count }, (_, index) => ({ url: `https://example.com/${index}`, type: 'plain' }));
+  expect(() => tabs.addGroup('Too many', pages(9))).toThrow('A group holds 8 pages at most.');
+  const full = tabs.addGroup('Full', pages(8));
+  expect(() => tabs.addGroupPage(full, 'https://example.com/9', 'plain')).toThrow('Full holds 8 pages, the most a group can.');
+  for (const name of ['Two', 'Three', 'Four', 'Five']) tabs.addGroup(name, []);
+  expect(() => tabs.addGroup('Six', [])).toThrow('You have 5 groups, the most you can keep.');
+  expect(tabs.getState().spaces.filter(space => space.group)).toHaveLength(5);
+});
+
+it('reads any page set to Slack, in a group or not, and stops when it is set back to plain', () => {
+  const page = open('https://app.slack.com/client/T1/C1');
+  expect(view(0).options.webPreferences?.backgroundThrottling).toBeUndefined();
+  expect(() => tabs.setPageType(open('https://example.com/'), 'slack')).toThrow('Only a Slack address can be a Slack page.');
+  tabs.select(page);
+  tabs.setPageType(page, 'slack');
+  // The page loads again where it was, in a view that keeps its timers.
+  expect(view(0).webContents.close).toHaveBeenCalled();
+  expect(view(2).options.webPreferences?.backgroundThrottling).toBe(false);
+  expect(tabs.getState().tabs[0]).toMatchObject({ id: page, type: 'slack', pinned: false, spaceId: 'default' });
+  expect(tabs.typedPages('slack').map(found => found.id)).toEqual([page]);
+  tabs.setPageType(page, 'plain');
+  expect(view(3).options.webPreferences?.backgroundThrottling).toBeUndefined();
+  expect(tabs.typedPages('slack')).toEqual([]);
+  expect(() => tabs.setPageType(page, 'chat')).toThrow('Pick the page\'s type.');
 });
 
 it('keeps groups out of where ordinary pages and links go', async () => {
-  const group = tabs.addGroup('Slack', 'slack');
+  const group = tabs.addGroup('Slack', []);
   expect(() => tabs.setLinksSpace(group)).toThrow('Links open in a space, not a group.');
   tabs.open('https://example.com/');
   expect(tabs.getState().tabs.at(-1)?.spaceId).toBe('default');
@@ -1215,24 +1245,33 @@ it('keeps groups out of where ordinary pages and links go', async () => {
   expect(JSON.stringify(electron.menus.at(-1))).not.toContain('Slack');
 });
 
-it('loads a Slack group\'s pages at launch and never lets them sleep', () => {
-  const group = tabs.addGroup('Slack', 'slack');
-  tabs.addGroupPage(group, 'https://example.com/', true);
+it('loads Slack pages at launch with their type and never lets them sleep', () => {
+  const group = tabs.addGroup('Team chat', [{ url: 'https://app.slack.com/client', type: 'slack' }, { url: 'https://example.com/', type: 'plain' }]);
   tabs.hide();
   tabs.releaseWindow();
   electron.views.length = 0;
   tabs = new BrowserTabs(() => window, () => file);
   const state = tabs.getState();
-  expect(state.tabs.map(tab => [tab.url, tab.spaceId, tab.pinned, tab.asleep])).toEqual([
-    ['https://app.slack.com/client', group, true, false], ['https://example.com/', group, true, true]]);
+  expect(state.tabs.map(tab => [tab.url, tab.spaceId, tab.pinned, tab.type, tab.asleep])).toEqual([
+    ['https://app.slack.com/client', group, true, 'slack', false], ['https://example.com/', group, true, 'plain', true]]);
   expect(electron.views).toHaveLength(1);
   expect(view(0).webContents.loadURL).toHaveBeenCalledWith('https://app.slack.com/client');
   tabs.sleepUnused(Date.now() + 10 * 60 * 60_000);
   expect(tabs.getState().tabs[0].asleep).toBe(false);
 });
 
+it('reads a saved page without a type, or with one it doesn\'t know, as plain', () => {
+  fs.writeFileSync(file, JSON.stringify([
+    { id: 'a', url: 'https://app.slack.com/client/T1', title: 'Acme', pinned: true, spaceId: 'default' },
+    { id: 'b', url: 'https://example.com/', title: 'B', pinned: true, spaceId: 'default', type: 'chat' },
+  ]));
+  tabs = new BrowserTabs(() => window, () => file);
+  expect(tabs.getState().tabs.map(tab => tab.type)).toEqual(['plain', 'plain']);
+  expect(electron.views).toHaveLength(0);
+});
+
 it('opens a group page\'s links outside the group, keeping Slack\'s own app in the page and its files in a signed-in window', () => {
-  const group = tabs.addGroup('Slack', 'slack');
+  const group = tabs.addGroup('Slack', [{ url: 'https://app.slack.com/client', type: 'slack' }]);
   const page = tabs.getState().activeTabId as string;
   const handler = view(0).webContents.setWindowOpenHandler.mock.calls[0][0] as (details: { url: string; disposition: string }) => { action: string };
   clickIn(view(0).webContents);

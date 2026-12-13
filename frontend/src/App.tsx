@@ -187,17 +187,17 @@ function AppContent() {
   const browserTab = browser.tabs.find(tab => tab.id === browser.activeTabId) ?? null;
   const browserOpen = browserTab !== null;
   // Groups are spaces with a type; the column, the toolbar and Settings show them apart from the sign-in spaces.
-  const browserSpaces = useMemo(() => browser.spaces.filter(space => !space.type), [browser.spaces]);
-  const browserGroups = useMemo(() => browser.spaces.flatMap((space): BrowserGroup[] => space.type
-    ? [{ space: { ...space, type: space.type }, pages: browser.tabs.filter(tab => tab.spaceId === space.id && !tab.private) }] : []), [browser.spaces, browser.tabs]);
+  const browserSpaces = useMemo(() => browser.spaces.filter(space => !space.group), [browser.spaces]);
+  const browserGroups = useMemo(() => browser.spaces.flatMap((space): BrowserGroup[] => space.group
+    ? [{ space, pages: browser.tabs.filter(tab => tab.spaceId === space.id && !tab.private) }] : []), [browser.spaces, browser.tabs]);
   const railBrowser = useMemo(() => ({ ...browser, spaces: browserSpaces }), [browser, browserSpaces]);
   const tabGroup = browserGroups.find(group => group.space.id === browserTab?.spaceId) ?? null;
-  // A Slack group's count is the Slack cards waiting on Home that its workspaces found, named by team id.
+  // A group with a Slack page counts the Slack cards waiting on Home that its workspaces found, named by team id.
   // ponytail: every Slack group shows the same count; split by each group's own workspaces if someone keeps two.
   const slackCards = useSlackCards();
   const groupWaiting = useMemo(() => {
     const waiting = slackCards.filter(card => /^[TE][A-Z0-9]+$/.test(card.serverId)).length;
-    return Object.fromEntries(browserGroups.filter(group => group.space.type === 'slack').map(group => [group.space.id, waiting]));
+    return Object.fromEntries(browserGroups.filter(group => group.pages.some(page => page.type === 'slack')).map(group => [group.space.id, waiting]));
   }, [slackCards, browserGroups]);
   // Opening a group goes back to the page used last in it.
   const lastGroupPage = useRef<Record<string, string>>({});

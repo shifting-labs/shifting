@@ -20,7 +20,7 @@ import '../index.css';
 
 const tab = (id: string, url: string, title: string, extra: Partial<InAppBrowserTab> = {}): InAppBrowserTab => ({
   id, url, title, name: null, favicon: null, pinned: false, canGoBack: false, canGoForward: false, loading: false, error: null, audible: false, muted: false,
-  spaceId: 'default', history: false, zoom: 1, ...extra,
+  spaceId: 'default', type: 'plain', history: false, zoom: 1, ...extra,
 });
 const DOCS = tab('docs', 'https://docs.example.com/guides/release-checklist', 'Release checklist');
 const CI = tab('ci', 'https://ci.example.com/job/nightly', 'Nightly build');

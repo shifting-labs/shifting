@@ -38,7 +38,7 @@ const NO_GROUPS = { groups: [], groupWaiting: {}, onOpenGroup: () => {}, onGroup
 function page(id: string, pinned = false, sound: Partial<Pick<InAppBrowserTab, 'audible' | 'muted' | 'spaceId' | 'asleep' | 'private'>> = {}): InAppBrowserTab {
   return {
     id, url: `https://example.com/${id}`, title: `Page ${id}`, name: null, favicon: null, pinned,
-    canGoBack: false, canGoForward: false, loading: false, error: null, audible: false, muted: false, spaceId: 'default', history: false, zoom: 1, ...sound,
+    canGoBack: false, canGoForward: false, loading: false, error: null, audible: false, muted: false, spaceId: 'default', type: 'plain', history: false, zoom: 1, ...sound,
   };
 }
 
@@ -698,10 +698,10 @@ async function cloudHost() {
 async function groupsInRail() {
   const fixture = createFixtureRoot();
   const opened: string[] = [];
-  const slack = { id: 'g-slack', name: 'Slack', type: 'slack' as const };
-  const docs = { id: 'g-docs', name: 'Docs', type: 'plain' as const };
-  const live = { ...page('acme', true, { spaceId: slack.id }), url: 'https://app.slack.com/client/T1/C1', title: '#release (Channel) - Acme - Slack' };
-  const out = { ...page('side', true, { spaceId: slack.id }), url: 'https://slack.com/signin', title: 'Sign in | Slack' };
+  const slack = { id: 'g-slack', name: 'Slack', group: true as const };
+  const docs = { id: 'g-docs', name: 'Docs', group: true as const };
+  const live = { ...page('acme', true, { spaceId: slack.id }), url: 'https://app.slack.com/client/T1/C1', title: '#release (Channel) - Acme - Slack', type: 'slack' as const };
+  const out = { ...page('side', true, { spaceId: slack.id }), url: 'https://slack.com/signin', title: 'Sign in | Slack', type: 'slack' as const };
   const groups = [{ space: slack, pages: [live, out] }, { space: docs, pages: [] }];
   const render = (peek: boolean) => flushSync(() => fixture.root.render(
     <BrowserRail groups={groups} groupWaiting={{ [slack.id]: 4 }} onOpenGroup={id => opened.push(id)} onGroupBeside={() => {}} onGroupError={() => {}}

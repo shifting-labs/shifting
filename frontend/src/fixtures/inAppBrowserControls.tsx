@@ -27,7 +27,7 @@ const BOOKMARKS: BookmarkList = { lastFolder: null, items: [
 
 const page: InAppBrowserTab = {
   id: 'docs', url: 'https://example.com/docs', title: 'Docs', name: null, favicon: null,
-  pinned: false, canGoBack: false, canGoForward: false, loading: false, error: null, audible: false, muted: false, spaceId: 'default', history: false, zoom: 1,
+  pinned: false, canGoBack: false, canGoForward: false, loading: false, error: null, audible: false, muted: false, spaceId: 'default', type: 'plain', history: false, zoom: 1,
 };
 type Bounds = Parameters<Bridge['mountInAppBrowser']>[1];
 /** Pages open beside the one shown, for the address bar's suggestions. */
@@ -820,14 +820,14 @@ async function pageDialogs() {
 
 
 async function groupToolbar() {
-  const slack = { id: 'g-slack', name: 'Slack', type: 'slack' as const };
-  const acme = { ...page, id: 'acme', spaceId: slack.id, pinned: true, url: 'https://app.slack.com/client/T1/C1', title: '#release (Channel) - Acme - Slack' };
-  const side = { ...page, id: 'side', spaceId: slack.id, pinned: true, url: 'https://slack.com/signin', title: 'Sign in | Slack' };
+  const slack = { id: 'g-slack', name: 'Slack', group: true as const };
+  const acme = { ...page, id: 'acme', spaceId: slack.id, pinned: true, url: 'https://app.slack.com/client/T1/C1', title: '#release (Channel) - Acme - Slack', type: 'slack' as const };
+  const side = { ...page, id: 'side', spaceId: slack.id, pinned: true, url: 'https://slack.com/signin', title: 'Sign in | Slack', type: 'slack' as const };
   groupNow = { space: slack, pages: [acme, side] };
   const browser = mount(acme);
   const asked: string[] = [];
   Object.assign(window.bridge, {
-    addBrowserGroupPage: async (id: string, url: string, anyway?: boolean) => { asked.push(`add ${id} ${url} ${anyway === true}`); },
+    addBrowserGroupPage: async (id: string, url: string, type: string) => { asked.push(`add ${id} ${url} ${type}`); },
     removeBrowserGroupPage: async (id: string) => { asked.push(`remove ${id}`); },
   });
   try {
@@ -842,14 +842,19 @@ async function groupToolbar() {
     assert(browser.actions.at(-1) === 'select side', 'A tab opens its page');
     button('Add a page').click();
     await settle();
-    changeInput(element<HTMLInputElement>('input[aria-label="Address"]'), 'status.example.com');
-    button('Add page').click();
+    const address = element<HTMLInputElement>('input[aria-label="Address"]');
+    const picked = () => element('.group-add [role="radio"][aria-checked="true"]').textContent ?? '';
+    changeInput(address, 'northwind.slack.com');
     await settle();
-    assert(element('.group-add__warn').textContent?.includes('Not a Slack page'), 'A page that isn\'t Slack is warned about first');
-    assert(asked.length === 0, 'Nothing is added before the answer');
-    button('Add anyway').click();
-    await until(() => asked.length === 1, 'Add anyway adds the page');
-    assert(asked[0].startsWith('add g-slack https://status.example.com') && asked[0].endsWith(' true'), `It is added as a page not read: ${asked[0]}`);
+    assert(picked().startsWith('Slack'), `A Slack address starts as a Slack page: ${picked()}`);
+    changeInput(address, 'status.example.com');
+    await settle();
+    assert(picked().startsWith('Plain'), `Any other address starts plain: ${picked()}`);
+    const slackChoice = [...document.querySelectorAll<HTMLButtonElement>('.group-add [role="radio"]')].find(choice => choice.textContent?.startsWith('Slack'));
+    assert(slackChoice?.disabled === true, 'Slack is offered only for a Slack address');
+    button('Add page').click();
+    await until(() => asked.length === 1, 'Add page adds the page');
+    assert(asked[0].startsWith('add g-slack https://status.example.com') && asked[0].endsWith(' plain'), `It is added as a plain page: ${asked[0]}`);
     button('Remove Acme').click();
     await settle();
     assert(element('.sh-confirm-dialog').textContent?.includes('moves to checks every 15 minutes'), 'Removing a live page says it moves to checks');
@@ -866,8 +871,8 @@ async function groupToolbar() {
 }
 
 async function groupSettings() {
-  const slack = { id: 'g-slack', name: 'Slack', type: 'slack' as const };
-  const acme = { ...page, id: 'acme', spaceId: slack.id, pinned: true, url: 'https://app.slack.com/client/T1/C1', title: '#release (Channel) - Acme - Slack' };
+  const slack = { id: 'g-slack', name: 'Slack', group: true as const };
+  const acme = { ...page, id: 'acme', spaceId: slack.id, pinned: true, url: 'https://app.slack.com/client/T1/C1', title: '#release (Channel) - Acme - Slack', type: 'slack' as const };
   groupNow = { space: slack, pages: [acme] };
   const workspace = (team: string, name: string, live: boolean) => ({ team, name, url: `https://${name.toLowerCase()}.slack.com/`, live, mentions: [] as { id: string; handle: string }[],
     everyMinutes: 15, dms: 'EVERY_MESSAGE' as const, mpims: 'MENTIONS' as const, channels: {} as Record<string, { reach: 'EVERY_MESSAGE' | 'MENTIONS' | 'CATCH_UP' | 'OFF'; days: string[] }>,
