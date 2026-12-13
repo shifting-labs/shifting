@@ -1163,12 +1163,12 @@
 :root .setw-branch > input { color: var(--foreground); font-size: 14px; }
 
 /* A field drawn by its wrapper shows the focus ring there, not on the bare input inside. */
-:root :is(.setw-branch, .app-sidebar__search):focus-within {
+:root :is(.setw-branch, .app-sidebar__search, .wi-search):focus-within {
   border-color: var(--ring);
   outline: 3px solid color-mix(in oklab, var(--ring) 50%, transparent);
 }
 
-:root :is(.setw-branch, .app-sidebar__search) > input:focus-visible { outline: none; }
+:root :is(.setw-branch, .app-sidebar__search, .wi-search) > input:focus-visible { outline: none; }
 
 :root .setw-token {
   padding: 7px 12px;

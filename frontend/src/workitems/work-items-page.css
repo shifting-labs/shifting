@@ -20,7 +20,6 @@ textarea.wi-input { padding: 10px 12px; line-height: 22px; resize: vertical; }
 .wi-input:focus-visible, .wi-select:focus-visible { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); }
 .wi-search { display: flex; align-items: center; gap: 8px; width: 320px; height: 32px; padding: 0 10px; box-sizing: border-box; border: 1px solid var(--input);
   border-radius: var(--radius-md); background: color-mix(in oklch, var(--foreground) 4%, transparent); color: var(--muted-foreground); }
-.wi-search:focus-within { border-color: var(--ring); }
 .wi-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--foreground); font: inherit; font-size: 13px; }
 
 .wi-new { position: relative; }
