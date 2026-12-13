@@ -12,12 +12,11 @@
  * limitations under the License.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { createPortal } from 'react-dom';
 import { ArrowUp, CornerDownRight, Lock, X } from 'lucide-react';
 import { SharePanel, ShareButton, sharedIds } from '../agents/SharedTalk';
 import Composer from '../Composer';
 import { ASSISTANT, askText, namedFirst, talkAgentOf, useAsk, withoutName } from '../home/askInCard';
-import { askDraft, focusComposer, keepDraft, returnWords, slideMoved, useAskDraft, useShownPlace, useShownTarget, type AskTarget } from '../home/askTarget';
+import { askDraft, focusComposer, keepDraft, returnWords, useAskDraft, useShownTarget, type AskTarget } from '../home/askTarget';
 import { usePickedDraft } from '../agents/usePickedDraft';
 import { useTaskSuggestions } from '../agents/useTaskSuggestions';
 import { IconButton } from '../cards/Card';
@@ -32,12 +31,9 @@ export default function HomeComposer() {
   const target = useShownTarget();
   // Home unmounts when left, so its composer takes the caret on every return to Home.
   const caret = useRef(true);
-  // Under the comment it asks about, when the comment has a place for it; else at the bottom of Home.
-  const dock = useShownPlace('composer');
   if (target === null || (!enabled && target.comment === undefined)) return null;
   // Each card and comment has a box of its own, so words still being typed or spoken can never end up in another's.
-  const box = <AskBox key={target.id} target={target} caret={caret} />;
-  return dock === null || target.comment === undefined ? box : createPortal(box, dock);
+  return <AskBox key={target.id} target={target} caret={caret} />;
 }
 
 function AskBox({ target, caret }: {
@@ -55,8 +51,6 @@ function AskBox({ target, caret }: {
   const input = useRef<HTMLTextAreaElement>(null);
   // A card's buttons on Home stop just above this box, however tall its words make it.
   const root = useRef<HTMLDivElement>(null);
-  // A box that lands somewhere new, such as under the comment Reply was clicked on, slides there from where the last one was.
-  useLayoutEffect(() => slideMoved(root.current), []);
   useEffect(() => {
     const box = root.current;
     const column = box?.parentElement;

@@ -250,7 +250,7 @@
 .card-thread__text :is(p, ul, ol) { margin: 0 0 6px; }
 .card-thread__text > :last-child { margin-bottom: 0; }
 /* Nothing in a card is bold, whatever an agent wrote. */
-:is(.card-thread, .comment-desk__evidence, .home-chat) :is(.card-thread__text, .markdown-body, .agt-md) :is(strong, b, th, h1, h2, h3, h4, h5, h6) { font-size: inherit; font-weight: inherit; line-height: inherit; }
+:is(.card-thread, .home-chat) :is(.card-thread__text, .markdown-body, .agt-md) :is(strong, b, th, h1, h2, h3, h4, h5, h6) { font-size: inherit; font-weight: inherit; line-height: inherit; }
 .card-thread__text.is-failed { color: var(--destructive); }
 .card-thread__typing { display: flex; height: 22px; align-items: center; gap: 8px; }
 .card-thread__spin { animation: sh-spin 1.6s linear infinite; }
@@ -259,63 +259,20 @@
 .home-chat:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .home-chat > * { flex: none; }
 
-/*
- * A finished review's private comments in its Decide card: a box each, or one thin row when folded. What can be posted sits on the box;
- * its talk sits on a quiet fill and is never posted. Its buttons are bordered, since they sit inside a box.
- */
+/* A finished review's private comments in its Decide card: the list's head, its finding cards, then the talk about the whole review. */
 .private-comments { display: flex; min-width: 0; flex-direction: column; gap: 8px; }
 .private-comments__head { display: flex; min-width: 0; min-height: 24px; align-items: center; gap: 8px; }
 .private-comments__head > svg { flex: none; }
 .private-comments__dim { flex: none; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
 .private-comments__note { min-width: 0; flex: 1; overflow: hidden; color: var(--muted-foreground); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
 .private-comments__mine { display: inline-flex; flex: none; align-items: center; gap: 6px; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
-.private-comments__mine > svg, .private-comment__check, .private-comment__mine { color: var(--success-text); }
-.private-comments__all { height: 24px; padding: 0 8px; }
+.private-comments__mine > svg { color: var(--success-text); }
 
-.private-comment { display: flex; min-width: 0; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-lg);
-  background: var(--card); }
-.private-comment.is-here { border-color: color-mix(in oklab, var(--ring) 65%, var(--border)); }
-.private-comment.is-thin { flex-direction: row; align-items: center; gap: 2px; padding: 4px 6px 4px 4px; }
-.private-comment__head { display: flex; min-width: 0; min-height: 32px; align-items: center; gap: 8px; }
-.private-comment__head > .card-iconbtn:first-child { margin-left: -6px; }
-.private-comment__number { display: inline-grid; width: 20px; height: 20px; flex: none; place-items: center; border: 1px solid var(--border); border-radius: 999px;
-  color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
-.private-comment__file { min-width: 0; overflow: hidden; color: var(--muted-foreground); font-family: var(--font-mono); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.private-comment__range { flex: none; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
-.private-comment__level { display: inline-flex; flex: none; align-items: center; gap: 6px; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
-.private-comment__dot { width: 8px; height: 8px; flex: none; border-radius: 999px; background: var(--muted-foreground); }
-.private-comment__dot:is(.is-critical, .is-high) { background: var(--destructive); }
-.private-comment__dot.is-medium { background: var(--warning); }
-.private-comment__badge { display: inline-flex; flex: none; align-items: center; gap: 4px; height: 20px; padding: 0 8px; border: 1px solid var(--border); border-radius: 999px;
-  font-size: 12px; line-height: 16px; white-space: nowrap; }
-.private-comment__badge.is-posted { border-color: transparent; background: color-mix(in oklab, var(--success-text) 12%, transparent); color: var(--success-text); }
-.private-comment__badge.is-outdated { border-color: transparent; background: var(--warning-subtle); color: var(--warning-text); }
-.private-comment__words { min-width: 0; overflow-wrap: anywhere; }
-/* Its words sit right under its head, with no Markdown page padding, and nothing in them is bold. */
-.private-comment__words > .markdown-body { padding: 0; font-size: 14px; line-height: 22px; }
-.private-comment__words > .markdown-body :is(strong, b, th, h1, h2, h3, h4, h5, h6) { font-size: inherit; font-weight: inherit; line-height: inherit; }
-.private-comment__note { color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
-.private-comment__status { color: var(--muted-foreground); font-size: 12px; }
-.private-comment__error { color: var(--destructive); font-size: 12px; }
-.private-comment__resolved { flex: none; margin: 0 6px; color: var(--success-text); }
-
-/* The thin row: what opens the comment again, then its talk count, its tick and its quick actions. */
-.private-comment__open { display: flex; min-width: 0; height: 32px; flex: 1; align-items: center; gap: 8px; padding: 0 6px; border: 0; border-radius: var(--radius-md);
+/* The talk about the whole review: one line when folded, or open on a quiet fill. It is never posted. */
+.private-comment__fold { display: flex; min-width: 0; min-height: 32px; flex: 1; align-items: center; gap: 8px; padding: 0 8px; border: 0; border-radius: var(--radius-md);
   background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.private-comment__open:hover, .private-comment__fold:hover { background: color-mix(in oklab, var(--muted) 60%, transparent); }
-.private-comment__open > svg { flex: none; color: var(--muted-foreground); }
-.private-comment__open > .private-comment__file { max-width: 220px; flex: 0 1 auto; }
-.private-comment__first { min-width: 0; flex: 1; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
-.private-comment__talks { display: inline-flex; flex: none; align-items: center; gap: 4px; padding: 0 6px; color: var(--muted-foreground); font-size: 12px; }
-.private-comment__mine { display: inline-flex; flex: none; margin: 0 6px; }
-
-/* The folds under the words: Code, then the private talk on one line. Each opens in place; the card grows. */
-.private-comment__folds { display: flex; min-width: 0; align-items: center; gap: 4px; }
-.private-comment__fold { display: flex; min-width: 0; min-height: 32px; align-items: center; gap: 8px; padding: 0 8px; border: 0; border-radius: var(--radius-md);
-  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.private-comment__fold:hover { background: color-mix(in oklab, var(--muted) 60%, transparent); }
 .private-comment__fold > svg { flex: none; color: var(--muted-foreground); }
-.private-comment__fold.is-code { flex: none; color: var(--muted-foreground); }
-.private-comment__fold.is-talk, .private-comment__fold.is-review { flex: 1; }
 .private-comment__fold-name { flex: none; }
 .private-comment__last { min-width: 0; flex: 1; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
 
@@ -324,32 +281,13 @@
 .private-comment__talk-head { display: flex; min-height: 24px; align-items: center; gap: 8px; }
 .private-comment__talk-head > .card-iconbtn { margin-left: -4px; }
 .private-comment__talk .card-thread { overflow: visible; }
-.private-comment__actions { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 4px; }
-.private-comment__form { flex-wrap: wrap; }
-.private-comment__evidence { max-height: none; }
 
-/* Where an answer stands, under its talk: the reviewer's step, with its time, or that none came. */
+/* Where the answer stands, under the talk: the reviewer's step, with its time. */
 .private-reply { display: flex; min-width: 0; align-items: center; gap: 8px; margin: 0; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
 .private-reply > svg { flex: none; }
 .private-reply__spin { color: var(--info-text); }
 .private-reply__words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .private-reply__time { flex: none; font-variant-numeric: tabular-nums; }
-.private-reply.is-ended { color: var(--foreground); }
-.private-comment__step, .private-chip__step { display: inline-flex; flex: none; align-items: center; gap: 4px; color: var(--muted-foreground); font-size: 12px; }
-
-/* Home's composer, moved under the comment it asks about; it passes over the boxes while it slides there. */
-.private-dock { position: relative; z-index: 2; }
-.private-dock:empty { display: none; }
-
-/* The comment the composer asks about, over its words. */
-.private-chip { display: flex; min-width: 0; max-width: 100%; height: 28px; align-self: flex-start; align-items: center; gap: 6px; padding: 0 2px 0 8px;
-  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--background); font-size: 12px; line-height: 16px; }
-.private-chip > svg { flex: none; color: var(--muted-foreground); }
-.private-chip .private-comment__number { width: 18px; height: 18px; font-size: 11px; }
-.private-chip__name { flex: none; }
-.private-chip__place { min-width: 0; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
-.private-chip__place > code { font-family: var(--font-mono); }
-.private-chip__talk { flex: none; color: var(--muted-foreground); }
 
 /* An open comment: the words that can be posted on the left, the private talk on the right. */
 .comment-desk { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 16px; }
@@ -369,35 +307,10 @@
  * :where() keeps these equally strong, so the last one that fits decides.
  */
 .comment-desk__words { --words-room: calc(var(--desk-height) - 283px); }
-.comment-desk__words:where(:has(> .comment-excerpt:not(.is-missing), > .comment-desk__evidence)) { --words-room: clamp(88px, var(--desk-height) - 333px, 176px); }
+.comment-desk__words:where(:has(> .comment-excerpt:not(.is-missing))) { --words-room: clamp(88px, var(--desk-height) - 333px, 176px); }
 .comment-desk__words:where(:has(> .comment-choices)) { --words-room: 88px; }
 .comment-desk .comment-excerpt { max-height: none; }
-.comment-desk__words > :is(.comment-excerpt:not(.is-missing), .comment-desk__evidence) { flex: 0 1 auto; }
-
-.comment-desk__evidence {
-  display: flex;
-  min-height: 60px;
-  max-height: 188px;
-  box-sizing: border-box;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  overflow-x: hidden;
-  overflow-y: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  line-height: 20px;
-  overflow-wrap: anywhere;
-}
-
-.comment-desk__evidence > * { flex: none; }
-.comment-desk__evidence p { margin: 0; }
-.comment-desk__evidence .markdown-body { padding: 0; line-height: 20px; }
-.comment-desk__evidence .markdown-body > * { margin: 0 0 8px; }
-.comment-desk__evidence summary { display: flex; flex-wrap: wrap; gap: 2px 10px; color: var(--muted-foreground); font-size: 12px; line-height: 16px; list-style: none; cursor: pointer; }
-.comment-desk__evidence summary::-webkit-details-marker { display: none; }
-.comment-desk__evidence summary > code { color: var(--card-foreground); font-family: var(--font-mono); font-size: 12px; }
-.comment-desk__evidence pre { margin: 6px 0 0; font-family: var(--font-mono); font-size: 12px; line-height: 18px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.comment-desk__words > .comment-excerpt:not(.is-missing) { flex: 0 1 auto; }
 
 .comment-words { display: flex; position: sticky; bottom: 0; box-sizing: border-box; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--input); border-radius: var(--radius-lg); background: var(--card); }
 .comment-words:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }
@@ -487,8 +400,6 @@
 .comment-desk__note, .comment-desk__error { margin: 0; line-height: 20px; overflow-wrap: anywhere; }
 .comment-desk__note, .comment-desk__status { color: var(--muted-foreground); }
 .comment-desk__error { color: var(--destructive); }
-.comment-desk__conflict { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; line-height: 20px; }
-.comment-desk__conflict > span { flex: 1 1 240px; overflow-wrap: anywhere; }
 
 .comment-desk__starters { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; align-items: flex-start; gap: 8px; margin: -3px; padding: 3px; overflow-y: auto; }
 .comment-desk__starters::before { flex: 1; content: ''; }
@@ -511,22 +422,6 @@
 .comment-desk__starters > button:disabled { opacity: 0.5; cursor: default; }
 .comment-desk__talk > .card-thread { min-height: 0; flex: 1 1 0; }
 .comment-desk__foot { display: flex; min-width: 0; flex: none; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-.comment-desk__form { display: flex; min-width: 0; flex: 1; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
-.comment-desk__form > label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted-foreground); font-size: 12px; }
-
-.comment-desk__form > input {
-  min-width: 0;
-  height: 32px;
-  box-sizing: border-box;
-  flex: 1 1 200px;
-  padding: 0 10px;
-  border: 1px solid var(--input);
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-}
-
 @container upfront (max-width: 640px) {
   .comment-desk > .home-head { flex-wrap: wrap; }
   .comment-desk__sides { flex-direction: column; gap: 10px; }

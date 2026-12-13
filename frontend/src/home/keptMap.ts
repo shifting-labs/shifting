@@ -15,7 +15,6 @@
 /** A map kept on this Mac under `key`: the `max` entries written last, each one `valid` accepts. */
 export function keptMap<V>(key: string, max: number, valid: (value: unknown) => value is V) {
   let kept: Map<string, V> | null = null;
-  let revision = 0;
   const listeners = new Set<() => void>();
   const parse = (stored: string | null): Map<string, V> => {
     try {
@@ -33,7 +32,6 @@ export function keptMap<V>(key: string, max: number, valid: (value: unknown) => 
     return kept;
   };
   const store = (): void => {
-    revision += 1;
     try { window.localStorage.setItem(key, JSON.stringify([...all()])); }
     catch { /* They still hold while the app is open. */ }
     for (const listener of [...listeners]) listener();
@@ -54,7 +52,6 @@ export function keptMap<V>(key: string, max: number, valid: (value: unknown) => 
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
-    revision: (): number => revision,
     reset: (): void => { kept = null; },
   };
 }

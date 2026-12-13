@@ -49,9 +49,6 @@ export const keptWords = (key: string): CommentWords | null => kept.get(key) ?? 
 
 export const useKeptWords = (key: string): CommentWords | null => useSyncExternalStore(kept.subscribe, () => keptWords(key), () => null);
 
-/** Goes up each time any comment's words change. */
-export const useWordsRevision = (): number => useSyncExternalStore(kept.subscribe, kept.revision, () => 0);
-
 export const keepWords = (key: string, next: CommentWords): void => kept.set(key, next);
 
 /** Lets go of words that were sent. */
