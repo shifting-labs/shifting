@@ -34,7 +34,6 @@ import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
 import io.github.shiftinglabs.shifting.core.store.RepositoryIssueStore;
 import io.github.shiftinglabs.shifting.core.store.WorkItemStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
-import io.github.shiftinglabs.shifting.integration.jira.JiraConnections;
 import io.github.shiftinglabs.shifting.integration.jira.JiraDtos;
 import io.github.shiftinglabs.shifting.integration.jira.JiraIssue;
 import org.junit.jupiter.api.BeforeEach;
@@ -76,9 +75,8 @@ class TestComposerItems
     private final PrDetailStore details = mock(PrDetailStore.class);
     private final RepositoryIssueStore issues = mock(RepositoryIssueStore.class);
     private final JiraService jira = mock(JiraService.class);
-    private final JiraConnections connections = mock(JiraConnections.class);
     private final WorkItemStore workItems = mock(WorkItemStore.class);
-    private final ComposerItems items = new ComposerItems(workspaces, hosting, pullRequests, details, issues, jira, connections, workItems);
+    private final ComposerItems items = new ComposerItems(workspaces, hosting, pullRequests, details, issues, jira, workItems);
     private final List<String> steps = new ArrayList<>();
 
     @BeforeEach
@@ -180,13 +178,18 @@ class TestComposerItems
     }
 
     @Test
-    void readsALinkedTicketNotYetSavedThroughTheAccountWithItsSiteAsAStepTheTurnWaitsFor()
+    void readsALinkedTicketNotYetSavedFromItsSiteAsAStepTheTurnWaitsFor()
     {
         JiraIssue linked = ticket("10042", "DEMO-7", "Demo ticket", Optional.empty());
-        when(connections.list()).thenReturn(ImmutableList.of(connection("signing-in", "pending"), connection("account", "connected")));
-        when(jira.refreshIssueByKey("account", "cloud", "DEMO-7")).thenReturn(linked);
+        when(jira.readByKey(eq("DEMO-7"), eq(Optional.of("demo.atlassian.net")), any())).thenAnswer(call -> {
+            call.<Runnable>getArgument(2).run();
+            return Optional.of(linked);
+        });
         when(jira.cachedIssue("cloud", "10042")).thenReturn(Optional.of(linked));
-        when(jira.refreshIssueByKey("account", "cloud", "DEMO-8")).thenThrow(new IllegalStateException("Issue does not exist"));
+        when(jira.readByKey(eq("DEMO-8"), eq(Optional.of("demo.atlassian.net")), any())).thenAnswer(call -> {
+            call.<Runnable>getArgument(2).run();
+            throw new IllegalStateException("Issue does not exist");
+        });
 
         String message = "Can you see https://demo.atlassian.net/browse/demo-7, https://demo.atlassian.net/browse/DEMO-8 and https://other-demo.atlassian.net/browse/DEMO-1?";
         assertThat(describe(message)).isEqualTo(message + DESCRIBED_TICKET);
@@ -203,12 +206,6 @@ class TestComposerItems
             assertThat(step.name()).isEqualTo(ComposerItems.JIRA_READ);
             steps.add(item + " " + step.state() + " " + step.description().orElseThrow() + " " + step.summary());
         });
-    }
-
-    private static JiraDtos.Connection connection(String id, String state)
-    {
-        return new JiraDtos.Connection(id, state, ImmutableList.of(new JiraDtos.Site("cloud", "Demo", "https://demo.atlassian.net/")), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), "api_token", Optional.empty());
     }
 
     private static List<String> refs(List<ComposerItem> found)

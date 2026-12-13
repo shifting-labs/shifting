@@ -37,6 +37,7 @@ import io.github.shiftinglabs.shifting.core.store.JiraIssueTaskStore;
 import io.github.shiftinglabs.shifting.core.store.WorkItemStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import io.github.shiftinglabs.shifting.integration.jira.JiraClient;
+import io.github.shiftinglabs.shifting.integration.jira.JiraConnections;
 import io.github.shiftinglabs.shifting.integration.jira.JiraDtos;
 import io.github.shiftinglabs.shifting.integration.jira.JiraIssue;
 import io.github.shiftinglabs.shifting.integration.jira.impl.DefaultJiraConnections;
@@ -45,12 +46,16 @@ import io.github.shiftinglabs.shifting.integration.jira.impl.JiraCache;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -61,6 +66,7 @@ import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -85,7 +91,7 @@ class TestJiraService
     private final ObjectProvider<WorkItemService> work = mock(ObjectProvider.class);
     private final JiraIssueContextImpl context = new JiraIssueContextImpl(new JiraCache(settings, mapper), tasks, workspaces, workItems, recent);
     private final JiraClient client = new JiraIntegrationConfiguration().jiraClient(remote, cache, new JiraActivityLog(cache), context);
-    private final JiraService jira = new JiraService(client, context, tasks, workspaces, settingsProvider, workItems, work, cache);
+    private final JiraService jira = new JiraService(client, context, tasks, workspaces, settingsProvider, workItems, work, cache, remote);
     private final Map<String, String> saved = new ConcurrentHashMap<>();
 
     @AfterEach
@@ -286,7 +292,7 @@ class TestJiraService
         JiraCache reopenedCache = new JiraCache(settings, mapper);
         JiraIssueContextImpl reopenedContext = new JiraIssueContextImpl(new JiraCache(settings, mapper), tasks, workspaces, workItems, recent);
         try (JiraClient reopenedClient = new JiraIntegrationConfiguration().jiraClient(remote, reopenedCache, new JiraActivityLog(reopenedCache), reopenedContext)) {
-            JiraService reopened = new JiraService(reopenedClient, reopenedContext, tasks, workspaces, settingsProvider, workItems, work, reopenedCache);
+            JiraService reopened = new JiraService(reopenedClient, reopenedContext, tasks, workspaces, settingsProvider, workItems, work, reopenedCache, remote);
             assertThat(reopened.issue("other", "cloud", "1001").workspace()).contains(new JiraDtos.WorkspaceLink("workspace", "Shifting"));
             when(workspaces.findById("workspace")).thenReturn(Optional.of(workspace("workspace", "Renamed")));
             assertThat(reopened.issue("other", "cloud", "1001").workspace()).contains(new JiraDtos.WorkspaceLink("workspace", "Renamed"));
@@ -471,6 +477,42 @@ class TestJiraService
         context.wroteOnJira(issue, "comment-1", "Ready to review");
 
         verifyNoInteractions(recent);
+    }
+
+    @Test
+    void readsAKeyFromTheFirstConnectedSiteThatHasItTryingItsProjectsSiteFirst()
+    {
+        JiraClient keyed = mock(JiraClient.class);
+        JiraConnections sites = mock(JiraConnections.class);
+        JiraService service = new JiraService(keyed, context, tasks, workspaces, settingsProvider, workItems, work, cache, sites);
+        when(sites.list()).thenReturn(ImmutableList.of(connection("a", "connected", "cloud-a"), connection("b", "connected", "cloud-b"),
+                connection("c", "pending", "cloud-c")));
+        JiraIssue known = new JiraIssue("b", "cloud-b", "1", "ENG-1", "https://b.atlassian.net/browse/ENG-1", "Known", "", "Story",
+                new JiraDtos.Status("1", "To do", "new"), Optional.empty(), ImmutableList.of(), Optional.empty(), Optional.empty(), false, false,
+                UPDATED, Optional.empty(), Optional.empty(), ImmutableList.of(), false, Optional.empty(), Optional.empty());
+        when(keyed.searchableCachedIssues()).thenReturn(ImmutableList.of(known));
+        JiraIssue found = ticketIssue("a");
+        when(keyed.refreshIssueByKey("b", "cloud-b", "ENG-7")).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Issue does not exist"));
+        when(keyed.refreshIssueByKey("a", "cloud-a", "ENG-7")).thenReturn(found);
+        AtomicInteger reads = new AtomicInteger();
+
+        assertThat(service.readByKey("ENG-7", Optional.empty(), reads::incrementAndGet)).contains(found);
+        assertThat(reads).hasValue(1);
+        InOrder order = inOrder(keyed);
+        order.verify(keyed).refreshIssueByKey("b", "cloud-b", "ENG-7");
+        order.verify(keyed).refreshIssueByKey("a", "cloud-a", "ENG-7");
+
+        assertThatThrownBy(() -> service.readByKey("ENG-7", Optional.of("b.atlassian.net"), reads::incrementAndGet)).hasMessageContaining("Issue does not exist");
+        verify(keyed, times(1)).refreshIssueByKey("a", "cloud-a", "ENG-7");
+        assertThat(service.readByKey("ENG-7", Optional.of("c.atlassian.net"), reads::incrementAndGet)).isEmpty();
+        verify(keyed, never()).refreshIssueByKey(eq("c"), anyString(), anyString());
+        assertThat(reads).hasValue(2);
+    }
+
+    private static JiraDtos.Connection connection(String id, String state, String site)
+    {
+        return new JiraDtos.Connection(id, state, ImmutableList.of(new JiraDtos.Site(site, "Site", "https://" + id + ".atlassian.net")), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), "api_token", Optional.empty());
     }
 
     private static JiraIssue ticketIssue(String connectionId)

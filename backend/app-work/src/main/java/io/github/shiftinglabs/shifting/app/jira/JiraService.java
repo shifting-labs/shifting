@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.app.jira;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.app.service.settings.AppSettingsService;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemService;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemView;
@@ -26,6 +27,7 @@ import io.github.shiftinglabs.shifting.core.store.JiraIssueTaskStore;
 import io.github.shiftinglabs.shifting.core.store.WorkItemStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import io.github.shiftinglabs.shifting.integration.jira.JiraClient;
+import io.github.shiftinglabs.shifting.integration.jira.JiraConnections;
 import io.github.shiftinglabs.shifting.integration.jira.JiraDtos;
 import io.github.shiftinglabs.shifting.integration.jira.JiraIssue;
 import io.github.shiftinglabs.shifting.integration.jira.JiraIssueLocks;
@@ -40,6 +42,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -47,6 +50,8 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 import static com.google.common.base.Preconditions.checkArgument;
+import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
 
@@ -63,9 +68,10 @@ public class JiraService
     private final JiraCache cache;
     // Work items depend on Jira tickets, so release an unmarked Epic's work only when needed.
     private final ObjectProvider<WorkItemService> work;
+    private final JiraConnections connections;
 
     public JiraService(JiraClient client, JiraIssueContextImpl context, JiraIssueTaskStore tasks, WorkspaceStore workspaces,
-            ObjectProvider<AppSettingsService> appSettings, WorkItemStore workItems, ObjectProvider<WorkItemService> work, JiraCache cache)
+            ObjectProvider<AppSettingsService> appSettings, WorkItemStore workItems, ObjectProvider<WorkItemService> work, JiraCache cache, JiraConnections connections)
     {
         this.client = requireNonNull(client, "client is null");
         this.context = requireNonNull(context, "context is null");
@@ -76,6 +82,7 @@ public class JiraService
         this.workItems = requireNonNull(workItems, "workItems is null");
         this.work = requireNonNull(work, "work is null");
         this.cache = requireNonNull(cache, "cache is null");
+        this.connections = requireNonNull(connections, "connections is null");
     }
 
     public JiraDtos.Detail unlinkTask(String connectionId, String cloudId, String issueId, String taskId)
@@ -323,6 +330,44 @@ public class JiraService
     {
         return client.refreshIssueByKey(connectionId, cloudId, key);
     }
+
+    /**
+     * The ticket with this key as Jira has it now, saved like any other read. With a host, only the connected site there is asked; without one,
+     * each connected site in turn, first those with a saved ticket from the key's project, until one has it. {@code reading} runs once, before
+     * the first request. Empty when no connected site matches; when every site asked fails, the last failure is thrown.
+     */
+    public Optional<JiraIssue> readByKey(String key, Optional<String> host, Runnable reading)
+    {
+        String project = key.substring(0, key.lastIndexOf('-') + 1).toUpperCase(Locale.ROOT);
+        Set<String> known = host.isPresent() ? ImmutableSet.of() : client.searchableCachedIssues().stream()
+                .filter(ticket -> ticket.key().toUpperCase(Locale.ROOT).startsWith(project)).map(JiraIssue::cloudId).collect(toImmutableSet());
+        List<SiteAccount> sites = connections.list().stream().filter(connection -> connection.state().equals("connected"))
+                .flatMap(connection -> connection.sites().stream().filter(site -> host.map(value -> on(site, value)).orElse(true))
+                        .map(site -> new SiteAccount(connection.id(), site.id())))
+                .sorted(Comparator.comparing(site -> !known.contains(site.siteId())))
+                .collect(toImmutableList());
+        if (sites.isEmpty()) {
+            return Optional.empty();
+        }
+        reading.run();
+        RuntimeException failure = new IllegalStateException("No connected Jira site has " + key);
+        for (SiteAccount site : sites) {
+            try {
+                return Optional.of(client.refreshIssueByKey(site.connectionId(), site.siteId(), key));
+            }
+            catch (RuntimeException next) {
+                failure = next;
+            }
+        }
+        throw failure;
+    }
+
+    private static boolean on(JiraDtos.Site site, String host)
+    {
+        return (site.url().toLowerCase(Locale.ROOT) + "/").startsWith("https://" + host.toLowerCase(Locale.ROOT) + "/");
+    }
+
+    private record SiteAccount(String connectionId, String siteId) {}
 
     public JiraDtos.Detail detail(String connectionId, String cloudId, String issueId, boolean refresh)
     {

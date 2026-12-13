@@ -29,8 +29,6 @@ import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
 import io.github.shiftinglabs.shifting.core.store.RepositoryIssueStore;
 import io.github.shiftinglabs.shifting.core.store.WorkItemStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
-import io.github.shiftinglabs.shifting.integration.jira.JiraConnections;
-import io.github.shiftinglabs.shifting.integration.jira.JiraDtos;
 import io.github.shiftinglabs.shifting.integration.jira.JiraIssue;
 import org.springframework.stereotype.Service;
 
@@ -77,11 +75,10 @@ public class ComposerItems
     private final PrDetailStore details;
     private final RepositoryIssueStore issues;
     private final JiraService jira;
-    private final JiraConnections connections;
     private final WorkItemStore workItems;
 
     public ComposerItems(WorkspaceStore workspaces, WorkspaceHostingService hosting, PullRequestStore pullRequests, PrDetailStore details, RepositoryIssueStore issues,
-            JiraService jira, JiraConnections connections, WorkItemStore workItems)
+            JiraService jira, WorkItemStore workItems)
     {
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.hosting = requireNonNull(hosting, "hosting is null");
@@ -89,7 +86,6 @@ public class ComposerItems
         this.details = requireNonNull(details, "details is null");
         this.issues = requireNonNull(issues, "issues is null");
         this.jira = requireNonNull(jira, "jira is null");
-        this.connections = requireNonNull(connections, "connections is null");
         this.workItems = requireNonNull(workItems, "workItems is null");
     }
 
@@ -199,25 +195,19 @@ public class ComposerItems
     }
 
     /**
-     * The ticket as the first connected account with its site reads it now; the read saves it like any other. Each Jira request has its own
-     * timeout, which bounds the wait.
+     * The ticket as a connected account with its site reads it now; the read saves it like any other. Each Jira request has its own timeout,
+     * which bounds the wait.
      */
     private Optional<JiraIssue> read(TicketLink link, BiConsumer<String, AgentEventPayload.ToolActivity> reading)
     {
-        Optional<SiteAccount> account = connections.list().stream().filter(connection -> connection.state().equals("connected"))
-                .flatMap(connection -> connection.sites().stream().filter(link::on).map(site -> new SiteAccount(connection.id(), site.id())))
-                .findFirst();
-        if (account.isEmpty()) {
-            return Optional.empty();
-        }
         String item = "jira:" + link.key();
-        reading.accept(item, new AgentEventPayload.ToolActivity(JIRA_READ, ActivityState.STARTED, "", Optional.empty(), Optional.of("Searching Jira " + link.key())));
         long started = System.nanoTime();
         try {
-            JiraIssue ticket = jira.refreshIssueByKey(account.orElseThrow().connectionId(), account.orElseThrow().siteId(), link.key());
-            reading.accept(item, new AgentEventPayload.ToolActivity(JIRA_READ, ActivityState.COMPLETED, "", took(started),
-                    Optional.of("Read Jira " + ticket.key() + " · " + ticket.title())));
-            return Optional.of(ticket);
+            Optional<JiraIssue> ticket = jira.readByKey(link.key(), Optional.of(link.host()), () -> reading.accept(item,
+                    new AgentEventPayload.ToolActivity(JIRA_READ, ActivityState.STARTED, "", Optional.empty(), Optional.of("Searching Jira " + link.key()))));
+            ticket.ifPresent(found -> reading.accept(item, new AgentEventPayload.ToolActivity(JIRA_READ, ActivityState.COMPLETED, "", took(started),
+                    Optional.of("Read Jira " + found.key() + " · " + found.title()))));
+            return ticket;
         }
         catch (RuntimeException failure) {
             reading.accept(item, new AgentEventPayload.ToolActivity(JIRA_READ, ActivityState.FAILED, Optional.ofNullable(failure.getMessage()).orElse(failure.toString()),
@@ -231,18 +221,11 @@ public class ComposerItems
         return Optional.of(Duration.ofNanos(System.nanoTime() - started).toMillis());
     }
 
-    private record SiteAccount(String connectionId, String siteId) {}
-
     private record TicketLink(String host, String key)
     {
         boolean names(JiraIssue ticket)
         {
             return ticket.key().equalsIgnoreCase(key) && ticket.url().toLowerCase(Locale.ROOT).startsWith("https://" + host + "/");
-        }
-
-        boolean on(JiraDtos.Site site)
-        {
-            return (site.url().toLowerCase(Locale.ROOT) + "/").startsWith("https://" + host + "/");
         }
     }
 
