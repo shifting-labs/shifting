@@ -38,7 +38,7 @@
 /* In flow: a diff file and an IDE comment zone clip anything that floats past their edge. */
 .pull-diff-review > .pr-mention-list { position: static; width: min(300px, 100%); }
 .pull-diff-review textarea { width: 100%; min-height: 88px; max-height: 40vh; field-sizing: content; resize: vertical; border: 1px solid var(--input); border-radius: var(--radius-sm); outline: 0; background: var(--background); padding: 8px; font: inherit; font-size: var(--ui-font-size); }
-.pull-diff-review textarea:focus { border-color: var(--ring); box-shadow: 0 0 0 2px color-mix(in oklab, var(--ring) 50%, transparent); }
+.pull-diff-review textarea:focus { border-color: var(--ring); box-shadow: 0 0 0 var(--field-focus-halo) color-mix(in oklab, var(--ring) 50%, transparent); }
 .pull-diff-review__error { color: var(--destructive); font-size: var(--ui-font-size); }
 .pull-diff-review__status { margin: 0; color: var(--muted-foreground); font-size: var(--ui-font-size); }
 .pull-diff-review footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

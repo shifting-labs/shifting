@@ -1165,6 +1165,6 @@ dialog:not([open]) { display: none; }
   box-shadow: var(--shadow-xs);
 }
 /* Slate's focused field: its border and a halo. A field inside a frame of its own turns this off. */
-:is(input:not([type='checkbox'], [type='radio'], [type='range']), textarea, select):focus-visible { border-color: var(--ring); outline: 3px solid color-mix(in oklab, var(--ring) 50%, transparent); outline-offset: 0; }
+:is(input:not([type='checkbox'], [type='radio'], [type='range']), textarea, select):focus-visible { border-color: var(--ring); outline: var(--field-focus-halo) solid color-mix(in oklab, var(--ring) 50%, transparent); outline-offset: 0; }
 :root :is(input, textarea, select)[aria-invalid='true'] { border-color: var(--destructive); outline-color: color-mix(in oklab, var(--destructive) 20%, transparent); }
 :root :is(input, textarea)::placeholder { color: var(--muted-foreground); opacity: 1; }

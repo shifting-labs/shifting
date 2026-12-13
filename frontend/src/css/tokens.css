@@ -51,6 +51,7 @@
   --border: light-dark(oklch(0.92 0.004 286.32), oklch(1 0 0 / 10%));
   --input: light-dark(oklch(0.92 0.004 286.32), oklch(1 0 0 / 15%));
   --ring: var(--brand);
+  --field-focus-halo: 1px;
   --brand: light-dark(oklch(0.52 0.14 160), oklch(0.76 0.17 155));
   --brand-foreground: light-dark(oklch(0.99 0 0), oklch(0.2 0.04 155));
   --brand-text: light-dark(oklch(0.52 0.14 160), oklch(0.8 0.15 155));

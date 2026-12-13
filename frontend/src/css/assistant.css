@@ -1978,7 +1978,7 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
   -webkit-app-region: no-drag;
 }
 .ask-bar:not(.is-focused) > .ask-bar__island:hover { border-color: var(--brand); }
-.ask-bar__island:has(> .ask-bar__field.is-resting:focus-visible) { box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 30%, transparent); }
+.ask-bar__island:has(> .ask-bar__field.is-resting:focus-visible) { box-shadow: 0 0 0 var(--field-focus-halo) color-mix(in oklab, var(--ring) 30%, transparent); }
 .ask-bar.is-focused:not(.is-closing) > .ask-bar__island {
   top: var(--island-top);
   left: calc(50vw - var(--island-open) / 2);

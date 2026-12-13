@@ -1474,7 +1474,7 @@
 :root .pr-composer > header button.is-active { background: var(--background); color: var(--foreground); box-shadow: var(--shadow-sm); }
 :root .pr-composer textarea { background: transparent; padding: 16px 20px; font-size: 14px; line-height: 20px; }
 :root .pr-composer textarea:focus-visible { outline: 0; }
-:root .pr-composer:has(textarea:focus-visible) { border-color: var(--ring); outline: 3px solid color-mix(in oklab, var(--ring) 50%, transparent); }
+:root .pr-composer:has(textarea:focus-visible) { border-color: var(--ring); outline: var(--field-focus-halo) solid color-mix(in oklab, var(--ring) 50%, transparent); }
 :root .pr-composer > footer { gap: 8px; border-color: var(--border); padding: 12px 20px; }
 :root .pr-title-editor textarea { border-color: var(--input); border-radius: var(--radius-md); background: var(--control); padding: 8px 12px; }
 :root :is(.pr-composer__error, .pr-meta__error) {

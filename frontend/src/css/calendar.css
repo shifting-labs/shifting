@@ -310,7 +310,7 @@ button.cal-plan__title:hover { text-decoration: underline; }
 .cal-field__label { font-size: 12px; line-height: 16px; color: var(--cal-text2); }
 .cal-input { min-height: 36px; padding: 0 12px; box-sizing: border-box; border: 1px solid var(--input); border-radius: var(--radius-md); background: var(--cal-bg); box-shadow: var(--shadow-xs);
   color: var(--foreground); font: inherit; font-size: 14px; }
-.cal-input:focus-visible { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }
+.cal-input:focus-visible { outline: none; border-color: var(--ring); box-shadow: 0 0 0 var(--field-focus-halo) color-mix(in oklab, var(--ring) 50%, transparent); }
 .cal-input.is-note { height: 60px; padding: 8px 12px; line-height: 20px; resize: none; }
 .cal-input.is-mono { font-family: var(--font-mono); }
 .cal-drop { position: relative; }

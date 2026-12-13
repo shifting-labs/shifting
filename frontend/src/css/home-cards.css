@@ -85,7 +85,7 @@
   border-radius: 14px 14px 4px;
 }
 
-.home-reply:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }
+.home-reply:focus-within { border-color: var(--ring); box-shadow: 0 0 0 var(--field-focus-halo) color-mix(in oklab, var(--ring) 50%, transparent); }
 .home-reply > label { display: flex; align-items: center; gap: 6px; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
 .home-reply > label.is-ai { color: var(--brand-text); }
 
@@ -313,7 +313,7 @@
 .comment-desk__words > .comment-excerpt:not(.is-missing) { flex: 0 1 auto; }
 
 .comment-words { display: flex; position: sticky; bottom: 0; box-sizing: border-box; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--input); border-radius: var(--radius-lg); background: var(--card); }
-.comment-words:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }
+.comment-words:focus-within { border-color: var(--ring); box-shadow: 0 0 0 var(--field-focus-halo) color-mix(in oklab, var(--ring) 50%, transparent); }
 .comment-words:has(textarea:disabled) { background: color-mix(in oklab, var(--muted) 50%, var(--card)); }
 .comment-words > label { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 12px; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
 .comment-words > label > span:last-child { display: inline-flex; flex: none; align-items: center; gap: 6px; }

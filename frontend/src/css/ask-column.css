@@ -79,7 +79,7 @@
 .ask-x:hover { background: var(--accent); color: var(--foreground); }
 .ask-compose { display: flex; flex-direction: column; gap: 8px; padding: 8px; border: 1px solid var(--input); border-radius: var(--radius-xl); background: var(--background);
   box-shadow: var(--shadow-xs); }
-.ask-compose:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 30%, transparent); }
+.ask-compose:focus-within { border-color: var(--ring); box-shadow: 0 0 0 var(--field-focus-halo) color-mix(in oklab, var(--ring) 30%, transparent); }
 .ask-mini > svg { flex: none; color: var(--muted-foreground); }
 .ask-favicon { flex: none; width: 14px; height: 14px; border-radius: 3px; }
 .ask-note { display: flex; align-items: flex-start; gap: 8px; padding: 2px 4px; font-size: 12px; line-height: 18px; }
