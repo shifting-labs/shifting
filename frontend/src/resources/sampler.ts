@@ -113,7 +113,7 @@ export function summarize(rows: PsRow[], roots: Map<number, Owner>, cores: numbe
   const tasks: Record<string, TaskUse> = {};
   const parts = new Map<string, Map<string, ProcessUse & { count: number }>>();
   const app: AppUse = { backend: { name: 'Backend', cpu: 0, memoryBytes: 0 }, windows: { name: 'App windows', cpu: 0, memoryBytes: 0 }, web: { name: 'Web pages', cpu: 0, memoryBytes: 0 },
-    groups: { name: 'Group pages', cpu: 0, memoryBytes: 0 } };
+    groups: { name: 'Slack pages', cpu: 0, memoryBytes: 0 } };
   const total: Totals = { cpu: 0, memoryBytes: 0 };
   for (const row of rows) {
     const owner = owners.get(row.pid);

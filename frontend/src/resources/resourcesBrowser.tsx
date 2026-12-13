@@ -68,7 +68,7 @@ const NOW: ResourceNow = {
     t2: { cpu: 0.5, memoryBytes: 1.9 * GB, processes: [{ name: 'Codex', cpu: 0, memoryBytes: 360 * MB }] },
   },
   app: { backend: { name: 'Backend', cpu: 3.6, memoryBytes: 870 * MB }, windows: { name: 'App windows', cpu: 1.9, memoryBytes: 640 * MB }, web: { name: 'Web pages', cpu: 0.8, memoryBytes: 520 * MB },
-    groups: { name: 'Group pages', cpu: 0.4, memoryBytes: 264 * MB } },
+    groups: { name: 'Slack pages', cpu: 0.4, memoryBytes: 264 * MB } },
 };
 
 const app = (name: string, kind: MacApp['kind'], cpu: number, processes: number, memoryGb: number, sub: string): MacApp => ({ name, kind, cpu, processes, memoryBytes: memoryGb * GB, sub });

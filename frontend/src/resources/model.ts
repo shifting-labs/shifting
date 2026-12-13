@@ -83,7 +83,7 @@ function appRows(now: ResourceNow | null, disk: ResourceDiskDto | null): Row[] {
     row('backend', 'Backend', 'Java · its database', now?.app.backend ?? null, disk ? disk.databaseBytes + disk.appDataBytes : null),
     row('windows', 'App windows', 'Electron', now?.app.windows ?? null, null),
     row('web', 'Web pages', 'In-app browser', now?.app.web ?? null, disk ? disk.webCacheBytes : null),
-    row('groups', 'Group pages', 'Read for Home, never sleep', now?.app.groups ?? null, null),
+    row('groups', 'Slack pages', 'Read for Home, never sleep', now?.app.groups ?? null, null),
     row('repositories', 'Repositories', 'Clones of the repositories you watch', null, disk ? disk.repositoryBytes : null),
   ].map(item => item.appPart === 'repositories' ? { ...item, cpu: null, memory: null } : item);
 }

@@ -13,7 +13,7 @@
  */
 import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
-  Braces, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDot, CirclePause, Clock, Code, Cpu, Eye, Folder, FolderOpen, Globe, HardDrive, Layers,
+  Braces, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDot, CirclePause, Clock, Code, Cpu, Eye, Folder, FolderOpen, Globe, HardDrive, Radio,
   LoaderCircle, MemoryStick, Server, Square, SquareTerminal, Trash2, TriangleAlert, AppWindow, Bot, Terminal,
 } from 'lucide-react';
 import { Button } from '@shifting/ui/slate';
@@ -331,7 +331,7 @@ function stateIcon(row: Row): { className: string; label: string; icon: ReactNod
     case 'OPEN': return { className: 'is-idle', label: 'Open, not running', icon: <CirclePause size={14} aria-hidden="true" /> };
     case 'FINISHED': return { className: 'is-done', label: 'Finished', icon: <CircleCheck size={14} aria-hidden="true" /> };
     default: {
-      const icons = { backend: <Server size={14} aria-hidden="true" />, windows: <AppWindow size={14} aria-hidden="true" />, web: <Globe size={14} aria-hidden="true" />, groups: <Layers size={14} aria-hidden="true" />, repositories: <Folder size={14} aria-hidden="true" /> };
+      const icons = { backend: <Server size={14} aria-hidden="true" />, windows: <AppWindow size={14} aria-hidden="true" />, web: <Globe size={14} aria-hidden="true" />, groups: <Radio size={14} aria-hidden="true" />, repositories: <Folder size={14} aria-hidden="true" /> };
       return { className: 'is-app', label: row.title, icon: row.appPart ? icons[row.appPart] : <CircleDot size={14} aria-hidden="true" /> };
     }
   }

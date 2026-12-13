@@ -50,7 +50,7 @@ const NOW: ResourceNow = {
   cores: 10, memoryBytes: 32 * GB, cpu: 30, usedBytes: 8 * GB,
   tasks: { b: { cpu: 20, memoryBytes: 3 * GB, processes: [{ name: 'Claude Code', cpu: 2, memoryBytes: GB }] } },
   app: { backend: { name: 'Backend', cpu: 4, memoryBytes: GB }, windows: { name: 'App windows', cpu: 2, memoryBytes: GB }, web: { name: 'Web pages', cpu: 1, memoryBytes: GB },
-    groups: { name: 'Group pages', cpu: 0.5, memoryBytes: GB / 4 } },
+    groups: { name: 'Slack pages', cpu: 0.5, memoryBytes: GB / 4 } },
 };
 
 describe('the resources model', () => {
