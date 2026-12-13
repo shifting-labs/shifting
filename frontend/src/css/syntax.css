@@ -9,10 +9,10 @@
 .hljs-variable, .hljs-selector-attr, .hljs-selector-class, .hljs-selector-id { color: light-dark(#005cc5, #80b6ff); }
 .hljs-regexp, .hljs-string, .hljs-meta .hljs-string { color: light-dark(#032f62, #76c9c2); }
 .hljs-built_in, .hljs-symbol { color: light-dark(#e36209, #f3b17b); }
-.hljs-comment, .hljs-code, .hljs-formula { color: light-dark(#6a737d, #97a2b1); }
+.hljs-comment, .hljs-formula { color: light-dark(#6a737d, #97a2b1); }
 .hljs-name, .hljs-quote, .hljs-selector-tag, .hljs-selector-pseudo { color: light-dark(#22863a, #7dce96); }
 .hljs-subst, .hljs-emphasis, .hljs-strong { color: light-dark(#24292e, #c9cdd4); }
-.hljs-section { color: light-dark(#005cc5, #80b6ff); }
+.hljs-section, .hljs-code { color: light-dark(#005cc5, #80b6ff); }
 .hljs-bullet { color: light-dark(#735c0f, #eac479); }
 .hljs-addition { color: light-dark(#22863a, #7dce96); background-color: light-dark(#f0fff4, #233b2c); }
 .hljs-deletion { color: light-dark(#b31d28, #ff8589); background-color: light-dark(#ffeef0, #42292e); }
