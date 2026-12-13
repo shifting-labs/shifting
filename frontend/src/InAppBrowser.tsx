@@ -54,6 +54,9 @@ type Props = {
   onBack: () => void;
   /** The place under the page, which the way back names: Pull requests, say. */
   backTo?: string;
+  /** Every group, for the web home, and how one opens. */
+  groups?: BrowserGroup[];
+  onOpenGroup?: (id: string) => void;
   /** Whether the Assistant is on, which answers Ask. */
   assistantOn: boolean;
   /** Starts a task with this text drafted, from an answer in Ask. */
@@ -83,7 +86,7 @@ function coveredByModal(slot: HTMLElement | null): boolean {
     .some(dialog => !dialog.contains(slot) && !browser?.contains(dialog) && dialog.checkVisibility());
 }
 
-export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek, beside, besideFits, onBeside, error, onError, onBack, backTo = 'Shifting', assistantOn, onStartTask, attachTo = null, onAttach = async () => {} }: Props) {
+export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek, beside, besideFits, onBeside, error, onError, onBack, backTo = 'Shifting', groups = [], onOpenGroup, assistantOn, onStartTask, attachTo = null, onAttach = async () => {} }: Props) {
   // One space needs no mark; with more, the page's own sign-ins are worth knowing.
   const space = spaces.length > 1 ? spaces.find(other => other.id === tab.spaceId) : undefined;
   useFocusBreakSurface(JSON.stringify([tab.id, tab.url, tab.loading]));
@@ -385,7 +388,7 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
         {frozen && <img className="inapp-browser__frozen" src={frozen} alt="" />}
         {picking !== null && attachTo !== null && <PictureArea held={picking} target={attachTo} onAttach={attachArea} onCancel={stopPicking}
           onText={() => { stopPicking(); attachText(); }} />}
-        {!tab.url && !tab.history && !tab.bookmarks && <NewWebPage key={tab.id} tabId={tab.id} spaceId={tab.spaceId} spaces={spaces} run={run} privately={tab.private === true} />}
+        {!tab.url && !tab.history && !tab.bookmarks && <NewWebPage key={tab.id} tabId={tab.id} spaceId={tab.spaceId} spaces={spaces} groups={groups} onOpenGroup={onOpenGroup} run={run} privately={tab.private === true} />}
         {tab.history && <WebHistory key={tab.id} spaces={spaces} run={run} />}
         {tab.bookmarks && <WebBookmarksPage key={tab.id} spaces={spaces} spaceId={tab.spaceId} run={run} />}
         <PasskeyPicker tab={tab} run={run} />

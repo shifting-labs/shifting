@@ -87,3 +87,42 @@
 .group-row__new:disabled { opacity: 0.5; cursor: default; }
 .group-menu { top: calc(100% + 2px); right: 4px; }
 .group-row__add { top: calc(100% + 2px); left: 4px; }
+
+/* The web home's groups: a card each, then New group. */
+.web-groups { margin-bottom: 28px; }
+.web-groups__count { margin-right: auto; color: var(--muted-foreground); font-size: 13px; }
+.web-groups__cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 12px; }
+.web-groups__slot { position: relative; display: flex; }
+.web-groups__card {
+  appearance: none; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px;
+  border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); color: var(--foreground); box-shadow: var(--shadow-xs);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.web-groups__card:hover:not(:disabled) { background: var(--fill); }
+.web-groups__card .group-row__icon { display: inline-flex; }
+.web-groups__card .group-tile { width: 40px; height: 40px; padding: 4px; gap: 3px; border-radius: 10px; }
+.web-groups__name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.web-groups__meta { color: var(--muted-foreground); font-size: 12px; }
+.web-groups__card.is-new { border-style: dashed; background: none; box-shadow: none; }
+.web-groups__card:disabled { opacity: 0.5; cursor: default; }
+.web-groups__plus { display: grid; width: 40px; height: 40px; place-items: center; border-radius: 10px; background: var(--muted); color: var(--muted-foreground); }
+
+/* A history row's Add to group shows on hover, and stays while its menu is open. */
+/* It shares the age's place at the row's end, so the row keeps its three columns. */
+.web-recent__end { display: inline-flex; align-items: center; gap: 8px; }
+.web-recent__add { position: relative; display: inline-flex; opacity: 0; }
+.item-row:hover .web-recent__add, .item-row:focus-within .web-recent__add, .web-recent__add:has([aria-expanded="true"]) { opacity: 1; }
+.web-recent__add .page-menu .group-tile { width: 16px; height: 16px; padding: 1px; gap: 1px; border-radius: 4px; }
+.web-recent__empty { margin-top: 8px; color: var(--muted-foreground); }
+
+/* New group's list of pages to tick, each ticked one with its type. */
+.group-new__head { display: flex; align-items: baseline; justify-content: space-between; }
+.group-new__list { display: flex; flex-direction: column; max-height: 240px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.group-new__pick { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--border); }
+.group-new__pick:first-child { border-top: 0; }
+.group-new__pick-page { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.group-new__pick-text { min-width: 0; display: flex; flex-direction: column; }
+.group-new__pick-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-new__paste { display: flex; gap: 8px; }
+.group-new__paste > input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--input); border-radius: var(--radius-md); background: var(--background); color: var(--foreground); font: inherit; font-size: 13px; }
+.type-chip:disabled { opacity: 0.6; cursor: default; }

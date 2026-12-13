@@ -13,7 +13,8 @@
  */
 import { Button } from '@shifting/ui/slate';
 import { useEffect, useState } from 'react';
-import { EyeOff, Globe } from 'lucide-react';
+import { EyeOff } from 'lucide-react';
+import { AddToGroup, GroupCards, type BrowserGroup } from './BrowserGroup';
 import { PageIcon, SpaceTile } from './BrowserTiles';
 import { CardAge, ItemRow } from './cards/Card';
 import WebChoices from './WebChoices';
@@ -40,11 +41,16 @@ function SpacePicker({ tabId, spaceId, spaces, run }: { tabId: string; spaceId: 
     options={spaces.map(space => ({ value: space.id, label: <><SpaceTile space={space} spaces={spaces} />{space.name}</> }))} />;
 }
 
-/** A new page offers the pages opened lately; choosing one shows its open page, or opens it in place of the new one. */
-export default function NewWebPage({ tabId, spaceId, spaces, run, privately = false }: {
+/**
+ * A new page offers your groups, then the pages opened lately; choosing one shows its open page, or opens it in place of
+ * the new one, and any of them can go into a group.
+ */
+export default function NewWebPage({ tabId, spaceId, spaces, groups = [], onOpenGroup = () => {}, run, privately = false }: {
   tabId: string;
   spaceId: string;
   spaces: BrowserSpace[];
+  groups?: BrowserGroup[];
+  onOpenGroup?: (id: string) => void;
   run: (action: Promise<void>) => void;
   /** A new private page says what it keeps instead of listing History. */
   privately?: boolean;
@@ -75,37 +81,37 @@ export default function NewWebPage({ tabId, spaceId, spaces, run, privately = fa
   }
   const picker = <SpacePicker tabId={tabId} spaceId={spaceId} spaces={spaces} run={run} />;
   if (pages === null) return null;
-  if (pages.length === 0) {
-    return <div className="inapp-browser__start">
-      <Globe size={30} aria-hidden="true" /><h1>New page</h1><p>Search Google or enter a web address above.</p>{picker}
-    </div>;
-  }
+  // A page put in a group opens there, so this new page has done its job.
+  const added = (action: Promise<void>) => run(action.then(() => window.bridge.closeInAppBrowserTab(tabId)));
   return (
     <div className="web-recent">
-      <section className="web-recent__content" aria-labelledby="web-recent-title">
-        <div className="web-recent__head">
-          <h1 id="web-recent-title">Last 3 days</h1>
-          {picker}
-          <Button variant="ghost" size="sm" type="button" className="sh-button sh-button--ghost" onClick={() => run(window.bridge.openInAppHistory())}>All history</Button>
-          <Button variant="ghost" size="sm" type="button" className="sh-button sh-button--ghost" title="Forget the pages of the last 3 days"
-            onClick={() => run(window.bridge.clearRecentWebPages({ since: new Date(Date.now() - RECENT_MS).toISOString(), spaceId: null }).then(() => setPages([])))}>Clear</Button>
-        </div>
-        <div className="item-list" role="list">
-          {(all ? pages : pages.slice(0, SHOWN)).map(page => {
-            const host = new URL(page.url).host.replace(/^www\./, '');
-            const title = page.title || page.url;
-            const pageSpace = spaces.length > 1 ? spaces.find(space => space.id === page.spaceId) : undefined;
-            return <div role="listitem" key={`${page.spaceId} ${page.url}`}>
-              <ItemRow label={`${title}, ${host}`} onOpen={() => run(open(page))} icon={<PageIcon tab={page} />}
-                title={title} meta={<span className="web-recent__host" title={page.url}>{host}</span>} age={<CardAge at={page.visitedAt} />}
-                marks={pageSpace && <SpaceTile space={pageSpace} spaces={spaces} />} />
-            </div>;
-          })}
-        </div>
-        {pages.length > SHOWN && <Button variant="ghost" size="sm" type="button" className="sh-button sh-button--ghost web-recent__more" aria-expanded={all} onClick={() => setAll(!all)}>
-          {all ? 'Show less' : `Show ${pages.length - SHOWN} more`}
-        </Button>}
-      </section>
+      <div className="web-recent__content">
+        <GroupCards groups={groups} onOpen={onOpenGroup} />
+        {pages.length === 0 ? <div className="web-recent__empty"><p>Search Google or enter a web address above.</p>{picker}</div> : <section aria-labelledby="web-recent-title">
+          <div className="web-recent__head">
+            <h1 id="web-recent-title">Last 3 days</h1>
+            {picker}
+            <Button variant="ghost" size="sm" type="button" className="sh-button sh-button--ghost" onClick={() => run(window.bridge.openInAppHistory())}>All history</Button>
+            <Button variant="ghost" size="sm" type="button" className="sh-button sh-button--ghost" title="Forget the pages of the last 3 days"
+              onClick={() => run(window.bridge.clearRecentWebPages({ since: new Date(Date.now() - RECENT_MS).toISOString(), spaceId: null }).then(() => setPages([])))}>Clear</Button>
+          </div>
+          <div className="item-list" role="list">
+            {(all ? pages : pages.slice(0, SHOWN)).map(page => {
+              const host = new URL(page.url).host.replace(/^www\./, '');
+              const title = page.title || page.url;
+              const pageSpace = spaces.length > 1 ? spaces.find(space => space.id === page.spaceId) : undefined;
+              return <div role="listitem" key={`${page.spaceId} ${page.url}`}>
+                <ItemRow label={`${title}, ${host}`} onOpen={() => run(open(page))} icon={<PageIcon tab={page} />}
+                  title={title} meta={<span className="web-recent__host" title={page.url}>{host}</span>} marks={pageSpace && <SpaceTile space={pageSpace} spaces={spaces} />}
+                  age={<span className="web-recent__end"><AddToGroup page={page} groups={groups} onAdded={added} /><CardAge at={page.visitedAt} /></span>} />
+              </div>;
+            })}
+          </div>
+          {pages.length > SHOWN && <Button variant="ghost" size="sm" type="button" className="sh-button sh-button--ghost web-recent__more" aria-expanded={all} onClick={() => setAll(!all)}>
+            {all ? 'Show less' : `Show ${pages.length - SHOWN} more`}
+          </Button>}
+        </section>}
+      </div>
     </div>
   );
 }

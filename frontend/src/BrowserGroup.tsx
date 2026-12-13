@@ -11,18 +11,18 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Button } from '@shifting/ui/slate';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
-import { ChevronDown, Columns2, Ellipsis, EyeOff, Globe, Layers, LoaderCircle, LogIn, Pencil, Plus, Radio, Trash2 } from 'lucide-react';
+import { ChevronDown, Columns2, Ellipsis, EyeOff, FolderPlus, Globe, Layers, LoaderCircle, LogIn, Pencil, Plus, Radio, Trash2 } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
 import { PageIcon } from './BrowserTiles';
 import { MenuItem, TypeItems } from './PageMenu';
 import { SlackMark } from './slack/SlackMark';
-import { fitsType, GROUP_PAGE_LIMIT, groupPageName, groupPageState, PAGE_TYPES, typeFor, unreadOf, type GroupPageState } from './browserGroups';
+import { fitsType, GROUP_LIMIT, GROUP_PAGE_LIMIT, groupPageName, groupPageState, PAGE_TYPES, typeFor, unreadOf, type GroupPageState } from './browserGroups';
 import { useRenameDraft } from './renameDraft';
-import type { BrowserSpace, InAppBrowserTab, PageType } from './types';
-import { normalizeWebAddress } from './webAddress';
+import type { BrowserSpace, InAppBrowserTab, PageType, RecentWebPage } from './types';
+import { host, normalizeWebAddress } from './webAddress';
 import './css/browser-group.css';
 
 /** A group as the app draws it: the space and its pages, in rail order. */
@@ -190,30 +190,145 @@ export function TypeChip({ tab, open, onOpen, run }: { tab: InAppBrowserTab; ope
   </span>;
 }
 
-/** Makes a group: a name and, if given, its first page with that page's type; more pages are added from the group. */
-export function NewGroupDialog({ onCancel, onMade }: { onCancel: () => void; onMade: (id: string) => void }) {
+type Choice = { url: string; title: string; favicon: string | null; on: boolean; type: PageType };
+
+/** Each address once, newest first, from the pages visited lately. */
+function recentPicks(history: RecentWebPage[], taken: Set<string>): Choice[] {
+  return history.flatMap(page => {
+    if (taken.has(page.url)) return [];
+    taken.add(page.url);
+    return [{ url: page.url, title: page.title, favicon: page.favicon, on: false, type: typeFor(page.url) }];
+  }).slice(0, GROUP_PAGE_LIMIT);
+}
+
+/**
+ * Makes a group: a name, and up to 8 pages ticked from the pages visited lately or pasted, each with its type. A
+ * slack.com page starts as Slack; the others are plain.
+ */
+export function NewGroupDialog({ first, onCancel, onMade }: { first?: Pick<RecentWebPage, 'url' | 'title' | 'favicon'>; onCancel: () => void; onMade: (id: string) => void }) {
   const [name, setName] = useState('');
+  const [picks, setPicks] = useState<Choice[]>(() => first ? [{ ...first, on: true, type: typeFor(first.url) }] : []);
   const [address, setAddress] = useState('');
-  const [picked, setPicked] = useState<PageType | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { type, slack } = addressType(address, picked);
+  useEffect(() => {
+    let current = true;
+    // A window whose bridge has no history to give, such as Settings in a test, offers only pasted pages.
+    void Promise.resolve().then(() => window.bridge.getRecentWebPages()).catch((): RecentWebPage[] => [])
+      .then(history => { if (current) setPicks(shown => [...shown, ...recentPicks(history, new Set(shown.map(pick => pick.url)))]); });
+    return () => { current = false; };
+  }, []);
+  const chosen = picks.filter(pick => pick.on);
+  const change = (url: string, next: Partial<Choice>) => setPicks(shown => shown.map(pick => pick.url === url ? { ...pick, ...next } : pick));
+  const paste = () => {
+    let url: string;
+    try { url = normalizeWebAddress(address); }
+    catch (cause) { setError(message(cause, 'Enter a web address.')); return; }
+    setError(null);
+    setAddress('');
+    if (picks.some(pick => pick.url === url)) change(url, { on: true });
+    else setPicks(shown => [{ url, title: host(url, true), favicon: null, on: true, type: typeFor(url) }, ...shown]);
+  };
   const create = () => {
     setBusy(true);
     setError(null);
-    void window.bridge.addBrowserGroup(name, address.trim() ? [{ url: address.trim(), type }] : []).then(onMade, cause => { setError(message(cause, 'Unable to make the group.')); setBusy(false); });
+    void window.bridge.addBrowserGroup(name, chosen.map(({ url, type }) => ({ url, type }))).then(onMade, cause => { setError(message(cause, 'Unable to make the group.')); setBusy(false); });
   };
   return <ConfirmDialog title="New group" confirmLabel="Create group" busy={busy} confirmDisabled={name.trim() === ''} onConfirm={create} onCancel={onCancel}>
     <div className="group-new">
       <label className="group-new__field"><span>Name</span>
         <input value={name} maxLength={40} autoFocus placeholder="Team chat" onChange={event => setName(event.target.value)} /></label>
-      <label className="group-new__field"><span>First page</span>
-        <input value={address} placeholder="Address" spellCheck={false}
-          onChange={event => setAddress(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && name.trim()) create(); }} /></label>
-      <div className="group-new__field"><span>Type</span><TypeChoice value={type} slack={slack} onPick={setPicked} /></div>
+      <div className="group-new__field">
+        <span className="group-new__head">Pages<span className="group-new__hint">{chosen.length} of {GROUP_PAGE_LIMIT}</span></span>
+        {picks.length > 0 && <div className="group-new__list" role="list" aria-label="Pages">
+          {picks.map(pick => {
+            const slack = fitsType('slack', pick.url);
+            const label = pick.title || host(pick.url, true);
+            return <div key={pick.url} role="listitem" className="group-new__pick">
+              <label className="group-new__pick-page">
+                <input type="checkbox" checked={pick.on} disabled={!pick.on && chosen.length >= GROUP_PAGE_LIMIT} onChange={() => change(pick.url, { on: !pick.on })} />
+                <PageIcon tab={pick} />
+                <span className="group-new__pick-text"><span>{label}</span><span className="group-new__hint">{host(pick.url, true)}</span></span>
+              </label>
+              {pick.on && <button type="button" className="type-chip" disabled={!slack} aria-label={`${label} is ${PAGE_TYPES[pick.type].label}${slack ? '. Change the type' : ''}`}
+                title={slack ? 'Slack is read for Home; plain is only shown' : 'Only a slack.com page can be Slack'}
+                onClick={() => change(pick.url, { type: pick.type === 'slack' ? 'plain' : 'slack' })}>{PAGE_TYPES[pick.type].label}</button>}
+            </div>;
+          })}
+        </div>}
+        <div className="group-new__paste">
+          <input value={address} placeholder="Or paste an address" aria-label="Page address" spellCheck={false}
+            onChange={event => setAddress(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); paste(); } }} />
+          <Button variant="outline" size="sm" type="button" disabled={address.trim() === '' || chosen.length >= GROUP_PAGE_LIMIT} onClick={paste}>Add</Button>
+        </div>
+        <span className="group-new__hint">The group keeps its own sign-ins, so you sign in again in its pages. A slack.com page starts as Slack, which Shifting reads.</span>
+      </div>
       {error !== null && <div className="group-add__error" role="alert">{error}</div>}
     </div>
   </ConfirmDialog>;
+}
+
+/** Which of a group's pages have new items and which wait for a sign-in, and the ring that says so: new items first. */
+function groupState(pages: InAppBrowserTab[]) {
+  const signedOut = pages.filter(tab => groupPageState(tab) === 'signed-out');
+  const unread = pages.filter(tab => unreadOf(tab) > 0);
+  return { signedOut, unread, ring: unread.length > 0 ? ' is-unread' : signedOut.length > 0 ? ' is-out' : '' };
+}
+
+/** The web home's groups: a card each, opening the group or, empty, asking for its first page; then New group, up to 5. */
+export function GroupCards({ groups, onOpen }: { groups: BrowserGroup[]; onOpen: (id: string) => void }) {
+  const [making, setMaking] = useState(false);
+  const [adding, setAdding] = useState<string | null>(null);
+  const addHost = usePopoverDismiss<HTMLDivElement>(() => setAdding(null), true, adding !== null);
+  const full = groups.length >= GROUP_LIMIT;
+  return <section className="web-groups" aria-labelledby="web-groups-title">
+    <div className="web-recent__head"><h1 id="web-groups-title">Groups</h1><span className="web-groups__count">{groups.length} of {GROUP_LIMIT}</span></div>
+    <div className="web-groups__cards">
+      {groups.map(({ space, pages }) => {
+        const { signedOut, unread, ring } = groupState(pages);
+        const meta = pages.length === 0 ? 'No pages yet' : [`${pages.length} ${pages.length === 1 ? 'page' : 'pages'}`,
+          unread.length > 0 ? 'new messages' : signedOut.length > 0 ? 'needs signing in' : null].filter(Boolean).join(' · ');
+        return <span key={space.id} className="web-groups__slot">
+          <button type="button" className="web-groups__card" aria-label={`${space.name} group, ${meta}`} aria-expanded={pages.length === 0 ? adding === space.id : undefined}
+            onClick={() => pages.length === 0 ? setAdding(adding === space.id ? null : space.id) : onOpen(space.id)}>
+            <span className={`group-row__icon${ring}`}><GroupTile pages={pages} /></span>
+            <span className="web-groups__name">{space.name}</span>
+            <span className="web-groups__meta">{meta}</span>
+          </button>
+          {adding === space.id && <div ref={addHost} className="group-pop" role="dialog" aria-label={`Add a page to ${space.name}`}>
+            <AddPage group={space} onDone={() => setAdding(null)} />
+          </div>}
+        </span>;
+      })}
+      <button type="button" className="web-groups__card is-new" disabled={full} onClick={() => setMaking(true)}
+        title={full ? `You have ${GROUP_LIMIT} groups, the most you can keep. Remove one to make another.` : undefined}>
+        <span className="web-groups__plus"><Plus size={16} aria-hidden="true" /></span>
+        <span className="web-groups__name">New group</span>
+        <span className="web-groups__meta">{full ? `${GROUP_LIMIT} is the most` : `Up to ${GROUP_PAGE_LIMIT} pages`}</span>
+      </button>
+    </div>
+    {making && <NewGroupDialog onCancel={() => setMaking(false)} onMade={() => setMaking(false)} />}
+  </section>;
+}
+
+/** A page from history put in a group with room, as its type starts, or in a new group made with it. */
+export function AddToGroup({ page, groups, onAdded }: { page: RecentWebPage; groups: BrowserGroup[]; onAdded: (action: Promise<void>) => void }) {
+  const [open, setOpen] = useState(false);
+  const [making, setMaking] = useState(false);
+  const menuHost = usePopoverDismiss<HTMLDivElement>(() => setOpen(false), true, open);
+  return <span className="web-recent__add" onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
+    <Button variant="ghost" size="sm" type="button" aria-haspopup="menu" aria-expanded={open} aria-label={`Add ${page.title || page.url} to a group`}
+      onClick={() => setOpen(!open)}><FolderPlus size={14} aria-hidden="true" />Add to group</Button>
+    {open && <div ref={menuHost} className="page-menu" role="menu" aria-label="Add to group">
+      {groups.map(({ space, pages }) => <MenuItem key={space.id} icon={<GroupTile pages={pages} />} label={space.name}
+        detail={`${pages.length} of ${GROUP_PAGE_LIMIT}`} disabled={pages.length >= GROUP_PAGE_LIMIT}
+        onSelect={() => { setOpen(false); onAdded(window.bridge.addBrowserGroupPage(space.id, page.url, typeFor(page.url))); }} />)}
+      {groups.length > 0 && <div className="page-menu__sep" role="separator" />}
+      <MenuItem icon={<Plus size={14} />} label="New group…" disabled={groups.length >= GROUP_LIMIT}
+        detail={groups.length >= GROUP_LIMIT ? `${GROUP_LIMIT} is the most` : undefined} onSelect={() => { setOpen(false); setMaking(true); }} />
+    </div>}
+    {making && <NewGroupDialog first={page} onCancel={() => setMaking(false)} onMade={() => { setMaking(false); onAdded(Promise.resolve()); }} />}
+  </span>;
 }
 
 /** A group's mark: its first four pages' marks in a square, like a folder of pages, so it never reads as one page. */
@@ -243,9 +358,7 @@ export function GroupRow({ group, active, expanded, onOpen, onBeside, onError }:
   const menuHost = usePopoverDismiss<HTMLDivElement>(() => setMenu(false), true, menu);
   const addHost = usePopoverDismiss<HTMLDivElement>(() => setAdding(false), true, adding);
   const rename = useRenameDraft(space.name, name => void window.bridge.renameBrowserSpace(space.id, name).catch(cause => onError(message(cause, 'Unable to rename the group.'))));
-  const signedOut = pages.filter(tab => groupPageState(tab) === 'signed-out');
-  const unread = pages.filter(tab => unreadOf(tab) > 0);
-  const ring = unread.length > 0 ? ' is-unread' : signedOut.length > 0 ? ' is-out' : '';
+  const { signedOut, unread, ring } = groupState(pages);
   const tip = [space.name, `${pages.length} of ${GROUP_PAGE_LIMIT} pages`, ...unread.map(tab => `${groupPageName(tab)}: ${unreadOf(tab)} new`),
     ...signedOut.map(tab => `${groupPageName(tab)} needs signing in`)].join(' · ');
   return <div className={`browser-rail__row group-row${active ? ' is-active' : ''}`} onContextMenu={event => { event.preventDefault(); setMenu(true); }}>

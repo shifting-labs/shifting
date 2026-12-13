@@ -1138,7 +1138,7 @@ function AppContent() {
       {browserTab && <InAppBrowser tab={browserTab} group={tabGroup} tabs={browser.tabs} spaces={browserSpaces} railPeek={railPeek && !inSettings} beside={besideShown}
         besideFits={besideFits(room)} onBeside={on => { setBeside(on); saveBeside(on); }}
         error={browserError} onError={setBrowserError} onBack={backToApp}
-        backTo={placeLabel(page, placeFlags)}
+        backTo={placeLabel(page, placeFlags)} groups={browserGroups} onOpenGroup={openGroup}
         assistantOn={assistantEnabled} onStartTask={draft => void startTaskWithDraft(draft)}
         attachTo={attachTarget?.name ?? null} onAttach={attachPage} />}
       {/* After the web page: Electron takes window drag areas in page order, not by what is drawn on top, so the page's toolbar, a drag

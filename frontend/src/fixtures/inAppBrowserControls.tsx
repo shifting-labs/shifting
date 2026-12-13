@@ -39,6 +39,7 @@ let appFocused = false;
 let downloads: WebDownload[] = [];
 /** The group the page is in, for the scenarios about a group's toolbar. */
 let groupNow: BrowserGroup | null = null;
+let groupsNow: BrowserGroup[] = [];
 
 function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: BrowserSpace[] = [{ id: 'default', name: 'Work' }], attachTo: string | null = null) {
   const fixture = createFixtureRoot();
@@ -75,7 +76,7 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
   const render = (next: InAppBrowserTab) => {
     tab = next;
     flushSync(() => fixture.root.render(<InAppBrowser tab={tab} group={groupNow} tabs={[tab, ...otherTabs]} spaces={spaces} railPeek={false} beside={besideNow} besideFits
-      onBeside={on => { actions.push(`beside ${on}`); }} error={null} onError={onError} onBack={onBack} backTo="Pull requests"
+      onBeside={on => { actions.push(`beside ${on}`); }} error={null} onError={onError} onBack={onBack} backTo="Pull requests" groups={groupsNow} onOpenGroup={id => actions.push(`open group ${id}`)}
       assistantOn onStartTask={draft => actions.push(`task ${draft}`)} attachTo={attachTo} onAttach={async kind => { actions.push(`attach ${kind}`); }} />));
   };
   const bridge = {
@@ -240,7 +241,8 @@ async function blankPage() {
     await settle();
     const address = element<HTMLInputElement>('[aria-label="Web address"]');
     assert(document.activeElement === address && address.value === '', 'A new page focuses an empty address field');
-    assert(element('.inapp-browser__slot').textContent?.includes('New page') ?? false, 'A new page has a local start prompt');
+    assert(element('.web-recent__empty').textContent?.includes('Search Google or enter a web address') === true && document.querySelector('.web-groups__card.is-new') !== null,
+      'A new page with no history prompts for an address and offers New group');
     for (const label of ['Reload', 'Pin page']) assert(button(label).disabled, `${label} waits for a web address`);
     changeInput(address, 'example.com/docs');
     await settle();
@@ -280,8 +282,8 @@ async function recentPages() {
     await until(() => browser.actions.length === 2, 'Choosing a page opens it and closes the empty one');
     assert(browser.actions.join() === 'open https://www.example.com/page/9,close new', 'The empty page closes only after the chosen one opens');
     button('Clear').click();
-    await until(() => document.querySelector('.web-recent') === null, 'Clear empties the list');
-    assert(browser.actions[2] === 'clear since every' && (element('.inapp-browser__start').textContent?.includes('New page') ?? false), 'A cleared list returns the start prompt');
+    await until(() => document.querySelector('#web-recent-title') === null && document.querySelector('.web-recent__empty') !== null, 'Clear empties the list');
+    assert(browser.actions[2] === 'clear since every' && (element('.web-recent__empty').textContent?.includes('Search Google') ?? false), 'A cleared list returns the start prompt');
   }
   finally { browser.dispose(); }
 }
@@ -904,6 +906,65 @@ async function groupRail() {
   }
 }
 
+async function webHomeGroups() {
+  const team = { id: 'g-team', name: 'Team chat', group: true as const };
+  const reading = { id: 'g-read', name: 'Reading', group: true as const };
+  const acme = { ...page, id: 'acme', spaceId: team.id, pinned: true, url: 'https://app.slack.com/client/T1/C1', title: '#release (Channel) - Acme - 2 new items - Slack', type: 'slack' as const };
+  groupsNow = [{ space: team, pages: [acme] }, { space: reading, pages: [] }];
+  const blank = { ...page, id: 'new', url: '', title: 'New page' };
+  const visit = (url: string, title: string): RecentWebPage => ({ url, title, favicon: null, spaceId: 'default', visitedAt: new Date().toISOString() });
+  const browser = mount(blank, [visit('https://northwind.slack.com/', 'Northwind'), visit('https://docs.example.com/release', 'Release checklist')]);
+  const asked: string[] = [];
+  Object.assign(window.bridge, {
+    addBrowserGroup: async (name: string, pages: unknown) => { asked.push(`group ${name} ${JSON.stringify(pages)}`); return 'g-new'; },
+    addBrowserGroupPage: async (id: string, url: string, type: string) => { asked.push(`add ${id} ${url} ${type}`); },
+  });
+  try {
+    await until(() => document.querySelector('.web-groups') !== null && document.querySelector('#web-recent-title') !== null, 'The web home shows the groups above the history');
+    assert(element('.web-groups__count').textContent === '2 of 5', 'It counts the groups against the limit');
+    const card = button('Team chat group, 1 page · new messages');
+    assert(card.querySelector('.group-row__icon.is-unread .group-tile') !== null && !/\d new/.test(card.textContent ?? ''), 'A group with new items is ringed, with no count of them');
+    card.click();
+    assert(browser.actions.at(-1) === 'open group g-team', 'A group\'s card opens the group');
+    button('Reading group, No pages yet').click();
+    await settle();
+    assert(document.querySelector('[aria-label="Add a page to Reading"]') !== null, 'An empty group\'s card asks for its first page');
+    button('Cancel').click();
+    await settle();
+    button('Add Northwind to a group').click();
+    await settle();
+    const into = [...document.querySelectorAll<HTMLButtonElement>('.web-recent__add [role="menuitem"]')];
+    const offered = into.map(item => item.querySelector('.page-menu__label')?.textContent).join(' | ');
+    assert(offered === 'Team chat1 of 8 | Reading0 of 8 | New group…', `It offers each group with room, then a new one: ${offered}`);
+    into[0].click();
+    await until(() => asked.length === 1, 'Picking a group adds the page');
+    assert(asked[0] === 'add g-team https://northwind.slack.com/ slack', `A Slack address joins as a Slack page: ${asked[0]}`);
+    await until(() => browser.actions.includes('close new'), 'The new page closes once its page is in the group');
+    element<HTMLButtonElement>('.web-groups__card.is-new').click();
+    await until(() => document.querySelectorAll('.group-new__pick').length === 2, 'New group offers the pages visited lately');
+    changeInput(element<HTMLInputElement>('.group-new input[placeholder="Team chat"]'), 'Release');
+    for (const box of document.querySelectorAll<HTMLInputElement>('.group-new__pick input[type="checkbox"]')) box.click();
+    await settle();
+    assert(button('Northwind is Slack. Change the type').disabled === false && button('Release checklist is Plain').disabled, 'A ticked page shows its type; only a Slack address can change it');
+    changeInput(element<HTMLInputElement>('[aria-label="Page address"]'), 'status.example.com');
+    button('Add').click();
+    await settle();
+    assert(element('.group-new__head').textContent === 'Pages3 of 8', `A pasted address joins the ticked pages: ${element('.group-new__head').textContent}`);
+    button('Create group').click();
+    await until(() => asked.length === 2, 'Create group makes it with the ticked pages');
+    assert(asked[1] === 'group Release [{"url":"https://status.example.com/","type":"plain"},{"url":"https://northwind.slack.com/","type":"slack"},{"url":"https://docs.example.com/release","type":"plain"}]',
+      `Each page goes with its type: ${asked[1]}`);
+    groupsNow = ['A', 'B', 'C', 'D', 'E'].map(name => ({ space: { id: `g-${name}`, name, group: true as const }, pages: [] }));
+    browser.render(blank);
+    await settle();
+    assert(element<HTMLButtonElement>('.web-groups__card.is-new').disabled, 'At five groups New group is greyed');
+  }
+  finally {
+    groupsNow = [];
+    browser.dispose();
+  }
+}
+
 export const run = () => runScenarios([
   ['The passkey picker, a site\'s sign-in box and the certificate warning show in the page area and answer through main', pageDialogs],
   ['A sign-in offers to save it in a bar, a changed one offers Update, and the key fills a saved one', passwords],
@@ -921,6 +982,7 @@ export const run = () => runScenarios([
   ['New pages list the pages opened lately, fold a long list, reopen a chosen page and clear', recentPages],
   ['A private page says so, has no Pin, Ask or Pop out, opens another, and its New page lists no History', privatePage],
   ['A group\'s pages sit in a rail with rings for new items, sign-ins and the page in front; type, add and remove work from it', groupRail],
+  ['The web home lists the groups, opens one, asks an empty one for a page, adds a history page to a group and makes a group from ticked pages', webHomeGroups],
   ['Attach picture holds the page still to drag a box, scrolls to 3 screens, takes the visible part on Return, and Attach page text reads the page',
     attachPage],
 ]);
