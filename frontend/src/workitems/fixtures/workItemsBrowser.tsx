@@ -689,6 +689,17 @@ export async function homeIssues() {
   rows().find(row => row.textContent?.includes('Support ticket'))?.click(); await settle();
   window.removeEventListener(ZOOM_REFERENCE, capture);
   assert(zooms.length === 1 && zooms[0].kind === 'jira', 'A ticket no work holds opens in its own Jira view');
+  button('New').click(); await settle();
+  const menuItem = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(item => item.textContent?.startsWith(name));
+  menuItem('Epic')?.click(); await settle(); await settle();
+  button('Create yourself').click(); await settle();
+  const epicSources = [...document.querySelectorAll('[aria-label="Create the Epic from"] button')].map(value => value.textContent).join('|');
+  assert(epicSources === 'Local|GitHub issue', `Create Epic offers no Jira ticket: ${epicSources}`);
+  element<HTMLButtonElement>('[aria-label="Close Create Epic"]').click(); await settle();
+  button('New').click(); await settle();
+  menuItem('Local work item')?.click(); await settle(); await settle();
+  const createAs = [...document.querySelectorAll('[aria-labelledby="wi-dest"] [role="radio"]')].map(value => value.textContent).join('|');
+  assert(createAs === 'Local work item|GitHub issue', `New work offers no Jira ticket: ${createAs}`);
   root.unmount(); shell.remove();
   return true;
 }

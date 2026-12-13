@@ -390,7 +390,7 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
       <section className="wi-detail" aria-label="Work item details">
         {pane?.kind === 'new'
           ? <NewWork key={`${pane.destination}:${pane.words ?? ''}`} destination={pane.destination} words={pane.words} workspace={workspace} workspaces={workspaces}
-            epics={epics} onClose={() => setPane(null)} onCreated={async id => { await reload(); setPane({ kind: 'row', id }); }} />
+            epics={epics} jiraConnected={jiraConnected} onClose={() => setPane(null)} onCreated={async id => { await reload(); setPane({ kind: 'row', id }); }} />
           : pane?.kind === 'issue'
             ? <WorkspaceIssuesScreen key={`${pane.workspaceId}#${pane.number}`} workspaceId={pane.workspaceId} repository={pane.repository} initialIssueNumber={pane.number}
               onStartDevelopment={pane.workspaceId === workspace?.id ? onStartIssue : undefined} onChanged={() => { void reread(); }} synced={syncs}

@@ -33,8 +33,8 @@ const NAMES: Record<Exclude<Destination, 'EPIC'>, string> = { LOCAL: 'Local work
  * A new work item, issue or ticket, filled in by hand or drafted by the agent from `words`. Nothing leaves Shifting until Create; an issue or ticket
  * is made by saving the work locally and pushing it, so its local record keeps the links and close rule.
  */
-export default function NewWork({ destination: initial, words, workspace, workspaces, epics, onClose, onCreated }: {
-  destination: Destination; words?: string; workspace: WorkspaceDto | null; workspaces: WorkspaceDto[]; epics: UnifiedWorkItem[];
+export default function NewWork({ destination: initial, words, workspace, workspaces, epics, jiraConnected, onClose, onCreated }: {
+  destination: Destination; words?: string; workspace: WorkspaceDto | null; workspaces: WorkspaceDto[]; epics: UnifiedWorkItem[]; jiraConnected: boolean;
   onClose: () => void; onCreated: (id: string) => Promise<void>;
 }) {
   const [destination, setDestination] = useState<Exclude<Destination, 'EPIC'>>(initial === 'EPIC' ? 'LOCAL' : initial);
@@ -93,7 +93,7 @@ export default function NewWork({ destination: initial, words, workspace, worksp
   if (initial === 'EPIC') {
     const where = workspace?.id ?? owner;
     return where === '' ? <p className="wi-empty">Add a workspace to keep Epics in.</p>
-      : <CreateEpicDialog workspaceId={where} marked={new Set(epics.map(row => row.id))} jiraConnected onClose={onClose}
+      : <CreateEpicDialog workspaceId={where} marked={new Set(epics.map(row => row.id))} jiraConnected={jiraConnected} onClose={onClose}
         onCreated={created => { void onCreated(created.kind === 'local' ? created.itemId : '').catch(() => {}); }} />;
   }
   const name = NAMES[destination];
@@ -115,7 +115,7 @@ export default function NewWork({ destination: initial, words, workspace, worksp
         {conversation.length > 0 && <span className="wi-muted">Edit anything here, or ask the agent.</span>}</header>
       <div className="wi-field"><span className="wi-label" id="wi-dest">Create as</span>
         <div role="radiogroup" aria-labelledby="wi-dest" className="wi-segmented">
-          {(['LOCAL', ...[...new Set(workspaces.map(value => value.hostingServer.provider))].sort(), 'JIRA'] as const).map(value =>
+          {(['LOCAL', ...[...new Set(workspaces.map(value => value.hostingServer.provider))].sort(), ...(jiraConnected || destination === 'JIRA' ? ['JIRA'] as const : [])] as const).map(value =>
             <button key={value} type="button" role="radio" aria-checked={destination === value} onClick={() => { setDestination(value); setTypes([]); setType(''); }}>
               {value === 'LOCAL' ? <LockKeyhole size={14} aria-hidden="true" /> : <SourceIcon source={value === 'JIRA' ? 'jira' : 'issue'} size={14} />}{NAMES[value]}</button>)}
         </div>
