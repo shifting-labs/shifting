@@ -844,6 +844,7 @@ public class ReviewTools
         if (candidateCount > maxCandidates) {
             throw new ReviewInvalidRequestException("newCandidates: at most " + maxCandidates + " total candidates, including capacity for carried findings");
         }
+        boolean evidenceRoundRemains = ReviewValidationPolicy.evidenceRoundsRemaining(call.run()) > 0;
         List<ReviewCandidateValidation> validations = new ArrayList<>();
         Set<Integer> candidates = new HashSet<>();
         Set<String> retained = new HashSet<>();
@@ -853,8 +854,13 @@ public class ReviewTools
                 throw new ReviewInvalidRequestException("validations: include each investigation candidate once, using its one-based number");
             }
             ReviewCandidateValidation.Outcome outcome = choice(item, "outcome", ReviewCandidateValidation.Outcome.class, "SUPPORTED, REJECTED, NEEDS_EVIDENCE, or UNRESOLVED");
-            if (ReviewValidationPolicy.settlesNewCandidate(investigation, candidate, outcome)) {
-                throw new ReviewInvalidRequestException("newCandidates: new hypotheses require NEEDS_EVIDENCE so Shifting can assign investigation");
+            if (ReviewValidationPolicy.settlesNewCandidate(call.run(), investigation, candidate, outcome)) {
+                throw new ReviewInvalidRequestException(evidenceRoundRemains ? "newCandidates: new hypotheses require NEEDS_EVIDENCE so Shifting can assign investigation"
+                        : "newCandidates: no evidence round remains, so a new hypothesis is UNRESOLVED, its conclusion naming what could not be checked");
+            }
+            if (outcome == NEEDS_EVIDENCE && !evidenceRoundRemains) {
+                throw new ReviewInvalidRequestException("outcome: no evidence round remains; assess a candidate the evidence at hand cannot settle as UNRESOLVED, "
+                        + "its conclusion naming what could not be checked and why");
             }
             List<String> refs = evidenceRefs(call, item, "evidenceRefs", MAX_EVIDENCE);
             if (outcome != UNRESOLVED && refs.isEmpty()) {

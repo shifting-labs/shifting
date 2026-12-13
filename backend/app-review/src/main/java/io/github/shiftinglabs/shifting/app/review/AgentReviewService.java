@@ -991,7 +991,7 @@ public class AgentReviewService
             if (!currentValidation(run, validation)) {
                 return step.repair() ? INCOMPLETE_REPORT : REPAIR;
             }
-            if (validation.needsEvidence() && run.steps().stream().filter(value -> value.kind() == ReviewStep.Kind.COLLECT_EVIDENCE).count() < 2) {
+            if (validation.needsEvidence() && ReviewValidationPolicy.evidenceRoundsRemaining(run) > 0) {
                 return COLLECT_EVIDENCE;
             }
             if (!validation.coverage().complete() || !validation.coverage().omissions().isEmpty()
@@ -1032,7 +1032,7 @@ public class AgentReviewService
             return false;
         }
         for (ReviewCandidateValidation candidate : validation.candidates()) {
-            if (ReviewValidationPolicy.settlesNewCandidate(report, candidate.candidate(), candidate.outcome())) {
+            if (ReviewValidationPolicy.settlesNewCandidate(run, report, candidate.candidate(), candidate.outcome())) {
                 return false;
             }
             if (!run.evidence().keySet().containsAll(candidate.evidenceRefs())) {

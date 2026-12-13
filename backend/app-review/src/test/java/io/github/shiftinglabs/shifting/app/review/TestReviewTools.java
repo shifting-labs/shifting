@@ -2676,6 +2676,37 @@ class TestReviewTools
     }
 
     @Test
+    void afterTheLastEvidenceRoundAClaimStillMissingEvidenceIsUnresolved()
+    {
+        requestEvidence();
+        Map<String, Object> answer = ImmutableMap.of("candidate", 1, "attempted", "Traced the caller guard", "evidenceRefs", ImmutableList.of("E1"));
+        assertThat(discoverAndSeal(investigation("first-round", ImmutableList.of(DIFF_PATH), ImmutableList.of("E1"), ImmutableList.of(CANDIDATE),
+                ImmutableList.of(answer))).path("status").asText()).isEqualTo("accepted");
+        advance(VALIDATE);
+        assertThat(call("review_finish", with(incomplete("again", ImmutableList.of(needsEvidence(1))), "again", "investigationStep", 3)).path("status").asText())
+                .isEqualTo("accepted");
+        advance(COLLECT_EVIDENCE);
+        assertThat(discoverAndSeal(investigation("second-round", ImmutableList.of(DIFF_PATH), ImmutableList.of("E1"), ImmutableList.of(CANDIDATE),
+                ImmutableList.of(answer))).path("status").asText()).isEqualTo("accepted");
+        advance(VALIDATE);
+        assertThat(call("review_get_context", ImmutableMap.of("kind", "assignment")).path("evidenceRoundsRemaining").asInt()).isZero();
+        assertThat(call("review_finish", with(incomplete("still-missing", ImmutableList.of(needsEvidence(1))), "still-missing", "investigationStep", 5))
+                .at("/error/field").asText()).isEqualTo("outcome");
+        Map<String, Object> newClaim = new LinkedHashMap<>(finish("new-claim", ImmutableList.of(assessment(1, "UNRESOLVED"), needsEvidence(2))));
+        newClaim.put("investigationStep", 5);
+        newClaim.put("newCandidates", ImmutableList.of(candidateInput("A cleanup path may retain memory")));
+        assertThat(call("review_finish", newClaim).at("/error/field").asText()).isEqualTo("newCandidates");
+
+        JsonNode finished = call("review_finish", with(newClaim, "unchecked", "validations", ImmutableList.of(assessment(1, "UNRESOLVED"), assessment(2, "UNRESOLVED"))));
+
+        assertThat(finished.path("status").asText()).isEqualTo("accepted");
+        ReviewRun run = store.findRun(RUN_ID).orElseThrow();
+        assertThat(run.coverage().orElseThrow().complete()).isTrue();
+        assertThat(run.currentStep().orElseThrow().validation().orElseThrow().candidates()).extracting(ReviewCandidateValidation::outcome)
+                .containsExactly(ReviewCandidateValidation.Outcome.UNRESOLVED, ReviewCandidateValidation.Outcome.UNRESOLVED);
+    }
+
+    @Test
     void fullCoverageSealingUsesFrozenPathsWithoutReopeningTheWorkspace()
     {
         store.updateRun(run(RUN_ID, 1, PATCH, false));

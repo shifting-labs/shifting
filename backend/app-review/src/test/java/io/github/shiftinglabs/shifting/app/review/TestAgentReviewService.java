@@ -2168,15 +2168,7 @@ class TestAgentReviewService
     @Test
     void evidenceLoopStopsAfterTwoCollectionsWithoutAdvancingTheBaseline()
     {
-        ReviewRun current = beginCandidateValidation(fixture);
-        for (int round = 0; round < 2; round++) {
-            submitCandidateValidation(fixture, current, ReviewCandidateValidation.Outcome.NEEDS_EVIDENCE);
-            fixture.service.reconcile(current.reviewId());
-            ReviewRun collecting = fixture.store.findRun(current.id()).orElseThrow();
-            finishEvidenceCollection(fixture, collecting, Optional.of("The integration dependency is unavailable"));
-            fixture.service.reconcile(current.reviewId());
-            current = fixture.store.findRun(current.id()).orElseThrow();
-        }
+        ReviewRun current = spendEvidenceRounds(fixture);
         submitCandidateValidation(fixture, current, ReviewCandidateValidation.Outcome.NEEDS_EVIDENCE);
         fixture.service.reconcile(current.reviewId());
 
@@ -2189,6 +2181,27 @@ class TestAgentReviewService
         assertThat(fixture.store.findReview(current.reviewId()).orElseThrow().followUpPaused()).isTrue();
         assertThat(fixture.store.findReview(current.reviewId()).orElseThrow().latestCompletedRunId()).isEmpty();
         verify(fixture.turns, times(6)).start(any(StartAgentTurnCommand.class));
+    }
+
+    @Test
+    void aNewClaimAfterTheLastEvidenceRoundIsUnresolvedAndTheRunAccepted()
+    {
+        ReviewRun current = spendEvidenceRounds(fixture);
+        ReviewCandidateValidation unchecked = new ReviewCandidateValidation(2, ReviewCandidateValidation.Outcome.UNRESOLVED,
+                "The cleanup path runs in another repository, which this run cannot read", ImmutableList.of(), "", Optional.empty(), Optional.empty(), Optional.empty());
+        ReviewValidation report = new ReviewValidation(current.latestSealedInvestigation().orElseThrow().number(),
+                ImmutableList.of(candidate(ReviewCandidateValidation.Outcome.UNRESOLVED), unchecked), coverage(),
+                ImmutableList.of(discoveryCandidate(2, "A cleanup path may retain the parser")), ImmutableList.of(), "Nothing was supported", ImmutableList.of());
+        fixture.store.updateRun(current.replaceCurrentStep(current.currentStep().orElseThrow().withValidation(report), NOW));
+        settleCurrentTurn(fixture, current);
+
+        fixture.service.reconcile(current.reviewId());
+
+        ReviewRun accepted = fixture.store.findRun(current.id()).orElseThrow();
+        assertThat(accepted.state()).isEqualTo(ReviewRun.State.ACCEPTED);
+        assertThat(accepted.steps()).hasSize(6);
+        assertThat(accepted.completionRepairUsed()).isFalse();
+        assertThat(fixture.store.findReview(current.reviewId()).orElseThrow().latestCompletedRunId()).contains(current.id());
     }
 
     @Test
@@ -3830,6 +3843,21 @@ class TestAgentReviewService
                 ImmutableList.of());
         fixture.store.updateRun(run.replaceCurrentStep(run.currentStep().orElseThrow().withValidation(report), NOW));
         settleCurrentTurn(fixture, run);
+    }
+
+    /** A run that spent both evidence rounds on candidate 1 and now validates for the last time. */
+    private static ReviewRun spendEvidenceRounds(Fixture fixture)
+    {
+        ReviewRun current = beginCandidateValidation(fixture);
+        for (int round = 0; round < 2; round++) {
+            submitCandidateValidation(fixture, current, ReviewCandidateValidation.Outcome.NEEDS_EVIDENCE);
+            fixture.service.reconcile(current.reviewId());
+            ReviewRun collecting = fixture.store.findRun(current.id()).orElseThrow();
+            finishEvidenceCollection(fixture, collecting, Optional.of("The integration dependency is unavailable"));
+            fixture.service.reconcile(current.reviewId());
+            current = fixture.store.findRun(current.id()).orElseThrow();
+        }
+        return current;
     }
 
     private static void finishEvidenceCollection(Fixture fixture, ReviewRun run, Optional<String> limitation)

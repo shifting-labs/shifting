@@ -153,7 +153,8 @@ discussions, resumed turns, and report repair.
    additions. Check unanswered execution routes, skipped tests, no-op behavior
    and assertions that never exercise the change, and each identified dormant
    artifact's candidate or retention reason. A missed concrete hypothesis goes
-   into review_finish newCandidates as NEEDS_EVIDENCE. Reuse settled entries and
+   into review_finish newCandidates as NEEDS_EVIDENCE, or as UNRESOLVED once no
+   evidence round remains. Reuse settled entries and
    keep evidence follow-ups targeted; do not repeat a broad inventory each turn.
    Distinguish a manual benchmark's placement or maintenance cost from missing
    automated feature coverage. Inspect existing active tests and alternate
@@ -222,7 +223,8 @@ discussions, resumed turns, and report repair.
    or unresolved. A request for evidence names the missing proposition, the
    next check, and the result that would settle it. Shifting schedules that
    check in a separate turn and sends the answer back to validation, with at
-   most two evidence follow-ups. Report unavailable checks honestly; neither
+   most two evidence follow-ups; after the second, a candidate still missing
+   proof is unresolved. Report unavailable checks honestly; neither
    missing proof nor an exhausted budget establishes a finding. Merge duplicate root causes. Give actual defects
    Critical, High, Medium or Low severity. A real consequence that is small,
    rare or bounded is a Low defect, or a Nit when it costs only clarity; it is
@@ -389,11 +391,13 @@ later pages. Tool descriptions define pagination, fields and evidence refs.
   findingRevision; REJECTED explains disproof, never a selection limit. Choose
   decisive citations within the tool's evidence limit; the SUPPORTED assessment
   includes every ref cited by its saved finding. NEEDS_EVIDENCE supplies question,
-  check and resolvesWhen, and requires complete=false and omissions. UNRESOLVED
+  check and resolvesWhen, and requires complete=false and omissions; it is
+  refused once assignment evidenceRoundsRemaining is 0. UNRESOLVED
   names in its conclusion what could not be checked and why; alone it does not
   make the review incomplete. Newly discovered hypotheses use the same
   structured fields in review_finish newCandidates, are numbered after existing
-  ones, and are assessed NEEDS_EVIDENCE. Do not rewrite sealed investigation input.
+  ones, and are assessed NEEDS_EVIDENCE, or UNRESOLVED once no evidence round
+  remains. Do not rewrite sealed investigation input.
   When ready, seal review_finish for the assigned investigationStep with
   selectedFindingIds and selectionExplanation. Select every supported new automatic
   finding, at most twenty and at most two questions; carried findings keep

@@ -253,6 +253,8 @@ final class ReviewToolDefinitions
         return ReviewTool.of("review_finish",
                 "Seal this validation assignment. Assess every candidate as SUPPORTED, REJECTED, NEEDS_EVIDENCE, or UNRESOLVED. "
                         + "NEEDS_EVIDENCE requires a specific question, check, and resolving criterion; Shifting schedules the evidence turn. "
+                        + "Once assignment evidenceRoundsRemaining is 0, NEEDS_EVIDENCE is refused: "
+                        + "a candidate or new hypothesis the evidence at hand cannot settle is UNRESOLVED. "
                         + "SUPPORTED binds a saved findingId and findingRevision. "
                         + "Each candidate's evidenceRefs allows at most " + MAX_EVIDENCE + " refs; SUPPORTED must include every ref cited by its saved finding. "
                         + "Use the same small decisive evidence set for the finding and its assessment. "

@@ -446,7 +446,7 @@ final class ReviewContextReader
             node.put("guidance", ReviewPrompts.stepGuidance(call.run()));
             call.run().latestSealedInvestigation()
                     .ifPresent(value -> node.put("investigationStep", value.number()));
-            node.put("evidenceRoundsRemaining", 2 - call.run().steps().stream().filter(value -> value.kind() == COLLECT_EVIDENCE).count());
+            node.put("evidenceRoundsRemaining", ReviewValidationPolicy.evidenceRoundsRemaining(call.run()));
             lastValidation(call.run()).ifPresent(validation -> node.set("previousValidation", objectMapper.valueToTree(validation)));
         }, () -> node.put("kind", "DISCUSSION"));
         call.review().replay().ifPresent(replay -> node.put("replayCutoff", replay.cutoff().toString())

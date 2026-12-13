@@ -19,12 +19,15 @@ import io.github.shiftinglabs.shifting.core.review.ReviewEvidence;
 import io.github.shiftinglabs.shifting.core.review.ReviewFinding;
 import io.github.shiftinglabs.shifting.core.review.ReviewInvestigation;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
+import io.github.shiftinglabs.shifting.core.review.ReviewStep;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
+import static io.github.shiftinglabs.shifting.core.review.ReviewCandidateValidation.Outcome.NEEDS_EVIDENCE;
+import static io.github.shiftinglabs.shifting.core.review.ReviewCandidateValidation.Outcome.UNRESOLVED;
 
 /** Evaluated against fresh findings both when a report is submitted and when its turn finishes. */
 final class ReviewValidationPolicy
@@ -54,10 +57,19 @@ final class ReviewValidationPolicy
         return finding.reviewId().equals(run.reviewId()) && finding.runId().equals(run.id()) && finding.origin() == ReviewFinding.Origin.AUTOMATIC;
     }
 
-    /** A hypothesis added during validation is settled only once its own evidence has been collected. */
-    static boolean settlesNewCandidate(ReviewInvestigation report, int candidate, ReviewCandidateValidation.Outcome outcome)
+    /**
+     * A hypothesis added during validation is settled only once its own evidence has been collected; once no evidence round remains, it
+     * stays unresolved.
+     */
+    static boolean settlesNewCandidate(ReviewRun run, ReviewInvestigation report, int candidate, ReviewCandidateValidation.Outcome outcome)
     {
-        return candidate > report.candidates().size() && outcome != ReviewCandidateValidation.Outcome.NEEDS_EVIDENCE;
+        return candidate > report.candidates().size() && outcome != (evidenceRoundsRemaining(run) > 0 ? NEEDS_EVIDENCE : UNRESOLVED);
+    }
+
+    /** A run collects requested evidence at most twice; after that, validation settles what it can and names the rest unresolved. */
+    static long evidenceRoundsRemaining(ReviewRun run)
+    {
+        return 2 - run.steps().stream().filter(step -> step.kind() == ReviewStep.Kind.COLLECT_EVIDENCE).count();
     }
 
     /** A hypothesis carried from an earlier finding can only be supported as that same finding. */

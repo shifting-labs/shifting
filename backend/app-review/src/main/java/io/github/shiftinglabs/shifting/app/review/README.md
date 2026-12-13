@@ -60,7 +60,7 @@ flowchart TD
     E -->|Specific missing evidence, at most two follow-ups| F[Collect evidence and seal updated report]
     F --> E
     E -->|Assessed and covered| G[Classify, deduplicate, rank and present]
-    E -->|Omitted scope or evidence still missing| H[Retain partial work and report incomplete]
+    E -->|Omitted scope| H[Retain partial work and report incomplete]
 ```
 
 The durable step kinds are `INVESTIGATE`, `VALIDATE` and `COLLECT_EVIDENCE`.
@@ -646,7 +646,9 @@ original hypotheses.
 
 New hypotheses raised during validation remain `NEEDS_EVIDENCE` until a collection
 assignment seals them. Keep the existing maximum of two evidence follow-ups.
-Missing proof at that limit means unresolved/incomplete, not rejected. Reassess
+Missing proof at that limit means `UNRESOLVED`, not rejected: after the second
+follow-up `review_finish` refuses `NEEDS_EVIDENCE`, and a new hypothesis raised
+then is `UNRESOLVED` too. Reassess
 each carried OPEN finding against current source; preserve user RESOLVED state.
 
 ### Select every supported finding after ranking
