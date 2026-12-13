@@ -17,7 +17,7 @@ import { ArrowUpRight, Bell, Check, CheckCheck, ChevronDown, ChevronUp, Ellipsis
 import Avatar from '../Avatar';
 import { CardAge, SourceIcon } from '../cards/Card';
 import { useTeams } from '../teams/useTeams';
-import { ApprovedRow, ChoiceMenu, useLookedSince } from './AttentionList';
+import { ApprovedRow, ChoiceMenu, SNOOZE_OPTIONS, useLookedSince } from './AttentionList';
 import { pinTarget } from './AttentionRow';
 import { AskLine, CardHead } from './HomeCard';
 import { useCardAsk } from './askInCard';
@@ -29,7 +29,7 @@ import { useHandled, useSnoozeClock } from './useHandled';
 import { useSnoozedAttention } from './useSnoozedAttention';
 import {
   approvedPullRequestCards, attentionCards, attentionIsNew, attentionRank, attentionSource, attentionSummary, attentionTime, handledEntry, loadHandled, saveHandled,
-  SNOOZE_OPTIONS, snoozeUntil, visibleAttention, type AttentionItem, type AttentionSummary, type SnoozeId,
+  snoozeUntil, visibleAttention, type AttentionItem, type AttentionSummary, type SnoozeId,
 } from './attention';
 
 /** How many updates show under the first one before Older updates. */
@@ -192,7 +192,7 @@ export default function UpdatesCard({ attention, skip, viewerLogin, marking, fin
   const file = said?.kind === 'quote' ? said.file : null;
   return (
     <article className={`home-updates${ask.active ? ' is-asking' : ''}`} aria-label="Updates">
-      <CardHead kind={{ label: 'Updates', icon: Bell }} lead={<>
+      <CardHead kind={{ label: 'Updates', icon: Bell }} lead={lead !== undefined && <>
         <span className="home-updates__since">{fresh ? 'Since your last visit' : 'Nothing new since your last visit'}</span>
         {fresher > 0 && <span className="home-updates__new" title={`${fresher} new since your last visit`}>{fresher} new</span>}
       </>}
@@ -242,7 +242,7 @@ export default function UpdatesCard({ attention, skip, viewerLogin, marking, fin
         </footer>
       )}
       {menu !== null && (
-        <ChoiceMenu anchor={menu.anchor} label="THIS UPDATE" options={choices(menu.item)} onClose={() => setMenu(null)}
+        <ChoiceMenu anchor={menu.anchor} label="This update" options={choices(menu.item)} onClose={() => setMenu(null)}
           onPick={choice => { setMenu(null); choice.run(); }} />
       )}
     </article>

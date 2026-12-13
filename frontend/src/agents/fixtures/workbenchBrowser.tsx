@@ -445,7 +445,15 @@ export async function taskHeaderLayout(): Promise<string> {
         'The final action must stay ten pixels from the pane edge');
     }
     host.style.width = '480px';
-    flushSync(() => element<HTMLButtonElement>('.tb-title', host).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+    const title = element<HTMLButtonElement>('.tb-title', host);
+    flushSync(() => title.click());
+    const rename = element<HTMLButtonElement>('.tb-title-host [role="menuitem"]', host);
+    const bounds = rename.getBoundingClientRect();
+    assert(document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2) === rename,
+      'The task title menu stays clickable below the header');
+    assert(getComputedStyle(rename).fontWeight === getComputedStyle(document.body).fontWeight, 'Menu items use regular weight under a medium-weight title');
+    flushSync(() => title.click());
+    flushSync(() => title.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
     const input = element<HTMLInputElement>('input[aria-label="Task name"]', host);
     const actions = element<HTMLElement>('.agt-screen-head__actions', host);
     const chip = element<HTMLElement>('.tb-state', host).getBoundingClientRect();

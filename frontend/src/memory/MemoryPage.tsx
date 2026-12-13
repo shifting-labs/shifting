@@ -224,20 +224,18 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
       <div className="mem-page-header">
         <div className="rcp-inner mem-inner">
           <div className="rcp-head">
-            <div className="rcp-head__main">
-              <h1>Memory</h1>
-              <div className="rcp-head__meta">
-                <span className="rcp-repo"><RepoAvatar owner={workspace.monitoredOwner} repo={workspace.monitoredRepo} size={18} />{repository}</span>
-                {page.head !== null && <span className="mem-head">{shortSha(page.head)}</span>}
-                <Chip icon={<BookOpen size={14} />} count={count(memory => memory.kind === 'RULE')} title="rules" />
-                <Chip icon={<SquareTerminal size={14} />} count={count(memory => memory.kind === 'RECIPE')} title="recipes" />
-                <Chip icon={<FileText size={14} />} count={count(memory => memory.kind === 'SPEC')} title="specs" />
-                <Chip icon={<GitPullRequest size={14} />} count={count(memory => memory.sources.some(item => item.pullRequest !== null))} title="from pull requests" />
-                <Chip icon={<User size={14} />} count={count(memory => memory.origin.user)} title="yours" />
-                <Chip icon={<Bot size={14} />} count={count(fromTask)} title="from tasks and reviews" />
-                <Chip icon={<Globe size={14} />} count={count(memory => memory.sources.some(item => item.kind === 'PAGE'))} title="from pages" />
-                <Chip icon={<TriangleAlert size={14} />} count={needs.length} title="need you" warn />
-              </div>
+            <h1>Memory</h1>
+            <div className="rcp-head__meta">
+              <span className="rcp-repo"><RepoAvatar owner={workspace.monitoredOwner} repo={workspace.monitoredRepo} size={18} />{repository}</span>
+              {page.head !== null && <span className="mem-head">{shortSha(page.head)}</span>}
+              <Chip icon={<BookOpen size={14} />} count={count(memory => memory.kind === 'RULE')} title="rules" />
+              <Chip icon={<SquareTerminal size={14} />} count={count(memory => memory.kind === 'RECIPE')} title="recipes" />
+              <Chip icon={<FileText size={14} />} count={count(memory => memory.kind === 'SPEC')} title="specs" />
+              <Chip icon={<GitPullRequest size={14} />} count={count(memory => memory.sources.some(item => item.pullRequest !== null))} title="from pull requests" />
+              <Chip icon={<User size={14} />} count={count(memory => memory.origin.user)} title="yours" />
+              <Chip icon={<Bot size={14} />} count={count(fromTask)} title="from tasks and reviews" />
+              <Chip icon={<Globe size={14} />} count={count(memory => memory.sources.some(item => item.kind === 'PAGE'))} title="from pages" />
+              <Chip icon={<TriangleAlert size={14} />} count={needs.length} title="need you" warn />
             </div>
             {availability.development && <div className="rcp-head__actions">
               <Button size="sm" type="button" onClick={() => open({ kind: 'spec', directory: null })}><Icon name="bolt" size={14} />
@@ -325,8 +323,6 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
 
           {tab === 'memories' && <section className="mem-section" aria-label="Memories">
             <div className="mem-section__bar">
-              <h2 className="mem-section__title">Memories · {memories.length}</h2>
-              <span className="rcp-spacer" />
               <div className="mem-tabs" role="group" aria-label="Kind">
                 {(['ALL', ...KINDS] as MemoryKindFilter[]).map(value => <button type="button" key={value} aria-pressed={kind === value}
                   className={`mem-tab${kind === value ? ' is-on' : ''}`} onClick={() => setKind(value)}>
@@ -529,8 +525,8 @@ function MemoryRow({ memory, now, fresh, selected, onOpen }: { memory: MemoryDto
       </span>
     </span>
     <span className="mem-row__side">
-      <span className="mem-count" title={`Cited ${memory.cited} ${memory.cited === 1 ? 'time' : 'times'} by findings or answers`}><Quote size={14} aria-hidden="true" />
-        {memory.cited}</span>
+      {memory.cited > 0 && <span className="mem-count" title={`Cited ${memory.cited} ${memory.cited === 1 ? 'time' : 'times'} by findings or answers`}><Quote size={14} aria-hidden="true" />
+        {memory.cited}</span>}
       <span className="rcp-age">{age(memory.createdAt, now)}</span>
     </span>
   </button>;

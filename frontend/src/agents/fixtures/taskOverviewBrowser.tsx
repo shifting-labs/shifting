@@ -53,6 +53,7 @@ async function keyboardSwitching(): Promise<void> {
     assert(active() === 'New task', 'Loading keeps the overview keyboard reachable');
     loading.resolve(tasks);
     await until(() => active() === 'Open task: Second task', 'Loaded tasks focus the current task');
+    assert(host.querySelectorAll('[title="New task (⇧⌘N)"]').length === 1, 'The switcher offers one New task action');
     await window.overviewKey('Left');
     assert(active() === 'Open task: First task', 'Left selects the previous task');
     await window.overviewKey('Enter');
@@ -60,11 +61,19 @@ async function keyboardSwitching(): Promise<void> {
     await window.overviewKey('Right');
     assert(active() === 'Open task: Second task', 'Right selects the next task');
     await window.overviewKey('Down');
-    assert(active() === 'New task', 'The new-task card is keyboard reachable');
+    assert(active() === 'New task', 'The New task button is keyboard reachable');
     await window.overviewKey('Enter');
     assert(newTask, 'Enter on New task only requests the composer');
     await window.overviewKey('Up');
     assert(active() === 'Open task: Second task', 'Up selects the previous card');
+
+    host.style.cssText = 'position:relative;height:400px;width:520px';
+    const grid = host.querySelector<HTMLElement>('.agt-overview__grid');
+    assert(grid !== null && grid.scrollHeight > grid.clientHeight, 'A short switcher scrolls its task previews');
+    for (const caption of grid.querySelectorAll('.agt-card__foot')) {
+      const card = caption.closest('.agt-card');
+      assert(card !== null && caption.getBoundingClientRect().bottom <= card.getBoundingClientRect().bottom, 'Each preview keeps its name and status visible');
+    }
 
     host.querySelector<HTMLButtonElement>('[aria-label="Close task: Second task"]')?.click();
     await until(() => host.querySelector('dialog[open]') !== null, 'Closing a task asks for confirmation');

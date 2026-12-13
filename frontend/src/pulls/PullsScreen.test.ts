@@ -400,13 +400,14 @@ describe('overflow menu', () => {
 });
 
 describe('the strip never overflows its row', () => {
-  it('marks selection with background, color, and weight, matching the design', () => {
+  it('marks selection without changing tab widths', () => {
     expect(tabsMarkup('req')).toContain('aria-selected="true"');
     expect(declarations('.pulls-tab[aria-selected=\'true\']')).toEqual(
-      expect.arrayContaining(['background: var(--accent)', 'color: var(--foreground)', 'font-weight: 600']),
+      expect.arrayContaining(['background: var(--accent)', 'color: var(--foreground)']),
     );
+    expect(properties('.pulls-tab[aria-selected=\'true\']')).not.toContain('font-weight');
     expect(declarations('.pulls-tab')).toEqual(
-      expect.arrayContaining(['flex: none', 'padding: 4px 8px', 'border-radius: var(--radius-sm)', 'font-size: var(--font-size-lg)']),
+      expect.arrayContaining(['flex: none', 'padding: 4px 8px', 'border-radius: var(--radius-sm)', 'font-size: var(--ui-font-size)', 'font-weight: var(--font-weight-medium)']),
     );
   });
 

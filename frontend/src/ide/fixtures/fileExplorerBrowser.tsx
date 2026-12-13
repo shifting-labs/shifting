@@ -63,6 +63,12 @@ export async function verifyFileExplorer() {
     assert(list.scrollWidth > list.clientWidth + 100, 'Long file labels extend the tree horizontally');
     assert(label.clientWidth >= label.scrollWidth && label.getBoundingClientRect().width > list.clientWidth, 'Long labels retain their full width without ellipsis clipping');
     const actions = element('.ide-file-actions', pane), header = element('.ct-files__head', pane);
+    pane.style.width = '180px';
+    const scope = [...header.querySelectorAll<HTMLButtonElement>('.ct-scope button')];
+    assert(scope.length === 2 && scope.every(button => getComputedStyle(button).fontSize === '14px'
+      && button.scrollWidth <= button.clientWidth && button.getBoundingClientRect().right <= header.getBoundingClientRect().right),
+    'Both file scope labels stay readable at the minimum Files pane width');
+    pane.style.width = '285px';
     const actionBounds = actions.getBoundingClientRect(), headerBounds = header.getBoundingClientRect();
     const labelLeft = label.getBoundingClientRect().left;
     list.scrollLeft = list.scrollWidth; list.scrollTop = list.scrollHeight; await settle();

@@ -13,7 +13,7 @@
  */
 import { Button } from '@shifting/ui/slate';
 import { ChevronDown, GitPullRequest, Plus, X } from 'lucide-react';
-import { useCallback, useEffect, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import type { PullRequestDetailDto, PullRequestDto, RelatedPullRequestDto } from '../types';
 import { CheckCounts, PrStateChip } from '../pulls/PrChips';
@@ -221,6 +221,11 @@ function LinkPrInput({ items, onLink }: { items: RelatedPullRequestDto[]; onLink
   const matches = search === null ? [] : candidates
     .filter(pr => pullRequestMatchesSearch(pr, search) && !items.some(item => sameRelated(item, { repo: pr.repo, number: pr.number })))
     .slice(0, 6);
+  const form = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // The form sits at the bottom of the menu. Keep new results and errors next to the focused field in view.
+    form.current?.scrollIntoView({ block: 'nearest' });
+  }, [editing, error, matches.length]);
   const close = () => { setEditing(false); setText(''); setError(null); };
   const link = async (repo: string, number: number) => {
     setBusy(true);
@@ -235,7 +240,7 @@ function LinkPrInput({ items, onLink }: { items: RelatedPullRequestDto[]; onLink
     else setError(matches.length === 0 ? 'No pull request matches. Paste a URL or owner/repo#123.' : 'Pick one of the pull requests below.');
   };
   if (!editing) return <button type="button" className="sh-quiet rel-link" onClick={() => setEditing(true)}><Plus aria-hidden="true" />Link pull request</button>;
-  return <div className="rel-link-form">
+  return <div ref={form} className="rel-link-form">
     <div className="rel-link-form__row">
       {/* Focus moves into the box the user just asked for. */}
       <PullSearchBar className="rel-link-search" autoFocus value={text} label="Pull request to link" placeholder="⌕  Search, or paste a link" disabled={busy}

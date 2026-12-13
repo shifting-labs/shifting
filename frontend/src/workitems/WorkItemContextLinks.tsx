@@ -106,7 +106,7 @@ export default function WorkItemContextLinks({ work, catalog, onChanged }: {
     {picking && <div className="work-items__context-picker">
       <input type="search" autoFocus aria-label="Search work to link" placeholder={`Search local work, ${provider}, or Jira`} value={query} onChange={event => setQuery(event.target.value)} />
       {available === null && catalogError === null && <p className="work-items__context-note">Loading available work…</p>}
-      {catalogError && <p className="work-items__context-note" role="alert">{catalogError} <button type="button" onClick={() => setRetry(value => value + 1)}>Retry</button></p>}
+      {catalogError && <p className="work-items__context-note" role="alert">{catalogError} <button type="button" className="work-items__link" onClick={() => setRetry(value => value + 1)}>Retry</button></p>}
       {choices.slice(0, 20).map(item => <div className="work-items__dev-row" key={item.id}>
         <Link2 size={16} aria-hidden="true" />
         <span>{item.title}{item.reference && <span className="card-key">{item.reference.label}</span>}<small>{sourceName(item.source)} · {item.status}</small></span>

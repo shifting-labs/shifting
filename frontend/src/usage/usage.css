@@ -15,9 +15,9 @@
 /* Wider than the settings column: three limit charts and their verdicts need the room. */
 .setw-page.usage-page { max-width: 900px; container-type: inline-size; }
 .usage-page *, .usage-page *::before { box-sizing: border-box; }
-.usage-head { display: flex; align-items: center; gap: 8px; margin-bottom: 32px; }
+.usage-head { display: flex; align-items: center; gap: 8px; margin-bottom: var(--space-4); }
 .setw-page .usage-head h1 { flex: 1; min-width: 0; margin: 0; line-height: 32px; }
-.usage-page section + section { margin-top: 32px; }
+.usage-page section + section { margin-top: var(--space-6); }
 .usage-card { padding: 16px; }
 .usage-card > .usage-empty:first-child { margin: 0; }
 .usage-icon-button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; color: var(--muted-foreground); border: 0; background: transparent; border-radius: var(--radius-sm); cursor: pointer; }
@@ -60,7 +60,7 @@
 .usage-bu-now, .usage-bu-hit { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 9999px; background: var(--foreground); box-shadow: 0 0 0 2px var(--card); }
 .usage-bu-hit { background: var(--warning); }
 .usage-bu-hit.bad { background: var(--destructive); }
-.usage-key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 14px; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
+.usage-key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: var(--space-3); color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
 .usage-key > span { display: inline-flex; align-items: center; gap: 6px; }
 .usage-key i { display: inline-block; width: 16px; border-top: 2px solid var(--foreground); }
 .usage-key i.is-lead { border-top: 2px dashed var(--muted-foreground); }
@@ -87,7 +87,7 @@
 .usage-squares { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); grid-template-rows: repeat(5, auto); grid-auto-flow: column; gap: 2px; }
 .usage-squares > span { aspect-ratio: 1; border-radius: 2px; }
 .usage-models { display: grid; gap: 2px; margin-top: 10px; }
-.usage-mrow { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 22px; font-size: 13px; }
+.usage-mrow { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 24px; font-size: var(--ui-font-size); }
 .usage-mrow > :nth-child(2) { flex: 1; }
 .usage-dot { width: 8px; height: 8px; flex: none; border-radius: 2px; }
 

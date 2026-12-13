@@ -99,7 +99,7 @@ export default function ReviewHead({ state, primary, rounds, round, onRound, tot
       </MenuButton>}
       <span className="sm-gap" />
       <LocalNote />
-      {primary !== null && <Button variant="outline" size="xs" type="button" className="sm-btn" title={primary.title} disabled={primary.disabled} aria-busy={primary.busy} onClick={primary.onClick}>
+      {primary !== null && <Button variant="outline" size="sm" type="button" className="sm-btn" title={primary.title} disabled={primary.disabled} aria-busy={primary.busy} onClick={primary.onClick}>
         <primary.icon size={12} aria-hidden="true" />{primary.label}
       </Button>}
       {menu !== null && <MenuButton width={280} label="More review actions" title="More" onOpen={onMenuOpen}

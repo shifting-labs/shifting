@@ -13,7 +13,7 @@
  */
 
 /* Google Workspace: settings, Gmail, and the event popover and dialog the Calendar shows. Values follow the design canvas's gw.css. */
-.gw-tile { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--muted); color: var(--foreground); }
+.gw-tile { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-md); background: var(--muted); color: var(--foreground); }
 .gw-tile svg { width: 16px; height: 16px; }
 .gw-tile.is-bad { background: color-mix(in oklab, var(--destructive) 10%, transparent); color: var(--destructive); }
 .gw-tile.is-warn { background: var(--warning-subtle); color: var(--warning-text); }
@@ -52,10 +52,10 @@
 .gw-progress { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
 .gw-bar { display: block; flex: 1; height: 6px; overflow: hidden; border-radius: 9999px; background: var(--muted); }
 .gw-bar > span { display: block; height: 100%; background: var(--foreground); transition: width 0.3s; }
-.gw-failure { display: flex; flex-direction: column; gap: 6px; padding: 0 16px 14px 58px; }
+.gw-failure { display: flex; flex-direction: column; gap: 6px; padding: 0 var(--space-4) var(--space-3) 60px; }
 .gw-failure pre { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--muted); font: 12px/16px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .gw-failure pre.is-folded { display: -webkit-box; padding-bottom: 0; border-bottom: 10px solid var(--muted); -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-.gw-fold { display: inline-flex; align-self: flex-start; align-items: center; gap: 8px; min-height: 28px; padding: 0 4px; border: 0; border-radius: 8px; background: none; color: var(--muted-foreground); font: inherit; font-size: 12px; cursor: pointer; }
+.gw-fold { display: inline-flex; align-self: flex-start; align-items: center; gap: 8px; min-height: 32px; padding: 0 4px; border: 0; border-radius: var(--radius-md); background: none; color: var(--muted-foreground); font: inherit; font-weight: var(--font-weight-medium); cursor: pointer; }
 .gw-fold:hover { background: color-mix(in oklab, var(--muted) 60%, transparent); }
 .gw-fold svg { width: 16px; height: 16px; transition: transform 0.15s; }
 .gw-fold[aria-expanded="true"] svg { transform: rotate(90deg); }
@@ -65,24 +65,25 @@
 
 /* Pages: Gmail's header, toolbar and menus. */
 .gw-page { position: relative; display: flex; flex-direction: column; height: 100%; min-width: 0; overflow: hidden; background: var(--background); color: var(--foreground);
-  font-family: var(--font-sans); font-size: 14px; line-height: 20px; -webkit-font-smoothing: antialiased; }
+  font-family: var(--font-sans); font-size: var(--ui-font-size); line-height: 20px; }
 .gw-page :where(h1, h2, h3, p, ul, dl, dd) { margin: 0; padding: 0; list-style: none; }
 .gw-page :where(button) { font: inherit; color: inherit; }
 .gw-head { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 56px; padding: 10px 20px; }
 .gw-head h1 { font-size: 18px; line-height: 28px; font-weight: 600; }
-.gw-toolbar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 20px 12px; }
+.gw-toolbar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-6) var(--space-3); }
 .gw-search { display: flex; flex: 1 1 260px; align-items: center; gap: 8px; max-width: 560px; height: 36px; min-width: 0; padding: 0 12px; border: 1px solid var(--input);
-  border-radius: 8px; background: light-dark(transparent, color-mix(in oklab, var(--input) 30%, transparent)); box-shadow: var(--shadow-xs); }
-.gw-search:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }
+  border-radius: var(--radius-md); background: var(--control); }
+.gw-search:focus-within { border-color: var(--ring); box-shadow: 0 0 0 var(--field-focus-halo) color-mix(in oklab, var(--ring) 50%, transparent); }
+.gw-search input:focus-visible { outline: none; }
 .gw-search > svg { flex: none; width: 16px; height: 16px; color: var(--muted-foreground); }
 .gw-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
-.gw-search input.is-query { font-family: var(--font-mono); font-size: 13px; }
+.gw-search input.is-query { font-family: var(--font-mono); font-size: var(--ui-font-size); }
 .gw-clear { display: grid; flex: none; place-items: center; width: 24px; height: 24px; margin-right: -6px; padding: 0; border: 0; border-radius: 6px; background: none;
   color: var(--muted-foreground); cursor: pointer; }
 .gw-clear:hover { background: var(--accent); color: var(--foreground); }
 .gw-clear svg { width: 16px; height: 16px; }
-.gw-seg { display: inline-flex; flex: none; gap: 2px; height: 36px; padding: 3px; border-radius: 10px; background: var(--muted); }
-.gw-seg button { height: 30px; padding: 0 10px; border: 0; border-radius: 7px; background: none; color: var(--muted-foreground); white-space: nowrap; cursor: pointer; }
+.gw-seg { display: inline-flex; flex: none; gap: 2px; height: 36px; padding: 3px; border-radius: var(--radius-lg); background: var(--muted); }
+.gw-seg button { height: 30px; padding: 0 10px; border: 0; border-radius: var(--radius-md); font-weight: var(--font-weight-medium); background: none; color: var(--muted-foreground); white-space: nowrap; cursor: pointer; }
 .gw-seg button[aria-pressed="true"] { background: light-dark(var(--background), var(--input)); color: var(--foreground); box-shadow: var(--shadow-sm); }
 .gw-switch { position: relative; min-width: 0; }
 .gw-switch-btn { gap: 8px; max-width: 320px; padding-left: 4px; color: var(--foreground); }
@@ -97,7 +98,7 @@
 .gw-mi-tall { min-height: 48px; }
 .gw-mi-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .gw-msep { height: 1px; margin: 4px -4px; background: var(--border); }
-.gw-link { padding: 0; border: 0; background: none; color: var(--brand-text); font: inherit; text-decoration: none; cursor: pointer; }
+.gw-link { padding: 0; border: 0; background: none; color: var(--brand-text); font: var(--control-font); text-decoration: none; cursor: pointer; }
 .gw-link:hover { text-decoration: underline; }
 .gw-mono { font-family: var(--font-mono); }
 .gw-sm { font-size: 12px; line-height: 16px; }
@@ -117,7 +118,7 @@
 
 /* Gmail */
 .gw-panes { display: flex; flex: 1; min-height: 0; border-top: 1px solid var(--border); }
-.gw-list { display: flex; flex: 0 1 380px; flex-direction: column; min-width: 300px; overflow-y: auto; border-right: 1px solid var(--border); }
+.gw-list { display: flex; flex: 0 1 clamp(300px, 42%, 380px); flex-direction: column; min-width: 300px; overflow-y: auto; border-right: 1px solid var(--border); }
 .gw-list-error { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 12px 16px 0; color: var(--destructive); font-size: 12px; line-height: 16px; }
 .gw-rows { display: flex; flex-direction: column; }
 .gw-row { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 2px 12px; padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--border); }
@@ -143,12 +144,12 @@
 .gw-next { padding: 12px 16px; }
 .gw-next > button { width: 100%; }
 .gw-reader { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; overflow-y: auto; }
-.gw-read-skel { display: flex; flex-direction: column; gap: 14px; padding: 24px 28px; }
-.gw-actions { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 10px 20px 10px 16px;
+.gw-read-skel { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4) var(--space-6); }
+.gw-actions { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); padding: var(--space-2) var(--space-4);
   border-bottom: 1px solid var(--border); background: var(--background); }
 .gw-actions .is-starred { width: 16px; height: 16px; }
-.gw-read { display: flex; flex-direction: column; gap: 14px; padding: 18px 28px 28px; }
-.gw-subject { font-size: 20px; line-height: 28px; font-weight: 500; text-wrap: pretty; overflow-wrap: anywhere; }
+.gw-read { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4) var(--space-6) var(--space-6); }
+.gw-subject { font-size: var(--font-size-xl); line-height: 24px; font-weight: var(--font-weight-semibold); text-wrap: pretty; overflow-wrap: anywhere; }
 .gw-thread { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; }
 .gw-thread-row { display: grid; grid-template-columns: 24px minmax(0, 140px) minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; padding: 9px 12px;
   border: 0; border-bottom: 1px solid var(--border); background: none; text-align: left; cursor: pointer; }
@@ -180,9 +181,9 @@
 
 /* Writing and reviewing mail */
 .gw-compose { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-.gw-pane-head { display: flex; flex: none; align-items: center; gap: 8px; height: 53px; padding: 0 20px 0 12px; border-bottom: 1px solid var(--border); }
-.gw-compose-body { display: flex; flex-direction: column; gap: 10px; padding: 16px 28px; overflow-y: auto; }
-.gw-pane-foot { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; margin-top: auto; padding: 12px 20px; border-top: 1px solid var(--border); }
+.gw-pane-head { display: flex; flex: none; align-items: center; gap: 8px; height: 49px; padding: 0 var(--space-6) 0 var(--space-4); border-bottom: 1px solid var(--border); }
+.gw-compose-body { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) var(--space-6); overflow-y: auto; }
+.gw-pane-foot { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; margin-top: auto; padding: var(--space-3) var(--space-6); border-top: 1px solid var(--border); }
 .gw-field { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 32px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
 .gw-review .gw-field { min-height: 0; padding: 0; border: 0; align-items: flex-start; }
 .gw-flabel { flex: none; width: 64px; color: var(--muted-foreground); }
@@ -195,7 +196,7 @@
   color: var(--muted-foreground); cursor: pointer; }
 .gw-chip button:hover { background: var(--accent); }
 .gw-chip button svg { width: 12px; height: 12px; }
-.gw-cc { align-self: flex-start; font-size: 12px; }
+.gw-cc { align-self: flex-start; }
 .gw-message { min-height: 160px; padding: 6px 0; border: 0; border-radius: 0; outline: 0; background: transparent; color: var(--foreground); box-shadow: none; font: inherit;
   line-height: 22px; resize: vertical; }
 .gw-page .gw-message:focus-visible { border: 0; outline: 0; box-shadow: none; }
@@ -243,11 +244,11 @@
 .gw-dialog { display: flex; flex-direction: column; width: 520px; max-width: 100%; max-height: 100%; overflow-y: auto; border: 1px solid var(--border); border-radius: 14px;
   background: var(--background); box-shadow: var(--shadow-lg); }
 .gw-dialog-head { display: flex; align-items: center; gap: 8px; padding: 16px 16px 4px 20px; }
-.gw-dialog-head h3 { flex: 1; font-size: 18px; line-height: 26px; font-weight: 600; }
+.gw-dialog-head h3 { flex: 1; font-size: var(--font-size-xl); line-height: 24px; font-weight: var(--font-weight-semibold); }
 .gw-dialog-body { display: flex; flex-direction: column; gap: 14px; padding: 12px 20px 20px; }
 .gw-dialog-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border); }
 .gw-label { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 12px; line-height: 16px; }
-.gw-label > span, .gw-label > label { font-size: 14px; line-height: 20px; }
+.gw-label > span, .gw-label > label { font-size: var(--ui-font-size); line-height: 20px; font-weight: var(--font-weight-medium); }
 .gw-input { height: 36px; min-width: 0; padding: 0 12px; border: 1px solid var(--input); border-radius: 8px;
   background: light-dark(transparent, color-mix(in oklab, var(--input) 30%, transparent)); color: var(--foreground); box-shadow: var(--shadow-xs); font: inherit; font-size: 14px; }
 .gw-input:focus-visible { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }
@@ -264,7 +265,6 @@
 .gw-blocked { opacity: 0.5; cursor: default; }
 
 /* Slate's utilities are compiled important; these few places differ from its defaults as the design draws them. */
-.gw-quiet[data-slot] { font-weight: 400 !important; }
 .gw-switch-btn[data-slot] { gap: 8px !important; padding-right: 8px !important; padding-left: 4px !important; color: var(--foreground) !important; }
 .gw-ask[data-slot] { padding: 0 8px !important; color: var(--foreground) !important; }
 .gw-picked[data-slot] { border-color: var(--foreground) !important; background: var(--accent) !important; }

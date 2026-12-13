@@ -141,8 +141,9 @@ export default function SetupFlow({ initial, connected, revisit = false, onSaved
     <main className="setup-main">
       <header><span className="setup-eyebrow">SET UP YOUR WORKSPACE · {index + 1} OF {SETUP_STEPS.length}</span>
         <h1 ref={heading} tabIndex={-1}>{current.title}</h1><p>{current.description}</p></header>
-      {error !== null && <div className="setup-error" role="alert">{error}{!loaded && <button type="button" onClick={() => { void load(); }}>Try again</button>}</div>}
-      {!loaded ? <p role="status">Loading your preferences…</p> : <div className="setup-body">
+      {error !== null && <div className="setup-error" role="alert">{error}{!loaded && <button className="sh-button" type="button" onClick={() => { void load(); }}>Try again</button>}</div>}
+      {!loaded && error === null && <p className="setup-loading" role="status">Loading your preferences…</p>}
+      {loaded && <div className="setup-body">
         {step === 'APPEARANCE' && <>
           <div className="setup-themes" role="group" aria-label="Appearance">
             {([{ value: 'SYSTEM', label: 'System', Icon: Monitor }, { value: 'LIGHT', label: 'Light', Icon: Sun }, { value: 'DARK', label: 'Dark', Icon: Moon }] as const)
@@ -210,7 +211,7 @@ export default function SetupFlow({ initial, connected, revisit = false, onSaved
         {connected && index >= 2 && <button type="button" className="setup-text-button" disabled={busy || checking || connecting} onClick={() => { void act(() => saveStep('COMPLETE', initial.assistantEnabled)); }}>
           {ready.any ? 'Skip remaining setup' : 'Continue without an agent'}
         </button>}
-        <button type="button" className="setup-next" disabled={nextDisabled} onClick={() => { void next(); }}>{busy ? 'Saving…' : step === 'FEATURES' ? 'Open Shifting' : 'Continue'}<ArrowRight size={16} /></button>
+        <Button type="button" disabled={nextDisabled} onClick={() => { void next(); }}>{busy ? 'Saving…' : step === 'FEATURES' ? 'Open Shifting' : 'Continue'}<ArrowRight size={16} /></Button>
       </footer>
     </main>
   </div>;

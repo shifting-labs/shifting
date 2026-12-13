@@ -68,6 +68,7 @@ it('wraps long content and reads isolated pages continuously with a section inde
         const failedPage = await until(() => page('second', 'document.querySelector("[role=alert]")?.textContent'));
         await page('second', 'document.querySelector("[data-artifact-retry]").click()');
         await until(() => book('document.querySelectorAll(".reader-index-heading").length === 6'));
+        const versionVisible = await book('document.querySelector(".reader-chapter-bar select").getBoundingClientRect().top >= document.querySelector(".reader-bar").getBoundingClientRect().bottom');
         const index = await book('[...document.querySelectorAll("#reader-index button")].map(button => button.textContent)');
         const isolated = await page('first', 'window.isolated && typeof window.bridge === "undefined" && typeof require === "undefined"');
         const noParent = await page('second', 'window.isolated');
@@ -134,14 +135,14 @@ it('wraps long content and reads isolated pages continuously with a section inde
         const bareIndex = await until(() => bare('!document.getElementById("reader-index").hidden && JSON.parse(document.title).index === true'));
         await bare('[...document.querySelectorAll(".reader-index-heading")].find(button => button.textContent === "Details").click()');
         const bareSection = await until(() => bare('JSON.parse(document.title).section === "Details" && JSON.parse(document.title).index === false'));
-        const results = { index, isolated, noParent, failedPage, refusedSiblingNavigation, layouts, sectionJump, anchorJump, grew, nextPage, keptInteraction, keptSecond, history, sameReader, stillKept,
+        const results = { index, versionVisible, isolated, noParent, failedPage, refusedSiblingNavigation, layouts, sectionJump, anchorJump, grew, nextPage, keptInteraction, keptSecond, history, sameReader, stillKept,
           bareBars, bareIndex, bareSection };
         reader.releaseWindow();`,
       timeoutMs: 40_000,
     });
     expect(result).toEqual({
       index: ['1. First chapter', 'Comparison', 'Connector', 'Engine', 'Details', 'Details', '2. Second chapter', 'Next steps'],
-      isolated: true, noParent: true, failedPage: 'This page could not be opened.', refusedSiblingNavigation: true,
+      versionVisible: true, isolated: true, noParent: true, failedPage: 'This page could not be opened.', refusedSiblingNavigation: true,
       layouts: [true, true, true], sectionJump: true, anchorJump: true, grew: true, nextPage: true,
       keptInteraction: true, keptSecond: 'Still here', history: 'First edition', sameReader: true, stillKept: 'Still here',
       bareBars: 'none,none', bareIndex: true, bareSection: true,

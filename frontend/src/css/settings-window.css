@@ -49,7 +49,7 @@
   margin-top: var(--window-row-height);
   height: calc(100% - var(--window-row-height));
   overflow: auto;
-  padding: var(--space-4) 44px 48px;
+  padding: var(--space-4) var(--space-6) var(--space-6);
 }
 
 /* A fixed reading column, centred in whatever width the pane has: settings owns the
@@ -60,8 +60,8 @@
 }
 
 .setw-page h1 {
-  margin: 0 0 22px;
-  font: 600 var(--font-size-xl)/32px var(--font-sans);
+  margin: 0 0 var(--space-4);
+  font: var(--font-weight-semibold) var(--font-size-xl)/32px var(--font-sans);
 }
 
 .setw-eyebrow {
@@ -76,10 +76,12 @@
 .setw-section {
   display: flex;
   align-items: center;
-  gap: 12px;
-  font-size: 14px;
-  font-weight: 600;
-  margin: 0 0 10px 2px;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-semibold);
+  line-height: 24px;
+  margin: 0 0 var(--space-2);
 }
 
 .setw-section-title { flex: 1; }
@@ -97,11 +99,7 @@
   color: var(--muted-foreground);
 }
 
-.setw-footnote {
-  font-size: 12px;
-  color: var(--muted-foreground);
-  margin: 8px 2px 0;
-}
+.setw-footnote { margin: var(--space-2) 0 0; }
 
 .setw-version {
   font-size: 12px;
@@ -125,7 +123,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--card);
-  margin-bottom: 28px;
+  margin-bottom: var(--space-6);
 }
 
 .setw-card:last-child { margin-bottom: 0; }
@@ -133,28 +131,24 @@
 .setw-row {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 12px 16px;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
 }
 
 .setw-row + .setw-row,
 .setw-row + .setw-card-foot { border-top: 1px solid var(--border); }
 
-.setw-row-main { min-width: 0; flex: 1; }
+.setw-row-main { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.setw-row:has(> .setw-row-controls) { flex-wrap: wrap; }
+.setw-row:has(> .setw-row-controls) > .setw-row-main { flex-basis: 132px; }
 
 .setw-row-title {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
-  font-weight: 500;
 }
 
-.setw-row-sub {
-  font-size: 12px;
-  color: var(--muted-foreground);
-  margin-top: 2px;
-}
+.setw-row-sub { margin-top: 2px; }
 
 /* Decide for me's kinds sit under its switch, one level in. */
 .setw-decide-kinds {
@@ -174,8 +168,6 @@
 /* A row whose value fills the rest of the line: the label keeps its width, the value shrinks. */
 .setw-row-label {
   flex: none;
-  font-size: 14px;
-  font-weight: 500;
   white-space: nowrap;
 }
 
@@ -185,9 +177,10 @@
   align-items: center;
   gap: 8px;
   flex: none;
+  max-width: 100%;
+  flex-wrap: wrap;
 }
 
-.setw-quiet-hours .setw-row { flex-wrap: wrap; }
 .setw-quiet-hours .setw-row-main { min-width: 210px; }
 
 .setw-row-empty {
@@ -317,8 +310,6 @@
   color: var(--success-text);
   background: var(--success-subtle);
 }
-
-.setw-phone { gap: 12px; }
 
 .setw-row-value { color: var(--muted-foreground); }
 
@@ -481,9 +472,10 @@
 
 /* ── Select pill and its popover ──────────────────────────────────────────── */
 
-.setw-pill-wrap { position: relative; }
+.setw-pill-wrap { anchor-scope: --settings-pill; }
 
 .setw-pill {
+  anchor-name: --settings-pill;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -530,7 +522,7 @@
   border: none;
   background: transparent;
   border-radius: var(--radius-sm);
-  font-size: 14px;
+  font: var(--menu-font);
   color: var(--foreground);
   cursor: pointer;
   text-align: left;
@@ -604,7 +596,7 @@
   padding: 0;
   color: var(--foreground);
   font: inherit;
-  border: none;
+  border: 1px solid var(--border);
   width: 480px;
   max-width: calc(100% - 48px);
   background: var(--popover);
@@ -619,19 +611,19 @@
 .setw-dialog-head {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 16px 18px;
-  border-bottom: 1px solid var(--border);
-  font-size: 16px;
-  font-weight: 600;
+  gap: var(--space-2);
+  padding: var(--space-5) var(--space-5) 0;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
+  line-height: 24px;
 }
 
-.setw-dialog-head span { flex: 1; }
+.setw-dialog-head span { flex: 1; overflow-wrap: anywhere; }
 
 .setw-dialog-close {
   flex: none;
-  width: 26px;
-  height: 26px;
+  width: 32px;
+  height: 32px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -643,15 +635,9 @@
 
 .setw-dialog-close:hover { background: var(--fill); }
 
-.setw-dialog-body { min-height: 0; overflow-y: auto; padding: 16px 18px 18px; }
-
-.setw-field-label {
-  display: block;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted-foreground);
-  margin-bottom: 6px;
-}
+/* Each side of the scroll boundary contributes half the space before the actions. */
+.setw-dialog-body { min-height: 0; overflow-y: auto; padding: var(--space-4) var(--space-5) var(--space-2); }
+.setw-field-label { display: block; }
 
 .setw-dialog-body input,
 .setw-dialog-body textarea {
@@ -667,7 +653,7 @@
 
 .setw-dialog-body textarea { line-height: 1.5; resize: vertical; padding: 8px 10px; }
 .setw-dialog-body input:focus, .setw-dialog-body textarea:focus { border-color: var(--ring); }
-.setw-dialog-body > * + .setw-field-label { margin-top: 14px; }
+.setw-dialog-body > * + .setw-field-label { margin-top: var(--space-4); }
 
 .setw-dialog-hint {
   font-size: 12px;
@@ -741,12 +727,11 @@
 
 .setw-dialog-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
-  padding: 12px 18px;
-  border-top: 1px solid var(--border);
-  background: var(--fill);
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-5) var(--space-5);
 }
 
 .setw-dialog-foot-start { margin-right: auto; }
@@ -812,14 +797,6 @@
   letter-spacing: normal;
 }
 
-:root .setw-section {
-  margin: 0 0 16px;
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 28px;
-  letter-spacing: -0.025em;
-}
-
 :root :is(
   .setw-eyebrow,
   .setw-section-note,
@@ -840,8 +817,8 @@
   .setw-branch > span
 ) {
   color: var(--muted-foreground);
-  font-size: 14px;
-  font-weight: 400;
+  font-size: var(--ui-font-size);
+  font-weight: var(--font-weight-regular);
   line-height: 20px;
   letter-spacing: normal;
 }
@@ -851,39 +828,19 @@
 }
 
 /* A note sits close to what it explains; whatever follows starts a new section. */
-:root .setw-footnote { margin-top: 16px; }
 :root .setw-page > h1 + .setw-footnote { margin-top: 0; }
-:root .setw-page > :is(.setw-footnote, section) + :is(section, .setw-section) { margin-top: 32px; }
+:root .setw-page > :is(.setw-footnote, section) + :is(section, .setw-section) { margin-top: var(--space-6); }
 
 /* ── Card and rows ────────────────────────────────────────────────────────── */
 
-:root .setw-card {
-  margin-bottom: 32px;
-  border-color: var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--card);
-  box-shadow: var(--shadow-sm);
-}
-
-:root .setw-card:last-child { margin-bottom: 0; }
-:root .setw-card:has(+ .setw-footnote) { margin-bottom: 16px; }
-
-:root .setw-row { gap: 16px; padding: 16px; }
-:root .setw-decide-kinds .setw-row { padding: 12px 16px 12px 32px; }
-
-:root :is(
-  .setw-row + .setw-row,
-  .setw-row + .setw-card-foot,
-  .setw-decide-kinds
-) { border-top-color: var(--border); }
+.setw-card:has(+ .setw-footnote) { margin-bottom: var(--space-2); }
 
 :root :is(.setw-row-title, .setw-row-label) {
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1.375;
+  font-size: var(--ui-font-size);
+  font-weight: var(--font-weight-medium);
+  line-height: 20px;
 }
 
-:root .setw-row-main > .setw-row-sub { margin-top: 4px; }
 :root .setw-row-controls > .setw-row-sub { margin-top: 0; }
 :root .setw-row-empty { padding: 24px; }
 
@@ -910,6 +867,16 @@
   color: var(--destructive);
   font-size: 14px;
 }
+
+.setw-error:has(> .setw-btn) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.setw-error > .setw-btn { margin-left: auto; }
 
 :root .related-card-heading {
   padding: 12px 16px;
@@ -1141,11 +1108,11 @@
 }
 
 :root :is(.setw-field-label, .related-field-label) {
-  margin-bottom: 8px;
+  margin-bottom: var(--space-1);
   color: var(--foreground);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 14px;
+  font-size: var(--ui-font-size);
+  font-weight: var(--font-weight-medium);
+  line-height: 20px;
 }
 
 :root .setw-branch {
@@ -1160,12 +1127,12 @@
 :root .setw-branch > input { color: var(--foreground); font-size: 14px; }
 
 /* A field drawn by its wrapper shows the focus ring there, not on the bare input inside. */
-:root :is(.setw-branch, .app-sidebar__search, .wi-search):focus-within {
+:root :is(.setw-branch, .setw-search-field, .app-sidebar__search, .wi-search):focus-within {
   border-color: var(--ring);
-  outline: 3px solid color-mix(in oklab, var(--ring) 50%, transparent);
+  outline: var(--field-focus-halo) solid color-mix(in oklab, var(--ring) 50%, transparent);
 }
 
-:root :is(.setw-branch, .app-sidebar__search, .wi-search) > input:focus-visible { outline: none; }
+:root :is(.setw-branch, .setw-search-field, .app-sidebar__search, .wi-search) > input:focus-visible { outline: none; }
 
 :root .setw-token {
   padding: 7px 12px;
@@ -1197,8 +1164,7 @@
   background: var(--control);
   box-shadow: var(--shadow-xs);
   color: var(--foreground);
-  font-size: 14px;
-  font-weight: 400;
+  font: var(--menu-font);
   transition: color 0.15s, background-color 0.15s;
 }
 
@@ -1216,7 +1182,7 @@
 }
 
 :root .setw-menu {
-  top: 40px;
+  top: calc(100% + var(--space-1));
   padding: 4px;
   border-color: var(--border);
   border-radius: var(--radius-md);
@@ -1224,13 +1190,24 @@
   box-shadow: var(--shadow-md);
 }
 
+/* Keep long time, zoom and model lists inside the window, even at the end of a settings page. */
+.setw-pill-wrap > .setw-menu {
+  position: fixed;
+  position-anchor: --settings-pill;
+  top: calc(anchor(bottom) + var(--space-1));
+  right: anchor(right);
+  max-height: min(320px, calc(50vh - 32px));
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  position-visibility: anchors-visible;
+}
+
+.setw-pill-wrap > .setw-menu.is-left { right: auto; left: anchor(left); }
+
 :root .setw-menu-item {
   gap: 8px;
   padding: 6px 8px;
   border-radius: var(--radius-sm);
   color: var(--foreground);
-  font-size: 14px;
-  line-height: 20px;
 }
 
 :root .setw-menu-item:is(:hover, :focus-visible):not(:disabled) {
@@ -1254,35 +1231,6 @@
 
 :root .setw-menu-divider { margin: 4px -4px; background: var(--border); }
 
-/* ── Dialog ───────────────────────────────────────────────────────────────── */
-
-:root .setw-dialog {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--background);
-  box-shadow: var(--shadow-lg);
-  color: var(--foreground);
-}
-
-:root .setw-dialog-head {
-  padding: 24px 24px 0;
-  border-bottom: 0;
-  font-size: 18px;
-  line-height: 28px;
-}
-
-:root .setw-dialog-close:hover { background: var(--fill); }
-/* The 24px above the buttons is split, so text scrolled under the body's edge stops short of them. */
-:root .setw-dialog-body { padding: 16px 24px 12px; }
-:root .setw-dialog-body > * + .setw-field-label { margin-top: 24px; }
-
-:root .setw-dialog-foot {
-  gap: 8px;
-  padding: 12px 24px 24px;
-  border-top: 0;
-  background: none;
-}
-
 /* Sidebar rows: each style as a preview of the rows it draws, chosen like a radio. */
 .setw-rowstyles { display: flex; flex-wrap: wrap; gap: 12px; padding: 0 16px 16px; }
 .setw-rowstyle { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: none; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; }
@@ -1291,11 +1239,10 @@
 .setw-rowstyle__name { padding: 0 4px 2px; font-size: 14px; }
 
 /* Profile: who you are, a card of what Shifting is signed in to as you, then your devices. Each row opens its settings page. */
-.profile-me { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 20px; margin-bottom: 36px; }
+.profile-me { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); margin-bottom: var(--space-6); }
 .profile-me__blank { display: grid; width: 64px; height: 64px; flex: none; place-items: center; border-radius: 9999px; background: var(--muted); color: var(--muted-foreground); }
-.profile-me__text { flex: 1; min-width: 0; }
-.profile-me__name { font-size: 20px; font-weight: 600; line-height: 28px; letter-spacing: -0.01em; overflow-wrap: anywhere; }
-.profile-page section + section { margin-top: 32px; }
+.profile-me__text { flex: 1 1 200px; min-width: 0; }
+.profile-me__name { font-size: var(--font-size-xl); font-weight: var(--font-weight-semibold); line-height: 24px; overflow-wrap: anywhere; }
 .profile-link { color: inherit; text-decoration: none; }
 .profile-link:hover { background: color-mix(in oklab, var(--muted) 45%, transparent); }
 .setw-card > .profile-link:first-child { border-top-left-radius: inherit; border-top-right-radius: inherit; }

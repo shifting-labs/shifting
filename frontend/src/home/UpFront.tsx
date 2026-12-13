@@ -701,13 +701,15 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
           </>}
         </span>
       )}
-      {noted === undefined && tab === 'decide' && position !== null && (
-        <span className="upfront__position" title={`${count > 0 && fyi > 0 ? `${fyi} to read · ` : ''}one at a time · people first`}>{position}</span>
-      )}
-      {next !== undefined && <>
-        <IconButton label="Previous card" title="Previous card" onClick={stepBack}><ChevronLeft size={16} aria-hidden="true" /></IconButton>
-        <IconButton label="Next card" title="Next card" onClick={stepNext}><ChevronRight size={16} aria-hidden="true" /></IconButton>
-      </>}
+      <div className="upfront__navigation">
+        {noted === undefined && tab === 'decide' && position !== null && (
+          <span className="upfront__position" title={`${count > 0 && fyi > 0 ? `${fyi} to read · ` : ''}one at a time · people first`}>{position}</span>
+        )}
+        {next !== undefined && <>
+          <IconButton label="Previous card" title="Previous card" onClick={stepBack}><ChevronLeft size={16} aria-hidden="true" /></IconButton>
+          <IconButton label="Next card" title="Next card" onClick={stepNext}><ChevronRight size={16} aria-hidden="true" /></IconButton>
+        </>}
+      </div>
     </div>
   );
 
@@ -1273,7 +1275,7 @@ export function queueHistory(read: EventReadDto | undefined, why: string, drafte
 }
 
 /** One way an item can come back, as Later offers it. */
-type HoldChoice = { id: HoldUntil; label: string; icon: string; hint: string; until: string; time?: string };
+type HoldChoice = { id: HoldUntil; label: string; icon: ReactNode; hint: string; until: string; time?: string };
 
 const minutesOf = (clock: string): number => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
 
@@ -1281,15 +1283,15 @@ const minutesOf = (clock: string): number => Number(clock.slice(0, 2)) * 60 + Nu
  * When an item can come back: tomorrow, after a push to its pull request, when failing or running checks pass, or after a calendar event.
  */
 export function holdChoices(canPush: boolean, checks: string | null, calendar: AgendaCalendarDto | null, now: number): HoldChoice[] {
-  const choices: HoldChoice[] = [{ id: 'tomorrow', label: 'Tomorrow', icon: '☀', hint: 'next morning', until: 'tomorrow' }];
-  if (canPush) choices.push({ id: 'push', label: 'Next push', icon: '↥', hint: 'when new commits are pushed', until: 'the next push' });
-  if (checks !== null && checks !== 'passing') choices.push({ id: 'checks', label: 'Checks pass', icon: '✓', hint: checks === 'failing' ? 'failing now' : 'running now', until: 'checks pass' });
+  const choices: HoldChoice[] = [{ id: 'tomorrow', label: 'Tomorrow', icon: <Sun />, hint: 'next morning', until: 'tomorrow' }];
+  if (canPush) choices.push({ id: 'push', label: 'Next push', icon: <GitPullRequest />, hint: 'new commits', until: 'the next push' });
+  if (checks !== null && checks !== 'passing') choices.push({ id: 'checks', label: 'Checks pass', icon: <Check />, hint: checks === 'failing' ? 'failing now' : 'running now', until: 'checks pass' });
   const at = new Date(now);
   const minutes = at.getHours() * 60 + at.getMinutes();
   const busy = calendar?.state === 'used' ? calendar.busy.find(block => minutesOf(block.from) <= minutes && minutes < minutesOf(block.to)) : undefined;
   if (busy !== undefined) {
     at.setHours(Number(busy.to.slice(0, 2)), Number(busy.to.slice(3, 5)), 0, 0);
-    choices.push({ id: 'time', label: `After ${busy.to}`, icon: '◷', hint: 'this event ends', until: busy.to, time: at.toISOString() });
+    choices.push({ id: 'time', label: `After ${busy.to}`, icon: <Clock />, hint: 'this event ends', until: busy.to, time: at.toISOString() });
   }
   return choices;
 }
@@ -1314,7 +1316,7 @@ function QueueHold({ itemRef, pullRef, canPush, checks, today, hold, buttonClass
       onClick={event => setMenu(event.currentTarget.getBoundingClientRect())}>
       <AlarmClock size={14} aria-hidden="true" />Later
     </Button>
-    {menu !== null && <ChoiceMenu anchor={menu} label="LATER, UNTIL" options={holdChoices(canPush, checks, today.agenda?.calendar ?? null, Date.now())}
+    {menu !== null && <ChoiceMenu anchor={menu} label="Show again" options={holdChoices(canPush, checks, today.agenda?.calendar ?? null, Date.now())}
       hint={choice => choice.hint} onPick={holdFor} onClose={() => setMenu(null)} />}
   </>;
 }
@@ -1391,6 +1393,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   const deskStart = askId?.startsWith(deskPrefix) === true ? Number(askId.slice(deskPrefix.length)) : null;
   const deskThread = deskStart === null ? null : threads.find(each => threadStart(each) === deskStart) ?? null;
   const ownWords = deskStart !== null && deskStart === replyTo;
+  const editingReply = deskThread !== null && ownWords;
   const deskKey = deskStart === null || ownWords ? replyKey : `reply:${card.key}:${deskStart}`;
   const deskWords = useCommentWords(deskKey, { by: YOU, text: '' }, null, true);
   const openDesk = (to: StoredThread, how: 'reply' | 'ask') => {
@@ -1508,7 +1511,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
       </div>
       {/* What Send reply posts sits over the buttons, which stay in view; the conversation goes under it. An open desk on the same thread
           holds these words already. */}
-      {draft !== null && !ownWords && (
+      {draft !== null && !editingReply && (
         <div className="home-reply">
           <label htmlFor={`reply:${card.key}`} className={by === YOU ? undefined : 'is-ai'}>
             {by !== YOU && <Sparkles size={14} aria-hidden="true" />}{by === YOU ? 'Your reply' : whoseWords(by)} · not posted
@@ -1519,7 +1522,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
       )}
       {ask.thread}
       <div className="upfront-pick__foot"><ActingButtons acting={acting}>
-        {prepared !== null ? (
+        {prepared !== null ? !editingReply && (
           <Button size="sm" type="button" className="upfront-button is-primary" disabled={draft !== null && reply.trim() === ''} title={prepared.title} onClick={prepared.run}>
             <Primary size={14} aria-hidden="true" />{prepared.label}
           </Button>
@@ -1532,7 +1535,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
             <Primary size={14} aria-hidden="true" />{step.label}
           </Button>
         )}
-        {draft !== null && answering !== null && replyTo !== null && (
+        {!editingReply && draft !== null && answering !== null && replyTo !== null && (
           <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Read the whole thread, change your reply, and talk about it privately"
             onClick={openThread}>
             <MessagesSquare size={14} aria-hidden="true" />Talk it over

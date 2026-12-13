@@ -92,7 +92,7 @@ export default function McpServersPage({ workspaces, currentWorkspaceId }: { wor
       <div className="mcp-head"><h1>MCP servers</h1>
         <Button variant="outline" type="button" className="setw-btn" onClick={() => setEditing('new')}><Plus size={16} aria-hidden="true" />Add server</Button></div>
       {shownError && <div className="setw-error" role="alert">{shownError} <Button variant="outline" type="button" className="setw-btn" onClick={() => void read()}>Refresh</Button></div>}
-      <section className="mcp-card">
+      {(servers !== null || shownError === null) && <section className="mcp-card">
         {servers?.map(server => {
           const target = where(server);
           const repos = repositories(server, workspaces);
@@ -109,7 +109,7 @@ export default function McpServersPage({ workspaces, currentWorkspaceId }: { wor
         })}
         {servers === null && <div className="mcp-row"><span className="mcp-main is-muted">Loading servers…</span></div>}
         {servers?.length === 0 && <div className="mcp-row"><span className="mcp-main is-muted">No servers yet. Add one and every agent gets its tools.</span></div>}
-      </section>
+      </section>}
     </> : <ServerPage server={open} workspaces={workspaces} rows={rowsFor(open)} error={shownError} lanes={lanes} onBack={() => setOpenId(null)}
       onEdit={() => setEditing(open)} onRemove={() => setRemoving(open)} />}
     {editing && <ServerEditor server={editing === 'new' ? null : editing} workspaces={workspaces} currentWorkspaceId={currentWorkspaceId} onCancel={() => setEditing(null)}
@@ -157,7 +157,7 @@ function ServerPage({ server, workspaces, rows, error, lanes, onBack, onEdit, on
     <section className="mcp-card">
       {facts.map(([key, value, mono]) => <div key={key} className="mcp-kv"><span>{key}</span><span className={`mcp-cut${mono ? ' is-mono' : ''}`} title={value}>{value}</span></div>)}
     </section>
-    <h2 className="mcp-section">Agents</h2>
+    <h2 className="setw-section">Agents</h2>
     <section className="mcp-card">
       {lanes.lanes === null && <div className="mcp-row"><span className="mcp-main is-muted">Checking agents…</span></div>}
       {lanes.lanes?.length === 0 && <div className="mcp-row"><span className="mcp-main is-muted">No agents are set up yet.</span></div>}

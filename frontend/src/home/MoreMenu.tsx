@@ -24,7 +24,7 @@ export function MoreMenu({ options }: { options: MoreChoice[] }) {
   return <>
     <Button variant="ghost" size="icon-sm" type="button" className="upfront-button is-icon" aria-label="More" title="More" aria-haspopup="menu" aria-expanded={menu !== null}
       onClick={event => setMenu(event.currentTarget.getBoundingClientRect())}><Ellipsis size={16} aria-hidden="true" /></Button>
-    {menu !== null && <ChoiceMenu anchor={menu} label="MORE" options={options} hint={option => option.hint}
+    {menu !== null && <ChoiceMenu anchor={menu} label="More" options={options} hint={option => option.hint}
       onPick={option => { setMenu(null); option.run(); }} onClose={() => setMenu(null)} />}
   </>;
 }

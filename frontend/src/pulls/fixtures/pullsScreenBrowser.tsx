@@ -1028,13 +1028,14 @@ export async function runListSearch(): Promise<string> {
     .map(row => (row.textContent ?? '').replace(/\s*#\d+$/, '').trim());
   /** The strip shows as many filters as the measured pane fits; the rest live in the ⋯ menu. */
   const pickTab = async (label: string) => {
-    const tab = [...host.querySelectorAll<HTMLButtonElement>('.pulls-tab')].find(entry => entry.textContent === label);
-    if (tab === undefined) {
+    const tab = () => [...host.querySelectorAll<HTMLButtonElement>('.pulls-tab')].find(entry => entry.textContent === label);
+    if (tab() === undefined) {
       host.querySelector<HTMLButtonElement>('.pulls-tab-more')?.click();
       await settle();
     }
-    const target = tab ?? [...host.querySelectorAll<HTMLButtonElement>('.pulls-filter-menu__item')]
-      .find(entry => entry.textContent?.includes(label));
+    // The first width measurement can move Review onto the strip while the menu opens, leaving Reviewed in the menu.
+    const target = tab() ?? [...host.querySelectorAll<HTMLButtonElement>('.pulls-filter-menu__item')]
+      .find(entry => entry.querySelector('.pulls-filter-menu__label')?.textContent === label);
     assert(target !== undefined, `The filters must offer ${label}`);
     target.click();
     await settle();

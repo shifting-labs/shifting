@@ -18,7 +18,7 @@
   font-size: 12px;
 }
 .slack-replies .slack-ava { width: 24px; height: 24px; font-size: 11px; }
-.slack-who { display: flex; align-items: baseline; gap: 8px; color: var(--foreground); font-size: 13px; }
+.slack-who { display: flex; align-items: baseline; gap: 8px; color: var(--foreground); font-size: var(--ui-font-size); }
 .slack-cap { color: var(--muted-foreground); font-size: 12px; }
 .slack-replies { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 4px 8px; }
 
@@ -36,7 +36,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.slack-more { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--muted-foreground); font: inherit; font-size: 12px; cursor: pointer; }
+.slack-more { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--muted-foreground); font: var(--control-font); cursor: pointer; }
 .slack-more:hover { color: var(--foreground); }
 .slack-text blockquote { margin: 0; padding: 6px 10px; border-radius: var(--radius-md); background: var(--muted); color: var(--muted-foreground); white-space: pre-wrap; }
 .slack-text a { color: var(--brand-text); text-decoration: none; }
@@ -46,20 +46,20 @@
 .slack-text s { color: var(--muted-foreground); }
 /* A forward or a link's preview sits under its message, set off by a rule on its left as Slack draws it. */
 .slack-forward { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; padding: 2px 0 2px 10px; border-left: 3px solid var(--border); }
-.slack-forward__head { display: flex; align-items: baseline; gap: 6px; font-size: 13px; font-weight: 600; }
+.slack-forward__head { display: flex; align-items: baseline; gap: 6px; font-size: var(--ui-font-size); font-weight: 600; }
 .slack-forward__head a { color: var(--brand-text); text-decoration: none; }
 .slack-files { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin-top: 6px; }
 .slack-picture .agt-image { max-width: min(360px, 100%); max-height: 240px; border-radius: var(--radius-md); }
 .slack-picture.is-loading { width: 240px; height: 140px; border-radius: var(--radius-md); background: var(--muted); }
 .slack-file { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-md);
-  color: var(--foreground); font-size: 13px; text-decoration: none; }
+  color: var(--foreground); font-size: var(--ui-font-size); text-decoration: none; }
 .slack-file:hover { background: var(--fill); }
 .slack-file__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .slack-men { color: var(--brand-text); }
 
 /* The reply: Polish's suggestion over the box, and what Save as draft or a failure says under it. */
 .slack-polish { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: var(--radius-lg); background: var(--brand-subtle); }
-.slack-polish__head { display: flex; min-height: 28px; align-items: center; gap: 6px; color: var(--brand-text); font-size: 13px; }
+.slack-polish__head { display: flex; min-height: 28px; align-items: center; gap: 6px; color: var(--brand-text); font-size: var(--ui-font-size); }
 .slack-polish__label { flex: none; }
 .slack-polish__text { margin: 0; padding-left: 20px; font-size: 14px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .slack-skel { height: 10px; width: 94%; margin-left: 20px; border-radius: 9999px; background: color-mix(in oklab, var(--brand-text) 18%, transparent); }
@@ -75,7 +75,7 @@
 .slack-box.is-assistant { background: color-mix(in oklab, var(--muted) 55%, transparent); }
 .slack-box__field { position: relative; display: flex; min-width: 0; flex-direction: column; }
 .slack-token { position: absolute; top: 0; left: 0; display: inline-flex; height: 22px; align-items: center; gap: 4px; padding: 0 6px; border-radius: var(--radius-md);
-  background: var(--brand-subtle); color: var(--brand-text); font-size: 13px; pointer-events: none; }
+  background: var(--brand-subtle); color: var(--brand-text); font-size: var(--font-size-sm); pointer-events: none; }
 .slack-stays { display: inline-flex; align-items: center; gap: 4px; }
 .slack-mentions { position: absolute; bottom: calc(100% + 16px); left: -14px; z-index: 3; display: flex; width: 380px; max-width: calc(100vw - 48px); flex-direction: column;
   padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--popover); color: var(--popover-foreground);
@@ -150,7 +150,7 @@
 .slack-ticket__field.is-wide { min-width: 160px; flex: 1; }
 .slack-ticket__field > input, .slack-ticket__field > select, .slack-ticket__text > textarea {
   box-sizing: border-box; min-height: 32px; padding: 4px 8px; border: 1px solid var(--input); border-radius: var(--radius-md); background: var(--background);
-  color: var(--foreground); font: inherit; font-size: 13px; }
+  color: var(--foreground); font: inherit; font-size: var(--ui-font-size); }
 .slack-ticket__field > input:focus-visible, .slack-ticket__field > select:focus-visible, .slack-ticket__text > textarea:focus-visible {
   border-color: var(--ring); outline: none; box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }
 .slack-ticket__me { align-self: center; padding-bottom: 6px; }

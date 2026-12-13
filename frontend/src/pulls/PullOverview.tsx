@@ -197,7 +197,7 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
         <PullSplitMarks workspaceId={workspaceId} repo={detail.repo} number={detail.number} />
       </section>
 
-      <Separator className="my-5" />
+      <Separator className="my-3" />
       <PullMetadata detail={detail} contributorsWorkspaceId={contributorsWorkspaceId} onDetailUpdate={onDetailUpdate} />
       {detail.unavailableSections.length > 0 && (
         <div className="pr-unavailable" role="status">
@@ -464,7 +464,7 @@ function DescriptionCard({ pr, detail, onDetailUpdate, onQuote }: {
             onClick={() => { void saveEdit(); }}>Save</button>
         </MarkdownEditor>
       ) : (
-        <Prose className="px-6 py-5">
+        <Prose className="p-4">
           <MarkdownBody body={displayBody} repository={detail.repo} tasksDisabled={saving}
             onTaskToggle={canEdit ? (taskIndex, checked) => {
               const nextBody = toggleMarkdownTask(body, taskIndex, checked);
@@ -473,7 +473,7 @@ function DescriptionCard({ pr, detail, onDetailUpdate, onQuote }: {
         </Prose>
       )}
       {error && <div className="pr-description__error" role="alert">{error}</div>}
-      <Reactions reactions={reaction?.reactions ?? serverReactions} reaction={reaction} alwaysShowPicker />
+      <Reactions reactions={reaction?.reactions ?? serverReactions} reaction={reaction} />
     </article>
   );
 }

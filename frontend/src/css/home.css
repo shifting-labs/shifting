@@ -60,7 +60,7 @@
 @container scroll-state(stuck: top) {
   .home-main.is-window > .home-top::after { content: ''; }
 }
-.home-top__tabs { flex: 1; min-width: 0; font-size: 14px; font-weight: 450; }
+.home-top__tabs { flex: 1; min-width: 0; font-size: var(--ui-font-size); container: home-tabs / inline-size; }
 .home-top__tabs > .upfront__bar { min-height: 32px; }
 .home-top__tabs :is(.mw-tab, .mw-select) { height: 32px; max-width: 100%; font-size: var(--font-size-lg); }
 
@@ -70,13 +70,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   padding: var(--space-4);
-  box-shadow: var(--shadow-xs), var(--shadow-lg);
-  transition: box-shadow 140ms ease, transform 140ms ease;
-}
-
-.home-card:hover {
-  box-shadow: var(--shadow-sm), var(--shadow-lg);
-  transform: translateY(-1px);
+  box-shadow: var(--shadow-xs);
 }
 
 .repo-avatar {
@@ -104,7 +98,7 @@
 /* ── Needs attention ─────────────────────────────────────────────
    A header with the source tabs over one box of rows (the shared rows in cards.css). */
 .atn-section.is-workspace {
-  margin-top: 22px;
+  margin-top: var(--space-5);
 }
 
 /* How an approved pull request's checks stand, in their colour. */
@@ -171,8 +165,7 @@
   border: 0;
   background: none;
   color: var(--foreground);
-  font: inherit;
-  font-size: 12px;
+  font: var(--control-font);
   cursor: pointer;
 }
 
@@ -194,9 +187,8 @@
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  font: inherit;
-  font-size: 12px;
-  line-height: 16px;
+  font: var(--control-font);
+  min-height: 24px;
   color: var(--foreground);
   white-space: nowrap;
   cursor: pointer;
@@ -223,9 +215,8 @@
   border: 1px solid var(--border);
   border-radius: 9999px;
   background: var(--card);
-  font: inherit;
-  font-size: 12px;
-  line-height: 16px;
+  font: var(--control-font);
+  min-height: 24px;
   color: var(--muted-foreground);
   white-space: nowrap;
   cursor: pointer;
@@ -447,7 +438,7 @@
   background: var(--info);
 }
 
-/* ── Snooze menu ─────────────────────────────────────────────── */
+/* ── Card action menus ───────────────────────────────────────── */
 .atn-menu-catcher {
   position: fixed;
   inset: 0;
@@ -456,53 +447,56 @@
 
 .atn-menu {
   position: fixed;
-  width: 210px;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: min(224px, 100vw - 24px);
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 20px);
+  overflow: auto;
   background: var(--popover);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-xl);
-  padding: 4px;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  padding: var(--space-1);
   animation: atn-pop 100ms ease-out;
-}
-
-.atn-menu__label {
-  font-size: 12px;
-  color: var(--muted-foreground);
-  letter-spacing: 0.4px;
-  padding: 6px 8px 4px;
 }
 
 .atn-menu__item {
   display: flex;
   width: 100%;
+  min-height: 32px;
   align-items: center;
   text-align: left;
-  gap: 8px;
+  gap: var(--space-2);
   border: none;
   background: none;
-  padding: 8px 8px;
-  border-radius: var(--radius-md);
-  font-size: 12px;
+  padding: 6px var(--space-2);
+  border-radius: var(--radius-sm);
+  font: var(--menu-font);
   color: var(--foreground);
   cursor: pointer;
 }
 
-.atn-menu__item:hover {
-  background: var(--fill);
+.atn-menu__item:is(:hover, :focus-visible) {
+  background: var(--accent);
 }
 
 .atn-menu__icon {
-  width: 12px;
+  display: flex;
+  flex: none;
   color: var(--muted-foreground);
-  font-size: 12px;
 }
 
+.atn-menu__icon > svg { width: 16px; height: 16px; }
+
 .atn-menu__text {
-  flex: 1;
+  flex: auto;
 }
 
 .atn-menu__hint {
-  font-size: 12px;
+  margin-left: var(--space-2);
+  font-size: var(--font-size-sm);
+  line-height: 16px;
   color: var(--muted-foreground);
 }
 
@@ -540,8 +534,7 @@
   border: none;
   background: color-mix(in oklab, currentColor 14%, transparent);
   color: var(--primary-foreground);
-  font-size: 12px;
-  font-weight: 600;
+  font: var(--action-font);
   border-radius: var(--radius-sm);
   padding: 4px 8px;
   cursor: pointer;
@@ -621,8 +614,7 @@
   border: 0;
   background: transparent;
   color: var(--foreground);
-  font: inherit;
-  font-weight: 600;
+  font: var(--action-font);
   cursor: pointer;
   padding: 0;
 }
@@ -991,8 +983,7 @@
   border: 0;
   background: none;
   color: var(--foreground);
-  font: inherit;
-  font-size: 12px;
+  font: var(--control-font);
   white-space: nowrap;
   cursor: pointer;
 }

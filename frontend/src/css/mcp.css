@@ -14,11 +14,10 @@
 :is(.mcp-page, .mcp-fields) .is-mono { font-family: var(--font-mono); font-size: 12px; }
 
 /* ── Page ── */
-.mcp-head { display: flex; align-items: center; gap: 12px; margin-bottom: 32px; }
+.mcp-head { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-4); }
 .setw-page .mcp-head h1 { flex: 1; min-width: 0; margin: 0; line-height: 32px; }
 .mcp-crumb { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 8px -4px; padding: 2px 4px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted-foreground); font: inherit; cursor: pointer; }
 .mcp-crumb:hover { color: var(--foreground); }
-.mcp-section { margin: 32px 0 16px; font-size: 20px; font-weight: 600; line-height: 28px; letter-spacing: -0.025em; }
 /* Scoped past the shared :root :is(.setw-btn, …) rule, which would otherwise win the tie. */
 :root .mcp-page .setw-btn.mcp-remove { color: var(--destructive); }
 :root .mcp-page .setw-btn.mcp-sm { height: 32px; padding: 0 12px; gap: 6px; }
@@ -26,11 +25,11 @@
 :root .mcp-page .setw-btn.mcp-quiet:hover { background: var(--accent); }
 
 /* ── Card and rows ── */
-.mcp-card { border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); box-shadow: var(--shadow-sm); }
+.mcp-card { border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); }
 .mcp-card > * + * { border-top: 1px solid var(--border); }
 .mcp-card > :first-child { border-top-left-radius: 13px; border-top-right-radius: 13px; }
 .mcp-card > :last-child { border-bottom-left-radius: 13px; border-bottom-right-radius: 13px; }
-.mcp-row { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 16px; }
+.mcp-row { display: flex; align-items: center; gap: var(--space-3); min-width: 0; padding: var(--space-3) var(--space-4); }
 :where(button.mcp-row) { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .mcp-row.is-link:hover { background: color-mix(in oklab, var(--muted) 50%, transparent); }
 .mcp-tile { display: grid; width: 32px; height: 32px; flex: none; place-items: center; border-radius: var(--radius-md); background: var(--fill); color: var(--muted-foreground); }
@@ -39,7 +38,7 @@
 .mcp-main { display: block; flex: 1; min-width: 0; }
 .mcp-title { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-weight: 500; }
 .mcp-title > .is-muted { font-weight: 400; }
-.mcp-sub, .mcp-state { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 4px; color: var(--muted-foreground); }
+.mcp-sub, .mcp-state { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 2px; color: var(--muted-foreground); }
 
 /* The status is icon and count chips; the sentence is the title. */
 .mcp-chips { display: flex; flex: none; align-items: center; gap: 6px; }
@@ -56,10 +55,10 @@
 .mcp-link:hover { text-decoration: underline; }
 
 /* ── Dialog ── */
-.mcp-fields { display: flex; min-width: 0; max-height: 60vh; flex-direction: column; gap: 24px; margin: 0; padding: 0; border: 0; overflow-y: auto; }
-.mcp-field { display: flex; min-width: 0; flex-direction: column; gap: 8px; }
+.mcp-fields { display: flex; min-width: 0; flex-direction: column; gap: var(--space-4); margin: 0; padding: 0; border: 0; }
+.mcp-field { display: flex; min-width: 0; flex-direction: column; gap: var(--space-1); }
 .mcp-field > .setw-seg { align-self: flex-start; }
-.mcp-label { font-weight: 500; line-height: 14px; }
+.mcp-label { font-weight: var(--font-weight-medium); line-height: 20px; }
 .mcp-hint { margin: 0; color: var(--muted-foreground); }
 .mcp-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .mcp-repos { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
@@ -77,8 +76,10 @@
 .agt-mcp-label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .agt-mcp-cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agt-mcp-state { display: inline-flex; flex: none; align-items: center; gap: 4px; color: var(--muted-foreground); font-size: 12px; }
-:root .agt-mcp-pick > .agt-action { flex: none; height: 28px; padding: 0 10px; font-size: 12px; }
-.agt-mcp-note, .agt-mcp-card > .agt-action { display: block; padding: 6px 8px; font-size: 12px; }
+:root .agt-mcp-pick > .agt-action { flex: none; height: 28px; padding: 0 10px; font: var(--menu-font); }
+.agt-mcp-note, .agt-mcp-card > .agt-action { display: block; padding: 6px 8px; }
+.agt-mcp-note { font-size: var(--font-size-sm); }
+.agt-mcp-card > .agt-action { font: var(--menu-font); }
 .agt-mcp-foot { display: flex; align-items: center; gap: 8px; margin: 4px -4px -4px; padding: 8px 12px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 12px; }
-.agt-mcp-link { color: var(--primary); font-weight: 500; text-decoration: none; }
+.agt-mcp-link { color: var(--primary); font: var(--menu-font); text-decoration: none; }
 .agt-mcp-link:hover { text-decoration: underline; }

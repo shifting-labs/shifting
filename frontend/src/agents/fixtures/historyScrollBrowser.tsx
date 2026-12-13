@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 
+import '../../css/tokens.css';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import { useReducer, useState } from 'react';
 import { flushSync } from 'react-dom';

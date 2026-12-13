@@ -267,7 +267,7 @@ export default function WorkspacesPage({ onOpen, defaultProvider = 'GITHUB' }: {
       <div className="ws-page__body">
       <p className="ws-lede">
         {tab === 'watched'
-          ? 'A workspace is a repository you watch. Shifting clones it and keeps code, pull requests and people in sync.'
+          ? 'Shifting clones each repository you watch and keeps its code, pull requests and people in sync.'
           : 'These repositories are no longer watched. Their local data is kept. Open a workspace to access saved tasks and files.'}
       </p>
 
@@ -445,7 +445,7 @@ export function WorkspaceCards({
               ? { text: 'fetching latest', tone: 'syncing' as const, spin: true }
               : chipFor(codeState, 'code', days)),
           },
-          { id: 'meta', ...chipFor(metaState, 'meta', days) },
+          ...(codeState === 'queued' && metaState === 'queued' ? [] : [{ id: 'meta', ...chipFor(metaState, 'meta', days) }]),
         ];
         const bars = stats?.spark ?? new Array<number>(SPARK_DAYS).fill(0);
         const weekly = (stats?.spark ?? []).slice(-7).reduce((total, value) => total + value, 0);
@@ -461,6 +461,7 @@ export function WorkspaceCards({
               className="ws-card__hit"
               href={workspaceRoute(workspace.id)}
               aria-label={`Open ${name}`}
+              title={`${name} · ${defaultBranch}`}
               onClick={event => { event.preventDefault(); onOpen(workspace.id); }}
             />
             <div className="ws-card-title">
@@ -471,7 +472,7 @@ export function WorkspaceCards({
               />
               <span className="ws-card-name">{workspace.name}</span>
               <span className={`ws-topo${failure ? ' is-failed' : fork ? ' is-fork' : ''}`}>
-                {failure ? 'needs attention' : fork ? `⑂ ${name}` : 'direct'}
+                {failure ? 'needs attention' : fork ? 'fork' : 'direct'}
               </span>
               <StarButton card={workspaceCard(workspace)} visits={false} />
             </div>
@@ -558,7 +559,7 @@ export function WorkspaceCards({
           <span className="ws-new-tile__plus" aria-hidden="true">＋</span>
           <span className="ws-new-tile__title">Watch a repository</span>
           <span className="ws-new-tile__hint">
-            Find a GitHub or GitLab repository and watch it — the repo becomes a workspace.
+            Add a workspace from GitHub or GitLab.
           </span>
         </button>
       )}

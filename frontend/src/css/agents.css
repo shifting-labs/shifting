@@ -20,6 +20,7 @@
 .agt-tasks-page {
   height: 100%;
   overflow: auto;
+  scrollbar-gutter: stable;
 }
 
 /* At least the scroller's height, so a short page still docks its composer at the bottom. */
@@ -28,13 +29,15 @@
   flex-direction: column;
   box-sizing: border-box;
   min-height: 100%;
-  padding: 24px 32px 0;
+  padding: var(--space-6) var(--space-6) 0;
 }
 
-.agt-page h1 {
+.agt-page h1,
+.agt-overview__head h1 {
   margin: 0;
-  font-size: 24px;
-  font-weight: 600;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
+  line-height: 24px;
 }
 
 /*
@@ -45,9 +48,9 @@
   position: sticky;
   bottom: 0;
   z-index: 2;
-  margin: auto -32px 0;
-  padding: 28px 32px 20px;
-  background: linear-gradient(to bottom, transparent, var(--background) 38%);
+  margin: auto calc(-1 * var(--space-6)) 0;
+  padding: var(--space-6) var(--space-6) var(--space-4);
+  background: linear-gradient(to bottom, transparent, var(--background) var(--space-6));
 }
 
 .agt-dock__inner {
@@ -81,8 +84,7 @@
 }
 
 .agt-dock .agt-compose {
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--shadow-sm);
 }
 
 .agt-row-meta {
@@ -301,6 +303,7 @@
 
 .agt-decisions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 12px;
 }
@@ -309,8 +312,9 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--background);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--ui-font-size);
+  font-weight: var(--font-weight-medium);
+  min-height: 32px;
   color: var(--foreground);
   padding: 4px 12px;
   cursor: pointer;
@@ -504,7 +508,8 @@
 .agt-dictation {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 4px 10px;
   margin: 10px 12px 0;
   padding: 6px 10px;
   border-radius: var(--radius-md);
@@ -533,7 +538,7 @@
   border: 0;
   background: none;
   color: var(--foreground);
-  font: inherit;
+  font: var(--control-font);
   cursor: pointer;
 }
 
@@ -567,8 +572,7 @@
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--foreground);
-  font: inherit;
-  font-size: 14px;
+  font: var(--menu-font);
   text-align: left;
   cursor: pointer;
 }
@@ -628,12 +632,12 @@
 .agt-mentions__item strong {
   overflow: hidden;
   color: var(--foreground);
-  font-weight: 500;
+  font-weight: var(--font-weight-regular);
   text-overflow: ellipsis;
 }
 
-.agt-mentions__item > span {
-  font-size: 12px;
+.agt-mentions button span:not(.agt-mentions__item) {
+  font-size: var(--font-size-sm);
 }
 
 .agt-compose__reference { color: var(--brand-text); }
@@ -667,10 +671,15 @@
 
 .agt-compose.is-new-task .agt-compose__row {
   margin-top: auto;
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
   padding: 12px 10px 6px;
 }
 
-.agt-compose.is-new-task .agt-picker:not(.agt-provider-picker) { margin-left: auto; }
+.agt-compose.is-new-task .agt-picker,
+.agt-compose.is-new-task .agt-auto { position: static; }
+
+.agt-compose.is-new-task .agt-picker:has(.agt-picker__chip) { margin-left: auto; }
 
 .agt-compose.is-new-task .agt-compose__highlights,
 .agt-compose.is-new-task .agt-compose__input {
@@ -680,10 +689,8 @@
 
 .agt-compose.is-new-task .agt-compose__chip,
 .agt-compose.is-new-task .agt-picker__chip,
-.agt-compose.is-new-task .agt-picker__heading,
 .agt-compose.is-new-task .agt-picker__row,
 .agt-compose.is-new-task .agt-picker__item,
-.agt-compose.is-new-task .agt-picker__single,
 .agt-compose.is-new-task .agt-picker__value,
 .agt-compose.is-new-task .agt-picker__effort,
 .agt-compose.is-new-task .chev {
@@ -720,7 +727,7 @@
   background: none;
   padding: 2px 4px;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--ui-font-size);
   color: var(--muted-foreground);
   cursor: pointer;
   white-space: nowrap;
@@ -776,7 +783,7 @@
   background: none;
   padding: 2px 4px;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--ui-font-size);
   color: var(--foreground);
   cursor: pointer;
   white-space: nowrap;
@@ -812,9 +819,7 @@
   border: 0;
   border-radius: var(--radius-md);
   background: none;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
+  font: var(--menu-font);
   color: var(--foreground);
   text-align: left;
   cursor: pointer;
@@ -861,8 +866,9 @@
 
 .agt-provider-picker__remedy {
   display: flex;
+  flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--space-2);
   padding: 0 12px 8px;
   color: var(--muted-foreground);
   font-size: 12px;
@@ -876,7 +882,7 @@
 .agt-provider-picker__remedy .agt-action {
   flex: none;
   padding: 4px 8px;
-  font-size: 12px;
+  font: var(--menu-font);
 }
 
 .agt-picker__check {
@@ -899,8 +905,7 @@
   border: 0;
   border-radius: var(--radius-md);
   background: none;
-  font: inherit;
-  font-size: 14px;
+  font: var(--menu-font);
   color: var(--foreground);
   text-align: left;
   cursor: pointer;
@@ -948,8 +953,8 @@
   padding: 0 12px;
   border-radius: var(--radius-md);
   font: inherit;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--ui-font-size);
+  font-weight: var(--font-weight-medium);
 }
 
 .agt-send:disabled {
@@ -1007,10 +1012,21 @@
   text-overflow: ellipsis;
 }
 
+/* Position floating controls against the full composer, even if their triggers wrap. */
+.agt-compose.is-new-task :is(.agt-picker__card, .agt-auto-card),
 .agt-compose-dock.is-task .agt-picker__card {
   right: 10px;
   max-width: calc(100% - 20px);
+  max-height: min(360px, 50vh);
   box-sizing: border-box;
+  overflow-y: auto;
+}
+
+.agt-compose.is-new-task :is(.agt-provider-picker__card, .agt-auto-card),
+:is(.agt-compose.is-new-task, .agt-compose-dock.is-task) .agt-picker__card.agt-mcp-picker {
+  left: 10px;
+  right: auto;
+  max-width: calc(100% - 20px);
 }
 
 .agt-steer {
@@ -1019,8 +1035,8 @@
   border-radius: var(--radius-sm);
   background: var(--primary);
   color: var(--primary-foreground);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--ui-font-size);
+  font-weight: var(--font-weight-medium);
   cursor: pointer;
 }
 
@@ -1128,15 +1144,14 @@
   background: none;
   padding: 0;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--ui-font-size);
   color: var(--muted-foreground);
   cursor: pointer;
   white-space: nowrap;
 }
 
 .agt-queue__link.is-danger {
-  font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--font-weight-medium);
   color: var(--destructive);
 }
 
@@ -1251,13 +1266,14 @@
 
 .agt-recovery__actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-top: 12px;
 }
 
 .agt-recovery__actions .agt-action {
-  font-size: 12px;
+  font-size: var(--ui-font-size);
   padding: 4px 12px;
 }
 
@@ -1529,10 +1545,10 @@
 /* The Assistant's notes a task read before the user's words fold under them, on the same side. */
 .agt-notes { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; margin-top: 4px; }
 .agt-notes__fold { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border: 0; border-radius: var(--radius-sm);
-  background: transparent; color: var(--muted-foreground); font: inherit; font-size: 13px; cursor: pointer; }
+  background: transparent; color: var(--muted-foreground); font: inherit; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); cursor: pointer; }
 .agt-notes__fold:hover { background: var(--accent); color: var(--foreground); }
 .agt-notes__text { max-width: 76%; margin: 0; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-xl);
-  color: var(--muted-foreground); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+  color: var(--muted-foreground); font-size: var(--ui-font-size); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .agt-user__bubble {
   max-width: 76%;
@@ -1668,9 +1684,9 @@
 
 .agt-text,
 .agt-answer {
-  font-size: 14px;
+  font-size: var(--ui-font-size);
   line-height: 22px;
-  margin-top: 14px;
+  margin-top: var(--space-3);
 }
 
 /* Rendered Markdown, as the design draws an answer: plain paragraphs, lists, and inline code. */
@@ -1823,7 +1839,7 @@
 }
 
 .agt-act {
-  margin-top: 14px;
+  margin-top: var(--space-3);
 }
 
 .agt-act__fold {
@@ -1835,10 +1851,14 @@
   border: 0;
   background: none;
   padding: 4px 0;
-  font-size: 12px;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  line-height: 20px;
   color: var(--muted-foreground);
   cursor: pointer;
 }
+
+.agt-act__fold:hover { color: var(--foreground); }
 
 .agt-act__body {
   padding-left: 22px;
@@ -1974,14 +1994,15 @@
 
 .agt-appr__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
 .agt-appr__title {
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
+  font-size: var(--ui-font-size);
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
 }
 
 .agt-appr__chip {
@@ -2052,8 +2073,8 @@
 
 .agt-ask__text,
 .agt-ask__label {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--ui-font-size);
+  font-weight: var(--font-weight-medium);
   color: var(--foreground);
 }
 
@@ -2138,7 +2159,7 @@
   background: none;
   padding: 0 2px;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--ui-font-size);
   color: var(--muted-foreground);
   cursor: pointer;
 }
@@ -2338,7 +2359,7 @@
 
 .agt-compose > .agt-drafts {
   box-sizing: border-box;
-  padding: 10px 10px 0;
+  padding: 10px 10px var(--space-2);
 }
 
 .agt-draft {
@@ -2534,8 +2555,8 @@
   border: 1px solid var(--border);
   border-radius: 9999px;
   background: var(--background);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--ui-font-size);
+  font-weight: var(--font-weight-medium);
   color: var(--foreground);
   cursor: pointer;
 }
@@ -2594,7 +2615,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 10px 12px 14px;
+  padding: var(--space-3);
 }
 
 /* One 26px control for the header's actions, as the design draws Complete, the panel toggle and the overview. */
@@ -2713,13 +2734,8 @@
 }
 
 .agt-panel__head .agt-panel__label {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.agt-panel .agt-label {
-  font-size: 12px;
-  letter-spacing: 0.5px;
+  font-size: var(--ui-font-size);
+  font-weight: var(--font-weight-semibold);
 }
 
 .agt-panel .agt-chip {
@@ -2808,8 +2824,8 @@
 
 .agt-panel__label {
   display: block;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--ui-font-size);
+  font-weight: var(--font-weight-medium);
   color: var(--foreground);
 }
 
@@ -2876,7 +2892,7 @@
   background: none;
   padding: 0;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--ui-font-size);
   color: var(--foreground);
   cursor: pointer;
   white-space: nowrap;
@@ -2916,8 +2932,8 @@
   position: absolute;
   top: 7px;
   left: 7px;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2929,7 +2945,10 @@
   color: var(--muted-foreground);
   font-size: 12px;
   cursor: pointer;
+  opacity: 0;
 }
+
+.agt-card:is(:hover, :focus-within) .agt-card__close { opacity: 1; }
 
 .agt-card__close:hover {
   background: var(--background);
@@ -2945,19 +2964,6 @@
 .agt-stage {
   position: relative;
   height: 100%;
-}
-
-.agt-overview-toggle {
-  position: absolute;
-  top: 12px;
-  right: 20px;
-  z-index: 85;
-}
-
-.agt-screen-head__actions > .agt-overview-toggle,
-:is(.agt-tasks-head, .agt-page-head) > .agt-overview-toggle {
-  position: static;
-  z-index: auto;
 }
 
 @keyframes agt-overview-in {
@@ -2980,15 +2986,8 @@
 .agt-overview__head {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 62px 0 32px;
-  min-height: 38px;
-}
-
-.agt-overview__head h1 {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 400;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-6) 0;
 }
 
 .agt-overview__summary {
@@ -2997,57 +2996,32 @@
 }
 
 .agt-overview__notice {
-  margin: 10px 32px 0;
+  margin: var(--space-3) var(--space-6) 0;
 }
 
 .agt-overview__grid {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 26px 32px 12px;
+  /* Focusing the preview button must reveal the caption beneath it too. */
+  --caption-height: 44px;
+  scroll-padding-block: var(--space-3) calc(var(--caption-height) + var(--space-3));
+  padding: var(--space-5) var(--space-6) var(--space-3);
   display: grid;
-  grid-template-columns: repeat(auto-fill, 294px);
-  gap: 30px 32px;
+  grid-template-columns: repeat(auto-fill, min(100%, 294px));
+  /* The thumbnail clips its contents. Let the grid scroll before it clips the captions too. */
+  grid-auto-rows: max-content;
+  gap: var(--space-5);
   justify-content: start;
   align-content: start;
 }
 
-.agt-card-new {
-  width: 294px;
-  height: calc(294 * 0.625px);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border: 1.5px dashed var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--card);
-  color: var(--muted-foreground);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.agt-card-new:hover {
-  background: var(--background);
-  border-color: var(--border);
-}
-
-.agt-card-new__plus {
-  font-size: 28px;
-  line-height: 1;
-}
-
-.agt-overview .agt-action {
-  font-size: 12px;
-  background: var(--background);
-}
-
 .agt-overview__foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
-  padding: 0 32px 14px;
+  gap: var(--space-1) var(--space-4);
+  padding: 0 var(--space-6) var(--space-4);
   font-size: 12px;
   color: var(--muted-foreground);
 }
@@ -3064,7 +3038,8 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 16px;
+  min-height: 32px;
+  gap: var(--space-2);
 }
 
 .agt-tabs {
@@ -3079,14 +3054,14 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 12px;
+  padding: var(--space-1) var(--space-2);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--foreground);
+  color: var(--muted-foreground);
   font: inherit;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--ui-font-size);
+  font-weight: var(--font-weight-medium);
   cursor: pointer;
 }
 
@@ -3097,12 +3072,9 @@
 }
 
 .agt-tab__count {
-  padding: 0 6px;
-  border-radius: 9999px;
-  background: var(--muted);
-  color: var(--foreground);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-regular);
 }
 
 /* Every task type has its own colour, on its tab, chip and tile alike. */
@@ -3112,56 +3084,52 @@
 :is(.agt-type-tab__icon, .agt-type-chip, .agt-type-tile).is-cherry { --type-fg: var(--warning-text); --type-bg: var(--warning-subtle); }
 :is(.agt-type-tab__icon, .agt-type-chip, .agt-type-tile).is-ci { --type-fg: var(--destructive); --type-bg: var(--destructive-subtle); }
 
-/* Every switch on the page sits in this row, which stays at the top while the tasks scroll under it; the title scrolls away. */
+/* Keep the shelf and New in the heading so they cannot crowd out the task types. */
 .agt-type-tabs {
   position: sticky;
   top: 0;
-  z-index: 3;
-  display: flex;
-  align-items: flex-end;
-  gap: 12px;
-  margin-top: 8px;
-  padding-top: 8px;
+  /* The dock opens its menus over this header in a short window. */
+  z-index: 1;
   border-bottom: 1px solid var(--border);
   background: var(--background);
 }
 
-/* Active · Archived ends the row, beside New. */
-.agt-type-tabs > .agt-tabs { flex: none; margin: 0 0 6px auto; }
-.agt-type-tabs > .agt-tabs + .agt-type-new { margin-left: 0; }
+.agt-tasks-head > .agt-tabs { margin-left: auto; }
 
-/* In a narrow pane the tabs scroll sideways under the New button rather than pushing it out. */
 .agt-type-tabs__list {
   display: flex;
+  flex-wrap: wrap;
   gap: 2px;
-  min-width: 0;
+  margin-top: var(--space-2);
   margin-bottom: -1px;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 
 .agt-type-tab {
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   height: 36px;
-  padding: 0 12px;
+  padding: 0 var(--space-2);
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
-  color: var(--foreground);
+  color: var(--muted-foreground);
   font: inherit;
-  font-size: 14px;
-  font-weight: 400;
+  font-size: var(--ui-font-size);
+  font-weight: var(--font-weight-medium);
   white-space: nowrap;
   cursor: pointer;
 }
 
+.agt-tab:hover,
+.agt-type-tab:hover,
 .agt-type-tab.is-active {
-  border-bottom-color: var(--foreground);
   color: var(--foreground);
-  font-weight: 500;
+}
+
+.agt-type-tab.is-active {
+  border-bottom-color: currentColor;
 }
 
 .agt-type-tab__icon {
@@ -3170,11 +3138,10 @@
 }
 
 .agt-type-tab__count {
-  padding: 0 8px;
-  border-radius: 9999px;
-  background: var(--muted);
-  color: var(--foreground);
-  font-size: 12px;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-regular);
+  font-variant-numeric: tabular-nums;
 }
 
 .agt-type-tab__needs {
@@ -3186,15 +3153,15 @@
 
 .agt-type-new {
   flex: none;
-  margin: 0 0 6px auto;
+  height: 32px;
   padding: 4px 12px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: var(--background);
   color: var(--foreground);
   font: inherit;
-  font-size: 14px;
-  font-weight: 500;
+  font-size: var(--ui-font-size);
+  font-weight: var(--font-weight-medium);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -3211,6 +3178,7 @@
 /* Appears under the type tabs while anything is selected. */
 .agt-selbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-top: 12px;
@@ -3222,8 +3190,8 @@
 }
 
 .agt-selbar__count {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
   color: var(--foreground);
 }
 
@@ -3233,7 +3201,8 @@
   background: transparent;
   color: var(--foreground);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--ui-font-size);
+  font-weight: var(--font-weight-medium);
   cursor: pointer;
 }
 
@@ -3252,8 +3221,8 @@
   background: var(--background);
   color: var(--foreground);
   font: inherit;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--ui-font-size);
+  font-weight: var(--font-weight-medium);
   cursor: pointer;
 }
 
@@ -3295,8 +3264,8 @@
 .agt-items {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  margin-top: 20px;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
 }
 
 .agt-items:empty {
@@ -3305,7 +3274,7 @@
 
 /* Today's cards stand further apart from the older rows than the row groups do from each other. */
 .agt-day.is-today {
-  margin-bottom: 12px;
+  margin-bottom: var(--space-2);
 }
 
 .agt-day__head {
@@ -3315,16 +3284,10 @@
   margin-bottom: 8px;
 }
 
-.agt-day.is-today .agt-day__head {
-  margin-bottom: 10px;
-}
-
 .agt-day__label {
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: normal;
-  text-transform: none;
-  color: var(--muted-foreground);
+  font-size: var(--ui-font-size);
+  font-weight: var(--font-weight-medium);
+  color: var(--foreground);
   white-space: nowrap;
 }
 
@@ -3336,9 +3299,8 @@
 
 .agt-item-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
   gap: 12px;
-  align-items: start;
 }
 
 .agt-item-rows {
@@ -3358,7 +3320,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 22px;
+  height: 24px;
   min-width: 0;
 }
 
@@ -3439,8 +3401,8 @@ button:is(.agt-type-chip, .agt-type-tile) {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font-size: 14px;
-  line-height: 18px;
+  font-size: var(--ui-font-size);
+  line-height: 20px;
   text-wrap: pretty;
   overflow-wrap: anywhere;
 }
@@ -3546,7 +3508,8 @@ button:is(.agt-type-chip, .agt-type-tile) {
 .agt-item-card__foot {
   display: flex;
   align-items: center;
-  gap: 10px;
+  margin-top: auto;
+  gap: var(--space-2);
   min-width: 0;
   height: 18px;
   overflow: hidden;
@@ -3562,10 +3525,10 @@ button:is(.agt-type-chip, .agt-type-tile) {
 .agt-item-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
   min-width: 0;
   height: 44px;
-  padding: 0 10px 0 12px;
+  padding: 0 var(--space-3);
   border-top: 1px solid var(--border);
   background: var(--background);
   color: var(--foreground);
@@ -3585,13 +3548,20 @@ button:is(.agt-type-chip, .agt-type-tile) {
 }
 
 .agt-item-row__title {
-  flex: none;
-  max-width: 38%;
-  font-size: 14px;
+  min-width: 0;
+  flex: 1;
+  font-size: var(--ui-font-size);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.agt-item-row__title:has(+ .agt-item-row__said:not(:empty)) {
+  flex: 0 1 auto;
+  max-width: 38%;
+}
+
+.agt-item-row__said:empty { display: none; }
 
 .agt-item-row__said {
   flex: 1;
@@ -3612,23 +3582,13 @@ button:is(.agt-type-chip, .agt-type-tile) {
   color: var(--muted-foreground);
 }
 
-.agt-item-row .card-age {
-  width: 28px;
-  text-align: right;
-}
-
+/* Archive and delete take the age's place without nudging the state or title. */
 .agt-item-row__end {
-  flex: none;
-  min-width: 56px;
+  flex: 0 0 50px;
   display: flex;
   align-items: center;
   justify-content: flex-end;
-}
-
-.agt-item-row__chev {
-  flex: none;
-  margin-left: 4px;
-  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Above the docked composer and the chip row over it. */
@@ -3644,14 +3604,14 @@ button:is(.agt-type-chip, .agt-type-tile) {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   overflow: hidden;
-  font-size: 12px;
+  font-size: var(--ui-font-size);
   color: var(--foreground);
 }
 
 .agt-del-list li {
-  display: flex;
-  gap: 10px;
-  padding: 8px 12px;
+  position: relative;
+  padding: var(--space-2) var(--space-3) var(--space-2) 36px;
+  overflow-wrap: anywhere;
   border-top: 1px solid var(--border);
 }
 
@@ -3661,8 +3621,8 @@ button:is(.agt-type-chip, .agt-type-tile) {
 
 .agt-del-list li::before {
   content: '—';
-  width: 14px;
-  flex: none;
+  position: absolute;
+  left: var(--space-3);
   color: var(--muted-foreground);
 }
 
@@ -3703,20 +3663,21 @@ button:is(.agt-type-chip, .agt-type-tile) {
   flex: none;
   box-sizing: border-box;
   width: var(--agt-today-width);
-  padding: 78px 16px 22px 0;
+  /* Match the page's top gutter, heading and section gap. */
+  padding: calc(var(--space-6) + 32px + var(--space-5)) var(--space-4) var(--space-5) 0;
 }
 
 .agt-page > .today--card {
-  margin-top: 22px;
+  margin-top: var(--space-5);
 }
 
 /* Folded, Today is one icon level with the heading, still in view while the page scrolls. */
 .agt-home:has(> .agt-today.is-folded) {
-  --agt-today-width: 48px;
+  --agt-today-width: calc(32px + var(--space-4));
 }
 
 .agt-today.is-folded {
-  padding-top: 24px;
+  padding-top: var(--space-6);
 }
 
 .agt-today-icon {
@@ -3743,13 +3704,13 @@ button:is(.agt-type-chip, .agt-type-tile) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 26px;
+  height: 28px;
   padding: 0 10px;
   border: 1px solid var(--border);
   border-radius: 9999px;
   background: var(--background);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--ui-font-size);
   color: var(--foreground);
   white-space: nowrap;
   cursor: pointer;
@@ -3771,13 +3732,13 @@ button:is(.agt-type-chip, .agt-type-tile) {
 }
 
 .agt-open-tasks {
-  margin-top: 32px;
+  margin-top: var(--space-5);
   text-align: left;
 }
 
 .agt-open-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
   gap: 12px;
   margin-top: 12px;
 }
@@ -3826,7 +3787,6 @@ button:is(.agt-type-chip, .agt-type-tile) {
 }
 
 .agt-open-card__last {
-  min-height: 17px;
   font-size: 12px;
   color: var(--muted-foreground);
   white-space: nowrap;
@@ -3834,12 +3794,15 @@ button:is(.agt-type-chip, .agt-type-tile) {
   text-overflow: ellipsis;
 }
 
+.agt-open-card__last:empty { display: none; }
+
 .agt-open-card__last.is-needs {
   color: var(--warning-text);
 }
 
 .agt-open-card__foot {
   display: flex;
+  margin-top: auto;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -3875,6 +3838,7 @@ button:is(.agt-type-chip, .agt-type-tile) {
 .agt-card {
   position: relative;
   width: calc(var(--card-w) * 1px);
+  max-width: 100%;
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   overflow: hidden;
@@ -3932,16 +3896,16 @@ button:is(.agt-type-chip, .agt-type-tile) {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 44px;
+  min-height: var(--caption-height, 44px);
   box-sizing: border-box;
-  padding: 12px 12px 12px;
+  padding: var(--space-3);
 }
 
 .agt-card__name {
   flex: 1;
   min-width: 0;
-  font-size: 12px;
-  font-weight: 400;
+  font-size: var(--ui-font-size);
+  font-weight: var(--font-weight-regular);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4169,8 +4133,8 @@ button.agt-disc-mark:hover {
   background: var(--disc-bg);
   color: var(--disc-fg);
   font: inherit;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--ui-font-size);
+  font-weight: var(--font-weight-medium);
   cursor: pointer;
   box-shadow: 0 6px 18px var(--disc-shadow);
 }
@@ -4178,7 +4142,7 @@ button.agt-disc-mark:hover {
 .agt-disc-pill__key {
   font-family: var(--font-mono);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--font-weight-regular);
   color: var(--disc-fg3);
   border: 1px solid var(--disc-bd);
   border-radius: 4px;
@@ -4215,8 +4179,8 @@ button.agt-disc-mark:hover {
   background: none;
   padding: 0;
   font: inherit;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--ui-font-size);
+  font-weight: var(--font-weight-medium);
   color: var(--disc-bl);
   cursor: pointer;
 }
@@ -4291,15 +4255,12 @@ button.agt-disc-mark:hover {
 
 .agt-disc-pop__cancel {
   flex: none;
-  height: 28px;
+  min-height: 30px;
   border-radius: var(--radius-md);
   font: inherit;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--ui-font-size);
+  font-weight: var(--font-weight-medium);
   cursor: pointer;
-}
-
-.agt-disc-pop__cancel {
   padding: 0 12px;
   border: 1px solid var(--disc-bd);
   background: var(--disc-bg);
@@ -4531,20 +4492,17 @@ button.agt-disc-mark:hover {
   color: var(--disc-rd); font-size: 12px;
 }
 .agt-disc-fail span { flex: 1; min-width: 0; }
-.agt-disc-fail button {
-  flex: none; height: 24px; padding: 0 8px; border: 1px solid var(--disc-rdbd); border-radius: var(--radius-sm);
-  background: var(--disc-bg); color: var(--disc-fg); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
-}
-
 .agt-disc-card__actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding-left: 10px; }
-.agt-disc-card__reply {
-  height: 27px; padding: 0 12px; border: 1px solid var(--disc-bd); border-radius: var(--radius-md);
-  background: var(--disc-bg); color: var(--disc-fg); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+.agt-disc-fail button,
+.agt-disc-card__reply,
+.agt-disc-card__done,
+.agt-disc-reply__cancel {
+  flex: none; min-height: 30px; padding: 0 10px; border: 1px solid var(--disc-bd); border-radius: var(--radius-md);
+  background: var(--disc-bg); color: var(--disc-fg); font: inherit;
+  font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); cursor: pointer;
 }
-.agt-disc-card__done {
-  height: 27px; padding: 0 10px; border: none; border-radius: var(--radius-md); background: none;
-  color: var(--disc-fg2); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
-}
+.agt-disc-fail button { border-color: var(--disc-rdbd); }
+.agt-disc-card__done { border-color: transparent; background: none; color: var(--disc-fg2); }
 .agt-disc-card__done:hover { background: var(--disc-bg3); }
 .agt-disc-card__jump {
   flex: none; width: 26px; height: 26px; border: 1px solid var(--disc-bd); border-radius: var(--radius-md);
@@ -4558,8 +4516,6 @@ button.agt-disc-mark:hover {
   flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 4px;
   font-size: 12px; color: var(--disc-fg3);
 }
-.agt-disc-reply__cancel { flex: none; height: 26px; border-radius: var(--radius-sm); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
-.agt-disc-reply__cancel { padding: 0 10px; border: 1px solid var(--disc-bd); background: var(--disc-bg); color: var(--disc-fg); }
 .agt-disc-card button:focus-visible,
 .agt-disc-fail button:focus-visible { outline: 2px solid var(--disc-bl); outline-offset: 2px; }
 

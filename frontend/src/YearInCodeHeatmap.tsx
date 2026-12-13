@@ -134,17 +134,19 @@ const CommitPopover = forwardRef<HTMLDivElement, {
   state: PopoverState;
   onClose: () => void;
 }>(function CommitPopover({ day, clientX, clientY, state, onClose }, ref) {
-  // Anchor below-and-right of the click, then clamp to the viewport
-  // so a click near the right edge of the card doesn't render the
-  // popover off-screen.
-  const WIDTH = 360;
-  const left = Math.max(8, Math.min(window.innerWidth - WIDTH - 8, clientX + 8));
-  const top = Math.min(window.innerHeight - 80, clientY + 12);
+  // Keep the list on the side of the cell with more room so its actions stay reachable.
+  const above = clientY > window.innerHeight / 2;
+  const offset = (above ? window.innerHeight - clientY : clientY) + 8;
   return (
     <div
       ref={ref}
       className="home-heatmap__popover"
-      style={{ left, top, width: WIDTH }}
+      style={{
+        width: 'min(360px, 100vw - 16px)',
+        left: `clamp(8px, ${clientX + 8}px, 100vw - 368px)`,
+        [above ? 'bottom' : 'top']: offset,
+        maxHeight: `min(320px, 100vh - ${offset + 8}px)`,
+      }}
       role="dialog"
       aria-label={`Commits on ${formatHeatmapDate(day.date)}`}
     >

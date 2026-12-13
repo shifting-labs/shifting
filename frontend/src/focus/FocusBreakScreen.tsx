@@ -99,7 +99,7 @@ export function FocusBreakScreen({ companion, remainingSeconds, durationSeconds,
           ? <WindowsUpdate remainingSeconds={remainingSeconds} durationSeconds={durationSeconds} />
           : <BreakCompanion key={companion} locked={locked} exiting={exiting} onArrived={companionArrived} onExited={onExited} />}
       </div>
-      <Button variant="outline" size="sm" ref={dismissButton} type="button" className="sh-button focus-break__dismiss" aria-label="Dismiss"
+      <Button variant="outline" size="sm" ref={dismissButton} type="button" className="sh-button focus-break__dismiss bg-popover dark:bg-popover hover:bg-muted dark:hover:bg-muted shadow-md" aria-label="Dismiss"
         aria-describedby={exiting ? undefined : timerId} onClick={requestDismiss}>
         Dismiss{!exiting && <><span aria-hidden="true"> · </span><span id={timerId} className="focus-break__timer" role="timer"
           aria-label="Break time remaining" aria-live="off">{formatFocusTime(remainingSeconds)}</span></>}

@@ -16,9 +16,7 @@ import { flushSync } from 'react-dom';
 import { createFixtureRoot } from './reactFixture';
 import { workspaceFixture } from '../workspaces/fixtures/workspace';
 import AddRepoModal from '../AddRepoModal';
-import '../css/agent-review.css';
-import '../css/base.css';
-import '../css/modals.css';
+import '../index.css';
 import AgentReviewTab from '../pulls/agent-review/AgentReviewTab';
 import type { PullRequestDetailDto, RepositorySearchResultDto, WatchRepositoryCommand, WatchRepositoryPreviewDto, WatchRepositoryTopology, WorkspaceDto } from '../types';
 import { assert, settle, element as requiredElement } from './harness';
@@ -78,6 +76,8 @@ export async function run(): Promise<string[]> {
     render();
     await click('dialog.modal');
     assert(closes === 0 && host.textContent?.includes('Searching…'), 'Background clicks must preserve a pending search');
+    assert(host.querySelector('[aria-label="Repository provider"] [aria-checked="true"]')?.textContent === 'GitHub',
+      'The repository search must show its active provider');
     search.resolve([result, otherResult]);
     for (let i = 0; i < 30 && !host.querySelector('.modal-repo-row'); i++) await settle();
     await click('.modal-repo-row');
@@ -88,6 +88,8 @@ export async function run(): Promise<string[]> {
     await settle();
     await click('dialog.modal');
     assert(host.querySelector('.modal-preview__confirm') !== null && commands.length === 0, 'Background clicks must preserve confirmation without starting Watch');
+    const returnActions = Array.from(host.querySelectorAll('dialog button')).filter(button => /Back|Search/.test(button.textContent ?? ''));
+    assert(returnActions.length === 1 && returnActions[0].textContent === 'Back', 'The preview must have a single route back to search');
     await click('.modal-preview__confirm');
     await click('dialog.modal');
     await click('.modal__close');

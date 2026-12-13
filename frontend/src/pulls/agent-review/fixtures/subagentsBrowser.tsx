@@ -195,6 +195,13 @@ export async function run(local = false): Promise<string> {
       'Back must show the existing active and completed agent lists');
     click('Changes'); await settle();
     assert(panel()?.hidden === true && tab() !== null, 'Switching back to a panel view must retain the Subagents tab');
+    const inactive = fixtureElement<HTMLElement>('.tb-extra', slot, 'The inactive tab stays in the bar');
+    const close = fixtureElement<HTMLButtonElement>('.tb-extra__close', inactive, 'The tab has a close action');
+    const width = inactive.getBoundingClientRect().width;
+    fixtureElement<HTMLButtonElement>('[role="tab"]', inactive, 'The tab can receive keyboard focus').focus();
+    const focusedWidth = inactive.getBoundingClientRect().width;
+    assert(getComputedStyle(close).visibility === 'visible' && focusedWidth === width && width === pill.width,
+      `Close must be visible without shifting the tab. Active ${pill.width}, inactive ${width}, focused ${focusedWidth}, close ${getComputedStyle(close).visibility}`);
     click('Tears of time'); await settle();
     const code = host.querySelector('.pull-detail__code');
     chip('Abort contract', conversation).click(); await settle();

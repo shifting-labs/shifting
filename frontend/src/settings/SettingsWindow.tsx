@@ -419,9 +419,11 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
           {section === 'models' && (models === null || modelsScope !== modelWorkspaceId) && (
             <div className="setw-page">
               <h1>Models</h1>
-              {error !== null && <div className="setw-error" role="alert">{error}</div>}
-              <div className="setw-row-empty">Loading saved models…</div>
-              {error !== null && <Button variant="outline" type="button" className="setw-btn" onClick={() => loadModels(true)}>Try again</Button>}
+              {error === null ? <div className="setw-row-empty">Loading saved models…</div> : (
+                <div className="setw-error" role="alert">{error}
+                  <Button variant="outline" type="button" className="setw-btn" onClick={() => loadModels(true)}>Try again</Button>
+                </div>
+              )}
             </div>
           )}
           {section === 'models' && models !== null && modelsScope === modelWorkspaceId && (

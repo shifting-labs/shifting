@@ -140,6 +140,7 @@ describe('watch repository fork consent', () => {
     });
 
     expect(html).toContain('Shifting will clone octocat/repository directly, follow its commits, issues and pull requests, and publish work branches to this repository.');
+    expect(html).not.toContain('Repository workflow');
     expect(html).not.toContain('Personal fork');
     expect(html).toContain('Direct clone requires write permission');
     confirm.props.onClick?.({} as MouseEvent<HTMLButtonElement>);

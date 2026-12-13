@@ -77,10 +77,10 @@ export default function JiraPage() {
   return <div className="setw-page jira-settings">
     <h1><JiraIcon size={26} />Jira</h1>
     <p className="jira-settings__intro">Connect your Atlassian accounts to see sprint tickets, update fields, and start development in Shifting.</p>
-    {error && <div className="setw-error" role="alert">{error}<button type="button" className="setw-link" onClick={load}>Retry</button></div>}
+    {error && <div className="setw-error" role="alert">{error}<button type="button" className="sh-button setw-btn" onClick={load}>Retry</button></div>}
     <div className="setw-section jira-settings__toolbar"><span className="setw-section-title">Accounts</span>{configured && <Button variant="outline" type="button" className="setw-btn" disabled={busy !== null || tokenForm !== null} onClick={() => { void signIn(); }}>{busy === 'add' ? 'Opening sign-in…' : 'Sign in with browser'}</Button>}<Button type="button" className="setw-btn-primary" disabled={busy !== null || tokenForm !== null} onClick={() => { setError(null); setTokenForm('new'); }}><Plus size={14} />Add account</Button></div>
     {tokenForm !== null && <JiraTokenForm key={tokenForm === 'new' ? 'new' : tokenForm.id} connection={tokenForm === 'new' ? null : tokenForm} busy={busy !== null} onSave={saveToken} onCancel={() => setTokenForm(null)} />}
-    {connections === null ? <div className="setw-row-empty">Loading accounts…</div> : connections.length === 0 ? tokenForm === null && <SettingsCard><div className="setw-row-empty">No Jira accounts connected. Add your Jira site and personal API token to get started.</div></SettingsCard>
+    {connections === null ? error === null && <div className="setw-row-empty">Loading accounts…</div> : connections.length === 0 ? tokenForm === null && <SettingsCard><div className="setw-row-empty">No Jira accounts connected. Add your Jira site and personal API token to get started.</div></SettingsCard>
       : connections.map(connection => <JiraAccountCard key={connection.id} connection={connection} busy={busy !== null || tokenForm !== null} onChanged={changed} onReconnect={() => { if (connection.authType === 'api_token') { setError(null); setTokenForm(connection); } else void signIn(connection.id); }} onRemove={() => { void remove(connection.id); }} />)}
     <p className="setw-footnote">Removing an account keeps its development task history.</p>
     <p className="setw-footnote">Jira sprint and backlog lists refresh every 10 minutes. <a href={host.generalSettingsUrl}>Manage quiet hours in General</a>.</p>

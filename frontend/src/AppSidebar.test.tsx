@@ -252,11 +252,12 @@ describe('global pinned items', () => {
     expect(render(null)).not.toContain(pull.title);
   });
 
-  it('keeps the Pinned heading even with nothing pinned', () => {
+  it('keeps the empty Pinned heading without a disclosure button or an empty navigation landmark', () => {
     storage();
     const markup = render(null);
-    expect(markup).toContain('aria-label="Pinned items" aria-expanded="true"');
-    expect(navLabels(markup, 'Pinned navigation')).toEqual([]);
+    expect(markup).toContain('>Pinned</div>');
+    expect(markup).not.toContain('aria-label="Pinned items"');
+    expect(markup).not.toContain('aria-label="Pinned navigation"');
   });
 
   it('opens a pinned pull request or issue as the page beside the list unless Card is chosen, and tickets and tasks over the page', () => {

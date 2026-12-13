@@ -664,7 +664,7 @@
 
 .picks-sheet__chip {
   display: inline-flex;
-  height: 24px;
+  height: 28px;
   flex: none;
   align-items: center;
   gap: 4px;
@@ -673,8 +673,7 @@
   border-radius: 9999px;
   background: transparent;
   color: var(--muted-foreground);
-  font: inherit;
-  font-size: 12px;
+  font: var(--control-font);
   cursor: pointer;
 }
 
@@ -1045,7 +1044,7 @@
 
 .stretch__next {
   display: inline-flex;
-  height: 24px;
+  height: 28px;
   flex: none;
   align-items: center;
   gap: 4px;
@@ -1054,9 +1053,7 @@
   border-radius: 9999px;
   background: var(--fill);
   color: var(--foreground);
-  font: inherit;
-  font-size: 12px;
-  line-height: 1;
+  font: var(--control-font);
   white-space: nowrap;
   cursor: pointer;
 }

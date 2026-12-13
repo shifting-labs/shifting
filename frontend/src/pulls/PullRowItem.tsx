@@ -107,14 +107,16 @@ function Meta({ row }: { row: PullRow }) {
   const owner = row.repo.split('/')[0] ?? row.repo;
   return (
     <span className="pull-row__meta">
-      <Avatar login={owner} size={16} />
-      <span className="pull-row__meta-name" title={row.repo}>{row.repo}</span>
-      <span>·</span>
-      <Avatar login={row.author} size={16} />
-      <span className="pull-row__meta-name" title={row.author}>{row.author}</span>
-      <span>·</span>
+      <span className="pull-row__identity">
+        <Avatar login={owner} size={16} />
+        <span className="pull-row__meta-name" title={row.repo}>{row.repo}</span>
+      </span>
+      <span className="pull-row__identity">
+        <Avatar login={row.author} size={16} />
+        <span className="pull-row__meta-name" title={row.author}>{row.author}</span>
+      </span>
       <span className="pull-row__meta-time">{row.time}</span>
-      {row.review && <><span>·</span><span className="pull-row__review">{row.review}</span></>}
+      {row.review && <span className="pull-row__review">{row.review}</span>}
     </span>
   );
 }

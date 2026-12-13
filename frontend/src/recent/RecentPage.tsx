@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
+import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { clock } from '@shifting/ui/displayText';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowUpRight, Calendar as CalendarIcon, Check, ChevronDown, Copy, Layers, Search } from 'lucide-react';
@@ -96,6 +97,11 @@ export default function RecentPage({ active = true, onOpenRow }: {
   const [changes, setChanges] = useState<Record<string, RecentChangeDto>>({});
   const [workspaces, setWorkspaces] = useState<WorkspaceDto[]>([]);
   const [menu, setMenu] = useState<'range' | 'workspace' | 'action' | null>(null);
+  const menuRef = usePopoverDismiss(event => {
+    const trigger = menuRef.current?.previousElementSibling;
+    if (event instanceof KeyboardEvent && trigger instanceof HTMLButtonElement) trigger.focus();
+    setMenu(null);
+  }, true, active && menu !== null);
   // The signed-in account Home last read, so your own rows show your face beside "you"; read on each render, since Recent mounts first.
   const me = getCached<UserProfileDto>(ATTENTION_SEED.profile) ?? null;
 
@@ -241,14 +247,14 @@ export default function RecentPage({ active = true, onOpenRow }: {
 
   const menuButton = (id: 'range' | 'workspace', icon: ReactNode, label: string, extra?: string) => (
     <button type="button" className={`rc-tool${extra ? ` ${extra}` : ''}`} aria-haspopup="menu" aria-expanded={menu === id}
-      onClick={() => setMenu(menu === null ? id : null)}>
-      {icon}{label}<ChevronDown size={14} className="rc-tool__chevron" aria-hidden="true" />
+      onClick={() => setMenu(menu === id ? null : id)}>
+      {icon}<span className="rc-tool__label" title={label}>{label}</span><ChevronDown size={14} className="rc-tool__chevron" aria-hidden="true" />
     </button>
   );
 
   return (
-    <div className="rc-page" style={active ? undefined : { display: 'none' }} onClick={() => setMenu(null)}>
-      <header className="rc-head" onClick={event => event.stopPropagation()}>
+    <div className="rc-page" style={active ? undefined : { display: 'none' }}>
+      <header className="rc-head">
         <div className="rc-head__row">
           <h1>Recent</h1>
           <div className="rc-head__tools">
@@ -256,7 +262,7 @@ export default function RecentPage({ active = true, onOpenRow }: {
               {menuButton('range', <CalendarIcon size={14} className="rc-tool__icon" aria-hidden="true" />,
                 RANGE_OPTIONS.find(option => option.key === range)?.label ?? 'Last 7 days', 'rc-range')}
               {menu === 'range' && (
-                <div className="rc-menu" role="menu">
+                <div ref={menuRef} className="rc-menu" role="menu">
                   {RANGE_OPTIONS.map(option => (
                     <button key={option.key} type="button" role="menuitemradio" aria-checked={range === option.key}
                       onClick={() => { setRange(option.key); setMenu(null); }}>
@@ -267,11 +273,11 @@ export default function RecentPage({ active = true, onOpenRow }: {
                 </div>
               )}
             </span>
-            <span className="rc-menu-anchor">
+            {(workspaces.length > 0 || workspace !== '') && <span className="rc-menu-anchor">
               {menuButton('workspace', <Layers size={14} className="rc-tool__icon" aria-hidden="true" />,
                 workspaces.find(item => item.id === workspace)?.name ?? 'All workspaces')}
               {menu === 'workspace' && (
-                <div className="rc-menu" role="menu">
+                <div ref={menuRef} className="rc-menu" role="menu">
                   <button type="button" role="menuitemradio" aria-checked={workspace === ''}
                     onClick={() => { setWorkspace(''); setMenu(null); }}>
                     <span className="rc-menu__check">{workspace === '' && <Check size={14} aria-hidden="true" />}</span>All workspaces
@@ -284,7 +290,7 @@ export default function RecentPage({ active = true, onOpenRow }: {
                   ))}
                 </div>
               )}
-            </span>
+            </span>}
             <label className="rc-search">
               <Search size={14} aria-hidden="true" />
               <input type="search" placeholder="Search" aria-label="Search recent" value={narrow} onChange={event => setNarrow(event.target.value)} />
@@ -300,11 +306,11 @@ export default function RecentPage({ active = true, onOpenRow }: {
             </span>
             <span className="rc-menu-anchor">
               <button type="button" className="rc-chip" aria-pressed={action !== ''} aria-haspopup="menu" aria-expanded={menu === 'action'}
-                onClick={() => setMenu(menu === null ? 'action' : null)}>
+                onClick={() => setMenu(menu === 'action' ? null : 'action')}>
                 {ACTION_OPTIONS.find(option => option.value === action)?.label ?? 'Any action'}<ChevronDown size={12} className="rc-tool__chevron" aria-hidden="true" />
               </button>
               {menu === 'action' && (
-                <div className="rc-menu is-left" role="menu">
+                <div ref={menuRef} className="rc-menu is-left" role="menu">
                   {ACTION_OPTIONS.map(option => (
                     <button key={option.value || 'any'} type="button" role="menuitemradio" aria-checked={action === option.value}
                       onClick={() => { setAction(option.value); setMenu(null); }}>
@@ -446,16 +452,16 @@ export function Row({ row, change, link = null, me = null, open, onToggle, onOpe
             {/* Pin puts a task back in the sidebar, whatever its age. */}
             {taskId !== undefined && row.workspaceId !== null && <PinButton item={{ key: `task:${taskId}`, title: row.title, reference: 'Task',
               target: { kind: 'task', workspaceId: row.workspaceId, taskId } }} />}
-            <Button variant="outline" size="xs" type="button" onClick={event => {
+            <Button variant="outline" size="sm" className="rc-copy h-7 px-2" type="button" title="Copy link" onClick={event => {
               event.stopPropagation();
               copy('link', row.htmlUrl ?? '');
             }}><Copy size={12} aria-hidden="true" />{copied === 'link' ? 'Copied' : 'Link'}</Button>
-            <Button variant="outline" size="xs" type="button" onClick={event => {
+            <Button variant="outline" size="sm" className="rc-copy h-7 px-2" type="button" title="Copy as Markdown" onClick={event => {
               event.stopPropagation();
               copy('markdown', rowMarkdown(row));
             }}><Copy size={12} aria-hidden="true" />{copied === 'markdown' ? 'Copied' : 'Markdown'}</Button>
             {row.htmlUrl && (
-              <Button variant="outline" size="xs" type="button" aria-label="Open in browser" onClick={event => {
+              <Button variant="outline" size="icon-xs" type="button" aria-label="Open in browser" onClick={event => {
                 event.stopPropagation();
                 void window.bridge.openInAppBrowser(row.htmlUrl ?? '');
               }}><ArrowUpRight size={12} aria-hidden="true" /></Button>
@@ -466,7 +472,7 @@ export function Row({ row, change, link = null, me = null, open, onToggle, onOpe
       </div>
       {open && row.snippet && (
         <div className="rc-wrote">
-          <div className="rc-wrote__head">WHAT YOU WROTE · {clock(row.touchedAt)}</div>
+          <div className="rc-wrote__head">What you wrote · {clock(row.touchedAt)}</div>
           <div className="rc-wrote__body">“{row.snippet}”</div>
           <div className="rc-wrote__actions">
             <Button variant="outline" size="xs" type="button"

@@ -137,40 +137,20 @@
      across the PR detail surfaces. */
   --pr-code-font-size: var(--code-font-size);
 
-  /* ── Design tokens ──────────────────────────────────────────────────
-     Geometric + typographic scales shared across every theme.  Add new
-     CSS one-off values here first; reach for raw px only when the scale
-     genuinely doesn't fit.
-
-     The scales were derived from an audit of all per-surface CSS files —
-     they collapse 18 distinct font sizes, 14 radii, and 14 gap values
-     into the canonical set below.  Subsequent sweeps replace raw values
-     with these tokens one stylesheet at a time. */
-
-  /* Type scale */
-  --font-size-sm:  12px; /* compact supporting text */
-  --font-size-lg:  14px; /* section headings */
-  --font-size-xl:  18px; /* page titles */
   --window-row-height: 40px;
 
   /* One visual contract for every app left navigation. */
-  --left-nav-font-weight: 400;
-  --left-nav-row-padding: 6px 8px;
-  --left-nav-row-gap: 8px;
+  --left-nav-font-weight: var(--font-weight-regular);
+  --left-nav-group-inset: var(--space-1);
+  --left-nav-row-inset: 6px;
+  --left-nav-row-padding: 6px var(--left-nav-row-inset);
+  --left-nav-row-gap: var(--space-2);
   --left-nav-row-radius: var(--radius-md);
   --left-nav-row-line-height: 20px;
   /* The shell's dividers, the columns' edges and each page's top bar, are one hairline: a single device pixel on a Retina screen. */
   --divider-width: 0.5px;
-  --left-nav-group-padding: 6px 8px;
+  --left-nav-group-padding: 0 var(--left-nav-group-inset);
   --left-nav-group-gap: 1px;
-
-  /* Spacing scale — 4 px grid */
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 20px;
-  --space-6: 24px;
 
   /* Motion */
   --motion-fast: 80ms ease-out;
@@ -232,9 +212,9 @@ textarea {
   background: var(--background);
   color: var(--foreground);
   box-shadow: var(--shadow-xs);
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  line-height: 1;
+  font-size: var(--ui-font-size);
+  font-weight: var(--font-weight-medium);
+  line-height: 20px;
   white-space: nowrap;
   transition: background var(--motion-fast), border-color var(--motion-fast), box-shadow var(--motion-fast);
 }
@@ -314,17 +294,16 @@ svg.lucide { stroke-width: 1.7; }
   flex: none;
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 14px 28px 0;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-6) 0;
 }
 
 .sh-page-header__title {
   margin: 0;
   color: var(--foreground);
-  font-size: 24px;
-  font-weight: 600;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
   line-height: 32px;
-  letter-spacing: -0.2px;
 }
 
 /* A zero basis gives the meta line only the leftover room, so it truncates before the title does. */
@@ -354,14 +333,14 @@ svg.lucide { stroke-width: 1.7; }
   align-items: flex-end;
   gap: 16px;
   margin-top: 8px;
-  padding: 0 28px;
+  padding: 0 var(--space-6);
   border-bottom: 1px solid var(--border);
 }
 
 .sh-page-tabs__list {
   flex: none;
   display: flex;
-  gap: 22px;
+  gap: var(--space-5);
 }
 
 .sh-page-tabs__tools {
@@ -379,13 +358,14 @@ svg.lucide { stroke-width: 1.7; }
   align-items: center;
   gap: 6px;
   margin-bottom: -1px;
-  padding: 8px 0 8px;
+  padding: var(--space-2) 0;
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--muted-foreground);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--ui-font-size);
+  font-weight: var(--font-weight-medium);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -395,7 +375,6 @@ svg.lucide { stroke-width: 1.7; }
 .sh-page-tabs__tab[aria-selected="true"] {
   border-bottom-color: var(--foreground);
   color: var(--foreground);
-  font-weight: 600;
 }
 
 .sh-page-tabs__tab:focus-visible {
@@ -410,9 +389,10 @@ svg.lucide { stroke-width: 1.7; }
   border-radius: 9999px;
   background: var(--muted);
   color: var(--foreground);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 17px;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
   text-align: center;
 }
 
@@ -422,8 +402,8 @@ svg.lucide { stroke-width: 1.7; }
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 10px;
-  padding: 10px 28px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-6);
   border-bottom: 1px solid var(--border);
 }
 
@@ -435,7 +415,7 @@ svg.lucide { stroke-width: 1.7; }
   background: var(--background);
   color: var(--foreground);
   box-shadow: var(--shadow-xs);
-  font-size: 12px;
+  font-size: var(--ui-font-size);
   transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
 }
 
@@ -687,6 +667,7 @@ samp {
 }
 
 .app-sidebar {
+  --sidebar-inset: calc(var(--left-nav-group-inset) + var(--left-nav-row-inset));
   position: relative;
   display: flex;
   width: 320px;
@@ -811,6 +792,7 @@ samp {
   border-radius: var(--left-nav-row-radius);
   background: transparent;
   color: var(--foreground);
+  font-size: var(--ui-font-size);
   font-weight: var(--left-nav-font-weight);
   line-height: var(--left-nav-row-line-height);
   text-align: left;
@@ -818,8 +800,8 @@ samp {
 
 .app-sidebar__item > span:first-child {
   display: inline-flex;
-  width: 17px;
-  flex: 0 0 17px;
+  width: 16px;
+  flex: 0 0 16px;
   justify-content: center;
   color: var(--muted-foreground);
 }
@@ -840,7 +822,11 @@ samp {
 .app-sidebar__item.is-active {
   background: var(--sidebar-accent);
   color: var(--foreground);
+  font-weight: var(--font-weight-medium);
 }
+.app-sidebar__item.is-active > span:first-child { color: inherit; }
+/* Back to app sits outside the settings nav. */
+.app-sidebar > .app-sidebar__item { width: auto; margin: 0 var(--left-nav-group-inset); }
 .app-sidebar__badge {
   margin-left: auto;
   padding: 0 6px;
@@ -880,13 +866,13 @@ samp {
 
 .app-sidebar__pinned { min-height: 0; flex: 0 1 auto; }
 /* The work list's header: the open workspace, when there is one. */
-.app-sidebar__head { display: flex; align-items: center; gap: 4px; padding-right: 10px; }
+.app-sidebar__head { display: flex; align-items: center; gap: var(--space-1); }
 .work-filter__count { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; }
 .work-filter__clear { display: inline-flex; flex: none; padding: 2px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); }
 .work-filter__clear:hover { color: var(--foreground); background: var(--sidebar-accent); }
 /* Focus starts each earlier day with a short line; the day's name shows under the pointer, with keyboard focus, or while folded. */
-.focus-day { display: flex; align-items: center; gap: 8px; width: 100%; height: 24px; padding: 0 8px 0 9px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); font: inherit; font-size: 12px; line-height: 16px; text-align: left; cursor: pointer; }
-.focus-day__line { flex: none; width: 18px; height: 1px; background: var(--border); }
+.focus-day { display: flex; align-items: center; gap: var(--left-nav-row-gap); width: 100%; height: 24px; padding: 0 var(--left-nav-row-inset); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); font: inherit; font-size: var(--font-size-sm); line-height: 16px; text-align: left; cursor: pointer; }
+.focus-day__line { flex: none; width: 16px; height: 1px; background: var(--border); }
 .focus-day__label { display: none; align-items: center; gap: 4px; }
 .focus-day:is(:hover, :focus-visible, .is-folded) .focus-day__label { display: inline-flex; }
 .focus-day:is(:hover, :focus-visible, .is-folded) .focus-day__line { background: var(--muted-foreground); }
@@ -925,19 +911,23 @@ samp {
 .nav-row:is(:hover, :has(:focus-visible), :has(.task-row__menu[aria-expanded="true"])) .app-sidebar__meta { display: inline; }
 .nav-row:is(:hover, :has(:focus-visible), :has(.task-row__menu[aria-expanded="true"])) > .app-sidebar__item { padding-right: 34px; background: var(--sidebar-accent); }
 .nav-row:is(:hover, :has(:focus-visible)) .task-row__menu { opacity: 1; }
+.app-sidebar__task-sections > section + section { margin-top: var(--space-2); }
 .app-sidebar__pinned-heading {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-1);
   width: 100%;
-  padding: 8px 16px 4px;
+  min-height: 28px;
+  padding: 0 var(--sidebar-inset);
   border: 0;
   background: transparent;
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  line-height: 16px;
   text-align: left;
 }
-.app-sidebar__pinned-heading > svg:first-child { display: none; }
+button.app-sidebar__pinned-heading:hover { color: var(--foreground); }
 .app-sidebar__pinned-heading:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .pin-button {
   display: inline-flex;
@@ -955,12 +945,11 @@ samp {
 .pin-button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 
 .app-sidebar__brand {
-  padding: 10px 16px 6px;
-  font-size: 12px;
-  font-weight: 500;
+  padding: var(--space-3) var(--left-nav-row-inset) var(--space-1);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  line-height: 16px;
   color: var(--muted-foreground);
-  /* Wide tracking existed to keep 11px bold legible; at this size it only looks loose. */
-  letter-spacing: 0.2px;
 }
 
 .app-sidebar__ws-head {
@@ -968,7 +957,7 @@ samp {
   width: 100%;
   align-items: center;
   gap: 8px;
-  padding: 8px 16px 10px;
+  padding: var(--space-1) var(--sidebar-inset);
   border: 0;
   background: transparent;
   color: inherit;
@@ -1007,24 +996,29 @@ samp {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  padding-block: var(--space-1) var(--space-3);
 }
 
 .app-sidebar__search {
   display: flex;
+  flex: none;
+  height: 32px;
   align-items: center;
-  gap: 8px;
-  margin: 2px 10px 6px;
-  padding: 4px 8px;
-  border: 1px solid var(--border);
+  gap: var(--space-2);
+  margin: var(--space-2) var(--space-2) var(--space-1);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--input);
   border-radius: var(--radius-md);
-  background: var(--card);
+  background: light-dark(var(--background), var(--control));
   color: var(--muted-foreground);
 }
 
+.app-sidebar__search > svg { width: 16px; height: 16px; flex: none; }
 .app-sidebar__search:focus-within { border-color: var(--ring); }
 
 .app-sidebar__search input {
   width: 100%;
+  min-width: 0;
   padding: 0;
   border: 0;
   outline: none;
@@ -1034,7 +1028,8 @@ samp {
   font-size: 14px;
 }
 
-.app-sidebar__picker { position: relative; padding: 0 0 2px; }
+.app-sidebar__picker { position: relative; padding-bottom: var(--space-1); }
+.app-sidebar__head > .app-sidebar__switcher { padding-bottom: 0; }
 
 .app-sidebar__empty { padding: 10px 12px; color: var(--muted-foreground); font-size: 12px; }
 
@@ -1123,39 +1118,6 @@ input, textarea, select { accent-color: var(--primary); }
 /* Class layout rules must not reveal a closed native dialog. */
 dialog:not([open]) { display: none; }
 
-/* ── Sidebar ──────────────────────────────────────────────────────────────── */
-
-:root .app-sidebar__item { font-size: 14px; }
-/* Back to app sits outside the nav, so it needs the nav's own side padding to line up. */
-:root .app-sidebar > .app-sidebar__item { width: auto; margin: 0 8px; }
-:root .app-sidebar__item > span:first-child { width: 16px; flex-basis: 16px; }
-:root .app-sidebar__item.is-active { font-weight: 500; }
-:root .app-sidebar__item.is-active > span:first-child { color: inherit; }
-
-:root .app-sidebar__brand {
-  padding: 16px 8px 8px;
-  color: var(--muted-foreground);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 16px;
-  letter-spacing: normal;
-}
-
-:root .app-sidebar__search {
-  height: 36px;
-  gap: 8px;
-  margin: 8px 8px 0;
-  padding: 0 12px;
-  border-color: var(--input);
-  border-radius: var(--radius-md);
-  background: light-dark(var(--background), var(--control));
-  box-shadow: var(--shadow-xs);
-}
-
-:root .app-sidebar__search > svg { width: 16px; height: 16px; flex: none; }
-:root .app-sidebar__search input { font-size: 14px; }
-:root .app-sidebar__picker { padding-bottom: 8px; }
-
 /* The app's shared fields, as Slate draws its Input, Textarea and Select. */
 :root :is(.sh-input, .setw-input, .jira-field, .sm-input, .modal__search, .onboarding__input, .mem-select, .mw-select) {
   border: 1px solid var(--input);
@@ -1167,4 +1129,4 @@ dialog:not([open]) { display: none; }
 /* Slate's focused field: its border and a halo. A field inside a frame of its own turns this off. */
 :is(input:not([type='checkbox'], [type='radio'], [type='range']), textarea, select):focus-visible { border-color: var(--ring); outline: var(--field-focus-halo) solid color-mix(in oklab, var(--ring) 50%, transparent); outline-offset: 0; }
 :root :is(input, textarea, select)[aria-invalid='true'] { border-color: var(--destructive); outline-color: color-mix(in oklab, var(--destructive) 20%, transparent); }
-:root :is(input, textarea)::placeholder { color: var(--muted-foreground); opacity: 1; }
+:root :is(input, textarea)::placeholder { color: var(--muted-foreground); font-weight: var(--font-weight-placeholder); opacity: 1; }

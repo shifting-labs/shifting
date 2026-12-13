@@ -58,41 +58,33 @@ export default function ChangesView({ workspaceId, onCommitted }: {
     deletions: file.deletions,
     patch: file.patch ?? null,
   })), [files]);
-  const totals = files.reduce(
-    (sum, file) => ({ additions: sum.additions + file.additions, deletions: sum.deletions + file.deletions }),
-    { additions: 0, deletions: 0 },
-  );
+  const commitLabel = `Commit to ${status?.branch ?? '…'}`;
 
   return (
     <div className="cmt-changes">
-      <div className="cmt-changes-workbar">
-        <div className="cmt-changes-summary">
-          {files.length} changed files · +{totals.additions} −{totals.deletions} · uncommitted
-        </div>
-        <div className="cmt-commit-box">
-          {error && <div className="cmt-error" role="alert">{error}</div>}
-          <input
-            disabled={busy}
-            value={summary}
-            placeholder="Summary (required)"
-            onChange={event => setSummary(event.target.value)}
-          />
-          <textarea
-            disabled={busy}
-            rows={3}
-            value={description}
-            placeholder="Description"
-            onChange={event => setDescription(event.target.value)}
-          />
-          <Button size="sm"
-            type="button"
-            className="cmt-btn-green cmt-commit-btn"
-            disabled={busy || !summary.trim() || files.length === 0}
-            onClick={() => { void commit(); }}
-          >
-            Commit to {status?.branch ?? '…'}
-          </Button>
-        </div>
+      {error && <div className="cmt-error" role="alert">{error}</div>}
+      <div className="cmt-commit-box">
+        <input
+          disabled={busy}
+          value={summary}
+          placeholder="Summary (required)"
+          onChange={event => setSummary(event.target.value)}
+        />
+        <textarea
+          disabled={busy}
+          rows={3}
+          value={description}
+          placeholder="Description"
+          onChange={event => setDescription(event.target.value)}
+        />
+        <Button size="sm"
+          type="button"
+          className="cmt-btn-green cmt-commit-btn"
+          disabled={busy || !summary.trim() || files.length === 0}
+          onClick={() => { void commit(); }}
+        >
+          <span className="truncate" title={commitLabel}>{commitLabel}</span>
+        </Button>
       </div>
       {status !== null && files.length === 0
         ? <div className="cmt-loading">The working tree is clean.</div>

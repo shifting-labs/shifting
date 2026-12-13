@@ -1,11 +1,11 @@
 /* Jira keeps account consent and site identity together in the integration settings. */
 .jira-settings h1 { display: flex; align-items: center; gap: 10px; }
-.jira-settings__intro { color: var(--muted-foreground); font-size: 14px; line-height: 1.6; margin: -10px 0 24px; }
+.jira-settings__intro { color: var(--muted-foreground); font-size: var(--ui-font-size); line-height: 20px; margin: 0 0 var(--space-4); }
 .jira-settings__toolbar { flex-wrap: wrap; }
 .jira-settings .setw-btn-primary { display: inline-flex; align-items: center; gap: 6px; }
 .jira-token-form { display: grid; gap: 8px; padding: 16px; }
 .jira-token-form h2 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
-.jira-token-form label { font-size: 12px; font-weight: 500; }
+.jira-token-form label { font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); }
 .jira-token-form .setw-input { width: 100%; min-width: 0; }
 .jira-token-form .setw-input:read-only { background: var(--accent); color: var(--foreground); }
 .jira-token-form .setw-footnote { margin: 0; line-height: 1.5; }

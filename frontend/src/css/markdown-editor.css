@@ -29,8 +29,7 @@
   background: var(--fill);
   color: var(--muted-foreground);
   padding: 4px 8px;
-  font: inherit;
-  font-size: 12px;
+  font: var(--control-font);
 }
 .pull-diff-review__preview { min-height: 88px; border-bottom: 1px solid var(--border); }
 .pull-diff-review__preview .markdown-body { padding: 4px 2px 8px; }

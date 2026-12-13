@@ -183,12 +183,11 @@ export async function submitPullReaction(
   );
 }
 
-export function Reactions({ reactions, reaction, alwaysShowPicker = false }: {
+export function Reactions({ reactions, reaction }: {
   reactions: PullReactionDto[];
   reaction?: ReactionAction;
-  alwaysShowPicker?: boolean;
 }) {
-  if (reactions.length === 0 && (!alwaysShowPicker || !reaction) && !reaction?.error) return null;
+  if (reactions.length === 0 && !reaction?.error) return null;
   return <div className="pr-reactions">{reactions.map(value => (
     reaction
       ? <ReactionButton key={value.content} value={value} action={reaction} />

@@ -181,12 +181,12 @@ function EventPopover({ open, detail, error, review, writing, writeError, onClos
             </li>)}
             {guests.length === 0 && <li className="gw-line"><PersonMark size={24} /><span className="gw-cut">{detail.organizer.name || detail.organizer.email}</span>
               <span className="gw-cap">Organiser</span></li>}
-            {!allGuests && guests.length > 4 && <li><button type="button" className="gw-link gw-sm" onClick={() => setAllGuests(true)}>{guests.length - 4} more</button></li>}
+            {!allGuests && guests.length > 4 && <li><button type="button" className="gw-link" onClick={() => setAllGuests(true)}>{guests.length - 4} more</button></li>}
           </ul>
         </span></div>}
       {detail?.description && <div className="gw-prow"><AlignLeft aria-hidden="true" /><span className="gw-min">
         <span className={`gw-desc${allText ? '' : ' is-folded'}`}>{detail.description}</span>
-        {detail.description.length > 160 && <button type="button" className="gw-link gw-sm" onClick={() => setAllText(value => !value)}>{allText ? 'Less' : 'More'}</button>}
+        {detail.description.length > 160 && <button type="button" className="gw-link" onClick={() => setAllText(value => !value)}>{allText ? 'Less' : 'More'}</button>}
       </span></div>}
     </div>
     {writeError && <p className="gw-pop-error gw-sm gw-bad gw-wrap" role="alert">{writeError}</p>}

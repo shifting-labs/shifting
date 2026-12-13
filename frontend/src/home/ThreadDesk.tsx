@@ -13,7 +13,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowUpRight, MessageCircleReply, Send, Undo2 } from 'lucide-react';
+import { MessageCircleReply, Send, Undo2 } from 'lucide-react';
 import { Button } from '@shifting/ui/slate';
 import { sharedIds, useTalkOffer } from '../agents/SharedTalk';
 import { commentSummaryText, isSummaryRequest, type TalkAgent } from '../agents/discussions/contracts';
@@ -248,8 +248,5 @@ export function ThreadDesk({ id, target, source, tip, onOpen, thread, head, answ
         {held && <span className="comment-desk__status" role="status">{payload.resolved ? 'Reopens' : 'Resolves'} in 5 seconds</span>}
         {resolving.phase === 'failed' && <span className="comment-desk__error" role="alert">It did not work: {resolving.failed ?? 'try again'}</span>}
         <span className="upfront__spacer" />
-        <span className="comment-desk__changes">
-          <Button variant="ghost" size="sm" type="button" onClick={onOpen}>Open<ArrowUpRight size={14} aria-hidden="true" /></Button>
-        </span>
       </>} />, place);
 }

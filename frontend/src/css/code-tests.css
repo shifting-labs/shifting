@@ -4,12 +4,16 @@
 .pull-detail__code[hidden] { display: none; }
 
 .ct { display: flex; min-height: 0; flex: 1; flex-direction: column; background: var(--background); color: var(--foreground); }
-.ct button { font: inherit; }
+.ct :where(button) { font: inherit; }
 .ct button:focus-visible,
 .ct input:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 
-.ct-toolbar { position: relative; z-index: 30; display: flex; min-width: 0; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); padding: 6px 12px; }
+.ct-toolbar { position: relative; z-index: 30; display: flex; flex-wrap: wrap; min-width: 0; align-items: center; gap: var(--space-2); border-bottom: 1px solid var(--border); padding: 6px 12px; }
 .ct-toolbar__spacer { flex: 1; }
+.ct-toolbar > button:not(.ct-icon-button) { padding: 3px var(--space-2); border: 1px solid var(--input); border-radius: var(--radius-sm);
+  background: var(--background); color: var(--foreground); font: var(--control-font); white-space: nowrap; cursor: pointer; }
+.ct-toolbar > button:not(.ct-icon-button, :disabled):hover { background: var(--accent); }
+.ct-toolbar > button:disabled { opacity: .5; cursor: default; }
 .ct-icon-button { display: inline-flex; width: 26px; height: 26px; flex: none; align-items: center; justify-content: center; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); cursor: pointer; padding: 0; }
 .ct-icon-button:hover:not(:disabled) { background: var(--accent); color: var(--foreground); }
 .ct-icon-button:disabled { cursor: default; opacity: .35; }
@@ -17,7 +21,7 @@
 .ct-banner { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); padding: 8px 12px; font-size: 12px; }
 .ct-banner.is-error { border-color: color-mix(in oklab, var(--destructive) 40%, transparent); background: var(--destructive-subtle); color: var(--destructive); }
 .ct-banner button,
-.ct-editor__empty button { border: 1px solid var(--input); border-radius: var(--radius-sm); background: var(--background); color: var(--foreground); cursor: pointer; padding: 2px 8px; font-size: 12px; }
+.ct-editor__empty button { border: 1px solid var(--input); border-radius: var(--radius-sm); background: var(--background); color: var(--foreground); cursor: pointer; padding: 2px 8px; font: var(--control-font); }
 
 .ct-work { display: flex; min-height: 0; flex: 1; }
 
@@ -32,7 +36,6 @@
 .ct-files__note { color: var(--muted-foreground); padding: 20px 12px; font-size: 12px; text-align: center; }
 
 .ct-tree { margin: 0; padding: 0; list-style: none; }
-/* Scoped under .ct so it outranks `.ct button { font: inherit }`. */
 .ct .ct-tree__row { display: flex; width: 100%; height: 24px; min-width: 0; align-items: center; gap: 4px; border: 0; background: transparent; color: var(--foreground); cursor: pointer; padding: 0 8px; font-size: 14px; text-align: left; }
 .ct-tree__row:hover { background: var(--fill); }
 /* IntelliJ paints the test scope green. */
@@ -74,7 +77,7 @@
 .ct-tools-loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: var(--muted-foreground); padding: 24px; font-size: 14px; text-align: center; }
 .ct-ended { display: flex; max-width: 520px; flex-direction: column; margin: 18px auto 0; border: 1px solid var(--border); border-radius: var(--radius-lg); text-align: left; }
 .ct-ended__title { border-bottom: 1px solid var(--border); color: var(--muted-foreground); padding: 8px 12px; font-size: 12px; }
-.ct-ended__row { display: flex; align-items: center; gap: 10px; border: 0; border-top: 1px solid var(--border); background: var(--background); color: var(--foreground); cursor: pointer; padding: 8px 12px; font-size: 12px; text-align: left; }
+.ct-ended__row { display: flex; align-items: center; gap: 10px; border: 0; border-top: 1px solid var(--border); background: var(--background); color: var(--foreground); cursor: pointer; padding: 8px 12px; font: var(--control-font); text-align: left; }
 .ct-ended__row:first-of-type { border-top: 0; }
 .ct-ended__row:hover { background: var(--fill); }
 .ct-ended__row code { color: var(--muted-foreground); font-family: var(--font-mono); font-size: 12px; }
@@ -83,7 +86,7 @@
 .ct-popover { position: absolute; z-index: 40; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--popover); box-shadow: var(--shadow-xl); }
 .ct-tab__dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--warning); }
 .ct-popover ul { margin: 0; padding: 0; list-style: none; }
-.ct-text-button { flex: none; border: 1px solid var(--input); border-radius: var(--radius-sm); background: var(--background); color: var(--foreground); cursor: pointer; padding: 4px 8px; font-size: 12px; }
+.ct-text-button { display: inline-flex; flex: none; align-items: center; gap: 4px; border: 1px solid var(--input); border-radius: var(--radius-sm); background: var(--background); color: var(--foreground); cursor: pointer; padding: 4px 8px; font: var(--control-font); }
 .ct-text-button:hover { background: var(--accent); }
 
 .ct-status.is-pass { color: var(--success-text); }
@@ -108,11 +111,12 @@
 .ct-run__tab.is-selected { border-color: var(--input); background: var(--background); }
 .ct-run__tab-open { display: flex; min-width: 0; flex: 1; align-items: center; gap: 4px; border: 0; background: transparent; color: var(--foreground); cursor: pointer; padding: 2px 4px 2px 8px; }
 .ct-run__tab-label,
-.ct-run__row-name { overflow: hidden; font-family: var(--font-mono); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.ct-run__row-name { display: block; min-width: 0; flex: 1; overflow: hidden; padding: 2px 4px; border: 0; background: transparent;
+  font-family: var(--font-mono); font-size: 12px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .ct-run__initiator { flex: none; color: var(--muted-foreground); }
 .ct-run__tab-close { display: inline-flex; width: 16px; height: 16px; flex: none; align-items: center; justify-content: center; margin-right: 4px; border: 0; border-radius: 4px; background: transparent; color: var(--muted-foreground); cursor: pointer; padding: 0; }
 .ct-run__tab-close:hover { background: var(--fill); color: var(--foreground); }
-.ct-run__history { display: inline-flex; flex: none; align-items: center; gap: 4px; border: 1px dashed var(--border); border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); cursor: pointer; padding: 1px 8px; font-size: 12px; }
+.ct-run__history { display: inline-flex; flex: none; align-items: center; gap: 4px; border: 1px dashed var(--border); border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); cursor: pointer; padding: 1px 8px; font: var(--control-font); }
 .ct-run__history:hover, .ct-run__history.is-open { border-style: solid; background: var(--background); color: var(--foreground); }
 .ct-run__history:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .ct-run__history-count { border-radius: var(--radius-md); background: var(--muted); color: var(--foreground); padding: 0 4px; font-size: 12px; }
@@ -125,7 +129,7 @@
 .ct-history__list { max-height: 300px; overflow-y: auto; margin: 0; padding: 4px 0; list-style: none; }
 .ct-history__row { display: flex; width: 100%; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--foreground); cursor: pointer; padding: 4px 10px; text-align: left; }
 .ct-history__row:hover, .ct-history__row:focus-visible { outline: none; background: var(--fill); }
-.ct-history__label { overflow: hidden; min-width: 0; flex: 0 1 auto; font-family: var(--font-mono); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.ct-history__label { overflow: hidden; min-width: 0; flex: 0 1 auto; font: var(--menu-font); text-overflow: ellipsis; white-space: nowrap; }
 /* A zero basis makes the details give way before the run's name. */
 .ct-history__meta { overflow: hidden; min-width: 0; flex: 1 1 0; color: var(--muted-foreground); font-size: 12px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 .ct-run__count { flex: none; margin-left: auto; color: var(--muted-foreground); font-size: 12px; white-space: nowrap; }
@@ -137,7 +141,7 @@
 .ct-run__action.is-failed-only[aria-pressed='true'] { background: var(--destructive-subtle); color: var(--destructive); }
 .ct-run__divider { width: 1px; height: 16px; flex: none; margin: 0 4px; background: var(--border); }
 .ct-run__subtabs { display: flex; flex: none; }
-.ct-run__subtabs button { height: 25px; border: 0; background: transparent; color: var(--muted-foreground); cursor: pointer; padding: 0 8px; font-size: 12px; }
+.ct-run__subtabs button { height: 25px; border: 0; background: transparent; color: var(--muted-foreground); cursor: pointer; padding: 0 8px; font: var(--control-font); }
 .ct-run__subtabs button[aria-selected='true'] { box-shadow: inset 0 -2px 0 var(--foreground); color: var(--foreground); }
 .ct-run__summary { display: inline-flex; flex: none; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; }
 .ct-run__summary.is-pass { color: var(--success-text); }
@@ -167,13 +171,12 @@
 .ct-run__details dt { color: var(--muted-foreground); }
 .ct-run__details dd { overflow-wrap: anywhere; font-family: var(--font-mono); }
 
-.ct-text-button { display: inline-flex; align-items: center; gap: 4px; }
 .ct-text-button:disabled { cursor: default; opacity: .5; }
 /* Both wrappers hand a review card the same type, so it inherits neither the code view's monospace nor this list's meta size. */
 .ct-inline-card, .ct-unplaced__card { font-family: var(--font-sans); font-size: var(--ui-font-size); line-height: 1.4; white-space: normal; }
 .ct-inline-card { margin: 4px 16px 8px 4px; }
 .ct-inline-card .pull-diff-review { margin: 0; }
-.ct-unplaced { flex: none; max-height: 40%; overflow: auto; border-top: 1px solid var(--border); background: var(--fill); padding: 6px 12px; font-size: 12px; }
+.ct-unplaced { flex: none; max-height: 40%; overflow: auto; border-top: 1px solid var(--border); background: var(--fill); padding: 6px 12px; font: var(--control-font); }
 /* Direct child only: a review card in the list brings its own <summary>. */
 .ct-unplaced > summary { display: flex; align-items: center; gap: 4px; color: var(--muted-foreground); cursor: pointer; list-style: none; }
 .ct-unplaced > summary::-webkit-details-marker { display: none; }

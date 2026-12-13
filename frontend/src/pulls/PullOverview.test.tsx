@@ -332,7 +332,8 @@ describe('PullOverview', () => {
 
     const html = renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={value} onRefresh={async () => {}} />);
 
-    expect(html.match(/data-reaction-target="pull_request"/g)).toHaveLength(2);
+    // The header offers the first reaction. A second picker belongs beside existing reactions only.
+    expect(html.match(/data-reaction-target="pull_request"/g)).toHaveLength(1);
     expect(html.match(/data-reaction-target="issue_comment" data-reaction-comment-id="71"/g)).toHaveLength(2);
     expect(html.match(/data-reaction-target="review_comment" data-reaction-comment-id="73"/g)).toHaveLength(2);
     expect(html).not.toContain('data-reaction-comment-id="72"');
@@ -568,7 +569,7 @@ describe('PullOverview', () => {
     expect(html).toContain('Resolved');
     expect(html).toContain('title="1 failed, 1 passed"');
     expect(html).toContain('class="pr-reaction-picker"');
-    expect(html).toContain('class="pr-reaction-picker is-compact"');
+    expect(html).not.toContain('class="pr-reaction-picker is-compact"');
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('aria-label="Add or remove thumbs up reaction"');
     expect(html).toContain('aria-label="More actions"');
@@ -1184,6 +1185,7 @@ describe('PullOverview', () => {
     expect(html).toContain('Linked pull <small>#8</small>');
     expect(html).toContain('👍 2');
     expect(html).toContain('👀 1');
+    expect(html).toContain('class="pr-reaction-picker is-compact"');
     expect(html).not.toContain('description reactions');
   });
 

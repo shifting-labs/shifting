@@ -492,7 +492,7 @@ function PickLine({ item, scope, onMark, onOpen, story }: {
     <div className={`assistant-receipt pick-line is-${item.status}${merged ? ' is-merged' : ''}`} title={tip}>
       <Icon size={14} className="assistant-receipt__icon" aria-hidden="true" />
       <span className="pick-line__lead">{lead}</span>
-      <button type="button" className="pick-line__title" onClick={() => onOpen(item.target)}>{item.title}</button>
+      <button type="button" className="pick-line__title" title={item.title} onClick={() => onOpen(item.target)}>{item.title}</button>
       <span className="pick-line__key">{key}</span>
       {finish?.unblocked != null && <UserRoundCheck size={14} className="pick-line__gain" aria-label={`Unblocked ${finish.unblocked}`} />}
       {finish !== null && <EffortTicks effort={finish.effort} title={effortTip(finish)} />}

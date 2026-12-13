@@ -236,12 +236,12 @@ function Report({ data, check }: { data: SpecCheckData; check: ContextSpecCheckD
         <span className="rcp-spec-row__meta">{candidate.status === 'REPRODUCING' ? 'Reproducing now' : 'Waiting'}</span>
       </div>)}
     </>}
-    <Others title="ALREADY REPORTED" candidates={of('ALREADY_REPORTED')} line={candidate => candidate.duplicate === null ? ''
+    <Others title="Already reported" candidates={of('ALREADY_REPORTED')} line={candidate => candidate.duplicate === null ? ''
       : `#${candidate.duplicate.number} ${candidate.duplicate.title} · ${candidate.duplicate.state}`}
       open={candidate => candidate.duplicate === null ? null : candidate.duplicate.url} />
-    <Others title="NOT REPRODUCED" candidates={of('NOT_REPRODUCED')} line={candidate => candidate.reason ?? ''} open={() => null} />
-    <Others title="REFUTED · THE CODE FOLLOWS THE RULE" candidates={of('REFUTED')} line={candidate => candidate.reason ?? ''} open={() => null} />
-    <Others title="DISMISSED" candidates={dismissed} line={candidate => candidate.dismissed ?? ''} open={() => null} />
+    <Others title="Not reproduced" candidates={of('NOT_REPRODUCED')} line={candidate => candidate.reason ?? ''} open={() => null} />
+    <Others title="Refuted · The code follows the rule" candidates={of('REFUTED')} line={candidate => candidate.reason ?? ''} open={() => null} />
+    <Others title="Dismissed" candidates={dismissed} line={candidate => candidate.dismissed ?? ''} open={() => null} />
   </section>;
 }
 
@@ -279,7 +279,7 @@ export function SpecFinding({ data, actions, busy, check, candidate }: {
             {DISMISS_REASONS.map(value => <option key={value}>{value}</option>)}</select>
           {file !== null && <label className="rcp-remember" title="Saves your words as a rule agents get for this file">
             <input type="checkbox" checked={remember} onChange={event => setRemember(event.target.checked)} />Remember for <code>{file}</code></label>}
-          <Button variant="secondary" size="xs" type="button" disabled={busy || (remember && rule.trim() === '')}
+          <Button variant="secondary" size="sm" type="button" disabled={busy || (remember && rule.trim() === '')}
             onClick={() => { actions.dismissFinding(check, candidate.id, reason, remember ? rule.trim() : null); setDismissing(false); }}>Dismiss</Button>
           <button type="button" className="rcp-link" onClick={() => setDismissing(false)}>Cancel</button>
         </div>
@@ -287,9 +287,9 @@ export function SpecFinding({ data, actions, busy, check, candidate }: {
           placeholder="Why this is fine here, as a rule agents get for this file, such as a deviation kept on purpose" />}
       </div>
       : <div className="rcp-finding__actions">
-        <Button size="xs" type="button" disabled={busy || candidate.draft === null} onClick={() => actions.openIssue(check, candidate)}>
-          <Icon name="link" size={12} />Open local work item</Button>
-        {candidate.draft !== null && <Button variant="secondary" size="xs" type="button"
+        <Button size="sm" type="button" disabled={busy || candidate.draft === null} onClick={() => actions.openIssue(check, candidate)}>
+          <Icon name="link" size={14} />Open local work item</Button>
+        {candidate.draft !== null && <Button variant="secondary" size="sm" type="button"
           onClick={() => void navigator.clipboard.writeText(candidate.draft?.body ?? '').then(() => actions.say('Issue body copied'))}>Copy body</Button>}
         <button type="button" className="rcp-link" onClick={() => setDismissing(true)}>Dismiss</button>
         <span className="rcp-finding__hint">Saved locally with the full finding and failing test. Publish later from Work items.</span>

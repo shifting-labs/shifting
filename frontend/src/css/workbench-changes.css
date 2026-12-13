@@ -1,5 +1,5 @@
 .wb-changes { display: flex; flex-direction: column; min-height: 0; height: 100%; }
-.wb-changes__selection { display: flex; flex: 1 1 140px; min-width: 100px; max-width: 320px; font-size: 12px; }
+.wb-changes__selection { display: flex; flex: 1 1 140px; min-width: 100px; max-width: 320px; font: var(--menu-font); }
 .wb-changes__selection select { width: 100%; min-width: 0; color: inherit; background: var(--background); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 4px; font: inherit; text-overflow: ellipsis; }
 .wb-changes__details { position: static; min-width: 0; max-width: 190px; }
 .wb-changes__details summary { display: flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 4px; cursor: pointer; list-style: none; border-radius: var(--radius-sm); color: var(--muted-foreground); font-size: 12px; }

@@ -1254,10 +1254,34 @@ export function AgentTaskList({
   return (
     <div className="agt-tasks-page">
       <div className="agt-page">
-        <div className="agt-tasks-head">
-          <h1>Tasks</h1>
-        </div>
         <div className="agt-type-tabs">
+          <div className="agt-tasks-head">
+            <h1>Tasks</h1>
+            <div className="agt-tabs" role="tablist" aria-label="Task lists">
+              {([
+                ['active', 'Active', tasks.length - archivedCount + items.length, undefined],
+                ['archived', 'Archived', archivedCount, 'Tasks marked complete archive after 7 days. Idle tasks archive based on their pull request status.'],
+              ] as const).map(([id, label, count, hint]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === id}
+                  data-task-list={id}
+                  title={hint}
+                  className={`agt-tab${tab === id ? ' is-active' : ''}`}
+                  onClick={() => switchTab(id)}
+                >
+                  {label}<span className="agt-tab__count">{count}</span>
+                </button>
+              ))}
+            </div>
+            {active && (type === 'review' ? availability.review : availability.any) && type !== 'linked' && (
+              <button type="button" className="agt-type-new" onClick={startNew}>
+                + {TASK_TYPES[type === 'all' ? 'dev' : type].newLabel}
+              </button>
+            )}
+          </div>
           <div className="agt-type-tabs__list" role="tablist" aria-label="Task types">
             {TYPE_TABS.map((key) => (
               <button
@@ -1275,30 +1299,6 @@ export function AgentTaskList({
               </button>
             ))}
           </div>
-          <div className="agt-tabs" role="tablist" aria-label="Task lists">
-            {([
-              ['active', 'Active', tasks.length - archivedCount + items.length, undefined],
-              ['archived', 'Archived', archivedCount, 'Tasks marked complete archive after 7 days. Idle tasks archive based on their pull request status.'],
-            ] as const).map(([id, label, count, hint]) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={tab === id}
-                data-task-list={id}
-                title={hint}
-                className={`agt-tab${tab === id ? ' is-active' : ''}`}
-                onClick={() => switchTab(id)}
-              >
-                {label}<span className="agt-tab__count">{count}</span>
-              </button>
-            ))}
-          </div>
-          {active && (type === 'review' ? availability.review : availability.any) && type !== 'linked' && (
-            <button type="button" className="agt-type-new" onClick={startNew}>
-              + {TASK_TYPES[type === 'all' ? 'dev' : type].newLabel}
-            </button>
-          )}
         </div>
         {selecting && (
           <div className="agt-selbar">

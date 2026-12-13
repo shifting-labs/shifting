@@ -133,8 +133,10 @@ function startReader({ pages, pageId }: { pages: ArtifactReaderPage[]; pageId: s
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && !index.hidden) { closeIndex(); toggle.focus(); } });
   document.addEventListener('click', event => { if (event.target instanceof Node && !index.contains(event.target) && !toggle.contains(event.target)) closeIndex(); });
   const topOf = (element: Element) => element.getBoundingClientRect().top + scrollY;
-  const jump = (chapter: Chapter, top = 0) => {
-    scrollTo({ top: Math.max(0, topOf(chapter.frame) + top - toolbar.clientHeight - 16), behavior: 'instant' });
+  const jump = (chapter: Chapter, top?: number) => {
+    // A chapter jump includes its version picker. Anchors are measured inside the page below it.
+    const target = top === undefined ? topOf(chapter.section) : topOf(chapter.frame) + top - 16;
+    scrollTo({ top: Math.max(0, target - toolbar.offsetHeight), behavior: 'instant' });
   };
   const complete = () => {
     if (ready !== null) {

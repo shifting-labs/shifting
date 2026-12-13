@@ -145,6 +145,8 @@ export async function run() {
 
   [...document.querySelectorAll<HTMLButtonElement>('.rs-crow button')].find(button => button.closest('.rs-crow')?.textContent?.includes('Worktrees of finished'))?.click();
   await until(() => document.querySelector('dialog[open] .rs-dlist') !== null, 'The Trash dialog did not open');
+  const dialog = element<HTMLDialogElement>('dialog[open]').getBoundingClientRect();
+  assert(dialog.left >= 16 && dialog.right <= innerWidth - 16, 'Resource cards must not stretch a confirmation to the window edges');
   const boxes = [...document.querySelectorAll<HTMLInputElement>('dialog[open] input[type="checkbox"]')];
   assert(boxes.length === 2 && !boxes[0].checked && boxes[1].checked, 'A worktree with unpushed commits starts unticked');
   assert((document.querySelector('dialog[open]')?.textContent ?? '').includes('2 commits not pushed'), 'The warning is missing');

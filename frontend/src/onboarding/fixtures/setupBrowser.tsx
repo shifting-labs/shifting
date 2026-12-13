@@ -114,7 +114,15 @@ export async function run() {
   await scenario('Setup saves choices, requires GitHub and a usable agent, then completes', async () => {
     const view = harness('APPEARANCE', false);
     try {
-      view.render(); await title(view.host, 'Make yourself at home'); await until(() => !button(view.host, 'Continue').disabled, 'Preferences did not load');
+      const readPreferences = window.bridge.getAppPreferences;
+      window.bridge.getAppPreferences = async () => { throw new Error('Preferences unavailable'); };
+      view.render(); await title(view.host, 'Make yourself at home');
+      await until(() => view.host.querySelector('.setup-error') !== null, 'Failed preferences should offer a retry');
+      assert(!view.host.textContent?.includes('Loading your preferences'), 'An error replaces the loading message');
+      window.bridge.getAppPreferences = readPreferences;
+      await click(view.host, 'Try again');
+      await until(() => !button(view.host, 'Continue').disabled, 'Preferences did not load');
+      assert(view.host.querySelector('.setup-error') === null, 'Loading preferences clears the previous error');
       await click(view.host, 'Dark'); assert(view.state().preferences.theme === 'DARK', 'Theme is applied immediately');
       await click(view.host, 'Continue'); await title(view.host, 'Connect your code hosting');
       assert(button(view.host, 'Continue').disabled, 'GitHub is required before proceeding');

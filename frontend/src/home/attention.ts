@@ -733,12 +733,6 @@ export function approvedPullRequestCards(candidates: AttentionItem[], handled: H
 
 export type SnoozeId = 'hour' | 'tomorrow' | 'monday';
 
-export const SNOOZE_OPTIONS: { id: SnoozeId; label: string; icon: string }[] = [
-  { id: 'hour', label: '1 hour', icon: '◷' },
-  { id: 'tomorrow', label: 'Tomorrow', icon: '☀' },
-  { id: 'monday', label: 'Next Monday', icon: '▤' },
-];
-
 function atNineAm(from: Date, addDays: number): Date {
   const day = new Date(from);
   day.setDate(day.getDate() + addDays);

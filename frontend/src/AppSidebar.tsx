@@ -15,7 +15,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactM
 import {
   Activity, Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDot, CircleUser, Gauge, Globe, KeyRound,
   FolderGit2, Keyboard, ListChecks, ListFilter, PanelLeft, ScrollText, Search, Settings, SquareCheck,
-  Pin, Plug, Server, Smartphone, Sparkles, Sun, Tags, ToggleRight, TriangleAlert, X,
+  Plug, Server, Smartphone, Sparkles, Sun, Tags, ToggleRight, TriangleAlert, X,
 } from 'lucide-react';
 import { JiraIcon } from '@shifting/jira/renderer';
 import { GoogleMark } from '@shifting/google/renderer';
@@ -294,13 +294,16 @@ export default function AppSidebar({
       <div className="app-sidebar__task-sections">
       {/* Pinned always heads the list, so there is a known place for pins; a filter hides it when no pin matches. */}
       {(shownPins.length > 0 || filter === '') && <section className="app-sidebar__pinned" aria-label="Pinned">
-        <button type="button" className="app-sidebar__pinned-heading" aria-label="Pinned items"
-          aria-expanded={pinsExpanded} aria-controls="pinned-items" onClick={() => setPinsExpanded(value => !value)}>
-          <Pin size={14} aria-hidden="true" />
-          <span className="app-sidebar__label">Pinned</span>
-          {pinsExpanded ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
-        </button>
-        {pinsExpanded && <nav id="pinned-items" className="app-sidebar__nav app-sidebar__pinned-list" aria-label="Pinned navigation">
+        {shownPins.length === 0 ? (
+          <div className="app-sidebar__pinned-heading">Pinned</div>
+        ) : (
+          <button type="button" className="app-sidebar__pinned-heading" aria-label="Pinned items"
+            aria-expanded={pinsExpanded} aria-controls="pinned-items" onClick={() => setPinsExpanded(value => !value)}>
+            <span className="app-sidebar__label">Pinned</span>
+            {pinsExpanded ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
+          </button>
+        )}
+        {shownPins.length > 0 && pinsExpanded && <nav id="pinned-items" className="app-sidebar__nav app-sidebar__pinned-list" aria-label="Pinned navigation">
           {shownPins.map(item => {
             // A pinned task the read knows draws as a Working row, with the tasks split from it under it.
             const facts = item.target.kind === 'task' ? allRunningTasks.find(task => item.target.kind === 'task' && task.id === item.target.taskId) : undefined;

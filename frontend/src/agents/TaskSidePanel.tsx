@@ -394,7 +394,7 @@ export default function TaskSidePanel({
           : <ReviewStartFrame brief={brief} after={<LocalComments localReview={summaryThreads} />}>
             {pullRequest !== null && reviewLoading ? <div className="sm-row" role="status"><span className="sm-muted">Loading review cards…</span></div>
               : reviewError !== null ? <div className="sm-row" role="alert"><span className="sm-ell">{reviewError}</span><span className="sm-gap" />
-                <Button variant="outline" size="xs" type="button" className="sm-btn" onClick={() => setReviewReload(value => value + 1)}>Retry</Button></div>
+                <Button variant="outline" size="sm" type="button" className="sm-btn" onClick={() => setReviewReload(value => value + 1)}>Retry</Button></div>
               : <div className="sm-row"><span className="sm-muted">No review yet.</span></div>}
           </ReviewStartFrame>}
       </PullBrief>}

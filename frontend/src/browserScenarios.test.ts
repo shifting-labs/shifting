@@ -91,7 +91,7 @@ testBrowserScenarios([
   },
   {
     name: 'preserves Recent across navigation and loads pages without redundant requests in Chromium',
-    expected: 12, timeout: 30_000,
+    expected: 13, timeout: 30_000,
     fixture: {
       prefix: 'shifting-recent-loading-',
       entry: 'src/recent/fixtures/loadingBrowser.tsx',

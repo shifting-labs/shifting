@@ -13,7 +13,7 @@
  */
 
 import React from 'react';
-import { Archive, ArchiveRestore, Check, ChevronRight, Cherry, CodeXml, Eye, LayoutGrid, PanelLeft, Trash2, Wrench } from 'lucide-react';
+import { Archive, ArchiveRestore, Check, Cherry, CodeXml, Eye, LayoutGrid, PanelLeft, Trash2, Wrench } from 'lucide-react';
 import { Card, CardActions, CardAge, Clickable, IconButton, LinkKey, Pill } from '../cards/Card';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { ProviderAvatar, ProviderIcon, providerBrand } from './ProviderIcon';
@@ -171,10 +171,9 @@ export function TaskItemRow({ item, now, selecting, checked, onOpen, onToggle, o
       <Links item={item} />
       {item.change !== null && <span className="agt-item-change">{item.change}</span>}
       <StatePill item={item} />
-      <CardAge at={item.at} now={now} />
       <span className="agt-item-row__end">
         {!selecting && <Actions item={item} onArchive={onArchive} onDelete={onDelete} onOpenWorkspace={onOpenWorkspace} />}
-        <ChevronRight className="agt-item-row__chev" size={14} aria-hidden="true" />
+        <CardAge at={item.at} now={now} />
       </span>
     </Clickable>
   );

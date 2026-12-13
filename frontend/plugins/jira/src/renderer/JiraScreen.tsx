@@ -333,7 +333,6 @@ export default function JiraScreen({ workspace }: { workspace?: { id: string; na
           {loadingSprints && <p className="jira-menu__empty">Loading sprints…</p>}
         </Popover>}
       </div>
-      <span className="jira-toolbar__rule" aria-hidden="true" />
       <div className="jira-anchor">
         <button type="button" className="jira-chip-button jira-mine" aria-pressed={assignment !== 'all'} aria-haspopup="dialog" aria-expanded={menu === 'assignment'} onClick={() => toggleMenu('assignment')}>
           {assignment !== 'all' && <Check size={12} aria-hidden="true" />}{assignmentLabels[assignment]}<ChevronDown size={12} aria-hidden="true" />
@@ -349,10 +348,9 @@ export default function JiraScreen({ workspace }: { workspace?: { id: string; na
           {['', ...workflowGroups].map(value => <MenuItem key={value} selected={status === value} onPick={() => { setMenu(null); setStatus(value); }}>{value || 'All'}</MenuItem>)}
         </Popover>}
       </div>
-      <form className="jira-search" onSubmit={event => { event.preventDefault(); void openIssueKey(); }}><Search size={14} aria-hidden="true" /><input ref={search} type="search" aria-label="Search tickets" placeholder={workspace ? 'Search tickets' : 'Search tickets or issue key'} value={query} onChange={event => setQuery(event.target.value)} />
+      <form className="jira-search" onSubmit={event => { event.preventDefault(); void openIssueKey(); }}><Search size={14} aria-hidden="true" /><input ref={search} type="search" aria-label="Search tickets" placeholder={workspace ? 'Search tickets' : 'Search tickets or key'} value={query} onChange={event => setQuery(event.target.value)} />
         {issueKey ? <button type="submit" className="jira-link" aria-label="Open issue by key" title={`Open ${issueKey} on this site`} disabled={searching}>{searching ? 'Opening…' : 'Open'}</button> : <kbd aria-hidden="true">/</kbd>}
       </form>
-      <span className="jira-spacer" />
       <span className="jira-muted jira-count-label">{count}</span>
       {view === 'current' && <div className="jira-layout" role="group" aria-label="Ticket layout">
         <button type="button" aria-label="List view" title="List" aria-pressed={layout === 'list'} onClick={() => setLayout('list')}><List size={14} /></button>

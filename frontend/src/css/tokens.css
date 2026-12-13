@@ -45,6 +45,7 @@
   --secondary-foreground: light-dark(oklch(0.21 0.006 285.885), oklch(0.985 0 0));
   --muted: light-dark(oklch(0.967 0.001 286.375), oklch(0.274 0.006 286.033));
   --muted-foreground: light-dark(oklch(0.552 0.016 285.938), oklch(0.705 0.015 286.067));
+  --action-foreground: color-mix(in oklab, var(--muted-foreground) 72%, var(--foreground));
   --accent: light-dark(oklch(0.967 0.001 286.375), oklch(0.274 0.006 286.033));
   --accent-foreground: light-dark(oklch(0.21 0.006 285.885), oklch(0.985 0 0));
   --destructive: light-dark(oklch(0.577 0.245 27.325), oklch(0.704 0.191 22.216));
@@ -149,5 +150,23 @@
   --card-band: color-mix(in oklab, var(--muted) 40%, transparent);
 
   --ui-font-size: 14px;
+  --font-size-sm: 12px;
+  --font-size-lg: var(--ui-font-size);
+  --font-size-title: 16px;
+  --font-size-xl: 18px;
   --code-font-size: 12px;
+  --font-weight-placeholder: 350;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --control-font: var(--font-weight-regular) var(--ui-font-size)/20px var(--font-sans);
+  --action-font: var(--font-weight-medium) var(--ui-font-size)/20px var(--font-sans);
+  --menu-font: var(--control-font);
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
 }

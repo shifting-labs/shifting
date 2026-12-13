@@ -1,4 +1,4 @@
-.ide-comments { --ui-font-size: var(--code-font-size); display: flex; flex-direction: column; flex: 0 0 min(460px, 42%); min-width: 0; min-height: 0; border-left: 1px solid var(--ide-edge); background: var(--ide-bar); color: var(--ide-fg); font-size: var(--ui-font-size); }
+.ide-comments { display: flex; flex-direction: column; flex: 0 0 min(460px, 42%); min-width: 0; min-height: 0; border-left: 1px solid var(--ide-edge); background: var(--ide-bar); color: var(--ide-fg); font-size: var(--ui-font-size); }
 .ide-comments > header { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; gap: 8px; }
 .ide-comments button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: inherit; padding: 4px 7px; font: inherit; cursor: pointer; }
 .ide-comments button:hover:not(:disabled) { background: var(--ide-bg); border-color: var(--ide-edge); }
@@ -11,7 +11,7 @@
 .ide-comments > p { margin: 8px 12px; overflow-wrap: anywhere; }
 .ide-comments__path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--foreground); }
 .ide-comments .ide-comments__compose { align-self: flex-start; margin: 6px 10px; }
-.ide-comments__list { flex: 1; min-height: 0; overflow: auto; padding: 10px; }
+.ide-comments__list { --ui-font-size: var(--code-font-size); font-size: var(--ui-font-size); flex: 1; min-height: 0; overflow: auto; padding: 10px; }
 .ide-comments__empty { margin: 12px 2px; color: var(--foreground); }
 .ide-comments__list > .lrc { margin: 0 0 10px; width: 100%; min-width: 0; }
 .ide-comments .lrc__head { flex-wrap: wrap; }

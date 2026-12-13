@@ -1660,6 +1660,14 @@ async function putsPeopleFirstInDecide(): Promise<void> {
     await settle();
     const more = element<HTMLElement>('.atn-menu', document, 'The menu opens');
     assert(more.textContent?.includes('Not interested') === true && more.textContent.includes('out for a year'), `Not interested says how long it lasts: ${more.textContent}`);
+    const action = element<HTMLElement>('.atn-menu__text', more, 'The action has a label');
+    const hint = element<HTMLElement>('.atn-menu__hint', more, 'The action has a hint');
+    const actionStyle = getComputedStyle(action);
+    const bodyStyle = getComputedStyle(document.body);
+    assert(actionStyle.fontSize === bodyStyle.fontSize && actionStyle.fontWeight === bodyStyle.fontWeight
+      && parseFloat(getComputedStyle(hint).fontSize) < parseFloat(actionStyle.fontSize), 'Menu actions use regular body text and smaller hints');
+    assert(action.getBoundingClientRect().right <= hint.getBoundingClientRect().left && more.scrollWidth <= more.clientWidth,
+      'The action and its hint both fit in the menu');
     element<HTMLElement>('.atn-menu-catcher', document, 'A click beside the menu closes it').click();
     await settle();
     buttonIn(card, 'Later')?.click();
@@ -1701,7 +1709,7 @@ async function holdsAgentCardsInDecide(): Promise<void> {
     const menu = element('.atn-menu');
     const options = [...menu.querySelectorAll<HTMLButtonElement>('.atn-menu__item')];
     const offered = options.map(option => option.querySelector('.atn-menu__text')?.textContent);
-    assert(menu.querySelector('.atn-menu__label')?.textContent === 'LATER, UNTIL' && JSON.stringify(offered) === JSON.stringify(labels),
+    assert(menu.getAttribute('aria-label') === 'Show again' && JSON.stringify(offered) === JSON.stringify(labels),
       `Later offers the applicable options: ${JSON.stringify(offered)}`);
     options[labels.indexOf(choice)].click();
     await settle();
@@ -2654,6 +2662,10 @@ async function talksAThreadOver(): Promise<void> {
     await settle();
     buttonIn(card(), 'Talk it over')?.click();
     await until(() => threadPosts(desk()).length === 3, 'The thread opens with all it says, its replies too');
+    const actions = [...card().querySelectorAll('.comment-desk__foot button, .upfront-pick__foot button')].map(button => button.textContent);
+    assert(actions.filter(label => label === 'Send reply').length === 1 && buttonIn(desk(), 'Send reply') !== undefined
+      && !actions.includes('Talk it over'), 'The open thread owns the reply actions');
+    assert(actions.filter(label => label === 'Open').length === 1, 'The card keeps one Open action');
     const posts = threadPosts(desk());
     const thread = desk()?.closest('.lrc');
     const code = () => thread?.querySelectorAll('.pull-diff-code tr').length;
@@ -2682,6 +2694,7 @@ async function talksAThreadOver(): Promise<void> {
     await until(() => box().value === 'they get the same error and the next read tries again', 'Use puts the words in the reply');
     buttonIn(desk(), 'Close')?.click();
     await until(() => desk() === null, 'The thread closes');
+    assert(buttonIn(card(), 'Talk it over') !== undefined && buttonIn(card(), 'Send reply') !== undefined, 'Closing restores the card actions');
     assert(element<HTMLTextAreaElement>('.home-reply textarea', card(), 'It has the reply').value === 'they get the same error and the next read tries again'
       && card().querySelector('.home-reply > label')?.textContent === 'Reviewer’s words · not posted', `With the words that would be sent: ${card().querySelector('.home-reply')?.textContent}`);
     assert(calls.sent.length === 0 && calls.forbidden.length === 0, `Nothing was sent, and no task was used: ${JSON.stringify(calls.forbidden)}`);
@@ -3329,6 +3342,26 @@ async function growsForAnOpenFold(): Promise<void> {
     assert(Math.abs(sheet.left - edge) <= 1 && Math.abs(sheet.right - (frame().right - (edge - frame().left))) <= 1,
       `The description takes the card's whole width, not the fold's indent: ${Math.round(sheet.left)}-${Math.round(sheet.right)} in ${Math.round(frame().left)}-${Math.round(frame().right)}`);
     const main = element<HTMLElement>('.upfront-pick__main', view.host, 'The card has its middle');
+    const end = element<HTMLButtonElement>('.home-fold__end', view.host, 'The description folds from its end');
+    const files = row('Files');
+    assert(files !== undefined, 'The next fold shows the file count');
+    const label = (node: Element) => {
+      const style = getComputedStyle(node);
+      return [style.fontFamily, style.fontWeight, style.fontSize, style.lineHeight, style.color].join(' ');
+    };
+    for (const control of [end, ...view.host.querySelectorAll('.upfront-pick__foot .upfront-button:not(.is-primary, .is-icon)')]) {
+      assert(label(control) === label(files), `${control.textContent} matches Files: ${label(control)} / ${label(files)}`);
+    }
+    const close = end.getBoundingClientRect();
+    const next = files.getBoundingClientRect();
+    assert(close.left === next.left && close.height === next.height && Math.abs(close.bottom - next.top) <= 1, 'Fold description and Files are consecutive, aligned rows');
+    const input = askInput(view.host);
+    const about = element<HTMLElement>('.home-ask__about', view.host, 'The composer names its subject');
+    const draftStyle = getComputedStyle(input);
+    const aboutStyle = getComputedStyle(about);
+    assert(Number(getComputedStyle(input, '::placeholder').fontWeight) < Number(draftStyle.fontWeight), 'The prompt is lighter than a draft');
+    assert(aboutStyle.fontSize === draftStyle.fontSize && aboutStyle.fontWeight === draftStyle.fontWeight,
+      'The subject uses the same regular text as the draft');
     const actions = () => element<HTMLElement>('.upfront-pick__foot', view.host, 'The card has its actions').getBoundingClientRect();
     const composer = () => element<HTMLElement>('.assistant-home__box', view.host, 'Home has its composer').getBoundingClientRect();
     assert(frame().height > innerHeight && text.scrollHeight <= text.clientHeight + 1 && main.scrollHeight <= main.clientHeight + 1,

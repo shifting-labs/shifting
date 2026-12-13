@@ -11,38 +11,40 @@
 /* The workspace's name and tabs over each of its pages; the page fills what is left. */
 .ws-frame { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .ws-frame__body { position: relative; flex: 1; min-height: 0; overflow: hidden; }
-.ws-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-height: 48px; box-sizing: border-box; padding: 8px 20px; border-bottom: var(--divider-width) solid var(--border); }
+.ws-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); min-height: 48px; box-sizing: border-box; padding: var(--space-2) var(--space-6); border-bottom: var(--divider-width) solid var(--border); }
 .ws-bar__name { display: inline-flex; min-width: 0; height: 32px; align-items: center; gap: 8px; font-size: 14px; white-space: nowrap; }
 .ws-bar__name > span { overflow: hidden; text-overflow: ellipsis; }
 .ws-bar__owner { color: var(--muted-foreground); }
 .ws-bar__repo { color: var(--foreground); font-weight: 500; }
-.ws-bar__tabs { display: flex; min-width: 0; flex-wrap: wrap; gap: 2px; }
+.ws-bar__tabs { display: flex; min-width: 0; flex-wrap: wrap; gap: var(--space-1); }
 .ws-bar__tab {
-  display: inline-flex; height: 32px; align-items: center; gap: 6px; padding: 0 10px; border: 0; border-radius: var(--radius-md);
-  background: transparent; color: var(--muted-foreground); font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer;
+  display: inline-flex; height: 32px; align-items: center; gap: 6px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-md);
+  background: transparent; color: var(--muted-foreground); font: inherit; font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); white-space: nowrap; cursor: pointer;
 }
-.ws-bar__tab:hover:not(:disabled) { color: var(--foreground); }
+.ws-bar__tab:hover:not(:disabled, .is-on) { background: var(--fill); color: var(--foreground); }
 .ws-bar__tab.is-on { background: var(--accent); color: var(--foreground); }
 .ws-bar__tab:disabled { cursor: help; opacity: 0.5; }
 .ws-bar__tab:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .ws-bar__count { padding: 0 6px; border-radius: 9999px; background: var(--warning-subtle); color: var(--warning-text); font-size: 12px; font-weight: 600; line-height: 18px; }
 
-.ws-tabs { display: flex; gap: 6px; margin: 8px var(--space-6) 12px; }
+.ws-tabs { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: var(--space-2) var(--space-6) var(--space-3); }
 .ws-tabs button {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px;
+  padding: 6px var(--space-3);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted-foreground);
   font: inherit;
-  font-size: var(--font-size-lg);
+  font-size: var(--ui-font-size);
+  font-weight: var(--font-weight-medium);
   cursor: pointer;
 }
-.ws-tabs button[aria-pressed="true"] { background: var(--accent); color: var(--foreground); font-weight: 600; }
-.ws-tabs button span { font-size: 12px; }
+.ws-tabs button:hover { background: var(--fill); color: var(--foreground); }
+.ws-tabs button[aria-pressed="true"] { background: var(--accent); color: var(--foreground); }
+.ws-tabs button span { font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
 .ws-retired-note { margin: 14px 0; font-size: 12px; color: var(--muted-foreground); }
 
 .ws-spacer { flex: 1; }
@@ -60,32 +62,33 @@
 .ws-empty { margin-top: 20px; color: var(--muted-foreground); font-size: var(--ui-font-size); }
 
 .ws-lede {
-  margin: 4px 0 0;
-  font-size: 14px;
+  margin: 0;
+  font-size: var(--ui-font-size);
   color: var(--muted-foreground);
   max-width: 640px;
 }
 
 .ws-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(322px, 1fr));
-  gap: 14px;
-  margin-top: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(min(322px, 100%), 1fr));
+  gap: var(--space-4);
+  margin-top: var(--space-4);
 }
 
 .ws-card {
   position: relative;
-  display: block;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
   text-align: left;
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--card);
-  padding: 16px 16px 12px;
+  padding: var(--space-4) var(--space-4) var(--space-2);
 }
 
 .ws-card:hover {
-  border-color: var(--border);
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-sm);
 }
 
 .ws-card.is-failed { border-color: color-mix(in oklab, var(--destructive) 40%, transparent); }
@@ -105,9 +108,11 @@
 
 .ws-card-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 12px;
-  margin-top: 10px;
+  gap: var(--space-1) var(--space-3);
+  margin-top: auto;
+  padding-top: var(--space-1);
 }
 
 .ws-card-actions button {
@@ -117,8 +122,7 @@
   border: 0;
   background: transparent;
   color: var(--muted-foreground);
-  font: inherit;
-  font-size: 12px;
+  font: var(--action-font);
   cursor: pointer;
 }
 
@@ -151,8 +155,8 @@
 }
 
 .ws-card-name {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--ui-font-size);
+  font-weight: var(--font-weight-semibold);
   color: var(--foreground);
   white-space: nowrap;
   overflow: hidden;
@@ -161,8 +165,8 @@
 
 .ws-topo {
   flex: none;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
   border-radius: 9999px;
   padding: 1px 8px;
   white-space: nowrap;
@@ -188,25 +192,23 @@
 
 .ws-stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 1px;
-  margin-top: 12px;
+  grid-template-columns: 1fr 1.35fr 1.15fr;
+  margin-top: var(--space-3);
   background: var(--fill);
-  border: 1px solid var(--border);
   border-radius: var(--radius-md);
   overflow: hidden;
 }
 
 .ws-stat {
-  background: var(--fill);
-  padding: 8px 8px;
+  padding: var(--space-2);
   min-width: 0;
 }
 
 .ws-stat__n {
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.1;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 22px;
   color: var(--foreground);
 }
 
@@ -215,13 +217,9 @@
 .ws-stat__n.is-zero { color: var(--muted-foreground); }
 
 .ws-stat__label {
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   color: var(--muted-foreground);
-  letter-spacing: 0.2px;
-  margin-top: 1px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 16px;
 }
 
 .ws-card-spark {
@@ -264,8 +262,8 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
   border-radius: 9999px;
   padding: 1px 8px;
   white-space: nowrap;
@@ -322,14 +320,13 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--fill);
-  font-size: 12px;
-  font-weight: 600;
+  font: var(--action-font);
   color: var(--foreground);
   cursor: pointer;
   white-space: nowrap;
 }
 
-.ws-card__retry:hover { background: var(--fill); }
+.ws-card__retry:hover { background: var(--accent); }
 .ws-card__retry:disabled { opacity: 0.6; cursor: default; }
 
 .ws-new-tile {
@@ -341,7 +338,7 @@
   min-height: 200px;
   border: 1px dashed var(--border);
   border-radius: var(--radius-xl);
-  background: var(--fill);
+  background: transparent;
   cursor: pointer;
   color: var(--foreground);
   font: inherit;
@@ -355,17 +352,17 @@
 
 .ws-new-tile__plus { font-size: 20px; }
 
-.ws-new-tile__title { font-size: 14px; font-weight: 600; }
+.ws-new-tile__title { font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); }
 
 .ws-new-tile__hint {
-  font-size: 14px;
+  font-size: var(--font-size-sm);
   color: var(--muted-foreground);
-  max-width: 210px;
   text-align: center;
+  text-wrap: balance;
 }
 
 /* ── Shell tab pages ─────────────────────────────────────── */
 
-.ws-tab-page { padding: 26px 32px; overflow: auto; height: 100%; }
+.ws-tab-page { padding: var(--space-6); overflow: auto; height: 100%; }
 
 .ws-tab-page h1 { margin: 0; font-size: 24px; font-weight: 600; color: var(--foreground); }

@@ -1,13 +1,12 @@
 /* ── Create Epic ──
    The dialog Home's Epic cue opens (workspaces/CreateEpicDialog.tsx). It takes the confirm dialog's frame and adds a conversation
-   with the Development model and a form. Nothing here is bold. */
+   with the Development model and a form. */
 
 .create-epic {
   flex-direction: column;
   gap: 12px;
   width: 600px;
   height: min(680px, calc(100vh - 32px));
-  padding: 18px 20px 20px;
   overflow: hidden;
 }
 
@@ -29,7 +28,6 @@
 
 .create-epic__head .sh-confirm-dialog__title {
   margin: 0;
-  font-weight: 500;
 }
 
 .create-epic__close {
@@ -70,7 +68,9 @@
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--ui-font-size);
+  font-weight: var(--font-weight-medium);
+  line-height: 20px;
   cursor: pointer;
 }
 
@@ -98,7 +98,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-3);
 }
 
 .create-epic__log {
@@ -106,7 +106,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-3);
   overflow-y: auto;
 }
 
@@ -176,17 +176,18 @@
   align-items: center;
   gap: 10px;
   color: var(--muted-foreground);
-  font-size: 12px;
+  font: var(--control-font);
 }
 
+.create-epic__talk .agt-send { margin-left: auto; }
+
 .create-epic__quiet {
-  margin-right: auto;
   padding: 4px 8px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted-foreground);
-  font-size: 12px;
+  font: var(--control-font);
   cursor: pointer;
 }
 

@@ -3,5 +3,5 @@
 .close-decide__kind { display: inline-flex; align-items: center; gap: 6px; color: var(--muted-foreground); font-size: 12px; }
 .close-decide h2 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; }
 .close-decide__title, .close-decide__detail { margin: 0; color: var(--muted-foreground); }
-.close-decide__error { margin: 0; color: var(--destructive); font-size: 13px; }
+.close-decide__error { margin: 0; color: var(--destructive); font-size: var(--ui-font-size); }
 .close-decide__actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; }

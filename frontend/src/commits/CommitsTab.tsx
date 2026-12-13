@@ -130,10 +130,10 @@ export default function CommitsTab(props: CommitsTabProps) {
   // while the saved workspace override is still unknown.
   if (settings === null || (relationships.data === null && relationships.error === null)) {
     return <div className="cmt-root">
-      {error === null ? <div className="cmt-loading">Loading commits target…</div> : <div className="cmt-error" role="alert">
-        Could not load the commits target: {error}
-        {' '}<button type="button" onClick={() => setRetry(value => value + 1)}>Retry</button>
-        {' '}<button type="button" onClick={props.onOpenSettings}>Workspace settings</button>
+      {error === null ? <div className="cmt-loading">Loading commits target…</div> : <div className="cmt-error cmt-target-error" role="alert">
+        <span>Could not load the commits target: {error}</span>
+        <Button variant="outline" size="sm" type="button" onClick={() => setRetry(value => value + 1)}>Retry</Button>
+        <Button variant="outline" size="sm" type="button" onClick={props.onOpenSettings}>Workspace settings</Button>
       </div>}
     </div>;
   }
@@ -681,7 +681,7 @@ export function CommitsBrowser({ workspace, settings, repos, initialRepo, initia
           {(menu === 'into' || (menu === 'branch' && !isRemote)) && (
             <div className="cmt-menu">
               <div className="cmt-menu-head">
-                <div className="cmt-menu-label">CHERRY-PICK DESTINATION</div>
+                <div className="cmt-menu-label">Cherry-pick destination</div>
                 <div className="cmt-menu-sub cmt-mono">{targetSlug ?? workspace.name}</div>
               </div>
               <div className="cmt-menu-search">
@@ -727,7 +727,7 @@ export function CommitsBrowser({ workspace, settings, repos, initialRepo, initia
           {menu === 'branch' && isRemote && (
             <div className="cmt-menu">
               <div className="cmt-menu-head">
-                <div className="cmt-menu-label">HISTORY AND CHERRY-PICK READ FROM HERE</div>
+                <div className="cmt-menu-label">History and cherry-pick source</div>
                 <div className="cmt-menu-sub cmt-mono">{sourceSlug ?? activeRemote}</div>
               </div>
               <div className="cmt-menu-search">
@@ -781,42 +781,42 @@ export function CommitsBrowser({ workspace, settings, repos, initialRepo, initia
         </button>
         <span className="cmt-sync-text">{syncing ? 'syncing…' : commitSyncLabel(refreshStatus)}</span>
 
-        <div className="cmt-tab-spacer" />
-
-        <button
-          type="button"
-          className={`cmt-tab${screen === 'commits' && commitsView === 'changes' ? ' is-active' : ''}${canEditTarget ? '' : ' is-disabled'}`}
-          disabled={!canEditTarget}
-          onClick={() => {
-            if (!canEditTarget) return;
-            setScreen('commits');
-            setCommitsView('changes');
-            setMenu(null);
-          }}
-        >
-          Changes
-          {!isRemote && !targetUpstream && changesCount !== null && changesCount > 0 && (
-            <span className="cmt-tab-badge">{changesCount}</span>
-          )}
-        </button>
-        <button
-          type="button"
-          className={`cmt-tab${screen === 'commits' && commitsView === 'history' ? ' is-active' : ''}`}
-          onClick={() => {
-            setScreen('commits');
-            setCommitsView('history');
-            setMenu(null);
-          }}
-        >
-          History
-        </button>
-        <button
-          type="button"
-          className={`cmt-tab${screen === 'tasks' || screen === 'flow' ? ' is-active' : ''}`}
-          onClick={() => { setScreen('tasks'); setMenu(null); }}
-        >
-          Cherry pick
-        </button>
+        <div className="cmt-tabs">
+          <button
+            type="button"
+            className={`cmt-tab${screen === 'commits' && commitsView === 'changes' ? ' is-active' : ''}${canEditTarget ? '' : ' is-disabled'}`}
+            disabled={!canEditTarget}
+            onClick={() => {
+              if (!canEditTarget) return;
+              setScreen('commits');
+              setCommitsView('changes');
+              setMenu(null);
+            }}
+          >
+            Changes
+            {!isRemote && !targetUpstream && changesCount !== null && changesCount > 0 && (
+              <span className="cmt-tab-badge">{changesCount}</span>
+            )}
+          </button>
+          <button
+            type="button"
+            className={`cmt-tab${screen === 'commits' && commitsView === 'history' ? ' is-active' : ''}`}
+            onClick={() => {
+              setScreen('commits');
+              setCommitsView('history');
+              setMenu(null);
+            }}
+          >
+            History
+          </button>
+          <button
+            type="button"
+            className={`cmt-tab${screen === 'tasks' || screen === 'flow' ? ' is-active' : ''}`}
+            onClick={() => { setScreen('tasks'); setMenu(null); }}
+          >
+            Cherry pick
+          </button>
+        </div>
       </div>
       {rangeOpen && isRemote && (
         <SelectRangeDialog

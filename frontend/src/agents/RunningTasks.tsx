@@ -158,7 +158,6 @@ export function RunningTaskList({ tasks, leftOut = NONE }: { tasks: RunningTask[
     <div className="task-section-head">
       <button type="button" className="app-sidebar__pinned-heading" aria-label="Running tasks"
         aria-expanded={expanded} aria-controls="running-tasks" onClick={() => setExpanded(value => !value)}>
-        <LoaderCircle size={14} aria-hidden="true" />
         <span className="app-sidebar__label">Running</span>
         {expanded ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
       </button>

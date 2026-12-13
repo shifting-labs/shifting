@@ -94,9 +94,9 @@ export default function ReportSheet({ report, onClose, onWriteAgain, onSaved }: 
           ))}
         </div>
         <span className="cal-sheet__space" />
-        <button type="button" className={`cal-again${drafting ? ' is-waiting' : ''}`} title="Draft it fresh from the record" onClick={writeAgain}>
+        <Button size="sm" variant="ghost" type="button" disabled={drafting} title="Draft it fresh from the record" onClick={writeAgain}>
           <RotateCcw size={14} aria-hidden="true" />Write again
-        </button>
+        </Button>
         <Button size="sm" type="button" onClick={copy}>
           {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}{copied ? 'Copied' : 'Copy as Markdown'}
         </Button>
@@ -105,7 +105,7 @@ export default function ReportSheet({ report, onClose, onWriteAgain, onSaved }: 
         <div className="cal-sheet__confirm" role="alertdialog" aria-label="Write again">
           <RotateCcw size={14} className="cal-sheet__confirm-icon" aria-hidden="true" />
           <span className="cal-sheet__confirm-text">A fresh draft replaces your changes.</span>
-          <button type="button" className="cal-secondary" onClick={() => setConfirm(false)}>Keep mine</button>
+          <Button size="sm" variant="outline" type="button" onClick={() => setConfirm(false)}>Keep mine</Button>
           <Button size="sm" type="button" onClick={again}>Write again</Button>
         </div>
       )}

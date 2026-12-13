@@ -349,9 +349,9 @@ export function PlanPick({ item, viewer, onMark, onStart }: { item: AgendaItemDt
             {step.starting || step.rerunning ? <Spinner /> : <Primary size={14} aria-hidden="true" />}
             {step.rerunning ? 'Rerunning checks' : opensPull ? 'Open PR' : step.label}
           </Button>
-          <button type="button" className="cal-secondary" onClick={() => onMark(item.ref, 'DONE')}><Check size={14} aria-hidden="true" />Done</button>
-          <button type="button" className="cal-plan__later" onClick={() => onMark(item.ref, 'TOMORROW')}>Tomorrow</button>
-          <button type="button" className="cal-plan__less" onClick={() => onMark(item.ref, 'LESS')}>Less like this</button>
+          <Button size="sm" variant="outline" type="button" onClick={() => onMark(item.ref, 'DONE')}><Check size={14} aria-hidden="true" />Done</Button>
+          <Button size="sm" variant="ghost" type="button" onClick={() => onMark(item.ref, 'TOMORROW')}>Tomorrow</Button>
+          <Button size="sm" variant="ghost" type="button" onClick={() => onMark(item.ref, 'LESS')}>Less like this</Button>
         </div>
       ) : (
         <div className="cal-plan__status">

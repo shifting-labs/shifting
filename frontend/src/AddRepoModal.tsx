@@ -11,9 +11,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import GitLabWorkspaceSetup from './hosting/GitLabWorkspaceSetup';
-import { LoaderCircle } from 'lucide-react';
+import { Button } from '@shifting/ui/slate';
+import { ChevronLeft, ChevronRight, LoaderCircle, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import GitLabWorkspaceSetup from './hosting/GitLabWorkspaceSetup';
+import { Segmented } from './settings/primitives';
 import RepoAvatar from './RepoAvatar';
 import { Clickable } from './cards/Card';
 import type {
@@ -82,21 +84,16 @@ export function WatchRepositoryConfirmation({ preview, topology, ready, adding, 
       <div className="modal-preview__title-row">
         <RepoAvatar owner={preview.monitoredRepository.owner} repo={preview.monitoredRepository.repo} size={32} radius={8} />
         <div>
-          <div className="modal-preview__name-row">
-            <span className="modal-preview__name">{fullName(preview.monitoredRepository)}</span>
-            <span className={`modal-chip${preview.topology === 'FORK' ? ' is-fork' : ' is-direct'}`}>
-              {preview.topology === 'FORK' ? '⑂ personal fork workflow' : 'direct clone'}
-            </span>
-          </div>
+          <span className="modal-preview__name">{fullName(preview.monitoredRepository)}</span>
           <div className="modal-preview__sub">
             {preview.visibility} · default branch {preview.defaultBranch}
           </div>
         </div>
       </div>
 
-      <fieldset className="modal-strategy" disabled={adding}>
+      {preview.forkModeAvailable && <fieldset className="modal-strategy" disabled={adding}>
         <legend>Repository workflow</legend>
-        {(['DIRECT', 'FORK'] as const).filter(mode => mode === 'DIRECT' || preview.forkModeAvailable).map(mode => (
+        {(['DIRECT', 'FORK'] as const).map(mode => (
           <label className="modal-strategy__option" key={mode}>
             <input type="radio" name="repository-workflow" value={mode} checked={topology === mode}
               onChange={() => onTopologyChange(mode)} />
@@ -107,7 +104,7 @@ export function WatchRepositoryConfirmation({ preview, topology, ready, adding, 
             </span>
           </label>
         ))}
-      </fieldset>
+      </fieldset>}
 
       {ready && preview.topology === 'DIRECT' && (
         <p className={preview.pushWritable ? 'modal-preview__permission' : 'modal-preview__warning'}>
@@ -123,7 +120,6 @@ export function WatchRepositoryConfirmation({ preview, topology, ready, adding, 
       )}
 
       {ready && <div className="modal-routing">
-        <div className="modal-routing__head">HOW THIS REPOSITORY WILL WORK</div>
         <div className="modal-routing__grid">
           {routingRows(preview).map(row => (
             <div className="modal-routing__row" key={row.key}>
@@ -142,8 +138,9 @@ export function WatchRepositoryConfirmation({ preview, topology, ready, adding, 
             <span>{preview.forkRequired ? `Creating ${fullName(preview.pushRepository)} and saving your workspace…` : 'Saving your workspace…'}</span>
           </div>
         )}
-        <button type="button" disabled={adding} onClick={onBack}>Back</button>
-        <button
+        <Button variant="ghost" size="sm" type="button" disabled={adding} onClick={onBack}>Back</Button>
+        <Button
+          size="sm"
           className="modal-preview__confirm"
           type="button"
           disabled={adding || !ready}
@@ -163,7 +160,7 @@ export function WatchRepositoryConfirmation({ preview, topology, ready, adding, 
           {adding ? 'Watching…'
             : preview.existingWorkspaceId !== null ? 'Open workspace'
               : preview.forkRequired ? 'Create fork and watch' : 'Watch repository'}
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -277,14 +274,16 @@ export default function AddRepoModal({ defaultProvider = 'GITHUB', initialReposi
 
   return (
     <dialog ref={dialog} className="modal" onCancel={event => { event.preventDefault(); if (!adding) { if (selectedRepositoryId !== null) back(); else onClose(); } }} role="dialog" aria-modal="true" aria-label="Watch a repository">
-        {selectedRepositoryId === null && <div className="hosting-tabs" aria-label="Repository provider">
-          <button type="button" aria-pressed={provider === 'GITHUB'} onClick={() => setProvider('GITHUB')}>GitHub</button>
-          <button type="button" aria-pressed={provider === 'GITLAB'} onClick={() => setProvider('GITLAB')}>GitLab</button>
-        </div>}
-        {selectedRepositoryId === null && <div className="modal__header">
+        <div className="modal__header">
           <h2 className="modal__title">Watch a repository</h2>
-          <button className="modal__close" aria-label="Close" onClick={onClose} type="button">✕</button>
-        </div>}
+          {selectedRepositoryId !== null && preview === null &&
+            <Button variant="ghost" size="sm" disabled={adding} onClick={back} type="button"><ChevronLeft aria-hidden="true" />Search</Button>}
+          {selectedRepositoryId === null && <Segmented label="Repository provider" value={provider} onChange={setProvider}
+            options={[{ value: 'GITHUB', label: 'GitHub' }, { value: 'GITLAB', label: 'GitLab' }]} />}
+          <Button variant="ghost" size="icon-sm" className="modal__close" aria-label="Close" disabled={adding} onClick={onClose} type="button">
+            <X aria-hidden="true" />
+          </Button>
+        </div>
         {provider === 'GITLAB' && <GitLabWorkspaceSetup initialWorkspace={initialWorkspace} onAdded={workspace => { onAdded(workspace); onClose(); }} />}
         {provider === 'GITHUB' && selectedRepositoryId === null && (
           <>
@@ -293,6 +292,7 @@ export default function AddRepoModal({ defaultProvider = 'GITHUB', initialReposi
                 ref={inputRef}
                 className="modal__search"
                 value={query}
+                aria-label="Search GitHub repositories"
                 placeholder="Search your GitHub repositories…"
                 onChange={event => setQuery(event.target.value)}
               />
@@ -314,7 +314,7 @@ export default function AddRepoModal({ defaultProvider = 'GITHUB', initialReposi
                       {repo.description ? ` · ${repo.description}` : ''}
                     </div>
                   </div>
-                  <span className="modal-repo-row__pill">Watch</span>
+                  <ChevronRight size={16} aria-hidden="true" />
                 </Clickable>
               ))}
               {!loading && repos.length === 0 && (
@@ -330,10 +330,6 @@ export default function AddRepoModal({ defaultProvider = 'GITHUB', initialReposi
 
         {selectedRepositoryId !== null && (
           <>
-            <div className="modal__header">
-              <button className="modal__back" disabled={adding} onClick={back} type="button">‹ Search</button>
-              <button className="modal__close" aria-label="Close" disabled={adding} onClick={onClose} type="button">✕</button>
-            </div>
             {previewLoading && (
               <div className="modal__loading" role="status">
                 {selectedRepositoryName && <div className="modal__loading-repo">{selectedRepositoryName}</div>}

@@ -160,7 +160,7 @@ function AskBox({ target, caret }: {
           {offer !== null && <ShareButton offer={offer} off={draft.alone} open={sharing} onToggle={() => setSharing(now => !now)} />}
           {secret
             ? <span className="home-ask__private" title="Only you and the agent you ask see this. Nothing here is posted."><Lock size={14} aria-hidden="true" />Private</span>
-            : <span className="home-ask__about" title={`About ${about.tip}`}><span>About {about.label}</span></span>}
+            : <span className="home-ask__about" title={`About ${about.tip}`}>About {about.label}</span>}
         </Composer>
         {sharing && offer !== null && offer.messages.length > 0
           && <SharePanel offer={offer} off={draft.alone} onOff={alone => keepDraft(id, { alone })} onClose={() => setSharing(false)} />}

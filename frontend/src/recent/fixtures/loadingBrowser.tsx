@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-import '../../css/base.css';
+import '../../index.css';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import type { RecentFilterQuery, RecentRowDto } from '../../types';
@@ -51,7 +51,7 @@ function fixture(active = true) {
   } satisfies Partial<Window['bridge']>;
   Object.defineProperty(window, 'bridge', { value: bridge, configurable: true });
   const host = document.createElement('div');
-  host.style.cssText = 'height: 500px; width: 1000px; font: 14px sans-serif';
+  host.style.cssText = 'height: 500px; width: 1000px';
   document.body.append(host);
   const root = createRoot(host);
   const render = () => flushSync(() => root.render(<RecentPage active={active} onOpenRow={row => openedTargets.push(recentItemTarget(row))} />));
@@ -103,6 +103,37 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       }
     }
     finally { flushSync(() => root.unmount()); host.remove(); }
+  });
+  await check('keeps Recent filters and row actions stable in a narrow pane and returns focus on Escape', async view => {
+    view.host.style.width = '480px';
+    const page = dayPage(today, 1);
+    page.rows[0].title = 'Preserve the selection on the first page when switching between workspaces';
+    await view.resolve(0, page);
+    const range = element<HTMLButtonElement>('.rc-range', view.host);
+    const action = element<HTMLButtonElement>('.rc-chip', view.host);
+    const row = element<HTMLElement>('.rc-row', view.host);
+    const height = row.offsetHeight;
+    row.focus();
+    await settle();
+    const copy = element<HTMLButtonElement>('.rc-copy', row);
+    assert(copy.offsetWidth > 0 && row.offsetHeight === height, 'Revealing copy actions must not move the following rows');
+    assert(element<HTMLElement>('.rc-row__text', row).offsetWidth > 0 && row.scrollWidth <= row.clientWidth,
+      'The title must share the row with the copy actions');
+    range.click();
+    await settle();
+    const rangeMenu = element<HTMLElement>('.rc-menu', view.host);
+    assert(rangeMenu.getBoundingClientRect().left >= view.host.getBoundingClientRect().left, 'Date choices stay inside the page');
+    action.click();
+    await settle();
+    assert(!rangeMenu.isConnected && action.getAttribute('aria-expanded') === 'true', 'One click switches between filter menus');
+    const option = element<HTMLButtonElement>('.rc-menu [role="menuitemradio"]', view.host);
+    const style = getComputedStyle(option);
+    assert(style.fontSize === getComputedStyle(document.body).fontSize && style.fontWeight === getComputedStyle(document.body).fontWeight,
+      'Menu choices follow the app’s regular body type');
+    option.focus();
+    option.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await settle();
+    assert(!view.host.querySelector('.rc-menu') && document.activeElement === action, 'Escape closes the menu and returns focus to its trigger');
   });
   await check('filters tickets and toggles back to all items', async view => {
     await view.resolve(0, dayPage(today, 1));

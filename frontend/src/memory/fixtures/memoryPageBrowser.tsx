@@ -197,6 +197,9 @@ export async function run() {
     };
     selected('memories');
     assert(view.host.querySelector('.mem-learn') === null, 'Harvest history does not push memories down');
+    view.host.style.width = '528px';
+    const tabs = element<HTMLElement>('.mem-page-tabs', view.host, 'Memory section tabs are present');
+    assert(tabs.scrollWidth <= tabs.clientWidth, 'Every section fits without horizontal scrolling in a narrow workspace');
     const scroll = view.host.querySelector<HTMLElement>('.mem-page-scroll');
     assert(scroll !== null && scroll.scrollHeight > scroll.clientHeight, 'Long memories scroll within the panel');
     const top = tab('memories').getBoundingClientRect().top;

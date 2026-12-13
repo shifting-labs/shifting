@@ -161,8 +161,9 @@
   /* Animating every property also delays visibility, so a button in a dialog that just opened could not take focus. */
   [data-slot='button'] { transition-property: color, background-color, border-color, box-shadow, opacity !important; }
 
-  /* Cards keep regular-weight text, their buttons, labels and badges too. */
-  :is(.card, .card-row, .item-row, .assistant-card, .upfront, .lrc, .merge-box, .jira-detail) [data-slot] { font-weight: 400 !important; }
+  /* Card metadata stays regular. Actions use the same medium label as buttons outside cards. */
+  :is(.card, .card-row, .item-row, .assistant-card, .upfront, .lrc, .merge-box, .jira-detail) [data-slot]:not([data-slot='button']),
+  .assistant-items [data-slot] { font-weight: var(--font-weight-regular) !important; }
 
   [data-slot] { font-family: var(--font-sans); }
   /* A component's own icon, never one inside running text, where a block would break the line. */

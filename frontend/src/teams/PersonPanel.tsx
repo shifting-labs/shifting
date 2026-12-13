@@ -109,7 +109,7 @@ export default function PersonPanel({ member, server, circles, backLabel, needs,
           const value = statistics?.[field] ?? 0;
           return <button type="button" key={metric} className={`cir-metric${value === 0 ? ' is-empty' : ''}`} onClick={() => onDrill(metric)}
             title={value === 0 ? 'No recorded observation in this period' : 'Show in Activity'}>
-            <span className="cir-ellipsis">{METRICS[metric]}</span><span className="cir-metric__value">{value}</span>
+            <span>{METRICS[metric]}</span><span className="cir-metric__value">{value}</span>
           </button>;
         })}
       </div>

@@ -61,7 +61,7 @@ export function FoldEnd({ item, name, label }: { item: string; name: string; lab
   const [, setOpen] = useFold(item, name);
   return (
     <button type="button" className="home-fold__end" onClick={() => setOpen(false)}>
-      <Chevron open size={14} />{label}
+      <Chevron size={14} />{label}
     </button>
   );
 }

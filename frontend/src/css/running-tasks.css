@@ -24,9 +24,9 @@
  * A Working row: kind, title, state and time, then model and the pull request, issue or ticket by number. Each level of splitting
  * steps 14px in, with no tree lines. The time and the menu show only while the pointer or keyboard focus is on the row.
  */
-.task-row { position: relative; flex-shrink: 0; min-width: 0; }
+.task-row { --task-inset: calc(var(--left-nav-row-inset) + var(--task-depth, 0) * 14px); position: relative; flex-shrink: 0; min-width: 0; }
 .task-row__tools { display: contents; }
-.task-row > .app-sidebar__item { min-width: 0; align-items: flex-start; padding-left: calc(8px + var(--task-depth, 0) * 14px); }
+.task-row > .app-sidebar__item { min-width: 0; align-items: flex-start; padding-left: var(--task-inset); }
 .task-row > .app-sidebar__item > span:first-child { margin-top: 2px; }
 .task-row__body { display: flex; flex: 1; min-width: 0; flex-direction: column; }
 .task-row__l1 { display: flex; min-width: 0; align-items: center; gap: 6px; }
@@ -39,7 +39,7 @@
 .task-row__fact > svg { width: 12px; height: 12px; }
 .task-row__fact.is-running { color: var(--info-text); }
 .task-row__fact.is-waiting { color: var(--warning-text); }
-.task-row__fold { position: absolute; right: 6px; bottom: 6px; display: inline-flex; align-items: center; gap: 1px; height: 18px; padding: 0 5px; border: 0; border-radius: 5px; background: var(--muted); color: var(--foreground); font: inherit; font-size: 12px; cursor: pointer; }
+.task-row__fold { position: absolute; right: 6px; bottom: 6px; display: inline-flex; align-items: center; gap: 1px; height: 18px; padding: 0 5px; border: 0; border-radius: var(--radius-sm); background: var(--muted); color: var(--foreground); font: inherit; font-size: var(--font-size-sm); cursor: pointer; }
 .task-row__fold > svg { width: 12px; height: 12px; }
 .task-row__menu-host { position: absolute; top: 4px; right: 4px; anchor-scope: --task-menu; }
 .task-row__menu { anchor-name: --task-menu; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-sm); background: var(--sidebar-accent); color: var(--muted-foreground); cursor: pointer; opacity: 0; }
@@ -59,7 +59,8 @@
 .task-row__popup > button.is-destructive:not([aria-disabled="true"]), .task-row__popup > button.is-destructive:not([aria-disabled="true"]) > svg { color: var(--destructive-text); }
 /* The row keeps its highlight while the pointer is on ⋯ or its menu is open. */
 .task-row:is(:hover, :has(.task-row__menu[aria-expanded="true"])) > .app-sidebar__item { background: var(--sidebar-accent); }
-.task-row__error { display: block; padding: 0 8px 4px calc(33px + var(--task-depth, 0) * 14px); color: var(--destructive); font-size: 12px; }
+.task-row__error { display: block; padding: 0 var(--left-nav-row-inset) var(--space-1); color: var(--destructive); font-size: var(--font-size-sm); overflow-wrap: anywhere; }
+.task-row > .task-row__error { padding-left: calc(var(--task-inset) + 16px + var(--left-nav-row-gap)); }
 .task-row__rename { box-sizing: border-box; width: calc(100% - 8px - var(--task-depth, 0) * 14px); height: 30px; margin: 2px 4px 2px calc(4px + var(--task-depth, 0) * 14px); padding: 0 8px; border: 1px solid var(--ring); border-radius: var(--radius-sm); background: var(--background); color: var(--foreground); font: inherit; font-size: 14px; }
 /* A task's finished nested tasks, folded into one quiet line. */
 .task-finished > .app-sidebar__item { align-items: center; color: var(--muted-foreground); font-size: 12px; }

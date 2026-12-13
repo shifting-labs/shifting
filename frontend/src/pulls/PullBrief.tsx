@@ -172,7 +172,7 @@ export default function PullBrief({ workspaceId, repo, number, taskId, headSha, 
     <Tile tone="neutral"><FileText size={12} aria-hidden="true" /></Tile>
     <span>Brief</span><span className="sm-muted sm-small sm-ell sm-gap">{WHAT}</span>
     {rulesButton}
-    <Button variant="outline" size="xs" type="button" className="sm-btn" onClick={write}>Write brief</Button>
+    <Button variant="outline" size="sm" type="button" className="sm-btn" onClick={write}>Write brief</Button>
   </div>;
 
   const review = children(workspaceId === undefined ? undefined
@@ -208,7 +208,7 @@ export default function PullBrief({ workspaceId, repo, number, taskId, headSha, 
               : behind && headSha !== null && newest !== null ? <>
                 <span className="sm-behind" title={`Written from ${shortSha(newest.commit)}. The ${noun} is now at ${shortSha(headSha)}.`}>
                   <GitCommitHorizontal size={12} aria-hidden="true" />Behind</span>
-                <Button variant="outline" size="xs" type="button" className="sm-btn" title={`Write v${next} from ${shortSha(headSha)}`} onClick={write}>Update</Button>
+                <Button variant="outline" size="sm" type="button" className="sm-btn" title={`Write v${next} from ${shortSha(headSha)}`} onClick={write}>Update</Button>
               </> : <button type="button" className="sm-ib" aria-label="Update" title={`Update · write v${next} from the ${noun} as it is`} onClick={write}>
                 <RefreshCw size={14} aria-hidden="true" /></button>}
             {rulesButton}
@@ -242,7 +242,7 @@ export default function PullBrief({ workspaceId, repo, number, taskId, headSha, 
       {shown && updateFailed && <div className="sm-drawer is-failed" role="alert">
         <Tile tone="bad" size="sm"><CircleAlert size={12} aria-hidden="true" /></Tile>
         <span className="sm-ell sm-gap" title={failure}>Couldn’t write v{next}: {failure}</span>
-        <Button variant="outline" size="xs" type="button" className="sm-btn" onClick={write}>Try again</Button>
+        <Button variant="outline" size="sm" type="button" className="sm-btn" onClick={write}>Try again</Button>
         <button type="button" className="sm-ib" aria-label="Dismiss" onClick={() => { setDismissed(failure); setError(null); }}><X size={14} aria-hidden="true" /></button>
       </div>}
       {shown && kind === 'page' && page !== null && brief?.artifactId != null && <div className="sm-rect">

@@ -74,6 +74,9 @@ export async function run() {
     changeInput(input, 'dynamic filter'); await settle();
     const found = [...host.querySelectorAll<HTMLButtonElement>('.rel-link-results [role="option"]')];
     assert(found.length === 1 && found[0].textContent?.includes('#48900') === true, `Search lists matching pull requests that are not related yet (${found.length})`);
+    const menu = host.querySelector('.rel-popover');
+    assert(menu !== null && found[0].getBoundingClientRect().bottom <= menu.getBoundingClientRect().bottom,
+      'The first new match is visible below the focused field without scrolling');
     found[0].click(); await settle();
     assert(linked.join() === 'query-engine/query-engine#48900', 'Picking a match links it');
     [...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Link pull request')?.click(); await settle();

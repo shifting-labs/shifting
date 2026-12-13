@@ -74,7 +74,7 @@
 .merge-box__fix-row > .merge-box__mark { align-self: flex-start; margin-top: 1px; }
 .merge-box__fix-text { display: flex; flex: 1 1 auto; flex-direction: column; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
 .merge-box__fix-row > .sh-btn { flex: none; height: 28px; padding: 0 12px; font-size: 14px; }
-.merge-box__link { padding: 0; font-size: inherit; color: var(--brand-text); }
+.merge-box__link { padding: 0; color: var(--brand-text); }
 .merge-box__launch { display: flex; flex-wrap: wrap; min-width: 0; align-items: flex-end; gap: 8px; padding-left: 24px; }
 .merge-box__choice { display: flex; flex: 1 1 140px; flex-direction: column; gap: 4px; min-width: 0; color: var(--muted-foreground); font-size: 12px; }
 .merge-box__choice > select { width: 100%; min-width: 0; height: 28px; padding: 0 6px; border: 1px solid var(--input); border-radius: var(--radius-sm); background: var(--background); color: var(--foreground); font: inherit; font-size: 14px; }

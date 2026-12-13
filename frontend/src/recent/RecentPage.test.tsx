@@ -117,7 +117,7 @@ describe('a stream row', () => {
 
   it('expands in place to the text the user wrote, with a copy that never navigates', () => {
     const markup = render({ open: true });
-    expect(markup).toContain('WHAT YOU WROTE');
+    expect(markup).toContain('What you wrote');
     expect(markup).toContain('Nested field ordering is resolved per split here.');
     expect(markup).toContain('Copy this text');
     expect(markup).toContain('Open the thread');

@@ -651,7 +651,7 @@ export function IssueOverview({
           <article className="pr-card pr-description">
             <CardHeader actor={issue.author} avatarUrl={issue.authorAvatarUrl} timestamp={issue.createdAt}
               actions={{ link: issue.htmlUrl, markdown: description, onQuote: () => quote(description) }} />
-            <Prose className="px-6 py-5"><MarkdownBody body={description} repository={repository} /></Prose>
+            <Prose className="p-4"><MarkdownBody body={description} repository={repository} /></Prose>
           </article>
           {visibleTimeline.map((event, index) => event.event === 'commented'
             ? <IssueComment event={event} fallbackUrl={issue.htmlUrl} repository={repository}
@@ -687,7 +687,7 @@ function IssueComment({ event, fallbackUrl, repository, onQuote }: {
           markdown: body,
           onQuote: () => onQuote(body),
         }} />
-      <Prose className="px-6 py-5"><MarkdownBody body={body} repository={repository} /></Prose>
+      <Prose className="p-4"><MarkdownBody body={body} repository={repository} /></Prose>
       <ReactionCounts reactions={event.payload.reactions} />
     </article>
   );

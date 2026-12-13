@@ -11,10 +11,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { plural } from '@shifting/ui/displayText';
-import { AlarmClock, Check, ChevronDown, ChevronUp, EyeOff, LoaderCircle, Undo2, X, type LucideIcon } from 'lucide-react';
+import { AlarmClock, CalendarDays, Check, ChevronDown, ChevronUp, Clock, EyeOff, LoaderCircle, Sun, Undo2, X, type LucideIcon } from 'lucide-react';
 import Toast from '../Toast';
 import Avatar from '../Avatar';
 import { anchorPanel } from '../ReferenceCard';
@@ -37,7 +37,6 @@ import {
   handledEntry,
   handledSummary,
   myPullRequestCards,
-  SNOOZE_OPTIONS,
   snoozeHint,
   snoozeUntil,
   visibleAttention,
@@ -48,10 +47,6 @@ import {
   type SnoozeId,
 } from './attention';
 
-const MENU_WIDTH = 210;
-/** The header's and each option's height; kept in step with .atn-menu in home.css. */
-const MENU_HEAD = 28;
-const MENU_ROW = 34;
 const FILTERS: AttentionFilter[] = ['all', 'pr', 'issue', 'jira', 'task'];
 const OPEN_ONLY_KEY = 'shifting.attention.openOnly';
 const MY_PR_PREVIEW_LIMIT = 2;
@@ -395,9 +390,15 @@ export function useLookedSince(list: string | null): number {
   return since;
 }
 
+export const SNOOZE_OPTIONS: { id: SnoozeId; label: string; icon: ReactNode }[] = [
+  { id: 'hour', label: '1 hour', icon: <Clock /> },
+  { id: 'tomorrow', label: 'Tomorrow', icon: <Sun /> },
+  { id: 'monday', label: 'Next Monday', icon: <CalendarDays /> },
+];
+
 /** The snooze choices, under the button that asked for them; a click anywhere else closes them. */
 export function SnoozeMenu({ anchor, onPick, onClose }: { anchor: DOMRect; onPick: (option: typeof SNOOZE_OPTIONS[number]) => void; onClose: () => void }) {
-  return <ChoiceMenu anchor={anchor} label="SNOOZE UNTIL" options={SNOOZE_OPTIONS} hint={option => snoozeHint(option.id, Date.now())} onPick={onPick} onClose={onClose} />;
+  return <ChoiceMenu anchor={anchor} label="Snooze until" options={SNOOZE_OPTIONS} hint={option => snoozeHint(option.id, Date.now())} onPick={onPick} onClose={onClose} />;
 }
 
 /** A few labelled choices under the button that asked for them, such as when to snooze; a click anywhere else closes them. */
@@ -409,14 +410,22 @@ export function ChoiceMenu<T extends { id: string; label: string; icon: ReactNod
   onPick: (option: T) => void;
   onClose: () => void;
 }) {
+  const menu = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const panel = menu.current;
+    if (!panel) return;
+    const { offsetWidth: width, offsetHeight: height } = panel;
+    const { left, top } = anchorPanel(anchor, width, height, anchor.right - width);
+    panel.style.left = `${left}px`;
+    panel.style.top = `${top}px`;
+  }, [anchor, options]);
+
   return createPortal(
     <div className="atn-menu-catcher" onClick={onClose}>
-      <div className="atn-menu" style={anchorPanel(anchor, MENU_WIDTH, MENU_HEAD + MENU_ROW * options.length, anchor.right - MENU_WIDTH)}
-        onClick={event => event.stopPropagation()}>
-        <div className="atn-menu__label">{label}</div>
+      <div ref={menu} className="atn-menu" role="group" aria-label={label} onClick={event => event.stopPropagation()}>
         {options.map(option => (
           <button className="atn-menu__item" key={option.id} type="button" onClick={() => onPick(option)}>
-            <span className="atn-menu__icon">{option.icon}</span>
+            <span className="atn-menu__icon" aria-hidden="true">{option.icon}</span>
             <span className="atn-menu__text">{option.label}</span>
             {hint !== undefined && <span className="atn-menu__hint">{hint(option)}</span>}
           </button>

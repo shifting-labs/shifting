@@ -556,7 +556,7 @@ function FindingBox({ finding, full, acts, onOpenAt, repository, workspaceId }: 
         outgoing={where === null ? 'Posts a comment on the pull request' : `Posts a review comment on ${where.short}`}
         onChange={text => setEditing({ ...editing, text })} onSubmit={() => send(editing.act, editing.text)} onCancel={() => setEditing(null)} />
       : acts.length > 0 && <div className="assistant-finding__actions">
-        {acts.map(act => <Button variant="outline" size="xs" key={act.id} type="button" className="assistant-button is-small" disabled={busy} onClick={() => run(act)}><act.icon size={12} aria-hidden="true" />{act.label}</Button>)}
+        {acts.map(act => <Button variant="outline" size="sm" key={act.id} type="button" className="assistant-button is-small" disabled={busy} onClick={() => run(act)}><act.icon size={12} aria-hidden="true" />{act.label}</Button>)}
       </div>}
     {error !== null && <div className="assistant-card__fail" role="alert">{error}</div>}
   </div>;

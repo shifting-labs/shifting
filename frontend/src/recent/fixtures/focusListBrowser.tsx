@@ -155,6 +155,10 @@ async function rowMenus() {
   try {
     await until(() => titles('Focus').length === 3, 'Focus lists the rows');
     assert(element('section[aria-label="Pinned"]').textContent === 'Pinned', 'Only the heading shows when nothing is pinned');
+    const inset = (selector: string) => element(selector).getBoundingClientRect().left - element('.app-sidebar').getBoundingClientRect().left;
+    const icon = inset('.app-sidebar__focus .app-sidebar__item > span:first-child');
+    assert(icon > 0 && icon <= 12 && icon === inset('.app-sidebar__focus .app-sidebar__pinned-heading > span'),
+      `Focus and its row icons share the compact sidebar inset: ${icon}`);
     button('More for Cache Parquet footers').click(); await settle();
     assert(items('Cache Parquet footers') === 'Pin|Open on GitHub|Copy link|Remove from list', `A pull request's menu: ${items('Cache Parquet footers')}`);
     assert(document.activeElement?.textContent === 'Pin', `The open menu takes focus: ${document.activeElement?.textContent}`);

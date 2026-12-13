@@ -849,7 +849,7 @@ export default function AgentReviewTab({
     <div>The reviewer could not finish</div>
     <div className="sm-muted sm-small">{status?.detail} {provisional(review) ? 'Saved work from this attempt is provisional.' : 'The previous completed review is shown below.'}</div>
     {onOpenWorkspace !== undefined && <button type="button" className="sm-tl" onClick={onOpenWorkspace}>See what happened</button>}
-  </>, <Button variant="outline" size="xs" type="button" className="sm-btn" disabled={blocked} title={localRunReason} onClick={() => { void resume(); }}>Try again</Button>);
+  </>, <Button variant="outline" size="sm" type="button" className="sm-btn" disabled={blocked} title={localRunReason} onClick={() => { void resume(); }}>Try again</Button>);
   if (mode === 'conversation') {
     return (
       <div className="agr-pane">
@@ -943,7 +943,7 @@ export default function AgentReviewTab({
         <ReviewCommentIndex className="agr-summary sm-cards" ref={cardsRef}>
           <div className="sm-inner" onClickCapture={followLink}>
             {run !== null && reportRunId !== null && run.id !== currentRun?.id && notice('neutral', Clock, `Earlier review · head ${shortSha(run.headSha)}`,
-              <Button variant="outline" size="xs" type="button" className="sm-btn" onClick={() => setReportRunId(null)}>Show latest review</Button>)}
+              <Button variant="outline" size="sm" type="button" className="sm-btn" onClick={() => setReportRunId(null)}>Show latest review</Button>)}
             {brief !== undefined && !brief.beside && <div className="sm-rows">{brief.row(false)}</div>}
             {pending !== undefined && pending.count > 0 && <div className="sm-rows">
               <div className="sm-row is-quiet" title="Comments you wrote that wait in your draft review on GitHub. Only you see them until you submit it.">
@@ -972,7 +972,7 @@ export default function AgentReviewTab({
                     if (canAsk && !busy) void askWhole();
                   }} />
                 <div className="sm-panel__foot">
-                  <Button variant="outline" size="xs" type="button" className="sm-btn" disabled={!canAsk || busy || askText.trim() === ''}
+                  <Button variant="outline" size="sm" type="button" className="sm-btn" disabled={!canAsk || busy || askText.trim() === ''}
                     title={review.state === 'CLOSED' ? 'This review has ended' : askQueues(review) ? 'The reviewer is busy. Your question queues.' : undefined}
                     onClick={() => { void askWhole(); }}>{askQueues(review) ? 'Queue question' : 'Ask'}</Button>
                   <span className="sm-gap" />
@@ -1021,7 +1021,7 @@ export default function AgentReviewTab({
                     await refresh(review.id);
                   }); }} />)}
                 {onOpenWorkspace !== undefined && <div className="sm-panel__foot">
-                  <Button variant="outline" size="xs" type="button" className="sm-btn" onClick={onOpenWorkspace}>Open the reviewer’s conversation</Button>
+                  <Button variant="outline" size="sm" type="button" className="sm-btn" onClick={onOpenWorkspace}>Open the reviewer’s conversation</Button>
                 </div>}
               </div>
             </section>}

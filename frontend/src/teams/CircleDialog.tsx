@@ -193,7 +193,7 @@ export default function CircleDialog({ circle, initialName = '', directory, busy
       </label>
 
       {circle === null ? <div className="cir-field">
-        <span>People <span className="cir-muted">{selected.length > 0 ? `${selected.length} selected` : 'Optional — add people now or later'}</span></span>
+        <span>People <span className="cir-muted">· {selected.length > 0 ? `${selected.length} selected` : 'optional'}</span></span>
         <div className="cir-tokens">
           {selected.map(person => <span key={person.remoteId} className={`cir-token${person.login === bad ? ' is-bad' : ''}`}>
             <Avatar login={person.login} avatarUrl={person.avatarUrl} size={18} allowGitHubFallback={server.provider === 'GITHUB'} /><span className="cir-ellipsis">{person.login}</span>
@@ -226,7 +226,7 @@ export default function CircleDialog({ circle, initialName = '', directory, busy
         </div>
         <span className="cir-help">From contributors cached across your watched repositories. Typing only filters — use ↑ ↓ and Return, or click, to select.</span>
       </div> : <div className="cir-people-note">
-        <span><span className="cir-strong">People</span> · {circle.members.length > 0 ? `${people(circle.members.length)} · ` : 'No people yet · '}added and removed from Members</span>
+        <span>{people(circle.members.length)}</span>
         <Button variant="outline" size="sm" type="button" className="sh-button" onClick={onManagePeople}>Manage people</Button>
       </div>}
 

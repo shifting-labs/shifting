@@ -13,6 +13,7 @@
  */
 
 import { Button } from '@shifting/ui/slate';
+import { Plus, X } from 'lucide-react';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { taskArchived } from './taskStatus';
@@ -136,7 +137,7 @@ export function TaskOverviewView({ tasks, repositories, providers, bridge, notic
     if (focusedDialog && focusedDialog !== host) return;
     // The first render can precede the task list; move from New task to the active task once it arrives.
     const active = host.querySelector<HTMLButtonElement>('.agt-card.is-active .agt-card__open') ?? host.querySelector<HTMLButtonElement>('.agt-card__open');
-    (active ?? host.querySelector<HTMLButtonElement>('.agt-card-new'))?.focus();
+    (active ?? host.querySelector<HTMLButtonElement>('.agt-overview__new'))?.focus();
     focusedTask.current = active !== null;
   }, [tasks]);
   const dismiss = () => { restoreFocus.current = true; onDismiss(); };
@@ -152,14 +153,14 @@ export function TaskOverviewView({ tasks, repositories, providers, bridge, notic
     }
     if (target?.closest('input, textarea, select, [contenteditable]')) return;
     if (event.key === 'Tab') {
-      const controls = [...host.querySelectorAll<HTMLButtonElement>('.agt-overview__head button, .agt-card__open, .agt-card__close:not(:disabled), .agt-card-new')];
+      const controls = [...host.querySelectorAll<HTMLButtonElement>('.agt-overview__head button, .agt-card__open, .agt-card__close:not(:disabled)')];
       const index = controls.indexOf(document.activeElement as HTMLButtonElement);
       if (event.shiftKey && index <= 0) { event.preventDefault(); controls.at(-1)?.focus(); }
       else if (!event.shiftKey && index === controls.length - 1) { event.preventDefault(); controls[0]?.focus(); }
       return;
     }
     if (event.shiftKey || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
-    const cards = [...host.querySelectorAll<HTMLButtonElement>('.agt-card__open, .agt-card-new')];
+    const cards = [...host.querySelectorAll<HTMLButtonElement>('.agt-card__open, .agt-overview__new')];
     const current = target?.closest('.agt-card')?.querySelector<HTMLButtonElement>('.agt-card__open') ?? target;
     const index = cards.indexOf(current as HTMLButtonElement);
     const step = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1;
@@ -177,16 +178,16 @@ export function TaskOverviewView({ tasks, repositories, providers, bridge, notic
           {tasks.length} open{runningCount === 0 ? '' : ` · ${runningCount} running`}
         </span>
         <span className="agt-spacer" />
-        <Button variant="outline" size="sm" type="button" className="agt-action" title="New task (⇧⌘N)" onClick={onNewTask}><span aria-hidden="true">+ </span>New task</Button>
-        <Button variant="ghost" size="icon-sm" type="button" className="agt-headbtn" aria-label="Close task switcher" title="Close task switcher (Escape)" onClick={dismiss}>×</Button>
+        <Button variant="outline" size="sm" type="button" className="agt-overview__new" aria-label="New task" title="New task (⇧⌘N)" onClick={onNewTask}>
+          <Plus aria-hidden="true" />New task
+        </Button>
+        <Button variant="ghost" size="icon-sm" type="button" className="agt-headbtn" aria-label="Close task switcher" title="Close task switcher (Escape)" onClick={dismiss}>
+          <X aria-hidden="true" />
+        </Button>
       </div>
       {notice !== null && <div className="agt-notice agt-overview__notice" role="alert">{notice}</div>}
       <div className="agt-overview__grid" onClick={dismissOnEmpty}>
         <TaskWindows tasks={tasks} repositories={repositories} providers={providers} width={294} bridge={bridge} activeTaskId={activeTaskId} onOpen={onOpenTask} onClose={onCloseTask} />
-        <button type="button" className="agt-card-new" aria-label="New task" title="New task (⇧⌘N)" onClick={onNewTask}>
-          <span className="agt-card-new__plus" aria-hidden="true">+</span>
-          <span>New task</span>
-        </button>
       </div>
       <div className="agt-overview__foot">
         <span><kbd className="agt-kbd">{'⌘\\'}</kbd> toggle overview</span>

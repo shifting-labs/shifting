@@ -943,7 +943,11 @@ function AppContent() {
     return (
       <div className="app-shell">
         <main className="app-content">
-          {startupError !== null ? <div role="alert">{startupError}<button type="button" onClick={() => { void initialize(); }}>Try again</button></div>
+          {startupError !== null ? <div className="app-startup">
+            <div className="setup-error" role="alert">{startupError}
+              <button className="sh-button" type="button" onClick={() => { void initialize(); }}>Try again</button>
+            </div>
+          </div>
             : status === 'checking' ? <div className="app-startup"><LogoLoading /></div> : <HostingOnboarding onSaved={() => { void initialize(); }} />}
         </main>
       </div>

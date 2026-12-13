@@ -84,7 +84,7 @@ describe('watched repository workspace UI', () => {
     expect(list).toContain('class="ws-card-path">master · follows upstream/project</div>');
     expect(list).not.toContain('main · follows');
     // Nothing has synced yet, so the card reports the queued state.
-    expect(list).toContain('queued');
+    expect(list.match(/>queued</g)).toHaveLength(1);
   });
 
   it('asks before unwatching and explains that local data is kept', () => {
