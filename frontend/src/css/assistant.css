@@ -1923,21 +1923,23 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
    field, its list and its answer; a grip on its top edge drags it anywhere over the page, and Esc folds it back into the spot, which stays
    outlined meanwhile. */
 .browser-workspace { --ask-bar-room: calc(324px + var(--ask-pills-width, 0px)); }
-/* Beside a page the bar rests over the page's toolbar, so the app's own rows keep their whole width. */
-.browser-workspace:not(.is-beside) :is(.cal-top, .gw-head, .jira-header, .ws-bar, .pulls-toolbar, .assistant-page__head, .rc-head),
-/* A zoomed page floats below the bar, so its toolbar keeps the whole row. */
-.browser-workspace .inapp-browser-overlay:not(.is-zoomed) .inapp-browser__toolbar,
-/* A task's panel bar is the window's top row only in a full-screen layer; in a repository the repository's bar is. */
-.browser-workspace:not(.is-beside) .zoom-card.is-full .agt-panel .tb-panel,
-/* With the details pane open, its bar is the window's top right on the pull request page; in a repository the repository's bar is. */
-.browser-workspace:not(.is-beside) .app-content > .pulls-page > .pull-detail:not(.is-zoomed) .pull-detail__bar,
-/* Work items' header is the window's top row only on Home; in a repository its bar is. */
-.browser-workspace:not(.is-beside) .app-content > .wi-page > .wi-head,
-/* Home's row sets its own padding as specifically, so it names itself in full. */
-.browser-workspace:not(.is-beside) .home-main.is-window > .home-top { padding-right: var(--ask-bar-room); }
+/* The row the bar rests over is the window's top row: a page's own header, not one inside a repository under its bar; the pull request
+   list's toolbar only while no details pane holds the top right; a task's bar in a full-screen layer. The row ends before the bar's room,
+   and the bar's middle meets the middle of the row's first item, so it sits level with the row's first line on every page. */
+.browser-workspace:not(.is-beside) :is(.app-content > * > :is(.cal-top, .gw-head, .jira-header, .ws-bar, .ws-head, .assistant-page__head, .rc-head, .wi-head),
+  .app-content > .cir-page .cir-work > .sh-page-header,
+  .app-content > .pulls-page:not(:has(> .pull-detail:not(.is-zoomed) .pull-detail__bar)) > .pulls-list > .pulls-toolbar,
+  .app-content > .pulls-page > .pull-detail:not(.is-zoomed) .pull-detail__bar, .zoom-card.is-full .agt-panel .tb-panel,
+  .home-main.is-window > .home-top) { padding-right: var(--ask-bar-room); }
+.browser-workspace:not(.is-beside) :is(.app-content > * > :is(.cal-top, .gw-head, .jira-header, .ws-bar, .ws-head, .assistant-page__head, .rc-head, .wi-head),
+  .app-content > .cir-page .cir-work > .sh-page-header,
+  .app-content > .pulls-page:not(:has(> .pull-detail:not(.is-zoomed) .pull-detail__bar)) > .pulls-list > .pulls-toolbar,
+  .app-content > .pulls-page > .pull-detail:not(.is-zoomed) .pull-detail__bar, .zoom-card.is-full .agt-panel .tb-panel,
+  .home-main.is-window > .home-top) > :first-child { anchor-name: --ask-line; }
 .ask-dock {
   position: fixed;
-  top: 4px;
+  /* Level with the traffic lights on a page with no top row. */
+  top: calc(anchor(--ask-line center, 20px) - 16px);
   right: 12px;
   z-index: 1102;
   display: flex;
@@ -1946,8 +1948,9 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
   line-height: normal;
   -webkit-app-region: no-drag;
 }
-/* A page's toolbar is a taller row than the app's, so over it the bar moves down to its buttons' middle. */
-.browser-workspace.is-browsing:has(> .inapp-browser-overlay:not(.is-zoomed)) > .ask-dock { top: 7px; }
+/* A web page asks about itself from its own toolbar, so over one or beside one the bar and its pills step away and the toolbar keeps its
+   whole row; ⌘J still lifts the bar, which leaves the page. A zoomed page floats below the app's top row, where the bar stays. */
+.browser-workspace.is-browsing:has(> .inapp-browser-overlay:not(.is-zoomed)) > .ask-dock { visibility: hidden; }
 .ask-bar {
   --ask-rest: 300px;
   --island-open: min(640px, calc(100vw - 24px));
@@ -1962,7 +1965,7 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
   border-radius: var(--radius-lg);
   anchor-name: --ask-spot;
 }
-.ask-bar.is-focused { border: 1px dashed color-mix(in oklab, var(--foreground) 22%, transparent); }
+.ask-bar.is-focused { border: 1px dashed color-mix(in oklab, var(--foreground) 22%, transparent); visibility: visible; }
 /* At rest the island fills its spot; it is fixed to the window, so it can leave it. */
 .ask-bar__island {
   position: fixed;
@@ -2205,6 +2208,8 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
 .ask-bar .assistant-waiting-line, .ask-bar .assistant-error { flex: none; margin: 0; }
 /* The tasks beside the bar: at work, waiting on the user in amber, or ended with a report not read yet, which a dot marks. */
 .task-pills { position: relative; display: flex; height: 32px; align-items: center; gap: 6px; }
+/* With no pills, the dock's gap would come off the room the bar's row leaves it. */
+.task-pills:empty { display: none; }
 .task-pill {
   display: inline-flex;
   max-width: 160px;
@@ -2286,8 +2291,12 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
   .ask-bar:not(.is-focused) .ask-bar__field { justify-content: center; padding: 0; }
   .ask-bar:not(.is-focused) :is(.ask-bar__hint, kbd) { display: none; }
 }
-/* Beside the app a page's toolbar has half the window, so the bar rests as its mark there too. */
-.browser-workspace.is-beside { --ask-bar-room: calc(56px + var(--ask-pills-width, 0px)); }
-.browser-workspace.is-beside .ask-bar { --ask-rest: 32px; }
-.browser-workspace.is-beside .ask-bar:not(.is-focused) .ask-bar__field { justify-content: center; padding: 0; }
-.browser-workspace.is-beside .ask-bar:not(.is-focused) :is(.ask-bar__hint, kbd) { display: none; }
+/* A narrow pull request pane holds the window's top right alone, so over it the bar rests as its mark too. The pane says when it is narrow,
+   since its width is the user's and not the window's. */
+.browser-workspace:has(.app-content > .pulls-page > .pull-detail:not(.is-zoomed) .pull-detail__header.is-narrow) {
+  --ask-bar-room: calc(56px + var(--ask-pills-width, 0px)); }
+.browser-workspace:has(.app-content > .pulls-page > .pull-detail:not(.is-zoomed) .pull-detail__header.is-narrow) .ask-bar { --ask-rest: 32px; }
+.browser-workspace:has(.app-content > .pulls-page > .pull-detail:not(.is-zoomed) .pull-detail__header.is-narrow)
+  .ask-bar:not(.is-focused) .ask-bar__field { justify-content: center; padding: 0; }
+.browser-workspace:has(.app-content > .pulls-page > .pull-detail:not(.is-zoomed) .pull-detail__header.is-narrow)
+  .ask-bar:not(.is-focused) :is(.ask-bar__hint, kbd) { display: none; }

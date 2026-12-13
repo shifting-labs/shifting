@@ -16,6 +16,7 @@ import '../../css/markdown-editor.css';
 import { timelineActivity, timelineComment, prDetail } from './pullRequest';
 import { EMPTY_TIMELINE_PAYLOAD as payload, remotePullRequest } from '../model';
 import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import { workspaceFixture } from '../../workspaces/fixtures/workspace';
 import type { AgentStreamMessage, AgentTaskDto, AgentTurnDto, Bridge, DiffCommitDto, DiffFileDto, InlineReviewCommentDto, PullRequestDetailDto, PullRequestDto, PullRequestPageDto,
@@ -35,6 +36,7 @@ import type { CodeHostRef } from '../code-tests/contracts';
 import type { AgentReviewDto, ReviewDraftDto } from '../agent-review/contracts';
 import { reviewDraftFixture, reviewFixture } from '../agent-review/fixtures/review';
 import '../../css/base.css';
+import '../../css/assistant.css';
 import '../../css/tailwind.css';
 import { element as fixtureElement, assert, changeInput, controlTimers, settle, textButton, until } from '../../fixtures/harness';
 import { loadHandled } from '../../home/attention';
@@ -1851,6 +1853,61 @@ export async function runReactionSpacing(): Promise<string> {
   }
   finally {
     dispose();
+    window.bridge = original;
+  }
+}
+
+/** The details pane's bar is the window's top right: a narrow pane has the Assistant's bar rest as its mark, a wide one leaves it its room. */
+export async function runAskBarRoom(): Promise<string> {
+  const original = window.bridge;
+  const detail = prDetail({ id: 7, repo: 'owner/repo', number: 7, title: 'Implementation', htmlUrl: null, draft: false, mergeable: null, mergeableState: null,
+    author: 'alice', updatedAt: '2026-01-01T00:00:00Z', body: 'Original description', deletions: 1, viewerCanWrite: false });
+  window.bridge = {
+    getWorkspaceHostingViewer: async () => 'bob',
+    fetchWorkspaceHostingAttention: async () => ({ login: 'bob', pullRequests: [] }),
+    getUserProfile: async () => { throw new Error('No viewer in this fixture'); },
+    fetchPrs: async () => ({ pullRequests: [remotePullRequest(detail, 'bob')], page: 0, pageSize: 50, totalPullRequests: 1, openPullRequests: 1, hasMore: false }),
+    onPullRequestsSynced: () => () => {},
+    listWorkspaces: async () => [],
+    findAgentReview: async () => null,
+    findPullRequestTask: async () => null,
+    listAgentReviews: async () => [],
+    listLocalReviewComments: async () => [],
+    getReviewDraft: async () => reviewDraftFixture({ repo: detail.repo, number: detail.number, version: 0 }),
+    fetchPullRequestDetailByRef: async () => detail,
+    refreshPullRequestDetailByRef: async () => ({ full: true as const, detail, status: null }),
+    refreshAllPullRequestDetailByRef: async () => detail,
+    recordRecentTouch: async () => {},
+  } satisfies Partial<Bridge> as unknown as Bridge;
+  // The app's shell around the page, with the Assistant's bar resting at the top right.
+  const shell = document.createElement('div');
+  shell.className = 'browser-workspace';
+  shell.innerHTML = '<main class="app-content" style="height: 100vh"></main><div class="ask-dock"><div class="ask-bar"><div class="ask-bar__island"></div></div></div>';
+  document.body.append(shell);
+  const content = shell.firstElementChild as HTMLElement;
+  const root = createRoot(content);
+  const bar = () => fixtureElement<HTMLElement>('.pull-detail__bar', content, 'The details pane is open');
+  // How the two bars meet: the room the pane's bar leaves, the Assistant bar's width, and the gap between the pane's last button and it.
+  const meeting = () => {
+    const ask = fixtureElement('.ask-bar', shell).getBoundingClientRect();
+    const end = Math.max(...[...bar().querySelectorAll('button')].filter(button => button.checkVisibility()).map(button => button.getBoundingClientRect().right));
+    return `${getComputedStyle(bar()).paddingRight} ${ask.width} ${Math.round(ask.left - end)}`;
+  };
+  try {
+    // A 1040px page leaves the list 400px and the pane 640px; a 1400px page leaves the pane 1000px.
+    content.style.width = '1040px';
+    flushSync(() => root.render(<PullsScreen />));
+    await until(() => content.querySelector('.pull-detail__bar .tb-repo') !== null, 'The pull request opens in the details pane');
+    await until(() => meeting().startsWith('56px 32 '), 'A 640px pane has the bar rest as its mark').catch(() => assert(false, `A 640px pane has the bar rest as its mark: ${meeting()}`));
+    assert(Number(meeting().split(' ')[2]) >= 12, `The pane's buttons end before the mark: ${meeting()}`);
+    content.style.width = '1400px';
+    await until(() => meeting().startsWith('324px 300 '), 'A 1000px pane leaves the whole bar its room').catch(() => assert(false, `A 1000px pane leaves the whole bar its room: ${meeting()}`));
+    assert(Number(meeting().split(' ')[2]) >= 12, `The pane's buttons end before the bar: ${meeting()}`);
+    return 'The details pane makes room for the Assistant bar';
+  }
+  finally {
+    flushSync(() => root.unmount());
+    shell.remove();
     window.bridge = original;
   }
 }

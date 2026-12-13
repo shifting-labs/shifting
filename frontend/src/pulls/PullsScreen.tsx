@@ -17,7 +17,7 @@ import { PullRequestWorkspaceProvider, readPullRequestViewer, useHostingPresenta
 import { shortSha } from '@shifting/ui/displayText';
 import type { LucideIcon } from 'lucide-react';
 import { Bell, Bot, Check, CircleSlash, Ellipsis, Eye, GitPullRequest, Maximize2, MessageCircle, PanelRight, RefreshCw, SearchCheck, UserRound, X } from 'lucide-react';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { findConversationReview, followAgentReview } from '../agents/agentConversations';
 import { useTaskCardState } from '../agents/attention';
 import type { ReviewCardFocus } from '../agents/InstructionCard';
@@ -165,6 +165,8 @@ export async function findCodeTask(bridge: Pick<Bridge, 'findPullRequestTask' | 
 const DETAIL_MIN = 460;
 const DETAIL_MAX = 1600;
 const DETAIL_DEFAULT = 'min(1120px, calc(100% - 400px))';
+/** A details pane narrower than this, less the Assistant's task pills, leaves too little room for its own bar beside the Assistant's. */
+const ASK_BAR_FITS = 880;
 const PAGE_SIZE = 50;
 
 export function returnedFromInAppBrowser(wasOpen: boolean, isOpen: boolean) {
@@ -1412,8 +1414,20 @@ export function PullDetailHeader({
   const findings = review === null || reviewChip?.busy ? 0 : openFindings(review).filter(finding => finding.state === 'OPEN').length;
   const head = useRef<HTMLElement>(null);
   usePointTarget(head, pr === null ? null : { kind: 'pull', ref: pullRef(pr.repo, pr.number), label: `#${pr.number} ${detail?.title ?? pr.title}` });
+  // When this bar is the window's top right the Assistant's bar rests over its end (assistant.css), and a narrow pane asks it to rest as its
+  // mark. The bar's room changes with the pills, so it is watched too. ponytail: one width for every bar; add the links it holds if one crowds.
+  const [narrow, setNarrow] = useState(false);
+  useLayoutEffect(() => {
+    const node = head.current;
+    if (node === null) return;
+    const sized = new ResizeObserver(() =>
+      setNarrow(node.offsetWidth - (parseFloat(getComputedStyle(node).getPropertyValue('--ask-pills-width')) || 0) < ASK_BAR_FITS));
+    sized.observe(node);
+    if (node.firstElementChild !== null) sized.observe(node.firstElementChild);
+    return () => sized.disconnect();
+  }, []);
   return (
-    <header ref={head} className="pull-detail__header pull-detail__header--bar">
+    <header ref={head} className={`pull-detail__header pull-detail__header--bar${narrow ? ' is-narrow' : ''}`}>
       <div className="tb-panel pull-detail__bar" role="tablist" aria-label="Pull request views">
         {pr !== null && <>
           <RepoCrumb repo={pr.repo} label={pr.repo.split('/')[1]} size={16} radius={4} className="tb-repo" />

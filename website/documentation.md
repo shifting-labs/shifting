@@ -148,7 +148,7 @@ Home puts what waits on you first, one card at a time. The tabs above the card
 are **Decide**, **Today**, **My work**, **Updates**, and **Week**; the card
 keeps its size and place as you switch. With the Assistant on, its message box
 is under the card, for asking about it, and the [Assistant's bar](#assistant) is
-at the top right of every page, with your running tasks as pills beside it. A
+at the top right of every app page, with your running tasks as pills beside it. A
 workspace holds a repository’s tasks, PRs, work items, commits, and memory.
 
 - **Decide** shows what waits on you, one card at a time: people and the issues
@@ -468,8 +468,9 @@ The Assistant can also set a reminder for you, which its receipt can undo.
 ## Use the Assistant
 
 Ask about your day, start or steer tasks, and point at what you mean, from one
-bar at the top right of every page. Turn on **Enable Assistant** in **Settings →
-Agents → Features**; each message uses your model allowance.
+bar at the top right of every app page. A web page has its own **Ask** instead.
+Turn on **Enable Assistant** in **Settings → Agents → Features**; each message
+uses your model allowance.
 
 1. Press **⌘J** to put the caret in the bar, or **⌥Space** from another app,
    which brings Shifting to the front with it. The bar moves to the top middle
