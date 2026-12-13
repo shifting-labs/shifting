@@ -1971,13 +1971,13 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
   box-sizing: border-box;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--input);
+  border: 1px solid var(--brand-border);
   border-radius: var(--radius-lg);
   background: var(--popover);
   interpolate-size: allow-keywords;
   -webkit-app-region: no-drag;
 }
-.ask-bar:not(.is-focused) > .ask-bar__island:hover { border-color: color-mix(in oklab, var(--muted-foreground) 50%, transparent); }
+.ask-bar:not(.is-focused) > .ask-bar__island:hover { border-color: var(--brand); }
 .ask-bar__island:has(> .ask-bar__field.is-resting:focus-visible) { box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 30%, transparent); }
 .ask-bar.is-focused:not(.is-closing) > .ask-bar__island {
   top: var(--island-top);
