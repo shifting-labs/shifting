@@ -743,15 +743,10 @@ async function groupsInRail() {
     await settle();
     assert(element('[aria-label="Add a page to Docs"]').textContent?.includes('No pages yet'), 'An empty group asks for a page');
     assert(opened.length === 1, 'An empty group has no page to open');
-    button('New group, 2 of 5').click();
-    await settle();
-    assert(element('.sh-confirm-dialog').textContent?.includes('New group'), 'The dashed tile makes a group');
-    button('Cancel').click();
-    await settle();
-    const five = ['A', 'B', 'C', 'D', 'E'].map(name => ({ space: { id: `g-${name}`, name, group: true as const }, pages: [] }));
-    render(false, five);
-    const full = button('New group, 5 of 5');
-    assert(full.disabled && (full.getAttribute('title') ?? '').includes('the most you can keep'), 'At five groups New group is greyed and says why');
+    assert(document.querySelector('[aria-label^="New group"]') === null, 'The column makes no groups');
+    assert(getComputedStyle(element('.browser-rail__new .browser-rail__icon')).borderStyle === 'dashed', 'New page is a dashed tile');
+    render(false, []);
+    assert(document.querySelector('[aria-label="Groups"]') === null, 'With no groups, the column has no Groups section');
   }
   finally { fixture.dispose(); }
 }
@@ -824,7 +819,7 @@ export const run = () => runScenarios([
   ['A page playing sound shows a speaker that mutes it', soundMark],
   ['A sleeping page fades its name and says so in its tooltip', sleepingPage],
   ['Private pages sit in their own group at the end, with a count and Close all', privateGroup],
-  ['A group is a square of its pages in the column, ringed for new items or a sign-in, with a menu, a prompt when empty, and New group up to five', groupsInRail],
+  ['A group is a square of its pages in the column, ringed for new items or a sign-in, with a menu and a prompt when empty', groupsInRail],
   ['The Mac lists its Cloud host under its server and opens the host’s own window; that window names the host at the top', cloudHost],
   ['Settings → Slack lists each workspace under the group of its Slack page, shows its schedule and saves channel rules one at a time or many', slackPagesSettings],
 ]);

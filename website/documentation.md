@@ -1247,7 +1247,7 @@ was made in. Deleting a space closes its pages and signs you out of every site
 in it.
 
 A group keeps up to 8 pages together, with sign-ins of its own, and you can
-have 5. Make one with **New group** in the left column, on a new page, or in
+have 5. Make one with **New group** on a new page or in
 **Settings → Browser → Groups**, and tick the pages to put in it; a page from
 history goes into a group with its **Add to group**. In the left column a group
 is a small square of its pages. Open it and its pages sit as tiles down the left
@@ -2008,7 +2008,7 @@ site logo; mail from a personal address shows a plain person mark.
 replaced by a different approach.
 
 1. Open Slack's web app as a Slack page. Make a group with **New group** on a
-   new page or in the left column, name it, and tick or paste
+   new page or in **Settings → Browser → Groups**, name it, and tick or paste
    `app.slack.com`; a slack.com address starts as **Slack**. Or set any page's
    type with **⋯ → Type → Slack**. Sign in to Slack in the page. It is Slack's
    own web app signed in as you, so it needs no Slack app and no admin's

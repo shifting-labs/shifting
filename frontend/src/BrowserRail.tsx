@@ -15,8 +15,7 @@ import { useCallback, useEffect, useRef, useState, type DragEvent, type Keyboard
 import { ChevronDown, ChevronRight, ChevronsLeft, ChevronsRight, EyeOff, Pencil, Pin, Plus, TriangleAlert, Volume2, VolumeX, X } from 'lucide-react';
 import { useRenameDraft } from './renameDraft';
 import type { InAppBrowserState, InAppBrowserTab } from './types';
-import { GroupRow, NewGroupDialog, type BrowserGroup } from './BrowserGroup';
-import { GROUP_LIMIT } from './browserGroups';
+import { GroupRow, type BrowserGroup } from './BrowserGroup';
 import { PageIcon, SpaceTile } from './BrowserTiles';
 import { host } from './webAddress';
 
@@ -141,7 +140,6 @@ export default function BrowserRail({ state, groups, onOpenGroup, onGroupBeside,
     return () => { node.removeEventListener('rail-tip', open); window.clearTimeout(timer); };
   }, [showTip]);
   const [folded, setFolded] = useState(readFolded);
-  const [makingGroup, setMakingGroup] = useState(false);
   const fold = (spaceId: string) => setFolded(current => {
     const next = current.includes(spaceId) ? current.filter(id => id !== spaceId) : [...current, spaceId];
     saveFolded(next);
@@ -241,20 +239,13 @@ export default function BrowserRail({ state, groups, onOpenGroup, onGroupBeside,
       }}>
       {places}
       <nav className="browser-rail__pages" aria-label="Web pages">
-        <div className="browser-rail__group" role="group" aria-label="Groups">
-          {groups.map(group => <GroupRow key={group.space.id} group={group} active={activeGroup === group.space.id} expanded={expanded}
-            onOpen={() => onOpenGroup(group.space.id)} onBeside={() => onGroupBeside(group.space.id)} onError={onGroupError} />)}
-          <div className="browser-rail__row">
-            <button type="button" className="browser-rail__page group-row__new" disabled={groups.length >= GROUP_LIMIT} onClick={() => setMakingGroup(true)}
-              aria-label={`New group, ${groups.length} of ${GROUP_LIMIT}`}
-              title={groups.length >= GROUP_LIMIT ? `You have ${GROUP_LIMIT} groups, the most you can keep. Remove one to make another.` : `New group (${groups.length} of ${GROUP_LIMIT})`}>
-              <span className="browser-rail__icon group-row__icon"><Plus size={12} aria-hidden="true" /></span>
-              {expanded && <span className="browser-rail__label">New group</span>}
-            </button>
+        {groups.length > 0 && <>
+          <div className="browser-rail__group" role="group" aria-label="Groups">
+            {groups.map(group => <GroupRow key={group.space.id} group={group} active={activeGroup === group.space.id} expanded={expanded}
+              onOpen={() => onOpenGroup(group.space.id)} onBeside={() => onGroupBeside(group.space.id)} onError={onGroupError} />)}
           </div>
-        </div>
-        <hr />
-        {makingGroup && <NewGroupDialog onCancel={() => setMakingGroup(false)} onMade={() => setMakingGroup(false)} />}
+          <hr />
+        </>}
         {state.spaces.length < 2 ? pages(shared, state.spaces[0]?.id ?? '', '') : state.spaces.map(space => {
           const own = shared.filter(tab => tab.spaceId === space.id);
           const open = !folded.includes(space.id);
@@ -292,7 +283,7 @@ export default function BrowserRail({ state, groups, onOpenGroup, onGroupBeside,
       </nav>
       <button type="button" className="browser-rail__action browser-rail__new"
         onClick={() => onNewPage()} title="Open a new web page" aria-label="Open a new web page">
-        <Plus size={16} />{expanded && <span>New page</span>}
+        <span className="browser-rail__icon"><Plus size={12} aria-hidden="true" /></span>{expanded && <span>New page</span>}
       </button>
       {error && <div className="browser-rail__error" role="alert" title={error}><TriangleAlert size={16} />{expanded && <span>{error}</span>}</div>}
       {tools}

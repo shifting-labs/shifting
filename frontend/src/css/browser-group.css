@@ -78,7 +78,7 @@
  */
 .group-row .browser-rail__icon.group-row__icon { flex: 0 0 24px; width: 24px; height: 24px; }
 /* The wider tile takes its room from the gap, so a group's name lines up with the pages' names. */
-.browser-rail.is-expanded :is(.group-row .browser-rail__page, .browser-rail__page.group-row__new) { gap: calc(var(--left-nav-row-gap) - 8px); }
+.browser-rail.is-expanded .group-row .browser-rail__page { gap: calc(var(--left-nav-row-gap) - 8px); }
 .group-tile { display: grid; grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); gap: 2px; width: 24px; height: 24px; padding: 2px; border: 1px solid var(--border); border-radius: 7px; background: var(--background); }
 .group-tile__mini { display: grid; min-width: 0; overflow: hidden; border-radius: 2px; }
 .group-tile__mini :is(span:not(.browser-rail__loading), img, svg) { width: 100%; height: 100%; flex-basis: auto; padding: 0; border-radius: 0; font-size: 0; }
@@ -86,8 +86,6 @@
 .group-tile__mini .space-tile { background: color-mix(in oklab, var(--tone) 55%, transparent); }
 .group-row__icon.is-unread .group-tile { box-shadow: 0 0 0 2px var(--info); }
 .group-row__icon.is-out .group-tile { box-shadow: 0 0 0 2px var(--warning); }
-.group-row__new .group-row__icon { flex: 0 0 24px; width: 24px; height: 24px; border: 1.5px dashed var(--muted-foreground); border-radius: 7px; color: var(--muted-foreground); }
-.group-row__new:disabled { opacity: 0.5; cursor: default; }
 /* A group's menu and its Add a page box sit in the top layer, so the column can't cut them off; they open beside the row. */
 .group-row { anchor-name: --group-row; anchor-scope: --group-row; }
 .group-row > [popover] { position: fixed; inset: auto; margin: 0; position-anchor: --group-row; top: anchor(top); left: calc(anchor(right) + 6px); position-try-fallbacks: flip-block; }
