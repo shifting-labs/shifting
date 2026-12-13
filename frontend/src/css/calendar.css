@@ -489,3 +489,15 @@ button.cal-peekrow:hover { background: color-mix(in oklab, var(--cal-hover) 70%,
 .cal-chip { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--cal-border); border-radius: 9999px;
   background: var(--cal-bg); color: var(--foreground); font: inherit; font-size: 12px; line-height: 16px; white-space: nowrap; cursor: pointer; }
 .cal-chip:hover { background: var(--cal-hover); }
+
+/* A narrow page, as beside a page, keeps the grid whole: the calendars column goes first, then the right column with its toggle; the
+   header keeps one row, its buttons as icons, without the page's name and star, and the date gives way last. Last in the file, so
+   these win over the columns' own rules. */
+@container (max-width: 1060px) {
+  .cal-sources { display: none; }
+}
+.cal-wide { display: contents; }
+@container (max-width: 860px) {
+  .cal-col, .cal-top :is(h1, .cal-wide, .cal-label) { display: none; }
+  .cal-top { flex-wrap: nowrap; }
+}

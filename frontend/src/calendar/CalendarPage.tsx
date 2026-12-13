@@ -413,11 +413,12 @@ function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef:
     <div className="cal-page">
       <header className="cal-top">
         <h1>Calendar</h1>
-        <StarButton card={{ target: { kind: 'page', page: 'calendar' }, title: 'Calendar', meta: `${VIEWS.find(each => each.view === view)?.label ?? 'Day'} view` }} />
+        {/* The kit's buttons set their display as !important, so a narrow page hides these through their box. */}
+        <span className="cal-wide"><StarButton card={{ target: { kind: 'page', page: 'calendar' }, title: 'Calendar', meta: `${VIEWS.find(each => each.view === view)?.label ?? 'Day'} view` }} /></span>
         <div className="cal-seg" role="tablist" aria-label="Calendar view">
           {VIEWS.map(({ view: each, label, icon: Icon }) => (
-            <button key={each} type="button" role="tab" aria-selected={view === each} className="cal-seg__item" onClick={() => move({ view: each })}>
-              <Icon size={14} aria-hidden="true" />{label}
+            <button key={each} type="button" role="tab" aria-selected={view === each} className="cal-seg__item" aria-label={label} title={label} onClick={() => move({ view: each })}>
+              <Icon size={14} aria-hidden="true" /><span className="cal-label">{label}</span>
             </button>
           ))}
         </div>
@@ -435,12 +436,12 @@ function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef:
         <Button variant="ghost" size="icon-sm" type="button" className="cal-quiet" aria-label="Refresh" title="Refresh" onClick={refresh}>
           <RefreshCw aria-hidden="true" />
         </Button>
-        <Button size="sm" variant="outline" type="button" onClick={() => setForm({ reminder: null })}><AlarmClock aria-hidden="true" />Reminder</Button>
-        {accounts.length > 0 && <Button size="sm" type="button" onClick={layer.create}><Plus aria-hidden="true" />Event</Button>}
-        <Button variant="ghost" size="icon-sm" type="button" className="cal-quiet" aria-expanded={!folded} aria-label={folded ? 'Show the right column' : 'Hide the right column'}
-          title={folded ? 'Show the right column' : 'Hide the right column'} onClick={() => setFolded(!folded)}>
+        <Button size="sm" variant="outline" type="button" aria-label="Reminder" title="Reminder" onClick={() => setForm({ reminder: null })}><AlarmClock aria-hidden="true" /><span className="cal-label">Reminder</span></Button>
+        {accounts.length > 0 && <Button size="sm" type="button" aria-label="Event" title="Event" onClick={layer.create}><Plus aria-hidden="true" /><span className="cal-label">Event</span></Button>}
+        <span className="cal-wide"><Button variant="ghost" size="icon-sm" type="button" className="cal-quiet" aria-expanded={!folded}
+          aria-label={folded ? 'Show the right column' : 'Hide the right column'} title={folded ? 'Show the right column' : 'Hide the right column'} onClick={() => setFolded(!folded)}>
           {folded ? <PanelRightOpen aria-hidden="true" /> : <PanelRightClose aria-hidden="true" />}
-        </Button>
+        </Button></span>
       </header>
       {(storyError ?? reportError ?? (data === null ? error : null)) !== null && (
         <div className="cal-note" role="alert">{storyError ?? reportError ?? error}</div>
