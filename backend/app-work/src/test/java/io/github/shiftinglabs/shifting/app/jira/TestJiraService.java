@@ -509,6 +509,44 @@ class TestJiraService
         assertThat(reads).hasValue(2);
     }
 
+    @Test
+    void linkedTicketsAreTheParentThenLinksThenKnownKeysTheDescriptionNamesOnItsSite()
+    {
+        JiraClient keyed = mock(JiraClient.class);
+        JiraService service = new JiraService(keyed, context, tasks, workspaces, settingsProvider, workItems, work, cache, remote);
+        JiraIssue issue = new JiraIssue("connection", "cloud", "1001", "ENG-7", "https://example.atlassian.net/browse/ENG-7", "A ticket",
+                "Like ENG-7 and ENG-3; see https://example.atlassian.net/browse/OPS-4, https://other.atlassian.net/browse/ENG-5, UTF-8 and ENG-2.", "Story",
+                new JiraDtos.Status("1", "To do", "new"), Optional.empty(), ImmutableList.of(), Optional.empty(),
+                Optional.of(new JiraDtos.Parent("900", "ENG-1", "The epic", Optional.of("Epic"))), false, false, UPDATED, Optional.empty(), Optional.empty(),
+                ImmutableList.of(), false, Optional.empty(), Optional.empty());
+        JiraDtos.Detail detail = new JiraDtos.Detail(issue, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), Optional.empty(), Optional.empty(),
+                false, 0, ImmutableList.of(), false, ImmutableList.of(link("is blocked by", "ENG-2"), link("relates to", "ENG-1")), ImmutableList.of(), Optional.empty(),
+                Optional.empty(), ImmutableList.of(), ImmutableList.of());
+        when(keyed.detail("connection", "cloud", "1001", false)).thenReturn(detail);
+        when(keyed.searchableCachedIssues()).thenReturn(ImmutableList.of(issue));
+
+        // ENG-5 is on another site, UTF is no project here, and ENG-7 is the ticket itself.
+        assertThat(service.linkedTickets("connection", "cloud", "1001")).containsExactly(
+                new JiraService.LinkedTicket("ENG-1", "parent"),
+                new JiraService.LinkedTicket("ENG-2", "is blocked by"),
+                new JiraService.LinkedTicket("ENG-3", "mentioned in description"),
+                new JiraService.LinkedTicket("OPS-4", "mentioned in description"));
+
+        when(keyed.refreshIssueByKey("connection", "cloud", "ENG-2")).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Issue does not exist"));
+        service.readLinkedTickets("connection", "cloud", "1001");
+        verify(keyed).detail("connection", "cloud", "1001", true);
+        for (String key : ImmutableList.of("ENG-1", "ENG-2", "ENG-3", "OPS-4")) {
+            verify(keyed).refreshIssueByKey("connection", "cloud", key);
+        }
+        verify(keyed, never()).refreshIssueByKey("connection", "cloud", "ENG-5");
+    }
+
+    private static JiraDtos.IssueLink link(String relation, String key)
+    {
+        return new JiraDtos.IssueLink(key + "-link", relation, new JiraDtos.RelatedIssue(key + "-id", key, "Linked", "Story", new JiraDtos.Status("1", "To do", "new"),
+                Optional.empty(), Optional.empty()));
+    }
+
     private static JiraDtos.Connection connection(String id, String state, String site)
     {
         return new JiraDtos.Connection(id, state, ImmutableList.of(new JiraDtos.Site(site, "Site", "https://" + id + ".atlassian.net")), Optional.empty(),

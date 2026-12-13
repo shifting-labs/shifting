@@ -32,22 +32,30 @@ import io.github.shiftinglabs.shifting.integration.jira.JiraDtos;
 import io.github.shiftinglabs.shifting.integration.jira.JiraIssue;
 import io.github.shiftinglabs.shifting.integration.jira.JiraIssueLocks;
 import io.github.shiftinglabs.shifting.integration.jira.impl.JiraCache;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -59,6 +67,11 @@ import static java.util.Objects.requireNonNull;
 @Service
 public class JiraService
 {
+    private static final Logger log = LoggerFactory.getLogger(JiraService.class);
+    /** A ticket's key, or its browser address with its site's host before the key. */
+    private static final Pattern MENTION = Pattern.compile("https://([^/\\s]+)/browse/([A-Z][A-Z0-9_]+-[1-9][0-9]*)|\\b([A-Z][A-Z0-9_]+-[1-9][0-9]*)\\b");
+    private static final int LINKED_TICKETS = 10;
+
     private final JiraClient client;
     private final JiraIssueContextImpl context;
     private final JiraIssueTaskStore tasks;
@@ -338,9 +351,8 @@ public class JiraService
      */
     public Optional<JiraIssue> readByKey(String key, Optional<String> host, Runnable reading)
     {
-        String project = key.substring(0, key.lastIndexOf('-') + 1).toUpperCase(Locale.ROOT);
         Set<String> known = host.isPresent() ? ImmutableSet.of() : client.searchableCachedIssues().stream()
-                .filter(ticket -> ticket.key().toUpperCase(Locale.ROOT).startsWith(project)).map(JiraIssue::cloudId).collect(toImmutableSet());
+                .filter(ticket -> project(ticket.key()).equals(project(key))).map(JiraIssue::cloudId).collect(toImmutableSet());
         List<SiteAccount> sites = connections.list().stream().filter(connection -> connection.state().equals("connected"))
                 .flatMap(connection -> connection.sites().stream().filter(site -> host.map(value -> on(site, value)).orElse(true))
                         .map(site -> new SiteAccount(connection.id(), site.id())))
@@ -360,6 +372,67 @@ public class JiraService
             }
         }
         throw failure;
+    }
+
+    /** A ticket another one points to, and how: its Jira link's relation, "parent", or "mentioned in description". */
+    public record LinkedTicket(String key, String relation) {}
+
+    /**
+     * The tickets a saved ticket points to, one level deep, from what Shifting saved: its parent, its Jira links either way, then the tickets its
+     * description names on its own site, each once and at most ten. A bare key counts only from a project Shifting has a ticket of on that site,
+     * so "UTF-8" is no ticket.
+     */
+    public List<LinkedTicket> linkedTickets(String connectionId, String cloudId, String issueId)
+    {
+        JiraDtos.Detail detail = client.detail(connectionId, cloudId, issueId, false);
+        JiraIssue issue = detail.issue();
+        Map<String, String> linked = new LinkedHashMap<>();
+        issue.parent().ifPresent(parent -> linked.put(parent.key(), "parent"));
+        detail.links().forEach(link -> linked.putIfAbsent(link.issue().key(), link.relation()));
+        Optional<String> site = host(issue.url());
+        Set<String> projects = client.searchableCachedIssues().stream().filter(ticket -> ticket.cloudId().equals(cloudId)).map(ticket -> project(ticket.key()))
+                .collect(toImmutableSet());
+        MENTION.matcher(issue.body()).results()
+                .flatMap(mention -> mention.group(3) != null
+                        ? Stream.of(mention.group(3)).filter(key -> projects.contains(project(key)))
+                        : Stream.of(mention.group(2)).filter(key -> site.filter(mention.group(1)::equalsIgnoreCase).isPresent()))
+                .forEach(key -> linked.putIfAbsent(key, "mentioned in description"));
+        linked.remove(issue.key());
+        return linked.entrySet().stream().limit(LINKED_TICKETS).map(entry -> new LinkedTicket(entry.getKey(), entry.getValue())).collect(toImmutableList());
+    }
+
+    /**
+     * Reads a ticket again, then the tickets {@link #linkedTickets} names, from Jira, saving each so a task's agent can read them from what
+     * Shifting saved. A linked ticket that can't be read is left out.
+     */
+    public void readLinkedTickets(String connectionId, String cloudId, String issueId)
+    {
+        client.detail(connectionId, cloudId, issueId, true);
+        try (ExecutorService reads = Executors.newVirtualThreadPerTaskExecutor()) {
+            linkedTickets(connectionId, cloudId, issueId).forEach(ticket -> reads.execute(() -> {
+                try {
+                    client.refreshIssueByKey(connectionId, cloudId, ticket.key());
+                }
+                catch (RuntimeException failure) {
+                    log.debug("Linked Jira ticket {} not read: {}", ticket.key(), failure.toString());
+                }
+            }));
+        }
+    }
+
+    private static String project(String key)
+    {
+        return key.substring(0, key.lastIndexOf('-')).toUpperCase(Locale.ROOT);
+    }
+
+    private static Optional<String> host(String url)
+    {
+        try {
+            return Optional.ofNullable(URI.create(url).getHost());
+        }
+        catch (IllegalArgumentException malformed) {
+            return Optional.empty();
+        }
     }
 
     private static boolean on(JiraDtos.Site site, String host)

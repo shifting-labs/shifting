@@ -42,6 +42,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockMakers;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
@@ -57,6 +58,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -154,6 +156,24 @@ class TestJiraDevelopment
             assertThat(accepted.updatedAt()).isEqualTo(working.updatedAt());
             return task;
         }, () -> {}, false)).isSameAs(task);
+    }
+
+    @Test
+    void readsTheTicketsItPointsToOnceItsLockIsFreeAndStartsWhenThatFails()
+    {
+        AtomicBoolean read = new AtomicBoolean();
+        doAnswer(call -> {
+            // This runs on its own thread, so it would wait out the start's limit if the start still held the ticket's lock.
+            read.set(JiraIssueLocks.withLock("cloud", "10001", () -> true));
+            return null;
+        }).when(jira).readLinkedTickets("connection", "cloud", "10001");
+        long began = System.nanoTime();
+        assertThat(service.start("workspace", taskId, INPUT, "Implement", accepted -> task, () -> {}, false)).isSameAs(task);
+        assertThat(Duration.ofNanos(System.nanoTime() - began)).isLessThan(Duration.ofSeconds(4));
+        assertThat(read).isTrue();
+
+        doThrow(new IllegalStateException("Jira is down")).when(jira).readLinkedTickets("connection", "cloud", "10001");
+        assertThat(service.start("workspace", taskId, INPUT, "Implement", accepted -> task, () -> {}, false)).isSameAs(task);
     }
 
     @Test

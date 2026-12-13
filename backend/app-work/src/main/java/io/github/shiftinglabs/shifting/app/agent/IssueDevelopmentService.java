@@ -42,12 +42,19 @@ import io.github.shiftinglabs.shifting.core.store.RepositoryIssueStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import io.github.shiftinglabs.shifting.integration.jira.JiraIssue;
 import io.github.shiftinglabs.shifting.integration.jira.JiraIssueLocks;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.Lock;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
@@ -57,12 +64,16 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static io.github.shiftinglabs.shifting.app.utils.Locks.withLock;
 import static java.util.Objects.requireNonNull;
+import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.function.Function.identity;
 
 /** Source-local admission for ordinary interactive tasks; execution stays in the existing task service. */
 @Service
 public class IssueDevelopmentService
 {
+    private static final Logger log = LoggerFactory.getLogger(IssueDevelopmentService.class);
+    private static final Duration LINKED_READS = Duration.ofSeconds(5);
+
     private final IssueDevelopmentStore sources;
     private final JiraIssueTaskStore jiraSources;
     private final JiraService jira;
@@ -229,7 +240,8 @@ public class IssueDevelopmentService
             Function<JiraIssueSource, AgentTask> create, Runnable beforeTransition, boolean requireObservedVersion)
     {
         workspace(workspaceId);
-        return JiraIssueLocks.withLock(input.cloudId(), input.issueId(), () -> {
+        AtomicBoolean created = new AtomicBoolean();
+        AgentTask started = JiraIssueLocks.withLock(input.cloudId(), input.issueId(), () -> {
             Optional<JiraIssueTask> linked = jiraSources.findBySource(input.cloudId(), input.issueId());
             if (linked.isPresent()) {
                 JiraIssueTask link = linked.orElseThrow();
@@ -252,8 +264,39 @@ public class IssueDevelopmentService
                 fresh = requireObservedVersion ? jira.startDevelopment(fresh, beforeTransition) : jira.startDevelopment(fresh);
                 requireRunnable(fresh, input, workspaceId);
             }
+            created.set(true);
             return create.apply(new JiraIssueSource(input.connectionId(), fresh.cloudId(), fresh.id(), fresh.key(), fresh.url(), fresh.title(), fresh.body(), fresh.updatedAt()));
         });
+        // A retry of the same start, or another attempt from the accepted source, keeps what the first start saved and needs no Jira.
+        if (created.get()) {
+            readLinkedTickets(input);
+        }
+        return started;
+    }
+
+    /**
+     * Saves the tickets the ticket points to for read_issue_context, waiting at most {@link #LINKED_READS}; reads still running then save when
+     * they finish. It runs once the ticket's lock is free: saving each linked ticket takes that ticket's lock stripe, which this one may share.
+     */
+    private void readLinkedTickets(JiraSourceInput input)
+    {
+        FutureTask<Void> read = new FutureTask<>(() -> {
+            jira.readLinkedTickets(input.connectionId(), input.cloudId(), input.issueId());
+            return null;
+        });
+        Thread.ofVirtual().name("jira-linked-tickets").start(read);
+        try {
+            read.get(LINKED_READS.toMillis(), MILLISECONDS);
+        }
+        catch (TimeoutException slow) {
+            log.debug("Linked Jira tickets of {} still reading", input.key());
+        }
+        catch (ExecutionException failure) {
+            log.debug("Linked Jira tickets of {} not read: {}", input.key(), failure.getCause().toString());
+        }
+        catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /** Cache-only check while the guarded task/source transaction is admitted; source fetching remains outside it. */
