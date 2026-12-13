@@ -34,15 +34,21 @@ the browser's passkeys in the app's own Touch ID keychain group, which the
 release's provisioning profile grants; Electron keeps them per browser session.
 Each named sign-in space is a browser session of its own.
 
-A browser group is a sign-in space with a type, Plain or Slack, shown as one
-entry in the column; its pages are tabs in a row of their own in place of the
-address bar. Every page in a group is pinned: closing the group only hides it,
-and a group can be removed only once it has no pages. A page that doesn't fit
-the group's type is added only after a warning, as a page the group doesn't read.
-Links from a group's page open as ordinary pages in the space links open in. A
-Slack group's pages load at launch, never sleep and keep their timers while
-hidden, since the group reads them; each costs about what a Slack tab does in a
-browser.
+A browser group is a sign-in space shown as one entry in the column, drawn as a
+square of its first four pages' marks. It holds up to eight pages of any type,
+and there are at most five groups. An open group lists its pages as tiles in a
+rail beside the page, below the toolbar, and each page keeps the address bar.
+Every page in a group is pinned: closing the group only hides it, and a group
+can be removed only once it has no pages. Links from a group's page open as
+ordinary pages in the space links open in.
+
+Every page has a type, Plain or Slack, saved with the page. Only a slack.com
+address can be a Slack page, in a group or not, and Shifting reads it: it loads
+at launch, never sleeps and keeps its timers while hidden, and each costs about
+what a Slack tab does in a browser. Changing a page's type loads it again where
+it was, in a view made for that type. A Slack page's tile, and its group's tile,
+is ringed blue while Slack counts new items in the page's title, else amber
+while the page waits for a sign-in; neither shows a number.
 
 Web pages get one preload of Shifting's, for saved passwords, in Electron's
 isolated world and only in the top frame: the page's scripts can't see or call
@@ -1186,8 +1192,8 @@ server; the task's agent starts the connector itself, so every agent can use it.
 composer of the workspace used last with the email or event named and that
 server picked.
 
-Home's Slack cards come from Slack groups. A Slack group's pages are Slack's own
-web app, signed in as the user, so Shifting registers no Slack app. Main follows
+Home's Slack cards come from Slack pages. A Slack page is Slack's own web app,
+signed in as the user, so Shifting registers no Slack app. Main follows
 each page's own live stream through Electron's debugger, network events only,
 and takes its message, edit and deletion frames, so a message reaches Home about
 a second after it is sent. A page shows one workspace live; every other
@@ -1196,13 +1202,13 @@ or never (15 by default), with a little jitter, outside quiet hours, and after a
 reconnect or a start: `client.counts` names the conversations with unread
 messages, and only those are read from their own cursors, kept in main.
 
-Every Slack call runs inside a Slack page of the group, to
+Every Slack call runs inside a Slack page, to
 `https://app.slack.com/api/<method>` with the token Slack keeps in that page and
 its cookies, and only Slack's JSON answer comes back, so Shifting's own processes
 never read or hold the token. Calls go only to that origin, since the browser
 refuses the answer from a workspace's own host after Slack has run the call.
 Reads come from a fixed list of methods, and a scheduled check waits after
-Slack's `ratelimited`. Pictures load from `files.slack.com` with the group's
+Slack's `ratelimited`. Pictures load from `files.slack.com` with the page's
 session cookies, without the token. Signing out happens in Slack's page.
 
 The backend keeps what needs the user by each workspace's rules: a mention of
@@ -1215,18 +1221,18 @@ name, and Slack's edits and deletions; they are kept for thirty days. Home group
 them into one card per thread, or per DM conversation, holding the messages
 since the user's own last word there; a reply from Shifting or in Slack takes
 the card away, and Done and Later are attention marks. A card's thread is read
-in the group's page when the card comes up, and the backend keeps a copy for an
+in its workspace's Slack page when the card comes up, and the backend keeps a copy for an
 hour for the features that need its words.
 
 Polish is a text-only turn with the thread fenced as data and no tool, so it can
 only suggest words; with an empty box it drafts a reply from the thread. A
 catch-up's summary is the same kind of turn over its messages, once for each new
-batch. Send posts the user's approved words through the group's page with
+batch. Send posts the user's approved words through the workspace's Slack page with
 `chat.postMessage`, as the user and with no "Sent using" line, after five
 seconds with Undo. A post is made once: a call whose answer is lost may still
 have landed, so the card asks the user to check Slack instead of sending again.
 The post is kept as the user's own message at once. Put in Slack types the draft
-into Slack's own message box in the group's page (`selectAll`, then
+into Slack's own message box in that Slack page (`selectAll`, then
 `insertText`), and Slack's own Send is left to the user; Open in Slack shows that
 page at the conversation beside Home.
 
@@ -1260,9 +1266,9 @@ workspace's search and read tools, every Slack write tool denied, on the
 Messages model from then on. Its turns hold no tool that acts on the user's
 work, because Slack text is other people's words. To send, the Assistant offers
 the workspace, the recipient and the exact words as a card. The user's Send posts
-them through the page of the same workspace in the Slack group, matched by the
-workspace's name, as a card's Send does, once per offer; a workspace with no page
-in a group cannot send from the card.
+them through the same workspace's Slack page, matched by the workspace's name,
+as a card's Send does, once per offer; a workspace with no Slack page cannot send
+from the card.
 
 A Slack card's question can be handed to an agent. Words sent to the Assistant
 from the card's box start a turn whose only acting tool, `assistant_handoff`,

@@ -1092,7 +1092,9 @@ A page opens beside your work list, so a task that waits on you stays in sight;
 choosing anything in the work list or the column brings the app back.
 **⇧⌘T** brings back the last page you closed, with its back history. A page
 playing sound shows a speaker; click it to mute that page. **⌘F** finds text on
-a page. **Back to app** keeps the page open.
+a page. The button at the left of the toolbar names the place you came from,
+such as **Pull requests**; it, or **Esc**, takes you back and keeps the page
+open.
 
 **Show beside the app**, in the page's toolbar or its menu, puts the page on the
 right and keeps the app live on the left, so you can read a ticket or a doc
@@ -1244,8 +1246,17 @@ a page stays in that page's space. A Touch ID passkey works only in the space it
 was made in. Deleting a space closes its pages and signs you out of every site
 in it.
 
-**New page** also lists the pages you viewed in the last 3 days. Choose one to
-go back to it; a site you are still signed in to opens signed in. **Clear**
+A group keeps up to 8 pages together, with sign-ins of its own, and you can
+have 5. Make one with **New group** in the left column, on a new page, or in
+**Settings → Browser → Groups**, and tick the pages to put in it; a page from
+history goes into a group with its **Add to group**. In the left column a group
+is a small square of its pages. Open it and its pages sit as tiles down the left
+of the page: right-click a tile to change its type or remove it, and the dashed
+**+** adds a page. Each page is **Plain**, only shown, or **Slack**, which
+Shifting reads for Home; see [Answer Slack messages](#slack).
+
+**New page** also shows your groups, then the pages you viewed in the last 3
+days. Choose one to go back to it; a site you are still signed in to opens signed in. **Clear**
 forgets those 3 days. **All history** (or **⌘Y**) shows every page of the last
 30 days by day; search it by title or address, and choose **Clear history…**
 to forget the last hour, today, 7 days or all of it. History stays on this Mac
@@ -1996,28 +2007,30 @@ site logo; mail from a personal address shows a plain person mark.
 **Experimental.** Slack works, with the limits below, and may change or be
 replaced by a different approach.
 
-1. Make a Slack group: in **Settings → Browser → Groups**, choose **Add a
-   group**, name it, pick **Slack**, and sign in to Slack in its first page.
-   The group is one row in the left column. It is Slack's own web app signed in
-   as you, so it needs no Slack app and no admin's approval. With **+** in the
-   group's tab row, add a page for each workspace you want live; a page that
-   isn't Slack is added only after a warning, and isn't read.
-2. A workspace with a page in the group is live: its messages reach Home about
-   a second after they're sent. The other workspaces Slack's page is signed in
-   to are checked every 15 minutes; in the group's **Settings** tab choose 2, 15
-   or 60 minutes, or **Off**, or **Check now**. Group pages never sleep, and
-   each uses about what a Slack tab does in a browser. Closing the group only
-   hides it; remove a page with its **×**, and the group once it has none.
-3. In the group's **Settings** tab, pick a workspace to choose what comes to
-   Home: DMs, multi-person DMs, and each channel: **Every message**, **Mentions
-   only** (the default), **Catch-up** on the days you pick, or **Off**.
+1. Open Slack's web app as a Slack page. Make a group with **New group** on a
+   new page or in the left column, name it, and tick or paste
+   `app.slack.com`; a slack.com address starts as **Slack**. Or set any page's
+   type with **⋯ → Type → Slack**. Sign in to Slack in the page. It is Slack's
+   own web app signed in as you, so it needs no Slack app and no admin's
+   approval. Add a page for each workspace you want live.
+2. A workspace with a Slack page is live: its messages reach Home about a
+   second after they're sent. The other workspaces Slack's page is signed in to
+   are checked every 15 minutes; in **Settings → Integrations → Slack** choose 2,
+   15 or 60 minutes, or **Off**, or **Check now**. Slack pages never sleep, and
+   each uses about what a Slack tab does in a browser. A Slack page's tile is
+   ringed blue while Slack shows new messages in it, and amber while it needs
+   you to sign in again; so is its group in the left column.
+3. In **Settings → Integrations → Slack**, the workspaces are listed by the group
+   that holds their page. Pick one to choose what comes to Home: DMs,
+   multi-person DMs, and each channel: **Every message**, **Mentions only** (the
+   default), **Catch-up** on the days you pick, or **Off**.
    Mentions of your Slack user groups count as mentions of you. **Find**, the
    filters and **Set to** change many channels at once.
 4. Messages for you come to **Decide** as one card per thread, beside people's
    asks, as Slack lays them out: lists, quotes, code, forwards, files, and
    pictures that open full size. A catch-up is one card for its channel on its
    days from 8:00, with a few lines on what was decided or asked and its
-   messages folded. The group's row counts the cards waiting.
+   messages folded.
 5. Write a reply under the card. With the box empty, **Draft a reply** writes
    one from the thread for you to change; with words in it, **Polish** suggests
    better ones, following a short last line such as `more formal`. **Send**
@@ -2035,7 +2048,7 @@ replaced by a different approach.
    decide?`. That conversation reads every workspace added there from then on,
    and it can't act on your work. To send something, it shows the message and
    who it goes to as a card; nothing posts until you click **Send**, which
-   posts it as you through the same workspace's page in your Slack group.
+   posts it as you through the same workspace's Slack page.
 8. When a question needs the code to answer, type `@` at the start of the
    card's reply box and pick **Assistant**, then say what you want found out.
    The Assistant starts one task for it and the card shows the task's steps;
@@ -2045,9 +2058,9 @@ replaced by a different approach.
    drafts a ticket you can change before **Create in Jira** makes it as you.
 
 Shifting never holds your Slack token: every call it makes runs inside Slack's
-own page in the group. A post is made once; if Slack's answer is lost, the card
+own page. A post is made once; if Slack's answer is lost, the card
 asks you to check Slack before sending again. Reading for Home marks nothing
-read in Slack; opening a conversation in the group's page does, as in Slack.
+read in Slack; opening a conversation in its Slack page does, as in Slack.
 Slack's terms may treat a session an app drives as automated use. `@slack`'s
 reads through **Settings → Integrations → Slack** are short agent turns on your
 subscription, and each workspace's admin must allow that Slack app. Done and
