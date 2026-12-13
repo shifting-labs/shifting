@@ -58,8 +58,8 @@ export function groupPageState(type: BrowserGroupType, tab: Pick<InAppBrowserTab
 /** A group page's name: the one the user gave it, else, for Slack, the workspace its title names, else its title or site. */
 export function groupPageName(type: BrowserGroupType, tab: Pick<InAppBrowserTab, 'name' | 'title' | 'url'>): string {
   if (tab.name) return tab.name;
-  // Slack titles its pages "#release (Channel) - Acme - Slack".
-  const parts = type === 'slack' && GROUP_TYPES.slack.fits(tab.url) ? tab.title.split(' - ') : [];
+  // Slack titles its pages "#release (Channel) - Acme - Slack", with "- 3 new items" before "Slack" while some are unread.
+  const parts = type === 'slack' && GROUP_TYPES.slack.fits(tab.url) ? tab.title.split(' - ').filter(part => !/^\d+ new items?$/.test(part)) : [];
   if (parts.length >= 3 && parts[parts.length - 1] === 'Slack') return parts[parts.length - 2].trim();
   if (type === 'slack' && GROUP_TYPES.slack.fits(tab.url) && !GROUP_TYPES.slack.signedIn(tab.url)) return 'Sign in to Slack';
   return tab.title || host(tab.url) || 'New page';

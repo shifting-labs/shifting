@@ -10,9 +10,14 @@
 .group-tab__page, .group-tab__remove, .group-new__type { appearance: none; margin: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 
 .group-tabs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; }
-.group-tab { position: relative; display: inline-flex; flex: 0 1 180px; min-width: 44px; align-items: center; border-radius: var(--radius-md); color: var(--muted-foreground); }
+/* Each tab is outlined; the picked one is filled dark, as the pull request list marks its picked tab. */
+.group-tabs { gap: 4px; }
+.group-tab { position: relative; display: inline-flex; flex: 0 1 180px; min-width: 44px; align-items: center; border-radius: var(--radius-md); color: var(--muted-foreground); box-shadow: inset 0 0 0 1px var(--border); }
 .group-tab:hover { background: var(--fill); color: var(--foreground); }
-.group-tab.is-on { background: var(--background); color: var(--foreground); box-shadow: var(--shadow-xs), 0 0 0 1px var(--border); }
+.group-tab.is-on { background: var(--primary); color: var(--primary-foreground); box-shadow: none; }
+/* Settings needs only its own width, which leaves the pages' names more room. */
+.group-tab--settings { flex: none; }
+.group-tab.is-on .group-state:not(.is-signed-out), .group-tab.is-on .group-tab__remove:not(:hover) { color: inherit; }
 .group-tab__page { display: inline-flex; flex: 1; min-width: 0; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border-radius: inherit; font-size: 13px; white-space: nowrap; }
 .group-tab__name { flex: 1; min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; }
 .group-tab__remove { display: none; flex: none; width: 20px; height: 20px; margin-right: 4px; place-items: center; border-radius: var(--radius-sm); color: var(--muted-foreground); }

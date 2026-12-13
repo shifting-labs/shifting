@@ -107,13 +107,13 @@ function RemovePage({ group, tab, onDone, onError }: { group: BrowserGroup['spac
 
 /**
  * The group's own row of pages, in place of the address bar: one tab each, with how it stands, then Add a page, then
- * Settings for a type that has them.
+ * Settings for a type that has them. The browser keeps whether Add a page is open, since its box opens over the page.
  */
-export function GroupTabs({ group, activeId, settings = null, onError }: {
-  group: BrowserGroup; activeId: string; settings?: { open: boolean; onOpen: (open: boolean) => void } | null; onError: (message: string) => void;
+export function GroupTabs({ group, activeId, settings = null, adding, onAdding: setAdding, onError }: {
+  group: BrowserGroup; activeId: string; settings?: { open: boolean; onOpen: (open: boolean) => void } | null;
+  adding: boolean; onAdding: (open: boolean) => void; onError: (message: string) => void;
 }) {
   const { space, pages } = group;
-  const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<InAppBrowserTab | null>(null);
   const addHost = usePopoverDismiss<HTMLSpanElement>(() => setAdding(false), false, adding);
   const select = (id: string) => {
@@ -137,7 +137,7 @@ export function GroupTabs({ group, activeId, settings = null, onError }: {
       </span>;
     })}
     <span ref={addHost} className="group-tabs__add">
-      <button type="button" className="inapp-browser__nav-btn" aria-label="Add a page" title="Add a page" aria-expanded={adding} onClick={() => setAdding(open => !open)}>
+      <button type="button" className="inapp-browser__nav-btn" aria-label="Add a page" title="Add a page" aria-expanded={adding} onClick={() => setAdding(!adding)}>
         <Plus size={16} />
       </button>
       {adding && <div className="group-pop" role="dialog" aria-label="Add a page"><AddPage group={space} onDone={() => setAdding(false)} /></div>}

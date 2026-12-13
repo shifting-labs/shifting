@@ -125,6 +125,7 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
   const [siteOpen, setSiteOpen] = useState(false);
   const [fillOpen, setFillOpen] = useState(false);
   const [markOpen, setMarkOpen] = useState(false);
+  const [addingPage, setAddingPage] = useState(false);
   // Ask is a column beside the page, so it covers nothing; it stays open from page to page.
   const [askOpen, setAskOpen] = useState(false);
   const [askQuote, setAskQuote] = useState<{ text: string } | null>(null);
@@ -207,8 +208,8 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
   useEffect(() => window.bridge.onInAppBrowserFill(id => { if (id === tabId) setFillOpen(true); }), [tabId]);
   useEffect(() => window.bridge.onInAppBrowserBookmark(id => { if (id === tabId) setMarkOpen(true); }), [tabId]);
   const appOver = useAppOverPage(beside, slotRef);
-  const covered = menu || suggesting || downloadsOpen || siteOpen || fillOpen || markOpen || railPeek || appOver || picking !== null || Boolean(tab.passkeyPick)
-    || Boolean(tab.loginPrompt);
+  const covered = menu || suggesting || downloadsOpen || siteOpen || fillOpen || markOpen || addingPage || railPeek || appOver || picking !== null
+    || Boolean(tab.passkeyPick) || Boolean(tab.loginPrompt);
   useEffect(() => {
     if (!covered) {
       setFrozen(null);
@@ -307,7 +308,7 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
               disabled={!tab.url} title="Reload (⌘R)" aria-label="Reload"><RotateCw size={16} /></button>}
         </div>
         {group !== null && <span className="group-sep" aria-hidden="true" />}
-        {group !== null && <GroupTabs group={group} activeId={tab.id} onError={message => onError(message)}
+        {group !== null && <GroupTabs group={group} activeId={tab.id} adding={addingPage} onAdding={setAddingPage} onError={message => onError(message)}
           settings={group.space.type === 'slack' ? { open: settingsOpen, onOpen: open => setSettingsOf(open ? group.space.id : null) } : null} />}
         {group !== null && <span className="group-sep" aria-hidden="true" />}
         {group === null && (tab.private

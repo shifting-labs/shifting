@@ -5,7 +5,8 @@
 .sgs h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .sgs-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 20px; }
 .sgs-body { display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: 28px; align-items: start; }
-@container (max-width: 760px) { .sgs-body { grid-template-columns: minmax(0, 1fr); } }
+/* Beside Home the channels need the width, so the workspaces go above them. */
+@container (max-width: 1000px) { .sgs-body { grid-template-columns: minmax(0, 1fr); } }
 .sgs-workspaces, .sgs-detail { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .sgs-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .sgs-wrap { flex-wrap: wrap; }
@@ -18,10 +19,13 @@
 .sgs button { appearance: none; margin: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .sgs button:disabled { cursor: default; opacity: 0.5; }
 
-.sgs-workspace { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); }
+.sgs-workspace { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); }
 .sgs-workspace:first-child { border-top: 0; }
-.sgs-workspace.is-on { background: var(--fill); }
+.sgs-workspace:hover { background: var(--fill); }
+.sgs-workspace.is-on { background: var(--accent); }
 .sgs-workspace__pick { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; }
+/* The whole row picks its workspace; its schedule buttons sit above that. */
+.sgs-workspace__pick::after { content: ''; position: absolute; inset: 0; }
 .sgs-workspace__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .sgs-live { display: inline-flex; align-items: center; gap: 6px; color: var(--success-text); }
 
@@ -46,4 +50,4 @@
 .sgs-how { flex: 0 0 220px; display: flex; align-items: center; gap: 2px; }
 .sgs .sgs-day { width: 26px; height: 24px; border-radius: var(--radius-sm); color: var(--muted-foreground); font-size: 11px; }
 .sgs .sgs-day.is-on { background: var(--foreground); color: var(--background); }
-.sgs-workspace > .sgs-seg { align-self: flex-start; }
+.sgs-workspace > .sgs-seg { position: relative; align-self: flex-start; }

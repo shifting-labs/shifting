@@ -370,7 +370,8 @@
   position: fixed; z-index: 1102; top: 0; bottom: 0; right: calc(var(--page-beside-width) - 4px); width: 8px;
   display: grid; place-items: center; cursor: col-resize; touch-action: none;
 }
-.inapp-browser__nav-btn.is-on { background: var(--fill); color: var(--foreground); }
+/* A toggle that is on is filled dark, so the way back out is plain to see. */
+.inapp-browser__nav-btn.is-on, .inapp-browser__nav-btn.is-on:hover:not(:disabled) { background: var(--primary); color: var(--primary-foreground); }
 /* While a web page shows, the work list stays above what the page covers, so it stays in reach. */
 .browser-workspace.is-browsing .app-sidebar { z-index: 1101; }
 .browser-rail {
