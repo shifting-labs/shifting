@@ -835,7 +835,7 @@ async function groupToolbar() {
     assert(document.querySelector('[aria-label="Pin page"], [aria-label="Unpin page"], [aria-label="Ask about this page"], [aria-label="Page menu"]') === null,
       'A group page has no Pin, Ask or page menu');
     const names = [...document.querySelectorAll('.group-tab__name')].map(name => name.textContent).join(', ');
-    assert(names === 'Acme, Sign in to Slack, Settings', `Each tab is named for its workspace, or its sign-in, then Settings: ${names}`);
+    assert(names === 'Acme, Sign in to Slack', `Each tab is named for its workspace, or its sign-in: ${names}`);
     assert(element('.group-tab.is-on [role="img"]').getAttribute('aria-label') === 'Live', 'The page in front is live');
     assert(document.querySelectorAll('[role="img"][aria-label="Signed out"]').length === 1, 'A page on Slack\'s sign-in says it is signed out');
     element<HTMLButtonElement>('.group-tab:not(.is-on) .group-tab__page').click();
@@ -870,60 +870,6 @@ async function groupToolbar() {
   }
 }
 
-async function groupSettings() {
-  const slack = { id: 'g-slack', name: 'Slack', group: true as const };
-  const acme = { ...page, id: 'acme', spaceId: slack.id, pinned: true, url: 'https://app.slack.com/client/T1/C1', title: '#release (Channel) - Acme - Slack', type: 'slack' as const };
-  groupNow = { space: slack, pages: [acme] };
-  const workspace = (team: string, name: string, live: boolean) => ({ team, name, url: `https://${name.toLowerCase()}.slack.com/`, live, mentions: [] as { id: string; handle: string }[],
-    everyMinutes: 15, dms: 'EVERY_MESSAGE' as const, mpims: 'MENTIONS' as const, channels: {} as Record<string, { reach: 'EVERY_MESSAGE' | 'MENTIONS' | 'CATCH_UP' | 'OFF'; days: string[] }>,
-    checkedAt: null as string | null });
-  const acmeView = { ...workspace('T1', 'Acme', true), mentions: [{ id: 'S1', handle: 'release-crew' }] };
-  const changes: string[] = [];
-  const browser = mount(acme);
-  Object.assign(window.bridge, {
-    getSlackGroupSettings: async () => [acmeView, workspace('T2', 'Globex', false)],
-    listSlackGroupChannels: async (team: string) => team === 'T1'
-      ? [{ id: 'C1', name: 'release', private: false }, { id: 'C2', name: 'random', private: false }, { id: 'C3', name: 'oncall', private: true }] : [],
-    updateSlackGroupSettings: async (team: string, change: unknown) => {
-      changes.push(`${team} ${JSON.stringify(change)}`);
-      const channels = (change as { channels?: Record<string, { reach: 'EVERY_MESSAGE' | 'MENTIONS' | 'CATCH_UP' | 'OFF'; days: string[] }> }).channels ?? {};
-      Object.assign(acmeView.channels, channels);
-    },
-  });
-  try {
-    assert(browser.mounted(), 'The page shows first');
-    button('Settings').click();
-    await until(() => document.querySelector('.sgs-trow [aria-label="Select release"]') !== null, 'Settings reads the workspaces and channels');
-    assert(!browser.mounted(), 'The native page comes down while Settings shows');
-    assert(element('.group-tab.is-on').textContent === 'Settings', 'Settings is the tab in front');
-    assert(element('.sgs-workspace.is-on').textContent?.includes('Live'), 'A workspace with a page is live');
-    assert(document.querySelector('[aria-label="Check Globex every"]') !== null, 'A workspace without a page has its schedule');
-    assert(element('.sgs-detail').textContent?.includes('@release-crew'), 'Team mentions read from Slack show');
-    const reach = element<HTMLSelectElement>('select[aria-label="release reaches Home"]');
-    reach.value = 'CATCH_UP';
-    reach.dispatchEvent(new Event('change', { bubbles: true }));
-    await until(() => changes.length === 1, 'A channel\'s rule is saved');
-    assert(changes[0] === 'T1 {"channels":{"C1":{"reach":"CATCH_UP","days":["MONDAY"]}}}', `A catch-up starts on Mondays: ${changes[0]}`);
-    await until(() => document.querySelector('[aria-label="release on monday"]') !== null, 'A catch-up shows its days');
-    element<HTMLInputElement>('[aria-label="Select random"]').click();
-    element<HTMLInputElement>('[aria-label="Select oncall"]').click();
-    await settle();
-    [...element('[aria-label="Set to"]').querySelectorAll<HTMLButtonElement>('button')].find(entry => entry.textContent === 'Off')?.click();
-    await settle();
-    button('Apply to 2').click();
-    await until(() => changes.length === 2, 'Set to saves the selected channels at once');
-    assert(changes[1] === 'T1 {"channels":{"C2":{"reach":"OFF","days":[]},"C3":{"reach":"OFF","days":[]}}}', `Both turn off: ${changes[1]}`);
-    assert(bareButtons(), 'Settings\' buttons keep no native frame');
-    element<HTMLButtonElement>('.group-tab__page').click();
-    await settle();
-    assert(document.querySelector('.sgs') === null && browser.mounted(), 'Picking a page shows it again');
-  }
-  finally {
-    groupNow = null;
-    browser.dispose();
-  }
-}
-
 export const run = () => runScenarios([
   ['The passkey picker, a site\'s sign-in box and the certificate warning show in the page area and answer through main', pageDialogs],
   ['A sign-in offers to save it in a bar, a changed one offers Update, and the key fills a saved one', passwords],
@@ -941,7 +887,6 @@ export const run = () => runScenarios([
   ['New pages list the pages opened lately, fold a long list, reopen a chosen page and clear', recentPages],
   ['A private page says so, has no Pin, Ask or Pop out, opens another, and its New page lists no History', privatePage],
   ['A group page shows its group\'s tabs with how each stands, adds a page with a warning when it isn\'t Slack, and removes one', groupToolbar],
-  ['A Slack group\'s Settings tab takes the page\'s place, shows each workspace\'s schedule and saves channel rules one at a time or many', groupSettings],
   ['Attach picture holds the page still to drag a box, scrolls to 3 screens, takes the visible part on Return, and Attach page text reads the page',
     attachPage],
 ]);

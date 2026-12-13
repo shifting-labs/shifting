@@ -18,11 +18,12 @@ import BrowserRail from '../BrowserRail';
 import { RailPlaces } from '../RailPlaces';
 import { ClientHostContext } from '../clientWindow';
 import { BrowserSpacesCard } from '../settings/BrowserSpacesCard';
+import SlackPagesSettings from '../settings/SlackPagesSettings';
 import { DefaultBrowserCard } from '../settings/DefaultBrowserCard';
 import { PasswordsCard, PasswordsPage } from '../settings/PasswordsPages';
 import { UpdateAction } from '../updates/UpdateButton';
 import type { AppUpdateState } from '../updates/contracts';
-import type { Bridge, BrowserPasswordImport, BrowserSpace, InAppBrowserState, InAppBrowserTab } from '../types';
+import type { Bridge, BrowserPasswordImport, BrowserSpace, InAppBrowserState, InAppBrowserTab, SlackGroupWorkspaceDto } from '../types';
 import type { RemoteServerStatus } from '@shifting/remote/contracts';
 import { assert, button, changeInput, element, runScenarios, settle, until } from './harness';
 import { createFixtureRoot } from './reactFixture';
@@ -731,6 +732,58 @@ async function groupsInRail() {
   finally { fixture.dispose(); }
 }
 
+async function slackPagesSettings() {
+  const fixture = createFixtureRoot();
+  const team = { id: 'g-team', name: 'Team chat', group: true as const };
+  const acme = { ...page('acme', true, { spaceId: team.id }), url: 'https://app.slack.com/client/T1/C1', title: '#release (Channel) - Acme - Slack', type: 'slack' as const };
+  const initech = { ...page('initech'), url: 'https://app.slack.com/client/T3/C1', title: '#ops (Channel) - Initech - Slack', type: 'slack' as const };
+  const workspace = (id: string, name: string, live: boolean): SlackGroupWorkspaceDto => ({ team: id, name, url: `https://${name.toLowerCase()}.slack.com/`, userId: 'U1', live, mentions: [],
+    everyMinutes: 15, dms: 'EVERY_MESSAGE', mpims: 'MENTIONS', channels: {}, checkedAt: null });
+  const acmeView = { ...workspace('T1', 'Acme', true), mentions: [{ id: 'S1', handle: 'release-crew' }] };
+  const changes: string[] = [];
+  window.bridge = {
+    getInAppBrowserState: async () => ({ tabs: [acme, initech, page('a')], activeTabId: null, spaces: [WORK, team], linksSpace: null }),
+    onInAppBrowserState: () => () => {},
+    getSlackGroupSettings: async () => [acmeView, workspace('T2', 'Globex', false), workspace('T3', 'Initech', true)],
+    listSlackGroupChannels: async (id: string) => id === 'T1'
+      ? [{ id: 'C1', name: 'release', private: false }, { id: 'C2', name: 'random', private: false }, { id: 'C3', name: 'oncall', private: true }] : [],
+    updateSlackGroupSettings: async (id, change) => {
+      changes.push(`${id} ${JSON.stringify(change)}`);
+      Object.assign(acmeView.channels, change.channels ?? {});
+    },
+  } satisfies Partial<Bridge> as unknown as Bridge;
+  flushSync(() => fixture.root.render(<div className="setw-page"><SlackPagesSettings /></div>));
+  try {
+    await until(() => document.querySelector('.sgs-trow [aria-label="Select release"]') !== null, 'Settings reads the workspaces and channels');
+    const places = [...document.querySelectorAll('.sgs-place')].map(place => place.textContent).join(', ');
+    assert(places === 'Team chat, Pages outside groups, Without a page', `Workspaces sit under the group of their Slack page: ${places}`);
+    const under = (place: string) => {
+      const heading = [...document.querySelectorAll('.sgs-place')].find(found => found.textContent === place);
+      return heading?.nextElementSibling?.querySelector('.sgs-workspace__name')?.textContent;
+    };
+    assert(under('Team chat') === 'Acme' && under('Pages outside groups') === 'Initech' && under('Without a page') === 'Globex', 'Each workspace is under its own heading');
+    assert(element('.sgs-workspace.is-on').textContent?.includes('Live'), 'A workspace with a Slack page is live');
+    assert(document.querySelector('[aria-label="Check Globex every"]') !== null, 'A workspace without a page has its schedule');
+    assert(element('.sgs-detail').textContent?.includes('@release-crew'), 'Team mentions read from Slack show');
+    const reach = element<HTMLSelectElement>('select[aria-label="release reaches Home"]');
+    reach.value = 'CATCH_UP';
+    reach.dispatchEvent(new Event('change', { bubbles: true }));
+    await until(() => changes.length === 1, 'A channel\'s rule is saved');
+    assert(changes[0] === 'T1 {"channels":{"C1":{"reach":"CATCH_UP","days":["MONDAY"]}}}', `A catch-up starts on Mondays: ${changes[0]}`);
+    await until(() => document.querySelector('[aria-label="release on monday"]') !== null, 'A catch-up shows its days');
+    element<HTMLInputElement>('[aria-label="Select random"]').click();
+    element<HTMLInputElement>('[aria-label="Select oncall"]').click();
+    await settle();
+    [...element('[aria-label="Set to"]').querySelectorAll<HTMLButtonElement>('button')].find(entry => entry.textContent === 'Off')?.click();
+    await settle();
+    button('Apply to 2').click();
+    await until(() => changes.length === 2, 'Set to saves the selected channels at once');
+    assert(changes[1] === 'T1 {"channels":{"C2":{"reach":"OFF","days":[]},"C3":{"reach":"OFF","days":[]}}}', `Both turn off: ${changes[1]}`);
+    assert([...document.querySelectorAll('.sgs button')].every(entry => getComputedStyle(entry).borderTopStyle !== 'outset'), 'Its buttons keep no native frame');
+  }
+  finally { fixture.dispose(); }
+}
+
 export const run = () => runScenarios([
   ['The window row keeps its buttons in one place, and a page\'s own bar moves up beside them when the list is hidden', windowRow],
   ['The column names an icon at once, and pops all its names out over the page from its foot', peekAndTips],
@@ -749,4 +802,5 @@ export const run = () => runScenarios([
   ['Private pages sit in their own group at the end, with a count and Close all', privateGroup],
   ['A group is one row in the column, with its waiting count and a sign-in mark, a menu, and a prompt when empty', groupsInRail],
   ['The Mac lists its Cloud host under its server and opens the host’s own window; that window names the host at the top', cloudHost],
+  ['Settings → Slack lists each workspace under the group of its Slack page, shows its schedule and saves channel rules one at a time or many', slackPagesSettings],
 ]);

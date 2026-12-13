@@ -14,7 +14,7 @@
 import { useState, type FormEvent, type MouseEvent } from 'react';
 import { Button } from '@shifting/ui/slate';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
-import { Columns2, Ellipsis, EyeOff, Globe, Layers, LoaderCircle, LogIn, Pencil, Plus, Radio, Settings2, Trash2, X } from 'lucide-react';
+import { Columns2, Ellipsis, EyeOff, Globe, Layers, LoaderCircle, LogIn, Pencil, Plus, Radio, Trash2, X } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
 import { PageIcon } from './BrowserTiles';
 import { MenuItem } from './PageMenu';
@@ -121,21 +121,17 @@ function RemovePage({ group, tab, onDone, onError }: { group: BrowserSpace; tab:
 }
 
 /**
- * The group's own row of pages, in place of the address bar: one tab each, with how it stands, then Add a page, then
- * Settings for a type that has them. The browser keeps whether Add a page is open, since its box opens over the page.
+ * The group's own row of pages, in place of the address bar: one tab each, with how it stands, then Add a page. The
+ * browser keeps whether Add a page is open, since its box opens over the page.
  */
-export function GroupTabs({ group, activeId, settings = null, adding, onAdding: setAdding, onError }: {
-  group: BrowserGroup; activeId: string; settings?: { open: boolean; onOpen: (open: boolean) => void } | null;
-  adding: boolean; onAdding: (open: boolean) => void; onError: (message: string) => void;
+export function GroupTabs({ group, activeId, adding, onAdding: setAdding, onError }: {
+  group: BrowserGroup; activeId: string; adding: boolean; onAdding: (open: boolean) => void; onError: (message: string) => void;
 }) {
   const { space, pages } = group;
   const [removing, setRemoving] = useState<InAppBrowserTab | null>(null);
   const addHost = usePopoverDismiss<HTMLSpanElement>(() => setAdding(false), false, adding);
-  const select = (id: string) => {
-    settings?.onOpen(false);
-    void window.bridge.selectInAppBrowserTab(id).catch(cause => onError(message(cause, 'Unable to open the page.')));
-  };
-  const on = (id: string) => id === activeId && settings?.open !== true;
+  const select = (id: string) => void window.bridge.selectInAppBrowserTab(id).catch(cause => onError(message(cause, 'Unable to open the page.')));
+  const on = (id: string) => id === activeId;
   return <div className="group-tabs" role="tablist" aria-label={`${space.name} pages`}>
     {pages.map(tab => {
       const name = groupPageName(tab);
@@ -157,11 +153,6 @@ export function GroupTabs({ group, activeId, settings = null, adding, onAdding: 
       </button>
       {adding && <div className="group-pop" role="dialog" aria-label="Add a page"><AddPage group={space} onDone={() => setAdding(false)} /></div>}
     </span>
-    {settings !== null && <span className={`group-tab group-tab--settings${settings.open ? ' is-on' : ''}`}>
-      <button type="button" role="tab" aria-selected={settings.open} className="group-tab__page" aria-label="Settings" title="Settings" onClick={() => settings.onOpen(true)}>
-        <Settings2 size={14} aria-hidden="true" /><span className="group-tab__name">Settings</span>
-      </button>
-    </span>}
     {removing !== null && <RemovePage group={space} tab={removing} onDone={() => setRemoving(null)} onError={onError} />}
   </div>;
 }

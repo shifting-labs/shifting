@@ -1,11 +1,10 @@
-/* A Slack group's Settings tab: workspaces on the left, the picked workspace's DMs, team mentions and channels on the right. */
+/* Settings → Slack: the workspaces by where their Slack page is, then the picked workspace's DMs, team mentions and channels. */
 
-.sgs { flex: 1; min-height: 0; overflow: auto; container-type: inline-size; padding: 24px 28px; background: var(--background); color: var(--foreground); font-size: 13px; }
-.sgs h1 { margin: 0; font-size: 20px; font-weight: 600; }
+.sgs { container-type: inline-size; margin-bottom: 32px; font-size: 13px; }
 .sgs h3 { margin: 0; font-size: 14px; font-weight: 600; }
-.sgs-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 20px; }
+.sgs .setw-error { margin-bottom: 12px; }
 .sgs-body { display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: 28px; align-items: start; }
-/* Beside Home the channels need the width, so the workspaces go above them. */
+/* In the Settings column the channels need the width, so the workspaces go above them. */
 @container (max-width: 1000px) { .sgs-body { grid-template-columns: minmax(0, 1fr); } }
 .sgs-workspaces, .sgs-detail { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .sgs-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -20,7 +19,9 @@
 .sgs button:disabled { cursor: default; opacity: 0.5; }
 
 .sgs-workspace { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); }
-.sgs-workspace:first-child { border-top: 0; }
+.sgs-place { padding: 10px 12px 2px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 12px; }
+.sgs-place:first-child { border-top: 0; }
+.sgs-place + .sgs-workspace { border-top: 0; }
 .sgs-workspace:hover { background: var(--fill); }
 .sgs-workspace.is-on { background: var(--accent); }
 .sgs-workspace__pick { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; }

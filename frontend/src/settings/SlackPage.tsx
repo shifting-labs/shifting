@@ -13,11 +13,13 @@
  */
 import { SlackConnections } from '../slack/SlackConnections';
 import { settingsRoute } from './routes';
+import SlackPagesSettings from './SlackPagesSettings';
 
 export default function SlackPage() {
   return (
     <div className="setw-page slack-settings">
       <h1>Slack</h1>
+      <SlackPagesSettings />
       <SlackConnections onOpenModels={() => { window.location.hash = settingsRoute('models'); }} />
     </div>
   );

@@ -11,18 +11,22 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { Button } from '@shifting/ui/slate';
 import { ChevronRight, EyeOff, Hash, Lock, Radio, RotateCw, Search } from 'lucide-react';
-import type { SlackGroupChannelDto, SlackGroupChannelRule, SlackGroupDay, SlackGroupReach, SlackGroupWorkspaceDto } from '../types';
+import type { InAppBrowserState, SlackGroupChannelDto, SlackGroupChannelRule, SlackGroupDay, SlackGroupReach, SlackGroupWorkspaceDto } from '../types';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { WorkspaceTile as Tile } from '../BrowserGroup';
+import { pageTeam } from '../browserGroups';
+import { useBrowserState } from './useBrowserState';
 import '../css/slack-group-settings.css';
 
 const REACH: Record<SlackGroupReach, string> = { EVERY_MESSAGE: 'Every message', MENTIONS: 'Mentions only', CATCH_UP: 'Catch-up', OFF: 'Off' };
 const DAYS: [SlackGroupDay, string][] = [['MONDAY', 'Mo'], ['TUESDAY', 'Tu'], ['WEDNESDAY', 'We'], ['THURSDAY', 'Th'], ['FRIDAY', 'Fr'], ['SATURDAY', 'Sa'], ['SUNDAY', 'Su']];
 const EVERY = [2, 15, 60, 0];
 type Filter = SlackGroupReach | 'ALL';
+const OUTSIDE = 'Pages outside groups';
+const NO_PAGE = 'Without a page';
 
 function message(cause: unknown): string {
   return cause instanceof Error ? cause.message : 'Unable to change Slack settings.';
@@ -43,11 +47,34 @@ function ReachSelect({ label, value, onPick, catchUp = false }: { label: string;
   </select>;
 }
 
+/** Each workspace under the group whose Slack page shows it, then Slack pages outside groups, then workspaces with no page. */
+function placed(workspaces: SlackGroupWorkspaceDto[], browser: InAppBrowserState | null): { name: string; workspaces: SlackGroupWorkspaceDto[] }[] {
+  const pages = browser?.tabs.filter(tab => tab.type === 'slack' && !tab.private) ?? [];
+  const groups = browser?.spaces.filter(space => space.group) ?? [];
+  const place = (team: string) => {
+    const page = pages.find(tab => pageTeam(tab.url) === team);
+    return page === undefined ? NO_PAGE : groups.find(space => space.id === page.spaceId)?.name ?? OUTSIDE;
+  };
+  return [...new Set([...groups.map(space => space.name), OUTSIDE, NO_PAGE])]
+    .map(name => ({ name, workspaces: workspaces.filter(found => place(found.team) === name) }))
+    .filter(section => section.workspaces.length > 0);
+}
+
+function Heading() {
+  return <div className="setw-section">
+    <span className="setw-section-title">Slack pages</span>
+    <span className="setw-section-note">Every page whose type is Slack. Shifting reads them and brings what needs you to Home.</span>
+  </div>;
+}
+
 /**
- * A Slack group's Settings tab: each signed-in workspace, live while a page shows it or checked on its schedule, then the
- * picked workspace's DMs, team mentions and channels, with what each brings to Home.
+ * Settings → Slack: each signed-in workspace under the group that holds its page, live while a Slack page shows it or
+ * checked on its schedule, then the picked workspace's DMs, team mentions and channels, with what each brings to Home.
  */
-export default function SlackPagesSettings({ onError }: { onError: (message: string) => void }) {
+export default function SlackPagesSettings() {
+  const [error, setError] = useState<string | null>(null);
+  const onError = useCallback((text: string) => setError(text), []);
+  const browser = useBrowserState(() => {});
   const [workspaces, setWorkspaces] = useState<SlackGroupWorkspaceDto[] | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [channels, setChannels] = useState<SlackGroupChannelDto[] | null>(null);
@@ -75,7 +102,10 @@ export default function SlackPagesSettings({ onError }: { onError: (message: str
   }, [channels, workspace]);
   if (workspaces === null) return <div className="sgs" aria-busy="true" />;
   if (workspace === null) {
-    return <div className="sgs"><h1>Slack group settings</h1><p className="sgs-muted">Sign in to a Slack workspace in one of the group's pages, and it shows here.</p></div>;
+    return <div className="sgs"><Heading />
+      <p className="sgs-muted">Set a page's type to Slack and sign in there, and its workspace shows here.</p>
+      {error !== null && <div className="setw-error" role="alert">{error}</div>}
+    </div>;
   }
   const words = find.trim().toLowerCase();
   const shown = (channels ?? []).filter(channel => (filter === 'ALL' || rule(channel.id).reach === filter) && channel.name.toLowerCase().includes(words));
@@ -87,7 +117,8 @@ export default function SlackPagesSettings({ onError }: { onError: (message: str
   };
   const allShown = shown.length > 0 && shown.every(channel => selected.has(channel.id));
   return <div className="sgs">
-    <div className="sgs-head"><h1>Slack group settings</h1><span className="sgs-muted">Plain pages in this group are not read</span></div>
+    <Heading />
+    {error !== null && <div className="setw-error" role="alert">{error}</div>}
     <div className="sgs-body">
       <section className="sgs-workspaces" aria-label="Workspaces">
         <div className="sgs-row"><h3>Workspaces</h3><span className="sgs-muted sgs-grow">{workspaces.length} signed in</span>
@@ -97,20 +128,23 @@ export default function SlackPagesSettings({ onError }: { onError: (message: str
           </Button>
         </div>
         <div className="sgs-box">
-          {workspaces.map(found => <div key={found.team} className={`sgs-workspace${found.team === workspace.team ? ' is-on' : ''}`}>
-            <button type="button" className="sgs-workspace__pick" onClick={() => setPicked(found.team)} aria-current={found.team === workspace.team}>
-              <Tile name={found.name} />
-              <span className="sgs-workspace__name">{found.name}</span>
-              <span className="sgs-muted" title="Last checked">{found.checkedAt === null ? '' : relativeTime(found.checkedAt)}</span>
-              <ChevronRight size={14} aria-hidden="true" className="sgs-muted" />
-            </button>
-            {found.live
-              ? <span className="sgs-live"><Radio size={14} aria-hidden="true" />Live<span className="sgs-muted">· has a page</span></span>
-              : <Choices label={`Check ${found.name} every`} value={found.everyMinutes} onPick={everyMinutes => change(found.team, { everyMinutes })}
-                options={EVERY.map(minutes => [minutes, minutes === 0 ? 'Off' : `${minutes} min`])} />}
-          </div>)}
+          {placed(workspaces, browser).map(section => <Fragment key={section.name}>
+            <div className="sgs-place">{section.name}</div>
+            {section.workspaces.map(found => <div key={found.team} className={`sgs-workspace${found.team === workspace.team ? ' is-on' : ''}`}>
+              <button type="button" className="sgs-workspace__pick" onClick={() => setPicked(found.team)} aria-current={found.team === workspace.team}>
+                <Tile name={found.name} />
+                <span className="sgs-workspace__name">{found.name}</span>
+                <span className="sgs-muted" title="Last checked">{found.checkedAt === null ? '' : relativeTime(found.checkedAt)}</span>
+                <ChevronRight size={14} aria-hidden="true" className="sgs-muted" />
+              </button>
+              {found.live
+                ? <span className="sgs-live"><Radio size={14} aria-hidden="true" />Live<span className="sgs-muted">· has a page</span></span>
+                : <Choices label={`Check ${found.name} every`} value={found.everyMinutes} onPick={everyMinutes => change(found.team, { everyMinutes })}
+                  options={EVERY.map(minutes => [minutes, minutes === 0 ? 'Off' : `${minutes} min`])} />}
+            </div>)}
+          </Fragment>)}
         </div>
-        <p className="sgs-muted">Live means the workspace has a page in the group. Others are checked on their schedule.</p>
+        <p className="sgs-muted">A workspace with a Slack page is live. Others are checked on their schedule.</p>
       </section>
       <section className="sgs-detail" aria-label={workspace.name}>
         <div className="sgs-row"><Tile name={workspace.name} /><h3>{workspace.name}</h3>{channels !== null && <span className="sgs-muted">{channels.length} channels</span>}</div>

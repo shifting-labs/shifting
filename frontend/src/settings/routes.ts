@@ -104,7 +104,7 @@ const ALL_SETTINGS_ENTRIES: SettingsEntry[] = [
   { section: 'gitlab', group: 'Integrations', label: 'GitLab', slug: 'gitlab', rows: ['Accounts', 'GitLab server', 'Personal access token'] },
   { section: 'google', group: 'Integrations', label: 'Google Workspace', slug: 'google', rows: ['Gmail', 'Calendar', 'Connector', 'Install', 'Repair', 'Accounts', 'Add account', 'Sign in', 'Reconnect', 'Remove'] },
   { section: 'jira', group: 'Integrations', label: 'Jira', slug: 'jira', rows: ['Accounts', 'Add account', 'Reconnect', 'Sites'] },
-  { section: 'slack', group: 'Integrations', label: 'Slack', slug: 'slack', rows: ['Account', 'Sign in', 'Reconnect', 'Sign out', 'Groups that mean me'] },
+  { section: 'slack', group: 'Integrations', label: 'Slack', slug: 'slack', rows: ['Slack pages', 'Workspaces', 'Check now', 'DMs', 'Channels', 'Account', 'Sign in', 'Reconnect', 'Sign out', 'Groups that mean me'] },
   {
     section: 'ws-repository',
     group: 'Workspace',
