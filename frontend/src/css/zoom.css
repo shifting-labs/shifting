@@ -47,3 +47,16 @@
   left: var(--browser-rail-width, 0px);
   background: var(--scrim);
 }
+/* The page under a card keeps its top bar in that light row, where its title and buttons read as the card's.
+   A plain strip hides them; it stays a window handle and lets clicks fall to the inert page, as the row did. */
+.zoom-scrim::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: calc(var(--browser-rail-width, 0px) + var(--work-list-width, 0px));
+  right: var(--page-beside-width, 0px);
+  height: var(--window-row-height);
+  background: var(--background);
+  pointer-events: none;
+  -webkit-app-region: drag;
+}

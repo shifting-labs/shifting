@@ -264,6 +264,9 @@ export async function runMainScreen(keepMounted = false, explore = false, missin
     const dimmed = (x: number, y: number) => document.elementFromPoint(x, y)?.closest('.zoom-scrim') != null;
     assert(!dimmed(230, 10) && !dimmed(600, 10) && dimmed(230, 100),
       'The backdrop must leave the whole window row light, as it leaves the rail');
+    const strip = getComputedStyle(fixtureElement('.zoom-scrim', host), '::before');
+    assert(strip.top === '0px' && strip.height === '40px' && strip.left === '220px',
+      'The backdrop must cover the page\'s own title in the window row, or it reads as the card\'s');
     document.body.style.removeProperty('--browser-rail-width');
     const full = fixtureElement<HTMLButtonElement>('[aria-label="Enter full screen"]', host, 'The zoom layer must offer full screen');
     full.click();
