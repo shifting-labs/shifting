@@ -2279,15 +2279,24 @@
 @media (max-width: 1279px) {
   .browser-workspace:not(.is-beside) { --ask-bar-room: calc(56px + var(--ask-pills-width, 0px)); }
   .ask-bar { --ask-rest: 32px; }
-  .ask-bar:not(.is-focused) .ask-bar__field { justify-content: center; padding: 0; }
-  .ask-bar:not(.is-focused) :is(.ask-bar__hint, kbd) { display: none; }
 }
-/* A narrow pull request pane holds the window's top right alone, so over it the bar rests as its mark too. The pane says when it is narrow,
-   since its width is the user's and not the window's. */
-.browser-workspace:has(.app-content > .pulls-page > .pull-detail:not(.is-zoomed) .pull-detail__header.is-narrow) {
-  --ask-bar-room: calc(56px + var(--ask-pills-width, 0px)); }
-.browser-workspace:has(.app-content > .pulls-page > .pull-detail:not(.is-zoomed) .pull-detail__header.is-narrow) .ask-bar { --ask-rest: 32px; }
-.browser-workspace:has(.app-content > .pulls-page > .pull-detail:not(.is-zoomed) .pull-detail__header.is-narrow)
+/* So it does while task pills beside it take its room, and over a narrow pull request pane, which holds the window's top right alone. The
+   pane says when it is narrow, since its width is the user's and not the window's. */
+.browser-workspace:is(:has(> .ask-dock > .task-pills:not(:empty)),
+  :has(.app-content > .pulls-page > .pull-detail:not(.is-zoomed) .pull-detail__header.is-narrow)) {
+  --ask-bar-room: calc(56px + var(--ask-pills-width, 0px));
+  & .ask-bar { --ask-rest: 32px; }
+}
+/* Resting as its mark, the bar shows the mark alone, in the AI's green so it still reads as the Assistant. */
+@container style(--ask-rest: 32px) {
   .ask-bar:not(.is-focused) .ask-bar__field { justify-content: center; padding: 0; }
-.browser-workspace:has(.app-content > .pulls-page > .pull-detail:not(.is-zoomed) .pull-detail__header.is-narrow)
   .ask-bar:not(.is-focused) :is(.ask-bar__hint, kbd) { display: none; }
+  .ask-bar:not(.is-focused) .ask-bar__mark { color: var(--brand-text); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* It narrows to its mark and widens back as tasks come and go, and the mark pops in as it lands. */
+  .ask-bar, .ask-bar:not(.is-focused) > .ask-bar__island { transition: width 300ms var(--island-spring); }
+  @container style(--ask-rest: 32px) {
+    .ask-bar:not(.is-focused) .ask-bar__mark { animation: agt-icon-pop 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  }
+}
