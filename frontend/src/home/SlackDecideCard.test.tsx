@@ -14,7 +14,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { SlackCardDto, SlackThreadDto } from '../types';
-import { SlackDecideCard, polishAsk, slackKind, slackReplies, slackVerdict, slackWhere } from './SlackDecideCard';
+import { SlackDecideCard, polishAsk, slackKind, slackReplyRuns, slackSent, slackThread, slackVerdict, slackWhere } from './SlackDecideCard';
 
 const NOW = Date.parse('2026-12-08T10:42:00Z');
 const post = (ts: string, authorId: string, authorName: string, text: string, sentAt: string) =>
@@ -46,13 +46,24 @@ describe('Slack card words', () => {
     expect(slackVerdict({ ...MENTION, kind: 'GROUP', group: '@oncall', posts: [team] })).toBe('Priya Natarajan-Whitfield: @oncall  pager went off');
   });
 
-  it('folds only the replies the card does not show', () => {
-    const thread: SlackThreadDto = { channelId: 'C0REL', posts: [
-      { ts: '1796720000.000100', authorId: 'U0PRIYA', authorName: 'Priya', text: 'can you confirm?' },
-      { ts: '1796720100.000100', authorId: 'U0ALEX', authorName: 'Alex', text: 'merged this morning' },
-    ] };
-    expect(slackReplies(MENTION, thread).map(reply => reply.ts)).toEqual(['1796720100.000100']);
-    expect(slackReplies(MENTION, null)).toEqual([]);
+  it('puts the thread in Slack\'s order and folds only the replies the card does not show, where they fall', () => {
+    const reply = (ts: string, authorName: string) => ({ ts, authorId: `U0${authorName.toUpperCase()}`, authorName, text: `${authorName} says` });
+    // The card is about two replies; the thread's first message and the others come from reading the thread.
+    const card: SlackCardDto = { ...MENTION, kind: 'CHANNEL', posts: [post('1796720300.000100', 'U0RAUNAQ', 'Raunaq', 'no', '2026-12-08T10:05:00Z'),
+      post('1796720500.000100', 'U0MICHAEL', 'Michael', 'ok', '2026-12-08T10:08:20Z')] };
+    const thread: SlackThreadDto = { channelId: 'C0REL', posts: [reply('1796720000.000100', 'Michael'), reply('1796720100.000100', 'Alex'),
+      reply('1796720300.000100', 'Raunaq'), reply('1796720400.000100', 'Sam'), reply('1796720500.000100', 'Michael'), reply('1796720600.000100', 'Jo')] };
+    const ordered = slackThread(card, thread);
+    expect(ordered.map(each => each.ts)).toEqual(thread.posts.map(each => each.ts));
+    // The card's own posts carry when they were sent.
+    expect(ordered[2].sentAt).toBe('2026-12-08T10:05:00Z');
+    expect(slackReplyRuns(card, ordered.slice(1)).map(run => `${run.shown ? 'shown' : 'folded'} ${run.posts.map(each => each.authorName).join(',')}`))
+      .toEqual(['folded Alex', 'shown Raunaq', 'folded Sam', 'shown Michael', 'folded Jo']);
+    // Beside a name, Slack's clock time, with the day once it is not today.
+    expect(slackSent(NOW, NOW)).toBe(new Date(NOW).toLocaleString([], { hour: 'numeric', minute: '2-digit' }));
+    expect(slackSent(NOW - 3 * 86_400_000, NOW)).toContain(new Date(NOW - 3 * 86_400_000).toLocaleString([], { month: 'short' }));
+    // Unread, the thread is the card's own posts.
+    expect(slackThread(card, null).map(each => each.ts)).toEqual(card.posts.map(each => each.ts));
   });
 });
 
@@ -105,6 +116,6 @@ describe('SlackDecideCard', () => {
     const html = renderToStaticMarkup(<SlackDecideCard card={DM} now={NOW} hold={() => {}} more={() => null} />);
     expect(html.match(/class="slack-ava"/g)).toHaveLength(1);
     expect(html).toContain('slack-post is-more');
-    expect(html).toContain('>4m<');
+    expect(html).toContain(`>${new Date('2026-12-08T10:38:00Z').toLocaleString([], { hour: 'numeric', minute: '2-digit' })}<`);
   });
 });

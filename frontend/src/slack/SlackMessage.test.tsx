@@ -57,3 +57,14 @@ it('shows a forward under its message, a file as a row, and words alone without 
   expect(html).toContain('PDF');
   expect(renderToStaticMarkup(<SlackMessage text="plain *words*" names={{}} />)).toContain('plain words');
 });
+
+it('draws emoji alone large, and a link\'s preview as a box named by its site', () => {
+  const grin = JSON.stringify({ blocks: [{ type: 'rich_text', elements: [{ type: 'rich_text_section', elements: [{ type: 'emoji', name: 'grin', unicode: '1f601' }, text(' ')] }] }] });
+  expect(renderToStaticMarkup(<SlackMessage text=":grin:" blocks={grin} names={{}} />)).toContain('class="slack-text is-jumbo"');
+  expect(renderToStaticMarkup(<SlackMessage text="ok" blocks={RICH} names={{}} />)).not.toContain('is-jumbo');
+  const preview = JSON.stringify({ attachments: [{ title: 'Apache Example', title_link: 'https://www.example.org/docs', from_url: 'https://www.example.org/docs', text: 'A columnar store.' }] });
+  const html = renderToStaticMarkup(<SlackMessage text="see" blocks={preview} names={{}} />);
+  expect(html).toContain('class="slack-forward is-link"');
+  expect(html).toContain('<span class="slack-cap">example.org</span>');
+  expect(html).toContain('A columnar store.');
+});

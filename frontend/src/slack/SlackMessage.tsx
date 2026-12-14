@@ -25,7 +25,7 @@ type Inline = {
 type Element = { type: string; elements?: (Inline | Element)[]; style?: string; indent?: number; offset?: number };
 type SlackFile = { id?: string; name?: string; title?: string; mimetype?: string; filetype?: string; thumb_480?: string; thumb_360?: string; url_private?: string; permalink?: string };
 type Attachment = {
-  author_name?: string; title?: string; title_link?: string; text?: string; footer?: string; is_share?: boolean;
+  author_name?: string; title?: string; title_link?: string; text?: string; footer?: string; is_share?: boolean; service_name?: string; from_url?: string;
   message_blocks?: { message?: { blocks?: { type: string; elements?: Element[] }[] } }[]; files?: SlackFile[];
 };
 type Structure = { blocks?: { type: string; elements?: Element[] }[]; files?: SlackFile[]; attachments?: Attachment[]; names?: Record<string, string> };
@@ -86,10 +86,23 @@ function richElement(element: Element, index: number, names: Record<string, stri
 
 const hasRich = (blocks: Structure['blocks']) => (blocks ?? []).some(block => block.type === 'rich_text');
 
+/** Whether the words are emoji alone, which Slack draws large. */
+function emojiOnly(elements: Element[]): boolean {
+  const pieces = elements.flatMap(element => element.type === 'rich_text_section' ? element.elements ?? [] : [element]) as Inline[];
+  return pieces.some(piece => piece.type === 'emoji') && pieces.every(piece => piece.type === 'emoji' || (piece.type === 'text' && (piece.text ?? '').trim() === ''));
+}
+
 /** Slack's rich text; a bot's message may have none, and shows its words instead. */
 function RichText({ blocks, names }: { blocks: Structure['blocks']; names: Record<string, string> }) {
-  const rich = (blocks ?? []).filter(block => block.type === 'rich_text');
-  return <div className="slack-text">{rich.flatMap(block => block.elements ?? []).map((element, index) => richElement(element, index, names))}</div>;
+  const elements = (blocks ?? []).filter(block => block.type === 'rich_text').flatMap(block => block.elements ?? []);
+  return <div className={`slack-text${emojiOnly(elements) ? ' is-jumbo' : ''}`}>{elements.map((element, index) => richElement(element, index, names))}</div>;
+}
+
+/** The site a link's preview is from, as Slack names it under the title. */
+function site(attachment: Attachment): string | undefined {
+  if (attachment.service_name !== undefined) return attachment.service_name;
+  try { return new URL(attachment.from_url ?? attachment.title_link ?? '').hostname.replace(/^www\./, ''); }
+  catch { return undefined; }
 }
 
 /** A picture from the message, opened with the Slack group's sign-in; it opens full size on a click. */
@@ -140,12 +153,16 @@ function Files({ files }: { files: SlackFile[] | undefined }) {
 function Attached({ attachment, names }: { attachment: Attachment; names: Record<string, string> }) {
   const blocks = attachment.message_blocks?.flatMap(entry => entry.message?.blocks ?? []);
   const head = attachment.author_name ?? attachment.title;
-  return <div className="slack-forward">
+  // A link's preview is a box, as Slack draws it; a forwarded message keeps the rule on its left.
+  const link = attachment.is_share !== true && blocks === undefined && attachment.title_link !== undefined;
+  const from = link ? site(attachment) : undefined;
+  return <div className={`slack-forward${link ? ' is-link' : ''}`}>
     {head !== undefined && <div className="slack-forward__head">
       {attachment.title_link !== undefined && attachment.author_name === undefined
         ? <a href={attachment.title_link} target="_blank" rel="noreferrer">{head}</a> : <span>{head}</span>}
       {attachment.is_share === true && <span className="slack-cap">Forwarded</span>}
     </div>}
+    {from !== undefined && from !== head && <span className="slack-cap">{from}</span>}
     {hasRich(blocks) ? <RichText blocks={blocks} names={names} /> : attachment.text && <SlackText text={attachment.text} names={names} />}
     <Files files={attachment.files} />
     {attachment.footer !== undefined && <span className="slack-cap">{attachment.footer}</span>}

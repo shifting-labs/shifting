@@ -65,25 +65,57 @@ export function slackVerdict(card: SlackCardDto): string {
   return `${first.authorName}: ${words}`.slice(0, 160);
 }
 
-/** The thread's replies the card does not show already, with who wrote them. */
-export function slackReplies(card: SlackCardDto, thread: SlackThreadDto | null): SlackThreadDto['posts'] {
-  if (thread === null) return [];
-  const shown = new Set(card.posts.map(post => post.ts));
-  return thread.posts.filter(post => !shown.has(post.ts));
+type ThreadPost = SlackThreadDto['posts'][number] & { sentAt?: string };
+
+/** The thread in Slack's order, oldest first: its first message, then every reply, the card's own among them. */
+export function slackThread(card: SlackCardDto, thread: SlackThreadDto | null): ThreadPost[] {
+  const posts = new Map<string, ThreadPost>([...thread?.posts ?? [], ...card.posts].map(post => [post.ts, post]));
+  // Slack's ts are all ten digits, a dot and six, so text order is time order.
+  return [...posts.values()].sort((a, b) => a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0);
 }
 
-function SlackPost({ serverId, userId, name, text, blocks, time, names }: {
-  serverId: string; userId: string; name: string; text: string; blocks?: string | null; time?: string; names: Record<string, string>;
+/** A thread's replies in runs: the card's own messages shown, the others between them folded. */
+export function slackReplyRuns(card: SlackCardDto, replies: ThreadPost[]): { shown: boolean; posts: ThreadPost[] }[] {
+  const own = new Set(card.posts.map(post => post.ts));
+  const runs: { shown: boolean; posts: ThreadPost[] }[] = [];
+  for (const post of replies) {
+    const last = runs.at(-1);
+    if (last?.shown === own.has(post.ts)) last.posts.push(post);
+    else runs.push({ shown: own.has(post.ts), posts: [post] });
+  }
+  return runs;
+}
+
+/** When a message was sent, as Slack says it beside the name: the clock time, with the day when it was not today. */
+export function slackSent(at: number, now: number): string {
+  const today = new Date(at).toDateString() === new Date(now).toDateString();
+  return new Date(at).toLocaleString([], today ? { hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+function SlackPost({ serverId, userId, name, text, blocks, at, now, names }: {
+  serverId: string; userId: string; name: string; text: string; blocks?: string | null; at: number; now: number; names: Record<string, string>;
 }) {
   return (
     <div className="slack-post">
       <SlackFace serverId={serverId} userId={userId} name={name} className="slack-ava" />
       <div className="slack-post__body">
-        <div className="slack-who"><span>{name}</span>{time !== undefined && <span className="slack-cap">{time}</span>}</div>
+        <div className="slack-who"><span>{name}</span><span className="slack-cap" title={new Date(at).toLocaleString()}>{slackSent(at, now)}</span></div>
         <SlackMessage text={text} blocks={blocks} names={names} />
       </div>
     </div>
   );
+}
+
+/** Messages under one head while one person writes, as Slack groups them, until five minutes pass. */
+function SlackPosts({ posts, serverId, now, names }: { posts: ThreadPost[]; serverId: string; now: number; names: Record<string, string> }) {
+  return posts.map((post, index) => {
+    const before = posts[index - 1];
+    if (before !== undefined && before.authorId === post.authorId && Number(post.ts) - Number(before.ts) < 300) {
+      return <div key={post.ts} className="slack-post is-more"><SlackMessage text={post.text} blocks={post.blocks} names={names} /></div>;
+    }
+    const at = post.sentAt === undefined ? Number(post.ts) * 1000 : Date.parse(post.sentAt);
+    return <SlackPost key={post.ts} serverId={serverId} userId={post.authorId} name={post.authorName} text={post.text} blocks={post.blocks} at={at} now={now} names={names} />;
+  });
 }
 
 // What the user typed for each conversation, and whether it was to the Assistant, stays while they step to other cards and back.
@@ -100,8 +132,8 @@ export function polishAsk(draft: string): string | null {
 }
 
 /**
- * A Slack thread or DM conversation in Decide: the messages for the user in their senders' words, the rest of the thread folded, a reply
- * box, then Send, Polish, Done and Later. The thread is read when the card comes up, since Slack's search returns no replies. Send posts
+ * A Slack thread or DM conversation in Decide: the thread in Slack's order, its first message on top and the messages for the user in
+ * their senders' words, the other replies folded where they fall, a reply box, then Send, Polish, Done and Later. The thread is read when the card comes up, since Slack's search returns no replies. Send posts
  * as the user after the usual five seconds with Undo; Polish only suggests words.
  */
 export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
@@ -172,9 +204,10 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
   const where = slackWhere(card);
   const last = card.posts[card.posts.length - 1];
   const names = Object.fromEntries([...card.posts, ...(thread?.posts ?? [])].map(post => [post.authorId, post.authorName]));
-  const replyList = slackReplies(card, thread);
-  const replyWho = [...new Set(replyList.map(post => post.authorName.split(' ')[0]))].slice(0, 4).join(', ');
-  const latest = replyList.length === 0 ? null : relativeTime(Number(replyList[replyList.length - 1].ts) * 1000, { suffix: false, now });
+  const ordered = slackThread(card, thread);
+  // Until the thread is read, a card about its replies has no first message to show.
+  const root = ordered[0]?.ts === card.threadTs ? ordered[0] : undefined;
+  const runs = slackReplyRuns(card, root === undefined ? ordered : ordered.slice(1));
   const subject: HoldSubject = { verdict: slackVerdict(card), itemKey: where, by: `Slack · ${kind.label}` };
   const mark = (entry: HandledEntry) => async () => { saveHandled({ ...loadHandled(), [card.key]: entry }); };
   const done = () => hold(card.key, { pending: 'Marking done', done: 'Done', icon: Check, tone: 'muted' }, subject,
@@ -325,13 +358,24 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
   const lastAsk = talk.messages.filter(message => message.mine).at(-1);
   const hasTalk = handoff !== null || talk.messages.length > 0 || talk.running;
   const listId = `slack-mention:${card.key}`;
-  const posts = () => card.posts.map((post, index) => {
-    const sameAuthor = index > 0 && card.posts[index - 1].authorId === post.authorId;
-    return sameAuthor
-      ? <div key={post.ts} className="slack-post is-more"><SlackMessage text={post.text} blocks={post.blocks} names={names} /></div>
-      : <SlackPost key={post.ts} serverId={card.serverId} userId={post.authorId} name={post.authorName} text={post.text} blocks={post.blocks} names={names}
-        time={flat ? relativeTime(post.sentAt, { suffix: false, now }) : undefined} />;
-  });
+  const posts = (list: ThreadPost[]) => <SlackPosts posts={list} serverId={card.serverId} now={now} names={names} />;
+  const replyCount = ordered.length - (root === undefined ? 0 : 1);
+  const conversation = <div className="slack-posts">
+    {root !== undefined && posts([root])}
+    {/* Slack's rule under the first message; a fold right under it says the count itself. */}
+    {root !== undefined && runs[0]?.shown === true && <div className="slack-thread-count">{replyCount === 1 ? '1 reply' : `${replyCount} replies`}</div>}
+    {runs.map((run, index) => {
+      if (run.shown) return <div key={run.posts[0].ts} className="slack-posts">{posts(run.posts)}</div>;
+      const name = `replies:${run.posts[0].ts}`;
+      const who = [...new Set(run.posts.map(post => post.authorName.split(' ')[0]))].slice(0, 4).join(', ');
+      const latest = relativeTime(Number(run.posts[run.posts.length - 1].ts) * 1000, { suffix: false, now });
+      return <Folds key={name}>
+        <Fold item={card.key} name={name} label={index < runs.length - 1 ? 'Earlier replies' : 'Replies'} count={run.posts.length} hint={`${who} · latest ${latest}`}>
+          {() => <div className="slack-posts">{posts(run.posts)}<FoldEnd item={card.key} name={name} label="Fold replies" /></div>}
+        </Fold>
+      </Folds>;
+    })}
+  </div>;
   const source = workspace === undefined ? where : `${where} · ${workspace}`;
 
   return (
@@ -353,22 +397,9 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
         {catchUp ? <Folds>
           <Fold item={card.key} name="messages" label="Messages" count={card.posts.length}
             hint={[...new Set(card.posts.map(post => post.authorName.split(' ')[0]))].slice(0, 4).join(', ')}>
-            {() => <div className="slack-posts">{posts()}<FoldEnd item={card.key} name="messages" label="Fold messages" /></div>}
+            {() => <div className="slack-posts">{posts(card.posts)}<FoldEnd item={card.key} name="messages" label="Fold messages" /></div>}
           </Fold>
-        </Folds> : <div className="slack-posts">{posts()}</div>}
-        {!flat && replyList.length > 0 && (
-          <Folds>
-            <Fold item={card.key} name="replies" label="Replies" count={replyList.length} hint={[replyWho, latest === null ? null : `latest ${latest}`].filter(Boolean).join(' · ')}>
-              {() => (
-                <div className="slack-replies">
-                  {replyList.map(post => <SlackPost key={post.ts} serverId={card.serverId} userId={post.authorId} name={post.authorName} text={post.text}
-                    blocks={post.blocks} names={names} />)}
-                  <FoldEnd item={card.key} name="replies" label="Fold replies" />
-                </div>
-              )}
-            </Fold>
-          </Folds>
-        )}
+        </Folds> : flat ? <div className="slack-posts">{posts(card.posts)}</div> : conversation}
         {polish !== null && (
           <div className="slack-polish" role="status" aria-live="polite">
             <div className="slack-polish__head">
