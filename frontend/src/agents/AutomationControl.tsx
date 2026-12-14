@@ -66,18 +66,20 @@ export function AutomationSlider({ value, onChange }: {
   value: AutomationLevel;
   onChange?: (level: AutomationLevel) => void;
 }) {
-  const index = levelIndex(value);
-  const last = AUTOMATION_LEVELS.length - 1;
+  // Every task publishes at least a draft PR; only a task that started at Commit, such as one on someone else's PR, shows that stop.
+  const levels = value === 'COMMIT' ? AUTOMATION_LEVELS : AUTOMATION_LEVELS.slice(1);
+  const index = levels.indexOf(value);
+  const last = levels.length - 1;
   const locked = onChange === undefined;
   return <div className={`agt-auto-slider${locked ? ' is-locked' : ''}`}
     style={{ '--stop': index, '--stops': last, '--end': index === last ? 1 : 0 } as CSSProperties}>
     <span className="agt-auto-slider__fill" />
-    {AUTOMATION_STEPS.map((step, stop) => stop !== index && <span key={step.level}
+    {levels.map((level, stop) => stop !== index && <span key={level}
       className={`agt-auto-slider__dot${stop < index ? ' is-filled' : ''}`} style={{ '--i': stop } as CSSProperties} />)}
     <span className="agt-auto-slider__knob">{locked ? <Lock size={14} aria-hidden="true" /> : <StepIcon level={value} />}</span>
     <input type="range" min={0} max={last} step={1} value={index} disabled={locked}
       aria-label="Automation" aria-valuetext={levelTitle(value)}
-      onChange={event => onChange?.(AUTOMATION_LEVELS[Number(event.target.value)])} />
+      onChange={event => onChange?.(levels[Number(event.target.value)])} />
   </div>;
 }
 

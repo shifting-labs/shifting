@@ -248,9 +248,11 @@ it('shows the chosen step with its slider and keeps CI repair for CI steps', () 
   expect(page).toContain('Same agent as development');
   expect(page).toContain('Each step includes the ones before it.');
   expect(page).not.toContain('Auto-merge delay');
-  const local = renderToStaticMarkup(<WorkflowPage value={LOCAL_COMMITS_ONLY} providers={[]} preferences={preferences} error={null} onChange={() => {}} onPreferences={() => {}} />);
-  expect(local).toContain('Nothing leaves your Mac.');
-  expect(local).not.toContain('CI repair agent');
+  const draft = renderToStaticMarkup(<WorkflowPage value={{ level: 'DRAFT_PR', ciLaneId: null }} providers={[]} preferences={preferences} error={null}
+    onChange={() => {}} onPreferences={() => {}} />);
+  expect(draft).toContain('create or update this task’s draft PR');
+  expect(draft).toContain('--stop:0;--stops:3');
+  expect(draft).not.toContain('CI repair agent');
   const merging = renderToStaticMarkup(<WorkflowPage value={{ level: 'MERGE', ciLaneId: null }} providers={[]} preferences={preferences} error={null}
     onChange={() => {}} onPreferences={() => {}} />);
   expect(merging).toContain('Auto-merge delay');
@@ -270,11 +272,13 @@ it('draws one composer icon per step that is on, and locks a started task', () =
 });
 
 it('puts the slider value under its drawn stop and locks it without a handler', () => {
-  const slider = renderToStaticMarkup(<AutomationSlider value="DRAFT_PR" onChange={() => {}} />);
-  expect(slider).toContain('--stop:1;--stops:4;--end:0');
-  expect(slider).toMatch(/<input type="range" min="0" max="4" step="1"[^>]*value="1"/);
+  const slider = renderToStaticMarkup(<AutomationSlider value="CI_FIX" onChange={() => {}} />);
+  expect(slider).toContain('--stop:1;--stops:3;--end:0');
+  expect(slider).toMatch(/<input type="range" min="0" max="3" step="1"[^>]*value="1"/);
   expect(slider.match(/agt-auto-slider__dot is-filled/g)).toHaveLength(1);
-  expect(slider.match(/agt-auto-slider__dot"/g)).toHaveLength(3);
+  expect(slider.match(/agt-auto-slider__dot"/g)).toHaveLength(2);
+  // A task that started at Commit, such as one on someone else's PR, still shows where it stands.
+  expect(renderToStaticMarkup(<AutomationSlider value="COMMIT" />)).toContain('--stop:0;--stops:4');
   const end = renderToStaticMarkup(<AutomationSlider value="MERGE" />);
   expect(end).toContain('--end:1');
   expect(end).toContain('agt-auto-slider is-locked');

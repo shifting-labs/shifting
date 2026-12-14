@@ -1816,7 +1816,9 @@ Cancellation and uncertain remote outcomes still hold delivery.
 
 A development task's automation level is that scope for its delivery, accepted
 when the task starts and fixed afterwards; each level includes the ones before
-it. Review fix posts the task agent's replies to reviewers only once the fix
+it. A person's task publishes at least a draft pull request; only Shifting's own
+local work, an investigation or a task on someone else's pull request, stays at a
+local commit. Review fix posts the task agent's replies to reviewers only once the fix
 they describe is the pull request's pushed head, and resolves only threads the
 agent reported fixed. Auto-merge merges only the head it checked, after the
 user's delay. Both record a post or merge as started before sending it, so an

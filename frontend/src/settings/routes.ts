@@ -65,7 +65,7 @@ const ALL_SETTINGS_ENTRIES: SettingsEntry[] = [
     'Google', 'Slack', 'Jira', 'Claude', 'Codex', 'Devices', 'iPhone'] },
   { section: 'usage', group: 'Account', label: 'Usage', slug: 'usage', rows: ['Plan limits', 'Tokens', 'Balance'] },
   { section: 'resources', group: 'Account', label: 'Resources', slug: 'resources', rows: ['CPU', 'Memory', 'Disk', 'Your time', 'Tasks', 'Free up disk space', 'This Mac', 'Load'] },
-  { section: 'workflow', group: 'Agents', label: 'Workflow', slug: 'workflow', rows: ['Automation', 'Auto-Commit', 'Auto-Draft PR', 'Auto-CI fix', 'Auto-Review fix', 'Auto-merge', 'Auto-merge delay', 'CI repair agent'] },
+  { section: 'workflow', group: 'Agents', label: 'Workflow', slug: 'workflow', rows: ['Automation', 'Auto-Draft PR', 'Auto-CI fix', 'Auto-Review fix', 'Auto-merge', 'Auto-merge delay', 'CI repair agent'] },
   { section: 'features', group: 'Agents', label: 'Features', slug: 'features', rows: ['Today', 'Working days',
     "Use my calendar's busy times", 'Assistant', 'Enable Assistant', 'Assistant can start tasks', 'Assistant can answer tasks',
     'Assistant can change Epics and work items', 'Assistant can acknowledge and snooze items', 'Assistant can change pull requests', 'Focus window'] },

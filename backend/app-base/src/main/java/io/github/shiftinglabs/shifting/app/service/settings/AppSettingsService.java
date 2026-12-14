@@ -68,7 +68,7 @@ public class AppSettingsService
             catch (JsonProcessingException failure) {
                 throw new IllegalStateException("Saved development automation could not be read", failure);
             }
-        }).orElse(DevelopmentAutomation.DEFAULT).forDevelopment();
+        }).orElse(DevelopmentAutomation.DEFAULT).chosen();
     }
 
     /** Capture the previous fallback once so existing installations retain their accepted choices. */
@@ -83,7 +83,7 @@ public class AppSettingsService
 
     public DevelopmentAutomation saveDevelopmentAutomation(DevelopmentAutomation automation)
     {
-        automation = automation.forDevelopment();
+        automation = automation.chosen();
         validateDevelopmentAutomation(automation);
         return save(DEVELOPMENT_AUTOMATION_KEY, automation, "Development automation could not be encoded");
     }

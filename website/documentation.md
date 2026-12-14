@@ -59,7 +59,7 @@ updates itself from then on. In-app updates are available in signed macOS downlo
 2. **Agent:** sign in to Codex, Claude Code, or Antigravity CLI, or add a
    DeepSeek API key, then pick the Development model. Review and Browser follow
    it unless you change them.
-3. **Automation:** choose how far new tasks go, from a local commit to a merged
+3. **Automation:** choose how far new tasks go, from a draft PR to a merged
    PR. New installations start at **Auto-Draft PR**.
 4. **Features:** turn on the Assistant if you want it. It uses your Development
    model allowance. Today is always on.
@@ -1550,11 +1550,11 @@ To keep an older task in the work list, pin it from its menu, its title menu or
 
 ## Deliver changes and repair CI
 
-The composer’s automation chip sets how far a new task goes. Each step includes
-the ones before it:
+The composer’s automation chip sets how far Shifting takes a new task on its own,
+between your messages. Each step includes the ones before it:
 
-- **Auto-Commit:** commits on the task’s branch. Nothing leaves your Mac.
-- **Auto-Draft PR:** pushes and opens a draft PR.
+- **Auto-Draft PR:** commits on the task’s branch, pushes and opens a draft PR.
+  Every task goes at least this far.
 - **Auto-CI fix:** reruns flaky jobs, repairs failures the PR caused, and marks
   the PR ready once checks pass.
 - **Auto-Review fix:** answers review comments and pushes fixes, at most three
@@ -1646,8 +1646,8 @@ issue, or when your message is unclear, long, or quotes someone, a **Create
 issue** card shows the full text and asks for **Allow once**. To keep work private, ask for a local
 work item instead; that needs no approval. Agents don't create Jira tickets.
 
-Every step after Auto-Commit writes to GitHub or GitLab, and repairs use your
-model allowance. The stop square above the composer halts automation and keeps
+Every step writes to GitHub or GitLab, and repairs use your model allowance. A
+task on someone else's PR stays local until you push it. The stop square above the composer halts automation and keeps
 your draft. CI watching runs while Shifting is open and resumes after a
 restart.
 

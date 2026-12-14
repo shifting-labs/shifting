@@ -522,7 +522,7 @@ class TestAgentTaskHttpApi
                 ImmutableMap.of("model", "test-model", "effort", "low", "permissionPolicy", "AUTO"),
                 ImmutableMap.of("model", "test-model", "effort", "high", "permissionPolicy", "AUTO", "serviceTier", "fast"),
                 ImmutableMap.of("model", "test-model", "effort", "high", "permissionPolicy", "AUTO",
-                        "developmentAutomation", ImmutableMap.of("level", "DRAFT_PR")));
+                        "developmentAutomation", ImmutableMap.of("level", "CI_FIX")));
         HttpHeaders updateHeaders = headers();
         updateHeaders.setContentType(MediaType.APPLICATION_JSON);
         for (Map<String, Object> defaults : unsupported) {

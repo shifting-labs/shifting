@@ -16,10 +16,9 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import App from '../../App';
 import { createPreviewBridge } from '../../agents/fixtures/previewBridge';
-import { LOCAL_COMMITS_ONLY } from '../../agents/developmentAutomation';
 import { NO_AGENT_CAPABILITIES } from '../../agents/capabilities';
 import { assert, changeInput, settle, until, button as findButton } from '../../fixtures/harness';
-import type { AppPreferencesDto, Bridge, HostingConnectionDto, ModelSettingsDto, SetupPreferencesDto, SetupStep } from '../../types';
+import type { AppPreferencesDto, Bridge, DevelopmentAutomationDto, HostingConnectionDto, ModelSettingsDto, SetupPreferencesDto, SetupStep } from '../../types';
 import SetupFlow from '../SetupFlow';
 import { OPEN_SETUP } from '../setup';
 import { errorMessage } from '../../errorMessage';
@@ -38,7 +37,7 @@ function harness(step: SetupStep = 'APPEARANCE', available = true, connected = f
   let setup: SetupPreferencesDto = { step, assistantEnabled: false };
   let preferences: AppPreferencesDto = { theme: 'SYSTEM', taskRetentionDays: 7, recentRetentionDays: 14, prWarmCount: 30, autoMergeDelayMinutes: 60, focusWindowDays: 2 };
   let models: ModelSettingsDto = { ...CATALOG, providers: CATALOG.providers.map(provider => ({ ...provider, readiness: available ? 'READY' : 'CLI_MISSING' })) };
-  let automation = { ...LOCAL_COMMITS_ONLY };
+  let automation: DevelopmentAutomationDto = { level: 'DRAFT_PR', ciLaneId: null };
   let permissions = { startTasks: false, answerTasks: false, changeWork: false, markAttention: false, changePullRequests: true, decideForMe: true,
     todayPicks: true, readAsks: true, quietFinishes: true };
   let finished = false;
@@ -133,8 +132,8 @@ export async function run() {
       await click(view.host, 'Continue'); await title(view.host, 'How should your agent work?');
       assert(view.state().selected, 'The selected default is explicitly saved');
       const slider = view.host.querySelector<HTMLInputElement>('.agt-auto-inline input[type="range"]');
-      assert(slider !== null && slider.value === '0', 'Automation must start at Auto-Commit');
-      changeInput(slider, '1'); await settle(); await click(view.host, 'Continue');
+      assert(slider !== null && slider.value === '0' && slider.max === '3', 'Automation must start at Auto-Draft PR, its lowest step');
+      await click(view.host, 'Continue');
       await title(view.host, 'A little help with your day');
       assert(view.state().automation.level === 'DRAFT_PR', 'Only the chosen step is saved');
       await click(view.host, 'Enable Assistant');
@@ -190,7 +189,7 @@ export async function run() {
   });
   await scenario('Resumed CI automation can disable an unavailable lane or select the ready default', async () => {
     const view = harness('AUTOMATION', true, true);
-    view.setAutomation({ ...LOCAL_COMMITS_ONLY, level: 'CI_FIX', ciLaneId: 'removed-lane' });
+    view.setAutomation({ level: 'CI_FIX', ciLaneId: 'removed-lane' });
     try {
       view.render(); await title(view.host, 'How should your agent work?');
       await until(() => view.host.querySelector('.setup-body') !== null, 'Preferences did not load');
@@ -198,9 +197,9 @@ export async function run() {
       const slider = view.host.querySelector<HTMLInputElement>('.agt-auto-inline input[type="range"]');
       assert(slider !== null && !slider.disabled, 'CI automation can always be turned down');
       assert(view.host.querySelector<HTMLSelectElement>('.agt-automation-ci select')?.value === 'removed-lane', 'The saved unavailable CI lane remains selectable');
-      changeInput(slider, '1'); await settle();
+      changeInput(slider, '0'); await settle();
       assert(!button(view.host, 'Continue').disabled, 'Auto-Draft PR does not need CI repair');
-      changeInput(slider, '2'); await settle();
+      changeInput(slider, '1'); await settle();
       const selector = view.host.querySelector<HTMLSelectElement>('.agt-automation-ci select');
       assert(selector !== null, 'CI fix must show its repair agent');
       selector.value = ''; selector.dispatchEvent(new Event('change', { bubbles: true })); await settle();

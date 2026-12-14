@@ -540,7 +540,7 @@ class TestAgentTurnHttpApi
                 "Agent HTTP test",
                 AgentLaneId.CODEX_CLI,
                 new AgentTaskDefaults(Optional.of("test-model"), Optional.of("high"), AgentPermissionPolicy.AUTO)
-                        .withDevelopmentAutomation(DevelopmentAutomation.LOCAL_ONLY.forDevelopment()),
+                        .withDevelopmentAutomation(DevelopmentAutomation.DEFAULT),
                 idempotencyKey,
                 Optional.empty(),
                 Optional.empty(),

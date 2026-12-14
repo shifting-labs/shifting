@@ -210,16 +210,14 @@
           <section id="delivery-and-ci">
             <h2>Deliver changes and repair CI</h2>
             <p>
-              The composer’s automation chip sets how far a new task goes. Each
-              step includes the ones before it:
+              The composer’s automation chip sets how far Shifting takes a new
+              task on its own, between your messages. Each step includes the
+              ones before it:
             </p>
             <ul>
               <li>
-                <strong>Auto-Commit:</strong> commits on the task’s branch.
-                Nothing leaves your Mac.
-              </li>
-              <li>
-                <strong>Auto-Draft PR:</strong> pushes and opens a draft PR.
+                <strong>Auto-Draft PR:</strong> commits on the task’s branch,
+                pushes and opens a draft PR. Every task goes at least this far.
               </li>
               <li>
                 <strong>Auto-CI fix:</strong> reruns flaky jobs, repairs
@@ -291,8 +289,9 @@
               task never had. Closing keeps the branch.
             </p>
             <p>
-              Every step after Auto-Commit writes to GitHub or GitLab, and
-              repairs use your model allowance. The stop square above the composer halts
+              Every step writes to GitHub or GitLab, and repairs use your model
+              allowance. A task on someone else’s PR stays local until you push
+              it. The stop square above the composer halts
               automation and keeps your draft. CI watching runs while Shifting
               is open and resumes after a restart.
             </p>

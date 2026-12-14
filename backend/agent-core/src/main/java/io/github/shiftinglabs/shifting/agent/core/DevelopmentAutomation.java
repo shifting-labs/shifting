@@ -25,7 +25,10 @@ import static io.github.shiftinglabs.shifting.agent.core.AutomationLevel.MERGE;
 import static io.github.shiftinglabs.shifting.agent.core.AutomationLevel.REVIEW_FIX;
 import static java.util.Objects.requireNonNull;
 
-/** Accepted delivery settings. Only trusted private/publication turns can disable commits; CI inherits the task lane. */
+/**
+ * Accepted delivery settings. Only trusted private/publication turns can disable commits; CI inherits the task lane. A person chooses
+ * Draft PR or more; Commit alone is left to work nobody asked to publish, such as a rule's suggestion, an investigation or someone else's pull request.
+ */
 public record DevelopmentAutomation(boolean autoCommit, AutomationLevel level, Optional<AgentLaneId> ciLaneId)
 {
     public static final DevelopmentAutomation DEFAULT = new DevelopmentAutomation(true, DRAFT_PR, Optional.empty());
@@ -53,6 +56,12 @@ public record DevelopmentAutomation(boolean autoCommit, AutomationLevel level, O
     public DevelopmentAutomation forDevelopment()
     {
         return new DevelopmentAutomation(true, level, ciLaneId);
+    }
+
+    /** A person's choice for their tasks: every one commits and publishes at least a draft pull request. */
+    public DevelopmentAutomation chosen()
+    {
+        return new DevelopmentAutomation(true, level.includes(DRAFT_PR) ? level : DRAFT_PR, ciLaneId);
     }
 
     public boolean autoDraftPr()

@@ -355,7 +355,7 @@ abstract class AbstractTestAgentHttpApi
                         "model", model,
                         "effort", "high",
                         "permissionPolicy", "AUTO",
-                        "developmentAutomation", ImmutableMap.of("level", "COMMIT")));
+                        "developmentAutomation", ImmutableMap.of("level", "DRAFT_PR")));
     }
 
     protected JsonNode startTurn(String taskId, String message, String idempotencyKey)

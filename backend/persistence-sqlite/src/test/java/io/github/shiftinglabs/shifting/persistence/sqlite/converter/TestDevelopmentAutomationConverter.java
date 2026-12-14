@@ -46,6 +46,7 @@ class TestDevelopmentAutomationConverter
                 .isEqualTo(new DevelopmentAutomation(true, AutomationLevel.DRAFT_PR, Optional.empty()));
         assertThat(converter.convertToEntityAttribute("{\"autoCommit\":false,\"autoDraftPr\":false,\"autoCiFix\":true,\"ciLaneId\":{\"value\":\"codex\"},\"reviewReply\":true}"))
                 .isEqualTo(new DevelopmentAutomation(false, AutomationLevel.CI_FIX, Optional.of(AgentLaneId.CODEX_CLI)));
+        // A task keeps the level it was accepted with, even below what new tasks may choose.
         assertThat(converter.convertToEntityAttribute("{\"autoCommit\":true,\"autoDraftPr\":false,\"autoCiFix\":false,\"ciLaneId\":null}"))
                 .isEqualTo(DevelopmentAutomation.COMMIT_ONLY);
     }

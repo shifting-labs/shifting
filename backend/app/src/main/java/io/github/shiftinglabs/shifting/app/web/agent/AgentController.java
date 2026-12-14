@@ -314,10 +314,10 @@ public class AgentController
                         request.defaults().effort(),
                         AgentPermissionPolicy.valueOf(request.defaults().permissionPolicy()),
                         request.defaults().serviceTier(),
-                        request.defaults().developmentAutomation().map(DevelopmentAutomationDto::toDomain))
+                        request.defaults().developmentAutomation().map(DevelopmentAutomationDto::toDomain).map(DevelopmentAutomation::chosen))
                         .withMcpServerIds(request.defaults().mcpServerIds().orElse(ImmutableList.of())),
                 request.idempotencyKey(),
-                request.developmentAutomation().map(DevelopmentAutomationDto::toDomain),
+                request.developmentAutomation().map(DevelopmentAutomationDto::toDomain).map(DevelopmentAutomation::chosen),
                 request.issueSource(),
                 request.jiraSource(),
                 request.workItemId(),

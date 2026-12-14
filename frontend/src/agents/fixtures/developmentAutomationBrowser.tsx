@@ -72,8 +72,8 @@ async function createLocalTask(): Promise<{ name: string; error?: string }[]> {
     assert(!slider.disabled, 'A new task must be able to move the automation slider');
     changeInput(slider, '0');
     await settle();
-    assert(chip.getAttribute('aria-label') === 'Automation: Auto-Commit' && chip.querySelectorAll('.agt-auto-chip__step').length === 1,
-      'Moving the slider to the first stop must leave only Auto-Commit on');
+    assert(chip.getAttribute('aria-label') === 'Automation: Auto-Draft PR' && chip.querySelectorAll('.agt-auto-chip__step').length === 2,
+      'The first stop must be Auto-Draft PR, which includes Auto-Commit');
     const reset = element<HTMLButtonElement>('.agt-auto-card button[aria-label="Reset to default"]', host, 'A changed step must offer reset');
     assert(!reset.disabled, 'A changed step must enable reset');
     reset.click();
@@ -85,13 +85,13 @@ async function createLocalTask(): Promise<{ name: string; error?: string }[]> {
     changeInput(input, 'Inspect the change locally');
     await settle();
     const send = host.querySelector<HTMLButtonElement>('.agt-send');
-    assert(send !== null && !send.disabled, 'Ready task at Auto-Commit must be sendable');
+    assert(send !== null && !send.disabled, 'Ready task at Auto-Draft PR must be sendable');
     send.click();
     await settle();
     const command = bridge.commands.find(command => command.name === 'createAgentTask');
     assert(command !== undefined, 'One composite task request must be submitted');
     const request = command.args[0] as CreateAgentTaskRequest;
-    assert(request.defaults.developmentAutomation?.level === 'COMMIT' && request.developmentAutomation?.level === 'COMMIT',
+    assert(request.defaults.developmentAutomation?.level === 'DRAFT_PR' && request.developmentAutomation?.level === 'DRAFT_PR',
       'The chosen step must be the task’s automation and its first turn’s');
     assert(bridge.commands.filter(command => command.name === 'createAgentTask').length === 1, 'A successful submit must not duplicate creation');
     assert(host.querySelector('.agt-auto-chip')?.getAttribute('aria-label') === 'Automation: Auto-CI fix', 'The next task must start from the saved default again');

@@ -94,7 +94,7 @@ export async function run() {
     ['Keep the latest automation choice after an earlier queued save fails', async () => {
       const first = Promise.withResolvers<DevelopmentAutomationDto>();
       const writes: DevelopmentAutomationDto[] = [];
-      let saved: DevelopmentAutomationDto = { level: 'COMMIT', ciLaneId: null };
+      let saved: DevelopmentAutomationDto = { level: 'DRAFT_PR', ciLaneId: null };
       let fail = false;
       Object.defineProperty(window, 'bridge', { configurable: true, value: {
         getAppVersion: async () => ({ version: 'test' }), getAppPreferences: async () => preferences,
@@ -118,7 +118,7 @@ export async function run() {
         first.reject(new Error('Earlier automation save failed'));
         await until(() => writes.length === 2, 'A failed save does not block the latest choice');
         await settle();
-        assert(saved.level === 'CI_FIX' && slider().value === '2', 'The last saved automation choice stays visible');
+        assert(saved.level === 'REVIEW_FIX' && slider().value === '2', 'The last saved automation choice stays visible');
         assert(!view.host.textContent?.includes('Earlier automation save failed'), 'A superseded failure does not label the latest saved choice as failed');
         fail = true; changeInput(slider(), '3');
         await until(() => view.host.textContent?.includes('Automation unavailable') === true, 'The latest save failure stays visible');

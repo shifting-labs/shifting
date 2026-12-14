@@ -73,15 +73,18 @@ class TestAppSettingsService
 
         assertThat(settings.developmentAutomation()).isEqualTo(chosen.forDevelopment());
         assertThat(store.snapshot()).containsKey("agent.developmentAutomation");
+        // A person's tasks publish at least a draft pull request, so Commit alone is saved as Draft PR.
         settings.saveDevelopmentAutomation(DevelopmentAutomation.LOCAL_ONLY);
-        assertThat(settings.developmentAutomation()).isEqualTo(DevelopmentAutomation.LOCAL_ONLY.forDevelopment());
+        assertThat(settings.developmentAutomation()).isEqualTo(DevelopmentAutomation.DEFAULT);
     }
 
     @Test
-    void savedAutoCommitOptOutCannotDisableDevelopmentCommits()
+    void savedCommitOnlyChoiceReadsAsDraftPrThatCommits()
     {
         store.put("agent.developmentAutomation", "{\"autoCommit\":false,\"autoDraftPr\":false,\"autoCiFix\":false,\"ciLaneId\":null,\"reviewSummary\":false}");
-        assertThat(settings.developmentAutomation()).isEqualTo(DevelopmentAutomation.LOCAL_ONLY.forDevelopment());
+        assertThat(settings.developmentAutomation()).isEqualTo(new DevelopmentAutomation(true, AutomationLevel.DRAFT_PR, Optional.empty()));
+        store.put("agent.developmentAutomation", "{\"autoCommit\":true,\"level\":\"COMMIT\",\"ciLaneId\":null}");
+        assertThat(settings.developmentAutomation()).isEqualTo(DevelopmentAutomation.DEFAULT);
     }
 
     @Test
