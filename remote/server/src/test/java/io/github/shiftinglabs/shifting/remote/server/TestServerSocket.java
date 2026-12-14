@@ -477,6 +477,9 @@ class TestServerSocket
         assertThat(kept.token()).isEqualTo(TOKEN.token());
         assertThat(kept.topic()).isEqualTo(TOKEN.topic());
         assertThat(kept.environment()).isEqualTo(PushToken.Environment.DEVELOPMENT);
+        // A Mac has none to give. Asked before the clock moves on, which lets the server's tick close the Mac as silent.
+        mac.send(TOKEN);
+        assertThat(mac.closeCode()).isEqualTo(4400);
 
         // Said again six days on, it lasts a week from then; then, unrenewed, it's gone and tidied away.
         clock.advance(Duration.ofDays(6));
@@ -496,12 +499,10 @@ class TestServerSocket
         devices.dropPushToken(phone.id, newer);
         assertThat(devices.pushToken(phone.id)).isEmpty();
 
-        // A removed phone's token goes with it, and a Mac has none to give.
+        // A removed phone's token goes with it.
         devices.savePushToken(phone.id, TOKEN);
         assertThat(devices.remove(phone.id)).isTrue();
         assertThat(pushTokens.count()).isZero();
-        mac.send(TOKEN);
-        assertThat(mac.closeCode()).isEqualTo(4400);
     }
 
     @Test
