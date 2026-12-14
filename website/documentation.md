@@ -1276,11 +1276,19 @@ Click the star in the address bar, or press **⌘D**, to bookmark a page. It goe
 in the folder you used last, and the box that opens renames it, moves it to
 another or a new folder, or removes it. **Bookmarks** in the page menu (or
 **⌥⌘B**) lists folders, then pages; search finds pages in every folder, and with
-more than one space, **Open in** picks where a bookmark opens. **Import from
-Chrome…** there, or in **Settings → Browser**, brings a Chrome profile's
-bookmarks over as a folder named after it; importing it again adds only pages
-you haven't bookmarked. The address bar suggests bookmarks as you type, and
-every space shares them.
+more than one space, **Open in** picks where a bookmark opens. The address bar
+suggests bookmarks as you type, and every space shares them.
+
+**Import from…** on the Bookmarks page, or in **Settings → Browser**, brings
+another browser's bookmarks over as a folder named after it; importing it again
+adds only pages you haven't bookmarked.
+
+- **Chrome and Firefox:** pick a profile and Shifting reads it on this Mac. The
+  browser can stay open.
+- **Safari:** macOS keeps Safari's bookmarks from other apps, so it takes a file.
+  In Safari, choose **File → Export Browsing Data to File…**, tick only
+  **Bookmarks**, save, then choose that file in Shifting. If the file also holds
+  passwords or other exported data, Shifting offers to move it to the Trash.
 
 Sites that support passkeys, such as GitHub, can sign you in with Touch ID.
 The browser keeps its own passkeys on this Mac, so a passkey saved in iCloud
