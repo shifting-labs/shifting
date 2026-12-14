@@ -300,9 +300,29 @@ class TestMemoryHarvestService
     }
 
     @Test
+    void aRunMemoryWasFullForLeavesTheThreadsItCouldNotSaveUnreadAndKeepsTheCursor()
+    {
+        ContextBuild.Harvest harvest = MemoryHarvestService.harvest(ImmutableList.of(discussion(101, at(1), "t101"), discussion(103, at(3), "t103")), ImmutableList.of())
+                .toHarvest("harvest-1", "Learn from my PRs", true);
+        String unsaved = harvest.threads().stream().filter(thread -> thread.remoteId().equals("t103")).findFirst().orElseThrow().notes().getFirst().key();
+        ContextBuild build = build(harvest).withCapture(ContextBuild.Capture.empty().withAttempts(ImmutableMap.of(MemoryHarvestTools.SAVED + "m1", "1",
+                MemoryHarvestTools.RETIRED + "m40", "Old rule", MemoryHarvestTools.UNSAVED + unsaved, "1")));
+
+        harvests.finish(build, true);
+        MemoryHarvestService.HarvestState state = harvests.state("workspace");
+        assertThat(state.cursor()).isEmpty();
+        assertThat(state.seen()).containsExactly("t101");
+        MemoryHarvestService.LastRun last = state.last().orElseThrow();
+        assertThat(last.outcome()).isEqualTo(MemoryHarvestService.LastRun.Outcome.FULL);
+        assertThat(last.saved()).containsExactly("m1");
+        assertThat(last.refused()).isEqualTo(1);
+        assertThat(last.retired()).containsExactly("m40 · Old rule");
+    }
+
+    @Test
     void readsAStateSavedBeforeRunsCountedFlags()
     {
-        // A count the stored run lacks reads as 0, so the cursor and the threads read before stay.
+        // A count or list the stored run lacks reads as 0 or empty, so the cursor and the threads read before stay.
         settings.put(MemoryHarvestService.STATE + "workspace", """
                 {"cursor":{"number":103,"closedAt":"2026-10-02T10:00:03Z"},"seen":["t101","t103"],"last":{"harvestId":"harvest-1",\
                 "label":"Learn from my PRs","startedAt":"2026-10-02T10:00:00Z","endedAt":"2026-10-02T10:05:00Z","pulls":2,"threads":2,"saved":["m1"],\
@@ -313,6 +333,8 @@ class TestMemoryHarvestService
         MemoryHarvestService.LastRun last = state.last().orElseThrow();
         assertThat(last.saved()).containsExactly("m1");
         assertThat(last.flagged()).isZero();
+        assertThat(last.refused()).isZero();
+        assertThat(last.retired()).isEmpty();
     }
 
     private static PullDiscussion discussion(int number, Instant closedAt, String threadId)

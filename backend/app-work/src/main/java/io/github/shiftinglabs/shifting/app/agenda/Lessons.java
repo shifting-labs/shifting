@@ -120,7 +120,7 @@ public class Lessons
                 new MemorySource.UserPart(MemorySource.Where.LESSON, draft.subject(), item));
         Memory memory = memoryService.create(workspaceId, Memory.Kind.RULE, Memory.titleFrom(draft.title()), words,
                 draft.area().flatMap(Lessons::folder).map(path -> ImmutableList.of(path + "/")).orElse(ImmutableList.of()), ImmutableList.of(source),
-                new Memory.Origin(true, "You, keeping a lesson", Optional.empty()));
+                new Memory.Origin(true, "You, keeping a lesson", Optional.empty())).memory();
         LessonDraft kept = draft.kept(words, memory.id());
         drafts.save(kept);
         return view(kept);

@@ -197,6 +197,32 @@ class TestMemoryHarvestTools
     }
 
     @Test
+    void aFullWorkspaceRetiresARuleToSaveAndKeepsTheAsksItCannotSave()
+            throws Exception
+    {
+        // m11 is the one rule Learn may retire; m12 is the user's and the rest rest on two pull requests.
+        for (int number = 100; memoryStore.list(WORKSPACE).size() < MemoryService.MAX_WORKSPACE_MEMORIES; number++) {
+            memoryStore.save(rule("m" + number, WORKSPACE, "Rule " + number, ImmutableList.of(), 30001, 30002));
+        }
+        store.save(Optional.empty(), build(3));
+        ReviewBridge bridge = tools.bridge(TASK.toString()).orElseThrow();
+
+        JsonNode saved = call(bridge, "repository_context_harvest_save", "{\"action\":\"SAVE\",\"title\":\"Property docs\",\"text\":\"Document properties.\","
+                + "\"sources\":[\"c1\"]}");
+        assertThat(saved.path("activityLine").asText()).isEqualTo("Saved m1 · Property docs · retired m11 to make room");
+        assertThat(memoryStore.find("m11")).isEmpty();
+        memories.report(WORKSPACE, "m1", "Wrong", "", "task");
+
+        JsonNode refused = call(bridge, "repository_context_harvest_save", "{\"action\":\"SAVE\",\"title\":\"Table docs\",\"text\":\"Document tables.\","
+                + "\"sources\":[\"c2\",\"c3\"]}");
+        assertThat(refused.path("error").path("message").asText()).contains("at most 300 memories and none can retire to make room");
+        assertThat(memoryStore.list(WORKSPACE)).hasSize(MemoryService.MAX_WORKSPACE_MEMORIES);
+        assertThat(current().capture().attempts()).containsEntry(MemoryHarvestTools.SAVED + "m1", "1")
+                .containsEntry(MemoryHarvestTools.RETIRED + "m11", "Document every new table property.").containsKey(MemoryHarvestTools.UNSAVED + "c2,c3");
+        assertThat(current().capture().activity()).extracting(ContextBuild.Activity::text).last().isEqualTo("Not saved: memory is full");
+    }
+
+    @Test
     void onlyAHarvestRunGetsTheTools()
     {
         ContextBuild harvest = build(1);

@@ -1976,6 +1976,12 @@ from your words in a task, or specs. When a newer ask contradicts one of them,
 or a rule that more PRs back, Learn flags it under **Needs you** with the newer
 ask: **Keep as it is** drops the ask, and **Edit** takes it in.
 
+A workspace keeps up to 300 memories. When it is full, each new memory retires
+the rule Learn saved from a single PR that no finding cited and no one reported,
+and that maintainers asked for longest ago. **Learn** lists the rules its last
+run retired. When no rule can retire, Learn says memory is full: delete
+memories you no longer need, and its next run reads the unsaved asks again.
+
 **Memory → Outcomes** shows what agents learn from how your work went over the
 last 90 days:
 

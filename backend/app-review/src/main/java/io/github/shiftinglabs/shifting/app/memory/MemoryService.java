@@ -57,6 +57,7 @@ public class MemoryService
     static final String LAST_NUMBER = "memory.lastNumber";
     static final String SWITCHES = "workspace.memory.";
     private static final Duration UNDO_WINDOW = Duration.ofMinutes(10);
+    private static final Comparator<Memory> LEAST_RECENTLY_ASKED = Comparator.comparing((Memory memory) -> lastAsked(memory.sources())).thenComparing(Memory::createdAt);
     private static final Logger log = LoggerFactory.getLogger(MemoryService.class);
 
     private final MemoryStore store;
@@ -106,20 +107,52 @@ public class MemoryService
         return new Page(slice, page, pages, matches.size());
     }
 
-    /** Saves a new memory under the next number; numbers are never reused, so a cited {@code [m12]} always means one memory. */
-    public Memory create(String workspaceId, Memory.Kind kind, String title, String text, List<String> scope, List<MemorySource> sources, Memory.Origin origin)
+    /**
+     * Saves a new memory under the next number; numbers are never reused, so a cited {@code [m12]} always means one memory. A full workspace
+     * first retires a rule to make room, and only once the new memory is known to be valid.
+     */
+    public Created create(String workspaceId, Memory.Kind kind, String title, String text, List<String> scope, List<MemorySource> sources, Memory.Origin origin)
     {
         synchronized (lock) {
-            if (store.list(workspaceId).size() >= MAX_WORKSPACE_MEMORIES) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "A workspace keeps at most " + MAX_WORKSPACE_MEMORIES + " memories; delete some first");
-            }
             long number = settings.get(LAST_NUMBER).map(Long::parseLong).orElse(0L) + 1;
             Instant now = clock.instant();
             Memory memory = new Memory("m" + number, workspaceId, kind, title, text, scope, sources, origin, 1, Optional.empty(), 0, 0, ImmutableList.of(), now, now);
+            Optional<Memory> retired = makeRoom(memory);
             settings.put(LAST_NUMBER, Long.toString(number));
             store.save(memory);
-            return memory;
+            return new Created(memory, retired);
         }
+    }
+
+    /**
+     * Makes room for the memory when its workspace is full: deletes, and returns, the rule Learn saved from one pull request that no finding
+     * cited and no one reported and that maintainers asked for longest ago, if before the memory's newest source. A full workspace without
+     * one refuses.
+     */
+    private Optional<Memory> makeRoom(Memory added)
+    {
+        List<Memory> all = store.list(added.workspaceId());
+        if (all.size() < MAX_WORKSPACE_MEMORIES) {
+            return Optional.empty();
+        }
+        Memory retired = all.stream().filter(MemoryService::retirable).min(LEAST_RECENTLY_ASKED).filter(memory -> lastAsked(memory.sources()).isBefore(lastAsked(added.sources())))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "A workspace keeps at most " + MAX_WORKSPACE_MEMORIES
+                        + " memories and none can retire to make room; delete some first"));
+        store.delete(retired.id());
+        log.info("Memory {} of workspace {} retired to make room", retired.id(), added.workspaceId());
+        return Optional.of(retired);
+    }
+
+    /** A rule Learn saved from one pull request that no finding cited and no one reported: what a full workspace retires. */
+    private static boolean retirable(Memory memory)
+    {
+        return learned(memory) && pullRequests(memory.sources()) == 1 && memory.cited() == 0 && memory.reports().isEmpty();
+    }
+
+    /** When the newest of the sources was written. */
+    static Instant lastAsked(List<MemorySource> sources)
+    {
+        return sources.stream().map(MemorySource::at).max(Comparator.naturalOrder()).orElseThrow();
     }
 
     /** Flags the memory; it stays as it is, and agents keep receiving it with the report. */
@@ -213,7 +246,7 @@ public class MemoryService
         MemorySource source = MemorySource.user(ContextText.excerpt(text, MemorySource.MAX_QUOTE_BYTES), clock.instant(), where);
         String description = where.where() == MemorySource.Where.RESOLVE ? "You, resolving a finding" : "You, dismissing a spec finding";
         return create(workspaceId, Memory.Kind.RULE, Memory.titleFrom(findingTitle), text, ImmutableList.of(path), ImmutableList.of(source),
-                new Memory.Origin(true, description, Optional.empty()));
+                new Memory.Origin(true, description, Optional.empty())).memory();
     }
 
     /** A reason as a memory's text, one paragraph within {@value Memory#MAX_TEXT_BYTES} bytes; checked before the finding changes. */
@@ -372,6 +405,16 @@ public class MemoryService
     public static Optional<String> flag(Memory memory)
     {
         return memory.reports().stream().reduce((first, second) -> second).map(report -> "reported wrong: " + report.reason());
+    }
+
+    /** A new memory, and the rule a full workspace retired to make room for it. */
+    public record Created(Memory memory, Optional<Memory> retired)
+    {
+        public Created
+        {
+            requireNonNull(memory, "memory is null");
+            requireNonNull(retired, "retired is null");
+        }
     }
 
     public record Page(List<Memory> memories, int page, int pages, int total)

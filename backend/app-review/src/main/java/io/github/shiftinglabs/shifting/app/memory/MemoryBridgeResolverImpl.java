@@ -239,7 +239,7 @@ public class MemoryBridgeResolverImpl
         }
         else {
             saved = memories.create(workspaceId, kind, title, text, scope, ImmutableList.of(source),
-                    new Memory.Origin(false, review ? "Remembered in a review" : "Remembered in a task", Optional.of(task.id().toString())));
+                    new Memory.Origin(false, review ? "Remembered in a review" : "Remembered in a task", Optional.of(task.id().toString()))).memory();
         }
         ObjectNode result = mapper.createObjectNode();
         result.put("id", saved.id());

@@ -202,7 +202,7 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
   });
   const count = (predicate: (memory: MemoryDto) => boolean) => memories.filter(predicate).length;
   const switches = page.switches;
-  const fresh = new Set(page.harvest.last?.outcome === 'DONE' ? page.harvest.last.saved : []);
+  const fresh = new Set(page.harvest.last?.outcome === 'DONE' || page.harvest.last?.outcome === 'FULL' ? page.harvest.last.saved : []);
   const learn = (pull: number | null): void => void perform(async () => {
     const started = await window.bridge.startMemoryHarvest(workspaceId, { requestKey: crypto.randomUUID(), expectedBuildSequence: build.buildRequestSequence,
       pull, repo: pull === null ? null : repository });
@@ -545,7 +545,7 @@ export function LearnCard({ page, data, busy, onLearn, onSearch, onStop, onDelet
   const last = page.harvest.last;
   const cursor = page.harvest.cursor;
   const harvesting = run !== null && run.kind === 'HARVEST' && run.outcome === 'RUNNING';
-  const saved = last === null || last.outcome !== 'DONE' ? [] : last.saved.map(id => page.memories.find(memory => memory.id === id)).filter(memory => memory !== undefined);
+  const saved = last === null || (last.outcome !== 'DONE' && last.outcome !== 'FULL') ? [] : last.saved.map(id => page.memories.find(memory => memory.id === id)).filter(memory => memory !== undefined);
   const blocked = data.model.blocker !== null;
   return <section className="mem-learn" aria-label="Learn">
     <span className="mem-learn__icon"><GitPullRequest size={16} aria-hidden="true" /></span>
@@ -618,6 +618,9 @@ function LastRun({ last, saved, busy, onDelete, onOpen }: {
       {[last.saved.length > 0 ? `${last.saved.length} new` : '', last.seenAgain > 0 ? `${last.seenAgain} seen again` : '',
         last.replaced > 0 ? `${last.replaced} replaced` : '', last.flagged > 0 ? `${last.flagged} flagged for you` : '']
         .filter(part => part !== '').map(part => <span key={part} className="mem-muted"> · {part}</span>)}</div>
+    {last.outcome === 'FULL' && <div className="mem-warn">Memory is full: {plural(last.refused, 'ask')} not saved, and no rule is left that Learn may
+      retire. Delete memories you no longer need; the next run reads those threads again.</div>}
+    {last.retired.length > 0 && <div className="mem-muted">Retired to make room: {last.retired.join('; ')}</div>}
     {saved.length > 0 && <div className="mem-box mem-learn__saved">{saved.map(memory => <div className="mem-learn__item" key={memory.id}>
       <button type="button" className="mem-learn__text" onClick={() => onOpen(memory.id)}>{memory.title}</button>
       <button type="button" className="rcp-link mem-learn__delete" disabled={busy} onClick={() => onDelete(memory.id)}>Delete</button>

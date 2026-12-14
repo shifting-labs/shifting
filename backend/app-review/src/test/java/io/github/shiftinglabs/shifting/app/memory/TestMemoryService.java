@@ -26,9 +26,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.app.memory.MemoryFixtures.NOW;
 import static io.github.shiftinglabs.shifting.app.memory.MemoryFixtures.pullRequestSource;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -169,19 +171,76 @@ class TestMemoryService
     }
 
     @Test
-    void aFullWorkspaceRefusesNewMemoriesButSpecChecksGoOn()
+    void aFullWorkspaceRetiresTheRuleLearnSavedFromOnePullRequestAskedLongestAgo()
     {
-        for (int number = 0; number < MemoryService.MAX_WORKSPACE_MEMORIES; number++) {
-            create("Rule " + number);
+        Instant longAgo = NOW.minus(Duration.ofDays(30));
+        // The oldest asks, each kept for a reason: cited, reported, from two pull requests, the user's, on the user's words, a spec.
+        store.save(learned("m1001", longAgo, 30001));
+        store.countCited(ImmutableList.of("m1001"));
+        store.save(learned("m1002", longAgo, 30002).reported(new MemoryReport("Wrong", "", "task", NOW)));
+        store.save(learned("m1003", longAgo, 30003, 30004));
+        store.save(learned("m1004", longAgo, 30005).edited("Yours", "The user's rule.", longAgo));
+        store.save(MemoryFixtures.userWordsRule("m1005", "workspace", "On the user's words.", longAgo));
+        store.save(new Memory("m1006", "workspace", Memory.Kind.SPEC, "Spec", "Implements the specification at https://example.com/spec.", ImmutableList.of("plugin/"),
+                ImmutableList.of(MemorySource.page("https://example.com/spec", "", longAgo, Optional.empty())),
+                new Memory.Origin(false, "Spec check of plugin/", Optional.of("check")), 1, Optional.empty(), 0, 0, ImmutableList.of(), longAgo, longAgo));
+        store.save(learned("m1007", NOW.minus(Duration.ofDays(20)), 30006));
+        for (int number = 1008; store.list("workspace").size() < MemoryService.MAX_WORKSPACE_MEMORIES; number++) {
+            store.save(learned("m" + number, NOW.minus(Duration.ofDays(10)), 30000 + number));
         }
-        assertThatThrownBy(() -> create("One more")).hasMessageContaining("at most 300 memories");
+
+        // A memory that cannot be saved retires nothing.
+        assertThatThrownBy(() -> memories.create("workspace", Memory.Kind.RULE, "Bad scope", "Bad scope.", ImmutableList.of("../secrets/"),
+                ImmutableList.of(pullRequestSource(31201, "alice")), new Memory.Origin(false, "Learn from my PRs", Optional.of("harvest-task"))))
+                .hasMessageContaining("must not contain . or ..");
+        assertThat(store.find("m1007")).isPresent();
+
+        MemoryService.Created created = memories.create("workspace", Memory.Kind.RULE, "Newest ask", "The newest ask.", ImmutableList.of(),
+                ImmutableList.of(pullRequestSource(31201, "alice")), new Memory.Origin(false, "Learn from my PRs", Optional.of("harvest-task")));
+        Memory saved = created.memory();
+        assertThat(created.retired()).map(Memory::id).contains("m1007");
+        assertThat(store.find("m1007")).isEmpty();
+        assertThat(store.list("workspace")).hasSize(MemoryService.MAX_WORKSPACE_MEMORIES).extracting(Memory::id)
+                .contains(saved.id(), "m1001", "m1002", "m1003", "m1004", "m1005", "m1006");
+
+        Memory reason = memories.rememberReason("workspace", "Close the reader", "We close it in finally.", "core/A.java",
+                new MemorySource.UserPart(MemorySource.Where.RESOLVE, "review", "finding"));
+        assertThat(store.list("workspace")).hasSize(MemoryService.MAX_WORKSPACE_MEMORIES).contains(reason);
+
+        // A new memory never pushes out a rule asked after it.
+        assertThatThrownBy(() -> memories.create("workspace", Memory.Kind.RULE, "Older ask", "An older ask.", ImmutableList.of(),
+                ImmutableList.of(asked(31202, NOW.minus(Duration.ofDays(15)))), new Memory.Origin(false, "Learn from PRs closed then", Optional.of("harvest-task"))))
+                .hasMessageContaining("at most 300 memories and none can retire to make room");
+    }
+
+    @Test
+    void aFullWorkspaceWithNothingToRetireRefusesNewMemoriesButSpecChecksGoOn()
+    {
+        for (int number = 1; number <= MemoryService.MAX_WORKSPACE_MEMORIES; number++) {
+            store.save(learned("m" + number, NOW.minus(Duration.ofDays(1)), 30001, 30002));
+        }
+        assertThatThrownBy(() -> create("One more")).hasMessageContaining("at most 300 memories and none can retire to make room");
         memories.rememberSpecs("workspace", "plugin/", ImmutableList.of("https://docs.example.com/spec/"), "task");
         assertThat(memories.list("workspace")).hasSize(MemoryService.MAX_WORKSPACE_MEMORIES);
+    }
+
+    /** A rule Learn saved from pull request comments written at the given time. */
+    private static Memory learned(String id, Instant at, int... pullRequests)
+    {
+        return new Memory(id, "workspace", Memory.Kind.RULE, "Rule " + id, "Rule " + id + ".", ImmutableList.of(),
+                Arrays.stream(pullRequests).mapToObj(number -> asked(number, at)).collect(toImmutableList()),
+                new Memory.Origin(false, "Learn from my PRs", Optional.of("harvest-task")), 1, Optional.empty(), 0, 0, ImmutableList.of(), NOW, NOW);
+    }
+
+    private static MemorySource asked(int number, Instant at)
+    {
+        return MemorySource.pullRequest("https://github.com/owner/repository/pull/" + number + "#discussion_r1", "Please document it.", at,
+                new MemorySource.PullRequestPart(number, MemorySource.Part.REVIEW_COMMENT, "1", "alice", true, true, true, false));
     }
 
     private Memory create(String text)
     {
         return memories.create("workspace", Memory.Kind.RULE, text, text, ImmutableList.of(), ImmutableList.of(pullRequestSource(31201, "alice")),
-                new Memory.Origin(false, "Learn from my PRs", Optional.of("harvest-task")));
+                new Memory.Origin(false, "Learn from my PRs", Optional.of("harvest-task"))).memory();
     }
 }

@@ -41,6 +41,7 @@ import io.github.shiftinglabs.shifting.core.memory.Memory;
 import io.github.shiftinglabs.shifting.core.memory.MemoryReport;
 import io.github.shiftinglabs.shifting.core.memory.MemorySource;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -64,6 +65,8 @@ public class MemoryHarvestTools
     static final String SEEN_AGAIN = "harvest-seen-again:";
     static final String REPLACED = "harvest-replaced:";
     static final String FLAGGED = "harvest-flagged:";
+    static final String RETIRED = "harvest-retired:";
+    static final String UNSAVED = "harvest-unsaved:";
     static final int PAGE_SIZE = 25;
     private static final String POLICY = "This harvest reads closed pull requests' review discussion and saves repository memory through its tools only. It must "
             + "not commit, push, post comments, change files, read credentials or start child agents.";
@@ -156,7 +159,8 @@ public class MemoryHarvestTools
     {
         ContextBuild.Harvest harvest = (ContextBuild.Harvest) build.work();
         String action = args.path("action").asText("");
-        List<MemorySource> sources = strings(args, "sources").stream()
+        List<String> keys = strings(args, "sources");
+        List<MemorySource> sources = keys.stream()
                 .map(key -> source(harvest, harvest.note(key).orElseThrow(() -> new IllegalArgumentException("sources: " + key + " is not a note of this harvest"))))
                 .collect(toImmutableList());
         checkArgument(!sources.isEmpty(), "sources: cite at least one note");
@@ -166,10 +170,20 @@ public class MemoryHarvestTools
         switch (action) {
             case "SAVE" -> {
                 checkArgument(!args.has("id"), "id: SAVE makes a new memory");
-                memory = memories.create(build.workspaceId(), Memory.Kind.RULE, required(args, "title"), required(args, "text"), scope(args), sources,
-                        new Memory.Origin(false, harvest.label(), Optional.of(build.taskId())));
-                line = "Saved " + memory.id() + " · " + memory.title();
-                attempts = ImmutableMap.of(SAVED + memory.id(), "1");
+                MemoryService.Created created;
+                try {
+                    created = memories.create(build.workspaceId(), Memory.Kind.RULE, required(args, "title"), required(args, "text"), scope(args), sources,
+                            new Memory.Origin(false, harvest.label(), Optional.of(build.taskId())));
+                }
+                catch (ResponseStatusException full) {
+                    // The run leaves these notes' threads unread, so a run after the user makes room reads them again.
+                    record(build, turn, ImmutableMap.of(UNSAVED + String.join(",", keys), "1"), "Not saved: memory is full");
+                    throw full;
+                }
+                memory = created.memory();
+                line = "Saved " + memory.id() + " · " + memory.title() + created.retired().map(gone -> " · retired " + gone.id() + " to make room").orElse("");
+                attempts = ImmutableMap.<String, String>builder().put(SAVED + memory.id(), "1")
+                        .putAll(created.retired().map(gone -> ImmutableMap.of(RETIRED + gone.id(), gone.title())).orElse(ImmutableMap.of())).build();
             }
             case "ADD_SOURCE" -> {
                 checkArgument(!args.has("title") && !args.has("text") && !args.has("scope"), "ADD_SOURCE keeps the memory's title, text and scope");
@@ -185,7 +199,7 @@ public class MemoryHarvestTools
                 String text = required(args, "text");
                 List<String> scope = scope(args);
                 Optional<String> flag = flag(existing, sources);
-                if (!newest(sources).isAfter(settled(existing))) {
+                if (!MemoryService.lastAsked(sources).isAfter(settled(existing))) {
                     memory = existing;
                     line = "Kept " + existing.id() + " · it was settled after this ask";
                     attempts = ImmutableMap.of();
@@ -233,12 +247,7 @@ public class MemoryHarvestTools
     /** When the memory was last settled: the user's last edit of one they own, or else its newest source. */
     private static Instant settled(Memory memory)
     {
-        return memory.origin().user() ? memory.updatedAt() : newest(memory.sources());
-    }
-
-    private static Instant newest(List<MemorySource> sources)
-    {
-        return sources.stream().map(MemorySource::at).max(Comparator.naturalOrder()).orElseThrow();
+        return memory.origin().user() ? memory.updatedAt() : MemoryService.lastAsked(memory.sources());
     }
 
     /** The source a note makes: the pull request part, its author, whether it was applied, and a quote of the maintainer's words. */

@@ -33,7 +33,7 @@ const page = (last: HarvestLastRunDto | null, cursor: number | null = null): Mem
 const data = (build: ContextBuildViewDto): SpecCheckData => ({ workspaceId: 'w', repository: 'owner/repository', checks: [], build, now: 0,
   model: { label: 'Codex · Sol', blocker: null } });
 const last = (outcome: HarvestLastRunDto['outcome']): HarvestLastRunDto => ({ harvestId: 'h', label: 'Learn from my PRs', startedAt: '2026-10-02T00:00:00Z',
-  endedAt: null, pulls: 12, threads: 31, saved: ['m31'], seenAgain: 2, replaced: 1, flagged: 1, outcome });
+  endedAt: null, pulls: 12, threads: 31, saved: ['m31'], seenAgain: 2, replaced: 1, flagged: 1, refused: 0, retired: [], outcome });
 const render = (value: MemoryPageDto, build: ContextBuildViewDto) => renderToStaticMarkup(<LearnCard page={value} data={data(build)} busy={false}
   onLearn={() => {}} onSearch={async () => []} onStop={() => {}} onDelete={() => {}} onOpen={() => {}} />);
 
@@ -58,7 +58,17 @@ describe('LearnCard', () => {
     expect(markup).toContain('>Connector session properties</button>');
     expect(markup).toContain('>Delete</button>');
     expect(render(page(last('NOTHING')), idle)).toContain('found no new maintainer threads in 12 pull requests');
+    expect(markup).not.toContain('Memory is full');
+    expect(markup).not.toContain('Retired to make room');
     expect(render(page(last('FAILED')), idle)).toContain('did not finish; what it saved is kept');
+  });
+
+  it('says when memory was full and what it retired to make room', () => {
+    const markup = render(page({ ...last('FULL'), refused: 2, retired: ['m4 · Old ask', 'm9 · Older ask'] }), idle);
+    expect(markup).toContain('Memory is full: 2 asks not saved, and no rule is left that Learn may');
+    expect(markup).toContain('the next run reads those threads again');
+    expect(markup).toContain('Retired to make room: m4 · Old ask; m9 · Older ask');
+    expect(markup).toContain('>Connector session properties</button>');
   });
 
   it('follows a running harvest with its activity and Stop', () => {
