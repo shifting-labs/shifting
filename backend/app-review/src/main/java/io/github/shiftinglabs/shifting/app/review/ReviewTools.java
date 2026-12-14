@@ -670,7 +670,7 @@ public class ReviewTools
             catch (ResponseStatusException missing) {
                 throw new ReviewInvalidRequestException("memoryIds: " + id + " is not a memory of this workspace");
             }
-            if (!MemoryService.visibleTo(call.review().replay()).test(memory)) {
+            if (MemoryService.seenBy(call.review().replay(), memory).isEmpty()) {
                 throw new ReviewInvalidRequestException("memoryIds: " + id + " is not a memory of this workspace");
             }
             if (cited.stream().noneMatch(citation -> citation.id().equals(id))) {

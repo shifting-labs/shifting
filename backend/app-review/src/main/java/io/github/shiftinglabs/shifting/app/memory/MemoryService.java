@@ -41,7 +41,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
-import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import static com.google.common.base.Preconditions.checkArgument;
@@ -89,16 +88,15 @@ public class MemoryService
     }
 
     /**
-     * Literal matches among the visible memories: the title or text contains the query, ignoring case, and the scope covers the path.
-     * A path also finds the repository-wide memories, after the ones scoped to it, longest scope first.
+     * Literal matches among the memories the agent may see: the title or text contains the query, ignoring case, and the scope covers the
+     * path. A path also finds the repository-wide memories, after the ones scoped to it, longest scope first.
      */
-    public Page search(String workspaceId, Optional<String> query, Optional<String> path, int page, Predicate<Memory> visible)
+    public Page search(String workspaceId, Optional<String> query, Optional<String> path, int page, Optional<AgentReview.Replay> replay)
     {
         checkArgument(page >= 1, "page must be positive");
         Optional<String> needle = query.map(String::strip).filter(text -> !text.isEmpty()).map(text -> text.toLowerCase(Locale.ROOT));
         Optional<String> target = path.map(String::strip).filter(text -> !text.isEmpty());
-        List<Memory> matches = store.list(workspaceId).stream()
-                .filter(visible)
+        List<Memory> matches = visible(workspaceId, replay).stream()
                 .filter(memory -> needle.isEmpty() || (memory.title() + "\n" + memory.text()).toLowerCase(Locale.ROOT).contains(needle.orElseThrow()))
                 .filter(memory -> target.isEmpty() || memory.repositoryWide() || memory.match(target.orElseThrow()).isPresent())
                 .sorted(Comparator.comparingInt((Memory memory) -> target.map(memory::match).orElse(OptionalInt.empty()).orElse(0)).reversed())
@@ -127,7 +125,7 @@ public class MemoryService
     /** Flags the memory; it stays as it is, and agents keep receiving it with the report. */
     public Memory report(String workspaceId, String memoryId, String reason, String quote, String taskId)
     {
-        return saved(() -> get(workspaceId, memoryId).reported(new MemoryReport(reason, quote, taskId, clock.instant()), clock.instant()));
+        return saved(() -> get(workspaceId, memoryId).reported(new MemoryReport(reason, quote, taskId, clock.instant())));
     }
 
     /** A harvest saw the rule again; a memory the user owns stays as it is. */
@@ -169,7 +167,7 @@ public class MemoryService
     /** The user read the reports and keeps the memory as it is. */
     public Memory keep(String workspaceId, String memoryId)
     {
-        return saved(() -> get(workspaceId, memoryId).kept(clock.instant()));
+        return saved(() -> get(workspaceId, memoryId).kept());
     }
 
     private Memory saved(Supplier<Memory> change)
@@ -325,16 +323,29 @@ public class MemoryService
         return pullRequests > 1 ? head + " · " + pullRequests + " PRs" : head;
     }
 
-    /** What a review's agent may see: every memory, or for a replay only the ones it could have known. */
-    public static Predicate<Memory> visibleTo(Optional<AgentReview.Replay> replay)
+    /** The workspace's memories as an agent may see them: every one, or for a replay those it could have known, as it could have known them. */
+    public List<Memory> visible(String workspaceId, Optional<AgentReview.Replay> replay)
     {
-        return memory -> replay.map(value -> knownBefore(memory, value)).orElse(true);
+        return store.list(workspaceId).stream().flatMap(memory -> seenBy(replay, memory).stream()).collect(toImmutableList());
+    }
+
+    /**
+     * The memory as an agent sees it: as it is, or for a replay only when the replay could have known it, with the reports written before its
+     * cutoff. A later report could name the replayed pull request's own answer.
+     */
+    public static Optional<Memory> seenBy(Optional<AgentReview.Replay> replay, Memory memory)
+    {
+        if (replay.isEmpty()) {
+            return Optional.of(memory);
+        }
+        Instant cutoff = replay.orElseThrow().cutoff();
+        return knownBefore(memory, replay.orElseThrow()) ? Optional.of(memory.reportedBefore(cutoff)) : Optional.empty();
     }
 
     /**
      * Whether a replay could have known the memory when the maintainers first reviewed: every source, of any kind, was written
-     * before the cutoff, none comes from the replayed pull request, and the user has not edited it since. An edit is not dated
-     * apart from the memory's other changes, so any change to a memory the user owns from the cutoff on hides it.
+     * before the cutoff, none comes from the replayed pull request, and the user has not edited it since. Reports leave a memory's
+     * update time, so for a memory the user owns it is the time of their last edit.
      */
     public static boolean knownBefore(Memory memory, AgentReview.Replay replay)
     {

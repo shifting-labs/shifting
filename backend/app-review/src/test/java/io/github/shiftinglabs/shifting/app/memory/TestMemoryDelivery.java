@@ -207,7 +207,7 @@ class TestMemoryDelivery
     {
         store.save(rule("m1", "workspace", "Repository rule.", ImmutableList.of()));
         store.save(rule("m3", "workspace", "Table writer cleanup", "Storage writes leave cleanup to abort().", ImmutableList.of("plugin/storage/"))
-                .reported(new MemoryReport("The writer cleans up in finish() now", "", "task", NOW), NOW));
+                .reported(new MemoryReport("The writer cleans up in finish() now", "", "task", NOW)));
         store.save(rule("m5", "workspace", "Catalog rule", ImmutableList.of("plugin/catalog/")));
         AgentTask review = created(taskId, Optional.of("workspace"), false, "Review", new AgentLaneId("codex"), new RepositoryIdentity("owner", "repository"),
                 repository, AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
@@ -227,19 +227,27 @@ class TestMemoryDelivery
     @Test
     void aReplayGetsMemoryOnlyOnItsSideAndOnlyWhatItCouldHaveKnown()
     {
-        store.save(rule("m1", "workspace", "Rule from an earlier pull request.", ImmutableList.of(), 30000));
+        store.save(rule("m1", "workspace", "Rule from an earlier pull request.", ImmutableList.of(), 30000)
+                .reported(new MemoryReport("Reported before the first review", "", "task", NOW.plusSeconds(1800)))
+                .reported(new MemoryReport("Reported after the first review", "", "task", NOW.plusSeconds(7200))));
         store.save(rule("m2", "workspace", "Rule from the replayed pull request.", ImmutableList.of(), 31188));
         store.save(userWordsRule("m3", "workspace", "Rule from the user's words after the first review.", NOW.plusSeconds(7200)));
         store.save(rule("m4", "workspace", "Rule from an earlier pull request.", ImmutableList.of(), 30001)
                 .edited("Rule the user edited", "Rule the user edited after the first review.", NOW.plusSeconds(7200)));
         store.save(userWordsRule("m5", "workspace", "Rule from the user's words before the first review.", NOW));
+        store.save(rule("m6", "workspace", "Rule the user wrote.", ImmutableList.of(), 30002)
+                .edited("Rule the user owns", "Rule the user wrote before the first review.", NOW)
+                .reported(new MemoryReport("Reported after the first review", "", "task", NOW.plusSeconds(7200))));
         AgentTask review = created(taskId, Optional.of("workspace"), false, "Replay", new AgentLaneId("codex"), new RepositoryIdentity("owner", "repository"),
                 repository, AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
         when(reviews.listRuns("review")).thenReturn(ImmutableList.of(run("core/A.java")));
 
         replay(true, NOW.plusSeconds(3600));
         Reference reference = delivery.reference(review, turn(true));
-        assertThat(reference.memories()).extracting(TurnMemory::id).containsExactly("m5", "m1");
+        // A report written after the first review could name the replayed pull request's answer, and it is not the user's edit.
+        assertThat(reference.memories()).extracting(TurnMemory::line).containsExactly("Rule the user owns (PR #30002 @alice)",
+                "Rule from the user's words before the first review. (the user's words)",
+                "Rule from an earlier pull request. (PR #30000 @alice) Flagged: reported wrong: Reported before the first review.");
         delivery.delivered(turn(true).markDeliveryStarted(NOW).withReference(ImmutableList.of(), reference.memories()));
         assertThat(store.find("m1").orElseThrow().delivered()).isZero();
 
@@ -250,7 +258,7 @@ class TestMemoryDelivery
         assertThat(delivery.reference(review, turn(true))).isEqualTo(Reference.NONE);
         memories.saveSwitches("workspace", new MemorySwitches(false, false));
         replay(true, NOW.plusSeconds(3600));
-        assertThat(delivery.reference(review, turn(true)).memories()).extracting(TurnMemory::id).containsExactly("m5", "m1");
+        assertThat(delivery.reference(review, turn(true)).memories()).extracting(TurnMemory::id).containsExactly("m6", "m5", "m1");
     }
 
     @Test
@@ -285,7 +293,7 @@ class TestMemoryDelivery
 
         // Titles are short, so only long flags fill the bytes before the lines run out.
         Reference large = MemoryDelivery.reference(memories.list("workspace").stream()
-                .map(memory -> rule(memory.id(), "workspace", "x".repeat(590), ImmutableList.of()).reported(new MemoryReport("y".repeat(480), "", "task", NOW), NOW))
+                .map(memory -> rule(memory.id(), "workspace", "x".repeat(590), ImmutableList.of()).reported(new MemoryReport("y".repeat(480), "", "task", NOW)))
                 .collect(toImmutableList()));
         assertThat(large.memories().size()).isLessThan(MemoryDelivery.MAX_LINES);
         assertThat(large.text()).contains("Showing " + large.memories().size() + " of 45 matching memories");

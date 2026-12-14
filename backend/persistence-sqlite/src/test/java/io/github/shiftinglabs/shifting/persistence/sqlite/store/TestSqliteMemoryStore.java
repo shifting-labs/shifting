@@ -57,7 +57,7 @@ class TestSqliteMemoryStore
         assertThat(store.list("workspace-1")).containsExactly(spec, rule);
 
         Memory changed = rule.edited("Documenting table properties", "Document every new table property on the connector's page.", NOW.plusSeconds(5))
-                .reported(new MemoryReport("The page no longer lists properties", "", "task-3", NOW.plusSeconds(6)), NOW.plusSeconds(6));
+                .reported(new MemoryReport("The page no longer lists properties", "", "task-3", NOW.plusSeconds(6)));
         store.save(changed);
         assertThat(store.find("m1")).contains(changed);
         assertThat(changed.previous().orElseThrow()).extracting(Memory.Previous::title, Memory.Previous::text).containsExactly(rule.title(), rule.text());

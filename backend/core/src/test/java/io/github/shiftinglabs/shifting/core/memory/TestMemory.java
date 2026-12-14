@@ -67,7 +67,7 @@ class TestMemory
     void editsMakeTheMemoryTheUsersAndRestoreSwapsVersions()
     {
         Memory agent = memory("Keep the old name working.", ImmutableList.of("plugin/"))
-                .reported(new MemoryReport("Wrong", "", "task", NOW), NOW);
+                .reported(new MemoryReport("Wrong", "", "task", NOW));
         Memory edited = agent.edited("Legacy config names", "Keep the old name with @LegacyConfig.", NOW.plusSeconds(1));
         assertThat(edited.origin()).isEqualTo(Memory.Origin.USER_EDIT);
         assertThat(edited.version()).isEqualTo(2);
@@ -102,12 +102,25 @@ class TestMemory
     {
         Memory memory = memory("Rule", ImmutableList.of());
         for (int index = 0; index < 10; index++) {
-            memory = memory.reported(new MemoryReport("Reason " + index, "", "task", NOW), NOW);
+            memory = memory.reported(new MemoryReport("Reason " + index, "", "task", NOW));
         }
         assertThat(memory.reports()).hasSize(Memory.MAX_REPORTS);
         assertThat(memory.reports().getFirst().reason()).isEqualTo("Reason 2");
         assertThat(memory.reports()).isNotEmpty();
-        assertThat(memory.kept(NOW).reports()).isEmpty();
+        assertThat(memory.kept().reports()).isEmpty();
+    }
+
+    @Test
+    void reportsLeaveTheUpdateTimeAndAReplaySeesOnlyTheEarlierOnes()
+    {
+        Memory reported = memory("Rule", ImmutableList.of())
+                .reported(new MemoryReport("Wrong before", "", "task", NOW.plusSeconds(10)))
+                .reported(new MemoryReport("Wrong after", "", "task", NOW.plusSeconds(30)));
+        assertThat(reported.updatedAt()).isEqualTo(NOW);
+        assertThat(reported.kept().updatedAt()).isEqualTo(NOW);
+        Memory known = reported.reportedBefore(NOW.plusSeconds(30));
+        assertThat(known.reports()).extracting(MemoryReport::reason).containsExactly("Wrong before");
+        assertThat(known).extracting(Memory::text, Memory::updatedAt).containsExactly("Rule", NOW);
     }
 
     private static Memory memory(String text, List<String> scope)

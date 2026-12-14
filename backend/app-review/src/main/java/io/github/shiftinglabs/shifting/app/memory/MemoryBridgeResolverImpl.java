@@ -38,7 +38,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.function.Predicate;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -79,13 +78,12 @@ public class MemoryBridgeResolverImpl
     {
         Optional<AgentReview> review = reviews.findReviewByTask(taskId);
         Optional<AgentReview.Replay> replay = review.flatMap(AgentReview::replay);
-        Predicate<Memory> visible = MemoryService.visibleTo(replay);
         Optional<AgentTask> open = tasks.find(TaskId.valueOf(taskId)).filter(task -> task.state() == TaskState.OPEN);
         // A session serves one turn; what it remembers rests on that turn's words and commands.
         Optional<TurnId> turn = assignments.capture(taskId);
         return open.flatMap(task -> task.workspaceId().filter(workspaceId -> switchedOn(task, review, workspaceId))
                 // Remembering needs no memory to exist yet; a replay can only read, so it needs one it could have known.
-                .filter(workspaceId -> replay.isEmpty() || memories.list(workspaceId).stream().anyMatch(visible))
+                .filter(workspaceId -> replay.isEmpty() || !memories.visible(workspaceId, replay).isEmpty())
                 .map(workspaceId -> new MemoryBridge(arguments -> call(workspaceId, task, review.isPresent(), turn, replay, arguments))));
     }
 
@@ -116,10 +114,9 @@ public class MemoryBridgeResolverImpl
             relationships.requireReadable(workspaceId, selectedWorkspace);
             checkArgument(memories.switches(selectedWorkspace).development(), "Related workspace memory is disabled");
         }
-        Predicate<Memory> visible = MemoryService.visibleTo(replay);
         ObjectNode result = switch (arguments.path("action").asText("")) {
-            case "SEARCH" -> search(selectedWorkspace, visible, arguments);
-            case "READ" -> read(selectedWorkspace, visible, id(arguments));
+            case "SEARCH" -> search(selectedWorkspace, replay, arguments);
+            case "READ" -> read(selectedWorkspace, replay, id(arguments));
             case "REPORT" -> {
                 checkArgument(replay.isEmpty(), "A replay reviews past code and cannot report memories");
                 yield report(workspaceId, task.id().toString(), arguments);
@@ -138,11 +135,11 @@ public class MemoryBridgeResolverImpl
         return result.toString();
     }
 
-    private ObjectNode search(String workspaceId, Predicate<Memory> visible, JsonNode arguments)
+    private ObjectNode search(String workspaceId, Optional<AgentReview.Replay> replay, JsonNode arguments)
     {
         Optional<String> query = text(arguments, "query");
         Optional<String> path = text(arguments, "path");
-        MemoryService.Page page = memories.search(workspaceId, query, path, arguments.path("page").asInt(1), visible);
+        MemoryService.Page page = memories.search(workspaceId, query, path, arguments.path("page").asInt(1), replay);
         ObjectNode result = mapper.createObjectNode();
         ArrayNode list = result.putArray("memories");
         for (Memory memory : page.memories()) {
@@ -164,13 +161,11 @@ public class MemoryBridgeResolverImpl
         return result;
     }
 
-    private ObjectNode read(String workspaceId, Predicate<Memory> visible, String memoryId)
+    private ObjectNode read(String workspaceId, Optional<AgentReview.Replay> replay, String memoryId)
     {
-        Memory memory = memories.get(workspaceId, memoryId);
-        if (!visible.test(memory)) {
-            // A memory hidden from a replay reads as missing, so the id alone tells the replay nothing.
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Memory " + memoryId + " is not in this workspace");
-        }
+        // A memory hidden from a replay reads as missing, so the id alone tells the replay nothing.
+        Memory memory = MemoryService.seenBy(replay, memories.get(workspaceId, memoryId))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Memory " + memoryId + " is not in this workspace"));
         ObjectNode result = mapper.createObjectNode();
         result.put("id", memory.id());
         result.put("version", memory.version());

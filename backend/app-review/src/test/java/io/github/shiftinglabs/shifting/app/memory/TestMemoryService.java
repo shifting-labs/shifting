@@ -74,7 +74,7 @@ class TestMemoryService
     @Test
     void editsAreOptimisticAndMakeTheMemoryTheUsers()
     {
-        Memory memory = create("Keep the old name working.").reported(new MemoryReport("Wrong", "", "task", NOW), NOW);
+        Memory memory = create("Keep the old name working.").reported(new MemoryReport("Wrong", "", "task", NOW));
         store.save(memory);
         assertThatThrownBy(() -> memories.edit("workspace", "m1", 7, "Title", "Text")).isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("changed since you opened it");
@@ -97,8 +97,8 @@ class TestMemoryService
     {
         memories.create("workspace", Memory.Kind.RULE, "Checkpoint publishing", "Publish only after the write succeeds.", ImmutableList.of(),
                 ImmutableList.of(pullRequestSource(31354, "alice")), new Memory.Origin(false, "Learn from my PRs", Optional.of("harvest-task")));
-        assertThat(memories.search("workspace", Optional.of("CHECKPOINT"), Optional.empty(), 1, memory -> true).memories()).extracting(Memory::id).containsExactly("m1");
-        assertThat(memories.search("workspace", Optional.of("write succeeds"), Optional.empty(), 1, memory -> true).memories()).extracting(Memory::id).containsExactly("m1");
+        assertThat(memories.search("workspace", Optional.of("CHECKPOINT"), Optional.empty(), 1, Optional.empty()).memories()).extracting(Memory::id).containsExactly("m1");
+        assertThat(memories.search("workspace", Optional.of("write succeeds"), Optional.empty(), 1, Optional.empty()).memories()).extracting(Memory::id).containsExactly("m1");
 
         Memory reason = memories.rememberReason("workspace", "Close on failure can overwrite another writer's checkpoint after a concurrent publish of the same version",
                 "We abort the stream instead of closing it.", "plugin/storage/src/main/java/Writer.java",

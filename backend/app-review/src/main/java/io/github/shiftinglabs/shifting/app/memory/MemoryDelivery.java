@@ -118,7 +118,7 @@ public class MemoryDelivery
             if (!on) {
                 return Reference.NONE;
             }
-            List<Memory> all = memories.list(workspaceId.orElseThrow()).stream().filter(MemoryService.visibleTo(replay)).collect(toImmutableList());
+            List<Memory> all = memories.visible(workspaceId.orElseThrow(), replay);
             List<String> changed = review ? run.map(value -> value.diff().stream().map(DiffFile::filename).collect(toImmutableList())).orElse(ImmutableList.of())
                     : changedPaths(task);
             List<TurnMemory> notes = replay.isPresent() ? ImmutableList.of() : safely(workspaceId.orElseThrow(), () -> notes(review, workspaceId.orElseThrow(), changed));
@@ -151,8 +151,7 @@ public class MemoryDelivery
             if (!replay.map(AgentReview.Replay::memory).orElseGet(() -> memories.switches(review.workspaceId()).reviews())) {
                 return ImmutableList.of();
             }
-            List<Memory> rules = memories.list(review.workspaceId()).stream().filter(MemoryService.visibleTo(replay))
-                    .filter(memory -> memory.kind() != Memory.Kind.RECIPE).collect(toImmutableList());
+            List<Memory> rules = memories.visible(review.workspaceId(), replay).stream().filter(memory -> memory.kind() != Memory.Kind.RECIPE).collect(toImmutableList());
             return select(rules, run.diff().stream().map(DiffFile::filename).collect(toImmutableList())).stream().limit(MAX_RULES).collect(toImmutableList());
         }
         catch (RuntimeException failure) {

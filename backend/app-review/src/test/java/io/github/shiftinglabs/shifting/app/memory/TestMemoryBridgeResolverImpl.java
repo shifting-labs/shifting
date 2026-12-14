@@ -32,6 +32,7 @@ import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.hosting.HostingServer;
 import io.github.shiftinglabs.shifting.core.memory.Memory;
+import io.github.shiftinglabs.shifting.core.memory.MemoryReport;
 import io.github.shiftinglabs.shifting.core.memory.MemorySource;
 import io.github.shiftinglabs.shifting.core.review.AgentReview;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
@@ -166,6 +167,8 @@ class TestMemoryBridgeResolverImpl
     {
         store.save(rule("m1", "workspace", "Rule from an earlier pull request.", ImmutableList.of(), 30000));
         store.save(rule("m2", "workspace", "Rule from the replayed pull request.", ImmutableList.of(), 31188));
+        store.save(rule("m3", "workspace", "Rule reported after the first review.", ImmutableList.of(), 30001)
+                .reported(new MemoryReport("The replayed pull request asks otherwise", "", "task", NOW.plusSeconds(7200))));
         AgentTask replay = task(false, "workspace");
         when(reviews.findReviewByTask(replay.id().toString())).thenReturn(Optional.of(replay(replay, false)));
         assertThat(resolver.resolve(replay.id().toString())).isEmpty();
@@ -173,8 +176,12 @@ class TestMemoryBridgeResolverImpl
         when(reviews.findReviewByTask(replay.id().toString())).thenReturn(Optional.of(replay(replay, true)));
         memories.saveSwitches("workspace", new MemorySwitches(false, false));
         MemoryBridge bridge = resolver.resolve(replay.id().toString()).orElseThrow();
-        assertThat(call(bridge, "{\"action\":\"SEARCH\",\"query\":\"rule\"}").path("memories").findValuesAsText("id")).containsExactly("m1");
+        JsonNode found = call(bridge, "{\"action\":\"SEARCH\",\"query\":\"rule\"}").path("memories");
+        assertThat(found.findValuesAsText("id")).containsExactlyInAnyOrder("m1", "m3");
+        // A report written after the first review is left out: it could name the replayed pull request's answer.
+        assertThat(found.findValues("flag")).isEmpty();
         assertThat(call(bridge, "{\"action\":\"READ\",\"id\":\"m1\"}").path("id").asText()).isEqualTo("m1");
+        assertThat(call(bridge, "{\"action\":\"READ\",\"id\":\"m3\"}").path("reports")).isEmpty();
         assertThatThrownBy(() -> bridge.call().apply("{\"action\":\"READ\",\"id\":\"m2\"}")).isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Memory m2 is not in this workspace");
         assertThatThrownBy(() -> bridge.call().apply("{\"action\":\"REPORT\",\"id\":\"m1\",\"reason\":\"Old\"}"))

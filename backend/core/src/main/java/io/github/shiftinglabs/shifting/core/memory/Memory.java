@@ -170,18 +170,28 @@ public record Memory(
         return changed(title, text, newScope, at, memory -> {});
     }
 
-    /** Keeps the newest reports: the memory stays flagged until the user keeps, edits or deletes it. */
-    public Memory reported(MemoryReport report, Instant at)
+    /**
+     * Keeps the newest reports: the memory stays flagged until the user keeps, edits or deletes it. A report changes no words, so the update
+     * time stays as it was; replays read it as the time of the user's last edit.
+     */
+    public Memory reported(MemoryReport report)
     {
         List<MemoryReport> kept = ImmutableList.<MemoryReport>builder().addAll(reports.size() < MAX_REPORTS ? reports : reports.subList(1, reports.size()))
                 .add(report).build();
-        return edit(at, memory -> memory.reports = kept);
+        return edit(updatedAt, memory -> memory.reports = kept);
     }
 
-    /** The user read the reports and keeps the memory as it is. */
-    public Memory kept(Instant at)
+    /** The user read the reports and keeps the memory as it is, its update time included. */
+    public Memory kept()
     {
-        return edit(at, memory -> memory.reports = ImmutableList.of());
+        return edit(updatedAt, memory -> memory.reports = ImmutableList.of());
+    }
+
+    /** The memory with only the reports written before the instant, as a replay with that cutoff could have known it. */
+    public Memory reportedBefore(Instant cutoff)
+    {
+        List<MemoryReport> known = reports.stream().filter(report -> report.at().isBefore(cutoff)).collect(ImmutableList.toImmutableList());
+        return edit(updatedAt, memory -> memory.reports = known);
     }
 
     /** A new version with this title, text and scope, the current ones kept as the previous version. */
