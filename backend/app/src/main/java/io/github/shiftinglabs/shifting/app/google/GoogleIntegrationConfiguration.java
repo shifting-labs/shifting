@@ -33,10 +33,9 @@ public class GoogleIntegrationConfiguration
     public WorkspaceConnector workspaceConnector(ObjectMapper mapper,
             @Value("${shifting.google.extension-directory:${user.home}/.gemini/extensions/google-workspace}") Path directory,
             @Value("${shifting.google.node:node}") String node,
-            @Value("${shifting.google.gemini:gemini}") String gemini,
             @Value("${shifting.google.npm:npm}") String npm)
     {
-        return new WorkspaceConnector(mapper, directory, node, gemini, npm);
+        return new WorkspaceConnector(mapper, directory, node, npm);
     }
 
     @Bean

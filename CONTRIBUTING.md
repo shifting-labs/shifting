@@ -262,18 +262,18 @@ Google Workspace and Slack are experimental: both work with known limits, and
 either may change or be replaced by a different approach.
 
 Gmail, Google Calendar and agent access use the Google Workspace extension for
-Gemini CLI as a local connector. Install Gemini CLI and Node.js, then choose
+Gemini CLI as a local connector. With Node.js installed, choose
 **Settings → Integrations → Google Workspace → Install** and **Add account**.
-Shifting needs no Gemini model subscription and registers no OAuth client of
-its own; the extension's hosted sign-in and the Google account's policies
-decide whether sign-in succeeds. **Repair** reinstalls the connector's packages
-in place.
+Shifting needs neither Gemini CLI nor a Gemini model subscription, and
+registers no OAuth client of its own; the extension's hosted sign-in and the
+Google account's policies decide whether sign-in succeeds. **Repair**
+reinstalls the connector's packages in place.
 
-New installations pin the upstream revision in `WorkspaceConnector`; an
-existing `google-workspace` installation is reused. The default directory is
-`~/.gemini/extensions/google-workspace`. `shifting.google.extension-directory`,
-`shifting.google.node`, `shifting.google.gemini`, and `shifting.google.npm`
-select non-default development installations.
+New installations fetch the upstream revision pinned in `WorkspaceConnector`
+with Git; an existing `google-workspace` installation is reused. The default
+directory is `~/.gemini/extensions/google-workspace`.
+`shifting.google.extension-directory`, `shifting.google.node`, and
+`shifting.google.npm` select non-default development installations.
 
 Each account signs in under its own credential namespace and fallback folder in
 `google-accounts` in Shifting's application data directory. A small Node

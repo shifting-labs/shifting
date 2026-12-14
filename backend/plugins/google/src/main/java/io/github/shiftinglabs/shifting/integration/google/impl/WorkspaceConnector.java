@@ -57,15 +57,13 @@ public class WorkspaceConnector
     private final ObjectMapper mapper;
     private final Path directory;
     private final String node;
-    private final String gemini;
     private final String npm;
 
-    public WorkspaceConnector(ObjectMapper mapper, Path directory, String node, String gemini, String npm)
+    public WorkspaceConnector(ObjectMapper mapper, Path directory, String node, String npm)
     {
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.directory = requireNonNull(directory, "directory is null").toAbsolutePath().normalize();
         this.node = requireNonNull(node, "node is null");
-        this.gemini = requireNonNull(gemini, "gemini is null");
         this.npm = requireNonNull(npm, "npm is null");
     }
 
@@ -83,8 +81,11 @@ public class WorkspaceConnector
         step.accept(1);
         // Reuse the user's extension without replacing an existing checkout or changing its auto-update policy.
         if (!Files.isRegularFile(directory.resolve("gemini-extension.json"))) {
-            run(ImmutableList.of(gemini, "extensions", "install", SOURCE, "--ref", REVISION, "--consent", "--skip-settings"),
-                    Path.of(System.getProperty("user.home")), "Install Gemini CLI first, then retry installing the Google connector.");
+            // Git fetches the pinned revision directly, so the user needs no Gemini CLI. -f lets a retry overwrite a half-finished checkout.
+            String error = "Could not download the Google connector. Check your network, then retry.";
+            run(ImmutableList.of("git", "init", "-q", directory.toString()), Path.of(System.getProperty("user.home")), error);
+            run(ImmutableList.of("git", "fetch", "-q", "--depth", "1", SOURCE, REVISION), directory, error);
+            run(ImmutableList.of("git", "checkout", "-q", "-f", "FETCH_HEAD"), directory, error);
         }
         checkState(Files.isRegularFile(directory.resolve("gemini-extension.json")), "The Google Workspace extension was not found after installation.");
         step.accept(2);
