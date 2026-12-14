@@ -591,6 +591,7 @@
 .home-today { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 16px; font-size: 14px; line-height: 20px; }
 .home-today__date { min-width: 0; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
 .home-today__done { display: inline-flex; flex: none; align-items: center; gap: 6px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.home-today__done > .assistant-state__spin { margin-left: 6px; }
 .home-today__pick { display: flex; min-width: 0; flex: none; flex-direction: column; gap: 4px; }
 .home-today__title > .pick-open { width: auto; max-width: 100%; }
 .home-today__title > .pick-open:hover { text-decoration: underline; text-underline-offset: 4px; }

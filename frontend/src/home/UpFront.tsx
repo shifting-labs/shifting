@@ -600,7 +600,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   // A pick the queue holds is answered there; it shows once.
   const queued = new Set(waiting.map(entry => entry.item.ref));
   const picks = (agenda?.items ?? []).filter(item => item.status !== 'fyi' && item.status !== 'seen' && !(item.status === 'open' && queued.has(item.ref)));
-  const done = picks.filter(item => item.status === 'done').length;
+  const { handled } = todayProgress(picks, ran, item => pullTask(tasks, item.target)?.status === 'RUNNING');
   const pickHolds = holds.filter(each => each.key.startsWith('pick:'));
   const date = agenda === null ? dayText(new Date().toISOString().slice(0, 10)) : dayText(agenda.day);
   const pick = (next: UpFrontTab) => {
@@ -636,7 +636,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
 
   const tabs: { id: UpFrontTab; label: string; count: string | null; tip: string }[] = [
     { id: 'decide', label: 'Decide', count: count > 0 ? String(count) : null, tip: 'What waits on you: people first, then agents, then your own pull requests' },
-    { id: 'today', label: 'Today', count: picks.length > 0 ? `${done}/${picks.length}` : null, tip: 'Today’s picks: finite, they keep their place' },
+    { id: 'today', label: 'Today', count: picks.length > 0 ? `${handled}/${picks.length}` : null, tip: 'Today’s picks: finite, they keep their place' },
     { id: 'work', label: 'My work', count: null, tip: 'Everything you are working on, by where its pull requests stand' },
     { id: 'updates', label: 'Updates', count: null, tip: 'What moved on the items that involve you, newest since your last visit first' },
     { id: 'week', label: 'Week', count: null, tip: 'This week, then your areas over 14 days' },
@@ -733,7 +733,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
       )}
       <div className={`upfront__body is-${tab}`} ref={head}>
         {tab === 'decide' && <Decide queue={queue} now={now} settling={state.settling || decisionInProgress} failedOf={failedOf} acting={acting} onHold={holdCard} onPart={holdPart} onHoldItem={holdItem}
-          today={today} attention={attention} openPicks={picks.length - done} onTab={pick} />}
+          today={today} attention={attention} openPicks={picks.length - handled} onTab={pick} />}
         {tab === 'today' && <>
           {state.back !== null && queue[0] !== undefined && (
             <BackBanner back={state.back} verdict={cardVerdict(queue[0])} now={now}
@@ -1021,6 +1021,17 @@ export function todayHead(open: AgendaItemDto[], held: (item: AgendaItemDto) => 
   return open.find(held) ?? open.find(item => item.ref === chosen) ?? open.find(item => !busy(item)) ?? open[0];
 }
 
+/**
+ * The day's picks still open, and how many the user handled: every one answered, Tomorrow and Less like this too, and every open one an
+ * agent runs, since starting it was the user's decision as well.
+ */
+export function todayProgress(picks: AgendaItemDto[], ran: (key: string) => boolean, busy: (item: AgendaItemDto) => boolean):
+  { open: AgendaItemDto[]; handled: number; running: number } {
+  const open = picks.filter(item => item.status === 'open' && !ran(`pick:${item.ref}`));
+  const running = open.filter(busy).length;
+  return { open, handled: picks.length - open.length + running, running };
+}
+
 const TODAY: CardKind = { label: 'Today', icon: Sun };
 
 /** Today as one card: the head pick (held in place while its action waits out its hold), the day's line, the next picks as numbered rows, and
@@ -1047,17 +1058,24 @@ function Today({ today, picks, tasks, holds, now, hold, undo, heldOf, ran, recap
   onPlan: () => void;
 }) {
   const [headRef, setHeadRef] = useState<string | null>(null);
-  const open = picks.filter(item => item.status === 'open' && !ran(`pick:${item.ref}`));
+  const busy = (item: AgendaItemDto) => pullTask(tasks, item.target)?.status === 'RUNNING';
+  const { open, handled, running } = todayProgress(picks, ran, busy);
   // A task waiting on the user keeps its pick in front.
-  const head = todayHead(open, item => heldOf(`pick:${item.ref}`) !== null, headRef, item => pullTask(tasks, item.target)?.status === 'RUNNING');
+  const head = todayHead(open, item => heldOf(`pick:${item.ref}`) !== null, headRef, busy);
   const ordered = head === undefined ? [] : [head, ...open.filter(item => item !== head)];
   const [shown] = shownHolds(holds, now).sort((left, right) => (right.doneAt ?? right.at) - (left.doneAt ?? left.at));
+  // Open picks are numbered after every closed one.
+  const closed = picks.length - open.length;
   const done = picks.filter(item => item.status === 'done').length;
   const tomorrow = picks.filter(item => item.status === 'tomorrow').length;
-  const later = tomorrow > 0 ? ` · ${tomorrow} tomorrow` : '';
+  const tip = [`${handled} of today’s ${picks.length} picks handled`, done > 0 ? `${done} done` : '', tomorrow > 0 ? `${tomorrow} tomorrow` : '',
+    running > 0 ? `${running} running` : ''].filter(Boolean).join(' · ');
   const cardHead = (back?: ReactNode, rule?: ReactNode) => (
-    <CardHead kind={TODAY} lead={<span className="home-today__date">{date}</span>} meta={back ?? (done > 0 && (
-      <span className="home-today__done" title={`${done} of today’s ${picks.length} picks done${later}`}><CircleCheck size={14} aria-hidden="true" />{done}/{picks.length}</span>))}>
+    <CardHead kind={TODAY} lead={<span className="home-today__date">{date}</span>} meta={back ?? (handled > 0 && (
+      <span className="home-today__done" title={tip}>
+        <CircleCheck size={14} aria-hidden="true" />{handled}/{picks.length}
+        {running > 0 && <><LoaderCircle size={14} className="assistant-state__spin" aria-hidden="true" />{running}</>}
+      </span>))}>
       {rule}
     </CardHead>
   );
@@ -1069,14 +1087,14 @@ function Today({ today, picks, tasks, holds, now, hold, undo, heldOf, ran, recap
   if (head !== undefined) {
     const held = heldOf(`pick:${head.ref}`);
     return (
-      <PickHead key={head.ref} item={head} number={done + 1} today={today} hold={hold} cardHead={cardHead} plan={plan} heldRow={heldRow}
+      <PickHead key={head.ref} item={head} number={closed + 1}today={today} hold={hold} cardHead={cardHead} plan={plan} heldRow={heldRow}
         holding={holdingOf(held, now, `${held?.pending ?? ''} · ${head.title}`, () => undo(`pick:${head.ref}`))}
         day={today.agenda?.calendar != null && <DayLine calendar={today.agenda.calendar} picks={open.length} now={new Date(now)} />}>
         {ordered.length > 1 && (
           <div className="home-today__rows" role="group" aria-label="Next today">
             {ordered.slice(1).map((item, index) => {
               const task = pullTask(tasks, item.target);
-              return <PickRow key={item.ref} item={item} number={done + index + 2} state={task === undefined ? undefined : workState(task)} onHead={() => setHeadRef(item.ref)} />;
+              return <PickRow key={item.ref} item={item} number={closed + index + 2} state={task === undefined ? undefined : workState(task)} onHead={() => setHeadRef(item.ref)} />;
             })}
           </div>
         )}

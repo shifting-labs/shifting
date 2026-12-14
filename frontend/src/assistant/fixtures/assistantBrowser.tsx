@@ -142,6 +142,9 @@ const APPROVAL: AgentPendingApprovalDto = {
   source: { providerThreadId: null, parentProviderThreadId: null, logicalAgentPath: null, providerTurnId: null, providerItemId: null, providerEventId: null },
 };
 
+/** A pick the user set aside until tomorrow. */
+const SET_ASIDE: AgendaItemDto = { ...AGENDA.items[0], ref: 'work:w23', title: 'Drop the old metadata path', target: target('WORK', { id: 'w23' }), status: 'tomorrow' };
+
 const RUNNING: RunningTask = {
   id: 'run-1', workspaceId: 'ws1', title: 'Expose snapshot id in metadata', repository: 'owner/repository', kind: 'REVIEW', targetId: 'r7', status: 'RUNNING',
   startedAt: '2026-10-16T07:20:00Z', expiresAt: null, pullRequestNumber: 31377, branch: 'feature/snapshot-id', parentId: null, endedAt: null, model: null, issueNumber: null, jiraKey: null, waiting: false,
@@ -3503,16 +3506,20 @@ async function sendsThePickedAnswerAfterItsUndo(): Promise<void> {
       && head.querySelector('.home-today__why')?.textContent === 'riley asks you to look again', `The head pick shows what runs, what holds it and the read's why: ${head.textContent}`);
   }
   finally { live.dispose(); }
-  // A pick whose review runs waits behind the next one as a line saying so, so Today's card is something to do.
-  const aside = upFrontFixture({ question: false, items: [AGENDA.items[1], AGENDA.items[0]], running: [RUNNING] });
+  // A pick whose review runs waits behind the next one as a line saying so, so Today's card is something to do. It counts as handled, as
+  // one set aside until tomorrow does, and the count says how many run.
+  const aside = upFrontFixture({ question: false, items: [AGENDA.items[1], AGENDA.items[0], SET_ASIDE], running: [RUNNING] });
   try {
     await settle();
     element<HTMLButtonElement>('.upfront__tab.is-today', aside.host, 'The window has a Today tab').click();
     await settle();
     const line = element<HTMLElement>('.home-today__row', aside.host, 'The reviewed pick waits as a row');
     assert(element<HTMLElement>('.home-today__pick', aside.host, 'Today shows a card').getAttribute('aria-label') === AGENDA.items[0].title
-      && line.textContent?.startsWith('2') === true && line.textContent.includes(AGENDA.items[1].title) && line.textContent.endsWith('Reviewing'),
+      && line.textContent?.startsWith('3') === true && line.textContent.includes(AGENDA.items[1].title) && line.textContent.endsWith('Reviewing'),
       `The next pick leads while the review runs: ${aside.host.textContent}`);
+    const count = element<HTMLElement>('.home-today__done', aside.host, 'Today counts what is handled');
+    assert(count.title === '2 of today’s 3 picks handled · 1 tomorrow · 1 running' && count.textContent === '2/31' && count.querySelector('.assistant-state__spin') !== null
+      && aside.host.querySelector('.upfront__tab.is-today .upfront__tab-count')?.textContent === '2/3', `Tomorrow and a running review count as handled: ${count.title}`);
     // The band under the buttons, which hides what passes under them while they stick, never covers the first row at rest.
     const foot = element<HTMLElement>('.home-today > footer', aside.host, 'The pick has its buttons');
     const row = line.getBoundingClientRect();
@@ -4482,10 +4489,10 @@ export async function showViewPreview(name: 'landing' | 'medal' | 'running' | 'u
     return;
   }
   if (name === 'upfront-aside') {
-    // Today while the first pick's review runs: the next pick leads, with Done, and the reviewed one waits as a line.
+    // Today while the first pick's review runs and another waits for tomorrow: the next pick leads, with Done, and the reviewed one waits as a line.
     document.body.style.margin = '0';
     document.body.style.background = 'var(--background)';
-    const view = upFrontFixture({ question: false, items: [AGENDA.items[1], AGENDA.items[0]], running: [RUNNING] });
+    const view = upFrontFixture({ question: false, items: [AGENDA.items[1], AGENDA.items[0], SET_ASIDE], running: [RUNNING] });
     preview = view;
     await new Promise(resolve => setTimeout(resolve, 300));
     element<HTMLButtonElement>('.upfront__tab.is-today', view.host, 'The window has a Today tab').click();

@@ -26,7 +26,7 @@ import { ruleRunHistory } from '../assistant/ResultCards';
 import { pickHistory } from './PickParts';
 import { areaFolder } from './today';
 import { INITIAL_WINDOW, deadlineNext, decideGroup, decideQueue, holdChoices, isFyi, nextWindow, passedAfter, passedBefore, pinnedHead, queueHistory, shownTab, steppedQueue, targetKey,
-  todayHead, upFrontQueue, updateKey, type WindowState } from './UpFront';
+  todayHead, todayProgress, upFrontQueue, updateKey, type WindowState } from './UpFront';
 import type { AttentionItem } from './attention';
 
 const notice = (id: string, fields: Partial<AppNotice> = {}): AppNotice => ({
@@ -191,6 +191,19 @@ describe('Today’s card', () => {
     expect(head(picks, none, null, none)).toBe(34);
     // With every pick under way, the first still shows.
     expect(head(picks, none, null, () => true)).toBe(34);
+  });
+
+  it('counts every answered pick and every one under way as handled', () => {
+    const day = [
+      { ...picks[0], status: 'done' as const },
+      { ...picks[1], status: 'tomorrow' as const },
+      { ...picks[2], status: 'less' as const },
+      ...[37, 38, 39].map(number => ask(number, 'people', 'review', null).item),
+    ];
+    const progress = todayProgress(day, key => key === 'pick:pr:owner/repo#38', item => item.target.number === 37);
+    expect(progress.open.map(item => item.target.number)).toEqual([37, 39]);
+    expect(progress.handled).toBe(5);
+    expect(progress.running).toBe(1);
   });
 
   it('keeps a held pick, then the one the user chose, ahead of one under way', () => {
