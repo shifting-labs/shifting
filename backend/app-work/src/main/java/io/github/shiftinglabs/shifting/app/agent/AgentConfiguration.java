@@ -82,11 +82,13 @@ import io.github.shiftinglabs.shifting.app.process.impl.DefaultProcessSupervisor
 import io.github.shiftinglabs.shifting.app.service.settings.AgentSkillService;
 import io.github.shiftinglabs.shifting.app.service.settings.AppSettingsService;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixStore;
+import io.github.shiftinglabs.shifting.core.domain.TaskPullRequestLink;
 import io.github.shiftinglabs.shifting.core.review.AgentReview;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
 import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestTaskStore;
+import io.github.shiftinglabs.shifting.core.store.TaskPullRequestLinkStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -106,6 +108,7 @@ import java.util.concurrent.ScheduledExecutorService;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.app.config.AsyncConfig.IO_EXECUTOR;
+import static java.util.stream.Collectors.joining;
 
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(AgentProperties.class)
@@ -251,6 +254,7 @@ public class AgentConfiguration
             AgentProperties properties,
             AgentReviewStore reviews,
             PullRequestTaskStore pullRequestTasks,
+            TaskPullRequestLinkStore pullRequestLinks,
             ObjectProvider<DevelopmentFollowupCoordinator> development,
             ObjectProvider<AssistantDecisions> decisions,
             ObjectProvider<DevelopmentBranchService> branches,
@@ -321,7 +325,7 @@ public class AgentConfiguration
                                 ? pullRequestTasks.findByTaskId(task.id().toString()).map(assignment -> PullRequestTaskService.appendContext(assignment, expanded)).orElse(expanded)
                                 : expanded;
                         // A CI repair's brief goes with each turn, not the instructions, so it can grow only by what is new.
-                        return ciOwnership.brief(task, turn) + relatedContext.append(task, turn, input);
+                        return ciOwnership.brief(task, turn) + relatedContext.append(task, turn, input) + linkedPullRequests(pullRequestLinks, task, turn);
                     }
 
                     @Override
@@ -433,5 +437,16 @@ public class AgentConfiguration
                 completionService,
                 runtimeRegistry,
                 agentClock);
+    }
+
+    /** The pull requests the user linked to a task by hand, named on each of their turns so "drive the linked PRs" has something to act on. */
+    private static String linkedPullRequests(TaskPullRequestLinkStore links, AgentTask task, AgentTurn turn)
+    {
+        if (turn.developmentOrigin().isPresent()) {
+            return "";
+        }
+        List<TaskPullRequestLink> linked = links.list(task.id().toString());
+        return linked.isEmpty() ? "" : "\n\nPull requests the user linked to this task in Shifting: "
+                + linked.stream().map(link -> link.repo() + "#" + link.number()).collect(joining(", ")) + ".";
     }
 }

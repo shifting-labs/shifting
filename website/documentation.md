@@ -1498,6 +1498,14 @@ it leaves this task's branch. The new task goes no further than this task's
 automation, but it still opens its own draft PR when your default does. Its card
 and pull request show under **Started from here**, marked **Same repo**.
 
+To have one task drive several of your open PRs, name them or link them with
+**Link pull request**, then ask, as in "get #101 and #102 green and landed".
+The task starts one task per PR. Each takes over its PR, with the same branch
+and the same PR, instead of opening a new one, and drives it as far as this
+task's automation goes. Each PR shows under **Started from here** with its
+checks, so you follow them all from the first task. Only your own PRs can be
+taken over this way.
+
 When an agent finds work outside its task, such as a bug on the default branch
 that its pull request needs fixed first, it suggests a task instead of starting
 one. The card shows the request, the agent that would take it, and whether this

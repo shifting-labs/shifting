@@ -32,6 +32,11 @@ public record RelatedWorkspaceBridge(Function<String, String> call)
             SUGGEST (operationKey and question only) offers a split when you find work outside this task's change that it depends on,
             such as a bug on the default branch: the user sees a card and their click starts the task; SUGGEST itself starts nothing.
             Suggest each finding once, then tell the user in one line that the card is there. START it only when the user asks.
+            To drive one of the user's existing open pull requests in this repository, START FIX with no workspaceId and pullRequest
+            set to its number: the split takes over that pull request, its branch, description and review threads, instead of a new
+            branch and pull request, and Shifting delivers it at this task's automation level. When the user asks this task to drive
+            or land several pull requests, or names pull requests linked to it, start one split per pull request and READ each to
+            report its state. Never propose closing the user's own open pull requests to open new ones for the same work.
             For a split, waits true makes this task hold until the split's pull request merges; Shifting then runs this conversation
             again to rebase onto the updated default branch and continue. Set it on START when the user said so ("when that merges,
             finish this PR"), or on SUGGEST when this work cannot go on without the fix. While waiting, end your turn; do not poll.

@@ -120,9 +120,9 @@ public class RelatedWorkspaceBridgeResolverImpl
         }
     }
 
-    /** Without a workspace, the work is split into its own task in this task's workspace. */
+    /** Without a workspace, the work is split into its own task in this task's workspace, or onto one of its open pull requests. */
     private record Start(String operationKey, Optional<String> workspaceId, RelatedWorkspaceWork.Purpose purpose, String question, Optional<String> commit,
-            Optional<String> revision, Optional<Boolean> waits) implements Request
+            Optional<String> revision, Optional<Boolean> waits, Optional<Integer> pullRequest) implements Request
     {
         private Start
         {
@@ -130,12 +130,12 @@ public class RelatedWorkspaceBridgeResolverImpl
             // Reuse the service's admission contract before dispatch, including its purpose/commit relationship.
             // "this" stands in for the task's own workspace, which request() fills in.
             requireNonNull(workspaceId, "workspaceId is null");
-            new RelatedWorkspaceWork.Request(operationKey, workspaceId.orElse("this"), purpose, question, commit, revision);
+            new RelatedWorkspaceWork.Request(operationKey, workspaceId.orElse("this"), purpose, question, commit, revision, pullRequest);
         }
 
         RelatedWorkspaceWork.Request request(String sourceWorkspaceId)
         {
-            return new RelatedWorkspaceWork.Request(operationKey, workspaceId.orElse(sourceWorkspaceId), purpose, question, commit, revision);
+            return new RelatedWorkspaceWork.Request(operationKey, workspaceId.orElse(sourceWorkspaceId), purpose, question, commit, revision, pullRequest);
         }
     }
 
@@ -145,12 +145,13 @@ public class RelatedWorkspaceBridgeResolverImpl
         private Suggest
         {
             requireNonNull(waits, "waits is null");
-            new RelatedWorkspaceWork.Request(operationKey, "this", RelatedWorkspaceWork.Purpose.FIX, question, Optional.empty(), Optional.empty());
+            new RelatedWorkspaceWork.Request(operationKey, "this", RelatedWorkspaceWork.Purpose.FIX, question, Optional.empty(), Optional.empty(), Optional.empty());
         }
 
         RelatedWorkspaceWork.Request request(String sourceWorkspaceId)
         {
-            return new RelatedWorkspaceWork.Request(operationKey, sourceWorkspaceId, RelatedWorkspaceWork.Purpose.FIX, question, Optional.empty(), Optional.empty());
+            return new RelatedWorkspaceWork.Request(operationKey, sourceWorkspaceId, RelatedWorkspaceWork.Purpose.FIX, question, Optional.empty(), Optional.empty(),
+                    Optional.empty());
         }
     }
 

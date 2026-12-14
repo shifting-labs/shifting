@@ -446,7 +446,8 @@ class TestRunningTaskReader
     private static RelatedWorkspaceWork.Link link(AgentTask source, AgentTask fix, boolean waits)
     {
         return new RelatedWorkspaceWork.Link(source.id().toString(), "turn", fix.id().toString(),
-                new RelatedWorkspaceWork.Request("split", "workspace", RelatedWorkspaceWork.Purpose.FIX, "Fix dates before 1970", Optional.empty(), Optional.empty()),
+                new RelatedWorkspaceWork.Request("split", "workspace", RelatedWorkspaceWork.Purpose.FIX, "Fix dates before 1970",
+                        Optional.empty(), Optional.empty(), Optional.empty()),
                 "upstream/repo", Optional.empty(), new AgentLaneId("codex"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW, Optional.empty(),
                 Optional.empty(), Optional.empty(), waits, Optional.empty());
     }

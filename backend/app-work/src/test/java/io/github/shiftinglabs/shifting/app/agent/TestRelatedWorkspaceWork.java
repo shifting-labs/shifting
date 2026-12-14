@@ -138,6 +138,7 @@ class TestRelatedWorkspaceWork
     private final GitCommandRunner git = new GitCommandRunner();
     private final TaskPullRequestOwnership ownership = mock(TaskPullRequestOwnership.class);
     private final PullRequestService pullRequests = mock(PullRequestService.class);
+    private final PullRequestTaskService pullRequestTasks = mock(PullRequestTaskService.class, withSettings().mockMaker(INLINE));
     private final Map<String, AgentTurn> dispatched = new ConcurrentHashMap<>();
     private final Map<TaskId, AgentTask> taskData = new ConcurrentHashMap<>();
     private AgentTask source;
@@ -332,7 +333,8 @@ class TestRelatedWorkspaceWork
     void viewsNameTheDirectionAndEachSideStoredPullRequest()
     {
         var service = service();
-        var request = new RelatedWorkspaceWork.Request("fix", "warehouse", RelatedWorkspaceWork.Purpose.FIX, "Add the connector test", Optional.empty(), Optional.empty());
+        var request = new RelatedWorkspaceWork.Request("fix", "warehouse", RelatedWorkspaceWork.Purpose.FIX, "Add the connector test",
+                Optional.empty(), Optional.empty(), Optional.empty());
         AgentTask target = taskData.get(TaskId.valueOf(service.start(source.id().toString(), sourceTurn.id(), request).targetTaskId()));
         when(ownership.linkedPullRequest(source)).thenReturn(Optional.of(row("upstream/repository", 912, false)));
         when(ownership.linkedPullRequest(target)).thenReturn(Optional.of(row("other/project", 210, true)));
@@ -462,7 +464,8 @@ class TestRelatedWorkspaceWork
     {
         taskData.put(source.id(), task(source.id(), "repository", new AgentTaskDefaults(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO)
                 .withDevelopmentAutomation(new DevelopmentAutomation(true, AutomationLevel.DRAFT_PR, Optional.empty()))));
-        var request = new RelatedWorkspaceWork.Request("fix", "warehouse", RelatedWorkspaceWork.Purpose.FIX, "Fix this upstream issue", Optional.empty(), Optional.empty());
+        var request = new RelatedWorkspaceWork.Request("fix", "warehouse", RelatedWorkspaceWork.Purpose.FIX, "Fix this upstream issue",
+                Optional.empty(), Optional.empty(), Optional.empty());
         var view = service().start(source.id().toString(), sourceTurn.id(), request);
         assertThat(view.state()).isEqualTo("RUNNING");
         var created = ArgumentCaptor.forClass(CreateInteractiveAgentTaskCommand.class);
@@ -477,7 +480,8 @@ class TestRelatedWorkspaceWork
     {
         taskData.put(source.id(), task(source.id(), "repository", new AgentTaskDefaults(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO)
                 .withDevelopmentAutomation(DevelopmentAutomation.COMMIT_ONLY)));
-        var request = new RelatedWorkspaceWork.Request("fix", "warehouse", RelatedWorkspaceWork.Purpose.FIX, "Fix this upstream issue", Optional.empty(), Optional.empty());
+        var request = new RelatedWorkspaceWork.Request("fix", "warehouse", RelatedWorkspaceWork.Purpose.FIX, "Fix this upstream issue",
+                Optional.empty(), Optional.empty(), Optional.empty());
         service().start(source.id().toString(), sourceTurn.id(), request);
         var created = ArgumentCaptor.forClass(CreateInteractiveAgentTaskCommand.class);
         verify(taskService).createInteractive(created.capture());
@@ -512,6 +516,51 @@ class TestRelatedWorkspaceWork
         assertThatThrownBy(() -> bridge.call().apply("""
                 {"action":"START","operationKey":"look","purpose":"INVESTIGATE","question":"Check API behavior","commit":"%s","revision":"v1"}
                 """.formatted(oldCommit))).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("related workspace");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aSplitTakesOverTheUsersOwnPullRequestInsteadOfOpeningAnother()
+            throws Exception
+    {
+        splitHere();
+        AgentTask pullRequestTask = task(TaskId.random(), "warehouse", new AgentTaskDefaults(Optional.of("model"), Optional.empty(), AgentPermissionPolicy.AUTO));
+        taskData.put(pullRequestTask.id(), pullRequestTask);
+        when(pullRequestTasks.assign(eq("warehouse"), eq("other/project"), eq(102), eq(false), any())).thenReturn(pullRequestTask);
+        when(turns.list(pullRequestTask.id())).thenReturn(ImmutableList.of());
+        var service = service();
+        ObjectProvider<RelatedWorkspaceWork> provider = mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(service);
+        var bridge = new RelatedWorkspaceBridgeResolverImpl(provider, turns, new ObjectMapper().findAndRegisterModules(), mock(ObjectProvider.class))
+                .resolve(source.id().toString()).orElseThrow();
+        String start = """
+                {"action":"START","operationKey":"pr-102","purpose":"FIX","question":"Rebase onto main and get CI green","pullRequest":102}
+                """;
+
+        assertThat(bridge.call().apply(start)).contains("RUNNING");
+        assertThat(bridge.call().apply(start)).contains("RUNNING");
+
+        var view = service.read(source.id().toString(), sourceTurn.id(), "pr-102");
+        assertThat(view.targetTaskId()).isEqualTo(pullRequestTask.id().toString());
+        assertThat(service.list("warehouse")).singleElement().extracting(RelatedWorkspaceWork.View::targetTaskId).isEqualTo(pullRequestTask.id().toString());
+        verify(taskService, never()).createInteractive(any());
+        verify(pullRequestTasks, times(1)).assign(eq("warehouse"), eq("other/project"), eq(102), eq(false), any());
+        var turn = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
+        verify(turnService, times(1)).start(turn.capture());
+        assertThat(turn.getValue().taskId()).isEqualTo(pullRequestTask.id());
+        assertThat(turn.getValue().message()).contains("takes over the user's pull request #102", "Rebase onto main and get CI green");
+
+        when(pullRequestTasks.assign(eq("warehouse"), eq("other/project"), eq(103), eq(false), any()))
+                .thenThrow(new IllegalArgumentException("This is someone else's pull request; confirm its task on the Mac first"));
+        var refused = service.start(source.id().toString(), sourceTurn.id(), takeOver("pr-103", 103));
+        assertThat(refused.state()).isEqualTo("UNAVAILABLE");
+        assertThat(refused.limitation()).hasValueSatisfying(text -> assertThat(text).contains("someone else's pull request"));
+        assertThatThrownBy(() -> service.suggest(source.id().toString(), sourceTurn.id(), takeOver("offer", 104)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("SUGGEST offers new work only");
+        // Links saved before a split could take over a pull request still read.
+        assertThat(new ObjectMapper().findAndRegisterModules().readValue("""
+                {"operationKey":"k","workspaceId":"warehouse","purpose":"FIX","question":"q","commit":null,"revision":null}
+                """, RelatedWorkspaceWork.Request.class).pullRequest()).isEmpty();
     }
 
     @Test
@@ -576,7 +625,8 @@ class TestRelatedWorkspaceWork
     void suggestionsAreOnlyFixesSplitInTheSameRepository()
     {
         assertThatThrownBy(() -> service().suggest(source.id().toString(), sourceTurn.id(),
-                new RelatedWorkspaceWork.Request("upstream", "warehouse", RelatedWorkspaceWork.Purpose.FIX, "Fix it upstream", Optional.empty(), Optional.empty())))
+                new RelatedWorkspaceWork.Request("upstream", "warehouse", RelatedWorkspaceWork.Purpose.FIX, "Fix it upstream",
+                        Optional.empty(), Optional.empty(), Optional.empty())))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Suggest only");
     }
 
@@ -699,7 +749,8 @@ class TestRelatedWorkspaceWork
     @Test
     void onlyASplitHereCanMakeTheTaskWait()
     {
-        var request = new RelatedWorkspaceWork.Request("fix", "warehouse", RelatedWorkspaceWork.Purpose.FIX, "Fix this upstream issue", Optional.empty(), Optional.empty());
+        var request = new RelatedWorkspaceWork.Request("fix", "warehouse", RelatedWorkspaceWork.Purpose.FIX, "Fix this upstream issue",
+                Optional.empty(), Optional.empty(), Optional.empty());
         assertThatThrownBy(() -> service().start(source.id().toString(), sourceTurn.id(), request, true))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("make this task wait");
         verify(turnService, never()).start(any());
@@ -733,14 +784,20 @@ class TestRelatedWorkspaceWork
 
     private static RelatedWorkspaceWork.Request split(String key)
     {
-        return new RelatedWorkspaceWork.Request(key, "warehouse", RelatedWorkspaceWork.Purpose.FIX, "Fix time-zone parsing on main", Optional.empty(), Optional.empty());
+        return new RelatedWorkspaceWork.Request(key, "warehouse", RelatedWorkspaceWork.Purpose.FIX, "Fix time-zone parsing on main",
+                Optional.empty(), Optional.empty(), Optional.empty());
+    }
+
+    private static RelatedWorkspaceWork.Request takeOver(String key, int number)
+    {
+        return new RelatedWorkspaceWork.Request(key, "warehouse", RelatedWorkspaceWork.Purpose.FIX, "Land it", Optional.empty(), Optional.empty(), Optional.of(number));
     }
 
     private RelatedWorkspaceWork service()
     {
         return new RelatedWorkspaceWork(settings, new ObjectMapper().findAndRegisterModules(), relationships, repositories, tasks, turns,
                 mock(AgentApprovalStore.class), logs, mock(AgentReviewStore.class), creator, turnService, taskService, models, appSettings, git, mock(InteractiveTaskNaming.class),
-                ownership, pullRequests);
+                ownership, pullRequests, pullRequestTasks);
     }
 
     private static PullRequest row(String repo, int number, boolean draft)
@@ -763,7 +820,8 @@ class TestRelatedWorkspaceWork
 
     private RelatedWorkspaceWork.Request request(String key, String commit)
     {
-        return new RelatedWorkspaceWork.Request(key, "warehouse", RelatedWorkspaceWork.Purpose.INVESTIGATE, "Check API behavior", Optional.of(commit), Optional.of("v1"));
+        return new RelatedWorkspaceWork.Request(key, "warehouse", RelatedWorkspaceWork.Purpose.INVESTIGATE, "Check API behavior",
+                Optional.of(commit), Optional.of("v1"), Optional.empty());
     }
 
     private AgentTask task(TaskId id, String workspaceId, AgentTaskDefaults defaults)

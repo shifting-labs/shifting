@@ -99,13 +99,14 @@ public class RelatedWorkspaceWork
     private final InteractiveTaskNaming naming;
     private final TaskPullRequestOwnership ownership;
     private final PullRequestService pullRequests;
+    private final PullRequestTaskService pullRequestTasks;
     private final Striped<Lock> requests = Striped.lock(64);
 
     public RelatedWorkspaceWork(AppSettingsStore settings, ObjectMapper mapper, WorkspaceRelationships relationships,
             WorkspaceRepositoryService repositories, AgentTaskStore tasks, AgentTurnStore turns, AgentApprovalStore approvals,
             TaskLogStore logs, AgentReviewStore reviews, InteractiveAgentTaskCreator creator, AgentTurnService turnService,
             AgentTaskService taskService, ModelSettingsService models, AppSettingsService appSettings, GitCommandRunner git, InteractiveTaskNaming naming,
-            TaskPullRequestOwnership ownership, PullRequestService pullRequests)
+            TaskPullRequestOwnership ownership, PullRequestService pullRequests, PullRequestTaskService pullRequestTasks)
     {
         this.settings = requireNonNull(settings, "settings is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
@@ -125,6 +126,7 @@ public class RelatedWorkspaceWork
         this.naming = requireNonNull(naming, "naming is null");
         this.ownership = requireNonNull(ownership, "ownership is null");
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
+        this.pullRequestTasks = requireNonNull(pullRequestTasks, "pullRequestTasks is null");
     }
 
     public enum Purpose { INVESTIGATE, FIX }
@@ -146,7 +148,9 @@ public class RelatedWorkspaceWork
         }
     }
 
-    public record Request(String operationKey, String workspaceId, Purpose purpose, String question, Optional<String> commit, Optional<String> revision)
+    /** {@code pullRequest}: one of the user's open pull requests in this repository, which a fix split takes over instead of opening its own. */
+    public record Request(String operationKey, String workspaceId, Purpose purpose, String question, Optional<String> commit, Optional<String> revision,
+            Optional<Integer> pullRequest)
     {
         public Request
         {
@@ -160,6 +164,8 @@ public class RelatedWorkspaceWork
             checkArgument((purpose == Purpose.INVESTIGATE) == commit.isPresent(), "Investigation requires an exact commit; fixes use the normal development branch");
             commit.ifPresent(value -> checkArgument(isSha(value), "Commit must be a full SHA"));
             revision.ifPresent(value -> checkArgument(!value.isBlank() && value.length() <= 200, "Revision label must contain 1 to 200 characters"));
+            requireNonNull(pullRequest, "pullRequest is null");
+            pullRequest.ifPresent(number -> checkArgument(purpose == Purpose.FIX && number > 0, "Only a fix takes over a pull request, named by its number"));
         }
     }
 
@@ -188,10 +194,17 @@ public class RelatedWorkspaceWork
         Link chosen(Choice choice)
         {
             AgentTaskDefaults chosen = new AgentTaskDefaults(Optional.of(choice.model()), choice.effort(), AgentPermissionPolicy.AUTO);
-            Request edited = new Request(request.operationKey(), request.workspaceId(), request.purpose(), choice.question(), request.commit(), request.revision());
+            Request edited = new Request(request.operationKey(), request.workspaceId(), request.purpose(), choice.question(), request.commit(), request.revision(),
+                    request.pullRequest());
             return new Link(sourceTaskId, sourceTurnId, targetTaskId, edited, repository, kind, choice.laneId(),
                     defaults.developmentAutomation().map(chosen::withDevelopmentAutomation).orElse(chosen), createdAt, failure, suggestedAt, Optional.empty(),
                     choice.waits(), waitEnded);
+        }
+
+        Link withTarget(String targetTaskId)
+        {
+            return new Link(sourceTaskId, sourceTurnId, targetTaskId, request, repository, kind, laneId, defaults, createdAt, failure, suggestedAt, declinedAt,
+                    waits, waitEnded);
         }
 
         Link withWaitEnded(Ended ended)
@@ -262,6 +275,7 @@ public class RelatedWorkspaceWork
         AgentTask source = requireTurn(sourceTaskId, acceptedTurn, false);
         String workspaceId = source.workspaceId().orElseThrow();
         checkArgument(request.workspaceId().equals(workspaceId) && request.purpose() == Purpose.FIX, "Suggest only a fix split into its own task in this repository");
+        checkArgument(request.pullRequest().isEmpty(), "Take over an existing pull request with START when the user asks; SUGGEST offers new work only");
         return view(workspaceId, saveOnce(workspaceId, sourceTaskId, acceptedTurn, request, Optional.of(Instant.now()), waits));
     }
 
@@ -380,6 +394,7 @@ public class RelatedWorkspaceWork
             }
             Destination destination = destination(workspaceId, request);
             checkArgument(!waits || destination.kind().isEmpty(), "Only work split into its own task in this repository can make this task wait");
+            checkArgument(request.pullRequest().isEmpty() || destination.kind().isEmpty(), "Only a split in this repository can take over one of its pull requests");
             var model = models.agentModel(AgentModelType.DEVELOPMENT, Optional.of(request.workspaceId()));
             var automation = request.purpose() == Purpose.INVESTIGATE ? DevelopmentAutomation.COMMIT_ONLY : withinSource(appSettings.developmentAutomation(), sourceTaskId);
             var defaults = new AgentTaskDefaults(Optional.of(model.model()), model.effort(), AgentPermissionPolicy.AUTO).withDevelopmentAutomation(automation);
@@ -416,18 +431,59 @@ public class RelatedWorkspaceWork
                         "Investigation commit is unavailable locally; synchronize the related workspace, then retry");
             }
             String message = message(link);
-            creator.createRelated(target, request.workspaceId(), message, link.laneId(), link.defaults(), key, request.commit());
-            authorized.run();
-            requireDestination(workspaceId, link);
-            turnService.start(StartAgentTurnCommand.trustedInitialInteractiveTurn(target, message, ImmutableList.of(), key)
-                    .withDevelopmentAutomation(link.defaults().developmentAutomation()));
-            naming.schedule(target, link.laneId(), link.defaults(), message);
-            save(workspaceId, link.withFailure(Optional.empty()));
+            Link started = link;
+            if (request.pullRequest().isPresent()) {
+                started = takeOver(workspaceId, link, message, authorized);
+            }
+            else {
+                creator.createRelated(target, request.workspaceId(), message, link.laneId(), link.defaults(), key, request.commit());
+                authorized.run();
+                requireDestination(workspaceId, link);
+                turnService.start(StartAgentTurnCommand.trustedInitialInteractiveTurn(target, message, ImmutableList.of(), key)
+                        .withDevelopmentAutomation(link.defaults().developmentAutomation()));
+                naming.schedule(target, link.laneId(), link.defaults(), message);
+            }
+            save(workspaceId, started.withFailure(Optional.empty()));
         }
         catch (RuntimeException failure) {
-            save(workspaceId, link.withFailure(Optional.of(Optional.ofNullable(failure.getMessage()).orElse("Could not start related work"))));
+            // A takeover may have moved the link to its pull request's task before it failed.
+            Link current = find(workspaceId, link.sourceTaskId(), request.operationKey()).orElse(link);
+            save(workspaceId, current.withFailure(Optional.of(Optional.ofNullable(failure.getMessage()).orElse("Could not start related work"))));
         }
         return view(workspaceId, find(workspaceId, link.sourceTaskId(), request.operationKey()).orElseThrow());
+    }
+
+    /**
+     * Starts the split on one of the user's own open pull requests: the pull request's task, made as Start task on a PR makes it, or the open one it
+     * already has, so its branch and pull request stay the user's. That task's id replaces the one the link was saved with.
+     */
+    private Link takeOver(String workspaceId, Link link, String message, Runnable authorized)
+    {
+        int number = link.request().pullRequest().orElseThrow();
+        String model = link.defaults().model().orElseThrow(() -> new IllegalStateException("The split has no model"));
+        AgentTask task = pullRequestTasks.assign(workspaceId, link.repository(), number, false,
+                Optional.of(new PullRequestTaskService.Launch(link.laneId().value(), model, link.defaults().effort())));
+        checkArgument(!task.id().toString().equals(link.sourceTaskId()), "This task already works on PR #%s", number);
+        Link current = link;
+        if (!task.id().toString().equals(link.targetTaskId())) {
+            current = link.withTarget(task.id().toString());
+            Link replaced = current;
+            WorkspaceOperationLocks.withLock(workspaceId, () -> JsonSettings.write(settings, mapper, PREFIX + workspaceId, ImmutableList.<Link>builder()
+                    .addAll(links(workspaceId).stream().filter(value -> !value.targetTaskId().equals(link.targetTaskId()) && !value.targetTaskId().equals(replaced.targetTaskId()))
+                            .collect(toImmutableList()))
+                    .add(replaced).build()));
+            settings.put(SOURCE + replaced.targetTaskId(), workspaceId);
+        }
+        String key = "related-work:" + current.targetTaskId();
+        if (turns.findByIdempotencyKey(task.id(), key).isEmpty()) {
+            authorized.run();
+            // A pull request's task the user already opened takes the request as its next message; a new one starts with it.
+            StartAgentTurnCommand start = task.version() == 0 && turns.list(task.id()).isEmpty()
+                    ? StartAgentTurnCommand.trustedInitialInteractiveTurn(task.id(), message, ImmutableList.of(), key)
+                    : new StartAgentTurnCommand(task.id(), task.version(), message, ImmutableList.of(), key);
+            turnService.start(start.withDevelopmentAutomation(current.defaults().developmentAutomation()));
+        }
+        return current;
     }
 
     public View read(String sourceTaskId, TurnId acceptedTurn, String operationKey)
@@ -583,6 +639,8 @@ public class RelatedWorkspaceWork
     private static String message(Link link)
     {
         return "Shifting related-work request: " + link.request().purpose() + "\n\n" + link.request().question()
+                + link.request().pullRequest().map(number -> "\n\nThis task takes over the user's pull request #" + number + ": work on its branch and keep "
+                        + "that pull request, its description and its review threads current; never open another one for this work.").orElse("")
                 + link.request().commit().map(commit -> "\n\nInvestigate exactly " + commit
                         + ". Do not switch to another revision. PR, CI and review-summary automation are off.").orElse("")
                 + "\n\nAnswer with the tested revision, finding and test outcomes."
