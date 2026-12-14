@@ -57,7 +57,7 @@ export function laneRow(server: McpServerDto, lane: McpLaneDto, checking: boolea
   const signedIn = server.auth === 'OAUTH';
   switch (found.state) {
     case 'CONNECTED': return { ...row('connected', 'Connected', signedIn ? 'Sign out' : null), tools: found.tools };
-    case 'SIGN_IN_NEEDED': return row('signin', 'Sign-in needed', 'Sign in');
+    case 'SIGN_IN_NEEDED': return { ...row('signin', 'Sign-in needed', 'Sign in', found.detail ?? ''), detail: found.detail };
     case 'WAITING': return row('waiting', 'Waiting for the browser', 'Cancel');
     case 'FAILED': return { ...row('failed', 'Failed', 'Reconnect', found.detail ?? ''), detail: found.detail };
     case 'UNKNOWN': return row('unknown', 'Not checked yet', null,

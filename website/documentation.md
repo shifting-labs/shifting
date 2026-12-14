@@ -1360,7 +1360,9 @@ key, and Antigravity each use their own connection and their own sign-in.
 3. Choose **All repositories** or **Chosen** ones, then **Add server**.
 4. The server's page lists each of your agent accounts. Choose **Sign in** on
    each one that needs it and finish on the page that opens; every account signs in
-   once and keeps it. Antigravity can't sign in through a browser, so it uses
+   once and keeps it. If a sign-in fails after that page, the account's row says
+   why, such as the server refusing the client ID; fix the server's settings and
+   choose **Sign in** again. Antigravity can't sign in through a browser, so it uses
    servers with a header token, no sign-in, or a local command.
 5. In a task, open **MCP** in the composer or type `/mcp`, and tick the server.
    The list shows what the task's account can use, with **Sign in** where it

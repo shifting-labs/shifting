@@ -106,6 +106,25 @@ class TestMcpLanes
     }
 
     @Test
+    void aSignInTheAgentGaveUpOnShowsWhyUntilTheNextOneStarts()
+    {
+        CompletableFuture<McpServerStatus> result = new CompletableFuture<>();
+        when(claude.mcpSignIn(DOCS)).thenReturn(signIn(result, new AtomicBoolean()));
+        McpServerStatus needed = new McpServerStatus("docs", McpServerStatus.State.SIGN_IN_NEEDED, Optional.empty(), ImmutableList.of());
+        when(claude.mcpStatus(List.of(DOCS))).thenReturn(ImmutableList.of(needed));
+
+        mcp.signIn("docs-id", WORK);
+        result.completeExceptionally(new AgentException("Claude could not sign in to docs: client authentication failed"));
+        assertThat(server()).isEqualTo(new McpLaneView.Server("docs-id", McpLaneView.State.SIGN_IN_NEEDED,
+                Optional.of("Claude could not sign in to docs: client authentication failed"), ImmutableList.of()));
+
+        when(claude.mcpSignIn(DOCS)).thenReturn(signIn(new CompletableFuture<>(), new AtomicBoolean()));
+        mcp.signIn("docs-id", WORK);
+        mcp.cancel("docs-id", WORK);
+        assertThat(server().detail()).isEmpty();
+    }
+
+    @Test
     void signsOutAndShowsTheAgentsOwnWordsWhenItCannot()
     {
         mcp.signOut("docs-id", WORK);
@@ -122,7 +141,12 @@ class TestMcpLanes
 
     private McpLaneView.State state()
     {
-        return mcp.status(ImmutableList.of("docs-id"), Optional.of(WORK)).getFirst().servers().getFirst().state();
+        return server().state();
+    }
+
+    private McpLaneView.Server server()
+    {
+        return mcp.status(ImmutableList.of("docs-id"), Optional.of(WORK)).getFirst().servers().getFirst();
     }
 
     private static McpSignIn signIn(CompletableFuture<McpServerStatus> result, AtomicBoolean cancelled)

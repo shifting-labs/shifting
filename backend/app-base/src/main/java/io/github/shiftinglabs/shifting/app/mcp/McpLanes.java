@@ -30,6 +30,7 @@ import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -42,7 +43,8 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * Each agent account's own view of the MCP servers: whether it connects and is signed in, and its sign-ins, which the agent makes and
- * keeps itself. Shifting only opens the page the agent returns and remembers which sign-ins are still waiting for the browser.
+ * keeps itself. Shifting only opens the page the agent returns and remembers which sign-ins are still waiting for the browser, and why
+ * the agent gave up on one.
  */
 @Service
 public class McpLanes
@@ -51,6 +53,8 @@ public class McpLanes
     private final LaneAgents lanes;
     private final ApplicationEventPublisher events;
     private final Map<SignInKey, McpSignIn> waiting = new ConcurrentHashMap<>();
+    // Why an agent gave up on a sign-in, shown until the next sign-in, cancel or sign-out; a restart forgets it.
+    private final Map<SignInKey, String> failed = new ConcurrentHashMap<>();
     private final ExecutorService checks = Executors.newVirtualThreadPerTaskExecutor();
 
     public McpLanes(McpServerRegistry servers, LaneAgents lanes, ApplicationEventPublisher events)
@@ -84,9 +88,11 @@ public class McpLanes
         for (int index = 0; index < serverIds.size(); index++) {
             String serverId = serverIds.get(index);
             McpServerStatus status = found.get(index);
-            McpLaneView.State state = waiting.containsKey(new SignInKey(serverId, lane)) && status.state() != McpServerStatus.State.CONNECTED
+            SignInKey key = new SignInKey(serverId, lane);
+            McpLaneView.State state = waiting.containsKey(key) && status.state() != McpServerStatus.State.CONNECTED
                     ? McpLaneView.State.WAITING : McpLaneView.State.valueOf(status.state().name());
-            rows.add(new McpLaneView.Server(serverId, state, status.detail(), status.tools()));
+            Optional<String> detail = state == McpLaneView.State.SIGN_IN_NEEDED ? Optional.ofNullable(failed.get(key)).or(status::detail) : status.detail();
+            rows.add(new McpLaneView.Server(serverId, state, detail, status.tools()));
         }
         return new McpLaneView(lane.value(), label, McpLaneView.agent(lane), Optional.empty(), rows.build());
     }
@@ -99,7 +105,12 @@ public class McpLanes
         McpSignIn signIn = agentCall(() -> lanes.require(lane).mcpSignIn(definition));
         SignInKey key = new SignInKey(serverId, lane);
         waiting.put(key, signIn);
-        signIn.result().whenComplete((_, _) -> waiting.remove(key, signIn));
+        signIn.result().whenComplete((_, failure) -> {
+            // A cancelled sign-in left the map before it failed, so only one the agent gave up on keeps its reason.
+            if (waiting.remove(key, signIn) && failure != null) {
+                failed.put(key, (failure instanceof CompletionException && failure.getCause() != null ? failure.getCause() : failure).getMessage());
+            }
+        });
         // The page that started it may be gone by now; what a finished sign-in sets in motion must not depend on it.
         signIn.result().thenAccept(status -> {
             if (status.state() == McpServerStatus.State.CONNECTED) {
@@ -111,6 +122,7 @@ public class McpLanes
 
     public void cancel(String serverId, AgentLaneId lane)
     {
+        failed.remove(new SignInKey(serverId, lane));
         Optional.ofNullable(waiting.remove(new SignInKey(serverId, lane))).ifPresent(McpSignIn::cancel);
     }
 
