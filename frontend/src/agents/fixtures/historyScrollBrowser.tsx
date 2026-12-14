@@ -466,7 +466,12 @@ async function keepsFoldWithOlderHistoryUnloaded(): Promise<void> {
   bridge.getAgentTask = async () => task;
   bridge.getAgentTurn = async () => durable('next', 'RUNNING');
   bridge.readAgentPendingApprovals = async () => [];
-  bridge.readAgentHistory = async () => ({ ...latest([...log]), beforeCursor: '41' });
+  // Opening reads two pages before the latest; they hold none of its events, which would repeat the turn's message as if steered,
+  // and still point further back, so older history stays unloaded.
+  bridge.readAgentHistory = async (_taskId, before) => {
+    const page = latest([...log]);
+    return before === undefined ? { ...page, beforeCursor: '41' } : { ...page, events: [], firstSequence: null, lastSequence: null, beforeCursor: '41' };
+  };
   bridge.subscribeAgentTask = async (taskId, _after, listener) => {
     listener({ subscriptionId: 'fold', taskId, kind: 'state', state: 'open' });
     deliver = event => {
