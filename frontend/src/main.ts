@@ -2189,6 +2189,8 @@ function registerIpc(): void {
     backendJson(`${backendBase()}/api/assistant/standards`, jsonInit('POST', { conversationId, itemId, rules }, agentHeaders())));
   ipcMain.handle('assistant:slack', (_event, conversationId: unknown, itemId: unknown, sent: unknown) =>
     backendJson(`${backendBase()}/api/assistant/slack`, jsonInit('POST', { conversationId, itemId, sent: sent === true }, agentHeaders())));
+  ipcMain.handle('assistant:comment', (_event, conversationId: unknown, itemId: unknown, text: unknown) =>
+    backendJson(`${backendBase()}/api/assistant/comments`, jsonInit('POST', { conversationId, itemId, text }, agentHeaders())));
   ipcMain.handle('assistant:calendar', (_event, conversationId: unknown, itemId: unknown, answer: unknown) => {
     const chosen = typeof answer === 'object' && answer !== null ? answer as Record<string, unknown> : {};
     const { send, time, remind, subject, body, edited } = chosen;

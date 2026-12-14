@@ -2311,7 +2311,7 @@ export type AssistantItemDto = {
   id: string;
   conversationId: string;
   at: string;
-  kind: 'USER' | 'REPLY' | 'RECEIPT' | 'FAILURE' | 'LIST' | 'DRAFT' | 'REPORT' | 'RULE' | 'PREFERENCE' | 'STANDARDS' | 'SLACK' | 'CALENDAR' | 'TASK_DRAFT';
+  kind: 'USER' | 'REPLY' | 'RECEIPT' | 'FAILURE' | 'LIST' | 'DRAFT' | 'REPORT' | 'RULE' | 'PREFERENCE' | 'STANDARDS' | 'SLACK' | 'CALENDAR' | 'TASK_DRAFT' | 'COMMENT';
   /**
    * The user's words, the reply's Markdown, a receipt's or a report's line, a list's or a draft's title, the data behind an offered rule, an
    * offered preference's sentence, offered pull request rules one a line, an offered Slack message's words, a task draft's request in the
@@ -3405,6 +3405,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** Send, with the words the user approved, posts an offered Slack message as the user; null is Not now. */
   /** Says whether an offered Slack message was posted through its Slack page, or not sent. */
   answerAssistantSlack: (conversationId: string, itemId: string, sent: boolean) => Promise<void>;
+  /** Post, with the words the user left on the card, posts a comment the assistant offered on its pull request as the user; null is Not now. */
+  answerAssistantComment: (conversationId: string, itemId: string, text: string | null) => Promise<void>;
   /** Sends a Calendar offer as the user chose it, or records Cancel; Google is reached only from here. */
   answerAssistantCalendar: (conversationId: string, itemId: string, answer: AssistantCalendarAnswer) => Promise<void>;
   /** Undo on a reminder the Assistant set: removes it. */

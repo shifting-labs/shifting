@@ -854,6 +854,41 @@ class TestAssistantConversation
     }
 
     @Test
+    void postsAnOfferedCommentOnceAsTheUserLeftItAndKeepsOneNotPosted()
+            throws Exception
+    {
+        String pr = "pr:owner/repository#12";
+        AgendaTarget opens = AgendaTarget.pull(5, "owner/repository", 12, Optional.of("ws1"));
+        store.add(AssistantItem.user(C1, now.get(), "please post that comment for me", ImmutableList.of(), Optional.of(pr), "key-1"));
+        AssistantItem offered = AssistantItem.comment(C1, now.get(), "@cla-bot check", pr, opens);
+        AssistantItem declined = AssistantItem.comment(C1, now.get(), "Thanks for the fix!", pr, opens);
+        store.add(offered);
+        store.add(declined);
+        String key = "comment-offer:" + offered.id();
+        when(actions.postOffered(offered, "@cla-bot check please", key)).thenReturn(AssistantItem.receipt(C1, now.get(), "Commented on “Fix the cache”",
+                AssistantReceipt.done(AssistantReceipt.Operation.COMMENT, Optional.of(opens)), key));
+
+        MockMvc http = standaloneSetup(new AssistantController(assistant, mock(AssistantSettings.class), mock(Lately.class), mock(GrowthView.class),
+                        mock(AssistantDecisions.class)))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+        http.perform(post("/api/assistant/comments").contentType(MediaType.APPLICATION_JSON)
+                        .content(AgendaFixtures.mapper().writeValueAsString(ImmutableMap.of("conversationId", C1, "itemId", offered.id(), "text", "@cla-bot check please"))))
+                .andExpect(status().isNoContent());
+        // Clicked again, nothing more is posted.
+        assistant.commentAnswered(C1, offered.id(), Optional.of("@cla-bot check please"));
+        http.perform(post("/api/assistant/comments").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"conversationId\": \"" + C1 + "\", \"itemId\": \"" + declined.id() + "\"}"))
+                .andExpect(status().isNoContent());
+
+        verify(actions, times(1)).postOffered(any(), any(), any());
+        assertThat(store.items(C1)).extracting(AssistantItem::kind).containsExactly(USER, AssistantItem.Kind.COMMENT, AssistantItem.Kind.COMMENT, RECEIPT, RECEIPT);
+        assertThat(store.items(C1).get(3).text()).isEqualTo("Commented on “Fix the cache”");
+        assertThat(store.items(C1).getLast().text()).isEqualTo("Not posted · owner/repository#12");
+        assertThat(store.items(C1).getLast().key()).contains("comment-offer:" + declined.id());
+        assertThat(store.items(C1).getLast().receipt().orElseThrow().outcome()).isEqualTo(AssistantReceipt.Outcome.REFUSED);
+    }
+
+    @Test
     void recordsAnOfferedSlackMessageTheDesktopSentOnceAndOneNotSent()
             throws Exception
     {

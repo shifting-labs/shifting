@@ -22,6 +22,7 @@ import { laneOf } from '../results';
 import PreferenceOfferCard from '../PreferenceOfferCard';
 import RuleOfferCard from '../RuleOfferCard';
 import SlackSendCard from '../SlackSendCard';
+import CommentOfferCard from '../CommentOfferCard';
 import CalendarOfferCard from '../CalendarOfferCard';
 import { currentGhosts, setEventEditor, type EventValues } from '../../calendar/offers';
 import StandardsOfferCard from '../StandardsOfferCard';
@@ -51,6 +52,9 @@ const STANDARDS: AssistantItemDto = { ...OFFER, id: 'standards-1', kind: 'STANDA
 
 const SLACK: AssistantItemDto = { ...OFFER, id: 'slack-1', kind: 'SLACK', rule: null, text: 'Yes, it is in the 4.12 cut.',
   slack: { serverId: 'slack-1', channelId: 'C0REL', threadTs: '1796720000.000100', to: '#release' } };
+
+const COMMENT: AssistantItemDto = { ...OFFER, id: 'comment-1', kind: 'COMMENT', rule: null, text: '@cla-bot check',
+  targets: { 'pr:acme/warehouse#12': { kind: 'PULL', workspaceId: 'ws1', repo: 'acme/warehouse', number: 12, id: '5', connectionId: null, cloudId: null } } };
 
 // Tomorrow at 10:30 and 15:00 here, so the chips name the weekday.
 const at = (hour: number, minute = 0) => { const day = new Date(); day.setDate(day.getDate() + 1); day.setHours(hour, minute, 0, 0); return day.toISOString(); };
@@ -298,6 +302,46 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         assert(partner.includes('Open this workspace as a Slack page to send') && button('Send', fixture.host).disabled,
           'A workspace with no page in the Slack group cannot send from here');
         show(SLACK, true);
+        assert(fixture.host.querySelector('form') === null, 'An answered offer leaves only its receipt');
+      }
+      finally { fixture.dispose(); window.bridge = previous; }
+    }],
+    ['posts an offered comment as the user left it, says why a post failed, or posts nothing', async () => {
+      const fixture = createFixtureRoot();
+      const answers: unknown[][] = [];
+      let refuse = true;
+      let answered = 0;
+      const answeredCount = () => answered;
+      const previous = window.bridge;
+      window.bridge = { ...previous,
+        answerAssistantComment: async (...args: unknown[]) => {
+          answers.push(args);
+          if (refuse) {
+            refuse = false;
+            throw new Error('GitHub didn\'t take the comment.');
+          }
+        },
+      } as Bridge;
+      const show = (item: AssistantItemDto, done: boolean) => flushSync(() => fixture.root.render(
+        <CommentOfferCard key={item.id} item={item} answered={done} onAnswered={() => { answered++; }} />));
+      try {
+        show(COMMENT, false);
+        const text = fixture.host.textContent ?? '';
+        assert(text.includes('Comment on #12') && text.includes('acme/warehouse') && text.includes('Posts as you'), `The card names where the comment goes: ${text}`);
+        const box = element<HTMLTextAreaElement>('textarea', fixture.host);
+        assert(box.value === '@cla-bot check', 'The offered words show, to change in place');
+        changeInput(box, ' @cla-bot check please '); await settle();
+        button('Post', fixture.host).click(); await settle();
+        const alert = fixture.host.querySelector('[role="alert"]')?.textContent ?? '';
+        assert(alert.includes('GitHub didn\'t take the comment') && answeredCount() === 0, `A failed post says why and keeps the card: ${alert}`);
+        button('Post', fixture.host).click(); await settle();
+        assert(JSON.stringify(answers[1]) === JSON.stringify(['c1', 'comment-1', '@cla-bot check please']) && answeredCount() === 1,
+          `Post sends the words as the user left them: ${JSON.stringify(answers)}`);
+        button('Not now', fixture.host).click(); await settle();
+        assert(JSON.stringify(answers[2]) === JSON.stringify(['c1', 'comment-1', null]) && answeredCount() === 2, 'Not now posts nothing');
+        changeInput(box, '  '); await settle();
+        assert(button('Post', fixture.host).disabled, 'An emptied comment cannot be posted');
+        show(COMMENT, true);
         assert(fixture.host.querySelector('form') === null, 'An answered offer leaves only its receipt');
       }
       finally { fixture.dispose(); window.bridge = previous; }

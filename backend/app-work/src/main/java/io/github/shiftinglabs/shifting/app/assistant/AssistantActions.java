@@ -19,6 +19,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Iterables;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import com.google.common.collect.Streams;
@@ -107,6 +108,11 @@ class AssistantActions
 {
     static final String NAME = "assistant_act";
     static final int MAXIMUM_ACTIONS = 5;
+    private static final int OFFERS = 3;
+    /** The key of the receipt that answers an offered comment, followed by the offer's item id, so it is answered once. */
+    static final String COMMENT_ANSWER = "comment-offer:";
+    /** The longest comment a card posts; twin of the comment card's limit. */
+    static final int COMMENT = 16 * 1024;
     private static final int MAXIMUM_ARGUMENTS = 16 * 1024;
     private static final int REASON = 200;
     /** The most the notes a started task reads before the user's words may hold. */
@@ -282,8 +288,8 @@ class AssistantActions
                         + "names the user wrote; set_labels: label names the user wrote"))
                 .put("remove", ImmutableMap.of("type", "array", "items", ImmutableMap.of("type", "string"), "description", "request_review: review requests "
                         + "to take back; set_labels: labels to take off; each as the user wrote it"))
-                .put("body", ImmutableMap.of("type", "string", "description", "comment: the comment, exactly as the user wrote it in their message; "
-                        + "edit_pull_request: the new description, exactly as the user wrote it"))
+                .put("body", ImmutableMap.of("type", "string", "description", "comment: the comment's exact text; text the user wrote posts at once, "
+                        + "and other text shows as a card that only the user's Post sends; edit_pull_request: the new description, exactly as the user wrote it"))
                 .put("title", ImmutableMap.of("type", "string", "description", "edit_pull_request: the new title, exactly as the user wrote it"))
                 .put("branch", ImmutableMap.of("type", "string", "description", "rename_branch: the new branch name, exactly as the user wrote it"))
                 .put("review", ImmutableMap.of("type", "string", "description", "post_findings, fix_findings and dismiss_findings: the review: ref whose findings "
@@ -294,8 +300,9 @@ class AssistantActions
         return ReviewTool.of(NAME, "Do one thing the user's latest message asks for: start a task, give the user's own pull request's task their words, "
                 + "answer a card, send the user's words to a task, mark an Epic, add work to an Epic, create a work item titled with the user's words, "
                 + "acknowledge or snooze a Needs attention item, or act on a pull request: close or reopen it, mark it ready for review or turn it back "
-                + "into a draft, rerun its failed checks, request or take back reviews, add or remove labels, comment or set its title or description in "
-                + "the user's own words, approve it, update its branch with its base (a rebase when the user's words say rebase), or move it to a "
+                + "into a draft, rerun its failed checks, request or take back reviews, add or remove labels, comment (shown as a card for the user to post "
+                + "when the text isn't theirs), set its title or description in the user's own words, approve it, update its branch with its base (a "
+                + "rebase when the user's words say rebase), or move it to a "
                 + "new branch the user named, or merge it when the user's words say merge (squash, rebase or a merge commit when they name one); "
                 + "or act on a private review's open findings: post them to its pull request as comments, send them to the development task as fix "
                 + "requests, or dismiss them privately. The app checks every call and shows the user a receipt.", schema, run::call);
@@ -447,6 +454,16 @@ class AssistantActions
         ItemTaskStarter.Started started = starts.start(notes.isBlank() ? start : start.saying(SentWords.briefed(draft.conversationId(), notes, words)), Optional.empty(),
                 new TaskId(UUID.fromString(value.taskId())), key).orElseThrow(() -> new AgentConflictException("The agent for " + value.repository() + " isn't ready"));
         return AssistantItem.receipt(draft.conversationId(), clock.instant(), "Started “" + clip(started.task().title(), 80) + "”", started(started, key));
+    }
+
+    /** Posts a comment the assistant offered, from its card's Post, in the words the user left there, as its page's comment box does. */
+    AssistantItem postOffered(AssistantItem offer, String body, String key)
+    {
+        checkArgument(offer.kind() == AssistantItem.Kind.COMMENT, "only an offered comment is posted from its card");
+        checkArgument(!body.isBlank() && body.length() <= COMMENT, "A comment has text, at most %s characters", COMMENT);
+        AssistantWork.Done done = pulls.comment(Iterables.getOnlyElement(offer.targets().keySet()), body);
+        return AssistantItem.receipt(offer.conversationId(), clock.instant(), done.line(), new AssistantReceipt(Operation.COMMENT, Outcome.DONE, done.detail(), done.target(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()), key);
     }
 
     /** Whether the message names an agent of its card first, which the app sends itself instead of a model reading it. */
@@ -730,6 +747,7 @@ class AssistantActions
         private final AssistantItem message;
         private final AssistantContext context;
         private final Consumer<AssistantItem> receipts;
+        private int offers;
 
         Run(AssistantItem message, AssistantContext context, Consumer<AssistantItem> receipts)
         {
@@ -752,7 +770,11 @@ class AssistantActions
             }
             Result result;
             try {
-                result = check(request).orElseGet(() -> guarded(request));
+                Optional<Result> refused = check(request);
+                if (refused.isEmpty() && offered(request)) {
+                    return offer(request);
+                }
+                result = refused.orElseGet(() -> guarded(request));
             }
             catch (AssistantActionGuard.Refused refused) {
                 result = Result.refused(request.operation(), clip(refused.getMessage(), REASON));
@@ -929,7 +951,7 @@ class AssistantActions
                 case REQUEST_REVIEW -> Stream.concat(names(request.body(), "add").stream(), names(request.body(), "remove").stream())
                         .map(login -> login.startsWith("@") ? login.substring(1) : login).toList();
                 case SET_LABELS -> Stream.concat(names(request.body(), "add").stream(), names(request.body(), "remove").stream()).toList();
-                case COMMENT -> ImmutableList.of(request.text("body"));
+                case COMMENT -> offered(request) ? ImmutableList.of() : ImmutableList.of(request.text("body"));
                 case EDIT_PULL_REQUEST -> Stream.of(request.optional("title"), request.optional("body")).flatMap(Optional::stream).toList();
                 case RENAME_BRANCH -> ImmutableList.of(request.text("branch"));
                 default -> ImmutableList.of();
@@ -950,6 +972,21 @@ class AssistantActions
                 return Optional.of(Result.refused(operation, "Your words don't say merge"));
             }
             return Optional.empty();
+        }
+
+        /** A comment in text the user did not write, such as one the assistant suggested, is shown for the user to post, never posted on its word. */
+        private boolean offered(Request request)
+        {
+            return request.operation() == Operation.COMMENT && !UserWords.inMessage(message.text(), request.text("body"));
+        }
+
+        private String offer(Request request)
+        {
+            if (++offers > OFFERS) {
+                return AssistantToolCalls.reply("refused", "Offer at most " + OFFERS + " comments in one reply");
+            }
+            receipts.accept(AssistantItem.comment(message.conversationId(), clock.instant(), request.text("body"), request.target(), pulls.target(request.target())));
+            return AssistantToolCalls.reply("offered", "Showed the comment as a card; nothing is posted until the user chooses Post");
         }
 
         /**

@@ -344,11 +344,11 @@ export function createdDrafts(items: AssistantItemDto[]): ReadonlySet<string> {
     ? [item.receipt.target.id] : []));
 }
 
-// Twins of AssistantRules.ANSWER, AssistantSlack.ANSWER and AssistantService's PREFERENCE_ANSWER and STANDARDS_ANSWER: the key of the
-// receipt that answers an offer, then the offer's id.
-const OFFER_ANSWERS = ['rule-offer:', 'preference-offer:', 'standard-offer:', 'slack-offer:', 'calendar-offer:'];
+// Twins of AssistantRules.ANSWER, AssistantSlack.ANSWER, AssistantCalendar.ANSWER, AssistantActions.COMMENT_ANSWER and AssistantService's
+// PREFERENCE_ANSWER and STANDARDS_ANSWER: the key of the receipt that answers an offer, then the offer's id.
+const OFFER_ANSWERS = ['rule-offer:', 'preference-offer:', 'standard-offer:', 'slack-offer:', 'calendar-offer:', 'comment-offer:'];
 
-/** The offered rules, preferences, pull request rules and Slack messages the user already answered, by the receipts their answers left. */
+/** The offered rules, preferences, pull request rules, messages and comments the user already answered, by the receipts their answers left. */
 export function answeredOffers(items: AssistantItemDto[]): ReadonlySet<string> {
   return new Set(items.flatMap(item => {
     const key = item.kind === 'RECEIPT' ? item.key ?? '' : '';

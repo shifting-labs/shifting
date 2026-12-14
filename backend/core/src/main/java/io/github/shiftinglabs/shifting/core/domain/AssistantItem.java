@@ -31,11 +31,11 @@ import static java.util.Objects.requireNonNull;
  * preference or pull request rules the assistant showed, why a reply failed, or what a task the conversation asked for reported back.
  *
  * @param text the user's words, the reply's Markdown, a receipt's or a report's line, a list's or a draft's title, the data behind an
- *         offered rule, an offered preference's sentence, offered pull request rules one a line, or the failure's reason
+ *         offered rule, an offered preference's sentence, offered pull request rules one a line, an offered comment, or the failure's reason
  * @param visible a message's cards on screen when it was sent
  * @param onScreen a message's ref of the page the user was looking at
  * @param key a message's sender key, retained by its OPEN receipt for device ownership, or a reply's key to a task for deduplication
- * @param targets where each ref a reply names opens; only refs the conversation served
+ * @param targets where each ref a reply names opens, only refs the conversation served; or the one pull request an offered comment goes to
  * @param notReady whether a failure is the model not being ready, which Settings fixes
  * @param receipt what a receipt's action was, and what it opens
  * @param list a list's style and refs, never its rows' text
@@ -77,7 +77,7 @@ public record AssistantItem(
 {
     public enum Kind
     {
-        USER, REPLY, RECEIPT, FAILURE, LIST, DRAFT, REPORT, RULE, PREFERENCE, STANDARDS, SLACK, CALENDAR, TASK_DRAFT
+        USER, REPLY, RECEIPT, FAILURE, LIST, DRAFT, REPORT, RULE, PREFERENCE, STANDARDS, SLACK, CALENDAR, TASK_DRAFT, COMMENT
     }
 
     /** What the user picked a message to do, from the bar's choices. */
@@ -118,6 +118,7 @@ public record AssistantItem(
         checkArgument(requireNonNull(intent, "intent is null").isEmpty() || kind == Kind.USER, "only a message carries what the user picked it to do");
         checkArgument(requireNonNull(taskDraft, "taskDraft is null").isPresent() == (kind == Kind.TASK_DRAFT), "only a task draft carries where it runs");
         checkArgument(requireNonNull(target, "target is null").isEmpty() || kind == Kind.USER, "only a message points at something");
+        checkArgument(kind != Kind.COMMENT || targets.size() == 1, "an offered comment names its one pull request");
     }
 
     /** The item as a view shows it: a page's text and pointed-at code stay with the message, out of every poll. */
@@ -218,6 +219,14 @@ public record AssistantItem(
         return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.SLACK, words, ImmutableList.of(), Optional.empty(), Optional.empty(),
                 ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.of(send), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+    }
+
+    /** A comment the assistant offers on a pull request, in words the user did not write; only the user's Post sends it. */
+    public static AssistantItem comment(String conversationId, Instant at, String body, String ref, AgendaTarget pullRequest)
+    {
+        return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.COMMENT, body, ImmutableList.of(), Optional.empty(), Optional.empty(),
+                ImmutableMap.of(ref, pullRequest), false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     /** An event, a move or an email offered from the Calendar, in its exact values; only the user's click sends it. */

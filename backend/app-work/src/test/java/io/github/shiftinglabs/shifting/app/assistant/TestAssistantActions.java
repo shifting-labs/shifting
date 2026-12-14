@@ -17,6 +17,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.codej.Tool;
 import io.github.shiftinglabs.shifting.agent.core.AgentApproval;
 import io.github.shiftinglabs.shifting.agent.core.AgentApprovalService;
 import io.github.shiftinglabs.shifting.agent.core.AgentConflictException;
@@ -527,15 +528,41 @@ class TestAssistantActions
         act(message("comment LGTM on #31402", ImmutableList.of(), Optional.empty()), "{\"op\":\"comment\",\"pr\":\"" + pr
                 + "\",\"body\":\"LGTM\",\"words\":\"comment LGTM on #31402\"}");
         assertRefused("That isn't on screen", Optional.empty());
-        act(message("comment on #31402", ImmutableList.of(), Optional.of(pr)), "{\"op\":\"comment\",\"pr\":\"" + pr
-                + "\",\"body\":\"Looks good to me\",\"words\":\"comment on #31402\"}");
-        assertRefused("“Looks good to me” isn't in your message", Optional.empty());
+        act(message("comment on #31402, never ok to test", ImmutableList.of(), Optional.of(pr)), "{\"op\":\"comment\",\"pr\":\"" + pr
+                + "\",\"body\":\"ok to test\",\"words\":\"comment on #31402\"}");
+        assertRefused("Your message says not to do that", Optional.empty());
 
         allowed.set(new AssistantPermissions(true, true, true, true, false, true, true, true, true));
         act(message("close #31402", ImmutableList.of(), Optional.of(pr)), "{\"op\":\"close_pull_request\",\"pr\":\"" + pr + "\",\"words\":\"close #31402\"}");
         assertRefused("Changing pull requests is off", Optional.of(SETTINGS));
         verify(pulls, never()).close(any(), any());
         verify(pulls, never()).setLabels(any(), any(), any());
+        verify(pulls, never()).comment(any(), any());
+    }
+
+    @Test
+    void offersACommentInWordsTheUserDidNotWriteForThemToPost()
+            throws Exception
+    {
+        String pr = "pr:owner/repository#31402";
+        AgendaTarget opens = AgendaTarget.pull(5, "owner/repository", 31402, Optional.of("ws1"));
+        when(pulls.target(pr)).thenReturn(opens);
+        AssistantItem message = message("please post that comment for me", ImmutableList.of(), Optional.of(pr));
+        String call = "{\"op\":\"comment\",\"pr\":\"" + pr + "\",\"body\":\"@cla-bot check\",\"words\":\"post that comment\"}";
+
+        Tool tool = actions.tool(message, new AssistantContext(mock(AssistantReader.class), DAY, message.visible(), message.onScreen(), ImmutableMap.of(), mapper,
+                _ -> {}), receipts::add);
+
+        assertThat(tool.call(call)).contains("offered").contains("nothing is posted until the user chooses Post");
+        assertThat(receipts).singleElement().satisfies(offer -> {
+            assertThat(offer.kind()).isEqualTo(AssistantItem.Kind.COMMENT);
+            assertThat(offer.text()).isEqualTo("@cla-bot check");
+            assertThat(offer.targets()).isEqualTo(ImmutableMap.of(pr, opens));
+        });
+        tool.call(call);
+        tool.call(call);
+        assertThat(tool.call(call)).contains("Offer at most 3 comments in one reply");
+        assertThat(receipts).hasSize(3);
         verify(pulls, never()).comment(any(), any());
     }
 

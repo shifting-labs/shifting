@@ -278,6 +278,16 @@ public class AssistantController
         assistant.slackAnswered(request.conversationId(), request.itemId(), request.sent());
     }
 
+    /** What the user answered on a comment the assistant offered: Post, with the comment as offered or edited, or Not now. */
+    @PostMapping("/assistant/comments")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void commentAnswered(@RequestBody RuledRequest request)
+    {
+        checkConversation(request.conversationId());
+        checkText(request.itemId(), "itemId", REF);
+        assistant.commentAnswered(request.conversationId(), request.itemId(), request.text());
+    }
+
     /** What the user answered on an event, a move or an email the assistant offered on the Calendar. */
     @PostMapping("/assistant/calendar")
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -389,7 +399,7 @@ public class AssistantController
     public record PullActedRequest(String conversationId, String ref, String action) {}
 
     /**
-     * @param text the rule or the preference to save, as offered or as the user edited it; absent for Not now
+     * @param text the rule or the preference to save, or the comment to post, as offered or as the user edited it; absent for Not now
      */
     public record RuledRequest(String conversationId, String itemId, Optional<String> text) {}
 

@@ -193,6 +193,12 @@ class AssistantPullRequests
         return pr.done("Labeled", Optional.of(Stream.of(added, removed).filter(change -> !change.isEmpty()).collect(joining(" "))).filter(change -> !change.isEmpty()));
     }
 
+    /** Where a pull request a ref names opens, read from what Shifting holds. */
+    AgendaTarget target(String ref)
+    {
+        return resolve(ref).target();
+    }
+
     /** Comments with the user's own words, as its page's comment box does. */
     AssistantWork.Done comment(String ref, String body)
     {

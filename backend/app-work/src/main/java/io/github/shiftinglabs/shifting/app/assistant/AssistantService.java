@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.assistant;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.Iterables;
 import com.google.common.io.MoreFiles;
 import com.google.common.io.RecursiveDeleteOption;
 import io.github.shiftinglabs.codej.Access;
@@ -167,9 +168,11 @@ public class AssistantService
             Completing a task is the user's click: show the task with assistant_show list in the cards style, whose card has Complete task.
             A new issue as an Epic is the user's click too: draft it with assistant_show draft_epic for them to edit and create.
             Act on a pull request with assistant_act only when the user's latest message asks, on a pr: ref they could see: close it, mark it
-            ready, rerun its failed checks, request or take back reviews and add or remove labels the user named, comment or set its title or
-            description in text the user wrote, approve it, or merge it when their words say merge. Shifting merges only an open, approved pull
-            request whose checks pass, at the head the user last saw; its receipt says why when it can't.
+            ready, rerun its failed checks, request or take back reviews and add or remove labels the user named, set its title or description
+            in text the user wrote, comment, approve it, or merge it when their words say merge. A comment in text the user wrote posts at once;
+            one in other words, such as a comment you suggested, shows as a card that only their Post sends, so never say it was posted.
+            Shifting merges only an open, approved pull request whose checks pass, at the head the user last saw; its receipt says why when it
+            can't.
             A pull request's merge says whether it can merge now: conflicts, behind, blocked, clean, or unknown while the host works it out.
             Say nothing blocks it only when merge is clean.
             When the user asks what reviewers said on a pull request, read assistant_context discussion with its pr: ref, say what they said
@@ -569,6 +572,41 @@ public class AssistantService
                             AssistantReceipt.done(AssistantReceipt.Operation.COMMENT, Optional.empty()), key)
                     : AssistantItem.receipt(conversationId, clock.instant(), "Not sent · to " + send.to(),
                             AssistantReceipt.refused(AssistantReceipt.Operation.COMMENT, Optional.empty()), key));
+        }
+    }
+
+    /**
+     * Keeps the user's answer on a comment the assistant offered, once: posted to its pull request in the words the user left on the card, or
+     * not posted. The host is called outside the conversation's lock; a second click while it runs does nothing.
+     *
+     * @param text the comment to post, or empty for Not now
+     * @throws IllegalArgumentException when the item is not one of the conversation's offered comments
+     * @throws RuntimeException when the host did not take it; nothing is recorded, so the user can try again
+     */
+    public void commentAnswered(String conversationId, String itemId, Optional<String> text)
+    {
+        String key = AssistantActions.COMMENT_ANSWER + itemId;
+        AssistantItem offer;
+        synchronized (this) {
+            List<AssistantItem> items = store.items(conversationId);
+            offer = items.stream().filter(item -> item.id().equals(itemId) && item.kind() == AssistantItem.Kind.COMMENT).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("That is not one of this conversation's offered comments"));
+            if (items.stream().anyMatch(item -> item.key().filter(key::equals).isPresent()) || !sending.add(key)) {
+                return;
+            }
+            if (text.isEmpty()) {
+                sending.remove(key);
+                String where = AgendaRefs.numbered(Iterables.getOnlyElement(offer.targets().keySet())).map(pr -> " · " + pr.repo() + "#" + pr.number()).orElse("");
+                append(AssistantItem.receipt(conversationId, clock.instant(), "Not posted" + where,
+                        AssistantReceipt.refused(AssistantReceipt.Operation.COMMENT, Optional.empty()), key));
+                return;
+            }
+        }
+        try {
+            append(actions.postOffered(offer, text.orElseThrow(), key));
+        }
+        finally {
+            sending.remove(key);
         }
     }
 
@@ -1154,11 +1192,14 @@ public class AssistantService
             case SLACK -> "you offered a Slack message";
             case CALENDAR -> "you offered";
             case TASK_DRAFT -> "you drafted a task";
+            case COMMENT -> "you offered a comment";
         };
         String text = item.list().map(list -> item.text() + ": " + String.join(", ", list.refs()))
                 .or(() -> item.rule().map(rule -> AssistantRules.name(rule) + ": " + item.text()))
                 .or(() -> item.slack().map(send -> "to " + send.to() + ": " + item.text()))
                 .or(() -> item.taskDraft().map(draft -> "in " + draft.repository() + ": " + item.text()))
+                .or(() -> Optional.of(item).filter(offer -> offer.kind() == AssistantItem.Kind.COMMENT)
+                        .map(offer -> "on " + Iterables.getOnlyElement(offer.targets().keySet()) + ": " + offer.text()))
                 .or(() -> item.calendar().map(offer -> switch (offer.kind()) {
                     case EVENT -> "the event " + offer.title();
                     case MOVE -> "a new time for " + offer.title();

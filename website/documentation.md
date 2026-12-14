@@ -739,10 +739,15 @@ of these switches is off by default.
 such as "close #58" or "label #58 as bug". The Assistant can close or reopen
 it, mark it ready for review or turn it back into a draft, rerun its failed
 checks, ask or stop asking reviewers, add or remove labels, approve it, update
-its branch with its base, and comment or change its title or description in
-your own words. It approves only the commits you last saw, and a review draft
+its branch with its base, change its title or description in your own words,
+and comment. It approves only the commits you last saw, and a review draft
 with comments stays yours to send. Updating a branch merges its base in, or
 rebases it when you say rebase; GitLab can only rebase.
+
+A comment you write in your message, such as "comment @bot check on #58",
+posts at once. Ask it to post words it wrote, such as a comment it suggested,
+and it shows them in a card instead: change them there if you like, then
+**Post** sends them as you, or **Not now** sends nothing.
 
 Say merge to merge it, such as "merge #58". The Assistant merges only an open
 pull request that is approved with no changes requested, its checks passing, no
