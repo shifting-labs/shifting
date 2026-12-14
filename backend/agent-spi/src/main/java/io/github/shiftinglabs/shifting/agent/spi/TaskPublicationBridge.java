@@ -30,7 +30,7 @@ import static java.util.Objects.requireNonNull;
  * Shifting's own push of a development task's branch, a draft pull request for it, close of that pull request, replies to and resolving of its
  * review threads, and new issues, with Shifting's credentials, so an agent never asks the user to run git or gh by hand. Each is prepared first, from the words the
  * agent quotes; it runs at once when they are the user's own request in the current turn, and otherwise waits for an in-app Allow once / Deny card,
- * except a push the task's automation publishes after the turn anyway.
+ * except a push the task's automation publishes after the turn anyway and review-thread answers on the user's own open pull request.
  */
 public record TaskPublicationBridge(Function<Optional<String>, Prepared> push, Function<Optional<String>, Prepared> close, Supplier<String> threads,
         BiFunction<List<ThreadAnswer>, Optional<String>, Prepared> answer, BiFunction<IssueRequest, Optional<String>, Prepared> issue,
@@ -52,10 +52,11 @@ public record TaskPublicationBridge(Function<Optional<String>, Prepared> push, F
             close_task_pull_request; to reply to or resolve review threads on that pull request, use
             reply_task_pull_request_threads, first without threads to list the open ones with their commentId.
             Do not run git push, gh or glab for them, and never ask the user to run a command by hand.
-            When the user's message in this turn asks for it, pass their exact words, including the word push, close, reply
-            or resolve, in words, and Shifting acts at once. Otherwise, when this task's automation publishes pull requests,
-            push_task_branch leaves the push to Shifting's publication after the turn, with no card; anything else shows an
-            in-app Allow once / Deny card and waits for the answer. Shifting pushes the task
+            Replies on and resolving of review threads on the user's own open pull request are this task's to do: they act at
+            once, with no card. Otherwise, when the user's message in this turn asks for it, pass their exact words, including
+            the word push, close, reply or resolve, in words, and Shifting acts at once. Without such words, when this task's
+            automation publishes pull requests, push_task_branch leaves the push to Shifting's publication after the turn, with
+            no card; anything else shows an in-app Allow once / Deny card and waits for the answer. Shifting pushes the task
             branch's committed head with its own credentials, replacing only commits this task once had, and closes only
             this task's own open pull request. Report the result faithfully. A refusal, denial or expired approval does
             nothing; do not retry without a new user request. If you end the turn asking whether Shifting should push or

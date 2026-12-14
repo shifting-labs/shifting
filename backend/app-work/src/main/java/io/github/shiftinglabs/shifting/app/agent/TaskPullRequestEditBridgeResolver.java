@@ -47,7 +47,8 @@ public class TaskPullRequestEditBridgeResolver
                 .filter(turn -> turn.developmentOrigin().isEmpty() && turn.cancellationRequestedAt().isEmpty())
                 .map(turn -> new TaskPullRequestEditBridge(
                         edit -> publications.getObject().updateDescription(id, turn.id(), edit),
-                        (title, said) -> publications.getObject().retitle(id, turn.id(), title, said),
+                        (title, said) -> publications.getObject().retitle(id, turn.id(), title),
+                        (labels, said) -> publications.getObject().setLabels(id, turn.id(), labels),
                         (draft, said) -> publications.getObject().setDraft(id, turn.id(), draft, said),
                         (reviewers, said) -> publications.getObject().requestReviewers(id, turn.id(), reviewers, said),
                         (body, said) -> publications.getObject().comment(id, turn.id(), body, said)));

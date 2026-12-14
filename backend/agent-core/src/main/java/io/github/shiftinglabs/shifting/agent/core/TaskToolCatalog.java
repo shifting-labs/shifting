@@ -212,7 +212,8 @@ public final class TaskToolCatalog
     private static final String WORDS_SCHEMA = json(ToolSchemas.object(ImmutableMap.of("words", WORDS)));
     private static final String THREADS_DESCRIPTION = "Without threads, list the open review threads on this task's pull request; with threads, reply to, resolve, "
             + "or both, up to " + TaskPublicationBridge.MAXIMUM_THREADS + " of them by commentId as the user. "
-            + "Writes run at once on the user's own words in this turn, else wait for an in-app Allow once / Deny approval; root agent only";
+            + "Writes run at once on the user's own open pull request or on the user's own words in this turn, else wait for an in-app Allow once / Deny approval; "
+            + "root agent only";
     private static final Set<String> THREAD_FIELDS = ImmutableSet.of("commentId", "body", "resolve");
     private static final String THREADS_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
             "threads", ImmutableMap.of("type", "array", "minItems", 1, "maxItems", TaskPublicationBridge.MAXIMUM_THREADS, "items", ToolSchemas.object(ImmutableMap.of(
@@ -240,16 +241,21 @@ public final class TaskToolCatalog
             "body", ImmutableMap.of("type", "string", "maxLength", TaskPublicationBridge.MAXIMUM_PULL_REQUEST_BODY_CHARACTERS),
             "words", WORDS), "title", "body"));
     private static final String PULL_REQUEST_ARGUMENTS = "Give title and body, and optionally the user's words";
-    private static final String PULL_REQUEST_EDIT_DESCRIPTION = "Replace this task's existing PR description, checking expectedBody against the current full body. "
-            + "Runs on the user's own words in this turn or after an in-app Allow once / Deny preview; root agent only";
+    private static final String RUNS_ON_OWN = "Runs at once on the user's own open pull request; root agent only";
+    private static final String PULL_REQUEST_EDIT_DESCRIPTION = "Replace this task's own open PR description, checking expectedBody against the current full body. "
+            + RUNS_ON_OWN;
     private static final String PULL_REQUEST_EDIT_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
             "expectedBody", ImmutableMap.of("type", "string", "maxLength", TaskPullRequestEditBridge.MAXIMUM_BODY_CHARACTERS),
-            "body", ImmutableMap.of("type", "string", "maxLength", TaskPullRequestEditBridge.MAXIMUM_BODY_CHARACTERS),
-            "words", WORDS), "expectedBody", "body"));
+            "body", ImmutableMap.of("type", "string", "maxLength", TaskPullRequestEditBridge.MAXIMUM_BODY_CHARACTERS)), "expectedBody", "body"));
     private static final String RUNS_ON_WORDS = "Runs at once on the user's own words in this turn, else waits for an in-app Allow once / Deny approval; root agent only";
-    private static final String TITLE_DESCRIPTION = "Rename this task's own open pull request, keeping its description and branch. " + RUNS_ON_WORDS;
+    private static final String TITLE_DESCRIPTION = "Rename this task's own open pull request, keeping its description and branch. " + RUNS_ON_OWN;
     private static final String TITLE_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
-            "title", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", TaskPullRequestEditBridge.MAXIMUM_TITLE_CHARACTERS), "words", WORDS), "title"));
+            "title", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", TaskPullRequestEditBridge.MAXIMUM_TITLE_CHARACTERS)), "title"));
+    private static final String LABELS_DESCRIPTION = "Set the complete label list of this task's own open pull request; read its labels first and keep the ones that stay. "
+            + RUNS_ON_OWN;
+    private static final String LABELS_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
+            "labels", ImmutableMap.of("type", "array", "maxItems", TaskPullRequestEditBridge.MAXIMUM_LABELS,
+                    "items", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 100))), "labels"));
     private static final String READY_DESCRIPTION = "Mark this task's own draft pull request ready for review. " + RUNS_ON_WORDS;
     private static final String DRAFT_DESCRIPTION = "Turn this task's own open pull request back into a draft. " + RUNS_ON_WORDS;
     private static final String REVIEWERS_DESCRIPTION = "Ask people (logins) or teams (org/team) to review this task's own open pull request. " + RUNS_ON_WORDS;
@@ -472,6 +478,11 @@ public final class TaskToolCatalog
                             String title = text(input, "title", TaskPullRequestEditBridge.MAXIMUM_TITLE_CHARACTERS);
                             return (bridge, words) -> bridge.retitle().apply(title, words);
                         }, "title"));
+                tools.add(pullRequestChangeTool(taskId, approvals, TaskPullRequestEditBridge.LABELS_TOOL_NAME, LABELS_DESCRIPTION, LABELS_SCHEMA, "Set task PR labels",
+                        "The labels were not changed.", input -> {
+                            List<String> labels = labels(input.get("labels"));
+                            return (bridge, words) -> bridge.labels().apply(labels, words);
+                        }, "labels"));
                 tools.add(pullRequestChangeTool(taskId, approvals, TaskPullRequestEditBridge.READY_TOOL_NAME, READY_DESCRIPTION, WORDS_SCHEMA,
                         "Mark task PR ready for review", "It is still a draft.", _ -> (bridge, words) -> bridge.draft().apply(false, words)));
                 tools.add(pullRequestChangeTool(taskId, approvals, TaskPullRequestEditBridge.DRAFT_TOOL_NAME, DRAFT_DESCRIPTION, WORDS_SCHEMA,
@@ -916,11 +927,11 @@ public final class TaskToolCatalog
     private Tool pullRequestEditTool(String taskId, AgentApprovalHandler approvals)
     {
         return Tool.withSchema(TaskPullRequestEditBridge.TOOL_NAME, PULL_REQUEST_EDIT_DESCRIPTION, PULL_REQUEST_EDIT_SCHEMA, arguments -> {
-            String invalid = "Supply expectedBody, body, and optionally the user's words";
+            String invalid = "Supply expectedBody and body";
             JsonNode input = input(arguments, invalid);
-            Optional<String> words = words(input, invalid, "expectedBody", "body");
+            words(input, invalid, "expectedBody", "body");
             checkArgument(input.path("expectedBody").isTextual() && input.path("body").isTextual(), invalid);
-            TaskPullRequestEditBridge.Edit edit = new TaskPullRequestEditBridge.Edit(input.get("expectedBody").textValue(), input.get("body").textValue(), words);
+            TaskPullRequestEditBridge.Edit edit = new TaskPullRequestEditBridge.Edit(input.get("expectedBody").textValue(), input.get("body").textValue());
             try {
                 TaskPublicationBridge.Prepared prepared = pullRequestEdits.resolve(taskId)
                         .orElseThrow(() -> new IllegalStateException("PR description editing is no longer available")).prepare().apply(edit);
@@ -959,6 +970,18 @@ public final class TaskToolCatalog
         JsonNode value = input.get(field);
         checkArgument(value.isTextual() && !value.asText().isBlank() && value.asText().length() <= maximum, "%s must be text of at most %s characters", field, maximum);
         return value.asText();
+    }
+
+    private static List<String> labels(JsonNode labels)
+    {
+        checkArgument(labels != null && labels.isArray() && labels.size() <= TaskPullRequestEditBridge.MAXIMUM_LABELS, "labels must list at most %s label names",
+                TaskPullRequestEditBridge.MAXIMUM_LABELS);
+        ImmutableList.Builder<String> names = ImmutableList.builder();
+        for (JsonNode label : labels) {
+            checkArgument(label.isTextual() && !label.asText().isBlank() && label.asText().length() <= 100, "Each label must be a name of at most 100 characters");
+            names.add(label.asText().strip());
+        }
+        return names.build();
     }
 
     private static List<String> reviewers(JsonNode reviewers)

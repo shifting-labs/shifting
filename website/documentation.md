@@ -1607,35 +1607,34 @@ or **Close task pull request** card asks first. A push sends only committed work
 and stops if the branch has commits the task never had. Closing keeps the
 branch.
 
-Without **Auto-Draft PR**, ask the agent to open a PR for the task, and Shifting
-pushes its committed work and opens a draft PR with the agent's title and
-description. When your message asks to open or create the PR, it runs at once;
-otherwise a **Create task pull request** card shows the complete PR first. A
-branch that already has a PR doesn't get a second one.
+For a task that only commits, such as one a rule started, ask the agent to
+open a PR for the task, and Shifting pushes its committed work and opens a draft
+PR with the agent's title and description. When your message asks to open or
+create the PR, it runs at once; otherwise a **Create task pull request** card
+shows the complete PR first. A branch that already has a PR doesn't get a
+second one.
 
-Ask it to reply to or resolve review threads on its PR the same way. It reads
-the open threads from GitHub first. When your message says reply or resolve,
-it posts at once; otherwise a **Reply on task pull request** card shows every
-reply and asks first. Words that ask only for replies don't resolve threads.
+The agent can reply to and resolve review threads on its PR. It reads the open
+threads from GitHub first. On your own open PR it posts at once. On someone
+else's PR it posts at once when your message says reply or resolve; otherwise a
+**Reply on task pull request** card shows every reply and asks first. Words that
+ask only for replies don't resolve threads.
 
 The task's agent can look up current PR titles and descriptions, search open or
 merged PRs, and find merged PRs containing a commit. These reads use the
 workspace's selected hosting account, including other repositories on that same
 server, so you can ask it to find the source PR for a backport.
 
-Ask it to update its own linked PR's description, such as adding a source PR
-link. An explicit description-edit request in the current turn can authorize
-the edit; otherwise an **Update task PR description** card shows the full
-replacement and asks for **Allow once**. Shifting reads the current description
-before writing and stops if someone changed it while the update was being
-prepared. The agent keeps the other sections and verifies the saved description
-afterwards.
+On your own open PR, the agent keeps the description, title and labels current
+without asking, such as adding a source PR link or a backport label. Shifting
+reads the current description before writing and stops if someone changed it
+meanwhile. The agent keeps the other sections and verifies what was saved.
 
-Ask it to rename its PR, mark it ready for review or turn it back into a draft,
-ask people or teams to review it, or comment on it. When your message says
-title, ready, draft, or comment, or says review and names each reviewer, it
-acts at once; otherwise a card such as **Rename task PR** shows the change and
-asks first. Only a comment can go on a PR someone else opened.
+Ask it to mark its PR ready for review or turn it back into a draft, ask people
+or teams to review it, or comment on it. When your message says ready, draft, or
+comment, or says review and names each reviewer, it acts at once; otherwise a
+card such as **Mark task PR ready for review** shows the change and asks first.
+Only a comment can go on a PR someone else opened.
 
 Ask it to create a GitHub or GitLab issue, such as “Create an issue for this
 bug” or “Post the drafted bug report to owner/project”. It can use this

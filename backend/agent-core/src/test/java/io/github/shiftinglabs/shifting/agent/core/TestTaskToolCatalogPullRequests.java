@@ -64,13 +64,14 @@ class TestTaskToolCatalogPullRequests
         return "Read current PR";
     })));
     private final List<String> changes = new CopyOnWriteArrayList<>();
+    private final AtomicReference<Optional<String>> descriptionAuthorization = new AtomicReference<>(Optional.empty());
     private final AtomicReference<Optional<TaskPullRequestEditBridge>> edit = new AtomicReference<>(Optional.of(new TaskPullRequestEditBridge(request -> {
         edits.add(request);
         return new TaskPublicationBridge.Prepared("Update owner/repo#7\n" + request.body(), () -> {
             writes.incrementAndGet();
             return "Updated PR #7 description";
-        }, request.words().filter("update its description"::equals));
-    }, (title, words) -> change("title " + title, words), (draft, words) -> change("draft " + draft, words),
+        }, descriptionAuthorization.get());
+    }, (title, words) -> change("title " + title, words), (labels, words) -> change("labels " + labels, words), (draft, words) -> change("draft " + draft, words),
             (reviewers, words) -> change("reviewers " + reviewers, words), (body, words) -> change("comment " + body, words))));
     private final TaskToolCatalog catalog = AgentTaskFixtures.toolCatalog()
             .pullRequestLookups(taskId -> lookup.get())
@@ -204,13 +205,13 @@ class TestTaskToolCatalogPullRequests
     }
 
     @Test
-    void wordsAuthorizedByTheApplicationNeedNoAdditionalApproval()
+    void anEditTheApplicationAuthorizedNeedsNoApproval()
             throws Exception
     {
-        assertThat(tools(failing()).get(TaskPullRequestEditBridge.TOOL_NAME)
-                .call("{\"expectedBody\":\"Before\",\"body\":\"\",\"words\":\"update its description\"}"))
+        descriptionAuthorization.set(Optional.of("it is your own open pull request"));
+        assertThat(tools(failing()).get(TaskPullRequestEditBridge.TOOL_NAME).call("{\"expectedBody\":\"Before\",\"body\":\"\"}"))
                 .isEqualTo("Updated PR #7 description");
-        assertThat(edits).containsExactly(new TaskPullRequestEditBridge.Edit("Before", "", Optional.of("update its description")));
+        assertThat(edits).containsExactly(new TaskPullRequestEditBridge.Edit("Before", ""));
         assertThat(writes).hasValue(1);
     }
 
@@ -244,8 +245,8 @@ class TestTaskToolCatalogPullRequests
     void offersEachPullRequestChangeToTheRootAgentOnly()
     {
         Map<String, Tool> tools = tools(failing());
-        for (String name : ImmutableList.of(TaskPullRequestEditBridge.TITLE_TOOL_NAME, TaskPullRequestEditBridge.READY_TOOL_NAME, TaskPullRequestEditBridge.DRAFT_TOOL_NAME,
-                TaskPullRequestEditBridge.REVIEWERS_TOOL_NAME, TaskPullRequestEditBridge.COMMENT_TOOL_NAME)) {
+        for (String name : ImmutableList.of(TaskPullRequestEditBridge.TITLE_TOOL_NAME, TaskPullRequestEditBridge.LABELS_TOOL_NAME, TaskPullRequestEditBridge.READY_TOOL_NAME,
+                TaskPullRequestEditBridge.DRAFT_TOOL_NAME, TaskPullRequestEditBridge.REVIEWERS_TOOL_NAME, TaskPullRequestEditBridge.COMMENT_TOOL_NAME)) {
             assertThat(tools.get(name).subagents()).as(name).isFalse();
         }
         assertThat(catalog.forSession("task", new AgentPermissionScope(AgentPermissionPolicy.CI_AUTOFIX, SessionAccess.FULL, false, true), failing()).tools())
@@ -259,13 +260,16 @@ class TestTaskToolCatalogPullRequests
         Map<String, Tool> tools = tools(failing());
         assertThat(tools.get(TaskPullRequestEditBridge.TITLE_TOOL_NAME).call("{\"title\":\"Remove redundant executeExclusively\",\"words\":\"change the title\"}"))
                 .isEqualTo("did title Remove redundant executeExclusively");
+        assertThat(tools.get(TaskPullRequestEditBridge.LABELS_TOOL_NAME).call("{\"labels\":[\" bug \",\"backport\"],\"words\":\"label it\"}"))
+                .isEqualTo("did labels [bug, backport]");
+        assertThat(tools.get(TaskPullRequestEditBridge.LABELS_TOOL_NAME).call("{\"labels\":[],\"words\":\"clear the labels\"}")).isEqualTo("did labels []");
         assertThat(tools.get(TaskPullRequestEditBridge.READY_TOOL_NAME).call("{\"words\":\"mark it ready\"}")).isEqualTo("did draft false");
         assertThat(tools.get(TaskPullRequestEditBridge.DRAFT_TOOL_NAME).call("{\"words\":\"make it a draft\"}")).isEqualTo("did draft true");
         assertThat(tools.get(TaskPullRequestEditBridge.REVIEWERS_TOOL_NAME).call("{\"reviewers\":[\" alice \",\"org/team\"],\"words\":\"ask alice and org/team to review\"}"))
                 .isEqualTo("did reviewers [alice, org/team]");
         assertThat(tools.get(TaskPullRequestEditBridge.COMMENT_TOOL_NAME).call("{\"body\":\"Rebased\",\"words\":\"comment that it's rebased\"}"))
                 .isEqualTo("did comment Rebased");
-        assertThat(changes).hasSize(5);
+        assertThat(changes).hasSize(7);
     }
 
     @Test
@@ -286,11 +290,13 @@ class TestTaskToolCatalogPullRequests
 
     @ParameterizedTest
     @ValueSource(strings = {"{}", "{\"title\":\" \"}", "{\"title\":7}", "{\"title\":\"New\",\"number\":8}",
-            "{\"reviewers\":[]}", "{\"reviewers\":[\"\"]}", "{\"reviewers\":\"alice\"}", "{\"body\":\"\"}", "{\"draft\":true}"})
+            "{\"reviewers\":[]}", "{\"reviewers\":[\"\"]}", "{\"reviewers\":\"alice\"}", "{\"body\":\"\"}", "{\"draft\":true}",
+            "{\"labels\":\"bug\"}", "{\"labels\":[\" \"]}", "{\"labels\":[\"bug\"],\"title\":\"New\"}"})
     void invalidChangesPrepareNothing(String arguments)
     {
         Map<String, Tool> tools = tools(failing());
-        String name = arguments.contains("reviewers") ? TaskPullRequestEditBridge.REVIEWERS_TOOL_NAME : arguments.contains("body") ? TaskPullRequestEditBridge.COMMENT_TOOL_NAME
+        String name = arguments.contains("labels") ? TaskPullRequestEditBridge.LABELS_TOOL_NAME
+                : arguments.contains("reviewers") ? TaskPullRequestEditBridge.REVIEWERS_TOOL_NAME : arguments.contains("body") ? TaskPullRequestEditBridge.COMMENT_TOOL_NAME
                 : arguments.contains("draft") ? TaskPullRequestEditBridge.READY_TOOL_NAME : TaskPullRequestEditBridge.TITLE_TOOL_NAME;
         assertThatThrownBy(() -> tools.get(name).call(arguments)).isInstanceOf(IllegalArgumentException.class);
         assertThat(changes).isEmpty();

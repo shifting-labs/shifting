@@ -64,7 +64,6 @@ import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestIdentity;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
-import io.github.shiftinglabs.shifting.core.domain.PullRequestTask;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.UserWords;
 import io.github.shiftinglabs.shifting.core.domain.WorkItem;
@@ -164,6 +163,7 @@ class TestTaskPublicationService
     private String body = "Keep this context.\n\nRelated work: original commit.";
     private String prTitle = "Old title";
     private boolean prDraft = true;
+    private List<String> prLabels = ImmutableList.of("stale");
 
     @BeforeEach
     void setUp()
@@ -415,8 +415,8 @@ class TestTaskPublicationService
     {
         String expected = body;
         String replacement = expected + "\nSource PR: https://github.com/source/repo/pull/7";
-        Prepared prepared = service.updateDescription(id, turn.id(), new Edit(expected, replacement, Optional.empty()));
-        assertThat(prepared.authorization()).isEmpty();
+        Prepared prepared = service.updateDescription(id, turn.id(), new Edit(expected, replacement));
+        assertThat(prepared.authorization()).contains("it is your own open pull request");
         assertThat(prepared.description()).contains("https://github.com/owner/repo", "PR #11", "as contributor", replacement);
         verify(requests, never()).updateDescription(any(), any());
         assertThat(prepared.execute().get()).isEqualTo("Updated the description of PR #11.");
@@ -429,7 +429,7 @@ class TestTaskPublicationService
     @Test
     void anAlreadyAppliedDescriptionNeedsNeitherApprovalNorAnotherWrite()
     {
-        Prepared prepared = service.updateDescription(id, turn.id(), new Edit("older body", body, Optional.empty()));
+        Prepared prepared = service.updateDescription(id, turn.id(), new Edit("older body", body));
         assertThat(prepared.authorization()).contains("nothing to update");
         assertThat(prepared.execute().get()).contains("already has that description", "nothing was changed");
         verify(requests, never()).updateDescription(any(), any());
@@ -438,9 +438,9 @@ class TestTaskPublicationService
     @Test
     void refusesStaleDescriptionsBeforePreparationAndAfterApproval()
     {
-        assertThatThrownBy(() -> service.updateDescription(id, turn.id(), new Edit("outdated", "replacement", Optional.empty())))
+        assertThatThrownBy(() -> service.updateDescription(id, turn.id(), new Edit("outdated", "replacement")))
                 .hasMessageContaining("description changed");
-        Prepared prepared = service.updateDescription(id, turn.id(), new Edit(body, "replacement", Optional.empty()));
+        Prepared prepared = service.updateDescription(id, turn.id(), new Edit(body, "replacement"));
         body = "Someone else's edit";
         assertThatThrownBy(() -> prepared.execute().get()).hasMessageContaining("description changed");
         verify(requests, never()).updateDescription(any(), any());
@@ -449,7 +449,7 @@ class TestTaskPublicationService
     @Test
     void descriptionUpdatesStayWithTheTasksOwnOpenLinkedPullRequest()
     {
-        Edit edit = new Edit(body, "replacement", Optional.empty());
+        Edit edit = new Edit(body, "replacement");
         author = "someone-else";
         assertThatThrownBy(() -> service.updateDescription(id, turn.id(), edit)).hasMessageContaining("Only your own");
         author = "contributor";
@@ -463,7 +463,7 @@ class TestTaskPublicationService
     @Test
     void descriptionApprovalCannotBeReusedAfterTheHeadAccountOrAssignmentChanges()
     {
-        Edit edit = new Edit(body, "replacement", Optional.empty());
+        Edit edit = new Edit(body, "replacement");
         Prepared changedHead = service.updateDescription(id, turn.id(), edit);
         pullRequestHead = OLD;
         assertThatThrownBy(() -> changedHead.execute().get()).hasMessageContaining("pull request changed");
@@ -482,7 +482,7 @@ class TestTaskPublicationService
     @Test
     void queuedInputAndCancellationWithdrawDescriptionApproval()
     {
-        Edit edit = new Edit(body, "replacement", Optional.empty());
+        Edit edit = new Edit(body, "replacement");
         Prepared queued = service.updateDescription(id, turn.id(), edit);
         QueuedAgentInput input = mock(QueuedAgentInput.class, withSettings().mockMaker(MockMakers.INLINE));
         when(input.state()).thenReturn(QueuedAgentInput.State.QUEUED);
@@ -499,25 +499,25 @@ class TestTaskPublicationService
     void anUnverifiedDescriptionIsAnUnknownOutcome()
     {
         doNothing().when(requests).updateDescription(any(), any());
-        Prepared prepared = service.updateDescription(id, turn.id(), new Edit(body, "replacement", Optional.empty()));
+        Prepared prepared = service.updateDescription(id, turn.id(), new Edit(body, "replacement"));
         assertThatThrownBy(() -> prepared.execute().get()).hasMessageContaining("Remote result unknown", "not verified");
     }
 
     @Test
     void descriptionFailuresDoNotExposeRemoteCredentials()
     {
-        Prepared prepared = service.updateDescription(id, turn.id(), new Edit(body, "replacement", Optional.empty()));
+        Prepared prepared = service.updateDescription(id, turn.id(), new Edit(body, "replacement"));
         doThrow(new IllegalStateException("remote failure with secret-token")).when(requests).updateDescription(any(), any());
         assertThatThrownBy(() -> prepared.execute().get()).hasMessageContaining("outcome unknown").hasMessageNotContaining("secret-token");
         when(contents.description(any(), eq(11))).thenThrow(new IllegalStateException("https://secret-token@example.test/repo"));
-        assertThatThrownBy(() -> service.updateDescription(id, turn.id(), new Edit(body, "replacement", Optional.empty())))
+        assertThatThrownBy(() -> service.updateDescription(id, turn.id(), new Edit(body, "replacement")))
                 .hasMessageContaining("Unable to read").hasMessageNotContaining("secret-token");
     }
 
     @Test
     void hostingSelectionFailuresDoNotExposeCredentialsDuringDescriptionUpdates()
     {
-        Edit edit = new Edit(body, "replacement", Optional.empty());
+        Edit edit = new Edit(body, "replacement");
         Prepared prepared = service.updateDescription(id, turn.id(), edit);
         when(hosting.captureRead("workspace")).thenThrow(new IllegalStateException("https://secret-token@example.test/repo"));
         assertThatThrownBy(() -> service.updateDescription(id, turn.id(), edit))
@@ -525,46 +525,6 @@ class TestTaskPublicationService
         assertThatThrownBy(() -> prepared.execute().get())
                 .hasMessageContaining("Unable to read", "workspace's hosting account").hasMessageNotContaining("secret-token");
         verify(requests, never()).updateDescription(any(), any());
-    }
-
-    @Test
-    void descriptionEditsNeedTheUsersOwnRequestForThatAction()
-    {
-        TaskLogStore logs = mock(TaskLogStore.class);
-        PullRequestTaskStore assignments = mock(PullRequestTaskStore.class);
-        TaskTurnWords currentWords = new TaskTurnWords(turns, logs, mock(IssueDevelopmentStore.class), mock(JiraIssueTaskStore.class), assignments);
-        TaskPublicationService currentService = new TaskPublicationService(replacements, turns, queue, git, hosting, integrations, ownership, requests,
-                refresh, currentWords, workItems);
-        when(turns.list(id)).thenReturn(ImmutableList.of(turn));
-        for (String said : ImmutableList.of("Please put the source PR in the PR description additional context", "Update the PR description",
-                "Add the source link to the description", "Remove the outdated link from the description")) {
-            userSaid(logs, said);
-            assertThat(currentService.updateDescription(id, turn.id(), new Edit(body, "replacement", Optional.of(said))).authorization())
-                    .as(said).contains("the user asked: “" + said + "”");
-        }
-        for (String said : ImmutableList.of("read the description", "do not update the description", "push it", "read the description and update the code",
-                "never put the source PR in the description", "do not add a link to the PR description")) {
-            userSaid(logs, said);
-            assertThat(currentService.updateDescription(id, turn.id(), new Edit(body, "replacement", Optional.of(said))).authorization()).as(said).isEmpty();
-        }
-        for (String message : ImmutableList.of("Should I update the PR description?", "Read the code first, then update the PR description",
-                "Do not update the PR description")) {
-            userSaid(logs, message);
-            assertThat(currentService.updateDescription(id, turn.id(), new Edit(body, "replacement", Optional.of("update the PR description"))).authorization())
-                    .as(message).isEmpty();
-        }
-        for (String message : ImmutableList.of("Update the description of PR #8", "Update the description of owner/repo PR #8",
-                "Update the description at https://github.com/owner/repo/pull/8")) {
-            userSaid(logs, message);
-            for (String quote : ImmutableList.of(message, "Update the description")) {
-                assertThat(currentService.updateDescription(id, turn.id(), new Edit(body, "replacement", Optional.of(quote))).authorization())
-                        .as("%s quoted from %s", quote, message).isEmpty();
-            }
-        }
-        String said = "Update the PR description";
-        userSaid(logs, said);
-        when(assignments.findByTaskId(id.toString())).thenReturn(Optional.of(new PullRequestTask(id.toString(), "workspace", "owner/repo", 11, said)));
-        assertThat(currentService.updateDescription(id, turn.id(), new Edit(body, "replacement", Optional.of(said))).authorization()).isEmpty();
     }
 
     @Test
@@ -607,6 +567,45 @@ class TestTaskPublicationService
         Prepared resolved = service.answerThreads(id, turn.id(), ImmutableList.of(new ThreadAnswer(201, Optional.empty(), true)), Optional.empty());
         assertThat(resolved.authorization()).isPresent();
         assertThat(resolved.execute().get()).isEqualTo("Those threads are already resolved; nothing was changed.");
+    }
+
+    @Test
+    void answersThreadsOnTheUsersOwnOpenPullRequestWithoutACard()
+    {
+        PullRequestRead route = threads();
+        PullRequestDetail detail = requests.refreshForAction(route);
+        when(detail.author()).thenReturn("contributor");
+        when(detail.state()).thenReturn("open");
+        Prepared prepared = service.answerThreads(id, turn.id(), ImmutableList.of(new ThreadAnswer(101, Optional.of("Fixed in abc."), true)), Optional.empty());
+        assertThat(prepared.authorization()).contains("it is your own open pull request");
+        assertThat(prepared.execute().get()).isEqualTo("Replied on thread 101. Resolved thread 101.");
+
+        when(detail.author()).thenReturn("someone-else");
+        assertThat(service.answerThreads(id, turn.id(), ImmutableList.of(new ThreadAnswer(101, Optional.of("Fixed."), false)), Optional.empty()).authorization())
+                .isEmpty();
+    }
+
+    @Test
+    void setsTheLabelsOfTheUsersOwnPullRequestWithoutACardAndVerifiesThem()
+    {
+        PullRequestRead route = pullRequest();
+        doAnswer(call -> {
+            prLabels = call.<Optional<List<String>>>getArgument(2).orElseThrow();
+            return null;
+        }).when(requests).updateMetadata(eq(route), eq(Optional.empty()), any());
+        Prepared prepared = service.setLabels(id, turn.id(), ImmutableList.of("bug", "backport"));
+        assertThat(prepared.description()).isEqualTo("Set the labels of https://github.com/owner/repo PR #11 as contributor to bug, backport, replacing stale.");
+        assertThat(prepared.authorization()).contains("it is your own open pull request");
+        assertThat(prepared.execute().get()).isEqualTo("Set the labels of PR #11 to bug, backport.");
+        verify(requests).updateMetadata(route, Optional.empty(), Optional.of(ImmutableList.of("bug", "backport")));
+        assertThat(service.setLabels(id, turn.id(), ImmutableList.of("backport", "bug")).execute().get()).contains("already has those labels");
+
+        Prepared stale = service.setLabels(id, turn.id(), ImmutableList.of());
+        prLabels = ImmutableList.of("someone's");
+        assertThatThrownBy(() -> stale.execute().get()).hasMessageContaining("labels changed");
+        author = "someone-else";
+        assertThatThrownBy(() -> service.setLabels(id, turn.id(), ImmutableList.of("bug"))).hasMessageContaining("Only your own");
+        verify(requests, times(1)).updateMetadata(any(), any(), any());
     }
 
     @Test
@@ -674,14 +673,14 @@ class TestTaskPublicationService
             prTitle = call.getArgument(1);
             return null;
         }).when(requests).updateTitle(eq(route), any());
-        Prepared prepared = service.retitle(id, turn.id(), " Remove redundant executeExclusively ", Optional.empty());
+        Prepared prepared = service.retitle(id, turn.id(), " Remove redundant executeExclusively ");
         assertThat(prepared.description()).isEqualTo("Rename https://github.com/owner/repo PR #11 as contributor from “Old title” to “Remove redundant executeExclusively”. "
                 + "Its description and branch are kept.");
-        assertThat(prepared.authorization()).isEmpty();
+        assertThat(prepared.authorization()).contains("it is your own open pull request");
         verify(requests, never()).updateTitle(any(), any());
         assertThat(prepared.execute().get()).isEqualTo("Renamed PR #11 to “Remove redundant executeExclusively”.");
         verify(requests).updateTitle(route, "Remove redundant executeExclusively");
-        Prepared again = service.retitle(id, turn.id(), "Remove redundant executeExclusively", Optional.empty());
+        Prepared again = service.retitle(id, turn.id(), "Remove redundant executeExclusively");
         assertThat(again.authorization()).isPresent();
         assertThat(again.execute().get()).contains("already has that title");
         verify(requests, times(1)).updateTitle(any(), any());
@@ -691,11 +690,11 @@ class TestTaskPublicationService
     void aRenameRefusesATitleChangedMeanwhileAndAnUnverifiedResult()
     {
         PullRequestRead route = pullRequest();
-        Prepared prepared = service.retitle(id, turn.id(), "New", Optional.empty());
+        Prepared prepared = service.retitle(id, turn.id(), "New");
         prTitle = "Someone else's title";
         assertThatThrownBy(() -> prepared.execute().get()).hasMessageContaining("title changed");
         verify(requests, never()).updateTitle(any(), any());
-        Prepared unverified = service.retitle(id, turn.id(), "New", Optional.empty());
+        Prepared unverified = service.retitle(id, turn.id(), "New");
         assertThatThrownBy(() -> unverified.execute().get()).hasMessageContaining("Remote result unknown");
         verify(requests).updateTitle(route, "New");
     }
@@ -741,8 +740,6 @@ class TestTaskPublicationService
         pullRequest();
         when(words.authorize(eq(id), eq(turn.id()), any(), anyString())).thenAnswer(call -> UserWords.names(call.<Optional<String>>getArgument(2).orElse(""),
                 call.getArgument(3)) ? call.getArgument(2) : Optional.empty());
-        assertThat(service.retitle(id, turn.id(), "New", Optional.of("change the title")).authorization()).contains("the user asked: “change the title”");
-        assertThat(service.retitle(id, turn.id(), "New", Optional.of("mark it ready")).authorization()).isEmpty();
         assertThat(service.setDraft(id, turn.id(), false, Optional.of("mark it ready")).authorization()).contains("the user asked: “mark it ready”");
         assertThat(service.setDraft(id, turn.id(), false, Optional.of("change the title")).authorization()).isEmpty();
         assertThat(service.requestReviewers(id, turn.id(), ImmutableList.of("alice"), Optional.of("ask @alice to review")).authorization()).isPresent();
@@ -769,12 +766,12 @@ class TestTaskPublicationService
     {
         pullRequest();
         author = "someone-else";
-        assertThatThrownBy(() -> service.retitle(id, turn.id(), "New", Optional.empty())).hasMessageContaining("Only your own");
+        assertThatThrownBy(() -> service.retitle(id, turn.id(), "New")).hasMessageContaining("Only your own");
         assertThatThrownBy(() -> service.requestReviewers(id, turn.id(), ImmutableList.of("alice"), Optional.empty())).hasMessageContaining("Only your own");
         author = "contributor";
         Prepared prepared = service.setDraft(id, turn.id(), false, Optional.empty());
         state = PullRequestIdentity.State.CLOSED;
-        assertThatThrownBy(() -> service.retitle(id, turn.id(), "New", Optional.empty())).hasMessageContaining("not open");
+        assertThatThrownBy(() -> service.retitle(id, turn.id(), "New")).hasMessageContaining("not open");
         assertThatThrownBy(() -> prepared.execute().get()).hasMessageContaining("not open");
         when(ownership.linkedPullRequest(task)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.comment(id, turn.id(), "Rebased", Optional.empty())).hasMessageContaining("no linked pull request");
@@ -793,6 +790,7 @@ class TestTaskPublicationService
         when(detail.draft()).thenAnswer(_ -> prDraft);
         when(detail.state()).thenAnswer(_ -> state == PullRequestIdentity.State.OPEN ? "open" : "closed");
         when(detail.author()).thenAnswer(_ -> author);
+        when(detail.labels()).thenAnswer(_ -> prLabels.stream().map(name -> new PullRequestDetail.Label(name, "ffffff")).collect(ImmutableList.toImmutableList()));
         when(requests.refreshForAction(route)).thenReturn(detail);
         return route;
     }

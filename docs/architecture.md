@@ -1398,7 +1398,9 @@ Agent tools never receive hosting credentials, so the same turns push the task
 branch and close the task's own pull request through task-scoped tools rather
 than handing commands to the user. Each action is prepared with what it will
 write and runs on the user's own words in that turn that name it, or else after a
-one-shot approval. A push that the turn's accepted automation publishes anyway
+one-shot approval. On the user's own open pull request, the task keeps the
+description, title and labels current and answers review threads without
+either: that is the task's standing job, granted when the user starts it. A push that the turn's accepted automation publishes anyway
 needs neither: delivery makes it after the turn, behind its privacy inspection.
 Words count only when they appear in a message the user sent
 in the active turn and that message does not say not to; turns the application
@@ -1415,9 +1417,10 @@ Task-scoped hosting tools also read current pull-request descriptions, search
 open or merged requests, and find merged requests containing a commit. They use
 the workspace's selected account and server, including for other repositories;
 remote text remains reference data rather than action authority. An attended
-development task can update its own linked request's description or title, mark
-it ready or back to draft, request reviewers, and comment on its linked request,
-each on the user's explicit current-turn words or a one-shot preview approval.
+development task can update its own linked request's description, title or
+labels, which runs at once on the user's own open request, and can mark it ready
+or back to draft, request reviewers, and comment on its linked request, each on
+the user's explicit current-turn words or a one-shot preview approval.
 Execution rechecks the linked request and account, and for a description the
 head and complete expected description, before writing through the existing
 request service, then verifies the stored result. Reviews and child agents

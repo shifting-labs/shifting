@@ -71,15 +71,17 @@ import java.util.stream.Stream;
 
 import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.ellipsize;
 import static io.github.shiftinglabs.shifting.app.utils.Locks.withLock;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Pushes a development task's branch; closes, renames, edits, readies or drafts its own pull request; asks for reviews and comments on it;
+ * Pushes a development task's branch; closes, renames, edits, labels, readies or drafts its own pull request; asks for reviews and comments on it;
  * replies to and resolves its review threads; and creates issues, all with Shifting's credentials, so the task's agent never asks the user to run git or gh. Each
  * action is prepared with what it will do, runs at once when the user's own words in the turn ask for it and otherwise after an Allow once, and
- * rechecks the task, the branch and the remote right before it writes.
+ * rechecks the task, the branch and the remote right before it writes. On the user's own open pull request, its description, title, labels and
+ * review-thread answers are the task's to keep current and run at once.
  */
 @Service
 public class TaskPublicationService
@@ -88,12 +90,8 @@ public class TaskPublicationService
     private static final int TITLE = 80;
     private static final int THREAD_COMMENTS = 4;
     private static final int COMMENT_CHARACTERS = 800;
-    private static final String DESCRIPTION_OBJECT =
-            "(?:(?:the|this|that|its|my|our|current|existing|linked|task's|pr|pr's|pull request|pull request's)\\s+){0,6}(?:description|body)\\b";
-    private static final Pattern DESCRIPTION_EDIT = Pattern.compile("^(?:please\\s+|(?:can|could|would|will) you (?:please )?)?(?:"
-            + "(?:update|edit|change|set|rewrite|replace|clear)\\s+" + DESCRIPTION_OBJECT
-            + "|(?:add|put|include|remove|delete)\\b(?:(?!\\b(?:and|then|but|read|code)\\b)[^.!?;]){0,300}\\b(?:to|in|into|from)\\s+" + DESCRIPTION_OBJECT + ")");
-    private static final Pattern EXPLICIT_REFERENCE = Pattern.compile("#\\s*\\d|\\b(?:pr|pull request)\\s*\\d|https?://|[\\w.-]+/[\\w.-]+");
+    // The user's own open pull request is the task's to keep current, so these changes need neither words nor a card.
+    private static final Optional<String> OWN_PULL_REQUEST = Optional.of("it is your own open pull request");
     private static final String ISSUE_END = "(?=$|[.,!?;:]| (?:to|in|on|at|for|from|about|with|that|and|as|now|upstream|describing|titled)\\b)";
     // One new issue itself: not "fix the issue", "post a reply on the issue", or "create a work item", which stays private.
     private static final String NEW_ISSUE = "(?:(?:(?:create|file|post|submit|publish)|open(?: up)?(?= (?:an?|new|another) ))"
@@ -272,11 +270,11 @@ public class TaskPublicationService
         String preview = "Update the description of " + selected.repository().webUrl() + " PR #" + linked.number() + " as " + selected.login()
                 + ". Its title and branch are kept.\n\nNew complete description:\n" + edit.body();
         return new Prepared(preview, () -> withLock(operations.get(id), () -> updateDescriptionNow(id, turnId, workspaceId, linked.number(), selected, original, edit)),
-                descriptionAuthorization(id, turnId, edit.words()));
+                OWN_PULL_REQUEST);
     }
 
     /** Renames the task's own open pull request, keeping its description and branch. */
-    public Prepared retitle(TaskId id, TurnId turnId, String title, Optional<String> said)
+    public Prepared retitle(TaskId id, TurnId turnId, String title)
     {
         Linked pr = ownOpen(id, turnId);
         String wanted = title.strip();
@@ -291,7 +289,32 @@ public class TaskPublicationService
             pullRequests.updateTitle(current.route(), wanted);
             checkState(pullRequests.refreshForAction(current.route()).title().equals(wanted), "Remote result unknown: the new title was not verified; read the PR");
             return "Renamed PR #" + pr.number() + " to “" + wanted + "”.";
-        }), authorization(id, turnId, said, "title", "retitle"));
+        }), OWN_PULL_REQUEST);
+    }
+
+    /** Sets the complete label list of the task's own open pull request. */
+    public Prepared setLabels(TaskId id, TurnId turnId, List<String> labels)
+    {
+        Linked pr = ownOpen(id, turnId);
+        Set<String> wanted = ImmutableSet.copyOf(labels);
+        Set<String> before = labels(pr.detail());
+        if (before.equals(wanted)) {
+            return new Prepared("Labels already set", () -> "PR #" + pr.number() + " already has those labels; nothing was changed.", Optional.of("nothing to change"));
+        }
+        String preview = "Set the labels of " + pr.where() + " to " + (wanted.isEmpty() ? "none" : String.join(", ", wanted))
+                + (before.isEmpty() ? "" : ", replacing " + String.join(", ", before)) + ".";
+        return new Prepared(preview, () -> withLock(operations.get(id), () -> {
+            Linked current = again(id, turnId, pr, true);
+            checkState(labels(current.detail()).equals(before), "The PR labels changed after the change was prepared; read them again");
+            pullRequests.updateMetadata(current.route(), Optional.empty(), Optional.of(ImmutableList.copyOf(wanted)));
+            checkState(labels(pullRequests.refreshForAction(current.route())).equals(wanted), "Remote result unknown: the labels were not verified; read the PR");
+            return "Set the labels of PR #" + pr.number() + " to " + (wanted.isEmpty() ? "none" : String.join(", ", wanted)) + ".";
+        }), OWN_PULL_REQUEST);
+    }
+
+    private static Set<String> labels(PullRequestDetail detail)
+    {
+        return detail.labels().stream().map(PullRequestDetail.Label::name).collect(toImmutableSet());
     }
 
     /** Marks the task's own open pull request ready for review, or turns it back into a draft. */
@@ -565,7 +588,7 @@ public class TaskPublicationService
             return new Prepared("Threads already resolved", () -> "Those threads are already resolved; nothing was changed.", Optional.of("nothing to change"));
         }
         return new Prepared(preview.toString(), () -> withLock(operations.get(id), () -> answerNow(id, turnId, read.route(), planned)),
-                threadAuthorization(id, turnId, said, answers));
+                read.pr().open() && read.pr().own() ? OWN_PULL_REQUEST : threadAuthorization(id, turnId, said, answers));
     }
 
     private String answerNow(TaskId id, TurnId turnId, PullRequestRead route, List<ThreadAnswer> answers)
@@ -595,16 +618,13 @@ public class TaskPublicationService
 
     private Threads readThreads(TaskId id, TurnId turnId)
     {
-        AgentTask task = requireTask(id, turnId);
-        PullRequest linked = ownership.linkedPullRequest(task).orElseThrow(() -> new IllegalStateException("This task has no linked pull request"));
-        String workspaceId = task.workspaceId().orElseThrow(() -> new IllegalStateException("This task has no workspace"));
-        PullRequestRead route = pullRequests.prepareRead(workspaceId, linked.repo(), linked.number());
         // Threads change between list refreshes, so a reply names a thread as the host has it now.
-        List<ActivityItem> threads = pullRequests.refreshForAction(route).recentActivity().stream()
+        Linked pr = linked(id, turnId);
+        List<ActivityItem> threads = pr.detail().recentActivity().stream()
                 .filter(item -> "review_thread".equals(item.eventType()) && item.payload() != null && !item.payload().comments().isEmpty())
                 .filter(item -> item.payload().comments().stream().anyMatch(comment -> comment.remoteId() != null))
                 .collect(toImmutableList());
-        return new Threads(route, linked.number(), threads);
+        return new Threads(pr, threads);
     }
 
     private static long root(ActivityItem thread)
@@ -633,7 +653,18 @@ public class TaskPublicationService
         return authorization(id, turnId, said, reply.orElse("resolve"));
     }
 
-    private record Threads(PullRequestRead route, int number, List<ActivityItem> threads) {}
+    private record Threads(Linked pr, List<ActivityItem> threads)
+    {
+        PullRequestRead route()
+        {
+            return pr.route();
+        }
+
+        int number()
+        {
+            return pr.number();
+        }
+    }
 
     private String updateDescriptionNow(TaskId id, TurnId turnId, String workspaceId, int number, WorkspaceHostingRead prepared,
             PullRequestIdentity original, Edit edit)
@@ -696,17 +727,6 @@ public class TaskPublicationService
         catch (RuntimeException failure) {
             throw new IllegalStateException("Unable to read the current PR description with the workspace's hosting account", failure);
         }
-    }
-
-    private Optional<String> descriptionAuthorization(TaskId id, TurnId turnId, Optional<String> said)
-    {
-        // Explicit references may name a source or a target; ambiguous words need the concrete approval preview.
-        return said.filter(text -> DESCRIPTION_EDIT.matcher(UserWords.normal(text)).find())
-                .flatMap(text -> Stream.of("description", "body", "update_task_pull_request_description")
-                        .map(action -> words.authorize(id, turnId, Optional.of(text), action, message -> DESCRIPTION_EDIT.matcher(UserWords.normal(message)).find()
-                                && !EXPLICIT_REFERENCE.matcher(UserWords.normal(message)).find()))
-                        .flatMap(Optional::stream).findFirst())
-                .map(quoted -> "the user asked: “" + quoted + "”");
     }
 
     private String pushNow(TaskId id, TurnId turnId, DevelopmentBaseline prepared, String head, Optional<String> remote, String where)

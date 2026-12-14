@@ -73,7 +73,7 @@ class TestTaskPullRequestEditBridgeResolver
     @Test
     void bindsDescriptionPreparationToTheCurrentTurn()
     {
-        Edit edit = new Edit("before", "after", Optional.of("Update the description"));
+        Edit edit = new Edit("before", "after");
         Prepared prepared = new Prepared("preview", () -> "done", Optional.empty());
         when(publications.updateDescription(id, turn.id(), edit)).thenReturn(prepared);
         assertThat(resolver.resolve(id.toString()).orElseThrow().prepare().apply(edit)).isSameAs(prepared);
@@ -85,12 +85,14 @@ class TestTaskPullRequestEditBridgeResolver
     {
         Prepared prepared = new Prepared("preview", () -> "done", Optional.empty());
         Optional<String> said = Optional.of("rename it");
-        when(publications.retitle(id, turn.id(), "New", said)).thenReturn(prepared);
+        when(publications.retitle(id, turn.id(), "New")).thenReturn(prepared);
+        when(publications.setLabels(id, turn.id(), ImmutableList.of("bug"))).thenReturn(prepared);
         when(publications.setDraft(id, turn.id(), false, said)).thenReturn(prepared);
         when(publications.requestReviewers(id, turn.id(), ImmutableList.of("alice"), said)).thenReturn(prepared);
         when(publications.comment(id, turn.id(), "Rebased", said)).thenReturn(prepared);
         TaskPullRequestEditBridge bridge = resolver.resolve(id.toString()).orElseThrow();
         assertThat(bridge.retitle().apply("New", said)).isSameAs(prepared);
+        assertThat(bridge.labels().apply(ImmutableList.of("bug"), said)).isSameAs(prepared);
         assertThat(bridge.draft().apply(false, said)).isSameAs(prepared);
         assertThat(bridge.reviewers().apply(ImmutableList.of("alice"), said)).isSameAs(prepared);
         assertThat(bridge.comment().apply("Rebased", said)).isSameAs(prepared);
