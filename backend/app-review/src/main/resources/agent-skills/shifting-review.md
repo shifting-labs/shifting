@@ -142,6 +142,8 @@ discussions, resumed turns, and report repair.
    the behavior those tests name, then support its candidate as a defect in
    the tests. Reject it when the undo left that behavior in place, or the test
    deliberately covers behavior the change does not alter, and say which.
+   Settle a candidate from the parts check the same way, from the run of that
+   part undone: it compiled, ran the same tests and removed only that part.
    When NOT_APPLICABLE or BLOCKED rests only on cost or convenience and the
    tests can run here, record the open question in newCandidates so evidence
    collection runs the check and reports it.
@@ -536,6 +538,27 @@ began with no local change to any file of the change. NOT_APPLICABLE and
 BLOCKED give the concrete reason, such as a refactoring that promises unchanged
 behavior, or the command and error that stopped a run. PROTECTS shows only that
 these tests notice this undo; it does not show that the change is correct.
+
+Then check the parts, whether or not assignment.testCheckRequired is true,
+when the change has code that this worktree's tests can run. Undoing the whole
+change makes some test fail even when a guard inside it has no test, so pick up
+to three parts a responsibility depends on: a guard, a branch, a limit, a
+computed term, or a call whose removal would change a result. Skip parts that
+only log, rename or reformat. The tests are the added and changed ones or, when
+the change adds no test, the existing tests that reach the changed code; run
+them on the unmodified head first when no head run of them exists yet. For each
+part, start from the unmodified head, undo only that part with git apply -R of
+its hunk or a hand edit that still compiles, run the same tests, capture the
+output, and restore as in step 5. A compile error, a setup failure or an
+unrelated failure is not a result: narrow the undo. When every test still
+passes with a part undone, no test notices that part: checkpoint a candidate
+that names the part, cites the head run and the undone run, and sketches the
+smallest test that fails without it. It is a defect in the tests when the change
+added tests for that behavior, and a suggestion to add a test when it added
+none. Its comment asks the way a maintainer does: "No test fails with this
+removed. Can we add one?" Record each part, its command and its result in
+investigation.verification, and name the parts left when the soft stop comes
+first.
 
 Record reusable setup in investigation.verification: the exact successful
 command, relevant environment and temporary build adjustments, completed checks,

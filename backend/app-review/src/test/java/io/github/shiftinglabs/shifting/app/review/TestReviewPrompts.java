@@ -186,6 +186,20 @@ class TestReviewPrompts
     }
 
     @Test
+    void thePartsCheckRunsAlsoWithoutTheTestCheckAndIsSettledFromItsRuns()
+    {
+        String parts = "Then run the parts check from the review rules, also when testCheckRequired is false";
+        String settled = "Settle a parts-check candidate from its run with that part undone";
+
+        assertThat(ReviewPrompts.stepGuidance(run(INVESTIGATE))).contains(parts).doesNotContain(settled);
+        assertThat(ReviewPrompts.stepGuidance(run(COLLECT_EVIDENCE))).doesNotContain(parts, settled);
+        assertThat(ReviewPrompts.stepGuidance(run(VALIDATE))).contains(settled).doesNotContain(parts);
+        assertThat(ReviewPrompts.INSTRUCTION).contains("Then check the parts, whether or not assignment.testCheckRequired is true",
+                "the change adds no test, the existing tests that reach the changed code", "undo only that part",
+                "a suggestion to add a test when it added", "Settle a candidate from the parts check the same way");
+    }
+
+    @Test
     void everyReviewStepNamesThePrivateMavenRepository()
     {
         String maven = "-Dmaven.repo.local and -Dmaven.repo.local.tail from assignment.mavenRepository on every command";

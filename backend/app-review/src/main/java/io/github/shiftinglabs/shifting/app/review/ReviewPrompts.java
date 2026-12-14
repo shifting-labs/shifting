@@ -81,11 +81,14 @@ final class ReviewPrompts
     private static final String TEST_CHECK_REQUEST = "Read assignment.testCheckRequired. When true, run the test check from the review rules before sealing: "
             + "run the change's added and changed tests on the unmodified head, undo the behavior they should protect, run the same command again, restore the files, "
             + "and report the outcome with both captured runs in review_save_investigation testCheck. "
-            + "Record a candidate first for any test that still passes with the change undone.";
+            + "Record a candidate first for any test that still passes with the change undone. "
+            + "Then run the parts check from the review rules, also when testCheckRequired is false and the change has code its tests can run: "
+            + "undo up to three parts one at a time, rerun the same tests, and record a candidate for each part whose undo fails no test.";
     private static final String TEST_CHECK_VALIDATION = "Read investigation.testCheck. A test that still passes with the change undone does not protect the change: "
             + "confirm from the two captured runs that the undone run compiled, ran the same test and removed the behavior the test names, "
             + "then save its candidate as a defect in the tests with severity, never as a Nit:. "
-            + "PROTECTS shows only that those tests notice this undo, not that the change is correct.";
+            + "PROTECTS shows only that those tests notice this undo, not that the change is correct. "
+            + "Settle a parts-check candidate from its run with that part undone: it compiled, ran the same tests and removed only that part.";
     private static final String OWN_THREADS_REQUEST = "When this review has a pull request, read review_get_context kind own_threads: the threads the user started there. "
             + "Read each listed thread and the current code it points at, then give it a verdict in review_finish threadVerdicts: "
             + "ADDRESSED, PARTLY_ADDRESSED, NOT_ADDRESSED, or AWAITING_REPLY when the author answered and the next word is the user's. "
