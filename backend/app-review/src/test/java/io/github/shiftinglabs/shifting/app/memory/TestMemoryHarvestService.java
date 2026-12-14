@@ -279,7 +279,8 @@ class TestMemoryHarvestService
         ContextBuild.Harvest harvest = MemoryHarvestService.harvest(ImmutableList.of(discussion(101, at(1), "t101"), discussion(103, at(3), "t103")), ImmutableList.of())
                 .toHarvest("harvest-1", "Learn from my PRs", true);
         ContextBuild build = build(harvest).withCapture(ContextBuild.Capture.empty().withAttempts(ImmutableMap.of(MemoryHarvestTools.SAVED + "m1", "1",
-                MemoryHarvestTools.SAVED + "m2", "1", MemoryHarvestTools.SEEN_AGAIN + "m3:1", "1", MemoryHarvestTools.REPLACED + "m4", "1")));
+                MemoryHarvestTools.SAVED + "m2", "1", MemoryHarvestTools.SEEN_AGAIN + "m3:1", "1", MemoryHarvestTools.REPLACED + "m4", "1",
+                MemoryHarvestTools.FLAGGED + "m5:1", "1")));
 
         harvests.finish(build, false);
         assertThat(harvests.state("workspace").cursor()).isEmpty();
@@ -295,6 +296,23 @@ class TestMemoryHarvestService
         assertThat(last.saved()).containsExactlyInAnyOrder("m1", "m2");
         assertThat(last.seenAgain()).isEqualTo(1);
         assertThat(last.replaced()).isEqualTo(1);
+        assertThat(last.flagged()).isEqualTo(1);
+    }
+
+    @Test
+    void readsAStateSavedBeforeRunsCountedFlags()
+    {
+        // A count the stored run lacks reads as 0, so the cursor and the threads read before stay.
+        settings.put(MemoryHarvestService.STATE + "workspace", """
+                {"cursor":{"number":103,"closedAt":"2026-10-02T10:00:03Z"},"seen":["t101","t103"],"last":{"harvestId":"harvest-1",\
+                "label":"Learn from my PRs","startedAt":"2026-10-02T10:00:00Z","endedAt":"2026-10-02T10:05:00Z","pulls":2,"threads":2,"saved":["m1"],\
+                "seenAgain":1,"replaced":1,"outcome":"DONE"}}""");
+        MemoryHarvestService.HarvestState state = harvests.state("workspace");
+        assertThat(state.cursor()).contains(new MemoryHarvestService.Cursor(103, Instant.parse("2026-10-02T10:00:03Z")));
+        assertThat(state.seen()).containsExactly("t101", "t103");
+        MemoryHarvestService.LastRun last = state.last().orElseThrow();
+        assertThat(last.saved()).containsExactly("m1");
+        assertThat(last.flagged()).isZero();
     }
 
     private static PullDiscussion discussion(int number, Instant closedAt, String threadId)

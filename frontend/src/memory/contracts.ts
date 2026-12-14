@@ -24,10 +24,10 @@ export type MemoryDto = ReturnType<typeof parseMemory>;
 export type MemorySwitchesDto = { reviews: boolean; development: boolean };
 /** A guideline file every agent turn reads, at the monitored branch head. */
 export type GuidelineFileDto = { path: string; bytes: number; cut: boolean; url: string };
-/** The latest harvest: what it read, and the memories it saved, saw again or replaced. */
+/** The latest harvest: what it read, and the memories it saved, saw again, replaced or flagged for the user. */
 export type HarvestLastRunDto = {
   harvestId: string; label: string; startedAt: string; endedAt: string | null; pulls: number; threads: number; saved: string[]; seenAgain: number;
-  replaced: number; outcome: 'RUNNING' | 'DONE' | 'FAILED' | 'NOTHING';
+  replaced: number; flagged: number; outcome: 'RUNNING' | 'DONE' | 'FAILED' | 'NOTHING';
 };
 /** How far Learn from my PRs has read, and the latest harvest. */
 export type MemoryHarvestDto = { cursor: { number: number; closedAt: string } | null; last: HarvestLastRunDto | null };
@@ -166,6 +166,7 @@ function harvest(value: unknown): MemoryHarvestDto {
       harvestId: text(last.harvestId, 'harvest id'), label: text(last.label, 'harvest label'), startedAt: text(last.startedAt, 'harvest start'),
       endedAt: optionalText(last.endedAt), pulls: count(last.pulls, 'harvest pulls'), threads: count(last.threads, 'harvest threads'),
       saved: strings(last.saved, 'harvest saves'), seenAgain: count(last.seenAgain, 'harvest repeats'), replaced: count(last.replaced, 'harvest replacements'),
+      flagged: count(last.flagged, 'harvest flags'),
       outcome: oneOf(last.outcome, ['RUNNING', 'DONE', 'FAILED', 'NOTHING'], 'harvest outcome'),
     },
   };

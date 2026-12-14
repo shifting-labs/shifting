@@ -36,6 +36,7 @@ import io.github.shiftinglabs.shifting.app.context.ContextBuildStore;
 import io.github.shiftinglabs.shifting.app.service.InMemoryAppSettingsStore;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.memory.Memory;
+import io.github.shiftinglabs.shifting.core.memory.MemoryReport;
 import io.github.shiftinglabs.shifting.core.memory.MemorySource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,7 +53,9 @@ import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.agent.core.AgentTaskFixtures.created;
 import static io.github.shiftinglabs.shifting.app.memory.MemoryFixtures.NOW;
 import static io.github.shiftinglabs.shifting.app.memory.MemoryFixtures.rule;
+import static io.github.shiftinglabs.shifting.app.memory.MemoryFixtures.userWordsRule;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -147,11 +150,50 @@ class TestMemoryHarvestTools
         assertThat(replaced.sources()).hasSize(3);
 
         assertThat(call(bridge, "repository_context_harvest_save", "{\"action\":\"ADD_SOURCE\",\"id\":\"m12\",\"sources\":[\"c1\"]}").path("error").path("message").asText())
-                .contains("Memory m12 is the user's; agents never change it");
+                .isEqualTo("ADD_SOURCE: m12 is not a rule Learn saved; an ask it already makes needs nothing");
         assertThat(call(bridge, "repository_context_harvest_save", "{\"action\":\"SAVE\",\"text\":\"x\",\"sources\":[\"c99\"]}").path("error").path("message").asText())
                 .isEqualTo("sources: c99 is not a note of this harvest");
         assertThat(current().capture().attempts().keySet()).anyMatch(key -> key.equals(MemoryHarvestTools.SAVED + id))
                 .anyMatch(key -> key.startsWith(MemoryHarvestTools.SEEN_AGAIN + "m11:")).anyMatch(key -> key.equals(MemoryHarvestTools.REPLACED + "m11"));
+    }
+
+    @Test
+    void aNewerAskReplacesOnlyARuleLearnSavedAndFlagsTheRestForTheUser()
+            throws Exception
+    {
+        memoryStore.save(new Memory("m13", WORKSPACE, Memory.Kind.SPEC, "Specification at example.com/spec", "Implements the specification at https://example.com/spec.",
+                ImmutableList.of("plugin/"), ImmutableList.of(MemorySource.page("https://example.com/spec", "", NOW, Optional.empty())),
+                new Memory.Origin(false, "Spec check of plugin/", Optional.of("check-task")), 1, Optional.empty(), 0, 0, ImmutableList.of(), NOW, NOW));
+        memoryStore.save(userWordsRule("m14", WORKSPACE, "Keep connector docs short.", NOW));
+        memoryStore.save(rule("m15", WORKSPACE, "Document properties in the table.", ImmutableList.of(), 30001, 30002));
+        memoryStore.save(rule("m16", WORKSPACE, "Document properties on one page.", ImmutableList.of(), 30003)
+                .replaced("Property docs", "Document properties on one page.", ImmutableList.of(), ImmutableList.of(MemorySource.pullRequest(
+                        "https://github.com/owner/repository/pull/30004#discussion_r1", "One page, please.", NOW.plusSeconds(3600),
+                        new MemorySource.PullRequestPart(30004, MemorySource.Part.REVIEW_COMMENT, "30004", "bo", true, true, true, false))), NOW));
+        store.save(Optional.empty(), build(3));
+        ReviewBridge bridge = tools.bridge(TASK.toString()).orElseThrow();
+        JsonNode first = call(bridge, "repository_context_harvest_threads", "{}");
+        assertThat(first.path("memories").findParents("id").stream().filter(memory -> memory.path("yours").booleanValue()).map(memory -> memory.path("id").asText()))
+                .containsExactlyInAnyOrder("m12", "m14");
+
+        assertThat(replace(bridge, "m12", "c1").path("activityLine").asText()).isEqualTo("Flagged m12 for you · it is yours");
+        assertThat(replace(bridge, "m13", "c1").path("activityLine").asText()).isEqualTo("Flagged m13 for you · it is a spec");
+        assertThat(replace(bridge, "m14", "c2").path("activityLine").asText()).isEqualTo("Flagged m14 for you · it rests on your words");
+        assertThat(replace(bridge, "m15", "c2").path("activityLine").asText()).isEqualTo("Flagged m15 for you · it rests on 2 pull requests and this ask on 1");
+        assertThat(replace(bridge, "m16", "c3").path("activityLine").asText()).isEqualTo("Kept m16 · it was settled after this ask");
+        assertThat(replace(bridge, "m11", "c3").path("activityLine").asText()).isEqualTo("Replaced m11 · Property docs");
+
+        Memory yours = memories.get(WORKSPACE, "m12");
+        assertThat(yours.text()).isEqualTo("Keep refactors in their own commits.");
+        assertThat(yours.reports()).extracting(MemoryReport::reason, MemoryReport::quote)
+                .containsExactly(tuple("Newer maintainer ask in #31201: Document properties on the connector page.", "Please document property 1."));
+        assertThat(memories.get(WORKSPACE, "m16").reports()).isEmpty();
+        assertThat(memories.get(WORKSPACE, "m11").text()).isEqualTo("Document properties on the connector page.");
+        assertThat(call(bridge, "repository_context_harvest_save", "{\"action\":\"ADD_SOURCE\",\"id\":\"m13\",\"sources\":[\"c1\"]}").path("error").path("message").asText())
+                .isEqualTo("ADD_SOURCE: m13 is not a rule Learn saved; an ask it already makes needs nothing");
+        assertThat(current().capture().attempts().keySet()).filteredOn(key -> key.startsWith(MemoryHarvestTools.FLAGGED))
+                .containsExactlyInAnyOrder(MemoryHarvestTools.FLAGGED + "m12:" + NOW.toEpochMilli(), MemoryHarvestTools.FLAGGED + "m13:" + NOW.toEpochMilli(),
+                        MemoryHarvestTools.FLAGGED + "m14:" + NOW.toEpochMilli(), MemoryHarvestTools.FLAGGED + "m15:" + NOW.toEpochMilli());
     }
 
     @Test
@@ -181,6 +223,13 @@ class TestMemoryHarvestTools
         assertThat(tools.bridge(TASK.toString())).isEmpty();
     }
 
+    private JsonNode replace(ReviewBridge bridge, String id, String source)
+            throws Exception
+    {
+        return call(bridge, "repository_context_harvest_save", "{\"action\":\"REPLACE\",\"id\":\"" + id + "\",\"title\":\"Property docs\","
+                + "\"text\":\"Document properties on the connector page.\",\"sources\":[\"" + source + "\"]}");
+    }
+
     private JsonNode call(ReviewBridge bridge, String name, String arguments)
             throws Exception
     {
@@ -201,7 +250,7 @@ class TestMemoryHarvestTools
                         Optional.of("Changed after this comment: plugin/x/A.java +4 -0.").filter(change -> number == 1),
                         Optional.of("- plugin/x/A.java R12: Close the reader").filter(found -> number == 1),
                         ImmutableList.of(new ContextBuild.HarvestNote("c" + number, "node-" + number, "alice", true,
-                        "Please document property " + number + ".", "https://github.com/owner/repository/pull/31201#discussion_r" + number, Instant.EPOCH))))
+                        "Please document property " + number + ".", "https://github.com/owner/repository/pull/31201#discussion_r" + number, NOW.plusSeconds(number)))))
                         .collect(toImmutableList()));
         return new ContextBuild(
                 1,

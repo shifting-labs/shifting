@@ -616,7 +616,8 @@ function LastRun({ last, saved, busy, onDelete, onOpen }: {
   return <div className="mem-learn__last">
     <div>{last.label} read {plural(last.threads, 'maintainer thread')} in {plural(last.pulls, 'pull request')}
       {[last.saved.length > 0 ? `${last.saved.length} new` : '', last.seenAgain > 0 ? `${last.seenAgain} seen again` : '',
-        last.replaced > 0 ? `${last.replaced} replaced` : ''].filter(part => part !== '').map(part => <span key={part} className="mem-muted"> · {part}</span>)}</div>
+        last.replaced > 0 ? `${last.replaced} replaced` : '', last.flagged > 0 ? `${last.flagged} flagged for you` : '']
+        .filter(part => part !== '').map(part => <span key={part} className="mem-muted"> · {part}</span>)}</div>
     {saved.length > 0 && <div className="mem-box mem-learn__saved">{saved.map(memory => <div className="mem-learn__item" key={memory.id}>
       <button type="button" className="mem-learn__text" onClick={() => onOpen(memory.id)}>{memory.title}</button>
       <button type="button" className="rcp-link mem-learn__delete" disabled={busy} onClick={() => onDelete(memory.id)}>Delete</button>

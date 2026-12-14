@@ -33,7 +33,7 @@ const page = (last: HarvestLastRunDto | null, cursor: number | null = null): Mem
 const data = (build: ContextBuildViewDto): SpecCheckData => ({ workspaceId: 'w', repository: 'owner/repository', checks: [], build, now: 0,
   model: { label: 'Codex · Sol', blocker: null } });
 const last = (outcome: HarvestLastRunDto['outcome']): HarvestLastRunDto => ({ harvestId: 'h', label: 'Learn from my PRs', startedAt: '2026-10-02T00:00:00Z',
-  endedAt: null, pulls: 12, threads: 31, saved: ['m31'], seenAgain: 2, replaced: 1, outcome });
+  endedAt: null, pulls: 12, threads: 31, saved: ['m31'], seenAgain: 2, replaced: 1, flagged: 1, outcome });
 const render = (value: MemoryPageDto, build: ContextBuildViewDto) => renderToStaticMarkup(<LearnCard page={value} data={data(build)} busy={false}
   onLearn={() => {}} onSearch={async () => []} onStop={() => {}} onDelete={() => {}} onOpen={() => {}} />);
 
@@ -54,6 +54,7 @@ describe('LearnCard', () => {
     expect(markup).toContain(' · 1 new');
     expect(markup).toContain(' · 2 seen again');
     expect(markup).toContain(' · 1 replaced');
+    expect(markup).toContain(' · 1 flagged for you');
     expect(markup).toContain('>Connector session properties</button>');
     expect(markup).toContain('>Delete</button>');
     expect(render(page(last('NOTHING')), idle)).toContain('found no new maintainer threads in 12 pull requests');

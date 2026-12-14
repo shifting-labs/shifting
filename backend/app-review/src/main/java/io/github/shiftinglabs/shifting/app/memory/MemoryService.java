@@ -149,6 +149,18 @@ public class MemoryService
         return memory;
     }
 
+    /** A rule Learn saved: an agent's, resting on pull request discussion alone. Learn changes no other memory. */
+    static boolean learned(Memory memory)
+    {
+        return !memory.origin().user() && memory.kind() == Memory.Kind.RULE && memory.sources().stream().allMatch(source -> source.kind() == MemorySource.Kind.PULL_REQUEST);
+    }
+
+    /** How many pull requests the sources come from. */
+    static long pullRequests(List<MemorySource> sources)
+    {
+        return sources.stream().flatMap(source -> source.pullRequest().stream()).mapToInt(MemorySource.PullRequestPart::number).distinct().count();
+    }
+
     /** The user's words replace the title and text; line breaks become spaces, since a memory is one paragraph. */
     public Memory edit(String workspaceId, String memoryId, long expectedVersion, String title, String text)
     {
@@ -319,7 +331,7 @@ public class MemoryService
             case USER -> "the user's words";
             case COMMAND -> "passed at " + abbreviate(first.command().orElseThrow().commit());
         };
-        long pullRequests = memory.sources().stream().flatMap(source -> source.pullRequest().stream()).mapToInt(MemorySource.PullRequestPart::number).distinct().count();
+        long pullRequests = pullRequests(memory.sources());
         return pullRequests > 1 ? head + " · " + pullRequests + " PRs" : head;
     }
 

@@ -38,12 +38,15 @@ import io.github.shiftinglabs.shifting.app.utils.ContextText;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceOperationLocks;
 import io.github.shiftinglabs.shifting.core.context.ContextLimits;
 import io.github.shiftinglabs.shifting.core.memory.Memory;
+import io.github.shiftinglabs.shifting.core.memory.MemoryReport;
 import io.github.shiftinglabs.shifting.core.memory.MemorySource;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -51,6 +54,7 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.agent.spi.ToolSchemas.object;
 import static java.util.Objects.requireNonNull;
+import static java.util.stream.Collectors.joining;
 
 /** The tools of a harvest run: its maintainer threads page by page, and one save that cites only this run's notes. */
 @Component
@@ -59,6 +63,7 @@ public class MemoryHarvestTools
     static final String SAVED = "harvest-saved:";
     static final String SEEN_AGAIN = "harvest-seen-again:";
     static final String REPLACED = "harvest-replaced:";
+    static final String FLAGGED = "harvest-flagged:";
     static final int PAGE_SIZE = 25;
     private static final String POLICY = "This harvest reads closed pull requests' review discussion and saves repository memory through its tools only. It must "
             + "not commit, push, post comments, change files, read credentials or start child agents.";
@@ -101,8 +106,9 @@ public class MemoryHarvestTools
                         object(ImmutableMap.of("page", ImmutableMap.of("type", "integer", "minimum", 1))),
                         arguments -> call(taskId, turn, arguments, this::threads)),
                 ReviewTool.of("repository_context_harvest_save", "Save repository memory from this harvest's notes. SAVE a new rule with title, text and "
-                        + "scope; ADD_SOURCE to memory id when a thread repeats it; REPLACE memory id's title, text and scope when a newer pull request "
-                        + "overrides it. sources are note keys from this harvest, such as c12.",
+                        + "scope; ADD_SOURCE to memory id when a thread repeats it; REPLACE memory id with the title, text and scope of the rule a newer "
+                        + "ask makes when it contradicts the memory: Shifting replaces a rule it learned, keeping the old version, and flags a memory "
+                        + "marked yours, or one more pull requests back, for the user instead. sources are note keys from this harvest, such as c12.",
                         object(ImmutableMap.of(
                                 "action", ImmutableMap.of("type", "string", "enum", ImmutableList.of("SAVE", "ADD_SOURCE", "REPLACE")),
                                 "id", ImmutableMap.of("type", "string", "pattern", "^m[1-9][0-9]*$"),
@@ -126,7 +132,7 @@ public class MemoryHarvestTools
         if (page == 1) {
             ArrayNode saved = result.putArray("memories");
             memories.list(build.workspaceId()).stream().filter(memory -> memory.kind() == Memory.Kind.RULE).forEach(memory -> {
-                ObjectNode item = saved.addObject().put("id", memory.id()).put("title", memory.title()).put("text", memory.text()).put("yours", memory.origin().user());
+                ObjectNode item = saved.addObject().put("id", memory.id()).put("title", memory.title()).put("text", memory.text()).put("yours", !MemoryService.learned(memory));
                 memory.scope().forEach(item.putArray("scope")::add);
             });
         }
@@ -167,19 +173,72 @@ public class MemoryHarvestTools
             }
             case "ADD_SOURCE" -> {
                 checkArgument(!args.has("title") && !args.has("text") && !args.has("scope"), "ADD_SOURCE keeps the memory's title, text and scope");
-                memory = memories.addSources(build.workspaceId(), id(args), sources);
+                Memory existing = memories.get(build.workspaceId(), id(args));
+                checkArgument(MemoryService.learned(existing), "ADD_SOURCE: %s is not a rule Learn saved; an ask it already makes needs nothing", existing.id());
+                memory = memories.addSources(build.workspaceId(), existing.id(), sources);
                 line = "Seen again: " + memory.id() + " · " + sources.size() + (sources.size() == 1 ? " source" : " sources");
                 attempts = ImmutableMap.of(SEEN_AGAIN + memory.id() + ":" + Instant.now(clock).toEpochMilli(), "1");
             }
             case "REPLACE" -> {
-                memory = memories.replace(build.workspaceId(), id(args), required(args, "title"), required(args, "text"), scope(args), sources);
-                line = "Replaced " + memory.id() + " · " + memory.title();
-                attempts = ImmutableMap.of(REPLACED + memory.id(), "1");
+                Memory existing = memories.get(build.workspaceId(), id(args));
+                String title = required(args, "title");
+                String text = required(args, "text");
+                List<String> scope = scope(args);
+                Optional<String> flag = flag(existing, sources);
+                if (!newest(sources).isAfter(settled(existing))) {
+                    memory = existing;
+                    line = "Kept " + existing.id() + " · it was settled after this ask";
+                    attempts = ImmutableMap.of();
+                }
+                else if (flag.isPresent()) {
+                    String pulls = sources.stream().flatMap(source -> source.pullRequest().stream()).map(part -> "#" + part.number()).distinct().collect(joining(", "));
+                    String reason = ContextText.excerpt("Newer maintainer ask in " + pulls + ": " + text, MemoryReport.MAX_REASON_BYTES);
+                    MemorySource latest = sources.stream().max(Comparator.comparing(MemorySource::at)).orElseThrow();
+                    memory = memories.report(build.workspaceId(), existing.id(), reason, latest.quote(), build.taskId());
+                    line = "Flagged " + existing.id() + " for you · " + flag.orElseThrow();
+                    attempts = ImmutableMap.of(FLAGGED + existing.id() + ":" + Instant.now(clock).toEpochMilli(), "1");
+                }
+                else {
+                    memory = memories.replace(build.workspaceId(), existing.id(), title, text, scope, sources);
+                    line = "Replaced " + memory.id() + " · " + memory.title();
+                    attempts = ImmutableMap.of(REPLACED + memory.id(), "1");
+                }
             }
             default -> throw new IllegalArgumentException("action: use SAVE, ADD_SOURCE or REPLACE");
         }
         record(build, turn, attempts, line);
         return mapper.createObjectNode().put("id", memory.id()).put("activityLine", line);
+    }
+
+    /**
+     * Why a newer ask that contradicts the memory flags it for the user rather than replacing it: Learn replaces only a rule it saved, and
+     * only with as many pull requests behind the ask as behind the rule. Empty when Learn may replace it.
+     */
+    private static Optional<String> flag(Memory memory, List<MemorySource> sources)
+    {
+        if (memory.origin().user()) {
+            return Optional.of("it is yours");
+        }
+        if (memory.kind() != Memory.Kind.RULE) {
+            return Optional.of("it is a " + memory.kind().name().toLowerCase(Locale.ROOT));
+        }
+        if (!MemoryService.learned(memory)) {
+            return Optional.of("it rests on your words");
+        }
+        long held = MemoryService.pullRequests(memory.sources());
+        long asked = MemoryService.pullRequests(sources);
+        return held > asked ? Optional.of("it rests on " + held + " pull requests and this ask on " + asked) : Optional.empty();
+    }
+
+    /** When the memory was last settled: the user's last edit of one they own, or else its newest source. */
+    private static Instant settled(Memory memory)
+    {
+        return memory.origin().user() ? memory.updatedAt() : newest(memory.sources());
+    }
+
+    private static Instant newest(List<MemorySource> sources)
+    {
+        return sources.stream().map(MemorySource::at).max(Comparator.naturalOrder()).orElseThrow();
     }
 
     /** The source a note makes: the pull request part, its author, whether it was applied, and a quote of the maintainer's words. */

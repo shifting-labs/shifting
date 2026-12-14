@@ -1970,6 +1970,12 @@ reads what the author changed afterwards, and learns only the asks those
 changes carried out. It skips asks that Shifting's own review of that PR
 already found, since reviews catch those without a rule.
 
+When a newer ask contradicts a rule Learn saved, Learn replaces the rule, and
+**Restore** brings the old one back. Learn never changes your own rules, rules
+from your words in a task, or specs. When a newer ask contradicts one of them,
+or a rule that more PRs back, Learn flags it under **Needs you** with the newer
+ask: **Keep as it is** drops the ask, and **Edit** takes it in.
+
 **Memory → Outcomes** shows what agents learn from how your work went over the
 last 90 days:
 

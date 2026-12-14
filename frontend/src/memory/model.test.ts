@@ -103,7 +103,7 @@ describe('memory contracts', () => {
     const page = parseMemoryPage({ memories: [{ memory: stored, missingScope: ['plugin/'] }], switches: { reviews: true, development: false },
       guidelines: [{ path: 'CONTRIBUTING.md', bytes: 5120, cut: false, url: 'https://github.com/owner/repository/blob/a/CONTRIBUTING.md' }], head: null,
       harvest: { cursor: { number: 31201, closedAt: '2026-10-01T00:00:00Z' }, last: { harvestId: 'h', label: 'Learn from my PRs', startedAt: '2026-10-02T00:00:00Z',
-        endedAt: null, pulls: 3, threads: 7, saved: ['m12'], seenAgain: 1, replaced: 0, outcome: 'RUNNING' } },
+        endedAt: null, pulls: 3, threads: 7, saved: ['m12'], seenAgain: 1, replaced: 0, flagged: 0, outcome: 'RUNNING' } },
       outcomes: { reviews: [{ key: 'findings:low:CHANGE', kind: 'CHANGE', group: 'low', used: 1, decided: 7, acted: 1, judged: 5, hidden: false }],
         development: [{ key: 'changes::KEEP', kind: 'KEEP', area: null, count: 4, of: 5, roughLines: null, otherLines: null, hidden: true }],
         growing: [{ key: 'grow:catalog', area: 'catalog', how: 'New, just started', hidden: false }] } });
