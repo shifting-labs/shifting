@@ -211,7 +211,7 @@ button.jira-detail__crumb:hover { color: var(--foreground); text-decoration: und
 .jira-field { box-sizing: border-box; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--background); color: var(--foreground); font: inherit; font-size: 14px; }
 .jira-field:focus { border-color: var(--ring); outline: none; box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }
 select.jira-field { flex: none; padding: 0 6px; cursor: pointer; }
-textarea.jira-field { width: 100%; height: auto; padding: 6px 8px; line-height: 1.45; resize: vertical; }
+textarea.jira-field { width: 100%; height: auto; min-height: calc(4lh + 14px); max-height: 50vh; padding: 6px 8px; line-height: 1.45; resize: vertical; field-sizing: content; }
 
 /* Subtasks, linked work items and the parent share one box. */
 .jira-work { border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
@@ -242,7 +242,7 @@ textarea.jira-field { width: 100%; height: auto; padding: 6px 8px; line-height: 
 /* The box resizes, not the textarea, so the grip sits in its corner beside Send. */
 .jira-composer { display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; min-height: 122px; padding: 8px 8px 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; resize: vertical; }
 .jira-composer:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }
-.jira-composer textarea { flex: 1; align-self: stretch; min-width: 0; padding: 2px 0; border: 0; outline: none; background: transparent; color: var(--foreground); font: inherit; font-size: 14px; line-height: 1.5; resize: none; }
+.jira-composer textarea { flex: 1; align-self: stretch; min-width: 0; padding: 2px 0; border: 0; outline: none; background: transparent; color: var(--foreground); font: inherit; font-size: 14px; line-height: 1.5; resize: none; field-sizing: content; min-height: 5lh; max-height: 50vh; }
 .jira-composer .jira-btn { height: 26px; margin-right: 10px; }
 .jira-composer__foot { display: flex; align-items: center; gap: 8px; }
 .jira-comments .pr-better-words { flex: none; height: 26px; margin-right: auto; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--fill); color: var(--merged-text); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
@@ -265,7 +265,7 @@ textarea.jira-field { width: 100%; height: auto; padding: 6px 8px; line-height: 
 .jira-comment-replies { padding-left: 38px; }
 .jira-comment-replies > .jira-comment { margin-top: 12px; padding-left: 12px; border-left: 2px solid var(--border); }
 .jira-reply-form { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 0; padding: 8px 10px; border: 1px solid var(--foreground); border-radius: var(--radius-md); background: var(--card); box-shadow: 0 0 0 3px var(--border); animation: jira-fade 0.15s; }
-.jira-reply-form textarea { padding: 0; border: 0; outline: none; background: transparent; color: var(--foreground); font: inherit; font-size: 14px; line-height: 1.5; resize: vertical; }
+.jira-reply-form textarea { min-height: 3lh; max-height: 50vh; padding: 0; border: 0; outline: none; background: transparent; color: var(--foreground); font: inherit; font-size: 14px; line-height: 1.5; resize: vertical; field-sizing: content; }
 .jira-reply-form__foot { display: flex; align-items: center; gap: 8px; }
 /* In flow under the box: the composer clips anything that floats out of it. */
 .jira-mentions { max-height: 232px; padding-top: 4px; border-top: 1px solid var(--border); overflow: auto; }
