@@ -547,7 +547,10 @@ public class AppNoticeService
         if (hold.isPresent()) {
             return Optional.of(replies(task, review, overview, latest, hold.orElseThrow()));
         }
-        if (task.worktreeMutationClaim().isPresent() || task.developmentContinuationUnfinished() || latest.filter(turn -> turn.state().active()).isPresent()) {
+        // A question about a finished review is a turn of its task, maybe queued behind another, but the verdict stands while it is answered:
+        // the review's card stays, and shows the answer.
+        boolean verdictStands = overview.filter(ReviewRunOverview::active).isEmpty() && review.flatMap(this::verdict).isPresent();
+        if (!verdictStands && (task.worktreeMutationClaim().isPresent() || task.developmentContinuationUnfinished() || active.isPresent())) {
             return Optional.empty();
         }
         Optional<EpicNextWork.Pick> pick = next.find(task.id().toString());
@@ -595,7 +598,7 @@ public class AppNoticeService
             return ci;
         }
         // A completed turn can still hand off to a queued message or another review step.
-        if (!queue.isEmpty() || overview.filter(ReviewRunOverview::active).isPresent()) {
+        if (!verdictStands && (!queue.isEmpty() || overview.filter(ReviewRunOverview::active).isPresent())) {
             return Optional.empty();
         }
         Optional<AssistantFollow> ruleFollow = follows.follow(task.id().toString());
@@ -607,8 +610,17 @@ public class AppNoticeService
                 && turn.developmentResult().filter(DevelopmentResultReport::readyForDelivery).isPresent()
                 && latest.filter(last -> last.id().equals(turn.id()) || origin(last, REFINE_SUMMARY)).isPresent());
         // A held report's result keeps the agent's own words, even when a summary refinement ran after it.
-        return latest.filter(turn -> turn.state() == TurnState.COMPLETED)
-                .map(turn -> finished(task, review, overview, published.or(() -> held).orElse(turn), published.isPresent()));
+        return resultTurn(review, latest).map(turn -> finished(task, review, overview, published.or(() -> held).orElse(turn), published.isPresent()));
+    }
+
+    /** The turn a result is about: the latest, or a review's verdict turn, so the questions answered since keep its card the same card. */
+    private Optional<AgentTurn> resultTurn(Optional<AgentReview> review, Optional<AgentTurn> latest)
+    {
+        Optional<String> verdictTurn = review.flatMap(this::verdict).flatMap(found -> found.turnIds().stream().reduce((first, last) -> last));
+        if (verdictTurn.isEmpty() || latest.filter(turn -> turn.id().toString().equals(verdictTurn.orElseThrow())).isPresent()) {
+            return latest.filter(turn -> turn.state() == TurnState.COMPLETED);
+        }
+        return turns.find(TurnId.valueOf(verdictTurn.orElseThrow())).filter(turn -> turn.state() == TurnState.COMPLETED);
     }
 
     private static boolean origin(AgentTurn turn, DevelopmentTurnOrigin.Kind kind)

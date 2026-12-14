@@ -852,27 +852,36 @@ class TestAppNoticeService
     }
 
     @Test
-    void aReviewTurnAnnouncesTheVerdictItReachedButNotALaterAnswer()
+    void aQuestionAboutAReviewKeepsTheVerdictsCardWhileItIsAnsweredAndAfter()
     {
-        AgentTask reviewer = created(TaskId.random(), task.workspaceId(), false, "Review owner/repo#42", task.laneId(),
-                new RepositoryIdentity("fork-owner", "repo"), task.worktree(), task.defaults(), NOW);
-        AgentReview review = pullRequestReview("review", "workspace", "owner/repo", 42, reviewer.id().toString(), NOW);
+        AgentReview review = pullRequestReview("review", "workspace", "owner/repo", 42, task.id().toString(), NOW);
         when(reviews.listOpenReviews()).thenReturn(ImmutableList.of(review));
         when(reviews.listFindings(review.id())).thenReturn(ImmutableList.of());
-        AgentTurn reviewed = AgentTurn.accepted(TurnId.random(), reviewer.id(), "review-input", SETTINGS, NOW)
-                .markDeliveryStarted(NOW).running(new ProviderTurnRef("review-turn"), Optional.empty())
-                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10));
-        showRuns(review, reviewRun(review, ReviewRun.State.ACCEPTED, ImmutableList.of(reviewed.id().toString())));
-        show(reviewer, reviewed);
-        assertThat(service.current()).singleElement().satisfies(notice -> {
-            assertThat(notice.message()).isEqualTo("No open findings.");
-            assertThat(notice.delivery()).isEqualTo(AssistantReport.Delivery.ANNOUNCE);
-        });
-        AgentTurn answered = AgentTurn.accepted(TurnId.random(), reviewer.id(), "question", SETTINGS, NOW.plusSeconds(20))
-                .markDeliveryStarted(NOW.plusSeconds(20)).running(new ProviderTurnRef("answer"), Optional.empty())
-                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(30));
-        show(reviewer, reviewed, answered);
-        assertThat(service.current()).singleElement().extracting(AppNotice::delivery).isEqualTo(AssistantReport.Delivery.PASSIVE);
+        AgentTurn reviewed = turn().finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10));
+        ReviewRun accepted = reviewRun(review, ReviewRun.State.ACCEPTED, ImmutableList.of(reviewed.id().toString()));
+        showRuns(review, accepted);
+        show(task, reviewed);
+        AppNotice verdict = service.current().getFirst();
+        assertThat(verdict.message()).isEqualTo("No open findings.");
+        assertThat(verdict.delivery()).isEqualTo(AssistantReport.Delivery.ANNOUNCE);
+
+        // The answer runs as a turn of the review's task, holding its worktree, with a second question queued behind it.
+        AgentTurn question = turnAt(NOW.plusSeconds(20));
+        show(task.claimWorktreeMutation(WorktreeMutationClaim.turn(question.id(), NOW.plusSeconds(20)), NOW.plusSeconds(20)), reviewed, question);
+        when(queues.listQueued(task.id())).thenReturn(ImmutableList.of(queued()));
+        assertThat(service.current()).containsExactly(verdict);
+
+        when(queues.listQueued(task.id())).thenReturn(ImmutableList.of());
+        show(task, reviewed, question.finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(30)));
+        assertThat(service.current()).containsExactly(verdict);
+
+        // A new review is no question: the verdict waits for it.
+        ReviewRun update = new ReviewRun("update", review.id(), 2, ReviewRun.Scope.INCREMENTAL, "main", "base", "base", "new-head", Optional.empty(), Optional.of("head"),
+                ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ReviewRun.State.RUNNING, Optional.empty(), Optional.empty(), ImmutableList.of(ReviewStep.initial()),
+                false, ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, NOW.plusSeconds(40), NOW.plusSeconds(40), Optional.empty());
+        showRuns(review, accepted, update);
+        show(task, reviewed, turnAt(NOW.plusSeconds(40)));
+        assertThat(service.current()).isEmpty();
     }
 
     @Test

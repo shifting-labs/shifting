@@ -78,8 +78,10 @@ export function waitingCards(notices: AppNotice[], tasks: RunningTask[], digests
     if (inDecision(notice)) return { key: notice.id, group: 'decision', at, notice, digest };
     return { key: notice.id, group: 'finished', at, notice, lane: laneOf(notice, digest), digest };
   });
+  // A review's result stays while its reviewer answers a question about it; the notices drop it once a new review runs.
+  const reviews = new Set(notices.flatMap(notice => notice.reviewId === null ? [] : [notice.taskId]));
   for (const task of tasks) {
-    if (task.status === 'RUNNING') cards.push({ key: `running:${task.id}`, group: 'running', at: Date.parse(task.startedAt), task });
+    if (task.status === 'RUNNING' && !reviews.has(task.id)) cards.push({ key: `running:${task.id}`, group: 'running', at: Date.parse(task.startedAt), task });
   }
   const seen = new Set<string>();
   const decisions = new Set(cards.filter(card => card.group === 'decision').map(card => 'notice' in card ? card.notice.taskId : ''));

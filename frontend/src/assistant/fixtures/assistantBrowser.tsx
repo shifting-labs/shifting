@@ -2427,8 +2427,11 @@ const LONG_COMMENT = 'When two writes commit at the same time, the later one can
   + 'plans with row counts that are already wrong. Could we drop the entry after `commit()` returns instead of before it starts? Otherwise a reader that '
   + 'arrives between the two puts the old numbers back, and they stay there until `iceberg.statistics-refresh-interval` passes.';
 
-/** A review's comments on Home, over a draft that refuses a stale version as the backend does. */
-function reviewComments(name: string) {
+/**
+ * A review's comments on Home, over a draft that refuses a stale version as the backend does. `answering` lists the review's task as
+ * running, as it is while its reviewer answers a question.
+ */
+function reviewComments(name: string, { answering = false } = {}) {
   const id = `finished:${name}`;
   const line = (kind: 'context' | 'add' | 'del', oldLine: number | null, newLine: number | null, content: string) => ({ kind, oldLine, newLine, content });
   const rows = [
@@ -2458,7 +2461,8 @@ function reviewComments(name: string) {
     return (draft = { ...draft, version: draft.version + 1, items });
   };
   const notice: AppNotice = { ...previewed(FINISHED_REVIEW, id), reviewId: full.id };
-  const view = upFrontFixture({ question: false, notices: [notice], results: { [id]: { ...RESULT_DIGESTS['finished:review'], noticeId: id, review: digest } } });
+  const running: RunningTask[] = answering ? [{ ...RUNNING, id: notice.taskId, title: notice.title, targetId: full.id, startedAt: new Date().toISOString() }] : [];
+  const view = upFrontFixture({ question: false, notices: [notice], running, results: { [id]: { ...RESULT_DIGESTS['finished:review'], noticeId: id, review: digest } } });
   view.host.className = 'home-main is-window';
   view.host.style.maxWidth = '1136px';
   const base = window.bridge;
@@ -2524,7 +2528,8 @@ const threadPosts = (desk: Element | null) => [...desk?.closest('.lrc')?.querySe
  * question and its answer join that card's own talk, and nothing said there changes or posts the words that can be.
  */
 async function keepsAPrivateTalkPrivate(): Promise<void> {
-  const view = reviewComments('private-talk');
+  // Its reviewer is at work, answering: the card stays for the answer and the next question.
+  const view = reviewComments('private-talk', { answering: true });
   const { calls, comment } = view;
   const words = (index: number) => comment(index).querySelector('.fc__comment')?.textContent ?? '';
   const head = () => view.host.querySelector('.private-comments__mine')?.textContent;
@@ -2550,8 +2555,10 @@ async function keepsAPrivateTalkPrivate(): Promise<void> {
     const talk = [...comment(1).querySelectorAll('.sm-msg .markdown-body')].map(each => each.textContent);
     assert(talk[0] === 'Are you sure about this one?' && talk[1]?.startsWith('Yes. I ran both writes') === true && comment(2).querySelector('.sm-msg') === null,
       `Only that comment has the talk: ${JSON.stringify(talk)}`);
-    assert(JSON.stringify(calls) === JSON.stringify({ added: [], posted: [], asked: ['Are you sure about this one?'] }) && words(1).startsWith('When two writes'),
-      `What is said privately is only ever a question: ${JSON.stringify(calls)}`);
+    await view.ask(1, 'And when both writes fail?');
+    await until(() => comment(1).querySelectorAll('.sm-msg').length === 4, 'A second question and its answer follow in the same talk');
+    assert(JSON.stringify(calls) === JSON.stringify({ added: [], posted: [], asked: ['Are you sure about this one?', 'And when both writes fail?'] })
+      && words(1).startsWith('When two writes'), `What is said privately is only ever a question: ${JSON.stringify(calls)}`);
 
     // Its tick box takes it into the review and out again, with nothing posted, and the comment stays open.
     const tick = () => element<HTMLInputElement>('.fc__pick', comment(1), 'The comment has its tick box');

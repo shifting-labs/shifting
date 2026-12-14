@@ -105,6 +105,11 @@ describe('waitingCards', () => {
     ], [task('t1', 'RUNNING', 15)]);
     expect(cards.map(card => card.key)).toEqual(['review:new', 'approval:q', 'running:t1']);
   });
+
+  it('keeps a review’s result while its reviewer answers a question about it', () => {
+    const cards = waitingCards([notice('finished:verdict', 'TURN_FINISHED', 10, { taskId: 'r1', reviewId: 'review' })], [task('r1', 'RUNNING', 20)]);
+    expect(cards.map(card => card.key)).toEqual(['finished:verdict']);
+  });
 });
 
 describe('takesSuggestion', () => {
