@@ -635,7 +635,7 @@ class TestAgendaService
                 DevelopmentAutomation.DEFAULT);
         when(starts.item("work:w22")).thenReturn(start);
         when(starts.start(eq(start), eq(Optional.empty()), any(), anyString())).thenReturn(Optional.of(started));
-        assertThatThrownBy(() -> agenda.start("work:w22")).isInstanceOf(IllegalArgumentException.class).hasMessage("That item is not on today's list");
+        assertThatThrownBy(() -> agenda.start("work:w22")).isInstanceOf(IllegalArgumentException.class).hasMessage("That item is not on today's list or in the queue");
         assertThatThrownBy(() -> agenda.start("pr:owner/repo#101")).isInstanceOf(IllegalArgumentException.class).hasMessage("That pick does not start work");
 
         store.save(store.find(LocalDate.ofInstant(MORNING, ZONE)).orElseThrow().filled(MORNING, ImmutableSet.of(),
@@ -654,6 +654,22 @@ class TestAgendaService
         assertThat(keys.getAllValues()).containsOnly("agenda:" + ids.getValue().value());
         when(starts.start(eq(start), eq(Optional.empty()), any(), anyString())).thenReturn(Optional.empty());
         assertThatThrownBy(() -> agenda.start("work:w22")).isInstanceOf(ResponseStatusException.class).hasMessageContaining("isn't ready");
+    }
+
+    @Test
+    void anIssueAssignedToTheUserStartsFromTheQueue()
+    {
+        assigned.add(new Ask(ISSUE, "assigned_issue", "Cache tag lookups per connection", Optional.of("sam"), false, Optional.of(MORNING.minus(Duration.ofDays(1))),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
+        assertThat(agenda.today(Optional.empty()).items()).extracting(AgendaView.Item::ref).doesNotContain(ISSUE);
+        ItemTaskStarter.Start start = new ItemTaskStarter.Start("ws1", "Develop this issue", Optional.empty(), Optional.empty(), Optional.empty());
+        when(starts.item(ISSUE)).thenReturn(start);
+        when(starts.start(eq(start), eq(Optional.empty()), any(), anyString())).thenReturn(Optional.of(new ItemTaskStarter.Started(
+                mock(AgentTask.class, withSettings().mockMaker(MockMakers.INLINE)), true, "Claude Sonnet", DevelopmentAutomation.DEFAULT)));
+
+        agenda.start(ISSUE);
+
+        verify(starts).start(eq(start), eq(Optional.empty()), any(), anyString());
     }
 
     /** riley's re-review, the user's approved change in another repository, and three pull requests in plugin/storage nobody asked about. */

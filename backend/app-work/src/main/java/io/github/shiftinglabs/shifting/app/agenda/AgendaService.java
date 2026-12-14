@@ -331,16 +331,15 @@ public class AgendaService
     }
 
     /**
-     * Starts the task a pick suggests, on the user's own click. A pick starts at most one task a day: a click repeated after an unknown
-     * outcome finds the task the first one began.
+     * Starts the task a pick or an item of the queue suggests, such as an issue or ticket assigned to the user, on the user's own click. An
+     * item starts at most one task a day: a click repeated after an unknown outcome finds the task the first one began.
      */
     public AgendaView start(String ref)
     {
         requireNonNull(ref, "ref is null");
         LocalDate today = today();
         AgendaDay day = store.find(today).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Today's list is not made yet"));
-        AgendaItem item = day.items().stream().filter(each -> each.ref().equals(ref)).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("That item is not on today's list"));
+        AgendaItem item = listedOrQueued(day, ref);
         checkArgument(item.action() == AgendaItem.Action.START && ItemTaskStarter.SOURCES.contains(AgendaRefs.kind(ref)), "That pick does not start work");
         TaskId taskId = new TaskId(UUID.nameUUIDFromBytes(("agenda\n" + today + "\n" + ref).getBytes(StandardCharsets.UTF_8)));
         starts.start(starts.item(ref), Optional.empty(), taskId, "agenda:" + taskId.value())
