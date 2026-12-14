@@ -212,6 +212,8 @@ class TestAssistantConversation
             }
         });
         agent.onStart(turn -> {
+            // Taken before the prompt shows, so a test that waits for a prompt and then starts another conversation's turn keeps this reply.
+            CompletableFuture<TurnResult> reply = Optional.ofNullable(results.poll()).orElseGet(() -> CompletableFuture.completedFuture(completed("Answer task:t1 first.")));
             prompts.add(turn.input().text());
             try {
                 beforeAnswer.run(turn);
@@ -219,8 +221,7 @@ class TestAssistantConversation
             catch (Exception failure) {
                 throw new AssertionError(failure);
             }
-            Optional.ofNullable(results.poll()).orElseGet(() -> CompletableFuture.completedFuture(completed("Answer task:t1 first.")))
-                    .thenAccept(result -> turn.result().toCompletableFuture().complete(result));
+            reply.thenAccept(result -> turn.result().toCompletableFuture().complete(result));
         });
         Clock clock = new Clock()
         {
