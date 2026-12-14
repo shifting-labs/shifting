@@ -236,6 +236,13 @@ the check existed is not asked for one. `PROTECTS` shows that these tests notice
 this undo, not that the change is correct. The outcome appears on the tool row
 that sealed the investigation; Review details does not show it.
 
+Undoing the whole change makes some test fail even when a guard inside it has
+no test, so the rules add a parts check after it, also for a change that adds
+no test: up to three parts a responsibility depends on are undone one at a
+time, and a part whose undo fails none of the tests becomes a candidate. It is
+a rule only. Nothing records the parts or refuses a seal without them; their
+runs are cited as the candidate's evidence like any other command.
+
 ## Private Maven repository
 
 `assignment.mavenRepository` names a local repository for the reviewed head under
