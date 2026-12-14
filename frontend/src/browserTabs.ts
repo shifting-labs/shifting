@@ -2247,7 +2247,9 @@ export class BrowserTabs {
 
   private popupOptions(): Electron.BrowserWindowConstructorOptions {
     const parent = this.window();
-    return { width: 520, height: 680, minWidth: 320, minHeight: 320, ...(parent && !parent.isDestroyed() ? { parent } : {}), show: true };
+    // Over a full-screen Shifting, a fullscreenable child opens full screen too, and closing it drops Shifting out of its Space
+    // still screen-sized, with its window buttons under the menu bar.
+    return { width: 520, height: 680, minWidth: 320, minHeight: 320, fullscreenable: false, ...(parent && !parent.isDestroyed() ? { parent } : {}), show: true };
   }
 
   /** A sign-in window's own links: a new window again, or a page in the rail in its opener's space. */
