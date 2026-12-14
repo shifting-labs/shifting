@@ -83,7 +83,12 @@ dictation; the Agents guide shows the two ways to add a rule; the iPhone guide
 shows the iPhone app.
 `app-development.jpg` and `app-ask-agent.jpg` are the app's own onboarding
 previews (`frontend/src/onboarding/FeaturePreview.tsx` imports them); the
-website does not show them.
+website does not show them. They show the whole app at 1440 × 900 with the
+Tasks list in `example/harbor`: a finished task beside its Changes, and the
+same task's draft pull request with a reviewer's comment and its open private
+thread. Their light copies are `development-light.jpg` and `review-light.jpg`
+in `frontend/src/onboarding/assets`, and `assistant-light.jpg` there is cut
+from `assistant-light.png` like `app-assistant.jpg`.
 
 `app-assistant.jpg` comes from the Assistant browser test's screenshot mode,
 cropped from the dark capture: from `frontend/`, run
