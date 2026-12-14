@@ -157,10 +157,22 @@ public record Memory(
         return edit(at, memory -> memory.sources = merged);
     }
 
-    /** A newer source overrides the rule: the title, text and scope are replaced, the old ones kept as the previous version, and both sources stay. */
+    /**
+     * A newer source overrides the rule: the title, text and scope are replaced, the old ones kept as the previous version, and the sources
+     * stay. The new words rest on the added sources, so when the memory has no room left the oldest earlier ones make way for them;
+     * otherwise a replay would date the new words by the old sources.
+     */
     public Memory replaced(String newTitle, String newText, List<String> newScope, List<MemorySource> added, Instant at)
     {
-        return withSources(added, at).changed(newTitle, newText, newScope, at, memory -> memory.reports = ImmutableList.of());
+        checkState(!origin.user(), "Memory %s is the user's; agents never change it", id);
+        List<MemorySource> earlier = sources.stream().filter(source -> added.stream().noneMatch(cited -> cited.key().equals(source.key())))
+                .collect(ImmutableList.toImmutableList());
+        List<MemorySource> kept = Stream.concat(earlier.stream().skip(Math.max(0, earlier.size() + added.size() - MAX_SOURCES)), added.stream())
+                .limit(MAX_SOURCES).collect(ImmutableList.toImmutableList());
+        return changed(newTitle, newText, newScope, at, memory -> {
+            memory.sources = kept;
+            memory.reports = ImmutableList.of();
+        });
     }
 
     /** An agent changes where a memory it saved applies; the scope it replaces is kept as the previous version. */

@@ -20,7 +20,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.stream.IntStream;
 
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -121,6 +123,24 @@ class TestMemory
         Memory known = reported.reportedBefore(NOW.plusSeconds(30));
         assertThat(known.reports()).extracting(MemoryReport::reason).containsExactly("Wrong before");
         assertThat(known).extracting(Memory::text, Memory::updatedAt).containsExactly("Rule", NOW);
+    }
+
+    @Test
+    void aReplaceKeepsTheSourcesItCitesWhenTheMemoryHasNoRoomLeft()
+    {
+        Memory full = memory("Rule", ImmutableList.of()).withSources(IntStream.rangeClosed(1, 7).mapToObj(TestMemory::source).collect(toImmutableList()), NOW);
+        assertThat(full.sources()).hasSize(Memory.MAX_SOURCES).startsWith(SOURCE);
+        assertThat(full.withSources(ImmutableList.of(source(8)), NOW).sources()).doesNotContain(source(8));
+
+        Memory replaced = full.replaced("Newer rule", "Rule as the newer pull request asks.", ImmutableList.of(), ImmutableList.of(source(8)), NOW.plusSeconds(9));
+        assertThat(replaced.sources()).containsExactlyElementsOf(IntStream.rangeClosed(1, 8).mapToObj(TestMemory::source).collect(toImmutableList()));
+        assertThat(replaced.previous().orElseThrow().text()).isEqualTo("Rule");
+    }
+
+    private static MemorySource source(int number)
+    {
+        return MemorySource.pullRequest("https://github.com/owner/repository/pull/" + number, "Docs, please.", NOW.plusSeconds(number),
+                new MemorySource.PullRequestPart(number, MemorySource.Part.REVIEW, "7", "alice", true, true, false, false));
     }
 
     private static Memory memory(String text, List<String> scope)
