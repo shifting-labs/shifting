@@ -24,7 +24,7 @@ import java.util.Optional;
 
 import static java.util.Objects.requireNonNull;
 
-/** Offers push, close, review-thread replies and new issues to the active user turn of an open, attended development task, as pull request replacement is offered. */
+/** Offers push, draft PRs, close, review-thread replies and new issues to the active user turn of an open, attended development task, as pull request replacement is offered. */
 @Component
 public class TaskPublicationBridgeResolver
         implements BridgeResolver<TaskPublicationBridge>
@@ -48,6 +48,7 @@ public class TaskPublicationBridgeResolver
                 .map(turn -> new TaskPublicationBridge(said -> publications.getObject().push(id, turn.id(), said),
                         said -> publications.getObject().close(id, turn.id(), said), () -> publications.getObject().threads(id, turn.id()),
                         (answers, said) -> publications.getObject().answerThreads(id, turn.id(), answers, said),
-                        (issue, said) -> publications.getObject().createIssue(id, turn.id(), issue, said)));
+                        (issue, said) -> publications.getObject().createIssue(id, turn.id(), issue, said),
+                        (request, said) -> publications.getObject().createPullRequest(id, turn.id(), request, said)));
     }
 }

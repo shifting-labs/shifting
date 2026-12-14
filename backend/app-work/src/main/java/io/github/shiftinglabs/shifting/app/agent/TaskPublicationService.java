@@ -28,8 +28,10 @@ import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
 import io.github.shiftinglabs.shifting.agent.core.store.QueuedInputStore;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.IssueRequest;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.Prepared;
+import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.PullRequestRequest;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.ThreadAnswer;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPullRequestEditBridge.Edit;
+import io.github.shiftinglabs.shifting.app.service.ai.AgentAttribution;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingIntegrations;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRefreshService;
@@ -41,6 +43,7 @@ import io.github.shiftinglabs.shifting.app.workitem.WorkItemPublicationService.P
 import io.github.shiftinglabs.shifting.app.workspace.TaskPullRequestOwnership;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingRead;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingService;
+import io.github.shiftinglabs.shifting.core.domain.CreatedPullRequest;
 import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineComment;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
@@ -101,6 +104,9 @@ public class TaskPublicationService
     // A pasted or quoted "please create an issue", such as a reviewer's, is not the user's own request.
     private static final int TYPED_CHARACTERS = 500;
     private static final CharMatcher QUOTES = CharMatcher.anyOf("\"“”`>");
+    // Asks to open one, as "open a PR" or "create the draft pull request" do, rather than only naming it, as "once the PR is up" does.
+    private static final Pattern PULL_REQUEST_REQUEST = Pattern.compile(
+            "\\b(?:create|open|publish|raise|submit|file|make|send|put)(?: up)?(?: (?:an?|the|this|that|my|our|its|new|draft|task's))* (?:pr|pull request)\\b");
     private static final Pattern REPOSITORY_REFERENCE = Pattern.compile("https?://[^\\s<>()\"'`]+|[\\w.-]+(?:/[\\w.-]+)+");
 
     private final TaskPullRequestReplacementService replacements;
@@ -180,6 +186,62 @@ public class TaskPublicationService
     {
         return turns.findActive(id).filter(turn -> turn.id().equals(turnId)).flatMap(AgentTurn::settings).flatMap(AgentTurnSettings::developmentAutomation)
                 .filter(DevelopmentAutomation::autoDraftPr).isPresent();
+    }
+
+    /**
+     * Opens a draft pull request for the task branch when none tracks it, pushing the committed head first under the same lease as {@link #push}.
+     * Like a push, it is left to delivery after the turn when the turn's accepted automation creates draft pull requests, unless the user's words ask now.
+     */
+    public Prepared createPullRequest(TaskId id, TurnId turnId, PullRequestRequest request, Optional<String> said)
+    {
+        DevelopmentBaseline baseline = git.capture(requireTask(id, turnId));
+        DevelopmentLocalFacts local = baseline.local();
+        checkState(local.uncommittedFileCount() == 0 && !local.gitOperationInProgress(), "Commit the work first: only committed work is published");
+        checkState(local.commitCount() > 0 && local.diffFromBase(), "The task branch has no committed change to publish");
+        DevelopmentPublicationRoute route = baseline.route();
+        DevelopmentPublicationFacts facts = git.inspectPublication(baseline.worktree(), route);
+        Optional<PullRequestIdentity> existing = DevelopmentFollowupCoordinator.matchingPr(route, facts);
+        if (existing.isPresent()) {
+            PullRequestIdentity pr = existing.orElseThrow();
+            String state = pr.state() == PullRequestIdentity.State.MERGED ? " is already merged" : " already tracks this branch";
+            return new Prepared("Pull request exists", () -> pr.url() + state + "; nothing was created.", Optional.of("nothing to create"));
+        }
+        String head = local.headSha();
+        Optional<String> remote = facts.remoteHeadSha();
+        boolean pushed = remote.filter(head::equals).isPresent();
+        checkState(pushed || remote.isEmpty() || git.branchHeld(baseline.worktree(), remote.orElseThrow()), "The branch has commits this task never had; rebase onto them first");
+        String title = AgentAttribution.strip(request.title()).strip();
+        checkState(!title.isBlank(), "The pull request title is only an attribution");
+        String body = AgentAttribution.strip(request.body());
+        String where = route.headRepository().fullName() + ":" + route.headBranch();
+        String preview = "Open a draft pull request from " + where + " into " + route.baseRepository().fullName() + ":" + route.baseBranch() + " as "
+                + hosting.captureRead(baseline.worktree().workspaceId()).login() + (pushed ? "" : ", pushing " + abbreviate(head) + " first") + ":\n\n" + title + "\n\n" + body;
+        Optional<String> authorization = said.filter(text -> PULL_REQUEST_REQUEST.matcher(UserWords.normal(text)).find())
+                .flatMap(_ -> authorization(id, turnId, said, "pr", "pull request"));
+        if (authorization.isEmpty() && publishesAfterTurn(id, turnId)) {
+            return new Prepared(preview, () -> "Nothing was created now. This task's automation opens the draft pull request after this turn, through Shifting's "
+                    + "publication step, once you report readyForDelivery=true; no approval is needed.", Optional.of("the task's automation publishes after the turn"));
+        }
+        return new Prepared(preview, () -> withLock(operations.get(id), () -> createPullRequestNow(id, turnId, baseline, remote, where, title, body)), authorization);
+    }
+
+    private String createPullRequestNow(TaskId id, TurnId turnId, DevelopmentBaseline prepared, Optional<String> remote, String where, String title, String body)
+    {
+        String head = prepared.local().headSha();
+        DevelopmentPublicationRoute route = prepared.route();
+        DevelopmentBaseline current = git.capture(requireTask(id, turnId));
+        checkState(current.route().equals(route) && current.local().headSha().equals(head) && current.local().uncommittedFileCount() == 0,
+                "The task's branch or commit changed after the pull request was prepared; ask again");
+        DevelopmentPublicationFacts facts = git.inspectPublication(current.worktree(), route);
+        checkState(facts.remoteHeadSha().equals(remote), "The remote branch moved after the pull request was prepared; ask again");
+        checkState(DevelopmentFollowupCoordinator.matchingPr(route, facts).isEmpty(), "A pull request now tracks this branch; nothing was created");
+        String pushed = remote.filter(head::equals).isPresent() ? "" : pushNow(id, turnId, current, head, remote, where) + " ";
+        WorkspaceHostingRead selected = hosting.captureRead(current.worktree().workspaceId());
+        checkState(selected.session().access().server().equals(route.server()) && selected.repository().fullPath().equals(route.baseRepository().fullName()),
+                "The publication repository changed");
+        HostingTarget target = selected.target();
+        CreatedPullRequest created = integrations.of(target).writer().create(target, route.headRepository(), route.headBranch(), route.baseBranch(), title, body, true);
+        return pushed + "Created draft pull request " + created.url() + ".";
     }
 
     /** Closes the task's own open pull request, keeping its branch. */

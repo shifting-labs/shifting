@@ -83,7 +83,8 @@ public record DevelopmentResultBridge(String turnId, String instruction, boolean
             and body chosen from the actual change and the repository's conventions. Neither carries an
             attribution, co-authorship, or generated-with trailer. For that generated step, Shifting owns
             the push and the pull request write; use the tool without duplicating its writes through git, gh or glab.
-            The tool refuses calls outside Shifting's own publication request. During ordinary development
+            The tool refuses calls outside Shifting's own publication request; for a pull request the user asks for at
+            another time, use create_task_pull_request when it is offered. During ordinary development
             turns, discover Shifting's current tools before handling publication requests. Prefer a supported
             Shifting action; command-based publication is available only when the session's command scope permits it.
             Source-backed tasks must use Shifting's publication actions, including for explicit user requests.

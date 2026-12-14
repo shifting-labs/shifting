@@ -1600,6 +1600,12 @@ or **Close task pull request** card asks first. A push sends only committed work
 and stops if the branch has commits the task never had. Closing keeps the
 branch.
 
+Without **Auto-Draft PR**, ask the agent to open a PR for the task, and Shifting
+pushes its committed work and opens a draft PR with the agent's title and
+description. When your message asks to open or create the PR, it runs at once;
+otherwise a **Create task pull request** card shows the complete PR first. A
+branch that already has a PR doesn't get a second one.
+
 Ask it to reply to or resolve review threads on its PR the same way. It reads
 the open threads from GitHub first. When your message says reply or resolve,
 it posts at once; otherwise a **Reply on task pull request** card shows every

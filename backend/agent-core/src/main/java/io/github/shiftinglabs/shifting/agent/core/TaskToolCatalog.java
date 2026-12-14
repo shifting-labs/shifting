@@ -45,6 +45,7 @@ import io.github.shiftinglabs.shifting.agent.spi.ReviewBridge;
 import io.github.shiftinglabs.shifting.agent.spi.ReviewThreadReply;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.IssueRequest;
+import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.PullRequestRequest;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.ThreadAnswer;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPullRequestEditBridge;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPullRequestReplacementBridge;
@@ -231,6 +232,14 @@ public final class TaskToolCatalog
             "workItemId", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 200),
             "words", WORDS)));
     private static final String ISSUE_ARGUMENTS = "Give title and body, optionally with repository, or workItemId alone, and optionally the user's words";
+    private static final String PULL_REQUEST_DESCRIPTION = "Open a draft pull request for this task's committed branch when none tracks it, pushing it first, "
+            + "with Shifting's credentials. Runs at once on the user's own words in this turn; when the task's automation creates draft pull requests, "
+            + "Shifting does it after the turn instead of asking; else waits for an in-app Allow once / Deny approval; root agent only";
+    private static final String PULL_REQUEST_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
+            "title", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", TaskPublicationBridge.MAXIMUM_PULL_REQUEST_TITLE_CHARACTERS),
+            "body", ImmutableMap.of("type", "string", "maxLength", TaskPublicationBridge.MAXIMUM_PULL_REQUEST_BODY_CHARACTERS),
+            "words", WORDS), "title", "body"));
+    private static final String PULL_REQUEST_ARGUMENTS = "Give title and body, and optionally the user's words";
     private static final String PULL_REQUEST_EDIT_DESCRIPTION = "Replace this task's existing PR description, checking expectedBody against the current full body. "
             + "Runs on the user's own words in this turn or after an in-app Allow once / Deny preview; root agent only";
     private static final String PULL_REQUEST_EDIT_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
@@ -453,6 +462,7 @@ public final class TaskToolCatalog
                 tools.add(publicationTool(TaskPublicationBridge.CLOSE_TOOL_NAME, CLOSE_DESCRIPTION, false, bridge.close(), approvals));
                 tools.add(threadsTool(taskId, approvals));
                 tools.add(issueTool(taskId, approvals));
+                tools.add(pullRequestTool(taskId, approvals));
                 instructions.add(TaskPublicationBridge.INSTRUCTION);
             });
             pullRequestEdits.resolve(taskId).ifPresent(ignored -> {
@@ -865,6 +875,25 @@ public final class TaskToolCatalog
             }
             catch (RuntimeException failure) {
                 throw new IllegalStateException("Creating the issue stopped: " + message(failure), failure);
+            }
+        });
+    }
+
+    private Tool pullRequestTool(String taskId, AgentApprovalHandler approvals)
+    {
+        return Tool.withSchema(TaskPublicationBridge.PULL_REQUEST_TOOL_NAME, PULL_REQUEST_DESCRIPTION, PULL_REQUEST_SCHEMA, arguments -> {
+            JsonNode input = input(arguments, PULL_REQUEST_ARGUMENTS);
+            Optional<String> words = words(input, PULL_REQUEST_ARGUMENTS, "title", "body");
+            checkArgument(input.get("title").isTextual() && input.get("body").isTextual(), PULL_REQUEST_ARGUMENTS);
+            PullRequestRequest request = new PullRequestRequest(input.get("title").textValue(), input.get("body").textValue());
+            try {
+                TaskPublicationBridge bridge = taskPublications.resolve(taskId).orElseThrow(() -> new IllegalStateException("Creating pull requests is no longer available"));
+                return authorized(bridge.pullRequest().apply(request, words), approvals, "Create task pull request", TaskPublicationBridge.PULL_REQUEST_TOOL_NAME,
+                        "The pull request preview is too long to approve", 64 * 1024, "Approval expired. No pull request was created.",
+                        "Not approved. No pull request was created.");
+            }
+            catch (RuntimeException failure) {
+                throw new IllegalStateException("Creating the pull request stopped: " + message(failure), failure);
             }
         });
     }

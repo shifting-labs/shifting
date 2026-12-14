@@ -38,6 +38,7 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
 import io.github.shiftinglabs.shifting.agent.spi.ProviderTurnRef;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.IssueRequest;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.Prepared;
+import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.PullRequestRequest;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.ThreadAnswer;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPullRequestEditBridge.Edit;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingIntegrations;
@@ -54,6 +55,7 @@ import io.github.shiftinglabs.shifting.app.workitem.WorkItemView;
 import io.github.shiftinglabs.shifting.app.workspace.TaskPullRequestOwnership;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingRead;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingService;
+import io.github.shiftinglabs.shifting.core.domain.CreatedPullRequest;
 import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
 import io.github.shiftinglabs.shifting.core.domain.HostedIssueSource;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineComment;
@@ -332,6 +334,63 @@ class TestTaskPublicationService
         when(words.authorize(id, rebase.id(), Optional.of("push it"), "push")).thenReturn(Optional.of("push it"));
         service.push(id, rebase.id(), Optional.of("push it")).execute().get();
         verify(git).pushDevelopmentHead(eq(worktree), any(), eq(HEAD), eq(Optional.of(OLD)));
+    }
+
+    @Test
+    void opensADraftPullRequestAfterPushingTheCommittedHeadWithoutItsAttribution()
+    {
+        when(writer.create(any(), any(), any(), any(), any(), any(), anyBoolean())).thenReturn(new CreatedPullRequest(1, 12, "https://github.com/owner/repo/pull/12"));
+        Prepared prepared = service.createPullRequest(id, turn.id(), new PullRequestRequest("Fix ordering", "Why it changed\n\nCo-authored-by: Claude <noreply@anthropic.com>"),
+                Optional.empty());
+        assertThat(prepared.description())
+                .isEqualTo("Open a draft pull request from " + WHERE + " into owner/repo:main as contributor, pushing bbbbbbbbbbbb first:\n\nFix ordering\n\nWhy it changed");
+        assertThat(prepared.authorization()).isEmpty();
+        verify(git, never()).pushDevelopmentHead(any(), any(), any(), any());
+        verifyNoInteractions(writer);
+        assertThat(prepared.execute().get()).isEqualTo("Pushed bbbbbbbbbbbb to " + WHERE + ". Created draft pull request https://github.com/owner/repo/pull/12.");
+        verify(git).pushDevelopmentHead(eq(worktree), any(), eq(HEAD), eq(Optional.empty()));
+        verify(writer).create(any(), eq(HEAD_REPOSITORY), eq(BRANCH), eq("main"), eq("Fix ordering"), eq("Why it changed"), eq(true));
+    }
+
+    @Test
+    void aBranchWithAPullRequestGetsNoSecondOne()
+    {
+        remoteHead = Optional.of(HEAD);
+        when(git.inspectPublication(eq(worktree), any())).thenAnswer(ignored -> new DevelopmentPublicationFacts(remoteHead, ImmutableList.of(new PullRequestIdentity(
+                PullRequestRef.of("owner", "repo", 11), "https://github.com/owner/repo/pull/11", HEAD_REPOSITORY, BRANCH, HEAD, BASE_REPOSITORY, "main", BASE, state, true, author))));
+        Prepared prepared = service.createPullRequest(id, turn.id(), new PullRequestRequest("Fix ordering", ""), Optional.empty());
+        assertThat(prepared.authorization()).isPresent();
+        assertThat(prepared.execute().get()).isEqualTo("https://github.com/owner/repo/pull/11 already tracks this branch; nothing was created.");
+        verifyNoInteractions(writer);
+    }
+
+    @Test
+    void refusesUncommittedWorkForeignCommitsAndAMovedRemote()
+    {
+        PullRequestRequest request = new PullRequestRequest("Fix ordering", "");
+        uncommitted = 2;
+        assertThatThrownBy(() -> service.createPullRequest(id, turn.id(), request, Optional.empty())).hasMessageContaining("Commit the work first");
+        uncommitted = 0;
+        remoteHead = Optional.of(OLD);
+        assertThatThrownBy(() -> service.createPullRequest(id, turn.id(), request, Optional.empty())).hasMessageContaining("commits this task never had");
+        remoteHead = Optional.empty();
+        Prepared moved = service.createPullRequest(id, turn.id(), request, Optional.empty());
+        remoteHead = Optional.of(OLD);
+        assertThatThrownBy(() -> moved.execute().get()).hasMessageContaining("remote branch moved");
+        verify(git, never()).pushDevelopmentHead(any(), any(), any(), any());
+        verifyNoInteractions(writer);
+    }
+
+    @Test
+    void onlyWordsAskingToOpenOneCreateItWithoutACard()
+    {
+        PullRequestRequest request = new PullRequestRequest("Fix ordering", "");
+        for (String message : ImmutableList.of("Open a PR and fix CI", "yes, create the draft pull request")) {
+            assertThat(withUserWords(message).createPullRequest(id, turn.id(), request, Optional.of(message)).authorization()).as(message).isPresent();
+        }
+        for (String message : ImmutableList.of("Once the PR is up, read its CI", "Don't open a PR yet", "fix the pull request")) {
+            assertThat(withUserWords(message).createPullRequest(id, turn.id(), request, Optional.of(message)).authorization()).as(message).isEmpty();
+        }
     }
 
     @Test

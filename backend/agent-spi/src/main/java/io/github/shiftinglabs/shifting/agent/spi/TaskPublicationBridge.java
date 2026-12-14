@@ -27,18 +27,22 @@ import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Shifting's own push of a development task's branch, close of its pull request, replies to and resolving of that pull request's review
- * threads, and new issues, with Shifting's credentials, so an agent never asks the user to run git or gh by hand. Each is prepared first, from the words the
+ * Shifting's own push of a development task's branch, a draft pull request for it, close of that pull request, replies to and resolving of its
+ * review threads, and new issues, with Shifting's credentials, so an agent never asks the user to run git or gh by hand. Each is prepared first, from the words the
  * agent quotes; it runs at once when they are the user's own request in the current turn, and otherwise waits for an in-app Allow once / Deny card,
  * except a push the task's automation publishes after the turn anyway.
  */
 public record TaskPublicationBridge(Function<Optional<String>, Prepared> push, Function<Optional<String>, Prepared> close, Supplier<String> threads,
-        BiFunction<List<ThreadAnswer>, Optional<String>, Prepared> answer, BiFunction<IssueRequest, Optional<String>, Prepared> issue)
+        BiFunction<List<ThreadAnswer>, Optional<String>, Prepared> answer, BiFunction<IssueRequest, Optional<String>, Prepared> issue,
+        BiFunction<PullRequestRequest, Optional<String>, Prepared> pullRequest)
 {
     public static final String PUSH_TOOL_NAME = "push_task_branch";
     public static final String CLOSE_TOOL_NAME = "close_task_pull_request";
     public static final String THREADS_TOOL_NAME = "reply_task_pull_request_threads";
     public static final String ISSUE_TOOL_NAME = "create_issue";
+    public static final String PULL_REQUEST_TOOL_NAME = "create_task_pull_request";
+    public static final int MAXIMUM_PULL_REQUEST_TITLE_CHARACTERS = 256;
+    public static final int MAXIMUM_PULL_REQUEST_BODY_CHARACTERS = 60_000;
     public static final int MAXIMUM_THREADS = 10;
     // GitHub takes one more character, but GitLab reports a longer title no differently from a lost answer.
     public static final int MAXIMUM_ISSUE_TITLE_CHARACTERS = 255;
@@ -57,6 +61,13 @@ public record TaskPublicationBridge(Function<Optional<String>, Prepared> push, F
             nothing; do not retry without a new user request. If you end the turn asking whether Shifting should push or
             close, name push_task_branch or close_task_pull_request in that question; the user can then answer it with one
             click. Only the root agent may call these tools.
+
+            To open a draft pull request for this task's committed branch when none tracks it, use create_task_pull_request
+            with a title and body written from the actual change and the repository's conventions, without an attribution,
+            co-authorship or generated-with trailer. Shifting pushes the committed head first. It runs at once when the
+            user's message in this turn asks to create or open the pull request, passed as words; otherwise, when this task's
+            automation creates draft pull requests, it is left to that step after the turn, and anything else shows an Allow
+            once / Deny card with the complete pull request.
 
             To create an issue on this workspace's GitHub or GitLab server, use create_issue with its title and complete body.
             It goes to this workspace's repository, or to another one on the same server when repository gives its full path.
@@ -78,6 +89,18 @@ public record TaskPublicationBridge(Function<Optional<String>, Prepared> push, F
         requireNonNull(threads, "threads is null");
         requireNonNull(answer, "answer is null");
         requireNonNull(issue, "issue is null");
+        requireNonNull(pullRequest, "pullRequest is null");
+    }
+
+    /** A draft pull request's title and complete body. */
+    public record PullRequestRequest(String title, String body)
+    {
+        public PullRequestRequest
+        {
+            checkText(title, "title", MAXIMUM_PULL_REQUEST_TITLE_CHARACTERS);
+            requireNonNull(body, "body is null");
+            checkArgument(body.length() <= MAXIMUM_PULL_REQUEST_BODY_CHARACTERS, "body is too long");
+        }
     }
 
     /**
