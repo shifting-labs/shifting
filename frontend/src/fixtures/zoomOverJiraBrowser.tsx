@@ -198,6 +198,8 @@ async function pageHeaders(): Promise<void> {
       for (const action of ['open', 'fold', 'unfold']) {
         if (action !== 'open') toggle().click();
         await settle();
+        // A narrow pull request pane rests the Ask bar as its mark over 300 ms (assistant.css); what's checked is where it comes to rest.
+        await Promise.all(document.getAnimations().filter(animation => animation instanceof CSSTransition).map(animation => animation.finished.catch(() => undefined)));
         const state = `${page}${beside ? ' beside browser' : ''}, ${action}`;
         const folded = action === 'fold';
         if (beside) assert(browserEdge() === edge, `${state}: the browser edge moved from ${edge} to ${browserEdge()}`);
