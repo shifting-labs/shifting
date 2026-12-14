@@ -90,7 +90,7 @@ export async function run(): Promise<{ name: string }[]> {
     fetchRecentChanges: async () => [],
     // One row in the work list, opening a page this fixture already serves.
     fetchRecent: async () => ({ day: null, rows: [{ id: 'c1', type: 'COMMIT', itemKey: 'commit:c1', number: null, title: 'Tidy manifest writer', repo: 'acme/lakehouse',
-      workspaceId: 'workspace', mine: true, touchedAt: new Date().toISOString(), reason: 'READ', reasonLabel: 'Read', htmlUrl: null, subtitle: null, snippet: null,
+      workspaceId: 'workspace', mine: true, touchedAt: new Date().toISOString(), actedAt: new Date().toISOString(), reason: 'READ', reasonLabel: 'Read', htmlUrl: null, subtitle: null, snippet: null,
       textId: null, pullRequest: null }], nextCursor: null, endOfWindow: true, activeDays: [], retentionDays: 14 }),
     fetchAttentionPrs: async () => [],
     onPullRequestsSynced: () => () => {},

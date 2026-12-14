@@ -26,7 +26,7 @@ import '../../index.css';
 const HOUR = 3_600_000;
 const ago = (hours: number) => new Date(Date.now() - hours * HOUR).toISOString();
 const row = (id: string, hoursAgo: number, workspaceId = 'a', extra: Partial<RecentRowDto> = {}): RecentRowDto => ({
-  id, type: 'PULL_REQUEST', itemKey: `pr:${id}`, number: 1, title: `Row ${id}`, repo: 'acme/lakehouse', workspaceId, mine: false, touchedAt: ago(hoursAgo),
+  id, type: 'PULL_REQUEST', itemKey: `pr:${id}`, number: 1, title: `Row ${id}`, repo: 'acme/lakehouse', workspaceId, mine: false, touchedAt: ago(hoursAgo), actedAt: ago(hoursAgo),
   reason: 'READ', reasonLabel: 'Read', htmlUrl: null, subtitle: null, snippet: null, textId: null, pullRequest: { state: 'OPEN', draft: false, queued: false }, ...extra,
 });
 const page = (rows: RecentRowDto[], nextCursor: string | null = null) =>

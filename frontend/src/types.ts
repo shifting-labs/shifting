@@ -1962,6 +1962,8 @@ export type RecentRowDto = {
   workspaceId: string | null;
   mine: boolean;
   touchedAt: string;
+  /** The day's first touch, moved later only by an action, never by a read. A Cloud host on an older release leaves it out. */
+  actedAt?: string;
   reason: RecentReason;
   /** Badge text, formatted by the backend so every surface says the same thing. */
   reasonLabel: string;

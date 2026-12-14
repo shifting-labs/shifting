@@ -653,14 +653,14 @@ function AppContent() {
     else zoomReference(target);
     if (item.type === 'PULL_REQUEST') scrollToWrittenText(textId);
   };
-  // Whatever opens from ⌘K or a list goes to the top of the work list's Focus at once.
+  // Whatever opens from ⌘K or a list joins the work list's Focus at once; a row already there keeps its place.
   const openRecentRow = (row: RecentRowDto, fromWorkList = false) => {
     noteOpened(row);
     void openRecentItem(row, row.textId, fromWorkList);
   };
   const openRecentWordHit = (hit: RecentWordHitDto) => {
     noteOpened({ id: hit.id, type: hit.type, itemKey: hit.itemKey, number: hit.number, title: hit.title ?? hit.sentence, repo: hit.repo, workspaceId: hit.workspaceId,
-      mine: true, touchedAt: new Date().toISOString(), reason: 'READ', reasonLabel: 'Opened', htmlUrl: hit.htmlUrl, subtitle: null, snippet: null, textId: hit.id, pullRequest: null });
+      mine: true, touchedAt: new Date().toISOString(), actedAt: new Date().toISOString(), reason: 'READ', reasonLabel: 'Opened', htmlUrl: hit.htmlUrl, subtitle: null, snippet: null, textId: hit.id, pullRequest: null });
     void openRecentItem(hit, hit.id);
   };
 

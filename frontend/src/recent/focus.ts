@@ -27,19 +27,23 @@ export type FocusRow = {
   row: RecentRowDto;
   /** The task a pull request row stands for, when the row was that task's until it opened the pull request. */
   taskId?: string;
-  /** The latest of your touch, an open not yet recorded, and the task's own last reply. */
+  /** When it last changed: your latest action, others' move, or the task's reply. An item you only opened or read keeps the time it joined the list. */
   activeAt: number;
   /** Others moved it since you read it; it counts from when the list first saw that, and does not retire until you look. */
   moved: boolean;
+  /** Any touch, a read included, keeps it listed. */
   leavesAt: number;
 };
 
-// The backend records an open only after a dwell, so an item opened from ⌘K or the list counts from the click.
-const opened = new Map<string, { row: RecentRowDto; at: number }>();
+// The backend records an open only after a dwell, so an item opened from ⌘K or the list joins it from the click.
+// Every click is kept, so an item opened again keeps the time it first joined; a week is the widest window.
+const opened: { row: RecentRowDto; at: number }[] = [];
 const openedListeners = new Set<() => void>();
 
 export function noteOpened(row: RecentRowDto): void {
-  opened.set(row.itemKey, { row, at: Date.now() });
+  const now = Date.now();
+  while (opened.length > 0 && opened[0].at < now - 7 * DAY) opened.shift();
+  opened.push({ row, at: now });
   for (const listener of openedListeners) listener();
 }
 
@@ -49,7 +53,7 @@ export function onOpened(listener: () => void): () => void {
 }
 
 export function openedRows(): { row: RecentRowDto; at: number }[] {
-  return [...opened.values()];
+  return [...opened];
 }
 
 export const taskIdOf = (row: Pick<RecentRowDto, 'type' | 'itemKey'>): string | undefined => row.type === 'TASK' ? /^task:(.+)$/.exec(row.itemKey)?.[1] : undefined;
@@ -67,7 +71,7 @@ export function shownAbove(row: RecentRowDto, pinned: PinnedItem[], runningTaskI
       && row.number === target.number && row.repo?.toLowerCase() === target.repo.toLowerCase());
 }
 
-/** Focus and Retiring: work you touched, opened, or that moved or replied, inside the window, newest first. */
+/** Focus and Retiring: work you touched, opened, or that moved or replied, inside the window, latest change first; opening or reading never moves a row. */
 export function focusRows({ rows, opens, tasks, moved, facts = new Map(), removed = new Map(), days, now, hide }: {
   rows: RecentRowDto[];
   opens: { row: RecentRowDto; at: number }[];
@@ -84,8 +88,9 @@ export function focusRows({ rows, opens, tasks, moved, facts = new Map(), remove
 }): { focus: FocusRow[]; retiring: FocusRow[] } {
   const replies = new Map(tasks.flatMap(task => task.endedAt === null ? [] : [[task.id, Date.parse(task.endedAt)] as const]));
   const pulls = new Map(rows.flatMap(row => row.type === 'PULL_REQUEST' && row.repo !== null && row.number !== null ? [[pullKey(row.repo, row.number), row] as const] : []));
-  const items = new Map<string, FocusRow>();
-  const add = (source: RecentRowDto, at: number) => {
+  // Per item: its latest change, when it joined as something you only read, and its latest touch of any kind.
+  const items = new Map<string, { row: RecentRowDto; taskId?: string; changed: number; joined: number; last: number }>();
+  const add = (source: RecentRowDto, at: number, last: number, read: boolean) => {
     const taskId = taskIdOf(source);
     const task = taskId === undefined ? undefined : facts.get(taskId);
     const pull = task?.pullRequest ?? null;
@@ -95,16 +100,21 @@ export function focusRows({ rows, opens, tasks, moved, facts = new Map(), remove
     const row: RecentRowDto = pull === null || source.repo === null ? source : { ...source, type: 'PULL_REQUEST', itemKey: own?.itemKey ?? `pr:${source.repo}#${pull.number}`,
       number: pull.number, title: pull.title, htmlUrl: own?.htmlUrl ?? null, pullRequest: { state: pull.state, draft: pull.draft, queued: false } };
     const known = items.get(row.itemKey);
-    const activeAt = Math.max(at, known?.activeAt ?? 0, taskId === undefined ? 0 : replies.get(taskId) ?? 0, moved.get(row.itemKey) ?? 0);
+    const reply = taskId === undefined ? 0 : replies.get(taskId) ?? 0;
     const newer = known === undefined || Date.parse(row.touchedAt) > Date.parse(known.row.touchedAt);
-    items.set(row.itemKey, { row: newer ? row : known.row, taskId: row === source ? known?.taskId : taskId, activeAt, moved: moved.has(row.itemKey),
-      leavesAt: activeAt + days * DAY });
+    items.set(row.itemKey, { row: newer ? row : known.row, taskId: row === source ? known?.taskId : taskId,
+      changed: Math.max(known?.changed ?? 0, read ? 0 : at, reply, moved.get(row.itemKey) ?? 0),
+      joined: read ? Math.min(known?.joined ?? Infinity, at) : known?.joined ?? Infinity,
+      last: Math.max(known?.last ?? 0, last, reply) });
   };
-  for (const row of rows) add(row, Date.parse(row.touchedAt));
-  for (const { row, at } of opens) add(row, at);
-  const window = [...items.values()]
-    .filter(item => !hide(item.row) && item.activeAt > (removed.get(item.row.itemKey) ?? 0) && (item.moved || item.leavesAt > now))
-    .toSorted((a, b) => b.activeAt - a.activeAt);
+  for (const row of rows) add(row, Date.parse(row.actedAt ?? row.touchedAt), Date.parse(row.touchedAt), row.reason === 'READ');
+  for (const { row, at } of opens) if (at > now - days * DAY) add(row, at, at, true);
+  const window = [...items.values()].flatMap(({ row, taskId, changed, joined, last }) => {
+    const activeAt = changed > 0 ? changed : joined;
+    const seen = Math.max(activeAt, last);
+    const item: FocusRow = { row, taskId, activeAt, moved: moved.has(row.itemKey), leavesAt: seen + days * DAY };
+    return !hide(row) && seen > (removed.get(row.itemKey) ?? 0) && (item.moved || item.leavesAt > now) ? [item] : [];
+  }).toSorted((a, b) => b.activeAt - a.activeAt);
   return {
     focus: window.filter(item => item.moved || item.leavesAt - now > RETIRING_MS),
     retiring: window.filter(item => !item.moved && item.leavesAt - now <= RETIRING_MS),

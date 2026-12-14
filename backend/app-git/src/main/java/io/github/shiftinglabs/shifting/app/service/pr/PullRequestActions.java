@@ -424,7 +424,10 @@ final class PullRequestActions
     void setReviewThreadResolved(PullRequestRead route, long rootCommentId, boolean resolved)
     {
         integrations.of(route.target()).writer().resolveThread(route.target(), route.number(), rootCommentId, resolved);
-        afterWrite(route, () -> invalidatePullRequestDetail(route));
+        afterWrite(route, () -> {
+            recent.pullRequestAction(rowId.apply(route).orElseThrow(), RecentReason.EDITED, 0);
+            invalidatePullRequestDetail(route);
+        });
     }
 
     /**

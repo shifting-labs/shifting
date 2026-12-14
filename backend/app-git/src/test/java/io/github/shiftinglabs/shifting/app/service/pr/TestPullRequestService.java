@@ -3548,6 +3548,7 @@ class TestPullRequestService
         service.setReviewThreadResolved("owner/repo", 7, 99L, true);
 
         verify(writes).setReviewThreadResolved("pat", "PRRT_1", true);
+        verify(recent).pullRequestAction(12L, RecentReason.EDITED, 0);
         verify(detailStore).invalidateMetadataAndDiscussion(12L);
         verify(diffStore, never()).deleteByPrIds(any());
     }

@@ -19,6 +19,8 @@ import io.github.shiftinglabs.shifting.core.domain.RecentReason;
 import io.github.shiftinglabs.shifting.core.domain.RecentText;
 import io.github.shiftinglabs.shifting.core.domain.RecentTextKind;
 import io.github.shiftinglabs.shifting.core.domain.RecentTouch;
+import io.github.shiftinglabs.shifting.persistence.sqlite.NativeSql;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -26,6 +28,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
+import static com.google.common.collect.Iterables.getOnlyElement;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class TestSqliteRecentStore
@@ -37,6 +40,9 @@ class TestSqliteRecentStore
 
     @Autowired
     private SqliteRecentStore store;
+
+    @Autowired
+    private EntityManager entities;
 
     @Test
     void readsOnlyTheNewestTextPerRequestedItemAndUsesAStableTieBreak()
@@ -66,6 +72,20 @@ class TestSqliteRecentStore
         assertThat(rows).hasSize(1);
         assertThat(rows.getFirst().reason()).isEqualTo(RecentReason.APPROVED);
         assertThat(rows.getFirst().touchedAt()).isEqualTo(AFTERNOON.plusSeconds(60));
+        assertThat(rows.getFirst().actedAt()).isEqualTo(AFTERNOON);
+    }
+
+    @Test
+    void keepsTheFirstReadAsActedAtWhileADayHoldsOnlyReads()
+    {
+        store.recordTouch(touch("pr:owner/repository#7", TODAY, MORNING, RecentReason.READ, 1));
+        store.recordTouch(touch("pr:owner/repository#7", TODAY, AFTERNOON, RecentReason.READ, 2));
+        assertThat(getOnlyElement(store.findTouches(TODAY, TODAY)).actedAt()).isEqualTo(MORNING);
+
+        entities.flush();
+        NativeSql.update(entities, "UPDATE recent_touch SET acted_at = NULL");
+        entities.clear();
+        assertThat(getOnlyElement(store.findTouches(TODAY, TODAY)).actedAt()).isEqualTo(AFTERNOON);
     }
 
     @Test
@@ -164,6 +184,7 @@ class TestSqliteRecentStore
                 RecentItemType.PULL_REQUEST,
                 itemKey,
                 day,
+                at,
                 at,
                 reason,
                 count,

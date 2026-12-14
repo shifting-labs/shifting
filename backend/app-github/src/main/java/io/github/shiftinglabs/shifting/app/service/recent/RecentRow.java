@@ -28,6 +28,8 @@ import java.util.Optional;
  * @param snippet the opening of what the user wrote on this item, when there is
  * any, so the common "I only wanted my own words back" errand never needs a
  * second request.
+ * @param actedAt when the item last changed by your hand that day, or its first
+ * touch when you only read it; Focus orders by it so opening a row keeps its place.
  */
 public record RecentRow(
         String id,
@@ -39,6 +41,7 @@ public record RecentRow(
         String workspaceId,
         boolean mine,
         Instant touchedAt,
+        Instant actedAt,
         RecentReason reason,
         String reasonLabel,
         String htmlUrl,

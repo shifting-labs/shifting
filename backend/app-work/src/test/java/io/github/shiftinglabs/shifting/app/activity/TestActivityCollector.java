@@ -151,7 +151,7 @@ class TestActivityCollector
 
     private static RecentTouch touch(String itemKey, RecentItemType type, LocalDate day, RecentReason reason, Integer number, String repo, String title)
     {
-        return new RecentTouch(itemKey + "@" + day, type, itemKey, day, NOW, reason, 1, number, title, repo, null, null, false, null, null);
+        return new RecentTouch(itemKey + "@" + day, type, itemKey, day, NOW, NOW, reason, 1, number, title, repo, null, null, false, null, null);
     }
 
     private static Memory memory(String id, boolean user)

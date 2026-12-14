@@ -27,6 +27,7 @@ const row: RecentRowDto = {
   workspaceId: null,
   mine: true,
   touchedAt: new Date(2026, 7, 28, 14, 14).toISOString(),
+  actedAt: new Date(2026, 7, 28, 14, 14).toISOString(),
   reason: 'PUSHED',
   reasonLabel: 'Pushed 2',
   htmlUrl: 'https://github.com/owner/repository/pull/30835',

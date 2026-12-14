@@ -29,6 +29,8 @@ import static java.util.Objects.requireNonNull;
  * @param reasonCount the number carried by the reason badge: dwell minutes for
  * {@link RecentReason#READ}, commit count for {@link RecentReason#PUSHED}, and
  * zero everywhere else.
+ * @param actedAt the day's first touch, moved later only by an action: reading
+ * never moves it, so a list ordered by it keeps its place while you look.
  * @param prId the stored pull-request row id, present only for pull requests
  * and only once the dashboard has seen them. Joins the touch to its
  * {@code pr_view_state} row for the changed-since-I-looked signal.
@@ -39,6 +41,7 @@ public record RecentTouch(
         String itemKey,
         LocalDate day,
         Instant touchedAt,
+        Instant actedAt,
         RecentReason reason,
         int reasonCount,
         Integer number,
@@ -57,6 +60,7 @@ public record RecentTouch(
         requireNonNull(itemKey, "itemKey is null");
         requireNonNull(day, "day is null");
         requireNonNull(touchedAt, "touchedAt is null");
+        requireNonNull(actedAt, "actedAt is null");
         requireNonNull(reason, "reason is null");
         requireNonNull(title, "title is null");
         checkArgument(reasonCount >= 0, "reasonCount is negative: %s", reasonCount);
@@ -65,7 +69,7 @@ public record RecentTouch(
     /**
      * Same-day dedupe. The strongest reason wins the badge, and the later touch
      * wins the clock and the display fields, because a title or CI summary read
-     * a minute ago is the more truthful one.
+     * a minute ago is the more truthful one. Only an action moves actedAt.
      */
     public RecentTouch mergedWith(RecentTouch fresh)
     {
@@ -79,6 +83,7 @@ public record RecentTouch(
                 later.itemKey,
                 later.day,
                 later.touchedAt,
+                fresh.reason == RecentReason.READ || fresh.actedAt.isBefore(actedAt) ? actedAt : fresh.actedAt,
                 keepThisReason ? reason : fresh.reason,
                 keepThisReason ? reasonCount : fresh.reasonCount,
                 later.number,

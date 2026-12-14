@@ -419,7 +419,7 @@ class TestRecentService
     void stillMatchesARowStampedWithTheWorkspaceWhenItCarriesNoRepository()
     {
         store.put(new RecentTouch(
-                "commit:abc@" + TODAY, RecentItemType.COMMIT, "commit:abc", TODAY, NOW, RecentReason.PUSHED, 0,
+                "commit:abc@" + TODAY, RecentItemType.COMMIT, "commit:abc", TODAY, NOW, NOW, RecentReason.PUSHED, 0,
                 null, "rebase release-1.4", null, "ws-1", null, true, null, null));
         when(workspaces.findById("ws-1")).thenReturn(Optional.of(workspace("ws-1", "o", "r")));
 
@@ -538,6 +538,7 @@ class TestRecentService
                 itemKey,
                 day,
                 at,
+                at,
                 reason,
                 count,
                 1,
@@ -558,7 +559,7 @@ class TestRecentService
     private static RecentTouch taskTouch(String itemKey)
     {
         return new RecentTouch(
-                itemKey + "@" + TODAY, RecentItemType.TASK, itemKey, TODAY, NOW, RecentReason.PROMPTED, 0,
+                itemKey + "@" + TODAY, RecentItemType.TASK, itemKey, TODAY, NOW, NOW, RecentReason.PROMPTED, 0,
                 null, "task prompt", "personal/repo", null, null, true, null, "codex");
     }
 
@@ -602,7 +603,7 @@ class TestRecentService
     private static RecentTouch elsewhere(String itemKey, LocalDate day, Instant at)
     {
         return new RecentTouch(
-                itemKey + "@" + day, RecentItemType.PULL_REQUEST, itemKey, day, at,
+                itemKey + "@" + day, RecentItemType.PULL_REQUEST, itemKey, day, at, at,
                 RecentReason.READ, 1, 9, "Somewhere else", "other/repo", null,
                 "https://github.com/other/repo/pull/9", false, null, "finn-ep");
     }
@@ -614,6 +615,7 @@ class TestRecentService
                 RecentItemType.ISSUE,
                 itemKey,
                 day,
+                at,
                 at,
                 RecentReason.COMMENTED,
                 0,

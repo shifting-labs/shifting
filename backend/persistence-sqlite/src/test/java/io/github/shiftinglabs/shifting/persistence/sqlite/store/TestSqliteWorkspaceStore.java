@@ -429,7 +429,7 @@ class TestSqliteWorkspaceStore
 
     private void insertRecent(String key, RecentItemType type, String repo, int number, String workspaceId)
     {
-        entities.persist(RecentTouchEntity.of(new RecentTouch(key + "@2026-08-21", type, key, LocalDate.parse("2026-08-21"), NOW, RecentReason.COMMENTED, 1, number, "Title",
+        entities.persist(RecentTouchEntity.of(new RecentTouch(key + "@2026-08-21", type, key, LocalDate.parse("2026-08-21"), NOW, NOW, RecentReason.COMMENTED, 1, number, "Title",
                 repo, workspaceId, null, true, null, null)));
         for (RecentTextKind kind : ImmutableList.of(RecentTextKind.COMMENT, RecentTextKind.DRAFT)) {
             entities.persist(RecentTextEntity.of(new RecentText(key + ":" + kind, type, key, kind, "words", NOW, number, repo, null, null)));

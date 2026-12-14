@@ -305,7 +305,7 @@ class TestSqliteWorkspaceHostingBinding
         viewState.setPrId(owned);
         viewState.setViewedAt(NOW);
         entities.persist(viewState);
-        entities.persist(RecentTouchEntity.of(new RecentTouch("pr:" + owned + "@2026-08-21", RecentItemType.PULL_REQUEST, "pr:" + owned, LocalDate.parse("2026-08-21"), NOW,
+        entities.persist(RecentTouchEntity.of(new RecentTouch("pr:" + owned + "@2026-08-21", RecentItemType.PULL_REQUEST, "pr:" + owned, LocalDate.parse("2026-08-21"), NOW, NOW,
                 RecentReason.COMMENTED, 1, 7, "Title", "owner/project", null, null, true, null, null)));
         entities.flush();
 

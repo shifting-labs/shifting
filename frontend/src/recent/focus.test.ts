@@ -20,7 +20,7 @@ const HOUR = 3_600_000;
 const now = Date.parse('2026-12-09T12:00:00Z');
 const ago = (hours: number) => new Date(now - hours * HOUR).toISOString();
 const row = (id: string, hoursAgo: number, extra: Partial<RecentRowDto> = {}) =>
-  ({ id, itemKey: `pr:${id}`, type: 'PULL_REQUEST', repo: 'acme/lakehouse', number: Number(id.replace(/\D/g, '') || 1), title: id, touchedAt: ago(hoursAgo), ...extra } as RecentRowDto);
+  ({ id, itemKey: `pr:${id}`, type: 'PULL_REQUEST', repo: 'acme/lakehouse', number: Number(id.replace(/\D/g, '') || 1), title: id, touchedAt: ago(hoursAgo), actedAt: ago(hoursAgo), reason: 'COMMENTED', ...extra } as RecentRowDto);
 const task = (id: string, endedHoursAgo: number) => ({ id, endedAt: ago(endedHoursAgo) } as RunningTask);
 const run = (rows: RecentRowDto[], options: Partial<Parameters<typeof focusRows>[0]> = {}) => {
   const { focus, retiring } = focusRows({ rows, opens: [], tasks: [], moved: new Map(), days: 2, now, hide: () => false, ...options });
@@ -39,6 +39,19 @@ describe('the work list\'s Focus', () => {
 
   it('counts each item once, at its latest touch', () => {
     expect(run([row('a1', 47), row('a1', 2, { id: 'a1' })])).toEqual({ focus: ['a1'], retiring: [] });
+  });
+
+  it('keeps a row\'s place while you only open or read it, and moves it when you act on it', () => {
+    const read = (id: string, hoursAgo: number, joinedHoursAgo: number) => row(id, hoursAgo, { reason: 'READ', actedAt: ago(joinedHoursAgo) });
+    // b2, read today since 5 hours ago and yesterday too, stays below a1; opening a1 or b2 now moves neither.
+    const rows = [row('a1', 2), read('b2', 0.1, 5), read('b2', 30, 30)];
+    expect(run(rows, { opens: [{ row: row('b2', 0.1), at: now }, { row: row('a1', 2), at: now }] })).toEqual({ focus: ['a1', 'b2'], retiring: [] });
+    // Reading keeps it listed past the window of the day it joined.
+    expect(run([read('b2', 1, 47)])).toEqual({ focus: ['b2'], retiring: [] });
+    // A comment on b2, kept as the day's actedAt however late it was read after, tops it.
+    expect(run([...rows, row('b2', 0.1, { actedAt: ago(1) })])).toEqual({ focus: ['b2', 'a1'], retiring: [] });
+    // Opened twice before the backend records it, an item keeps its first click.
+    expect(run([row('a1', 2)], { opens: [{ row: row('o9', 0), at: now - 3 * HOUR }, { row: row('o9', 0), at: now }] })).toEqual({ focus: ['a1', 'o9'], retiring: [] });
   });
 
   it('brings back a task that replied and an item opened from ⌘K before the backend records it', () => {

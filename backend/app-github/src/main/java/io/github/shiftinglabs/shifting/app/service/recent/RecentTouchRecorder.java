@@ -203,6 +203,7 @@ public class RecentTouchRecorder
                 item.itemKey(),
                 day,
                 now,
+                now,
                 reason,
                 reasonCount,
                 item.number().orElse(null),

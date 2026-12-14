@@ -350,6 +350,7 @@ public class RecentService
                 touch.type() == RecentItemType.TASK ? taskWorkspace(touch.itemKey()).orElse(null) : touch.workspaceId(),
                 touch.mine(),
                 touch.touchedAt(),
+                touch.actedAt(),
                 touch.reason(),
                 reasonLabel(touch),
                 touch.htmlUrl(),

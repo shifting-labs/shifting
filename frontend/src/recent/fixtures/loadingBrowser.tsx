@@ -34,7 +34,7 @@ function dayPage(day: string, count = 20, nextCursor: string | null = null): Day
   const rows = Array.from({ length: count }, (_, index): RecentRowDto => ({
     id: `${day}-${index}`, itemKey: `pr:owner/repository#${index}`, type: 'PULL_REQUEST', number: index,
     title: `Activity ${day} item ${index}`, repo: 'owner/repository', workspaceId: null, mine: true,
-    touchedAt: `${day}T12:00:00Z`, reason: 'READ', reasonLabel: 'Read', htmlUrl: null,
+    touchedAt: `${day}T12:00:00Z`, actedAt: `${day}T12:00:00Z`, reason: 'READ', reasonLabel: 'Read', htmlUrl: null,
     subtitle: null, snippet: null, textId: null, pullRequest: { state: 'open', draft: false, queued: false },
   }));
   return { day, rows, nextCursor, endOfWindow: nextCursor === null, activeDays: nextCursor ? [day, nextCursor] : [day], retentionDays: 14 };

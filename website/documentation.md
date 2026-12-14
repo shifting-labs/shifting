@@ -124,11 +124,15 @@ At its top, type a few words to narrow every section to the rows that hold
 them; **Esc** clears it. It lists, top to bottom, **Pinned**, **Running** tasks,
 **Focus**, and **Retiring**. **Pinned** is always first, even with nothing in it.
 Focus is the work you opened, did something on, or that a task replied in or
-others moved, within the last two days, newest first. Today's rows come first;
-a short line starts each earlier day. Point at the line to see the day, and
-click it to fold that day or open it again. Whatever you open from ⌘K goes to
-the top. Work spends its last three hours under Retiring, then leaves; pin it to
-keep it. **Settings → Features → Focus window** sets the two days, up to seven.
+others moved, within the last two days, latest change first. Commenting,
+reviewing, resolving a thread, merging, closing, editing or prompting a task
+moves a row to the top, and so does a task's reply or others' activity; opening
+or reading it leaves it in place. Today's rows come first; a short line starts
+each earlier day. Point at the line to see the day, and click it to fold that
+day or open it again. Something new you open from ⌘K joins at the top. Work
+spends its last three hours under Retiring, then leaves; opening it keeps it
+listed, and pin it to keep it. **Settings → Features → Focus window** sets the
+two days, up to seven.
 A row shows its time only while you point at it. Point at a row for its **…**
 menu, or right-click it: pin or unpin it, open it on GitHub, copy its link, or
 remove it from the list until something new happens on it. A task's menu

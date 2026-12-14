@@ -51,6 +51,10 @@ public class RecentTouchEntity
     @Column(name = "touched_at", nullable = false)
     private Instant touchedAt;
 
+    /** Null on a row an earlier release saved; its last touch stands in. */
+    @Column(name = "acted_at")
+    private Instant actedAt;
+
     @Column(name = "reason", nullable = false)
     private String reason;
 
@@ -97,6 +101,7 @@ public class RecentTouchEntity
         this.itemKey = touch.itemKey();
         this.touchDay = touch.day().toString();
         this.touchedAt = touch.touchedAt();
+        this.actedAt = touch.actedAt();
         this.reason = touch.reason().name();
         this.reasonCount = touch.reasonCount();
         this.itemNumber = touch.number();
@@ -112,7 +117,7 @@ public class RecentTouchEntity
     public RecentTouch toDomain()
     {
         return new RecentTouch(
-                id, RecentItemType.valueOf(itemType), itemKey, LocalDate.parse(touchDay), touchedAt, RecentReason.valueOf(reason), reasonCount, itemNumber, title, repo,
-                workspaceId, htmlUrl, mine, prId, subtitle);
+                id, RecentItemType.valueOf(itemType), itemKey, LocalDate.parse(touchDay), touchedAt, actedAt == null ? touchedAt : actedAt, RecentReason.valueOf(reason),
+                reasonCount, itemNumber, title, repo, workspaceId, htmlUrl, mine, prId, subtitle);
     }
 }
