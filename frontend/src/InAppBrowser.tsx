@@ -127,6 +127,7 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
   const [fillOpen, setFillOpen] = useState(false);
   const [markOpen, setMarkOpen] = useState(false);
   const [railMenu, setRailMenu] = useState<string | null>(null);
+  const [railRemoving, setRailRemoving] = useState<InAppBrowserTab | null>(null);
   const [typeOpen, setTypeOpen] = useState(false);
   // Ask is a column beside the page, so it covers nothing; it stays open from page to page.
   const [askOpen, setAskOpen] = useState(false);
@@ -216,7 +217,7 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
   useEffect(() => window.bridge.onInAppBrowserFill(id => { if (id === tabId) setFillOpen(true); }), [tabId]);
   useEffect(() => window.bridge.onInAppBrowserBookmark(id => { if (id === tabId) setMarkOpen(true); }), [tabId]);
   const appOver = useAppOverPage(beside, slotRef);
-  const covered = menu || suggesting || downloadsOpen || siteOpen || fillOpen || markOpen || railMenu !== null || typeOpen || railPeek || appOver || picking !== null
+  const covered = menu || suggesting || downloadsOpen || siteOpen || fillOpen || markOpen || railMenu !== null || railRemoving !== null || typeOpen || railPeek || appOver || picking !== null
     || Boolean(tab.passkeyPick) || Boolean(tab.loginPrompt);
   useEffect(() => {
     if (!covered) {
@@ -382,7 +383,7 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
       </div>
       {tab.loading && <span className="inapp-browser__progress" aria-hidden="true" />}
       <div className={`inapp-browser__body${takeover ? ' is-ask-takeover' : ''}`} ref={bodyRef}>
-      {group !== null && <GroupRail group={group} activeId={tab.id} menuOf={railMenu} onMenuOf={setRailMenu}
+      {group !== null && <GroupRail group={group} activeId={tab.id} menuOf={railMenu} onMenuOf={setRailMenu} removing={railRemoving} onRemoving={setRailRemoving}
         run={run} onError={message => onError(message)} />}
       <div className="inapp-browser__page">
       <PermissionBar tab={tab} run={run} />

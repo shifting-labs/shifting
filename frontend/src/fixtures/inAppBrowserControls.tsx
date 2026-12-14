@@ -905,6 +905,7 @@ async function groupRail() {
     item('.group-rail__menu', 'Remove from group')?.click();
     await settle();
     assert(element('.sh-confirm-dialog').textContent?.includes('The page closes'), 'Removing a plain page says it closes');
+    assert(!browser.mounted(), 'The removal question covers the page, so the native page stays down');
     button('Remove page').click();
     await until(() => asked.length === 2, 'Remove page removes it');
     assert(asked[1] === 'remove docs', `The right page goes: ${asked[1]}`);

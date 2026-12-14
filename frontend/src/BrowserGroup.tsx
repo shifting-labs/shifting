@@ -80,17 +80,19 @@ function RemovePage({ group, tab, onDone, onError }: { group: BrowserSpace; tab:
 /**
  * The group's pages down the left of the page, as Slack lists its workspaces: a tile each, ringed while Slack counts new
  * items in it, ringed amber while it waits for a sign-in, and ringed dark for the page in front; then the pages opened
- * here but not added, dashed; then New page. The browser keeps which menu is open, since it opens over the page.
+ * here but not added, dashed; then New page. The browser keeps which menu and which removal are open, since both open
+ * over the page.
  */
-export function GroupRail({ group, activeId, menuOf, onMenuOf: setMenuOf, run, onError }: {
+export function GroupRail({ group, activeId, menuOf, onMenuOf: setMenuOf, removing, onRemoving: setRemoving, run, onError }: {
   group: BrowserGroup; activeId: string;
   /** The page whose menu is open, if any. */
   menuOf: string | null; onMenuOf: (id: string | null) => void;
+  /** The page whose removal waits for an answer, if any. */
+  removing: InAppBrowserTab | null; onRemoving: (tab: InAppBrowserTab | null) => void;
   run: (action: Promise<void>) => void;
   onError: (message: string) => void;
 }) {
   const { space, pages, loose } = group;
-  const [removing, setRemoving] = useState<InAppBrowserTab | null>(null);
   const menuHost = usePopoverDismiss<HTMLDivElement>(() => setMenuOf(null), true, menuOf !== null);
   const full = pages.length >= GROUP_PAGE_LIMIT;
   // ponytail: the group's own menu (rename, beside the app, remove) stays on its row in the app rail.
