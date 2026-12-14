@@ -165,8 +165,10 @@ export async function findCodeTask(bridge: Pick<Bridge, 'findPullRequestTask' | 
 const DETAIL_MIN = 460;
 const DETAIL_MAX = 1600;
 const DETAIL_DEFAULT = 'min(1120px, calc(100% - 400px))';
-/** A details pane narrower than this, less the Assistant's task pills, leaves too little room for its own bar beside the Assistant's. */
-const ASK_BAR_FITS = 880;
+/** The room assistant.css leaves the Assistant's bar at rest over a page's top bar, besides its task pills. */
+const ASK_BAR_ROOM = 324;
+/** The width the details bar needs from its start to its title's end beside the whole Assistant bar; less, and that bar rests as its mark. */
+const TITLE_FITS = 250;
 const PAGE_SIZE = 50;
 
 export function returnedFromInAppBrowser(wasOpen: boolean, isOpen: boolean) {
@@ -1414,16 +1416,21 @@ export function PullDetailHeader({
   const findings = review === null || reviewChip?.busy ? 0 : openFindings(review).filter(finding => finding.state === 'OPEN').length;
   const head = useRef<HTMLElement>(null);
   usePointTarget(head, pr === null ? null : { kind: 'pull', ref: pullRef(pr.repo, pr.number), label: `#${pr.number} ${detail?.title ?? pr.title}` });
-  // When this bar is the window's top right the Assistant's bar rests over its end (assistant.css), and a narrow pane asks it to rest as its
-  // mark. The bar's room changes with the pills, so it is watched too. ponytail: one width for every bar; add the links it holds if one crowds.
+  // When this bar is the window's top right the Assistant's bar rests over its end (assistant.css), and a crowded bar asks it to rest as its
+  // mark. The title takes the bar's free width, so it narrows as the pane does and as links, chips or Submit review join the bar; what it
+  // would have beside the whole Assistant bar decides, whichever way that bar rests now.
   const [narrow, setNarrow] = useState(false);
   useLayoutEffect(() => {
-    const node = head.current;
-    if (node === null) return;
-    const sized = new ResizeObserver(() =>
-      setNarrow(node.offsetWidth - (parseFloat(getComputedStyle(node).getPropertyValue('--ask-pills-width')) || 0) < ASK_BAR_FITS));
-    sized.observe(node);
-    if (node.firstElementChild !== null) sized.observe(node.firstElementChild);
+    const bar = head.current?.firstElementChild;
+    const title = bar?.querySelector('.tb-title-host');
+    if (bar == null || title == null) return;
+    const sized = new ResizeObserver(() => {
+      const style = getComputedStyle(bar);
+      const given = ASK_BAR_ROOM + (parseFloat(style.getPropertyValue('--ask-pills-width')) || 0) - (parseFloat(style.paddingRight) || 0);
+      setNarrow(title.getBoundingClientRect().right - bar.getBoundingClientRect().left - given < TITLE_FITS);
+    });
+    sized.observe(bar);
+    sized.observe(title);
     return () => sized.disconnect();
   }, []);
   return (

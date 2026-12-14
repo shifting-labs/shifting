@@ -1861,18 +1861,27 @@ export async function runAskBarRoom(): Promise<string> {
   const original = window.bridge;
   const detail = prDetail({ id: 7, repo: 'owner/repo', number: 7, title: 'Implementation', htmlUrl: null, draft: false, mergeable: null, mergeableState: null,
     author: 'alice', updatedAt: '2026-01-01T00:00:00Z', body: 'Original description', deletions: 1, viewerCanWrite: false });
+  // Crowded, the bar also holds a running Developer task and Submit review for a pending comment.
+  let crowded = false;
+  const workspace = workspaceFixture({ id: 'workspace', monitoredOwner: 'owner', monitoredRepo: 'repo' });
   window.bridge = {
     getWorkspaceHostingViewer: async () => 'bob',
     fetchWorkspaceHostingAttention: async () => ({ login: 'bob', pullRequests: [] }),
     getUserProfile: async () => { throw new Error('No viewer in this fixture'); },
     fetchPrs: async () => ({ pullRequests: [remotePullRequest(detail, 'bob')], page: 0, pageSize: 50, totalPullRequests: 1, openPullRequests: 1, hasMore: false }),
     onPullRequestsSynced: () => () => {},
-    listWorkspaces: async () => [],
+    listWorkspaces: async () => crowded ? [workspace] : [],
     findAgentReview: async () => null,
-    findPullRequestTask: async () => null,
+    findTaskAgentReview: async () => null,
+    findPullRequestTask: async () => crowded ? { workspaceId: workspace.id, taskId: 'development-task' } : null,
+    getAgentTask: async () => ({ ...previewTask(workspace.id, 'development-task'), developmentContinuationUnfinished: true }),
+    listAgentTaskActivity: async () => ({}),
+    getRelatedPullRequests: async () => [],
     listAgentReviews: async () => [],
     listLocalReviewComments: async () => [],
-    getReviewDraft: async () => reviewDraftFixture({ repo: detail.repo, number: detail.number, version: 0 }),
+    getReviewDraft: async () => reviewDraftFixture({ repo: detail.repo, number: detail.number, version: 0, items: crowded ? [{ id: 'item-1', source: 'MANUAL',
+      findingId: null, findingRevision: null, path: 'src/Main.java', side: 'RIGHT', commitId: null, line: 3, startLine: null, body: 'Pending comment',
+      included: true, published: false, publication: null }] : [] }),
     fetchPullRequestDetailByRef: async () => detail,
     refreshPullRequestDetailByRef: async () => ({ full: true as const, detail, status: null }),
     refreshAllPullRequestDetailByRef: async () => detail,
@@ -1902,6 +1911,21 @@ export async function runAskBarRoom(): Promise<string> {
     content.style.width = '1400px';
     await until(() => meeting().startsWith('324px 300 '), 'A 1000px pane leaves the whole bar its room').catch(() => assert(false, `A 1000px pane leaves the whole bar its room: ${meeting()}`));
     assert(Number(meeting().split(' ')[2]) >= 12, `The pane's buttons end before the bar: ${meeting()}`);
+    // The same pane, once the running task's chip and Submit review join its bar, no longer has room for the whole bar.
+    flushSync(() => root.unmount());
+    crowded = true;
+    const crowdedRoot = createRoot(content);
+    flushSync(() => crowdedRoot.render(<PullsScreen />));
+    try {
+      await until(() => content.querySelector('.pull-detail__bar .tb-repo') !== null, 'The pull request opens in the details pane');
+      await until(() => bar().querySelector('.pull-detail__review-chip.is-running') !== null
+        && [...bar().querySelectorAll('button')].some(button => button.textContent?.startsWith('Submit review')),
+        'The bar holds the running task and Submit review');
+      await until(() => meeting().startsWith('56px 32 '), 'A crowded 1000px pane has the bar rest as its mark')
+        .catch(() => assert(false, `A crowded 1000px pane has the bar rest as its mark: ${meeting()}`));
+      assert(Number(meeting().split(' ')[2]) >= 12, `The crowded pane's buttons end before the mark: ${meeting()}`);
+    }
+    finally { flushSync(() => crowdedRoot.unmount()); }
     return 'The details pane makes room for the Assistant bar';
   }
   finally {
