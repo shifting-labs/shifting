@@ -1228,8 +1228,10 @@ right-click menu, goes as a quote. Type **@** or choose **Add pages** to ask abo
 up to five open pages at once. Sign-in pages are never read, and a PDF or a page
 that didn't load sends only its address; a very long page sends its first part.
 Answers come from the Assistant, in the same conversations as **⌘J**, and say
-what they read. Under an answer, **Open owner/repo#123** opens a pull request it
-names, **Start a task with this** drafts a task, and **Copy** copies it. Because a
+what they read. Each page keeps its own conversation: Ask stays open as you move
+to another page and shows that page's conversation instead. Under an answer,
+**Open owner/repo#123** opens a pull request it names, **Start a task with this**
+drafts a task, and **Copy** copies it. Because a
 page's words could ask for things, the Assistant only reads and answers in a
 conversation about pages; acting is your click. Ask answers with the **Browser**
 model in **Settings → Models**, which follows Development until you choose

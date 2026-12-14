@@ -58,7 +58,7 @@ function mount({ front = DOCS, assistantOn = true, ready = true, summaries = [] 
     onInAppBrowserFill: () => () => {}, onInAppBrowserBookmark: () => () => {}, setInAppBrowserAppFocus: async () => {},
     onInAppBrowserAsk: listener => { askRequested = listener; return () => { askRequested = () => {}; }; },
     onInAppBrowserAttach: () => () => {},
-    onFindResult: () => () => {},
+    onFindResult: () => () => {}, stopFindInPage: async () => {},
     getPageSelection: async () => QUOTE,
     getRecentWebPages: async () => [],
     listBookmarks: async () => ({ items: [], lastFolder: null }),
@@ -81,8 +81,8 @@ function mount({ front = DOCS, assistantOn = true, ready = true, summaries = [] 
   } satisfies Partial<Bridge>;
   window.bridge = bridge as unknown as Bridge;
   window.localStorage.setItem('shifting.browser-display-mode', 'fullscreen');
-  const render = (on = assistantOn) => flushSync(() => fixture.root.render(<InAppBrowser tab={front} tabs={tabs} spaces={[{ id: 'default', name: 'Work' }]}
-    railPeek={false} beside={false} besideFits onBeside={() => {}} error={null} onError={message => { if (message !== null) throw new Error(message); }} onBack={() => actions.push('back')} assistantOn={on}
+  const render = (page = front) => flushSync(() => fixture.root.render(<InAppBrowser tab={page} tabs={tabs} spaces={[{ id: 'default', name: 'Work' }]}
+    railPeek={false} beside={false} besideFits onBeside={() => {}} error={null} onError={message => { if (message !== null) throw new Error(message); }} onBack={() => actions.push('back')} assistantOn={assistantOn}
     onStartTask={draft => actions.push(`task ${draft}`)} />));
   render();
   return {
@@ -260,6 +260,10 @@ async function listsEarlierConversations() {
     await until(() => document.body.textContent?.includes('Draft the announcement') === true, 'All lists every conversation');
     [...document.querySelectorAll<HTMLButtonElement>('.ask-hrow')].find(row => row.textContent?.includes('Release checklist summary'))?.click();
     await until(() => document.querySelector('.ask-title')?.textContent === 'Release checklist summary', 'Choosing one shows it');
+    browser.render(CI);
+    await until(() => document.querySelector('.ask-title')?.textContent === 'Ask about this page', 'Another page starts its own conversation');
+    browser.render(DOCS);
+    await until(() => document.querySelector('.ask-title')?.textContent === 'Release checklist summary', 'Back on the first page, its conversation is there');
   }
   finally { browser.dispose(); }
 }
@@ -270,5 +274,5 @@ export const run = () => runScenarios([
   ['Leaving This page out sends the address; pages that can\'t be read say so', leavesThePageOut],
   ['Too narrow for both, Ask takes the page area until Back to page', takesThePageAreaWhenNarrow],
   ['With the Assistant off or no model, Ask says why', saysWhenItCannotAnswer],
-  ['History lists conversations about pages, or all', listsEarlierConversations],
+  ['History lists conversations about pages, or all, and each page keeps its own', listsEarlierConversations],
 ]);

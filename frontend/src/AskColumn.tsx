@@ -52,8 +52,10 @@ function saveAskWidth(width: number) {
   catch { /* the width still holds while Shifting runs */ }
 }
 
-// Ask goes on in one conversation while Shifting runs; New starts another, and history picks an earlier one.
-let askConversation: string = crypto.randomUUID();
+// Each page goes on in its own conversation while Shifting runs, since another page's talk means nothing beside it;
+// New starts another for the page, and history picks an earlier one.
+// ponytail: a closed page's id stays until Shifting quits; one short string per page ever opened.
+const pageConversations = new Map<string, string>();
 
 const webPage = (tab: InAppBrowserTab) => /^https?:/i.test(tab.url) && !tab.history;
 const pageName = (tab: InAppBrowserTab) => tab.name || tab.title || host(tab.url, true);
@@ -103,7 +105,10 @@ type Props = {
 
 /** Ask about this page: the Assistant in a column beside the page, which stays live beside it. Nothing here draws over the page. */
 export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover, assistantOn, quote: asked, onClose, onLeave, onStartTask }: Props) {
-  const [conversation, setConversation] = useState<string>(askConversation);
+  // Ask stays open from page to page, so the conversation follows the page in front rather than mounting.
+  const [, setPicked] = useState(0);
+  const conversation = pageConversations.get(tab.id) ?? crypto.randomUUID();
+  pageConversations.set(tab.id, conversation);
   const { view: chat, conversations, error, sending, send, stop, retry } = useAssistant(true, conversation);
   const [history, setHistory] = useState(false);
   const [thisPage, setThisPage] = useState(true);
@@ -126,8 +131,8 @@ export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover,
   }, [asked]);
 
   const choose = (id: string) => {
-    askConversation = id;
-    setConversation(id);
+    pageConversations.set(tab.id, id);
+    setPicked(count => count + 1);
     setHistory(false);
   };
   const fresh = () => {
