@@ -72,8 +72,9 @@ import static io.github.shiftinglabs.shifting.core.hosting.HostingUrls.checkRepo
 import static java.util.Objects.requireNonNull;
 
 /**
- * Today's picks, made on the day's first look by fixed rules and kept in the order they were shown. Free slots fill again after a mark, a
- * finish, or ten minutes; a finished pick gets one Up next under it.
+ * Today's picks, made on the day's first look by fixed rules and kept in the order they were shown. A handled pick keeps its slot, so the
+ * day can be finished; a list that started short fills as new work comes, after a finish or ten minutes, and a finish gets one Up next
+ * under it while a slot is free.
  */
 @Service
 public class AgendaService
@@ -303,8 +304,6 @@ public class AgendaService
             AgendaDay day = store.find(today()).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Today's list is not made yet"));
             AgendaItem item = listedOrQueued(day, ref);
             picks.seen(ref);
-            // Got it frees the pick's slot as a mark does, so this read fills it.
-            store.save(day.withMarks(day.marks()));
             activities.saveAll(ImmutableList.of(ActivityCollector.pick(Activity.Verb.READ, item, clock.instant(), ZoneId.systemDefault())));
         }
         return today(Optional.empty());
@@ -398,7 +397,7 @@ public class AgendaService
         return picksView();
     }
 
-    /** Today's list, filled first when a mark, a finish or ten minutes call for it. */
+    /** Today's list, filled first when a mark, a finish or ten minutes call for it; only free slots take new picks. */
     private synchronized AgendaDay current()
     {
         LocalDate today = today();

@@ -40,6 +40,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -175,18 +176,23 @@ class TestPicks
     }
 
     @Test
-    void aShownPickKeepsItsPlaceAndAFinishGetsOneUpNextUnderIt()
+    void aShownPickKeepsItsPlaceAndItsSlotSoAFullDayEnds()
     {
         List<Picks.Candidate> candidates = Picks.candidates(day(), context(PickSettings.DEFAULT, ImmutableList.of()));
         List<AgendaItem> first = Picks.fill(ImmutableList.of(), ImmutableSet.of(), ImmutableSet.of(), candidates, DAY);
 
-        // #101 was reviewed: its slot goes to the best pick left, ten points nearer in the same area.
-        List<AgendaItem> next = Picks.fill(first, ImmutableSet.of("pr:owner/repo#101"), ImmutableSet.of("pr:owner/repo#101"), candidates, DAY);
+        // #101 was reviewed and #103 set aside: the day's four slots stay taken, so nothing comes in their place.
+        Set<String> handled = ImmutableSet.of("pr:owner/repo#101", "pr:owner/repo#103");
+        assertThat(Picks.fill(first, handled, ImmutableSet.of("pr:owner/repo#101"), candidates, DAY)).isEqualTo(first);
+
+        // A day that grew to five slots has one free: #101's finish gets its Up next there, ten points nearer in the same area.
+        Picks.Slots wider = new Picks.Slots(5, true);
+        List<AgendaItem> next = Picks.fill(first, ImmutableSet.of("pr:owner/repo#101"), ImmutableSet.of("pr:owner/repo#101"), candidates, wider);
 
         assertThat(next).extracting(AgendaItem::ref).containsExactly("work:w22", "pr:owner/repo#101", "pr:owner/repo#102", "pr:owner/repo#103", "pr:owner/repo#105");
         assertThat(next.get(2).upNextOf()).contains("pr:owner/repo#101");
         // A second fill gives the same finish no second Up next.
-        assertThat(Picks.fill(next, ImmutableSet.of("pr:owner/repo#101"), ImmutableSet.of("pr:owner/repo#101"), candidates, DAY)).isEqualTo(next);
+        assertThat(Picks.fill(next, ImmutableSet.of("pr:owner/repo#101"), ImmutableSet.of("pr:owner/repo#101"), candidates, wider)).isEqualTo(next);
     }
 
     @Test

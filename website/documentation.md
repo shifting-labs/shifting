@@ -368,7 +368,9 @@ own pull requests' next steps wait in **Decide** instead.
   the card's **…**, finishes a pick yourself, such as a review you read and
   chose not to post. **Tomorrow** sets a pick aside; **Less like this**, also
   under **…**, shows fewer like it.
-- The list never reorders. When a pick finishes, **Up next** suggests what fits
+- The list never reorders, and a pick you handle keeps its place in the day's
+  count, so no new pick comes in its place and the day can be finished. When a
+  pick finishes and the day still has room, **Up next** suggests what fits
   after it. Finishing a pick counts toward its area, and opening one counts a
   little.
 - **Change the plan** opens **How picks are chosen**: the rules, and **Points** with

@@ -71,7 +71,7 @@ public record AgendaDay(
 
     public AgendaDay withMarks(Map<String, Mark> next)
     {
-        // A changed mark frees or takes a slot, so the next read fills again.
+        // A changed mark can finish a pick, whose Up next the next read's fill places.
         return new AgendaDay(day, generatedAt, since, Instant.EPOCH, finished, items, next, calendar, worth, stepUp);
     }
 

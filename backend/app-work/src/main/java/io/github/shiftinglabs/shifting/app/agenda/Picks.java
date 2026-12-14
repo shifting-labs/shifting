@@ -58,8 +58,8 @@ import static java.util.stream.Collectors.toCollection;
 
 /**
  * Today's picks by fixed rules, so the list never waits on a model. Each candidate earns points from facts; those over the bar fill the
- * free slots of a list that never reorders, and a finished pick gets one Up next in its place. What asks something of the user waits in
- * Decide's queue instead.
+ * day's slots in a list that never reorders. Every pick the day showed keeps its slot, so handling one brings no other and the day can be
+ * finished; a finish gets one Up next while a slot is free. What asks something of the user waits in Decide's queue instead.
  */
 final class Picks
 {
@@ -85,8 +85,8 @@ final class Picks
     /** A pick it could become, with its points. */
     record Candidate(AgendaItem item, int points) {}
 
-    /** How many picks may be open, and whether an explore pick may be one: only when the profile knows enough and two hours are free. */
-    record Slots(int open, boolean explore) {}
+    /** How many picks the day holds, handled ones included, and whether an explore pick may be one: only when the profile knows enough and two hours are free. */
+    record Slots(int picks, boolean explore) {}
 
     /**
      * What the rules read besides the day's snapshot.
@@ -113,7 +113,7 @@ final class Picks
         }
     }
 
-    /** Five open picks, three with two to four free hours, two with less, and none on a day off or an all-day event. */
+    /** Five picks a day, three with two to four free hours, two with less, and none on a day off or an all-day event. */
     static Slots slots(Optional<AgendaCalendar> calendar, boolean workingDay, boolean known)
     {
         boolean dayOff = !workingDay || calendar.filter(AgendaCalendar::used).filter(AgendaCalendar::allDay).isPresent();
@@ -166,8 +166,8 @@ final class Picks
     }
 
     /**
-     * The day's list after a fill: the picks already shown keep their place, each newly finished pick gets one Up next right under it, and
-     * the free slots fill at the end, the user's unfinished work first.
+     * The day's list after a fill: the picks already shown keep their place and their slot, each newly finished pick gets one Up next right
+     * under it while a slot is free, and the free slots fill at the end, the user's unfinished work first.
      *
      * @param closed the refs of shown picks that are no longer open: done, tomorrow or less
      * @param newlyFinished the shown picks finished since the last fill
@@ -189,12 +189,11 @@ final class Picks
         }
         Optional<Candidate> explore = pool.stream().filter(candidate -> candidate.item().reason() == Reason.EXPLORE).findFirst();
         for (Candidate candidate : pool) {
-            long open = open(list, closed);
-            if (open >= slots.open()) {
+            if (list.size() >= slots.picks()) {
                 break;
             }
             // The day's one explore pick may take the last slot from a focus pick, never from the user's own work.
-            if (open + 1 == slots.open() && candidate.item().reason() == Reason.FOCUS && explore.filter(next -> fits(list, closed, next.item(), slots)).isPresent()) {
+            if (list.size() + 1 == slots.picks() && candidate.item().reason() == Reason.FOCUS && explore.filter(next -> fits(list, closed, next.item(), slots)).isPresent()) {
                 continue;
             }
             if (fits(list, closed, candidate.item(), slots)) {
@@ -216,13 +215,16 @@ final class Picks
         return finished.area().isPresent() && finished.area().equals(next.area()) || finished.workspaceId().isPresent() && finished.workspaceId().equals(next.workspaceId());
     }
 
-    /** Whether one more open pick keeps the caps: two per area, three per repository, one focus pick per author, and one explore pick a day beside familiar ones. */
+    /**
+     * Whether one more pick fits: a free slot, two open per area, three open per repository, one open focus pick per author, and one explore
+     * pick a day beside familiar ones.
+     */
     private static boolean fits(List<AgendaItem> list, Set<String> closed, AgendaItem item, Slots slots)
     {
-        List<AgendaItem> open = list.stream().filter(each -> !closed.contains(each.ref())).collect(toImmutableList());
-        if (open.size() >= slots.open()) {
+        if (list.size() >= slots.picks()) {
             return false;
         }
+        List<AgendaItem> open = list.stream().filter(each -> !closed.contains(each.ref())).collect(toImmutableList());
         if (item.area().isPresent() && open.stream().filter(each -> each.area().equals(item.area())).count() >= AREA_CAP) {
             return false;
         }
@@ -238,11 +240,6 @@ final class Picks
             return slots.explore() && list.stream().noneMatch(each -> each.reason() == Reason.EXPLORE) && list.stream().anyMatch(each -> each.reason() != Reason.EXPLORE);
         }
         return true;
-    }
-
-    private static long open(List<AgendaItem> list, Set<String> closed)
-    {
-        return list.stream().filter(item -> !closed.contains(item.ref())).count();
     }
 
     private static Optional<RefInfo> info(AgendaSnapshot snapshot, String ref)
