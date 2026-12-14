@@ -203,6 +203,28 @@
 .home-answer__about { color: var(--muted-foreground); }
 .home-answer__tag { flex: none; color: var(--muted-foreground); font-size: 12px; }
 
+/* The user's own answer under the agent's: a row like theirs that grows with the words. */
+.own-answer {
+  display: block;
+  width: 100%;
+  max-height: 132px;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: inherit;
+  field-sizing: content;
+  font: inherit;
+  line-height: 20px;
+  resize: none;
+}
+
+.own-answer::placeholder { color: var(--muted-foreground); }
+.own-answer.is-picked { border-color: var(--foreground); }
+/* The app's field ring outranks a plain outline rule. */
+:root .own-answer:focus-visible { outline: none; border-color: var(--ring); box-shadow: 0 0 0 var(--field-focus-halo) color-mix(in oklab, var(--ring) 50%, transparent); }
+
 /* Asks about one line of a card. */
 .ask-line.ask-line { flex: none; margin: -4px 0; color: var(--muted-foreground); }
 .home-ci__check > .ask-line { margin: -4px -6px -4px auto; }

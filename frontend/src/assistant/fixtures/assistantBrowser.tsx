@@ -3448,7 +3448,7 @@ async function sendsThePickedAnswerAfterItsUndo(): Promise<void> {
     const answers = () => [...shown().querySelectorAll<HTMLButtonElement>('.home-answer')];
     assert(buttonIn(shown(), 'Send choice') === undefined && buttonIn(shown(), 'Send answer 1')?.classList.contains('is-primary') === true
       && buttonIn(shown(), 'Dismiss') !== undefined, `The first answer starts picked, and the main button sends it: ${shown().textContent}`);
-    assert(shown().querySelector('.upfront-ask, textarea') === null && askAbout(view.host) === 'About #58', `Home's one composer asks about it: ${askAbout(view.host)}`);
+    assert(shown().querySelector('.upfront-ask, textarea:not(.own-answer)') === null && askAbout(view.host) === 'About #58', `Home's one composer asks about it: ${askAbout(view.host)}`);
     answers()[1].click();
     await settle();
     assert(view.words.length === 0 && barUndo(view.host) === null && answers()[1].getAttribute('aria-checked') === 'true' && buttonIn(shown(), 'Send answer 2') !== undefined,
@@ -3645,6 +3645,41 @@ async function takesActionsBackNewestFirst(): Promise<void> {
     view.redraw();
     await until(() => barNote(view.host) === null, 'The bar lets go of what it said after a while');
     await until(() => view.host.querySelector('.upfront__tab.is-today[aria-selected="true"]') !== null, 'Today takes over once nothing waits');
+  }
+  finally { view.dispose(); timers.restore(); Date.now = clock; }
+}
+
+/** A question also takes the user's own words: typing unpicks the answers, a pick clears the words, and Enter sends them after the hold. */
+async function sendsTheUsersOwnWords(): Promise<void> {
+  const clock = Date.now;
+  const start = clock();
+  let skipped = 0;
+  Date.now = () => start + skipped;
+  const timers = controlTimers(HOLD_MS);
+  // Its own question: answering one for real leaves a receipt that later scenarios would see.
+  const view = upFrontFixture({ id: 'question:turn-own' });
+  const WORDS = 'Rename it and keep the old name for one release';
+  try {
+    await settle();
+    await settle();
+    const shown = () => element<HTMLElement>(`.upfront .assistant-card[data-card="${view.asked.id}"]`, view.host, 'Decide shows the question');
+    const own = () => element<HTMLTextAreaElement>('textarea.own-answer', shown(), 'The question takes the user’s own words');
+    const picked = () => shown().querySelectorAll('.home-answer[aria-checked="true"]').length;
+    changeInput(own(), WORDS);
+    await settle();
+    assert(picked() === 0 && buttonIn(shown(), 'Send your answer') !== undefined, `Typing unpicks the answers, and the main button sends the words: ${shown().textContent}`);
+    element<HTMLButtonElement>('.home-answer', shown(), 'The question has its answers').click();
+    await settle();
+    assert(own().value === '' && picked() === 1 && buttonIn(shown(), 'Send answer 1') !== undefined, `A pick clears the words: ${own().value}`);
+    changeInput(own(), WORDS);
+    await settle();
+    enter(own());
+    await settle();
+    assert(acting(shown()) === `Sending: ${WORDS}Undo 5s` && own().disabled && view.words.length === 0, `Enter holds the words like a pick: ${acting(shown())}`);
+    skipped = HOLD_MS;
+    assert(timers.tick() > 0, 'The words wait out their hold');
+    await until(() => view.words.length === 1, 'The words go to the task');
+    assert(view.words[0][1] === WORDS, `It sends what the user wrote: ${JSON.stringify(view.words)}`);
   }
   finally { view.dispose(); timers.restore(); Date.now = clock; }
 }
@@ -4128,7 +4163,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['shows what a task reports while open', showsWhatATaskReportsWhileOpen],
     ['keeps rule receipts separate from completion', keepsRuleReceiptsSeparateFromCompletion], ['sends @rules to the Assistant', sendsRulesToTheAssistant], ['opens the medal moment and acknowledges it', showsGrowthAndLandsNewMedals], ['opens Growth inside Home’s Week', opensGrowthInsideWeek], ['folds Finished into Updates', foldsFinishedIntoUpdates],
     ['lists updates', listsUpdates], ['runs my work steps', runsMyWorkSteps],
-    ['sends the picked answer after its Undo', sendsThePickedAnswerAfterItsUndo], ['keeps the card frame in place', keepsTheCardFrameInPlace], ['grows for an open fold', growsForAnOpenFold], ['centers the send arrow', centersTheSendArrow],
+    ['sends the picked answer after its Undo', sendsThePickedAnswerAfterItsUndo], ['sends the user’s own words', sendsTheUsersOwnWords], ['keeps the card frame in place', keepsTheCardFrameInPlace], ['grows for an open fold', growsForAnOpenFold], ['centers the send arrow', centersTheSendArrow],
     ['shares a card’s talk between two agents', sharesACardsTalk], ['fits what is shared', fitsWhatIsShared], ['sends straight to a card’s agent', sendsStraightToACardsAgent], ['keeps each card’s words', keepsEachCardsWords],
     ['comes back on the card it showed', comesBackOnTheCardItShowed], ['never moves words to another card', neverMovesWordsToAnotherCard], ['offers only a card’s own agents', offersOnlyACardsOwnAgents],
     ['asks about one line', asksAboutOneLine], ['keeps what the buttons send in view', keepsWhatTheButtonsSendInView], ['keeps an open report whole while asking', keepsAnOpenReportWholeWhileAsking],

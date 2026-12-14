@@ -453,11 +453,31 @@ function ViewConversation({ onOpen }: { onOpen: () => void }) {
   </Button>;
 }
 
-/** Sends the answer picked on a Home question card. */
-function SendAnswer({ index, disabled, onSend }: { index: number; disabled: boolean; onSend: () => void }) {
-  return <Button size="sm" type="button" className="assistant-button is-primary" title="Send the answer you picked (⌘↵)" disabled={disabled} onClick={onSend}>
-    <Send size={14} aria-hidden="true" />Send answer {index + 1}
+/** Sends the answer picked on a question card, or the user's own words when they typed some; on Home it names the answer's number. */
+function SendAnswer({ index, own, disabled, onSend }: { index: number; own: boolean; disabled: boolean; onSend: () => void }) {
+  const home = useHoldScope() !== null;
+  return <Button size="sm" type="button" className="assistant-button is-primary" title={home ? 'Send your answer (⌘↵)' : undefined} disabled={disabled} onClick={onSend}>
+    <Send size={14} aria-hidden="true" />{own ? 'Send your answer' : home ? `Send answer ${index + 1}` : 'Send choice'}
   </Button>;
+}
+
+/** The user's own words in place of the agent's answers: typing unpicks them, and Enter sends. */
+function OwnAnswer({ value, disabled, onChange, onSend }: { value: string; disabled: boolean; onChange: (text: string) => void; onSend: () => void }) {
+  const acting = useHoldScope()?.acting !== undefined;
+  return <textarea className={`own-answer${value.trim() === '' ? '' : ' is-picked'}`} rows={1} placeholder="Or type your own answer" aria-label="Your own answer"
+    // The backend drops a question's answer over 8 KiB, which would send the question back unanswered.
+    maxLength={4000} value={value} disabled={disabled || acting} onChange={event => onChange(event.target.value)}
+    onKeyDown={event => {
+      if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+      event.preventDefault();
+      if (value.trim() !== '') onSend();
+    }} />;
+}
+
+/** What the held row shows of a sent answer: the agent's answers, with the user's own words as one more when they typed them. */
+function answered(options: string[], text: string, recommended: number): Partial<HoldSubject> {
+  const chosen = options.indexOf(text);
+  return chosen < 0 ? { options: [...options, text], chosen: options.length, recommended } : { options, chosen, recommended };
 }
 
 /**
@@ -730,6 +750,7 @@ export function ApprovalCard({ notice, conversation, onAnswered, onOpen }: {
   const [error, setError] = useState<string | null>(null);
   const [answering, setAnswering] = useState(false);
   const [choice, setChoice] = useKept<number | null>(notice.id, 'choice', null);
+  const [typed, setTyped] = useKept(notice.id, 'typed', '');
   const { taskId, turnId, reviewId } = notice;
   const approvalId = notice.id.slice(APPROVAL_NOTICE.length);
   const expiresAt = notice.expiresAt ?? approval?.expiresAt;
@@ -785,24 +806,24 @@ export function ApprovalCard({ notice, conversation, onAnswered, onOpen }: {
     const suggested = single === null || suggestion?.pick !== 'ANSWER' ? -1 : single.options.findIndex(option => option.label === suggestion.answers[single.question]);
     const chosen = choice ?? Math.max(suggested, 0);
     const at = single === null ? -1 : Math.min(chosen, single.options.length - 1);
-    const picked = single?.options[at];
+    const own = typed.trim();
+    const reply = own !== '' ? own : single?.options[at]?.label;
     const send = (label: string) => {
       if (single === null || allow === undefined) return;
-      const options = single.options.map(option => option.label);
-      answer(sentWords(label), approval.approvalId, allow, { [single.question]: label }, { options, chosen: options.indexOf(label), recommended: Math.max(suggested, 0) });
+      answer(sentWords(label), approval.approvalId, allow, { [single.question]: label }, answered(single.options.map(option => option.label), label, Math.max(suggested, 0)));
     };
     return (
       <CardRow strip="decide" id={notice.id} urgent={urgent} home={{ kind: QUESTION, keep: true }}
         verdict={single === null ? `${agent} has ${plural(questions.length, 'question')} before it goes on.` : single.question} source={source} agent={notice.laneId}
         subject={<NoticeSubject notice={notice} />} state={<StatePill text="Question" />} expiresAt={expiresAt}
         actions={<ActionRow start={<ViewConversation onOpen={onOpen} />}
-          end={single !== null && allow !== undefined && picked !== undefined && (scope !== null
-            ? <SendAnswer index={at} disabled={answering} onSend={() => send(picked.label)} />
-            : <Button size="sm" type="button" className="assistant-button is-primary" disabled={answering} onClick={() => send(picked.label)}>
-              <Send size={14} aria-hidden="true" />Send choice</Button>)} />}>
+          end={single !== null && allow !== undefined && reply !== undefined && <SendAnswer index={at} own={own !== ''} disabled={answering} onSend={() => send(reply)} />} />}>
         {single !== null && allow !== undefined
-          ? <Choices options={single.options.map(option => ({ label: option.label, title: option.description || undefined }))} label={single.question}
-            value={at} recommended={Math.max(suggested, 0)} disabled={answering} onChange={setChoice} />
+          ? <>
+            <Choices options={single.options.map(option => ({ label: option.label, title: option.description || undefined }))} label={single.question}
+              value={own === '' ? at : -1} recommended={Math.max(suggested, 0)} disabled={answering} onChange={index => { setTyped(''); setChoice(index); }} />
+            <OwnAnswer value={typed} disabled={answering} onChange={setTyped} onSend={() => send(own)} />
+          </>
           : <div className="assistant-question-form"><PendingApprovalCard approval={approval} onDecide={decide} /></div>}
         {single !== null && suggested >= 0 && suggestion !== null && <EvidenceLine icon={Sparkles}>
           <RuleSource history={decideHistory(`Picked “${single.options[suggested].label}”; one click agrees`, suggestion.because)} />{suggestion.because}
@@ -1005,6 +1026,9 @@ function TaskNoticeCard({ notice, digest, onOpen, onClear }: NoticeCardProps) {
   const [answerKey] = useState(() => crypto.randomUUID());
   const left = useTimeLeft(notice.expiresAt);
   const [choice, setChoice] = useKept<number | null>(notice.id, 'choice', null);
+  const [typed, setTyped] = useKept(notice.id, 'typed', '');
+  // Edited words are another send, so they never take the key of words that went before.
+  const [ownKey, setOwnKey] = useState(() => crypto.randomUUID());
   const offer = notice.report?.offer ?? null;
   const commits = useTaskCommits(notice, offer === 'PUSH');
   const stuck = notice.kind === 'STUCK';
@@ -1024,15 +1048,17 @@ function TaskNoticeCard({ notice, digest, onOpen, onClear }: NoticeCardProps) {
     const options = digest !== undefined && digest.options.length > 0 ? digest.options : notice.report?.options ?? [];
     const suggested = suggestion?.pick === 'ANSWER' ? options.findIndex(option => Object.values(suggestion.answers).includes(option)) : -1;
     const picked = Math.min(choice ?? Math.max(suggested, 0), options.length - 1);
+    const own = typed.trim();
     const answer = async (text: string, key: string) => {
       await sendToTask(notice.taskId, text, key);
       settleCard({ noticeId: notice.id, icon: MessageSquareReply, lead: `Answered “${firstSentence(text, 60)}”`, rest: notice.title,
         link: { label: 'Open task', open: onOpen } });
     };
-    const send = (index: number) => {
-      const run = () => answer(options[index], `${answerKey}:${index}`);
+    const send = (text: string) => {
+      const index = options.indexOf(text);
+      const run = () => answer(text, index < 0 ? ownKey : `${answerKey}:${index}`);
       if (scope === null) void answering.run(run);
-      else void act(sentWords(options[index]), run, { options, chosen: index, recommended: Math.max(suggested, 0) });
+      else void act(sentWords(text), run, answered(options, text, Math.max(suggested, 0)));
     };
     return (
       <CardRow strip="decide" id={notice.id} urgent={left?.urgent === true} verdict={verdict} source={decisionSource(notice)} agent={notice.laneId} home={{ kind: QUESTION, keep: true }}
@@ -1040,12 +1066,11 @@ function TaskNoticeCard({ notice, digest, onOpen, onClear }: NoticeCardProps) {
         actions={<ActionRow error={answering.error} start={<ViewConversation onOpen={onOpen} />}
           dismiss={<button type="button" className="assistant-text-button is-dismiss" title="Hide it without acting"
             onClick={scope === null ? onClear : () => void act(DISMISS_WORDS, async () => onClear())}><EyeOff size={14} aria-hidden="true" />Dismiss</button>}
-          end={picked >= 0 && (scope !== null ? <SendAnswer index={picked} disabled={answering.busy} onSend={() => send(picked)} />
-            : <Button size="sm" type="button" className="assistant-button is-primary" disabled={answering.busy} onClick={() => send(picked)}>
-              <Send size={14} aria-hidden="true" />Send choice</Button>)} />}>
+          end={(own !== '' || picked >= 0) && <SendAnswer index={picked} own={own !== ''} disabled={answering.busy} onSend={() => send(own !== '' ? own : options[picked])} />} />}>
         {details.trim() !== verdict.trim() && <ContextDrawer text={details} headline={verdict} repository={notice.repository} />}
-        <Choices options={options.map(label => ({ label }))} label={verdict} value={picked} recommended={Math.max(suggested, 0)} disabled={answering.busy}
-          onChange={setChoice} />
+        <Choices options={options.map(label => ({ label }))} label={verdict} value={own === '' ? picked : -1} recommended={Math.max(suggested, 0)} disabled={answering.busy}
+          onChange={index => { setTyped(''); setChoice(index); }} />
+        <OwnAnswer value={typed} disabled={answering.busy} onChange={text => { setTyped(text); setOwnKey(crypto.randomUUID()); }} onSend={() => send(own)} />
         {suggested >= 0 && suggestion !== null && <EvidenceLine icon={Sparkles}>
           <RuleSource history={decideHistory(`Picked “${options[suggested]}”; one click agrees`, suggestion.because)} />{suggestion.because}
         </EvidenceLine>}
