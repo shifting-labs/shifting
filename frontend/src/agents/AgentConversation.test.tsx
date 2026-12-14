@@ -66,6 +66,30 @@ describe('subagent outcomes in the parent turn footer', () => {
   });
 });
 
+describe('a message steered into a running turn', () => {
+  it('ends the log before it and shows the work after it under a head of its own', () => {
+    const turn: TranscriptTurn = { turnId: 'turn-1', ordinal: 1, answer: null, startedAt: '2026-08-20T10:00:00Z', endedAt: null, outcome: null,
+      users: [
+        { id: 'start', text: 'Build it', attachments: [], delivery: 'TURN', at: '2026-08-20T10:00:00Z', blocksBefore: 0 },
+        { id: 'steer', text: 'Stop the build', attachments: [], delivery: 'STEER', at: '2026-08-20T10:50:00Z', blocksBefore: 1 },
+      ],
+      blocks: [{ kind: 'note', id: 'before', text: 'Building' }, { kind: 'note', id: 'after', text: 'Build stopped' }] };
+    const html = renderToStaticMarkup(<TurnView turn={turn} first={false} open now={Date.parse('2026-08-20T10:56:00Z')} models={[]}
+      durableTurns={{}} activityChoice={{}} previews={{}} agentLabels={{}} onToggle={() => {}} onToggleActivity={() => {}} />);
+    const at = (text: string): number => {
+      expect(html).toContain(text);
+      return html.indexOf(text);
+    };
+
+    expect(at('Build it')).toBeLessThan(at('Turn 1 · Worked for 50m 00s'));
+    // The log before the steer is folded like finished work; the steer and the work after it follow.
+    expect(html).not.toContain('Building');
+    expect(at('Turn 1 · Worked for 50m 00s')).toBeLessThan(at('Stop the build'));
+    expect(at('Stop the build')).toBeLessThan(at('Working for 6m 00s'));
+    expect(at('Working for 6m 00s')).toBeLessThan(at('Build stopped'));
+  });
+});
+
 describe('the queue behind a running turn', () => {
   // The fixture's open approval would put the header on 'waiting on you'; the count needs a plain running turn.
   const events = parseAgentEventSequence(fixture.events).filter((event) => event.type !== 'approval_requested');

@@ -162,6 +162,8 @@ type UserBlock = {
   attachments: Array<{ id: string; name: string; mediaType: string }>;
   delivery: string;
   at: string;
+  /** How many of the turn's blocks came before it; a message steered into the log is drawn at that point. */
+  blocksBefore?: number;
 };
 
 export type TranscriptTurn = {
@@ -359,6 +361,7 @@ class TurnBuilder {
           attachments: event.payload.attachments.map((attachment) => ({ ...attachment })),
           delivery: event.payload.deliveryKind,
           at: event.occurredAt,
+          blocksBefore: this.turn.blocks.length,
         });
         break;
       }
@@ -466,11 +469,17 @@ class TurnBuilder {
     }
   }
 
+  /** The block new output may join: none once the user has sent a message after it. */
+  private joinable(): TurnBlock | undefined {
+    const blocks = this.turn.blocks;
+    return (this.turn.users.at(-1)?.blocksBefore ?? 0) < blocks.length ? blocks.at(-1) : undefined;
+  }
+
   /** A subagent that started or finished, shown in its parent's transcript as one row of chips. */
   applyAgent(event: AgentEventEnvelope, phase: AgentsBlock['phase']): void {
     const threadId = agentThreadOf(event);
     if (threadId === null) return;
-    const last = this.turn.blocks[this.turn.blocks.length - 1];
+    const last = this.joinable();
     if (last !== undefined && last.kind === 'agents' && last.phase === phase) {
       if (!last.threadIds.includes(threadId)) last.threadIds = [...last.threadIds, threadId];
       return;
@@ -485,7 +494,9 @@ class TurnBuilder {
       // The authoritative answer replaces whatever streamed toward it under the same item.
       const streamed = this.texts.get(key);
       if (streamed !== undefined) {
-        this.turn.blocks = this.turn.blocks.filter((block) => block !== streamed);
+        const at = this.turn.blocks.indexOf(streamed);
+        this.turn.blocks.splice(at, 1);
+        for (const user of this.turn.users) if ((user.blocksBefore ?? 0) > at) user.blocksBefore = (user.blocksBefore ?? 0) - 1;
         this.texts.delete(key);
       }
       this.turn.answer = { id: streamed?.id ?? event.eventId, anchorId: itemAnchor(event), text: event.payload.text, complete: true };
@@ -523,7 +534,7 @@ class TurnBuilder {
       known.block.endedAt = event.occurredAt;
       return;
     }
-    const last = this.turn.blocks[this.turn.blocks.length - 1];
+    const last = this.joinable();
     // Activity that follows activity joins its group; anything else in between starts a new one.
     const block: ActivityBlock = last !== undefined && last.kind === 'activity'
       ? last
@@ -734,19 +745,23 @@ export function settleFinalTurn(turn: TranscriptTurn, terminalAt: string | null,
   return withHistoricalActivity({ ...turn, endedAt: terminalAt, outcome: completed ? 'completed' : 'interrupted' });
 }
 
-/** "Turn 1 · Working for 38s", "Turn 1 · Worked for 4m 51s", "Turn 2 · Interrupted after 12s". */
-export function turnLabel(turn: TranscriptTurn, now: number, waitingOnUser: boolean): string {
-  const label = turn.ordinal > 0 ? `Turn ${turn.ordinal}` : 'Turn';
+/** "Working for 38s", "Worked for 4m 51s", "Interrupted after 12s"; null for running work with no start yet. */
+export function turnStatus(turn: TranscriptTurn, now: number, waitingOnUser: boolean): string | null {
   const elapsed = turnElapsedMs(turn, now);
   const duration = elapsed === null ? null : formatDuration(elapsed);
   if (turn.endedAt === null) {
-    if (waitingOnUser) return `${label} · Waiting on you`;
-    return duration === null ? `${label}` : `${label} · Working for ${duration}`;
+    if (waitingOnUser) return 'Waiting on you';
+    return duration === null ? null : `Working for ${duration}`;
   }
-  if (turn.outcome === 'interrupted') {
-    return duration === null ? `${label} · Interrupted` : `${label} · Interrupted after ${duration}`;
-  }
-  return duration === null ? `${label} · Done` : `${label} · Worked for ${duration}`;
+  if (turn.outcome === 'interrupted') return duration === null ? 'Interrupted' : `Interrupted after ${duration}`;
+  return duration === null ? 'Done' : `Worked for ${duration}`;
+}
+
+/** "Turn 1 · Working for 38s", "Turn 1 · Worked for 4m 51s", "Turn 2 · Interrupted after 12s". */
+export function turnLabel(turn: TranscriptTurn, now: number, waitingOnUser: boolean): string {
+  const label = turn.ordinal > 0 ? `Turn ${turn.ordinal}` : 'Turn';
+  const status = turnStatus(turn, now, waitingOnUser);
+  return status === null ? label : `${label} · ${status}`;
 }
 
 function planCounts(steps: PlanStep[]): { completed: number; inProgress: number; pending: number } {

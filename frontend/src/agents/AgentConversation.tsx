@@ -53,7 +53,7 @@ import ComposerModelControls from './ComposerModelControls';
 import { WorkItemPrompt } from './WorkItemPrompt';
 import { WorkingLabel } from './RunningTasks';
 import { InstructionCard, type Instruction, type ReviewRequest, type ReviewRequestTarget } from './InstructionCard';
-import { agentDisplayName,activitySummary,formatDuration,itemKey,planChip,planSummary,projectTranscript,rememberedMemory,turnElapsedMs,turnKey,turnLabel,type ActivityBlock,type ActivityMember,type ApprovalBlock,type CommandAction,type CommandMember,type PlanStep,type ToolMember,type TranscriptTurn,type TurnBlock } from './transcript';
+import { agentDisplayName,activitySummary,formatDuration,itemKey,planChip,planSummary,projectTranscript,rememberedMemory,turnElapsedMs,turnKey,turnLabel,turnStatus,type ActivityBlock,type ActivityMember,type ApprovalBlock,type CommandAction,type CommandMember,type PlanStep,type ToolMember,type TranscriptTurn,type TurnBlock } from './transcript';
 
 /** Answers accompany a question tool's allow; every other approval sends the decision alone. */
 export type ApprovalDecider = (approvalId: string, decision: AgentApprovalDecision, answers?: Record<string, string>) => void;
@@ -919,8 +919,17 @@ export function TurnView({ turn, repository, workspaceId, first, open, now, mode
   const waiting = turn.blocks.some(asking);
   const running = turn.startedAt !== null && turn.endedAt === null;
   const live = running && !waiting;
-  const label = turnLabel(turn, now, waiting);
   const hasLog = turn.startedAt !== null || turn.blocks.length > 0;
+  // A message sent while the log runs ends the log so far, which then reads as finished work, and starts a
+  // section of its own: the agent's work after it shows under it, not under the turn's opening message.
+  const sections: Array<{ from: number; users: Array<[TranscriptTurn['users'][number], number]> }> = [{ from: 0, users: [] }];
+  turn.users.forEach((user, index) => {
+    const from = user.blocksBefore ?? 0;
+    const last = sections[sections.length - 1];
+    if (from === last.from) last.users.push([user, index]);
+    else sections.push({ from, users: [[user, index]] });
+  });
+  const [earlierOpen, setEarlierOpen] = useState<Record<number, boolean>>({});
   const durable = turn.turnId === null ? undefined : durableTurns[turn.turnId];
   const opening = turn.users[0];
   // Development follow-up and CI repair prompts open with these lines. They only delay the message; the
@@ -935,110 +944,123 @@ export function TurnView({ turn, repository, workspaceId, first, open, now, mode
     ? turn.turnId === jiraSource.initialTurnId : first && turn.ordinal === 1);
   const issueRequest = issueSource != null && turn.turnId != null && (issueSource.initialTurnId != null
     ? turn.turnId === issueSource.initialTurnId : first && turn.ordinal === 1);
+  const renderUser = (user: TranscriptTurn['users'][number], index: number): React.ReactNode => {
+    const linked = (message: LocalReviewMessageDto) => message.author === 'USER'
+      && (message.messageEventId === user.id || (index === 0 && user.delivery !== 'STEER' && turn.turnId !== null && message.turnId === turn.turnId));
+    // A thread read links a sent reply to its turn only on its next poll. Until then the prompt names its
+    // thread, an id nobody types, and ends with the reply, so the card shows from the first frame.
+    const sent = localReviewPrompt.exec(user.text);
+    const localThread = localReview?.threads.find(thread => thread.messages.some(linked))
+      ?? (sent === null ? undefined : localReview?.threads.find(thread => thread.id === sent[1]));
+    const localMessage = localThread?.messages.find(linked)
+      ?? localThread?.messages.findLast(message => message.author === 'USER' && message.body === sent?.[2]);
+    const reviewRequest = reviewRequests?.find(message => message.messageEventId === user.id
+      || (index === 0 && user.delivery !== 'STEER' && turn.turnId !== null && message.turnId === turn.turnId));
+    const reviewTarget = reviewRequest?.target;
+    const fixRequest = findingFixRequest(user.text, durable?.taskId) ?? commentFixRequest(user.text) ?? reviewFixRequest(user.text)
+      ?? conflictFixRequest(user.text);
+    const fixTarget = fixRequest?.target;
+    const startsTurn = index === 0 && user.delivery === 'TURN';
+    const openingRequest = startsTurn ? turnRequest?.(user.text) ?? null : null;
+    const answered = startsTurn ? assistantAnswer(durable, user.text) : null;
+    const answerTurnId = turn.turnId;
+    const instruction: Instruction | null = localThread !== undefined && localReview !== undefined ? {
+      action: `${localMessage !== undefined && localThread.messages.find(message => message.author === 'USER')?.id === localMessage.id ? 'Ask about' : 'Reply to'} ${localThread.learningAnchor ? 'summary' : 'review'}`,
+      topic: localThread.learningAnchor?.title ?? `${localThread.path}:${localThread.side === 'LEFT' ? 'L' : 'R'}${localThread.line}`,
+      card: <LocalReviewThreadCard {...localReview} thread={localThread} />,
+      // A code thread lives in Changes, not Summary, so its card opens in place with the whole thread and Reply.
+      onOpen: onOpenReview === undefined || !localThread.learningAnchor ? undefined : () => onOpenReview({ kind: 'local', threadId: localThread.id }),
+    } : openingRequest !== null ? null
+      : answered !== null && answerTurnId !== null ? { icon: Sparkles, action: 'Decided for you', topic: `${answered.answer} · ${answered.because}`,
+        links: [{ label: WRONG_LABELS[wrong], title: WRONG_TITLES[wrong], onActivate: () => {
+          if (wrong === 'idle' || wrong === 'failed') markWrong({ answerTurnId });
+        } }] }
+      : startsTurn && jiraRequest && jiraSource != null ? { icon: JiraIcon, action: 'Start development', topic: jiraSource.key }
+      : startsTurn && issueRequest && issueSource != null ? { icon: CircleDot, action: 'Start development', topic: `${issueSource.repo}#${issueSource.number}` }
+      : reviewRequest !== undefined ? { ...reviewRequest, onOpen: onOpenReview !== undefined && reviewTarget !== undefined ? () => onOpenReview(reviewTarget) : undefined }
+      : fixRequest !== null ? { ...fixRequest, onOpen: onOpenReview !== undefined && fixTarget !== undefined ? () => onOpenReview(fixTarget) : undefined }
+      : index === 0 && ciRequest !== null ? ciRequest
+      : index === 0 && request !== null ? { icon: GitPullRequest, action: request.action,
+        topic: [request.head, request.base === null ? null : `→ ${request.base}`].filter(Boolean).join(' ') || 'Pull request' }
+      : index === 0 && refineRequest !== null ? { topic: refineRequest }
+      : index === 0 && developmentRequest !== null ? developmentRequest
+      : null;
+    // Pages the message attached show as the chips its composer showed; their pictures leave the row of images.
+    const { words, pages } = splitPages(user.text);
+    const pictureNames = new Set(pages.flatMap(page => page.kind === 'picture' ? [page.name] : []));
+    const images = user.attachments.filter(attachment => !pictureNames.has(attachment.name));
+    const files = images.length > 0 && <div className="agt-user__files">
+      {images.map(attachment => <AttachmentTile key={attachment.id} attachment={attachment} preview={previews[attachment.id]} />)}
+    </div>;
+    const pageChips = <PageChips pages={pages} thumbnail={name => {
+      const picture = user.attachments.find(attachment => attachment.name === name);
+      const preview = picture === undefined ? undefined : previews[picture.id];
+      return preview?.status === 'ready' ? preview.url : undefined;
+    }} />;
+    return (
+      <React.Fragment key={user.id}>
+        {first && index === 0 && <div className="agt-stamp">{stamp(user.at, now)}</div>}
+        {startsTurn && openingPending ? null : instruction !== null ? (
+          <div className={`agt-user${localThread === undefined ? '' : ' agt-local-review'}`} data-history-anchor={user.id}>
+            <InstructionCard {...instruction} prompt={user.text}>{files}</InstructionCard>
+          </div>
+        ) : <div className="agt-user" data-history-anchor={user.id}>
+          {openingRequest !== null ? openingRequest : (
+            <WorkItemPrompt workspaceId={first && turn.ordinal === 1 && startsTurn && !generatedRequest ? workspaceId : undefined}
+              taskId={durable?.taskId} attachments={files}>
+              <div className="agt-user__bubble">
+                {generatedRequest && startsTurn && (
+                  <div className="agt-user__attribution">Shifting · Review request</div>
+                )}
+                {pageChips}
+                {files}
+                {(sent?.[2] ?? words) !== '' && <div><PickedText text={sent?.[2] ?? words} plain={part => linkIssueNumbers(part, repository)} /></div>}
+                {user.delivery !== 'TURN' && (
+                  <div className="agt-muted agt-small agt-user__delivery">
+                    <Glyph icon={user.delivery === 'STEER' ? CornerDownRight : ListPlus} />
+                    <span>{user.delivery === 'STEER' ? 'Steered into the running turn' : 'Queued'}</span>
+                  </div>
+                )}
+              </div>
+            </WorkItemPrompt>
+          )}
+        </div>}
+        {user.brief != null && <AssistantNotes notes={user.brief} />}
+      </React.Fragment>
+    );
+  };
   return (
     <section className={`agt-turn${latest ? ' is-latest' : ''}`} data-history-anchor={turnKey(turn.turnId)} aria-label={turn.ordinal > 0 ? `Turn ${turn.ordinal}` : 'Turn'}>
-      {turn.users.map((user, index) => {
-        const linked = (message: LocalReviewMessageDto) => message.author === 'USER'
-          && (message.messageEventId === user.id || (index === 0 && user.delivery !== 'STEER' && turn.turnId !== null && message.turnId === turn.turnId));
-        // A thread read links a sent reply to its turn only on its next poll. Until then the prompt names its
-        // thread, an id nobody types, and ends with the reply, so the card shows from the first frame.
-        const sent = localReviewPrompt.exec(user.text);
-        const localThread = localReview?.threads.find(thread => thread.messages.some(linked))
-          ?? (sent === null ? undefined : localReview?.threads.find(thread => thread.id === sent[1]));
-        const localMessage = localThread?.messages.find(linked)
-          ?? localThread?.messages.findLast(message => message.author === 'USER' && message.body === sent?.[2]);
-        const reviewRequest = reviewRequests?.find(message => message.messageEventId === user.id
-          || (index === 0 && user.delivery !== 'STEER' && turn.turnId !== null && message.turnId === turn.turnId));
-        const reviewTarget = reviewRequest?.target;
-        const fixRequest = findingFixRequest(user.text, durable?.taskId) ?? commentFixRequest(user.text) ?? reviewFixRequest(user.text)
-          ?? conflictFixRequest(user.text);
-        const fixTarget = fixRequest?.target;
-        const startsTurn = index === 0 && user.delivery === 'TURN';
-        const openingRequest = startsTurn ? turnRequest?.(user.text) ?? null : null;
-        const answered = startsTurn ? assistantAnswer(durable, user.text) : null;
-        const answerTurnId = turn.turnId;
-        const instruction: Instruction | null = localThread !== undefined && localReview !== undefined ? {
-          action: `${localMessage !== undefined && localThread.messages.find(message => message.author === 'USER')?.id === localMessage.id ? 'Ask about' : 'Reply to'} ${localThread.learningAnchor ? 'summary' : 'review'}`,
-          topic: localThread.learningAnchor?.title ?? `${localThread.path}:${localThread.side === 'LEFT' ? 'L' : 'R'}${localThread.line}`,
-          card: <LocalReviewThreadCard {...localReview} thread={localThread} />,
-          // A code thread lives in Changes, not Summary, so its card opens in place with the whole thread and Reply.
-          onOpen: onOpenReview === undefined || !localThread.learningAnchor ? undefined : () => onOpenReview({ kind: 'local', threadId: localThread.id }),
-        } : openingRequest !== null ? null
-          : answered !== null && answerTurnId !== null ? { icon: Sparkles, action: 'Decided for you', topic: `${answered.answer} · ${answered.because}`,
-            links: [{ label: WRONG_LABELS[wrong], title: WRONG_TITLES[wrong], onActivate: () => {
-              if (wrong === 'idle' || wrong === 'failed') markWrong({ answerTurnId });
-            } }] }
-          : startsTurn && jiraRequest && jiraSource != null ? { icon: JiraIcon, action: 'Start development', topic: jiraSource.key }
-          : startsTurn && issueRequest && issueSource != null ? { icon: CircleDot, action: 'Start development', topic: `${issueSource.repo}#${issueSource.number}` }
-          : reviewRequest !== undefined ? { ...reviewRequest, onOpen: onOpenReview !== undefined && reviewTarget !== undefined ? () => onOpenReview(reviewTarget) : undefined }
-          : fixRequest !== null ? { ...fixRequest, onOpen: onOpenReview !== undefined && fixTarget !== undefined ? () => onOpenReview(fixTarget) : undefined }
-          : index === 0 && ciRequest !== null ? ciRequest
-          : index === 0 && request !== null ? { icon: GitPullRequest, action: request.action,
-            topic: [request.head, request.base === null ? null : `→ ${request.base}`].filter(Boolean).join(' ') || 'Pull request' }
-          : index === 0 && refineRequest !== null ? { topic: refineRequest }
-          : index === 0 && developmentRequest !== null ? developmentRequest
-          : null;
-        // Pages the message attached show as the chips its composer showed; their pictures leave the row of images.
-        const { words, pages } = splitPages(user.text);
-        const pictureNames = new Set(pages.flatMap(page => page.kind === 'picture' ? [page.name] : []));
-        const images = user.attachments.filter(attachment => !pictureNames.has(attachment.name));
-        const files = images.length > 0 && <div className="agt-user__files">
-          {images.map(attachment => <AttachmentTile key={attachment.id} attachment={attachment} preview={previews[attachment.id]} />)}
-        </div>;
-        const pageChips = <PageChips pages={pages} thumbnail={name => {
-          const picture = user.attachments.find(attachment => attachment.name === name);
-          const preview = picture === undefined ? undefined : previews[picture.id];
-          return preview?.status === 'ready' ? preview.url : undefined;
-        }} />;
-        return (
-        <React.Fragment key={user.id}>
-          {first && index === 0 && <div className="agt-stamp">{stamp(user.at, now)}</div>}
-          {startsTurn && openingPending ? null : instruction !== null ? (
-            <div className={`agt-user${localThread === undefined ? '' : ' agt-local-review'}`} data-history-anchor={user.id}>
-              <InstructionCard {...instruction} prompt={user.text}>{files}</InstructionCard>
-            </div>
-          ) : <div className="agt-user" data-history-anchor={user.id}>
-            {openingRequest !== null ? openingRequest : (
-              <WorkItemPrompt workspaceId={first && turn.ordinal === 1 && startsTurn && !generatedRequest ? workspaceId : undefined}
-                taskId={durable?.taskId} attachments={files}>
-                <div className="agt-user__bubble">
-                  {generatedRequest && startsTurn && (
-                    <div className="agt-user__attribution">Shifting · Review request</div>
-                  )}
-                  {pageChips}
-                  {files}
-                  {(sent?.[2] ?? words) !== '' && <div><PickedText text={sent?.[2] ?? words} plain={part => linkIssueNumbers(part, repository)} /></div>}
-                  {user.delivery !== 'TURN' && (
-                    <div className="agt-muted agt-small agt-user__delivery">
-                      <Glyph icon={user.delivery === 'STEER' ? CornerDownRight : ListPlus} />
-                      <span>{user.delivery === 'STEER' ? 'Steered into the running turn' : 'Queued'}</span>
-                    </div>
-                  )}
-                </div>
-              </WorkItemPrompt>
-            )}
-          </div>}
-          {user.brief != null && <AssistantNotes notes={user.brief} />}
-        </React.Fragment>
-      ); })}
-      {hasLog && (
-        <button type="button" className="agt-turn__head" aria-expanded={open} onClick={onToggle} title="Show or hide this turn's log">
-          {live ? <WorkingLabel className="agt-turn__label" text={label} /> : <span className="agt-turn__label">{label}</span>}
-          <Chevron open={open} />
-        </button>
-      )}
-      {/* Plans summarize the folded turn; pending questions have no duplicate card above the transcript. */}
-      {turn.blocks.filter(block => open || block.kind === 'plan' || asking(block)).map((block) => (
-        <div key={block.id} data-history-anchor={'anchorId' in block ? block.anchorId : block.id}><BlockView
-          block={block}
-          repository={repository}
-          activityChoice={activityChoice}
-          agentLabels={agentLabels}
-          onToggleActivity={onToggleActivity}
-          onDecide={onDecide}
-          onOpenAgent={onOpenAgent}
-        /></div>
-      ))}
+      {sections.map((section, sectionIndex) => {
+        const next = sections[sectionIndex + 1];
+        const current = next === undefined;
+        const sectionOpen = current ? open : earlierOpen[section.from] ?? false;
+        const startedAt = sectionIndex === 0 ? turn.startedAt : section.users[0][0].at;
+        const span: TranscriptTurn = current ? { ...turn, startedAt } : { ...turn, startedAt, endedAt: next.users[0][0].at, outcome: 'completed' };
+        const status = sectionIndex === 0 ? turnLabel(span, now, current && waiting) : turnStatus(span, now, current && waiting) ?? 'Working';
+        return <React.Fragment key={section.from}>
+          {section.users.map(([user, index]) => renderUser(user, index))}
+          {(!current || hasLog) && (
+            <button type="button" className="agt-turn__head" aria-expanded={sectionOpen}
+              onClick={current ? onToggle : () => setEarlierOpen(choice => ({ ...choice, [section.from]: !sectionOpen }))} title="Show or hide this turn's log">
+              {current && live ? <WorkingLabel className="agt-turn__label" text={status} /> : <span className="agt-turn__label">{status}</span>}
+              <Chevron open={sectionOpen} />
+            </button>
+          )}
+          {/* Plans summarize the folded turn; pending questions have no duplicate card above the transcript. */}
+          {turn.blocks.slice(section.from, next?.from).filter(block => sectionOpen || block.kind === 'plan' || asking(block)).map((block) => (
+            <div key={block.id} data-history-anchor={'anchorId' in block ? block.anchorId : block.id}><BlockView
+              block={block}
+              repository={repository}
+              activityChoice={activityChoice}
+              agentLabels={agentLabels}
+              onToggleActivity={onToggleActivity}
+              onDecide={onDecide}
+              onOpenAgent={onOpenAgent}
+            /></div>
+          ))}
+        </React.Fragment>;
+      })}
       {turn.answer !== null && (
         <div className="agt-answer" data-history-anchor={turn.answer.anchorId ?? turn.answer.id}>
           <DiscussableAnswer

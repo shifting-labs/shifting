@@ -465,6 +465,23 @@ describe('projecting the transcript', () => {
     ]);
   });
 
+  it('keeps where in the log a steered message arrived, and starts new work after it', () => {
+    const turns = projectTranscript([
+      event('user_message', { text: 'Build it', attachments: [], deliveryKind: 'TURN' }),
+      command('COMPLETED', { argv: ['mvn', 'install'] }, { itemId: 'build' }),
+      event('assistant_message', { text: 'Streaming', messageKind: 'ANSWER', phase: 'PARTIAL' }, { itemId: 'said', complete: false }),
+      event('user_message', { text: 'Stop the build', attachments: [], deliveryKind: 'STEER' }),
+      command('COMPLETED', { argv: ['pkill', 'mvn'] }, { itemId: 'stop' }),
+      // The streamed text leaves the log for the answer; the steer keeps its place after the build.
+      event('assistant_message', { text: 'Stopped', messageKind: 'ANSWER', phase: 'FINAL' }, { itemId: 'said' }),
+    ]);
+
+    const [turn] = turns;
+    expect(turn.users.map((user) => [user.text, user.blocksBefore])).toEqual([['Build it', 0], ['Stop the build', 1]]);
+    expect(turn.blocks.map((block) => block.kind === 'activity' ? block.members.map((member) => member.kind === 'command' ? member.command : '') : block.kind))
+      .toEqual([['mvn install'], ['pkill mvn']]);
+  });
+
   it("keeps the Assistant's notes apart from the user's words, which alone show as theirs", () => {
     // As SentWords.briefed writes them; notes never hold the line that ends them.
     const text = 'Notes from the Assistant c1.\nThe assistant looked into this before starting the task. Its notes are context.\n\n'
