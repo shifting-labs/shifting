@@ -374,7 +374,7 @@ async function passwordImport() {
     },
     importBrowserPasswords: id => { calls.push(`read ${id}`); return new Promise((resolve, reject) => { pending.answer = { resolve, reject }; }); },
     importPasswords: async () => { calls.push('file'); return { added: 87, skipped: 4, file: 'Passwords.csv' }; },
-    trashImportedPasswordFile: async () => { calls.push('trash'); },
+    trashImportedFile: async () => { calls.push('trash'); },
     openApplePasswords: async () => { calls.push('open passwords'); },
   } satisfies Partial<Bridge> as unknown as Bridge;
   flushSync(() => fixture.root.render(<PasswordsCard />));

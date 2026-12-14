@@ -14,6 +14,7 @@
 import { Button } from '@shifting/ui/slate';
 import { Compass, FileText, Info, Lock, Minus } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
+import { ImportSource } from '../ImportSource';
 import type { BrowserPasswordImport, PasswordSource } from '../types';
 import { Dialog } from './primitives';
 
@@ -40,14 +41,6 @@ function where(source: PasswordSource): string {
 }
 
 const browserOf = (source: PasswordSource) => source.name.split(' · ')[0];
-
-function Source({ id, chosen, icon, name, detail, onChoose }: { id: string; chosen: string | null; icon: ReactNode; name: string; detail: string; onChoose: (id: string) => void }) {
-  return <button type="button" role="radio" aria-checked={chosen === id} className={`pwimp-source${chosen === id ? ' is-on' : ''}`} onClick={() => onChoose(id)}>
-    <span className="pwimp-radio" aria-hidden="true" />
-    <span className="pwimp-tile" aria-hidden="true">{icon}</span>
-    <span className="pwimp-text"><span>{name}</span><span className="pwimp-detail">{detail}</span></span>
-  </button>;
-}
 
 function Line({ icon = <Minus size={14} />, children }: { icon?: ReactNode; children: ReactNode }) {
   return <div className="pwimp-line"><span aria-hidden="true">{icon}</span><span>{children}</span></div>;
@@ -100,11 +93,11 @@ export default function PasswordImport({ onClose, onImported }: { onClose: () =>
       <div className="pwimp-sources" role="radiogroup" aria-label="Import from">
         {sources === null ? <div className="pwimp-group" role="status">Looking for browsers on this Mac…</div>
           : sources.length > 0 && <div className="pwimp-group">Browsers on this Mac</div>}
-        {sources?.map(source => <Source key={source.id} id={source.id} chosen={step.chosen} icon={browserOf(source).slice(0, 1)} name={source.name}
+        {sources?.map(source => <ImportSource key={source.id} id={source.id} chosen={step.chosen} icon={browserOf(source).slice(0, 1)} name={source.name}
           detail={where(source)} onChoose={choose} />)}
         <div className="pwimp-group">Other places</div>
-        <Source id={SAFARI} chosen={step.chosen} icon={<Compass size={16} />} name="Safari" detail="Apple Passwords: export a file, then pick it" onChoose={choose} />
-        <Source id={FILE} chosen={step.chosen} icon={<FileText size={16} />} name="A CSV file…" detail="From 1Password, Firefox, Bitwarden or another app" onChoose={choose} />
+        <ImportSource id={SAFARI} chosen={step.chosen} icon={<Compass size={16} />} name="Safari" detail="Apple Passwords: export a file, then pick it" onChoose={choose} />
+        <ImportSource id={FILE} chosen={step.chosen} icon={<FileText size={16} />} name="A CSV file…" detail="From 1Password, Firefox, Bitwarden or another app" onChoose={choose} />
       </div>
       {failure}
     </Dialog>;
@@ -171,7 +164,7 @@ export default function PasswordImport({ onClose, onImported }: { onClose: () =>
 
   const { result } = step;
   return <Dialog title="Passwords imported" confirmLabel="Move to Trash" cancelLabel="Keep the file"
-    onConfirm={() => { void window.bridge.trashImportedPasswordFile().then(onClose, cause => setError(message(cause))); }} onCancel={onClose}>
+    onConfirm={() => { void window.bridge.trashImportedFile().then(onClose, cause => setError(message(cause))); }} onCancel={onClose}>
     <div className="pwimp-big">{result.added.toLocaleString('en-US')} added from {result.file}</div>
     {result.skipped > 0 && <div className="pwimp-lines"><Line>{result.skipped.toLocaleString('en-US')} skipped: already in Shifting, or not on https.</Line></div>}
     <div className="pwimp-notice"><span className="pwimp-notice-icon" aria-hidden="true"><Info size={14} /></span>

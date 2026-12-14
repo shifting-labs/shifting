@@ -18,6 +18,8 @@ import { LeaveGroup, type BrowserGroup } from '../BrowserGroup';
 import { assert, button, changeInput, element, runScenarios, settle, until } from './harness';
 import { createFixtureRoot } from './reactFixture';
 import '../index.css';
+// The main window loads Settings' styles too, which the import picker uses.
+import '../css/settings-window.css';
 
 const BOOKMARKS: BookmarkList = { lastFolder: null, items: [
   { id: 'f1', parentId: null, kind: 'folder', title: 'Runbooks', addedAt: '2026-12-01T10:00:00Z' },
@@ -129,8 +131,19 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
     editBookmark: async (id, changes) => { actions.push(`edit ${id} ${JSON.stringify(changes)}`); },
     removeBookmark: async id => { actions.push(`remove ${id}`); return 1; },
     addBookmarkFolder: async (title, parentId) => { actions.push(`folder ${title} ${parentId}`); return { ...BOOKMARKS.items[0], id: 'f2', title }; },
-    listChromeProfiles: async () => [{ dir: 'Default', name: 'Work' }, { dir: 'Profile 1', name: 'Personal' }],
-    importChromeBookmarks: async dir => { actions.push(`import ${dir}`); return { added: 2 }; },
+    listBookmarkSources: async () => [
+      { id: 'chrome/Default', name: 'Chrome · Work' }, { id: 'chrome/Profile 1', name: 'Chrome · Personal' }, { id: 'firefox/abc.default-release', name: 'Firefox' },
+    ],
+    importBookmarks: async id => { actions.push(`import ${id}`); return { added: 2 }; },
+    importBookmarkFile: async () => {
+      actions.push('choose file');
+      if (actions.filter(action => action === 'choose file').length === 1) {
+        throw new Error("Error invoking remote method 'bookmarks:import-file': Error: This file holds no bookmarks. In Safari, tick Bookmarks when you export.");
+      }
+      return { added: 3, folder: 'Safari', file: 'Safari Export.zip', more: true };
+    },
+    openSafari: async () => { actions.push('open safari'); },
+    trashImportedFile: async () => { actions.push('trash'); },
     getSitePermissions: async () => ({ notifications: 'allow', geolocation: 'ask' }),
     setSitePermission: async (origin, permission, choice) => { actions.push(`site ${origin} ${permission} ${choice}`); },
     onFindResult: listener => { found = listener; return () => { found = () => {}; }; },
@@ -724,11 +737,31 @@ async function bookmarksPage() {
     await until(() => document.querySelector('dialog[open]')?.textContent?.includes('The folder is empty.') === true, 'Deleting a folder says what goes with it');
     button('Delete', dialog()).click();
     await until(() => browser.actions.includes('remove f1'), 'Delete removes the folder');
-    button('Import from Chrome…').click();
-    await until(() => document.querySelector('dialog[open] input[type="radio"]') !== null, 'Import lists the Chrome profiles');
+    const sources = () => [...document.querySelectorAll<HTMLElement>('dialog[open] [role="radio"]')];
+    const sourceNames = () => sources().map(source => source.querySelector('.pwimp-text > span')?.textContent).join();
+    button('Import from…').click();
+    await until(() => sourceNames() === 'Chrome · Work,Chrome · Personal,Firefox,Safari', 'Import lists Chrome and Firefox profiles, then Safari');
+    assert(sources()[0].getAttribute('aria-checked') === 'true', 'The first profile is picked');
     button('Import', dialog()).click();
-    await until(() => browser.actions.includes('import Default') && document.body.textContent?.includes('Added 2 bookmarks to Chrome · Work.') === true,
+    await until(() => browser.actions.includes('import chrome/Default') && document.body.textContent?.includes('Added 2 bookmarks to Chrome · Work.') === true,
       'Import brings a profile over and says how many came');
+    button('Import from…').click();
+    await until(() => sourceNames().endsWith('Safari'), 'Import lists the sources again');
+    sources().find(source => source.textContent?.startsWith('Safari'))?.click();
+    await settle();
+    button('Continue', dialog()).click();
+    await until(() => dialog()?.textContent?.includes('Export Browsing Data to File') === true, 'Safari shows the steps for its export');
+    button('Open Safari', dialog()).click();
+    await until(() => browser.actions.includes('open safari'), 'Open Safari opens it');
+    button('Choose file…', dialog()).click();
+    await until(() => dialog()?.querySelector('[role="alert"]')?.textContent === 'This file holds no bookmarks. In Safari, tick Bookmarks when you export.',
+      'A file without bookmarks says so, without the channel name');
+    button('Choose file…', dialog()).click();
+    await until(() => dialog()?.textContent?.includes('Safari Export.zip also holds the other things you exported') === true,
+      'A .zip holding more than bookmarks offers the Trash');
+    button('Move to Trash', dialog()).click();
+    await until(() => browser.actions.includes('trash') && document.body.textContent?.includes('Added 3 bookmarks to Safari.') === true,
+      'Move to Trash removes the file and says how many came');
     button('New folder').click();
     await until(() => document.querySelector('dialog[open] [aria-label="Name"]') !== null, 'New folder asks for a name');
     changeInput(element<HTMLInputElement>('[aria-label="Name"]', dialog()), 'Team');
@@ -1023,7 +1056,7 @@ export const run = () => runScenarios([
   ['A sign-in offers to save it in a bar, a changed one offers Update, and the key fills a saved one', passwords],
   ['The star bookmarks a page at once, and its box renames, moves and removes it', bookmarks],
   ['Beside the app, keys and Find follow focus, an app menu over the page pictures it, and the menu switches back', besideTheApp],
-  ['The Bookmarks page opens folders, searches, opens in a space, edits, deletes, imports from Chrome and makes folders', bookmarksPage],
+  ['The Bookmarks page opens folders, searches, opens in a space, edits, deletes, imports from Chrome, Firefox or a Safari file and makes folders', bookmarksPage],
   ['A site\'s question is a bar that pushes the page down; the site button shows and changes its answers', sitePermissions],
   ['The downloads button shows progress; its panel opens, cancels, retries, shows and opens files over a picture of the page', downloadsPanel],
   ['The address bar suggests open pages, history and a search, with the page pictured beneath; a loading page offers Stop', suggestions],

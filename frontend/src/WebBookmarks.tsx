@@ -12,14 +12,16 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import { ChevronRight, Folder, Pencil, Search, Star, Trash2 } from 'lucide-react';
+import { ChevronRight, Compass, Folder, Info, Pencil, Search, Star, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { PageIcon, SpaceTile } from './BrowserTiles';
 import { CardActions, IconButton, ItemRow } from './cards/Card';
 import { ConfirmDialog } from './ConfirmDialog';
+import { ipcFailure } from './errorMessage';
+import { ImportSource } from './ImportSource';
 import WebChoices from './WebChoices';
-import type { Bookmark, BookmarkList, BrowserSpace, ChromeProfile, InAppBrowserTab } from './types';
+import type { Bookmark, BookmarkFileImport, BookmarkList, BookmarkSource, BrowserSpace, InAppBrowserTab } from './types';
 import { host } from './webAddress';
 
 const TOP = '';
@@ -112,7 +114,7 @@ export function BookmarkBox({ tab, run, onClose }: { tab: InAppBrowserTab; run: 
 }
 
 function message(cause: unknown): string {
-  return cause instanceof Error ? cause.message : 'Unable to change bookmarks.';
+  return cause instanceof Error ? ipcFailure(cause).message : 'Unable to change bookmarks.';
 }
 
 /** Renames a bookmark or folder, changes a page's address, moves either; or names a new folder (`item` null) in `parentId`. */
@@ -147,35 +149,88 @@ function EditBookmark({ item, items, parentId, onDone, onCancel }: {
   </ConfirmDialog>;
 }
 
-/** Picks a Chrome profile and brings its bookmarks over. */
-export function ImportChrome({ onDone, onCancel }: { onDone: (note: string) => void; onCancel: () => void }) {
-  const [profiles, setProfiles] = useState<ChromeProfile[] | null>(null);
-  const [picked, setPicked] = useState<string | null>(null);
+type ImportStep = { kind: 'pick'; chosen: string | null } | { kind: 'safari' } | { kind: 'trash'; result: BookmarkFileImport };
+const SAFARI = 'safari';
+const addedTo = (count: number, folder: string) => `Added ${count === 1 ? '1 bookmark' : `${count} bookmarks`} to ${folder}.`;
+
+/** Picks where bookmarks come from: a Chrome or Firefox profile read on this Mac, or Safari through the file it exports. */
+export function ImportBookmarks({ onDone, onCancel }: { onDone: (note: string) => void; onCancel: () => void }) {
+  const [sources, setSources] = useState<BookmarkSource[] | null>(null);
+  const [step, setStep] = useState<ImportStep>({ kind: 'pick', chosen: null });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
-    void window.bridge.listChromeProfiles().then(found => { if (current) { setProfiles(found); setPicked(found[0]?.dir ?? null); } }, () => { if (current) setProfiles([]); });
+    void window.bridge.listBookmarkSources().then(found => {
+      if (!current) return;
+      setSources(found);
+      setStep(now => now.kind === 'pick' && now.chosen === null ? { kind: 'pick', chosen: found[0]?.id ?? SAFARI } : now);
+    }, () => { if (current) setSources([]); });
     return () => { current = false; };
   }, []);
-  const importPicked = () => {
-    const profile = profiles?.find(each => each.dir === picked);
-    if (!profile) return;
+  const fail = (cause: unknown) => { setBusy(false); setError(message(cause)); };
+  const chooseFile = () => {
     setBusy(true);
     setError(null);
-    void window.bridge.importChromeBookmarks(profile.dir).then(
-      ({ added }) => onDone(`Added ${added === 1 ? '1 bookmark' : `${added} bookmarks`} to Chrome · ${profile.name}.`),
-      cause => { setBusy(false); setError(message(cause)); });
+    void window.bridge.importBookmarkFile().then(result => {
+      setBusy(false);
+      if (result === null) return;
+      if (result.more) setStep({ kind: 'trash', result });
+      else onDone(addedTo(result.added, result.folder));
+    }, fail);
   };
-  return <ConfirmDialog title="Import from Chrome" confirmLabel="Import" busy={busy} confirmDisabled={picked === null} onConfirm={importPicked} onCancel={onCancel}>
-    <div className="bookmark-edit">
-      {profiles === null ? <p>Looking for Chrome…</p> : profiles.length === 0 ? <p>No Chrome bookmarks on this Mac.</p> : <>
-        <p>Each Chrome profile comes over as a folder. Importing one again adds only pages you haven't bookmarked.</p>
-        {profiles.map(profile => <label key={profile.dir} className="bookmark-edit__choice">
-          <input type="radio" name="chrome-profile" checked={picked === profile.dir} onChange={() => setPicked(profile.dir)} />{profile.name}</label>)}
-      </>}
-      {error !== null && <p className="bookmark-edit__error" role="alert">{error}</p>}
+  const failure = error !== null && <p className="bookmark-edit__error" role="alert">{error}</p>;
+
+  if (step.kind === 'safari') {
+    return <ConfirmDialog title="Import from Safari" confirmLabel="Choose file…" busy={busy} onConfirm={chooseFile} onCancel={onCancel}>
+      <p className="pwimp-lede">macOS keeps Safari’s bookmarks from other apps, so it takes a file:</p>
+      <ol className="pwimp-steps">
+        <li><span className="pwimp-num">1</span><span className="pwimp-step">Open Safari.
+          <Button variant="outline" size="sm" type="button" onClick={() => { void window.bridge.openSafari().catch(fail); }}>Open Safari</Button></span></li>
+        <li><span className="pwimp-num">2</span>Choose File → Export Browsing Data to File…, tick only Bookmarks, and save.</li>
+        <li><span className="pwimp-num">3</span>Choose the file you saved.</li>
+      </ol>
+      {failure}
+    </ConfirmDialog>;
+  }
+
+  if (step.kind === 'trash') {
+    const done = () => onDone(addedTo(step.result.added, step.result.folder));
+    return <ConfirmDialog title="Bookmarks imported" confirmLabel="Move to Trash" cancelLabel="Keep the file"
+      onConfirm={() => { void window.bridge.trashImportedFile().then(done, fail); }} onCancel={done}>
+      <p className="pwimp-lede">{addedTo(step.result.added, step.result.folder)}</p>
+      <div className="pwimp-notice"><span className="pwimp-notice-icon" aria-hidden="true"><Info size={14} /></span>
+        <span>{step.result.file} also holds the other things you exported from Safari, such as passwords, in plain text.</span></div>
+      {failure}
+    </ConfirmDialog>;
+  }
+
+  const { chosen } = step;
+  const choose = (id: string) => setStep({ kind: 'pick', chosen: id });
+  const next = () => {
+    if (chosen === SAFARI) {
+      setError(null);
+      setStep({ kind: 'safari' });
+      return;
+    }
+    const source = sources?.find(each => each.id === chosen);
+    if (!source) return;
+    setBusy(true);
+    setError(null);
+    void window.bridge.importBookmarks(source.id).then(({ added }) => onDone(addedTo(added, source.name)), fail);
+  };
+  return <ConfirmDialog title="Import bookmarks" confirmLabel={chosen === SAFARI ? 'Continue' : 'Import'} busy={busy} confirmDisabled={chosen === null}
+    onConfirm={next} onCancel={onCancel}>
+    <p className="pwimp-lede">Pick where your bookmarks are now. Each comes over as a folder; importing it again adds only pages you haven’t bookmarked.</p>
+    <div className="pwimp-sources" role="radiogroup" aria-label="Import from">
+      {sources === null ? <div className="pwimp-group" role="status">Looking for browsers on this Mac…</div>
+        : sources.length > 0 && <div className="pwimp-group">Browsers on this Mac</div>}
+      {sources?.map(source => <ImportSource key={source.id} id={source.id} chosen={chosen} icon={source.name.slice(0, 1)} name={source.name}
+        detail="Read on this Mac" onChoose={choose} />)}
+      <div className="pwimp-group">Other places</div>
+      <ImportSource id={SAFARI} chosen={chosen} icon={<Compass size={16} />} name="Safari" detail="Export a file from Safari, then pick it" onChoose={choose} />
     </div>
+    {failure}
   </ConfirmDialog>;
 }
 
@@ -220,7 +275,7 @@ export default function WebBookmarksPage({ spaces, spaceId, run }: { spaces: Bro
           <h1 id="web-bookmarks-title">Bookmarks</h1>
           <span className="web-bookmarks__head-actions">
             <Button variant="ghost" size="sm" type="button" className="sh-button sh-button--ghost" onClick={() => setEditing('new-folder')}>New folder</Button>
-            <Button variant="ghost" size="sm" type="button" className="sh-button sh-button--ghost" onClick={() => setImporting(true)}>Import from Chrome…</Button>
+            <Button variant="ghost" size="sm" type="button" className="sh-button sh-button--ghost" onClick={() => setImporting(true)}>Import from…</Button>
           </span>
         </div>
         <div className="web-history__tools">
@@ -270,7 +325,7 @@ export default function WebBookmarksPage({ spaces, spaceId, run }: { spaces: Bro
         onCancel={() => setRemoving(null)}>
         <p>{pagesUnder(removing.id) === 0 ? 'The folder is empty.' : `Its ${pagesUnder(removing.id) === 1 ? 'bookmark goes' : `${pagesUnder(removing.id)} bookmarks go`} with it.`}</p>
       </ConfirmDialog>}
-      {importing && <ImportChrome onCancel={() => setImporting(false)} onDone={done => { setImporting(false); setNote(done); load(); }} />}
+      {importing && <ImportBookmarks onCancel={() => setImporting(false)} onDone={done => { setImporting(false); setNote(done); load(); }} />}
     </div>
   );
 }

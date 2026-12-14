@@ -777,6 +777,11 @@ export type StarredList = { slots: Array<StarredPage | null> };
 /** A Chrome profile with bookmarks: its folder under Chrome's data and the name Chrome shows. */
 export type ChromeProfile = { dir: string; name: string };
 
+/** A browser profile whose bookmarks Shifting reads on this Mac: `chrome/<folder>` or `firefox/<folder>`, and the name its folder gets. */
+export type BookmarkSource = { id: string; name: string };
+/** A bookmarks file imported: how many pages came in, the folder they went to, and whether Safari's .zip holds more than bookmarks. */
+export type BookmarkFileImport = { added: number; folder: string; file: string; more: boolean };
+
 /** A Chrome-family browser profile with saved passwords; `account` when some are saved to the browser's account too. */
 export type PasswordSource = { id: string; name: string; account: boolean };
 
@@ -2981,8 +2986,11 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   editBookmark: (id: string, changes: { title?: string; url?: string; parentId?: string | null }) => Promise<void>;
   /** Removes a bookmark or a folder with everything in it; answers how many pages went. */
   removeBookmark: (id: string) => Promise<number>;
-  listChromeProfiles: () => Promise<ChromeProfile[]>;
-  importChromeBookmarks: (dir: string) => Promise<{ added: number }>;
+  listBookmarkSources: () => Promise<BookmarkSource[]>;
+  importBookmarks: (id: string) => Promise<{ added: number }>;
+  /** Null when the user closed the file dialog. */
+  importBookmarkFile: () => Promise<BookmarkFileImport | null>;
+  openSafari: () => Promise<void>;
   listStarredPages: () => Promise<StarredList>;
   /** Stars a page in the first empty slot; full when all eight are taken, and then nothing changes. */
   starPage: (card: StarCard) => Promise<{ full: boolean }>;
@@ -3012,7 +3020,7 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** Null when the file picker is cancelled. */
   importPasswords: () => Promise<{ added: number; skipped: number; file: string } | null>;
   /** Moves the password file imported last to the Trash; no other file. */
-  trashImportedPasswordFile: () => Promise<void>;
+  trashImportedFile: () => Promise<void>;
   /** Opens the Passwords app, whose File menu exports Safari's passwords. */
   openApplePasswords: () => Promise<void>;
   /** Chrome-family browser profiles on this Mac with saved passwords. */

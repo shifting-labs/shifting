@@ -15,14 +15,16 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, sess
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { Bookmark, BrowserPasswordImport, BrowserSpace, InAppBrowserState, InAppBrowserTab, PasswordSource, PageType, PermissionChoice, RecentWebPage, SitePermission, SiteSettings, WebPageRead } from './types';
+import type { Bookmark, BookmarkFileImport, BookmarkSource, BrowserPasswordImport, BrowserSpace, InAppBrowserState, InAppBrowserTab, PasswordSource, PageType, PermissionChoice, RecentWebPage, SitePermission, SiteSettings, WebPageRead } from './types';
 import { BrowserSpaces, FIRST_SPACE, partitionOf } from './browserSpaces';
 import { fitsType, GROUP_PAGE_LIMIT, isPageType, PAGE_TYPES, typeFor } from './browserGroups';
 import { BrowserDownloads } from './browserDownloads';
 import { BrowserPasswords, pwnedPasswords, type SavedLogin } from './browserPasswords';
+import { bookmarkFile } from './bookmarkFile';
 import { BrowserBookmarks } from './browserBookmarks';
 import { chromeBookmarks, chromeProfiles } from './chromeBookmarks';
 import { browserSecret, chromiumKey, passwordSources, profileLogins, sourceOf } from './chromiumPasswords';
+import { firefoxBookmarks, firefoxProfiles } from './firefoxBookmarks';
 import { askOwner } from './macOwner';
 import { importedLogins } from './passwordCsv';
 import { ASKED, BrowserPermissions, originOf } from './browserPermissions';
@@ -1017,7 +1019,23 @@ export class BrowserTabs {
     return { added: result.added, skipped: result.skipped + skipped, file: path.basename(picked.filePaths[0]) };
   }
 
-  /** Moves the file imported last to the Trash, as it holds every password in plain text. */
+  /** Reads a bookmarks file the user picks: Safari's Export Browsing Data .zip, or the .html any browser exports. */
+  async importBookmarkFile(): Promise<BookmarkFileImport | null> {
+    const window = this.window();
+    const options: Electron.OpenDialogOptions = { properties: ['openFile'], filters: [{ name: 'Bookmarks', extensions: ['zip', 'html', 'htm'] }], buttonLabel: 'Import' };
+    const picked = await (window && !window.isDestroyed() ? dialog.showOpenDialog(window, options) : dialog.showOpenDialog(options));
+    if (picked.canceled || !picked.filePaths[0]) return null;
+    const file = picked.filePaths[0];
+    const { bookmarks, more } = await bookmarkFile(file);
+    // Only Safari saves a .zip; an .html could come from any browser, so its folder takes the file's name.
+    const folder = /\.zip$/i.test(file) ? 'Safari' : path.basename(file).replace(/\.html?$/i, '');
+    const { added } = this.bookmarks.import(folder, bookmarks);
+    this.bookmarksChanged();
+    this.importedFile = file;
+    return { added, folder, file: path.basename(file), more };
+  }
+
+  /** Moves the file imported last to the Trash, as it holds passwords or other exported data in plain text. */
   async trashImportedFile(): Promise<void> {
     const file = this.importedFile;
     this.importedFile = null;
@@ -2390,15 +2408,23 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('bookmarks:edit', (event, id: unknown, changes: unknown) => { trusted(event); tabs.bookmarks.edit(id, changes); tabs.bookmarksChanged(); });
   ipcMain.handle('bookmarks:remove', (event, id: unknown) => { trusted(event); const pages = tabs.bookmarks.remove(id); tabs.bookmarksChanged(); return pages; });
   ipcMain.handle('inapp:bookmark', (event, id: string) => { trusted(event); return tabs.bookmarkPage(id); });
-  ipcMain.handle('bookmarks:chrome-profiles', event => { trusted(event); return chromeProfiles(); });
-  ipcMain.handle('bookmarks:import-chrome', (event, dir: unknown) => {
+  const bookmarkSources = (): BookmarkSource[] => [
+    ...chromeProfiles().map(profile => ({ id: `chrome/${profile.dir}`, name: `Chrome · ${profile.name}` })),
+    ...firefoxProfiles(),
+  ];
+  ipcMain.handle('bookmarks:sources', event => { trusted(event); return bookmarkSources(); });
+  ipcMain.handle('bookmarks:import', (event, id: unknown) => {
     trusted(event);
-    const profile = chromeProfiles().find(entry => entry.dir === dir);
-    if (!profile) throw new Error('That Chrome profile has no bookmarks.');
-    const result = tabs.bookmarks.import(`Chrome · ${profile.name}`, chromeBookmarks(profile.dir));
+    const source = bookmarkSources().find(entry => entry.id === id);
+    if (!source) throw new Error('Those bookmarks are no longer on this Mac.');
+    const nodes = source.id.startsWith('firefox/') ? firefoxBookmarks(source.id) : chromeBookmarks(source.id.slice('chrome/'.length));
+    const result = tabs.bookmarks.import(source.name, nodes);
     tabs.bookmarksChanged();
     return result;
   });
+  ipcMain.handle('bookmarks:import-file', event => { trusted(event); return tabs.importBookmarkFile(); });
+  // macOS keeps Safari's bookmarks from other apps, so they come through Safari's own export.
+  ipcMain.handle('bookmarks:open-safari', event => { trusted(event); return shell.openPath('/Applications/Safari.app').then(failed => { if (failed) throw new Error('Safari could not be opened.'); }); });
   ipcMain.handle('passwords:check-leaks', event => { trusted(event); return tabs.passwords.checkLeaks(pwnedPasswords); });
   ipcMain.handle('passwords:trusted:remove', (event, origin: unknown) => { trusted(event); tabs.passwords.untrust(origin); });
   ipcMain.handle('passwords:reveal', (event, id: unknown) => { trusted(event); return tabs.revealPassword(id); });
@@ -2410,7 +2436,7 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('passwords:offers', (event, offers: unknown) => { trusted(event); tabs.passwords.setOffers(offers); });
   ipcMain.handle('passwords:import', event => { trusted(event); return tabs.importPasswords(); });
   ipcMain.handle('passwords:sources', event => { trusted(event); return tabs.passwordSources(); });
-  ipcMain.handle('passwords:trash-import', event => { trusted(event); return tabs.trashImportedFile(); });
+  ipcMain.handle('browser:trash-import', event => { trusted(event); return tabs.trashImportedFile(); });
   // Safari's passwords leave only through the Passwords app's own export.
   ipcMain.handle('passwords:open-apple', event => { trusted(event); return shell.openPath('/System/Applications/Passwords.app').then(failed => { if (failed) throw new Error('The Passwords app could not be opened.'); }); });
   ipcMain.handle('passwords:import-browser', (event, id: unknown) => { trusted(event); return tabs.importBrowserPasswords(id); });

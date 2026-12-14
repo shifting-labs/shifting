@@ -14,7 +14,7 @@
 import { Button } from '@shifting/ui/slate';
 import { useEffect, useState } from 'react';
 import ClearBrowsingData from '../ClearBrowsingData';
-import { ImportChrome } from '../WebBookmarks';
+import { ImportBookmarks } from '../WebBookmarks';
 import type { BrowserSpace } from '../types';
 import { SettingsCard, SettingsRow } from './primitives';
 
@@ -41,14 +41,14 @@ export function HistoryDataCard() {
       </SettingsRow>
       <SettingsRow title="Bookmarks" subtitle={[imported, bookmarks === null ? 'Shared by every space.'
         : `${bookmarks === 1 ? '1 bookmark' : `${bookmarks} bookmarks`}, shared by every space.`].filter(Boolean).join(' ')}>
-        <Button variant="outline" type="button" className="setw-btn" onClick={() => setImporting(true)}>Import from Chrome…</Button>
+        <Button variant="outline" type="button" className="setw-btn" onClick={() => setImporting(true)}>Import from…</Button>
         <Button variant="outline" type="button" className="setw-btn" onClick={() => { void window.bridge.openInAppBookmarks(); }}>Open bookmarks</Button>
       </SettingsRow>
       <SettingsRow title="Clear browsing data" subtitle={cleared ? 'Cleared.' : 'History, site data and sign-ins, cached files.'}>
         <Button variant="outline" type="button" className="setw-btn" onClick={() => { setCleared(false); setClearing(true); }}>Clear…</Button>
       </SettingsRow>
     </SettingsCard>
-    {importing && <ImportChrome onCancel={() => setImporting(false)} onDone={note => { setImporting(false); setImported(note); void countBookmarks(); }} />}
+    {importing && <ImportBookmarks onCancel={() => setImporting(false)} onDone={note => { setImporting(false); setImported(note); void countBookmarks(); }} />}
     {clearing && <ClearBrowsingData spaces={spaces} onCancel={() => setClearing(false)} onDone={() => { setClearing(false); setCleared(true); }} />}
   </>;
 }
