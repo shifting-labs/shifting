@@ -50,12 +50,12 @@ class TestAppSettingsService
     }
 
     @Test
-    void setupKeepsExistingChoicesAndStartsFreshInstallsWithOptionalAutomationOff()
+    void setupKeepsExistingChoicesAndStartsFreshInstallsAtDraftPr()
     {
         settings.initializeAutomation(false);
-        assertThat(settings.developmentAutomation()).isEqualTo(new DevelopmentAutomation(true, AutomationLevel.COMMIT, Optional.empty()));
+        assertThat(settings.developmentAutomation()).isEqualTo(new DevelopmentAutomation(true, AutomationLevel.DRAFT_PR, Optional.empty()));
         settings.initializeAutomation(true);
-        assertThat(settings.developmentAutomation().autoDraftPr()).isFalse();
+        assertThat(settings.developmentAutomation().autoCiFix()).isFalse();
 
         store.delete("agent.developmentAutomation");
         settings.initializeAutomation(true);

@@ -28,7 +28,9 @@ import static java.util.Objects.requireNonNull;
 /** Accepted delivery settings. Only trusted private/publication turns can disable commits; CI inherits the task lane. */
 public record DevelopmentAutomation(boolean autoCommit, AutomationLevel level, Optional<AgentLaneId> ciLaneId)
 {
-    public static final DevelopmentAutomation DEFAULT = new DevelopmentAutomation(true, COMMIT, Optional.empty());
+    public static final DevelopmentAutomation DEFAULT = new DevelopmentAutomation(true, DRAFT_PR, Optional.empty());
+    /** Commits and publishes nothing, for work nobody asked to publish, such as a rule's suggestion or an investigation. */
+    public static final DevelopmentAutomation COMMIT_ONLY = new DevelopmentAutomation(true, COMMIT, Optional.empty());
     public static final DevelopmentAutomation LOCAL_ONLY = new DevelopmentAutomation(false, COMMIT, Optional.empty());
 
     public DevelopmentAutomation

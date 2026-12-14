@@ -60,7 +60,7 @@ updates itself from then on. In-app updates are available in signed macOS downlo
    DeepSeek API key, then pick the Development model. Review and Browser follow
    it unless you change them.
 3. **Automation:** choose how far new tasks go, from a local commit to a merged
-   PR. New installations start at **Auto-Commit**.
+   PR. New installations start at **Auto-Draft PR**.
 4. **Features:** turn on the Assistant if you want it. It uses your Development
    model allowance. Today is always on.
 
@@ -1495,8 +1495,8 @@ change into its own PR" or "create a task to do it". The task starts a new task
 in the same repository, with its own branch from the default branch and its own
 pull request. Work already committed carries over; when you ask to move it out,
 it leaves this task's branch. The new task goes no further than this task's
-automation, and its card and pull request show under **Started from here**,
-marked **Same repo**.
+automation, but it still opens its own draft PR when your default does. Its card
+and pull request show under **Started from here**, marked **Same repo**.
 
 When an agent finds work outside its task, such as a bug on the default branch
 that its pull request needs fixed first, it suggests a task instead of starting

@@ -81,7 +81,6 @@ public class RelatedWorkspaceWork
 {
     private static final String PREFIX = "workspace.linked-work.";
     private static final String SOURCE = "linked-work.source.";
-    private static final DevelopmentAutomation INVESTIGATION = new DevelopmentAutomation(true, AutomationLevel.COMMIT, Optional.empty());
     private final AppSettingsStore settings;
     private final ObjectMapper mapper;
     private final WorkspaceRelationships relationships;
@@ -218,12 +217,13 @@ public class RelatedWorkspaceWork
 
     /**
      * The agent asks for this work, not the user, so it can reach no further than the scope the user accepted for the task
-     * it came from: the saved settings, held to that task's level.
+     * it came from: the saved settings, held to that task's level. A fix still opens its own draft PR when the saved settings do,
+     * even from a task that only commits, such as one on someone else's pull request.
      */
     private DevelopmentAutomation withinSource(DevelopmentAutomation saved, String sourceTaskId)
     {
         AutomationLevel source = tasks.find(TaskId.valueOf(sourceTaskId)).flatMap(task -> task.defaults().developmentAutomation())
-                .map(DevelopmentAutomation::level).orElse(AutomationLevel.COMMIT);
+                .map(DevelopmentAutomation::level).filter(level -> level.includes(AutomationLevel.DRAFT_PR)).orElse(AutomationLevel.DRAFT_PR);
         return saved.level().includes(source) ? new DevelopmentAutomation(saved.autoCommit(), source, saved.ciLaneId()) : saved;
     }
 
@@ -381,7 +381,7 @@ public class RelatedWorkspaceWork
             Destination destination = destination(workspaceId, request);
             checkArgument(!waits || destination.kind().isEmpty(), "Only work split into its own task in this repository can make this task wait");
             var model = models.agentModel(AgentModelType.DEVELOPMENT, Optional.of(request.workspaceId()));
-            var automation = request.purpose() == Purpose.INVESTIGATE ? INVESTIGATION : withinSource(appSettings.developmentAutomation(), sourceTaskId);
+            var automation = request.purpose() == Purpose.INVESTIGATE ? DevelopmentAutomation.COMMIT_ONLY : withinSource(appSettings.developmentAutomation(), sourceTaskId);
             var defaults = new AgentTaskDefaults(Optional.of(model.model()), model.effort(), AgentPermissionPolicy.AUTO).withDevelopmentAutomation(automation);
             Link created = new Link(sourceTaskId, acceptedTurn.toString(), TaskId.random().toString(), request, destination.repository(), destination.kind(),
                     new AgentLaneId(model.configId()), defaults, Instant.now(), Optional.empty(), suggestedAt, Optional.empty(), waits, Optional.empty());

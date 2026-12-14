@@ -473,6 +473,18 @@ class TestRelatedWorkspaceWork
     }
 
     @Test
+    void fixSplitFromACommitOnlyTaskStillOpensItsOwnDraftPr()
+    {
+        taskData.put(source.id(), task(source.id(), "repository", new AgentTaskDefaults(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO)
+                .withDevelopmentAutomation(DevelopmentAutomation.COMMIT_ONLY)));
+        var request = new RelatedWorkspaceWork.Request("fix", "warehouse", RelatedWorkspaceWork.Purpose.FIX, "Fix this upstream issue", Optional.empty(), Optional.empty());
+        service().start(source.id().toString(), sourceTurn.id(), request);
+        var created = ArgumentCaptor.forClass(CreateInteractiveAgentTaskCommand.class);
+        verify(taskService).createInteractive(created.capture());
+        assertThat(created.getValue().defaults().developmentAutomation()).contains(new DevelopmentAutomation(true, AutomationLevel.DRAFT_PR, Optional.empty()));
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void splitsAFixIntoItsOwnTaskInTheSourceWorkspaceWhenNoWorkspaceIsNamed()
     {

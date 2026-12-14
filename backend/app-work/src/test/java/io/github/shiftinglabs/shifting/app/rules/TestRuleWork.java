@@ -487,15 +487,15 @@ class TestRuleWork
                 Path.of("/tmp/rule-work"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), AT);
         when(starter.item("issue:acme/warehouse#12")).thenReturn(start);
         when(starter.start(any(), any(), any(), anyString(), any(DevelopmentAutomation.class)))
-                .thenReturn(Optional.of(new ItemTaskStarter.Started(task, true, "Claude", DevelopmentAutomation.DEFAULT)));
+                .thenReturn(Optional.of(new ItemTaskStarter.Started(task, true, "Claude", DevelopmentAutomation.COMMIT_ONLY)));
 
         work.start(view("rule-2", TASK_RULE), issue);
-        verify(starter).start(eq(start.followedBy("\n\nDraft a plan.")), eq(Optional.empty()), eq(taskId), eq(key), eq(DevelopmentAutomation.DEFAULT));
+        verify(starter).start(eq(start.followedBy("\n\nDraft a plan.")), eq(Optional.empty()), eq(taskId), eq(key), eq(DevelopmentAutomation.COMMIT_ONLY));
         assertThat(runs.findByRule("rule-2")).containsExactly(issue.started("task:" + taskId));
         assertThat(work.starting(issue)).isFalse();
 
         when(starter.start(any(), any(), any(), anyString(), any(DevelopmentAutomation.class)))
-                .thenReturn(Optional.of(new ItemTaskStarter.Started(task, false, "Claude", DevelopmentAutomation.DEFAULT)));
+                .thenReturn(Optional.of(new ItemTaskStarter.Started(task, false, "Claude", DevelopmentAutomation.COMMIT_ONLY)));
         work.start(view("rule-2", TASK_RULE), issue);
         assertThat(runs.findByRule("rule-2")).containsExactly(issue.skip("Already has a task"));
         when(starter.start(any(), any(), any(), anyString(), any(DevelopmentAutomation.class))).thenReturn(Optional.empty());

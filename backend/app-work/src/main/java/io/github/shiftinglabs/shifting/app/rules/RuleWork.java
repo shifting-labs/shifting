@@ -525,7 +525,7 @@ public class RuleWork
         String ref = run.key().startsWith("jira:") ? run.key() : "issue:" + run.subject();
         String key = "rule:" + rule.id() + ":" + run.key();
         TaskId taskId = new TaskId(UUID.nameUUIDFromBytes(key.getBytes(UTF_8)));
-        return starter.start(starter.item(ref).followedBy("\n\n" + rule.rule().body()), Optional.empty(), taskId, key, DevelopmentAutomation.DEFAULT)
+        return starter.start(starter.item(ref).followedBy("\n\n" + rule.rule().body()), Optional.empty(), taskId, key, DevelopmentAutomation.COMMIT_ONLY)
                 .map(started -> started.fresh() ? run.started(TASK + started.task().id()) : run.skip("Already has a task"))
                 .orElseGet(() -> run.skip("The agent is not ready"));
     }

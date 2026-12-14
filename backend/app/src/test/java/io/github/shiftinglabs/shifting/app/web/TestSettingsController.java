@@ -210,7 +210,7 @@ class TestSettingsController
         mvc().perform(get("/api/settings/development-automation"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.autoCommit").doesNotExist())
-                .andExpect(jsonPath("$.level").value("COMMIT"))
+                .andExpect(jsonPath("$.level").value("DRAFT_PR"))
                 .andExpect(jsonPath("$.ciLaneId").isEmpty());
         mvc().perform(put("/api/settings/development-automation").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"level\":\"CI_FIX\",\"ciLaneId\":\"claude\"}"))
