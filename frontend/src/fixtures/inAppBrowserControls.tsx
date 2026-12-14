@@ -645,7 +645,7 @@ async function passwords() {
     browser.render({ ...page, url: 'http://github-login.example.com/sign-in', passwordWarning: { origin: 'http://github-login.example.com', savedFor: 'https://github.com' } });
     await until(() => document.querySelector('[aria-label="You used your github.com password on github-login.example.com"]') !== null && browser.mounted(),
       'A password saved for another site warns, with the page live');
-    assert(document.body.textContent?.includes('If this page isn\'t really github.com, change that password now.') === true, 'The warning says what to do');
+    assert(document.body.textContent?.includes('If github-login.example.com only looked like github.com, change that password now.') === true, 'The warning says what to do');
     button('Change password on github.com').click();
     await until(() => browser.actions.includes('password warning docs change'), 'Change goes to the saved site');
     button('This site is fine').click();

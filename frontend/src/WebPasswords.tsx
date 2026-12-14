@@ -47,7 +47,7 @@ export function PasswordWarningBar({ tab, run }: { tab: InAppBrowserTab; run: (a
   return <div className="inapp-browser__bar is-warning" role="alertdialog" aria-label={`You used your ${saved} password on ${here}`}>
     <ShieldAlert size={16} aria-hidden="true" />
     <span className="inapp-browser__bar-text"><span>You used your {saved} password on {here}</span>
-      <span className="inapp-browser__bar-sub">If this page isn't really {saved}, change that password now.</span></span>
+      <span className="inapp-browser__bar-sub">If {here} only looked like {saved}, change that password now.</span></span>
     <button type="button" className="sh-button" onClick={() => answer('dismiss')}>Not now</button>
     <button type="button" className="sh-button" onClick={() => answer('trust')}>This site is fine</button>
     <button type="button" className="sh-button sh-button--primary" onClick={() => answer('change')}>Change password on {saved}</button>
