@@ -42,15 +42,16 @@ const KEY_WAIT_MS = 5 * 60_000;
 type Row = { origin_url: string; username_value: string; password_value: Uint8Array; blacklisted_by_user: number; scheme: number };
 export type BrowserLogins = { logins: ImportedLogin[]; notHttps: number; unreadable: number };
 
-/** Reads a database's saved sign-ins from a private copy, so the browser can stay open and its file is never touched. */
-function readCopy<T>(file: string, read: (database: DatabaseSync) => T, missing: T): T {
+/** Reads another browser's database from a private copy, so the browser can stay open and its file is never touched. */
+export function readCopy<T>(file: string, read: (database: DatabaseSync) => T, missing: T): T {
   if (!fs.existsSync(file)) return missing;
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'shifting-passwords-'));
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'shifting-browser-copy-'));
   try {
-    const copy = path.join(folder, 'logins.db');
+    const copy = path.join(folder, 'copy.db');
     fs.copyFileSync(file, copy);
-    // A write the browser had under way is rolled back in the copy, as SQLite would on the original.
-    if (fs.existsSync(`${file}-journal`)) fs.copyFileSync(`${file}-journal`, `${copy}-journal`);
+    // A write the browser had under way is rolled back in the copy, as SQLite would on the original; Firefox keeps its newest
+    // changes in the write-ahead log until it closes.
+    for (const suffix of ['-journal', '-wal']) if (fs.existsSync(`${file}${suffix}`)) fs.copyFileSync(`${file}${suffix}`, `${copy}${suffix}`);
     const database = new (sqlite().DatabaseSync)(copy);
     try { return read(database); }
     finally { database.close(); }

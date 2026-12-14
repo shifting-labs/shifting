@@ -43,7 +43,7 @@ function browser(folder: string, profiles: Record<string, string>): void {
   fs.writeFileSync(path.join(support, folder, 'Local State'), JSON.stringify({ profile: { info_cache: cache } }));
 }
 
-const leftovers = () => fs.readdirSync(os.tmpdir()).filter(name => name.startsWith('shifting-passwords-')).length;
+const leftovers = () => fs.readdirSync(os.tmpdir()).filter(name => name.startsWith('shifting-browser-copy-')).length;
 
 beforeEach(() => {
   support = fs.mkdtempSync(path.join(os.tmpdir(), 'chromium-support-'));
