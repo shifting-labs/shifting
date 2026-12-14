@@ -61,11 +61,6 @@
 .setup-features .setup-preview img { height: 265px; object-fit: cover; object-position: center; }
 .setup-features .setup-preview figcaption { display: block; }
 .setup-features .setup-preview figcaption button { margin-top: 8px; }
-.setup-features .setup-today { padding: 16px 12px; }
-.setup-features .setup-today h3 > span { display: none; }
-.setup-features .setup-today > div { align-items: flex-start; }
-.setup-features .setup-today > div > svg { flex-shrink: 0; }
-.setup-features .setup-today small { line-height: 1.5; }
 .setup-feature > .setw-row { padding-inline: 0; }
 .setup-feature .setup-preview { margin: 8px 0 0; }
 .setup-preview { border: 1px solid var(--input); border-radius: var(--radius-xl); background: var(--card); margin: 24px 0 0; overflow: hidden; }
@@ -79,18 +74,11 @@
 .setup-preview figcaption button { display: flex; align-items: center; gap: 4px; flex-shrink: 0; padding: 4px; border: 0; background: transparent; color: var(--foreground); font-size: 12px; }
 .setup-preview-sequence { display: flex; gap: 4px; padding: 12px; justify-content: space-around; border-top: 1px solid var(--border); }
 .setup-preview-sequence span { font-size: 12px; border: 1px solid var(--input); border-radius: var(--radius-2xl); padding: 4px 12px; }
-.setup-today { padding: 18px 20px; }
-.setup-today h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 16px; }
-.setup-today h3 > span { margin-left: auto; color: var(--muted-foreground); font-size: 12px; font-weight: 400; }
-.setup-today > p { color: var(--foreground); font-size: 12px; margin: 16px 0; }
-.setup-today > div { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--border); padding: 14px 4px; }
-.setup-today strong { display: block; font-size: 12px; font-weight: 500; }
-.setup-today small { display: block; font-size: 12px; color: var(--muted-foreground); margin-top: 4px; }
 @media (prefers-reduced-motion: no-preference) {
   .setup-preview.is-playing img { animation: setup-pan 10s ease-in-out infinite alternate; }
-  .setup-preview.is-playing .setup-today > div, .setup-preview.is-playing .setup-preview-sequence > span { animation: setup-highlight 6s ease-in-out infinite; }
-  .setup-preview.is-playing .setup-today > div:nth-of-type(2), .setup-preview.is-playing .setup-preview-sequence > span:nth-child(2) { animation-delay: 1.5s; }
-  .setup-preview.is-playing .setup-today > div:nth-of-type(3), .setup-preview.is-playing .setup-preview-sequence > span:nth-child(3) { animation-delay: 3s; }
+  .setup-preview.is-playing .setup-preview-sequence > span { animation: setup-highlight 6s ease-in-out infinite; }
+  .setup-preview.is-playing .setup-preview-sequence > span:nth-child(2) { animation-delay: 1.5s; }
+  .setup-preview.is-playing .setup-preview-sequence > span:nth-child(3) { animation-delay: 3s; }
   .setup-preview.is-playing .setup-preview-sequence > span:nth-child(4) { animation-delay: 4.5s; }
 }
 @keyframes setup-pan { to { object-position: bottom; transform: scale(1.12); } }

@@ -20,7 +20,7 @@ import '../../css/base.css';
 import '../../css/settings-window.css';
 import '../setup.css';
 
-const FEATURES: PreviewFeature[] = ['today', 'assistant', 'development', 'automation'];
+const FEATURES: PreviewFeature[] = ['assistant', 'development', 'automation'];
 let root: Root | null = null;
 const host = document.createElement('div');
 document.body.append(host);

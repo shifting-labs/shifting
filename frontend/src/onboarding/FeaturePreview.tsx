@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useState } from 'react';
-import { Check, GitPullRequest, MessageSquare, Play, Pause, Sun } from 'lucide-react';
+import { Play, Pause } from 'lucide-react';
 import development from '../../../website/dist/assets/app-development.jpg';
 import assistant from '../../../website/dist/assets/app-assistant.jpg';
 import review from '../../../website/dist/assets/app-ask-agent.jpg';
@@ -20,11 +20,10 @@ import developmentLight from './assets/development-light.jpg';
 import assistantLight from './assets/assistant-light.jpg';
 import reviewLight from './assets/review-light.jpg';
 
-export type PreviewFeature = 'development' | 'automation' | 'today' | 'assistant';
+export type PreviewFeature = 'development' | 'automation' | 'assistant';
 const CAPTIONS: Record<PreviewFeature, string> = {
   development: 'Ask for a change, follow the agent, and inspect the result beside your conversation.',
   automation: 'Choose how far changes go on their own, from a local commit to a merged pull request.',
-  today: 'A few things worth doing first, picked from your work with a reason for each.',
   assistant: 'Ask about your day and see tasks that need a decision in one place.',
 };
 
@@ -32,17 +31,11 @@ export default function FeaturePreview({ feature }: { feature: PreviewFeature })
   const [playing, setPlaying] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   return <figure className={`setup-preview${playing ? ' is-playing' : ''}`}>
     <div className="setup-preview-bar"><span><i /><i /><i /></span><span>Shifting · example workspace</span></div>
-    {feature === 'today' ? <div className="setup-today" role="img" aria-label="Today preview: review a pull request, answer a teammate, and inspect passing checks">
-      <h3><Sun size={16} /> Today <span>3 things to look at</span></h3>
-      <p>One review is ready, and a teammate is waiting for your answer.</p>
-      <div><GitPullRequest size={16} /><span><strong>Review the session refresh fix</strong><small>Checks are green. Your review is the last one needed.</small></span></div>
-      <div><MessageSquare size={16} /><span><strong>Answer the retry policy comment</strong><small>A teammate asked whether this should be a separate change.</small></span></div>
-      <div><Check size={16} /><span><strong>Inspect the CI repair</strong><small>The agent fixed the failing test. All checks now pass.</small></span></div>
-    </div> : <picture>
+    <picture>
       <source media="(prefers-color-scheme: dark)" srcSet={feature === 'assistant' ? assistant : feature === 'automation' ? review : development} />
       <img src={feature === 'assistant' ? assistantLight : feature === 'automation' ? reviewLight : developmentLight}
         alt={feature === 'assistant' ? 'The Assistant’s bar with an answer and a task it started' : feature === 'automation' ? 'Private agent discussion beside a pull-request review comment' : 'Agent conversation beside the code changes it made'} />
-    </picture>}
+    </picture>
     {feature === 'automation' && <div className="setup-preview-sequence" aria-label="Automation stages">
       <span>Commit</span><span>Draft PR</span><span>CI fix</span><span>Review fix</span><span>Merge</span>
     </div>}

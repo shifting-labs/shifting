@@ -48,6 +48,6 @@ it('renders native theme previews and plays them unless reduced motion is reques
     expect(result.brightness).toHaveLength(3);
     for (const brightness of result.brightness) expect(brightness > 128, `${result.mode} preview brightness: ${brightness}`).toBe(!result.dark);
   }
-  expect(results.playback).toEqual([4, 4]);
+  expect(results.playback).toEqual([3, 3]);
   expect(results.layouts).toEqual([1600, 1180, 800].map(width => ({ width, permissions: 2 })));
 }, deadline(30_000));
