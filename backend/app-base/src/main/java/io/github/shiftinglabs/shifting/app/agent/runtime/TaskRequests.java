@@ -53,12 +53,14 @@ public class TaskRequests
     /**
      * One message the user sent.
      *
+     * @param turnId the turn it started
      * @param answer the agent's final answer of that turn, once it gave one
      */
-    public record Request(Instant at, String words, Optional<String> answer)
+    public record Request(String turnId, Instant at, String words, Optional<String> answer)
     {
         public Request
         {
+            requireNonNull(turnId, "turnId is null");
             requireNonNull(at, "at is null");
             requireNonNull(words, "words is null");
             requireNonNull(answer, "answer is null");
@@ -89,7 +91,8 @@ public class TaskRequests
         for (AgentEventEnvelope event : said) {
             String words = ((AgentEventPayload.UserMessage) event.payload()).words().strip();
             if (!words.isEmpty()) {
-                requests.add(new Request(event.occurredAt(), words, event.turnId().map(Object::toString).map(answers::get)));
+                String turn = event.turnId().orElseThrow().toString();
+                requests.add(new Request(turn, event.occurredAt(), words, Optional.ofNullable(answers.get(turn))));
             }
         }
         return requests.build();

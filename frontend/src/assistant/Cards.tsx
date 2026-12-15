@@ -1041,9 +1041,10 @@ function TaskNoticeCard({ notice, digest, onOpen, onClear }: NoticeCardProps) {
     : notice.kind === 'RECOVERY' ? Search : undefined, run: async () => onOpen() };
   if (asked) {
     // The notice asks the agent's decision itself, or starts its report when it named none: a long one shows its first sentence as the
-    // headline, and the whole report folds into Context under it.
+    // headline. What the task was asked and the agent's answer, or else its whole report, fold under it.
     const verdict = notice.message.length <= LONG_MESSAGE ? notice.message : firstSentence(notice.message, HEADLINE);
-    const details = digest?.report ?? notice.message;
+    const agentAnswer = digest?.answer ?? null;
+    const details = agentAnswer ?? digest?.report ?? notice.message;
     // The agent's own answers, or else the next steps the Assistant suggests for a finish it found the user must see.
     const options = digest !== undefined && digest.options.length > 0 ? digest.options : notice.report?.options ?? [];
     const suggested = suggestion?.pick === 'ANSWER' ? options.findIndex(option => Object.values(suggestion.answers).includes(option)) : -1;
@@ -1067,7 +1068,8 @@ function TaskNoticeCard({ notice, digest, onOpen, onClear }: NoticeCardProps) {
           dismiss={<button type="button" className="assistant-text-button is-dismiss" title="Hide it without acting"
             onClick={scope === null ? onClear : () => void act(DISMISS_WORDS, async () => onClear())}><EyeOff size={14} aria-hidden="true" />Dismiss</button>}
           end={(own !== '' || picked >= 0) && <SendAnswer index={picked} own={own !== ''} disabled={answering.busy} onSend={() => send(own !== '' ? own : options[picked])} />} />}>
-        {details.trim() !== verdict.trim() && <ContextDrawer text={details} headline={verdict} repository={notice.repository} />}
+        {digest?.asked != null && <ContextDrawer label="Request" text={digest.asked} headline="" repository={notice.repository} />}
+        {details.trim() !== verdict.trim() && <ContextDrawer label={agentAnswer === null ? 'Context' : 'Answer'} text={details} headline={verdict} repository={notice.repository} />}
         <Choices options={options.map(label => ({ label }))} label={verdict} value={own === '' ? picked : -1} recommended={Math.max(suggested, 0)} disabled={answering.busy}
           onChange={index => { setTyped(''); setChoice(index); }} />
         <OwnAnswer value={typed} disabled={answering.busy} onChange={text => { setTyped(text); setOwnKey(crypto.randomUUID()); }} onSend={() => send(own)} />

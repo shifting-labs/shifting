@@ -118,8 +118,8 @@ class TestBriefFacts
                 OptionalLong.empty(), ImmutableList.of(), Optional.empty(), Optional.of("launch"), false, 0)
                 .finished(LocalRun.Status.PASSED, NOW, OptionalInt.of(0), Optional.of(new LocalRun.Counts(12, 0, 0, 0)), ImmutableList.of(), false, OptionalLong.of(0));
         List<TaskRequests.Request> requests = ImmutableList.of(
-                new TaskRequests.Request(NOW.minusSeconds(2 * 86_400), "Make uploads retry on a timeout.", Optional.of("Uploads now retry three times.")),
-                new TaskRequests.Request(NOW, "Cap the longest wait.", Optional.empty()));
+                new TaskRequests.Request("turn-1", NOW.minusSeconds(2 * 86_400), "Make uploads retry on a timeout.", Optional.of("Uploads now retry three times.")),
+                new TaskRequests.Request("turn-2", NOW, "Cap the longest wait.", Optional.empty()));
         BriefTasks.Work work = new BriefTasks.Work(TASK, "owner/repo", true, requests, Optional.of(changes), ImmutableList.of(run));
 
         String prompt = BriefFacts.prompt(Optional.empty(), Optional.of(work), changes.files(), ImmutableList.of(), Optional.empty(), ImmutableList.of(), NOW, ZoneOffset.UTC);

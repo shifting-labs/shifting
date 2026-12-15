@@ -48,7 +48,8 @@ class TestResultDigestController
             throws Exception
     {
         when(digests.digest(new ResultDigestService.Request("finished:turn", "workspace", Optional.empty(), Optional.of("owner/repo#62"), Optional.of("turn"))))
-                .thenReturn(new ResultDigest("finished:turn", "GitHub", Optional.empty(), Optional.empty(), Optional.of("Moved session storage to Redis."), ImmutableList.of()));
+                .thenReturn(new ResultDigest("finished:turn", "GitHub", Optional.empty(), Optional.empty(), Optional.of("Moved session storage to Redis."), ImmutableList.of(),
+                        Optional.empty(), Optional.empty()));
 
         http.perform(post("/agent/notices/digests").contentType(MediaType.APPLICATION_JSON)
                         .content("[{\"noticeId\":\"finished:turn\",\"workspaceId\":\"workspace\",\"pullRequest\":\"owner/repo#62\",\"turnId\":\"turn\"}]"))

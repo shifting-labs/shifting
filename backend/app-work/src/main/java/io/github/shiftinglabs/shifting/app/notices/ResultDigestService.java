@@ -20,6 +20,7 @@ import io.github.shiftinglabs.shifting.agent.core.TurnId;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentQuestion;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultReport;
+import io.github.shiftinglabs.shifting.app.agent.runtime.TaskRequests;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.core.domain.DiffFile;
@@ -75,9 +76,10 @@ public class ResultDigestService
     private final CredentialService credentials;
     private final AgentTurnStore turns;
     private final ReviewDraftStore drafts;
+    private final TaskRequests requests;
 
     public ResultDigestService(WorkspaceStore workspaces, AgentReviewStore reviews, PullRequestStore pullRequests, PullRequestService details, CredentialService credentials,
-            AgentTurnStore turns, ReviewDraftStore drafts)
+            AgentTurnStore turns, ReviewDraftStore drafts, TaskRequests requests)
     {
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.reviews = requireNonNull(reviews, "reviews is null");
@@ -86,6 +88,7 @@ public class ResultDigestService
         this.credentials = requireNonNull(credentials, "credentials is null");
         this.turns = requireNonNull(turns, "turns is null");
         this.drafts = requireNonNull(drafts, "drafts is null");
+        this.requests = requireNonNull(requests, "requests is null");
     }
 
     /**
@@ -113,7 +116,13 @@ public class ResultDigestService
         Optional<String> report = turn.flatMap(found -> workReport(found, turns));
         List<String> options = turn.flatMap(AgentTurn::developmentResult).flatMap(DevelopmentResultReport::question).map(DevelopmentQuestion::options)
                 .orElse(ImmutableList.of());
-        return new ResultDigest(request.noticeId(), host, request.pullRequest().flatMap(this::pull), review.flatMap(this::review), report, options);
+        // A question is decided from what the task was asked and what the agent answered, not only its short report.
+        List<TaskRequests.Request> asked = turn.filter(_ -> request.noticeId().startsWith("question:")).map(found -> requests.read(found.taskId()))
+                .orElse(ImmutableList.of());
+        Optional<String> answer = turn.flatMap(found -> asked.stream().filter(each -> each.turnId().equals(found.id().toString())).findFirst())
+                .flatMap(TaskRequests.Request::answer);
+        return new ResultDigest(request.noticeId(), host, request.pullRequest().flatMap(this::pull), review.flatMap(this::review), report, options,
+                asked.stream().findFirst().map(TaskRequests.Request::words), answer);
     }
 
     /**

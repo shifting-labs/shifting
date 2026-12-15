@@ -126,7 +126,8 @@ const facts = (fields: Partial<DigestPull> = {}): DigestPull => ({
   ...fields,
 });
 const passing = (name: string) => ({ name, state: 'successful' as const, url: null });
-const digestOf = (noticeId: string, fields: Partial<ResultDigest> = {}): ResultDigest => ({ noticeId, host: 'GitHub', pull: null, review: null, report: null, options: [], ...fields });
+const digestOf = (noticeId: string, fields: Partial<ResultDigest> = {}): ResultDigest => ({ noticeId, host: 'GitHub', pull: null, review: null, report: null, options: [],
+  asked: null, answer: null, ...fields });
 /** What the backend tells of each result, by notice: the draft is ready to mark ready once its checks passed. */
 const DIGESTS: Record<string, ResultDigest> = {
   'finished:turn-2': digestOf('finished:turn-2', { pull: facts({ checks: [passing('test'), passing('lint')] }),
@@ -2318,6 +2319,27 @@ async function keepsAnOpenReportWholeWhileAsking(): Promise<void> {
   finally { view.dispose(); }
 }
 
+/** A question over a finished turn folds what its task was asked and the agent's answer, which holds its draft, rather than only its short report. */
+async function showsWhatAQuestionIsAbout(): Promise<void> {
+  const view = upFrontFixture({ id: 'question:about', results: { 'question:about': digestOf('question:about', { options: ['Shorten the draft', 'Post it as it is'],
+    report: 'Investigation only; nothing was committed, so there is nothing to publish.', asked: 'Why does this UPDATE fail through the connector? Draft my reply.',
+    answer: 'The UPDATE fails because the filtered column is varchar, which the connector cannot push down.\n\nDraft reply: Thanks for the report, the column type is why.' }) } });
+  try {
+    await settle();
+    await settle();
+    const labels = () => [...view.host.querySelectorAll('.assistant-drawer__label')].map(label => label.textContent).join();
+    assert(labels() === 'Request,Answer', `The question folds what was asked and the answer: ${labels()}`);
+    const heads = view.host.querySelectorAll<HTMLButtonElement>('.assistant-drawer__head');
+    heads[0].click();
+    heads[1].click();
+    await settle();
+    const bodies = [...view.host.querySelectorAll('.assistant-drawer__body')].map(body => body.textContent ?? '');
+    assert(bodies.length === 2 && bodies[0].includes('Draft my reply.') && bodies[1].includes('Draft reply: Thanks for the report')
+      && !(view.host.textContent ?? '').includes('nothing to publish'), `The folds hold the request and the answer, not the short report: ${bodies.join(' | ')}`);
+  }
+  finally { view.dispose(); }
+}
+
 /** A review thread with code, paths and words as long as real ones: sam's question about removed and added lines, and the user's own answer. */
 const THREAD_PATH = 'core/storage-engine/src/main/java/com/example/storage/footer/cache/ConcurrentPartitionedFooterCacheLoader.java';
 const commentedThread = (id: number, asked: string, at: string, more: Partial<PullTimelinePayloadDto> = {}): StoredThread => {
@@ -4174,6 +4196,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['shares a card’s talk between two agents', sharesACardsTalk], ['fits what is shared', fitsWhatIsShared], ['sends straight to a card’s agent', sendsStraightToACardsAgent], ['keeps each card’s words', keepsEachCardsWords],
     ['comes back on the card it showed', comesBackOnTheCardItShowed], ['never moves words to another card', neverMovesWordsToAnotherCard], ['offers only a card’s own agents', offersOnlyACardsOwnAgents],
     ['asks about one line', asksAboutOneLine], ['keeps what the buttons send in view', keepsWhatTheButtonsSendInView], ['keeps an open report whole while asking', keepsAnOpenReportWholeWhileAsking],
+    ['shows what a question is about', showsWhatAQuestionIsAbout],
     ['keeps dictation with its card', keepsDictationWithItsCard], ['shows a comment’s code', showsACommentsCode],
     ['keeps a private talk private', keepsAPrivateTalkPrivate],
     ['talks a thread over', talksAThreadOver], ['asks either agent about a thread', asksEitherAgentAboutAThread], ['sends a reply only over what was seen', sendsAReplyOnlyOverWhatWasSeen],

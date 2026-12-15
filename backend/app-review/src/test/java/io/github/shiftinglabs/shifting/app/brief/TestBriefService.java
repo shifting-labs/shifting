@@ -275,7 +275,7 @@ class TestBriefService
         when(tasks.task("ws1", TASK_ID)).thenReturn(TASK);
         when(tasks.owns(TASK, "owner/repo", 128)).thenReturn(true);
         when(tasks.read("ws1", TASK, false)).thenReturn(new BriefTasks.Work(TASK, "owner/repo", false,
-                ImmutableList.of(new TaskRequests.Request(NOW, "Make uploads retry on a timeout.", Optional.empty())), Optional.empty(), ImmutableList.of()));
+                ImmutableList.of(new TaskRequests.Request("turn-1", NOW, "Make uploads retry on a timeout.", Optional.empty())), Optional.empty(), ImmutableList.of()));
         when(textOnly.answer(any(AgentModelSetting.class), anyString(), eq(BriefService.INSTRUCTIONS), anyString(), any(), eq(TASK_KEY))).thenReturn(PAGE);
 
         briefs.write("ws1", both);
