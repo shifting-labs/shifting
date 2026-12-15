@@ -555,10 +555,13 @@ passes with a part undone, no test notices that part: checkpoint a candidate
 that names the part, cites the head run and the undone run, and sketches the
 smallest test that fails without it. It is a defect in the tests when the change
 added tests for that behavior, and a suggestion to add a test when it added
-none. Its comment asks the way a maintainer does: "No test fails with this
-removed. Can we add one?" Record each part, its command and its result in
-investigation.verification, and name the parts left when the soft stop comes
-first.
+none. Anchor it where a maintainer would. When the change added or changed a
+test that should notice the part, anchor it on that test and name the part:
+"This still passes with the size check removed. Can we add a case that fails
+without it?" When it has no such test, anchor it on the part's line: "No test
+fails with this removed. Can we add one?" Record each part, its command and
+its result in investigation.verification, and name the parts left when the soft
+stop comes first.
 
 Record reusable setup in investigation.verification: the exact successful
 command, relevant environment and temporary build adjustments, completed checks,
