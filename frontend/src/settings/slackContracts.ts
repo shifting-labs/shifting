@@ -215,6 +215,16 @@ export function slackReply(value: unknown): SlackReplyInput {
     threadTs: reply.threadTs == null ? null : slackTs(reply.threadTs), conversationTs: slackTs(reply.conversationTs), text: words };
 }
 
+/** People a window shows without a picture, as Slack group workspace and user ids; anything else in the list is left out. */
+export function slackFaces(value: unknown): { serverId: string; userId: string }[] {
+  if (!Array.isArray(value)) return [];
+  // ponytail: a window shows a few dozen faces at most; more wait for its next ask.
+  return value.slice(0, 50).filter((face): face is { serverId: string; userId: string } => typeof face === 'object' && face !== null
+    && /^[TE][A-Z0-9]{1,31}$/.test(String((face as { serverId?: unknown }).serverId))
+    && /^[UW][A-Z0-9]{1,31}$/.test(String((face as { userId?: unknown }).userId)))
+    .map(face => ({ serverId: face.serverId, userId: face.userId }));
+}
+
 /** A Slack group's workspace, named by its team id. */
 export function slackTeam(value: unknown): string {
   const team = text(value, 'Slack workspace');
