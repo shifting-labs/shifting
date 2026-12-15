@@ -1221,6 +1221,8 @@ function DiffFileCard({
 
   let previousOld = 1;
   let previousNew = 1;
+  // A fully opened gap joins a hunk to the rows above it, so the run a scope line may repeat starts at the last gap still folded.
+  let visibleFrom = 1;
   const lastHunk = hunks[hunks.length - 1];
   const trailingOld = lastHunk ? lastHunk.oldStart + lastHunk.oldCount : 1;
   const trailingNew = lastHunk ? lastHunk.newStart + lastHunk.newCount : 1;
@@ -1277,6 +1279,7 @@ function DiffFileCard({
               const gapKey = `before-${hunkIndex}`;
               const gap = revealedGap(hiddenLines, expansions.get(gapKey) ?? 0, hunkIndex === 0 ? 'leading' : 'between');
               const remaining = hiddenLines - gap.top - gap.bottom;
+              if (remaining > 0) visibleFrom = hunk.newStart - gap.bottom;
               return (
                 <Fragment key={`${hunk.header}:${hunkIndex}`}>
                   {contextRows(gapKey, oldStart, newStart, 0, gap.top)}
@@ -1289,7 +1292,7 @@ function DiffFileCard({
                     </td></tr>
                   )}
                   {contextRows(gapKey, oldStart, newStart, hiddenLines - gap.bottom, hiddenLines)}
-                  {hunkScope(hunks, hunkIndex, newLines, hunk.newStart - (remaining === 0 ? hiddenLines : gap.bottom)).map(scope => (
+                  {hunkScope(hunks, hunkIndex, newLines, visibleFrom).map(scope => (
                     <tr className="is-scope" key={`scope:${scope.newLine ?? 'name'}`}>
                       <td className="is-line">{scope.oldLine}</td>
                       <td className="is-line">{scope.newLine}</td>
