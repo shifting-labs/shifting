@@ -39,7 +39,7 @@ import { NoticeHost } from './notices/host';
 import { mcpAuthorizationUrl, mcpLaneId, mcpServerId, parseMcpLanes, parseMcpServers } from './settings/mcpContracts';
 import {
   parseSlackCards, parseSlackGroupChannels, parseSlackGroupSettings, slackGroupChange, parseSlackPolished, parseSlackTicketCreated, parseSlackTicketDraft,
-  parseSlackView, slackAgentChoice, slackCard, slackId, slackReply, slackSend, slackTeam, slackTicketRequest, slackTs,
+  parseSlackView, slackAgentChoice, slackCard, slackFaces, slackId, slackReply, slackSend, slackTeam, slackTicketRequest, slackTs,
 } from './settings/slackContracts';
 import { AGY_INSTALL_COMMAND } from './settings/model';
 import { isAssistantShortcut, isNextTaskShortcut, isStarredShortcut } from './assistantShortcut';
@@ -1895,7 +1895,7 @@ function registerIpc(): void {
       posts: thread.posts.map(post => ({ ts: post.ts, authorId: post.authorId, authorName: post.authorName, text: post.text })) }));
     return thread;
   });
-  ipcMain.handle('slack:pictures', () => slackGroup.pictures());
+  ipcMain.handle('slack:pictures', (_event, shown: unknown) => slackGroup.pictures(slackFaces(shown)));
   ipcMain.handle('slack:polish', (event, reply: unknown) =>
     backendJson(slackUrl(event, '/polish'), jsonInit('POST', slackReply(reply))).then(parseSlackPolished));
   ipcMain.handle('slack:summary', (event, card: unknown) =>

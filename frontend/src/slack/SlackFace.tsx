@@ -15,21 +15,30 @@
 import { useEffect, useState } from 'react';
 import '../css/slack-face.css';
 
-// The backend looks a new person's picture up in the background after their message shows, so faces read the pictures again at most
-// every 20 seconds while one is on screen.
-const REREAD_MS = 20_000;
+// Main keeps pictures only for people it met since the app started, so a face without one asks main to look its person up, at most
+// every 20 seconds, as a Slack page may open in between.
+const REASK_MS = 20_000;
 let pictures = new Map<string, Record<string, string>>();
-let readAt = 0;
+const askedAt = new Map<string, number>();
+let wanted: { serverId: string; userId: string }[] = [];
 const listeners = new Set<() => void>();
 
-export function refreshSlackPictures(): void {
-  if (Date.now() - readAt < REREAD_MS) return;
-  readAt = Date.now();
-  // A bridge without Slack, as in a test's window, has no pictures.
-  void window.bridge.getSlackPictures?.().then(found => {
-    pictures = new Map(found.map(workspace => [workspace.serverId, workspace.pictures]));
-    listeners.forEach(listener => listener());
-  }, () => {});
+function askFor(serverId: string, userId: string): void {
+  if (userId === '' || pictures.get(serverId)?.[userId] !== undefined) return;
+  const key = `${serverId}/${userId}`;
+  if (Date.now() - (askedAt.get(key) ?? -Infinity) < REASK_MS) return;
+  askedAt.set(key, Date.now());
+  wanted.push({ serverId, userId });
+  // Faces drawn in one render are asked together: their effects all run before this.
+  if (wanted.length === 1) queueMicrotask(() => {
+    const people = wanted;
+    wanted = [];
+    // A bridge without Slack, as in a test's window, has no pictures.
+    void window.bridge.getSlackPictures?.(people).then(found => {
+      pictures = new Map(found.map(workspace => [workspace.serverId, workspace.pictures]));
+      listeners.forEach(listener => listener());
+    }, () => {});
+  });
 }
 
 const initials = (name: string) => name.split(/\s+/).filter(part => part !== '').slice(0, 2).map(part => part[0].toUpperCase()).join('');
@@ -41,9 +50,9 @@ export function SlackFace({ serverId, userId, name, className }: { serverId: str
   useEffect(() => {
     const changed = () => setRead(count => count + 1);
     listeners.add(changed);
-    refreshSlackPictures();
+    askFor(serverId, userId);
     return () => { listeners.delete(changed); };
-  }, []);
+  }, [serverId, userId]);
   const picture = pictures.get(serverId)?.[userId];
   return (
     <span className={className} aria-hidden="true">

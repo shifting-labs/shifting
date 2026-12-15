@@ -193,7 +193,17 @@ it('reads a card\'s thread in the page, with Slack\'s structure, its people name
     { ts: '1797079000.000001', authorId: 'U3', authorName: 'Person U3', text: '<@U5> is the build green?',
       blocks: '{"blocks":[{"type":"rich_text","elements":[{"type":"user","user_id":"U5"}]}],"names":{"U5":"Person U5"}}' },
     { ts: '1797079002.000001', authorId: 'B1', authorName: 'CI', text: 'Build passed', blocks: null }] });
-  expect(group.pictures()).toEqual([{ serverId: 'T1', pictures: { U3: 'https://avatars.slack-edge.com/U3.png', U5: 'https://avatars.slack-edge.com/U5.png' } }]);
+  expect(await group.pictures()).toEqual([{ serverId: 'T1', pictures: { U3: 'https://avatars.slack-edge.com/U3.png', U5: 'https://avatars.slack-edge.com/U5.png' } }]);
+});
+
+it('looks up the pictures of people a window shows who were not met since the app started, once each', async () => {
+  const group = reader();
+  group.watch(slackPage() as unknown as WebContents, 'g');
+  answers['users.info'] = ({ user }) => ({ ok: true, user: { real_name: `Person ${String(user)}`, profile: { image_72: `https://avatars.slack-edge.com/${String(user)}.png` } } });
+  const shown = [{ serverId: 'T1', userId: 'U7' }, { serverId: 'T3', userId: 'U8' }];
+  expect(await group.pictures(shown)).toEqual([{ serverId: 'T1', pictures: { U7: 'https://avatars.slack-edge.com/U7.png' } }]);
+  expect(await group.pictures(shown)).toEqual([{ serverId: 'T1', pictures: { U7: 'https://avatars.slack-edge.com/U7.png' } }]);
+  expect(calls.filter(call => call.method === 'users.info')).toEqual([{ method: 'users.info', params: { user: 'U7' } }]);
 });
 
 it('opens a message\'s picture with the group\'s sign-in, only from Slack\'s file host', async () => {

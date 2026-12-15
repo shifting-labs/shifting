@@ -301,8 +301,18 @@ export class SlackGroupReader {
     return { permalink: threadTs === null ? link : `${link}?thread_ts=${threadTs}&cid=${posted}`, ts: answer.ts };
   }
 
-  /** The pictures of the people the group named, by workspace. */
-  pictures(): { serverId: string; pictures: Record<string, string> }[] {
+  /**
+   * The pictures of the people the group named, by workspace. People a window shows who were not met since the app started, as
+   * on cards read before it, are looked up in their workspace's page first.
+   */
+  async pictures(shown: { serverId: string; userId: string }[] = []): Promise<{ serverId: string; pictures: Record<string, string> }[]> {
+    const pages = new Map<string, Page | null>();
+    for (const { serverId: team, userId: user } of shown) {
+      if (this.names.has(`${team}/${user}`)) continue;
+      if (!pages.has(team)) pages.set(team, await this.pageFor(team));
+      const page = pages.get(team);
+      if (page) await this.userName(page, team, user);
+    }
     return [...this.faces].map(([team, pictures]) => ({ serverId: team, pictures: Object.fromEntries(pictures) }));
   }
 

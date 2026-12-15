@@ -3221,7 +3221,7 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** Reads a card's thread in its workspace's Slack page, named by its team id. */
   getSlackThread: (channelId: string, threadTs: string, team: string) => Promise<SlackThreadDto>;
   /** The pictures of the people the Slack pages read, by workspace. */
-  getSlackPictures: () => Promise<SlackWorkspacePicturesDto[]>;
+  getSlackPictures: (shown: { serverId: string; userId: string }[]) => Promise<SlackWorkspacePicturesDto[]>;
   /** Better words for a draft from the Messages model; nothing is posted. */
   polishSlackReply: (reply: SlackReplyInput) => Promise<string>;
   /** A reply drafted from the agent's answer to the card's handed-off question; nothing is posted. */
