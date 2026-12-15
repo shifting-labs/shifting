@@ -285,16 +285,16 @@ export default function BrowserRail({ state, groups, onOpenGroup, onGroupBeside,
         </section>}
         {expanded && shared.length === 0 && privately.length === 0 && groups.length === 0 && <p className="browser-rail__empty">Open a page, then pin it here.</p>}
       </nav>
+      <button type="button" ref={peekButton} className="browser-rail__action browser-rail__peek" aria-label={peek ? 'Hide names' : 'Show names'} aria-expanded={peek}
+        onPointerEnter={() => onPeek(true)} onClick={() => onPeek(!peek)}>
+        {peek ? <ChevronsLeft size={16} aria-hidden="true" /> : <ChevronsRight size={16} aria-hidden="true" />}
+      </button>
       <button type="button" className="browser-rail__action browser-rail__new"
         onClick={() => onNewPage()} title="Open a new web page" aria-label="Open a new web page">
         <span className="browser-rail__icon"><Plus size={12} aria-hidden="true" /></span>{expanded && <span>New page</span>}
       </button>
       {error && <div className="browser-rail__error" role="alert" title={error}><TriangleAlert size={16} />{expanded && <span>{error}</span>}</div>}
       {tools}
-      <button type="button" ref={peekButton} className="browser-rail__action browser-rail__peek" aria-label={peek ? 'Hide names' : 'Show names'} aria-expanded={peek}
-        onPointerEnter={() => onPeek(true)} onClick={() => onPeek(!peek)}>
-        {peek ? <ChevronsLeft size={16} aria-hidden="true" /> : <ChevronsRight size={16} aria-hidden="true" />}
-      </button>
       {tip && !peek && <div className="browser-rail__tip" aria-hidden="true" style={{ top: tip.top }}>
         {tip.text.split('\n').map((line, index) => index === 0 ? line : <div key={index} className="browser-rail__tip-more">{line}</div>)}
       </div>}
