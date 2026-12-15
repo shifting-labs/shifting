@@ -236,6 +236,9 @@ public class RunningTaskReader
             endedAt = task.terminalAt();
         }
         else if (task.state() == TaskState.OPEN) {
+            // A development task's CI Autofix run keeps watching its pull request after the last turn ends.
+            Optional<Status> ci = task.interactive() ? ciFixes.listByParentTaskId(task.id().toString()).stream().max(comparing(CiAutofixRun::createdAt))
+                    .filter(value -> value.status() != CiAutofixRun.Status.FINISHED).map(RunningTaskReader::ciStatus) : Optional.empty();
             boolean queued = queues.listQueued(task.id()).stream()
                     .anyMatch(input -> !input.state().historical() && input.state() != QueuedAgentInput.State.PAUSED && input.state() != QueuedAgentInput.State.UNCERTAIN);
             if (task.worktreeMutationClaim().filter(claim -> claim.kind() == WorktreeMutationClaim.Kind.RECOVERY).isPresent()) {
@@ -243,9 +246,9 @@ public class RunningTaskReader
                 endedAt = Optional.empty();
             }
             else if (task.worktreeMutationClaim().filter(claim -> claim.kind() == WorktreeMutationClaim.Kind.TURN).isPresent()
-                    || task.developmentContinuationUnfinished() || run.filter(newest -> !newest.state().terminal()).isPresent() || queued) {
+                    || task.developmentContinuationUnfinished() || run.filter(newest -> !newest.state().terminal()).isPresent() || queued || ci.isPresent()) {
                 if (status != Status.WAITING) {
-                    status = Status.RUNNING;
+                    status = ci.orElse(Status.RUNNING);
                 }
                 endedAt = Optional.empty();
             }
@@ -284,7 +287,15 @@ public class RunningTaskReader
 
     private static RunningTask ciFix(AgentTask task, String repository, CiAutofixRun run)
     {
-        Status status = switch (run.status()) {
+        Status status = ciStatus(run);
+        int number = run.scope().pullRequest().number();
+        return item(task, repository, Kind.CI_FIX, Integer.toString(number), "Get CI green on #" + number, status, run.createdAt(), run.terminalAt(),
+                OptionalInt.of(number), Optional.of(run.scope().headRef()));
+    }
+
+    private static Status ciStatus(CiAutofixRun run)
+    {
+        return switch (run.status()) {
             case ACTIVE -> Status.RUNNING;
             case PAUSED -> Status.WAITING;
             case FINISHED -> switch (run.finishReason().orElseThrow()) {
@@ -293,9 +304,6 @@ public class RunningTaskReader
                 case CANCELLED, STALE_HEAD, AUTHORIZATION_EXPIRED -> Status.STOPPED;
             };
         };
-        int number = run.scope().pullRequest().number();
-        return item(task, repository, Kind.CI_FIX, Integer.toString(number), "Get CI green on #" + number, status, run.createdAt(), run.terminalAt(),
-                OptionalInt.of(number), Optional.of(run.scope().headRef()));
     }
 
     private static RunningTask item(AgentTask task, String repository, Kind kind, String targetId, String title, Status status, Instant startedAt,
