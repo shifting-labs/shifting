@@ -44,6 +44,7 @@
 .task-row__fact.is-waiting { color: var(--warning-text); }
 .task-row__fold { position: absolute; right: 6px; bottom: 6px; display: inline-flex; align-items: center; gap: 1px; height: 18px; padding: 0 5px; border: 0; border-radius: var(--radius-sm); background: var(--muted); color: var(--foreground); font: inherit; font-size: var(--font-size-sm); cursor: pointer; }
 .task-row__fold > svg { width: 12px; height: 12px; }
+.task-row__fold .task-row__dot { position: absolute; top: -2px; right: -2px; margin: 0; }
 .task-row__menu-host { position: absolute; top: 4px; right: 4px; anchor-scope: --task-menu; }
 .task-row__menu { anchor-name: --task-menu; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-sm); background: var(--sidebar-accent); color: var(--muted-foreground); cursor: pointer; opacity: 0; }
 .task-row__menu:hover { color: var(--foreground); }
@@ -68,6 +69,9 @@
 /* A task's finished nested tasks, folded into one quiet line. */
 .task-finished > .app-sidebar__item { align-items: center; color: var(--muted-foreground); font-size: 12px; }
 .task-finished > .app-sidebar__item > span:first-child { margin-top: 0; }
+.task-finished__open .task-row__dot { margin-left: auto; }
+.task-finished .task-row__menu { position: absolute; top: 4px; right: 4px; }
+.task-finished:is(:hover, :focus-within):has(.task-row__menu) > .task-finished__open { padding-right: 34px; }
 .task-section-head { position: relative; }
 .task-section-head__menu { top: 50%; transform: translateY(-50%); }
 /* One clean line: kind, title and state. The fold chip gives way to the menu under the pointer. */

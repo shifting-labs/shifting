@@ -14,7 +14,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PinnedTaskBranch, pinIsWorking, RunningTaskList, runningTaskRoute, SidebarRowPreview } from './RunningTasks';
-import { parseRunningTasks, rollup, settledBranch, taskTree, unreadResult, visibleRunningTasks, type RunningTask } from './runningTaskModel';
+import { hasUnreadResult, parseRunningTasks, rollup, settledBranch, taskTree, unreadResult, visibleRunningTasks, type RunningTask } from './runningTaskModel';
 
 const now = Date.parse('2026-10-01T10:00:00Z');
 const task: RunningTask = {
@@ -134,6 +134,15 @@ describe('Working sidebar', () => {
     const html = renderToStaticMarkup(<RunningTaskList tasks={[done]} />);
     expect(html).toContain('<span class="task-row__dot is-unread" role="status" aria-label="Finished, not opened yet"></span>');
     expect(html).toContain('Fix the connector, Development, Finished, not opened yet, owner/repo');
+  });
+
+  it('keeps a folded group unread until the last nested result is opened', () => {
+    const done: RunningTask = { ...task, status: 'COMPLETED', endedAt: new Date(now).toISOString() };
+    const tree = taskTree([done, { ...done, id: 'two', parentId: 'one' }, { ...done, id: 'three', parentId: 'two' }]);
+    const opened = new Map([['one', now], ['two', now]]);
+    expect(hasUnreadResult(tree, opened, now)).toBe(true);
+    opened.set('three', now);
+    expect(hasUnreadResult(tree, opened, now)).toBe(false);
   });
 
   it('marks a review with its icon instead of the word', () => {

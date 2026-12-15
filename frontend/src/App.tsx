@@ -46,6 +46,7 @@ import SetupFlow from './onboarding/SetupFlow';
 import { OPEN_SETUP, SETUP_CHANGED } from './onboarding/setup';
 import { AgentAvailabilityProvider, useAgentAvailability } from './agents/availability';
 import { useTaskAttention } from './agents/attention';
+import { TaskResultReader } from './agents/RunningTasks';
 import TaskOverview from './agents/TaskOverview';
 import PullsScreen from './pulls/PullsScreen';
 import CalendarPage from './calendar/CalendarPage';
@@ -980,8 +981,10 @@ function AppContent() {
     window.location.hash = workspaceRoute(workspaceId);
   };
 
-  const onScreen = page === 'calendar' && layers.length === 0 && pageLayer === null ? calendarScreen
-    : screenRef(layers.at(-1) ?? pageLayer ?? undefined, window.location.hash, inWorkspace ? `${workspace.monitoredOwner}/${workspace.monitoredRepo}` : null);
+  const visibleLayer = topLayer ?? pageLayer ?? undefined;
+  const layersCovered = appCovered || askActive || pillsActive;
+  const onScreen = page === 'calendar' && visibleLayer === undefined ? calendarScreen
+    : screenRef(visibleLayer, window.location.hash, inWorkspace ? `${workspace.monitoredOwner}/${workspace.monitoredRepo}` : null);
   // Only the tasks tab swaps its whole page for a route-owned task, so clicking that tab with
   // one open returns to the task list instead of doing nothing.
   const taskPageOpen = workspaceTab === 'tasks'
@@ -1049,7 +1052,9 @@ function AppContent() {
         onMoveToGroup={(id, groupId) => browserAction(window.bridge.movePageToGroup(id, groupId))}
         onMute={(id, muted) => browserAction(window.bridge.muteInAppBrowserTab(id, muted))} />}
       <div className="app-surfaces">
-    <LayerCovered.Provider value={appCovered || askActive || pillsActive || layers.length > 0}>
+      {windowState.focused && !layersCovered && !paletteOpen && !starredOpen && taskSwitcher === null &&
+        <TaskResultReader layer={visibleLayer} />}
+    <LayerCovered.Provider value={layersCovered || layers.length > 0}>
     <div className="app-shell" inert={layers.length > 0}>
         {/* A web page over the app sits beside the work list; a row picked there brings the app back first. */}
         {!listHidden && <div style={{ display: 'contents' }} onClickCapture={event => {
@@ -1070,7 +1075,7 @@ function AppContent() {
           workspace={inWorkspace ? workspace : null}
           onOpenRecent={row => { if (appCovered) backToApp(); openRecentRow(row, true); }}
         /></div>}
-        <LayerCovered.Provider value={appCovered || askActive || pillsActive || layers.length > 0 || pageLayer !== null}>
+        <LayerCovered.Provider value={layersCovered || visibleLayer !== undefined}>
         <main className="app-content" inert={appCovered || pageLayer !== null}>
           {githubConnected && (page === 'home' || page === 'work') && (
             <HomePage
@@ -1150,7 +1155,7 @@ function AppContent() {
         const key = layerKey(layer);
         const covered = index < layers.length - 1;
         return (
-          <LayerCovered.Provider key={key} value={appCovered || askActive || pillsActive || covered}>
+          <LayerCovered.Provider key={key} value={layersCovered || covered}>
             <div style={{ display: 'contents' }} inert={covered || appCovered}>
               {layerView(layer, () => closeLayer(key))}
             </div>

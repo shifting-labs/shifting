@@ -19,9 +19,10 @@ import { JiraIcon } from '@shifting/jira/renderer';
 import { loadPinned, PINNED_CHANGED, setPinned, usePinnedItems, type PinnedItem } from '../home/pinned';
 import { useRenameDraft } from '../renameDraft';
 import { errorMessage } from '../errorMessage';
+import type { ZoomedReference } from '../githubReference';
 import { workspaceAgentTaskRoute, workspaceCherryPickRoute, workspacePullRequestRoute, workspaceReviewTaskRoute } from '../workspaces/model';
 import { openFromWorkList } from '../workListOpening';
-import { descendants, isLive, rollup, runningBranches, runningRowKey, RUNNING_TASK_LABELS, OPENED_KEPT_MS, OPENED_SINCE, settledBranch, standsForPullRequest, taskTree,
+import { descendants, hasUnreadResult, isLive, rollup, runningBranches, runningRowKey, RUNNING_TASK_LABELS, OPENED_KEPT_MS, OPENED_SINCE, settledBranch, standsForPullRequest, taskTree,
   unreadResult, visibleRunningTasks, workingTaskType, type RunningTask, type TaskNode } from './runningTaskModel';
 import { removeFromList, timedKeys } from '../recent/removedRows';
 import { useHash } from '../useHash';
@@ -37,7 +38,7 @@ import '../css/running-tasks.css';
 const POLL_MS = 5000;
 
 const OPENED_KEY = 'shifting:opened-tasks';
-/** When the user last opened each task, so a result that came after shows as not read yet. */
+/** The completion time of the latest result opened for each task. */
 const openedTasks = timedKeys(OPENED_KEY, OPENED_KEPT_MS);
 // The first time, results from before count as opened, so the list doesn't start out all blue.
 try { if (window.localStorage.getItem(OPENED_KEY) === null) openedTasks.set(OPENED_SINCE, Date.now()); }
@@ -152,6 +153,33 @@ export function runningTaskRoute(task: RunningTask): string {
   }
 }
 
+/** A task can be visible with its row folded away, or covered by a page that leaves its route unchanged. */
+export function TaskResultReader({ layer }: { layer?: ZoomedReference }) {
+  const hash = useHash();
+  const route = layer === undefined ? hash
+    : layer.kind === 'task' ? workspaceAgentTaskRoute(layer.workspaceId, layer.taskId)
+    : layer.kind === 'review' ? workspaceReviewTaskRoute(layer.workspaceId, layer.reviewId) : null;
+  const tasks = useAllRunningTasks();
+  const opened = openedTasks.useValue();
+  useEffect(() => {
+    if (route === null || document.hidden) return;
+    const now = Date.now();
+    for (const task of tasks) {
+      if (unreadResult(task, opened, now) && runningTaskRoute(task) === route) markOpened(task);
+    }
+  }, [route, tasks, opened]);
+  return null;
+}
+
+function markOpened(task: RunningTask): void {
+  // A remote host's clock can differ from this window's. Acknowledge only the result on screen.
+  openedTasks.set(task.id, Date.parse(task.endedAt ?? task.startedAt));
+}
+
+function TaskDot({ kind, label }: { kind: 'waiting' | 'unread'; label: string }) {
+  return <span className={`task-row__dot is-${kind}`} role="status" aria-label={label} />;
+}
+
 const NONE: ReadonlySet<string> = new Set();
 
 /**
@@ -215,10 +243,12 @@ function depthStyle(depth: number): CSSProperties {
 function FinishedLine({ nodes, depth, onOpen }: { nodes: TaskNode[]; depth: number; onOpen: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const archived = archivable(nodes);
+  const unread = hasUnreadResult(nodes, openedTasks.useValue(), Date.now());
   return <div className="task-row task-finished" style={depthStyle(depth)}>
-    <button type="button" className="app-sidebar__item task-finished__open" aria-label={`Show ${nodes.length} finished`} onClick={onOpen}>
+    <button type="button" className="app-sidebar__item task-finished__open" aria-label={`Show ${nodes.length} finished${unread ? ', unread results' : ''}`} onClick={onOpen}>
       <span aria-hidden="true"><CheckCircle2 size={14} /></span>
       <span className="app-sidebar__label">{nodes.length} finished</span>
+      {unread && <TaskDot kind="unread" label="Unread results" />}
     </button>
     {archived.length > 0 && <span className="task-row__tools">
       <button type="button" className="task-row__menu" aria-label={`Archive ${archived.length} finished`} title={`Archive ${archived.length} finished`}
@@ -250,14 +280,16 @@ function TaskRow({ node, depth, folded, onFold }: { node: TaskNode; depth: numbe
   const items = taskMenuItems(node, { pin, pinned, removable: depth === 0, folded, onFold, onRename: rename.start, act, onDelete: () => deletion.request(task.targetId, task.workspaceId),
     pull: pull === null ? null : { host: hostOf(url), url: url === null ? storedPullUrl(task.repository, pull, task.workspaceId) : () => Promise.resolve(url) } });
   const Icon = task.status === 'COMPLETED' ? CheckCircle2 : task.status === 'FAILED' ? CircleX : task.status === 'STOPPED' ? CirclePause : TriangleAlert;
-  const unread = unreadResult(task, openedTasks.useValue(), Date.now());
+  const opened = openedTasks.useValue();
+  const now = Date.now();
+  const unread = unreadResult(task, opened, now);
   const state = unread ? 'Finished, not opened yet' : label;
-  // Its page is open, so a result that arrives there is read as it comes.
-  const viewing = useHash() === runningTaskRoute(task);
-  useEffect(() => { if (viewing && unread) openedTasks.set(task.id, Date.now()); }, [viewing, unread, task.id]);
   // Running: how long it has run. Otherwise: how long since it last changed.
   const since = task.status === 'RUNNING' ? task.startedAt : task.endedAt ?? task.startedAt;
   const sum = node.children.length > 0 ? rollup(node) : null;
+  const hiddenDot = !folded || sum === null ? null : sum.needsYou > 0 ? 'waiting'
+    : hasUnreadResult(node.children, opened, now) ? 'unread' : null;
+  const hiddenState = hiddenDot === 'waiting' ? 'Needs you' : 'Unread results';
   const facts = [
     task.model !== null && <span key="model" className="task-row__fact">{task.model}</span>,
     task.pullRequestNumber !== null && <span key="pr" className="task-row__fact" title={`Pull request #${task.pullRequestNumber}`}>
@@ -274,13 +306,17 @@ function TaskRow({ node, depth, folded, onFold }: { node: TaskNode; depth: numbe
       : <button type="button" className={`app-sidebar__item app-sidebar__running-item is-${task.status.toLowerCase()}`}
         aria-label={`${name}, ${pull === null ? TASK_TYPES[type].label : `pull request #${pull}`}, ${state}, ${task.repository}`}
         title={`${name} · ${task.repository} · ${state}`}
-        onClick={() => { openedTasks.set(task.id, Date.now()); if (pull === null) window.location.hash = runningTaskRoute(task); else openFromWorkList({ kind: 'pull', repo: task.repository, number: pull, workspaceId: task.workspaceId }); }}>
+        onClick={() => {
+          if (unread) markOpened(task);
+          if (pull === null) window.location.hash = runningTaskRoute(task);
+          else openFromWorkList({ kind: 'pull', repo: task.repository, number: pull, workspaceId: task.workspaceId });
+        }}>
         <span aria-hidden="true">{pull === null ? <TaskTypeIcon type={type} size={16} /> : <PullRequestStateIcon pullRequest={pr} size={16} />}</span>
         <span className="task-row__body">
           <span className="task-row__l1">
             {task.status === 'RUNNING' ? <WorkingLabel text={name} /> : <span className="app-sidebar__label">{name}</span>}
             {task.waiting && <span className="task-row__wait" title="Waits for a fix to merge"><Hourglass size={12} aria-label="Waits for a fix to merge" /></span>}
-            {unread || task.status === 'WAITING' ? <span className={`task-row__dot is-${unread ? 'unread' : 'waiting'}`} role="status" aria-label={state} />
+            {unread || task.status === 'WAITING' ? <TaskDot kind={unread ? 'unread' : 'waiting'} label={state} />
               : task.status !== 'RUNNING' && <span className="app-sidebar__running-status" role="status" aria-label={label}><Icon size={14} aria-hidden="true" /></span>}
             <span className="task-row__time app-sidebar__label">{relativeTime(since, { suffix: false })}</span>
           </span>
@@ -289,8 +325,9 @@ function TaskRow({ node, depth, folded, onFold }: { node: TaskNode; depth: numbe
       </button>}
     <span className="task-row__tools">
       {sum !== null && <button type="button" className="task-row__fold" aria-expanded={!folded}
-        aria-label={`${folded ? 'Show' : 'Fold'} ${sum.total} ${sum.total === 1 ? 'task' : 'tasks'} under it`} onClick={onFold}>
+        aria-label={`${folded ? 'Show' : 'Fold'} ${sum.total} ${sum.total === 1 ? 'task' : 'tasks'} under it${hiddenDot === null ? '' : `, ${hiddenState}`}`} onClick={onFold}>
         {folded ? <ChevronRight aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}{sum.total}
+        {hiddenDot !== null && <TaskDot kind={hiddenDot} label={hiddenState} />}
       </button>}
       <RowMenu label={task.title} items={items} open={menu.open} onOpenChange={menu.setOpen} />
     </span>

@@ -15,10 +15,12 @@ import { flushSync } from 'react-dom';
 import { createFixtureRoot } from './reactFixture';
 import App from '../App';
 import { createPreviewBridge } from '../agents/fixtures/previewBridge';
+import { refreshRunningTasks } from '../agents/RunningTasks';
+import type { RunningTask } from '../agents/runningTaskModel';
 import { setPinned } from '../home/pinned';
-import type { Bridge, WorkspaceDto } from '../types';
+import type { Bridge, WindowState, WorkspaceDto } from '../types';
 import { workspaceFixture } from '../workspaces/fixtures/workspace';
-import { assert, until, element } from './harness';
+import { assert, until, element, settle } from './harness';
 import '../css/base.css';
 
 const taskLayer = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="Task"]');
@@ -33,6 +35,8 @@ export async function run(): Promise<{ name: string }[]> {
   const missingTitle = 'Unavailable saved task';
   const pendingWorkspace = Promise.withResolvers<WorkspaceDto>();
   const workspaceReads: string[] = [];
+  let windowChanged: (state: WindowState) => void = () => {};
+  let tasks: RunningTask[] = [];
   const bridge = {
     ...preview,
     listHostingAccounts: async () => [],
@@ -41,7 +45,8 @@ export async function run(): Promise<{ name: string }[]> {
     onInAppBrowserPull: () => () => {},
     onInAppBrowserState: () => () => {},
     getWindowState: async () => ({ fullScreen: false, focused: true }),
-    onWindowState: () => () => {},
+    onWindowState: listener => { windowChanged = listener; return () => {}; },
+    listRunningTasks: async () => tasks,
     hideInAppBrowser: async () => {},
     setPrAttentionHandled: async () => {},
     onPrAttentionUpdated: () => () => {},
@@ -117,6 +122,17 @@ export async function run(): Promise<{ name: string }[]> {
     assert(taskReads.length > 0 && taskReads.every(command => JSON.stringify(command.args) === JSON.stringify([taskId, workspace.id])),
       'The task screen loads exactly the saved task and workspace IDs');
     assertOrigin();
+    flushSync(() => windowChanged({ fullScreen: false, focused: false }));
+    tasks = [{ id: taskId, targetId: taskId, title, workspaceId: workspace.id, repository: 'owner/repo', kind: 'TASK', status: 'COMPLETED',
+      startedAt: new Date(Date.now() - 60_000).toISOString(), endedAt: new Date().toISOString(), expiresAt: null,
+      pullRequestNumber: null, branch: null, parentId: null, model: null, issueNumber: null, jiraKey: null, waiting: false }];
+    refreshRunningTasks();
+    const mark = () => document.querySelector('[aria-label="Pinned navigation"] .app-sidebar__running-item [role="status"]');
+    await until(() => mark() !== null, 'The pinned result did not arrive');
+    await settle();
+    assert(mark()?.classList.contains('is-unread'), 'A result stays unread while the window is in the background');
+    windowChanged({ fullScreen: false, focused: true });
+    await until(() => mark()?.getAttribute('aria-label') === 'Finished', 'Focusing the visible task card should turn the dot into a check');
     closeTask();
     await until(() => taskLayer() === null, 'Closing the task returns to the original page');
     assertOrigin();
