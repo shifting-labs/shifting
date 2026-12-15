@@ -105,7 +105,7 @@ export function runningRowKey(task: RunningTask): string {
   return `running:${task.id}`;
 }
 
-/** How long the list keeps when each task was last opened; anything that ended before that counts as opened. */
+/** How long the list remembers opened results. Older results count as opened. */
 export const OPENED_KEPT_MS = 7 * 24 * 3_600_000;
 /** The opened times' entry for when they were first kept: results from before then count as opened. */
 export const OPENED_SINCE = 'since';
@@ -114,6 +114,11 @@ export const OPENED_SINCE = 'since';
 export function unreadResult(task: RunningTask, opened: ReadonlyMap<string, number>, now: number): boolean {
   return task.status === 'COMPLETED'
     && Date.parse(task.endedAt ?? task.startedAt) > Math.max(opened.get(task.id) ?? 0, opened.get(OPENED_SINCE) ?? 0, now - OPENED_KEPT_MS);
+}
+
+/** A fold keeps the dot of any unread result it hides, including tasks nested more than one level down. */
+export function hasUnreadResult(nodes: TaskNode[], opened: ReadonlyMap<string, number>, now: number): boolean {
+  return nodes.some(node => unreadResult(node.task, opened, now) || hasUnreadResult(node.children, opened, now));
 }
 
 /** Every task under a node, depth first. */

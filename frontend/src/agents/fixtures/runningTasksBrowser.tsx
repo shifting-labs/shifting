@@ -13,7 +13,7 @@
  */
 import { createRoot } from 'react-dom/client';
 import { assert, element, settle } from '../../fixtures/harness';
-import { RunningTaskList, useRunningTasks } from '../RunningTasks';
+import { RunningTaskList, TaskResultReader, useRunningTasks } from '../RunningTasks';
 import { saveSidebarRowStyle } from '../sidebarRowStyle';
 import type { RunningTask } from '../runningTaskModel';
 import { OPEN_AS_PAGE } from '../../workListOpening';
@@ -222,10 +222,18 @@ export async function run() {
   const elsewhere: RunningTask = { ...watched, id: 'elsewhere', targetId: 'elsewhere', title: 'Drop the old cache key' };
   snapshot = [watched, elsewhere];
   const dots = createRoot(host);
-  dots.render(<RunningTasks />);
+  dots.render(<><TaskResultReader /><RunningTasks /></>);
   await settle();
   const named = (title: string) => element(`.app-sidebar__running-item[aria-label^="${title},"]`, host, `${title} has a row`);
   const mark = (title: string) => named(title).querySelector('.task-row__l1 > [role="status"]');
+  const dotColor = (token: string) => {
+    const swatch = document.createElement('span');
+    swatch.style.background = `var(${token})`;
+    host.append(swatch);
+    const color = getComputedStyle(swatch).backgroundColor;
+    swatch.remove();
+    return color;
+  };
   named('Cache warmup on start').click(); await settle();
   now += 60_000;
   const done = (each: RunningTask): RunningTask => ({ ...each, status: 'COMPLETED', endedAt: new Date(now).toISOString(), expiresAt: new Date(now + eightHours).toISOString() });
@@ -234,12 +242,49 @@ export async function run() {
     `A result that arrives on the open page is read as it comes: ${mark('Cache warmup on start')?.outerHTML}`);
   const blue = mark('Drop the old cache key');
   assert(blue?.classList.contains('is-unread') === true && blue.getAttribute('aria-label') === 'Finished, not opened yet'
-    && getComputedStyle(blue).width === '8px' && getComputedStyle(blue).backgroundColor !== getComputedStyle(blue.parentElement as Element).backgroundColor,
+    && getComputedStyle(blue).width === '8px' && getComputedStyle(blue).backgroundColor === dotColor('--info-text'),
   `One that arrives elsewhere has a blue dot: ${blue?.outerHTML}`);
   named('Drop the old cache key').click(); await settle();
   assert(mark('Drop the old cache key')?.getAttribute('aria-label') === 'Finished', 'Opening it turns the dot into the check');
-  snapshot = [{ ...watched, id: 'asks', targetId: 'asks', title: 'Pick a cache size', status: 'WAITING' }]; await refresh();
-  assert(mark('Pick a cache size')?.classList.contains('is-waiting') === true, 'A task waiting for the user has the amber dot');
+
+  // The work list opens a page over the current task without changing its route.
+  dots.render(<><TaskResultReader layer={{ kind: 'issue', workspaceId: 'ws-2', repo: 'owner/repo', number: 9 }} /><RunningTasks /></>);
+  await settle();
+  now += 60_000;
+  snapshot = [done(elsewhere)]; await refresh(); await settle();
+  assert(mark(elsewhere.title)?.classList.contains('is-unread'), 'A later result stays blue while another page covers its task');
+  dots.render(<><TaskResultReader /><RunningTasks /></>);
+  await settle();
+  assert(mark(elsewhere.title)?.getAttribute('aria-label') === 'Finished', 'Returning to the task reads that result');
+
+  const asks: RunningTask = { ...watched, id: 'asks', targetId: 'asks', title: 'Pick a cache size', status: 'WAITING', parentId: watched.id };
+  const split = { ...elsewhere, parentId: watched.id };
+  window.location.hash = '#/home';
+  now += 60_000;
+  snapshot = [watched, asks, done(split)]; await refresh();
+  const yellow = mark(asks.title);
+  assert(yellow?.classList.contains('is-waiting') && getComputedStyle(yellow).width === '8px'
+    && getComputedStyle(yellow).backgroundColor === dotColor('--warning'), 'A task waiting for the user has the amber dot');
+  named(asks.title).click(); await settle();
+  assert(mark(asks.title)?.classList.contains('is-waiting'), 'Opening a question does not answer it');
+  const finished = () => element('.task-finished__open', host);
+  const folded = () => element('.task-row__fold', host);
+  const dot = (row: Element) => row.querySelector('.task-row__dot');
+  const bounds = (item: Element) => item.getBoundingClientRect();
+  const summaryDot = dot(finished());
+  assert(summaryDot?.classList.contains('is-unread') && bounds(summaryDot).right > bounds(finished()).right - 24,
+    'The finished line shows the unread dot at its right edge');
+  folded().click(); await settle();
+  assert(dot(folded())?.classList.contains('is-waiting'), 'A folded branch shows a question ahead of unread results');
+  snapshot = [watched, done(split)]; await refresh();
+  assert(dot(folded())?.classList.contains('is-unread'), 'A folded branch shows remaining unread results once the question is gone');
+  folded().click(); await settle();
+  finished().click(); await settle();
+  assert(mark(split.title)?.classList.contains('is-unread'), 'Expanding the finished line does not read the result');
+  folded().click(); await settle();
+  dots.render(<><TaskResultReader layer={{ kind: 'task', workspaceId: split.workspaceId, taskId: split.id }} /><RunningTasks /></>);
+  await settle();
+  assert(dot(folded()) === null, 'Opening the task in a card clears its dot even while the branch is folded');
   dots.unmount();
   window.setTimeout = originalTimeout;
   window.clearTimeout = originalClear;
