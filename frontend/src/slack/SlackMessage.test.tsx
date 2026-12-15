@@ -46,6 +46,16 @@ it('lays a message out as Slack does: styles, links, mentions by name, lists, qu
   expect(html).toContain('<pre>ERROR 403\nat Hive</pre>');
 });
 
+it('turns a section\'s blank lines into paragraphs and drops the line breaks at its ends, as after a list', () => {
+  const after = JSON.stringify({ blocks: [{ type: 'rich_text', elements: [
+    { type: 'rich_text_list', style: 'ordered', elements: [{ type: 'rich_text_section', elements: [text('one')] }] },
+    { type: 'rich_text_section', elements: [text('\nCould someone look?\n\n  \nHappy to '), { type: 'link', url: 'https://x.example/1', text: 'fix' }, text(' it.\nThanks!\n')] },
+  ] }] });
+  const html = renderToStaticMarkup(<SlackMessage text="" blocks={after} names={{}} />);
+  expect(html).toContain('</ol><p><span>Could someone look?</span></p><p><span>Happy to </span>');
+  expect(html).toContain('<span> it.\nThanks!</span></p>');
+});
+
 it('shows a forward under its message, a file as a row, and words alone without Slack\'s structure', () => {
   const forward = JSON.stringify({ attachments: [{ is_share: true, author_name: 'Priya', text: 'Deploy at 5' }],
     files: [{ id: 'F1', name: 'notes.pdf', filetype: 'pdf', mimetype: 'application/pdf', permalink: 'https://acme.slack.com/files/F1' }] });
