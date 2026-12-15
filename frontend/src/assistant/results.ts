@@ -48,9 +48,13 @@ export type DigestReview = {
   /** The development task that wrote the pull request, which takes findings to fix. */
   fixTask: string | null;
 };
-/** `options` are the answers a not-ready turn's question offers, as buttons. */
+/**
+ * `options` are the answers a not-ready turn's question offers, as buttons. A question also carries what its task was first asked, which
+ * may hold the messages it is about, and the agent's answer in the turn it is about.
+ */
 export type ResultDigest = {
   noticeId: string; host: 'GitHub' | 'GitLab'; pull: DigestPull | null; review: DigestReview | null; report: string | null; options: string[];
+  asked: string | null; answer: string | null;
 };
 
 const strings = (value: unknown): string[] => list(value).map(item => text(item));
@@ -103,7 +107,7 @@ export function parseDigests(value: unknown): ResultDigest[] {
     const digest = object(item, 'digest');
     return {
       noticeId: text(digest.noticeId), host: digest.host === 'GitLab' ? 'GitLab' : 'GitHub', pull: parsePull(digest.pull), review: parseReview(digest.review),
-      report: optionalText(digest.report), options: strings(digest.options),
+      report: optionalText(digest.report), options: strings(digest.options), asked: optionalText(digest.asked), answer: optionalText(digest.answer),
     };
   });
 }

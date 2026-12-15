@@ -17,10 +17,12 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.DevelopmentTurnOrigin;
+import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TurnId;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentQuestion;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultReport;
+import io.github.shiftinglabs.shifting.app.agent.runtime.TaskRequests;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.core.domain.DiffFile;
@@ -68,7 +70,8 @@ class TestResultDigestService
     private final CredentialService credentials = mock(CredentialService.class);
     private final AgentTurnStore turns = mock(AgentTurnStore.class);
     private final ReviewDraftStore drafts = mock(ReviewDraftStore.class);
-    private final ResultDigestService service = new ResultDigestService(workspaces, reviews, pullRequests, details, credentials, turns, drafts);
+    private final TaskRequests requests = mock(TaskRequests.class);
+    private final ResultDigestService service = new ResultDigestService(workspaces, reviews, pullRequests, details, credentials, turns, drafts, requests);
 
     @Test
     void aReviewSaysWhatItReadRanAndFoundAtTheRevisionItReviewed()
@@ -236,6 +239,30 @@ class TestResultDigestService
 
         assertThat(digest.report()).contains("Two callers still read the old setting name.");
         assertThat(digest.options()).containsExactly("Keep it", "Remove it");
+    }
+
+    @Test
+    void aQuestionsDigestCarriesWhatTheTaskWasAskedAndTheAnswerItIsAbout()
+    {
+        TaskId task = TaskId.random();
+        TurnId turnId = TurnId.random();
+        AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(INLINE));
+        when(turn.id()).thenReturn(turnId);
+        when(turn.taskId()).thenReturn(task);
+        when(turn.developmentResult()).thenReturn(Optional.of(new DevelopmentResultReport(false, Optional.of("Investigation only; nothing to publish."))));
+        when(turns.find(turnId)).thenReturn(Optional.of(turn));
+        when(requests.read(task)).thenReturn(ImmutableList.of(
+                new TaskRequests.Request("first", NOW, "Why does this UPDATE fail? Draft my reply.", Optional.of("It fails because the column is varchar.")),
+                new TaskRequests.Request(turnId.toString(), NOW, "Add the error to the draft", Optional.of("The draft, with the error: …"))));
+
+        ResultDigest asked = service.digest(new ResultDigestService.Request("question:" + turnId, "workspace", Optional.empty(), Optional.empty(), Optional.of(turnId.toString())));
+
+        assertThat(asked.asked()).contains("Why does this UPDATE fail? Draft my reply.");
+        assertThat(asked.answer()).contains("The draft, with the error: …");
+        assertThat(asked.report()).contains("Investigation only; nothing to publish.");
+        ResultDigest finished = service.digest(request(Optional.empty(), Optional.empty(), Optional.of(turnId.toString())));
+        assertThat(finished.asked()).isEmpty();
+        assertThat(finished.answer()).isEmpty();
     }
 
     private static ResultDigestService.Request request(Optional<String> reviewId, Optional<String> pullRequest, Optional<String> turnId)

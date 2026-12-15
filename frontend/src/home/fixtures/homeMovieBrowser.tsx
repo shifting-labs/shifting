@@ -60,7 +60,7 @@ const QUESTION: AppNotice = { delivery: 'INTERRUPT', deliveryReason: 'A decision
   pullRequest: `${REPO}#58`, pullRequestTitle: null, changes: null, message: 'Keep max_retries working for one more release?', repository: REPO,
   laneId: 'claude', occurredAt: ago(12) };
 const KEEP = 'Keep it for one more release';
-const DIGEST: ResultDigest = { noticeId: QUESTION.id, host: 'GitHub', pull: null, review: null, report: null, options: [KEEP, 'Remove it'] };
+const DIGEST: ResultDigest = { noticeId: QUESTION.id, host: 'GitHub', pull: null, review: null, report: null, options: [KEEP, 'Remove it'], asked: null, answer: null };
 const START = pick({ ref: 'work:w7', reason: 'unfinished', action: 'start', title: 'Paginate the audit log export', why: 'Next in Audit log',
   where: 'Audit log · 2/5', target: target('WORK', { id: 'w7' }) });
 const REVIEW = pick({ ref: `pr:${REPO}#64`, reason: 'asked', action: 'review', title: 'Add a metadata cache', why: 'riley asked for your review',
