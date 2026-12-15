@@ -317,7 +317,8 @@ final class Picks
                     .map(ignored -> saying(item(mine.ref(), Reason.UNFINISHED, Action.MARK_READY, mine.title(), info, info.at(), Optional.empty(), size, Optional.empty()),
                             "Your draft; checks pass"));
         }
-        boolean ready = mine.review().decision().filter("approved"::equals).isPresent() && !mine.mergeBlocked() && mine.mergeable().orElse(true);
+        // One already in the merge queue waits on the queue, not on the user.
+        boolean ready = mine.review().decision().filter("approved"::equals).isPresent() && !mine.mergeBlocked() && !mine.queued() && mine.mergeable().orElse(true);
         // Failing checks were handled above; the line says what the checks show, so running ones never read as passed.
         String why = switch (mine.ci().orElse("none")) {
             case "passing" -> "Approved, and checks pass";

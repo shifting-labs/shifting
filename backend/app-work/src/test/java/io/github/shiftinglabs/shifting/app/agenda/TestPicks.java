@@ -289,6 +289,12 @@ class TestPicks
     }
 
     @Test
+    void anApprovedChangeInTheMergeQueueAsksNothing()
+    {
+        assertThat(ownItem(approved("pr:owner/gateway#612", true), PickSettings.DEFAULT)).isEmpty();
+    }
+
+    @Test
     void anApprovedChangeSaysWhatItsChecksShow()
     {
         assertThat(approvedWhy(Optional.of("pending"))).isEqualTo("Approved; checks are running");
@@ -369,7 +375,7 @@ class TestPicks
     private static Mine own(Optional<AgendaSnapshot.Feedback> feedback, Optional<Boolean> mergeable, boolean draft)
     {
         return new Mine("pr:owner/gateway#612", "Route reads by client tags", draft, new AgendaSnapshot.Review(Optional.empty(), ImmutableList.of(), ImmutableList.of("sam")),
-                Optional.of("passing"), ImmutableList.of(), mergeable, false, Optional.empty(), Optional.empty(), 30, feedback);
+                Optional.of("passing"), ImmutableList.of(), mergeable, false, false, Optional.empty(), Optional.empty(), 30, feedback);
     }
 
     private Optional<AgendaItem> ownItem(Mine own, PickSettings settings)
@@ -393,7 +399,7 @@ class TestPicks
     private String approvedWhy(Optional<String> checks)
     {
         Mine approved = approved("pr:owner/gateway#612");
-        return ownItem(new Mine(approved.ref(), approved.title(), false, approved.review(), checks, ImmutableList.of(), Optional.of(true), false, Optional.empty(),
+        return ownItem(new Mine(approved.ref(), approved.title(), false, approved.review(), checks, ImmutableList.of(), Optional.of(true), false, false, Optional.empty(),
                 Optional.empty(), 30, Optional.empty()), PickSettings.DEFAULT).orElseThrow().why();
     }
 
@@ -437,8 +443,13 @@ class TestPicks
 
     private static Mine approved(String ref)
     {
+        return approved(ref, false);
+    }
+
+    private static Mine approved(String ref, boolean queued)
+    {
         return new Mine(ref, "Route reads by client tags", false, new AgendaSnapshot.Review(Optional.of("approved"), ImmutableList.of("sam"), ImmutableList.of()),
-                Optional.of("passing"), ImmutableList.of(), Optional.of(true), false, Optional.empty(), Optional.empty(), 30, Optional.empty());
+                Optional.of("passing"), ImmutableList.of(), Optional.of(true), false, queued, Optional.empty(), Optional.empty(), 30, Optional.empty());
     }
 
     private void pull(int number, String repository, String area, Instant at)

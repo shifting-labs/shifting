@@ -203,8 +203,6 @@ function MergeWorkPull({ pr, multiple }: { pr: WorkPr; multiple: boolean }) {
       submitted.current = false;
       return;
     }
-    // A refresh failure must not turn an accepted merge into a retryable write.
-    await window.bridge.refreshPullRequestDetailByRef(pr.repo, pr.number, undefined, undefined, route).catch(() => {});
     window.dispatchEvent(new Event('shifting:pr-attention-updated'));
   };
   return (

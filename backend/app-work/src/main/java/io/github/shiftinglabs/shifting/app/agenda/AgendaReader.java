@@ -222,7 +222,7 @@ public class AgendaReader
         changes.addAll(read("Jira changes", () -> ticketChanges(tickets, since, refs), ImmutableList.of()));
         changes.sort(Comparator.comparing(Change::at).reversed());
 
-        List<Mine> mine = mine(involved, viewer, latest, pulls.failing(), taskByPull);
+        List<Mine> mine = mine(involved, viewer, latest, pulls.failing(), pulls.queued(), taskByPull);
         List<Ask> asks = new ArrayList<>();
         asks.addAll(pullRequestAsks(involved, viewer, pulls.mentioned(), latest, pulls.afterReview(), circles));
         List<Other> issues = new ArrayList<>();
@@ -281,7 +281,7 @@ public class AgendaReader
             asks.addAll(issueAsks(workspace, open, login, ImmutableList.of(), refs, snoozed));
         }
         asks.addAll(ticketAsks(tickets(snoozed), refs));
-        return new Waiting(asks, mine(pulls.involved(), viewer, pulls.latest(), pulls.failing(), ImmutableMap.of()), refs, rows);
+        return new Waiting(asks, mine(pulls.involved(), viewer, pulls.latest(), pulls.failing(), pulls.queued(), ImmutableMap.of()), refs, rows);
     }
 
     /** The Jira tickets assigned to the user, as the last read stored them, without the snoozed ones. */
@@ -321,11 +321,14 @@ public class AgendaReader
             refs.putIfAbsent(AgendaRefs.pull(pr.repo(), pr.number()), new RefInfo(Optional.ofNullable(pr.activityAt()).or(() -> Optional.ofNullable(pr.updatedAt())),
                     workspace, AgendaTarget.pull(pr.id(), pr.repo(), pr.number(), workspace)));
         }
-        return new Pulls(candidates, involved, mentioned, afterReview, failing, latest);
+        Set<Long> own = involved.stream().filter(pr -> pr.mine(viewer)).map(PullRequest::id).collect(toImmutableSet());
+        Set<Long> queued = read("merge queue", () -> details.findStates(own).entrySet().stream().filter(entry -> entry.getValue().queued()).map(Map.Entry::getKey)
+                .collect(toImmutableSet()), ImmutableSet.of());
+        return new Pulls(candidates, involved, mentioned, afterReview, failing, latest, queued);
     }
 
     private record Pulls(List<PullRequest> candidates, List<PullRequest> involved, Set<Long> mentioned, Map<Long, List<PrCommitLine>> afterReview,
-            Map<Long, List<String>> failing, Map<Long, PrActivitySummary> latest) {}
+            Map<Long, List<String>> failing, Map<Long, PrActivitySummary> latest, Set<Long> queued) {}
 
     private List<Change> pullRequestChanges(List<PullRequest> involved, Map<Long, PrActivitySummary> latest, Instant since, Optional<String> viewer)
     {
@@ -423,7 +426,7 @@ public class AgendaReader
     }
 
     private static List<Mine> mine(List<PullRequest> involved, Optional<String> viewer, Map<Long, PrActivitySummary> latest, Map<Long, List<String>> failing,
-            Map<String, String> taskByPull)
+            Set<Long> queued, Map<String, String> taskByPull)
     {
         return involved.stream()
                 .filter(pr -> pr.mine(viewer) && open(pr))
@@ -435,8 +438,8 @@ public class AgendaReader
                     return new Mine(ref, clip(pr.title(), TITLE), pr.draft(), review,
                             Optional.ofNullable(pr.ciStatus()).map(status -> lower(status.name())),
                             failing.getOrDefault(pr.id(), ImmutableList.of()).stream().limit(CHECKS).collect(toImmutableList()),
-                            Optional.ofNullable(pr.mergeable()), pr.mergeBlocked(), Optional.ofNullable(pr.activityAt()), Optional.ofNullable(taskByPull.get(ref)),
-                            pr.additions() + pr.deletions(), feedback(pr, Optional.ofNullable(latest.get(pr.id())), viewer));
+                            Optional.ofNullable(pr.mergeable()), pr.mergeBlocked(), queued.contains(pr.id()), Optional.ofNullable(pr.activityAt()),
+                            Optional.ofNullable(taskByPull.get(ref)), pr.additions() + pr.deletions(), feedback(pr, Optional.ofNullable(latest.get(pr.id())), viewer));
                 })
                 .sorted(Comparator.comparingInt(AgendaReader::mineOrder))
                 .collect(toImmutableList());
@@ -462,7 +465,7 @@ public class AgendaReader
         if (pr.ci().filter("failing"::equals).isPresent() || pr.mergeable().filter(mergeable -> !mergeable).isPresent()) {
             return 1;
         }
-        if (pr.review().decision().filter("approved"::equals).isPresent() && !pr.mergeBlocked()) {
+        if (pr.review().decision().filter("approved"::equals).isPresent() && !pr.mergeBlocked() && !pr.queued()) {
             return 2;
         }
         return 3;
