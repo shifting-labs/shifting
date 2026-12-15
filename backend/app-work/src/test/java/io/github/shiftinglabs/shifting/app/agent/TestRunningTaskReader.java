@@ -325,6 +325,31 @@ class TestRunningTaskReader
     }
 
     @Test
+    void keepsADevelopmentTaskRunningWhileItsCiRunWatchesThePullRequest()
+    {
+        AgentTask task = task(true);
+        String sha = "a".repeat(40);
+        RepoRef repo = new RepoRef("owner", "repo");
+        CiAutofixRun run = CiAutofixRun.create(CiAutofixRunId.random(), "ci", new CiAutofixRun.Scope(new PullRequestRef("owner", "repo", 42), repo,
+                "workspace", repo, "user", "feature", "main", "codex", Optional.of(task.id().toString())), sha, sha, sha,
+                new CiAutofixRun.Authorization(NOW), NOW);
+        show(task, turn(task, NOW.minusSeconds(60)).finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW));
+        when(ciFixes.listByParentTaskId(task.id().toString())).thenReturn(ImmutableList.of(run));
+        assertThat(reader.current()).singleElement().satisfies(item -> {
+            assertThat(item.kind()).isEqualTo(Kind.TASK);
+            assertThat(item.status()).isEqualTo(Status.RUNNING);
+            assertThat(item.expiresAt()).isEmpty();
+        });
+        when(ciFixes.listByParentTaskId(task.id().toString())).thenReturn(ImmutableList.of(run.pause(CiAutofixRun.PauseReason.TURN_FAILED, "Paused", NOW)));
+        assertThat(reader.current()).singleElement().extracting(RunningTask::status).isEqualTo(Status.WAITING);
+        when(ciFixes.listByParentTaskId(task.id().toString())).thenReturn(ImmutableList.of(run.finish(CiAutofixRun.FinishReason.GREEN, "Passed", NOW)));
+        assertThat(reader.current()).singleElement().satisfies(item -> {
+            assertThat(item.status()).isEqualTo(Status.COMPLETED);
+            assertThat(item.expiresAt()).contains(NOW.plus(Duration.ofHours(8)));
+        });
+    }
+
+    @Test
     void linksADevelopmentTaskToThePullRequestItOwns()
     {
         AgentTask task = task(true);
