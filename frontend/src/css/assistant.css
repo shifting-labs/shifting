@@ -1941,6 +1941,8 @@
 /* A web page asks about itself from its own toolbar, so while one is open, full, floating or beside, the bar and its pills step away;
    ⌘J still lifts the bar, which leaves the page. */
 .browser-workspace.is-browsing > .ask-dock { visibility: hidden; }
+/* A pull request's review sheet holds the window's top right while it's open, and can sit in a zoom card's layer under the dock. */
+.browser-workspace:has(.pr-sheet-overlay) > .ask-dock { visibility: hidden; }
 .ask-bar {
   --ask-rest: 300px;
   --island-open: min(640px, calc(100vw - 24px));
