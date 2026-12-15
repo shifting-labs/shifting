@@ -1392,7 +1392,8 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
     held({ pending: step.reviews ? 'Starting review' : step.reruns ? 'Rerunning checks' : 'Starting', done: step.reviews ? 'Review started' : step.reruns ? 'Checks rerun' : 'Started',
       icon: step.icon, tone: 'link' }, step.perform);
   };
-  const dismiss = () => held({ pending: 'Dismissing', done: 'Dismissed', icon: EyeOff, tone: 'muted' }, async () => {
+  // Got it: out until the item is read again after newer activity.
+  const gotIt = (words: HoldWords) => held(words, async () => {
     await window.bridge.gotItPick(item.ref);
     today.reload();
   });
@@ -1574,10 +1575,16 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
           </Button>
         )}
         <QueueHold itemRef={item.ref} canPush={item.target.kind === 'PULL'} checks={checks} today={today} hold={held} />
-        {/* Only an ask is read again, so only there can Dismiss promise the card comes back. */}
-        {item.reason === 'asked' && (
-          <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Nothing for you to do; it comes back if someone writes again" onClick={dismiss}>
+        {/* Only an ask or the user's own pull request is read again, so only there can Dismiss or Done promise the card comes back. */}
+        {item.reason === 'asked' ? (
+          <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Nothing for you to do; it comes back if someone writes again"
+            onClick={() => gotIt({ pending: 'Dismissing', done: 'Dismissed', icon: EyeOff, tone: 'muted' })}>
             <EyeOff size={14} aria-hidden="true" />Dismiss
+          </Button>
+        ) : card.group === 'work' && (
+          <Button variant="ghost" size="sm" type="button" className="upfront-button" title="You did this; it comes back if someone writes again"
+            onClick={() => gotIt(PICK_WORDS.done)}>
+            <Check size={14} aria-hidden="true" />Done
           </Button>
         )}
         <MoreMenu options={[{ id: 'less', label: 'Not interested', icon: <CircleMinus size={14} aria-hidden="true" />, hint: 'out for a year',

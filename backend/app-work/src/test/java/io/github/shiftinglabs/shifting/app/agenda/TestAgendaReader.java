@@ -39,6 +39,7 @@ import io.github.shiftinglabs.shifting.core.domain.IssueEpic;
 import io.github.shiftinglabs.shifting.core.domain.PrActivitySummary;
 import io.github.shiftinglabs.shifting.core.domain.PrCommitLine;
 import io.github.shiftinglabs.shifting.core.domain.PrRawDetail;
+import io.github.shiftinglabs.shifting.core.domain.PrStateSummary;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
@@ -178,6 +179,17 @@ class TestAgendaReader
         assertThat(snapshot.mine()).extracting(AgendaSnapshot.Mine::ref).containsExactly("pr:owner/repository#31402");
         // Approved is not ready to merge while GitHub blocks the merge.
         assertThat(snapshot.mine().getFirst().mergeBlocked()).isTrue();
+    }
+
+    @Test
+    void readsWhetherTheUsersPullRequestWaitsInTheMergeQueue()
+    {
+        PullRequest queued = pullRequest(31402, "me", PullRequest.Origin.AUTHORED, ImmutableList.of(), "APPROVED", 30, 4);
+        when(credentials.cachedLogin()).thenReturn(Optional.of("me"));
+        when(pullRequests.listAttentionCandidates()).thenReturn(ImmutableList.of(queued));
+        when(details.findStates(ImmutableSet.of(queued.id()))).thenReturn(ImmutableMap.of(queued.id(), new PrStateSummary("open", false, true)));
+
+        assertThat(reader().waiting().mine()).extracting(AgendaSnapshot.Mine::queued).containsExactly(true);
     }
 
     @Test

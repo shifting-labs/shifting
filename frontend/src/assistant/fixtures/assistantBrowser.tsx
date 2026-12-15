@@ -1324,8 +1324,9 @@ async function actsOnAPullRequestFromItsCard(): Promise<void> {
     assert(merging.some(button => button.textContent === 'Merging…') && merging.every(button => button.disabled), 'While it merges, the button says so and none can be pressed');
     release();
     await settle();
-    assert(JSON.stringify(steps.at(-1)) === '["merge",31377,"owner/repository",31377,"default","abc123","ws1"]' && refusal('#31377') === undefined,
-      `Once ready, it merges only the head commit the check saw: ${JSON.stringify(steps.at(-1))}`);
+    // Read again after the merge, so a queued merge is stored and its card in Decide leaves.
+    assert(JSON.stringify(steps.slice(-2)) === '[["merge",31377,"owner/repository",31377,"default","abc123","ws1"],["refresh"]]' && refusal('#31377') === undefined,
+      `Once ready, it merges only the head commit the check saw, then reads the pull request again: ${JSON.stringify(steps.slice(-2))}`);
 
     press('Close #31402');
     await settle();
@@ -1859,7 +1860,8 @@ async function preparesTheStepOfEachQueueItem(): Promise<void> {
     await settle();
     await settle();
     const card = element<HTMLElement>('.upfront-pick[aria-label="Retry the commit on conflict"]', ready.host, 'Decide shows the approved change');
-    assert(buttonIn(card, 'Merge') !== undefined && buttonIn(card, 'Dismiss') === undefined, `An approved change offers Merge, and no Dismiss that might hide it for good: ${card.textContent}`);
+    assert(buttonIn(card, 'Merge') !== undefined && buttonIn(card, 'Dismiss') === undefined && buttonIn(card, 'Done')?.title.includes('comes back if someone writes again') === true,
+      `An approved change of the user's offers Merge, and Done says when it comes back: ${card.textContent}`);
     const chore = element<HTMLElement>('.upfront-chore', card, 'Merging says it is a chore');
     assert(chore.textContent === 'Chore' && chore.title.includes('Merge when ready') === true, `The chore says how it can leave the user’s hands: ${chore.title}`);
   }
