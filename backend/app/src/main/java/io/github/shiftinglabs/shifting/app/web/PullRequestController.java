@@ -23,7 +23,6 @@ import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.core.domain.DiffCommit;
 import io.github.shiftinglabs.shifting.core.domain.DiffFile;
 import io.github.shiftinglabs.shifting.core.domain.DiffFileContent;
-import io.github.shiftinglabs.shifting.core.domain.MergeResult;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestCheckLog;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
@@ -32,7 +31,6 @@ import io.github.shiftinglabs.shifting.core.domain.PullRequestPage;
 import io.github.shiftinglabs.shifting.core.domain.RepoUser;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryLabel;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -397,28 +395,5 @@ public class PullRequestController
     {
         pullRequests.setReviewThreadResolved(pullRequests.prepareRead(route, repo, number), commentId, request.resolved());
         return ImmutableMap.of("result", request.resolved() ? "resolved" : "unresolved");
-    }
-
-    @DeleteMapping("/prs/merge-queue")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void removeFromMergeQueue(
-            @RequestParam("repo") String repo,
-            @RequestParam("number") int number,
-            @RequestParam(value = "autoMerge", defaultValue = "false") boolean autoMerge,
-            PullRequestRoute route)
-    {
-        pullRequests.removeFromMergeQueue(pullRequests.prepareRead(route, repo, number), autoMerge);
-    }
-
-    @PostMapping("/prs/merge")
-    public MergeResult merge(
-            @RequestParam("repo") String repo,
-            @RequestParam("number") int number,
-            @RequestParam("id") long prId,
-            @RequestParam("headSha") String headSha,
-            @RequestParam(value = "strategy", required = false) String strategy,
-            PullRequestRoute route)
-    {
-        return pullRequests.mergePullRequest(pullRequests.prepareRead(route, repo, number), prId, strategy, headSha);
     }
 }

@@ -211,6 +211,8 @@ const bridge: Bridge = {
   betterWords: invoke('agent:better-words'),
   commentWords: invoke('agent:comment-words'),
   mergePr: invoke('prs:merge'),
+  fetchLocalMerge: invoke('prs:local-merge'),
+  cancelLocalMerge: invoke('prs:local-merge:cancel'),
   removePrFromMergeQueue: invoke('prs:merge-queue:remove'),
 
   listHostingAccounts: invoke('hosting:accounts'),

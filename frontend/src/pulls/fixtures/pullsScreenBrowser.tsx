@@ -19,7 +19,7 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import { workspaceFixture } from '../../workspaces/fixtures/workspace';
-import type { AgentStreamMessage, AgentTaskDto, AgentTurnDto, Bridge, DiffCommitDto, DiffFileDto, InlineReviewCommentDto, PullRequestDetailDto, PullRequestDto, PullRequestPageDto,
+import type { AgentStreamMessage, AgentTaskDto, AgentTurnDto, Bridge, DiffCommitDto, DiffFileDto, InlineReviewCommentDto, LocalMergeDto, PullRequestDetailDto, PullRequestDto, PullRequestPageDto,
   PullRequestTaskLink, StartAgentTurnRequest } from '../../types';
 import { SUMMARY_REQUEST, type TaskDiscussionDto } from '../../agents/discussions/contracts';
 import PullOverview, { requestPullComment } from '../PullOverview';
@@ -625,14 +625,31 @@ export async function runMergeWhenReady(): Promise<string> {
   const originalBridge = window.bridge;
   const merges: Parameters<Bridge['mergePr']>[] = [];
   const removals: Parameters<Bridge['removePrFromMergeQueue']>[] = [];
+  const cancellations: Parameters<Bridge['cancelLocalMerge']>[] = [];
+  const timers = controlTimers(5_000);
+  const waiting: LocalMergeDto = { state: 'WAITING', headSha: 'displayed-head', message: 'Waiting for checks. Keep Shifting running.' };
+  let local: LocalMergeDto | null = null;
+  let delayedStatus: Promise<LocalMergeDto | null> | undefined;
+  let fallback = false;
   let merging = Promise.withResolvers<void>();
   let queue = true;
   let refreshes = 0;
   const bridge = {
-    mergePr: (...args) => { merges.push(args); return merging.promise; },
+    mergePr: async (...args) => {
+      merges.push(args);
+      await merging.promise;
+      if (fallback) local = waiting;
+      return { merged: args[3] === 'default', queued: queue, autoMergeEnabled: !queue && !fallback && args[3] === 'when-ready',
+        localQueued: fallback, message: local?.message ?? '', sha: null };
+    },
+    fetchLocalMerge: async id => {
+      assert(id === running.id, 'Only this PR’s local queue entry may be read');
+      return delayedStatus ?? local;
+    },
+    cancelLocalMerge: async (...args) => { cancellations.push(args); local = null; },
     removePrFromMergeQueue: async (...args) => { removals.push(args); },
     fetchMergeMode: async () => ({ mergeQueue: queue }),
-  } satisfies Pick<Bridge, 'mergePr' | 'removePrFromMergeQueue' | 'fetchMergeMode'>;
+  } satisfies Pick<Bridge, 'mergePr' | 'removePrFromMergeQueue' | 'fetchMergeMode' | 'fetchLocalMerge' | 'cancelLocalMerge'>;
   Object.assign(window, { bridge: { ...originalBridge, ...bridge } });
   const render = (detail: PullRequestDetailDto, key: string) => flushSync(() => root.render(
     <MergeBox key={key} pr={pr} detail={detail} onRefresh={async () => { refreshes++; }} onDetailUpdate={() => {}} />,
@@ -670,26 +687,74 @@ export async function runMergeWhenReady(): Promise<string> {
     assert(removals.length === 1 && JSON.stringify(removals[0]) === JSON.stringify([running.repo, running.number, true]),
       'Cancelling a waiting merge must disable auto-merge once rather than dequeue');
 
+    fallback = true;
+    const previousRefreshes = refreshes;
+    render(running, 'fallback');
+    await until(() => !!button('Merge when ready'), 'Running checks offer Merge when ready');
+    button('Merge when ready')?.click();
+    await until(() => button('Cancel')?.disabled === false, 'The local queue offers Cancel after GitHub declines auto-merge');
+    assert(host.textContent?.includes('Queued in Shifting') && host.textContent.includes(waiting.message) && !host.textContent.includes('Auto-merge on'),
+      'The box identifies who is waiting and says to keep Shifting running');
+    assert(refreshes === previousRefreshes, 'Cancel is available without waiting for a remote refresh');
+    const stale = Promise.withResolvers<LocalMergeDto>();
+    delayedStatus = stale.promise;
+    assert(timers.tick() === 1, 'One read follows the local queue');
+    delayedStatus = undefined;
+    button('Cancel')?.click();
+    button('Cancel')?.click();
+    await until(() => !!button('Merge when ready'), 'Cancellation releases the merge action');
+    stale.resolve(waiting);
+    await settle();
+    assert(JSON.stringify(cancellations) === JSON.stringify([[pr.id, waiting.headSha]]) && removals.length === 1 && !button('Cancel') && timers.tick() === 0,
+      'Cancel the exact local entry once, ignore stale replies and leave GitHub alone');
+
+    local = waiting;
+    render(passing, 'reopened');
+    await until(() => button('Cancel')?.disabled === false, 'Reopening after checks pass still finds the local queue');
+    assert(!button('Merge'), 'A queued PR cannot also be merged directly');
+    local = { ...waiting, state: 'SENDING', message: 'Sending to GitHub…' };
+    timers.tick();
+    await until(() => button('Cancel')?.disabled === true && host.textContent?.includes('Sending to GitHub…') === true, 'Cancel is disabled once the merge is on its way');
+    const before = refreshes;
+    local = null;
+    timers.tick();
+    await until(() => refreshes === before + 1 && !button('Cancel'), 'The PR refreshes when GitHub takes over');
+    assert(timers.tick() === 0, 'The local poll ends after handoff');
+
+    local = waiting;
+    render(running, 'failure');
+    await until(() => !!button('Cancel'), 'A local entry is restored during CI');
+    local = { ...waiting, state: 'STOPPED', message: 'Merge stopped because checks failed.' };
+    timers.tick();
+    await until(() => host.textContent?.includes('Merge stopped because checks failed.') === true, 'The box explains why the merge stopped');
+    assert(!button('Cancel') && Number(merges.length) === 3 && timers.tick() === 0, 'Stopped merges are never resubmitted by polling');
+    render({ ...running, headSha: 'new-head' }, 'failure');
+    await settle();
+    assert(!host.textContent?.includes('Merge stopped'), 'A new head does not inherit the older commit’s failure');
+
+    local = null;
+    fallback = false;
     merging = Promise.withResolvers<void>();
     render(passing, 'direct');
     await until(() => button('Merge') !== undefined, 'Without a queue, passing checks offer Merge');
     button('Merge')?.click();
     await settle();
-    assert(Number(merges.length) === 2 && host.textContent?.includes(`Merge #${passing.number} into ${passing.baseRef}?`), 'Merge first asks in the box');
+    assert(Number(merges.length) === 3 && host.textContent?.includes(`Merge #${passing.number} into ${passing.baseRef}?`), 'Merge first asks in the box');
     assert(document.activeElement === button('Cancel'), 'The confirm starts on Cancel');
     button('Cancel')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     await settle();
-    assert(button('Cancel') === undefined && Number(merges.length) === 2, 'Escape cancels the confirm without merging');
+    assert(button('Cancel') === undefined && Number(merges.length) === 3, 'Escape cancels the confirm without merging');
     button('Merge')?.click();
     await settle();
     button('Merge')?.click();
     await settle();
-    assert(Number(merges.length) === 3 && merges[2][3] === 'default', 'The second Merge merges directly');
+    assert(Number(merges.length) === 4 && merges[3][3] === 'default', 'The second Merge merges directly');
     return 'Merge when ready schedules and cancels during CI, and direct merge asks first';
   }
   finally {
     merging.resolve();
     dispose();
+    timers.restore();
     Object.assign(window, { bridge: originalBridge });
   }
 }

@@ -91,6 +91,18 @@ class TestGitHubDeliveryChecks
     }
 
     @Test
+    void stopsOnAFailedRollupEvenWhenIndividualResultsStillShowSuccess()
+    {
+        Fixture fixture = fixture();
+        ObjectNode response = response(checkRun("build", "COMPLETED", "SUCCESS", 123, false), 1, false);
+        ((ObjectNode) pr(response).path("statusCheckRollup")).put("state", "FAILURE");
+        fixture.expect(response, "[]");
+
+        assertThat(fixture.client().fetchDeliveryChecks("token", PR).failures()).singleElement().asString().contains("FAILURE");
+        fixture.verify();
+    }
+
+    @Test
     void reportsThirdPartyFailuresWithoutInventingAnActionsRepair()
     {
         for (String state : ImmutableList.of("FAILURE", "ERROR")) {

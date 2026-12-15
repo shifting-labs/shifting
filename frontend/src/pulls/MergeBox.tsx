@@ -20,7 +20,7 @@ import { relativeTime } from '@shifting/ui/relativeTime';
 import { pullRequestAttentionKey } from '../home/attention';
 import { recordAttentionAction } from '../home/useAttentionVisit';
 import { errorMessage } from '../errorMessage';
-import type { PullRequestDetailDto, PullRequestDto } from '../types';
+import type { LocalMergeDto, MergeResultDto, PullRequestDetailDto, PullRequestDto } from '../types';
 import type { PullDetailUpdater } from './pullDetail';
 import { usePullRequestBridge } from './PullRequestWorkspace';
 import MergeQueueRemoval from './MergeQueueRemoval';
@@ -90,11 +90,12 @@ export function checkJobId(check: CheckRun): number | null {
 
 type Action =
   | { kind: 'merged' } | { kind: 'queued'; at: string | null } | { kind: 'auto' } | { kind: 'draft' }
+  | { kind: 'local'; entry: LocalMergeDto }
   | { kind: 'blocked'; reason: string } | { kind: 'comments'; count: number }
   | { kind: 'loading' } | { kind: 'unavailable' } | { kind: 'when-ready'; queue: boolean } | { kind: 'merge' };
 
 /** The one action the box offers for where the pull request stands; null draws no action row. */
-export function mergeAction(detail: PullRequestDetailDto, mergeQueue: boolean | null | undefined): Action | null {
+export function mergeAction(detail: PullRequestDetailDto, mergeQueue: boolean | null | undefined, local?: LocalMergeDto | null): Action | null {
   const state = detail.state?.toLowerCase();
   if (state === 'merged') return { kind: 'merged' };
   if (state !== 'open') return null;
@@ -102,6 +103,7 @@ export function mergeAction(detail: PullRequestDetailDto, mergeQueue: boolean | 
     return { kind: 'queued', at: detail.recentActivity.filter(item => item.eventType === 'added_to_merge_queue').at(-1)?.timestamp ?? null };
   }
   if (isAutoMergeEnabled(detail.recentActivity)) return { kind: 'auto' };
+  if (local && local.state !== 'STOPPED') return { kind: 'local', entry: local };
   if (detail.draft) return { kind: 'draft' };
   if (!detail.viewerCanWrite) return null;
   const { pending, failing, unresolved } = mergeStatus(detail);
@@ -110,7 +112,6 @@ export function mergeAction(detail: PullRequestDetailDto, mergeQueue: boolean | 
   if (unresolved > 0) return { kind: 'comments', count: unresolved };
   if (mergeQueue === undefined) return { kind: 'loading' };
   if (mergeQueue === null) return { kind: 'unavailable' };
-  // Without a queue, running checks turn the action into auto-merge: GitHub merges once they pass.
   return mergeQueue || pending > 0 ? { kind: 'when-ready', queue: mergeQueue } : { kind: 'merge' };
 }
 
@@ -131,24 +132,62 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, confli
   const bridge = usePullRequestBridge();
   const [checksOpen, setChecksOpen] = useState(false);
   const [mergeQueue, setMergeQueue] = useState<boolean | null | undefined>(undefined);
+  const [local, setLocal] = useState<LocalMergeDto | null>();
+  const [localUnavailable, setLocalUnavailable] = useState(false);
   const [modeAttempt, setModeAttempt] = useState(0);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rerunRequested, setRerunRequested] = useState(false);
   // GitHub's timeline can lag the write, so the button keeps its sent state until the refresh shows the PR queued.
-  const [scheduling, setScheduling] = useState<'sending' | 'sent' | null>(null);
+  const [scheduling, setScheduling] = useState<'sending' | 'queued' | 'auto' | null>(null);
   const inFlight = useRef(false);
+  const refreshAfterMerge = useRef(onRefresh);
   const state = detail.state?.toLowerCase();
   const live = state === 'open';
   const conflicts = live && hasMergeConflicts(detail);
   const queued = isQueued(detail.recentActivity);
   const autoMerge = !queued && isAutoMergeEnabled(detail.recentActivity);
-  const needsMode = live && !detail.draft && detail.viewerCanWrite && !queued && !autoMerge && !conflicts;
-  const action = mergeAction(detail, needsMode ? mergeQueue : null);
+  const checkLocal = live && !queued && !autoMerge;
+  const following = local != null && local.state !== 'STOPPED';
+  const needsMode = checkLocal && !detail.draft && detail.viewerCanWrite && !conflicts && !following;
+  const mode = !needsMode || localUnavailable ? null : local === undefined ? undefined : mergeQueue;
+  const action = mergeAction(detail, mode, local);
   const lastRemoval = live && !queued && !autoMerge ? detail.recentActivity.filter(item => item.eventType === 'removed_from_merge_queue').at(-1) : undefined;
   const failingJobs = detail.checkRuns.some(check => check.category === 'failing' && checkJobId(check) !== null);
   const canRerun = live && detail.viewerCanWrite && failingJobs;
+
+  useEffect(() => { refreshAfterMerge.current = onRefresh; }, [onRefresh]);
+
+  // Shifting's queue is local to this session. Reopening the PR must also find it once checks pass.
+  useEffect(() => {
+    if (!checkLocal) { setLocal(undefined); return; }
+    if (busy) return;
+    let cancelled = false;
+    let timer: number;
+    const read = async () => {
+      try {
+        const entry = await bridge.fetchLocalMerge(detail.id);
+        if (cancelled) return;
+        setLocalUnavailable(false);
+        setLocal(entry);
+        if (!following) return;
+        if (!entry || entry.state === 'STOPPED') {
+          void refreshAfterMerge.current().catch(failure => setError(errorMessage(failure)));
+          return;
+        }
+      }
+      catch {
+        if (cancelled) return;
+        setLocalUnavailable(true);
+        if (!following) return;
+      }
+      timer = window.setTimeout(read, 5_000);
+    };
+    if (following) timer = window.setTimeout(read, 5_000);
+    else void read();
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [bridge, busy, checkLocal, detail.id, detail.headSha, following, modeAttempt]);
 
   useEffect(() => {
     setMergeQueue(undefined);
@@ -165,16 +204,17 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, confli
   useEffect(() => { if (queued || autoMerge) setScheduling(null); }, [queued, autoMerge]);
   useEffect(() => { if (detail.ciStatus !== 'FAILING') setRerunRequested(false); }, [detail.ciStatus]);
 
-  const act = useCallback(async (work: () => Promise<void>) => {
+  const act = useCallback(async (work: () => Promise<void | MergeResultDto>) => {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
     setError(null);
     try {
-      await work();
+      const result = await work();
       recordAttentionAction(pullRequestAttentionKey(detail), 'update');
       setConfirming(false);
-      await onRefresh();
+      // A local wait makes no remote change. Leave Cancel available without waiting for a GitHub refresh.
+      if (!result?.localQueued) await onRefresh();
     }
     catch (failure) { setError(errorMessage(failure)); }
     finally { inFlight.current = false; setBusy(false); }
@@ -182,9 +222,17 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, confli
   const merge = (strategy: 'when-ready' | 'default') => act(async () => {
     if (!detail.headSha) throw new Error('Refresh the pull request before merging.');
     if (strategy === 'when-ready') setScheduling('sending');
-    try { await bridge.mergePr(pr.id, detail.repo, detail.number, strategy, detail.headSha); }
+    try {
+      const result = await bridge.mergePr(detail.id, detail.repo, detail.number, strategy, detail.headSha);
+      setLocal(result.localQueued ? { headSha: detail.headSha, state: 'WAITING', message: result.message } : null);
+      setScheduling(result.queued ? 'queued' : result.autoMergeEnabled ? 'auto' : null);
+      return result;
+    }
     catch (failure) { setScheduling(null); throw failure; }
-    if (strategy === 'when-ready') setScheduling('sent');
+  });
+  const cancelLocal = (entry: LocalMergeDto) => act(async () => {
+    await bridge.cancelLocalMerge(detail.id, entry.headSha);
+    setLocal(null);
   });
   const remove = () => act(() => bridge.removePrFromMergeQueue(detail.repo, detail.number, autoMerge));
   const markReady = () => act(async () => {
@@ -249,6 +297,15 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, confli
         <span className="merge-box__grow" title="Auto-merge is on. GitHub merges when the required checks pass.">Merges when checks pass</span>
         {detail.viewerCanWrite && <Button variant="outline" size="sm" type="button" className="sh-btn" disabled={busy} title="Turn off auto-merge" onClick={() => { void remove(); }}>Cancel</Button>}
       </>}
+      {action.kind === 'local' && <>
+        <Clock3 className="merge-box__mark is-link" aria-hidden="true" />
+        <div className="merge-box__local" role="status">
+          <span>Queued in Shifting{action.entry.headSha !== detail.headSha && ` for ${action.entry.headSha.slice(0, 8)}`}</span>
+          <span className="merge-box__quiet">{localUnavailable ? 'Checking queue status…' : action.entry.message}</span>
+        </div>
+        <Button variant="outline" size="sm" type="button" className="sh-btn" disabled={busy || action.entry.state === 'SENDING'}
+          title="Cancel the merge in Shifting" onClick={() => { void cancelLocal(action.entry); }}>Cancel</Button>
+      </>}
       {action.kind === 'draft' && <>
         {(detail.viewerCanWrite || pr.origin === 'AUTHORED') && <Button variant="outline" size="sm" type="button" className="sh-btn" disabled={busy}
           title="Mark this draft ready for review on GitHub" onClick={() => { void markReady(); }}>Ready for review</Button>}
@@ -268,10 +325,10 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, confli
         <button type="button" className="merge-box__icon" title="Try again" aria-label="Try again" onClick={() => setModeAttempt(value => value + 1)}><RotateCw aria-hidden="true" /></button>
       </>}
       {action.kind === 'when-ready' && <Button size="sm" type="button" className="sh-btn is-primary" disabled={busy || scheduling !== null}
-        title={action.queue ? `Add #${detail.number} to the merge queue. The queue waits for checks.` : 'Turn on auto-merge. GitHub merges when the required checks pass.'}
+        title="Use GitHub auto-merge if available. Otherwise Shifting waits for checks to pass before queuing or rebasing and merging this commit."
         onClick={() => { void merge('when-ready'); }}>
         {scheduling === 'sending' ? <><span className="sh-spinner is-spinning"><LoaderCircle size={12} aria-hidden="true" /></span>{action.queue ? 'Enqueuing…' : 'Turning on auto-merge…'}</>
-          : scheduling === 'sent' ? <><Check aria-hidden="true" />{action.queue ? 'Queued' : 'Auto-merge on'}</>
+          : scheduling ? <><Check aria-hidden="true" />{scheduling === 'queued' ? 'Queued' : 'Auto-merge on'}</>
             : 'Merge when ready'}
       </Button>}
       {action.kind === 'merge' && (confirming ? <>
@@ -280,6 +337,7 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, confli
         {/* Focus starts on Cancel, so a second Enter never merges by accident. */}
         <Button variant="outline" size="sm" type="button" className="sh-btn" autoFocus disabled={busy} onClick={() => setConfirming(false)}>Cancel</Button>
       </> : <Button size="sm" type="button" className="sh-btn is-primary" disabled={busy} title={`Merge #${detail.number} into ${base}`} onClick={() => setConfirming(true)}>Merge</Button>)}
+      {checkLocal && local?.state === 'STOPPED' && local.headSha === detail.headSha && <div role="status" className="merge-box__error">{local.message}</div>}
       {error !== null && <div role="alert" className="merge-box__error">{error}</div>}
     </div>}
   </section>;

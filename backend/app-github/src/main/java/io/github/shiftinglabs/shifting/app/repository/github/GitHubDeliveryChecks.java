@@ -110,7 +110,10 @@ final class GitHubDeliveryChecks
                     checkState(checks.size() == rollup.contexts().totalCount(), "GitHub check results are incomplete");
                     evaluateDeliveryChecks(checks, required, waiting, failures);
                     String state = rollup.state().filter(value -> !value.isBlank()).orElseThrow(() -> new IllegalStateException("GitHub omitted state evidence"));
-                    if (!"SUCCESS".equals(state)) {
+                    if (("FAILURE".equals(state) || "ERROR".equals(state)) && failures.isEmpty()) {
+                        failures.add("GitHub's current-head check rollup is " + state);
+                    }
+                    else if (!"SUCCESS".equals(state)) {
                         waiting.add("GitHub's current-head check rollup is " + state);
                     }
                     return new CiDeliveryChecks(identity, waiting, failures);

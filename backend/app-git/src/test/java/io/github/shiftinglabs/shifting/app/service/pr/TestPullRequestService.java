@@ -3916,14 +3916,13 @@ class TestPullRequestService
     {
         PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
-        when(writes.pullRequestNodeId("pat", ref)).thenReturn(Optional.of("PR_1"));
-        MergeResult accepted = queued ? MergeResult.enqueued("queued") : new MergeResult(null, false, "Waiting for required checks");
-        when(writes.enablePullRequestAutoMerge("pat", "PR_1", "displayed-head")).thenReturn(accepted);
+        MergeResult accepted = queued ? MergeResult.enqueued("queued") : MergeResult.autoMergeEnabled("Waiting for required checks");
+        when(writes.mergeWhenReady("pat", ref, "displayed-head")).thenReturn(accepted);
 
         MergeResult result = service.mergePullRequest(service.prepareRead("owner/repo", 7), 12L, "when-ready", "displayed-head");
 
         assertThat(result).isEqualTo(accepted);
-        verify(writes).enablePullRequestAutoMerge("pat", "PR_1", "displayed-head");
+        verify(writes).mergeWhenReady("pat", ref, "displayed-head");
         verify(writes, never()).mergePullRequest(anyString(), any(), anyString(), anyString());
         verify(writes, never()).enqueuePullRequest(anyString(), anyString(), anyString());
         verify(detailStore).invalidateMetadataAndDiscussion(12L);
@@ -3936,8 +3935,7 @@ class TestPullRequestService
     void refreshesManualMergeStatusAfterARejectedOrUncertainRequest(int status, String reason)
     {
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
-        when(writes.pullRequestNodeId("pat", PullRequestRef.of("owner", "repo", 7))).thenReturn(Optional.of("PR_1"));
-        when(writes.enablePullRequestAutoMerge("pat", "PR_1", "displayed-head"))
+        when(writes.mergeWhenReady("pat", PullRequestRef.of("owner", "repo", 7), "displayed-head"))
                 .thenThrow(new ResponseStatusException(HttpStatus.valueOf(status), reason));
 
         assertThatThrownBy(() -> service.mergePullRequest(service.prepareRead("owner/repo", 7), 12L, "when-ready", "displayed-head"))

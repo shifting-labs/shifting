@@ -913,13 +913,18 @@ Icons in the PR's bar switch between **Pull request**, **Changes**,
    Changes toolbar.
 4. Merge from the box at the end of the PR's activity. It folds checks to
    counts (unfold them for **Show log** and **Open in browser**), lists
-   conflicting files, and offers one action. With a merge queue, **Merge when
-   ready** adds the PR to the queue and **Remove** takes it out. Without one,
-   **Merge when ready** turns on auto-merge while checks run (**Cancel** turns
-   it off), and **Merge** asks once before merging. When the branch conflicts
-   with its base, **Fix conflicts** asks the developer agent to rebase it and
-   resolve them. Without a developer task, pick the provider, model and effort
-   that start one on your own pull request.
+   conflicting files, and offers one action. **Merge** asks once before
+   merging. **Merge when ready** uses GitHub auto-merge when available.
+   **Queued in Shifting** means you need to keep Shifting running while it
+   waits for checks. Once they pass, Shifting adds the PR to the target
+   branch's merge queue. If the branch has no queue, Shifting checks CI again
+   before it rebases and merges. A failed check, a new commit or a change of
+   target branch stops the local request. Choose **Cancel** to stop waiting
+   or **Remove** to take the PR out of GitHub's queue.
+
+When the branch conflicts with its base, **Fix conflicts** asks the developer
+agent to rebase it and resolve them. Without a developer task, pick the
+provider, model and effort that start one on your own pull request.
 
 **Post now** and **Reply** publish at once; **Add to review** keeps comments
 pending until you submit.

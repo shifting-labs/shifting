@@ -69,7 +69,11 @@ function installBridge(rows: PullRequestDto[], options: {
       return detail(args[0], args[1]);
     },
     fetchMergeMode: async (...args) => { calls.push({ operation: 'mode', args }); return { mergeQueue: options.queued ?? false }; },
-    mergePr: async (...args) => { calls.push({ operation: 'merge', args }); await options.merge?.(args[2]); },
+    mergePr: async (...args) => {
+      calls.push({ operation: 'merge', args });
+      await options.merge?.(args[2]);
+      return { merged: !options.queued, sha: options.queued ? null : 'merged-head', queued: !!options.queued, autoMergeEnabled: false, localQueued: false, message: '' };
+    },
   } satisfies Partial<Bridge> as Bridge;
   return calls;
 }

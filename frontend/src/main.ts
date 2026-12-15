@@ -2470,6 +2470,10 @@ function registerIpc(): void {
     backendJson(prUrl('/prs/draft', repo, number, {}, route), { method: 'POST' }));
   ipcMain.handle('prs:merge-queue:remove', (_event, repo: string, number: number, autoMerge: boolean, route?: PullRequestRoute) =>
     backendJson(prUrl('/prs/merge-queue', repo, number, { autoMerge: String(autoMerge) }, route), { method: 'DELETE' }));
+  ipcMain.handle('prs:local-merge', (_event, prId: number) =>
+    backendJson(`${backendBase()}/prs/local-merge?${new URLSearchParams({ id: String(prId) })}`));
+  ipcMain.handle('prs:local-merge:cancel', (_event, prId: number, headSha: string) =>
+    backendJson(`${backendBase()}/prs/local-merge?${new URLSearchParams({ id: String(prId), headSha })}`, { method: 'DELETE' }));
   ipcMain.handle('prs:review-comment:reply', (
     _event,
     repo: string,
