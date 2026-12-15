@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { ArrowUp, CircleCheck, Globe, History, LoaderCircle, MessageCircleQuestion, Search, Sparkles, SquarePen, TriangleAlert } from 'lucide-react';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import Composer from '../Composer';
@@ -21,17 +21,13 @@ import { IconButton } from '../cards/Card';
 import { openTarget } from '../home/TodayList';
 import type { AppNotice } from '../notices/contracts';
 import { settingsRoute } from '../settings/routes';
+import { useHash } from '../useHash';
 import type { AgendaTargetDto, AssistantItemDto, AssistantSummaryDto } from '../types';
 import { CONVERSATIONS_ROUTE, conversationFromRoute, conversationRoute, localDay, newShortcut } from './model';
 import { openReceipt } from './openReceipt';
 import Transcript from './Transcript';
 import { useAssistant } from './useAssistant';
 import '../css/assistant.css';
-
-const subscribeHash = (changed: () => void) => {
-  window.addEventListener('hashchange', changed);
-  return () => window.removeEventListener('hashchange', changed);
-};
 
 const startNew = () => { window.location.hash = conversationRoute(crypto.randomUUID()); };
 
@@ -44,7 +40,7 @@ const newOnShortcut = (event: ReactKeyboardEvent) => {
 
 /** The Assistant's own page: one conversation, read whole, at `#/assistant/<id>`, and every conversation at `#/assistant`. */
 export default function AssistantPage({ notices, chatEnabled }: { notices: AppNotice[]; chatEnabled: boolean }) {
-  const hash = useSyncExternalStore(subscribeHash, () => window.location.hash);
+  const hash = useHash();
   const id = conversationFromRoute(hash);
   return id == null ? <ConversationList /> : <ConversationPage key={id} id={id} notices={notices} chatEnabled={chatEnabled} />;
 }
