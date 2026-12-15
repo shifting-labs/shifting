@@ -1927,6 +1927,12 @@ export async function runAskBarRoom(): Promise<string> {
       await until(() => meeting().startsWith('56px 32 '), 'A crowded 1000px pane has the bar rest as its mark')
         .catch(() => assert(false, `A crowded 1000px pane has the bar rest as its mark: ${meeting()}`));
       assert(Number(meeting().split(' ')[2]) >= 12, `The crowded pane's buttons end before the mark: ${meeting()}`);
+      [...bar().querySelectorAll('button')].find(button => button.textContent?.startsWith('Submit review'))?.click();
+      await until(() => content.querySelector('[aria-label="Close review dialog"]') !== null, 'Submit review opens the review sheet');
+      const close = fixtureElement<HTMLElement>('[aria-label="Close review dialog"]', content);
+      const box = close.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      assert(hit === close, `The Assistant's mark must not cover the review sheet's close button: ${hit?.outerHTML.slice(0, 80)}`);
     }
     finally { flushSync(() => crowdedRoot.unmount()); }
     return 'The details pane makes room for the Assistant bar';
