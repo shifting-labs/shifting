@@ -45,7 +45,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
-import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import java.util.stream.StreamSupport;
 
@@ -74,7 +73,6 @@ class AssistantHandoff
             words where they gave any. Name a branch only when the messages or the user name one. plan is one short line on what the agent \
             will do. let_them_know is a short, friendly reply the user may post in Slack now, such as that someone is looking into it; it \
             never promises an answer or a time.""";
-    private static final Pattern CARD = Pattern.compile("slack:[A-Z0-9]{1,32}:\\d{1,16}\\.\\d{1,8}");
     private static final int MAXIMUM_ARGUMENTS = 16_000;
     private static final int MESSAGE = 2_000;
     private static final int MESSAGES = 8_000;
@@ -104,7 +102,7 @@ class AssistantHandoff
     /** Whether a message was sent from a Slack card, which names it by its key. */
     static boolean fromCard(Optional<String> onScreen)
     {
-        return onScreen.filter(ref -> CARD.matcher(ref).matches()).isPresent();
+        return onScreen.filter(SlackCards::isKey).isPresent();
     }
 
     /** The task that has the card's question while it can take more words. */

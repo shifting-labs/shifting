@@ -121,8 +121,7 @@ public class SlackTickets
     {
         SlackHandoff handoff = handoff(card);
         String answer = handoffs.view(handoff).flatMap(SlackHandoffView::answer).orElseThrow(() -> new AgentUnavailableException("The agent has not answered yet"));
-        String[] key = card.split(":");
-        SlackThread thread = threads.read(key[1], key[2]);
+        SlackThread thread = threads.ofCard(card);
         StringBuilder prompt = new StringBuilder("<slack-thread>\n");
         thread.posts().forEach(post -> prompt.append(post.authorName()).append(": ").append(fence(post.text())).append('\n'));
         prompt.append("</slack-thread>\n<answer>\n").append(fence(answer)).append("\n</answer>");
@@ -173,7 +172,7 @@ public class SlackTickets
 
     private SlackHandoff handoff(String card)
     {
-        checkArgument(card.matches("slack:[A-Z0-9]{1,32}:\\d{1,16}\\.\\d{1,8}"), "That is not a Slack card");
+        checkArgument(SlackCards.isKey(card), "That is not a Slack card");
         return handoffs.find(card).orElseThrow(() -> new IllegalArgumentException("This card's question was not handed off"));
     }
 
