@@ -24,7 +24,7 @@ it('asks from the bar at the top right, picks items and repositories, queues and
     styles: true,
     width: 1000,
     height: 800,
-    // The 56 scenarios take about 30 s on a developer Mac, past the fixture's 20 s default.
+    // The scenarios take about 30 s on a developer Mac, past the fixture's 20 s default.
     timeoutMs: SCREENSHOTS ? 150_000 : 60_000,
     body: `
       // A hidden window has no focus, and the words box shows its words until focus puts the caret in them.
@@ -47,7 +47,7 @@ it('asks from the bar at the top right, picks items and repositories, queues and
             { name: 'prefers-reduced-motion', value: 'reduce' }] });
           await window.webContents.executeJavaScript('AssistantTests.showPreview()');
           await writeFile(join(screenshots, 'assistant-' + theme + '.png'), (await window.webContents.capturePage()).toPNG());
-          for (const name of ['landing', 'medal', 'running', 'upfront', 'upfront-today', 'upfront-approval', 'upfront-moveup', 'upfront-delivered', 'upfront-stuck', 'upfront-checks', 'upfront-request', 'upfront-work', 'upfront-week', 'upfront-aside', 'upfront-ask', 'upfront-queue', 'upfront-reply', 'upfront-history', 'upfront-chore', 'upfront-finished', 'ask-approval', 'ask-reply', 'ask-line', 'code-reply', 'code-changes', 'comment-list', 'comment-open', 'comment-talk', 'comment-evidence', 'comment-narrow', 'thread-open', 'thread-narrow', 'share-note', 'share-off', 'share-sent', 'share-narrow', 'share-fresh', 'share-thread', 'updates', 'upfront-caught', 'upfront-changes']) {
+          for (const name of ['landing', 'medal', 'running', 'upfront', 'upfront-today', 'upfront-approval', 'upfront-moveup', 'upfront-delivered', 'upfront-stuck', 'upfront-checks', 'upfront-request', 'upfront-work', 'upfront-week', 'upfront-aside', 'upfront-ask', 'upfront-queue', 'upfront-reply', 'upfront-history', 'upfront-timeline', 'upfront-chore', 'upfront-finished', 'ask-approval', 'ask-reply', 'ask-line', 'code-reply', 'code-changes', 'comment-list', 'comment-open', 'comment-talk', 'comment-evidence', 'comment-narrow', 'thread-open', 'thread-narrow', 'share-note', 'share-off', 'share-sent', 'share-narrow', 'share-fresh', 'share-thread', 'updates', 'upfront-caught', 'upfront-changes']) {
             await window.webContents.executeJavaScript('AssistantTests.showViewPreview(' + JSON.stringify(name) + ')');
             await writeFile(join(screenshots, 'assistant-view-' + name + '-' + theme + '.png'), (await window.webContents.capturePage()).toPNG());
           }
@@ -62,5 +62,5 @@ it('asks from the bar at the top right, picks items and repositories, queues and
     `,
   });
   expect(results.filter(result => result.error !== undefined)).toEqual([]);
-  expect(results).toHaveLength(58);
+  expect(results).toHaveLength(59);
 }, deadline(SCREENSHOTS ? 180_000 : 80_000));

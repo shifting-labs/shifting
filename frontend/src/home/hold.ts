@@ -16,6 +16,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { CardAsk } from './askInCard';
 import type { RefItem } from './RefChips';
 import type { PointTarget } from '../assistant/pointTargets';
+import type { DecisionEventDto } from '../types';
 
 /** Every action from Home's Up front window waits this long, with Undo, before it does anything. */
 export const HOLD_MS = 5000;
@@ -29,6 +30,9 @@ export type HoldWords = { pending: string; done: string; icon: LucideIcon; tone?
 
 /** What the card was, kept so its row reads the same after its notice or pick is gone. */
 export type HoldSubject = {
+  event?: DecisionEventDto;
+  reply?: string;
+  resolutionId?: string;
   verdict: string;
   /** The short key of what it is about, such as "repo#34". */
   itemKey: string;
@@ -170,6 +174,7 @@ export type HoldScope = {
   holdButton?: ReactNode;
   /** Its conversation with Home's composer. */
   ask?: CardAsk;
+  timeline?: ReactNode;
   part?: (name: string) => PartHold;
   /** Why the card's last action failed, which brought the card back. */
   failed?: string;

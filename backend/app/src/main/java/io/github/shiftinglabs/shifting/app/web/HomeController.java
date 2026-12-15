@@ -15,7 +15,10 @@ package io.github.shiftinglabs.shifting.app.web;
 
 import io.github.shiftinglabs.shifting.app.assistant.AssistantFinished;
 import io.github.shiftinglabs.shifting.app.home.CardThreads;
+import io.github.shiftinglabs.shifting.app.home.DecisionHistory;
+import io.github.shiftinglabs.shifting.app.home.DecisionTimelines;
 import io.github.shiftinglabs.shifting.app.home.HomeDecisions;
+import io.github.shiftinglabs.shifting.core.domain.DecisionEvent;
 import io.github.shiftinglabs.shifting.core.domain.HomeDecision;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -41,13 +44,15 @@ import static java.util.Objects.requireNonNull;
 public class HomeController
 {
     private final HomeDecisions decisions;
+    private final DecisionTimelines timelines;
     private final CardThreads threads;
     private final AssistantFinished finished;
     private final Clock clock;
 
-    public HomeController(HomeDecisions decisions, CardThreads threads, AssistantFinished finished, Clock clock)
+    public HomeController(HomeDecisions decisions, DecisionTimelines timelines, CardThreads threads, AssistantFinished finished, Clock clock)
     {
         this.decisions = requireNonNull(decisions, "decisions is null");
+        this.timelines = requireNonNull(timelines, "timelines is null");
         this.threads = requireNonNull(threads, "threads is null");
         this.finished = requireNonNull(finished, "finished is null");
         this.clock = requireNonNull(clock, "clock is null");
@@ -64,6 +69,25 @@ public class HomeController
     public List<HomeDecision> decisions()
     {
         return decisions.recent();
+    }
+
+    @PostMapping("/timeline")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void observe(@RequestBody List<DecisionEvent> events)
+    {
+        timelines.record(events);
+    }
+
+    @GetMapping("/timeline")
+    public List<DecisionHistory.Entry> timeline(@RequestParam String work)
+    {
+        return timelines.timeline(checkText(work, "work", 1024));
+    }
+
+    @GetMapping("/timelines")
+    public List<DecisionEvent> timelines()
+    {
+        return timelines.open();
     }
 
     /** A decision this Mac's Home made, once it ran. */

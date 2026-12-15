@@ -465,6 +465,14 @@ final class InMemoryAgentStores
     }
 
     @Override
+    public synchronized List<AgentApproval> listResolved(TaskId taskId)
+    {
+        return approvals.values().stream()
+                .filter(approval -> approval.request().taskId().equals(taskId) && !approval.pending())
+                .collect(toImmutableList());
+    }
+
+    @Override
     public synchronized boolean hasTaskAllow(TaskId taskId, String taskScope)
     {
         return approvals.values().stream()

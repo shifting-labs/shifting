@@ -897,6 +897,8 @@ class TestSqliteAgentStores
         entityManager.clear();
 
         assertThat(pullRequestTasks.find("workspace", "OWNER/REPO", 7)).contains(newLink);
+        assertThat(pullRequestTasks.taskIds("workspace", "OWNER/REPO", 7)).containsExactlyInAnyOrder(oldLink.taskId(), newLink.taskId());
+        assertThat(pullRequestTasks.taskIds("other-workspace", "owner/repo", 7)).isEmpty();
         assertThat(pullRequestTasks.findByTaskId(earlier.id().toString())).contains(oldLink);
         assertThat(pullRequestTasks.findByTaskId(latest.id().toString())).contains(newLink);
         assertThat(pullRequestTasks.find("other-workspace", "owner/repo", 7)).isEmpty();

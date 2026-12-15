@@ -67,7 +67,8 @@ export type WaitingCard = { key: string; group: 'decision'; at: number; notice: 
   | { key: string; group: 'running'; at: number; task: RunningTask };
 
 /**
- * Keep every pending decision, and the newest result or running card for each task and pull request. A task waiting on a decision
+ * Keep every pending decision, and the newest result or running card for each task. Decide groups different tasks on a PR after
+ * their individual actions and deadlines are known. A task waiting on a decision
  * appears there instead of also counting as running. Rule actions without tasks are independent results. A result that waits on the
  * user's click, such as findings to post or a pull request to merge, then joins the decisions.
  */
@@ -88,17 +89,14 @@ export function waitingCards(notices: AppNotice[], tasks: RunningTask[], digests
   return cards.sort((left, right) => right.at - left.at).filter(card => {
     const task = 'notice' in card && card.notice.ruleRun != null && card.notice.taskId.startsWith('rule:') ? card.key
       : `task:${'notice' in card ? card.notice.taskId : card.task.id}`;
-    // A running task's repository is its workspace's, which can differ from the reviewed pull request's, so it matches by task only.
-    const pull = 'notice' in card && card.notice.pullRequest !== null ? `pr:${card.notice.pullRequest.toLowerCase()}` : null;
     // Each pending request needs its own answer, even when a task asks more than one question.
     if (card.group === 'decision') {
       if (seen.has(card.key)) return false;
       seen.add(card.key);
       return true;
     }
-    const replaced = decisions.has('notice' in card ? card.notice.taskId : card.task.id) || seen.has(task) || pull !== null && seen.has(pull);
+    const replaced = decisions.has('notice' in card ? card.notice.taskId : card.task.id) || seen.has(task);
     seen.add(task);
-    if (pull !== null) seen.add(pull);
     return !replaced;
   }).map(card => card.group === 'finished' && waitsOnUser(card.lane) ? { ...card, group: 'decision' as const } : card);
 }

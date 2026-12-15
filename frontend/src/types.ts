@@ -2068,6 +2068,16 @@ export type HomeDecisionDto = {
 
 export type HomeDecisionRecord = Pick<HomeDecisionDto, 'card' | 'outcome' | 'tone' | 'verdict' | 'key' | 'options' | 'chosen' | 'failed' | 'detail'>;
 
+/** A fact in a work timeline. Only live notices and agenda items can offer actions. */
+export type TimelineEntry = { id: string; at: string; label: string; text: string };
+export type DecisionEventDto = TimelineEntry & {
+  work: string;
+  workspaceId: string | null;
+  taskId: string | null;
+  reviewId: string | null;
+  title: string;
+};
+
 export type AgendaItemDto = {
   ref: string;
   reason: PickReason;
@@ -3382,6 +3392,9 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   openedPick: (ref: string) => Promise<void>;
   /** The decisions made on Home in the last day, on this Mac and its phones, newest first. */
   homeDecisions: () => Promise<HomeDecisionDto[]>;
+  saveDecisionEvents: (events: DecisionEventDto[]) => Promise<void>;
+  decisionTimeline: (work: string) => Promise<TimelineEntry[]>;
+  decisionTimelines: () => Promise<DecisionEventDto[]>;
   /** What the Assistant did without being asked in the last day, which Home's Finished lists apart from the user's own. */
   assistantFinished?: () => Promise<AssistantFinishedDto[]>;
   /** Keeps a decision this Mac's Home made for both Finished tabs. */

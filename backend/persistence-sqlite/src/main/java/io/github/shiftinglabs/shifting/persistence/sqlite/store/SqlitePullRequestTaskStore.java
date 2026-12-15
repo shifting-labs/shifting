@@ -51,6 +51,13 @@ public class SqlitePullRequestTaskStore
 
     @Override
     @Transactional(readOnly = true)
+    public Set<String> taskIds(String workspaceId, String repo, int number)
+    {
+        return repository.taskIds(workspaceId, repo.toLowerCase(Locale.ROOT), number);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<PullRequestTask> findByTaskId(String taskId)
     {
         return repository.findById(taskId).map(PullRequestTaskEntity::toDomain);
