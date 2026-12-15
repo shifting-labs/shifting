@@ -27,6 +27,8 @@ import { useNow } from '../useNow';
 import { useResizablePane } from '../useResizablePane';
 import type { SummaryBrief } from './agent-review/AgentReviewTab';
 import { Tile } from './agent-review/parts';
+import PullGuide, { GuideRow } from './guide/PullGuide';
+import type { PendingReviewCommentChange } from './ReviewDrafts';
 import '../css/artifacts.css';
 
 const POLL_MS = 2_000;
@@ -46,7 +48,9 @@ export function ruleCount(rules: BriefRulesDto | null): number {
  * click writes a brief; until then the review has the area and carries the offer. `children` draws the review and is told how the
  * brief sits beside it.
  */
-export default function PullBrief({ workspaceId, repo, number, taskId, headSha, active, children }: {
+export default function PullBrief({ workspaceId, repo, number, taskId, headSha, active, accountId, onGuideDraft, children }: {
+  accountId?: number;
+  onGuideDraft?: PendingReviewCommentChange;
   /** The watched repository's workspace, where the brief is kept; without one there is no brief. */
   workspaceId: string | undefined;
   repo: string;
@@ -71,6 +75,9 @@ export default function PullBrief({ workspaceId, repo, number, taskId, headSha, 
   const [picked, setPicked] = useState<string | null>(null);
   const [reader, setReader] = useState<ArtifactReaderState>({ section: '', index: false });
   const [stacked, setStacked] = useState(false);
+  const [guide, setGuide] = useState<{ key: string; beside: boolean } | null>(null);
+  const guideSubject = useMemo(() => workspaceId && number && headSha ? { workspaceId, repo, number, head: headSha } : null, [workspaceId, repo, number, headSha]);
+  const guideKey = JSON.stringify([accountId, guideSubject]);
   const live = useRef(true);
   useEffect(() => {
     live.current = true;
@@ -175,8 +182,17 @@ export default function PullBrief({ workspaceId, repo, number, taskId, headSha, 
     <Button variant="outline" size="sm" type="button" className="sm-btn" onClick={write}>Write brief</Button>
   </div>;
 
+  if (guideSubject && guide?.key === guideKey) {
+    const beside = guide.beside && !stacked;
+    return <div ref={area} className={beside ? 'sm-area' : 'sm-area is-guide-only'}>
+      {children({ row: () => null, beside, folded: false, onUnfold: () => {} })}
+      <PullGuide key={guideKey} subject={guideSubject} scope={guideKey} active={active} beside={beside} onGuideDraft={onGuideDraft}
+        onToggleReview={stacked ? undefined : () => setGuide({ key: guideKey, beside: !beside })} onClose={() => setGuide(null)} />
+    </div>;
+  }
+  const guideRow = guideSubject && <GuideRow key={guideKey} subject={guideSubject} active={active} onOpen={() => setGuide({ key: guideKey, beside: false })} />;
   const review = children(workspaceId === undefined ? undefined
-    : { row, beside: shown && layout !== 'reading', folded: shown && layout === 'reading', onUnfold: () => setLayout('split') });
+    : { row, guide: guideRow, beside: shown && layout !== 'reading', folded: shown && layout === 'reading', onUnfold: () => setLayout('split') });
   if (workspaceId === undefined) return <div ref={area} className="sm-area">{review}</div>;
 
   const verdict = newest?.verdict ?? null;

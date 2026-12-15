@@ -46,6 +46,8 @@ public final class ReviewTool
             "repository_context_harvest_save",
             "artifact_offer",
             "artifact_save",
+            "guide_context",
+            "guide_emit",
             "agenda_context",
             "assistant_context",
             "assistant_act",

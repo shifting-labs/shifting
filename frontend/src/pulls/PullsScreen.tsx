@@ -1266,6 +1266,7 @@ function PullsContent({
             {summaryTabKey !== null && summaryTabKey === reviewKey && <div className="pull-detail__body pull-detail__review" hidden={detailTab !== 'review'}>
               {/* The brief waits for the task lookup: a task's brief is the pull request's too, and must not get a second one beside it. */}
               <PullBrief key={`${detail.repo.toLowerCase()}#${detail.number}`} workspaceId={workspaceId ?? codeTask?.workspaceId} repo={detail.repo} number={detail.number}
+                accountId={accountId} onGuideDraft={canSubmitReview(selectedPr, detail) && detail.headSha ? setPendingReviewComments : undefined}
                 taskId={codeTask?.id} headSha={detail.headSha} active={detailTab === 'review' && !codeTaskLoading}>
                 {brief => {
                   const pending = { count: pendingManualComments(draft?.items ?? []).length, cards: <PendingReviewCards items={draft?.items ?? []} repository={detail.repo}

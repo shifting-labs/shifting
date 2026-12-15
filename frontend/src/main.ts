@@ -33,6 +33,7 @@ import { avatarCacheHeaders } from './githubAvatars';
 import { AppUpdater } from './updates/AppUpdater';
 import { ArtifactView } from './artifactView';
 import { parseArtifactPage, parseArtifactRows, parseArtifactView, parseBrief, parseBriefRules, type BriefRulesDto, type BriefSubject } from './artifacts/contracts';
+import { guideRecall, guideRequest, parseGuideView, type GuideRecall, type GuideRequest, type GuideSubject } from './pulls/guide/contracts';
 import { repositoryAvatar, siteLogo } from './repositoryAvatars';
 import { ARTIFACT_NOTICE, REMINDER_NOTICE, reminderNotice } from './notices/contracts';
 import { NoticeHost } from './notices/host';
@@ -2709,6 +2710,18 @@ function registerIpc(): void {
   ipcMain.handle('briefs:save-rules', (_event, workspaceId: string, rules: BriefRulesDto) =>
     backendJson(artifactsUrl(workspaceId, '/briefs/rules'), jsonInit('PUT', { everywhere: String(rules.everywhere), repository: String(rules.repository),
       builtIn: rules.builtIn.map(rule => ({ id: String(rule.id), text: String(rule.text), on: rule.on === true })) })).then(parseBriefRules));
+  const guideUrl = ({ workspaceId, repo, number, head }: GuideSubject, requestId?: string) => {
+    const query = new URLSearchParams({ repo, number: String(number), head });
+    if (requestId !== undefined) query.set('requestId', requestId);
+    return workspaceUrl(workspaceId, `/guides?${query}`);
+  };
+  ipcMain.handle('guides:get', sharedRead((subject: GuideSubject) => backendJson(guideUrl(subject)).then(parseGuideView)));
+  ipcMain.handle('guides:start', (_event, subject: GuideSubject, request: GuideRequest) =>
+    backendJson(guideUrl(subject), jsonInit('POST', guideRequest(request))).then(parseGuideView));
+  ipcMain.handle('guides:stop', (_event, subject: GuideSubject, requestId: string) =>
+    backendJson(guideUrl(subject, requestId), { method: 'DELETE' }).then(parseGuideView));
+  ipcMain.handle('guides:recall', (_event, subject: GuideSubject, memory: GuideRecall) =>
+    backendJson(guideUrl(subject), jsonInit('PUT', guideRecall(memory))).then(parseGuideView));
   const epicsUrl = (workspaceId: string, suffix = '') => workspaceUrl(workspaceId, `/epics${suffix}`);
   ipcMain.handle('work-items:mark-epic', (_event, workspaceId: string, itemId: string, isEpic: boolean) =>
     backendJson(epicsUrl(workspaceId, `/local/${encodeURIComponent(itemId)}`), jsonInit('PUT', { isEpic })).then((): void => undefined));

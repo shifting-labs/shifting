@@ -202,6 +202,13 @@ Show intent, code, evidence, and discussion together. Distinguish an agent's
 explanation from a verified result. Keep missing information and unresolved
 questions visible instead of presenting uncertainty as success.
 
+A reviewer can know the goal and still need to learn how to judge the change.
+The PR Guide leads them through one concrete example, the decision in the
+code and the test that would distinguish two outcomes. A question can pause
+any step, replay a path or open a smaller example. The reviewer keeps their
+place and decides what to save in Recall. Their judgment and the agent's
+opinion remain separate. Learning requires neither a brief nor an agent review.
+
 ### Keep the person in control
 
 Reading and private discussion do not publish anything. GitHub writes need the

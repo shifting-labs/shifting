@@ -528,11 +528,18 @@ public class LaneAgents
     public Answer answerInScratch(AgentLaneId lane, String folder, Function<Path, SessionOptions> options, String prompt, Duration limit,
             Consumer<AgentEvent> listener)
     {
+        return answerInScratch(lane, folder, options, prompt, limit, _ -> {}, listener);
+    }
+
+    /** Exposes the live turn to a caller that offers Stop without giving it ownership of scratch cleanup. */
+    public Answer answerInScratch(AgentLaneId lane, String folder, Function<Path, SessionOptions> options, String prompt, Duration limit,
+            Consumer<Turn> started, Consumer<AgentEvent> listener)
+    {
         TaskId scratchId = TaskId.random();
         TaskResources scratch = resources.allocate(scratchId);
         boolean stopped = false;
         try {
-            Answer answer = answer(lane, options.apply(scratchWorktree(scratch, folder)), Optional.empty(), prompt, limit, _ -> {}, listener);
+            Answer answer = answer(lane, options.apply(scratchWorktree(scratch, folder)), Optional.empty(), prompt, limit, started, listener);
             stopped = true;
             return answer;
         }
