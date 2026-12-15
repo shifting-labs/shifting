@@ -33,6 +33,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
@@ -50,6 +51,7 @@ public class SlackCards
 {
     // A thread nobody followed up on for this long is old news, though the reader keeps its messages longer.
     private static final Duration SHOWN = Duration.ofDays(7);
+    private static final Pattern KEY = Pattern.compile("slack:[A-Z0-9]{1,32}:(\\d{1,16}\\.\\d{1,8}|catchup)");
 
     private final SlackMessageStore messages;
     private final AttentionMarkService marks;
@@ -64,6 +66,12 @@ public class SlackCards
         this.handoffs = requireNonNull(handoffs, "handoffs is null");
         this.group = requireNonNull(group, "group is null");
         this.clock = requireNonNull(clock, "clock is null");
+    }
+
+    /** Whether {@code card} is a card's key: a thread's, by its first message, or a channel's catch-up. */
+    public static boolean isKey(String card)
+    {
+        return KEY.matcher(card).matches();
     }
 
     /**

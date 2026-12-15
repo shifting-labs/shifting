@@ -142,10 +142,7 @@ public class SlackReplies
         SlackHandoff handoff = handoffs.find(card).orElseThrow(() -> new IllegalArgumentException("This card's question was not handed off"));
         String answer = handoffs.view(handoff).flatMap(SlackHandoffView::answer)
                 .orElseThrow(() -> new AgentUnavailableException("The agent has not answered yet"));
-        // A card's key is "slack:", its channel and its first message.
-        String[] key = card.split(":");
-        checkArgument(key.length == 3, "That is not a Slack card");
-        SlackThread thread = threads.read(key[1], key[2]);
+        SlackThread thread = threads.ofCard(card);
         StringBuilder prompt = new StringBuilder("<slack-thread>\n");
         thread.posts().forEach(post -> prompt.append(post.authorName()).append(": ").append(fence(post.text())).append('\n'));
         prompt.append("</slack-thread>\n<answer>\n").append(fence(answer)).append("\n</answer>");

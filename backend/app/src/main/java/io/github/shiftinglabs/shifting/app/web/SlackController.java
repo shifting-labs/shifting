@@ -200,8 +200,7 @@ public class SlackController
 
     private static void checkCard(String card)
     {
-        // A card is a thread's, keyed by its first message, or a channel's catch-up.
-        checkArgument(card != null && card.matches("slack:[A-Z0-9]{1,32}:(\\d{1,16}\\.\\d{1,8}|catchup)"), "card is a Slack card's key");
+        checkArgument(card != null && SlackCards.isKey(card), "card is a Slack card's key");
     }
 
     /**

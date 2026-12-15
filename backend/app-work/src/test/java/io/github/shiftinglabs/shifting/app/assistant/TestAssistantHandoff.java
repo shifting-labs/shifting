@@ -134,6 +134,7 @@ class TestAssistantHandoff
     void knowsAMessageFromASlackCardAndTheTaskThatHasItsQuestion()
     {
         assertThat(AssistantHandoff.fromCard(Optional.of(CARD))).isTrue();
+        assertThat(AssistantHandoff.fromCard(Optional.of("slack:C0SUPPORT:catchup"))).isTrue();
         assertThat(AssistantHandoff.fromCard(Optional.of("pr:acme/engine#12"))).isFalse();
         assertThat(AssistantHandoff.fromCard(Optional.empty())).isFalse();
 

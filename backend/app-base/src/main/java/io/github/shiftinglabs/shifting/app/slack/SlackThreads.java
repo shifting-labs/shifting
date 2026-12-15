@@ -25,6 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 import static com.google.common.base.Preconditions.checkArgument;
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -38,14 +39,16 @@ public class SlackThreads
     private static final Pattern GROUP_TEAM = Pattern.compile("[TE][A-Z0-9]{1,31}");
 
     private final SlackMessageStore messages;
+    private final SlackCards cards;
     private final Clock clock;
     private final Map<String, Read> given = new ConcurrentHashMap<>();
 
     private record Read(Instant at, SlackThread thread) {}
 
-    public SlackThreads(SlackMessageStore messages, Clock clock)
+    public SlackThreads(SlackMessageStore messages, SlackCards cards, Clock clock)
     {
         this.messages = requireNonNull(messages, "messages is null");
+        this.cards = requireNonNull(cards, "cards is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -53,6 +56,20 @@ public class SlackThreads
     public SlackThread read(String channelId, String threadTs)
     {
         return read(messages.serverId(channelId).orElseThrow(() -> new IllegalArgumentException("This Slack conversation is not on Home")), channelId, threadTs);
+    }
+
+    /** The conversation a card's key names: its thread, or a channel's catch-up, which has no thread and is its card's messages on Home. */
+    public SlackThread ofCard(String card)
+    {
+        checkArgument(SlackCards.isKey(card), "That is not a Slack card");
+        String[] key = card.split(":");
+        if (!key[2].equals("catchup")) {
+            return read(key[1], key[2]);
+        }
+        return cards.cards().stream().filter(found -> found.key().equals(card)).findFirst()
+                .map(found -> new SlackThread(found.channelId(), found.posts().stream()
+                        .map(post -> new SlackThread.Post(post.ts(), post.authorId(), post.authorName(), post.text())).collect(toImmutableList())))
+                .orElseThrow(() -> new IllegalArgumentException("This catch-up is not on Home"));
     }
 
     /** Keeps a Slack group's thread as the desktop read it from the group's page. */
