@@ -20,7 +20,7 @@ import { OPEN_AS_PAGE } from '../../workListOpening';
 import '../../index.css';
 
 function RunningTasks() {
-  return <RunningTaskList tasks={useRunningTasks()} />;
+  return <div className="app-sidebar__task-sections"><RunningTaskList tasks={useRunningTasks()} /></div>;
 }
 
 export async function run() {
@@ -73,6 +73,17 @@ export async function run() {
   const eightHours = 8 * 60 * 60 * 1000;
   snapshot = [{ ...task, status: 'COMPLETED', expiresAt: new Date(now + eightHours).toISOString() }]; await refresh();
   assert(row()?.querySelector('[role="status"]')?.getAttribute('aria-label') === 'Finished', 'Completion should replace the running indicator');
+  const list = element('.app-sidebar__task-sections', host);
+  const icon = element('.app-sidebar__running-item > span:first-child', list).getBoundingClientRect();
+  const title = element('.task-row__l1 > .app-sidebar__label', list).getBoundingClientRect();
+  const status = element('.app-sidebar__running-status', list);
+  const rightInset = () => list.getBoundingClientRect().right - status.getBoundingClientRect().right;
+  const inset = rightInset();
+  assert(title.left >= icon.right && title.left - icon.left <= 18, 'The task icon and gap leave room for the title');
+  list.style.overflowY = 'scroll';
+  assert(rightInset() === inset && Math.abs(inset - (icon.left - list.getBoundingClientRect().left)) <= 2,
+    'The two edges stay balanced when the scrollbar appears');
+  list.style.overflowY = '';
   fail = true; await refresh();
   assert(row() !== null, 'Failed reads must preserve the last snapshot');
   now += eightHours - 1; await refresh();
