@@ -24,6 +24,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.type.LogicalType;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubApiSupport.GraphQlError;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubApiSupport.GraphQlResponse;
 import io.github.shiftinglabs.shifting.core.domain.CreatedPullRequest;
@@ -602,23 +603,70 @@ public class GitHubPullRequestWriteClient
         return MergeResult.enqueued(read(data, EnqueueData.class, "GitHub enqueuePullRequest returned no queue entry").enqueuePullRequest().mergeQueueEntry().message());
     }
 
-    public MergeResult enablePullRequestAutoMerge(String pat, String pullRequestNodeId, String headSha)
+    public MergeResult mergeWhenReady(String pat, PullRequestRef pr, String headSha)
     {
-        return enablePullRequestAutoMerge(pat, pullRequestNodeId, headSha, Optional.empty());
+        String query = """
+                query($owner: String!, $name: String!, $number: Int!) {
+                  repository(owner: $owner, name: $name) {
+                    autoMergeAllowed viewerPermission
+                    pullRequest(number: $number) {
+                      id headRefOid baseRefName state isDraft autoMergeRequest { enabledAt } mergeQueueEntry { position state }
+                    }
+                  }
+                }
+                """;
+        JsonNode data = graphqlData(pat, query, ImmutableMap.of("owner", pr.owner(), "name", pr.repo(), "number", pr.number()),
+                HttpStatus.BAD_GATEWAY, "GitHub auto-merge lookup failed");
+        AutoMergeRepository repository = read(data, AutoMergeData.class, "GitHub auto-merge lookup returned incomplete GraphQL data").repository();
+        AutoMergePull pull = repository.pullRequest();
+        if (!headSha.equals(pull.headRefOid())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The pull request head changed. Refresh before merging.");
+        }
+        if (!"OPEN".equals(pull.state()) || pull.isDraft()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only open, non-draft pull requests can be merged");
+        }
+        if (!ImmutableSet.of("WRITE", "MAINTAIN", "ADMIN").contains(repository.viewerPermission())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Write access is required to merge this pull request");
+        }
+        if (pull.mergeQueueEntry().isPresent()) {
+            return MergeResult.enqueued(pull.mergeQueueEntry().orElseThrow().message());
+        }
+        if (pull.autoMergeRequest().isPresent()) {
+            return MergeResult.autoMergeEnabled("GitHub auto-merge is already enabled");
+        }
+        if (!repository.autoMergeAllowed()) {
+            throw new GitHubAutoMergeUnavailable(pull.baseRefName());
+        }
+        GraphQlResponse<ObjectNode> response = requestAutoMerge(pat, pull.id(), headSha, Optional.empty());
+        // GitHub can refuse auto-merge even in a repository that enables it. Partial data may indicate an accepted write.
+        if (response.errors().size() == 1 && response.data().filter(value -> value.hasNonNull("enablePullRequestAutoMerge")).isEmpty()) {
+            GraphQlError error = response.errors().getFirst();
+            if (error.type().filter("UNPROCESSABLE"::equals).isPresent()
+                    && (error.path().isEmpty() || error.path().equals(ImmutableList.of("enablePullRequestAutoMerge")))
+                    && error.message().orElse("").matches("(?i)(?:Pull request ){1,2}is in (?:unstable|clean) status[.]?")) {
+                throw new GitHubAutoMergeUnavailable(pull.baseRefName());
+            }
+        }
+        return autoMergeResult(response);
     }
 
     public MergeResult enablePullRequestAutoMerge(String pat, String pullRequestNodeId, String headSha, WriteAuthorization authorization)
     {
-        return enablePullRequestAutoMerge(pat, pullRequestNodeId, headSha, Optional.of(authorization));
+        return autoMergeResult(requestAutoMerge(pat, pullRequestNodeId, headSha, Optional.of(authorization)));
     }
 
-    private MergeResult enablePullRequestAutoMerge(String pat, String pullRequestNodeId, String headSha, Optional<WriteAuthorization> authorization)
+    private GraphQlResponse<ObjectNode> requestAutoMerge(String pat, String pullRequestNodeId, String headSha, Optional<WriteAuthorization> authorization)
     {
         String mutation = "mutation($id: ID!, $head: GitObjectID!) { enablePullRequestAutoMerge(input: { pullRequestId: $id, expectedHeadOid: $head, mergeMethod: REBASE }) {"
                 + " pullRequest { autoMergeRequest { enabledAt } mergeQueueEntry { position state } } } }";
+        return graphqlResponse(pat, mutation, ImmutableMap.of("id", pullRequestNodeId, "head", headSha), authorization);
+    }
+
+    private static MergeResult autoMergeResult(GraphQlResponse<ObjectNode> response)
+    {
         // These checks read the tree: an absent field and a null one mean different things here, and a bad entry has its own message.
-        JsonNode pullRequest = graphqlData(pat, mutation, ImmutableMap.of("id", pullRequestNodeId, "head", headSha),
-                HttpStatus.UNPROCESSABLE_ENTITY, "GitHub enablePullRequestAutoMerge failed", authorization).path("enablePullRequestAutoMerge").path("pullRequest");
+        JsonNode pullRequest = graphqlData(response, HttpStatus.UNPROCESSABLE_ENTITY, "GitHub enablePullRequestAutoMerge failed")
+                .path("enablePullRequestAutoMerge").path("pullRequest");
         JsonNode autoMerge = pullRequest.path("autoMergeRequest");
         JsonNode entry = pullRequest.path("mergeQueueEntry");
         if (!pullRequest.isObject() || !pullRequest.has("autoMergeRequest") || !pullRequest.has("mergeQueueEntry")
@@ -659,8 +707,17 @@ public class GitHubPullRequestWriteClient
     private JsonNode graphqlData(String pat, String query, Map<String, Object> variables, HttpStatus errorStatus, String failureMessage,
             Optional<WriteAuthorization> authorization)
     {
-        GraphQlResponse<ObjectNode> response = translating(() -> GitHubApiSupport.graphqlData(authorization.map(value -> graphql(graphQlRestClient, pat, query, variables, value))
+        return graphqlData(graphqlResponse(pat, query, variables, authorization), errorStatus, failureMessage);
+    }
+
+    private GraphQlResponse<ObjectNode> graphqlResponse(String pat, String query, Map<String, Object> variables, Optional<WriteAuthorization> authorization)
+    {
+        return translating(() -> GitHubApiSupport.graphqlData(authorization.map(value -> graphql(graphQlRestClient, pat, query, variables, value))
                 .orElseGet(() -> graphql(graphQlRestClient, pat, query, variables)), ObjectNode.class));
+    }
+
+    private static JsonNode graphqlData(GraphQlResponse<ObjectNode> response, HttpStatus errorStatus, String failureMessage)
+    {
         if (!response.errors().isEmpty()) {
             GraphQlError error = response.errors().getFirst();
             String type = error.type().map(value -> value + ": ").orElse("");
@@ -715,7 +772,26 @@ public class GitHubPullRequestWriteClient
 
     private record MergeQueueData(MergeQueueRepository repository) {}
 
-    private record MergeQueueRepository(Optional<Node> mergeQueue) {}
+    private record MergeQueueRepository(@JsonProperty(required = true) Optional<Node> mergeQueue) {}
+
+    private record AutoMergeData(AutoMergeRepository repository) {}
+
+    private record AutoMergeRepository(@JsonProperty(required = true) boolean autoMergeAllowed, String viewerPermission, AutoMergePull pullRequest) {}
+
+    private record AutoMergePull(
+            String id, String headRefOid, String baseRefName, String state, @JsonProperty(required = true) boolean isDraft,
+            @JsonProperty(required = true) Optional<AutoMergeRequest> autoMergeRequest, @JsonProperty(required = true) Optional<QueueEntry> mergeQueueEntry)
+    {
+        private AutoMergePull
+        {
+            checkText(id, "id");
+            checkText(baseRefName, "baseRefName");
+            autoMergeRequest.ifPresent(request -> checkText(request.enabledAt(), "enabledAt"));
+            mergeQueueEntry.ifPresent(entry -> checkText(entry.state().orElse(""), "state"));
+        }
+    }
+
+    private record AutoMergeRequest(String enabledAt) {}
 
     private record MergeSettingsData(MergeSettings repository) {}
 

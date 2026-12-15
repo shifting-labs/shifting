@@ -83,7 +83,7 @@
 .merge-box__launch-actions > .sh-btn { height: 28px; padding: 0 12px; font-size: 14px; }
 
 .merge-box__removed { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; }
-.merge-box__removed > div { display: flex; flex: 1 1 auto; flex-direction: column; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.merge-box__removed > div, .merge-box__local { display: flex; flex: 1 1 auto; flex-direction: column; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
 
 .merge-box__action { display: flex; flex-wrap: wrap; min-width: 0; align-items: center; gap: 8px 10px; padding: 10px 12px; background: var(--fill); }
 .merge-box__action .sh-btn { height: 28px; padding: 0 14px; font-size: 14px; }

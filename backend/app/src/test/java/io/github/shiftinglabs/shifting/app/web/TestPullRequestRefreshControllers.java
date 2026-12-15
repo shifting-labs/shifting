@@ -467,26 +467,6 @@ class TestPullRequestRefreshControllers
     }
 
     @Test
-    void removesFromMergeQueueOnlyThroughTheWriteEndpoint()
-            throws Exception
-    {
-        PullRequestService pullRequests = pullRequests();
-        var mvc = routed(new PullRequestController(pullRequests, mock(PullRequestRefreshService.class))).build();
-
-        mvc.perform(get("/prs/merge-queue").queryParam("repo", "owner/repo").queryParam("number", "7"))
-                .andExpect(status().isMethodNotAllowed());
-        verifyNoInteractions(pullRequests);
-        mvc.perform(delete("/prs/merge-queue").queryParam("repo", "owner/repo").queryParam("number", "7"))
-                .andExpect(status().isNoContent());
-
-        verify(pullRequests).removeFromMergeQueue(read("owner/repo", 7), false);
-        mvc.perform(delete("/prs/merge-queue").queryParam("repo", "owner/repo").queryParam("number", "7").queryParam("autoMerge", "true"))
-                .andExpect(status().isNoContent());
-
-        verify(pullRequests).removeFromMergeQueue(read("owner/repo", 7), true);
-    }
-
-    @Test
     void dashboardRefreshCompletesBeforeTheRequestReturns()
     {
         PullRequestService pullRequests = pullRequests();

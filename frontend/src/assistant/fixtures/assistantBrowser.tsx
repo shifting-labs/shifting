@@ -1264,6 +1264,7 @@ async function actsOnAPullRequestFromItsCard(): Promise<void> {
     mergePr: async (...args: unknown[]) => {
       steps.push(['merge', ...args]);
       await new Promise<void>(resolve => { release = () => resolve(); });
+      return { merged: true, sha: 'merged-head', queued: false, autoMergeEnabled: false, localQueued: false, message: '' };
     },
     closePr: async (...args: unknown[]) => { steps.push(['close', ...args]); },
     recordAssistantPullAction: async (_conversation: string, ...args: unknown[]) => { receipts.push(args); },

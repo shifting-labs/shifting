@@ -222,6 +222,21 @@ export type RepoLabelDto = {
 
 type MergeModeDto = { mergeQueue: boolean };
 
+export type MergeResultDto = {
+  merged: boolean;
+  sha: string | null;
+  queued: boolean;
+  autoMergeEnabled: boolean;
+  localQueued: boolean;
+  message: string;
+};
+
+export type LocalMergeDto = {
+  headSha: string;
+  state: 'WAITING' | 'SENDING' | 'STOPPED';
+  message: string;
+};
+
 export type PullRequestConflictsDto = {
   baseRef: string;
   files: string[];
@@ -2783,7 +2798,9 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   betterWords: (text: string, repository?: string, workspaceId?: string) => Promise<string>;
   /** Other words for a comment on a pull request. They are only returned: nothing is saved or posted. */
   commentWords: (text: string, repository: string, number: number, workspaceId?: string) => Promise<CommentWordChoice[]>;
-  mergePr: (prId: number, repo: string, number: number, strategy: string, headSha: string, route?: PullRequestRoute) => Promise<void>;
+  mergePr: (prId: number, repo: string, number: number, strategy: string, headSha: string, route?: PullRequestRoute) => Promise<MergeResultDto>;
+  fetchLocalMerge: (prId: number) => Promise<LocalMergeDto | null>;
+  cancelLocalMerge: (prId: number, headSha: string) => Promise<void>;
   removePrFromMergeQueue: (repo: string, number: number, autoMerge: boolean, route?: PullRequestRoute) => Promise<void>;
 
   listHostingAccounts: () => Promise<HostingConnectionDto[]>;

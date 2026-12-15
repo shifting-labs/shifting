@@ -18,6 +18,7 @@ import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
 import org.springframework.web.server.ResponseStatusException;
@@ -32,6 +33,14 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 class TestGitHubClientMergeQueue
         extends AbstractGitHubClientTest
 {
+    private static final PullRequestRef PULL = PullRequestRef.of("owner", "repo", 12);
+    private static final String AUTO_MERGE_LOOKUP = """
+            {"data":{"repository":{"autoMergeAllowed":true,"viewerPermission":"WRITE","pullRequest":{
+              "id":"PR_1","headRefOid":"displayed-head","baseRefName":"release","state":"OPEN","isDraft":false,
+              "autoMergeRequest":null,"mergeQueueEntry":null
+            }}}}
+            """;
+
     private final GitHubPullRequestWriteClient client = new GitHubPullRequestWriteClient(restClient, graphQlClient);
 
     @Test
@@ -43,6 +52,21 @@ class TestGitHubClientMergeQueue
                         """, MediaType.APPLICATION_JSON));
 
         assertThat(client.hasMergeQueue("pat", RepoRef.of("owner", "repo"), "main")).isTrue();
+    }
+
+    @Test
+    void confirmsTheBranchHasNoQueueOnlyWhenGitHubReturnsNull()
+    {
+        graphServer.expect(requestTo("https://api.github.test/graphql")).andRespond(withSuccess("""
+                {"data":{"repository":{"mergeQueue":null}}}
+                """, MediaType.APPLICATION_JSON));
+        graphServer.expect(requestTo("https://api.github.test/graphql")).andRespond(withSuccess("""
+                {"data":{"repository":{}}}
+                """, MediaType.APPLICATION_JSON));
+
+        assertThat(client.hasMergeQueue("pat", RepoRef.of("owner", "repo"), "main")).isFalse();
+        assertThatThrownBy(() -> client.hasMergeQueue("pat", RepoRef.of("owner", "repo"), "main"))
+                .isInstanceOfSatisfying(ResponseStatusException.class, failure -> assertThat(failure.getStatusCode().value()).isEqualTo(502));
     }
 
     @Test
@@ -67,6 +91,7 @@ class TestGitHubClientMergeQueue
     @Test
     void enablesAutoMergeWhileRequiredChecksArePending()
     {
+        expectAutoMergeLookup(AUTO_MERGE_LOOKUP);
         graphServer.expect(requestTo("https://api.github.test/graphql"))
                 .andExpect(content().json("""
                         {"query":"mutation($id: ID!, $head: GitObjectID!) { enablePullRequestAutoMerge(input: { pullRequestId: $id, expectedHeadOid: $head, mergeMethod: REBASE }) { pullRequest { autoMergeRequest { enabledAt } mergeQueueEntry { position state } } } }",
@@ -76,7 +101,7 @@ class TestGitHubClientMergeQueue
                         {"data":{"enablePullRequestAutoMerge":{"pullRequest":{"autoMergeRequest":{"enabledAt":"2026-01-01T12:00:00Z"},"mergeQueueEntry":null}}}}
                         """, MediaType.APPLICATION_JSON));
 
-        MergeResult result = client.enablePullRequestAutoMerge("pat", "PR_1", "displayed-head");
+        MergeResult result = client.mergeWhenReady("pat", PULL, "displayed-head");
 
         assertThat(result.merged()).isFalse();
         assertThat(result.queued()).isFalse();
@@ -87,12 +112,13 @@ class TestGitHubClientMergeQueue
     @Test
     void reportsImmediateQueueEntryWhenAutoMergeIsReady()
     {
+        expectAutoMergeLookup(AUTO_MERGE_LOOKUP);
         graphServer.expect(requestTo("https://api.github.test/graphql"))
                 .andRespond(withSuccess("""
                         {"data":{"enablePullRequestAutoMerge":{"pullRequest":{"autoMergeRequest":null,"mergeQueueEntry":{"position":2,"state":"QUEUED"}}}}}
                         """, MediaType.APPLICATION_JSON));
 
-        MergeResult result = client.enablePullRequestAutoMerge("pat", "PR_1", "displayed-head");
+        MergeResult result = client.mergeWhenReady("pat", PULL, "displayed-head");
 
         assertThat(result.merged()).isFalse();
         assertThat(result.queued()).isTrue();
@@ -100,15 +126,96 @@ class TestGitHubClientMergeQueue
         assertThat(result.message()).isEqualTo("Added to merge queue (position 2, queued)");
     }
 
+    @Test
+    void skipsTheMutationWhenTheRepositoryDisablesAutoMerge()
+    {
+        expectAutoMergeLookup(AUTO_MERGE_LOOKUP.replace("true", "false"));
+
+        assertThatThrownBy(() -> client.mergeWhenReady("pat", PULL, "displayed-head"))
+                .isInstanceOfSatisfying(GitHubAutoMergeUnavailable.class, failure -> assertThat(failure.baseRef()).isEqualTo("release"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Pull request Pull request is in unstable status", "Pull request is in clean status"})
+    void offersTheLocalQueueAfterAnExplicitAutoMergeStatusRejection(String reason)
+    {
+        expectAutoMergeLookup(AUTO_MERGE_LOOKUP);
+        graphServer.expect(requestTo("https://api.github.test/graphql")).andRespond(withSuccess("""
+                {"data":{"enablePullRequestAutoMerge":null},"errors":[{"type":"UNPROCESSABLE","path":["enablePullRequestAutoMerge"],"message":"%s"}]}
+                """.formatted(reason), MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> client.mergeWhenReady("pat", PULL, "displayed-head"))
+                .isInstanceOfSatisfying(GitHubAutoMergeUnavailable.class, failure -> assertThat(failure.baseRef()).isEqualTo("release"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"type\":\"UNPROCESSABLE\",\"message\":\"Head changed\"}",
+            "{\"type\":\"FORBIDDEN\",\"message\":\"Pull request is in unstable status\"}",
+            "{\"type\":\"UNPROCESSABLE\",\"message\":\"Pull request is in clean status\"},{\"type\":\"FORBIDDEN\",\"message\":\"Write access is required\"}",
+    })
+    void preservesUnrelatedOrAmbiguousMutationErrors(String errors)
+    {
+        expectAutoMergeLookup(AUTO_MERGE_LOOKUP);
+        graphServer.expect(requestTo("https://api.github.test/graphql")).andRespond(withSuccess("{\"errors\":[" + errors + "]}", MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> client.mergeWhenReady("pat", PULL, "displayed-head"))
+                .isExactlyInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("GitHub enablePullRequestAutoMerge failed");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "displayed-head, new-head, 409",
+            "OPEN, CLOSED, 409",
+            "'\"isDraft\":false', '\"isDraft\":true', 409",
+            "WRITE, READ, 403",
+            "autoMergeAllowed, missing, 502",
+            "autoMergeRequest, missing, 502",
+            "mergeQueueEntry, missing, 502",
+            "baseRefName, missing, 502",
+    })
+    void refusesAnUnverifiedRequestEvenIfAutoMergeIsDisabled(String key, String replacement, int status)
+    {
+        expectAutoMergeLookup(AUTO_MERGE_LOOKUP.replace("true", "false").replace(key, replacement));
+
+        assertThatThrownBy(() -> client.mergeWhenReady("pat", PULL, "displayed-head"))
+                .isInstanceOfSatisfying(ResponseStatusException.class, failure -> assertThat(failure.getStatusCode().value()).isEqualTo(status));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void returnsAnExistingScheduleWithoutResubmitting(boolean queued)
+    {
+        expectAutoMergeLookup(queued
+                ? AUTO_MERGE_LOOKUP.replace("\"mergeQueueEntry\":null", "\"mergeQueueEntry\":{\"position\":1,\"state\":\"QUEUED\"}")
+                : AUTO_MERGE_LOOKUP.replace("\"autoMergeRequest\":null", "\"autoMergeRequest\":{\"enabledAt\":\"2026-01-01T12:00:00Z\"}"));
+
+        MergeResult result = client.mergeWhenReady("pat", PULL, "displayed-head");
+
+        assertThat(result.queued()).isEqualTo(queued);
+        assertThat(result.autoMergeEnabled()).isEqualTo(!queued);
+    }
+
+    private void expectAutoMergeLookup(String response)
+    {
+        graphServer.expect(requestTo("https://api.github.test/graphql"))
+                .andExpect(content().string(containsString("autoMergeAllowed viewerPermission")))
+                .andExpect(content().string(containsString("id headRefOid baseRefName state isDraft")))
+                .andExpect(content().string(containsString("\"number\":12")))
+                .andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"{}", "{\"data\":{}}", "{\"data\":{\"enablePullRequestAutoMerge\":null}}",
             "{\"data\":{\"enablePullRequestAutoMerge\":{\"pullRequest\":null}}}"})
     void rejectsIncompleteAutoMergeAcknowledgment(String response)
     {
+        expectAutoMergeLookup(AUTO_MERGE_LOOKUP);
         graphServer.expect(requestTo("https://api.github.test/graphql"))
                 .andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
 
-        assertThatThrownBy(() -> client.enablePullRequestAutoMerge("pat", "PR_1", "head"))
+        assertThatThrownBy(() -> client.mergeWhenReady("pat", PULL, "displayed-head"))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("incomplete GraphQL data");
     }
@@ -123,26 +230,29 @@ class TestGitHubClientMergeQueue
             "{\"autoMergeRequest\":null,\"mergeQueueEntry\":{\"position\":\"unknown\",\"state\":\"QUEUED\"}}"})
     void rejectsMissingOrMalformedAutoMergeState(String pullRequest)
     {
+        expectAutoMergeLookup(AUTO_MERGE_LOOKUP);
         graphServer.expect(requestTo("https://api.github.test/graphql"))
                 .andRespond(withSuccess("{\"data\":{\"enablePullRequestAutoMerge\":{\"pullRequest\":" + pullRequest + "}}}", MediaType.APPLICATION_JSON));
 
-        assertThatThrownBy(() -> client.enablePullRequestAutoMerge("pat", "PR_1", "head"))
+        assertThatThrownBy(() -> client.mergeWhenReady("pat", PULL, "displayed-head"))
                 .isInstanceOfSatisfying(ResponseStatusException.class, failure -> assertThat(failure.getStatusCode().value()).isEqualTo(502));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"Head changed", "Write access is required"})
+    @ValueSource(strings = {"Head changed", "Write access is required", "Pull request is in unstable status"})
     void reportsAutoMergeRejectionEvenWithPartialData(String reason)
     {
+        expectAutoMergeLookup(AUTO_MERGE_LOOKUP);
         graphServer.expect(requestTo("https://api.github.test/graphql"))
                 .andRespond(withSuccess("""
                         {"data":{"enablePullRequestAutoMerge":{"pullRequest":{"autoMergeRequest":{"enabledAt":"2026-01-01T12:00:00Z"},"mergeQueueEntry":null}}},
-                         "errors":[{"message":"%s"}]}
+                         "errors":[{"type":"UNPROCESSABLE","message":"%s"}]}
                         """.formatted(reason), MediaType.APPLICATION_JSON));
 
-        assertThatThrownBy(() -> client.enablePullRequestAutoMerge("pat", "PR_1", "head"))
+        assertThatThrownBy(() -> client.mergeWhenReady("pat", PULL, "displayed-head"))
                 .isInstanceOfSatisfying(ResponseStatusException.class, failure -> assertThat(failure.getStatusCode().value()).isEqualTo(422))
-                .hasMessageContaining("GitHub enablePullRequestAutoMerge failed: " + reason);
+                .isNotInstanceOf(GitHubAutoMergeUnavailable.class)
+                .hasMessageContaining("GitHub enablePullRequestAutoMerge failed: UNPROCESSABLE: " + reason);
     }
 
     @Test

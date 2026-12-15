@@ -89,10 +89,20 @@
               </li>
               <li>
                 Merge from the box at the end of the activity. It shows checks
-                and conflicts; <strong>Fix conflicts</strong> asks the
+                and conflicts. <strong>Fix conflicts</strong> asks the
                 developer agent to resolve them.
               </li>
             </ol>
+            <p>
+              <strong>Merge when ready</strong> uses GitHub auto-merge when
+              available. If you see <strong>Queued in Shifting</strong>, keep
+              Shifting running. Once checks pass, Shifting adds the PR to the
+              target branch's merge queue. If the branch has no queue, Shifting
+              checks CI again before it rebases and merges. A failed check, a
+              new commit or a change of target branch stops the local request.
+              Choose <strong>Cancel</strong> to stop waiting or
+              <strong>Remove</strong> to leave GitHub's queue.
+            </p>
             <p>
               <strong>Post now</strong> and <strong>Reply</strong> publish at
               once; <strong>Add to review</strong> keeps comments pending until

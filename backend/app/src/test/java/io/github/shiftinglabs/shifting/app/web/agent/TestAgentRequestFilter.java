@@ -213,6 +213,8 @@ class TestAgentRequestFilter
             "POST, /prs/review",
             "POST, /prs/review-comment",
             "DELETE, /prs/merge-queue",
+            "GET, /prs/local-merge",
+            "DELETE, /prs/local-merge",
             "POST, /prs/merge",
             "GET, /%61pi/auth/github/token/value",
             "GET, /api/auth;parameter=value/github/token/value",

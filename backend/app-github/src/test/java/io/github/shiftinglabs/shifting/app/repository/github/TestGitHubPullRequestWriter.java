@@ -20,6 +20,7 @@ import io.github.shiftinglabs.shifting.core.hosting.HostingAccess;
 import io.github.shiftinglabs.shifting.core.hosting.HostingInstance;
 import io.github.shiftinglabs.shifting.core.hosting.HostingRepository;
 import io.github.shiftinglabs.shifting.core.hosting.HostingTarget;
+import io.github.shiftinglabs.shifting.core.hosting.MergeStrategy;
 import io.github.shiftinglabs.shifting.core.hosting.ReviewVerdict;
 import io.github.shiftinglabs.shifting.core.hosting.WriteAuthorization;
 import org.junit.jupiter.api.Test;
@@ -66,6 +67,23 @@ class TestGitHubPullRequestWriter
             new HostingAccess(new HostingInstance(1, GITHUB_COM.provider(), GITHUB_COM.webBaseUrl(), GITHUB_COM.apiBaseUrl()), "pat"),
             new HostingRepository(2, 1, "3", "upstream/project", URI.create("https://github.com/upstream/project"), URI.create("https://github.com/upstream/project.git"),
                     Optional.empty(), Optional.of("main")));
+
+    @Test
+    void keepsAnAuthorizedMergeOnGitHubWhenNativeAutoMergeIsUnavailable()
+    {
+        graphServer.expect(requestTo("https://api.github.test/graphql")).andRespond(withSuccess("""
+                {"data":{"repository":{"pullRequest":{"id":"PR_1"}}}}
+                """, MediaType.APPLICATION_JSON));
+        graphServer.expect(requestTo("https://api.github.test/graphql")).andRespond(withSuccess("""
+                {"data":{"enablePullRequestAutoMerge":null},"errors":[{"type":"UNPROCESSABLE","message":"Pull request is in unstable status"}]}
+                """, MediaType.APPLICATION_JSON));
+        Runnable guard = mock(Runnable.class);
+
+        assertThatThrownBy(() -> writerWithHttpClients().merge(target, 12, MergeStrategy.WHEN_READY, "head", new WriteAuthorization(guard)))
+                .isExactlyInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("GitHub enablePullRequestAutoMerge failed");
+        verify(guard).run();
+    }
 
     @Test
     void namesABranchOfTheTargetRepositoryByItself()

@@ -321,13 +321,30 @@ it('carries the viewed head through review submission and returns the saved draf
 
 it.each(['default', 'when-ready'])('carries the displayed head commit through the %s merge request', async strategy => {
   await startMain();
-  const fetch = vi.fn(async () => new Response('{}'));
+  const result = { merged: strategy === 'default', localQueued: strategy === 'when-ready' };
+  const fetch = vi.fn(async () => new Response(JSON.stringify(result)));
   vi.stubGlobal('fetch', fetch);
 
-  await desktop.handlers.get('prs:merge')?.({}, 12, 'owner/repo', 7, strategy, 'displayed-head');
+  expect(await desktop.handlers.get('prs:merge')?.({}, 12, 'owner/repo', 7, strategy, 'displayed-head')).toEqual(result);
 
   expect(fetch).toHaveBeenCalledWith(`http://127.0.0.1:9527/prs/merge?repo=owner%2Frepo&number=7&id=12&strategy=${strategy}&headSha=displayed-head`,
     expect.objectContaining({ method: 'POST' }));
+});
+
+it('reads and cancels a merge in Shifting by stored PR id and queued head', async () => {
+  await startMain();
+  const local = { state: 'WAITING', headSha: 'displayed-head', message: 'Waiting for checks.' };
+  const fetch = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify(local)))
+    .mockResolvedValueOnce(new Response(null, { status: 204 })).mockResolvedValueOnce(new Response(null, { status: 204 }));
+  vi.stubGlobal('fetch', fetch);
+
+  expect(await desktop.handlers.get('prs:local-merge')?.({}, 12)).toEqual(local);
+  await desktop.handlers.get('prs:local-merge:cancel')?.({}, 12, 'displayed-head');
+  expect(await desktop.handlers.get('prs:local-merge')?.({}, 12)).toBeNull();
+  const url = 'http://127.0.0.1:9527/prs/local-merge?id=12';
+  expect(fetch).toHaveBeenNthCalledWith(1, url, expect.objectContaining({ headers: withHeaders({ 'X-Shifting-Session': 'test-session' }) }));
+  expect(fetch).toHaveBeenNthCalledWith(2, `${url}&headSha=displayed-head`, expect.objectContaining({ method: 'DELETE' }));
+  expect(fetch).toHaveBeenNthCalledWith(3, url, expect.anything());
 });
 
 it.each([true, false])('cancels the selected merge mode (auto-merge: %s)', async autoMerge => {

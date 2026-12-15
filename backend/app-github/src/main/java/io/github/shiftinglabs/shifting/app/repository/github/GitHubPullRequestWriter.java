@@ -285,9 +285,10 @@ public class GitHubPullRequestWriter
         PullRequestRef ref = ref(target, number);
         String token = target.access().token();
         if (strategy == MergeStrategy.WHEN_READY) {
-            String nodeId = node(target, number);
-            return authorization.map(value -> writes.enablePullRequestAutoMerge(token, nodeId, headSha, value))
-                    .orElseGet(() -> writes.enablePullRequestAutoMerge(token, nodeId, headSha));
+            if (authorization.isPresent()) {
+                return writes.enablePullRequestAutoMerge(token, node(target, number), headSha, authorization.orElseThrow());
+            }
+            return writes.mergeWhenReady(token, ref, headSha);
         }
         if (strategy == MergeStrategy.QUEUE) {
             String nodeId = node(target, number);
