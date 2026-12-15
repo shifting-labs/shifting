@@ -1131,7 +1131,7 @@ function PullsContent({
       </section>}
 
       {reviewWorkspace !== undefined && <section className="agr-workspace-conversation" aria-label="Review agent conversation">
-        <TaskHeader topbar title={selectedPr?.title ?? 'WorkBench'} onBack={() => withCodeDrafts(reviewWorkspace.onBack)} actions={reviewWorkspace.headerAction} />
+        <TaskHeader topbar title={<TaskTitleMenu title={selectedPr?.title ?? 'WorkBench'} />} onBack={() => withCodeDrafts(reviewWorkspace.onBack)} actions={reviewWorkspace.headerAction} />
         {detail !== null && review !== null ? <AgentReviewTab detail={detail} workspaceId={workspaceId} viewer={viewer}
           review={review} onReviewChange={updateReview} mode="conversation" localReview={localReview}
           composerContext={selectedPr === null ? undefined : <PullRequestChip pullRequest={selectedPr} pressed={paneShown && detailTab === 'overview'}
