@@ -615,6 +615,28 @@ class TestCompanionHomeReader
     }
 
     @Test
+    void outdatedReviewOfSomeoneElsesChangeLeavesReviewingAgainToTheAgenda()
+    {
+        AppNotice finished = new AppNotice("finished:" + TURN, AppNotice.Kind.TURN_FINISHED, TASK, "workspace", Optional.of(TURN), Optional.of("review"), "Review",
+                Optional.of("owner/repo#52"), Optional.empty(), Optional.empty(), Optional.empty(), "No problems found.", "owner/repo", "codex", Optional.empty(),
+                NOW, Optional.empty()).delivered(AssistantReport.Delivery.ANNOUNCE, "The turn delivered its work.");
+        ResultDigest.Pull theirs = new ResultDigest.Pull(52, "Reader", "https://github.com/owner/repo/pull/52", "open", false, false, "riley", Optional.of("b".repeat(40)),
+                Optional.of("main"), 0, 0, 0, ImmutableList.of(), ImmutableList.of(), false, false, Optional.of(true), true);
+        ResultDigest moved = new ResultDigest("notice", "GitHub", Optional.of(theirs), Optional.of(new ResultDigest.Review("a".repeat(40), Optional.of("b".repeat(40)), 6, 6,
+                true, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), 0, Optional.empty(), Optional.empty())), Optional.empty(),
+                ImmutableList.of(), Optional.empty(), Optional.empty());
+        when(digests.digest(any())).thenReturn(moved);
+        when(notices.alerts()).thenReturn(ImmutableList.of(finished));
+        AgendaView.Item ask = item("pr:owner/repo#52", "asked", "re_review", AgendaTarget.pull(8, "owner/repo", 52, Optional.of("workspace")), "open", Optional.empty());
+        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(), ImmutableList.of(people(ask)), ImmutableMap.of()));
+
+        assertThat(reader.home().cards()).extracting(Card::id, Card::kind).containsExactly(tuple("pick:" + ask.ref(), "reviewAgain"));
+        // Once the agenda lets it go, by Later or Dismiss, the review does not ask it again.
+        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(), ImmutableList.of(), ImmutableMap.of()));
+        assertThat(reader.home().cards()).isEmpty();
+    }
+
+    @Test
     void quietTurnOnAReviewKeepsItsOpenFindingsCard()
     {
         // An answered question needs nothing from the user, but the review's open finding still waits on them.

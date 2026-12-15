@@ -16,6 +16,7 @@ import { Check } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
 import { Choices, HoldStatus } from '../assistant/Cards';
 import type { WaitingCard } from '../assistant/model';
+import type { ResultDigest } from '../assistant/results';
 import type { AppNotice } from '../notices/contracts';
 import { CommitsAndChecks, Delivered, MergeFacts, MoveUp, waitLeft } from './HomeCard';
 import { handoffChip } from './SlackHandoffTalk';
@@ -133,6 +134,18 @@ describe('The whole queue', () => {
     // Words sent from a card wait there for their answer, even once an agent works on it or its card speaks for it.
     expect(keys(upFrontQueue([decision('findings', 1, { pullRequest: 'Owner/Repo#34' })], waiting, target => target.number === 35, 'wait:pr:owner/repo#35')))
       .toEqual(['wait:pr:owner/repo#35', 'findings']);
+  });
+
+  it('leaves a review new commits outdated on someone else\'s pull request to the agenda\'s ask', () => {
+    const outdated = (mine: boolean): WaitingCard => ({ key: 'review', group: 'finished', at: 1, lane: 'next',
+      notice: notice('review', { kind: 'TURN_FINISHED', reviewId: 'r1', pullRequest: 'Owner/Repo#34' }),
+      digest: { review: { reviewedHead: 'a1', currentHead: 'b2', fixTask: null }, pull: { mine } } as ResultDigest });
+    const waiting = [ask(34, 'people', 're_review', null)];
+    expect(keys(upFrontQueue([outdated(false)], waiting, () => false))).toEqual(['wait:pr:owner/repo#34']);
+    // Gone from the agenda, by Later or Dismiss, it does not come back as the review's card.
+    expect(keys(upFrontQueue([outdated(false)], [], () => false))).toEqual([]);
+    // On the user's own pull request, nobody else asks for it.
+    expect(keys(upFrontQueue([outdated(true)], waiting, () => false))).toEqual(['review']);
   });
 
   it('keeps the card on screen first while new items arrive', () => {
