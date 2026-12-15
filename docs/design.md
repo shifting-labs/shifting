@@ -236,6 +236,13 @@ notes as context, and the user can look the task over before it starts. Running
 tasks follow as pills beside the bar, and what waits on the user stays in
 Decide.
 
+A pull request and its linked tasks share a single place in Decide. A task
+without a pull request has its own place. The user can switch between open
+requests on the card. Each keeps its own actions and deadline. The timeline
+shows the requests, decisions, private exchanges and cached pull request
+activity together. Between requests the same history is under Updates until
+the work closes.
+
 Follow-up belongs to a durable relationship between a chat and its work. History
 provides evidence; explicit follow state determines what needs attention. The
 Assistant keeps useful results readable without demanding attention. Routine success,

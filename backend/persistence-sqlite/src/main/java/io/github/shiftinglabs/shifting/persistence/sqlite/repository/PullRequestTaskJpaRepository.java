@@ -33,6 +33,9 @@ public interface PullRequestTaskJpaRepository
             """)
     List<PullRequestTaskEntity> findLatest(@Param("workspaceId") String workspaceId, @Param("repo") String repo, @Param("number") int number, Pageable pageable);
 
+    @Query("SELECT a.id FROM PullRequestTaskEntity a WHERE a.workspaceId = :workspaceId AND a.repo = :repo AND a.number = :number")
+    Set<String> taskIds(String workspaceId, String repo, int number);
+
     @Query("SELECT a.id AS taskId, a.number AS number FROM PullRequestTaskEntity a WHERE a.workspaceId = :workspaceId AND a.id IN :taskIds")
     List<AssignedNumber> findAssignedNumbers(@Param("workspaceId") String workspaceId, @Param("taskIds") Set<String> taskIds);
 

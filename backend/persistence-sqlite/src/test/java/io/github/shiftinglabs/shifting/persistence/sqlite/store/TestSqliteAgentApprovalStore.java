@@ -248,6 +248,8 @@ class TestSqliteAgentApprovalStore
         assertThat(approvals.hasTaskAllow(taskId, "npm test")).isFalse();
         assertThat(approvals.hasTaskAllow(taskId, "mvn verify")).isFalse();
         assertThat(approvals.hasTaskAllow(TaskId.random(), "git status")).isFalse();
+        assertThat(approvals.listResolved(taskId)).extracting(approval -> approval.request().id())
+                .containsExactlyInAnyOrder(allowedForTask.request().id(), allowedOnce.request().id());
     }
 
     private static AgentApproval scopedApproval(TaskId taskId, String scope, ApprovalId approvalId)

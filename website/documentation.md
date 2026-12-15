@@ -211,7 +211,16 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   someone asked you for something, **Dismiss** clears it until something new
   happens on it. **Not interested**, behind **…**, keeps an item out for a year.
   A pull request, issue or ticket nobody has touched for 60 days doesn't come up
-  at all. **Updates** leaves out what Decide shows.
+  at all. The activity list in **Updates** skips items already in Decide.
+- Each pull request shares one **Decide** card with its linked tasks. A task
+  without a pull request has its own card. If several requests are waiting,
+  click one at the top of the card to see its actions. Answering one leaves
+  the others open.
+- Open **Timeline** to read saved requests, agent results, private questions
+  and answers alongside cached pull request comments and commits, newest
+  first. The timeline is read-only. Choose **Show earlier activity** for
+  more. Between requests, go to **Updates → Decision history** and select
+  the open pull request or task to see its timeline.
 - On your own pull request, Decide offers its next step, such as **Rerun
   checks**, **Fix it**, which hands the work to the pull request's task,
   **Merge**, or **Mark ready**. A step that brings you no gain carries a **Chore** mark;
@@ -219,9 +228,9 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   with a drafted reply to edit, then **Send reply**. It says **AI draft** until
   you change it, and nothing is posted until you send it. See
   [Reply in a review thread](#reply-in-a-review-thread).
-- **Today** suggests what to work on; see
-  [Plan the day with Today](#plan-the-day-with-today). **Finished**, a fold in
-  **Updates**, lists what you handled today and decided in the last 24 hours.
+- **Today** suggests what to work on. See
+  [Plan the day with Today](#plan-the-day-with-today). **Updates → Finished**
+  lists the picks you handled today and decisions from the last 24 hours.
 - **My work** sorts your issues, tickets, tasks, and PRs into **In progress**,
   **In review**, **Needs you**, and **Ready to merge**. On Home, its card says
   what waits on you and counts each stage, then lists each stage's work, up to

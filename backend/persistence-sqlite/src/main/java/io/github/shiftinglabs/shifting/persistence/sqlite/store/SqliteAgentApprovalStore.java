@@ -114,6 +114,13 @@ public class SqliteAgentApprovalStore
     }
 
     @Override
+    public List<AgentApproval> listResolved(TaskId taskId)
+    {
+        requireNonNull(taskId, "taskId is null");
+        return repository.findByTaskIdAndDecisionIsNotNull(taskId.toString()).stream().map(AgentApprovalEntity::toDomain).collect(toImmutableList());
+    }
+
+    @Override
     public boolean hasTaskAllow(TaskId taskId, String taskScope)
     {
         requireNonNull(taskId, "taskId is null");

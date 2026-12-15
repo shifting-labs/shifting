@@ -57,6 +57,8 @@ public interface AgentApprovalJpaRepository
 
     List<AgentApprovalEntity> findByDecisionIsNullOrderByRequestedAtAscIdAsc();
 
+    List<AgentApprovalEntity> findByTaskIdAndDecisionIsNotNull(String taskId);
+
     List<AgentApprovalEntity> findByTaskIdAndDecisionAndForTask(String taskId, ApprovalDecision.Decision decision, boolean forTask);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)

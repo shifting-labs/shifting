@@ -47,6 +47,8 @@ import { answeredIn, requireThreadSeen, saysSomething, threadOfComment, threadOf
 import { AI_DRAFT, YOU, dropWords, keepWords, useCommentWords, whoseWords, withWording } from './commentWords';
 import { ThreadDesk } from './ThreadDesk';
 import { cardAgents } from './cardAgents';
+import { agendaEvent, linkedPulls, noticeEvent, pullTarget, workKey, type Trigger } from './decisionWork';
+import { DecisionTimeline, TimelineList, useSaveEvents, receiptEvent } from './DecisionTimeline';
 import { AiSummary, CardHead, CommitsAndChecks, FailTile, Quote, type CardKind } from './HomeCard';
 import { ChangesAsked, DraftFacts, SinceReview, TicketFolds, changesAsked } from './KindFacts';
 import { BACK_MS, HOLD_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, useHolds, type Acting, type Held, type HoldScope, type HoldSubject, type HoldWords, type Holding, type PartHold } from './hold';
@@ -88,10 +90,10 @@ let decideAsked = false;
  * The card on screen, kept first while Decide shows; whatever arrives queues behind it. It outlives the window, so a page opened from a
  * card and left another way than Home, such as Back, still finds that card first when Home shows again.
  */
-const onScreen: { current: string | null } = { current: null };
+const onScreen: { current: string | null; work: string | null } = { current: null, work: null };
 
 /** Starts Decide on its queue's own first card, as a test fixture does between mounts. */
-export const forgetDecideCard = (): void => { onScreen.current = null; };
+export const forgetDecideCard = (): void => { onScreen.current = null; onScreen.work = null; };
 
 /** Brings Home's Up front window to Decide, as a line elsewhere that counts what waits there does; an alert's card comes first. */
 export const showDecide = (card?: string): void => {
@@ -134,7 +136,7 @@ export function decideQueue(cards: WaitingCard[]): WaitingCard[] {
 }
 
 /** An item of the queue the agenda holds: a person's ask, or the user's own pull request whose next step is theirs. */
-export type AgendaCard = { key: string; group: WaitingDto['group']; at: number; entry: WaitingDto; fyi: boolean };
+export type AgendaCard = Trigger & { group: WaitingDto['group']; at: number; entry: WaitingDto; fyi: boolean };
 
 /** A Slack thread or DM conversation with messages for the user; a person waits, so it queues with people's asks. */
 export type SlackQueueCard = { key: string; at: number; slack: SlackCardDto };
@@ -143,7 +145,8 @@ export type SlackQueueCard = { key: string; at: number; slack: SlackCardDto };
 export type CloseQueueCard = { key: string; at: number; close: WorkItemDto };
 
 /** Anything Decide queues: an agent's card, an agenda item, a Slack conversation, or a close. */
-export type QueueCard = WaitingCard | AgendaCard | SlackQueueCard | CloseQueueCard;
+type Source = (WaitingCard | AgendaCard | SlackQueueCard | CloseQueueCard) & Trigger;
+export type QueueCard = Source & { sources?: Source[] };
 
 export const isAgendaCard = (card: QueueCard): card is AgendaCard => 'entry' in card;
 
@@ -151,23 +154,25 @@ export const isSlackCard = (card: QueueCard): card is SlackQueueCard => 'slack' 
 
 export const isCloseCard = (card: QueueCard): card is CloseQueueCard => 'close' in card;
 
-/** An FYI line comes last and never counts as waiting. */
-export const isFyi = (card: QueueCard): boolean => isAgendaCard(card) ? card.fyi : isSlackCard(card) || isCloseCard(card) ? false : decideGroup(card) === 'fyi';
+/** One live ask keeps the whole card in Decide, even when the user selects its FYI result. */
+function sourceFyi(card: Source): boolean {
+  return isAgendaCard(card) ? card.fyi : isSlackCard(card) || isCloseCard(card) ? false : decideGroup(card) === 'fyi';
+}
 
-/**
- * The whole queue: people waiting on the user first, then the agents' cards as Decide orders them, then the user's own pull requests, then
- * FYI lines; people and the user's work go by the longest wait. An item an agent's card already speaks for, or one an agent is at work on,
- * stays out until that card or work is done with it, unless it holds the composer: words sent from it wait there for their answer.
- */
+export const sourcesOf = (card: QueueCard): Source[] => card.sources ?? [card];
+export const isFyi = (card: QueueCard): boolean => sourcesOf(card).every(sourceFyi);
+const eventsOf = (card: QueueCard) => sourcesOf(card).flatMap(source => source.event ?? []);
+const contains = (card: QueueCard, key: string) => workKey(card) === key || sourcesOf(card).some(source => source.key === key);
+
+/** Queue live work once. Its controls always belong to a particular source, including when an alert selects that source. */
 export function upFrontQueue(cards: WaitingCard[], waiting: WaitingDto[], working: (target: AgendaTargetDto) => boolean, asking: string | null = null,
-  slack: readonly SlackCardDto[] = [], closing: readonly WorkItemDto[] = []): QueueCard[] {
-  const agents = decideQueue(cards);
-  const spoken = new Set(agents.flatMap(card => 'notice' in card && card.notice.pullRequest !== null ? [card.notice.pullRequest.toLowerCase()] : []));
-  const items: AgendaCard[] = waiting
-    .map(entry => ({ key: `wait:${entry.item.ref}`, group: entry.group, at: entry.item.at === null ? Number.MAX_SAFE_INTEGER : Date.parse(entry.item.at), entry,
-      fyi: entry.item.status === 'fyi' }))
-    .filter(({ key, entry }) => key === asking
-      || !spoken.has(`${entry.item.target.repo ?? ''}#${entry.item.target.number ?? ''}`.toLowerCase()) && !working(entry.item.target));
+  slack: readonly SlackCardDto[] = [], closing: readonly WorkItemDto[] = [], links = linkedPulls(cards, [], []), reads: Record<string, EventReadDto> = {}): QueueCard[] {
+  const agents = decideQueue(cards).map(card => ({ ...card, event: 'notice' in card ? noticeEvent(card.notice, links) : undefined }));
+  const items = waiting.map(entry => {
+    const card: AgendaCard = { key: `wait:${entry.item.ref}`, group: entry.group, at: entry.item.at === null ? Number.MAX_SAFE_INTEGER : Date.parse(entry.item.at),
+      entry, fyi: entry.item.status === 'fyi' };
+    return { ...card, event: agendaEvent(entry, queueKind(card).label, reads[entry.item.ref], links) };
+  }).filter(({ key, entry }) => key === asking || !working(entry.item.target) || entry.item.action === 'reply');
   const open = (group: AgendaCard['group']) => items.filter(card => !card.fyi && card.group === group).sort((left, right) => left.at - right.at);
   // A hand-off that needs the user, answered or could not start brings its card back to the front.
   const back: SlackQueueCard[] = slack.filter(card => handoffBack(card.handoff)).map(card => ({ key: card.key, at: slackSince(card), slack: card }));
@@ -175,8 +180,22 @@ export function upFrontQueue(cards: WaitingCard[], waiting: WaitingDto[], workin
     ...slack.filter(card => !handoffBack(card.handoff)).map(card => ({ key: card.key, at: slackSince(card), slack: card }))];
   // A close the user asked to decide is a next step: after people and agents, before the user's own pull requests.
   const closes: CloseQueueCard[] = closing.map(work => ({ key: `close:${work.id}`, at: Date.parse(work.updatedAt), close: work }));
-  return [...back, ...people.sort((left, right) => left.at - right.at), ...agents.filter(card => !isFyi(card)), ...closes, ...open('work'), ...agents.filter(isFyi),
-    ...items.filter(card => card.fyi)];
+  const ordered = [...back, ...people.sort((left, right) => left.at - right.at), ...agents.filter(card => !isFyi(card)), ...closes, ...open('work'),
+    ...agents.filter(isFyi), ...items.filter(card => card.fyi)];
+  const groups = new Map<string, Source[]>();
+  for (const source of ordered) {
+    const key = workKey(source);
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, [source]);
+    else if (!group.some(other => other.key === source.key)) group.push(source);
+  }
+  const positions = new Map(ordered.map((card, index) => [card.key, index]));
+  return [...groups.values()].map(sources => {
+    if (sources.length === 1) return sources[0];
+    const first = sources.find(source => source.key === asking)
+      ?? sources.find(source => 'notice' in source && !sourceFyi(source)) ?? sources[0];
+    return { ...first, sources };
+  }).sort((left, right) => (positions.get(left.key) ?? 0) - (positions.get(right.key) ?? 0));
 }
 
 /** When a Slack card's person started waiting: its first message for the user. */
@@ -187,18 +206,24 @@ const slackSince = (card: SlackCardDto): number => {
 
 /** The queue with the card the user is looking at kept first, so nothing that arrives moves it; with none, the queue's own order. */
 export function pinnedHead(queue: QueueCard[], head: string | null): QueueCard[] {
-  const shown = head === null ? undefined : queue.find(card => card.key === head);
-  return shown === undefined ? queue : [shown, ...queue.filter(card => card !== shown)];
+  if (head === null) return queue;
+  const shown = queue.find(card => contains(card, head));
+  if (shown === undefined) return queue;
+  const selected = shown.sources?.find(source => source.key === head);
+  return [selected ? { ...selected, sources: shown.sources } : shown, ...queue.filter(card => card !== shown)];
 }
 
 /** The queue with the cards the user stepped past at its end, in the order they were passed; once every card was passed, its own order again. */
 export function steppedQueue(queue: QueueCard[], passed: readonly string[]): QueueCard[] {
-  const behind = passed.flatMap(key => queue.find(card => card.key === key) ?? []);
+  const behind = passed.flatMap(key => queue.find(card => contains(card, key)) ?? []);
   return behind.length === 0 || behind.length >= queue.length ? queue : [...queue.filter(card => !behind.includes(card)), ...behind];
 }
 
 /** When a card's answer stops being waited for; null when it has no deadline. */
-const deadlineOf = (card: QueueCard): number | null => 'notice' in card && card.notice.expiresAt !== undefined ? Date.parse(card.notice.expiresAt) : null;
+const deadlineOf = (card: QueueCard): number | null => {
+  const deadlines = sourcesOf(card).flatMap(source => 'notice' in source && source.notice.expiresAt !== undefined ? [Date.parse(source.notice.expiresAt)] : []);
+  return deadlines.length === 0 ? null : Math.min(...deadlines);
+};
 
 /**
  * The queue with the nearest deadline right behind the card on screen, which stays. Cards the user already stepped past do not count, or
@@ -206,23 +231,36 @@ const deadlineOf = (card: QueueCard): number | null => 'notice' in card && card.
  */
 export function deadlineNext(queue: QueueCard[], passed: readonly string[]): QueueCard[] {
   const [first, ...rest] = queue;
-  const [soonest] = rest.filter(card => deadlineOf(card) !== null && !passed.includes(card.key)).sort((left, right) => (deadlineOf(left) ?? 0) - (deadlineOf(right) ?? 0));
+  const [soonest] = rest.filter(card => deadlineOf(card) !== null && !passed.some(key => contains(card, key))).sort((left, right) => (deadlineOf(left) ?? 0) - (deadlineOf(right) ?? 0));
   return soonest === undefined ? queue : [first, soonest, ...rest.filter(card => card !== soonest)];
 }
 
 /** The cards passed once the user steps past `key`; past the queue's last card nothing is, so the queue starts over. */
 export function passedAfter(queue: QueueCard[], passed: readonly string[], key: string): string[] {
   const next = [...passed.filter(each => each !== key), key];
-  return queue.every(card => next.includes(card.key)) ? [] : next;
+  return queue.every(card => next.some(key => contains(card, key))) ? [] : next;
 }
 
 /** The card a step back shows and the cards then still passed: the last one passed, or with none passed the queue's last card. */
 export function passedBefore(queue: QueueCard[], passed: readonly string[]): { head: string; passed: string[] } | null {
-  const behind = passed.filter(key => queue.some(card => card.key === key));
+  const behind = passed.filter(key => queue.some(card => contains(card, key)));
   const last = behind.at(-1);
   if (last !== undefined) return { head: last, passed: behind.slice(0, -1) };
   const end = queue.at(-1);
   return end === undefined || queue.length < 2 ? null : { head: end.key, passed: queue.slice(0, -1).map(card => card.key) };
+}
+
+/** After an action, advance within this work if another ask is still live. An item held for later cannot fall back to its old review request. */
+export function liveCard(card: QueueCard, hidden: ReadonlySet<string>, finished: (source: Source) => boolean): QueueCard[] {
+  const all = sourcesOf(card);
+  const later = all.filter(source => 'notice' in source && source.notice.reviewId !== null && hidden.has(source.key));
+  const sources = all.filter(source => !hidden.has(source.key) && !finished(source)
+    && !(isAgendaCard(source) && ['review', 're_review'].includes(source.entry.item.action)
+      && later.some(review => source.entry.item.at === null || source.at <= review.at)));
+  if (sources.length === 0) return [];
+  if (sources.length === 1) return sources;
+  const first = sources.find(source => source.key === card.key) ?? sources.find(source => !isFyi(source)) ?? sources[0];
+  return [{ ...first, sources }];
 }
 
 /** The window's own state between renders: the tab the user picked, the new-decision countdown, and how many decisions they saw. */
@@ -325,7 +363,7 @@ function useRecordDecisions(holds: Held[]): void {
     if (ran.length === 0) return;
     ran.forEach(each => logged.current.add(`${each.key}:${each.at}`));
     void Promise.allSettled(ran.map(each => window.bridge.recordHomeDecision({
-      card: each.key, outcome: each.done, tone: each.tone === 'muted' ? 'neutral' : each.tone === 'link' ? 'info' : 'success', verdict: each.verdict, key: each.itemKey,
+      card: each.key, outcome: each.done.slice(0, 400), tone: each.tone === 'muted' ? 'neutral' : each.tone === 'link' ? 'info' : 'success', verdict: each.verdict, key: each.itemKey,
       options: each.options ?? [], chosen: each.chosen ?? null, failed: each.error,
       detail: JSON.stringify({ by: each.by, pending: each.pending, recommended: each.recommended ?? null, refs: each.refs ?? [] } satisfies RowDetail),
     }))).then(() => window.dispatchEvent(new Event(DECISIONS_EVENT)));
@@ -459,31 +497,42 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const ownWaiting = waiting.filter(entry => entry.group === 'work' && entry.item.status !== 'fyi')
     .toSorted((left, right) => (left.item.at === null ? Infinity : Date.parse(left.item.at)) - (right.item.at === null ? Infinity : Date.parse(right.item.at)));
   const heldNotices = new Set(today.agenda?.heldNotices);
-  // Build the queue before hiding held notices, so an agenda card for the same PR does not take the notice's place.
+  // Group before applying holds so a snoozed review also covers the request that prompted it.
   // A Slack card whose question an agent works on leaves Decide once the user moves on; its chip in the bar brings it back.
   const [openedHandoff, setOpenedHandoff] = useState<string | null>(null);
   const handedOff = slackCards.filter(card => handoffLive(card.handoff));
-  const natural = upFrontQueue(cards, waiting, target => pullTask(tasks, target) !== undefined, engaged, slackCards, closing)
-    .filter(card => (!ran(card.key) || busyOf(card.key) !== null) && (isAgendaCard(card) || !heldNotices.has(card.key)))
-    .filter(card => !isSlackCard(card) || !handoffLive(card.slack.handoff) || card.key === onScreen.current || card.key === openedHandoff);
-  // A card whose action waits or runs is decided already, though it stays on screen until the action ends.
-  const count = natural.filter(card => !isFyi(card) && busyOf(card.key) === null).length;
-  const fyi = natural.filter(card => isFyi(card) && busyOf(card.key) === null).length;
+  const links = linkedPulls(cards, tasks, work);
+  const working = (target: AgendaTargetDto) => pullTask(tasks.filter(task => task.workspaceId === target.workspaceId), target) !== undefined;
+  const all = upFrontQueue(cards, waiting, working, engaged, slackCards, closing, links, today.agenda?.reads);
+  // A newer turn or an active agent may already have displaced a result from the live controls.
+  const observations = (notices ?? NO_NOTICES).flatMap(notice => noticeEvent(notice, links) ?? []);
+  const agendaEvents = all.flatMap(sourcesOf).flatMap(source => isAgendaCard(source) ? source.event ?? [] : []);
+  const saveFailed = useSaveEvents([...observations, ...agendaEvents, ...holds.flatMap(receiptEvent)]);
+  const natural = all.flatMap(card => liveCard(card, heldNotices, source => {
+    if (!ran(source.key) || busyOf(source.key) !== null) return false;
+    const previous = holds.find(held => held.key === source.key)?.event;
+    return previous === undefined || previous.id === source.event?.id;
+  })).filter(card => !isSlackCard(card) || !handoffLive(card.slack.handoff) || card.key === onScreen.current || card.key === openedHandoff);
+  // A work counts once while any of its requests is still unanswered.
+  const count = natural.filter(card => sourcesOf(card).some(source => !isFyi(source) && busyOf(source.key) === null)).length;
+  const fyi = natural.filter(card => isFyi(card) && sourcesOf(card).some(source => busyOf(source.key) === null)).length;
   const tab = shownTab(state, count);
   // Next steps past the card on screen: it waits behind the others until they have had their turn.
   const [passed, setPassed] = useState<readonly string[]>([]);
   const ordered = steppedQueue(natural, passed);
   // An alert's card takes the place of the one on screen once it is in the queue, and is let go once shown or once the reads say it waits no more.
-  const queue = deadlineNext(tab === 'decide' ? pinnedHead(ordered, asked ?? onScreen.current) : ordered, passed);
+  const pinned = onScreen.current;
+  const current = pinned !== null && ordered.some(card => contains(card, pinned)) ? pinned : onScreen.work;
+  const queue = deadlineNext(tab === 'decide' ? pinnedHead(ordered, asked ?? current) : ordered, passed);
   // An open comment of the card on screen takes its place, wider and taller.
   // A comment open under its card keeps ⌘↵ for its own words.
   const desk = tab === 'decide' && openComment !== null && openComment === askId;
   const stepNext = () => {
     const [first, second] = queue;
     if (first === undefined || second === undefined) return;
-    const next = passedAfter(natural, passed, first.key);
+    const next = passedAfter(natural, passed, workKey(first));
     // Past the last card the queue's own first card leads again.
-    onScreen.current = next.length === 0 ? natural[0]?.key ?? null : second.key;
+    onScreen.current = workKey(next.length === 0 ? natural[0] : second);
     setPassed(next);
     setOpenedHandoff(null);
     leaveAsk();
@@ -491,7 +540,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const stepBack = () => {
     const back = passedBefore(queue, passed);
     if (back === null) return;
-    onScreen.current = back.head;
+    onScreen.current = workKey(queue.find(card => contains(card, back.head)) ?? { key: back.head });
     setPassed(back.passed);
     setOpenedHandoff(null);
     leaveAsk();
@@ -503,7 +552,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
     pick('decide');
   };
   // Where the card on screen stands among the decisions; an FYI card says how many are left to read instead.
-  const before = ordered === natural ? 0 : passed.filter(key => natural.some(card => card.key === key && !isFyi(card))).length;
+  const before = ordered === natural ? 0 : passed.filter(key => natural.some(card => contains(card, key) && !isFyi(card))).length;
   const position = queue[0] === undefined ? null : isFyi(queue[0]) ? `${fyi} to read` : count === 0 ? null : `${Math.min(before + 1, count)} of ${count}`;
   const clock = Date.now();
   const now = useNow(holds.some(each => holdState(each, clock) !== 'gone') || state.back !== null);
@@ -527,8 +576,13 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const previous = useRef<number | null>(null);
   const loaded = ready && today.agenda !== null;
   useEffect(() => {
-    onScreen.current = tab === 'decide' ? queue[0]?.key ?? null : null;
-    if (asked !== null && (queue[0]?.key === asked || loaded && !natural.some(card => card.key === asked))) asked = null;
+    // Pin the work by default. Only an explicit choice or an alert pins a particular request within it.
+    const head = tab === 'decide' ? queue[0] : undefined;
+    const selected = asked ?? onScreen.current;
+    onScreen.work = head === undefined ? null : workKey(head);
+    onScreen.current = head?.key === selected ? selected : onScreen.work;
+    const requested = asked;
+    if (requested !== null && (queue[0]?.key === requested || loaded && !natural.some(card => contains(card, requested)))) asked = null;
   });
 
   // The countdown, the seen count and Decide's moment after the last answer all follow the decision count and the clock.
@@ -652,14 +706,14 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
     undo(waitingHold.key);
     // Its card never left for a part of it; what Updates, Week or My work held comes back where it was.
     if (waitingHold.key.startsWith(UPDATES_HOLD) || waitingHold.key.startsWith(WEEK_HOLD) || tab === 'work' && waitingHold.key.startsWith('wait:')
-      || natural.some(card => isPartOf(card, waitingHold.key))) return;
+      || natural.some(card => sourcesOf(card).some(source => isPartOf(source, waitingHold.key)))) return;
     asked = waitingHold.key;
     pick('decide');
   };
   const failure = decisionHolds.findLast(each => each.phase === 'failed');
   const failureId = failure === undefined ? null : `${failure.key}:${failure.at}`;
   const failureSeen = useRef<string | null>(null);
-  if (failure !== undefined && failureSeen.current !== failureId && engaged === null) asked = natural.find(card => isPartOf(card, failure.key))?.key ?? failure.key;
+  if (failure !== undefined && failureSeen.current !== failureId && engaged === null) asked = natural.flatMap(sourcesOf).find(card => isPartOf(card, failure.key))?.key ?? failure.key;
   useEffect(() => { failureSeen.current = failureId; }, [failureId]);
   const [, second] = queue;
   const next = tab === 'decide' && second !== undefined && (isAgendaCard(second) || isSlackCard(second) || isCloseCard(second) || 'notice' in second) ? second : undefined;
@@ -737,6 +791,8 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
         </button>
       )}
       <div className={`upfront__body is-${tab}`} ref={head}>
+        {tab === 'decide' && saveFailed && <div className="home-fold__note" role="status">Couldn’t save some timeline entries.</div>}
+        {tab === 'decide' && queue[0]?.sources && <CurrentRequests card={queue[0]} onSelect={key => { asked = key; pick('decide'); }} />}
         {tab === 'decide' && <Decide queue={queue} now={now} settling={state.settling || decisionInProgress} failedOf={failedOf} acting={acting} onHold={holdCard} onPart={holdPart} onHoldItem={holdItem}
           today={today} attention={attention} openPicks={picks.length - handled} onTab={pick} />}
         {tab === 'today' && <>
@@ -751,9 +807,9 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
           onRun={(entry, step) => {
             const key = pickKey(entry.item.target, 'global', entry.item.where);
             hold(`wait:${entry.item.ref}`, step.words, { verdict: entry.item.title, itemKey: pickShort(entry.item, key), by: ['Your pull request', key].join(' · '),
-              refs: pickRefs(entry.item, key) }, step.run);
+              refs: pickRefs(entry.item, key), event: agendaEvent(entry, 'Your PR', agenda?.reads[entry.item.ref], links) }, step.run);
           }} onUndo={undo} onOpen={openTarget} onAll={() => { window.location.hash = '#/work'; }} />}
-        {tab === 'updates' && <UpdatesCard attention={attention} skip={skipUpdate} viewerLogin={login} marking={markingNow} finished={<FinishedFold today={today} cards={cards} />}
+        {tab === 'updates' && <UpdatesCard attention={attention} skip={skipUpdate} viewerLogin={login} marking={markingNow} finished={<><TimelineList /><FinishedFold today={today} cards={cards} /></>}
           onOpen={item => onOpenUpdate?.(item)}
           onStart={onStartUpdate} onMarkRead={(items, words, run) => {
             const key = `${UPDATES_HOLD}${Date.now()}:${items[0]}`;
@@ -784,7 +840,7 @@ function cardVerdict(card: QueueCard): string {
 }
 
 /** A card about a notice, not a running task. */
-type NoticeItem = Extract<WaitingCard, { notice: AppNotice }>;
+type NoticeItem = Extract<QueueCard, { notice: AppNotice }>;
 
 const cardBy = (notice: AppNotice): string => [notice.title, notice.repository].filter(part => part !== '').join(' · ');
 
@@ -793,7 +849,7 @@ type OnPart = (card: string, about: HoldSubject) => (name: string) => PartHold;
 
 /** What an action on a card answered, as its row says it. */
 const holdSubject = (card: NoticeItem, refs: RefItem[]): HoldSubject => ({
-  verdict: cardVerdict(card), by: cardBy(card.notice), refs,
+  verdict: cardVerdict(card), by: cardBy(card.notice), refs, event: card.event,
   itemKey: refs.find(ref => ref.kind === 'pr')?.key ?? card.notice.repository.slice(card.notice.repository.lastIndexOf('/') + 1),
 });
 
@@ -855,7 +911,7 @@ function Decide({ queue, now, settling, failedOf, acting, onHold, onPart, onHold
   }
   if (isCloseCard(first)) return <CloseDecideCard key={first.key} work={first.close} />;
   if (isAgendaCard(first)) {
-    return <QueueItemCard key={first.key} card={first} today={today} now={now} hold={onHoldItem} onPart={onPart} failed={failedOf(first.key)} acting={acting(first.key)}
+    return <QueueItemCard key={`${workKey(first)}:${first.key}`} card={first} today={today} now={now} hold={onHoldItem} onPart={onPart} failed={failedOf(first.key)} acting={acting(first.key)}
       attention={attention} />;
   }
   if (isSlackCard(first)) {
@@ -867,8 +923,21 @@ function Decide({ queue, now, settling, failedOf, acting, onHold, onPart, onHold
     return <SlackDecideCard key={first.key} card={first.slack} now={now} hold={onHoldItem} failed={failedOf(first.key)} acting={acting(first.key)}
       more={own => own.length + opens.length === 0 ? null : <MoreMenu options={[...own, ...opens]} />} />;
   }
-  return 'notice' in first ? <DecisionCard key={first.key} card={first} today={today} onHold={onHold} onPart={onPart} failed={failedOf(first.key)} acting={acting(first.key)} />
+  return 'notice' in first ? <DecisionCard key={`${workKey(first)}:${first.key}`} card={first} today={today} onHold={onHold} onPart={onPart} failed={failedOf(first.key)} acting={acting(first.key)} />
     : null;
+}
+
+/** Switching requests changes only this card's live controls. History never supplies a button that can act. */
+function CurrentRequests({ card, onSelect }: { card: QueueCard; onSelect: (key: string) => void }) {
+  const sources = sourcesOf(card);
+  const label = (source: Source) => source.event?.label ?? cardVerdict(source);
+  return <div className="decision-requests" role="group" aria-label="Current requests">
+    {sources.map(source => <button type="button" key={source.key} aria-pressed={source.key === card.key}
+      title={source.event?.text || cardVerdict(source)} onClick={() => { if (source.key !== card.key) onSelect(source.key); }}>
+      <span>{label(source)}{sources.some(other => other.key !== source.key && label(other) === label(source)) && ` · ${source.event?.text || cardVerdict(source)}`}</span>
+      {'notice' in source && source.notice.expiresAt && <DeadlineTimer expiresAt={source.notice.expiresAt} />}
+    </button>)}
+  </div>;
 }
 
 /** The next decision's kind, as its card names it. */
@@ -892,7 +961,8 @@ function DecisionCard({ card, today, onHold, onPart, failed, acting }: {
   acting?: Acting;
 }) {
   const { notice } = card;
-  const refs = noticeRefs(notice);
+  const linked = card.event && pullTarget(card.event);
+  const refs = noticeRefs(linked && !notice.pullRequest ? { ...notice, pullRequest: `${linked.repo}#${linked.number}` } : notice);
   const pull = refs.find(ref => ref.kind === 'pr');
   const pullKey = pull?.target.repo != null && pull.target.number !== null ? `${pull.target.repo}#${pull.target.number}` : undefined;
   const onScreen = pullKey === undefined ? `task:${notice.taskId}` : `pr:${pullKey.toLowerCase()}`;
@@ -919,6 +989,7 @@ function DecisionCard({ card, today, onHold, onPart, failed, acting }: {
     holdButton: <QueueHold itemRef={`notice:${notice.id}`} pullRef={pullRef} canPush={pullRef !== undefined} checks={null} today={today} hold={hold}
       buttonClass="assistant-button" />,
     ask,
+    timeline: card.event && <DecisionTimeline events={eventsOf(card)} messages={ask.messages} />,
     point: { kind: 'card', ref: onScreen, label: notice.pullRequestTitle ?? notice.title },
   };
   return (
@@ -1383,8 +1454,8 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   const history = queueHistory(read, item.why, draft !== null);
   const waited = item.at !== null ? waitedText(item.at, now) : null;
   const refs = pickRefs(item, key);
-  const subject = { verdict: item.title, itemKey: pickShort(item, key), by: [card.group === 'people' ? 'Waiting on you' : 'Your pull request', key].join(' · '), refs };
-  const held = (words: HoldWords, run: () => Promise<void>) => hold(card.key, words, subject, run);
+  const subject = { event: card.event, verdict: item.title, itemKey: pickShort(item, key), by: [card.group === 'people' ? 'Waiting on you' : 'Your pull request', key].join(' · '), refs };
+  const held: HoldScope['hold'] = (words, run, extra) => hold(card.key, words, { ...subject, ...extra }, run);
   const { viewer, id: askId, enter } = useAsk();
   const ask = useCardAsk({ id: card.key, itemRef: item.ref, visible: card.key, quick: true, agents: cardAgents(item.ref, card.group === 'work'), about: aboutItem(item, key) });
   const primary = () => {
@@ -1450,13 +1521,13 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
       // Answered, it stays out until someone writes again. It is posted by now, so no failure here may ask for it a second time.
       await window.bridge.gotItPick(item.ref).catch((): null => null);
       today.reload();
-    });
+    }, { reply: body });
   };
   const replyInThread = (to: StoredThread, start: number) => {
     const body = deskWords.versions[deskWords.at].text.trim();
     const seen = threadSeen(to, head);
     if (repo === null || number === null || body === '') return;
-    onPart(card.key, subject)(`reply:${start}`).hold({ pending: 'Sending reply', done: 'Reply sent', icon: Send, tone: 'link' }, {}, async () => {
+    onPart(card.key, subject)(`reply:${start}`).hold({ pending: 'Sending reply', done: 'Reply sent', icon: Send, tone: 'link' }, { reply: body }, async () => {
       await requireThreadSeen(item.target, start, seen).catch(changed);
       await window.bridge.replyToReviewComment(repo, number, start, body, route);
       dropWords(deskKey);
@@ -1534,6 +1605,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
         {body}
         {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
         {deskThread !== null && <DeskThread target={item.target} thread={deskThread} onDesk={how => openDesk(deskThread, how)} />}
+        {card.event && <DecisionTimeline events={eventsOf(card)} messages={ask.messages} />}
         {!card.fyi && item.target.kind === 'PULL' ? <PullFolds item={item.ref} target={item.target} talk={ask.talk} />
           : <>{item.target.kind === 'JIRA' && <TicketFolds item={item.ref} target={item.target} />}{ask.line}</>}
       </div>

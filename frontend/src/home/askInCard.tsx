@@ -378,6 +378,7 @@ export function CardThread({ messages, waiting, only, label = 'Conversation', us
 
 /** What a card shows of asking about it: its conversation with the way back, or the line that opens it, and what asks about one line of it. */
 export type CardAsk = {
+  messages: ThreadMessage[];
   active: boolean;
   line: ReactNode;
   thread: ReactNode;
@@ -407,6 +408,7 @@ export function useCardAsk({ id, itemRef, about, agents, visible, quick = false,
     error: thread.error, onSend: (text, shared) => reviewer !== undefined && namedFirst(text) === 'reviewer' ? reviewer(withoutName(text).trim())
       : thread.send(text, [visible], itemRef, shared) });
   return {
+    messages: thread.messages,
     active,
     line: active ? null : <ThreadLine id={id} messages={thread.messages} waiting={thread.waiting} />,
     thread: active ? <CardThread messages={thread.messages} waiting={thread.waiting} /> : null,

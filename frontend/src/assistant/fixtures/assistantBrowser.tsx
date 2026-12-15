@@ -1573,6 +1573,7 @@ function upFrontFixture({ waiting = [], id = 'question:turn-up', reads = {}, que
   window.bridge = { ...base, readNoticeDigests: digests({ [asked.id]: digestOf(asked.id, { options: ['Keep it for one more release', 'Remove it'] }), ...results }),
     sendWordsToTask: async (...args: unknown[]) => { words.push(args); return { queued: false }; }, listRunningTasks: async () => running,
     homeDecisions: async () => [], recordHomeDecision: async () => {},
+    saveDecisionEvents: async () => {}, decisionTimelines: async () => [], decisionTimeline: async () => [],
     ...lately === null ? {} : { getLately: async () => lately }, fixAgendaItem: async () => AGENDA, gotItPick: async () => AGENDA, commentPr: async () => ({}), assistantFinished: async () => done,
     markAssistantDecisionWrong: async (target: unknown) => { wrongs.push(target); } } as unknown as Bridge;
   let today: TodayAgenda = { agenda: loading ? null : { ...AGENDA, items, waiting, reads }, error: null, mark: (...args) => { marks.push(args); }, gotIt: () => {}, start: async () => {},
@@ -1611,6 +1612,59 @@ const buttonsOff = (card: ParentNode) => {
 };
 const barUndo = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('.upfront__undo');
 
+function unifiedFixture(id = 'question:unified') {
+  const mention = { ...QUEUE_MENTION, item: { ...QUEUE_MENTION.item, ref: 'pr:owner/repository#58', target: target('PULL', { repo: 'owner/repository', number: 58 }) } };
+  const view = upFrontFixture({ waiting: [mention], id });
+  const work = 'pr:ws1:owner/repository#58';
+  const earlier = { work, workspaceId: 'ws1', taskId: null, reviewId: null, id: 'earlier', at: '2026-10-14T09:30:00Z',
+    title: view.asked.title, label: 'Review finished', text: 'The old setting is still used in two examples.' };
+  window.bridge = { ...window.bridge, decisionTimelines: async () => [earlier], decisionTimeline: async key => key === work ? [
+    earlier, { id: 'ask', at: '2026-10-14T09:32:00Z', label: 'You asked privately', text: 'Can we support both spellings?' },
+    { id: 'reply', at: '2026-10-14T09:35:00Z', label: 'Reviewer', text: 'Yes. We can warn when the old setting is used.' },
+  ] : [] };
+  return view;
+}
+
+async function unifiesDecisionRequests(): Promise<void> {
+  const view = unifiedFixture();
+  try {
+    await settle();
+    await settle();
+    const choices = () => [...view.host.querySelectorAll<HTMLButtonElement>('.decision-requests button')];
+    const count = element<HTMLElement>('.upfront__tab.is-decide .upfront__tab-count', view.host, 'Decide counts the work').textContent;
+    assert(count === '1' && view.host.querySelector('.upfront-next') === null && choices().length === 2,
+      'An agent question and a mention on the same pull request share one position with two requests');
+    const fold = [...view.host.querySelectorAll<HTMLButtonElement>('.home-fold__row')].find(row => row.textContent?.startsWith('Timeline'));
+    assert(fold !== undefined, 'The question offers the timeline');
+    fold?.click();
+    await settle();
+    await settle();
+    const timeline = () => element<HTMLElement>('.decision-timeline', view.host, 'History stays on the card').textContent ?? '';
+    assert(timeline().includes('The old setting') && timeline().includes('Keep max_retries') && timeline().includes('sam mentioned you'),
+      `History joins the review, question and mention: ${timeline()}`);
+    choices()[0].click();
+    await settle();
+    await settle();
+    assert(view.host.querySelector('.upfront-pick') !== null && timeline().includes('The old setting'), 'Switching to the mention preserves the timeline');
+    showDecide(view.asked.id);
+    await settle();
+    assert(choices()[1].getAttribute('aria-pressed') === 'true' && view.host.querySelector('.upfront-pick') === null, 'An alert selects its own live request');
+    element<HTMLButtonElement>('.upfront__tab.is-updates', view.host, 'The window has Updates').click();
+    await settle();
+    const saved: string[] = [];
+    window.bridge = { ...window.bridge, cardThread: async (key, create) => !create && key === 'pr:owner/repository#58' ? VIEW.id : null,
+      getAssistantConversation: async () => ({ ...VIEW, items: [{ ...VIEW.items[1], text: 'The compatibility test passed.' }] }),
+      saveDecisionEvents: async events => { saved.push(...events.map(event => event.text)); } };
+    element<HTMLButtonElement>('.decision-history', view.host, 'Updates keeps open work').click();
+    await settle();
+    await settle();
+    await until(() => saved.includes('The compatibility test passed.'), 'Updates picks up a reply that arrived after leaving Decide');
+    assert(timeline().includes('The compatibility test passed.') && timeline().includes('Can we support both spellings?') && !view.host.querySelector('.decision-requests'), 'An open timeline in Updates has no live controls');
+    assert(view.words.length === 0 && view.marks.length === 0, 'Reading history and switching requests acts on neither one');
+  }
+  finally { view.dispose(); }
+}
+
 /** An alert's card opens Decide with that card first, over the person who came first, and it stays there as Decide's card on screen. */
 async function opensDecideAtAnAlertsCard(): Promise<void> {
   const view = upFrontFixture({ waiting: [QUEUE_REVIEW] });
@@ -1643,7 +1697,8 @@ async function putsPeopleFirstInDecide(): Promise<void> {
     await settle();
     const shown = () => element<HTMLElement>('.upfront__body', view.host, 'Decide shows').textContent ?? '';
     assert(view.host.querySelector('.upfront-pick') === null && shown().includes('Keep max_retries working'), `Decide shows the agent’s question: ${shown()}`);
-    view.queue([QUEUE_MERGE, QUEUE_REVIEW, { ...QUEUE_MERGE, item: { ...QUEUE_MERGE.item, ref: 'pr:owner/repository#4024', status: 'fyi', title: 'Bump the driver' } }]);
+    view.queue([QUEUE_MERGE, QUEUE_REVIEW, { ...QUEUE_MERGE, item: { ...QUEUE_MERGE.item, ref: 'pr:owner/repository#4024', status: 'fyi', title: 'Bump the driver',
+      target: target('PULL', { repo: 'owner/repository', number: 4024 }) } }]);
     await settle();
     assert(view.host.querySelector('.upfront-pick') === null && shown().includes('Keep max_retries working'),
       `The question on screen stays while new items arrive: ${shown()}`);
@@ -3689,7 +3744,9 @@ async function sendsTheUsersOwnWords(): Promise<void> {
   Date.now = () => start + skipped;
   const timers = controlTimers(HOLD_MS);
   // Its own question: answering one for real leaves a receipt that later scenarios would see.
-  const view = upFrontFixture({ id: 'question:turn-own' });
+  const view = unifiedFixture('question:turn-own');
+  const saved: string[] = [];
+  window.bridge = { ...window.bridge, saveDecisionEvents: async events => { saved.push(...events.map(event => event.text)); } };
   const WORDS = 'Rename it and keep the old name for one release';
   try {
     await settle();
@@ -3712,6 +3769,9 @@ async function sendsTheUsersOwnWords(): Promise<void> {
     assert(timers.tick() > 0, 'The words wait out their hold');
     await until(() => view.words.length === 1, 'The words go to the task');
     assert(view.words[0][1] === WORDS, `It sends what the user wrote: ${JSON.stringify(view.words)}`);
+    await until(() => saved.includes(WORDS) && view.host.querySelector('.upfront-pick') !== null, 'The answer is saved and the mention stays on the same card');
+    assert(view.host.querySelector('.upfront__tab.is-decide .upfront__tab-count')?.textContent === '1' && view.host.querySelector('.decision-requests') === null,
+      'Only the unanswered mention remains');
   }
   finally { view.dispose(); timers.restore(); Date.now = clock; }
 }
@@ -4203,7 +4263,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['keeps dictation with its card', keepsDictationWithItsCard], ['shows a comment’s code', showsACommentsCode],
     ['keeps a private talk private', keepsAPrivateTalkPrivate],
     ['talks a thread over', talksAThreadOver], ['asks either agent about a thread', asksEitherAgentAboutAThread], ['sends a reply only over what was seen', sendsAReplyOnlyOverWhatWasSeen],
-    ['takes actions back newest first', takesActionsBackNewestFirst], ['fills its cards from stored facts', fillsItsCardsFromStoredFacts], ['puts people first in Decide', putsPeopleFirstInDecide], ['opens Decide at an alert’s card', opensDecideAtAnAlertsCard], ['holds agent cards in Decide', holdsAgentCardsInDecide],
+    ['takes actions back newest first', takesActionsBackNewestFirst], ['fills its cards from stored facts', fillsItsCardsFromStoredFacts], ['puts people first in Decide', putsPeopleFirstInDecide], ['opens Decide at an alert’s card', opensDecideAtAnAlertsCard],
+    ['unifies requests and their timeline', unifiesDecisionRequests], ['holds agent cards in Decide', holdsAgentCardsInDecide],
     ['prepares the step of each queue item', preparesTheStepOfEachQueueItem], ['opens on Decide when the queue loads late', opensOnDecideWhenTheQueueLoadsLate],
     ['names the rule behind each card', namesTheRuleBehindEachCard], ['lists what the Assistant did in Finished', listsWhatTheAssistantDidInFinished]]);
 }
@@ -4302,7 +4363,7 @@ export async function showListPreview(style: AssistantListStyle | 'tasks' | 'dra
   await new Promise(resolve => setTimeout(resolve, 150));
 }
 
-export async function showViewPreview(name: 'landing' | 'medal' | 'running' | 'upfront' | 'upfront-today' | 'upfront-approval' | 'upfront-moveup' | 'upfront-delivered' | 'upfront-stuck' | 'upfront-checks' | 'upfront-request' | 'upfront-work' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-chore' | 'upfront-finished' | 'ask-approval' | 'ask-reply' | 'ask-line' | 'code-reply' | 'code-changes' | 'comment-list' | 'comment-open' | 'comment-talk' | 'comment-evidence' | 'comment-narrow' | 'thread-open' | 'thread-narrow' | 'share-note' | 'share-off' | 'share-sent' | 'share-narrow' | 'share-fresh' | 'share-thread' | 'updates' | 'upfront-caught' | 'upfront-changes'): Promise<void> {
+export async function showViewPreview(name: 'landing' | 'medal' | 'running' | 'upfront' | 'upfront-today' | 'upfront-approval' | 'upfront-moveup' | 'upfront-delivered' | 'upfront-stuck' | 'upfront-checks' | 'upfront-request' | 'upfront-work' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-timeline' | 'upfront-chore' | 'upfront-finished' | 'ask-approval' | 'ask-reply' | 'ask-line' | 'code-reply' | 'code-changes' | 'comment-list' | 'comment-open' | 'comment-talk' | 'comment-evidence' | 'comment-narrow' | 'thread-open' | 'thread-narrow' | 'share-note' | 'share-off' | 'share-sent' | 'share-narrow' | 'share-fresh' | 'share-thread' | 'updates' | 'upfront-caught' | 'upfront-changes'): Promise<void> {
   if (name === 'updates') {
     // Updates with the newest in full, on its own.
     preview?.dispose();
@@ -4428,6 +4489,17 @@ export async function showViewPreview(name: 'landing' | 'medal' | 'running' | 'u
     return;
   }
   preview?.dispose();
+  if (name === 'upfront-timeline') {
+    document.body.style.margin = '0';
+    document.body.style.background = 'var(--background)';
+    const view = unifiedFixture();
+    preview = view;
+    await settle();
+    await settle();
+    [...view.host.querySelectorAll<HTMLButtonElement>('.home-fold__row')].find(row => row.textContent?.startsWith('Timeline'))?.click();
+    await new Promise(resolve => setTimeout(resolve, 300));
+    return;
+  }
   if (name === 'upfront-finished') {
     // Finished with what the Assistant did on its own, Decide for me's answer opened to why and Wrong.
     document.body.style.margin = '0';

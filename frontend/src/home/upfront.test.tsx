@@ -27,7 +27,9 @@ import { ruleRunHistory } from '../assistant/ResultCards';
 import { pickHistory } from './PickParts';
 import { areaFolder } from './today';
 import { INITIAL_WINDOW, deadlineNext, decideGroup, decideQueue, holdChoices, isFyi, nextWindow, passedAfter, passedBefore, pinnedHead, queueHistory, shownTab, steppedQueue, targetKey,
-  todayHead, todayProgress, upFrontQueue, updateKey, type WindowState } from './UpFront';
+  liveCard, sourcesOf, todayHead, todayProgress, upFrontQueue, updateKey, type WindowState } from './UpFront';
+import { receiptEvent, timelineRows } from './DecisionTimeline';
+import { workKey } from './decisionWork';
 import type { AttentionItem } from './attention';
 
 const notice = (id: string, fields: Partial<AppNotice> = {}): AppNotice => ({
@@ -127,13 +129,89 @@ describe('The whole queue', () => {
     expect(queue.filter(card => !isFyi(card))).toHaveLength(2);
   });
 
-  it('leaves out an item an agent\'s card speaks for, or one an agent works on', () => {
+  it('keeps a PR ask with the agent and leaves out a review while its agent works on it', () => {
     const waiting = [ask(34, 'people', 'review', null), ask(35, 'people', 'review', null)];
     const queue = upFrontQueue([decision('findings', 1, { pullRequest: 'Owner/Repo#34' })], waiting, target => target.number === 35);
     expect(keys(queue)).toEqual(['findings']);
+    expect(keys(sourcesOf(queue[0]))).toEqual(['wait:pr:owner/repo#34', 'findings']);
     // Words sent from a card wait there for their answer, even once an agent works on it or its card speaks for it.
     expect(keys(upFrontQueue([decision('findings', 1, { pullRequest: 'Owner/Repo#34' })], waiting, target => target.number === 35, 'wait:pr:owner/repo#35')))
       .toEqual(['wait:pr:owner/repo#35', 'findings']);
+  });
+
+  it('keeps one place per PR through a new task, a reply, an alert, and an answer', () => {
+    const pullRequest = 'Owner/Repo#34';
+    const cards = [
+      decision('a', 1, { taskId: 'dev' }),
+      decision('b', 2, { taskId: 'dev', pullRequest, expiresAt: '2026-11-24T10:00:00Z' }),
+      result('review', 3, 'fyi', { reviewId: 'review', pullRequest }),
+      decision('other', 4, { workspaceId: 'different', pullRequest }),
+    ];
+    const queue = upFrontQueue(cards, [ask(34, 'people', 'reply', null)], () => true);
+    expect(keys(queue)).toEqual(['b', 'other']);
+    const [work] = queue;
+    expect(keys(sourcesOf(work))).toEqual(['wait:pr:owner/repo#34', 'b', 'a', 'review']);
+    expect(workKey(work)).toBe('pr:ws:owner/repo#34');
+    const [review] = pinnedHead(queue, 'review');
+    expect(review.key).toBe('review');
+    expect(isFyi(review)).toBe(false);
+    expect(keys(pinnedHead(queue, 'a'))).toEqual(['a', 'other']);
+    const [remaining] = liveCard(work, new Set(['a']), source => source.key === 'b');
+    expect(keys(sourcesOf(remaining))).toEqual(['wait:pr:owner/repo#34', 'review']);
+    expect(keys(steppedQueue([remaining, queue[1]], [workKey(work)]))).toEqual(['other', 'wait:pr:owner/repo#34']);
+  });
+
+  it('snoozes a failed review with its original ask but keeps later pushes and unrelated requests', () => {
+    const pullRequest = 'owner/repo#34';
+    const review = result('failed', Date.parse('2026-11-24T10:00:00Z'), 'decide', { pullRequest, kind: 'FAILURE', reviewId: 'review' });
+    const held = (at: string) => liveCard(upFrontQueue([review], [ask(34, 'people', 're_review', at)], () => false)[0], new Set(['failed']), () => false);
+    expect(held('2026-11-24T09:00:00Z')).toEqual([]);
+    expect(keys(held('2026-11-24T11:00:00Z'))).toEqual(['wait:pr:owner/repo#34']);
+    const [work] = upFrontQueue([decision('q', 1, { pullRequest })], [ask(34, 'people', 'review', null)], () => false);
+    expect(keys(liveCard(work, new Set(['q']), () => false))).toEqual(['wait:pr:owner/repo#34']);
+  });
+
+  it('keeps questions on a standalone task together and separates reminders and unrelated work', () => {
+    const queue = upFrontQueue([decision('q', 1, { taskId: 'same' }), decision('q2', 2, { taskId: 'same' }),
+      decision('bell', 3, { taskId: 'same', kind: 'REMINDER' }), decision('next', 4, { taskId: 'same', kind: 'NEXT_WORK' })], [], () => false);
+    expect(keys(queue)).toEqual(['q', 'bell', 'next']);
+    expect(keys(sourcesOf(queue[0]))).toEqual(['q', 'q2']);
+    expect(workKey(queue[0])).toBe('task:same');
+  });
+
+  it('joins a task ask to its assigned PR and keeps another workspace separate', () => {
+    const request = ask(34, 'people', 'reply', null);
+    const task = { ...request, item: { ...request.item, ref: 'task:dev', target: { ...request.item.target, kind: 'TASK' as const, id: 'dev', repo: null, number: null } } };
+    const queue = upFrontQueue([decision('first', 1, { taskId: 'dev', pullRequest: 'Owner/Repo#34' }),
+      decision('second', 2, { workspaceId: 'another', taskId: 'other', pullRequest: 'owner/repo#34' })], [request, task], () => false);
+    expect(queue).toHaveLength(2);
+    expect(keys(sourcesOf(queue[0]))).toEqual(['wait:pr:owner/repo#34', 'wait:task:dev', 'first']);
+  });
+
+  it('shows a single agent reply when the thread has the same turn, without dropping a repeat later', () => {
+    const turn = { id: 'finished:one', at: '2026-11-24T10:00:00Z', label: 'Dev agent', text: 'Fixed.' };
+    const copy = { ...turn, id: 'talk:one', label: 'Dev agent · Private reply' };
+    const next = { ...copy, id: 'talk:two', at: '2026-11-24T11:00:00Z' };
+    expect(timelineRows([copy, next, turn])).toEqual([next, turn]);
+  });
+
+  it('records one answer after Undo expires, and keeps later asks on the same PR distinct', () => {
+    const askAt = (time: string) => {
+      const { event } = upFrontQueue([], [ask(34, 'people', 'reply', time)], () => false)[0];
+      if (event === undefined) throw new Error('Missing PR request');
+      return event;
+    };
+    const event = askAt('2026-11-24T10:00:00Z');
+    const next = askAt('2026-11-24T11:00:00Z');
+    const held: Held = { key: 'question:1', at: Date.parse(event.at), doneAt: null, phase: 'held', event, error: null, open: false,
+      pending: 'Sending', done: 'Sent', verdict: 'Which one?', by: 'Dev agent', itemKey: 'repo#34', options: ['One', 'Two'], chosen: 1, icon: Check };
+    expect(receiptEvent(held)).toEqual([]);
+    const [receipt] = receiptEvent({ ...held, phase: 'done', doneAt: held.at + 5000 });
+    expect(receipt.text).toBe('Two');
+    expect(timelineRows([event, receipt, next, event])).toEqual([next, receipt, event]);
+    const [failure] = receiptEvent({ ...held, phase: 'failed', error: 'Offline', doneAt: held.at + 5000 });
+    expect(failure.text).toContain('Offline');
+    expect(failure.label).toBe('Action failed');
   });
 
   it('leaves a review new commits outdated on someone else\'s pull request to the agenda\'s ask', () => {

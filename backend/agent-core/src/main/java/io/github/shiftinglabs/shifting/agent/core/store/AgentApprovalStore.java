@@ -39,6 +39,9 @@ public interface AgentApprovalStore
 
     List<AgentApproval> listPending();
 
+    /** The task's settled requests, including questions, denials and automatic decisions. */
+    List<AgentApproval> listResolved(TaskId taskId);
+
     /** Whether an earlier "allow for this task" decision on the task covers {@code taskScope}. */
     boolean hasTaskAllow(TaskId taskId, String taskScope);
 }

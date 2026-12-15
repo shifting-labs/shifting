@@ -24,6 +24,9 @@ public interface PullRequestTaskStore
     /** The newest conversation for this PR; earlier conversations keep their own assignment and context. */
     Optional<PullRequestTask> find(String workspaceId, String repo, int number);
 
+    /** All conversations assigned to this pull request, including those preceding the current task. */
+    Set<String> taskIds(String workspaceId, String repo, int number);
+
     Optional<PullRequestTask> findByTaskId(String taskId);
 
     Map<String, Integer> findAssignedNumbers(String workspaceId, Set<String> taskIds);

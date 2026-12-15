@@ -27,6 +27,7 @@ import io.github.shiftinglabs.shifting.core.ci.CiAutofixAttempt;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixAttemptId;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixRun;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixRunId;
+import io.github.shiftinglabs.shifting.core.domain.DecisionEvent;
 import io.github.shiftinglabs.shifting.core.domain.Epic;
 import io.github.shiftinglabs.shifting.core.domain.FetchedPullRequest;
 import io.github.shiftinglabs.shifting.core.domain.IssueFilter;
@@ -60,6 +61,7 @@ import io.github.shiftinglabs.shifting.persistence.sqlite.entity.CiAutofixAttemp
 import io.github.shiftinglabs.shifting.persistence.sqlite.entity.CiAutofixRunEntity;
 import io.github.shiftinglabs.shifting.persistence.sqlite.entity.CommitEnrichmentEntity;
 import io.github.shiftinglabs.shifting.persistence.sqlite.entity.CommitRefreshMetadataEntity;
+import io.github.shiftinglabs.shifting.persistence.sqlite.entity.DecisionEventEntity;
 import io.github.shiftinglabs.shifting.persistence.sqlite.entity.EpicEntity;
 import io.github.shiftinglabs.shifting.persistence.sqlite.entity.MemoryEntity;
 import io.github.shiftinglabs.shifting.persistence.sqlite.entity.RecentTextEntity;
@@ -299,6 +301,9 @@ class TestSqliteWorkspaceStore
             entities.persist(new WorkItemEntity(new WorkItem(id + ":work", id, "Work", WorkItem.Kind.DEVELOP, "", WorkItem.CompletionRule.ACCEPTED_RESULT, WorkItem.State.PLANNED,
                     0, ImmutableList.of(), ImmutableList.of(), NOW, NOW, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of(), Optional.empty())));
             entities.persist(new EpicEntity(Epic.of(id + ":epic", id)));
+            String work = "pr:" + id + ":upstream/project#1";
+            DecisionEvent event = new DecisionEvent(work, Optional.of(id), Optional.empty(), Optional.empty(), "review", "Title", "Review", "Ready", NOW);
+            entities.persist(new DecisionEventEntity(work, event));
             entities.persist(new WorkItemIdentityEntity(id + ":source", id + ":work"));
             entities.persist(new MemoryEntity(new Memory(workspace == removed ? "m1" : "m2", id, Memory.Kind.RULE, "Rule", "Rule", ImmutableList.of(),
                     ImmutableList.of(MemorySource.page("https://github.com/owner/project", "", NOW, Optional.empty())), new Memory.Origin(true, "You", Optional.empty()), 1,
@@ -320,7 +325,8 @@ class TestSqliteWorkspaceStore
         assertThat(store.findById(removed.id())).isEmpty();
         assertThat(store.findAllRetained()).containsExactly(retained);
         assertThat(store.isWatched(retained.id())).isFalse();
-        for (Class<?> type : ImmutableList.of(CommitRefreshMetadataEntity.class, RemoteSourceEntity.class, WorkItemEntity.class, EpicEntity.class, MemoryEntity.class)) {
+        for (Class<?> type : ImmutableList.of(CommitRefreshMetadataEntity.class, RemoteSourceEntity.class, WorkItemEntity.class, EpicEntity.class, MemoryEntity.class,
+                DecisionEventEntity.class)) {
             assertThat(select("SELECT e.workspaceId FROM " + type.getSimpleName() + " e", String.class)).containsExactly(retained.id());
         }
         assertThat(select("SELECT i.workItemId FROM WorkItemIdentityEntity i", String.class)).containsExactly(retained.id() + ":work");

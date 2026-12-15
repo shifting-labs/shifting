@@ -179,6 +179,7 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
           {brief?.title !== undefined && <p className="sheet__verdict assistant-card__verdict" title={tip}>{plainLine(verdict)}</p>}
           {home?.body ?? (evidence !== undefined && <div className="assistant-evidence">{evidence}</div>)}
           {children}
+          {scope.timeline}
           {ask?.line}
         </div>
         {ask?.thread}
@@ -792,7 +793,7 @@ export function ApprovalCard({ notice, conversation, onAnswered, onOpen }: {
   // Through Home's hold when the card is in its Up front window; a failure there shows on the held row.
   const answer = (words: HoldWords, id: string, decision: Parameters<ApprovalDecider>[1], answers?: Parameters<ApprovalDecider>[2], subject?: Partial<HoldSubject>) => {
     if (scope === null) decide(id, decision, answers);
-    else void act(words, () => resolve(id, decision, answers), subject);
+    else void act(words, () => resolve(id, decision, answers), { ...subject, resolutionId: `resolved:${id}` });
   };
   const agent = laneLabel(notice.laneId);
   const source = decisionSource(notice);

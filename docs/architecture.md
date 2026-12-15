@@ -119,6 +119,15 @@ announcing a block. While another app is in front, Electron also shows a new
 alert as a macOS notification whose click takes the alert's own path, and the
 Dock badge counts the notices that need the user.
 
+Home groups live requests by workspace, repository and pull request number,
+or by task ID until the task has a pull request. Outside a workspace the
+account and stored pull request row scope the history. The local
+`decision_event` table records observations and settled actions by work and
+source ID. A task's earlier events follow its first unambiguous PR link.
+Opening the timeline adds retained task and review records and cached PR
+activity. Only current requests supply controls. Updates lists open histories
+independently of the last day's Finished receipts.
+
 When a card starts waiting for the user, the approval service hands it to the
 Assistant's decisions, which run on their own thread and never hold the card.
 With Decide for me on, one tool-free read on the task's own model compares the

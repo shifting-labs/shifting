@@ -96,14 +96,14 @@ describe('waitingCards', () => {
     expect(cards.map(card => card.key)).toEqual(['approval:b', 'approval:a']);
   });
 
-  it('keeps only the newest card for a task or a reviewed pull request, but never hides another task’s question', () => {
+  it('keeps only the newest result per task and leaves other tasks on the same pull request available to Decide', () => {
     const cards = waitingCards([
       notice('finished:old', 'TURN_FINISHED', 10, { taskId: 't1' }),
       notice('review:new', 'TURN_FINISHED', 40, { taskId: 'r1', pullRequest: 'Owner/Repository#7' }),
       notice('review:old', 'TURN_FINISHED', 30, { taskId: 'r2', pullRequest: 'owner/repository#7' }),
       notice('approval:q', 'QUESTION', 20, { taskId: 'r3', pullRequest: 'owner/repository#7' }),
     ], [task('t1', 'RUNNING', 15)]);
-    expect(cards.map(card => card.key)).toEqual(['review:new', 'approval:q', 'running:t1']);
+    expect(cards.map(card => card.key)).toEqual(['review:new', 'review:old', 'approval:q', 'running:t1']);
   });
 
   it('keeps a review’s result while its reviewer answers a question about it', () => {

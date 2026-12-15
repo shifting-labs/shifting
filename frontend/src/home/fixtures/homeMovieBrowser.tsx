@@ -113,6 +113,7 @@ window.bridge = new Proxy({
   readNoticeDigests: async (requests: DigestRequest[]) => requests.filter(request => request.noticeId === QUESTION.id).map(() => DIGEST),
   listRunningTasks: async () => running,
   homeDecisions: async () => [],
+  saveDecisionEvents: async () => {},
   recordHomeDecision: async () => {},
   assistantFinished: async () => [],
   commentPr: async (_repo: string, _number: number, text: string) => { sent.push(text); return {}; },
