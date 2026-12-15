@@ -18,8 +18,11 @@
 .app-sidebar__running-item.is-running .app-sidebar__running-status { color: var(--info-text); }
 .app-sidebar__running-item.is-completed .app-sidebar__running-status { color: var(--success-text); }
 .app-sidebar__running-item.is-failed .app-sidebar__running-status { color: var(--destructive); }
-.app-sidebar__running-item.is-waiting .app-sidebar__running-status,
 .app-sidebar__running-item.is-blocked .app-sidebar__running-status { color: var(--warning-text); }
+/* Waiting on the user: an amber dot. Finished since last opened: a blue one, which turns into the check once the task is opened. */
+.task-row__dot { flex: none; width: 8px; height: 8px; margin: 0 3px; border-radius: 50%; }
+.task-row__dot.is-waiting { background: var(--warning); }
+.task-row__dot.is-unread { background: var(--info-text); }
 /*
  * A Working row: kind, title, state and time, then model and the pull request, issue or ticket by number. Each level of splitting
  * steps 14px in, with no tree lines. The time and the menu show only while the pointer or keyboard focus is on the row.
