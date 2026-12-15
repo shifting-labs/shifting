@@ -58,6 +58,33 @@ function MenuItem({ selected, onPick, children }: { selected?: boolean; onPick: 
   return <button type="button" className="jira-menu__item" aria-pressed={selected} onClick={onPick}>{children}{selected && <Check size={14} className="jira-menu__check" aria-hidden="true" />}</button>;
 }
 
+const ASSIGNMENTS = ['assigned', 'coassigned', 'either', 'all'] as const;
+type Assignment = typeof ASSIGNMENTS[number];
+type JiraFilters = { boardId: number | null; sprint: JiraSprint | null; assignment: Assignment; status: string };
+const DEFAULT_FILTERS: JiraFilters = { boardId: null, sprint: null, assignment: 'assigned', status: '' };
+const FILTERS_KEY = 'shifting:jira-filters';
+
+function storedFilters(): Record<string, unknown> {
+  try { const value: unknown = JSON.parse(localStorage.getItem(FILTERS_KEY) ?? '{}'); return typeof value === 'object' && value !== null ? value as Record<string, unknown> : {}; }
+  catch { return {}; }
+}
+/** The filters last picked on a site; board and sprint ids belong to that site. */
+function savedFilters(site: string): JiraFilters {
+  const value = storedFilters()[site];
+  if (typeof value !== 'object' || value === null) return DEFAULT_FILTERS;
+  const { boardId, sprint, assignment, status } = value as Partial<Record<keyof JiraFilters, unknown>>;
+  const picked = typeof sprint === 'object' && sprint !== null ? sprint as Partial<Record<keyof JiraSprint, unknown>> : {};
+  return {
+    boardId: typeof boardId === 'number' ? boardId : null,
+    sprint: typeof picked.id === 'number' && typeof picked.name === 'string' && typeof picked.state === 'string' ? { id: picked.id, name: picked.name, state: picked.state, startDate: null, endDate: null } : null,
+    assignment: ASSIGNMENTS.find(value => value === assignment) ?? DEFAULT_FILTERS.assignment,
+    status: typeof status === 'string' ? status : '',
+  };
+}
+function saveFilters(site: string, filters: JiraFilters) {
+  try { localStorage.setItem(FILTERS_KEY, JSON.stringify({ ...storedFilters(), [site]: filters })); } catch { /* Optional view preference. */ }
+}
+
 function SprintState({ sprint }: { sprint: JiraSprint }) {
   return sprint.state === 'active' ? <Pill tone="green">Active</Pill> : sprint.state === 'future' ? <Pill>Future</Pill> : sprint.state === 'closed' ? <Pill>Closed</Pill> : null;
 }
@@ -74,14 +101,16 @@ export default function JiraScreen({ workspace }: { workspace?: { id: string; na
   const [connections, setConnections] = useState<JiraConnection[]>([]);
   const [connectionId, setConnectionId] = useState(initial?.connectionId ?? savedSite?.connectionId ?? '');
   const [cloudId, setCloudId] = useState(initial?.cloudId ?? savedSite?.cloudId ?? '');
+  // Starting from the saved filters spares a first query with the defaults.
+  const [remembered] = useState(() => workspaceId ? DEFAULT_FILTERS : savedFilters(`${connectionId}/${cloudId}`));
   const [boards, setBoards] = useState<JiraBoard[]>([]);
-  const [boardId, setBoardId] = useState<number | null>(null);
+  const [boardId, setBoardId] = useState<number | null>(remembered.boardId);
   const [sprints, setSprints] = useState<JiraSprint[]>([]);
-  const [sprint, setSprint] = useState<JiraSprint | null>(null);
+  const [sprint, setSprint] = useState<JiraSprint | null>(remembered.sprint);
   const sprintId = sprint?.id ?? null;
   const [sprintsRequested, setSprintsRequested] = useState(false);
   const [loadingSprints, setLoadingSprints] = useState(false);
-  const [assignment, setAssignment] = useState<'assigned' | 'coassigned' | 'either' | 'all'>('assigned');
+  const [assignment, setAssignment] = useState<Assignment>(remembered.assignment);
   const mine = assignment === 'assigned' || assignment === 'either';
   const coassigned = assignment === 'coassigned' || assignment === 'either';
   const assignmentLabels = { assigned: 'Assigned to me', coassigned: 'Co-assigned to me', either: 'Assigned or co-assigned to me', all: 'All assignees' };
@@ -89,7 +118,7 @@ export default function JiraScreen({ workspace }: { workspace?: { id: string; na
   const [view, setView] = useState<'current' | 'completed'>('current');
   const [query, setQuery] = useState('');
   // A workflow group, as the board's columns name them; empty shows every status.
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState(remembered.status);
   const [menu, setMenu] = useState<'site' | 'board' | 'sprint' | 'status' | 'assignment' | null>(null);
   const [page, setPage] = useState<JiraIssuePage>(emptyPage);
   const [selected, setSelected] = useState<JiraLocation | null>(initial);
@@ -129,7 +158,10 @@ export default function JiraScreen({ workspace }: { workspace?: { id: string; na
   useEffect(() => {
     let active = true;
     generation.current += 1;
-    setBoards([]); setBoardId(null); setSprints([]); setSprint(null); setSprintsRequested(false); setPage(emptyPage); setStatus('');
+    setBoards([]); setSprints([]); setSprintsRequested(false); setPage(emptyPage);
+    // Before the site is known, keep the filters the page opened with.
+    const filters = workspaceId ? DEFAULT_FILTERS : actualConnectionId && actualCloudId ? savedFilters(`${actualConnectionId}/${actualCloudId}`) : null;
+    if (filters) { setBoardId(filters.boardId); setSprint(filters.sprint); setAssignment(filters.assignment); setStatus(filters.status); }
     if (workspaceId || !actualConnectionId || !actualCloudId) return;
     const apply = (values: JiraBoard[]) => {
       if (!active) return;
@@ -137,7 +169,12 @@ export default function JiraScreen({ workspace }: { workspace?: { id: string; na
     };
     void (async () => {
       try { apply(await host.bridge.listJiraBoards(actualConnectionId, actualCloudId)); } catch { /* Remote refresh can recover an empty cache. */ }
-      try { apply(await host.bridge.listJiraBoards(actualConnectionId, actualCloudId, true)); }
+      try {
+        const fresh = await host.bridge.listJiraBoards(actualConnectionId, actualCloudId, true);
+        apply(fresh);
+        // A saved board can be deleted or lose access since it was picked.
+        if (active) setBoardId(current => current !== null && !fresh.some(value => value.id === current) ? null : current);
+      }
       catch (cause) { if (active) setError(message(cause)); }
     })();
     return () => { active = false; };
@@ -213,14 +250,15 @@ export default function JiraScreen({ workspace }: { workspace?: { id: string; na
   };
   const closeMenu = useCallback(() => setMenu(null), []);
   const toggleMenu = (next: Exclude<typeof menu, null>) => { if (next === 'sprint') setSprintsRequested(true); setMenu(current => current === next ? null : next); };
-  const chooseView = (next: 'current' | 'completed') => { setMenu(null); setView(next); setStatus(''); };
+  const remember = (patch: Partial<JiraFilters>) => { if (!workspaceId && actualConnectionId && actualCloudId) saveFilters(`${actualConnectionId}/${actualCloudId}`, { boardId, sprint, assignment, status, ...patch }); };
+  const chooseView = (next: 'current' | 'completed') => { setMenu(null); setView(next); setStatus(''); remember({ status: '' }); };
   const chooseSite = (next: JiraConnection, item: JiraSite) => {
     setMenu(null);
     if (next.id === actualConnectionId && item.id === actualCloudId) return;
     setConnectionId(next.id); setCloudId(item.id); setSelected(null); setLaunch(null); window.location.hash = host.route(undefined, workspace?.id);
   };
-  const chooseBoard = (value: JiraBoard | null) => { setMenu(null); setBoardId(value?.id ?? null); setStatus(''); };
-  const chooseSprint = (value: JiraSprint | null) => { setMenu(null); setSprint(value); };
+  const chooseBoard = (value: JiraBoard | null) => { setMenu(null); setBoardId(value?.id ?? null); setStatus(''); remember({ boardId: value?.id ?? null, status: '' }); };
+  const chooseSprint = (value: JiraSprint | null) => { setMenu(null); setSprint(value); remember({ sprint: value }); };
   const open = (issue: JiraIssue) => { window.location.hash = host.route(jiraIssueLocation(issue), workspace?.id); };
   const openParent = (issue: JiraIssue) => { window.location.hash = host.route({ ...jiraIssueLocation(issue), issueId: issue.parent?.id ?? '' }, workspace?.id); };
   const board = boards.find(value => value.id === boardId) ?? null;
@@ -338,14 +376,14 @@ export default function JiraScreen({ workspace }: { workspace?: { id: string; na
           {assignment !== 'all' && <Check size={12} aria-hidden="true" />}{assignmentLabels[assignment]}<ChevronDown size={12} aria-hidden="true" />
         </button>
         {menu === 'assignment' && <Popover label="Filter assignment" onClose={closeMenu}>
-          {(['assigned', 'coassigned', 'either', 'all'] as const).map(value => <MenuItem key={value} selected={assignment === value} onPick={() => { setMenu(null); setAssignment(value); }}>{assignmentLabels[value]}</MenuItem>)}
+          {ASSIGNMENTS.map(value => <MenuItem key={value} selected={assignment === value} onPick={() => { setMenu(null); setAssignment(value); remember({ assignment: value }); }}>{assignmentLabels[value]}</MenuItem>)}
         </Popover>}
       </div>
       </>}
       <div className="jira-anchor">
         <button type="button" className="jira-chip-button" aria-haspopup="dialog" aria-expanded={menu === 'status'} onClick={() => toggleMenu('status')}><span className="jira-chip-button__name">Status</span><span className="jira-chip-button__value">{status || 'All'}</span><ChevronDown size={12} aria-hidden="true" /></button>
         {menu === 'status' && <Popover label="Filter status" className="jira-status-filter" onClose={closeMenu}>
-          {['', ...workflowGroups].map(value => <MenuItem key={value} selected={status === value} onPick={() => { setMenu(null); setStatus(value); }}>{value || 'All'}</MenuItem>)}
+          {['', ...workflowGroups].map(value => <MenuItem key={value} selected={status === value} onPick={() => { setMenu(null); setStatus(value); remember({ status: value }); }}>{value || 'All'}</MenuItem>)}
         </Popover>}
       </div>
       <form className="jira-search" onSubmit={event => { event.preventDefault(); void openIssueKey(); }}><Search size={14} aria-hidden="true" /><input ref={search} type="search" aria-label="Search tickets" placeholder={workspace ? 'Search tickets' : 'Search tickets or key'} value={query} onChange={event => setQuery(event.target.value)} />

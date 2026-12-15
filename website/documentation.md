@@ -2024,7 +2024,8 @@ GitLab activity comes from your watched GitLab projects.
    and API token.
 2. Open **Jira** to see tickets assigned to you across all boards and sprints.
    **Board** and **Sprint** are separate, optional filters; choose **All boards**
-   or **All sprints** to clear either one. **Completed** shows finished work,
+   or **All sprints** to clear either one. Each site reopens with the board,
+   sprint, assignee, and status filters you last picked. **Completed** shows finished work,
    including tickets from closed sprints. To open any ticket on the selected
    site directly, enter its issue key in search and press **Enter** or **Open**.
 3. In the ticket's **Shifting** section, choose **Assign workspace**. The

@@ -114,6 +114,7 @@ function completedIssues(): JiraIssue[] {
 
 export async function mountPreview(offline = false, openIssue = true, body = jiraIssue.body) {
   root?.unmount(); document.body.innerHTML = ''; calls.length = 0; taskRequest = null; commentFails = true; assignmentFails = false;
+  localStorage.removeItem('shifting:jira-filters');
   issue = { ...jiraIssue, body }; detail = jiraDetail(issue);
   window.location.hash = openIssue ? jiraRoute({ connectionId: 'connection', cloudId: 'site', issueId: issue.id }) : jiraRoute();
   const preview = createPreviewBridge('workspace');
@@ -374,6 +375,20 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       await until(() => calls.some(call => call.name === 'issues' && (call.args[0] as JiraQuery).completed));
       const request = calls.find(call => call.name === 'issues')?.args[0] as JiraQuery;
       assert(request.coassigned && !request.mine && request.completed, 'Completed history retains the co-assignment filter');
+    },
+    async 'reopens with the filters last picked on the site'() {
+      await mountPreview(false, false);
+      boardFilter().click(); await settle(); menuItem('Connectors').click(); await settle();
+      sprintFilter().click(); await settle(); menuItem('Connector reliability').click(); await settle();
+      element<HTMLButtonElement>('.jira-mine').click(); await settle(); menuItem('Co-assigned to me').click(); await settle();
+      await filterStatus('In progress');
+      root?.unmount(); document.body.innerHTML = ''; calls.length = 0;
+      const host = document.createElement('div'); host.style.height = '100vh'; document.body.append(host); root = createRoot(host);
+      const mounted = root; flushSync(() => mounted.render(<JiraScreen />));
+      await until(() => cards().length === 1 && boardFilter().textContent?.includes('Connectors') === true && sprintFilter().textContent?.includes('Connector reliability') === true && statusFilter().textContent?.includes('In progress') === true);
+      assert(element('.jira-mine').textContent === 'Co-assigned to me', 'The assignment filter is restored');
+      const queries = calls.filter(call => call.name === 'issues').map(call => call.args[0] as JiraQuery);
+      assert(queries.length > 0 && queries.every(query => query.boardId === 828 && query.sprintId === 11 && query.coassigned && !query.mine), 'Reopening queries only the saved filters');
     },
     async 'loads a selected sprint and edits supported fields'() {
       await mountPreview(false, false);
