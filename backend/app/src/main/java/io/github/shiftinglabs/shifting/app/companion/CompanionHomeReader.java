@@ -892,6 +892,10 @@ public class CompanionHomeReader
             kind = "review";
             listed = findings(reviewId);
             if (review.flatMap(ResultDigest.Review::currentHead).filter(head -> !head.equals(review.orElseThrow().reviewedHead())).isPresent()) {
+                // On someone else's pull request, whether to review it again is the agenda's ask, which knows when its author answered, as on the Mac.
+                if (review.flatMap(ResultDigest.Review::fixTask).isEmpty() && digest.flatMap(ResultDigest::pull).filter(ResultDigest.Pull::mine).isEmpty()) {
+                    return Optional.empty();
+                }
                 kind = "outdated";
                 options.add(new Option("rereview", "Re-review the new commits", "Re-review started", Optional.empty(), false, Optional.of(new ResumeReview(reviewId))));
             }

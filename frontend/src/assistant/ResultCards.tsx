@@ -232,7 +232,7 @@ function ReviewChips({ review, pull, listed = false }: {
 
 /** The review's verdict in one sentence. */
 function reviewVerdict(review: DigestReview, yours: boolean, merge: boolean): string {
-  if (headMoved(review)) return 'This review is out of date. The pull request changed after it ran.';
+  if (headMoved(review)) return 'New commits came after this review, so what it found may no longer apply.';
   const open = openFindings(review);
   if (open.length > 0) return `${plural(open.length, 'finding')}${yours ? ' on your PR' : ''}. ${sentence(open[0].title)}`;
   // Findings posted, dismissed or fixed since are no longer open, which is not the same as none found.
@@ -379,7 +379,7 @@ function ReviewResultCard({ notice, lane, digest, host, children }: CardProps) {
       source={reviewSource(notice, pull, review)} agent={notice.laneId} subject={<NoticeSubject notice={notice} />}
       state={moved ? <StatePill text="Out of date" /> : <ResultPill lane={lane} recommended={recommended} />} side={<Age at={notice.occurredAt} />}
       evidence={moved ? <>
-        <Chip icon={<TriangleAlert size={12} aria-hidden="true" />} tone="warn" title={`Reviewed ${sha(review.reviewedHead)} · now ${sha(review.currentHead)}`}>head moved</Chip>
+        <Chip icon={<TriangleAlert size={12} aria-hidden="true" />} tone="warn" title={`Reviewed ${sha(review.reviewedHead)} · now ${sha(review.currentHead)}`}>New commits</Chip>
         {was !== '' && <span className="assistant-dim">Was {was}</span>}
       </> : <ReviewChips review={review} pull={pull} listed={liveFindings && shownReview !== null && open.length > 0} />}
       actions={<ActionBar primary={primary} secondary={secondary} asking={asking !== null} onClear={() => clearCard(notice)}

@@ -25,6 +25,7 @@ import type { RunningTask } from '../agents/runningTaskModel';
 import { ActingButtons, ApprovalCard, DeadlineTimer, HoldStatus, NoticeCard, SheetTitle, StatePill, plainLine } from '../assistant/Cards';
 import { ResultCard, type CardHost } from '../assistant/ResultCards';
 import { decisionOrder, waitingCards, type WaitingCard } from '../assistant/model';
+import { headMoved } from '../assistant/results';
 import { IconButton } from '../cards/Card';
 import { RuleSource, type RuleHistory } from '../cards/RuleSource';
 import { AssistantRows } from '../assistant/AssistantRows';
@@ -113,11 +114,15 @@ export type DecideGroup = 'wait' | 'results' | 'next' | 'fyi';
 
 const GROUP_ORDER: readonly DecideGroup[] = ['wait', 'results', 'next', 'fyi'];
 
-/** A card's place in Decide; done work and running tasks have none. */
+/**
+ * A card's place in Decide; done work and running tasks have none. Nor has a review that new commits made out of date on someone else's
+ * pull request: whether to review it again is the agenda's ask, which knows when its author answered, and two cards would ask it twice.
+ */
 export function decideGroup(card: WaitingCard): DecideGroup | null {
   if (card.group === 'running') return null;
   if (card.lane === undefined) return 'wait';
-  if (card.lane === 'done') return null;
+  const review = card.notice.kind === 'TURN_FINISHED' ? card.digest?.review ?? null : null;
+  if (card.lane === 'done' || review !== null && headMoved(review) && review.fixTask === null && card.digest?.pull?.mine !== true) return null;
   if (card.lane === 'fyi') return 'fyi';
   return card.lane === 'decide' || card.notice.reviewId !== null ? 'results' : 'next';
 }
