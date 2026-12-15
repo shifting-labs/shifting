@@ -205,6 +205,23 @@ async function incrementalContext(): Promise<void> {
   finally { dispose(); }
 }
 
+async function scopeAfterOpenedGap(): Promise<void> {
+  const { host, root, dispose } = createFixtureRoot();
+  const newContent = ['class Example {', '  void run(int a) {', ...Array<string>(7).fill('    work();'), '    changed();', '  }', '}'].join('\n');
+  const oldContent = newContent.replace('run(int a)', 'run()').replace('changed();', 'work();');
+  flushSync(() => root.render(<DiffViewer files={[{ ...file,
+    patch: '@@ -1,3 +1,3 @@\n class Example {\n-  void run() {\n+  void run(int a) {\n     work();\n@@ -10,1 +10,1 @@ void run(int a) {\n-    work();\n+    changed();' }]}
+    loadFileContent={async () => ({ oldContent, newContent })} />));
+  try {
+    assert(host.querySelector('tr.is-scope') !== null, 'A folded gap must name the declaration the next hunk is in');
+    textButton('↕ 6 unmodified lines', host).click();
+    await settle();
+    assert(host.querySelector('tr.is-gap:not(.is-trailing)') === null && host.querySelector('tr.is-scope') === null,
+      'An opened gap must not repeat a declaration the hunk above already shows');
+  }
+  finally { dispose(); }
+}
+
 async function renamedTrailingContext(): Promise<void> {
   const { host, root, dispose } = createFixtureRoot();
   const content = 'line 1\nline 2\nline 3\nline 4\nline 5';
@@ -409,6 +426,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['Unchanged context preserves full and selected revision pairs', unchangedContent],
     ['Unchanged context expands at most 30 lines per click', incrementalContext],
     ['Unchanged context reveals a renamed file\'s trailing lines', renamedTrailingContext],
+    ['An opened gap does not repeat the declaration above', scopeAfterOpenedGap],
     ['Private submission preserves failed and in-flight feedback', asynchronousSubmission],
     ['Dragging and Shift-dragging line numbers select a range', dragSelection],
     ['Clicking below an open composer does not drag', pressBelowComposer],
