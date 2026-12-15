@@ -196,7 +196,8 @@ class TestReviewPrompts
         assertThat(ReviewPrompts.stepGuidance(run(VALIDATE))).contains(settled).doesNotContain(parts);
         assertThat(ReviewPrompts.INSTRUCTION).contains("Then check the parts, whether or not assignment.testCheckRequired is true",
                 "the change adds no test, the existing tests that reach the changed code", "undo only that part",
-                "a suggestion to add a test when it added", "Settle a candidate from the parts check the same way");
+                "a suggestion to add a test when it added", "Settle a candidate from the parts check the same way",
+                "test that should notice the part, anchor it on that test and name the part", "When it has no such test, anchor it on the part's line");
     }
 
     @Test
