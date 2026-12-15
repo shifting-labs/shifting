@@ -69,9 +69,35 @@ function inline(element: Inline, index: number, names: Record<string, string>): 
 
 const inlines = (element: Element, names: Record<string, string>) => (element.elements ?? []).map((child, index) => inline(child as Inline, index, names));
 
+/**
+ * A section's words in paragraphs: Slack draws a blank line as a small gap, not an empty line, and shows no line break at a
+ * section's start or end, such as the one that follows a list.
+ */
+export function sectionParagraphs(elements: Inline[]): Inline[][] {
+  const paragraphs: Inline[][] = [[]];
+  for (const element of elements) {
+    if (element.type !== 'text' || element.text === undefined) {
+      paragraphs[paragraphs.length - 1].push(element);
+      continue;
+    }
+    element.text.split(/\n[ \t]*\n\s*/).forEach((text, at) => {
+      if (at > 0) paragraphs.push([]);
+      if (text !== '') paragraphs[paragraphs.length - 1].push({ ...element, text });
+    });
+  }
+  return paragraphs.map(paragraph => paragraph.map((element, at) => {
+    if (element.type !== 'text') return element;
+    let text = element.text ?? '';
+    if (at === 0) text = text.replace(/^\n+/, '');
+    if (at === paragraph.length - 1) text = text.replace(/\n+$/, '');
+    return { ...element, text };
+  })).filter(paragraph => paragraph.some(element => element.type !== 'text' || element.text !== ''));
+}
+
 function richElement(element: Element, index: number, names: Record<string, string>): ReactNode {
   switch (element.type) {
-    case 'rich_text_section': return <p key={index}>{inlines(element, names)}</p>;
+    case 'rich_text_section': return sectionParagraphs((element.elements ?? []) as Inline[])
+      .map((paragraph, at) => <p key={`${index}.${at}`}>{paragraph.map((child, place) => inline(child, place, names))}</p>);
     case 'rich_text_quote': return <blockquote key={index}>{inlines(element, names)}</blockquote>;
     case 'rich_text_preformatted': return <SlackCode key={index} text={(element.elements ?? []).map(child => (child as Inline).text ?? (child as Inline).url ?? '').join('')} />;
     case 'rich_text_list': {
