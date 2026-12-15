@@ -1527,7 +1527,9 @@ link on each line.
 The work list's **Running** section keeps active tasks visible. A row shows the
 task's state, then its model and its pull request, issue or Jira ticket by
 number, and its time while you point at it; **Settings → Appearance → Sidebar
-rows** switches to a single line with the title and state only. A task split from
+rows** switches to a single line with the title and state only. An amber dot
+marks a task waiting for you, and a blue dot one that finished since you last
+opened it; once you open it, the dot turns into a check. A task split from
 another sits under it. A task or backport that opened a pull request is listed
 as that pull request: its name and state come from the pull request, it opens
 the pull request, and the name shimmers while the task works. Once that task

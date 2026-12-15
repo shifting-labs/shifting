@@ -105,6 +105,17 @@ export function runningRowKey(task: RunningTask): string {
   return `running:${task.id}`;
 }
 
+/** How long the list keeps when each task was last opened; anything that ended before that counts as opened. */
+export const OPENED_KEPT_MS = 7 * 24 * 3_600_000;
+/** The opened times' entry for when they were first kept: results from before then count as opened. */
+export const OPENED_SINCE = 'since';
+
+/** Finished since the user last opened it: its row carries a blue dot until they do. */
+export function unreadResult(task: RunningTask, opened: ReadonlyMap<string, number>, now: number): boolean {
+  return task.status === 'COMPLETED'
+    && Date.parse(task.endedAt ?? task.startedAt) > Math.max(opened.get(task.id) ?? 0, opened.get(OPENED_SINCE) ?? 0, now - OPENED_KEPT_MS);
+}
+
 /** Every task under a node, depth first. */
 export function descendants(node: TaskNode): RunningTask[] {
   return node.children.flatMap(child => [child.task, ...descendants(child)]);

@@ -21,9 +21,10 @@ import { useRenameDraft } from '../renameDraft';
 import { errorMessage } from '../errorMessage';
 import { workspaceAgentTaskRoute, workspaceCherryPickRoute, workspacePullRequestRoute, workspaceReviewTaskRoute } from '../workspaces/model';
 import { openFromWorkList } from '../workListOpening';
-import { descendants, isLive, rollup, runningBranches, runningRowKey, RUNNING_TASK_LABELS, settledBranch, standsForPullRequest, taskTree, visibleRunningTasks,
-  workingTaskType, type RunningTask, type TaskNode } from './runningTaskModel';
-import { removeFromList } from '../recent/removedRows';
+import { descendants, isLive, rollup, runningBranches, runningRowKey, RUNNING_TASK_LABELS, OPENED_KEPT_MS, OPENED_SINCE, settledBranch, standsForPullRequest, taskTree,
+  unreadResult, visibleRunningTasks, workingTaskType, type RunningTask, type TaskNode } from './runningTaskModel';
+import { removeFromList, timedKeys } from '../recent/removedRows';
+import { useHash } from '../useHash';
 import { PullRequestStateIcon, useStoredPullRequest } from '../pulls/PullRequestStateIcon';
 import { TaskTypeIcon } from './TaskListCards';
 import { useSidebarRowStyle, type SidebarRowStyle } from './sidebarRowStyle';
@@ -34,6 +35,13 @@ import '../css/top-bar.css';
 import '../css/running-tasks.css';
 
 const POLL_MS = 5000;
+
+const OPENED_KEY = 'shifting:opened-tasks';
+/** When the user last opened each task, so a result that came after shows as not read yet. */
+const openedTasks = timedKeys(OPENED_KEY, OPENED_KEPT_MS);
+// The first time, results from before count as opened, so the list doesn't start out all blue.
+try { if (window.localStorage.getItem(OPENED_KEY) === null) openedTasks.set(OPENED_SINCE, Date.now()); }
+catch { /* Without a store, results count as new for this session. */ }
 
 const listeners = new Set<(tasks: RunningTask[]) => void>();
 let latest: RunningTask[] | null = null;
@@ -242,6 +250,11 @@ function TaskRow({ node, depth, folded, onFold }: { node: TaskNode; depth: numbe
   const items = taskMenuItems(node, { pin, pinned, removable: depth === 0, folded, onFold, onRename: rename.start, act, onDelete: () => deletion.request(task.targetId, task.workspaceId),
     pull: pull === null ? null : { host: hostOf(url), url: url === null ? storedPullUrl(task.repository, pull, task.workspaceId) : () => Promise.resolve(url) } });
   const Icon = task.status === 'COMPLETED' ? CheckCircle2 : task.status === 'FAILED' ? CircleX : task.status === 'STOPPED' ? CirclePause : TriangleAlert;
+  const unread = unreadResult(task, openedTasks.useValue(), Date.now());
+  const state = unread ? 'Finished, not opened yet' : label;
+  // Its page is open, so a result that arrives there is read as it comes.
+  const viewing = useHash() === runningTaskRoute(task);
+  useEffect(() => { if (viewing && unread) openedTasks.set(task.id, Date.now()); }, [viewing, unread, task.id]);
   // Running: how long it has run. Otherwise: how long since it last changed.
   const since = task.status === 'RUNNING' ? task.startedAt : task.endedAt ?? task.startedAt;
   const sum = node.children.length > 0 ? rollup(node) : null;
@@ -259,15 +272,16 @@ function TaskRow({ node, depth, folded, onFold }: { node: TaskNode; depth: numbe
   return <div className={`task-row${sum !== null ? ' has-fold' : ''}${compact ? ' is-compact' : ''}`} style={depthStyle(depth)} {...menu.rowProps}>
     {rename.editing ? <input className="task-row__rename" {...rename.inputProps} />
       : <button type="button" className={`app-sidebar__item app-sidebar__running-item is-${task.status.toLowerCase()}`}
-        aria-label={`${name}, ${pull === null ? TASK_TYPES[type].label : `pull request #${pull}`}, ${label}, ${task.repository}`}
-        title={`${name} · ${task.repository} · ${label}`}
-        onClick={() => { if (pull === null) window.location.hash = runningTaskRoute(task); else openFromWorkList({ kind: 'pull', repo: task.repository, number: pull, workspaceId: task.workspaceId }); }}>
+        aria-label={`${name}, ${pull === null ? TASK_TYPES[type].label : `pull request #${pull}`}, ${state}, ${task.repository}`}
+        title={`${name} · ${task.repository} · ${state}`}
+        onClick={() => { openedTasks.set(task.id, Date.now()); if (pull === null) window.location.hash = runningTaskRoute(task); else openFromWorkList({ kind: 'pull', repo: task.repository, number: pull, workspaceId: task.workspaceId }); }}>
         <span aria-hidden="true">{pull === null ? <TaskTypeIcon type={type} size={16} /> : <PullRequestStateIcon pullRequest={pr} size={16} />}</span>
         <span className="task-row__body">
           <span className="task-row__l1">
             {task.status === 'RUNNING' ? <WorkingLabel text={name} /> : <span className="app-sidebar__label">{name}</span>}
             {task.waiting && <span className="task-row__wait" title="Waits for a fix to merge"><Hourglass size={12} aria-label="Waits for a fix to merge" /></span>}
-            {task.status !== 'RUNNING' && <span className="app-sidebar__running-status" role="status" aria-label={label}><Icon size={14} aria-hidden="true" /></span>}
+            {unread || task.status === 'WAITING' ? <span className={`task-row__dot is-${unread ? 'unread' : 'waiting'}`} role="status" aria-label={state} />
+              : task.status !== 'RUNNING' && <span className="app-sidebar__running-status" role="status" aria-label={label}><Icon size={14} aria-hidden="true" /></span>}
             <span className="task-row__time app-sidebar__label">{relativeTime(since, { suffix: false })}</span>
           </span>
           {!compact && (facts.length > 0 || sum !== null) && <span className="task-row__l2 app-sidebar__label">{facts}</span>}

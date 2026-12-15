@@ -28,6 +28,7 @@ export async function run() {
   host.className = 'app-sidebar';
   host.style.height = '650px';
   document.body.append(host);
+  const started = Date.now();
   let now = Date.parse('2026-10-01T10:00:00Z');
   Date.now = () => now;
   const task: RunningTask = { id: 'one', workspaceId: 'ws-2', title: 'Fix timestamp encoding in the connector', repository: 'owner/repo',
@@ -214,6 +215,32 @@ export async function run() {
   snapshot = [{ ...opened, status: 'COMPLETED', endedAt: new Date(now).toISOString(), expiresAt: new Date(now + eightHours).toISOString() }]; await refresh();
   assert(host.textContent === '', 'Finished, it leaves Running at once: its pull request is under Focus');
   pulls.unmount();
+
+  // Results from before the list first kept opened times count as opened, so this part runs after the real clock.
+  now = started + 3_600_000;
+  const watched: RunningTask = { ...task, id: 'watched', targetId: 'watched', title: 'Cache warmup on start', startedAt: new Date(now).toISOString() };
+  const elsewhere: RunningTask = { ...watched, id: 'elsewhere', targetId: 'elsewhere', title: 'Drop the old cache key' };
+  snapshot = [watched, elsewhere];
+  const dots = createRoot(host);
+  dots.render(<RunningTasks />);
+  await settle();
+  const named = (title: string) => element(`.app-sidebar__running-item[aria-label^="${title},"]`, host, `${title} has a row`);
+  const mark = (title: string) => named(title).querySelector('.task-row__l1 > [role="status"]');
+  named('Cache warmup on start').click(); await settle();
+  now += 60_000;
+  const done = (each: RunningTask): RunningTask => ({ ...each, status: 'COMPLETED', endedAt: new Date(now).toISOString(), expiresAt: new Date(now + eightHours).toISOString() });
+  snapshot = [done(watched), done(elsewhere)]; await refresh(); await settle();
+  assert(mark('Cache warmup on start')?.getAttribute('aria-label') === 'Finished' && mark('Cache warmup on start')?.querySelector('svg') !== null,
+    `A result that arrives on the open page is read as it comes: ${mark('Cache warmup on start')?.outerHTML}`);
+  const blue = mark('Drop the old cache key');
+  assert(blue?.classList.contains('is-unread') === true && blue.getAttribute('aria-label') === 'Finished, not opened yet'
+    && getComputedStyle(blue).width === '8px' && getComputedStyle(blue).backgroundColor !== getComputedStyle(blue.parentElement as Element).backgroundColor,
+  `One that arrives elsewhere has a blue dot: ${blue?.outerHTML}`);
+  named('Drop the old cache key').click(); await settle();
+  assert(mark('Drop the old cache key')?.getAttribute('aria-label') === 'Finished', 'Opening it turns the dot into the check');
+  snapshot = [{ ...watched, id: 'asks', targetId: 'asks', title: 'Pick a cache size', status: 'WAITING' }]; await refresh();
+  assert(mark('Pick a cache size')?.classList.contains('is-waiting') === true, 'A task waiting for the user has the amber dot');
+  dots.unmount();
   window.setTimeout = originalTimeout;
   window.clearTimeout = originalClear;
   return true;

@@ -14,7 +14,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PinnedTaskBranch, pinIsWorking, RunningTaskList, runningTaskRoute, SidebarRowPreview } from './RunningTasks';
-import { parseRunningTasks, rollup, settledBranch, taskTree, visibleRunningTasks, type RunningTask } from './runningTaskModel';
+import { parseRunningTasks, rollup, settledBranch, taskTree, unreadResult, visibleRunningTasks, type RunningTask } from './runningTaskModel';
 
 const now = Date.parse('2026-10-01T10:00:00Z');
 const task: RunningTask = {
@@ -90,7 +90,8 @@ describe('Working sidebar', () => {
     const other: RunningTask = { ...task, id: 'other', targetId: 'other', title: 'Cache warmup on start' };
     const html = renderToStaticMarkup(<PinnedTaskBranch pinned={pinned} tasks={[fix, other]} />);
     expect(html.match(/class="task-row[ "]/g)).toHaveLength(2);
-    expect(html).toContain('aria-label="Fix the connector, Development, Finished, owner/repo"');
+    // Never opened since it finished, it keeps its blue dot in Pinned too.
+    expect(html).toContain('aria-label="Fix the connector, Development, Finished, not opened yet, owner/repo"');
     expect(html).toContain('style="--task-depth:1"');
     expect(html).toContain('Fix time-zone parsing');
     expect(html).not.toContain('Cache warmup on start');
@@ -115,6 +116,24 @@ describe('Working sidebar', () => {
     const html = renderToStaticMarkup(<RunningTaskList tasks={tasks} />);
     for (const label of ['Failed', 'Stopped', 'Needs you', 'Needs recovery']) expect(html).toContain(label);
     expect(html).not.toContain('Finished');
+    expect(html).toContain('<span class="task-row__dot is-waiting" role="status" aria-label="Needs you"></span>');
+  });
+
+  it('marks a result with a blue dot until the task is opened after it ended, then with the check', () => {
+    const ended = new Date(now - 60_000).toISOString();
+    const done: RunningTask = { ...task, status: 'COMPLETED', endedAt: ended };
+    const week = 7 * 24 * 3_600_000;
+    expect(unreadResult(done, new Map(), now)).toBe(true);
+    expect(unreadResult(done, new Map([['one', now - 120_000]]), now)).toBe(true);
+    expect(unreadResult(done, new Map([['one', now - 60_000]]), now)).toBe(false);
+    // Results from before the times were first kept, or older than they are kept, count as opened.
+    expect(unreadResult(done, new Map([['since', now]]), now)).toBe(false);
+    expect(unreadResult(done, new Map(), now + week)).toBe(false);
+    for (const status of ['RUNNING', 'WAITING', 'FAILED', 'STOPPED'] as const) expect(unreadResult({ ...done, status }, new Map(), now)).toBe(false);
+
+    const html = renderToStaticMarkup(<RunningTaskList tasks={[done]} />);
+    expect(html).toContain('<span class="task-row__dot is-unread" role="status" aria-label="Finished, not opened yet"></span>');
+    expect(html).toContain('Fix the connector, Development, Finished, not opened yet, owner/repo');
   });
 
   it('marks a review with its icon instead of the word', () => {
