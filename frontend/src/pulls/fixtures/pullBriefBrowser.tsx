@@ -129,7 +129,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       ['Only a click writes the brief, and its page opens beside the review', async () => {
         const page = await mount('start');
         await until(() => button('Start review', host) !== null && !button('5 rules', host).disabled, 'Offer the two starts together');
-        assert(host.querySelector('.sm-center .sm-rows')?.querySelectorAll('.sm-row').length === 2 && host.querySelector('.sm-brief') === null, 'The two starts share one block and no pane is open');
+        assert(host.querySelector('.sm-center .sm-rows')?.querySelectorAll('.sm-row').length === 3 && host.querySelector('.sm-brief') === null, 'All three starts share one block and no pane is open');
         const written = () => page.writes;
         assert(written() === 0 && page.shown.every(([target]) => target === null), 'Nothing is written or shown unasked');
         assert(page.subjects.length > 0 && page.subjects.every(subject => subject.pull?.repo === 'owner/repo' && subject.pull.number === 482 && subject.taskId === undefined),

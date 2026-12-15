@@ -1026,6 +1026,30 @@ the same brief is that pull request's: its versions stay, and the next write
 adds the pull request's discussion and checks. A brief reads nothing else and
 stays on this Mac.
 
+<a id="pr-guide"></a>
+
+## Learn how a pull request works
+
+Watch the repository and choose a ready Development model. The guide uses
+the proposal and a sample of the patch. **Evidence** lists the sources and
+what the sample leaves out. A test excerpt shows what the test checks.
+It doesn't tell you whether the test passed.
+
+1. Choose **Summary → Guide me**, then **Play**. Follow one example from the
+   design to the changed code. Make a prediction when prompted. Use **Map**
+   to jump to a chapter or prepare it on demand.
+2. Select a box, arrow or source line to pause and ask a question. The guide
+   can replay a step or walk through a smaller example. **Back to frame**
+   returns to the same point. Use **Questions** to revisit an answer.
+3. Save private thoughts in **Notes**. To turn a source observation into a
+   review comment, use **Save private draft** in the evidence panel.
+   Review and submit comments separately.
+4. Choose **Recall** to edit what the agent should remember. Only saved
+   Recall carries over as a summary. A follow-up also uses the current
+   scene and the latest exchange in its thread. Private notes and unsent
+   drafts stay out. When the revision changes, recheck the previous
+   conclusions against the new patch.
+
 <a id="private-review"></a>
 
 ## Ask for a private review

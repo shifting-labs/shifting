@@ -89,6 +89,7 @@ const MENU_COMMITS = 8;
 export type SummaryBrief = {
   /** The row that offers to write the brief until there is a pane for it; `start` asks for the taller row the two starts share. */
   row: (start: boolean) => ReactNode;
+  guide?: ReactNode;
   /** Whether the brief's pane shares the area, so the review is one of two columns. */
   beside: boolean;
   /** Whether the brief has the whole area and the review is folded to a rail. */
@@ -944,7 +945,7 @@ export default function AgentReviewTab({
           <div className="sm-inner" onClickCapture={followLink}>
             {run !== null && reportRunId !== null && run.id !== currentRun?.id && notice('neutral', Clock, `Earlier review · head ${shortSha(run.headSha)}`,
               <Button variant="outline" size="sm" type="button" className="sm-btn" onClick={() => setReportRunId(null)}>Show latest review</Button>)}
-            {brief !== undefined && !brief.beside && <div className="sm-rows">{brief.row(false)}</div>}
+            {brief !== undefined && (!brief.beside || brief.guide) && <div className="sm-rows">{!brief.beside && brief.row(false)}{brief.guide}</div>}
             {pending !== undefined && pending.count > 0 && <div className="sm-rows">
               <div className="sm-row is-quiet" title="Comments you wrote that wait in your draft review on GitHub. Only you see them until you submit it.">
                 <Tile tone="neutral" size="sm"><Pencil size={12} aria-hidden="true" /></Tile>
@@ -1068,9 +1069,9 @@ export default function AgentReviewTab({
 export function ReviewStartFrame({ brief, after, children }: { brief: SummaryBrief | undefined; after?: ReactNode; children: ReactNode }) {
   const local = <div className="sm-start__local"><LocalNote /></div>;
   return brief?.beside === true ? <div className="agr-pane sm-review sm-col is-beside" hidden={brief.folded}>
-    <div className="sm-scroll"><div className="sm-inner"><div className="sm-rows">{children}</div>{local}{after}</div></div>
+    <div className="sm-scroll"><div className="sm-inner"><div className="sm-rows">{children}{brief.guide}</div>{local}{after}</div></div>
   </div> : <div className="sm-center" hidden={brief?.folded}>
-    <div className="sm-start"><div className="sm-rows">{brief?.row(true)}{children}</div>{local}{after}</div>
+    <div className="sm-start"><div className="sm-rows">{brief?.row(true)}{children}{brief?.guide}</div>{local}{after}</div>
   </div>;
 }
 

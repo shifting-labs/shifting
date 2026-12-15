@@ -1,0 +1,47 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+.guide-evidence {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.guide-evidence__file, .guide-evidence__private, .guide-evidence__meta, .guide-evidence__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.guide-evidence__file, .guide-evidence__private {
+  color: var(--foreground);
+  font-weight: 500;
+}
+.guide-evidence__file svg { flex: none; }
+.guide-evidence__file span, .guide-evidence__meta code { font-family: var(--font-mono); }
+.guide-evidence__meta, .guide-evidence__actions { flex-wrap: wrap; justify-content: space-between; }
+.guide-evidence__code.comment-excerpt {
+  color: var(--foreground);
+  min-height: 0;
+  max-height: min(38vh, 320px);
+  overscroll-behavior: contain;
+}
+.guide-evidence__code.comment-excerpt .pull-diff-code__line-column { width: 7ch; }
+.guide-evidence__code .is-line button { cursor: pointer; min-height: 24px; }
+.guide-evidence__code .is-line button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.guide-evidence textarea { min-height: 84px; resize: vertical; }
+.guide-evidence [role="alert"] { color: var(--destructive); }

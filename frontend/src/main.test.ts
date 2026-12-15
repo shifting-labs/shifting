@@ -114,6 +114,27 @@ it.each([{ assignees: [] }, { labels: ['bug'] }])('sends only the requested PR m
   }));
 });
 
+it('keeps Guide requests on the selected revision and sends only the submitted question and saved recall', async () => {
+  await startMain();
+  const view = { version: 0, lesson: null, running: null, failure: null };
+  const fetch = vi.fn(async () => Response.json(view));
+  vi.stubGlobal('fetch', fetch);
+  const subject = { workspaceId: 'space/one', repo: 'owner/project', number: 7, head: 'abc' };
+  const url = 'http://127.0.0.1:9527/api/workspaces/space%2Fone/guides?repo=owner%2Fproject&number=7&head=abc';
+  const requestId = 'b7402be4-c01e-492c-a38b-2af68a1f929c';
+  expect(await desktop.handlers.get('guides:get')?.({}, subject)).toEqual(view);
+  expect(fetch).toHaveBeenLastCalledWith(url, expect.objectContaining({ headers: withHeaders({ 'X-Shifting-Session': 'test-session' }) }));
+  const moment = { scene: 'map', cue: 'read', progress: 0.72, selected: 'input' };
+  const ask = { requestId, version: 1, action: 'ask', question: 'Why?', moment };
+  await desktop.handlers.get('guides:start')?.({}, subject, { ...ask, draft: 'unsent', moment: { ...moment, note: 'private' } });
+  expect(fetch).toHaveBeenLastCalledWith(url, expect.objectContaining({ method: 'POST', body: JSON.stringify(ask) }));
+  await desktop.handlers.get('guides:stop')?.({}, subject, requestId);
+  expect(fetch).toHaveBeenLastCalledWith(`${url}&requestId=${requestId}`, expect.objectContaining({ method: 'DELETE' }));
+  const saved = { version: 2, recall: 'Check both values.', moment };
+  await desktop.handlers.get('guides:recall')?.({}, subject, { ...saved, privateDraft: 'private' });
+  expect(fetch).toHaveBeenLastCalledWith(url, expect.objectContaining({ method: 'PUT', body: JSON.stringify(saved) }));
+});
+
 it('scopes composer suggestions and encodes literal searches and pages', async () => {
   await startMain();
   const fetch = vi.fn(async () => new Response('[]'));

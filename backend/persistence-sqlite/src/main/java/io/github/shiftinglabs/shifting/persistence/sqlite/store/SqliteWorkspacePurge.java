@@ -113,7 +113,7 @@ final class SqliteWorkspacePurge
         update("DELETE FROM work_item_identity WHERE work_item_id IN (SELECT id FROM work_item WHERE workspace_id = :workspaceId)", parameters);
         for (String table : ImmutableList.of(
                 "workspace_remote_sources", "commit_refresh_metadata", "epic", "work_item",
-                "repository_memory")) {
+                "repository_memory", "pr_guide")) {
             update("DELETE FROM " + table + " WHERE workspace_id = :workspaceId", parameters);
         }
         // Matched by prefix, not by exact key: these settings are per workspace and now also per

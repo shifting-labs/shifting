@@ -1129,6 +1129,26 @@ each. With rules, the page states its
 verdict where the app can read it, and a rule the facts cannot settle does not
 fail. What is being written and why a write failed are held in memory only.
 
+The PR Guide generates one lesson step at a time from a bounded sample of
+the selected request's description and validated patch. The host assigns IDs
+to excerpts and records omissions. The workspace's Development model works
+in disposable scratch with tools only for reading those excerpts and submitting
+structured scenes or replies. The service checks source identity, evidence
+kind, diagram references and playback anchors. These checks establish where
+claims point. The reviewer still judges the reasoning. Test source supplies
+assertions, never a recorded run. The desktop player owns time, selection,
+predictions and return from a detour. It executes no generated code.
+Narration uses a local speech voice when available. Captions work on
+their own. Leaving Summary or losing window focus pauses playback.
+
+Accepted scenes, anchored questions, private notes, the saved moment and user-edited Recall
+stay in SQLite under the workspace, hosting scope, request, base and head.
+On a revision change the previous lesson can be read as stale. A new turn
+checks the live revision before and after generation. A follow-up uses the
+selected scene, its sources, Recall and the last exchange in that thread.
+Unsent drafts and private notes stay outside the prompt. Learning has no
+publication capability. Stopping a turn discards any uncommitted answer.
+
 The Assistant reads this context through its context tool: areas, gains,
 growth, and the ledger's activity a page at a time.
 

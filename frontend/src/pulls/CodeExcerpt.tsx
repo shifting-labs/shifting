@@ -67,10 +67,11 @@ export function SourceCode({ text, language }: { text: string; language: string 
  * Commented lines drawn as Changes draws them: its gutter, marker, tint and keyword colors. A comment in its diff has both numbers, and
  * those of the lines it covers are marked, so what was added or removed still shows.
  */
-export default function CodeExcerpt({ path, lines, caption, fold }: {
+export default function CodeExcerpt({ path, lines, caption, fold, renderLineNumber }: {
   path: string | null;
   lines: readonly ReviewCommentLine[];
   caption?: ReactNode;
+  renderLineNumber?: (line: number) => ReactNode;
   /** Lines folded behind a button that says how many. */
   fold?: { from: number; to: number; onOpen: () => void };
 }) {
@@ -92,7 +93,7 @@ export default function CodeExcerpt({ path, lines, caption, fold }: {
           return (
             <tr key={diff ? index : line.lineNumber ?? `index:${index}`} className={`${kind}${line.covered === true ? ' is-covered' : ''}`}>
               {diff && <td className="is-line">{line.oldLine}</td>}
-              <td className="is-line">{line.lineNumber}</td>
+              <td className="is-line">{line.lineNumber !== null && renderLineNumber ? renderLineNumber(line.lineNumber) : line.lineNumber}</td>
               <td className="is-source">
                 <span>{line.prefix === '+' ? '+' : line.prefix === '-' ? '−' : ' '}</span>
                 {diff && <span className="sr-only">{SPOKEN[line.prefix]}{line.covered === true ? ', in this comment' : ''}: </span>}
