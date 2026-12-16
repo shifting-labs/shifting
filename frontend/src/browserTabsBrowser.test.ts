@@ -152,6 +152,8 @@ it('protects real page drafts, searches native page content and creates empty pa
           await tabs.navigate(linkPage, 'https://fixture.test/links');
           tabs.mount(linkPage, { x: 0, y: 80, width: 900, height: 600 });
           const linkContents = await until(() => webContents.getAllWebContents().find(entry => entry.getURL() === 'https://fixture.test/links' && !entry.isLoading()), 'the links page');
+          // macOS can mark a view in a transparent window hidden and defer pointer input until it closes.
+          linkContents.setBackgroundThrottling(false);
           for (let attempt = 0; attempt < 40; attempt++) {
             linkContents.sendInputEvent({ type: 'mouseMove', x: 320 + (attempt % 2), y: 220 });
             const status = webContents.getAllWebContents().find(entry => entry.getURL().startsWith('data:text/html;charset=utf-8,'));
@@ -247,6 +249,7 @@ it('protects real page drafts, searches native page content and creates empty pa
           const again = await until(() => signIn(), 'the sign-in page after the script sent it');
           // Input reaches only a page shown in the window.
           tabs.mount(signInPage, { x: 0, y: 80, width: 900, height: 600 });
+          again.setBackgroundThrottling(false);
           await new Promise(resolve => setTimeout(resolve, 300));
           const [x, y] = await again.executeJavaScript("document.querySelector('#user').value = 'dev@example.com'; document.querySelector('#pass').value = 'secret'; (() => { const box = document.querySelector('button').getBoundingClientRect(); return [Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)]; })()");
           again.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
@@ -371,6 +374,9 @@ it('protects real page drafts, searches native page content and creates empty pa
           tabs.hide();
           tabs.sleepUnused(Date.now() + 2 * 60 * 60_000);
           await new Promise(resolve => setTimeout(resolve, 300));
+          assert.equal(woken.isDestroyed(), false);
+          tabs.sleepUnused(Date.now() + 48 * 60 * 60_000);
+          assert.deepEqual(tabs.getState().tabs.map(tab => tab.id), [sleepy], 'only the page with input survives two days away');
           assert.equal(woken.isDestroyed(), false);
           // Private pages share one session in memory: their cookie never reaches a normal page and is gone once the last one closes.
           require('electron').app.on('session-created', created => {

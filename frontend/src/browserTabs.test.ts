@@ -437,6 +437,58 @@ it('minimizes pinned pages and fully closes them only after unpinning', () => {
   expect(tabs.getState()).toMatchObject({ tabs: [], activeTabId: null });
 });
 
+it('pins, unpins, copies and closes a sleeping page from its icon without opening it', () => {
+  registerBrowserTabIpc(tabs, () => window);
+  const behind = open('https://example.com/behind');
+  const front = open('https://example.com/front');
+  tabs.pin(front, true);
+  tabs.sleepUnused(Date.now() + 2 * 60 * 60_000);
+  const menu = (id: string) => {
+    electron.handlers.get('inapp:tab-menu')?.({ sender, senderFrame: sender.mainFrame }, id);
+    return electron.menus.at(-1)?.filter(item => item.type !== 'separator').map(item => item.label);
+  };
+  const pick = (label: string) => (electron.menus.at(-1)?.find(item => item.label === label)?.click as () => void)();
+  expect(menu(behind)).toEqual(['Open page', 'Pin page', 'Copy link', 'Close page']);
+  pick('Pin page');
+  expect(tabs.getState().tabs[0]).toMatchObject({ id: behind, pinned: true, asleep: true });
+  expect(JSON.parse(fs.readFileSync(file, 'utf8'))[0].pinned).toBe(true);
+  expect(menu(behind)).toEqual(['Open page', 'Unpin page', 'Copy link']);
+  pick('Copy link');
+  expect(electron.copied).toEqual(['https://example.com/behind']);
+  menu(behind);
+  pick('Unpin page');
+  expect(tabs.getState().tabs[0]).toMatchObject({ id: behind, pinned: false, asleep: true });
+  expect(JSON.parse(fs.readFileSync(file, 'utf8'))[0].pinned).toBe(false);
+  expect(tabs.getState().activeTabId).toBe(front);
+  expect(menu(behind)).toContain('Close page');
+  pick('Close page');
+  expect(electron.views).toHaveLength(2);
+  expect(tabs.getState()).toMatchObject({ activeTabId: front, tabs: [{ id: front }] });
+  expect(menu(front)).toEqual(['Unpin page', 'Copy link', 'Minimize page']);
+  pick('Minimize page');
+  expect(tabs.getState()).toMatchObject({ activeTabId: null, tabs: [{ id: front }] });
+  expect(menu(front)).toEqual(['Open page', 'Unpin page', 'Copy link']);
+  pick('Open page');
+  expect(tabs.getState().activeTabId).toBe(front);
+});
+
+it('omits pinning for blank and private pages and offers mute controls when relevant', async () => {
+  tabs.newPage();
+  tabs.showTabMenu(tabs.getState().activeTabId as string);
+  expect(electron.menus.at(-1)?.map(item => item.label)).toEqual(['Close page']);
+  tabs.newPrivatePage();
+  const id = tabs.getState().activeTabId as string;
+  await tabs.navigate(id, 'https://example.com/private');
+  view(0).webContents.emit('audio-state-changed', { audible: true });
+  tabs.showTabMenu(id);
+  const labels = () => electron.menus.at(-1)?.filter(item => item.type !== 'separator').map(item => item.label);
+  expect(labels()).toEqual(['Mute page', 'Copy link', 'Close page']);
+  (electron.menus.at(-1)?.find(item => item.label === 'Mute page')?.click as () => void)();
+  expect(view(0).webContents.setAudioMuted).toHaveBeenCalledWith(true);
+  tabs.showTabMenu(id);
+  expect(labels()).toContain('Unmute page');
+});
+
 it('returns to the app when the open page closes, leaving other pages alone', () => {
   const pinned = open('https://slack.example/client/T1');
   tabs.pin(pinned, true);
@@ -801,6 +853,113 @@ it('keeps the sleep choice and refuses other times', () => {
   open('https://example.com/front');
   tabs.sleepUnused(Date.now() + 24 * 60 * 60_000);
   expect(view(0).webContents.destroyed).toBe(false);
+});
+
+const DAY = 24 * 60 * 60_000;
+
+it('closes sleeping pages after 48 hours away and lets Reopen bring back the page and its history', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const start = Date.now();
+  const id = open('https://example.com/one');
+  await tabs.navigate(id, 'https://example.com/two');
+  const front = open('https://example.com/front');
+  tabs.sleepUnused(start + 2 * DAY - 1);
+  expect(tabs.getState().tabs.map(tab => [tab.id, tab.asleep])).toEqual([[id, true], [front, false]]);
+  tabs.sleepUnused(start + 2 * DAY);
+  expect(tabs.getState()).toMatchObject({ activeTabId: front, tabs: [{ id: front }] });
+  expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual([expect.objectContaining({ id: front })]);
+  expect(electron.views).toHaveLength(2);
+  tabs.reopenClosed();
+  expect(view(2).webContents.navigationHistory.restore).toHaveBeenCalledWith({
+    index: 1, entries: [{ url: 'https://example.com/one', title: '' }, { url: 'https://example.com/two', title: '' }],
+  });
+});
+
+it('counts time since leaving the page across restarts, ignoring background updates', () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const start = Date.now();
+  const first = open('https://example.com/first');
+  const second = open('https://example.com/second');
+  tabs.hide();
+  vi.setSystemTime(start + DAY);
+  tabs.select(first);
+  vi.setSystemTime(start + 3 * DAY);
+  view(1).webContents.emit('page-title-updated');
+  tabs.releaseWindow();
+  expect(tabs.getState().tabs.map(tab => tab.id)).toEqual([first]);
+  expect(electron.views).toHaveLength(2);
+  tabs.reopenClosed();
+  expect(tabs.getState().tabs.at(-1)?.url).toBe('https://example.com/second');
+  expect(tabs.getState().activeTabId).not.toBe(second);
+  tabs.hide();
+  tabs.releaseWindow();
+  vi.setSystemTime(start + 5 * DAY);
+  expect(tabs.getState().tabs).toEqual([]);
+  expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual([]);
+});
+
+it('gives existing pages with no saved visit two days once, keeping pins and live pages', () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const start = Date.now();
+  fs.writeFileSync(file, JSON.stringify([
+    { id: 'a', url: 'https://example.com/a', title: 'A', pinned: false },
+    { id: 'b', url: 'https://example.com/b', title: 'B', pinned: true },
+    { id: 'c', url: 'https://app.slack.com/client/T1', title: 'C', type: 'slack', pinned: false },
+  ]));
+  const ids = () => tabs.getState().tabs.map(tab => tab.id);
+  expect(ids()).toEqual(['a', 'b', 'c']);
+  tabs.releaseWindow();
+  vi.setSystemTime(start + DAY);
+  expect(ids()).toEqual(['a', 'b', 'c']);
+  tabs.releaseWindow();
+  vi.setSystemTime(start + 2 * DAY);
+  expect(ids()).toEqual(['b', 'c']);
+  expect(electron.views).toHaveLength(3);
+});
+
+it('closes unused pages even with sleep off, leaving drafts, audio, private pages and the active page alone', async () => {
+  tabs.setSleepAfter(null);
+  const expired = open('https://example.com/ordinary');
+  open('https://example.com/draft');
+  view(1).webContents.emit('input-event', {}, { type: 'char', modifiers: [] });
+  open('https://example.com/music');
+  view(2).webContents.emit('audio-state-changed', { audible: true });
+  open('https://example.com/unsaved');
+  view(3).webContents.preventUnload = true;
+  tabs.newPrivatePage();
+  await tabs.navigate(tabs.getState().activeTabId as string, 'https://example.com/private');
+  const front = open('https://example.com/front');
+  const ids = tabs.getState().tabs.map(tab => tab.id);
+  tabs.sleepUnused(Date.now() + 2 * DAY);
+  tabs.sleepUnused(Date.now() + 3 * DAY);
+  expect(tabs.getState().tabs.map(tab => tab.id)).toEqual(ids.filter(id => id !== expired));
+  expect(tabs.getState().activeTabId).toBe(front);
+  expect(view(0).webContents.close).toHaveBeenCalledWith({ waitForBeforeUnload: true });
+  expect(view(3).webContents.close).toHaveBeenCalledOnce();
+  expect(electron.showMessageBoxSync).not.toHaveBeenCalled();
+});
+
+it('stores the choice to close unused pages independently of sleeping', () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  registerBrowserTabIpc(tabs, () => window);
+  const event = { sender, senderFrame: sender.mainFrame };
+  expect(electron.handlers.get('inapp:close-unused')?.(event)).toBe(true);
+  expect(() => electron.handlers.get('inapp:close-unused:set')?.(event, 'no')).toThrow('Invalid');
+  electron.handlers.get('inapp:close-unused:set')?.(event, false);
+  tabs.setSleepAfter(30);
+  const id = open('https://example.com/keep');
+  tabs.hide();
+  vi.setSystemTime(Date.now() + 3 * DAY);
+  tabs.sleepUnused();
+  expect(tabs.getState().tabs).toMatchObject([{ id, asleep: true }]);
+  tabs.releaseWindow();
+  tabs = new BrowserTabs(() => window, () => file);
+  expect(tabs.closesUnusedPages()).toBe(false);
+  expect(tabs.getState().tabs).toMatchObject([{ id }]);
+  tabs.setCloseUnusedPages(true);
+  expect(tabs.sleepAfter()).toBe(30);
+  tabs.sleepUnused();
+  expect(tabs.getState().tabs).toEqual([]);
 });
 
 it('keeps nothing of a private page, refuses its questions and keeps its links private', async () => {
@@ -1364,9 +1523,9 @@ it('opens a link from a page and a reopened page in that page\'s space, and drop
   tabs.close(tabs.getState().tabs[0].id);
   tabs.reopenClosed();
   expect(tabs.getState().tabs.find(tab => tab.id === tabs.getState().activeTabId)?.spaceId).toBe(personal);
+  tabs.releaseWindow();
   const saved = JSON.parse(fs.readFileSync(file, 'utf8')) as { spaceId: string }[];
   fs.writeFileSync(file, JSON.stringify(saved.map(tab => ({ ...tab, spaceId: 'gone' }))));
-  tabs.releaseWindow();
   tabs = new BrowserTabs(() => window, () => file);
   expect(tabs.getState().tabs.every(tab => tab.spaceId === 'default')).toBe(true);
 });

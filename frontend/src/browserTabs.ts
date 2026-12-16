@@ -41,7 +41,7 @@ import { PAGE_NOTE } from './agents/pageBlocks';
 import { changePasswordAddress, faviconUrl, host, httpsFirst, normalizeWebAddress, onThisMac } from './webAddress';
 
 type Tab = {
-  state: InAppBrowserTab; view: WebContentsView | null; loadVersion: number; committedUrl: string; closing: boolean; visit?: NodeJS.Timeout;
+  state: InAppBrowserTab; view: WebContentsView | null; loadVersion: number; committedUrl: string; closing: false | 'user' | 'unused'; visit?: NodeJS.Timeout;
   reopen?: ClosedPage | null;
   /** A video or other element of the page is full screen, so the page fills the window. */
   fullScreen?: boolean;
@@ -49,7 +49,7 @@ type Tab = {
   githubWeb?: boolean;
   /** When the page was last in front. */
   usedAt: number;
-  /** Typed, pasted or filled in since the page last loaded a new document, so sleeping could lose text not sent yet. */
+  /** The user entered text or the page reported unsaved changes since the last navigation. */
   typed?: boolean;
   /** Sign-in windows the page opened that are still open. */
   popups?: Set<BrowserWindow>;
@@ -91,7 +91,8 @@ export function pageKey(input: Pick<Electron.Input, 'type' | 'code' | 'meta' | '
   };
   return keys[code] ?? null;
 }
-type SavedTab = Pick<InAppBrowserTab, 'id' | 'url' | 'title' | 'name' | 'favicon' | 'pinned' | 'spaceId' | 'type'>;
+type SavedTab = Pick<InAppBrowserTab, 'id' | 'url' | 'title' | 'name' | 'favicon' | 'pinned' | 'spaceId' | 'type'> & { usedAt?: number };
+type PageSettings = { sleepAfterMinutes: number | null; closeUnusedPages: boolean };
 /** A closed page and its back history, kept so ⇧⌘T can bring it back. */
 type ClosedPage = Pick<InAppBrowserTab, 'title' | 'name' | 'favicon' | 'spaceId'> & Electron.RestoreOptions & { index: number };
 
@@ -186,6 +187,7 @@ const CLOSED_PAGES = 10;
 /** How long a page stays open before it counts as visited. */
 const VISIT_MS = 2_000;
 const SLEEP_CHECK_MS = 60_000;
+const CLOSE_UNUSED_MS = 48 * 60 * 60_000;
 /** How long Settings shows and copies passwords without asking again after the owner allowed one. */
 const ALLOW_MS = 60_000;
 /** How long a copied password stays on the clipboard. */
@@ -424,7 +426,8 @@ function restoredTabs(value: unknown): SavedTab[] {
       // Earlier releases saved pinned pages only, without the flag, all in the session the first space keeps.
       const spaceId = typeof tab.spaceId === 'string' ? tab.spaceId : FIRST_SPACE;
       const type = isPageType(tab.type) ? tab.type : 'plain';
-      return [{ id: tab.id, url, title: tab.title, name: name === '' ? null : name, favicon: faviconUrl(tab.favicon), pinned: tab.pinned !== false, spaceId, type }];
+      const usedAt = typeof tab.usedAt === 'number' && Number.isSafeInteger(tab.usedAt) && tab.usedAt >= 0 && tab.usedAt <= Date.now() ? tab.usedAt : undefined;
+      return [{ id: tab.id, url, title: tab.title, name: name === '' ? null : name, favicon: faviconUrl(tab.favicon), pinned: tab.pinned !== false, spaceId, type, usedAt }];
     }
     catch { return []; }
   });
@@ -459,7 +462,7 @@ export class BrowserTabs {
     return [...this.tabs.values()].flatMap(tab => tab.view && !tab.view.webContents.isDestroyed() && (!live || this.live(tab)) ? [tab.view.webContents.getOSProcessId()] : []);
   }
   private restored = false;
-  private sleepMinutes: number | null | undefined;
+  private pageSettings?: PageSettings;
   /** The still picture an area is picked on, in the page's CSS pixels, until the area is picked or picking stops. */
   private held: { tabId: string; image: NativeImage; scale: number; width: number; height: number; screen: number; title: string; url: string } | null = null;
   /** A picture or text taken from a page, until a task's composer takes it. */
@@ -533,43 +536,84 @@ export class BrowserTabs {
     clearInterval(this.sleepCheck);
   }
 
-  /** Minutes a page may stay out of view before it sleeps; null never. */
-  sleepAfter(): number | null {
-    if (this.sleepMinutes !== undefined) return this.sleepMinutes;
+  private unusedPageSettings(): PageSettings {
+    if (this.pageSettings) return this.pageSettings;
+    let saved: Record<string, unknown> = {};
     try {
-      const saved: unknown = (JSON.parse(fs.readFileSync(this.sleepFile(), 'utf8')) as Record<string, unknown>).sleepAfterMinutes;
-      this.sleepMinutes = saved === null || SLEEP_MINUTES.includes(saved as number) ? saved as number | null : DEFAULT_SLEEP_MINUTES;
+      saved = JSON.parse(fs.readFileSync(this.pageSettingsFile(), 'utf8')) ?? {};
     }
     catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('Unable to read when pages sleep', error);
-      this.sleepMinutes = DEFAULT_SLEEP_MINUTES;
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('Unable to read browser page settings', error);
     }
-    return this.sleepMinutes;
+    const minutes = saved.sleepAfterMinutes;
+    this.pageSettings = {
+      sleepAfterMinutes: minutes === null || typeof minutes === 'number' && SLEEP_MINUTES.includes(minutes) ? minutes : DEFAULT_SLEEP_MINUTES,
+      closeUnusedPages: saved.closeUnusedPages !== false,
+    };
+    return this.pageSettings;
+  }
+
+  /** Minutes a page may stay out of view before it sleeps; null never. */
+  sleepAfter(): number | null {
+    return this.unusedPageSettings().sleepAfterMinutes;
   }
 
   setSleepAfter(minutes: unknown): void {
-    if (minutes !== null && !SLEEP_MINUTES.includes(minutes as number)) throw new Error('Pick one of the times.');
-    writePrivateJson(this.sleepFile(), { sleepAfterMinutes: minutes });
-    this.sleepMinutes = minutes as number | null;
+    if (minutes !== null && (typeof minutes !== 'number' || !SLEEP_MINUTES.includes(minutes))) throw new Error('Pick one of the times.');
+    this.savePageSettings({ ...this.unusedPageSettings(), sleepAfterMinutes: minutes });
   }
 
-  private sleepFile(): string {
+  closesUnusedPages(): boolean {
+    return this.unusedPageSettings().closeUnusedPages;
+  }
+
+  setCloseUnusedPages(enabled: unknown): void {
+    if (typeof enabled !== 'boolean') throw new Error('Invalid close unused pages setting.');
+    this.savePageSettings({ ...this.unusedPageSettings(), closeUnusedPages: enabled });
+  }
+
+  private savePageSettings(settings: PageSettings): void {
+    writePrivateJson(this.pageSettingsFile(), settings);
+    this.pageSettings = settings;
+  }
+
+  private pageSettingsFile(): string {
     return path.join(path.dirname(this.storagePath()), 'browser-pages.json');
   }
 
-  /** Pages out of view past the chosen time free their process; picking one loads it again where it was. */
+  /** Closing still runs when sleep is off, and includes pages that already freed their process. */
   sleepUnused(now = Date.now()): void {
+    const closed = this.closeExpired(now);
+    if (closed) this.saveQuietly();
     const minutes = this.sleepAfter();
-    if (minutes === null) return;
     let slept = false;
     for (const tab of this.tabs.values()) {
-      if (tab.state.id === this.activeTabId) tab.usedAt = now;
-      else if (now - tab.usedAt >= minutes * 60_000 && this.maySleep(tab)) {
-        this.sleep(tab);
-        slept = true;
-      }
+      if (minutes === null || tab.state.id === this.activeTabId || now - tab.usedAt < minutes * 60_000 || !this.maySleep(tab)) continue;
+      this.sleep(tab);
+      slept = true;
     }
-    if (slept) this.emit();
+    if (slept || closed) this.emit();
+  }
+
+  /** Save and publish sleeping pages' removals together. A running page gets a chance to refuse closing. */
+  private closeExpired(now: number): boolean {
+    if (!this.closesUnusedPages()) return false;
+    let removed = false;
+    for (const tab of this.tabs.values()) {
+      const { id, pinned, spaceId } = tab.state;
+      if (id === this.activeTabId || now - tab.usedAt < CLOSE_UNUSED_MS || pinned || tab.state.private || this.spaces.isGroup(spaceId)) continue;
+      if (tab.view) {
+        if (!this.maySleep(tab)) continue;
+        try { this.close(id, 'unused'); }
+        catch (error) { console.warn('Unable to close an unused page', error); }
+        continue;
+      }
+      const origin = originOf(tab.state.url);
+      if (this.live(tab) || (origin && this.permitted(null, 'notifications', origin))) continue;
+      this.forgetTab(tab, this.closedPage(tab));
+      removed = true;
+    }
+    return removed;
   }
 
   /** Sleeping would lose sound, notifications, text not sent yet, an open question or a sign-in window's opener. */
@@ -1442,7 +1486,7 @@ export class BrowserTabs {
   private drop(tab: Tab): void {
     tab.reopen = null;
     if (tab.view && !tab.view.webContents.isDestroyed()) {
-      tab.closing = true;
+      tab.closing = 'user';
       tab.view.webContents.close();
       return;
     }
@@ -1493,9 +1537,7 @@ export class BrowserTabs {
     this.restore();
     const tab = this.requireTab(id);
     if (this.activeTabId !== id) this.unmountSurface();
-    this.leaveFront();
-    this.activeTabId = id;
-    tab.usedAt = Date.now();
+    this.setActive(tab);
     if (!this.spaces.isGroup(tab.state.spaceId)) this.lastSpaceId = tab.state.spaceId;
     if (tab.state.url && (!tab.view || tab.view.webContents.isDestroyed())) {
       const history = tab.asleep ?? undefined;
@@ -1564,7 +1606,6 @@ export class BrowserTabs {
     const tab = this.tab({ id, url: page.entries[page.index].url, title: page.title, name: page.name, favicon: page.favicon, pinned: false, spaceId: this.space(page.spaceId) });
     this.tabs.set(id, tab);
     this.createView(tab);
-    this.saveQuietly();
     void this.load(tab, tab.state.url, { entries: page.entries, index: page.index });
     this.select(id);
   }
@@ -1578,7 +1619,35 @@ export class BrowserTabs {
     this.emit();
   }
 
-  close(id: string): void {
+  /** A native menu stays above the web view even when the work list is hidden. */
+  showTabMenu(id: string): void {
+    const tab = this.tabs.get(id);
+    const window = this.window();
+    if (!tab || tab.closing || !window || window.isDestroyed()) return;
+    const { pinned, url, audible, muted, spaceId } = tab.state;
+    const items: Electron.MenuItemConstructorOptions[] = [];
+    const add = (label: string, action: () => void) => {
+      items.push({ label, click: () => {
+        // A page can close while its native menu is open.
+        if (this.tabs.get(id) !== tab || tab.closing) return;
+        try { action(); }
+        catch (error) {
+          void dialog.showMessageBox(window, { type: 'error', message: 'Unable to update the page.', detail: error instanceof Error ? error.message : String(error) });
+        }
+      } });
+    };
+    if (id !== this.activeTabId) add('Open page', () => this.select(id));
+    if (url && !tab.state.private && !this.spaces.isGroup(spaceId)) add(pinned ? 'Unpin page' : 'Pin page', () => this.pin(id, !pinned));
+    if (audible || muted) add(muted ? 'Unmute page' : 'Mute page', () => this.mute(id, !muted));
+    if (url) add('Copy link', () => this.runKey('copy-link', tab));
+    if (!pinned || id === this.activeTabId) {
+      if (items.length) items.push({ type: 'separator' });
+      add(pinned ? 'Minimize page' : 'Close page', () => this.close(id));
+    }
+    Menu.buildFromTemplate(items).popup({ window });
+  }
+
+  close(id: string, reason: 'user' | 'unused' = 'user'): void {
     const tab = this.tabs.get(id);
     if (!tab || tab.closing) return;
     if (tab.state.pinned) {
@@ -1587,7 +1656,7 @@ export class BrowserTabs {
     }
     tab.reopen = tab.state.private ? null : this.closedPage(tab);
     if (tab.view && !tab.view.webContents.isDestroyed()) {
-      tab.closing = true;
+      tab.closing = reason;
       try { tab.view.webContents.close({ waitForBeforeUnload: true }); }
       catch (error) { tab.closing = false; throw error; }
       return;
@@ -1598,16 +1667,20 @@ export class BrowserTabs {
   private removeTab(tab: Tab): void {
     // Closing the open page returns to the app; the rail is a set of pages, not a tab strip.
     if (this.activeTabId === tab.state.id) this.hide();
+    this.forgetTab(tab, tab.reopen);
+    this.saveQuietly();
+    this.emit();
+  }
+
+  private forgetTab(tab: Tab, reopen?: ClosedPage | null): void {
     this.tabs.delete(tab.state.id);
     this.removeQuestions(tab.state.id);
-    if (tab.reopen) {
-      this.closed.push(tab.reopen);
+    if (reopen) {
+      this.closed.push(reopen);
       if (this.closed.length > CLOSED_PAGES) this.closed.shift();
     }
     if (tab.state.private) closePopups(tab);
     if (tab.state.private && ![...this.tabs.values()].some(other => other.state.private)) this.endPrivate();
-    this.saveQuietly();
-    this.emit();
   }
 
   /** Closes every private page at once, which ends the private session. */
@@ -1652,15 +1725,18 @@ export class BrowserTabs {
 
   hide(): void {
     this.unmountSurface();
-    this.leaveFront();
-    this.activeTabId = null;
+    this.setActive(null);
     this.emit();
   }
 
-  /** The page in front starts its time out of view. */
-  private leaveFront(): void {
-    const tab = this.activeTabId ? this.tabs.get(this.activeTabId) : undefined;
-    if (tab) tab.usedAt = Date.now();
+  /** Count time away from a page from when it leaves the front, even if the window closes. */
+  private setActive(next: Tab | null): void {
+    const previous = this.activeTabId ? this.tabs.get(this.activeTabId) : undefined;
+    const now = Date.now();
+    if (previous) previous.usedAt = now;
+    if (next) next.usedAt = now;
+    this.activeTabId = next?.state.id ?? null;
+    if ([previous, next].some(tab => tab?.state.url && !tab.state.private)) this.saveQuietly();
   }
 
   mount(id: string, target: unknown, allowFocusRestore: unknown = true): void {
@@ -1690,10 +1766,10 @@ export class BrowserTabs {
 
   releaseWindow(): void {
     this.unmountSurface();
+    this.setActive(null);
     const hadPrivate = [...this.tabs.values()].some(tab => tab.state.private);
     const views = [...this.tabs.values()].map(tab => tab.view);
     this.tabs.clear();
-    this.activeTabId = null;
     this.restored = false;
     for (const view of views) if (view && !view.webContents.isDestroyed()) view.webContents.close();
     if (hadPrivate) this.endPrivate();
@@ -1897,26 +1973,28 @@ export class BrowserTabs {
     tab.githubWeb = githubWeb;
     if (privately) tab.state.private = true;
     this.tabs.set(id, tab);
-    if (url) this.saveQuietly();
     if (background) {
+      this.saveQuietly();
       this.createView(tab);
       void this.load(tab, url);
     }
     else this.select(id);
   }
 
-  private tab(saved: Omit<SavedTab, 'type'> & { type?: PageType }): Tab {
+  private tab({ usedAt = Date.now(), ...saved }: Omit<SavedTab, 'type'> & { type?: PageType }): Tab {
     return {
       state: { ...saved, type: saved.type ?? 'plain', loading: false, canGoBack: false, canGoForward: false, error: null, audible: false, muted: false, history: false, zoom: 1 },
-      view: null, loadVersion: 0, committedUrl: saved.url, closing: false, usedAt: Date.now(),
+      view: null, loadVersion: 0, committedUrl: saved.url, closing: false, usedAt,
     };
   }
 
   private restore(): void {
     if (this.restored) return;
     this.restored = true;
+    let missingTime = false;
     try {
       for (const saved of restoredTabs(JSON.parse(fs.readFileSync(this.storagePath(), 'utf8')))) {
+        missingTime ||= saved.usedAt === undefined;
         const spaceId = this.spaces.isGroup(saved.spaceId) ? saved.spaceId : this.space(saved.spaceId);
         this.tabs.set(saved.id, this.tab({ ...saved, spaceId, pinned: saved.pinned || spaceId === saved.spaceId && this.spaces.isGroup(spaceId) }));
       }
@@ -1924,6 +2002,8 @@ export class BrowserTabs {
     catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('Unable to restore browser pages', error);
     }
+    // Give pages saved before we tracked visits one full window, without starting it over on every launch.
+    if (this.closeExpired(Date.now()) || missingTime) this.saveQuietly();
     // Shifting reads these pages, so they load at launch instead of waiting to be picked.
     for (const tab of this.tabs.values()) {
       if (!this.live(tab)) continue;
@@ -1938,7 +2018,7 @@ export class BrowserTabs {
    */
   private save(): void {
     const saved: SavedTab[] = [...this.tabs.values()].filter(tab => !tab.state.private)
-      .map(({ state: { id, url, title, name, favicon, pinned, spaceId, type }, committedUrl }) => ({ id, url: committedUrl || url, title, name, favicon, pinned, spaceId, type }))
+      .map(({ state: { id, url, title, name, favicon, pinned, spaceId, type }, committedUrl, usedAt }) => ({ id, url: committedUrl || url, title, name, favicon, pinned, spaceId, type, usedAt }))
       // A page opened in a group but never added closes when the group is left, so it never comes back.
       .filter(tab => tab.url && (tab.pinned || !this.spaces.isGroup(tab.spaceId) && safeToKeep(tab.url)));
     writePrivateJson(this.storagePath(), saved);
@@ -2160,6 +2240,12 @@ export class BrowserTabs {
     });
     contents.on('will-prevent-unload', event => {
       if (!current()) return;
+      // A background cleanup must never prompt, or keep trying a page that reported unsaved changes.
+      if (tab.closing === 'unused') {
+        tab.closing = false;
+        tab.typed = true;
+        return;
+      }
       const window = this.window();
       if (!window || window.isDestroyed()) { tab.closing = false; return; }
       // The decision must be synchronous so this event can permit the pending unload.
@@ -2359,6 +2445,8 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('inapp:zoom:default:set', (event, level: unknown) => { trusted(event); tabs.setDefaultZoom(level); });
   ipcMain.handle('inapp:sleep', event => { trusted(event); return tabs.sleepAfter(); });
   ipcMain.handle('inapp:sleep:set', (event, minutes: unknown) => { trusted(event); tabs.setSleepAfter(minutes); });
+  ipcMain.handle('inapp:close-unused', event => { trusted(event); return tabs.closesUnusedPages(); });
+  ipcMain.handle('inapp:close-unused:set', (event, enabled: unknown) => { trusted(event); tabs.setCloseUnusedPages(enabled); });
   ipcMain.handle('inapp:open', (event, url: unknown, space: unknown, web: unknown) => { trusted(event); tabs.open(url, space, web); });
   ipcMain.handle('inapp:new', (event, space: unknown) => { trusted(event); tabs.newPage(space); });
   ipcMain.handle('inapp:new-private', event => { trusted(event); tabs.newPrivatePage(); });
@@ -2380,6 +2468,7 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('inapp:move', (event, id: string, before: unknown, pinned: unknown) => { trusted(event); tabs.move(id, before, pinned); });
   ipcMain.handle('inapp:mute', (event, id: string, muted: unknown) => { trusted(event); tabs.mute(id, muted); });
   ipcMain.handle('inapp:reopen', event => { trusted(event); tabs.reopenClosed(); });
+  ipcMain.handle('inapp:tab-menu', (event, id: string) => { trusted(event); tabs.showTabMenu(id); });
   ipcMain.handle('inapp:close', (event, id: string) => { trusted(event); tabs.close(id); });
   ipcMain.handle('inapp:hide', event => { trusted(event); tabs.hide(); });
   ipcMain.handle('inapp:mount', (event, id: string, target: unknown, allowFocusRestore: unknown = true) => { trusted(event); tabs.mount(id, target, allowFocusRestore); });

@@ -212,11 +212,13 @@ export function BrowserPage() {
   const [zoom, setZoom] = useState<number | null>(null);
   // undefined until loaded; null never sleeps.
   const [sleep, setSleep] = useState<number | null | undefined>(undefined);
+  const [closeUnused, setCloseUnused] = useState<boolean | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
     void window.bridge.getDefaultPageZoom().then(level => { if (current) setZoom(level); }, () => {});
     void window.bridge.getPageSleep().then(minutes => { if (current) setSleep(minutes); }, () => {});
+    void window.bridge.getCloseUnusedPages().then(enabled => { if (current) setCloseUnused(enabled); }, () => {});
     return () => { current = false; };
   }, []);
   // Passwords is a page under Browser: #/settings/app/browser/passwords.
@@ -269,6 +271,14 @@ export function BrowserPage() {
               void window.bridge.setPageSleep(minutes).then(() => setSleep(minutes),
                 cause => setPageError(cause instanceof Error ? cause.message : 'Unable to save when pages sleep.'));
             }} />
+        </SettingsRow>}
+        {closeUnused !== null && <SettingsRow title="Close unused pages"
+          subtitle="Close pages after two days without a visit. Pin a page to keep it open.">
+          <Toggle label="Close unused pages" on={closeUnused} onChange={enabled => {
+            setPageError(null);
+            void window.bridge.setCloseUnusedPages(enabled).then(() => setCloseUnused(enabled),
+              cause => setPageError(cause instanceof Error ? cause.message : 'Unable to save when pages close.'));
+          }} />
         </SettingsRow>}
       </SettingsCard>
       {pageError !== null && <div className="setw-error" role="alert">{pageError}</div>}

@@ -348,7 +348,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       assert(view.host.textContent?.includes('0 bookmarks, shared by every space.') === true, 'The Browser page counts bookmarks');
       assert(!view.host.textContent?.includes('Old page refresh failed'), 'Old request does not affect the new page');
     },
-    async 'the Browser page picks when unused pages sleep'(view: View) {
+    async 'the Browser page picks when unused pages sleep and whether to close them'(view: View) {
       await settle(); view.render('browser');
       const pill = () => view.host.querySelector<HTMLButtonElement>('[aria-label="Sleep unused pages"]');
       for (let frame = 0; frame < 20 && !pill(); frame++) await settle();
@@ -359,6 +359,10 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       options[3].click(); await settle();
       assert(JSON.stringify(view.sleeps) === '[null]', 'The choice goes to main');
       assert(pill()?.textContent?.includes('Never') === true, 'The row shows the new choice');
+      const close = element<HTMLButtonElement>('[aria-label="Close unused pages"]', view.host);
+      assert(close.getAttribute('aria-checked') === 'true', 'Closing unused pages stays on when sleep is disabled');
+      close.click(); await settle();
+      assert(close.getAttribute('aria-checked') === 'false' && view.closeUnused() === false, 'Turning off automatic closing saves the choice');
     },
     async 'an existing global account can be restricted to the current repository'(view: View) {
       const globalAccount: ModelSettingsDto = { ...withAccount, providers: withAccount.providers.map((provider): ModelSettingsDto['providers'][number] => ({ ...provider, workspaceId: null })) };
@@ -409,6 +413,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     const chosen: string[] = [];
     const signIns: string[] = [];
     const sleeps: (number | null)[] = [];
+    let closeUnused = true;
     const workspaceChoices: string[][] = [];
     let terminalEvent: Parameters<Bridge['onReviewTerminalEvent']>[0] = () => {};
     const workspaceSettings = new Map<string, WorkspaceSettingsDto>();
@@ -426,6 +431,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       getDefaultPageZoom: async () => 1,
       getPageSleep: async () => 60,
       setPageSleep: async minutes => { sleeps.push(minutes); },
+      getCloseUnusedPages: async () => closeUnused,
+      setCloseUnusedPages: async enabled => { closeUnused = enabled; },
       getDefaultBrowser: async () => ({ isDefault: false, canSet: false }),
       getDownloadSettings: async () => ({ folder: '/Users/someone/Downloads', ask: false }),
       listSiteSettings: async () => [],
@@ -486,7 +493,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     };
     try {
       render('models');
-      await test({ host, forces, added, removed, chosen, signIns, sleeps, workspaceChoices, render,
+      await test({ host, forces, added, removed, chosen, signIns, sleeps, closeUnused: () => closeUnused, workspaceChoices, render,
         completeSignIn: () => terminalEvent({ terminalId: signIns.at(-1) ?? '', exitCode: 0 }), finish: value => finish(value), fail: error => fail(error) });
       results.push({ name });
     }
@@ -499,6 +506,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
 type View = {
   host: HTMLElement;
   sleeps: (number | null)[];
+  closeUnused: () => boolean;
   forces: boolean[];
   added: string[][];
   removed: string[];
