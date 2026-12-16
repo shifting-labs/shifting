@@ -66,7 +66,7 @@ const completedCheck: ContextSpecCheckDto = {
 
 const found: MemoryPullDto = { number: 452, title: 'Save empty records in checkpoints', closedAt: '2026-09-20T00:00:00Z', merged: true };
 
-export function mount(withFindings = false) {
+export function mount(withFindings = false, initial = page) {
   const calls: string[] = [];
   const opened: string[] = [];
   const copied: string[] = [];
@@ -75,7 +75,7 @@ export function mount(withFindings = false) {
   let checks: ContextSpecCheckDto[] = withFindings ? [completedCheck] : [];
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => { copied.push(text); } } });
   Object.defineProperty(window, 'bridge', { configurable: true, value: {
-    getMemoryPage: async () => page,
+    getMemoryPage: async () => initial,
     getRepositoryContextSpecChecks: async () => checks,
     getRepositoryContextBuild: async () => ({ buildRequestSequence: 0, canStart: true, build: null }),
     listReviewReplays: async () => [],
@@ -182,6 +182,16 @@ export async function runFindings() {
 }
 
 export async function run() {
+  const empty = mount(false, { ...page, memories: [] });
+  try {
+    await settle();
+    assert(!empty.host.querySelector('.mem-section__bar'), 'An empty memory list has no filters');
+    element<HTMLButtonElement>('.mem-empty button', empty.host, 'Learn is available with no memories').click(); await settle();
+    assert(document.activeElement?.id === 'mem-tab-learn' && empty.host.querySelector('#mem-panel-learn') !== null,
+      'The empty-state action opens and focuses the Learn tab');
+    assert(empty.harvests.length === 0, 'Opening the tab does not launch a run');
+  }
+  finally { empty.close(); }
   const view = mount();
   try {
     await settle();

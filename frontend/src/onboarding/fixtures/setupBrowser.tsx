@@ -115,26 +115,45 @@ export async function run() {
     try {
       const readPreferences = window.bridge.getAppPreferences;
       window.bridge.getAppPreferences = async () => { throw new Error('Preferences unavailable'); };
-      view.render(); await title(view.host, 'Make yourself at home');
+      view.render(); await title(view.host, 'Choose your appearance');
       await until(() => view.host.querySelector('.setup-error') !== null, 'Failed preferences should offer a retry');
       assert(!view.host.textContent?.includes('Loading your preferences'), 'An error replaces the loading message');
       window.bridge.getAppPreferences = readPreferences;
       await click(view.host, 'Try again');
       await until(() => !button(view.host, 'Continue').disabled, 'Preferences did not load');
       assert(view.host.querySelector('.setup-error') === null, 'Loading preferences clears the previous error');
+      const preview = view.host.querySelector<HTMLButtonElement>('.setup-preview button');
+      const actions = view.host.querySelector('.setup-footer');
+      assert(preview && actions, 'The appearance preview and setup actions should be available');
+      preview.focus(); await settle();
+      assert(preview.getBoundingClientRect().bottom < actions.getBoundingClientRect().top, 'Keyboard focus brings playback above the footer');
       await click(view.host, 'Dark'); assert(view.state().preferences.theme === 'DARK', 'Theme is applied immediately');
-      await click(view.host, 'Continue'); await title(view.host, 'Connect your code hosting');
+      await click(view.host, 'Continue'); await title(view.host, 'Connect GitHub or GitLab');
       assert(button(view.host, 'Continue').disabled, 'GitHub is required before proceeding');
-      await click(view.host, 'Use my GitHub CLI login'); await click(view.host, 'Continue'); await title(view.host, 'Choose who you work with');
+      await click(view.host, 'Use my GitHub CLI login'); await click(view.host, 'Continue'); await title(view.host, 'Connect an agent');
       await until(() => !button(view.host, 'Check agents again').disabled, 'Probe did not finish');
       assert(button(view.host, 'Continue').disabled, 'Missing agents cannot unlock setup');
-      view.ready(); await click(view.host, 'Check agents again'); await click(view.host, 'Continue'); await title(view.host, 'Your everyday agent');
-      await click(view.host, 'Continue'); await title(view.host, 'How should your agent work?');
+      const keyAction = 'Use a DeepSeek API key';
+      await click(view.host, keyAction);
+      assert(button(view.host, keyAction).getAttribute('aria-expanded') === 'true', 'The API key form expands on request');
+      assert(view.host.textContent?.includes('Your key is encrypted on this Mac.'), 'Key storage is explained before entry');
+      assert(button(view.host, 'Validate and save key').disabled, 'An empty key cannot be submitted');
+      await click(view.host, keyAction);
+      assert(view.host.querySelector('.setup-key form') === null, 'The API key form collapses without submitting');
+      const footer = view.host.querySelector('.setup-footer');
+      assert(footer && Math.abs(footer.getBoundingClientRect().bottom - innerHeight) < 2, 'Setup actions stay at the bottom of a short step');
+      view.ready(); await click(view.host, 'Check agents again'); await click(view.host, 'Continue'); await title(view.host, 'Choose a default model');
+      await click(view.host, 'Continue'); await title(view.host, 'Task automation');
       assert(view.state().selected, 'The selected default is explicitly saved');
       const slider = view.host.querySelector<HTMLInputElement>('.agt-auto-inline input[type="range"]');
       assert(slider !== null && slider.value === '0' && slider.max === '3', 'Automation must start at Auto-Draft PR, its lowest step');
+      const labels = [...view.host.querySelectorAll('.setw-automation-labels span')];
+      assert(labels.map(label => label.textContent).join('|') === 'Draft PR|Fix CI|Fix reviews|Merge', 'All four automation stops have names');
+      const stops = [...view.host.querySelectorAll('.agt-auto-slider__knob, .agt-auto-slider__dot')];
+      const centers = stops.map(stop => stop.getBoundingClientRect()).map(rect => rect.left + rect.width / 2).sort((a, b) => a - b);
+      assert(labels.every((label, index) => Math.abs(label.getBoundingClientRect().left - centers[index]) < 1), 'Each label aligns with its slider stop');
       await click(view.host, 'Continue');
-      await title(view.host, 'A little help with your day');
+      await title(view.host, 'Assistant permissions');
       assert(view.state().automation.level === 'DRAFT_PR', 'Only the chosen step is saved');
       await click(view.host, 'Enable Assistant');
       assert(button(view.host, 'Assistant can start tasks').getAttribute('aria-checked') === 'false', 'Enabling chat cannot authorize task actions');
@@ -157,13 +176,13 @@ export async function run() {
     };
     view.ready();
     try {
-      view.render(); await title(view.host, 'Choose who you work with');
+      view.render(); await title(view.host, 'Connect an agent');
       await until(() => refreshed, 'The resumed step did not probe its agents'); await settle();
       assert(button(view.host, 'Continue').disabled, 'Pending initial preferences must keep Continue disabled');
       catalog.resolve(staleCatalog); preferences.resolve(view.state().preferences);
       await until(() => view.host.querySelector('.setup-body') !== null, 'Initial preferences did not finish');
       assert(!button(view.host, 'Continue').disabled, 'Delayed cached readiness must not overwrite the usable probe result');
-      await click(view.host, 'Continue'); await title(view.host, 'Your everyday agent');
+      await click(view.host, 'Continue'); await title(view.host, 'Choose a default model');
     } finally {
       catalog.resolve(staleCatalog); preferences.resolve(view.state().preferences); view.dispose();
     }
@@ -181,7 +200,7 @@ export async function run() {
       assert(view.host.querySelector('.setup-shell') === null, 'Completed setup never returns on launch');
       view.disconnect(); view.reloadApp(); await until(() => view.host.querySelector('.onboarding') !== null, 'GitHub reconnect did not appear');
       assert(view.host.querySelector('.setup-shell') === null, 'Disconnected GitHub cannot restart completed setup');
-      window.dispatchEvent(new Event(OPEN_SETUP)); await title(view.host, 'Make yourself at home');
+      window.dispatchEvent(new Event(OPEN_SETUP)); await title(view.host, 'Choose your appearance');
       await click(view.host, 'Continue'); assert(view.state().setup.step === 'COMPLETE', 'Explicit revisits must not erase completion');
       await click(view.host, 'Close setup');
       assert(view.host.querySelector('.setup-shell') === null, 'Explicitly opened setup closes');
@@ -191,7 +210,7 @@ export async function run() {
     const view = harness('AUTOMATION', true, true);
     view.setAutomation({ level: 'CI_FIX', ciLaneId: 'removed-lane' });
     try {
-      view.render(); await title(view.host, 'How should your agent work?');
+      view.render(); await title(view.host, 'Task automation');
       await until(() => view.host.querySelector('.setup-body') !== null, 'Preferences did not load');
       assert(button(view.host, 'Continue').disabled, 'An unavailable CI lane must prevent CI automation');
       const slider = view.host.querySelector<HTMLInputElement>('.agt-auto-inline input[type="range"]');
@@ -202,20 +221,22 @@ export async function run() {
       changeInput(slider, '1'); await settle();
       const selector = view.host.querySelector<HTMLSelectElement>('.agt-automation-ci select');
       assert(selector !== null, 'CI fix must show its repair agent');
+      assert(view.host.querySelector('.setw-automation-labels .is-current')?.textContent === 'Fix CI', 'Changing the range highlights its selected label');
+      assert(selector.labels?.[0]?.textContent === 'CI repair agent', 'The repair selector retains its accessible label');
       selector.value = ''; selector.dispatchEvent(new Event('change', { bubbles: true })); await settle();
       await click(view.host, 'Continue');
-      await title(view.host, 'A little help with your day');
+      await title(view.host, 'Assistant permissions');
       assert(view.state().automation.level === 'CI_FIX' && view.state().automation.ciLaneId === null, 'The ready Development default replaces the unavailable CI lane');
     } finally { view.dispose(); }
   });
   await scenario('Resuming keeps progress and save failures leave the step retryable', async () => {
     const view = harness('AUTOMATION', true, true);
     try {
-      view.render(); await title(view.host, 'How should your agent work?'); await until(() => !button(view.host, 'Continue').disabled, 'Setup did not load');
+      view.render(); await title(view.host, 'Task automation'); await until(() => !button(view.host, 'Continue').disabled, 'Setup did not load');
       view.setFailure(true); await click(view.host, 'Continue');
       assert(view.host.querySelector('[role="alert"]')?.textContent?.includes('Unable to save setup') === true, 'Saving errors are visible');
-      assert(view.host.querySelector('h1')?.textContent === 'How should your agent work?', 'Failed persistence cannot advance');
-      view.setFailure(false); await click(view.host, 'Continue'); await title(view.host, 'A little help with your day');
+      assert(view.host.querySelector('h1')?.textContent === 'Task automation', 'Failed persistence cannot advance');
+      view.setFailure(false); await click(view.host, 'Continue'); await title(view.host, 'Assistant permissions');
     } finally { view.dispose(); }
   });
   await scenario('A GitLab account opens Workspaces without a GitHub PAT and survives reopening', async () => {
@@ -244,7 +265,7 @@ export async function run() {
       assert(window.location.hash === '#/workspaces' && githubReads === 0, 'GitLab-only setup must open Workspaces without fetching GitHub profile');
       view.reloadApp(); await until(() => view.host.querySelector('.ws-head h1')?.textContent === 'Workspaces', 'Workspaces did not reopen');
       assert(view.host.querySelector('.hosting-onboarding') === null && githubReads === 0, 'Stored GitLab account must satisfy startup readiness');
-      const create = view.host.querySelector<HTMLButtonElement>('.ws-new-tile');
+      const create = view.host.querySelector<HTMLButtonElement>('.ws-watch');
       assert(create !== null, 'Missing Watch a repository'); create.click(); await settle();
       assert(view.host.querySelector('[aria-label="Search GitLab projects"]') !== null, 'GitLab-only users must start repository search on GitLab');
     } finally { view.dispose(); }

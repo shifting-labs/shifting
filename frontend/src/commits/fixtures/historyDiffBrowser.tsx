@@ -47,7 +47,10 @@ export async function run(): Promise<string> {
     await until(() => host.textContent?.includes('newer-only.txt') === true, 'The initial commit diff must load');
     const rows = host.querySelectorAll<HTMLElement>('.cmt-commit-row');
     assert(rows.length === 2, 'Both commits must be selectable');
-    rows[1].click(); await settle();
+    const title = element<HTMLButtonElement>('button.cmt-commit-title', rows[1]);
+    title.focus();
+    assert(document.activeElement === title, 'A commit title must be reachable independently of the selection checkbox');
+    title.click(); await settle();
     assert(element('.cmt-view-title', host).textContent === 'older commit', 'The diff title must follow the selected commit');
     assert(host.querySelector('.pull-changes__loading') !== null && !host.textContent?.includes('newer-only.txt'),
       'The next read must hide the previous commit’s files');

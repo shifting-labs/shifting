@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { LabelChip, nearestLabelColor } from '@shifting/ui/slate';
-import { Check } from 'lucide-react';
+import { Check, Plus } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import Avatar from '../Avatar';
@@ -178,9 +178,10 @@ export default function PullMetadata({ detail, contributorsWorkspaceId, onDetail
     <div className="pr-meta" ref={root}>
       <div className="pr-meta__picker">
         <button type="button" className={`pr-meta__chip${open === 'reviewers' ? ' is-open' : ''}`}
+          aria-label={visibleDetail.reviewers.length === 0 ? 'Add reviewers' : undefined}
           disabled={updating || loading} aria-expanded={open === 'reviewers'} aria-haspopup="listbox" onClick={() => toggle('reviewers')}>
+          {visibleDetail.reviewers.length === 0 && <Plus size={14} aria-hidden="true" />}
           <small>Reviewers</small>
-          {visibleDetail.reviewers.length === 0 && 'None'}
           {visibleDetail.reviewers.slice(0, visibleDetail.reviewers.length > 3 ? 2 : 3).map(reviewer => (
             <span className="pr-meta__item" key={reviewer.login}>
               <Avatar login={reviewer.login} avatarUrl={reviewer.avatarUrl} size={18} allowGitHubFallback={!reviewer.login.includes('/')} />
@@ -196,7 +197,9 @@ export default function PullMetadata({ detail, contributorsWorkspaceId, onDetail
       </div>
       <div className="pr-meta__picker">
         <button type="button" className={`pr-meta__chip${open === 'assignees' ? ' is-open' : ''}`}
+          aria-label={visibleDetail.assignees.length === 0 ? 'Add assignees' : undefined}
           disabled={updating || loading} aria-expanded={open === 'assignees'} aria-haspopup="listbox" onClick={() => toggle('assignees')}>
+          {visibleDetail.assignees.length === 0 && <Plus size={14} aria-hidden="true" />}
           <small>Assignees</small>
           {visibleDetail.assignees.slice(0, visibleDetail.assignees.length > 3 ? 2 : 3).map(login => (
             <span className="pr-meta__item" key={login}>
@@ -212,8 +215,10 @@ export default function PullMetadata({ detail, contributorsWorkspaceId, onDetail
       </div>
       <div className="pr-meta__picker">
         <button type="button" className={`pr-meta__chip${open === 'labels' ? ' is-open' : ''}`}
+          aria-label={visibleDetail.labels.length === 0 ? 'Add labels' : undefined}
           disabled={updating || loading} aria-expanded={open === 'labels'} aria-haspopup="listbox" onClick={() => toggle('labels')}>
-          {visibleDetail.labels.length === 0 ? 'No labels' : <small>Labels</small>}
+          {visibleDetail.labels.length === 0 && <Plus size={14} aria-hidden="true" />}
+          <small>Labels</small>
           {visibleDetail.labels.slice(0, visibleDetail.labels.length > 3 ? 2 : 3).map(label => (
             <LabelChip color={nearestLabelColor(label.color)} key={label.name}>{label.name}</LabelChip>
           ))}

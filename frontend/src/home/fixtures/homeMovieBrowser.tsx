@@ -253,12 +253,22 @@ async function* scenes(act: (label: string, after: () => boolean, what: string) 
   assert(sent[1] === KEEP, `The task gets the chosen answer: ${sent[1]}`);
   yield 2200;
 
-  yield* act('Merge', () => barNote() === 'Merged', 'The bar says the merge is done');
+  yield* act('Merge', () => barNote() === 'Merge requested', 'The bar confirms the merge request');
   assert(sent[2] === 'merge', `The change merged: ${sent.join(', ')}`);
   yield 1800;
   host.querySelector<HTMLButtonElement>('.upfront__tab.is-today')?.click();
   await until(() => shown().includes(START.why), 'With nothing left to decide, Today offers the next pick');
   yield 2400;
+
+  click('Start');
+  await until(() => waits(5), 'The pick waits on Today');
+  host.querySelector<HTMLButtonElement>('.upfront__tab.is-work')?.click();
+  await until(() => host.querySelector('.home-work') !== null && waits(5), 'Undo remains available on My work');
+  host.querySelector<HTMLButtonElement>('.upfront__undo')?.click();
+  await until(() => host.querySelector('.home-work') !== null && !waits(5), 'Undo cancels the pick without opening Decide');
+  host.querySelector<HTMLButtonElement>('.upfront__tab.is-today')?.click();
+  await until(() => shown().includes(START.why) && !waits(5), 'The cancelled pick is ready to start again');
+  assert(sent.length === 3, 'The cancelled pick never started');
 
   // The movie's window is under 1800 px, where the tasks beside the bar fold into one count that names them.
   yield* act('Start', () => host.querySelector('.task-pill')?.getAttribute('title')?.includes(START.title) === true, 'The started work shows beside the bar');

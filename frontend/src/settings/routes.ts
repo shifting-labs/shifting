@@ -60,6 +60,8 @@ const GROUP_SLUGS: Record<SettingsGroup, string> = {
   Workspace: 'workspace',
 };
 
+const MODEL_ROWS = ['Development', 'Review', 'Providers', 'Check all', 'Add Codex account', 'Add Claude account', 'Add Antigravity account', 'DeepSeek'];
+
 const ALL_SETTINGS_ENTRIES: SettingsEntry[] = [
   { section: 'profile', group: 'Account', label: 'Profile', slug: 'profile', rows: ['Name', 'Photo', 'Signed in as you', 'GitHub', 'GitLab',
     'Google', 'Slack', 'Jira', 'Claude', 'Codex', 'Devices', 'iPhone'] },
@@ -68,27 +70,28 @@ const ALL_SETTINGS_ENTRIES: SettingsEntry[] = [
   { section: 'workflow', group: 'Agents', label: 'Workflow', slug: 'workflow', rows: ['Automation', 'Auto-Draft PR', 'Auto-CI fix', 'Auto-Review fix', 'Auto-merge', 'Auto-merge delay', 'CI repair agent'] },
   { section: 'features', group: 'Agents', label: 'Features', slug: 'features', rows: ['Today', 'Working days',
     "Use my calendar's busy times", 'Assistant', 'Enable Assistant', 'Assistant can start tasks', 'Assistant can answer tasks',
-    'Assistant can change Epics and work items', 'Assistant can acknowledge and snooze items', 'Assistant can change pull requests', 'Focus window'] },
+    'Assistant can change Epics and work items', 'Assistant can acknowledge and snooze items', 'Assistant can change pull requests', 'Focus window',
+    'Voice', 'Enable dictation', 'Send when I stop talking', 'Countdown', 'Spoken language', 'Written language'] },
   {
     section: 'general',
     group: 'App',
     label: 'General',
     slug: 'general',
     rows: ['Setup guide', 'Focus breaks', 'Break reminders', 'Break companion', 'Chubby orange cat', 'Windows update', 'Focus time', 'Break time', 'Background refresh', 'Quiet hours',
-      'Keep detailed task runtime', 'Lid closed', 'When you close the lid', 'Sleep permission', 'Keep what you touched', 'Clear history', 'Recent'],
+      'Keep detailed task runtime', 'Lid closed', 'When you close the lid', 'Sleep permission', 'Keep recent activity', 'Clear history', 'Recent'],
   },
-  { section: 'appearance', group: 'App', label: 'Appearance', slug: 'appearance', rows: ['Theme', 'Open from the work list'] },
+  { section: 'appearance', group: 'App', label: 'Appearance', slug: 'appearance', rows: ['Theme', 'Sidebar rows', 'Open from the work list'] },
   { section: 'remote-access', group: 'App', label: 'iPhone access', slug: 'iphone', rows: ['Remote access', 'iCloud', 'Pair an iPhone', 'Paired iPhones', 'Mac name'] },
   { section: 'remote-server', group: 'App', label: 'Remote server', slug: 'remote', rows: ['Invite or setup line', 'Add this Mac', 'Server address', 'Your email',
     'Waiting for you', 'Your devices', 'People', 'Invite someone'] },
-  { section: 'browser', group: 'App', label: 'Browser', slug: 'browser', rows: ['Default web browser', 'Sign-in spaces', 'Links open in', 'Saved passwords', 'Offer to save passwords', 'Import passwords', 'Passkeys', 'Site permissions', 'Save files to', 'Ask where to save each file', 'History', 'Clear browsing data', 'Full screen behavior', 'Page zoom'] },
+  { section: 'browser', group: 'App', label: 'Browser', slug: 'browser', rows: ['Default web browser', 'Sign-in spaces', 'Links open in', 'Saved passwords', 'Offer to save passwords', 'Import passwords', 'Passkeys', 'Site permissions', 'Save files to', 'Ask where to save each file', 'History', 'Clear browsing data', 'Full screen behavior', 'Page zoom', 'Sleep unused pages'] },
   { section: 'shortcuts', group: 'App', label: 'Keyboard shortcuts', slug: 'shortcuts', rows: ['Navigation', 'Home', 'Workspaces', 'Circles', 'Recent', 'Pull requests', 'Assistant', 'Find', 'Task overview', 'Editor', 'Jira', 'Mail'] },
   {
     section: 'models',
     group: 'Agents',
     label: 'Models',
     slug: 'models',
-    rows: ['Development', 'Review', 'Providers', 'API keys', 'Add API key'],
+    rows: [...MODEL_ROWS, 'API keys', 'Add API key'],
   },
   { section: 'mcp', group: 'Agents', label: 'MCP servers', slug: 'mcp', rows: ['Add server', 'Sign in', 'Sign out', 'Reconnect', 'Tools', 'Repositories'] },
   { section: 'rules', group: 'Agents', label: 'Rules', slug: 'rules', rows: ['What the Assistant does', 'What makes a pull request good', 'How you work', 'Add a rule',
@@ -117,7 +120,7 @@ const ALL_SETTINGS_ENTRIES: SettingsEntry[] = [
     group: 'Workspace',
     label: 'Model overrides',
     slug: 'agents',
-    rows: ['Development', 'Review', 'Providers'],
+    rows: MODEL_ROWS,
   },
   { section: 'ws-account', group: 'Workspace', label: 'Sign-in', slug: 'sign-in', rows: ['GitHub account', 'GitLab account'] },
   {

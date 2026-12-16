@@ -39,6 +39,6 @@ it('merges a ready My work pull request directly with its revision and account i
       }
     `,
   });
-  expect(results).toHaveLength(5);
+  expect(results).toHaveLength(6);
   expect(results.filter(result => result.error !== undefined)).toEqual([]);
 }, deadline(30_000));

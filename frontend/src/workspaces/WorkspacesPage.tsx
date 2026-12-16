@@ -12,6 +12,8 @@
  * limitations under the License.
  */
 import { useEffect, useRef, useState } from 'react';
+import { Plus, Trash2 } from 'lucide-react';
+import { Button } from '@shifting/ui/slate';
 import AddRepoModal from '../AddRepoModal';
 import { getCached, getCachedFresh, setCached } from '../dataCache';
 import { pullRequestNeedsReview } from '../pulls/model';
@@ -52,7 +54,7 @@ function sparkKey(workspace: WorkspaceDto): string {
 }
 
 type WorkspaceActivity = {
-  openPrs: number;
+  openPrs: number | null;
   needsYou: number;
   tasks: number;
   /** Commits per day, oldest first; null until the first sync finishes. */
@@ -196,7 +198,7 @@ export default function WorkspacesPage({ onOpen, defaultProvider = 'GITHUB' }: {
       setWorkspaces(previous => previous.filter(row => row.id !== workspace.id));
       setRetired(previous => [workspace, ...previous.filter(row => row.id !== workspace.id)]);
       setRefresh(previous => previous + 1);
-      flash(`Moved ${workspace.monitoredOwner}/${workspace.monitoredRepo} to Retired. Open it there to access saved tasks and files.`);
+      flash(`Moved ${workspace.monitoredOwner}/${workspace.monitoredRepo} to Retired. Local data kept.`);
     }
     catch (failure) {
       setError(errorMessage(failure));
@@ -236,7 +238,7 @@ export default function WorkspacesPage({ onOpen, defaultProvider = 'GITHUB' }: {
     const running = executions.find(execution =>
       execution.workspaceId === workspace.id && execution.status !== 'FINISHED');
     activity[workspace.id] = {
-      openPrs: (prs[workspace.id] ?? []).filter(pr => pr.repo === monitored && pr.state === 'open').length,
+      openPrs: prs[workspace.id]?.filter(pr => pr.repo === monitored && pr.state === 'open').length ?? null,
       needsYou: (prs[workspace.id] ?? []).filter(pr => pr.repo === monitored && pr.state === 'open' && pullRequestNeedsReview(pr)).length,
       tasks: executions.filter(execution =>
         execution.workspaceId === workspace.id && execution.status !== 'FINISHED').length,
@@ -263,21 +265,21 @@ export default function WorkspacesPage({ onOpen, defaultProvider = 'GITHUB' }: {
         <button type="button" aria-pressed={tab === 'retired'} onClick={() => setTab('retired')}>
           Retired {!loading && <span>{retired.length}</span>}
         </button>
+        {tab === 'watched' && !loading &&
+          <Button type="button" className="ws-watch" onClick={() => openWatch()}>
+            <Plus aria-hidden="true" />Watch a repository
+          </Button>}
       </div>
       <div className="ws-page__body">
-      <p className="ws-lede">
-        {tab === 'watched'
-          ? 'Shifting clones each repository you watch and keeps its code, pull requests and people in sync.'
-          : 'These repositories are no longer watched. Their local data is kept. Open a workspace to access saved tasks and files.'}
-      </p>
-
+      {!loading && tab === 'watched' && workspaces.length === 0 && (
+        <p className="ws-lede">No watched repositories.</p>
+      )}
       {error && <div className="ws-error" role="alert">{error}</div>}
       {loading && <div className="ws-empty">Loading workspaces…</div>}
 
       {!loading && (tab === 'watched' ? <WorkspaceCards
         workspaces={workspaces}
         onOpen={onOpen}
-        onWatch={() => openWatch()}
         activity={activity}
         failures={failures}
         retrying={retrying}
@@ -344,24 +346,23 @@ export function RetiredWorkspaceCards({ workspaces, onOpen, onWatch, onDelete }:
   onDelete: (workspace: WorkspaceDto) => void;
 }) {
   if (workspaces.length === 0) {
-    return <div className="ws-empty">No retired workspaces. Repositories you unwatch will appear here with their local data kept.</div>;
+    return <div className="ws-empty">No retired workspaces. Unwatching keeps your local data.</div>;
   }
   return (
     <div className="ws-grid">
       {workspaces.map(workspace => {
         const repository = `${workspace.monitoredOwner}/${workspace.monitoredRepo}`;
-        return <article className="ws-card" key={workspace.id} data-workspace-id={workspace.id}>
+        return <article className="ws-card is-retired" key={workspace.id} data-workspace-id={workspace.id}>
           <div className="ws-card-title">
             <RepoAvatar github={workspace.hostingServer.provider !== 'GITLAB'} owner={workspace.monitoredOwner} repo={workspace.monitoredRepo} size={20} />
             <span className="ws-card-name">{workspace.name}</span>
-            <span className="ws-topo">Retired</span>
           </div>
           <div className="ws-card-path" title={repository}>{repository} · {workspace.upstreamDefaultBranch ?? workspace.defaultBranch}</div>
-          <p className="ws-retired-note">Local data kept. Open to access saved tasks and files.</p>
+          <p className="ws-retired-note">Local tasks and files kept</p>
           <div className="ws-card-actions">
             <button type="button" aria-label={`Open ${repository}`} onClick={() => onOpen(workspace.id)}>Open</button>
             <button type="button" aria-label={`Watch ${repository} again`} onClick={() => onWatch(workspace)}>Watch again</button>
-            <button type="button" className="is-danger" aria-label={`Delete ${workspace.selectedOwner}/${workspace.selectedRepo} local data`} onClick={() => onDelete(workspace)}>Delete…</button>
+            <button type="button" className="is-danger" aria-label={`Delete ${workspace.selectedOwner}/${workspace.selectedRepo} local data`} title="Delete local data…" onClick={() => onDelete(workspace)}><Trash2 size={15} aria-hidden="true" /></button>
           </div>
         </article>;
       })}
@@ -369,37 +370,14 @@ export function RetiredWorkspaceCards({ workspaces, onOpen, onWatch, onDelete }:
   );
 }
 
-function chipFor(state: SyncState, kind: 'code' | 'meta', days: number) {
-  const name = kind === 'code' ? 'code' : 'labels & people';
-  switch (state) {
-    case 'queued': return { text: 'queued', tone: 'queued' as const, spin: false };
-    case 'syncing': return {
-      text: kind === 'code' ? 'cloning…' : 'syncing',
-      tone: 'syncing' as const,
-      spin: true,
-    };
-    case 'stale': return {
-      text: `contributors ${days} day${days === 1 ? '' : 's'} old`,
-      tone: 'stale' as const,
-      spin: false,
-    };
-    case 'failed': return { text: `✕ ${name} failed`, tone: 'failed' as const, spin: false };
-    case 'ready': return {
-      text: kind === 'code' ? '✓ code ready' : '✓ labels & people',
-      tone: 'ready' as const,
-      spin: false,
-    };
-  }
-}
-
-function Sparkline({ bars, live }: { bars: number[]; live: boolean }) {
+function Sparkline({ bars }: { bars: number[] }) {
   const max = Math.max(1, ...bars);
   return (
     <div className="ws-spark" aria-hidden="true">
       {bars.map((value, index) => (
         <span
           key={index}
-          className={live && index >= bars.length - 3 ? 'is-recent' : ''}
+          className={index >= bars.length - 3 ? 'is-recent' : ''}
           style={{ height: Math.max(2, Math.round((value / max) * 20)) }}
         />
       ))}
@@ -410,7 +388,6 @@ function Sparkline({ bars, live }: { bars: number[]; live: boolean }) {
 type CardsProps = {
   workspaces: WorkspaceDto[];
   onOpen: (workspaceId: string) => void;
-  onWatch?: () => void;
   activity?: Record<string, WorkspaceActivity>;
   failures?: Record<string, WorkspaceFailure>;
   retrying?: string[];
@@ -422,7 +399,7 @@ type CardsProps = {
 };
 
 export function WorkspaceCards({
-  workspaces, onOpen, onWatch, activity = {}, failures = {}, retrying = [], slow = {}, onRetry, onUnwatch, onDelete, unwatching = [],
+  workspaces, onOpen, activity = {}, failures = {}, retrying = [], slow = {}, onRetry, onUnwatch, onDelete, unwatching = [],
 }: CardsProps) {
   const now = Date.now();
   return (
@@ -434,22 +411,11 @@ export function WorkspaceCards({
         const failure = failures[workspace.id];
         const busy = retrying.includes(workspace.id);
         const stats = activity[workspace.id];
-        const codeState: SyncState = failure ? 'failed'
-          : busy ? 'syncing' : workspaceCodeState(workspace);
-        const metaState: SyncState = workspaceMetadataState(workspace, now);
-        const days = metadataAgeDays(workspace, now);
-        const chips = [
-          {
-            id: 'code',
-            ...(busy && workspace.lastCodeSyncAt !== null
-              ? { text: 'fetching latest', tone: 'syncing' as const, spin: true }
-              : chipFor(codeState, 'code', days)),
-          },
-          ...(codeState === 'queued' && metaState === 'queued' ? [] : [{ id: 'meta', ...chipFor(metaState, 'meta', days) }]),
-        ];
-        const bars = stats?.spark ?? new Array<number>(SPARK_DAYS).fill(0);
+        const codeState: SyncState = busy ? 'syncing' : failure ? 'failed' : workspaceCodeState(workspace);
+        const metaState = workspaceMetadataState(workspace, now);
+        const status = codeState === 'ready' ? metaState : codeState;
         const weekly = (stats?.spark ?? []).slice(-7).reduce((total, value) => total + value, 0);
-        const foot = footLine(workspace, codeState, metaState, stats, failure);
+        const foot = busy ? 'Retrying sync…' : footLine(workspace, codeState, metaState, failure, now);
         const retryable = onRetry !== undefined && (failure !== undefined || slow[workspace.id] === true);
         return (
           <article
@@ -471,57 +437,33 @@ export function WorkspaceCards({
                 size={20}
               />
               <span className="ws-card-name">{workspace.name}</span>
-              <span className={`ws-topo${failure ? ' is-failed' : fork ? ' is-fork' : ''}`}>
-                {failure ? 'needs attention' : fork ? 'fork' : 'direct'}
-              </span>
+              {fork && <span className="ws-topo">Fork</span>}
               <StarButton card={workspaceCard(workspace)} visits={false} />
             </div>
             <div className="ws-card-path">
-              {fork ? `${defaultBranch} · follows ${name}` : defaultBranch}
+              {fork ? `${defaultBranch} · follows ${name}` : name + ' · ' + defaultBranch}
             </div>
 
-            <div className="ws-stats">
-              <div className="ws-stat">
-                <div className={`ws-stat__n${stats?.openPrs ? '' : ' is-zero'}`}>{stats?.openPrs ?? 0}</div>
-                <div className="ws-stat__label">open PRs</div>
-              </div>
-              <div className="ws-stat">
-                <div className={`ws-stat__n is-review${stats?.needsYou ? '' : ' is-zero'}`}>{stats?.needsYou ?? 0}</div>
-                <div className="ws-stat__label">need your review</div>
-              </div>
-              <div className="ws-stat">
-                <div className={`ws-stat__n is-task${stats?.tasks ? '' : ' is-zero'}`}>{stats?.tasks ?? 0}</div>
-                <div className="ws-stat__label">
-                  {stats?.tasks === 1 ? 'task running' : 'tasks running'}
-                </div>
-              </div>
-            </div>
+            {stats?.openPrs != null && <div className="ws-stats">
+              <span>{stats.openPrs === 0 ? 'No open PRs' : `${stats.openPrs} open ${stats.openPrs === 1 ? 'PR' : 'PRs'}`}</span>
+              {stats.needsYou > 0 && <strong>{stats.needsYou} to review</strong>}
+            </div>}
 
-            <div className="ws-card-spark">
-              <Sparkline bars={bars} live={stats?.spark != null} />
-              <span className="ws-card-spark__label">
-                {stats?.spark == null
-                  ? 'activity after first sync'
-                  : `${weekly} commit${weekly === 1 ? '' : 's'} this week`}
-              </span>
-            </div>
-
-            <div className="ws-chips">
-              {chips.map(chip => (
-                <span className={`ws-chip is-${chip.tone}`} key={chip.id}>
-                  {chip.spin && <span className="ws-chip__spinner" aria-hidden="true" />}
-                  {chip.text}
-                </span>
-              ))}
-            </div>
+            {stats?.spark != null && <div className="ws-card-spark">
+              {stats.spark.some(value => value > 0) && <Sparkline bars={stats.spark} />}
+              <span className="ws-card-spark__label">{weekly} {weekly === 1 ? 'commit' : 'commits'} in 7 days</span>
+            </div>}
+            {stats?.runningTask && <div className="ws-card-path is-running" title={stats.runningTask}>
+              {stats.tasks > 1 ? `${stats.tasks} active cherry-picks · ${stats.runningTask}` : `Cherry-picking ${stats.runningTask}`}
+            </div>}
 
             <div className="ws-card-foot">
               <span
                 className="ws-card-foot__dot"
-                style={{ background: syncStateColor(failure ? 'failed' : codeState === 'ready' ? metaState : codeState) }}
+                style={{ background: syncStateColor(status) }}
                 aria-hidden="true"
               />
-              <span className="ws-card-foot__text">{foot}</span>
+              <span className="ws-card-foot__text" title={foot}>{foot}</span>
               <div className="ws-spacer" />
               {retryable && (
                 <button
@@ -548,21 +490,12 @@ export function WorkspaceCards({
                 disabled={unwatching.includes(workspace.id)}
                 aria-label={`Delete ${workspace.selectedOwner}/${workspace.selectedRepo} local data`}
                 onClick={() => onDelete(workspace)}
-              >Delete…</button>}
+                title="Delete local data…"
+              ><Trash2 size={15} aria-hidden="true" /></button>}
             </div>}
           </article>
         );
       })}
-
-      {onWatch && (
-        <button className="ws-new-tile" type="button" onClick={onWatch}>
-          <span className="ws-new-tile__plus" aria-hidden="true">＋</span>
-          <span className="ws-new-tile__title">Watch a repository</span>
-          <span className="ws-new-tile__hint">
-            Add a workspace from GitHub or GitLab.
-          </span>
-        </button>
-      )}
     </div>
   );
 }
@@ -571,16 +504,19 @@ function footLine(
   workspace: WorkspaceDto,
   codeState: SyncState,
   metaState: SyncState,
-  stats: WorkspaceActivity | undefined,
   failure: WorkspaceFailure | undefined,
+  now: number,
 ): string {
   if (failure) {
     const when = relativeTime(failure.at);
-    return `sync failed ${when === 'now' ? 'just now' : when}`;
+    return `Sync failed ${when === 'now' ? 'just now' : when}`;
   }
-  if (stats?.runningTask) return `cherry-pick ${stats.runningTask} running`;
-  if (codeState === 'queued') return 'saved just now — open it any time';
-  if (codeState === 'syncing') return `cloning ${workspace.selectedOwner}/${workspace.selectedRepo}…`;
-  if (metaState === 'syncing') return 'labels & people syncing';
-  return `synced ${relativeTime(workspace.lastCodeSyncAt)}`;
+  if (codeState === 'queued') return 'Queued for sync';
+  if (codeState === 'syncing') return 'Cloning repository…';
+  if (metaState === 'syncing') return 'Syncing labels and people…';
+  if (metaState === 'stale') {
+    const days = metadataAgeDays(workspace, now);
+    return 'Contributor data is ' + days + (days === 1 ? ' day old' : ' days old');
+  }
+  return `Synced ${relativeTime(workspace.lastCodeSyncAt)}`;
 }

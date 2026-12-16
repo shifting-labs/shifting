@@ -135,7 +135,6 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
   const { host, root, dispose } = createFixtureRoot('main');
   host.style.cssText = 'height: 900px; width: 1600px';
   const button = (text: string) => {
-    // A view switch in the bar is an icon; its label is the tooltip.
     const found = host.querySelector<HTMLButtonElement>(`[role="tab"][aria-label^="${text}"]`)
       ?? [...host.querySelectorAll<HTMLButtonElement>('button')].find(entry => entry.textContent?.includes(text));
     assert(found !== undefined, `Missing ${text} button`);
@@ -238,7 +237,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
 
     button('Pull request').click();
     await settle();
-    button('Tears of time').click();
+    button('Code').click();
     for (let attempt = 0; attempt < 30 && host.querySelector('.pull-detail__code') === null; attempt++) await settle();
     button('Changes').click(); await settle();
     assert(await staged(), 'A trip through the other panel tabs must keep the staged review');
@@ -588,7 +587,7 @@ export async function runDelayedDraftClose(): Promise<string> {
   Object.assign(window, { bridge });
   const render = (key: string) => flushSync(() => root.render(<ReviewDialog key={key}
     pr={remotePullRequest(stored, 'bob')} detail={stored} onReviewSubmitted={() => {}} onClose={() => { closes++; }} />));
-  const close = async () => { textButton('Cancel', host).click(); await settle(); };
+  const close = async () => { textButton('Close', host).click(); await settle(); };
   try {
     render('loading'); await settle();
     const editor = fixtureElement<HTMLTextAreaElement>('textarea[aria-label="Review comment"]', host);

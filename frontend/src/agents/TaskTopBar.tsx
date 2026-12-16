@@ -139,7 +139,7 @@ export function PanelExtraTab({ extra, active, onSelect }: { extra: PanelExtra; 
   </span>;
 }
 
-/** The panel's views as icon buttons, the label in the tooltip; the PR page's bar draws the same ones. */
+/** The compact task panel puts the view name in the tooltip. */
 export function PanelViewButtons({ views, active, onSelect }: { views: PanelView[]; active: string; onSelect: (key: string) => void }): React.JSX.Element {
   return <>{views.map(view => <button key={view.key} type="button" role="tab" className="tb-view" aria-selected={active === view.key} aria-label={view.label}
     aria-disabled={view.disabled !== undefined} title={view.disabled ?? (view.count === undefined ? view.label : `${view.label} · ${view.count}`)}

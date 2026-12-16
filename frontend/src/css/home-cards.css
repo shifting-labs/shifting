@@ -2,28 +2,18 @@
  * Home's cards (home/HomeCard.tsx). Every one has the same parts in the same places: what it is, its title, its own middle, then its
  * actions. The header and controls use medium weight, leaving the title as the strongest line.
  */
-.home-head { display: flex; min-width: 0; min-height: 28px; align-items: center; gap: 10px; color: var(--foreground); font-size: 14px; line-height: 20px; }
-
-.home-head__tile {
-  display: grid;
-  width: 28px;
-  height: 28px;
-  flex: none;
-  place-items: center;
-  border-radius: var(--radius-md);
-  background: var(--muted);
-}
-
-.home-head__tile.is-warning { background: var(--warning-subtle); color: var(--warning-text); }
-.home-head__tile.is-bad { background: var(--destructive-subtle); color: var(--destructive); }
-.home-head__tile.is-good { background: color-mix(in oklab, var(--success-text) 10%, transparent); color: var(--success-text); }
+.home-head { display: flex; min-width: 0; min-height: var(--control-height-sm); align-items: center; gap: var(--space-2); color: var(--foreground); font-size: var(--ui-font-size); line-height: 20px; }
+.home-head__tile { display: grid; flex: none; color: var(--muted-foreground); }
+.home-head__tile.is-warning { color: var(--warning-text); }
+.home-head__tile.is-bad { color: var(--destructive); }
+.home-head__tile.is-good { color: var(--success-text); }
 .home-head__kind { flex: none; font-weight: var(--font-weight-medium); }
 /* A long rule name is cut short first, so the header never runs past the card. */
 .home-head > .rule-source { min-width: 0; flex: 0 2 auto; }
 .home-head .home-head__source { min-width: 0; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
 
 .home-summary { display: flex; flex-direction: column; gap: 4px; }
-.home-summary__label { display: inline-flex; align-items: center; gap: 6px; color: var(--brand-text); font-size: 12px; line-height: 16px; }
+.home-summary__label { color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; }
 .home-summary > p { margin: 0; line-height: 20px; overflow-wrap: anywhere; text-wrap: pretty; }
 
 /* Why the card waits on the user. */
@@ -140,10 +130,10 @@
 .home-ring__text { position: relative; display: flex; flex-direction: column; align-items: center; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
 .home-ring__time { color: var(--foreground); font-family: var(--font-mono); font-size: 24px; font-variant-numeric: tabular-nums; line-height: 32px; }
 
-.home-ci { display: flex; min-width: 0; align-items: center; gap: 12px; }
-.home-ci__box { display: flex; min-width: 0; flex: 1 1 0; flex-direction: column; align-self: stretch; gap: 8px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); }
-.home-ci__box.is-failed { border-color: color-mix(in oklab, var(--destructive) 40%, transparent); }
-.home-ci__label, .home-ci__then { flex: none; color: var(--muted-foreground); }
+.home-ci { display: flex; min-width: 0; align-items: flex-start; gap: var(--space-6); }
+.home-ci__box { display: flex; min-width: 0; flex: 1 1 0; flex-direction: column; gap: var(--space-2); }
+.home-ci__label { color: var(--muted-foreground); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
+.home-ci__box.is-failed .home-ci__label { color: var(--destructive); }
 .home-ci__commit, .home-ci__check { display: flex; min-width: 0; align-items: flex-start; gap: 8px; line-height: 20px; }
 .home-ci__commit > svg, .home-ci__check > svg { flex: none; margin-top: 2px; }
 .home-ci__commit > svg { color: var(--muted-foreground); }
@@ -151,11 +141,11 @@
 .home-ci__commit > code { flex: none; color: var(--muted-foreground); font-family: var(--font-mono); font-size: 12px; line-height: 20px; }
 .home-ci :is(.home-ci__commit, .home-ci__check) > span { min-width: 0; overflow-wrap: anywhere; }
 
-.home-merge { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
-.home-merge > div { display: flex; min-width: 0; flex-direction: column; gap: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); line-height: 20px; }
-.home-merge > div > svg { color: var(--success-text); }
-.home-merge > div > span { display: flex; min-width: 0; flex-direction: column; overflow-wrap: anywhere; }
-.home-merge__value { font-size: 24px; font-variant-numeric: tabular-nums; line-height: 32px; }
+.home-merge { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
+.home-merge > div { display: flex; min-width: 0; align-items: center; gap: 6px; line-height: 20px; }
+.home-merge > div > svg { flex: none; color: var(--success-text); }
+.home-merge > div > span { min-width: 0; overflow-wrap: anywhere; }
+.home-merge__value { font-weight: var(--font-weight-medium); font-variant-numeric: tabular-nums; }
 .home-merge__name { color: var(--muted-foreground); }
 
 .home-delivered { display: flex; flex-direction: column; margin: 0; border-bottom: 1px solid var(--border); }
@@ -178,16 +168,16 @@
 .home-levels__about { color: var(--muted-foreground); overflow-wrap: anywhere; text-wrap: pretty; }
 
 /* A question's answers: a number, the answer, and what it means when the agent said. */
-.home-answers { display: flex; flex-direction: column; gap: 8px; }
+.home-answers { display: flex; flex-direction: column; gap: var(--space-1); }
 
 .home-answer {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--control-radius);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -196,11 +186,13 @@
   cursor: pointer;
 }
 
-.home-answer:hover:not(:disabled) { background: color-mix(in oklab, var(--muted) 50%, transparent); }
-.home-answer.is-picked { border-color: var(--foreground); }
-.home-answer__number { width: 16px; flex: none; font-family: var(--font-mono); font-size: 12px; }
-.home-answer__text { display: flex; min-width: 0; flex: 1; flex-direction: column; overflow-wrap: anywhere; }
-.home-answer__about { color: var(--muted-foreground); }
+.home-answer:hover:not(:disabled) { background: var(--fill); }
+.home-answer.is-picked { border-color: var(--input); background: var(--muted); }
+.home-answer:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.home-answer__number { width: 16px; flex: none; color: var(--muted-foreground); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
+.home-answer__text { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.home-answer.is-picked .home-answer__text { font-weight: var(--font-weight-medium); }
+.home-answer__about { color: var(--muted-foreground); font-size: var(--font-size-sm); font-weight: var(--font-weight-regular); line-height: 16px; }
 .home-answer__tag { flex: none; color: var(--muted-foreground); font-size: 12px; }
 
 /* The user's own answer under the agent's: a row like theirs that grows with the words. */
@@ -456,7 +448,7 @@
 @container upfront (max-width: 460px) {
   .home-approval, .home-ci { flex-direction: column; align-items: stretch; gap: 12px; }
   .home-ring { align-self: center; }
-  .home-ci__then { align-self: center; transform: rotate(90deg); }
+  .home-ci__box { flex: none; }
   .home-levels__steps { grid-template-columns: minmax(0, 1fr); }
   .home-delivered__row { flex-direction: column; gap: 4px; }
   .home-quote, .home-reply { width: auto; max-width: none; align-self: stretch; }
@@ -468,11 +460,12 @@
 }
 
 /*
- * Today, Updates, My work and Week grow with what they hold, at least 416px, like a Decide card: Home scrolls as one page past the window, and
- * their buttons stay in sight (upfront.css). An open comment keeps its own height.
+ * Populated cards keep Decide’s 416px minimum. Home scrolls as one page with actions in view (upfront.css).
+ * Once Today loads with no picks, fit its message and next action.
  */
 .upfront__body:is(.is-today, .is-updates, .is-work, .is-week) { overflow: clip; padding: 24px; }
 .upfront__body:is(.is-today, .is-updates, .is-work, .is-week) { height: auto; min-height: 416px; }
+.upfront__body.is-today.is-empty { min-height: 0; }
 .upfront__body > :is(.home-today, .home-updates, .home-work, .home-week),
 .upfront__body > * > :is(.home-today__body, .home-updates__body, .home-work__body, .home-week__body) { flex: 1 1 auto; }
 
@@ -520,30 +513,29 @@
 .home-updates__count { font-variant-numeric: tabular-nums; }
 .home-updates__foot { display: flex; min-width: 0; flex: none; flex-wrap: wrap; align-items: center; gap: 4px; }
 
-/* My work (MyWorkCard.tsx): one line, the stages, then at most four next steps; the way to all of it stays under them. */
+/* Each active stage shows its count and up to four items. */
 .home-work { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 16px; font-size: 14px; line-height: 20px; }
 .home-work__line { margin: 0; color: var(--foreground); text-wrap: pretty; }
 .home-work__body { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 16px; }
 .home-work__talk { min-height: 0; flex: 1 1 0; overflow-y: auto; }
-/* These are counts, in the order work moves through the stages. */
-.home-work__stages { display: flex; min-width: 0; flex: none; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
-.home-work__stage { display: inline-flex; align-items: center; gap: var(--space-1); }
-.home-work__count { color: var(--foreground); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); font-variant-numeric: tabular-nums; }
-.home-work__name { order: -1; color: var(--muted-foreground); font-size: var(--font-size-sm); white-space: nowrap; }
-.home-work__to { flex: none; color: var(--muted-foreground); }
+.home-work__count { margin-left: var(--space-1); color: var(--muted-foreground); font-weight: var(--font-weight-regular); font-variant-numeric: tabular-nums; }
 /* Each action sits beside the title and its next step when there is room. */
 .home-work__lane { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
 .home-work__lane-name { margin: 0 0 4px; color: var(--action-foreground); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); line-height: 16px; }
 .home-work__items { display: flex; min-width: 0; flex-direction: column; }
 .home-work__item { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; margin: 0 -8px; padding: 6px 8px;
-  border-radius: var(--radius-md); }
+  border-radius: var(--control-radius); }
+.home-work__item:has(.home-work__title:hover, :focus-visible) { background: var(--fill); }
 .home-work__head { display: flex; min-width: 0; grid-column: 1 / -1; align-items: center; gap: 8px; }
 .home-work__head > :not(.home-work__title, .item-key) { flex: none; }
 .home-work__head > .item-key { max-width: 50%; flex: 0 1 auto; }
 .home-work__title { min-width: 0; flex: 1; padding: 0; overflow: hidden; border: 0; background: none; color: var(--foreground); font: inherit; text-align: left; text-overflow: ellipsis;
   white-space: nowrap; cursor: pointer; }
-.home-work__title:hover { text-decoration: underline; }
-.home-work__why { min-width: 0; padding-left: 24px; color: var(--muted-foreground); overflow-wrap: anywhere; text-wrap: pretty; }
+.home-work__title:hover { text-decoration: underline; text-underline-offset: 3px; }
+.home-work__title:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.home-work__why { min-width: 0; grid-column: 1; padding-left: var(--space-6); color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; overflow-wrap: anywhere; text-wrap: pretty; }
+.home-work__why[role="alert"] { color: var(--destructive); }
+.home-work__item > button { min-width: 72px; }
 @container upfront (width >= 520px) {
   .home-work__head { grid-column: 1; }
   .home-work__item > button { grid-column: 2; grid-row: 1 / 3; }
@@ -590,8 +582,7 @@
 /* Today (UpFront.tsx): the head pick's title and why, the day's line, then the next picks as numbered rows. */
 .home-today { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 16px; font-size: 14px; line-height: 20px; }
 .home-today__date { min-width: 0; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
-.home-today__done { display: inline-flex; flex: none; align-items: center; gap: 6px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.home-today__done > .assistant-state__spin { margin-left: 6px; }
+.home-today__running { display: inline-flex; flex: none; align-items: center; gap: 6px; color: var(--muted-foreground); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .home-today__pick { display: flex; min-width: 0; flex: none; flex-direction: column; gap: 4px; }
 .home-today__title > .pick-open { width: auto; max-width: 100%; }
 .home-today__title > .pick-open:hover { text-decoration: underline; text-underline-offset: 4px; }
@@ -599,16 +590,17 @@
 .home-today__state { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; }
 .home-today__body, .home-today__talk { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 16px; overflow-x: hidden; overflow-y: auto; }
 .home-today__body > * { flex: none; }
-.home-today__body > .upfront-quiet { margin: auto; }
-.home-today__rows { display: flex; min-width: 0; flex-direction: column; margin: 0 -10px; }
-.home-today__row { display: flex; min-width: 0; align-items: center; gap: 12px; padding: 6px 10px; border: 0; border-radius: var(--radius-md); background: none; color: var(--foreground);
+.home-today__body > .upfront-quiet { gap: var(--space-3); margin: auto; padding: var(--space-4) 0 var(--space-6); }
+.home-today__rows { display: flex; min-width: 0; flex-direction: column; }
+.home-today__row { display: flex; min-width: 0; align-items: center; gap: var(--space-2); padding: var(--space-2) 0; border: 0; border-radius: var(--control-radius); background: none; color: var(--foreground);
   font: inherit; text-align: left; cursor: pointer; transition: background-color 0.15s; }
-.home-today__row:hover { background: color-mix(in oklab, var(--muted) 50%, transparent); }
+.home-today__row:hover { background: var(--fill); }
+.home-today__row:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .home-today__row > :not(.home-today__said) { flex: none; }
-.home-today__number { width: 12px; color: var(--muted-foreground); font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-.home-today__said { display: flex; min-width: 0; flex: 1; flex-direction: column; }
+.home-today__number, .home-today__lead-number { width: 20px; flex: none; color: var(--muted-foreground); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; text-align: center; }
+.home-today__said { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
 .home-today__said > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home-today__row-why { color: var(--muted-foreground); }
+.home-today__row-why { color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; }
 .home-today__foot { display: flex; min-width: 0; flex: none; flex-wrap: wrap; align-items: center; gap: 4px; }
 
 /* Today's line (DayLine.tsx): gone by, busy, and each pick in the free time it fills, as wide as its time; when each starts under it. */
@@ -638,12 +630,12 @@
 .home-fold__row, .home-fold__end {
   display: flex;
   min-width: 0;
-  min-height: 32px;
+  min-height: var(--control-height);
   align-items: center;
   gap: var(--space-2);
   padding: 0 var(--space-2);
   border: 0;
-  border-radius: var(--radius-md);
+  border-radius: var(--control-radius);
   background: transparent;
   color: var(--action-foreground);
   font: var(--font-weight-medium) var(--ui-font-size)/20px var(--font-sans);
@@ -763,20 +755,11 @@
 .home-linked__relation { color: var(--muted-foreground); font-size: 12px; }
 .home-linked code { color: var(--muted-foreground); font-size: 12px; }
 
-/* Decide with nothing left: rows to where the next things are. */
-.home-caught__rows { display: flex; flex-direction: column; margin: 0 -8px; }
-.home-caught__row { display: flex; min-height: 36px; align-items: center; gap: 8px; padding: 0 8px; border: 0; border-radius: var(--radius-md); background: none;
-  color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.home-caught__row:hover { background: var(--accent); }
-.home-caught__row > span:nth-child(2) { flex: 1; min-width: 0; }
-.home-caught__row > svg { flex: none; color: var(--muted-foreground); }
-.home-caught__icon { margin: 0 2px; }
+.home-caught > p { margin: 0; color: var(--muted-foreground); }
 
-/* Today's lead pick: its number in the day, filled, before its state and key. */
+/* Today's lead pick keeps the same number column as the rest of the day. */
 .home-today__lead { display: flex; min-width: 0; align-items: center; gap: 8px; padding-bottom: 4px; }
 .home-today__lead > .item-line { min-width: 0; flex: 1; }
-.home-today__lead-number { display: grid; width: 20px; height: 20px; flex: none; place-items: center; border-radius: 9999px; background: var(--primary);
-  color: var(--primary-foreground); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
 .home-today__row-title > .item-key { margin-right: 8px; vertical-align: baseline; }
 .home-today__body > .home-fold { margin: 0 -8px; }
 .home-today__done-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }

@@ -12,12 +12,12 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import { ChevronRight, CornerDownRight, Hourglass, ListTodo } from 'lucide-react';
-import { Fragment } from 'react';
+import { CornerDownRight, Hourglass, ListTodo } from 'lucide-react';
 import type { AgendaTargetDto, PullRequestDto, WaitingDto } from '../types';
 import { CardHead } from './HomeCard';
 import { ItemKey, ItemState } from './ItemKey';
 import { useCardAsk } from './askInCard';
+import type { Held } from './hold';
 import { nextStep, type OwnStep } from './ownSteps';
 import { pickKey } from './today';
 import { WORK_LANES, workPrStatus, type WorkItem } from './work';
@@ -39,8 +39,6 @@ export function workSentence(steps: readonly WaitingDto[], counts: Record<(typeo
   if (ready > 0) return `Nothing else needs you; ${readyText}.`;
   return review + progress === 0 ? 'Nothing of yours is open yet.' : `Nothing needs you: ${review} in review, ${progress} in progress.`;
 }
-
-export type StepPhase = 'idle' | 'held' | 'done';
 
 /** How many items each stage lists; the rest are in the panel's My work. */
 const PER_STAGE = 4;
@@ -113,11 +111,11 @@ export function chainRows(rows: Record<(typeof ORDER)[number], Row[]>, links: Pa
  * My work: how the user's work stands by stage, then each stage's work, a line each with its next step and the one thing to do now. A step
  * of their own pull request runs five seconds after its click, with Undo in its place until then. Show all my work lists everything.
  */
-export default function MyWorkCard({ work, steps, phase, reload, onRun, onUndo, onOpen, onAll }: {
+export default function MyWorkCard({ work, steps, holds, reload, onRun, onUndo, onOpen, onAll }: {
   work: WorkItem[];
   /** The user's own pull requests whose next step is theirs, oldest wait first, as Decide queues them. */
   steps: WaitingDto[];
-  phase: (key: string) => StepPhase;
+  holds: readonly Held[];
   reload: () => void;
   onRun: (entry: WaitingDto, step: OwnStep) => void;
   onUndo: (key: string) => void;
@@ -138,7 +136,10 @@ export default function MyWorkCard({ work, steps, phase, reload, onRun, onUndo, 
     const { entry } = row;
     const key = entry === null ? row.key : `wait:${entry.item.ref}`;
     const step = entry === null ? null : nextStep(entry, row.label, reload);
-    const now = phase(key);
+    const action = holds.find(each => each.key === key && (each.phase !== 'done' || !each.returns));
+    const pending = action?.phase === 'held';
+    const running = action?.phase === 'running';
+    const done = action?.phase === 'done';
     return (
       <div key={row.key} role="listitem" className={`home-work__item${entry !== null ? ' home-work__step' : ''}${row.sub ? ' is-sub' : ''}`}>
         <span className="home-work__head">
@@ -147,14 +148,17 @@ export default function MyWorkCard({ work, steps, phase, reload, onRun, onUndo, 
           {row.label !== '' && <ItemKey target={row.target} text={row.label} />}
           <button type="button" className="home-work__title" title={`${row.title}${row.label === '' ? '' : ` · ${row.label}`}`} onClick={() => onOpen(row.target)}>{row.title}</button>
         </span>
-        <span className="home-work__why">{now === 'held' && step !== null ? step.words.pending
-          : row.waits ? <span className="home-work__wait"><Hourglass aria-hidden="true" />{row.next}</span> : row.next}</span>
-        {step === null ? (
-          <Button variant="ghost" size="sm" type="button" title={`Open ${row.label || row.title}`} onClick={() => onOpen(row.target)}>Open</Button>
-        ) : entry !== null && (
-          <Button variant="outline" size="sm" type="button" disabled={now === 'done'} title={now === 'held' ? 'Take it back before anything happens' : step.title}
-            onClick={() => { if (now === 'held') onUndo(key); else onRun(entry, step); }}>
-            {now === 'held' ? 'Undo' : now === 'done' ? step.words.done : step.label}
+        {action?.phase === 'failed' ? (
+          <span className="home-work__why" role="alert">{action.error || 'Action failed. Try again.'}</span>
+        ) : (
+          <span className="home-work__why">{pending ? action.pending
+            : row.waits ? <span className="home-work__wait"><Hourglass aria-hidden="true" />{row.next}</span> : row.next}</span>
+        )}
+        {step !== null && entry !== null && (
+          <Button variant={running || done ? 'ghost' : 'outline'} size="sm" type="button" disabled={running || done} aria-busy={running}
+            title={pending ? 'Cancel before it runs' : running ? action.pending : done ? action.done : step.title}
+            onClick={() => { if (pending) onUndo(key); else onRun(entry, step); }}>
+            {pending ? 'Undo' : running ? `${action.pending}…` : done ? action.done : step.label}
           </Button>
         )}
       </div>
@@ -168,20 +172,9 @@ export default function MyWorkCard({ work, steps, phase, reload, onRun, onUndo, 
       <p className="home-work__line">{workSentence(steps, counts)}</p>
       {ask.active ? <div className="home-work__talk">{ask.thread}</div> : (
         <div className="home-work__body">
-          <div className="home-work__stages" role="list" aria-label="Your work by stage">
-            {ORDER.map((lane, index) => (
-              <Fragment key={lane}>
-                {index > 0 && <ChevronRight size={14} className="home-work__to" aria-hidden="true" />}
-                <div role="listitem" className={`home-work__stage is-${lane}`} title={WORK_LANES.find(each => each.id === lane)?.hint}>
-                  <span className="home-work__count">{counts[lane]}</span>
-                  <span className="home-work__name">{WORK_LANES.find(each => each.id === lane)?.name}</span>
-                </div>
-              </Fragment>
-            ))}
-          </div>
-          {ORDER.filter(lane => rows[lane].length > 0).map(lane => (
-            <section key={lane} className="home-work__lane" aria-label={WORK_LANES.find(each => each.id === lane)?.name}>
-              <h3 className="home-work__lane-name">{WORK_LANES.find(each => each.id === lane)?.name}</h3>
+          {WORK_LANES.filter(lane => rows[lane.id].length > 0).map(({ id: lane, name, hint }) => (
+            <section key={lane} className="home-work__lane" aria-label={name}>
+              <h3 className="home-work__lane-name" title={hint}>{name} <span className="home-work__count">{rows[lane].length}</span></h3>
               <div role="list" className="home-work__items">{rows[lane].slice(0, PER_STAGE).map(line)}</div>
               {rows[lane].length > PER_STAGE && (
                 <Button variant="ghost" size="sm" type="button" className="upfront-button home-work__more" onClick={onAll}>{rows[lane].length - PER_STAGE} more</Button>

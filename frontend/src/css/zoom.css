@@ -6,15 +6,21 @@
  *     http://www.apache.org/licenses/LICENSE-2.0
  */
 
-/* The doubled class outranks a zoomed screen's own single-class layout rules,
-   whichever order the bundler emits these files in. */
-.zoom-card.zoom-card {
+/* The card, backdrop and dialog hit area share the middle pane. The doubled class
+   outranks each screen's own positioning rules regardless of stylesheet order. */
+.zoom-card.zoom-card,
+.zoom-scrim,
+.pulls-page--overlay {
+  --zoom-left: calc(var(--browser-rail-width, 0px) + var(--work-list-width, 0px));
+  --zoom-right: var(--page-beside-width, 0px);
   position: fixed;
   z-index: 70;
-  /* 90% of the page it covers, so that page stays visible under the backdrop. The browser
-     rail is chrome beside every page, so a layer starts where the rail ends. */
-  inset: 5%;
-  left: calc(var(--browser-rail-width, 0px) + 5%);
+  inset: 0 var(--zoom-right) 0 var(--zoom-left);
+}
+
+.zoom-card.zoom-card {
+  /* Keep narrow split views usable by sizing the gutter from the remaining width. */
+  margin: max(5vh, var(--window-row-height, 40px)) clamp(12px, (100% - var(--zoom-left) - var(--zoom-right) - 320px) * .05, 64px) 5vh;
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--border);
@@ -24,27 +30,14 @@
 }
 
 .zoom-card.zoom-card.is-full {
-  inset: 0;
-  left: var(--browser-rail-width, 0px);
+  margin: 0;
   border: 0;
   border-radius: 0;
   box-shadow: none;
 }
 
-/* A layer the work list opened as a page sits where a page does: beside the list, which stays in view. */
-.zoom-card.zoom-card.is-page { left: calc(var(--browser-rail-width, 0px) + var(--work-list-width, 0px)); }
-
-/* Beside a web page, layers stay on the app's side of it. */
-.browser-workspace.is-beside .zoom-card.zoom-card { right: calc(var(--page-beside-width) + 5%); }
-.browser-workspace.is-beside :is(.zoom-card.zoom-card.is-full, .zoom-scrim) { right: var(--page-beside-width); }
-
 .zoom-scrim {
-  position: fixed;
-  z-index: 70;
-  inset: 0;
-  /* The window row is chrome too, across its whole width: dimming part of it splits the row into light and gray. */
   top: var(--window-row-height);
-  left: var(--browser-rail-width, 0px);
   background: var(--scrim);
 }
 /* The page under a card keeps its top bar in that light row, where its title and buttons read as the card's.
@@ -53,8 +46,8 @@
   content: '';
   position: fixed;
   top: 0;
-  left: calc(var(--browser-rail-width, 0px) + var(--work-list-width, 0px));
-  right: var(--page-beside-width, 0px);
+  left: inherit;
+  right: inherit;
   height: var(--window-row-height);
   background: var(--background);
   pointer-events: none;

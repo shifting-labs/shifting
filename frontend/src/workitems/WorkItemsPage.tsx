@@ -14,8 +14,9 @@
 
 import { Button } from '@shifting/ui/slate';
 import { relativeTime } from '@shifting/ui/relativeTime';
+import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowUp, ChevronDown, CircleDot, Layers, LockKeyhole, Plus, RefreshCw, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { ChevronDown, CircleDot, Layers, LockKeyhole, Plus, RefreshCw, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import Avatar from '../Avatar';
 import { SourceIcon } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
@@ -118,6 +119,7 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
   const [epic, setEpic] = useState('');
   const [kind, setKind] = useState('');
   const [repository, setRepository] = useState('');
+  const search = useRef<HTMLInputElement>(null);
   const filtersId = useId();
   const [compactFilters, setCompactFilters] = useState(false);
   const measureFilters = useCallback((bar: HTMLDivElement | null) => {
@@ -129,6 +131,11 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
   }, []);
   const [pane, setPane] = useState<Pane>(null);
   const [menu, setMenu] = useState(false);
+  const newButton = useRef<HTMLButtonElement>(null);
+  const newMenu = usePopoverDismiss(event => {
+    setMenu(false);
+    if (event.type === 'keydown') newButton.current?.focus();
+  }, true, menu);
   const [words, setWords] = useState('');
   const [destination, setDestination] = useState<Destination>('LOCAL');
   const [error, setError] = useState<string | null>(null);
@@ -141,6 +148,7 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
   const [metadata, setMetadata] = useState<Record<string, { labels: Record<string, string>; people: string[] }>>({});
   const askedMetadata = useRef(new Set<string>());
   const composer = useRef<HTMLTextAreaElement>(null);
+  const focusComposer = useRef(false);
   const availability = useAgentAvailability(workspace?.id);
   const unmarkEpic = useUnmarkEpic();
   // A repository's own open issues can run to thousands; they come in pages, so this list holds the work and what it tracks.
@@ -236,6 +244,11 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
     ...(jiraConnected || tab === 'JIRA' ? [['JIRA', 'Jira'] as [Tab, string]] : [])];
   // In a workspace the Jira tab is its own page, which counts and pages its tickets itself.
   const own = tab === 'JIRA' && jira !== undefined ? jira : null;
+  useEffect(() => {
+    if (!focusComposer.current || own !== null) return;
+    focusComposer.current = false;
+    composer.current?.focus();
+  }, [own, menu]);
   const text = query.trim().toLowerCase();
   const filterCount = [label, assignee, epic, kind, repository].filter(Boolean).length;
   const filtering = text !== '' || filterCount > 0;
@@ -272,8 +285,16 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
   const people = [...new Set([...shownMetadata.flatMap(found => found.people), ...(assignee ? [assignee] : [])])].sort((a, b) => a.localeCompare(b));
   const selectedRow = pane?.kind === 'row' ? (rows ?? []).find(row => row.id === pane.id) ?? null : null;
   const ownerOf = workspaces.find(value => value.id === selectedRow?.work?.workspaceId) ?? null;
-  const create = (value: Destination, from?: string) => { setPane({ kind: 'new', destination: value, ...(from ? { words: from } : {}) }); setMenu(false); };
-  const clear = () => { setQuery(''); setLabel(''); setAssignee(''); setEpic(''); setKind(''); setRepository(''); };
+  const create = (value: Destination, from?: string) => {
+    // The workspace's dedicated Jira view has neither the shared composer nor the creation pane.
+    if (own !== null) setTab('ALL');
+    setPane({ kind: 'new', destination: value, ...(from ? { words: from } : {}) });
+    setMenu(false);
+  };
+  const clear = () => {
+    setQuery(''); setLabel(''); setAssignee(''); setEpic(''); setKind(''); setRepository('');
+    search.current?.focus();
+  };
   const openIssue = (issue: Pick<IssueCard, 'workspaceId' | 'repository' | 'number'>) => {
     setPane({ kind: 'issue', workspaceId: issue.workspaceId, repository: issue.repository, number: issue.number });
     if (workspace !== null) onSelectIssue?.(issue.number, 'push');
@@ -318,24 +339,38 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
         {own === null && syncedAt !== null && <span className="wi-muted" title={new Date(syncedAt).toLocaleString()}>Synced {relativeTime(syncedAt)}</span>}
         {own === null && <Button variant="ghost" size="icon-sm" type="button" className="wi-sync" aria-label="Sync now" title={syncedAt ? `Sync now · Synced ${relativeTime(syncedAt)}` : 'Sync now'} disabled={syncing}
           onClick={() => { void sync(); }}><RefreshCw size={16} aria-hidden="true" className={syncing ? 'is-spinning' : undefined} /></Button>}
-        <div className="wi-new">
-          <Button size="sm" type="button" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><Plus size={16} aria-hidden="true" />New<ChevronDown size={16} aria-hidden="true" /></Button>
-          {menu && <div role="menu" className="wi-menu" aria-label="New">
-            <button type="button" role="menuitem" onClick={() => { setMenu(false); setTab(tab === 'GITHUB' || tab === 'GITLAB' || tab === 'JIRA' ? 'ALL' : tab); composer.current?.focus(); }}>
-              <Sparkles size={16} aria-hidden="true" className="wi-ai" />Describe it to the agent</button>
+        <div className="wi-new" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setMenu(false); }}>
+          <Button ref={newButton} size="sm" type="button" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}
+            onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); setMenu(true); } }}>
+            <Plus size={16} aria-hidden="true" />New<ChevronDown size={14} aria-hidden="true" />
+          </Button>
+          {menu && <div ref={newMenu} role="menu" className="wi-menu" aria-label="New" onKeyDown={event => {
+            if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+            event.preventDefault();
+            const choices = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+            const current = choices.indexOf(document.activeElement as HTMLButtonElement);
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? choices.length - 1 : current + (event.key === 'ArrowDown' ? 1 : -1);
+            choices[(next + choices.length) % choices.length].focus();
+          }}>
+            <button type="button" role="menuitem" autoFocus onClick={() => {
+              focusComposer.current = true;
+              setMenu(false);
+              if (tab !== 'LOCAL' && tab !== 'ALL') setTab('ALL');
+            }}>
+              <Sparkles size={16} aria-hidden="true" className="wi-ai" />Draft with agent</button>
             <hr />
             {providers.map(value => <button key={value} type="button" role="menuitem" onClick={() => create(value === 'GITLAB' ? 'GITLAB' : 'GITHUB')}>
               <SourceIcon source="issue" size={16} />{PROVIDER[value]} issue{workspace && <small>{repoOf(workspace)}</small>}</button>)}
             {jiraConnected && <button type="button" role="menuitem" onClick={() => create('JIRA')}><SourceIcon source="jira" size={16} />Jira ticket</button>}
             <button type="button" role="menuitem" onClick={() => create('LOCAL')}><LockKeyhole size={16} aria-hidden="true" />Local work item</button>
-            <button type="button" role="menuitem" onClick={() => create('EPIC')}><Layers size={16} aria-hidden="true" />Epic<small>Local, kept in Shifting</small></button>
+            <button type="button" role="menuitem" onClick={() => create('EPIC')}><Layers size={16} aria-hidden="true" />Epic<small>Local</small></button>
           </div>}
         </div>
       </div>
     </header>
     {own === null && <div className="wi-filters" role="group" aria-label="Filters" ref={measureFilters}>
       <label className="wi-search"><Search size={16} aria-hidden="true" />
-        <input type="search" aria-label="Search work items" placeholder="Title, #number or @author" value={query} onChange={event => setQuery(event.target.value)} /></label>
+        <input ref={search} type="search" aria-label="Search work items" placeholder="Title, #number or @author" value={query} onChange={event => setQuery(event.target.value)} /></label>
       <span className="wi-chip is-on"><CircleDot size={16} aria-hidden="true" className="wi-state" />{GROUPS.find(([value]) => value === group)?.[1]}
         <ChevronDown size={16} aria-hidden="true" className="wi-muted" />
         <select aria-label="State" value={group} onChange={event => setGroup(event.target.value as Group)}>
@@ -352,15 +387,19 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
         <FilterChip name="Kind" value={kind} options={Object.entries(KIND_LABELS)} onChange={setKind} />
         <FilterChip name="Epic" value={epic} options={epics.map(row => [row.work?.isEpic ? `LOCAL:${row.id}` : row.id, row.title])} onChange={setEpic} />
       </div>
-      {filtering && <Button variant="ghost" size="icon-sm" type="button" className="wi-clear" aria-label="Clear filters" title="Clear filters" onClick={clear}><X size={16} aria-hidden="true" /></Button>}
+      {filtering && (visible.length > 0 || shownError || pane?.kind === 'new') && <Button variant="ghost" size="icon-sm" type="button" className="wi-clear" aria-label="Clear filters" title="Clear filters" onClick={clear}><X size={16} aria-hidden="true" /></Button>}
     </div>}
     {own ?? <div className="wi-body">
       <section className="wi-list" aria-label="Work items">
         {shownError && <p className="wi-error" role="alert">{shownError}</p>}
         <div className="wi-rows" onScroll={moreIn.length > 0 ? event => { if (nearListEnd(event.currentTarget)) moreIn.forEach(loadMore); } : undefined}>
           {rows === null && <p className="wi-empty">Loading work items…</p>}
-          {rows !== null && visible.length === 0 && <p className="wi-empty">{filtering ? 'Nothing matches these filters.'
-            : group !== 'open' ? `No ${group} work.` : tab === 'GITHUB' || tab === 'GITLAB' ? 'No open issues.' : 'No open work. Describe some below, or choose New.'}</p>}
+          {rows !== null && visible.length === 0 && !shownError && <div className="wi-empty">
+            <span role="status">{filtering ? 'No matching work items.'
+              : group === 'done' ? 'No completed work items.' : group === 'closed' ? 'No closed work items.'
+                : tab === 'GITHUB' || tab === 'GITLAB' ? 'No open issues.' : tab === 'JIRA' ? 'No open Jira tickets.' : 'No open work items.'}</span>
+            {filtering && pane?.kind !== 'new' && <Button type="button" size="sm" variant="outline" onClick={clear}>Clear filters</Button>}
+          </div>}
           {visible.map(entry => entry.kind === 'issue'
             ? <IssueRow key={`${entry.issue.workspaceId}:${entry.issue.id}`} issue={entry.issue} repository={entry.issue.repository}
               labelColors={metadata[entry.issue.workspaceId]?.labels ?? {}} labelFilter={label} onFilterLabel={value => setLabel(current => current === value ? '' : value)}
@@ -374,31 +413,31 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
           {moreIn.length > 0 && <button type="button" className="issues-load-more" onClick={() => moreIn.forEach(loadMore)}>Load more issues</button>}
         </div>
         <div className="wi-composer">
-          <Composer inputRef={composer} rows={2} aria-label="Describe the work" placeholder="Let's create…"
-            value={words} onChange={event => setWords(event.target.value)} submitEnabled={words.trim() !== ''} submitLabel="Send" submitContent={<ArrowUp size={16} aria-hidden="true" />}
+          <Composer inputRef={composer} rows={2} aria-label="Describe the work" placeholder="Describe the work…"
+            value={words} onChange={event => setWords(event.target.value)} submitEnabled={words.trim() !== ''} submitLabel="Draft work item" submitContent="Draft"
             onSubmit={() => { create(destination, words.trim()); setWords(''); }}>
-            <Sparkles size={16} aria-hidden="true" className="wi-ai" />
             <select className="wi-select is-quiet" aria-label="Create in" value={destination} onChange={event => setDestination(event.target.value as Destination)}>
-              <option value="LOCAL">Create in: Local</option>
-              {providers.map(value => <option key={value} value={value}>Create in: {PROVIDER[value]} issue</option>)}
-              {jiraConnected && <option value="JIRA">Create in: Jira</option>}
+              <option value="LOCAL">Local work item</option>
+              {providers.map(value => <option key={value} value={value}>{PROVIDER[value]} issue</option>)}
+              {jiraConnected && <option value="JIRA">Jira ticket</option>}
             </select>
             <span className="wi-spacer" />
           </Composer>
         </div>
       </section>
-      <section className="wi-detail" aria-label="Work item details">
+      {(pane !== null || visible.length > 0) && <section className="wi-detail" aria-label="Work item details">
         {pane?.kind === 'new'
           ? <NewWork key={`${pane.destination}:${pane.words ?? ''}`} destination={pane.destination} words={pane.words} workspace={workspace} workspaces={workspaces}
-            epics={epics} jiraConnected={jiraConnected} onClose={() => setPane(null)} onCreated={async id => { await reload(); setPane({ kind: 'row', id }); }} />
+            epics={epics} jiraConnected={jiraConnected} onClose={() => { setPane(null); newButton.current?.focus(); }}
+            onCreated={async id => { await reload(); setPane({ kind: 'row', id }); }} />
           : pane?.kind === 'issue'
             ? <WorkspaceIssuesScreen key={`${pane.workspaceId}#${pane.number}`} workspaceId={pane.workspaceId} repository={pane.repository} initialIssueNumber={pane.number}
               onStartDevelopment={pane.workspaceId === workspace?.id ? onStartIssue : undefined} onChanged={() => { void reread(); }} synced={syncs}
               onViewTask={link => { window.location.hash = workspaceAgentTaskRoute(link.workspaceId, link.taskId); }} />
             : selectedRow?.work != null && ownerOf !== null
               ? <LocalWorkItems key={selectedRow.work.id} workspace={ownerOf} zoomedItemId={selectedRow.work.id} />
-              : <p className="wi-empty">Pick a work item to see what it links and when it closes.</p>}
-      </section>
+              : <p className="wi-empty">No work item selected.</p>}
+      </section>}
     </div>}
     {starting !== null && onStartIssue !== undefined && <StartDevelopmentDialog workspaceId={starting.workspaceId} issueNumber={starting.number}
       onCancel={() => setStarting(null)} onConfirm={launch => { setStarting(null); onStartIssue(starting.number, launch); }} />}

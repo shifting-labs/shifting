@@ -99,11 +99,10 @@ function ConversationList({ workspaceId, onOpen }: { workspaceId: string; onOpen
       <div className={`artifacts-list${rows !== null && rows.length > 0 ? '' : ' is-empty'}`}>
         <ConversationComposer value={draft} onChange={setDraft} onSend={start} onStop={() => {}} onSteer={() => {}} onQueue={() => {}}
           running={false} sending={sending} disabled={false} sendEnabled={draft.trim() !== '' && !sending}
-          steerEnabled={false} queueEnabled={false} models={[]} model={null} connection="open" placeholder="Ask about this repository…" turnControls={false} />
+          steerEnabled={false} queueEnabled={false} models={[]} model={null} connection="open" placeholder="Ask about this repository or request a page…" turnControls={false} />
         {startError !== null && <Notice text={startError} />}
         {error !== null ? <p className="artifacts-hint" role="alert">{error}</p>
-          : rows?.length === 0 ? <p className="artifacts-hint">Ask about this repository; the agent can turn the conversation into a page.</p>
-            : rows !== null && <div className="artifacts-rows">
+          : rows !== null && rows.length > 0 && <div className="artifacts-rows">
               {rows.map(({ artifact, pages }) => <button key={artifact.id} type="button" className="artifacts-row" onClick={() => onOpen(artifact.id, null)}>
                 {artifact.story === null ? <MessagesSquare size={16} className="artifacts-row__icon" aria-hidden="true" />
                   : <BookOpen size={16} className="artifacts-row__icon" aria-label="Story" />}

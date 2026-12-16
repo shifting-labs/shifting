@@ -180,18 +180,18 @@ function ShiftingTab() {
 
   return (
     <>
-      <section className="rs-tiles" aria-label="Shifting now">
-        <div className="rs-card rs-tile" title="Shifting's share of all of this Mac's processor cores">
+      <section className="rs-card rs-tiles" aria-label="Shifting now">
+        <div className="rs-tile" title="Shifting's share of all of this Mac's processor cores">
           <div className="rs-tile__head"><Cpu size={14} aria-hidden="true" />CPU</div>
           <div className="rs-tile__value"><b>{total('cpu')}</b><span className="rs-sub">of this Mac</span></div>
           <Spark values={cpuHistory} top={Math.max(60, ...cpuHistory)} />
         </div>
-        <div className="rs-card rs-tile" title="Memory Shifting's processes hold; pages they share count in each">
+        <div className="rs-tile" title="Memory Shifting's processes hold; pages they share count in each">
           <div className="rs-tile__head"><MemoryStick size={14} aria-hidden="true" />Memory</div>
           <div className="rs-tile__value"><b>{total('memory')}</b>{now && <span className="rs-sub">of {bytes(now.memoryBytes)}</span>}</div>
           <Spark values={memoryHistory} top={now?.memoryBytes ?? 1} />
         </div>
-        <div className="rs-card rs-tile rs-tile--wide">
+        <div className="rs-tile rs-tile--wide">
           <div className="rs-tile__head"><HardDrive size={14} aria-hidden="true" />Disk{disk?.measuring && <span className="rs-measuring">Measuring…</span>}</div>
           <div className="rs-tile__value">
             <b>{disk ? bytes(segments.reduce((sum, segment) => sum + segment.bytes, 0)) || '—' : '—'}</b>
@@ -204,7 +204,7 @@ function ShiftingTab() {
             {segments.map(segment => <span key={segment.id}><i className={`rs-k-${segment.id}`} /><span className="rs-cut">{segment.name}</span><span className="rs-num rs-muted">{bytes(segment.bytes) || '—'}</span></span>)}
           </div>
         </div>
-        <div className="rs-card rs-tile" title="Time a task's page, editor or terminal was in front while you used Shifting">
+        <div className="rs-tile" title="Time a task's page, editor or terminal was in front while you used Shifting">
           <div className="rs-tile__head"><Eye size={14} aria-hidden="true" />Your time on tasks</div>
           <div className="rs-tile__value"><b>{minutes(today * 1000) || '0m'}</b><span className="rs-sub">today</span></div>
           <div className="rs-days" aria-hidden="true">
@@ -232,21 +232,21 @@ function ShiftingTab() {
             ))}
           </div>
         </div>
-        <div className="rs-scroll">
+        <div className="rs-scroll" tabIndex={0} role="region" aria-label="Task resource columns">
           <div className="rs-table" role="table" aria-label="Tasks and what they use">
             <div className="rs-tr rs-th1" role="row">
               <span className="rs-grp" role="columnheader" style={{ gridColumn: '4 / span 3' }}>Now</span>
               <span className="rs-grp" role="columnheader" style={{ gridColumn: '8 / span 4' }}>{periodLabel}</span>
             </div>
             <div className="rs-tr rs-th2" role="row">
-              <span role="columnheader" style={{ gridColumn: '1 / span 3', paddingLeft: 64 }}>Task</span>
+              <span role="columnheader" style={{ gridColumn: '1 / span 3', paddingLeft: 66 }}>Task</span>
               {COLUMNS.map((column, index) => {
                 const on = sort?.key === column.key;
                 return (
                   <span key={column.key} role="columnheader" aria-sort={on ? (sort?.descending ? 'descending' : 'ascending') : 'none'}
                     style={{ gridColumn: index < 3 ? index + 4 : index + 5 }}>
                     <button type="button" className={`rs-sort${on ? ' is-on' : ''}${on && !sort?.descending ? ' is-asc' : ''}`} title={column.title}
-                      onClick={() => toggleSort(column.key)}>{column.label}<ChevronDown size={12} aria-hidden="true" /></button>
+                      onClick={() => toggleSort(column.key)}>{column.label}<ChevronDown size={14} aria-hidden="true" /></button>
                   </span>
                 );
               })}
@@ -420,7 +420,7 @@ function Detail({ row, task, periodLabel, busy, onCloseEditor }: { row: Row; tas
               </Button>
             </div>
           )}
-          {deletes !== null && <span className="rs-sub rs-dl"><Clock size={12} aria-hidden="true" />Deletes by itself in {deletes} {deletes === 1 ? 'day' : 'days'}</span>}
+          {deletes !== null && <span className="rs-sub rs-dl"><Clock size={14} aria-hidden="true" />Deletes by itself in {deletes} {deletes === 1 ? 'day' : 'days'}</span>}
         </div>
         <div className="rs-dcol">
           <span className="rs-label">{periodLabel}</span>
@@ -455,7 +455,7 @@ function TrashDialog({ dialog, busy, onChange, onConfirm, onCancel }: {
           <label key={item.id} className="rs-ditem">
             <input type="checkbox" checked={item.checked} onChange={event => onChange(dialog.items.map(entry => entry.id === item.id ? { ...entry, checked: event.target.checked } : entry))} />
             <span className="rs-name"><span className="rs-cut" title={item.name}>{item.name}</span>
-              {item.warning && <span className="rs-warn"><TriangleAlert size={12} aria-hidden="true" />{item.warning}</span>}</span>
+              {item.warning && <span className="rs-warn"><TriangleAlert size={14} aria-hidden="true" />{item.warning}</span>}</span>
             <span className="rs-num">{bytes(item.bytes)}</span>
           </label>
         ))}

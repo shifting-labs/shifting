@@ -60,7 +60,10 @@ export async function run() {
   const row = () => host.querySelector<HTMLButtonElement>('.app-sidebar__running-item');
   assert(row()?.getAttribute('aria-label')?.includes('Running'), 'Running task should appear');
   const shimmer = row()?.querySelector('.app-sidebar__shimmer');
-  assert(row()?.querySelector('[role="status"]') === null && shimmer !== null && shimmer !== undefined, 'A running name should shimmer instead of spinning');
+  const running = element('.app-sidebar__running-status', host);
+  assert(running.getAttribute('aria-label') === 'Running' && shimmer !== null && shimmer !== undefined, 'A running task has a static alternative to the shimmer');
+  assert(running.checkVisibility() === window.matchMedia('(prefers-reduced-motion: reduce)').matches && shimmer.checkVisibility() !== running.checkVisibility(),
+    'Exactly one running signal is visible with either motion preference');
   assert(getComputedStyle(shimmer).animationName === 'app-sidebar-shimmer'
     && getComputedStyle(shimmer.firstElementChild as Element).animationName === 'app-sidebar-shimmer-text', 'The shimmer should run on transforms only');
   row()?.click();
@@ -145,6 +148,17 @@ export async function run() {
   saveSidebarRowStyle('compact'); await settle();
   assert(rows().every(row => row.querySelector('.task-row__l2') === null && getComputedStyle(time(row)).display === 'none')
     && rows()[0].classList.contains('is-compact'), 'Single line drops the second line at once, and its time also waits for the pointer');
+  const disclosure = element<HTMLButtonElement>('.task-row__fold', rows()[0]);
+  const position = disclosure.getBoundingClientRect().left;
+  element('.app-sidebar__running-item', rows()[0]).focus();
+  const more = element('.task-row__menu', rows()[0]);
+  assert(getComputedStyle(disclosure).visibility === 'visible' && disclosure.getBoundingClientRect().left === position
+    && more.getBoundingClientRect().right <= position, 'Focus reveals More beside the existing disclosure without moving or hiding it');
+  disclosure.focus();
+  assert(document.activeElement === disclosure, 'The disclosure stays reachable from the keyboard');
+  disclosure.click(); await settle();
+  assert(rows().length === 1, 'Single line folds a branch directly');
+  disclosure.click(); await settle();
   saveSidebarRowStyle('full'); await settle();
   assert(facts(rows()[0]) === 'Opus 5.5|31', 'Full brings the second line back');
   const fold = rows()[0].querySelector<HTMLButtonElement>('.task-row__fold');

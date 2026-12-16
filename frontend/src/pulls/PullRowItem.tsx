@@ -13,7 +13,7 @@
  */
 import { LabelChip, nearestLabelColor } from '@shifting/ui/slate';
 import Avatar from '../Avatar';
-import { Bell, BellRing, GitMerge, GitPullRequest, LoaderCircle, MessageCircle } from 'lucide-react';
+import { Bell, BellRing, Check, CircleDashed, GitMerge, GitPullRequest, GitPullRequestClosed, LoaderCircle, MessageCircle, X } from 'lucide-react';
 import type { PullRow } from './model';
 
 export default function PullRowItem({ row, wide, selected, monitoring = false, onPick, onMonitor }: {
@@ -87,7 +87,7 @@ function Title({ row }: { row: PullRow }) {
   return (
     <span className="pull-row__title">
       <span className={`pull-row__state pull-row__state--${row.kind}`} aria-hidden="true">
-        <PullRequestIcon merged={row.kind === 'merged'} />
+        {row.kind === 'closed' ? <GitPullRequestClosed size={16} /> : <PullRequestIcon merged={row.kind === 'merged'} />}
       </span>
       <span>{row.title} <small>#{row.num}</small></span>
     </span>
@@ -123,10 +123,11 @@ function Meta({ row }: { row: PullRow }) {
 
 function Status({ row }: { row: PullRow }) {
   if (row.status === null) return <span className="pull-row__ci">No CI</span>;
+  const Icon = row.status === 'passing' ? Check : row.status === 'failing' ? X : CircleDashed;
   const label = row.status === 'passing' ? 'Passed' : row.status === 'failing' ? 'Failed' : 'Running';
   return (
     <span className={`pull-row__ci is-${row.status}`}>
-      <span aria-hidden="true">{row.status === 'passing' ? '✓' : row.status === 'failing' ? '✕' : '●'}</span>
+      <Icon size={14} aria-hidden="true" />
       {label}
     </span>
   );
@@ -135,8 +136,8 @@ function Status({ row }: { row: PullRow }) {
 function Changes({ row }: { row: PullRow }) {
   return (
     <span className="pull-row__changes">
-      {row.additions > 0 && <span>+{shortCount(row.additions)}</span>}
-      {row.deletions > 0 && <span>−{shortCount(row.deletions)}</span>}
+      {row.additions > 0 && <span className="is-add">+{shortCount(row.additions)}</span>}
+      {row.deletions > 0 && <span className="is-del">−{shortCount(row.deletions)}</span>}
     </span>
   );
 }
@@ -150,5 +151,5 @@ export function PullRequestIcon({ merged = false }: { merged?: boolean }) {
 }
 
 function CommentIcon() {
-  return <MessageCircle size={12} aria-hidden="true" />;
+  return <MessageCircle size={14} aria-hidden="true" />;
 }

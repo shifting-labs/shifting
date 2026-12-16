@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { clock } from '@shifting/ui/displayText';
 import { Button } from '@shifting/ui/slate';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Download, LogIn, RefreshCw } from 'lucide-react';
@@ -46,12 +47,27 @@ function codexDownload(progress: PartProgress | null): string | null {
   return progress?.state === 'failed' ? progress.error ?? 'The download stopped.' : null;
 }
 
+/** A check refreshes every provider and login in the current scope. */
+export function ProvidersHeading({ checkedAt, checking, onCheck }: {
+  checkedAt?: string | null;
+  checking: boolean;
+  onCheck: () => void;
+}) {
+  return <div className="setw-section">
+    <span className="setw-section-title">Providers</span>
+    {checkedAt && <span className="setw-section-note">Last checked {clock(new Date(checkedAt))}</span>}
+    <Button variant="outline" size="sm" type="button" disabled={checking} onClick={onCheck}>
+      <RefreshCw aria-hidden="true" /><span>{checking ? 'Checking…' : 'Check all'}</span>
+    </Button>
+  </div>;
+}
+
 export default function ProviderRow({ provider, checking, account = false, onSignIn, onCheck, children }: {
   provider: ModelProviderDto;
   checking: boolean;
   account?: boolean;
   onSignIn?: (providerId: string) => void;
-  onCheck?: () => void;
+  onCheck: () => void;
   children?: ReactNode;
 }) {
   const [installing, setInstalling] = useState(false);
@@ -85,14 +101,11 @@ export default function ProviderRow({ provider, checking, account = false, onSig
       <Download size={12} color="var(--muted-foreground)" /><span>Install</span>
     </Button>}
     {codex.offered && <Button variant="outline" type="button" className="setw-btn" disabled={checking || downloading}
-      onClick={() => { window.bridge.parts.fetch('codex').then(() => onCheck?.(), () => { /* the row says why */ }); }}>
+      onClick={() => { window.bridge.parts.fetch('codex').then(() => onCheck(), () => { /* the row says why */ }); }}>
       <Download size={12} color="var(--muted-foreground)" /><span>{downloading ? 'Downloading…' : 'Download'}</span>
-    </Button>}
-    {onCheck !== undefined && <Button variant="outline" type="button" className="setw-btn" disabled={checking} onClick={onCheck}>
-      <RefreshCw size={12} color="var(--muted-foreground)" /><span>{checking ? 'Checking…' : 'Check'}</span>
     </Button>}
     {children}
     {installing && <ProviderSignInDialog laneId={provider.id} providerName={title} install bridge={window.bridge}
-      onClose={installed => { setInstalling(false); if (installed) onCheck?.(); }} />}
+      onClose={installed => { setInstalling(false); if (installed) onCheck(); }} />}
   </SettingsRow>;
 }

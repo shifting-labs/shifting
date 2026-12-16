@@ -29,7 +29,7 @@ export const WORK_SOURCES: Record<WorkSource, { label: string; filter: string }>
   jira: { label: 'Jira', filter: 'Jira' },
   issue: { label: 'Issue', filter: 'Issues' },
   local: { label: 'Local', filter: 'Local' },
-  pr: { label: 'PR', filter: 'PR' },
+  pr: { label: 'PR', filter: 'PRs' },
 };
 
 export type WorkLane = 'progress' | 'review' | 'needs' | 'ready';

@@ -124,6 +124,13 @@ describe('a stream row', () => {
     expect(markup).toContain('Open the thread');
   });
 
+  it('offers a title copy instead of an empty link when the row has no URL', () => {
+    const markup = render({ row: { ...row, htmlUrl: null } });
+    expect(markup).toContain('Copy title');
+    expect(markup).not.toContain('Copy link');
+    expect(markup).not.toContain('Open in browser');
+  });
+
   it('offers nothing to expand into when the user wrote nothing here', () => {
     // The row still opens the item on click; there is just no panel to show.
     const markup = render({ open: true, row: { ...row, snippet: null, textId: null } });

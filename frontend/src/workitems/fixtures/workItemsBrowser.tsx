@@ -296,12 +296,14 @@ export async function run() {
     },
     draftWork: async (_workspace, destination) => {
       drafts.push(destination);
+      await new Promise<void>(resolve => { pending.resolve = resolve; });
       return { message: 'Drafted a local item. Choose Create to make it.', draft: { destination: 'LOCAL', title: 'Timestamp filter fails', description: 'Fix it.', repositories: [] } };
     },
     listWorkspaces: async () => [workspace],
   } satisfies Partial<Bridge> });
   const closeRules: string[] = [];
   const drafts: string[] = [];
+  const pending: { resolve?: () => void } = {};
   const host = document.createElement('main'); host.style.cssText = 'height:100vh'; document.body.append(host);
   createRoot(host).render(<WorkItemsPage workspace={workspace} jira={<JiraScreen workspace={workspace} />} />); await settle(); await settle();
   const state = async (value: string) => { const select = element<HTMLSelectElement>('[aria-label="State"]'); select.value = value; select.dispatchEvent(new Event('change', { bubbles: true })); await settle(); };
@@ -318,12 +320,38 @@ export async function run() {
   type('[aria-label="Search work items"]', ''); await settle(); await settle();
   tab('Jira'); await settle(); await settle();
   assert(document.querySelector('.jira-screen .jira-header') !== null && selectedTab() === 'Jira', 'Jira keeps the original screen under its tab');
+  button('New').click(); await settle();
+  button('Jira ticket').click();
+  await until(() => selectedTab() === 'All' && document.querySelector('.wi-form [role="radio"][aria-checked="true"]')?.textContent === 'Jira ticket',
+    'New on the Jira tab opens the shared form with Jira selected');
+  button('Cancel').click(); await settle();
+  assert(document.activeElement === button('New'), 'Cancel returns to the creation menu trigger');
+  tab('Jira'); await settle(); await settle();
+  button('New').click(); await settle();
+  button('Draft with agent').click();
+  await until(() => selectedTab() === 'All' && document.activeElement?.getAttribute('aria-label') === 'Describe the work',
+    'Drafting from Jira waits until the composer is visible before focusing it');
+  button('New').click(); await settle();
+  assert(document.activeElement === button('Draft with agent'), 'New starts at the first action');
+  document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+  assert(document.activeElement === button('GitHub issueexample-org/example-repo'), 'The menu supports arrow keys');
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await settle();
+  assert(document.activeElement === button('New') && document.querySelector('.wi-menu') === null, 'Escape closes the menu and refocuses New');
   window.location.hash = '#/workspaces/workspace/issues/42'; await settle(); await settle();
   assert(selectedTab() === 'GitHub', 'Direct GitHub issue links select GitHub');
   tab('Local'); await settle(); await settle();
   assert(rows().length === 1 && rows()[0].textContent?.includes('Improve work item context') === true, 'Local lists only work kept on this Mac');
+  type('[aria-label="Search work items"]', 'no such work'); await settle();
+  assert(rows().length === 0 && document.querySelector('.wi-detail') === null, 'Empty results do not ask for an impossible selection');
+  button('Clear filters').click(); await settle();
+  assert(rows().length === 1 && selectedTab() === 'Local', 'Clear filters restores results in the current source');
   button('New').click(); await settle();
   button('Local work item').click(); await settle();
+  host.style.width = '640px'; host.style.height = '616px'; await settle();
+  assert(button('Save locally').getBoundingClientRect().bottom <= host.getBoundingClientRect().bottom
+    && element('.wi-composer').getBoundingClientRect().top >= button('Save locally').getBoundingClientRect().bottom,
+    'In a compact workspace the form actions fit above the draft composer');
+  host.style.width = ''; host.style.height = '100vh'; await settle();
   type('.wi-form input[placeholder="What should change?"]', 'Investigate repeated refreshes');
   type('.wi-form textarea', 'Reproduce repeated refreshes. Done when one request is active per workspace.'); await settle();
   button('Save locally').click(); await settle(); await settle(); await settle();
@@ -345,6 +373,10 @@ export async function run() {
   element<HTMLTextAreaElement>('[aria-label="Describe the work"]');
   type('[aria-label="Describe the work"]', 'Customers cannot filter by timestamp; track it locally');
   element<HTMLButtonElement>('.wi-composer .agt-send').click();
+  await until(() => !!pending.resolve && !!document.querySelector('.wi-talk [role="status"]'), 'The agent is drafting');
+  assert(element('.wi-form input[placeholder="What should change?"]').matches(':disabled')
+    && button('Save locally').disabled && !button('Cancel').disabled, 'A pending draft cannot overwrite edits, and Cancel remains available');
+  pending.resolve?.();
   await until(() => document.querySelector<HTMLInputElement>('.wi-form input[placeholder="What should change?"]')?.value === 'Timestamp filter fails',
     'The agent drafts the form from the words');
   assert(drafts.length === 1 && drafts[0] === 'LOCAL', 'The draft starts with the chosen destination');
@@ -702,7 +734,7 @@ export async function homeIssues() {
   element<HTMLButtonElement>('[aria-label="Close Create Epic"]').click(); await settle();
   button('New').click(); await settle();
   menuItem('Local work item')?.click(); await settle(); await settle();
-  const createAs = [...document.querySelectorAll('[aria-labelledby="wi-dest"] [role="radio"]')].map(value => value.textContent).join('|');
+  const createAs = [...document.querySelectorAll('[role="radiogroup"][aria-label="Create as"] [role="radio"]')].map(value => value.textContent).join('|');
   assert(createAs === 'Local work item|GitHub issue', `New work offers no Jira ticket: ${createAs}`);
   root.unmount(); shell.remove();
   return true;

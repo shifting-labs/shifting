@@ -245,28 +245,26 @@ describe('agent task layout', () => {
     ]));
     expect(declarations('.agt-compose.is-new-task .agt-compose__row')).toEqual(expect.arrayContaining([
       'margin-top: auto',
-      'padding: 12px 10px 6px',
+      'row-gap: var(--space-1)',
     ]));
     expect(declarations('.agt-compose.is-new-task .agt-compose__input')).toEqual(expect.arrayContaining([
       'font-size: 14px',
       'font-weight: 400',
     ]));
-    expect(css).toMatch(/\.agt-compose\.is-new-task \.agt-compose__chip,[^}]*\.agt-compose\.is-new-task \.chev \{\s*font-size: 14px;\s*font-weight: 400;\s*color: var\(--foreground\)/s);
-    expect(css).toMatch(/\.agt-compose\.is-new-task \.agt-compose__chip,[^}]*\.agt-compose\.is-new-task \.agt-send \{\s*transform: translateY\(2px\)/s);
-    expect(declarations('.agt-compose.is-new-task .agt-attach')).toEqual(expect.arrayContaining([
-      'font: inherit',
-      'color: var(--foreground)',
-      'font-size: 24px',
-      'font-weight: 300',
-      'transform: translateY(-2px)',
+    expect(declarations('.agt-attach')).toEqual(expect.arrayContaining([
+      'width: var(--control-height-sm)',
+      'height: var(--control-height-sm)',
+      'align-items: center',
+      'justify-content: center',
     ]));
-    expect(css).toMatch(/^\.agt-send \{[^}]*font-size: 18px;[^}]*font-weight: 400/m);
+    expect(declarations('.agt-send')).toContain('height: var(--control-height)');
     expect(declarations('.agt-compose__row')).toContain('align-items: center');
     expect(declarations('.agt-attach')).not.toContain('align-self: flex-end');
 
     const markup = renderList([]);
     expect(markup).not.toContain('Branch the task starts from');
-    expect(markup).toContain('placeholder="Let&#x27;s ship something"');
+    expect(markup).toContain('placeholder="Describe a task…"');
+    expect(markup).toContain('lucide-paperclip');
   });
 
   it('keeps the composer controls on one line and truncates labels in a narrow pane', () => {
@@ -1950,7 +1948,7 @@ describe('agent task detail', () => {
     const connecting = body({ task: task('t-1', 'OPEN', 'x'), connection: 'connecting' });
     expect(connecting).toContain('placeholder="Connecting\u2026"');
     expect(connecting).not.toContain('aria-label="Show or hide the side panel"');
-    expect(body({ connection: 'open' })).toContain('placeholder="Let&#x27;s ship something"');
+    expect(body({ connection: 'open' })).toContain('placeholder="Send a follow-up…"');
   });
 
   it('keeps a healthy connection out of the header and conversation', () => {
@@ -2048,7 +2046,7 @@ describe('task list tabs, today cards, older rows and row actions', () => {
     expect(markup).toContain('lucide-chevron-right');
     // A development task starts in the composer anchored under the list.
     expect(typeTab(markup, 'All')).toEqual({ selected: true, count: 4, needsYou: false });
-    expect(markup).toContain('>+ New task</button>');
+    expect(markup).toContain('>New task</button>');
     expect(markup).toContain('aria-label="Describe a task"');
   });
 
@@ -2059,10 +2057,12 @@ describe('task list tabs, today cards, older rows and row actions', () => {
     expect(markup).not.toContain('repository issue reading');
     expect(markup).toContain('aria-label="Restore task: Explain the query planner"');
     expect(markup).not.toContain('aria-label="Describe a task"');
-    expect(markup).not.toContain('+ New task');
+    expect(markup).not.toContain('>New task</button>');
 
     const empty = renderList(rows.slice(0, 2), { now: noon, initialTab: 'archived' });
-    expect(empty).toContain('Nothing archived');
+    expect(empty).toContain('No archived tasks.');
+    expect(empty).not.toContain('class="agt-type-tab__count"');
+    expect(empty).toContain('<details class="agt-archive-info"><summary>When are tasks archived?</summary>');
     expect(empty).toContain('Tasks without local changes archive after 7 idle days with no pull request,');
     expect(empty).toContain('14 idle days with an open pull request, or 1 idle day once all their pull requests have closed or merged.');
   });
@@ -2136,11 +2136,11 @@ describe('task list tabs, today cards, older rows and row actions', () => {
     expect(reviews.match(/class="card agt-item-card"/g)).toHaveLength(1);
     expect(reviews).toContain('title="View inside workspace"');
     expect(reviews).not.toContain('>hello<');
-    expect(reviews).toContain('>+ Review a pull request</button>');
+    expect(reviews).toContain('>Review a pull request</button>');
 
     const cherryPicks = renderList(rows, { now: noon, initialType: 'cherry' });
     expect(cherryPicks).toContain('No tasks of this type yet.');
-    expect(cherryPicks).toContain('>+ New cherry-pick</button>');
+    expect(cherryPicks).toContain('>New cherry-pick</button>');
   });
 
   it('offers Archive or Restore in the title menu beside Mark complete', () => {

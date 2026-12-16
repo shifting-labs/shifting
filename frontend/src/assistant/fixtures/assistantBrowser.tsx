@@ -2042,8 +2042,8 @@ async function centersTheSendArrow(): Promise<void> {
     const arrow = element<SVGElement>('svg', send, 'The send button draws its arrow').getBoundingClientRect();
     const off = Math.max(Math.abs(arrow.left + arrow.width / 2 - box.left - box.width / 2), Math.abs(arrow.top + arrow.height / 2 - box.top - box.height / 2));
     const radius = getComputedStyle(send).borderRadius;
-    assert(!send.disabled && box.width === 30 && box.height === 30 && radius === '50%' && off <= 0.5,
-      `The send is a round 30px button with its arrow centered: ${box.width}×${box.height}, radius ${radius}, arrow off by ${off}px`);
+    assert(!send.disabled && box.width === 32 && box.height === 32 && radius === '50%' && off <= 0.5,
+      `The send is a round 32px button with its arrow centered: ${box.width}×${box.height}, radius ${radius}, arrow off by ${off}px`);
     // A highlighted @word shows the keyword layer under the draft, which must take the draft's own box or the caret leaves the text.
     changeInput(input, '@dev sas');
     await settle();
@@ -3346,8 +3346,8 @@ function realLengthViews(): { work: WorkItem[]; recap: RecapDto; lately: LatelyD
 }
 
 /**
- * The frame keeps its place whatever it holds: several cards, one or none, and every tab. Each card is at least 416px and grows with what it
- * holds. A card's actions end at the frame's bottom, and the buttons beside the tabs step through the cards both ways.
+ * Decide keeps its place with several cards, one or none. Other tabs start where its preview was. Each card is at least 416px and grows
+ * with what it holds. A card's actions end at the frame's bottom, and the buttons beside the tabs step through the cards both ways.
  */
 async function keepsTheCardFrameInPlace(): Promise<void> {
   const view = upFrontFixture({ question: false, waiting: [QUEUE_REVIEW, QUEUE_MERGE, QUEUE_CHANGES], ...realLengthViews() });
@@ -3369,12 +3369,12 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
     const firstFoot = foot();
     assert(Math.round(frame().getBoundingClientRect().height) === 416, `The frame is 416px tall: ${first}`);
     assert(frame().scrollWidth <= frame().clientWidth, `Nothing in the frame scrolls sideways: ${frame().scrollWidth}/${frame().clientWidth}`);
-    const next = element<HTMLElement>('.upfront-next', view.host, 'The next card shows behind the open one');
-    assert(next.getBoundingClientRect().top < frame().getBoundingClientRect().top && next.getBoundingClientRect().bottom > frame().getBoundingClientRect().top,
-      'The next card shows above the frame and runs behind it');
-    assert(document.elementFromPoint(next.getBoundingClientRect().left + 60, frame().getBoundingClientRect().top + 6)?.closest('.upfront__body') !== null,
-      'The open card covers the next one');
-    assert(view.host.querySelector('.upfront__beyond') !== null, 'The edge of the third card shows behind that');
+    const next = element<HTMLButtonElement>('button.upfront-next', view.host, 'The next decision has a preview');
+    const preview = next.getBoundingClientRect();
+    const bounds = frame().getBoundingClientRect();
+    assert(preview.height === 32 && preview.bottom <= bounds.top && preview.left === bounds.left && preview.width === bounds.width,
+      'The compact preview sits entirely above the current decision, aligned to the frame');
+    assert(next.contains(document.elementFromPoint(preview.left + 60, preview.bottom - 2)), 'The entire preview is clickable');
 
     const order = [shown()];
     for (let at = 0; at < 2; at += 1) {
@@ -3389,13 +3389,14 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
     await step('Previous card');
     assert(shown() === order[2], `Before the first card comes the last: ${shown()}, expected ${order[2]}`);
 
-    const place = (shape: string) => shape.slice(0, shape.lastIndexOf(','));
     const tall = () => Math.round(frame().getBoundingClientRect().height);
     for (const tab of ['today', 'work', 'updates', 'week', 'decide']) {
       element<HTMLButtonElement>(`.upfront__tab.is-${tab}`, view.host, `The window has the ${tab} tab`).click();
       await settle();
       // Decide's cards here fit its usual size; the other cards grow with what they hold.
-      assert(tab === 'decide' ? box() === first : place(box()) === place(first) && tall() >= 416, `The frame keeps its place on ${tab}: ${box()}, was ${first}`);
+      const current = frame().getBoundingClientRect();
+      assert(tab === 'decide' ? box() === first : current.top === preview.top && current.left === bounds.left && current.width === bounds.width && tall() >= 416,
+        `The frame uses the preview space on ${tab}: ${box()}, was ${first}`);
       assert(frame().scrollWidth <= frame().clientWidth, `Nothing scrolls sideways on ${tab}: ${frame().scrollWidth}/${frame().clientWidth}`);
       if (tab !== 'decide') {
         // Each is one card in the frame: its long parts scroll inside it, and its buttons stay at its foot.
@@ -3429,7 +3430,7 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
     view.queue([QUEUE_REVIEW]);
     await settle();
     assert(box() === first && foot() === firstFoot && view.host.querySelector('.upfront-next') === null && view.host.querySelector('[aria-label="Next card"]') === null,
-      `With one card nothing shows behind it and nothing moves: ${box()} ${foot()}`);
+      `With one card the preview goes away and nothing moves: ${box()} ${foot()}`);
     view.queue([]);
     await settle();
     assert(box() === first, `With nothing to decide the frame stays: ${box()}, was ${first}`);
@@ -3608,9 +3609,10 @@ async function sendsThePickedAnswerAfterItsUndo(): Promise<void> {
     assert(element<HTMLElement>('.home-today__pick', aside.host, 'Today shows a card').getAttribute('aria-label') === AGENDA.items[0].title
       && line.textContent?.startsWith('3') === true && line.textContent.includes(AGENDA.items[1].title) && line.textContent.endsWith('Reviewing'),
       `The next pick leads while the review runs: ${aside.host.textContent}`);
-    const count = element<HTMLElement>('.home-today__done', aside.host, 'Today counts what is handled');
-    assert(count.title === '2 of today’s 3 picks handled · 1 tomorrow · 1 running' && count.textContent === '2/31' && count.querySelector('.assistant-state__spin') !== null
-      && aside.host.querySelector('.upfront__tab.is-today .upfront__tab-count')?.textContent === '2/3', `Tomorrow and a running review count as handled: ${count.title}`);
+    const tab = element<HTMLButtonElement>('.upfront__tab.is-today', aside.host, 'The Today tab counts what is handled');
+    const running = element<HTMLElement>('.home-today__running', aside.host, 'Today names the running picks');
+    assert(tab.title === '2 of today’s 3 picks handled · 1 tomorrow · 1 running' && tab.querySelector('.upfront__tab-count')?.textContent === '2/3'
+      && running.textContent === '1 running' && running.querySelector('.assistant-state__spin') !== null, `Tomorrow and a running review count as handled: ${tab.title}`);
     // The band under the buttons, which hides what passes under them while they stick, never covers the first row at rest.
     const foot = element<HTMLElement>('.home-today > footer', aside.host, 'The pick has its buttons');
     const row = line.getBoundingClientRect();
@@ -3807,8 +3809,8 @@ async function runsMyWorkSteps(): Promise<void> {
     await settle();
     const card = () => element<HTMLElement>('.home-work', view.host, 'My work shows');
     assert(card().querySelector('.home-work__line')?.textContent === '1 needs you, and 1 is ready to merge.'
-      && JSON.stringify([...card().querySelectorAll('.home-work__count')].map(each => each.textContent)) === '["4","4","4","4"]',
-      `It says what its steps wait on, and counts each stage: ${card().textContent?.slice(0, 160)}`);
+      && JSON.stringify([...card().querySelectorAll('.home-work__lane-name .home-work__count')].map(each => each.textContent)) === '["4","4","5","5"]',
+      `Stage headings count all rows, including the separate fix and merge steps: ${card().textContent?.slice(0, 160)}`);
     const rows = () => [...card().querySelectorAll<HTMLElement>('.home-work__step')].map(row => [row.querySelector('.home-work__title')?.textContent,
       row.querySelector('.home-work__why')?.textContent, row.querySelector(':scope > button:last-child')?.textContent]);
     assert(JSON.stringify(rows()) === JSON.stringify([['Route reads by client tags', 'sam requested changes', 'Fix it'], ['Retry the commit on conflict', 'Approved, and checks pass', 'Merge']]),

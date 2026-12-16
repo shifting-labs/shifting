@@ -99,8 +99,8 @@ export default function ThisMacTab() {
 
   return (
     <>
-      <section className="rs-tiles" aria-label="This Mac now">
-        <div className="rs-card rs-tile" title="Processes running or waiting for a core, averaged over the last minute">
+      <section className="rs-card rs-tiles" aria-label="This Mac now">
+        <div className="rs-tile" title="Processes running or waiting for a core, averaged over the last minute">
           <div className="rs-tile__row">
             <div className="rs-tile__head"><Activity size={14} aria-hidden="true" />Load</div>
             {verdict && <span className={`rs-chip is-${verdict.tone}`}>{verdict.label}</span>}
@@ -109,13 +109,13 @@ export default function ThisMacTab() {
           {mac && <div className="rs-loads rs-num"><span title="Average over 5 minutes">5 min {load(mac.load[1])}</span><span title="Average over 15 minutes">15 min {load(mac.load[2])}</span></div>}
           <Spark values={loadHistory} top={Math.max(mac?.cores ?? 1, ...loadHistory) * 1.1} />
         </div>
-        <div className="rs-card rs-tile" title="Share of all cores busy, split into apps and the macOS kernel">
+        <div className="rs-tile" title="Share of all cores busy, split into apps and the macOS kernel">
           <div className="rs-tile__head"><Cpu size={14} aria-hidden="true" />CPU</div>
           <div className="rs-tile__value"><b>{cpu ? whole(cpu.apps + cpu.system) : '—'}</b><span className="rs-sub">busy</span></div>
           <Bar parts={cpuParts} label={cpuParts.map(part => `${part.name} ${whole(part.amount)}`).join(', ')} />
           <Key parts={cpuParts.map(part => ({ ...part, value: whole(part.amount) }))} />
         </div>
-        <div className="rs-card rs-tile rs-tile--wide" title="Memory apps can still get without macOS swapping, and how hard macOS is working to free memory">
+        <div className="rs-tile rs-tile--wide" title="Memory apps can still get without macOS swapping, and how hard macOS is working to free memory">
           <div className="rs-tile__row">
             <div className="rs-tile__head"><MemoryStick size={14} aria-hidden="true" />Memory</div>
             {mac?.pressure && <span className={`rs-chip is-${PRESSURE_TONE[mac.pressure]}`}>Pressure {mac.pressure}</span>}
@@ -127,7 +127,7 @@ export default function ThisMacTab() {
           <Bar parts={memoryParts} label={memoryParts.map(part => `${part.name} ${bytes(part.amount) || 'none'}`).join(', ')} />
           <Key parts={memoryParts.map(part => ({ ...part, value: bytes(part.amount) || '—' }))} />
         </div>
-        <div className="rs-card rs-tile" title="Free space on the disk that holds your home folder">
+        <div className="rs-tile" title="Free space on the disk that holds your home folder">
           <div className="rs-tile__head"><HardDrive size={14} aria-hidden="true" />Disk</div>
           <div className="rs-tile__value"><b>{disk ? bytes(disk.freeBytes) || '0 MB' : '—'}</b>{disk && <span className="rs-sub">free of {bytes(disk.totalBytes)}</span>}</div>
           <Bar parts={diskParts} label={diskParts.map(part => `${bytes(part.amount)} ${part.name.toLowerCase()}`).join(', ')} />
@@ -140,14 +140,14 @@ export default function ThisMacTab() {
           <h2>Apps using this Mac</h2>
           {mac && <span className="rs-sub rs-num">{mac.processCount.toLocaleString()} processes · each counts under the app that started it</span>}
         </div>
-        <div className="rs-scroll">
+        <div className="rs-scroll" tabIndex={0} role="region" aria-label="App resource columns">
           <div className="rs-apps" role="table" aria-label="Apps and what they use">
             <div className="rs-ar rs-th2" role="row">
-              <span role="columnheader" style={{ gridColumn: '1 / span 3', paddingLeft: 60 }}>App</span>
+              <span role="columnheader" style={{ gridColumn: '1 / span 3', paddingLeft: 70 }}>App</span>
               {COLUMNS.map(column => (
                 <span key={column.key} role="columnheader" aria-sort={sort === column.key ? 'descending' : 'none'}>
                   <button type="button" className={`rs-sort${sort === column.key ? ' is-on' : ''}`} title={column.title} onClick={() => setSort(column.key)}>
-                    {column.label}<ChevronDown size={12} aria-hidden="true" />
+                    {column.label}<ChevronDown size={14} aria-hidden="true" />
                   </button>
                 </span>
               ))}

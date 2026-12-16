@@ -12,13 +12,13 @@
  * limitations under the License.
  */
 import type { CSSProperties, ReactNode } from 'react';
-import { ArrowRight, Check, CircleAlert, CircleCheck, CircleX, FolderPen, GitCommitHorizontal, MessageCircleQuestion, RotateCcw, Sparkles, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { Check, CircleAlert, CircleCheck, CircleX, FolderPen, GitCommitHorizontal, MessageCircleQuestion, RotateCcw, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { Button } from '@shifting/ui/slate';
 import Avatar from '../Avatar';
 import { useNow } from '../useNow';
 import '../css/home-cards.css';
 
-/** What a card on Home is, as its header says it: an icon in a tile, tinted only when it warns, failed or is good news, beside its name. */
+/** The header icon carries color only for a warning, failure or good news. */
 export type CardKind = { label: string; icon: LucideIcon; tone?: 'warning' | 'bad' | 'good' };
 
 /** A card's header: what it is, what it is about, which opens it, then how long it has waited or has left. */
@@ -52,7 +52,7 @@ export function CardHead({ kind, lead, source, tip, onOpen, children, meta }: {
 
 /** Words an agent wrote about the change, named as such. */
 export function AiSummary({ children }: { children: ReactNode }) {
-  return <div className="home-summary"><span className="home-summary__label"><Sparkles size={14} aria-hidden="true" />AI summary</span><p>{children}</p></div>;
+  return <div className="home-summary"><span className="home-summary__label">AI summary</span><p>{children}</p></div>;
 }
 
 /** Asks about one line of a card: the composer shows the line over the words. */
@@ -150,10 +150,9 @@ export function CommitsAndChecks({ commits, checks, onAsk }: {
           ))}
         </div>
       )}
-      {commits.length > 0 && checks.length > 0 && <ArrowRight size={16} className="home-ci__then" aria-hidden="true" />}
       {checks.length > 0 && (
         <div className="home-ci__box is-failed">
-          <span className="home-ci__label">Failed</span>
+          <span className="home-ci__label">Failed checks</span>
           {checks.map(check => <span key={check} className="home-ci__check" title={check}><CircleX size={16} aria-hidden="true" /><span>{check}</span>
             {onAsk !== undefined && <AskLine label={`Ask about ${check}`} onAsk={() => onAsk(`Failed check: ${check}`)} />}</span>)}
         </div>
@@ -169,7 +168,7 @@ export function MergeFacts({ facts }: { facts: readonly { value?: string; name: 
     <div className="home-merge" role="list" aria-label="What a merge needs">
       {facts.map(fact => (
         <div key={fact.name} role="listitem"><CircleCheck size={16} aria-hidden="true" />
-          <span>{fact.value !== undefined && <span className="home-merge__value">{fact.value}</span>}<span className={fact.value === undefined ? undefined : 'home-merge__name'}>{fact.name}</span></span>
+          <span>{fact.value !== undefined && <span className="home-merge__value">{fact.value} </span>}<span className={fact.value === undefined ? undefined : 'home-merge__name'}>{fact.name}</span></span>
         </div>
       ))}
     </div>

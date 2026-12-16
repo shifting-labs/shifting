@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Paperclip } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { ModelOptionDto, ModelProviderDto } from '../types';
 import { ModelPicker } from './ModelPicker';
@@ -40,7 +41,7 @@ export default function ComposerModelControls({
 }) {
   return <>
     <button type="button" className="agt-attach" aria-label="Attach an image" title={attachTitle}
-      disabled={!attachEnabled || disabled || onAttach === undefined} onClick={onAttach}>+</button>
+      disabled={!attachEnabled || disabled || onAttach === undefined} onClick={onAttach}><Paperclip size={16} aria-hidden="true" /></button>
     {providers !== undefined && laneId !== undefined && onSelectProvider !== undefined && <ProviderPicker
       providers={providers} selectedId={laneId} onSelect={onSelectProvider} onOpenSettings={onOpenSettings} disabled={disabled} />}
     {automation}

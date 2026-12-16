@@ -144,6 +144,7 @@ describe('agent home and overview', () => {
     expect(markup).toContain('<h1>Overview</h1>');
     // The chip over the composer names where new tasks start.
     expect(markup).toContain('title="riley/repository · tasks start in this repo"');
+    expect(markup).toContain('class="agt-repo-chip__name">riley/repository</span>');
     expect(markup).not.toContain('What should the agent do');
     expect(markup).not.toContain('❋');
     expect(markup.match(/class="agt-start"/g)).toHaveLength(2);

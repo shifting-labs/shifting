@@ -84,5 +84,8 @@ export function checkLayout() {
   const page = element<HTMLElement>('.usage-page', document, 'Missing page');
   assert(page.getBoundingClientRect().right <= innerWidth, 'The page leaves the window');
   assert(scroll.scrollWidth === scroll.clientWidth, 'The page overflows sideways');
+  for (const label of page.querySelectorAll<HTMLElement>('.usage-bu-top > span, .usage-verdict')) {
+    assert(label.scrollWidth <= label.clientWidth + 1, `The chart cuts off ${label.textContent}`);
+  }
   return true;
 }

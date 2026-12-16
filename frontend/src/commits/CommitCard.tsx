@@ -101,8 +101,8 @@ function CopySha({ sha }: { sha: string }) {
       }}
     >
       {copied
-        ? <><span>Copied</span><Check size={12} aria-hidden="true" /></>
-        : <><span>{shortSha(sha)}</span><Copy size={12} aria-hidden="true" /></>}
+        ? <><span>Copied</span><Check size={14} aria-hidden="true" /></>
+        : <><span>{shortSha(sha)}</span><Copy size={14} aria-hidden="true" /></>}
     </button>
   );
 }
@@ -147,7 +147,10 @@ export default function CommitCard({
         />
       )}
       <div className="cmt-commit-main">
-        <div className="cmt-commit-title">{commit.title}</div>
+        <button type="button" className="cmt-commit-title" title={commit.title}
+          aria-current={viewed ? 'true' : undefined} aria-pressed={dense ? selected : undefined}>
+          {commit.title}
+        </button>
         <div className="cmt-commit-meta">
           <CommitByline commit={commit} />
         </div>
@@ -162,7 +165,7 @@ export default function CommitCard({
                 onOpenPullRequest(pullRequestNumber);
               }}
             >
-              <GitPullRequest size={12} aria-hidden="true" />
+              <GitPullRequest size={14} aria-hidden="true" />
               #{pullRequestNumber}
             </button>
             {pullRequestTitle !== null && (pullRequestRepo

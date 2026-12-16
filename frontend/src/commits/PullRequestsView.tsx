@@ -124,7 +124,7 @@ export default function PullRequestsView({ workspaceId, slug, query, selected, l
               <div className="cmt-merged-meta">{slug}#{selected}{chosen ? ` · ${merged(chosen)}` : ''}</div>
               <p className="cmt-merged-note">Shifting proves which commits this pull request landed, then previews exactly those.</p>
               <Button variant="outline" size="sm" type="button" onClick={() => onOpenPullRequest(selected)}>
-                <ExternalLink size={12} aria-hidden="true" />
+                <ExternalLink size={14} aria-hidden="true" />
                 Open pull request
               </Button>
             </div>

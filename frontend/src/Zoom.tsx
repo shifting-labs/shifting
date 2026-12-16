@@ -35,11 +35,8 @@ export type ZoomControls = {
   close: () => void;
 };
 
-/**
- * One zoom layer over the page or layer that opened it: a card by default, the whole window when
- * full. Escape leaves the layer from either state instead of unwinding it one step at a time.
- */
-export function useZoom(onClose: () => void, open = true): ZoomControls & { cardClass: string; page: boolean } {
+/** Escape closes a card from either size. Both sizes leave the work list usable. */
+export function useZoom(onClose: () => void, open = true): ZoomControls & { cardClass: string } {
   const [full, setFull] = useState(false);
   const covered = useContext(LayerCovered);
   const page = useContext(ZoomAsPage);
@@ -58,8 +55,7 @@ export function useZoom(onClose: () => void, open = true): ZoomControls & { card
     window.addEventListener('keydown', leave);
     return () => window.removeEventListener('keydown', leave);
   }, [close, covered, open, page]);
-  // A page takes every full-size rule, and is-page moves its left edge past the work list.
-  return { full: full || page, page, close, toggle: () => setFull(value => !value), cardClass: `zoom-card${page ? ' is-full is-page' : full ? ' is-full' : ''}` };
+  return { full: full || page, close, toggle: () => setFull(value => !value), cardClass: `zoom-card${page ? ' is-full is-page' : full ? ' is-full' : ''}` };
 }
 
 /** The backdrop that dims the page under a card; full screen covers that page itself. */

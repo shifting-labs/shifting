@@ -14,7 +14,7 @@
 import { Button } from '@shifting/ui/slate';
 import { useAsyncAction } from '../useAsyncAction';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type UIEvent as ReactUIEvent } from 'react';
-import { ChevronDown, ChevronRight, Ellipsis, GitCommitHorizontal } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Ellipsis, GitCommitHorizontal } from 'lucide-react';
 import type { DiffFileDto, GitCommitDto, GitDiffFileDto } from '../types';
 import { DiffViewer } from '../pulls/PullChanges';
 import { linkIssueNumbers } from '../pulls/MarkdownBody';
@@ -345,14 +345,16 @@ export default function HistoryView({
 
                     {single !== null && single.sha === commit.sha && canRewrite && (
                       <div className="cmt-inline-editor">
-                        <div className="cmt-editor-label">COMMIT MESSAGE</div>
+                        <div className="cmt-editor-label">Commit message</div>
                         <input
                           className="cmt-editor-title"
+                          aria-label="Commit title"
                           value={editTitle ?? single.title}
                           onChange={event => { setEditTitle(event.target.value); setNotice(null); }}
                         />
                         <textarea
                           rows={4}
+                          aria-label="Commit description"
                           value={editBody ?? single.body}
                           onChange={event => { setEditBody(event.target.value); setNotice(null); }}
                         />
@@ -366,7 +368,7 @@ export default function HistoryView({
                             Update message
                           </Button>
                           <button type="button" disabled={busy} onClick={resetDrafts}>Discard</button>
-                          {notice && <span className="cmt-editor-notice">✓ {notice}</span>}
+                          {notice && <span className="cmt-editor-notice" role="status"><Check size={14} aria-hidden="true" />{notice}</span>}
                         </div>
                       </div>
                     )}
@@ -379,9 +381,10 @@ export default function HistoryView({
                             {shortSha(commits[span.hi].sha)}…{shortSha(commits[span.lo].sha)}
                           </span>
                         </div>
-                        <div className="cmt-editor-label">COMBINED MESSAGE</div>
+                        <div className="cmt-editor-label">Combined message</div>
                         <textarea
                           rows={6}
+                          aria-label="Combined message"
                           value={squashDraft ?? squashMessage(spanCommits)}
                           onChange={event => { setSquashDraft(event.target.value); setNotice(null); }}
                         />
@@ -395,7 +398,7 @@ export default function HistoryView({
                             Squash {spanCommits.length} commits
                           </Button>
                           <button type="button" disabled={busy} onClick={clearSelection}>Clear selection</button>
-                          {notice && <span className="cmt-editor-notice">✓ {notice}</span>}
+                          {notice && <span className="cmt-editor-notice" role="status"><Check size={14} aria-hidden="true" />{notice}</span>}
                         </div>
                         <div className="cmt-hint">The combined range diff is shown on the right.</div>
                       </div>

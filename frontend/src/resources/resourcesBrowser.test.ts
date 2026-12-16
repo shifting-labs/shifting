@@ -27,6 +27,11 @@ it('shows tasks, their details, the clean-up and this Mac, keeps unpushed work u
       await untilWidth(700);
       await window.webContents.executeJavaScript('ResourcesTests.checkLayout()');
       if (process.env.SHIFTING_RESOURCES_CAPTURE) require('fs').writeFileSync(process.env.SHIFTING_RESOURCES_CAPTURE + '-narrow.png', (await window.webContents.capturePage()).toPNG());
+      window.setSize(620, 1000);
+      await untilWidth(620);
+      await window.webContents.executeJavaScript('ResourcesTests.checkLayout()');
+      window.setSize(700, 1000);
+      await untilWidth(700);
       await window.webContents.executeJavaScript("ResourcesTests.showTab('Shifting').then(() => ResourcesTests.checkLayout())");
       if (process.env.SHIFTING_RESOURCES_CAPTURE) require('fs').writeFileSync(process.env.SHIFTING_RESOURCES_CAPTURE + '-narrow-shifting.png', (await window.webContents.capturePage()).toPNG());`,
   });

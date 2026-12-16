@@ -24,7 +24,7 @@ import { useTaskSuggestions } from './useTaskSuggestions';
 import { editReferenceDraft, referenceDraft, removeReferenceDraft, type ComposerReference } from './composerReference';
 import { notifyJiraChanged, type JiraIssue } from '../jira/contracts';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Archive, ArchiveRestore, Check, Circle, Link2, LoaderCircle, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, Check, Circle, Link2, LoaderCircle, Plus, Trash2 } from 'lucide-react';
 import { DeleteTasksDialog } from './DeleteTasksDialog';
 import { Chevron } from '../Chevron';
 import RepoAvatar from '../RepoAvatar';
@@ -894,6 +894,7 @@ export function ComposerDock({ repository, chips, children }: {
             {repository !== undefined && (
               <span className="agt-repo-chip" title={`${repository} · tasks start in this repo`}>
                 <RepoAvatar owner={owner} repo={repo} size={18} />
+                <span className="agt-repo-chip__name">{repository}</span>
               </span>
             )}
             {chips}
@@ -1030,7 +1031,7 @@ export function TaskComposer({
         </div>
       )}
       {sourceAttachment}
-      <Composer {...suggestions.inputProps} className="is-new-task" inputRef={inputRef} aria-label="Describe a task" placeholder="Let's ship something"
+      <Composer {...suggestions.inputProps} className="is-new-task" inputRef={inputRef} aria-label="Describe a task" placeholder="Describe a task…"
         value={visibleDraft} disabled={disabled} busy={busy || asking} onSubmit={submit}
         inlineHighlights={[...(selected === null || reference === null ? [] : [{
           start: selected.start, end: selected.end, className: 'agt-compose__reference',
@@ -1285,13 +1286,15 @@ export function AgentTaskList({
             </div>
             {active && (type === 'review' ? availability.review : availability.any) && type !== 'linked' && (
               <button type="button" className="agt-type-new" onClick={startNew}>
-                + {TASK_TYPES[type === 'all' ? 'dev' : type].newLabel}
+                <Plus size={16} aria-hidden="true" />{TASK_TYPES[type === 'all' ? 'dev' : type].newLabel}
               </button>
             )}
           </div>
           <div className="agt-type-tabs__list" role="tablist" aria-label="Task types">
-            {TYPE_TABS.map((key) => (
-              <button
+            {TYPE_TABS.map((key) => {
+              const matching = shelf.filter(item => inType(item, key));
+              const count = key === 'linked' ? linkedShelf.length : matching.length;
+              return <button
                 key={key}
                 type="button"
                 role="tab"
@@ -1301,10 +1304,10 @@ export function AgentTaskList({
               >
                 <span className={`agt-type-tab__icon is-${key}`}>{key === 'linked' ? <Link2 size={14} /> : <TaskTypeIcon type={key} />}</span>
                 {key === 'linked' ? 'Linked work' : key === 'all' ? 'All' : TASK_TYPES[key].label}
-                <span className="agt-type-tab__count">{key === 'linked' ? linkedShelf.length : shelf.filter((item) => inType(item, key)).length}</span>
-                {shelf.some((item) => inType(item, key) && item.state.label === 'Needs you') && <span className="agt-type-tab__needs" title="Needs you" />}
-              </button>
-            ))}
+                {count > 0 && <span className="agt-type-tab__count">{count}</span>}
+                {matching.some(item => item.state.label === 'Needs you') && <span className="agt-type-tab__needs" title="Needs you" />}
+              </button>;
+            })}
           </div>
         </div>
         {selecting && (
@@ -1335,12 +1338,13 @@ export function AgentTaskList({
         {type !== 'linked' && !loading && visible.length === 0 && (active ? (
           <div className="agt-items-empty">{type === 'all' ? 'No tasks yet.' : 'No tasks of this type yet.'}</div>
         ) : (
-          <div className="agt-empty-hero">
-            <div className="agt-empty-hero__title">Nothing archived</div>
-            <div className="agt-muted">
-              Archive a task from the Active tab. Tasks without local changes archive after 7 idle days with no pull request,
-              14 idle days with an open pull request, or 1 idle day once all their pull requests have closed or merged.
-            </div>
+          <div className="agt-items-empty">
+            <span>{type === 'all' ? 'No archived tasks.' : 'No archived tasks of this type.'}</span>
+            <details className="agt-archive-info">
+              <summary>When are tasks archived?</summary>
+              <p>Tasks without local changes archive after 7 idle days with no pull request,
+                14 idle days with an open pull request, or 1 idle day once all their pull requests have closed or merged.</p>
+            </details>
           </div>
         ))}
         <div className={`agt-items${selecting ? ' has-selection' : ''}`}>

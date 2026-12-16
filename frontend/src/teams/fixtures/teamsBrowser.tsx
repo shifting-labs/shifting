@@ -24,9 +24,7 @@ import TeamsPage from '../TeamsPage';
 import { membersOf } from '../activity';
 import type { TeamActivityEvent, TeamActivityQuery, TeamActivitySnapshot, TeamCircle, TeamDirectory, TeamMember, TeamStatistics } from '../types';
 import { GITHUB_ACCOUNT_CHANGED } from '../useTeams';
-import '../../css/base.css';
-import '../../css/home.css';
-import '../../css/pulls.css';
+import '../../index.css';
 
 const noOp = () => {};
 const alice: TeamMember = { remoteId: 101, login: 'alice', name: 'Alice Chen', avatarUrl: '' };
@@ -291,7 +289,7 @@ async function mount(initial: TeamDirectory | TeamDirectory[] = seededDirectory(
 
 async function firstUse() {
   const f = await mount(account([]));
-  assert(text().includes('Keep the people you review close') && document.querySelector('.cir-switcher') === null, 'No circles must explain circles without a switcher');
+  assert(text().includes('Only you can see your circles') && document.querySelector('.cir-switcher') === null, 'First use explains privacy without a circle switcher');
   assert(document.querySelector('[aria-label="Account"]') === null, 'One account needs no account choice');
   await click('Trusted OSS');
   assert(document.querySelector<HTMLInputElement>('[aria-label="Circle name"]')?.value === 'Trusted OSS', 'A suggested name must prefill the dialog');

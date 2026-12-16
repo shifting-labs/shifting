@@ -57,6 +57,7 @@ async function startsFromDay(): Promise<void> {
     stepUp: null, lesson: null, lessons: {}, stories: {}, reads: {},
   };
   let refuse = true;
+  let offline = false;
   const starts: string[] = [];
   const reviews: string[] = [];
   const marks: string[] = [];
@@ -64,7 +65,10 @@ async function startsFromDay(): Promise<void> {
   const previous = window.bridge;
   const bridge: Partial<Bridge> = {
     ...CALENDAR,
-    getCalendarDays: async () => ({ today, days: [] }),
+    getCalendarDays: async () => {
+      if (offline) throw new Error('Offline');
+      return { today, days: [] };
+    },
     getWeeklyReportMarks: async () => [],
     getAgendaToday: async () => agenda,
     openedPick: async () => {},
@@ -94,7 +98,15 @@ async function startsFromDay(): Promise<void> {
   try {
     flushSync(() => root.render(<CalendarPage />));
     assert(button('Day', host).getAttribute('aria-selected') === 'true', 'Calendar opens on today');
+    assert(host.querySelector('.cal-loading')?.getAttribute('role') === 'status', 'The calendar announces the first read');
     await until(() => onGrid(WORK.title) !== null && onGrid(PULL.title) !== null, 'Today’s picks take their place in the free time');
+    offline = true;
+    button('Refresh', host).click();
+    await until(() => host.querySelector('.cal-load-error')?.textContent?.includes('Offline') === true, 'Refresh errors remain visible with cached data');
+    assert(onGrid(WORK.title) !== null, 'A refresh failure keeps the previous calendar visible');
+    offline = false;
+    button('Retry', host).click();
+    await until(() => host.querySelector('.cal-load-error') === null && !button('Refresh', host).disabled, 'Retry clears the error');
     onGrid(WORK.title)?.click();
     await until(() => buttons().includes('Start'), 'A pick opens with its Start action');
 

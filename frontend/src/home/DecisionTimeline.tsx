@@ -116,7 +116,7 @@ export function DecisionTimeline({ selected, events, messages, shown = [] }: {
     {context.length > 0 && <dl className="decision-context" aria-label="Task context">
       {context.map(row => <div key={row.id}><dt>{row.label}</dt><dd><EntryText text={row.text} /></dd></div>)}
     </dl>}
-    <Fold item={selected.work} name="timeline" label="Timeline" hint="Requests, decisions, replies and activity">
+    <Fold item={selected.work} name="timeline" label="Timeline">
       {() => <Timeline key={selected.id} event={selected} current={[...events, ...talk]} {...history} />}
     </Fold>
     {!open && history.error && <p role="status" className="home-fold__note">Couldn’t load task context.</p>}

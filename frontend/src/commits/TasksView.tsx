@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
+import { ChevronRight, Plus } from 'lucide-react';
 import { useAgentAvailability } from '../agents/availability';
 import { BackportChainList, useBackportChains } from '../agents/BackportChains';
 import { useEffect, useMemo, useState } from 'react';
@@ -30,10 +31,10 @@ import { errorMessage } from '../errorMessage';
 const PAGE_SIZE = 10;
 
 const STATE_LABEL: Record<TaskState, string> = {
-  running: 'RUNNING',
-  paused: 'PAUSED',
-  done: 'DONE',
-  canceled: 'CANCELED',
+  running: 'Running',
+  paused: 'Paused',
+  done: 'Done',
+  canceled: 'Canceled',
 };
 
 function taskTitle(execution: CherryPickExecution): string {
@@ -107,13 +108,14 @@ export default function TasksView({ workspaceId, onOpenTask, onNewCherryPick }: 
         </span>
         <div className="cmt-tasks-spacer" />
         {availability.any && <Button size="sm" type="button" className="cmt-btn-green" onClick={onNewCherryPick}>
-          + New cherry-pick
+          <Plus size={14} aria-hidden="true" />New cherry-pick
         </Button>}
-        <div className="cmt-seg">
+        <div className="cmt-seg" role="group" aria-label="Filter tasks">
           {([['all', 'All'], ['open', 'Not done'], ['done', 'Done']] as const).map(([key, label]) => (
             <button
               type="button"
               key={key}
+              aria-pressed={filter === key}
               className={filter === key ? 'is-active' : ''}
               onClick={() => { setFilter(key); setShown(PAGE_SIZE); }}
             >
@@ -143,7 +145,6 @@ export default function TasksView({ workspaceId, onOpenTask, onNewCherryPick }: 
               className="cmt-task-row"
               onClick={() => onOpenTask(task)}
             >
-              <span className={`cmt-task-dot is-${state}`} />
               <span className="cmt-task-id">{task.executionId.slice(0, 8)}</span>
               <span className="cmt-task-main">
                 <span className="cmt-task-title">{taskTitle(task)}</span>
@@ -153,7 +154,7 @@ export default function TasksView({ workspaceId, onOpenTask, onNewCherryPick }: 
                 {completedExecutionItems(task.items)}/{task.items.length}
               </span>
               <span className={`cmt-task-state is-${state}`}>{STATE_LABEL[state]}</span>
-              <span className="cmt-task-chev">›</span>
+              <ChevronRight className="cmt-task-chev" size={16} aria-hidden="true" />
             </button>
           );
         })}

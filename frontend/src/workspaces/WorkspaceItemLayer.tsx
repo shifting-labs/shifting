@@ -40,7 +40,7 @@ export default function WorkspaceItemLayer({ target, onClose }: { target: Target
   return <PullRequestWorkspaceProvider workspaceId={target.workspaceId} server={workspace?.hostingServer}
     repository={workspace === null ? undefined : `${workspace.monitoredOwner}/${workspace.monitoredRepo}`}>
     {!zoom.full && <ZoomScrim onClose={zoom.close} />}
-    <section className={zoom.cardClass} role="dialog" aria-modal={!zoom.page} data-navigation-layer aria-label={target.kind === 'work' ? 'Local work item' : target.kind === 'review' ? 'Review' : 'Task'}>
+    <section className={zoom.cardClass} role="dialog" data-navigation-layer aria-label={target.kind === 'work' ? 'Local work item' : target.kind === 'review' ? 'Review' : 'Task'}>
       {workspace === null ? <>
         {target.kind !== 'work' ? <TaskHeader topbar={target.kind === 'task'} actions={actions} />
           : <header className="pull-detail__header"><div className="pull-detail__toolbar"><div className="pull-detail__header-actions">{actions}</div></div></header>}

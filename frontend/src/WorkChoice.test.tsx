@@ -24,7 +24,7 @@ afterEach(() => { delete (globalThis as { window?: unknown }).window; });
 it('asks a first start where work runs: this Mac, or your Cloud host', () => {
   withBridge({});
   const html = words(renderToStaticMarkup(<WorkChoice />));
-  expect(html).toContain('WELCOME Where should your work run? Your pull requests, tasks and settings live where the work runs.');
+  expect(html).toContain('Where should your work run? Your pull requests, tasks and settings live where the work runs.');
   expect(html).toContain('On this Mac Tasks run here, with your code and agents on this Mac. Shifting downloads its engine first: Java and the '
     + 'backend, about 140 MB. Codex and the editor come the first time you use them. Use this Mac');
   expect(html).toContain('On your Cloud host Your own server runs tasks, even while this Mac sleeps. This Mac keeps only its keys, so there’s nothing more '

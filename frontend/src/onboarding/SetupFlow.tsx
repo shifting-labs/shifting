@@ -17,12 +17,13 @@ import { ArrowLeft, ArrowRight, Check, Monitor, Moon, Sun } from 'lucide-react';
 import HostingOnboarding from '../hosting/HostingOnboarding';
 import { WindowControls } from '../AppSidebar';
 import { agentAvailability, canUseAgent, usableAgentProviders } from '../agents/availability';
-import { AUTOMATION_STEPS, includesLevel, levelIndex } from '../agents/developmentAutomation';
-import { AutomationSlider, CiProviderSelect } from '../agents/AutomationControl';
+import { includesLevel } from '../agents/developmentAutomation';
+import { CiProviderSelect } from '../agents/AutomationControl';
 import { AgentModelControls, type ModelChoice } from '../settings/ModelsPage';
 import { modelEffort } from '../settings/model';
 import { SettingsCard, SettingsRow, Toggle } from '../settings/primitives';
 import { WorkListOpeningCard } from '../settings/PersonalPages';
+import { AutomationLevelRow } from '../settings/WorkflowPage';
 import type { AppPreferencesDto, AppThemeDto, AssistantPermissionsDto, DevelopmentAutomationDto, ModelSettingsDto, SetupPreferencesDto, SetupStep } from '../types';
 import AgentSetup from './AgentSetup';
 import FeaturePreview from './FeaturePreview';
@@ -132,15 +133,14 @@ export default function SetupFlow({ initial, connected, revisit = false, onSaved
   return <div className="setup-shell">
     <aside className="setup-sidebar">
       <WindowControls />
-      <div className="setup-brand">Shifting<span>Your work, together.</span></div>
+      <div className="setup-brand">Shifting</div>
       <ol aria-label="Setup progress">{SETUP_STEPS.map((item, position) => <li key={item.id} aria-current={item.id === step ? 'step' : undefined}>
         <span>{position < index ? <Check size={14} /> : position + 1}</span>{item.label}
       </li>)}</ol>
-      <p>Saved on {keptOn()}.<br />Once finished, setup stays out of your way.</p>
+      <p>Saved on {keptOn()}.</p>
     </aside>
     <main className="setup-main">
-      <header><span className="setup-eyebrow">SET UP YOUR WORKSPACE · {index + 1} OF {SETUP_STEPS.length}</span>
-        <h1 ref={heading} tabIndex={-1}>{current.title}</h1><p>{current.description}</p></header>
+      <header><h1 ref={heading} tabIndex={-1}>{current.title}</h1>{current.description && <p>{current.description}</p>}</header>
       {error !== null && <div className="setup-error" role="alert">{error}{!loaded && <button className="sh-button" type="button" onClick={() => { void load(); }}>Try again</button>}</div>}
       {!loaded && error === null && <p className="setup-loading" role="status">Loading your preferences…</p>}
       {loaded && <div className="setup-body">
@@ -154,7 +154,7 @@ export default function SetupFlow({ initial, connected, revisit = false, onSaved
                 <span className="setup-theme-window"><i /><span><b /><b /><b /></span></span><span><Icon size={16} />{label}{preferences.theme === value && <Check size={16} />}</span>
               </button>)}
           </div>
-          <p className="setup-hint">System follows your Mac’s appearance, including automatic changes.</p>
+          <p className="setup-hint">System follows your Mac’s appearance.</p>
           <WorkListOpeningCard noteClass="setup-hint" />
           <FeaturePreview feature="development" />
         </>}
@@ -163,36 +163,33 @@ export default function SetupFlow({ initial, connected, revisit = false, onSaved
           modelRequest.current += 1; setChecking(false); receiveModels(value);
         }} onError={report} />}
         {step === 'DEFAULTS' && <>
-          {selection !== null && <SettingsCard><SettingsRow title="Development agent" subtitle="Used by new tasks, Today, and Assistant">
+          {selection !== null && <SettingsCard><SettingsRow title="Development agent" subtitle="For new tasks, Today, and Assistant">
             <AgentModelControls agent={{ type: 'DEVELOPMENT', explicit: true, configId: selection.configId, model: selection.model, effort: selection.effort,
               label: selectedProvider?.label ?? '', modelLabel: selectedProvider?.models.find(model => model.id === selection.model)?.name ?? selection.model }}
               settings={{ ...models, providers, apiKeys: [] }} onChoose={setChoice} />
           </SettingsRow></SettingsCard>}
           {!selectionUsable && <p role="status">Connect an available agent to choose your default.</p>}
-          <p className="setup-hint">Review follows Development unless you choose a separate model in Settings. Workspaces can have their own overrides.</p>
+          <p className="setup-hint">Review uses this model by default. You can set separate models for reviews and workspaces in Settings.</p>
           <FeaturePreview feature="development" />
         </>}
         {step === 'AUTOMATION' && <>
-          <SettingsCard><SettingsRow title={AUTOMATION_STEPS[levelIndex(automation.level)].title} subtitle={AUTOMATION_STEPS[levelIndex(automation.level)].description}>
-            <div className="agt-auto-inline">
-              <AutomationSlider value={automation.level} onChange={busy || !ready.development ? undefined : level => setAutomation({ ...automation, level })} />
-            </div>
-          </SettingsRow>
-            {includesLevel(automation.level, 'CI_FIX') && (automation.ciLaneId !== null || ciProviders.length > 1 || ciProviders.length > 0 && !canUseAgent(models, 'DEVELOPMENT', 'CI_AUTOFIX')) && <SettingsRow title="CI repair" subtitle="Choose an agent that supports CI repair">
+          <SettingsCard>
+            <AutomationLevelRow value={automation.level} onChange={busy || !ready.development ? undefined : level => setAutomation({ ...automation, level })} />
+            {includesLevel(automation.level, 'CI_FIX') && (automation.ciLaneId !== null || ciProviders.length > 1 || ciProviders.length > 0 && !canUseAgent(models, 'DEVELOPMENT', 'CI_AUTOFIX')) && <div className="setw-row">
               <CiProviderSelect value={automation.ciLaneId} providers={ciProviders} disabled={busy}
                 onChange={ciLaneId => setAutomation({ ...automation, ciLaneId })} />
-            </SettingsRow>}
+            </div>}
           </SettingsCard>
           {includesLevel(automation.level, 'CI_FIX') && !ciSupported && <p role="status">This agent can’t repair CI. Choose a CI repair agent or an earlier step.</p>}
-          <p className="setup-hint">Each step includes the ones before it. Every task publishes its work as at least a draft PR.</p>
+          <p className="setup-hint">Each step includes the ones before it. Every task publishes at least a draft PR.</p>
           <FeaturePreview feature="automation" />
         </>}
         {step === 'FEATURES' && <div className="setup-features">
-          <section className="setup-feature"><SettingsRow title="Assistant" subtitle="Ask about your day and the work on screen. Uses your model when you send a message.">
+          <section className="setup-feature"><SettingsRow title="Enable Assistant" subtitle="Ask about your day or the work on screen.">
             <Toggle label="Enable Assistant" on={assistantEnabled} disabled={busy || !ready.development} onChange={setAssistantEnabled} />
           </SettingsRow>
             {assistantEnabled && <SettingsCard>
-              <SettingsRow title="Start tasks when I ask" subtitle="Uses the automation preferences you chose.">
+              <SettingsRow title="Start tasks when I ask" subtitle="Uses your task automation settings.">
                 <Toggle label="Assistant can start tasks" on={permissions.startTasks} disabled={busy} onChange={startTasks => setPermissions({ ...permissions, startTasks })} />
               </SettingsRow>
               <SettingsRow title="Answer tasks when I ask" subtitle="Send your replies and answer supported approvals and questions.">

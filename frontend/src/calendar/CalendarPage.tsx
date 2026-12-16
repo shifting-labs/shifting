@@ -52,12 +52,18 @@ function useCalendarRange(from: string, to: string, reread: number) {
   const key = `${from}:${to}`;
   const [range, setRange] = useState<{ key: string; value: CalendarRangeDto } | null>(null);
   const [error, setError] = useState<{ key: string; message: string } | null>(null);
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
     let live = true;
+    let latest = 0;
     const read = () => {
+      const request = ++latest;
+      setLoading(true);
+      setError(null);
       void Promise.resolve().then(() => window.bridge.getCalendarDays(from, to)).then(
-        value => { if (live) setRange({ key, value }); },
-        (failure: unknown) => { if (live) setError({ key, message: errorMessage(failure) }); });
+        value => { if (live && request === latest) setRange({ key, value }); },
+        (failure: unknown) => { if (live && request === latest) setError({ key, message: errorMessage(failure) }); })
+        .finally(() => { if (live && request === latest) setLoading(false); });
     };
     read();
     window.addEventListener('focus', read);
@@ -66,7 +72,7 @@ function useCalendarRange(from: string, to: string, reread: number) {
       window.removeEventListener('focus', read);
     };
   }, [from, to, key, reread]);
-  return { range: range?.key === key ? range.value : null, error: error?.key === key ? error.message : null };
+  return { range: range?.key === key ? range.value : null, error: error?.key === key ? error.message : null, loading };
 }
 
 /** Which calendars show; a change shows at once and is kept when the backend saved it. */
@@ -239,7 +245,7 @@ function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef:
   const [reread, setReread] = useState(0);
   const { from, to } = viewSpan(view, cursor);
   const month = viewSpan('month', cursor);
-  const { range, error } = useCalendarRange(month.from, month.to, reread);
+  const { range, error, loading } = useCalendarRange(month.from, month.to, reread);
   const sources = useSources();
   const meetings = useMeetings(from, to, sources.version);
   const { reminders, changed: remindersChanged } = useReminders(from, to);
@@ -433,7 +439,8 @@ function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef:
         <Button variant="outline" size="sm" type="button" onClick={() => move({ cursor: today })}>Today</Button>
         <div className="cal-top__actions">
           <h2 className="cal-title">{viewTitle(view, cursor)}</h2>
-          <Button variant="ghost" size="icon-sm" type="button" className="cal-quiet" aria-label="Refresh" title="Refresh" onClick={refresh}>
+          <Button variant="ghost" size="icon-sm" type="button" className="cal-quiet" aria-label="Refresh" title="Refresh calendar"
+            aria-busy={loading} disabled={loading} onClick={refresh}>
             <RefreshCw aria-hidden="true" />
           </Button>
           <Button size="sm" variant="outline" type="button" aria-label="Reminder" title="Reminder" onClick={() => setForm({ reminder: null })}><AlarmClock aria-hidden="true" /><span className="cal-label">Reminder</span></Button>
@@ -444,14 +451,17 @@ function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef:
           </Button></span>
         </div>
       </header>
-      {(storyError ?? reportError ?? (data === null ? error : null)) !== null && (
-        <div className="cal-note" role="alert">{storyError ?? reportError ?? error}</div>
-      )}
+      {(storyError ?? reportError) !== null && <div className="cal-note" role="alert">{storyError ?? reportError}</div>}
+      {error !== null && <div className="cal-note cal-load-error" role="alert">
+        <span>{data === null ? 'Couldn’t load the calendar.' : 'Couldn’t refresh. Showing the last loaded calendar.'} {error}</span>
+        <Button variant="outline" size="sm" type="button" onClick={refresh}>Retry</Button>
+      </div>}
       <div className="cal-body">
-        <Sources cursor={cursor} today={today} days={data?.days ?? null} sources={sources.sources} onShow={sources.show}
-onPick={setCursor}
+        <Sources cursor={cursor} today={today} days={data?.days ?? null} sources={sources.sources} onShow={sources.show} onPick={setCursor}
           onMonth={steps => move({ cursor: stepCursor('month', cursor, steps) })} />
-        {gridProps === null ? <main className="cal-main" /> : view === 'day' ? (
+        {gridProps === null ? <main className="cal-main">
+          {error === null && <div className="cal-loading" role="status">Loading calendar…</div>}
+        </main> : view === 'day' ? (
           <DayView {...gridProps} />
         ) : view === 'week' ? (
           <WeekView {...gridProps} from={from} onSelect={setCursor} onOpenDay={openDay} />

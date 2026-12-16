@@ -49,7 +49,7 @@ export default function CliAccountsCard({ providerName = 'Claude', providers, ch
   const canAdd = (providerName === 'Antigravity' ? onAddProfile : onAdd) !== undefined;
   if (accounts.length === 0 && !canAdd) return null;
   return <>
-    <div className="setw-section"><span className="setw-section-title">{providerName} accounts</span></div>
+    {(accounts.length > 0 || repository) && <div className="setw-section"><span className="setw-section-title">{providerName} accounts</span></div>}
     <SettingsCard footer={!canAdd ? undefined : <AddAction label={`Add ${providerName} account`} onClick={() => setAdding(true)} />}>
       {accounts.map(provider => (
         <ProviderRow key={provider.id} provider={provider} checking={checking} account onSignIn={onSignIn} onCheck={onCheck}>
@@ -57,15 +57,13 @@ export default function CliAccountsCard({ providerName = 'Claude', providers, ch
           {repository && onRestrict !== undefined && isAccount(provider.id) && provider.workspaceId == null && (
             <Button variant="outline" type="button" className="setw-btn" disabled={checking} onClick={() => { setRestrictError(null); setRestricting(provider); }}>Use only here</Button>
           )}
-          {onRemove !== undefined && isAccount(provider.id) && <Button variant="outline" type="button" className="setw-btn"
+          {onRemove !== undefined && isAccount(provider.id) && <Button variant="ghost" type="button" className="setw-btn is-quiet" aria-label={'Remove ' + provider.label}
             disabled={checking} onClick={() => setRemoving(provider)}>Remove</Button>}
         </ProviderRow>
       ))}
     </SettingsCard>
-    {repository && <div className="setw-footnote">
-      {providerName !== 'Claude'
-        ? 'After setup, choose the account for Development and Review. Accounts added here belong only to this repository; global accounts remain available here.'
-        : 'Adding an account selects it for Development and Review in this repository. Repository accounts are hidden and cannot run in other repositories. Global accounts remain available here.'}
+    {repository && canAdd && providerName === 'Claude' && <div className="setw-footnote">
+      Adding a Claude account automatically selects it for Development and Review here.
     </div>}
     {adding && providerName === 'Antigravity' && onAddProfile !== undefined && <AddProfileDialog onAdd={onAddProfile} onCancel={() => setAdding(false)} />}
     {adding && providerName !== 'Antigravity' && onAdd !== undefined && <AddCliAccountDialog providerName={providerName} onAdd={onAdd} onCancel={() => setAdding(false)} />}

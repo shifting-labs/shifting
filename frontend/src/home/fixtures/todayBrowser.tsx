@@ -416,7 +416,11 @@ async function reviewStartsFromItsPick(): Promise<void> {
     running = [reviewTask('RUNNING')];
     await reread();
     assert(card().classList.contains('is-working'), 'The running list takes over from the click');
-    flushSync(() => button(card(), 'Fold').click());
+    const number = element('.pick-number', card());
+    const fold = button(card(), 'Fold');
+    assert(number.clientWidth >= number.scrollWidth && fold.getBoundingClientRect().right <= card().getBoundingClientRect().right,
+      'The Reviewing badge leaves the pull request number and Fold visible inside the card');
+    flushSync(() => fold.click());
     const folded = element<HTMLElement>(`.pick-row[data-pick="${ITEMS[0].ref}"]`, view.host, 'Fold leaves the working pick a line');
     const plainRow = element<HTMLElement>(`.pick-row[data-pick="${ITEMS[1].ref}"]`, view.host, 'The other picks stay lines');
     assert(cards(view.host).length === 0 && folded.classList.contains('is-working') && getComputedStyle(folded).backgroundColor !== getComputedStyle(plainRow).backgroundColor,

@@ -44,7 +44,7 @@
   --secondary: light-dark(oklch(0.967 0.001 286.375), oklch(0.274 0.006 286.033));
   --secondary-foreground: light-dark(oklch(0.21 0.006 285.885), oklch(0.985 0 0));
   --muted: light-dark(oklch(0.967 0.001 286.375), oklch(0.274 0.006 286.033));
-  --muted-foreground: light-dark(oklch(0.552 0.016 285.938), oklch(0.705 0.015 286.067));
+  --muted-foreground: light-dark(oklch(0.525 0.016 285.938), oklch(0.72 0.015 286.067));
   --action-foreground: color-mix(in oklab, var(--muted-foreground) 72%, var(--foreground));
   --accent: light-dark(oklch(0.967 0.001 286.375), oklch(0.274 0.006 286.033));
   --accent-foreground: light-dark(oklch(0.21 0.006 285.885), oklch(0.985 0 0));
@@ -98,6 +98,7 @@
   --sidebar: light-dark(oklch(0.985 0 0), oklch(0.21 0.006 285.885));
   --sidebar-foreground: light-dark(oklch(0.141 0.005 285.823), oklch(0.985 0 0));
   --sidebar-accent: light-dark(oklch(0.967 0.001 286.375), oklch(0.274 0.006 286.033));
+  --selection-fill: color-mix(in oklab, var(--foreground) 9%, var(--background));
   --sidebar-accent-foreground: light-dark(oklch(0.21 0.006 285.885), oklch(0.985 0 0));
   --sidebar-border: light-dark(oklch(0.92 0.004 286.32), oklch(1 0 0 / 10%));
   --radius-sm: 6px;
@@ -159,6 +160,9 @@
   --font-weight-regular: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
+  --control-height: 32px;
+  --control-height-sm: 28px;
+  --control-radius: var(--radius-sm);
   --control-font: var(--font-weight-regular) var(--ui-font-size)/20px var(--font-sans);
   --action-font: var(--font-weight-medium) var(--ui-font-size)/20px var(--font-sans);
   --menu-font: var(--control-font);

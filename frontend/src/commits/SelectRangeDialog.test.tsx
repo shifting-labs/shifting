@@ -74,6 +74,7 @@ describe('select range dialog', () => {
     const html = render();
 
     expect(html).toContain('cmt-commit-row is-dense');
+    expect(html).toMatch(/<button type="button" class="cmt-commit-title"[^>]*aria-pressed="false"/);
     expect(html).toContain('Fix flaky S3 commit protocol test');
     expect(html).toContain('cmt-commit-sha');
     expect(html).toContain('cmt-chip is-pr');

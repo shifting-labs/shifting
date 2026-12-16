@@ -107,10 +107,11 @@ export function isViewerComment(actor: string | null | undefined, viewerLogin: s
   return Boolean(actor && viewerLogin && actor.toLowerCase() === viewerLogin.toLowerCase());
 }
 
-export default function PullOverview({ pr, detail, contributorsWorkspaceId, workspaceId, localReview, privateThreads, taskActions, conflictFix, onRefresh, onDetailUpdate = () => {},
+export default function PullOverview({ pr, detail, numberInHeader = false, contributorsWorkspaceId, workspaceId, localReview, privateThreads, taskActions, conflictFix, onRefresh, onDetailUpdate = () => {},
   onDetailChange = () => { void onRefresh(); } }: {
   pr: PullRequestDto;
   detail: PullRequestDetailDto;
+  numberInHeader?: boolean;
   contributorsWorkspaceId?: string;
   /** The workspace watching the pull request's repository, whose work may name it. */
   workspaceId?: string;
@@ -160,7 +161,7 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
         <div className="pr-overview__title">
           <PullTitle key={`${detail.repo.toLowerCase()}#${detail.number}`} pr={pr} detail={detail} onDetailUpdate={onDetailUpdate} />
           <div className="pr-overview__number">
-            <span>#{detail.number}</span>
+            {!numberInHeader && <span>#{detail.number}</span>}
             <CopyLinkButton value={detail.htmlUrl ?? pr.htmlUrl} label="pull request link" />
           </div>
         </div>

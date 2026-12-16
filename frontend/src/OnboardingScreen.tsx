@@ -198,7 +198,7 @@ export default function OnboardingScreen({ onSaved, embedded = false }: Props) {
             className="onboarding__cta onboarding__cta--secondary"
             disabled={patState === 'saving' || token.trim().length === 0}
           >
-            {patState === 'saving' ? 'Connecting…' : 'Connect with token →'}
+            {patState === 'saving' ? 'Connecting…' : 'Connect with token'}
           </button>
         </form>
       </section>

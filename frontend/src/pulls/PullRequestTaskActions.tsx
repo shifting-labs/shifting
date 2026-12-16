@@ -95,7 +95,7 @@ export default function PullRequestTaskActions({ repo, number, authored, workspa
       {busy === 'development' ? <span className="sh-spinner is-spinning"><LoaderCircle className="pr-task-spinner" size={16} aria-hidden="true" /></span> : <GitBranch aria-hidden="true" />}
       Development{existingTask && <AssignedDot />}
     </Button>}
-    {(availability.review || review !== null) && <Button type="button" size="sm" aria-label="Review"
+    {(availability.review || review !== null) && <Button type="button" variant="outline" size="sm" aria-label="Review"
       aria-description={review !== null ? 'Task assigned' : undefined} title={blocked ?? (review !== null ? 'Open assigned review task' : 'Start review task')}
       disabled={blocked !== null || busy !== null} onClick={() => { void open('review'); }}>
       {busy === 'review' ? <span className="sh-spinner is-spinning"><LoaderCircle className="pr-task-spinner" size={16} aria-hidden="true" /></span> : <Eye aria-hidden="true" />}

@@ -59,7 +59,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     },
     async 'manual checks force discovery and preserve choices on failure'(view: View) {
       await settle(); view.finish(saved); await settle();
-      const check = [...view.host.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Check');
+      const check = [...view.host.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Check all');
       assert(check !== undefined, 'Check is available'); check.click(); await settle();
       assert(view.forces.at(-1) === true, 'Check bypasses the freshness interval');
       view.fail(new Error('Provider temporarily unavailable')); await settle();
@@ -68,7 +68,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     },
     async 'a late provider refresh cannot overwrite a saved model choice'(view: View) {
       await settle(); view.finish({ ...saved, providers: [...saved.providers, claude] }); await settle();
-      const check = [...view.host.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Check');
+      const check = [...view.host.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Check all');
       assert(check !== undefined, 'Check is available'); check.click(); await settle();
       view.host.querySelector<HTMLButtonElement>('[aria-label="Development model"]')?.click(); await settle();
       const choice = [...view.host.querySelectorAll<HTMLButtonElement>('[role="option"]')]
@@ -92,7 +92,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
           requested = true;
           return delayed.promise;
         };
-        const check = [...view.host.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Check again');
+        const check = [...view.host.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Check all');
         assert(check !== undefined, 'Workspace discovery can be refreshed'); check.click(); await settle();
         view.finish(withAccount); await settle();
         assert(requested, 'The earlier workspace read is pending');
@@ -124,7 +124,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         window.bridge.getWorkspaceSettings = read;
         return delayed.promise;
       };
-      const check = [...view.host.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Check again');
+      const check = [...view.host.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Check all');
       assert(check !== undefined, 'Workspace discovery can be refreshed'); check.click(); await settle();
       view.finish(withAccount); await settle();
       const useGlobal = [...view.host.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Use global');
@@ -199,7 +199,21 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         window.bridge.setAgentModel = async (...args) => { await waitForFirst(args[1]); return { ...catalog, agents: (await saveGlobal(...args)).agents }; };
         window.bridge.setWorkspaceAgentModel = async (...args) => { await waitForFirst(args[2]); return saveWorkspace(...args); };
         try {
-          element<HTMLButtonElement>('[aria-label="Development model"]', view.host).click(); await settle();
+          const model = element<HTMLButtonElement>('button[aria-label="Development model"]', view.host);
+          const press = async (key: string) => {
+            document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+            await settle();
+          };
+          model.focus(); await press('ArrowDown');
+          const options = [...view.host.querySelectorAll<HTMLButtonElement>('[role="option"]:enabled')];
+          assert(options.length > 1 && document.activeElement?.getAttribute('aria-selected') === 'true', 'The menu opens on the current model');
+          await press('End');
+          assert(document.activeElement === options.at(-1), 'End reaches the final selectable model');
+          await press('ArrowDown');
+          assert(document.activeElement === options[0], 'Down wraps to the first choice');
+          await press('Escape');
+          assert(document.activeElement === model && !view.host.querySelector('[role="listbox"]') && writes.length === 0, 'Escape restores focus without saving');
+          model.click(); await settle();
           const choice = [...view.host.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(button => button.textContent?.includes('Opus') && button.textContent?.includes('Claude Code'));
           assert(choice !== undefined, 'The other model is available'); choice.click(); await settle();
           const effort = element<HTMLButtonElement>('[aria-label="Development effort"]', view.host);

@@ -13,7 +13,7 @@
  */
 import { Button, LabelChip, nearestLabelColor, Prose } from '@shifting/ui/slate';
 import { useAgentAvailability } from '../agents/availability';
-import { CircleCheck, ExternalLink, User } from 'lucide-react';
+import { CircleCheck, ExternalLink, Plus } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Avatar from '../Avatar';
 import CopyLinkButton from '@shifting/ui/CopyLinkButton';
@@ -392,7 +392,6 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
     <div className={`pulls-page issues-page${overlay ? ' pulls-page--overlay' : ' issues-page--pane'}`}
       ref={overlayRef}
       role={overlay ? 'dialog' : undefined}
-      aria-modal={overlay && !zoom.page ? true : undefined}
       data-navigation-layer={overlay ? true : undefined}
       aria-label={overlay ? `Issue ${repository} #${initialIssueNumber}` : undefined}
       tabIndex={overlay ? -1 : undefined}>
@@ -620,8 +619,10 @@ export function IssueOverview({
         <div className="pr-meta__picker">
           <button type="button" className={`pr-meta__chip${open === 'assignees' ? ' is-open' : ''}`}
             disabled={readOnly}
+            aria-label={!readOnly && issue.assignees.length === 0 ? 'Add assignees' : undefined}
             aria-expanded={open === 'assignees'} aria-haspopup="listbox" onClick={() => togglePicker('assignees')}>
-            <User size={16} aria-hidden="true" /> <small>Assignees</small>{issue.assignees.length > 0 ? ` ${issue.assignees.length}` : ''}
+            {issue.assignees.length === 0 && !readOnly && <Plus size={14} aria-hidden="true" />}
+            <small>Assignees</small>{issue.assignees.length > 0 ? issue.assignees.length : readOnly ? 'None' : null}
           </button>
           {open === 'assignees' && <MetadataPicker ariaLabel="assignees" placeholder="Search users..."
             query={query} setQuery={setQuery} options={assigneeOptions} loading={loadingOptions} updating={updating}
@@ -631,11 +632,14 @@ export function IssueOverview({
         <div className="pr-meta__picker">
           <button type="button" className={`pr-meta__chip${open === 'labels' ? ' is-open' : ''}`}
             disabled={readOnly}
+            aria-label={!readOnly && issue.labels.length === 0 ? 'Add labels' : undefined}
             aria-expanded={open === 'labels'} aria-haspopup="listbox" onClick={() => togglePicker('labels')}>
-            <span className="pr-meta__label-dots" aria-hidden="true">
+            {issue.labels.length === 0 && !readOnly && <Plus size={14} aria-hidden="true" />}
+            {issue.labels.length > 0 && <span className="pr-meta__label-dots" aria-hidden="true">
               {issue.labels.slice(0, 2).map(label => <i className="pr-meta__label-dot" style={{ background: labelColor(colors[label]) }} key={label} />)}
-            </span>
-            {issue.labels.length === 0 ? 'No labels' : issue.labels.length === 1 ? issue.labels[0] : `${issue.labels.length} labels`}
+            </span>}
+            {issue.labels.length === 0 ? <small>{readOnly ? 'No labels' : 'Labels'}</small>
+              : issue.labels.length === 1 ? issue.labels[0] : `${issue.labels.length} labels`}
           </button>
           {open === 'labels' && <MetadataPicker ariaLabel="labels" placeholder="Search labels..."
             query={query} setQuery={setQuery} options={labelOptions} loading={loadingOptions} updating={updating}

@@ -16,25 +16,9 @@
 
 /* ── Workspace picker ─────────────────────────────────────────────────────── */
 
-.setw-ws-button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 4px 8px;
-  border: 1px solid var(--input);
-  background: var(--background);
-  border-radius: var(--radius-md);
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--foreground);
-  cursor: pointer;
-  text-align: left;
-}
+.app-sidebar__picker .setw-pill { width: 100%; max-width: none; }
+.app-sidebar__picker .setw-menu { width: anchor-size(width); min-width: 0; }
 
-.setw-ws-button:disabled { color: var(--muted-foreground); cursor: default; }
-
-.setw-ws-name,
 .setw-pill-label,
 .setw-menu-label {
   flex: 1;
@@ -182,6 +166,16 @@
 }
 
 .setw-quiet-hours .setw-row-main { min-width: 210px; }
+
+.setw-row > .agt-automation-ci { flex: 1; min-width: 0; }
+.setw-row > .agt-automation-ci label { margin-right: auto; }
+.setw-row > .agt-automation-ci select {
+  max-width: min(100%, 320px);
+  height: var(--control-height);
+  border-radius: var(--control-radius);
+  font: var(--control-font);
+  cursor: pointer;
+}
 
 .setw-row-empty {
   padding: 26px 16px;
@@ -790,7 +784,7 @@
 
 /* ── Type ─────────────────────────────────────────────────────────────────── */
 
-.app-content > .setw-scroll > .setw-page > :is(h1, .mcp-head) {
+.app-content > .setw-scroll > .setw-page > :is(h1, .mcp-head, .usage-head) {
   position: absolute;
   inset: var(--space-1) var(--space-6) auto var(--window-row-inset, var(--space-6));
   margin: 0;
@@ -817,9 +811,9 @@
   .setw-branch > span
 ) {
   color: var(--muted-foreground);
-  font-size: var(--ui-font-size);
+  font-size: var(--font-size-sm);
   font-weight: var(--font-weight-regular);
-  line-height: 20px;
+  line-height: 18px;
   letter-spacing: normal;
 }
 
@@ -835,7 +829,7 @@
 
 .setw-card:has(+ .setw-footnote) { margin-bottom: var(--space-2); }
 
-:root :is(.setw-row-title, .setw-row-label) {
+:root :is(.setw-row-title, .setw-row-label, .setw-row > .agt-automation-ci > label) {
   font-size: var(--ui-font-size);
   font-weight: var(--font-weight-medium);
   line-height: 20px;
@@ -889,12 +883,12 @@
 
 :root :is(.setw-btn, .setw-btn-primary) {
   display: inline-flex;
-  height: 36px;
+  height: var(--control-height);
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 0 16px;
-  border-radius: var(--radius-md);
+  padding: 0 12px;
+  border-radius: var(--control-radius);
   font-size: 14px;
   font-weight: 500;
   line-height: 20px;
@@ -908,9 +902,13 @@
 :root :is(.setw-btn, .setw-btn:disabled) {
   border-color: var(--input);
   background: var(--control);
-  box-shadow: var(--shadow-xs);
+  box-shadow: none;
   color: var(--foreground);
 }
+
+:root .setw-btn:hover:not(:disabled) { background: var(--control-hover); }
+:root .setw-btn.is-quiet { border-color: transparent; background: transparent; color: var(--muted-foreground); }
+:root .setw-btn.is-quiet:hover:not(:disabled) { color: var(--foreground); }
 
 :root :is(.setw-btn-primary, .setw-btn-primary:disabled) {
   border-color: transparent;
@@ -934,7 +932,7 @@
   height: auto;
   padding: 2px 8px;
   border: 1px solid transparent;
-  border-radius: 9999px;
+  border-radius: var(--radius-sm);
   background: var(--secondary);
   color: var(--secondary-foreground);
   font-size: 12px;
@@ -947,12 +945,6 @@
   background: none;
   color: var(--foreground);
 }
-
-/* Slate has no green or amber, so the dots differ by fill; each sits beside its state in words. */
-:root .setw-dot { background: var(--ring); }
-:root .setw-dot.is-ok { background: var(--primary); }
-:root .setw-dot.is-warn { background: none; box-shadow: inset 0 0 0 1.5px var(--primary); }
-:root .setw-dot.is-bad { background: var(--destructive); }
 
 /* Foreground, not muted-foreground: small muted text on a muted fill is under 4.5:1 in light. */
 :root kbd {
@@ -992,7 +984,7 @@
 
 :root .setw-toggle {
   width: 32px;
-  height: 18.4px;
+  height: 18px;
   border: 1px solid transparent;
   border-radius: 9999px;
   background: light-dark(var(--input), color-mix(in oklab, var(--input) 80%, transparent));
@@ -1021,7 +1013,7 @@
 }
 
 :root .setw-seg {
-  height: 36px;
+  height: var(--control-height);
   padding: 3px;
   border-radius: var(--radius-lg);
   background: var(--muted);
@@ -1029,7 +1021,7 @@
 
 :root .setw-seg button {
   padding: 0 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--control-radius);
   color: var(--foreground);
   font-size: 14px;
 }
@@ -1045,7 +1037,7 @@
   width: 32px;
   height: 32px;
   border-color: var(--input);
-  border-radius: var(--radius-md);
+  border-radius: var(--control-radius);
   background: var(--control);
   color: var(--foreground);
   font-size: 14px;
@@ -1056,6 +1048,21 @@
   background: var(--primary);
   color: var(--primary-foreground);
 }
+
+.setw-row .agt-auto-inline { width: 310px; max-width: 100%; padding: 4px 10px 0; }
+/* The native range owns the labels' hit area. Its 36px thumb centers each end stop 18px in. */
+.setw-row .agt-auto-slider input { height: 52px; }
+.setw-automation-labels {
+  display: flex;
+  justify-content: space-between;
+  margin: 10px 18px 0;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-sm);
+  line-height: 16px;
+  pointer-events: none;
+}
+.setw-automation-labels span { display: flex; width: 0; justify-content: center; white-space: nowrap; }
+.setw-automation-labels .is-current { color: var(--foreground); font-weight: var(--font-weight-semibold); }
 
 :root .agt-auto-slider:not(.is-locked) { background: var(--fill); }
 :root .agt-auto-slider:not(.is-locked) .agt-auto-slider__fill { background: var(--primary); }
@@ -1070,12 +1077,12 @@
   .hosting-form input,
   .hosting-accounts select
 ) {
-  height: 36px;
+  height: var(--control-height);
   padding: 4px 12px;
   border: 1px solid var(--input);
-  border-radius: var(--radius-md);
+  border-radius: var(--control-radius);
   background: var(--control);
-  box-shadow: var(--shadow-xs);
+  box-shadow: none;
   color: var(--foreground);
   font-size: 14px;
 }
@@ -1116,12 +1123,12 @@
 }
 
 :root .setw-branch {
-  height: 36px;
+  height: var(--control-height);
   padding-left: 12px;
   border-color: var(--input);
-  border-radius: var(--radius-md);
+  border-radius: var(--control-radius);
   background: var(--control);
-  box-shadow: var(--shadow-xs);
+  box-shadow: none;
 }
 
 :root .setw-branch > input { color: var(--foreground); font-size: 14px; }
@@ -1137,7 +1144,7 @@
 :root .setw-token {
   padding: 7px 12px;
   border-color: var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--control-radius);
   background: var(--fill);
   color: var(--foreground);
   font-size: 14px;
@@ -1147,22 +1154,22 @@
 :root .setw-rule-instructions {
   padding: 12px;
   border-left: 0;
-  border-radius: var(--radius-md);
+  border-radius: var(--control-radius);
   background: var(--fill);
   color: var(--foreground);
 }
 
 /* ── Select ───────────────────────────────────────────────────────────────── */
 
-:root :is(.setw-pill, .setw-ws-button) {
-  height: 36px;
+:root .setw-pill {
+  height: var(--control-height);
   justify-content: space-between;
   gap: 8px;
   padding: 0 12px;
   border-color: var(--input);
-  border-radius: var(--radius-md);
+  border-radius: var(--control-radius);
   background: var(--control);
-  box-shadow: var(--shadow-xs);
+  box-shadow: none;
   color: var(--foreground);
   font: var(--menu-font);
   transition: color 0.15s, background-color 0.15s;
@@ -1171,10 +1178,10 @@
 /* Wide enough that choosing another value does not move the row's other controls. */
 :root .setw-pill { min-width: 112px; }
 :root .setw-pill-label { text-align: left; }
-:root :is(.setw-pill, .setw-ws-button):hover:not(:disabled) { background: light-dark(transparent, var(--control-hover)); }
-:root :is(.setw-pill, .setw-ws-button):disabled { opacity: 0.5; }
+:root .setw-pill:hover:not(:disabled) { background: var(--control-hover); }
+:root .setw-pill:disabled { opacity: 0.5; }
 
-:root :is(.setw-pill, .setw-ws-button) > .lucide-chevron-down {
+:root .setw-pill > .lucide-chevron-down {
   width: 16px;
   height: 16px;
   flex: none;
@@ -1233,10 +1240,12 @@
 
 /* Sidebar rows: each style as a preview of the rows it draws, chosen like a radio. */
 .setw-rowstyles { display: flex; flex-wrap: wrap; gap: 12px; padding: 0 16px 16px; }
-.setw-rowstyle { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: none; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; }
+.setw-rowstyle { flex: 1 1 264px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: none; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; }
 .setw-rowstyle:hover { background: var(--accent); }
 .setw-rowstyle.is-current { border-color: var(--foreground); box-shadow: 0 0 0 1px var(--foreground); }
-.setw-rowstyle__name { padding: 0 4px 2px; font-size: 14px; }
+.setw-rowstyle .task-preview { width: 100%; }
+.setw-rowstyle:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+.setw-rowstyle__name { margin-top: auto; padding: 0 4px 2px; font-size: var(--ui-font-size); }
 
 /* Profile: who you are, a card of what Shifting is signed in to as you, then your devices. Each row opens its settings page. */
 .profile-me { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); margin-bottom: var(--space-6); }

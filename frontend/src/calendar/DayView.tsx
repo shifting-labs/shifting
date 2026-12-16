@@ -420,7 +420,7 @@ export function DayPanel({ day, data, now, meetings, onOpenDay }: {
         </div>
       )}
       {counts.length > 0 && (
-        <div className="cal-counts" style={{ '--n': counts.length } as CSSProperties}>
+        <div className="cal-counts">
           {counts.map(count => (
             <div key={count.key} className="cal-counts__cell" title={count.tip}>
               <span className={`cal-ink is-${count.tone}`}><Ink icon={count.icon} size={16} /></span>

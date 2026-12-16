@@ -59,14 +59,14 @@ function Gate({ children }: { children: ReactNode }) {
   return <div className="setup-shell">
     <aside className="setup-sidebar">
       <WindowControls />
-      <div className="setup-brand">Shifting<span>Your work, together.</span></div>
+      <div className="setup-brand">Shifting</div>
       <ol aria-label="Joining progress">{STEPS.map((label, index) => <li key={label} aria-current={index === step ? 'step' : undefined}>
         <span>{index < step ? <Check size={14} /> : index + 1}</span>{label}
       </li>)}</ol>
       <p>This computer keeps only its keys, in its key store.<br />Your code and tasks stay on your Cloud host.</p>
     </aside>
     <main className="setup-main">
-      <header><span className="setup-eyebrow">{STEPS[step].toUpperCase()} · {step + 1} OF {STEPS.length}</span><h1>{heading}</h1><p>{sub}</p></header>
+      <header><h1>{heading}</h1><p>{sub}</p></header>
       {error !== null && <div className="setup-error" role="alert">{error}</div>}
       <div className="setup-body">
         {status === undefined ? error === null && <p role="status">Loading…</p>

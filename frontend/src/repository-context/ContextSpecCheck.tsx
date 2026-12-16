@@ -40,7 +40,7 @@ export type SpecCheckActions = {
 
 /** What a button that starts a check starts and on which model, or why it cannot start. */
 export function RunLine({ children, blocked = false, workspaceId }: { children: ReactNode; blocked?: boolean; workspaceId: string }) {
-  return <div className={`rcp-runline${blocked ? ' is-blocked' : ''}`}><Icon name="bolt" size={12} className="rcp-bolt" />
+  return <div className={`rcp-runline${blocked ? ' is-blocked' : ''}`}><Icon name="bolt" size={14} className="rcp-bolt" />
     <span>{children}{blocked && <> · <a href={settingsRoute('ws-agents', workspaceId)}>Workspace agent settings</a></>}</span></div>;
 }
 
@@ -93,13 +93,13 @@ function ChooseDirectory({ workspaceId, onChoose }: { workspaceId: string; onCho
   const other = typed !== null && filter.includes('/') && !(modules ?? []).some(module => module.directory === typed) ? typed : null;
   const first = rows.at(0)?.directory ?? other;
   return <section className="rcp-choose" aria-label="Choose a module">
-    <div className="rcp-drawer-label">MODULE</div>
+    <div className="rcp-drawer-label">Module</div>
     <form className="rcp-q-add" onSubmit={(event: FormEvent) => { event.preventDefault(); if (first != null) onChoose(first); }}>
       <input aria-label="Filter modules" placeholder="Filter modules, or type a directory path" value={filter} maxLength={1000} autoFocus
         onChange={event => setFilter(event.target.value)} />
     </form>
-    {error !== null && <div className="rcp-drawer-error">The repository’s modules could not be listed: {error}</div>}
-    {modules === null && error === null && <div className="rcp-note-caption">Listing the repository’s modules…</div>}
+    {error !== null && <div className="rcp-drawer-error" role="alert">Couldn’t list modules. {error}</div>}
+    {modules === null && error === null && <div className="rcp-note-caption" role="status">Listing the repository’s modules…</div>}
     <div className="rcp-modules">
       {rows.map(module => <button type="button" className="rcp-module" key={module.directory} title={module.page ?? undefined}
         onClick={() => onChoose(module.directory)}>
@@ -160,9 +160,9 @@ function StartCheck({ data, actions, busy, directory, previous }: {
   const blocked = data.model.blocker !== null;
   const canStart = data.build.canStart && !busy && !blocked && sources !== null && specs.length <= MAX_SPECS;
   return <section aria-label="Check against spec">
-    <div className="rcp-drawer-label">{previous === null ? 'WHAT THE CHECK READS' : 'CHECK AGAIN'}</div>
-    {error !== null && <div className="rcp-drawer-error">The pages the directory’s code links could not be listed: {error}</div>}
-    {sources === null && error === null && <div className="rcp-note-caption">Finding the pages the directory’s code links…</div>}
+    <div className="rcp-drawer-label">{previous === null ? 'What the check reads' : 'Check again'}</div>
+    {error !== null && <div className="rcp-drawer-error" role="alert">Couldn’t list linked pages. {error}</div>}
+    {sources === null && error === null && <div className="rcp-note-caption" role="status">Finding linked pages…</div>}
     {sources !== null && <div className="rcp-spec-summary">{readsLine(picked.length, known.length, added.length)}</div>}
     {previous !== null && previous.checkedAgainst.length > 0 && <div className="rcp-note-caption">The last check used {previous.checkedAgainst.join(', ')} as
       {previous.checkedAgainst.length === 1 ? ' its specification' : ' specifications'}.</div>}
@@ -179,7 +179,7 @@ function StartCheck({ data, actions, busy, directory, previous }: {
         onChange={event => setDraft(event.target.value)} />
       <Button variant="secondary" size="sm" type="submit" disabled={address === null}>Add spec</Button>
     </form>
-    {specs.length > MAX_SPECS && <div className="rcp-drawer-error">A check reads at most {MAX_SPECS} pages; uncheck or remove some.</div>}
+    {specs.length > MAX_SPECS && <div className="rcp-drawer-error" role="alert">Select up to {MAX_SPECS} pages. Uncheck or remove some to continue.</div>}
     {previous !== null && previous.next.length > 0 && <div className="rcp-note-caption">Continues where the last check stopped: {previous.next.join(', ')}.</div>}
     <div className="rcp-q-deeper">
       <span className="rcp-start">
@@ -216,7 +216,7 @@ function Report({ data, check }: { data: SpecCheckData; check: ContextSpecCheckD
   const waiting = check.candidates.filter(candidate => candidate.status === 'PENDING' || candidate.status === 'REPRODUCING');
   const dismissed = of('CONFIRMED').filter(candidate => candidate.dismissed !== null);
   return <section aria-label="Spec check report">
-    <div className="rcp-drawer-label">LATEST CHECK</div>
+    <div className="rcp-drawer-label">Latest check</div>
     <div className="rcp-spec-summary">{checkActive(check) ? checkProgress(check) : checkSummary(check)}</div>
     <div className="rcp-note-caption">Code at {shortSha(check.baselineSha)} · started {shortDate(check.startedAt, data.now)}
       {check.endedAt !== null && ` · ended ${shortDate(check.endedAt, data.now)}`} · read {plural(check.specs.length, 'page')}</div>
@@ -225,11 +225,11 @@ function Report({ data, check }: { data: SpecCheckData; check: ContextSpecCheckD
         .map(url => check.specs.includes(url) ? url : `${url} (proposed by the check)`).join(', ')}.</div>
       : !checkActive(check) && check.candidates.length === 0 && <div className="rcp-note-caption">None of the pages it read states rules the code
         must follow. Add the address of the specification and check again.</div>}
-    {check.detail !== null && check.state !== 'STOPPED' && <div className="rcp-drawer-error">{check.detail}</div>}
+    {check.detail !== null && check.state !== 'STOPPED' && <div className="rcp-drawer-error" role="alert">{check.detail}</div>}
     {check.covered.length > 0 && <div className="rcp-note-caption">Covered: {check.covered.join(', ')}.</div>}
     {check.next.length > 0 && <div className="rcp-note-caption">The next check continues with: {check.next.join(', ')}.</div>}
     {waiting.length > 0 && <>
-      <div className="rcp-drawer-label">IN PROGRESS · {waiting.length}</div>
+      <div className="rcp-drawer-label">In progress · {waiting.length}</div>
       {waiting.map(candidate => <div className="rcp-spec-row" key={candidate.id}>
         <span className={`rcp-chip rcp-tone--${TYPE_TONE[candidate.type]}`}>{TYPE_LABEL[candidate.type]}</span>
         <span className="rcp-spec-row__title">{candidate.title}</span>
@@ -265,10 +265,10 @@ export function SpecFinding({ data, actions, busy, check, candidate }: {
       return <a key={location} className="rcp-path-chip rcp-finding__code" href={url} onClick={event => { event.preventDefault(); open(url); }}>{location}</a>;
     })}</div>
     {candidate.test !== null && <Disclosure label={`Failing test · exit ${candidate.test.exitCode} · ${candidate.test.path.slice(candidate.test.path.lastIndexOf('/') + 1)}`}>
-      <div className="rcp-mini-label">FILE</div><pre className="rcp-finding__pre">{candidate.test.path}</pre>
-      <div className="rcp-mini-label">COMMAND</div><pre className="rcp-finding__pre">{candidate.test.command}</pre>
-      <div className="rcp-mini-label">TEST</div><pre className="rcp-finding__pre">{candidate.test.source}</pre>
-      <div className="rcp-mini-label">OUTPUT</div><pre className="rcp-finding__pre">{candidate.test.output}</pre>
+      <div className="rcp-mini-label">File</div><pre className="rcp-finding__pre">{candidate.test.path}</pre>
+      <div className="rcp-mini-label">Command</div><pre className="rcp-finding__pre">{candidate.test.command}</pre>
+      <div className="rcp-mini-label">Test</div><pre className="rcp-finding__pre">{candidate.test.source}</pre>
+      <div className="rcp-mini-label">Output</div><pre className="rcp-finding__pre">{candidate.test.output}</pre>
     </Disclosure>}
     {candidate.draft !== null && <Disclosure label={`Work item description${candidate.draft.labels.length > 0 ? ` · ${candidate.draft.labels.join(', ')}` : ''}`}>
       <pre className="rcp-finding__pre">{candidate.draft.body}</pre></Disclosure>}

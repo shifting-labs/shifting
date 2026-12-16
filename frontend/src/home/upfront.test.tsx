@@ -19,6 +19,8 @@ import type { WaitingCard } from '../assistant/model';
 import type { ResultDigest } from '../assistant/results';
 import type { AppNotice } from '../notices/contracts';
 import { CommitsAndChecks, Delivered, MergeFacts, MoveUp, waitLeft } from './HomeCard';
+import MyWorkCard from './MyWorkCard';
+import { preparedStep } from './ownSteps';
 import { handoffChip } from './SlackHandoffTalk';
 import { BACK_MS, HOLD_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, type Held } from './hold';
 import type { AgendaItemDto, AgentRuleRunDto, AssistantFinishedDto, EventReadDto, SlackCardDto, SlackHandoffDto, WaitingDto } from '../types';
@@ -401,6 +403,25 @@ const held = (fields: Partial<Held> = {}): Held => ({
 });
 
 describe('Hold and linger', () => {
+  it('distinguishes an undoable merge, a pending request, acceptance and failure in My work', () => {
+    const entry = ask(12, 'work', 'merge', null);
+    const words = preparedStep(entry, 'repo#12', () => {})?.words;
+    const render = (phase: Held['phase'], error: string | null = null) => renderToStaticMarkup(
+      <MyWorkCard work={[]} steps={[entry]} holds={[held({ key: `wait:${entry.item.ref}`, phase, error, ...words })]}
+        reload={() => {}} onRun={() => {}} onUndo={() => {}} onOpen={() => {}} onAll={() => {}} />,
+    );
+    expect(render('held')).toContain('>Undo</button>');
+    const running = render('running');
+    expect(running).toContain('aria-busy="true"');
+    expect(running).toContain('Merging…');
+    expect(running).not.toContain('Merged');
+    expect(render('done')).toContain('>Merge requested</button>');
+    const failed = render('failed', 'New commits need review');
+    expect(failed).toContain('role="alert">New commits need review');
+    expect(failed).toContain('>Merge</button>');
+    expect(failed).not.toContain('Merged');
+  });
+
   it('counts Undo down from five seconds while held', () => {
     expect(undoSeconds(held(), 10_000)).toBe(5);
     expect(undoSeconds(held(), 10_000 + 4_100)).toBe(1);

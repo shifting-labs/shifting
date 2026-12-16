@@ -17,7 +17,7 @@ import { METRICS, type Metric } from './activity';
 import type { TeamActivitySnapshot, TeamMember, TeamStatistics } from './types';
 
 const TILES: [Metric, keyof TeamStatistics, string][] = [
-  ['prs-opened', 'prsOpened', 'Pull requests, not commits'],
+  ['prs-opened', 'prsOpened', 'New pull requests'],
   ['authored-merges', 'authoredPrsMerged', 'Their PRs, merged by anyone'],
   ['reviews-performed', 'prsReviewed', 'Counted once per person and PR'],
   ['interactions', 'directInteractions', 'Mentions, review requests, reviews of each other’s PRs'],
@@ -48,13 +48,13 @@ export default function CircleInsights({ snapshot, caption, members, personId, o
   const gaps = snapshot.days.some(day => !day.collected);
   const people = [...snapshot.people].sort((left, right) => left.login.localeCompare(right.login));
   return <div className="cir-insights">
-    <div className="cir-muted">{caption} · counts are recorded observations, select any number to see its updates</div>
+    <div className="cir-muted">{caption}</div>
     <div className="cir-tiles">
       {TILES.map(([metric, field, detail]) => {
         const value = statistics[field];
         return <button type="button" key={metric} className="cir-tile" onClick={() => onDrill(metric)}
-          title={value === 0 ? 'No recorded observation in this period' : `Open the ${value} matching updates in Activity`}>
-          <span className="cir-tile__value">{value}</span><span className="cir-tile__label">{METRICS[metric]}</span><span className="cir-tile__detail">{detail}</span>
+          aria-description={detail} title={value === 0 ? 'No recorded updates in this period' : `${detail} · View activity`}>
+          <span className="cir-tile__label">{METRICS[metric]}</span><span className="cir-tile__value">{value}</span>
         </button>;
       })}
     </div>
@@ -68,7 +68,7 @@ export default function CircleInsights({ snapshot, caption, members, personId, o
       </button>
     </div>
     <section aria-label="Recorded updates per day">
-      <div className="cir-heading"><h2>Recorded updates per day</h2><span className="cir-muted">Shows quiet days and collection gaps apart</span></div>
+      <div className="cir-heading"><h2>Recorded updates per day</h2></div>
       <div className="cir-bars">
         {snapshot.days.map(day => <span key={day.date} className={`cir-bar${day.collected ? day.updates > 0 ? ' is-some' : '' : ' is-gap'}`}
           style={{ height: !day.collected ? 56 : day.updates > 0 ? Math.max(3, Math.round(day.updates / most * 56)) : 2 }}
@@ -76,12 +76,12 @@ export default function CircleInsights({ snapshot, caption, members, personId, o
       </div>
       <div className="cir-bars__axis cir-muted">
         <span>{snapshot.days.length > 0 ? shortDate(snapshot.days[0].date) : ''}</span>
-        {gaps && <span className="cir-bars__legend"><span className="cir-bar is-gap" aria-hidden="true" />Not collected — zero here means unknown</span>}
+        {gaps && <span className="cir-bars__legend"><span className="cir-bar is-gap" aria-hidden="true" />No data collected</span>}
         <span>Today</span>
       </div>
     </section>
     <section aria-label="By person">
-      <div className="cir-heading"><h2>By person</h2><span className="cir-muted">· alphabetical, not a ranking</span></div>
+      <div className="cir-heading"><h2>By person</h2></div>
       <div className="cir-table cir-table--scroll">
         <div className="cir-person-row cir-person-row--head">
           <span>Person</span>{COLUMNS.map(([metric, , label]) => <span key={metric}>{label}</span>)}<span title="Shared PRs · shared issues">Shared PRs · issues</span>
@@ -90,6 +90,7 @@ export default function CircleInsights({ snapshot, caption, members, personId, o
           const member = members.get(person.memberId);
           const cell = (metric: Metric, value: number | string, label: string, empty: boolean) =>
             <button type="button" key={metric} className={`cir-cell${empty ? ' is-empty' : ''}`} onClick={() => onDrill(metric, person.memberId)}
+              aria-label={`${person.login}, ${label}, ${value}`}
               title={empty ? 'No recorded observation' : `Show ${person.login}’s ${label.toLowerCase()}`}>{empty && typeof value === 'number' ? '–' : value}</button>;
           return <div className="cir-person-row" key={person.memberId}>
             <button type="button" className="cir-person-link" onClick={() => onPerson(person.memberId)}>
@@ -100,7 +101,11 @@ export default function CircleInsights({ snapshot, caption, members, personId, o
           </div>;
         })}
       </div>
-      <p className="cir-footnote">Direct interactions are explicit mentions, review requests between you, and reviews of each other’s PRs. Shared work counts items you both participated in — commenting on the same issue isn’t treated as a conversation. PR counts are not commit counts.</p>
+      <details className="cir-footnote">
+        <summary>How counts work</summary>
+        <p>Each reviewed PR counts once per reviewer. A merged PR counts toward its author’s total regardless of who merged it or how many commits it contains.</p>
+        <p>Direct interactions include mentions, review requests and reviews of each other’s PRs. Shared work includes any PR or issue you both participated in, even without a direct exchange.</p>
+      </details>
     </section>
   </div>;
 }

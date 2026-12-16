@@ -262,7 +262,7 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
                 setTab(TABS[next][0]);
                 event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
               }}>
-              {label}{counts[id] !== undefined && <span className="mem-page-tab__count">{counts[id]}</span>}
+              {label}{(counts[id] ?? 0) > 0 && <span className="mem-page-tab__count">{counts[id]}</span>}
               {((id === 'learn' && run?.kind === 'HARVEST' && run.outcome === 'RUNNING')
                 || (id === 'specs' && activeCheck(checks) !== null) || (id === 'replays' && replays.some(replayRunning)))
                 && <span aria-label="Running"><Spinner size={12} /></span>}
@@ -322,7 +322,7 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
           </section>}
 
           {tab === 'memories' && <section className="mem-section" aria-label="Memories">
-            <div className="mem-section__bar">
+            {memories.length > 0 && <div className="mem-section__bar">
               <div className="mem-tabs" role="group" aria-label="Kind">
                 {(['ALL', ...KINDS] as MemoryKindFilter[]).map(value => <button type="button" key={value} aria-pressed={kind === value}
                   className={`mem-tab${kind === value ? ' is-on' : ''}`} onClick={() => setKind(value)}>
@@ -336,13 +336,20 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
                 <option value="TASK">From tasks and reviews</option>
                 <option value="PAGE">From pages</option>
               </select>
-              <input type="search" aria-label="Filter memories" placeholder="Filter" className="mem-filter" value={query} onChange={event => setQuery(event.target.value)} />
-            </div>
+              <input type="search" aria-label="Filter memories" placeholder="Filter memories" className="mem-filter" value={query} onChange={event => setQuery(event.target.value)} />
+            </div>}
             {memories.length === 0
-              ? <div className="rcp-empty">No memory yet. Learn from pull requests saves the rules maintainers asked for, a spec check remembers the
-                specifications it used, and agents in tasks and reviews remember your corrections and the commands they had to work out. Agents get
-                the memories that match their work at the start of every turn and can search the rest.</div>
-              : visible.length === 0 ? <div className="rcp-empty">No memory matches these filters.</div>
+              ? <div className="mem-empty">
+                <span>No rules, recipes or specs saved yet.</span>
+                {availability.development && <Button type="button" size="sm" variant="outline" onClick={() => {
+                  setTab('learn');
+                  document.getElementById('mem-tab-learn')?.focus();
+                }}>Learn from pull requests</Button>}
+              </div>
+              : visible.length === 0 ? <div className="mem-empty">
+                <span>No matching memories.</span>
+                <Button type="button" size="sm" variant="outline" onClick={() => { setKind('ALL'); setSource('ANY'); setQuery(''); }}>Clear filters</Button>
+              </div>
                 : KINDS.map(group => {
                   const items = visible.filter(memory => memory.kind === group);
                   if (items.length === 0) return null;

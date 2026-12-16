@@ -59,7 +59,7 @@ const reviewDetail = (review: AgentReviewDto): PullRequestDetailDto => {
 };
 
 
-/** A view switch in the pull request bar, found by its tooltip label. */
+/** A pull request tab, found by its accessible name. */
 function view(label: string, scope: ParentNode = document): HTMLButtonElement {
   return fixtureElement<HTMLButtonElement>(`[role="tab"][aria-label^="${label}"]`, scope, `Missing ${label} view`);
 }
@@ -163,13 +163,13 @@ export async function runMainScreen(keepMounted = false, explore = false, missin
       return 'Missing diffs recover after detail refresh without losing successful snapshots';
     }
     if (explore) {
-      assert(view('Tears of time').getAttribute('aria-disabled') === 'false', 'Watched repositories must offer exploration before any task or review exists');
-      view('Tears of time').click(); await settle();
+      assert(view('Code').getAttribute('aria-disabled') === 'false', 'Watched repositories must offer exploration before any task or review exists');
+      view('Code').click(); await settle();
       assert(button('Create worktree to explore') !== undefined && host.textContent?.includes('additional memory'),
         'The Tears of time tab must offer explicit worktree creation and disclose memory use');
       return 'Watched PRs offer exploration before a review exists';
     }
-    assert(view('Tears of time').getAttribute('aria-disabled') === 'true', 'Unwatched repositories must not offer local code exploration');
+    assert(view('Code').getAttribute('aria-disabled') === 'true', 'Unwatched repositories must not offer local code exploration');
     assert(view('Changes').getAttribute('aria-selected') === 'true', 'Changes is a direct view switch');
     const choice = fixtureElement<HTMLInputElement>('[aria-label="Select one: one"]', host, 'Main PR page must load its commit picker');
     assert(host.querySelector('[aria-label="Changes source"]') === null,
@@ -440,7 +440,7 @@ export async function runReviewWorkspace(local = false, taskPr = false): Promise
     assert(pane.style.getPropertyValue('width') === '1600px' && conversation.getBoundingClientRect().width > 0
       && pane.getBoundingClientRect().right <= host.getBoundingClientRect().right + 1,
     'The shared maximum and CSS bounds must retain the conversation without overflowing the workspace');
-    const codeTab = [...pane.querySelectorAll<HTMLButtonElement>('button')].find(button => button.getAttribute('aria-label') === 'Tears of time');
+    const codeTab = [...pane.querySelectorAll<HTMLButtonElement>('button')].find(button => button.getAttribute('aria-label') === 'Code');
     assert(codeTab !== undefined, 'A retained reviewer must offer Tears of time');
     codeTab.click(); await settle();
     assert(codeSources.length > 0 && codeSources.every(source => source.kind === 'review' && source.reviewId === review.id),
@@ -943,6 +943,12 @@ export async function runReviewSheet(): Promise<string> {
     mount({ ...draft, items: [manual({ ...written, commitId: 'older-commit' }), ...draft.items] });
     await settle();
     const cards = [...host.querySelectorAll('.pr-review-sheet__pending > .pr-inline-thread')];
+    const footer = fixtureElement('.pr-review-sheet__footer', host);
+    assert(footer.querySelector('.pr-review-sheet__count')?.textContent === '2 pending comments',
+      'The footer counts both manual comments and promoted findings');
+    host.querySelectorAll<HTMLInputElement>('input[name="review-event"]')[1].click();
+    await settle();
+    assert(footer.querySelector('.is-primary')?.textContent === 'Approve', 'The publish action must name the selected decision');
     assert(cards.length === 2 && cards[0].textContent?.includes('Written comment text') === true
       && cards[1].textContent?.includes('src/Finding.java') === true && cards[1].textContent.includes('Promoted finding text'),
     'The sheet must list added findings beside written comments as review cards');
@@ -951,6 +957,7 @@ export async function runReviewSheet(): Promise<string> {
     `A card shows its commented line only when the stored diff has the comment's revision: ${cards.map(card => card.textContent).join(' | ')}`);
     host.querySelector<HTMLInputElement>('input[type="radio"]')?.click();
     await settle();
+    assert(footer.querySelector('.is-primary')?.textContent === 'Post review', 'Returning to Comment must undo the approval label');
     await submit();
     assert(closed && submitted[0].items[0].commitId === 'older-commit' && !calls.some(call => call.startsWith('add ')),
       `Saved selected-commit comments keep their original commit beside agent findings without being added twice: ${calls.join(' | ')}`);

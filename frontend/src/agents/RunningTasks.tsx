@@ -279,7 +279,8 @@ function TaskRow({ node, depth, folded, onFold }: { node: TaskNode; depth: numbe
   const url = pr?.htmlUrl ?? null;
   const items = taskMenuItems(node, { pin, pinned, removable: depth === 0, folded, onFold, onRename: rename.start, act, onDelete: () => deletion.request(task.targetId, task.workspaceId),
     pull: pull === null ? null : { host: hostOf(url), url: url === null ? storedPullUrl(task.repository, pull, task.workspaceId) : () => Promise.resolve(url) } });
-  const Icon = task.status === 'COMPLETED' ? CheckCircle2 : task.status === 'FAILED' ? CircleX : task.status === 'STOPPED' ? CirclePause : TriangleAlert;
+  const Icon = task.status === 'RUNNING' ? LoaderCircle : task.status === 'COMPLETED' ? CheckCircle2
+    : task.status === 'FAILED' ? CircleX : task.status === 'STOPPED' ? CirclePause : TriangleAlert;
   const opened = openedTasks.useValue();
   const now = Date.now();
   const unread = unreadResult(task, opened, now);
@@ -317,7 +318,7 @@ function TaskRow({ node, depth, folded, onFold }: { node: TaskNode; depth: numbe
             {task.status === 'RUNNING' ? <WorkingLabel text={name} /> : <span className="app-sidebar__label">{name}</span>}
             {task.waiting && <span className="task-row__wait" title="Waits for a fix to merge"><Hourglass size={12} aria-label="Waits for a fix to merge" /></span>}
             {unread || task.status === 'WAITING' ? <TaskDot kind={unread ? 'unread' : 'waiting'} label={state} />
-              : task.status !== 'RUNNING' && <span className="app-sidebar__running-status" role="status" aria-label={label}><Icon size={14} aria-hidden="true" /></span>}
+              : <span className="app-sidebar__running-status" role="status" aria-label={label}><Icon size={14} aria-hidden="true" /></span>}
             <span className="task-row__time app-sidebar__label">{relativeTime(since, { suffix: false })}</span>
           </span>
           {!compact && (facts.length > 0 || sum !== null) && <span className="task-row__l2 app-sidebar__label">{facts}</span>}
@@ -353,7 +354,7 @@ export function SidebarRowPreview({ rowStyle }: { rowStyle: SidebarRowStyle }) {
           <span className="task-row__l1">
             {row.running ? <WorkingLabel text={row.title} /> : <span className="app-sidebar__label">{row.title}</span>}
             {row.waiting && <span className="task-row__wait"><Hourglass size={12} /></span>}
-            {!row.running && <span className="app-sidebar__running-status"><CheckCircle2 size={14} /></span>}
+            <span className="app-sidebar__running-status">{row.running ? <LoaderCircle size={14} /> : <CheckCircle2 size={14} />}</span>
           </span>
           {!compact && <span className="task-row__l2 app-sidebar__label">
             <span className="task-row__fact">{row.model}</span>

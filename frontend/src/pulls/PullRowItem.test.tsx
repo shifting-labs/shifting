@@ -36,6 +36,13 @@ const row: PullRow = {
 };
 
 describe('pull request monitoring control', () => {
+  it('identifies additions and deletions even when only one count is present', () => {
+    for (const changes of [{ additions: 1, deletions: 0 }, { additions: 0, deletions: 1 }]) {
+      const html = renderToStaticMarkup(<PullRowItem row={{ ...row, ...changes }} wide selected={false} onPick={() => {}} onMonitor={() => {}} />);
+      expect(html).toContain(changes.additions ? '<span class="is-add">+1</span>' : '<span class="is-del">−1</span>');
+    }
+  });
+
   it('toggles monitoring separately from opening or selecting the card', () => {
     const onPick = vi.fn();
     const onMonitor = vi.fn();

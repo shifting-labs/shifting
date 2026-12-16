@@ -21,11 +21,12 @@
 .decision-requests button {
   display: inline-flex;
   min-width: 0;
+  min-height: var(--control-height-sm);
   align-items: center;
   gap: var(--space-1);
   padding: var(--space-1) var(--space-2);
   border: 0;
-  border-radius: var(--radius-md);
+  border-radius: var(--control-radius);
   background: transparent;
   color: var(--muted-foreground);
   font: var(--action-font);
@@ -86,6 +87,8 @@
 .decision-timeline__head :is(time, span) { color: var(--muted-foreground); font-size: var(--font-size-sm); }
 .decision-timeline__head time { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
 :is(.decision-timeline, .decision-context) p { margin: 0; white-space: pre-wrap; }
-:is(.decision-timeline, .decision-context) summary { cursor: pointer; }
+:is(.decision-timeline, .decision-context) summary { min-height: var(--control-height-sm); color: var(--muted-foreground); line-height: var(--control-height-sm); cursor: pointer; }
+:is(.decision-timeline, .decision-context) summary:hover { color: var(--foreground); }
+:is(.decision-timeline, .decision-context) summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 :is(.decision-timeline, .decision-context) details[open] summary { font-size: 0; }
 :is(.decision-timeline, .decision-context) details[open] summary::after { content: 'Show less'; font-size: var(--font-size-sm); }

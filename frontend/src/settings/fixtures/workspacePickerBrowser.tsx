@@ -215,6 +215,13 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       `The menu overflows the sidebar bottom by ${Math.round(box.bottom - clip.bottom)}px and is clipped`,
     );
     assert(box.width > 100, `The menu collapsed to ${Math.round(box.width)}px`);
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await settle();
+    assert(view.menu() === null && document.activeElement?.getAttribute('aria-label') === 'Workspace being edited', 'Escape returns to the workspace control');
+    await view.type('Search account and settings', 'Codex');
+    await view.click('Clear settings search');
+    const search = element<HTMLInputElement>('input[aria-label="Search account and settings"]', view.host);
+    assert(document.activeElement === search && search.value === '', 'Clearing keeps focus in settings search');
   });
 
   await (async () => {
