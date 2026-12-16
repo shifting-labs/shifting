@@ -282,6 +282,7 @@ export function parseAgentTask(value: unknown, path = 'task'): AgentTaskDto {
 function taskPullRequest(value: unknown, path: string): AgentTaskPullRequestDto {
   const source = object(value, path);
   return {
+    ...(source.repo === undefined ? {} : { repo: text(source.repo, `${path}.repo`) }),
     number: count(source.number, `${path}.number`),
     title: text(source.title, `${path}.title`),
     state: text(source.state, `${path}.state`),

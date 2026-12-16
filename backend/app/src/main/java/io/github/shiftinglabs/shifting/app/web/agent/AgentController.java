@@ -252,7 +252,8 @@ public class AgentController
             Optional<InteractiveAgentHttpContract.IssueSourceResponse> issue, Optional<InteractiveAgentHttpContract.JiraSourceResponse> jira)
     {
         return InteractiveAgentHttpContract.task(task, metrics, developmentCi,
-                linked.map(pr -> new InteractiveAgentHttpContract.TaskPullRequestResponse(pr.number(), pr.title(), pr.state(), pr.draft())), fixes, merge, round, issue, jira);
+                linked.map(pr -> new InteractiveAgentHttpContract.TaskPullRequestResponse(pr.repo(), pr.number(), pr.title(), pr.state(), pr.draft())),
+                fixes, merge, round, issue, jira);
     }
 
     private CiAutofixHttpModels.DevelopmentResponse developmentCi(CiAutofixRun run, String url)

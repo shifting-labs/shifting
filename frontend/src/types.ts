@@ -1181,7 +1181,10 @@ export type AgentMutationClaimDto = {
 };
 
 /** What a task list row names about its pull request. */
-export type AgentTaskPullRequestDto = Pick<PullRequestDto, 'number' | 'title' | 'state' | 'draft'>;
+export type AgentTaskPullRequestDto = Pick<PullRequestDto, 'number' | 'title' | 'state' | 'draft'> & {
+  /** Older Cloud hosts omit the repository that owns the pull request. */
+  repo?: string;
+};
 
 /** What a task's checkout holds beyond its start: files not yet committed, and commits made since. */
 export type AgentTaskChangesDto = { uncommitted: boolean; commits: number };

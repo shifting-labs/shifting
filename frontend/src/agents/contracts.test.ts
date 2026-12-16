@@ -132,6 +132,7 @@ describe('agent contract parsing', () => {
     expect(task.pullRequest).toBeNull();
     const pullRequest = { number: 42, title: 'Clean up nits', state: 'open', draft: true, htmlUrl: 'https://example.test/42' };
     expect(parseAgentTask({ ...fixture.task, pullRequest }).pullRequest).toEqual({ number: 42, title: 'Clean up nits', state: 'open', draft: true });
+    expect(parseAgentTask({ ...fixture.task, pullRequest: { ...pullRequest, repo: 'upstream/project' } }).pullRequest?.repo).toBe('upstream/project');
     expect(() => parseAgentTask({ ...fixture.task, pullRequest: { ...pullRequest, draft: 'yes' } })).toThrow(/pullRequest\.draft/);
   });
 

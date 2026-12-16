@@ -15,7 +15,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import type { AgentTaskPullRequestDto } from '../types';
 
 /** What Focus needs to know about the task behind a row: whether it was archived or deleted, and the pull request it has. */
-export type TaskFacts = { gone: boolean; pullRequest: AgentTaskPullRequestDto | null };
+export type TaskFacts = { gone: boolean; pullRequest: Required<AgentTaskPullRequestDto> | null };
 
 type Known = TaskFacts & { readAt: number };
 
@@ -36,6 +36,20 @@ function subscribe(listener: () => void): () => void {
   return () => { listeners.delete(listener); };
 }
 
+async function readTaskFacts(taskId: string, workspaceId: string): Promise<TaskFacts> {
+  const task = await window.bridge.getAgentTask(taskId, workspaceId);
+  const gone = task.archivedAt !== null;
+  const pull = task.pullRequest;
+  if (pull == null) return { gone, pullRequest: null };
+  let repo = pull.repo;
+  if (repo === undefined) {
+    // Older hosts only name the checkout in Recent. A fork's pull requests belong to the monitored repository.
+    const workspace = await window.bridge.getWorkspace(workspaceId);
+    repo = `${workspace.monitoredOwner}/${workspace.monitoredRepo}`;
+  }
+  return { gone, pullRequest: { ...pull, repo } };
+}
+
 /** The facts of every task row in Focus, read from the local backend, never from the task's provider. */
 export function useTaskFacts(rows: { taskId: string; workspaceId: string; activeAt: number }[]): ReadonlyMap<string, TaskFacts> {
   useSyncExternalStore(subscribe, () => version, () => version);
@@ -48,8 +62,8 @@ export function useTaskFacts(rows: { taskId: string; workspaceId: string; active
       if (reading.has(taskId) || facts !== undefined && (facts.gone || facts.readAt > Number(activeAt) && now - facts.readAt < MAX_AGE_MS)) continue;
       reading.add(taskId);
       // A failed read keeps the row as it was until the next one, rather than guessing the task is gone.
-      window.bridge.getAgentTask(taskId, workspaceId)
-        .then(task => { known.set(taskId, { gone: task.archivedAt !== null, pullRequest: task.pullRequest ?? null, readAt: Date.now() }); },
+      readTaskFacts(taskId, workspaceId)
+        .then(task => { known.set(taskId, { ...task, readAt: Date.now() }); },
           () => { known.set(taskId, { gone: false, pullRequest: facts?.pullRequest ?? null, readAt: Date.now() }); })
         .finally(() => { reading.delete(taskId); changed(); });
     }
