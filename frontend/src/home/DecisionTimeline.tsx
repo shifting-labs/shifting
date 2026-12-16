@@ -15,12 +15,15 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, History } from 'lucide-react';
 import { dayLabel, localDay } from '../assistant/model';
 import { pollVisible } from '../ide/pollVisible';
+import { QUESTION_NOTICE } from '../notices/contracts';
 import type { DecisionEventDto, TimelineEntry } from '../types';
 import { useCardThread, type ThreadMessage } from './askInCard';
 import type { Held } from './hold';
 import { pullTarget } from './decisionWork';
 import { Fold, FoldEnd } from './Folds';
+import { useFold } from './foldState';
 import { pullTimeline } from './pullTimeline';
+import { useTaskActivity } from './taskActivity';
 import { clockTime } from './today';
 import '../css/decision-timeline.css';
 
@@ -31,7 +34,8 @@ export function receiptEvent(held: Held): DecisionEventDto[] {
   if (held.event === undefined || held.doneAt === null || (held.phase !== 'done' && held.phase !== 'failed')) return [];
   const answer = held.chosen === undefined ? undefined : held.options?.[held.chosen];
   const label = held.phase === 'failed' ? 'Action failed' : answer !== undefined ? 'You answered' : held.done;
-  const text = held.phase === 'failed' ? [held.pending, held.error].filter(Boolean).join(' · ') : answer ?? held.reply ?? held.verdict;
+  const choice = answer !== undefined && held.event.id.startsWith(QUESTION_NOTICE) ? `${held.verdict} ${answer}` : answer;
+  const text = held.phase === 'failed' ? [held.pending, held.error].filter(Boolean).join(' · ') : choice ?? held.reply ?? held.verdict;
   const id = held.phase === 'done' && held.resolutionId ? held.resolutionId : `decision:${held.key}:${held.at}`;
   return [{ ...held.event, id, at: new Date(held.doneAt).toISOString(), label: label.slice(0, 400), text: text.slice(0, 65536) }];
 }
@@ -68,11 +72,11 @@ export function timelineRows(entries: TimelineEntry[]): TimelineEntry[] {
   for (const entry of entries) {
     if (Number.isFinite(Date.parse(entry.at))) unique.set(entry.id, entry);
   }
-  // A direct reply can appear both in the agent's turn and as the answer to a card message.
+  // A reply can also be the turn's report or the answer to a card message.
   const rows = [...unique.values()];
   const answer = (entry: TimelineEntry) => `${Date.parse(entry.at)}:${entry.text}`;
   const replies = new Set(rows.filter(row => row.id.startsWith('finished:') || row.id.startsWith('review-message:')).map(answer));
-  return rows.filter(row => !row.id.startsWith('talk:') || !replies.has(answer(row)))
+  return rows.filter(row => !(row.id.startsWith('talk:') || row.id.startsWith('report:')) || !replies.has(answer(row)))
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || a.id.localeCompare(b.id));
 }
 
@@ -84,33 +88,63 @@ function conversation(first: DecisionEventDto, messages: ThreadMessage[]): Decis
   }]);
 }
 
-export function DecisionTimeline({ events, messages }: { events: DecisionEventDto[]; messages: ThreadMessage[] }) {
-  const [first] = events;
-  const talk = conversation(first, messages);
+/** The PR timeline may include several tasks. Only preview the selected task's own history above its controls. */
+export function taskContext(rows: TimelineEntry[], selected: DecisionEventDto, shown: (string | null | undefined)[]): TimelineEntry[] {
+  if (selected.taskId === null) return [];
+  const own = rows.filter(row => row.taskId === selected.taskId && row.id !== selected.id && row.text.trim() !== '');
+  const request = (row: TimelineEntry) => row.id.startsWith('request:');
+  const original = own.findLast(request);
+  const latest = own.find(request);
+  const decision = own.find(row => row.label === 'You answered') ?? own.find(row => row.id.startsWith('resolved:') || row.id.startsWith('decision:'));
+  const reply = own.find(row => !shown.includes(row.text)
+    && (row.id.startsWith('finished:') || row.id.startsWith('review-message:') || row.id.startsWith('report:')));
+  return [original, latest, decision, reply].flatMap((row, index, all) => {
+    if (!row || all.indexOf(row) !== index || shown.includes(row.text)) return [];
+    return [index === 0 ? { ...row, label: 'Original request' } : row];
+  });
+}
+
+export function DecisionTimeline({ selected, events, messages, shown = [] }: {
+  selected: DecisionEventDto; events: DecisionEventDto[]; messages: ThreadMessage[]; shown?: (string | null | undefined)[];
+}) {
+  const talk = conversation(selected, messages);
   const failed = useSaveEvents(talk);
+  const [open] = useFold(selected.work, 'timeline');
+  const history = useHistory(selected, open);
+  const context = taskContext(history.saved ?? [], selected, shown);
   return <>
-    <Fold item={first.work} name="timeline" label="Timeline" hint="Requests, replies and activity">
-      {() => <Timeline key={first.work} event={first} current={[...events, ...talk]} />}
+    {context.length > 0 && <dl className="decision-context" aria-label="Task context">
+      {context.map(row => <div key={row.id}><dt>{row.label}</dt><dd><EntryText text={row.text} /></dd></div>)}
+    </dl>}
+    <Fold item={selected.work} name="timeline" label="Timeline" hint="Requests, decisions, replies and activity">
+      {() => <Timeline key={selected.id} event={selected} current={[...events, ...talk]} {...history} />}
     </Fold>
+    {!open && history.error && <p role="status" className="home-fold__note">Couldn’t load task context.</p>}
     {failed && <p role="status" className="home-fold__note">Couldn’t save the conversation to this timeline.</p>}
   </>;
 }
 
-function Timeline({ event, current }: { event: DecisionEventDto; current: TimelineEntry[] }) {
+function EntryText({ text }: { text: string }) {
+  return text.length > 320 || text.split('\n').length > 4
+    ? <details><summary>{text.slice(0, 150)}…</summary><p>{text}</p></details> : <p>{text}</p>;
+}
+
+function useHistory({ work, workspaceId, taskId }: DecisionEventDto, open: boolean) {
   const [saved, setSaved] = useState<TimelineEntry[] | null>(null);
+  const [pullRows, setPullRows] = useState<TimelineEntry[]>([]);
   const [error, setError] = useState(false);
-  const [limit, setLimit] = useState(12);
-  const { work, workspaceId } = event;
   useEffect(() => {
+    if (!open && taskId === null) return;
     let live = true;
-    const pull = pullTarget({ work, workspaceId });
+    const pull = open ? pullTarget({ work, workspaceId }) : null;
     let read = 0;
     const load = async () => {
       const version = ++read;
       const [history, remote] = await Promise.allSettled([window.bridge.decisionTimeline(work), pull === null ? [] : pullTimeline(pull)]);
       if (!live || read !== version) return;
       setError(history.status === 'rejected' || remote.status === 'rejected');
-      setSaved([...(history.status === 'fulfilled' ? history.value : []), ...(remote.status === 'fulfilled' ? remote.value : [])]);
+      if (history.status === 'fulfilled') setSaved(history.value);
+      if (remote.status === 'fulfilled') setPullRows(remote.value);
     };
     const stop = pollVisible(load, 60_000);
     const refresh = (event: Event) => {
@@ -118,12 +152,20 @@ function Timeline({ event, current }: { event: DecisionEventDto; current: Timeli
     };
     window.addEventListener(CHANGED, refresh);
     return () => { live = false; stop(); window.removeEventListener(CHANGED, refresh); };
-  }, [work, workspaceId]);
-  const entries = timelineRows([...current, ...(saved ?? [])]);
+  }, [work, workspaceId, taskId, open]);
+  return { saved, pullRows, error };
+}
+
+function Timeline({ event, current, saved, pullRows, error }: {
+  event: DecisionEventDto; current: TimelineEntry[]; saved: TimelineEntry[] | null; pullRows: TimelineEntry[]; error: boolean;
+}) {
+  const [limit, setLimit] = useState(12);
+  const activity = useTaskActivity(event);
+  const entries = timelineRows([...current, ...(saved ?? []), ...pullRows, ...activity.rows]);
   const active = new Set(current.filter(row => !row.id.startsWith('talk:')).map(row => row.id));
   return <>
-    {saved === null && <p role="status" className="home-fold__note">Loading history…</p>}
-    {error && <p role="status" className="home-fold__note">Some history couldn’t be loaded.</p>}
+    {((saved === null && !error) || activity.loading) && <p role="status" className="home-fold__note">Loading history…</p>}
+    {(error || activity.error) && <p role="status" className="home-fold__note">Some history couldn’t be loaded.</p>}
     <ol className="decision-timeline" aria-label="Activity, newest first">
       {entries.slice(0, limit).map((row, index) => {
         const day = localDay(row.at);
@@ -135,15 +177,15 @@ function Timeline({ event, current }: { event: DecisionEventDto; current: Timeli
               {active.has(row.id) && <span>Current</span>}
               <time dateTime={row.at} title={new Date(row.at).toLocaleString()}>{clockTime(row.at)}</time>
             </div>
-            {row.text.length > 320 || row.text.split('\n').length > 4
-              ? <details><summary>{row.text.slice(0, 150)}…</summary><p>{row.text}</p></details> : row.text && <p>{row.text}</p>}
+            {row.text && <EntryText text={row.text} />}
           </div>
         </li>;
       })}
     </ol>
     {entries.length > limit && <button type="button" className="upfront-link is-small" onClick={() => setLimit(size => size + 24)}>
       Show earlier activity ({entries.length - limit})</button>}
-    <FoldEnd item={work} name="timeline" label="Hide timeline" />
+    {entries.length <= limit && activity.earlier && <button type="button" className="upfront-link is-small" onClick={activity.earlier}>Load earlier task activity</button>}
+    <FoldEnd item={event.work} name="timeline" label="Hide timeline" />
   </>;
 }
 
@@ -154,9 +196,10 @@ function SavedTimeline({ event }: { event: DecisionEventDto }) {
   const { messages } = useCardThread(ref, false);
   const talk = conversation(event, messages);
   const failed = useSaveEvents(talk);
+  const history = useHistory(event, true);
   return <>
     {failed && <p role="status" className="home-fold__note">Couldn’t save the conversation to this timeline.</p>}
-    <Timeline event={event} current={talk} />
+    <Timeline key={event.taskId} event={event} current={talk} {...history} />
   </>;
 }
 

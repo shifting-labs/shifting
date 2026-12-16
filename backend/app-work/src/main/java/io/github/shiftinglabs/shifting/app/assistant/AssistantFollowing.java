@@ -24,6 +24,7 @@ import io.github.shiftinglabs.shifting.agent.core.AgentHistoryPage;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnSettings;
+import io.github.shiftinglabs.shifting.agent.core.ApprovalDecision;
 import io.github.shiftinglabs.shifting.agent.core.ApprovalId;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TaskState;
@@ -95,6 +96,7 @@ import static io.github.shiftinglabs.shifting.app.utils.ContextText.clip;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.unfence;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static java.util.Comparator.comparing;
 import static java.util.Objects.requireNonNull;
 import static java.util.Objects.requireNonNullElse;
 
@@ -126,6 +128,7 @@ class AssistantFollowing
             approvals already handled, and a review with no useful new findings. When the task's own pull request is open, merges cleanly
             and waits only on other people's reviews or on running checks, a rebase or another update that adds no change of its own and
             did not publish leaves nothing to the user either: use NONE with no handBack.
+            A recorded answer settles that question, even if an earlier report still asks it. Do not ask it again or offer its choices.
             Use DECISION when the user should see this now: the turn stopped for their choice or go-ahead, is blocked on something only
             they can do, or answers a question they asked. Use RISK only for a serious unresolved problem or an uncertain external
             outcome that the Pull request facts do not settle.
@@ -610,6 +613,21 @@ class AssistantFollowing
     {
         AgentHistoryPage history = logs.readHistory(taskId, OptionalLong.empty(), OptionalLong.empty());
         StringBuilder text = new StringBuilder();
+        // The log records ALLOWED, but only the approval stores the question and answer. A long turn can push it off the last page.
+        List<ApprovalDecision> answers = approvals.listResolved(taskId).stream()
+                .filter(card -> card.request().providerRequest().requestedPermissions().contains(QUESTION_TOOL))
+                .flatMap(card -> card.decision().stream())
+                .filter(decision -> !decision.answers().isEmpty())
+                .sorted(comparing(ApprovalDecision::resolvedAt).reversed())
+                .collect(toImmutableList());
+        for (ApprovalDecision decision : answers) {
+            for (var answer : decision.answers().entrySet()) {
+                String line = "Already answered: " + clip(answer.getKey(), 500) + " → " + clip(answer.getValue(), 1000) + "\n";
+                if (text.length() + line.length() <= 4000) {
+                    text.append(line);
+                }
+            }
+        }
         for (AgentEventEnvelope event : history.events().reversed()) {
             String line = switch (event.payload()) {
                 case AgentEventPayload.UserMessage message -> "User: " + clip(message.words(), 2500);

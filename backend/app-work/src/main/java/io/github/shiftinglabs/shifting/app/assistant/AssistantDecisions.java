@@ -260,7 +260,7 @@ public class AssistantDecisions
     {
         Optional<AgentTask> task = tasks.find(taskId).filter(AgentTask::interactive);
         Optional<AgentTurn> turn = turns.find(turnId);
-        if (task.isEmpty() || turn.isEmpty()) {
+        if (task.isEmpty() || turn.isEmpty() || approvalService.answered(taskId, turnId, question.text())) {
             return;
         }
         StringBuilder prompt = new StringBuilder(conversation(task.orElseThrow()))

@@ -68,6 +68,9 @@ public interface AgentApprovalService
     /** Reads current requests independently of the displayed transcript window. */
     List<ApprovalRequest> listPending(TurnId turnId);
 
+    /** Whether the root agent already received an answer to this question during the turn. */
+    boolean answered(TaskId taskId, TurnId turnId, String question);
+
     /**
      * Denies every unresolved approval owned by a terminal or cancelled turn.
      *

@@ -38,6 +38,8 @@ import io.github.shiftinglabs.shifting.agent.core.TurnId;
 import io.github.shiftinglabs.shifting.agent.core.TurnState;
 import io.github.shiftinglabs.shifting.agent.core.UnsequencedAgentEvent;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
+import io.github.shiftinglabs.shifting.agent.spi.DevelopmentQuestion;
+import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultReport;
 import io.github.shiftinglabs.shifting.agent.spi.ProviderAgentEventSource;
 import io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest;
 import io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalScope;
@@ -207,6 +209,33 @@ class TestDefaultAgentApprovalService
         assertThatThrownBy(() -> service.request(request, Duration.ofMinutes(1))).isInstanceOf(AgentConflictException.class)
                 .hasMessageContaining("no longer accepts decisions");
         assertThat(stores.find(request.id())).isEmpty();
+    }
+
+    @Test
+    void answeringInTheTaskSupersedesTheEarlierHoldButDoesNotGrantDeliveryOrClearANewerQuestion()
+    {
+        ApprovalRequest original = request(TurnId.random());
+        TurnId id = original.turnId();
+        var report = new DevelopmentResultReport(false, Optional.of("Two strategies."), ImmutableList.of(),
+                Optional.of(new DevelopmentQuestion("Which retry strategy?", ImmutableList.of("Fixed", "Backoff"))));
+        stores.update(stores.find(id).orElseThrow().withDevelopmentResult(report));
+        var provider = new ProviderApprovalRequest(ProviderApprovalRequest.Kind.TOOL, "Question", "{\"questions\":[{\"question\":\"How should we retry?\"}]}",
+                ImmutableList.of(ProviderApprovalRequest.QUESTION_TOOL), ImmutableList.of(ALLOW_ONCE, DENY), false, root(), NOW);
+        var card = new ApprovalRequest(original.id(), original.taskId(), id, provider, NOW);
+        var waiting = service.request(card, Duration.ofMinutes(1)).toCompletableFuture();
+        var command = new ResolveApprovalCommand(card.id(), ApprovalDecision.Decision.ALLOW, false, ImmutableMap.of("How should we retry?", "Backoff"));
+        var answer = service.resolve(command);
+        assertThat(waiting).isCompletedWithValue(answer);
+        assertThat(stores.find(card.id()).orElseThrow().decision()).contains(answer);
+        assertThat(service.answered(card.taskId(), id, "How should we  retry")).isTrue();
+        assertThat(service.answered(card.taskId(), id, "How many retries?")).isFalse();
+        assertThat(stores.find(id).orElseThrow().developmentResult()).contains(new DevelopmentResultReport(false, report.message()));
+
+        var next = new DevelopmentResultReport(false, Optional.of("Backoff selected."), ImmutableList.of(),
+                Optional.of(new DevelopmentQuestion("How many retries?", ImmutableList.of("Three", "Five"))));
+        stores.update(stores.find(id).orElseThrow().withDevelopmentResult(next));
+        assertThat(service.resolve(command)).isEqualTo(answer);
+        assertThat(stores.find(id).orElseThrow().developmentResult()).contains(next);
     }
 
     private ApprovalRequest networkRequest()

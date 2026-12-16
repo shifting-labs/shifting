@@ -28,7 +28,8 @@ import { pickHistory } from './PickParts';
 import { areaFolder } from './today';
 import { INITIAL_WINDOW, deadlineNext, decideGroup, decideQueue, holdChoices, isFyi, nextWindow, passedAfter, passedBefore, pinnedHead, queueHistory, shownTab, steppedQueue, targetKey,
   liveCard, sourcesOf, todayHead, todayProgress, upFrontQueue, updateKey, type WindowState } from './UpFront';
-import { receiptEvent, timelineRows } from './DecisionTimeline';
+import { receiptEvent, taskContext, timelineRows } from './DecisionTimeline';
+import { taskActivity } from './taskActivity';
 import { workKey } from './decisionWork';
 import type { AttentionItem } from './attention';
 
@@ -192,7 +193,41 @@ describe('The whole queue', () => {
     const turn = { id: 'finished:one', at: '2026-11-24T10:00:00Z', label: 'Dev agent', text: 'Fixed.' };
     const copy = { ...turn, id: 'talk:one', label: 'Dev agent · Private reply' };
     const next = { ...copy, id: 'talk:two', at: '2026-11-24T11:00:00Z' };
-    expect(timelineRows([copy, next, turn])).toEqual([next, turn]);
+    expect(timelineRows([copy, next, turn, { ...turn, id: 'report:one' }])).toEqual([next, turn]);
+  });
+
+  it('shows plans, progress and command results without repeating the answer or exposing tool output', () => {
+    const event = (sequence: number) => ({
+      schemaVersion: 2 as const, eventId: String(sequence), sequence, taskId: 'task', turnId: 'turn', occurredAt: '2026-11-24T10:00:00Z',
+      source: { providerThreadId: null, parentProviderThreadId: null, logicalAgentPath: null, providerTurnId: null, providerItemId: String(sequence), providerEventId: null },
+    });
+    const rows = taskActivity([
+      { ...event(1), type: 'plan_updated', payload: { items: [{ state: 'COMPLETED', text: 'Check callers' }] } },
+      { ...event(2), type: 'assistant_message', payload: { phase: 'FINAL', messageKind: 'COMMENTARY', text: 'Two clients need the old name.' } },
+      { ...event(3), type: 'assistant_message', payload: { phase: 'FINAL', messageKind: 'REASONING_SUMMARY', text: 'Internal' } },
+      { ...event(4), type: 'command', payload: { state: 'COMPLETED', argv: ['npm', 'test'], output: 'Verbose output', exitCode: 0, truncated: false,
+        cwd: null, durationMs: 20, actions: [], description: null } },
+      { ...event(5), type: 'assistant_message', payload: { phase: 'FINAL', messageKind: 'ANSWER', text: 'Already in the task timeline.' } },
+    ]);
+    expect(rows.map(row => row.text)).toEqual(['✓ Check callers', 'Two clients need the old name.', 'npm test · exit 0']);
+  });
+
+  it('previews the original and follow-up messages and the decision for the selected task only', () => {
+    const [card] = upFrontQueue([decision('current', 1, { pullRequest: 'owner/repo#42' })], [], () => false);
+    const { event } = card;
+    if (!event) throw new Error('Missing current event');
+    const rows = [
+      { ...event, taskId: 'other', id: 'resolved:other', text: 'Different task' },
+      { ...event, id: 'request:second:1', text: 'Check the rollout too.' },
+      { ...event, id: 'resolved:command', label: 'Allowed once', text: 'npm test' },
+      { ...event, id: 'finished:second', text: 'Two clients still use it.' },
+      { ...event, id: 'finished:first', text: 'The new name works.' },
+      { ...event, id: 'resolved:answer', label: 'You answered', text: 'Keep the alias? Yes' },
+      { ...event, id: 'request:first:1', text: 'Rename the setting.' },
+    ];
+    expect(taskContext(rows, event, []).map(row => row.text)).toEqual(['Rename the setting.', 'Check the rollout too.', 'Keep the alias? Yes', 'Two clients still use it.']);
+    expect(taskContext(rows, event, ['Rename the setting.', 'Two clients still use it.']).map(row => row.id))
+      .toEqual(['request:second:1', 'resolved:answer', 'finished:first']);
   });
 
   it('records one answer after Undo expires, and keeps later asks on the same PR distinct', () => {
@@ -208,6 +243,8 @@ describe('The whole queue', () => {
     expect(receiptEvent(held)).toEqual([]);
     const [receipt] = receiptEvent({ ...held, phase: 'done', doneAt: held.at + 5000 });
     expect(receipt.text).toBe('Two');
+    const [taskAnswer] = receiptEvent({ ...held, event: { ...event, id: 'question:turn' }, phase: 'done', doneAt: held.at + 5000 });
+    expect(taskAnswer.text).toBe('Which one? Two');
     expect(timelineRows([event, receipt, next, event])).toEqual([next, receipt, event]);
     const [failure] = receiptEvent({ ...held, phase: 'failed', error: 'Offline', doneAt: held.at + 5000 });
     expect(failure.text).toContain('Offline');

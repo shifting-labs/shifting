@@ -124,6 +124,14 @@ export class NoticeHost {
     return this.reading;
   }
 
+  /** A successful task or review answer retires just this request, without recording a dismissal. */
+  resolvedApproval(id: string): void {
+    this.store.resolved(APPROVAL_NOTICE + id);
+    this.publish();
+    this.announce();
+    void this.refresh();
+  }
+
   /** ⇧⌘J: opens the task that has waited longest on the user, then the next one on each press. */
   async next(): Promise<void> {
     await this.refresh();

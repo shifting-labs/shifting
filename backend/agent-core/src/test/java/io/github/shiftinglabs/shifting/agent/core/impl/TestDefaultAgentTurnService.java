@@ -2586,6 +2586,20 @@ class TestDefaultAgentTurnService
     }
 
     @Test
+    void aReportedQuestionAlreadyAnsweredInTheTaskDoesNotStrandQueuedInput()
+    {
+        enableDevelopment(ignored -> {});
+        AgentTurn source = service.start(command("Check the build", "held-answered"));
+        service.enqueue(new QueueAgentInputCommand(task.id(), taskService.get(task.id()).version(), "Then run the tests", ImmutableList.of(), "after-answer", Optional.empty()));
+        approvals.answered.add("Which implementation?");
+        driver.emit(developmentReport(source, "held", new DevelopmentResultReport(false, Optional.empty(), ImmutableList.of(),
+                Optional.of(new DevelopmentQuestion("Which implementation?", ImmutableList.of()))), Optional.empty()));
+        driver.complete("Checked.");
+        service.finishDevelopmentContinuation(task.id(), source.id());
+        assertThat(service.resumeQueued(task.id()).state()).isEqualTo(TurnState.RUNNING);
+    }
+
+    @Test
     void aHeldReportThatAsksNothingLetsQueuedInputResume()
     {
         enableDevelopment(ignored -> {});
@@ -5002,9 +5016,16 @@ class TestDefaultAgentTurnService
         }
 
         private final List<ApprovalRequest> requests = new ArrayList<>();
+        private final List<String> answered = new ArrayList<>();
         private final List<TurnId> deniedTurns = new ArrayList<>();
         private Runnable beforeDeny = () -> {};
         private RuntimeException denyFailure;
+
+        @Override
+        public boolean answered(TaskId taskId, TurnId turnId, String question)
+        {
+            return answered.contains(question);
+        }
 
         @Override
         public List<ApprovalRequest> listPending(TurnId turnId)

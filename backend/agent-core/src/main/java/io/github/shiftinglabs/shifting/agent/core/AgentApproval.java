@@ -13,6 +13,8 @@
  */
 package io.github.shiftinglabs.shifting.agent.core;
 
+import io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest;
+
 import java.util.Optional;
 
 import static com.google.common.base.Preconditions.checkArgument;
@@ -42,6 +44,24 @@ public record AgentApproval(ApprovalRequest request, Optional<ApprovalDecision> 
     public boolean pending()
     {
         return decision.isEmpty();
+    }
+
+    /** A report can repeat a prompt already answered in the same turn. Another turn or subagent owns its own choices. */
+    public boolean answers(TurnId turn, String question)
+    {
+        ProviderApprovalRequest provider = request.providerRequest();
+        if (!request.turnId().equals(turn) || !provider.requestedPermissions().contains(ProviderApprovalRequest.QUESTION_TOOL)
+                || provider.source().parentProviderThreadId().isPresent() || decision.isEmpty()) {
+            return false;
+        }
+        String prompt = questionKey(question);
+        return decision.orElseThrow().answers().entrySet().stream()
+                .anyMatch(answer -> !answer.getValue().isBlank() && questionKey(answer.getKey()).equalsIgnoreCase(prompt));
+    }
+
+    private static String questionKey(String text)
+    {
+        return text.strip().replaceAll("\\s+", " ").replaceFirst("[?？]$", "").stripTrailing();
     }
 
     public AgentApproval resolve(ApprovalDecision decision, AgentEventPayload.ApprovalOutcome outcome)

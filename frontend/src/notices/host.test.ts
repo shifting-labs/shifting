@@ -70,6 +70,28 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
+it('retires a task answer immediately even if a poll is returning the old question, without dismissing the next one', async () => {
+  const { host, read, clear, window } = setup();
+  const question: AppNotice = { ...notice, kind: 'QUESTION' };
+  const next = { ...question, id: 'approval:two' };
+  const owner = { sender: window.webContents, senderFrame: window.webContents.mainFrame };
+  const snapshot = () => desktop.handlers.get('notices:read')?.(owner) as NoticeSnapshot;
+  await host.refresh();
+  read.mockResolvedValue([question]);
+  await host.refresh();
+  expect(snapshot().popupIds).toEqual([question.id]);
+  const pending = host.refresh();
+  host.resolvedApproval('one');
+  expect(snapshot()).toMatchObject({ notices: [], popupIds: [] });
+  await pending;
+  expect(snapshot().notices).toEqual([]);
+  read.mockResolvedValue([next]);
+  await host.refresh();
+  expect(snapshot()).toMatchObject({ notices: [next], popupIds: [next.id] });
+  expect(clear).not.toHaveBeenCalled();
+  host.stop();
+});
+
 it('authenticates IPC, layers only the card rectangle, and rechecks requests before navigation', async () => {
   const { host, read, open, window } = setup();
   await host.refresh(); read.mockResolvedValue([notice]); await host.refresh();

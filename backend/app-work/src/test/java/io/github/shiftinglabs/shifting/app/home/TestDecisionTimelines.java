@@ -127,15 +127,15 @@ class TestDecisionTimelines
         DecisionEvent result = new DecisionEvent(PULL, WORKSPACE, Optional.of(dev), Optional.empty(), "finished:dev", "Title", "Finished turn", "Done", NOW.plusSeconds(1));
         DecisionEvent review = new DecisionEvent(PULL, WORKSPACE, Optional.of(reviewer), Optional.of("review"), "verdict", "Title", "Review", "One finding", NOW);
         when(events.history("task:" + dev)).thenReturn(ImmutableList.of(comment, result, review));
-        Entry answer = new Entry("finished:dev", NOW.plusSeconds(2), "Dev agent", "Added a regression test.");
-        Entry request = new Entry("request:dev", NOW.plusSeconds(1), "You asked", "Cover the empty input.");
+        Entry answer = new Entry("finished:dev", NOW.plusSeconds(2), "Dev agent", "Added a regression test.", Optional.of(dev));
+        Entry request = new Entry("request:dev", NOW.plusSeconds(1), "You asked", "Cover the empty input.", Optional.of(dev));
         when(history.read(PULL, WORKSPACE, ImmutableSet.of(dev, reviewer), ImmutableSet.of("review"))).thenReturn(ImmutableList.of(request, answer));
 
         assertThat(timelines.timeline("task:" + dev)).containsExactly(
-                new Entry("comment", comment.at(), "Comment", "Another case?"),
+                new Entry("comment", comment.at(), "Comment", "Another case?", Optional.empty()),
                 answer,
                 request,
-                new Entry("verdict", NOW, "Review", "One finding"));
+                new Entry("verdict", NOW, "Review", "One finding", Optional.of(reviewer)));
     }
 
     @Test

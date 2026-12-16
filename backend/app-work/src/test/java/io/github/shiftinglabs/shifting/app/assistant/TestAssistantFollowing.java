@@ -17,6 +17,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.hash.Hashing;
+import io.github.shiftinglabs.shifting.agent.core.AgentApproval;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventEnvelope;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventPayload;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventSource;
@@ -25,6 +26,9 @@ import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskDefaults;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnSettings;
+import io.github.shiftinglabs.shifting.agent.core.ApprovalDecision;
+import io.github.shiftinglabs.shifting.agent.core.ApprovalId;
+import io.github.shiftinglabs.shifting.agent.core.ApprovalRequest;
 import io.github.shiftinglabs.shifting.agent.core.EventId;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TaskState;
@@ -37,6 +41,8 @@ import io.github.shiftinglabs.shifting.agent.core.store.TaskLogStore;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultReport;
+import io.github.shiftinglabs.shifting.agent.spi.ProviderAgentEventSource;
+import io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest;
 import io.github.shiftinglabs.shifting.app.agent.TaskPublicationService;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.app.config.WriteVersion;
@@ -915,6 +921,23 @@ class TestAssistantFollowing
                 "The private review is ready. Read the full review for its findings and verification.", "owner/repository", "codex-account-review", Optional.empty(), NOW,
                 Optional.empty(), Optional.of(rule.finished(RuleRun.Outcome.RESULT_READY)));
         when(notices.current(anyCollection())).thenReturn(ImmutableList.of(notice));
+    }
+
+    @Test
+    void aReadGetsTheActualAnswerEvenAfterTheQuestionLeftTheLastPage()
+    {
+        var request = new ProviderApprovalRequest(ProviderApprovalRequest.Kind.TOOL, "Question", "", ImmutableList.of(ProviderApprovalRequest.QUESTION_TOOL),
+                ImmutableList.of(ProviderApprovalRequest.Decision.ALLOW_ONCE, ProviderApprovalRequest.Decision.DENY), false, ProviderAgentEventSource.root(), NOW);
+        var id = ApprovalId.random();
+        var decision = new ApprovalDecision(id, ApprovalDecision.Decision.ALLOW, false, ImmutableMap.of("Keep the alias?", "Keep it through the next release"), NOW, false);
+        var answered = AgentApproval.pending(new ApprovalRequest(id, TASK, TURN, request, NOW)).resolve(decision, AgentEventPayload.ApprovalOutcome.ALLOWED);
+        when(approvals.listResolved(TASK)).thenReturn(ImmutableList.of(answered));
+        following.poll(conversations::add);
+        queued.removeFirst().run();
+
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(textOnly).answer(any(), any(), any(), prompt.capture(), any(), any(), any());
+        assertThat(prompt.getValue()).contains("Already answered: Keep the alias? → Keep it through the next release");
     }
 
     @Test

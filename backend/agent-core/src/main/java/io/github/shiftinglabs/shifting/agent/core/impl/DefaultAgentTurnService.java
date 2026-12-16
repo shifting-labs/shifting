@@ -2267,9 +2267,13 @@ public final class DefaultAgentTurnService
 
     private boolean waitingForDevelopmentAnswer(TaskId taskId)
     {
-        Optional<AgentTurn> latest = Optional.ofNullable(turnStore.findLatestDevelopmentResults(ImmutableSet.of(taskId)).get(taskId));
-        return latest.filter(turn -> turn.state() == TurnState.COMPLETED)
-                .flatMap(AgentTurn::developmentResult).filter(DevelopmentResultReport::asks).isPresent();
+        AgentTurn reported = turnStore.findLatestDevelopmentResults(ImmutableSet.of(taskId)).get(taskId);
+        if (reported == null || reported.state() != TurnState.COMPLETED || reported.developmentResult().filter(DevelopmentResultReport::asks).isEmpty()) {
+            return false;
+        }
+        AgentTurn latest = turnStore.findLatest(ImmutableSet.of(taskId)).get(taskId);
+        return (latest == null || !latest.supersedesReportOf(reported)) && reported.developmentResult().orElseThrow().question()
+                .filter(question -> approvalService.answered(taskId, reported.id(), question.text())).isEmpty();
     }
 
     private void finishTerminalCallbacks(AgentTurn turn, RunningTurn runningTurn)

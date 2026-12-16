@@ -1308,6 +1308,11 @@ function registerIpc(): void {
     backendJson(`${backendBase()}/agent/turns/${encodeURIComponent(turnId)}/cancel`, {
       method: 'POST',
           }).then((turn) => parseAgentTurn(turn)));
+  const resolvedApproval = (value: unknown) => {
+    const approval = parseAgentApproval(value);
+    appNotices.resolvedApproval(approval.approvalId);
+    return approval;
+  };
   ipcMain.handle('agent:approvals:resolve', (
     _event,
     approvalId: string,
@@ -1318,7 +1323,7 @@ function registerIpc(): void {
       decision: decision === 'ALLOW_FOR_TASK' ? 'ALLOW' : decision,
       forTask: decision === 'ALLOW_FOR_TASK',
       answers: answers ?? null,
-    })).then((approval) => parseAgentApproval(approval)));
+    })).then(resolvedApproval));
   ipcMain.handle('agent:tasks:complete', (_event, taskId: string, workspaceId: string, notes?: string) => {
     // Completing removes the worktree a Tears of time shell runs in, as review:end does for a review.
     codeTerminals.close(`task:${taskId}`);
@@ -1561,7 +1566,7 @@ function registerIpc(): void {
   ipcMain.handle('review:approvals:resolve', (_event, reviewId: string, approvalId: string, decision: string, answers?: Record<string, string>) =>
     backendJson(reviewUrl(`/${encodeURIComponent(reviewId)}/approvals/${encodeURIComponent(approvalId)}`),
       jsonInit('POST', { decision, answers: answers ?? null }))
-      .then(parseAgentApproval));
+      .then(resolvedApproval));
   ipcMain.handle('review:stream:subscribe', (event, reviewId: string, after: number, statusOnly?: boolean) =>
     reviewSubscriptions.start(event.sender, reviewId, after, statusOnly === true));
   ipcMain.handle('review:stream:unsubscribe', (_event, subscriptionId: string) => {

@@ -215,12 +215,15 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
 - Each pull request shares one **Decide** card with its linked tasks. A task
   without a pull request has its own card. If several requests are waiting,
   click one at the top of the card to see its actions. Answering one leaves
-  the others open.
-- Open **Timeline** to read saved requests, agent results, private questions
-  and answers alongside cached pull request comments and commits, newest
-  first. The timeline is read-only. Choose **Show earlier activity** for
-  more. Between requests, go to **Updates → Decision history** and select
-  the open pull request or task to see its timeline.
+  the others open. Answering a question in the task also clears it from
+  Decide. The next decision shows context from that task, including your
+  original request, recent messages and your last answer when available.
+- Open **Timeline** to read earlier questions, choices, answers, private
+  discussions and agent reports alongside pull request comments and
+  commits, newest first. For the selected task you can also see plans,
+  commands and file changes. The timeline is read-only. Choose **Show
+  earlier activity** for older entries. Between requests, go to **Updates
+  → Decision history** and select the open pull request or task.
 - On your own pull request, Decide offers its next step, such as **Rerun
   checks**, **Fix it**, which hands the work to the pull request's task,
   **Merge**, or **Mark ready**. A step that brings you no gain carries a **Chore** mark;

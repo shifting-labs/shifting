@@ -17,8 +17,10 @@ import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.agent.core.AgentApproval;
 import io.github.shiftinglabs.shifting.agent.core.AgentStorageException;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
+import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.ApprovalDecision;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
+import io.github.shiftinglabs.shifting.agent.core.TurnState;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentApprovalStore;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTaskStore;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
@@ -75,7 +77,7 @@ public class DecisionHistory
         this.reviews = requireNonNull(reviews, "reviews is null");
     }
 
-    public record Entry(String id, Instant at, String label, String text) {}
+    public record Entry(String id, Instant at, String label, String text, Optional<String> taskId) {}
 
     /** A PR may have had several tasks. A task may already have a private review when it opens its first PR. */
     public List<Entry> read(String work, Optional<String> workspaceId, Set<String> taskIds, Set<String> reviewIds)
@@ -144,32 +146,49 @@ public class DecisionHistory
             }
             for (DiscussionMessage message : discussion.messages()) {
                 String label = message.author() == DiscussionMessage.Author.USER ? "You asked privately" : "Private reply";
-                entries.add(new Entry("discussion:" + discussion.id() + ":" + message.id(), message.createdAt(), label, message.body()));
+                entries.add(new Entry("discussion:" + discussion.id() + ":" + message.id(), message.createdAt(), label, message.body(), Optional.of(id.toString())));
             }
         }
         // Review tasks have generated instructions. Their private messages and verdicts are read from the review itself.
         if (!task.interactive()) {
             return;
         }
-        List<TaskRequests.Request> messages;
-        try {
-            messages = requests.read(id);
-        }
-        catch (AgentStorageException unavailable) {
-            // A missing or unreadable task log need not hide its decisions and discussions.
-            return;
-        }
-        Map<String, Instant> ended = new HashMap<>();
-        turns.list(id).forEach(turn -> turn.endedAt().ifPresent(at -> ended.put(turn.id().toString(), at)));
+        Map<String, String> answers = new HashMap<>();
         Map<String, Integer> counts = new HashMap<>();
-        for (TaskRequests.Request message : messages) {
-            String turn = message.turnId();
-            entries.add(new Entry("request:" + turn + ":" + counts.merge(turn, 1, Integer::sum), message.at(), "You asked the dev agent", message.words()));
-            // Steering adds another message to the turn, but there is only one final answer.
-            if (message.answer().isPresent() && ended.containsKey(turn)) {
-                entries.add(new Entry("finished:" + turn, ended.remove(turn), "Dev agent", message.answer().orElseThrow()));
+        try {
+            for (TaskRequests.Request message : requests.read(id)) {
+                String turn = message.turnId();
+                String key = "request:" + turn + ":" + counts.merge(turn, 1, Integer::sum);
+                entries.add(new Entry(key, message.at(), "You asked the dev agent", message.words(), Optional.of(id.toString())));
+                message.answer().ifPresent(answer -> answers.put(turn, answer));
             }
         }
+        catch (AgentStorageException unavailable) {
+            // Turn reports and questions survive independently of the message log.
+        }
+        for (AgentTurn turn : turns.list(id)) {
+            turn.endedAt().ifPresent(at -> addTurn(turn, at, Optional.ofNullable(answers.get(turn.id().toString())), entries));
+        }
+    }
+
+    // A task can ask and get a reply while Home is closed. Recover each question and its options from the original turn.
+    private static void addTurn(AgentTurn turn, Instant at, Optional<String> answer, List<Entry> entries)
+    {
+        Optional<String> task = Optional.of(turn.taskId().toString());
+        String id = turn.id().toString();
+        answer.ifPresent(text -> entries.add(new Entry("finished:" + id, at, "Dev agent", text, task)));
+        if (turn.state() == TurnState.FAILED || turn.state() == TurnState.INTERRUPTED) {
+            turn.terminalReason().ifPresent(reason -> entries.add(new Entry("failed:" + id, at, "Turn stopped", reason, task)));
+            return;
+        }
+        turn.developmentResult().ifPresent(report -> {
+            report.message().filter(message -> answer.filter(message::equals).isEmpty())
+                    .ifPresent(message -> entries.add(new Entry("report:" + id, at, "Agent report", message, task)));
+            report.question().ifPresent(question -> {
+                String choices = question.options().stream().map(option -> "\n• " + option).collect(joining());
+                entries.add(new Entry("question:" + id, at, "Question", question.text() + choices, task));
+            });
+        });
     }
 
     private static void addDecision(AgentApproval approval, List<Entry> entries)
@@ -187,37 +206,45 @@ public class DecisionHistory
         boolean question = request.requestedPermissions().contains(ProviderApprovalRequest.QUESTION_TOOL);
         String prompt = request.command().orElse(request.title());
         if (question) {
-            String questions = QuestionToolInput.parse(request.detail()).questions().stream().map(QuestionToolInput.Question::question).collect(joining("\n"));
+            String questions = QuestionToolInput.parse(request.detail()).questions().stream().map(DecisionHistory::questionText).collect(joining("\n\n"));
             if (!questions.isBlank()) {
                 prompt = questions;
             }
         }
-        entries.add(new Entry("approval:" + decision.approvalId(), approval.request().requestedAt(), question ? "Question" : "Approval requested", prompt));
+        Optional<String> task = Optional.of(approval.request().taskId().toString());
+        entries.add(new Entry("approval:" + decision.approvalId(), approval.request().requestedAt(), question ? "Question" : "Approval requested", prompt, task));
         String answer = decision.answers().isEmpty() ? prompt : decision.answers().entrySet().stream()
                 .map(entry -> entry.getKey() + " " + entry.getValue()).collect(joining("\n"));
-        entries.add(new Entry("resolved:" + decision.approvalId(), decision.resolvedAt(), label, answer));
+        entries.add(new Entry("resolved:" + decision.approvalId(), decision.resolvedAt(), label, answer, task));
+    }
+
+    private static String questionText(QuestionToolInput.Question question)
+    {
+        return question.question() + question.options().stream()
+                .map(option -> "\n• " + option.label() + (option.description().isBlank() ? "" : " — " + option.description())).collect(joining());
     }
 
     private void addReview(AgentReview review, List<Entry> entries)
     {
+        Optional<String> task = Optional.of(review.taskId());
         List<ReviewFinding> findings = reviews.listFindings(review.id());
         for (ReviewRun run : reviews.listRuns(review.id())) {
             if (run.active() || run.explanationOnly()) {
                 continue;
             }
             if (run.state() != ReviewRun.State.ACCEPTED) {
-                entries.add(new Entry("review-stopped:" + run.id(), run.endedAt().orElseThrow(), "Review stopped", run.outcome().orElse("The review did not finish.")));
+                entries.add(new Entry("review-stopped:" + run.id(), run.endedAt().orElseThrow(), "Review stopped", run.outcome().orElse("The review did not finish."), task));
                 continue;
             }
             String id = run.turnIds().isEmpty() ? "review-result:" + run.id() : "finished:" + run.turnIds().getLast();
             String text = findings.stream().filter(finding -> finding.runId().equals(run.id())).map(ReviewFinding::title).collect(joining("\n"));
             String verdict = text.isEmpty() ? "No new findings." : text;
             String coverage = run.coverage().filter(found -> !found.complete()).map(_ -> " Coverage is incomplete.").orElse("");
-            entries.add(new Entry(id, run.endedAt().orElseThrow(), "Review finished", run.outcome().orElse(verdict) + coverage));
+            entries.add(new Entry(id, run.endedAt().orElseThrow(), "Review finished", run.outcome().orElse(verdict) + coverage, task));
         }
         for (ReviewMessage message : reviews.listMessages(review.id())) {
             String label = message.author() == ReviewMessage.Author.USER ? "You asked privately" : message.developerTaskId().isPresent() ? "Dev agent" : "Reviewer";
-            entries.add(new Entry("review-message:" + message.id(), message.createdAt(), label, message.body()));
+            entries.add(new Entry("review-message:" + message.id(), message.createdAt(), label, message.body(), task));
         }
     }
 }

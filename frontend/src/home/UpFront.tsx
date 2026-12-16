@@ -989,7 +989,8 @@ function DecisionCard({ card, today, onHold, onPart, failed, acting }: {
     holdButton: <QueueHold itemRef={`notice:${notice.id}`} pullRef={pullRef} canPush={pullRef !== undefined} checks={null} today={today} hold={hold}
       buttonClass="assistant-button" />,
     ask,
-    timeline: card.event && <DecisionTimeline events={eventsOf(card)} messages={ask.messages} />,
+    timeline: card.event && <DecisionTimeline selected={card.event} events={eventsOf(card)} messages={ask.messages}
+      shown={[notice.message, card.digest?.asked, card.digest?.answer, card.digest?.report]} />,
     point: { kind: 'card', ref: onScreen, label: notice.pullRequestTitle ?? notice.title },
   };
   return (
@@ -1605,7 +1606,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
         {body}
         {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
         {deskThread !== null && <DeskThread target={item.target} thread={deskThread} onDesk={how => openDesk(deskThread, how)} />}
-        {card.event && <DecisionTimeline events={eventsOf(card)} messages={ask.messages} />}
+        {card.event && <DecisionTimeline selected={card.event} events={eventsOf(card)} messages={ask.messages} />}
         {!card.fyi && item.target.kind === 'PULL' ? <PullFolds item={item.ref} target={item.target} talk={ask.talk} />
           : <>{item.target.kind === 'JIRA' && <TicketFolds item={item.ref} target={item.target} />}{ask.line}</>}
       </div>
