@@ -508,6 +508,12 @@ uses your model allowance.
    ⌘J is picked at once. The Assistant reads what you pick as information,
    never as your request.
 
+With [Google Workspace connected](#gmail-and-google-calendar), ask “Do I have
+meetings today?” from any app page. The Assistant checks the calendars you
+keep shown in **Calendar**. You can follow up with “What about tomorrow?”
+To arrange or move a meeting, start your message with `@Calendar` or ask from
+the Calendar page.
+
 The answer opens under the bar, with a box for a follow-up and **Open
 conversation**. **Esc** puts it away and keeps the conversation. An empty bar
 lists your three newest conversations and **All conversations**, and words you

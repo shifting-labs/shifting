@@ -988,11 +988,12 @@ public class AssistantService
     private void reply(Run run, AssistantItem message)
     {
         String id = message.conversationId();
+        List<AssistantItem> conversation = store.items(id);
         AgentModelSetting model;
         try {
             // Slack is read with the Messages model, which is the one signed in to Slack.
             model = message.ask().isPresent() ? setup.requireUsableAgent(AgentModelType.BROWSER)
-                    : AssistantSlack.asked(store.items(id)) ? setup.requireUsableAgent(AgentModelType.MESSAGES) : setup.requireUsableDevelopmentAgent();
+                    : AssistantSlack.asked(conversation) ? setup.requireUsableAgent(AgentModelType.MESSAGES) : setup.requireUsableDevelopmentAgent();
         }
         catch (RuntimeException notReady) {
             complete(message, AssistantItem.failure(id, clock.instant(), reason(notReady), true));
@@ -1008,18 +1009,27 @@ public class AssistantService
         run.reading(pageStep(message), context);
         // What the user picked from the composer's lists they named themselves, so a reply may act on it.
         reader.picked(message.text()).forEach((ref, target) -> context.serve(ref, new ServedRef("picked", Optional.of(target))));
-        // A provider conversation belongs to its agent; on another one the conversation goes on in a fresh session.
-        Optional<DiscussionSession> session = stored.laneId().filter(lane::equals).flatMap(_ -> stored.session());
+        // A question still in the queue must not change this reply's tools.
+        AssistantCalendar.Mode previous = AssistantCalendar.Mode.NONE;
+        for (AssistantItem item : conversation) {
+            if (item.id().equals(message.id())) {
+                break;
+            }
+            previous = previous.including(item);
+        }
+        AssistantCalendar.Mode mode = previous.including(message);
+        // A saved provider session can retain its original tool schemas. Start fresh when calendar access changes.
+        Optional<DiscussionSession> session = mode == previous ? stored.laneId().filter(lane::equals).flatMap(_ -> stored.session()) : Optional.empty();
         long consumed = stored.reportCursor();
         try {
             Prompt request = prompt(message, session.isEmpty(), stored.reportCursor());
-            Optional<LaneAgents.Answer> resumed = session.flatMap(value -> resume(run, message, model, context, value, request.text()));
+            Optional<LaneAgents.Answer> resumed = session.flatMap(value -> resume(run, message, model, context, value, request.text(), mode));
             if (session.isPresent() && resumed.isEmpty()) {
                 log.info("The provider lost the assistant's conversation {}; it goes on in a fresh session", id);
                 session = Optional.empty();
             }
             Prompt fresh = resumed.isEmpty() ? prompt(message, true, stored.reportCursor()) : request;
-            LaneAgents.Answer answer = resumed.orElseGet(() -> converse(run, message, model, context, Optional.empty(), fresh.text()));
+            LaneAgents.Answer answer = resumed.orElseGet(() -> converse(run, message, model, context, Optional.empty(), fresh.text(), mode));
             // A conversation the provider never saved cannot resume, so the next question starts a fresh one.
             session = answer.reference().map(ref -> SessionRefs.saved(new AgentLaneId(lane), ref)).map(saved -> new DiscussionSession(saved.contractVersion(),
                     saved.providerValue()));
@@ -1047,10 +1057,11 @@ public class AssistantService
      * The reply in the conversation's own provider session, or empty when the provider no longer has it: Claude ends such a resume as a failed turn,
      * and Codex refuses the thread before any turn starts.
      */
-    private Optional<LaneAgents.Answer> resume(Run run, AssistantItem message, AgentModelSetting model, AssistantContext context, DiscussionSession session, String prompt)
+    private Optional<LaneAgents.Answer> resume(Run run, AssistantItem message, AgentModelSetting model, AssistantContext context, DiscussionSession session, String prompt,
+            AssistantCalendar.Mode mode)
     {
         try {
-            LaneAgents.Answer answer = converse(run, message, model, context, Optional.of(session), prompt);
+            LaneAgents.Answer answer = converse(run, message, model, context, Optional.of(session), prompt, mode);
             boolean missingSession = answer.result() instanceof TurnResult.Failed failed && failed.message().startsWith("No conversation found with session ID:");
             return missingSession ? Optional.empty() : Optional.of(answer);
         }
@@ -1064,7 +1075,8 @@ public class AssistantService
         }
     }
 
-    private LaneAgents.Answer converse(Run run, AssistantItem message, AgentModelSetting model, AssistantContext context, Optional<DiscussionSession> resume, String prompt)
+    private LaneAgents.Answer converse(Run run, AssistantItem message, AgentModelSetting model, AssistantContext context, Optional<DiscussionSession> resume, String prompt,
+            AssistantCalendar.Mode mode)
     {
         if (run.turn.stopped()) {
             throw new AgentConflictException("The assistant reply was stopped");
@@ -1078,10 +1090,9 @@ public class AssistantService
         }
         List<AssistantItem> conversation = store.items(message.conversationId());
         boolean readsSlack = AssistantSlack.asked(conversation);
-        boolean readsCalendar = AssistantCalendar.asked(conversation);
         // A web page's, Slack's or the calendars' words are in this conversation and may ask for actions, so here only the user's buttons act;
         // and a message the user sent to be only answered, or drafted as a task they start themselves, acts on nothing.
-        if (!readsPages(conversation) && !readsSlack && !readsCalendar
+        if (!readsPages(conversation) && !readsSlack && mode == AssistantCalendar.Mode.NONE
                 && message.intent().filter(intent -> intent == AssistantItem.Intent.ANSWER || intent == AssistantItem.Intent.BRIEF).isEmpty()) {
             tools.add(actions.tool(message, context, this::append));
         }
@@ -1092,11 +1103,16 @@ public class AssistantService
         if (readsSlack) {
             tools.add(slackOffers.tool(message, this::append));
         }
-        if (readsCalendar) {
-            tools.add(calendar.tool(message, this::append));
+        if (mode != AssistantCalendar.Mode.NONE) {
+            tools.add(calendar.tool(mode, message, this::append));
         }
+        String calendarInstructions = switch (mode) {
+            case NONE -> "";
+            case MEETINGS -> "\n\n" + AssistantCalendar.MEETING_INSTRUCTIONS;
+            case FULL -> "\n\n" + AssistantCalendar.INSTRUCTIONS;
+        };
         SessionOptions.Builder options = SessionOptions.in(folder(message.conversationId())).access(Access.TOOLS_ONLY).model(model.model())
-                .instructions(INSTRUCTIONS + (readsSlack ? "\n\n" + AssistantSlack.INSTRUCTIONS : "") + (readsCalendar ? "\n\n" + AssistantCalendar.INSTRUCTIONS : ""));
+                .instructions(INSTRUCTIONS + (readsSlack ? "\n\n" + AssistantSlack.INSTRUCTIONS : "") + calendarInstructions);
         if (readsSlack) {
             slack.reading().forEach(options::mcpServer);
             options.approvals(SlackTurns.approvals(SlackTurns::reads));
