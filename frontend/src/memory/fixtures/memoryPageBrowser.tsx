@@ -46,8 +46,8 @@ const page: MemoryPageDto = {
 const finding: ContextSpecCandidateDto = {
   id: 'gap-1', type: 'BUG', predicted: 'DIVERGES', title: 'Deletion-vector decoding discards the high 32 bits of row indexes',
   rule: 'If a snapshot contains logical files with records that are invalidated by a deletion vector, those records must not be returned in the output.',
-  specUrl: 'https://github.com/delta-io/delta/blob/master/PROTOCOL.md#reader-requirements-for-deletion-vectors',
-  code: ['plugin/storage/src/main/java/com/example/deltalake/delete/DeletionVectors.java:194-214'],
+  specUrl: 'https://github.com/example/storage/blob/master/PROTOCOL.md#reader-requirements-for-deletion-vectors',
+  code: ['plugin/storage/src/main/java/com/example/storage/delete/DeletionVectors.java:194-214'],
   reasoning: 'The decoded index loses the upper bits.', severity: 1, duplicate: null, status: 'CONFIRMED', reason: null, dismissed: null,
   test: { path: 'plugin/storage/TestDeletionVectors.java', command: './mvnw test', exitCode: 1, output: 'Expected the full row index',
     source: 'assertEquals(decoded, expected);' },
@@ -56,15 +56,15 @@ const finding: ContextSpecCandidateDto = {
 const completedCheck: ContextSpecCheckDto = {
   id: 'check-1', directory: 'plugin/storage/', baselineSha: 'a'.repeat(40), requestKey: 'check-key',
   specs: [finding.specUrl], checkedAgainst: [finding.specUrl], labels: [], state: 'DONE',
-  candidates: [finding, { ...finding, id: 'gap-2', type: 'IMPROVEMENT', title: 'Use the specified commit timestamp in Delta Lake table changes',
-    draft: { title: 'Use the specified commit timestamp in Delta Lake table changes', body: 'Use the specified commit timestamp.', labels: ['delta-lake'] } },
+  candidates: [finding, { ...finding, id: 'gap-2', type: 'IMPROVEMENT', title: 'Use the specified commit timestamp in storage table changes',
+    draft: { title: 'Use the specified commit timestamp in storage table changes', body: 'Use the specified commit timestamp.', labels: ['storage'] } },
   { ...finding, id: 'dismissed', dismissed: 'Not a real gap', title: 'A dismissed result' },
   { ...finding, id: 'unconfirmed', status: 'NOT_REPRODUCED', title: 'An unconfirmed result', draft: null, test: null }],
   covered: ['Deletion vectors'], next: ['Commit timestamps'], reproductions: 3, maxReproductions: 3, detail: null,
   startedAt: '2026-01-01T00:00:00Z', endedAt: '2026-01-01T01:00:00Z',
 };
 
-const found: MemoryPullDto = { number: 31354, title: 'Fix checkpoint write for struct null counts', closedAt: '2026-09-20T00:00:00Z', merged: true };
+const found: MemoryPullDto = { number: 452, title: 'Save empty records in checkpoints', closedAt: '2026-09-20T00:00:00Z', merged: true };
 
 export function mount(withFindings = false) {
   const calls: string[] = [];
@@ -100,7 +100,7 @@ export function mount(withFindings = false) {
       harvests.push(request);
       return { started: true, pulls: 1, threads: 3, view: { buildRequestSequence: 1, canStart: true, build: null } };
     },
-    searchMemoryPulls: async (_workspace, query) => { searches.push(query); return query === '#31354' ? [found] : []; },
+    searchMemoryPulls: async (_workspace, query) => { searches.push(query); return query === '#452' ? [found] : []; },
     startRepositoryContextSpecCheck: async () => { calls.push('check'); throw new Error('Unexpected run'); },
   } satisfies Partial<typeof window.bridge> });
   const host = document.createElement('main');
@@ -126,17 +126,17 @@ export async function runLearnOne() {
     await settle();
     assert(view.searches.length === 1 && view.searches[0] === 'checkpoint', 'Typing searches once, after it pauses');
     assert(view.host.textContent?.includes('No closed pull request matches “checkpoint”.') === true, 'An empty search says so');
-    changeInput(input, ' #31354 '); await settle();
+    changeInput(input, ' #452 '); await settle();
     assert(timers.tick() === 1, 'The next query waits for its own 400ms pause');
     await settle();
     const row = view.host.querySelector<HTMLElement>('.mem-pull-search .mem-learn__item');
-    assert(row !== null && row.textContent?.includes('#31354 Fix checkpoint write for struct null counts') === true && row.textContent.includes('merged'),
+    assert(row !== null && row.textContent?.includes('#452 Save empty records in checkpoints') === true && row.textContent.includes('merged'),
       'A number finds that pull request with its title');
     assert(view.calls.filter(call => call === 'harvest').length === 0, 'Finding a pull request starts nothing');
     [...row.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Learn')?.click(); await settle(); await settle();
-    assert(view.harvests.length === 1 && view.harvests[0].pull === 31354 && view.harvests[0].repo === 'owner/repository',
+    assert(view.harvests.length === 1 && view.harvests[0].pull === 452 && view.harvests[0].repo === 'owner/repository',
       'Learn starts one run for that pull request in the monitored repository');
-    assert(document.body.textContent?.includes('Learning from #31354 · 3 maintainer threads to read') === true, 'The toast says what started');
+    assert(document.body.textContent?.includes('Learning from #452 · 3 maintainer threads to read') === true, 'The toast says what started');
     return [{ name: 'Find one closed pull request by number or title words and learn from it' }];
   } finally { view.close(); timers.restore(); }
 }

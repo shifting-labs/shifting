@@ -18,7 +18,7 @@ import { SpecCheckDrawer, type SpecCheckActions, type SpecCheckData } from './Co
 
 const actions: SpecCheckActions = { start: () => {}, stop: () => {}, dismissFinding: () => {}, openIssue: () => {}, say: () => {} };
 const check: ContextSpecCheckDto = { id: 'check-1', directory: 'plugin/catalog/', baselineSha: 'a'.repeat(40), requestKey: 'key',
-  specs: ['https://iceberg.apache.org/spec/'], checkedAgainst: [], labels: [], state: 'CHECKING', candidates: [], covered: [], next: [], reproductions: 0, maxReproductions: 3,
+  specs: ['https://table.example.org/spec/'], checkedAgainst: [], labels: [], state: 'CHECKING', candidates: [], covered: [], next: [], reproductions: 0, maxReproductions: 3,
   detail: null, startedAt: '2026-10-02T00:00:00Z', endedAt: null };
 const running: ContextBuildViewDto = { buildRequestSequence: 1, canStart: false, build: { kind: 'CHECK', requestKey: 'key', taskId: 'task', checkId: 'check-1', task: null,
   activeTurn: { cancellationRequestedAt: null }, pendingApprovals: 0, outcome: 'RUNNING', detail: null, activity: [] } };
@@ -44,10 +44,10 @@ describe('spec check drawer', () => {
 
   it('marks the specifications the check proposed because the code does not link them', () => {
     const done: ContextSpecCheckDto = { ...check, state: 'DONE', endedAt: '2026-10-02T00:30:00Z', specs: [],
-      checkedAgainst: ['https://iceberg.apache.org/spec/'] };
+      checkedAgainst: ['https://table.example.org/spec/'] };
     const markup = renderToStaticMarkup(<SpecCheckDrawer data={data([done], { buildRequestSequence: 1, canStart: true, build: null })} actions={actions}
       busy={false} directory="plugin/catalog/" onClose={() => {}} />);
-    expect(markup).toContain('Checked against https://iceberg.apache.org/spec/ (proposed by the check).');
+    expect(markup).toContain('Checked against https://table.example.org/spec/ (proposed by the check).');
   });
 
   it('shows a running check’s report with Stop and offers no second check while it runs', () => {

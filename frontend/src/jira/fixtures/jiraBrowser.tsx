@@ -121,7 +121,7 @@ export async function mountPreview(offline = false, openIssue = true, body = jir
     ...preview,
     // No Epic here holds work, so unmarking needs no confirmation.
     listWorkItems: async () => [],
-    listJiraConnections: async () => [connection, { ...connection, id: 'other', account: { accountId: 'sam', displayName: 'Sam Rivera', email: 'sam@another.com' }, sites: [{ id: 'other-site', name: 'Engineering', url: 'https://another.atlassian.net' }] }],
+    listJiraConnections: async () => [connection, { ...connection, id: 'other', account: { accountId: 'sam', displayName: 'Sam Rivera', email: 'sam@example.org' }, sites: [{ id: 'other-site', name: 'Engineering', url: 'https://another.atlassian.net' }] }],
     listJiraBoards: async (_connection, _cloud, refresh) => { if (offline && refresh) throw new Error('Jira is offline'); return [{ id: 828, name: 'Connectors', type: 'scrum' }]; },
     listJiraSprints: async (_connection, _cloud, boardId, refresh) => { if (offline && refresh) throw new Error('Jira is offline'); record('sprints', boardId, refresh); return [{ id: 11, name: 'Connector reliability', state: 'active', startDate: null, endDate: null }, { id: 10, name: 'Previous sprint', state: 'closed', startDate: null, endDate: null }]; },
     listJiraIssues: async (query, refresh) => { if (offline && refresh) throw new Error('Jira is offline'); record('issues', query, refresh); return { issues: query.completed ? completedIssues() : currentIssues(), fetchedAt: issue.updatedAt, error: null, nextPageToken: null }; },
@@ -686,7 +686,7 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       await mountPreview();
       button('Close ticket').click(); await until(() => document.querySelector('.jira-detail') === null);
       scope().click(); await settle(); const sites = siteItems();
-      assert(sites.length === 2 && sites[0].textContent?.includes('alex@example.com') === true && sites[1].textContent?.includes('sam@another.com') === true && sites[1].textContent.includes('another.atlassian.net'), 'Same-name sites identify account and domain');
+      assert(sites.length === 2 && sites[0].textContent?.includes('alex@example.com') === true && sites[1].textContent?.includes('sam@example.org') === true && sites[1].textContent.includes('another.atlassian.net'), 'Same-name sites identify account and domain');
       sites[1].click(); await until(() => window.location.hash === '#/jira' && document.querySelector('[role="dialog"][aria-label="Choose Jira site"]') === null);
       assert((await chosenSite()).includes('another.atlassian.net'), 'The chosen site is marked');
       await mountPreview(false, false); assert((await chosenSite()).includes('another.atlassian.net'), 'Ordinary navigation restores the selected site');

@@ -67,9 +67,9 @@ class TestCalendarMeetings
         assertThat(sources.work()).isTrue();
         assertThat(sources.reminders()).isFalse();
         assertThat(sources.accounts()).extracting(CalendarMeetings.Account::email, CalendarMeetings.Account::state)
-                .containsExactly(tuple("you@acme.dev", GoogleAccount.State.READY), tuple("you@example.com", GoogleAccount.State.EXPIRED));
+                .containsExactly(tuple("you@example.net", GoogleAccount.State.READY), tuple("you@example.com", GoogleAccount.State.EXPIRED));
         assertThat(sources.accounts().getFirst().calendars()).extracting(CalendarMeetings.Calendar::key, CalendarMeetings.Calendar::color, CalendarMeetings.Calendar::shown)
-                .containsExactly(tuple("a1|you@acme.dev", "blue", true), tuple("a1|team", "teal", true), tuple("a1|train", "purple", false));
+                .containsExactly(tuple("a1|you@example.net", "blue", true), tuple("a1|team", "teal", true), tuple("a1|train", "purple", false));
         assertThat(sources.accounts().getLast().calendars()).isEmpty();
         assertThat(sources.accounts().getLast().problem()).contains("Google ended the sign-in. Reconnect it in Settings.");
 
@@ -82,11 +82,11 @@ class TestCalendarMeetings
     {
         accounts();
         meetings.show("a1|train", false);
-        when(calendars.events("p1", "you@acme.dev", FROM, TO)).thenReturn(ImmutableList.of(
-                new GoogleEvent("e1", "you@acme.dev", "Design review", "2026-12-09T14:00:00+08:00", "2026-12-09T15:00:00+08:00", false, Optional.empty(), true),
-                new GoogleEvent("e2", "you@acme.dev", "Vendor pitch", "2026-12-09T16:00:00+08:00", "2026-12-09T17:00:00+08:00", false,
+        when(calendars.events("p1", "you@example.net", FROM, TO)).thenReturn(ImmutableList.of(
+                new GoogleEvent("e1", "you@example.net", "Design review", "2026-12-09T14:00:00+08:00", "2026-12-09T15:00:00+08:00", false, Optional.empty(), true),
+                new GoogleEvent("e2", "you@example.net", "Vendor pitch", "2026-12-09T16:00:00+08:00", "2026-12-09T17:00:00+08:00", false,
                         Optional.of(GoogleReply.DECLINED), false),
-                new GoogleEvent("e3", "you@acme.dev", "Roadmap sync", "2026-12-10T10:00:00+08:00", "2026-12-10T10:30:00+08:00", false,
+                new GoogleEvent("e3", "you@example.net", "Roadmap sync", "2026-12-10T10:00:00+08:00", "2026-12-10T10:30:00+08:00", false,
                         Optional.of(GoogleReply.NEEDS_ACTION), false)));
         when(calendars.events("p1", "team", FROM, TO)).thenThrow(new IllegalStateException("Access to this calendar was denied."));
 
@@ -97,23 +97,23 @@ class TestCalendarMeetings
                 tuple("Vendor pitch", "blue", "p1", true, false), tuple("Roadmap sync", "blue", "p1", false, true));
         assertThat(read.problems()).containsExactly(
                 new CalendarMeetings.Problem("you@example.com", Optional.empty(), "Google ended the sign-in. Reconnect it in Settings."),
-                new CalendarMeetings.Problem("you@acme.dev", Optional.of("Team on-call"), "Access to this calendar was denied."));
+                new CalendarMeetings.Problem("you@example.net", Optional.of("Team on-call"), "Access to this calendar was denied."));
         verify(calendars, never()).events(eq("p1"), eq("train"), any(), any());
 
         meetings.meetings(MONDAY, MONDAY.plusDays(6), false);
-        verify(calendars, times(1)).events("p1", "you@acme.dev", FROM, TO);
+        verify(calendars, times(1)).events("p1", "you@example.net", FROM, TO);
         verify(calendars, times(1)).calendars("p1");
         meetings.meetings(MONDAY, MONDAY.plusDays(6), true);
-        verify(calendars, times(2)).events("p1", "you@acme.dev", FROM, TO);
+        verify(calendars, times(2)).events("p1", "you@example.net", FROM, TO);
         verify(calendars, times(2)).calendars("p1");
     }
 
     private void accounts()
     {
         when(google.status()).thenReturn(new GoogleStatus(new GoogleStatus.Connector(GoogleStatus.ConnectorState.READY, 0, Optional.empty()), ImmutableList.of(
-                new GoogleAccount("p1", "a1", "you@acme.dev", "You", GoogleAccount.State.READY, Optional.empty()),
+                new GoogleAccount("p1", "a1", "you@example.net", "You", GoogleAccount.State.READY, Optional.empty()),
                 new GoogleAccount("p2", "a2", "you@example.com", "You", GoogleAccount.State.EXPIRED, Optional.empty())), Optional.empty()));
-        when(calendars.calendars("p1")).thenReturn(ImmutableList.of(new GoogleCalendar("you@acme.dev", "Calendar", true), new GoogleCalendar("team", "Team on-call", false),
+        when(calendars.calendars("p1")).thenReturn(ImmutableList.of(new GoogleCalendar("you@example.net", "Calendar", true), new GoogleCalendar("team", "Team on-call", false),
                 new GoogleCalendar("train", "Release train", false)));
     }
 }

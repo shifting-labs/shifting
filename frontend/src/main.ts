@@ -527,7 +527,7 @@ function configureApplication(): void {
   const about: Electron.AboutPanelOptionsOptions = {
     applicationName: 'Shifting',
     applicationVersion: app.getVersion(),
-    copyright: '© 2026 Jian Chen — Apache License 2.0',
+    copyright: '© 2026 Shifting Labs — Apache License 2.0',
     website: 'https://github.com/shifting-labs/shifting',
   };
   if (icon) about.iconPath = icon;

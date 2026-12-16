@@ -25,9 +25,9 @@ import { assert, changeInput, settle, element as requiredElement, runScenarios }
 import '../../css/base.css';
 import '../../css/settings-window.css';
 
-const connected: JiraConnection = { id: 'work', authType: 'oauth', tokenEmail: null, state: 'connected', account: { accountId: 'alex', displayName: 'Alex Chen', email: 'alex@company.com' }, sites: [{ id: 'engineering', name: 'Engineering', url: 'https://company.atlassian.net' }], authorizationUrl: null, pairingCode: null, error: null, duplicateOf: null };
+const connected: JiraConnection = { id: 'work', authType: 'oauth', tokenEmail: null, state: 'connected', account: { accountId: 'alex', displayName: 'Alex Chen', email: 'alex@example.org' }, sites: [{ id: 'engineering', name: 'Engineering', url: 'https://company.atlassian.net' }], authorizationUrl: null, pairingCode: null, error: null, duplicateOf: null };
 const pending: JiraConnection = { id: 'new', authType: 'oauth', tokenEmail: null, state: 'pending', account: null, sites: [], authorizationUrl: 'https://auth.example.test/start/new', pairingCode: 'ABCD1234', error: null, duplicateOf: null };
-const tokenConnected: JiraConnection = { ...connected, id: 'token-account', authType: 'api_token', tokenEmail: 'alex@company.com' };
+const tokenConnected: JiraConnection = { ...connected, id: 'token-account', authType: 'api_token', tokenEmail: 'alex@example.org' };
 let root: Root | null = null;
 let accounts: JiraConnection[] = [];
 let reads = 0;
@@ -61,7 +61,7 @@ async function advancePoll(by?: number) {
 function unmount() { root?.unmount(); root = null; }
 function dispose() { unmount(); jobs.clear(); window.setTimeout = originalTimeout; window.clearTimeout = originalClearTimeout; Date.now = originalNow; }
 
-export async function mountPreview(values: JiraConnection[] = [connected, { ...connected, id: 'personal', account: { accountId: 'personal', displayName: 'Alex Chen', email: 'alex@personal.com' }, sites: [{ id: 'personal-site', name: 'Personal projects', url: 'https://alex.atlassian.net' }] }, pending], configured = true) {
+export async function mountPreview(values: JiraConnection[] = [connected, { ...connected, id: 'personal', account: { accountId: 'personal', displayName: 'Alex Chen', email: 'alex@example.net' }, sites: [{ id: 'personal-site', name: 'Personal projects', url: 'https://alex.atlassian.net' }] }, pending], configured = true) {
   dispose(); document.body.innerHTML = ''; accounts = values.map(value => ({ ...value })); reads = 0; opened = []; removed = []; refreshIds = []; changedEvents = 0; tokenRequests = []; now = originalNow();
   quietHours = { enabled: true, startMinute: 1380, endMinute: 420 }; quietWrites = []; nextQuietSave = async value => value;
   window.location.hash = settingsRoute('jira');
@@ -121,7 +121,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       assert(row('new').textContent?.includes('ABCD1234'), 'Pairing code remains visible');
       button('Reopen sign-in', row('new')).click(); await settled(); assert(opened.length === 2, 'Closed browser can reopen the same sign-in');
       const before = reads; await advancePoll();
-      assert(row('new').textContent?.includes('alex@company.com') && row('new').textContent?.includes('company.atlassian.net'), 'Verified account and site appear automatically');
+      assert(row('new').textContent?.includes('alex@example.org') && row('new').textContent?.includes('company.atlassian.net'), 'Verified account and site appear automatically');
       assert(Number(jobs.size) === 0 && refreshIds.length === 1, 'Connected is terminal for polling');
       assert(reads > before && changedEvents > 0, 'Terminal sign-in updates all connection rows and application listeners');
     },
@@ -135,16 +135,16 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     },
     async 'preserves reconnect identity and reports a retained grant error'() {
       await mountPreview([connected]); button('Reconnect', row('work')).click(); await settled();
-      assert(row('work').textContent?.includes('alex@company.com') && row('work').textContent?.includes('WXYZ5678'), 'Reconnect retains identity while waiting');
+      assert(row('work').textContent?.includes('alex@example.org') && row('work').textContent?.includes('WXYZ5678'), 'Reconnect retains identity while waiting');
       nextRefresh = async value => ({ ...connected, id: value.id, error: 'The selected account did not match. Your original connection was kept.' });
       await advancePoll(); assert(refreshIds[0] === 'work', 'Reconnect polls the original connection ID');
       assert(row('work').textContent?.includes('original connection was kept'), 'A retained connected state does not hide the failure');
       assert(removed.length === 0 && jobs.size === 0, 'Mismatch does not remove or continue polling the original account');
     },
     async 'shows multiple identities and clears surviving duplicate notices after remove'() {
-      const second = { ...connected, id: 'other', account: { accountId: 'other', displayName: 'Sam Rivera', email: 'sam@company.com' } };
+      const second = { ...connected, id: 'other', account: { accountId: 'other', displayName: 'Sam Rivera', email: 'sam@example.org' } };
       await mountPreview([{ ...connected, duplicateOf: 'duplicate' }, second, { ...connected, id: 'duplicate', duplicateOf: 'work' }]);
-      assert(document.body.textContent?.includes('alex@company.com') && document.body.textContent?.includes('sam@company.com'), 'Account identities distinguish the same site');
+      assert(document.body.textContent?.includes('alex@example.org') && document.body.textContent?.includes('sam@example.org'), 'Account identities distinguish the same site');
       assert(row('work').textContent?.includes('Already connected'), 'Duplicate sign-in is an explicit advisory');
       button('Remove', row('duplicate')).click(); await settled(); assert(removed.length === 0, 'Remove first describes the local effect');
       assert(row('duplicate').textContent?.includes('saved ticket context will remain'), 'Remove explains saved task context');
@@ -180,7 +180,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       assert(!document.body.textContent?.includes('Sign in with browser') && !document.body.textContent?.includes('not available in this installation'), 'Unavailable browser sign-in does not block token entry');
       assert(!button('Reconnect', row('work')).disabled, 'An existing OAuth account keeps its saved service');
       button('Add account').click(); await settled();
-      changeInput(input('Jira site'), 'https://company.atlassian.net'); changeInput(input('Atlassian account email'), 'alex@company.com'); changeInput(input('API token'), 'fixture-token'); await settled();
+      changeInput(input('Jira site'), 'https://company.atlassian.net'); changeInput(input('Atlassian account email'), 'alex@example.org'); changeInput(input('API token'), 'fixture-token'); await settled();
       assert(input('API token').type === 'password' && !document.body.textContent?.includes('fixture-token'), 'Token is masked and absent from readable page text');
       const page = document.querySelector('.jira-settings'); assert(page instanceof HTMLElement && page.scrollWidth <= page.clientWidth, 'Token form fits the settings pane');
       let finish: ((value: JiraConnection) => void) | undefined; nextToken = () => new Promise(resolve => { finish = resolve; });
@@ -205,7 +205,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     async 'retains the original account after a failed token replacement and allows retry'() {
       await mountPreview([tokenConnected], false); button('Replace token', row('token-account')).click(); await settled();
       assert(input('Jira site').readOnly && input('Jira site').value === 'https://company.atlassian.net', 'Replacement keeps the bound site');
-      assert(input('Atlassian account email').value === 'alex@company.com' && input('API token').value === '', 'Replacement prefills email but never retrieves the saved token');
+      assert(input('Atlassian account email').value === 'alex@example.org' && input('API token').value === '', 'Replacement prefills email but never retrieves the saved token');
       nextToken = async () => { throw new Error('The selected account did not match. Your original connection was kept.'); };
       changeInput(input('API token'), 'wrong-account-fixture-token'); await settled(); button('Save replacement').click(); await settled();
       assert(tokenRequests[0].id === tokenConnected.id && input('API token').value === '' && !input('API token').disabled, 'Failed replacement clears its secret and keeps the form editable');

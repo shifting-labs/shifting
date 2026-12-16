@@ -43,26 +43,26 @@ describe('spec check report', () => {
 
 describe('spec check modules', () => {
   const modules = [
-    { directory: 'plugin/storage/', page: 'https://github.com/delta-io/delta/blob/master/PROTOCOL.md', sections: 20, links: 25 },
-    { directory: 'lib/files-formats/', page: 'https://avro.apache.org/docs/1.11.1/specification/', sections: 3, links: 3 },
+    { directory: 'plugin/storage/', page: 'https://github.com/example/storage/blob/master/PROTOCOL.md', sections: 20, links: 25 },
+    { directory: 'lib/files-formats/', page: 'https://format.example.org/docs/1.11.1/specification/', sections: 3, links: 3 },
     { directory: 'plugin/catalog/', page: null, sections: 0, links: 0 },
   ];
 
   it('names a page by its repository and file on GitHub, else by its host and last part', () => {
-    expect(pageLabel('https://github.com/delta-io/delta/blob/master/PROTOCOL.md')).toBe('delta-io/delta · PROTOCOL.md');
-    expect(pageLabel('https://github.com/delta-io/delta')).toBe('delta-io/delta');
+    expect(pageLabel('https://github.com/example/storage/blob/master/PROTOCOL.md')).toBe('example/storage · PROTOCOL.md');
+    expect(pageLabel('https://github.com/example/storage')).toBe('example/storage');
     expect(pageLabel('https://www.rfc-editor.org/rfc/rfc9110.html')).toBe('rfc-editor.org · rfc9110.html');
-    expect(pageLabel('https://iceberg.apache.org/')).toBe('iceberg.apache.org');
+    expect(pageLabel('https://table.example.org/')).toBe('table.example.org');
   });
 
   it('starts a check with the pages the code cites like a specification, and the ones the last check used', () => {
-    const protocol = 'https://github.com/delta-io/delta/blob/master/PROTOCOL.md';
-    const optimizations = 'https://docs.delta.io/latest/optimizations-oss.html';
+    const protocol = 'https://github.com/example/storage/blob/master/PROTOCOL.md';
+    const optimizations = 'https://docs.example.org/latest/optimizations-oss.html';
     const sources: ContextSpecSourceDto[] = [
       { url: protocol, kind: 'PAGE', links: 32, sections: ['add-file-and-remove-file', 'deletion-vector-format'] },
       { url: optimizations, kind: 'PAGE', links: 2, sections: [] },
-      { url: 'https://delta-users.slack.com/archives/GKTUWT03T/p1585760533005400', kind: 'PAGE', links: 1, sections: [] },
-      { url: 'https://github.com/delta-io/delta/blob/f5ebfbb/spark/src/main/scala/actions.scala', kind: 'REFERENCE_CODE', links: 3, sections: ['L1', 'L2', 'L3'] },
+      { url: 'https://example.slack.com/archives/C00000000/p1000000000000000', kind: 'PAGE', links: 1, sections: [] },
+      { url: 'https://github.com/example/storage/blob/abc1234/engine/src/main/scala/actions.scala', kind: 'REFERENCE_CODE', links: 3, sections: ['L1', 'L2', 'L3'] },
     ];
     expect(defaultPicks(sources, null)).toEqual([protocol]);
     expect(defaultPicks(sources, { ...check([]), checkedAgainst: [optimizations] })).toEqual([protocol, optimizations]);
@@ -71,7 +71,7 @@ describe('spec check modules', () => {
   it('filters modules by every word of their path or page, keeping their rank', () => {
     expect(moduleRows(modules, '')).toEqual(modules);
     expect(moduleRows(modules, 'plugin/ stor').map(module => module.directory)).toEqual(['plugin/storage/']);
-    expect(moduleRows(modules, 'AVRO').map(module => module.directory)).toEqual(['lib/files-formats/']);
+    expect(moduleRows(modules, 'FORMAT.EXAMPLE').map(module => module.directory)).toEqual(['lib/files-formats/']);
     expect(moduleRows(modules, 'plugin/').map(module => module.directory)).toEqual(['plugin/storage/', 'plugin/catalog/']);
   });
 });
@@ -88,8 +88,8 @@ describe('spec check links', () => {
   it('links code lines at the check’s baseline and takes only HTTPS spec addresses', () => {
     expect(codeLink('o/r', 'abc', 'core/A.java:12-40')).toBe('https://github.com/o/r/blob/abc/core/A.java#L12-L40');
     expect(codeLink('o/r', 'abc', 'core/A.java:7')).toBe('https://github.com/o/r/blob/abc/core/A.java#L7');
-    expect(specAddress(' https://iceberg.apache.org/spec/#manifests ')).toBe('https://iceberg.apache.org/spec/');
-    expect([specAddress('http://iceberg.apache.org/spec/'), specAddress('https://example.com/spec?v=2'), specAddress('not a url')]).toEqual([null, null, null]);
+    expect(specAddress(' https://table.example.org/spec/#manifests ')).toBe('https://table.example.org/spec/');
+    expect([specAddress('http://table.example.org/spec/'), specAddress('https://example.com/spec?v=2'), specAddress('not a url')]).toEqual([null, null, null]);
   });
 
   it('remembers a dismissed finding’s rule for its file in the checked directory', () => {

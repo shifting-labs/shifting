@@ -759,22 +759,22 @@ it('routes spec check runs, their baseline and their recovery through the authen
 
 it('reads a directory’s spec sources and starts a check of it, refusing a forged request before sending it', async () => {
   await startMain();
-  const fetch = vi.fn(async () => new Response(JSON.stringify({ sources: [{ url: 'https://iceberg.apache.org/spec/', kind: 'PAGE', links: 3, sections: ['manifests'] }] })));
+  const fetch = vi.fn(async () => new Response(JSON.stringify({ sources: [{ url: 'https://table.example.org/spec/', kind: 'PAGE', links: 3, sections: ['manifests'] }] })));
   vi.stubGlobal('fetch', fetch);
   const base = 'http://127.0.0.1:9527/api/workspaces/workspace%2Fone/repository-context/spec-checks';
   await expect(desktop.handlers.get('repository-context:spec-checks:sources')?.({}, 'workspace/one', 'plugin/catalog/'))
-    .resolves.toEqual([{ url: 'https://iceberg.apache.org/spec/', kind: 'PAGE', links: 3, sections: ['manifests'] }]);
+    .resolves.toEqual([{ url: 'https://table.example.org/spec/', kind: 'PAGE', links: 3, sections: ['manifests'] }]);
   expect(fetch).toHaveBeenLastCalledWith(base + '/sources?directory=plugin%2Fcatalog%2F', expect.objectContaining({ headers: withHeaders({ 'X-Shifting-Session': 'test-session' }) }));
   fetch.mockImplementationOnce(async () => new Response(JSON.stringify({ modules: [
-    { directory: 'plugin/storage/', page: 'https://github.com/delta-io/delta/blob/master/PROTOCOL.md', sections: 20, links: 25 },
+    { directory: 'plugin/storage/', page: 'https://github.com/example/storage/blob/master/PROTOCOL.md', sections: 20, links: 25 },
     { directory: 'plugin/catalog/', page: null, sections: 0, links: 0 }] })));
   await expect(desktop.handlers.get('repository-context:spec-checks:modules')?.({}, 'workspace/one')).resolves.toEqual([
-    { directory: 'plugin/storage/', page: 'https://github.com/delta-io/delta/blob/master/PROTOCOL.md', sections: 20, links: 25 },
+    { directory: 'plugin/storage/', page: 'https://github.com/example/storage/blob/master/PROTOCOL.md', sections: 20, links: 25 },
     { directory: 'plugin/catalog/', page: null, sections: 0, links: 0 }]);
   expect(fetch).toHaveBeenLastCalledWith(base + '/modules', expect.objectContaining({ headers: withHeaders({ 'X-Shifting-Session': 'test-session' }) }));
   fetch.mockClear();
   expect(() => desktop.handlers.get('repository-context:spec-checks:sources')?.({}, 'workspace/one', 'plugin/../core/')).toThrow('Malformed spec check: directory');
-  const request = { requestKey: 'check-key', expectedBuildSequence: 2, directory: 'plugin/catalog/', specs: ['https://iceberg.apache.org/spec/'], maxReproductions: 3 };
+  const request = { requestKey: 'check-key', expectedBuildSequence: 2, directory: 'plugin/catalog/', specs: ['https://table.example.org/spec/'], maxReproductions: 3 };
   expect(() => desktop.handlers.get('repository-context:spec-checks:start')?.({}, 'workspace/one', { ...request, planId: 'plan' })).toThrow('unsupported request field');
   expect(() => desktop.handlers.get('repository-context:spec-checks:start')?.({}, 'workspace/one', { ...request, maxReproductions: 9 }))
     .toThrow('Malformed spec check: maxReproductions');
@@ -830,7 +830,7 @@ it('routes memory reads and the user’s changes, refusing a forged memory id be
   await expect(desktop.handlers.get('memory:harvest')?.({}, 'workspace/one', harvest))
     .resolves.toEqual({ started: true, pulls: 1, threads: 3, view: { buildRequestSequence: 5, canStart: false, build: null } });
   expect(fetch).toHaveBeenLastCalledWith(base + '/harvest', expect.objectContaining({ method: 'POST', body: JSON.stringify(harvest) }));
-  const pull = { number: 31354, title: 'Fix checkpoint write', closedAt: '2026-09-20T00:00:00Z', merged: true };
+  const pull = { number: 452, title: 'Fix checkpoint write', closedAt: '2026-09-20T00:00:00Z', merged: true };
   fetch.mockImplementation(async () => new Response(JSON.stringify([pull])));
   await expect(desktop.handlers.get('memory:pulls')?.({}, 'workspace/one', 'checkpoint & null')).resolves.toEqual([pull]);
   expect(fetch).toHaveBeenLastCalledWith(base + '/pulls?q=checkpoint+%26+null', expect.anything());

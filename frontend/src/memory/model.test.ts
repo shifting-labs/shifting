@@ -43,11 +43,11 @@ describe('memory model', () => {
     expect(sourceChip(memory({ sources: [review(31007, { merged: false, part: 'CLOSE' })] }))).toEqual({ kind: 'PR', label: '#31007 @alice', more: 'closed' });
     expect(sourceHead(review(31201))).toEqual({ head: 'PR #31201 · review comment · @alice, maintainer · merged', note: 'Applied: thread resolved', link: 'Open pull request' });
     expect(sourceHead(review(31007, { merged: false, part: 'CLOSE', resolved: false })).note).toBe('A maintainer explained the close');
-    const page: MemorySourceDto = { kind: 'PAGE', url: 'https://github.com/delta-io/delta/blob/master/PROTOCOL.md', quote: '', at: '2026-10-01T00:00:00Z',
+    const page: MemorySourceDto = { kind: 'PAGE', url: 'https://github.com/example/storage/blob/master/PROTOCOL.md', quote: '', at: '2026-10-01T00:00:00Z',
       section: 'Checkpoints', pullRequest: null, user: null, command: null };
-    expect(sourceHead(page)).toEqual({ head: 'Page · github.com/delta-io/delta/blob/master/PROTOCOL.md · Checkpoints', note: '', link: 'Open page' });
+    expect(sourceHead(page)).toEqual({ head: 'Page · github.com/example/storage/blob/master/PROTOCOL.md · Checkpoints', note: '', link: 'Open page' });
     expect(sourceChip(memory({ kind: 'SPEC', sources: [page] }))).toEqual({ kind: 'PAGE', label: 'github.com · PROTOCOL.md', more: '' });
-    expect(pageLabel('https://iceberg.apache.org/')).toBe('iceberg.apache.org');
+    expect(pageLabel('https://table.example.org/')).toBe('table.example.org');
   });
 
   it('labels the user’s words and a passing command, which have no address', () => {
@@ -126,10 +126,10 @@ describe('memory contracts', () => {
   });
 
   it('reads the pull requests a search found and checks the typed words before they leave the renderer', () => {
-    const pull = { number: 31354, title: 'Fix checkpoint write', closedAt: '2026-09-20T00:00:00Z', merged: false };
+    const pull = { number: 452, title: 'Fix checkpoint write', closedAt: '2026-09-20T00:00:00Z', merged: false };
     expect(parseMemoryPulls([pull])).toEqual([pull]);
     expect(() => parseMemoryPulls([{ ...pull, merged: undefined }])).toThrow('Malformed pull request merge');
-    expect(parseMemoryPullQuery('#31354')).toBe('#31354');
+    expect(parseMemoryPullQuery('#452')).toBe('#452');
     expect(() => parseMemoryPullQuery('x'.repeat(201))).toThrow('Malformed pull request search');
   });
 

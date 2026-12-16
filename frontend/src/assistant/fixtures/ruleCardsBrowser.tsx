@@ -59,14 +59,14 @@ const COMMENT: AssistantItemDto = { ...OFFER, id: 'comment-1', kind: 'COMMENT', 
 // Tomorrow at 10:30 and 15:00 here, so the chips name the weekday.
 const at = (hour: number, minute = 0) => { const day = new Date(); day.setDate(day.getDate() + 1); day.setHours(hour, minute, 0, 0); return day.toISOString(); };
 const EVENT: AssistantCalendarOfferDto = {
-  kind: 'EVENT', profile: 'p1', account: 'you@acme.dev', calendarId: 'you@acme.dev', calendar: 'Calendar', eventId: null, title: 'Retry backoff on timeouts',
+  kind: 'EVENT', profile: 'p1', account: 'you@example.net', calendarId: 'you@example.net', calendar: 'Calendar', eventId: null, title: 'Retry backoff on timeouts',
   times: [{ start: at(10, 30), end: at(11) }, { start: at(15), end: at(15, 30) }], was: null,
-  guests: [{ name: 'Dana Reyes', email: 'dana@acme.dev', free: [true, false] }, { name: '', email: 'robin@acme.dev', free: null }],
+  guests: [{ name: 'Dana Reyes', email: 'dana@example.net', free: [true, false] }, { name: '', email: 'robin@example.net', free: null }],
   description: 'Walk through the timeout path.', meet: true, remindMinutes: 10, about: 'acme/warehouse#412', mail: null };
 const INVITE: AssistantItemDto = { ...OFFER, id: 'cal-1', kind: 'CALENDAR', rule: null, text: 'Retry backoff on timeouts', calendar: EVENT };
 const MOVE: AssistantItemDto = { ...INVITE, id: 'cal-2', calendar: { ...EVENT, kind: 'MOVE', eventId: 'review', title: 'Design review',
-  times: [{ start: at(16), end: at(17) }], was: { start: at(14), end: at(15) }, guests: [{ name: 'Dana Reyes', email: 'dana@acme.dev', free: [true] }],
-  description: '', meet: false, remindMinutes: null, about: null, mail: { to: ['dana@acme.dev'], subject: 'Design review moves to 4 pm', body: 'I have to step out.' } } };
+  times: [{ start: at(16), end: at(17) }], was: { start: at(14), end: at(15) }, guests: [{ name: 'Dana Reyes', email: 'dana@example.net', free: [true] }],
+  description: '', meet: false, remindMinutes: null, about: null, mail: { to: ['dana@example.net'], subject: 'Design review moves to 4 pm', body: 'I have to step out.' } } };
 
 const MOVE_UP: AppNotice = { delivery: 'INTERRUPT', deliveryReason: 'A decision needs your attention.', report: null,
   id: `rule:${RULE}:1793001600000`, kind: 'QUESTION', taskId: `rule:${RULE}`, workspaceId: 'rules', turnId: null, reviewId: null,
@@ -360,13 +360,13 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       try {
         show(INVITE, false);
         const text = () => fixture.host.textContent ?? '';
-        assert(text().includes('New event · Calendar · you@acme.dev') && text().includes('Dana Reyes') && text().includes('free')
+        assert(text().includes('New event · Calendar · you@example.net') && text().includes('Dana Reyes') && text().includes('free')
           && text().includes('free time unknown') && text().includes('Google Meet link') && text().includes('acme/warehouse#412'), `The card has the offer: ${text()}`);
         assert(text().includes('Remind me 10 min before'), 'The reminder shows, switched on');
         const chips = fixture.host.querySelectorAll<HTMLButtonElement>('.assistant-cal-chip');
         assert(chips.length === 2 && chips[0].getAttribute('aria-pressed') === 'true', 'The soonest time is chosen first');
         chips[1].click(); await settle(); await settle();
-        const dana = fixture.host.querySelector('[title="dana@acme.dev"] .assistant-cal-small')?.textContent;
+        const dana = fixture.host.querySelector('[title="dana@example.net"] .assistant-cal-small')?.textContent;
         assert(dana === 'busy', `At the second time Dana is busy: ${dana}`);
         assert(ghost().includes(`cal-1 ${INVITE.calendar?.times[1].start}`), `The grid shows the chosen time: ${ghost()}`);
         element<HTMLInputElement>('input[role="switch"]', fixture.host).click(); await settle();
@@ -374,11 +374,11 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         assert(JSON.stringify(answers[0]) === JSON.stringify(['c1', 'cal-1', { send: true, time: 1, remind: false }]) && answered === 1,
           `Send invite sends the chosen time without the reminder: ${JSON.stringify(answers)}`);
         button('Edit', fixture.host).click(); await settle();
-        assert(edited[0]?.start === INVITE.calendar?.times[1].start && edited[0]?.guests.join() === 'dana@acme.dev,robin@acme.dev'
+        assert(edited[0]?.start === INVITE.calendar?.times[1].start && edited[0]?.guests.join() === 'dana@example.net,robin@example.net'
           && edited[0]?.meet === true, 'Edit opens the editor filled in, keeping the Meet link');
         assert(JSON.stringify(answers[1]) === JSON.stringify(['c1', 'cal-1', { send: false, edited: true }]), 'Saved there, the offer is answered');
         show(MOVE, false);
-        assert(text().includes('1 guest · all free') && text().includes('Email to 1 guest') && text().includes('from you@acme.dev'), `A move shows its guests and email: ${text()}`);
+        assert(text().includes('1 guest · all free') && text().includes('Email to 1 guest') && text().includes('from you@example.net'), `A move shows its guests and email: ${text()}`);
         button('Edit', fixture.host).click(); await settle();
         changeInput(element<HTMLTextAreaElement>('textarea[aria-label="Email"]', fixture.host), 'Sorry for the short notice.'); await settle();
         button('Move and send', fixture.host).click(); await settle();
