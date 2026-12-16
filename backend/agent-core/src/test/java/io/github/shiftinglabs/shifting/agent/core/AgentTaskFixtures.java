@@ -32,7 +32,8 @@ public final class AgentTaskFixtures
         return TaskToolCatalog.builder().reviews(_ -> Optional.empty()).issueContexts(_ -> Optional.empty()).pullRequestContexts(_ -> Optional.empty())
                 .pullRequestLookups(_ -> Optional.empty()).workItems(_ -> Optional.empty()).pullRequestChecks(_ -> Optional.empty()).ciMemory((taskId, query) -> "")
                 .localReviews(_ -> Optional.empty()).memories(_ -> Optional.empty()).relatedWork(_ -> Optional.empty()).pullRequestReplacements(_ -> Optional.empty())
-                .taskPublications(_ -> Optional.empty()).pullRequestEdits(_ -> Optional.empty()).developments(_ -> Optional.empty()).mcpServers(_ -> ImmutableList.of())
+                .taskJira(_ -> Optional.empty()).taskPublications(_ -> Optional.empty()).pullRequestEdits(_ -> Optional.empty())
+                .developments(_ -> Optional.empty()).mcpServers(_ -> ImmutableList.of())
                 .draftPullRequests((taskId, title, body) -> {
                     throw new IllegalStateException("Draft pull request publication is unavailable");
                 });

@@ -46,6 +46,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
@@ -473,21 +474,22 @@ public class DefaultJiraClient
     @Override
     public JiraDtos.Detail transition(String connectionId, String cloudId, String issueId, Instant expected, String transitionId, Map<String, Object> fields)
     {
-        return transition(connectionId, cloudId, issueId, expected, transitionId, fields, () -> {});
+        return transition(connectionId, cloudId, issueId, expected, transitionId, fields, _ -> {});
     }
 
     @Override
-    public JiraDtos.Detail transition(String connectionId, String cloudId, String issueId, Instant expected, String transitionId, Map<String, Object> fields, Runnable beforeWrite)
+    public JiraDtos.Detail transition(String connectionId, String cloudId, String issueId, Instant expected, String transitionId, Map<String, Object> fields,
+            Consumer<List<JiraDtos.Transition>> beforeWrite)
     {
         requireNonNull(beforeWrite, "beforeWrite is null");
         return JiraIssueLocks.withLock(cloudId, issueId, () -> {
             fresh(connectionId, cloudId, issueId, expected);
-            JsonNode transition = nodes(get(connectionId, cloudId, issuePath(issueId) + "/transitions?expand=transitions.fields").path("transitions")).stream()
-                    .filter(item -> item.path("id").asText().equals(transitionId)).findFirst()
+            List<JiraDtos.Transition> workflow = JiraMapping.transitions(get(connectionId, cloudId, issuePath(issueId) + "/transitions?expand=transitions.fields"));
+            JiraDtos.Transition transition = workflow.stream().filter(item -> item.id().equals(transitionId)).findFirst()
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "This transition is no longer available. Refresh the ticket."));
-            Map<String, Object> values = fieldValues(fields, JiraMapping.fields(transition.path("fields")), true);
+            Map<String, Object> values = fieldValues(fields, transition.fields(), true);
             connections.request(connectionId, cloudId, issuePath(issueId) + "/transitions", "POST",
-                    Optional.of(ImmutableMap.of("transition", ImmutableMap.of("id", transitionId), "fields", values)), beforeWrite);
+                    Optional.of(ImmutableMap.of("transition", ImmutableMap.of("id", transitionId), "fields", values)), () -> beforeWrite.accept(workflow));
             return afterWrite(connectionId, cloudId, issueId, RecentReason.EDITED);
         });
     }
@@ -505,8 +507,10 @@ public class DefaultJiraClient
     }
 
     @Override
-    public JiraDtos.Detail comment(String connectionId, String cloudId, String issueId, String body, Map<String, String> mentions, String operationId, Optional<String> parentId)
+    public JiraDtos.Detail comment(String connectionId, String cloudId, String issueId, String body, Map<String, String> mentions, String operationId, Optional<String> parentId,
+            Runnable beforeWrite)
     {
+        requireNonNull(beforeWrite, "beforeWrite is null");
         checkArgument(body != null && !body.isBlank() && body.length() <= 32000, "Comment must contain 1–32000 characters");
         checkMentions(mentions);
         checkArgument(operationId != null && operationId.matches("[A-Za-z0-9_-]{16,128}"), "Invalid comment operation id");
@@ -524,14 +528,16 @@ public class DefaultJiraClient
             }
             issue(connectionId, cloudId, issueId);
             connections.site(connectionId, cloudId);
-            // Persist before sending: a timeout or process exit must never cause an automatic duplicate comment.
-            cache.write(key, new CommentAttempt(body, false));
             ImmutableMap.Builder<String, Object> request = ImmutableMap.<String, Object>builder().put("body", JiraMapping.document(body, mentions));
             // Jira's published schema has no reply field; its own replies carry the parentId it returns on reads.
             parentId.ifPresent(id -> request.put("parentId", id));
             JsonNode created;
             try {
-                created = write(connectionId, cloudId, issuePath(issueId) + "/comment", "POST", request.buildOrThrow());
+                created = connections.request(connectionId, cloudId, issuePath(issueId) + "/comment", "POST", Optional.of(request.buildOrThrow()), () -> {
+                    beforeWrite.run();
+                    // Persist only authorized sends, before a timeout or process exit can leave the result unknown.
+                    cache.write(key, new CommentAttempt(body, false));
+                });
             }
             catch (ResponseStatusException failure) {
                 // Explicit rejections allow another Send; transport failures must retain duplicate protection.

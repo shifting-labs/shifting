@@ -43,6 +43,7 @@ import io.github.shiftinglabs.shifting.agent.spi.PullRequestLookupBridge;
 import io.github.shiftinglabs.shifting.agent.spi.RelatedWorkspaceBridge;
 import io.github.shiftinglabs.shifting.agent.spi.ReviewBridge;
 import io.github.shiftinglabs.shifting.agent.spi.ReviewThreadReply;
+import io.github.shiftinglabs.shifting.agent.spi.TaskJiraBridge;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.IssueRequest;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.PullRequestRequest;
@@ -56,6 +57,7 @@ import lombok.Builder;
 
 import java.io.UncheckedIOException;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -211,6 +213,15 @@ public final class TaskToolCatalog
     private static final String CLOSE_DESCRIPTION = "Close this task's own open pull request, keeping its branch. "
             + "Runs at once on the user's own words in this turn, else waits for an in-app Allow once / Deny approval; root agent only";
     private static final String WORDS_SCHEMA = json(ToolSchemas.object(ImmutableMap.of("words", WORDS)));
+    private static final ImmutableMap<String, Object> JIRA_ID = ImmutableMap.of("type", "string", "minLength", 1, "maxLength", TaskJiraBridge.MAXIMUM_ID);
+    private static final String JIRA_TRANSITION_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
+            "transitionId", JIRA_ID,
+            "updatedAt", ImmutableMap.of("type", "string", "description", "Exact updatedAt from read_task_jira"),
+            "choices", ImmutableMap.of("type", "array", "maxItems", 20, "description", "One allowed value per required single-choice field",
+                    "items", ToolSchemas.object(ImmutableMap.of("fieldId", JIRA_ID, "choiceId", JIRA_ID), "fieldId", "choiceId")),
+            "words", WORDS), "transitionId", "updatedAt"));
+    private static final String JIRA_COMMENT_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
+            "body", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", TaskJiraBridge.MAXIMUM_COMMENT)), "body"));
     private static final String THREADS_DESCRIPTION = "Without threads, list the open review threads on this task's pull request; with threads, reply to, resolve, "
             + "or both, up to " + TaskPublicationBridge.MAXIMUM_THREADS + " of them by commentId as the user. "
             + "Writes run at once on the user's own open pull request or on the user's own words in this turn, else wait for an in-app Allow once / Deny approval; "
@@ -310,6 +321,7 @@ public final class TaskToolCatalog
     private final BridgeResolver<MemoryBridge> memories;
     private final BridgeResolver<RelatedWorkspaceBridge> relatedWork;
     private final BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements;
+    private final BridgeResolver<TaskJiraBridge> taskJira;
     private final BridgeResolver<TaskPublicationBridge> taskPublications;
     private final BridgeResolver<TaskPullRequestEditBridge> pullRequestEdits;
     private final BridgeResolver<DevelopmentResultBridge> developments;
@@ -322,7 +334,7 @@ public final class TaskToolCatalog
             BridgeResolver<WorkItemBridge> workItems,
             BridgeResolver<PullRequestCiBridge> pullRequestChecks, CiMemoryReader ciMemory, BridgeResolver<LocalReviewBridge> localReviews, BridgeResolver<MemoryBridge> memories,
             BridgeResolver<RelatedWorkspaceBridge> relatedWork, BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements,
-            BridgeResolver<TaskPublicationBridge> taskPublications, BridgeResolver<TaskPullRequestEditBridge> pullRequestEdits,
+            BridgeResolver<TaskJiraBridge> taskJira, BridgeResolver<TaskPublicationBridge> taskPublications, BridgeResolver<TaskPullRequestEditBridge> pullRequestEdits,
             BridgeResolver<DevelopmentResultBridge> developments, DraftPullRequestPublisher draftPullRequests, Function<AgentTask, List<McpServer>> mcpServers)
     {
         this.reviews = requireNonNull(reviews, "reviews is null");
@@ -336,6 +348,7 @@ public final class TaskToolCatalog
         this.memories = requireNonNull(memories, "memories is null");
         this.relatedWork = requireNonNull(relatedWork, "relatedWork is null");
         this.pullRequestReplacements = requireNonNull(pullRequestReplacements, "pullRequestReplacements is null");
+        this.taskJira = requireNonNull(taskJira, "taskJira is null");
         this.taskPublications = requireNonNull(taskPublications, "taskPublications is null");
         this.pullRequestEdits = requireNonNull(pullRequestEdits, "pullRequestEdits is null");
         this.developments = requireNonNull(developments, "developments is null");
@@ -458,8 +471,14 @@ public final class TaskToolCatalog
                 instructions.add(RelatedWorkspaceBridge.INSTRUCTION);
             });
         }
-        // Only the user's own attended task replaces, pushes or closes its pull request, or creates issues.
+        // Only the user's own attended development task may write through its connected accounts.
         if (!scope.review() && scope.policy() == AgentPermissionPolicy.AUTO) {
+            taskJira.resolve(taskId).ifPresent(bridge -> {
+                tools.add(jiraReadTool(bridge));
+                tools.add(jiraTransitionTool(bridge, approvals));
+                tools.add(jiraCommentTool(bridge, approvals));
+                instructions.add(TaskJiraBridge.INSTRUCTION);
+            });
             pullRequestReplacements.resolve(taskId).ifPresent(bridge -> {
                 tools.add(replacementTool(bridge, approvals));
                 instructions.add(TaskPullRequestReplacementBridge.INSTRUCTION);
@@ -812,6 +831,56 @@ public final class TaskToolCatalog
             catch (RuntimeException failure) {
                 throw new IllegalStateException("Related work failed: " + Optional.ofNullable(failure.getMessage()).orElse("Request rejected"), failure);
             }
+        });
+    }
+
+    private static Tool jiraReadTool(TaskJiraBridge bridge)
+    {
+        return Tool.withSchema(TaskJiraBridge.READ, "Refresh this task's Jira ticket, status, comments and available transitions", NO_ARGUMENTS, arguments -> {
+            checkArgument(noArguments(arguments), "read_task_jira accepts no arguments");
+            return bridge.read().get();
+        });
+    }
+
+    private static Tool jiraTransitionTool(TaskJiraBridge bridge, AgentApprovalHandler approvals)
+    {
+        return Tool.withSchema(TaskJiraBridge.TRANSITION, "Change this task's Jira status using a transition from read_task_jira. " + RUNS_ON_WORDS,
+                JIRA_TRANSITION_SCHEMA, arguments -> {
+                    JsonNode input = object(arguments);
+                    String invalid = "Give transitionId and updatedAt from read_task_jira, optionally choices and the user's words";
+                    Optional<String> words = input.has("choices") ? words(input, invalid, "transitionId", "updatedAt", "choices")
+                            : words(input, invalid, "transitionId", "updatedAt");
+                    return authorized(bridge.transition().apply(jiraTransition(input), words), approvals, "Change Jira status", TaskJiraBridge.TRANSITION,
+                            "The Jira change is too long to approve", MAX_PREVIEW_CHARACTERS, "Approval expired. Jira was not changed.", "Not approved. Jira was not changed.");
+                });
+    }
+
+    private static TaskJiraBridge.Transition jiraTransition(JsonNode input)
+    {
+        ImmutableMap.Builder<String, String> choices = ImmutableMap.builder();
+        if (input.has("choices")) {
+            JsonNode values = input.get("choices");
+            checkArgument(values.isArray() && values.size() <= 20, "Give at most 20 Jira choices");
+            for (JsonNode value : values) {
+                checkFields(value, ImmutableSet.of("fieldId", "choiceId"));
+                choices.put(text(value, "fieldId", TaskJiraBridge.MAXIMUM_ID), text(value, "choiceId", TaskJiraBridge.MAXIMUM_ID));
+            }
+        }
+        try {
+            return new TaskJiraBridge.Transition(text(input, "transitionId", TaskJiraBridge.MAXIMUM_ID), Instant.parse(text(input, "updatedAt", 64)), choices.buildOrThrow());
+        }
+        catch (DateTimeParseException failure) {
+            throw new IllegalArgumentException("Give the exact updatedAt from read_task_jira", failure);
+        }
+    }
+
+    private static Tool jiraCommentTool(TaskJiraBridge bridge, AgentApprovalHandler approvals)
+    {
+        return Tool.withSchema(TaskJiraBridge.COMMENT, "Post a comment on this task's Jira ticket after Allow once", JIRA_COMMENT_SCHEMA, arguments -> {
+            JsonNode input = object(arguments);
+            checkFields(input, ImmutableSet.of("body"));
+            return authorized(bridge.comment().apply(text(input, "body", TaskJiraBridge.MAXIMUM_COMMENT)), approvals, "Comment on Jira ticket", TaskJiraBridge.COMMENT,
+                    "The Jira comment is too long to approve", 64 * 1024, "Approval expired. Nothing was posted.", "Not approved. Nothing was posted.");
         });
     }
 

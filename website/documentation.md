@@ -2079,9 +2079,19 @@ fields or a workflow choice, change its status first and retry. After the task
 publishes its PR, Shifting posts the PR link and a brief excerpt of its plan and
 approach on Jira. Repeated pushes do not add duplicate comments.
 
+In the linked development task, ask “What’s the latest on this ticket?” to
+read its current description, recent comments, status and available moves.
+“Mark this Jira ticket Done” can run immediately when there’s one way to reach
+**Done** and Jira needs no other fields. Otherwise, **Change Jira status**
+shows the proposed move and any required choices, such as a resolution, for
+**Allow once**. Complete other required fields in Jira. To add a comment, ask
+the agent to post it and review the full text on **Comment on Jira ticket**.
+Changing the ticket leaves the Shifting task open.
+
 Choose **Unlink task** beside **View task** to release the ticket for a fresh
-attempt. The old task, its conversation, checkout, and PR are kept; its future
-PRs no longer post to this ticket. Then choose **Start development** again.
+attempt. The old task keeps its conversation, checkout, PR and saved ticket
+context. It loses live Jira access and its future PRs no longer post to this
+ticket. Then choose **Start development** again.
 
 **Open in Jira** handles anything Shifting doesn’t.
 

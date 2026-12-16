@@ -138,7 +138,7 @@ public class JiraService
                         "Jira needs a status choice or required fields. Move this ticket to In Progress, then start development again.");
             }
             JiraDtos.Detail moved = client.transition(issue.connectionId(), issue.cloudId(), issue.id(), issue.updatedAt(), candidates.getFirst().id(),
-                    ImmutableMap.of(), beforeWrite);
+                    ImmutableMap.of(), _ -> beforeWrite.run());
             if (moved.error().isPresent() || !"indeterminate".equalsIgnoreCase(moved.issue().status().category())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Jira's status change could not be confirmed. Refresh the ticket before starting development again.");
             }
@@ -170,7 +170,7 @@ public class JiraService
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Jira needs a status choice or required fields. Move " + source.key() + " to Done in Jira.");
             }
             JiraDtos.Detail moved = client.transition(source.connectionId(), source.cloudId(), source.issueId(), detail.issue().updatedAt(), candidates.getFirst().id(),
-                    ImmutableMap.of(), () -> {});
+                    ImmutableMap.of());
             if (moved.error().isPresent() || !"done".equalsIgnoreCase(moved.issue().status().category())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Jira's status change could not be confirmed. Refresh " + source.key() + " and check it.");
             }

@@ -782,9 +782,9 @@ public class TaskPublicationService
     }
 
     /** The task's open conversation, in the turn that asked, with nothing else waiting to change it. */
-    private AgentTask requireTask(TaskId id, TurnId turnId)
+    AgentTask requireTask(TaskId id, TurnId turnId)
     {
-        AgentTask task = eligible(id).orElseThrow(() -> new IllegalStateException("Pull request actions are available only to the task's open development conversation"));
+        AgentTask task = eligible(id).orElseThrow(() -> new IllegalStateException("Publication is available only to the task's open development conversation"));
         checkState(turns.findActive(id).filter(turn -> turn.id().equals(turnId) && turn.cancellationRequestedAt().isEmpty() && turn.developmentOrigin().isEmpty()).isPresent(),
                 "The user turn ended or was stopped; ask again in the current conversation");
         checkState(queue.listQueued(id).stream().noneMatch(input -> input.state().live() && input.turnId().filter(turnId::equals).isEmpty()),

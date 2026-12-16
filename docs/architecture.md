@@ -1169,6 +1169,16 @@ existing item. A refusal, such as a repository with issues turned off, leaves th
 item local; an uncertain outcome blocks another create until the user reconciles
 the existing issue or ticket. Only the desktop publishes Jira tickets.
 
+The current development task for a Jira ticket can also read it live, change
+its status and post comments through the original connection. The application
+selects the ticket from the active link and checks that link and the user turn
+under the ticket lock before sending. Only the root agent in an attended turn
+gets these tools. A direct request naming one unambiguous destination can
+authorize a status change. Other transitions and all comments need a one-time
+approval of the exact change. The connector rechecks the ticket revision and
+workflow before a transition, and records comment attempts to prevent duplicate
+sends. Unlinking preserves the task's saved context and withdraws live access.
+
 The backend keeps the user's MCP servers: each one's definition, its repository
 grants, and the secrets an agent cannot hold for itself. SQLite encrypts a
 header token and a local command's environment variables. Agents connect to the

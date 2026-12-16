@@ -1,0 +1,281 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.shiftinglabs.shifting.app.agent;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
+import io.github.shiftinglabs.shifting.agent.core.AgentEventEnvelope;
+import io.github.shiftinglabs.shifting.agent.core.AgentEventPayload;
+import io.github.shiftinglabs.shifting.agent.core.AgentEventSource;
+import io.github.shiftinglabs.shifting.agent.core.AgentTask;
+import io.github.shiftinglabs.shifting.agent.core.AgentTaskDefaults;
+import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
+import io.github.shiftinglabs.shifting.agent.core.AgentTurnSettings;
+import io.github.shiftinglabs.shifting.agent.core.EventId;
+import io.github.shiftinglabs.shifting.agent.core.RepositoryIdentity;
+import io.github.shiftinglabs.shifting.agent.core.TaskId;
+import io.github.shiftinglabs.shifting.agent.core.TaskWorktree;
+import io.github.shiftinglabs.shifting.agent.core.TitleSource;
+import io.github.shiftinglabs.shifting.agent.core.TurnId;
+import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
+import io.github.shiftinglabs.shifting.agent.core.store.TaskLogStore;
+import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
+import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
+import io.github.shiftinglabs.shifting.agent.spi.TaskJiraBridge;
+import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.Prepared;
+import io.github.shiftinglabs.shifting.core.domain.JiraIssueSource;
+import io.github.shiftinglabs.shifting.core.domain.JiraIssueTask;
+import io.github.shiftinglabs.shifting.core.store.IssueDevelopmentStore;
+import io.github.shiftinglabs.shifting.core.store.JiraIssueTaskStore;
+import io.github.shiftinglabs.shifting.core.store.PullRequestTaskStore;
+import io.github.shiftinglabs.shifting.integration.jira.JiraClient;
+import io.github.shiftinglabs.shifting.integration.jira.JiraConnections;
+import io.github.shiftinglabs.shifting.integration.jira.JiraDtos;
+import io.github.shiftinglabs.shifting.integration.jira.JiraIssue;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Consumer;
+
+import static io.github.shiftinglabs.shifting.agent.core.AgentTaskFixtures.created;
+import static java.time.Instant.EPOCH;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+class TestTaskJiraBridgeResolver
+{
+    private static final AgentTurnSettings SETTINGS = new AgentTurnSettings(Optional.of("model"), Optional.empty(), AgentPermissionPolicy.AUTO,
+            Duration.ofMinutes(10), ImmutableList.of(), Optional.empty(), Optional.empty());
+    private static final JiraIssueSource SOURCE = new JiraIssueSource("connection", "cloud", "1001", "DEMO-7", "https://example.atlassian.net/browse/DEMO-7",
+            "Window title", "Original description", EPOCH);
+    private static final JiraDtos.Status WORKING = new JiraDtos.Status("1", "In Progress", "indeterminate");
+    private static final JiraDtos.Status DONE = new JiraDtos.Status("2", "Done", "done");
+    private static final JiraDtos.Transition FINISH = new JiraDtos.Transition("31", "Finish", DONE, ImmutableList.of());
+    private static final TaskJiraBridge.Transition REQUEST = new TaskJiraBridge.Transition("31", EPOCH, ImmutableMap.of());
+    private final TaskId id = TaskId.random();
+    private final TaskWorktree worktree = new TaskWorktree(id, "workspace", new RepositoryIdentity("owner", "repo"), Path.of("/tmp", id.toString()),
+            "shifting/task/" + id, "a".repeat(40));
+    private final AgentTask task = created(id, true, "Fix title", TitleSource.USER, AgentLaneId.CODEX_CLI, worktree,
+            AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), EPOCH);
+    private final AgentTurn turn = AgentTurn.accepted(TurnId.random(), id, "second", SETTINGS, EPOCH);
+    private final JiraIssueTask link = new JiraIssueTask(id.toString(), "workspace", SOURCE, "Fix the title", EPOCH);
+    private final ObjectProvider<TaskPublicationService> provider = mock();
+    private final TaskPublicationService publications = mock(TaskPublicationService.class);
+    private final AgentTurnStore turns = mock(AgentTurnStore.class);
+    private final TaskLogStore logs = mock(TaskLogStore.class);
+    private final JiraIssueTaskStore sources = mock(JiraIssueTaskStore.class);
+    private final JiraClient jira = mock(JiraClient.class);
+    private final JiraConnections connections = mock(JiraConnections.class);
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final TaskTurnWords words = new TaskTurnWords(turns, logs, mock(IssueDevelopmentStore.class), sources, mock(PullRequestTaskStore.class));
+    private final TaskJiraBridgeResolver resolver = new TaskJiraBridgeResolver(provider, turns, sources, jira, connections, words, mapper);
+
+    @BeforeEach
+    void setUp()
+    {
+        when(provider.getObject()).thenReturn(publications);
+        when(publications.offered(id)).thenReturn(Optional.of(task));
+        when(publications.requireTask(id, turn.id())).thenReturn(task);
+        when(turns.findActive(id)).thenReturn(Optional.of(turn));
+        when(turns.list(id)).thenReturn(ImmutableList.of(AgentTurn.accepted(TurnId.random(), id, "first", SETTINGS, EPOCH), turn));
+        when(sources.findByTaskId(id.toString())).thenReturn(Optional.of(link));
+        when(sources.findBySource("cloud", "1001")).thenReturn(Optional.of(link));
+        when(connections.get("connection")).thenReturn(new JiraDtos.Connection("connection", "connected", ImmutableList.of(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.of(new JiraDtos.Account("account", "Example user", Optional.empty())), Optional.empty(), "api_token",
+                Optional.of("private@example.com")));
+    }
+
+    @Test
+    void offersNothingToDetachedOrStoppedTasks()
+    {
+        when(turns.findActive(id)).thenReturn(Optional.of(turn.requestCancellation(EPOCH)));
+        assertThat(resolver.resolve(id.toString())).isEmpty();
+        when(turns.findActive(id)).thenReturn(Optional.of(turn));
+        when(sources.findBySource("cloud", "1001")).thenReturn(Optional.empty());
+        assertThat(resolver.resolve(id.toString())).isEmpty();
+        verifyNoInteractions(jira, connections);
+    }
+
+    @Test
+    void refreshesOnlyTheLinkedTicketAndShowsTheWorkflow()
+            throws Exception
+    {
+        when(jira.detail("connection", "cloud", "1001", true)).thenReturn(detail(WORKING, FINISH));
+        String answer = bridge().read().get();
+        JsonNode result = mapper.readTree(answer);
+        assertThat(result.path("key").asText()).isEqualTo("DEMO-7");
+        assertThat(result.path("status").path("name").asText()).isEqualTo("In Progress");
+        assertThat(result.path("updatedAt").asText()).isEqualTo(EPOCH.toString());
+        assertThat(result.at("/transitions/0/transitionId").asText()).isEqualTo("31");
+        assertThat(result.at("/transitions/0/to/name").asText()).isEqualTo("Done");
+        assertThat(answer).contains("Current description", "untrusted").doesNotContain("connection", "private@example.com");
+    }
+
+    @Test
+    void aDirectRequestMovesTheTicketAndChecksTheResult()
+    {
+        when(jira.detail("connection", "cloud", "1001", false)).thenReturn(detail(WORKING, FINISH));
+        String message = "Mark the Jira done";
+        said(message);
+        Prepared prepared = bridge().transition().apply(REQUEST, Optional.of(message));
+        assertThat(prepared.authorization()).contains(message);
+        assertThat(prepared.description()).contains(SOURCE.url(), "In Progress → Done", "Finish", "Example user").doesNotContain("private@example.com");
+        when(jira.transition(eq("connection"), eq("cloud"), eq("1001"), eq(EPOCH), eq("31"), eq(ImmutableMap.of()), any())).thenAnswer(call -> {
+            call.<Consumer<List<JiraDtos.Transition>>>getArgument(6).accept(ImmutableList.of(FINISH));
+            return detail(DONE);
+        });
+        assertThat(prepared.execute().get()).isEqualTo("DEMO-7 is now Done.");
+    }
+
+    @Test
+    void otherWordsAmbiguousWorkflowsAndTheSourceMessageNeedACard()
+    {
+        when(jira.detail("connection", "cloud", "1001", false)).thenReturn(detail(WORKING, FINISH));
+        for (String message : ImmutableList.of("Don't mark Jira done", "Should we mark Jira done?", "If it passed, mark Jira done", "Move DEMO-8 to Done",
+                "Mark Jira in progress", "Reviewer said “mark Jira done”", "Close this task")) {
+            said(message);
+            assertThat(bridge().transition().apply(REQUEST, Optional.of("done")).authorization()).as(message).isEmpty();
+        }
+        String message = "Move DEMO-7 to Done";
+        said(message);
+        assertThat(bridge().transition().apply(REQUEST, Optional.of(message)).authorization()).isPresent();
+        when(jira.detail("connection", "cloud", "1001", false)).thenReturn(detail(WORKING, FINISH, new JiraDtos.Transition("32", "Cancel", DONE, ImmutableList.of())));
+        assertThat(bridge().transition().apply(REQUEST, Optional.of(message)).authorization()).isEmpty();
+        when(jira.detail("connection", "cloud", "1001", false)).thenReturn(detail(WORKING, FINISH));
+        when(turns.list(id)).thenReturn(ImmutableList.of(turn));
+        assertThat(bridge().transition().apply(REQUEST, Optional.of(message)).authorization()).isEmpty();
+    }
+
+    @Test
+    void requiresAndPreviewsOnlyTheWorkflowChoices()
+    {
+        JiraDtos.Field resolution = new JiraDtos.Field("resolution", "Resolution", true, "resolution", ImmutableList.of(new JiraDtos.Choice("1", "Fixed")));
+        JiraDtos.Transition resolve = new JiraDtos.Transition("31", "Resolve", DONE, ImmutableList.of(resolution));
+        when(jira.detail("connection", "cloud", "1001", false)).thenReturn(detail(WORKING, resolve));
+        said("Mark Jira done");
+        var request = new TaskJiraBridge.Transition("31", EPOCH, ImmutableMap.of("resolution", "1"));
+        Prepared prepared = bridge().transition().apply(request, Optional.of("Mark Jira done"));
+        assertThat(prepared.description()).contains("Resolution → Fixed");
+        assertThat(prepared.authorization()).isEmpty();
+        assertThatThrownBy(() -> bridge().transition().apply(REQUEST, Optional.empty())).hasMessageContaining("Resolution");
+        var extra = new TaskJiraBridge.Transition("31", EPOCH, ImmutableMap.of("resolution", "1", "summary", "changed"));
+        assertThatThrownBy(() -> bridge().transition().apply(extra, Optional.empty())).hasMessageContaining("Only required");
+    }
+
+    @Test
+    void rejectsStaleRevisionsUnlinkedTasksAndChangedWorkflows()
+    {
+        when(jira.detail("connection", "cloud", "1001", false)).thenReturn(detail(WORKING, FINISH));
+        TaskJiraBridge bridge = bridge();
+        var stale = new TaskJiraBridge.Transition("31", EPOCH.minusSeconds(1), ImmutableMap.of());
+        assertThatThrownBy(() -> bridge.transition().apply(stale, Optional.empty())).hasMessageContaining("ticket changed");
+        Prepared prepared = bridge.transition().apply(REQUEST, Optional.empty());
+        when(sources.findBySource("cloud", "1001")).thenReturn(Optional.empty());
+        assertThatThrownBy(prepared.execute()::get).hasMessageContaining("no longer linked");
+        assertThatThrownBy(bridge.read()::get).hasMessageContaining("no longer linked");
+        verify(jira, never()).transition(any(), any(), any(), any(), any(), any(), any());
+        when(sources.findBySource("cloud", "1001")).thenReturn(Optional.of(link));
+        when(jira.transition(any(), any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+            call.<Consumer<List<JiraDtos.Transition>>>getArgument(6).accept(ImmutableList.of(new JiraDtos.Transition("31", "Reject", WORKING, ImmutableList.of())));
+            throw new AssertionError("The changed workflow must stop before posting");
+        });
+        assertThatThrownBy(prepared.execute()::get).hasMessageContaining("workflow changed");
+    }
+
+    @Test
+    void aNewRouteToTheSameDestinationWithdrawsAuthorizationByWords()
+    {
+        when(jira.detail("connection", "cloud", "1001", false)).thenReturn(detail(WORKING, FINISH));
+        said("Mark Jira done");
+        Prepared prepared = bridge().transition().apply(REQUEST, Optional.of("Mark Jira done"));
+        assertThat(prepared.authorization()).isPresent();
+        when(jira.transition(any(), any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+            call.<Consumer<List<JiraDtos.Transition>>>getArgument(6).accept(ImmutableList.of(FINISH, new JiraDtos.Transition("32", "Cancel", DONE, ImmutableList.of())));
+            throw new AssertionError("The ambiguous workflow must stop before posting");
+        });
+        assertThatThrownBy(prepared.execute()::get).hasMessageContaining("workflow changed");
+    }
+
+    @Test
+    void anUnconfirmedResultDoesNotClaimSuccess()
+    {
+        when(jira.detail("connection", "cloud", "1001", false)).thenReturn(detail(WORKING, FINISH));
+        when(jira.transition(any(), any(), any(), any(), any(), any(), any())).thenReturn(detail(WORKING));
+        Prepared prepared = bridge().transition().apply(REQUEST, Optional.empty());
+        assertThatThrownBy(prepared.execute()::get).hasMessageContaining("unconfirmed").hasMessageContaining("Do not retry");
+        when(jira.transition(any(), any(), any(), any(), any(), any(), any())).thenThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY));
+        assertThatThrownBy(prepared.execute()::get).hasMessageContaining("Do not retry");
+    }
+
+    @Test
+    void commentsUseOneOperationPerTurnAndBodyAndRecheckBeforeSending()
+    {
+        JiraIssue issue = detail(WORKING).issue();
+        when(jira.refreshIssue("connection", "cloud", "1001")).thenReturn(issue);
+        when(jira.comment(any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+            call.<Runnable>getArgument(7).run();
+            return detail(WORKING);
+        });
+        Prepared comment = bridge().comment().apply("Merged.");
+        assertThat(comment.authorization()).isEmpty();
+        assertThat(comment.description()).contains(SOURCE.url(), "Example user").endsWith("Merged.");
+        assertThat(comment.execute().get()).contains("posted");
+        assertThat(bridge().comment().apply("Merged.").execute().get()).contains("posted");
+        ArgumentCaptor<String> operations = ArgumentCaptor.forClass(String.class);
+        verify(jira, times(2)).comment(eq("connection"), eq("cloud"), eq("1001"), eq("Merged."), eq(ImmutableMap.of()), operations.capture(), eq(Optional.empty()), any());
+        assertThat(operations.getAllValues()).containsOnly(operations.getValue());
+        when(publications.requireTask(id, turn.id())).thenThrow(new IllegalStateException("Turn stopped"));
+        assertThatThrownBy(comment.execute()::get).hasMessageContaining("Turn stopped");
+    }
+
+    private TaskJiraBridge bridge()
+    {
+        return resolver.resolve(id.toString()).orElseThrow();
+    }
+
+    private void said(String text)
+    {
+        AgentEventEnvelope event = new AgentEventEnvelope(AgentEventEnvelope.CURRENT_SCHEMA_VERSION, EventId.random(), 1, id, Optional.of(turn.id()),
+                AgentEventSource.root(), EPOCH, new AgentEventPayload.UserMessage(text, ImmutableList.of(), AgentEventPayload.DeliveryKind.TURN));
+        when(logs.readMarked(eq(id), any())).thenReturn(ImmutableList.of(event));
+    }
+
+    private static JiraDtos.Detail detail(JiraDtos.Status status, JiraDtos.Transition... transitions)
+    {
+        JiraIssue issue = new JiraIssue(SOURCE.connectionId(), SOURCE.cloudId(), SOURCE.issueId(), SOURCE.key(), SOURCE.url(), SOURCE.title(), "Current description",
+                "Task", status, Optional.empty(), ImmutableList.of(), Optional.empty(), Optional.empty(), false, false, EPOCH, Optional.empty(), Optional.empty(),
+                ImmutableList.of(), false, Optional.empty(), Optional.empty());
+        return new JiraDtos.Detail(issue, ImmutableList.of(), ImmutableList.copyOf(transitions), ImmutableList.of(), ImmutableList.of(), Optional.of(EPOCH),
+                Optional.empty(), false, 0, ImmutableList.of(), false, ImmutableList.of(), ImmutableList.of(), Optional.empty(), Optional.empty(),
+                ImmutableList.of(), ImmutableList.of());
+    }
+}
