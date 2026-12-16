@@ -25,13 +25,13 @@
 
 .upfront__tab {
   display: inline-flex;
-  height: 32px;
+  height: var(--control-height);
   box-sizing: border-box;
   align-items: center;
   gap: 6px;
   padding: 0 10px;
   border: 0;
-  border-radius: var(--radius-md);
+  border-radius: var(--control-radius);
   background: transparent;
   color: var(--muted-foreground);
   font: inherit;
@@ -42,8 +42,10 @@
   cursor: pointer;
 }
 
-.upfront__tab:hover { color: var(--foreground); }
+.upfront__tab:hover { background: var(--fill); color: var(--foreground); }
 .upfront__tab.is-on { background: var(--accent); color: var(--foreground); }
+.upfront__bar :is(.upfront__tab, .upfront__undo, .upfront__handoff):focus-visible,
+.upfront-next:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .upfront__tab-count { font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
 .upfront__tab-dot { width: 6px; height: 6px; border-radius: 4px; background: var(--warning); }
 
@@ -53,23 +55,11 @@
 
 .upfront__spacer { flex: 1; }
 
-/*
- * The next card shows behind the open one, and the edge of the one after it behind that. The room for them above the frame is always
- * kept, and the frame is never shorter than 416px, so a short card coming or going moves nothing.
- */
-.upfront__stack { position: relative; min-width: 0; margin-top: 12px; padding-top: 36px; container: upfront-stack / inline-size; }
+/* Keep Decide steady as the next preview comes and goes. The other tabs have no preview. */
+.upfront__stack { position: relative; min-width: 0; margin-top: var(--space-3); container: upfront-stack / inline-size; }
+.upfront__stack:has(> .is-decide) { padding-top: calc(var(--control-height) + var(--space-1)); }
 /* On Home the tabs sit in the top row, so the stack leads the section. */
 .upfront__stack:first-child { margin-top: 0; }
-
-.upfront__beyond, .upfront-next {
-  position: absolute;
-  box-sizing: border-box;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--card);
-}
-
-.upfront__beyond { top: 0; right: 32px; left: 32px; height: 40px; }
 
 .upfront__body {
   position: relative;
@@ -83,9 +73,8 @@
   overflow-x: hidden;
   overflow-y: auto;
   border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-lg);
   background: var(--card);
-  box-shadow: var(--shadow-xs);
   container: upfront / inline-size;
 }
 
@@ -168,7 +157,10 @@
 .is-sheet.is-asking :is(.home-ring, .home-answer:not(.is-picked)) { display: none; }
 .upfront-pick__main > .card-thread { max-height: 200px; }
 /* The newest action still waiting, with its Undo, or the one that just ran; it takes the place of where the open card stands. */
-.upfront__note { display: inline-flex; min-width: 0; max-width: 400px; flex: 0 1 auto; align-items: center; gap: 4px; color: var(--muted-foreground); font-size: 14px; white-space: nowrap; }
+.upfront__bar:has(.upfront__note) > .upfront__spacer { display: none; }
+.upfront__note { display: inline-flex; min-width: 0; max-width: min(100%, 400px); flex: 1 1 200px; margin-left: auto; justify-content: flex-end; align-items: center;
+  gap: 6px; color: var(--muted-foreground); font-size: var(--font-size-sm); white-space: nowrap; }
+.upfront__note + .upfront__navigation { margin-left: 0; }
 .upfront__note-text { overflow: hidden; text-overflow: ellipsis; }
 .upfront__note-key { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .upfront__note-left { flex: none; font-variant-numeric: tabular-nums; }
@@ -178,16 +170,16 @@
 
 .upfront__undo {
   display: inline-flex;
-  height: 32px;
+  height: var(--control-height-sm);
   flex: none;
   align-items: center;
   gap: 6px;
   padding: 0 8px;
   border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
+  border-radius: var(--control-radius);
+  background: var(--muted);
   color: var(--foreground);
-  font: inherit;
+  font: var(--action-font);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
@@ -196,7 +188,7 @@
 /* Where the open card stands in the queue, at the bar's end. */
 .upfront__position { flex: none; padding: 0 4px; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-/* A list's small-capital name, its count and what it holds. */
+/* A list's name, count and contents. */
 .upfront-group { display: flex; min-width: 0; align-items: baseline; gap: 8px; }
 .upfront-group__label { flex: none; color: var(--muted-foreground); font-size: 12px; letter-spacing: normal; text-transform: none; white-space: nowrap; }
 .upfront-group__count { flex: none; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -221,14 +213,25 @@
   min-width: 0;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--control-radius);
+  background: var(--muted);
   color: var(--muted-foreground);
   font-size: 14px;
 }
 
-.upfront-held.is-sent { border-style: dashed; }
 .upfront-held.is-sent:not(.is-open) { animation: upfront-linger var(--linger-ms) linear var(--linger-delay) forwards; }
+
+.upfront-held__row, button.upfront-list__row {
+  width: 100%;
+  border: 0;
+  border-radius: var(--control-radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.upfront-held__row:focus-visible, button.upfront-list__row:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.upfront-held__row:hover:enabled { background: var(--accent); }
 
 .upfront-held__row {
   display: flex;
@@ -247,7 +250,7 @@
 .upfront-held__icon.is-danger { color: var(--destructive); }
 .upfront-held__outcome { max-width: 55%; min-width: 0; flex: 0 0 auto; overflow: hidden; color: var(--foreground); text-overflow: ellipsis; white-space: nowrap; }
 .upfront-held__verdict { min-width: 0; flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.upfront-held__key { flex: none; color: var(--muted-foreground); font-size: 12px; white-space: nowrap; }
+.upfront-held__key { min-width: 0; overflow: hidden; color: var(--muted-foreground); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .upfront-held__when { flex: none; padding-right: 4px; color: var(--muted-foreground); font-size: 12px; white-space: nowrap; }
 .upfront-held__chevron { flex: none; color: var(--muted-foreground); }
 
@@ -282,14 +285,14 @@
 
 .hold-status__undo {
   display: inline-flex;
-  height: 28px;
+  height: var(--control-height-sm);
   flex: none;
   box-sizing: border-box;
   align-items: center;
   gap: 4px;
   padding: 0 10px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--control-radius);
   background: transparent;
   color: var(--foreground);
   font: var(--action-font);
@@ -300,12 +303,18 @@
 
 .hold-status__undo > svg { color: var(--muted-foreground); }
 .hold-status__undo:hover { border-color: var(--muted-foreground); background: var(--fill); }
+.hold-status__undo:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.upfront :is(.card-acting, .hold-status) > .hold-status__undo { order: -1; }
+.home-today > .hold-status { min-height: var(--control-height); margin: 0; padding: 2px 0; overflow: visible; border: 0; }
+.home-today .hold-status__note { display: none; }
+.home-today .hold-status__bar { bottom: -4px; }
 .hold-status__bar { position: absolute; right: 0; bottom: 0; left: 0; height: 2px; }
 .hold-status__bar > span { display: block; width: 100%; height: 2px; background: var(--info); transform-origin: left center; animation: upfront-drain 5000ms linear forwards; }
 
-/* A Decide card's own action while it waits or runs, ahead of its buttons; the fieldset only turns them off, so it draws no box. */
-.card-acting { display: inline-flex; height: 32px; flex: none; align-items: center; gap: 8px; margin-right: 6px; color: var(--foreground); font-size: 14px; white-space: nowrap; }
+/* Undo takes the place of disabled actions while a decision waits or runs. */
+.card-acting { display: inline-flex; min-height: var(--control-height); flex-wrap: wrap; align-items: center; gap: 8px; color: var(--foreground); font-size: var(--ui-font-size); }
 .card-acting__buttons { display: contents; }
+.upfront .card-acting__buttons:disabled { display: none; }
 
 /* An opened row: the question, the options with the choice, who asked, and the linked items. */
 .upfront-detail { display: flex; min-width: 0; flex-direction: column; gap: 8px; padding: 0 12px 12px 36px; }
@@ -336,14 +345,18 @@
 
 /* The next decision, one line above the frame; a click steps to it. */
 .upfront-next {
-  top: 8px;
-  right: 16px;
-  left: 16px;
+  position: absolute;
+  inset: 0 0 auto;
   display: flex;
-  height: 48px;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 6px 16px;
+  width: 100%;
+  height: var(--control-height);
+  box-sizing: border-box;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-6);
+  border: 0;
+  border-radius: var(--control-radius);
+  background: transparent;
   color: var(--muted-foreground);
   font: inherit;
   font-size: 12px;
@@ -352,7 +365,7 @@
   cursor: pointer;
 }
 
-.upfront-next:hover { color: var(--foreground); }
+.upfront-next:hover { background: var(--fill); color: var(--foreground); }
 .upfront-next__label { flex: none; }
 .upfront-next__kind { flex: none; color: var(--foreground); }
 .upfront-next__title { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -446,19 +459,11 @@
   box-sizing: border-box;
   align-items: center;
   gap: 10px;
-  padding: 0 12px;
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-lg);
 }
 
 .upfront-caught__tile {
   display: grid;
-  width: 22px;
-  height: 22px;
   flex: none;
-  place-items: center;
-  border-radius: var(--radius-sm);
-  background: var(--success-subtle);
   color: var(--success-text);
 }
 
@@ -690,7 +695,7 @@
 }
 
 /* A Slack question an agent works on, out of the queue until it needs the user; a click brings its card back. */
-.upfront__handoff { display: inline-flex; min-width: 0; height: 28px; align-items: center; gap: 6px; padding: 0 8px; border: 0; border-radius: var(--radius-md);
+.upfront__handoff { display: inline-flex; min-width: 0; height: var(--control-height-sm); align-items: center; gap: 6px; padding: 0 8px; border: 0; border-radius: var(--control-radius);
   background: transparent; color: var(--foreground); font: inherit; font-size: 12px; cursor: pointer; }
 .upfront__handoff:hover { background: var(--fill); }
 .upfront__handoff > .agt-spin { flex: none; color: var(--info-text); }

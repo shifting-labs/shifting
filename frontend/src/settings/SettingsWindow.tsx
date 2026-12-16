@@ -12,7 +12,6 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import { clock } from '@shifting/ui/displayText';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   DevelopmentAutomationDto,
@@ -84,7 +83,6 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
   const [models, setModels] = useState<ModelSettingsDto | null>(null);
   useEffect(() => { if (models !== null) window.dispatchEvent(new Event('shifting:models-changed')); }, [models]);
   const [checking, setChecking] = useState(false);
-  const checkedAt = models?.checkedAt ? clock(new Date(models.checkedAt)) : null;
   const modelRequest = useRef(0);
   const modelSaves = useRef<Promise<unknown>>(Promise.resolve());
   const [modelSavesPending, setModelSavesPending] = useState(0);
@@ -568,7 +566,6 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
               models={modelsScope === modelWorkspaceId ? models : null}
               checking={checking}
               saving={modelSavesPending > 0}
-              checkedAt={checkedAt}
               error={error}
               onChoose={chooseWorkspaceModel}
               onSetReviewer={setReviewer}

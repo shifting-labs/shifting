@@ -145,7 +145,7 @@
   --left-nav-row-inset: 6px;
   --left-nav-row-padding: 6px var(--left-nav-row-inset);
   --left-nav-row-gap: var(--space-2);
-  --left-nav-row-radius: var(--radius-md);
+  --left-nav-row-radius: var(--control-radius);
   --left-nav-row-line-height: 20px;
   /* The shell's dividers, the columns' edges and each page's top bar, are one hairline: a single device pixel on a Retina screen. */
   --divider-width: 0.5px;
@@ -155,6 +155,10 @@
   /* Motion */
   --motion-fast: 80ms ease-out;
   --motion-base: 140ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-fast: 0s; --motion-base: 0s; }
 }
 
 html {
@@ -199,24 +203,23 @@ textarea {
   font-size: inherit;
 }
 
-/* One compact button/input family for Home and Recent. */
+/* Match the shared Slate controls on surfaces that don't load Tailwind. */
 .sh-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 32px;
+  height: var(--control-height);
   padding: 0 12px;
   border: 1px solid var(--input);
-  border-radius: var(--radius-md);
+  border-radius: var(--control-radius);
   background: var(--background);
   color: var(--foreground);
-  box-shadow: var(--shadow-xs);
   font-size: var(--ui-font-size);
   font-weight: var(--font-weight-medium);
   line-height: 20px;
   white-space: nowrap;
-  transition: background var(--motion-fast), border-color var(--motion-fast), box-shadow var(--motion-fast);
+  transition: background-color var(--motion-fast), border-color var(--motion-fast);
 }
 
 /* Every Lucide icon draws at one weight. Sizes keep to three steps: 16 px in buttons, rows and bars, 14 px beside small text,
@@ -224,8 +227,8 @@ textarea {
 svg.lucide { stroke-width: 1.7; }
 
 .sh-button svg {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   flex: none;
 }
 
@@ -234,10 +237,7 @@ svg.lucide { stroke-width: 1.7; }
   background: var(--accent);
 }
 
-.sh-button:active:not(:disabled) {
-  background: var(--accent);
-  box-shadow: none;
-}
+.sh-button:active:not(:disabled) { background: var(--selection-fill); }
 
 .sh-button:focus-visible,
 .sh-input:focus-visible {
@@ -258,10 +258,6 @@ svg.lucide { stroke-width: 1.7; }
 
 .sh-button--ghost:hover:not(:disabled) {
   border-color: transparent;
-  background: var(--accent);
-}
-
-.sh-button--ghost:active:not(:disabled) {
   background: var(--accent);
 }
 
@@ -408,19 +404,18 @@ svg.lucide { stroke-width: 1.7; }
 }
 
 .sh-input {
-  height: 32px;
+  height: var(--control-height);
   padding: 0 10px;
   border: 1px solid var(--input);
-  border-radius: var(--radius-md);
+  border-radius: var(--control-radius);
   background: var(--background);
   color: var(--foreground);
-  box-shadow: var(--shadow-xs);
   font-size: var(--ui-font-size);
   transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
 }
 
-.sh-input:hover {
-  border-color: var(--border);
+.sh-input:hover:not(:disabled, :focus-visible) {
+  border-color: color-mix(in oklab, var(--foreground) 24%, var(--input));
 }
 
 .sh-input:disabled {
@@ -820,7 +815,7 @@ samp {
 }
 .app-sidebar__item:disabled:hover { background: transparent; }
 .app-sidebar__item.is-active {
-  background: var(--sidebar-accent);
+  background: var(--selection-fill);
   color: var(--foreground);
   font-weight: var(--font-weight-medium);
 }
@@ -868,7 +863,7 @@ samp {
 /* The work list's header: the open workspace, when there is one. */
 .app-sidebar__head { display: flex; align-items: center; gap: var(--space-1); }
 .work-filter__count { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; }
-.work-filter__clear { display: inline-flex; flex: none; padding: 2px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); }
+.work-filter__clear { display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); }
 .work-filter__clear:hover { color: var(--foreground); background: var(--sidebar-accent); }
 /* Focus starts each earlier day with a short line; the day's name shows under the pointer, with keyboard focus, or while folded. */
 .focus-day { display: flex; align-items: center; gap: var(--left-nav-row-gap); width: 100%; height: 24px; padding: 0 var(--left-nav-row-inset); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); font: inherit; font-size: var(--font-size-sm); line-height: 16px; text-align: left; cursor: pointer; }
@@ -908,6 +903,14 @@ samp {
 .nav-row > .app-sidebar__item { min-width: 0; }
 .nav-row > .task-row__menu-host { top: 50%; transform: translateY(-50%); }
 .nav-row .app-sidebar__meta { display: none; }
+.app-sidebar__nav--scroll .app-sidebar__meta {
+  display: block;
+  min-width: 0;
+  max-width: 52%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .nav-row:is(:hover, :has(:focus-visible), :has(.task-row__menu[aria-expanded="true"])) .app-sidebar__meta { display: inline; }
 .nav-row:is(:hover, :has(:focus-visible), :has(.task-row__menu[aria-expanded="true"])) > .app-sidebar__item { padding-right: 34px; background: var(--sidebar-accent); }
 .nav-row:is(:hover, :has(:focus-visible)) .task-row__menu { opacity: 1; }
@@ -1002,13 +1005,13 @@ button.app-sidebar__pinned-heading:hover { color: var(--foreground); }
 .app-sidebar__search {
   display: flex;
   flex: none;
-  height: 32px;
+  height: var(--control-height);
   align-items: center;
   gap: var(--space-2);
   margin: var(--space-2) var(--space-2) var(--space-1);
   padding: 0 var(--space-2);
   border: 1px solid var(--input);
-  border-radius: var(--radius-md);
+  border-radius: var(--control-radius);
   background: light-dark(var(--background), var(--control));
   color: var(--muted-foreground);
 }
@@ -1121,10 +1124,9 @@ dialog:not([open]) { display: none; }
 /* The app's shared fields, as Slate draws its Input, Textarea and Select. */
 :root :is(.sh-input, .setw-input, .jira-field, .sm-input, .modal__search, .onboarding__input, .mem-select, .mw-select) {
   border: 1px solid var(--input);
-  border-radius: var(--radius-md);
+  border-radius: var(--control-radius);
   background-color: var(--control);
   color: var(--foreground);
-  box-shadow: var(--shadow-xs);
 }
 /* Slate's focused field: its border and a halo. A field inside a frame of its own turns this off. */
 :is(input:not([type='checkbox'], [type='radio'], [type='range']), textarea, select):focus-visible { border-color: var(--ring); outline: var(--field-focus-halo) solid color-mix(in oklab, var(--ring) 50%, transparent); outline-offset: 0; }

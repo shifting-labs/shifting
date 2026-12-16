@@ -129,7 +129,7 @@ async function deliveryResult(outcome: 'ready' | 'draft' | 'sync failure', publi
     changeInput(input, 'Preserve the public API');
     await settle();
     host.querySelector<HTMLButtonElement>('button[aria-label="Send message"]')?.click();
-    await until(() => Number(submitted) === 1 && host.querySelector<HTMLTextAreaElement>('.agt-compose__input')?.placeholder === "Let's ship something",
+    await until(() => Number(submitted) === 1 && host.querySelector<HTMLTextAreaElement>('.agt-compose__input')?.placeholder === 'Send a follow-up…',
       'Accepted answer must clear the old question');
     changeInput(input, 'Keep my next development request');
     await settle();

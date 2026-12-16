@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
+import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import CopyLinkButton from '@shifting/ui/CopyLinkButton';
 import ProviderSignInDialog from '../agents/ProviderSignInDialog';
@@ -68,16 +69,21 @@ export default function AgentSetup({ models, checking, busy, onCheck, onChange, 
           <code>{setupCommand(provider)}</code><CopyLinkButton value={setupCommand(provider) ?? ''} label="command" />
         </div>}
       </div>)}
-      {providers.length === 0 && <div className="setup-provider-detail" role="status">{checking ? 'Checking installed agents…' : 'No agents found. Check again to detect your CLIs.'}</div>}
+      {providers.length === 0 && <div className="setup-provider-detail" role="status">{checking ? 'Checking installed agents…' : 'No installed agents found.'}</div>}
     </SettingsCard>
-    <p className="setup-hint">Run install or upgrade commands in your terminal, then choose Check. Sign in connects the account used by Shifting.</p>
-    <Button variant="outline" type="button" className="setw-btn" disabled={busy || checking || saving} onClick={onCheck}>{checking ? 'Checking agents…' : 'Check agents again'}</Button>
+    <div className="setup-check">
+      <Button variant="outline" type="button" className="setw-btn" disabled={busy || checking || saving} onClick={onCheck}>
+        <RefreshCw size={14} aria-hidden />{checking ? 'Checking agents…' : 'Check agents again'}
+      </Button>
+      <p className="setup-hint">Detect new or updated CLIs.</p>
+    </div>
     {models.keyProviders.some(provider => provider.name === 'DeepSeek') && <section className="setup-key">
       <button type="button" className="setup-text-button" aria-expanded={adding} disabled={saving || checking} onClick={() => setAdding(value => !value)}>
-        {adding ? 'Cancel API key setup' : 'Use a DeepSeek API key instead'}
+        {adding ? <ChevronDown size={16} aria-hidden /> : <ChevronRight size={16} aria-hidden />}
+        Use a DeepSeek API key
       </button>
       {adding && <form onSubmit={event => { event.preventDefault(); void addKey(); }}>
-        <p className="setup-hint">DeepSeek runs through Codex, which downloads with it, and does not need a Codex account. Your key is stored encrypted on this Mac.</p>
+        <p className="setup-hint">DeepSeek downloads and uses Codex without a Codex account. Your key is encrypted on this Mac.</p>
         <label>Account label<input value={alias} onChange={event => setAlias(event.target.value)} autoComplete="off" placeholder="Personal" disabled={saving} /></label>
         <label>DeepSeek API key<input type="password" value={secret} onChange={event => setSecret(event.target.value)} autoComplete="off" spellCheck={false} disabled={saving} /></label>
         <Button variant="outline" type="submit" className="setw-btn" disabled={saving || !alias.trim() || !secret.trim()}>{saving ? 'Validating key…' : 'Validate and save key'}</Button>

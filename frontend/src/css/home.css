@@ -61,16 +61,15 @@
   .home-main.is-window > .home-top::after { content: ''; }
 }
 .home-top__tabs { flex: 1; min-width: 0; font-size: var(--ui-font-size); container: home-tabs / inline-size; }
-.home-top__tabs > .upfront__bar { min-height: 32px; }
-.home-top__tabs :is(.mw-tab, .mw-select) { height: 32px; max-width: 100%; font-size: var(--font-size-lg); }
+.home-top__tabs > .upfront__bar { min-height: var(--control-height); }
+.home-top__tabs :is(.mw-tab, .mw-select) { height: var(--control-height); max-width: 100%; font-size: var(--ui-font-size); }
 
 /* Shared card base for Home. */
 .home-card {
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-lg);
   padding: var(--space-4);
-  box-shadow: var(--shadow-xs);
 }
 
 .repo-avatar {
@@ -175,35 +174,32 @@
 
 .atn-filters {
   display: inline-flex;
+  gap: 2px;
   margin-left: 4px;
-  padding: 2px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--muted);
 }
 
 .atn-filter {
-  padding: 1px 8px;
+  padding: 0 var(--space-2);
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--control-radius);
   background: transparent;
-  font: var(--control-font);
-  min-height: 24px;
-  color: var(--foreground);
+  font: var(--action-font);
+  min-height: var(--control-height-sm);
+  color: var(--muted-foreground);
   white-space: nowrap;
   cursor: pointer;
 }
 
 .atn-filter:hover {
-  background: var(--accent);
+  background: var(--fill);
   color: var(--foreground);
 }
 
-/* The dark canvas is darker than the track, so the selected tab is lifted above it rather than painted with the canvas. */
+.atn-filter:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+
 .atn-filter.is-active {
-  background: var(--background);
+  background: var(--accent);
   color: var(--foreground);
-  box-shadow: var(--shadow-xs);
 }
 
 /* Toggles sit beside the segmented tabs, so they read as checkbox chips instead. */

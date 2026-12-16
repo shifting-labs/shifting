@@ -520,7 +520,7 @@ describe('DiffViewer', () => {
     now.mockRestore();
 
     expect(html).toContain('aria-label="Choose commits, 2 selected"');
-    expect(html).toContain('<span>Commits</span><span>2</span>');
+    expect(html).toContain('<span>Commits</span><span>2 of 3</span>');
     expect(html).toContain('aria-pressed="false"');
     expect(html).toContain('<span>3 commits</span>');
     expect(html).toContain('role="group" aria-label="Select a consecutive commit range; commits between selected endpoints are included"');

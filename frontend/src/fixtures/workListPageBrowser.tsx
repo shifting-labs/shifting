@@ -18,10 +18,10 @@ import { createPreviewBridge } from '../agents/fixtures/previewBridge';
 import { zoomReference } from '../githubReference';
 import { setPinned } from '../home/pinned';
 import { prDetail } from '../pulls/fixtures/pullRequest';
-import type { Bridge } from '../types';
+import type { Bridge, InAppBrowserState, InAppBrowserTab } from '../types';
 import { saveWorkListOpening } from '../workListOpening';
 import { workspaceFixture } from '../workspaces/fixtures/workspace';
-import { assert, element, settle, until } from './harness';
+import { assert, button, changeInput, element, settle, until } from './harness';
 import '../index.css';
 
 const cards = () => [...document.querySelectorAll<HTMLElement>('.zoom-card')];
@@ -38,14 +38,23 @@ export async function run(): Promise<{ name: string }[]> {
   const repo = `${workspace.monitoredOwner}/${workspace.monitoredRepo}`;
   const titles: Record<number, string> = { 7: 'Cache parsed manifests between builds', 8: 'Retry slow mirror downloads', 9: 'Mirror downloads time out' };
   const detail = (number: number) => prDetail({ repo, number, title: titles[number], htmlUrl: `https://github.com/${repo}/pull/${number}` });
+  const web: InAppBrowserTab = { id: 'docs', url: 'https://example.com/docs', title: 'Docs', name: null, favicon: null, pinned: false, canGoBack: false,
+    canGoForward: false, loading: false, error: null, audible: false, muted: false, spaceId: 'default', type: 'plain', history: false, zoom: 1 };
+  const browserState = (activeTabId: string | null) => ({ tabs: [web], activeTabId, spaces: [{ id: 'default', name: 'Work' }], linksSpace: null });
+  let browserChanged: (state: InAppBrowserState) => void = () => {};
   const stubs = {
     ...preview,
     listHostingAccounts: async () => [],
     hasPat: async () => true,
     getSetupPreferences: async () => ({ step: 'COMPLETE' as const, assistantEnabled: false }),
     getInAppBrowserState: async () => ({ tabs: [], activeTabId: null, spaces: [{ id: 'default', name: 'Work' }], linksSpace: null }),
+    onInAppBrowserState: (listener: (state: InAppBrowserState) => void) => { browserChanged = listener; return () => {}; },
+    mountInAppBrowser: async () => {},
+    setInAppBrowserBounds: async () => {},
+    unmountInAppBrowser: async () => {},
+    setInAppBrowserAppFocus: async () => {},
     getWindowState: async () => ({ fullScreen: false, focused: true }),
-    hideInAppBrowser: async () => {},
+    hideInAppBrowser: async () => browserChanged(browserState(null)),
     setPrAttentionHandled: async () => {},
     setPrAttentionPinned: async () => {},
     stopFindInPage: async () => {},
@@ -117,9 +126,31 @@ export async function run(): Promise<{ name: string }[]> {
 
     zoomReference({ kind: 'pull', repo, number: 7, workspaceId: workspace.id });
     await until(() => floating().length === 1 && document.querySelector('.zoom-scrim') !== null && shown(8), 'A link still opens a card over the page');
-    assert(element('.app-shell').inert, 'The card covers the work list as before');
+    assert(pages()[0].closest('[inert]') && !element('.app-sidebar').closest('[inert]'), 'The card only blocks the page underneath');
     escape();
     await until(() => floating().length === 0 && shown(8), 'Escape closes the card and keeps the page');
+
+    zoomReference({ kind: 'pull', repo, number: 7, workspaceId: workspace.id });
+    await until(() => document.querySelector('[aria-label="Enter full screen"]') !== null, 'The pull request can expand');
+    element<HTMLButtonElement>('[aria-label="Enter full screen"]').click();
+    await until(() => floating()[0]?.classList.contains('is-full'), 'The card expands');
+    assert(pages()[0].closest('[inert]') !== null && element('.app-sidebar').closest('[inert]') === null,
+      'Expanding keeps the previous page inactive and makes the list usable');
+    openPin(9);
+    await until(() => floating().length === 0 && shown(9), 'A work-list row replaces the expanded pull request');
+    besideList();
+
+    // A web page opened from a card covers the app but leaves the work list beside it, and that list stays usable.
+    zoomReference({ kind: 'pull', repo, number: 7, workspaceId: workspace.id });
+    await until(() => floating().length === 1, 'The card opens again');
+    browserChanged(browserState(web.id));
+    await until(() => document.querySelector('.inapp-browser') !== null, 'A web page opens over the card');
+    const row = element(`[aria-label="Pinned navigation"] button[aria-label="${titles[8]}"]`);
+    const box = row.getBoundingClientRect();
+    assert(row.closest('[inert]') === null && document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest('.app-sidebar') !== null,
+      'The work list beside a web page takes clicks and scrolling while a card is under the page');
+    openPin(8);
+    await until(() => document.querySelector('.inapp-browser') === null && floating().length === 0 && shown(8), 'A row picked there leaves the page and the card for its own');
 
     element<HTMLButtonElement>('.window-bar [aria-label="Back"]').click();
     await until(() => pages().length === 0 && recent(), 'Back returns to the page under it');
@@ -127,6 +158,78 @@ export async function run(): Promise<{ name: string }[]> {
     saveWorkListOpening('card');
     openPin(7);
     await until(() => floating().length === 1 && pages().length === 0 && document.querySelector('.zoom-scrim') !== null, 'With Card, the row opens a card');
+
+    const card = floating()[0];
+    const toggle = element<HTMLButtonElement>('.work-toggle');
+    const reachable = (control: Element) => {
+      const box = control.getBoundingClientRect();
+      return control.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+    };
+    const checkCard = (folded: boolean, right: number) => {
+      const list = document.querySelector('.app-sidebar');
+      assert((list === null) === folded && reachable(toggle) && toggle.ariaExpanded === String(!folded), 'The toggle tracks the list');
+      const left = (list ?? element('.browser-rail')).getBoundingClientRect().right;
+      const box = card.getBoundingClientRect();
+      assert(box.left > left && box.right < right, 'The floating pull request stays inside the middle pane');
+      for (const layer of [element('.zoom-scrim'), element('.pulls-page--overlay')]) {
+        const bounds = layer.getBoundingClientRect();
+        assert(Math.abs(bounds.left - left) <= 1 && Math.abs(bounds.right - right) <= 1, 'The backdrop and dialog stop at both dividers');
+      }
+      if (list) assert(reachable(element('.work-filter input', list)), 'The list takes clicks alongside the card');
+      const title = element('.tb-title', card);
+      assert(title.scrollWidth <= title.clientWidth + 1 && reachable(title), 'The pull request number and menu arrow fit');
+      const link = button('Copy pull request link', card);
+      assert(reachable(link) && element('.pr-overview__number', card).textContent === '', 'Copy stays visible without repeating the number');
+      const views = element('.pull-detail__views', card);
+      assert(views.getBoundingClientRect().top >= element('.pull-detail__bar', card).getBoundingClientRect().bottom, 'Views sit below the title actions');
+      for (const label of ['Pull request', 'Changes', 'Summary', 'Code']) {
+        const control = element(`[role="tab"][aria-label^="${label}"]`, views);
+        assert(reachable(control) && control.textContent === label && control.clientHeight >= 32, label + ' is visible and in reach');
+      }
+      for (const label of ['Refresh pull request', 'Submit review', 'Enter full screen', 'Close pull request details']) {
+        const control = button(label, card);
+        assert(reachable(control) && (label === 'Submit review' || control.querySelector('svg')?.checkVisibility()), label + ' is in reach');
+      }
+    };
+    await until(() => card.querySelector('[aria-label="Submit review"]') !== null, 'The pull request toolbar loads');
+    checkCard(false, window.innerWidth);
+    browserChanged(browserState(web.id));
+    await until(() => document.querySelector('.inapp-browser') !== null, 'The web page opens');
+    button('Show beside the app').click(); await settle();
+    const edge = element('.inapp-browser-overlay.is-beside').getBoundingClientRect().left;
+    checkCard(false, edge);
+    toggle.click(); await settle();
+    checkCard(true, edge);
+    toggle.click(); await settle();
+    checkCard(false, edge);
+    const title = element<HTMLButtonElement>('button.tb-title', card);
+    title.click(); await settle();
+    assert(title.ariaExpanded === 'true' && reachable(element('.tb-menu [role="menuitem"]', card)), 'The title opens its menu');
+    title.click(); await settle();
+    assert(title.getAttribute('aria-expanded') === 'false', 'The title menu closes');
+    button('Submit review', card).click();
+    await until(() => document.querySelector('.pr-review-sheet') !== null, 'The review sheet opens');
+    const sheet = element('.pr-review-sheet');
+    const close = button('Close review dialog', sheet);
+    assert(reachable(close) && sheet.getBoundingClientRect().right <= edge + 1, 'The docked browser leaves the review form and Close in reach');
+    close.click(); await settle();
+    assert(!sheet.isConnected, 'Close dismisses just the review form');
+    checkCard(false, edge);
+    const input = element<HTMLInputElement>('.work-filter input');
+    input.focus();
+    changeInput(input, 'mirror'); await settle();
+    assert(document.activeElement === input && reachable(input) && card.isConnected, 'Filtering keeps the floating card open');
+    button('Summary', card).click(); await settle();
+    const summary = button('Summary', card);
+    assert(summary.ariaSelected === 'true' && summary.tabIndex === 0, 'The selected view changes');
+    summary.focus();
+    summary.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }));
+    await settle();
+    const overview = element('[role="tab"][aria-label^="Pull request"]', card);
+    assert(overview === document.activeElement && overview.ariaSelected === 'true' && summary.getAttribute('tabindex') === '-1', 'Home moves selection and focus to the first view');
+    openPin(9);
+    await until(() => !card.isConnected && floating().length === 1, 'Selecting an issue replaces the previous card');
+    assert(reachable(input) && element('.inapp-browser-overlay').getBoundingClientRect().left === edge, 'The list and browser stay in place');
     return [{ name: 'work-list rows open pull requests and issues as pages, or cards when chosen' }];
   }
   finally { dispose(); }

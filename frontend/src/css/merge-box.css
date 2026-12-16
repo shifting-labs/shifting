@@ -37,7 +37,7 @@
 
 .merge-box__checks { display: flex; flex-direction: column; padding: 4px 0; background: var(--fill); }
 .merge-check__row { display: flex; min-width: 0; height: 30px; align-items: center; gap: 8px; padding: 0 6px 0 12px; font-size: 12px; }
-.merge-check__icon { flex: none; width: 12px; height: 12px; }
+.merge-check__icon { flex: none; width: 14px; height: 14px; }
 .merge-check__icon.is-failed { color: var(--destructive); }
 .merge-check__icon.is-pending { color: var(--warning-text); }
 .merge-check__icon.is-passed { color: var(--success-text); }
@@ -50,7 +50,7 @@
 /* Show log and Open in browser appear on hover or focus, and stay while the log is open. */
 .merge-check__actions { display: flex; flex: none; align-items: center; opacity: 0; }
 .merge-check__row:hover .merge-check__actions, .merge-check__actions:focus-within, .merge-check.is-open .merge-check__actions { opacity: 1; }
-.merge-check__actions > button { display: grid; width: 24px; height: 24px; place-items: center; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted-foreground); cursor: pointer; }
+.merge-check__actions > button { display: grid; width: var(--control-height-sm); height: var(--control-height-sm); place-items: center; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted-foreground); cursor: pointer; }
 .merge-check__actions > button:hover:not(:disabled) { background: var(--accent); color: var(--foreground); }
 .merge-check__actions > button:disabled { opacity: 0.4; cursor: default; }
 .merge-check__actions > button:focus-visible { outline: none; box-shadow: 0 0 0 2px color-mix(in oklab, var(--ring) 50%, transparent); }
@@ -88,7 +88,7 @@
 .merge-box__action { display: flex; flex-wrap: wrap; min-width: 0; align-items: center; gap: 8px 10px; padding: 10px 12px; background: var(--fill); }
 .merge-box__action .sh-btn { height: 28px; padding: 0 14px; font-size: 14px; }
 .merge-box__confirm { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
-.merge-box__icon { display: grid; width: 26px; height: 26px; place-items: center; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted-foreground); cursor: pointer; }
+.merge-box__icon { display: grid; width: var(--control-height-sm); height: var(--control-height-sm); place-items: center; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted-foreground); cursor: pointer; }
 .merge-box__icon:hover { background: var(--accent); color: var(--foreground); }
 .merge-box__icon svg { width: 14px; height: 14px; }
 .merge-box__error { flex: 1 1 100%; color: var(--destructive); font-size: 12px; overflow-wrap: anywhere; }

@@ -27,7 +27,8 @@ export function preparedStep(entry: WaitingDto, key: string, reload: () => void)
   if (repo === null || number === null) return null;
   const route = routeOf(entry);
   if (entry.item.action === 'merge') {
-    return { label: 'Merge', icon: GitMerge, title: `Merge ${key}, if you may merge there`, words: { pending: 'Merging', done: 'Merged', icon: GitMerge, tone: 'success' },
+    // An accepted request may still be queued. The pull request's status confirms the merge.
+    return { label: 'Merge', icon: GitMerge, title: `Merge ${key}`, words: { pending: 'Merging', done: 'Merge requested', icon: GitMerge, tone: 'link' },
       run: async () => {
         // The head the card was drawn from: a merge that finds newer commits stops and says so.
         const stored = await window.bridge.fetchPullRequestDetailByRef(repo, number, route);

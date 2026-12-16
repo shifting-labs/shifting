@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Search } from 'lucide-react';
 import type { KeyboardEvent, Ref } from 'react';
 import '../css/pulls.css';
 
@@ -29,13 +30,14 @@ export default function PullSearchBar({ value, onChange, compact = false, placeh
   className?: string;
 }) {
   return <div className={`pulls-search${className === undefined ? '' : ` ${className}`}`}>
+    {placeholder === undefined && <Search size={16} aria-hidden="true" />}
     <input
       ref={inputRef}
       type="search"
       value={value}
       autoFocus={autoFocus}
       disabled={disabled}
-      placeholder={placeholder ?? (compact ? '⌕  Search pull requests' : '⌕  Search by title, #number, or @author')}
+      placeholder={placeholder ?? (compact ? 'Search pull requests' : 'Search by title, #number, or @author')}
       aria-label={label ?? 'Search pull requests by title, number, or author'}
       onChange={event => onChange(event.target.value)}
       onKeyDown={onKeyDown}

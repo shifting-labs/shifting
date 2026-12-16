@@ -13,7 +13,6 @@
  */
 import { Button } from '@shifting/ui/slate';
 import { useState } from 'react';
-import { RefreshCw } from 'lucide-react';
 import type {
   AgentModelType,
   ModelSettingsDto,
@@ -24,7 +23,7 @@ import RepoAvatar from '../RepoAvatar';
 import { providerName } from '../pulls/PullRequestWorkspace';
 import { RelatedWorkspaceSettings } from '../workspaces/RelatedWorkspaces';
 import { isAntigravityAccount, isClaudeLane, isCodexAccount, isDeepSeekKeyLane } from './model';
-import ProviderRow from './ProviderRow';
+import ProviderRow, { ProvidersHeading } from './ProviderRow';
 import CliAccountsCard, { type CliAccountActions } from './CliAccountsCard';
 import { AgentModelControls, typeLabel, type ModelChoice } from './ModelsPage';
 import { Badge, SettingsCard, SettingsRow, Toggle } from './primitives';
@@ -137,7 +136,7 @@ export function WorkspaceRepositoryPage({ workspace, settings, error, onUnlinkUp
 }
 
 export function WorkspaceAgentsPage({
-  workspace, settings, models, checking, saving = false, checkedAt, error, onChoose, onUseGlobal, onCheck, onSignIn, accountActions,
+  workspace, settings, models, checking, saving = false, error, onChoose, onUseGlobal, onCheck, onSignIn, accountActions,
   onAddAntigravityAccount, onRemoveAntigravityAccount, onRestrictAntigravityAccount, onSetReviewer,
 }: {
   workspace: WorkspaceDto;
@@ -145,7 +144,6 @@ export function WorkspaceAgentsPage({
   models: ModelSettingsDto | null;
   checking: boolean;
   saving?: boolean;
-  checkedAt: string | null;
   error: string | null;
   onChoose: (type: AgentModelType, choice: ModelChoice) => void;
   onUseGlobal: (type: AgentModelType) => void;
@@ -158,13 +156,13 @@ export function WorkspaceAgentsPage({
   onRestrictAntigravityAccount?: (laneId: string) => Promise<void>;
   onSetReviewer?: (on: boolean) => void;
 }) {
+  const providers = (models?.providers ?? []).filter(provider => !isClaudeLane(provider.id) && !isCodexAccount(provider.id) && !isAntigravityAccount(provider.id));
   return (
     <div className="setw-page">
       <Eyebrow workspace={workspace} />
       <h1>Model overrides</h1>
       {error !== null && <div className="setw-error" role="alert">{error}</div>}
 
-      <div className="setw-section"><span className="setw-section-title">Models for this workspace</span></div>
       <SettingsCard>
         {settings === null || models === null
           ? <div className="setw-row-empty">Loading models…</div>
@@ -172,40 +170,35 @@ export function WorkspaceAgentsPage({
             <SettingsRow key={agent.type} title={typeLabel(agent.type)}
               subtitle={`${agent.explicit ? 'For this repository' : 'Global default'} · ${agent.label}`}>
               <AgentModelControls agent={agent} settings={models} saving={saving} onChoose={choice => onChoose(agent.type, choice)} />
-              {agent.explicit
-                ? <button type="button" className="setw-link" onClick={() => onUseGlobal(agent.type)}>Use global</button>
-                : <Badge>global default</Badge>}
+              {agent.explicit && <button type="button" className="setw-link" onClick={() => onUseGlobal(agent.type)}>Use global</button>}
             </SettingsRow>
           ))}
       </SettingsCard>
 
-      <div className="setw-footnote">Choose an account or API-key alias and model for new work in this repository. Existing tasks keep their original account.</div>
+      <div className="setw-footnote">Overrides apply to new tasks in this workspace. Existing tasks keep their original account.</div>
       <div className="setw-section"><span className="setw-section-title">Workflow</span></div>
       <SettingsCard>
         {settings === null
           ? <div className="setw-row-empty">Loading workflow…</div>
           : (
-            <SettingsRow title="Reviewer" subtitle="Reviews each task once before it publishes, with the Review model above">
+            <SettingsRow title="Reviewer" subtitle="Reviews each task once before it publishes using the Review model.">
               <Toggle on={settings.reviewer} label="Review each task once before it publishes" disabled={onSetReviewer === undefined}
                 onChange={on => onSetReviewer?.(on)} />
             </SettingsRow>
           )}
       </SettingsCard>
-      <div className="setw-section"><span className="setw-section-title">Providers</span></div>
-      <SettingsCard footer={
-        <div className="setw-foot-row">
-          <span>{checkedAt === null ? 'Provider checks refresh in the background' : `Last checked ${checkedAt}`}</span>
-          <Button variant="outline" type="button" className="setw-btn" disabled={checking} onClick={onCheck}>
-            <RefreshCw size={12} color="var(--muted-foreground)" />
-            <span>{checking ? 'Checking…' : 'Check again'}</span>
-          </Button>
-        </div>
-      }>
-        {(models?.providers ?? []).filter(provider => !isClaudeLane(provider.id) && !isCodexAccount(provider.id) && !isAntigravityAccount(provider.id)).map(provider => (
+      <ProvidersHeading checkedAt={models?.checkedAt} checking={checking} onCheck={onCheck} />
+      <SettingsCard>
+        {providers.length === 0 && <div className="setw-row-empty">{checking || models === null ? 'Checking providers…' : 'No other providers found.'}</div>}
+        {providers.map(provider => (
           <ProviderRow key={provider.id} provider={provider} checking={checking}
-            onSignIn={isDeepSeekKeyLane(provider.id) ? undefined : onSignIn} />
+            onCheck={onCheck} onSignIn={isDeepSeekKeyLane(provider.id) ? undefined : onSignIn} />
         ))}
       </SettingsCard>
+      {(accountActions || onAddAntigravityAccount) && <div className="setw-footnote">
+        Accounts added here work only in this repository. Global accounts remain available.
+        Select new accounts for Development and Review in Model overrides.
+      </div>}
       <CliAccountsCard providerName="Codex" providers={models?.providers ?? []} checking={checking} onCheck={onCheck}
         onSignIn={onSignIn} repository {...accountActions?.('Codex')} />
       <CliAccountsCard providers={models?.providers ?? []} checking={checking} onCheck={onCheck}

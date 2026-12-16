@@ -13,7 +13,7 @@
  */
 import { useHostingPresentation, usePullRequestBridge } from './PullRequestWorkspace';
 import { shortSha } from '@shifting/ui/displayText';
-import { Check, ChevronRight, FileDiff, Folder, GitCommitHorizontal, PanelLeft } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, FileDiff, Folder, GitCommitHorizontal, PanelLeft } from 'lucide-react';
 import { Fragment, useEffect, useId, useMemo, useReducer, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import Avatar from '../Avatar';
@@ -536,10 +536,11 @@ export function CommitPicker({ commits, range, onChange }: {
         if (event.currentTarget.open) setDraftRange(range);
         else setExpanded(new Set());
       }}>
-      <summary aria-label={`Choose commits, ${selectedCount} selected`}>
+      <summary aria-label={`Choose commits, ${selectedCount} selected`} aria-description={range === null ? undefined : `${commits.length} commits in total`}>
         <GitCommitHorizontal size={16} aria-hidden="true" />
         <span>Commits</span>
-        <span>{selectedCount}</span>
+        <span>{range === null ? selectedCount : `${selectedCount} of ${commits.length}`}</span>
+        <ChevronDown size={14} aria-hidden="true" />
       </summary>
       <div className="pull-commit-picker__menu">
         <button
@@ -789,13 +790,14 @@ export function ReviewLineComposer({
       <button type="button" disabled={submitting} onClick={onCancel}>Cancel</button>
       {askAgent && <button type="button" className={canReview ? '' : 'is-primary'}
         disabled={!body.trim() || submitting || Boolean(askAgent.disabledReason)}
-        title={askAgent.disabledReason ?? undefined}
+        aria-keyshortcuts={canReview ? undefined : 'Meta+Enter Control+Enter'}
+        title={askAgent.disabledReason ?? (canReview ? 'Ask the agent privately' : 'Ask the agent privately (⌘Enter)')}
         onClick={askAgent.onSend}>Send to agent</button>}
       {canReview && <>
-        <button type="button" disabled={!body.trim() || submitting || reviewDisabledReason !== null} title={reviewDisabledReason ?? undefined}
+        <button type="button" className="is-stage" disabled={!body.trim() || submitting || reviewDisabledReason !== null} title={reviewDisabledReason ?? undefined}
           onClick={() => { void staging.run(async () => { await onAddPending(); }); }}>Add to review</button>
         <button className="is-primary" type="button" disabled={!body.trim() || submitting || reviewDisabledReason !== null}
-          title={reviewDisabledReason ?? undefined} onClick={onPostNow}>{posting ? 'Posting…' : 'Post now'}</button>
+          aria-keyshortcuts="Meta+Enter Control+Enter" title={reviewDisabledReason ?? 'Publish this comment immediately (⌘Enter)'} onClick={onPostNow}>{posting ? 'Posting…' : 'Post now'}</button>
       </>}
     </MarkdownEditor>
   );
@@ -1238,8 +1240,8 @@ function DiffFileCard({
   return (
     <article className={`pull-diff-file${selectingRange ? ' is-selecting' : ''}`} data-file-card={file.filename}>
       <div ref={head} className="pull-diff-file__header">
-        <button type="button" className="pull-diff-file__toggle" onClick={onToggle} aria-expanded={open}>
-          <span className={`pull-diff-file__chevron${open ? ' is-open' : ''}`} aria-hidden="true">›</span>
+        <button type="button" className="pull-diff-file__toggle" title={file.filename} onClick={onToggle} aria-expanded={open}>
+          <ChevronRight className={`pull-diff-file__chevron${open ? ' is-open' : ''}`} size={16} aria-hidden="true" />
           <span className="pull-diff-file__path" aria-label={file.filename}>
             {directory && <span className="pull-diff-file__directory"><bdi dir="ltr">{directory}</bdi></span>}
             <span className="pull-diff-file__name">{filename}</span>

@@ -56,6 +56,6 @@ describe('spec check drawer', () => {
     expect(markup).toContain('Spec check · plugin/catalog/');
     expect(markup).toContain('Checking');
     expect(markup).toContain('Stop check');
-    expect(markup).not.toContain('WHAT THE CHECK READS');
+    expect(markup).not.toContain('What the check reads');
   });
 });

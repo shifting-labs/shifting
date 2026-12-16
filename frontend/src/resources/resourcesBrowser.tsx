@@ -184,6 +184,27 @@ export async function showTab(label: 'Shifting' | 'This Mac') {
 export function checkLayout() {
   const page = element<HTMLElement>('.rs-body');
   assert(page.scrollWidth <= page.clientWidth + 1, 'The page scrolls sideways');
+  const tiles = [...document.querySelectorAll<HTMLElement>('.rs-tile')].map(tile => tile.getBoundingClientRect());
+  if (innerWidth === 700 || innerWidth === 620) {
+    assert(tiles.length === 4 && tiles[0].top === tiles[1].top && tiles[2].top === tiles[3].top && tiles[2].top > tiles[0].top,
+      'The four summaries must share two rows on a narrow settings page');
+    assert(tiles[0].left === tiles[2].left && tiles[1].left === tiles[3].left, 'Summary columns must line up');
+  }
+  for (const tile of document.querySelectorAll<HTMLElement>('.rs-tile')) {
+    assert(tile.scrollWidth <= tile.clientWidth + 1, 'A summary overflows into its neighbour');
+  }
+  const scroller = element<HTMLElement>('.rs-scroll');
+  const table = element<HTMLElement>('[role="table"]', scroller);
+  if (table.offsetWidth > scroller.clientWidth) {
+    assert(scroller.tabIndex === 0 && getComputedStyle(scroller).overflowX === 'auto', 'Wide tables must be scrollable by keyboard');
+    const previous = scroller.scrollLeft;
+    scroller.scrollLeft = scroller.scrollWidth;
+    assert(table.getBoundingClientRect().right <= scroller.getBoundingClientRect().right + 1, 'The final column must be reachable');
+    scroller.scrollLeft = previous;
+  }
+  for (const sort of table.querySelectorAll<HTMLElement>('.rs-sort')) {
+    assert(sort.scrollWidth <= sort.clientWidth + 1, `The ${sort.textContent} sort control overflows its column`);
+  }
   for (const card of document.querySelectorAll<HTMLElement>('.rs-card')) {
     assert(card.scrollWidth <= card.clientWidth + 1, 'A card overflows sideways');
   }

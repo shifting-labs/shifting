@@ -102,7 +102,7 @@ function ConversationPage({ id, notices, chatEnabled }: { id: string; notices: A
           <div ref={scroller} className="assistant-page__scroll">
             <div className="assistant-page__log" role="log" aria-label="Conversation">
               {items.length === 0
-                ? <p className="assistant-page__empty">Ask anything, or say what to get done.</p>
+                ? <p className="assistant-page__empty">Ask a question or describe a task.</p>
                 : <Transcript conversation={id} chat={chat} notices={waiting} chatEnabled={chatEnabled} turns typing onShow={openTarget} onOpenReceipt={openReceipt}
                   onSettings={section => { window.location.hash = settingsRoute(section); }} onRetry={retry} onRefresh={refresh}
                   onAnswered={noticeId => { setAnswered(current => new Set(current).add(noticeId)); refresh(); }}
@@ -113,7 +113,7 @@ function ConversationPage({ id, notices, chatEnabled }: { id: string; notices: A
           </div>
           <div className="assistant-page__foot">
             {chatEnabled ? (
-              <Composer inputRef={input} aria-label="Reply to the Assistant" placeholder="Reply, or ask a follow-up" value={draft} maxLength={16 * 1024} busy={sending}
+              <Composer inputRef={input} aria-label="Reply to the Assistant" placeholder={items.length === 0 ? 'Ask or start a task' : 'Reply or ask a follow-up'} value={draft} maxLength={16 * 1024} busy={sending}
                 onChange={event => setDraft(event.target.value)} onSubmit={submit} submitEnabled={draft.trim() !== '' && !sending} showSubmit={!running || draft.trim() !== ''}
                 submitLabel={busy ? 'Send after the current reply' : 'Send to the Assistant'} submitTitle={busy ? 'Answers after the current reply (Enter)' : 'Send (Enter)'}
                 submitContent={<ArrowUp size={16} aria-hidden="true" />}
@@ -123,13 +123,13 @@ function ConversationPage({ id, notices, chatEnabled }: { id: string; notices: A
                     <span className="agt-stop-square" aria-hidden="true" />
                   </button>
                 )} />
-            ) : <p className="assistant-page__off">Turn on the Assistant in Settings to reply here.</p>}
+            ) : <p className="assistant-page__off">Turn on the Assistant in <a href={settingsRoute('features')}>Settings</a> to reply here.</p>}
           </div>
         </section>
         <aside className="assistant-page__side" aria-label="Started here">
           <h2 className="assistant-page__side-title">Started here</h2>
           {started.length === 0
-            ? <p className="assistant-page__side-empty">Tasks this conversation starts show here.</p>
+            ? <p className="assistant-page__side-empty">No tasks started in this conversation.</p>
             : started.map(({ item, target }) => {
               const task = tasks.find(each => each.targetId === target.id);
               const state = taskState(task);
@@ -208,7 +208,12 @@ function ConversationList() {
       </header>
       <div className="assistant-page__scroll">
         <div className="assistant-page__list">
-          {groups.length === 0 && <p className="assistant-page__empty">{words === '' ? 'No conversations yet.' : 'No conversation matches.'}</p>}
+          {groups.length === 0 && <div className="assistant-page__first">
+            <p className="assistant-page__empty" role="status">{words === '' ? 'No conversations yet.' : 'No matching conversations.'}</p>
+            {words === ''
+              ? <a className="sh-button" href={conversationRoute(fresh)}>Start a conversation <kbd>⌘N</kbd></a>
+              : <button type="button" className="sh-button" onClick={() => setQuery('')}>Clear search</button>}
+          </div>}
           {groups.map(group => (
             <section key={group.label} aria-label={group.label}>
               <h2 className="assistant-page__day">{group.label}</h2>

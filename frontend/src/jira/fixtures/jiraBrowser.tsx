@@ -937,7 +937,7 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       window.addEventListener(ZOOM_REFERENCE, listen); row.click(); window.removeEventListener(ZOOM_REFERENCE, listen);
       assert(JSON.stringify(zoomed) === JSON.stringify({ kind: 'jira', connectionId: 'connection', cloudId: 'site', issueId: '1011' }), 'A subtask opens as its own ticket over this one');
 
-      button('+ Link ticket').click(); await until(() => document.querySelector<HTMLSelectElement>('select[aria-label="Link relationship"]')?.options.length === 4);
+      button('Link ticket').click(); await until(() => document.querySelector<HTMLSelectElement>('select[aria-label="Link relationship"]')?.options.length === 4);
       assert([...select('Link relationship').options].map(option => option.textContent).join('|') === 'Relationship…|blocks|is blocked by|relates to', 'A symmetric link type is offered once');
       const target = element<HTMLInputElement>('input[aria-label="Work item to link"]', document, 'Link form asks for the other ticket');
       changeInput(target, 'https://example.atlassian.net/browse/eng-1013'); await settle(); assert(button('Link').disabled, 'A relationship is chosen explicitly');
@@ -945,7 +945,7 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       const linked = calls.find(call => call.name === 'link'); assert(linked?.args[0] === '10000' && linked.args[1] === false && linked.args[2] === 'ENG-1013', 'An inward relation sends the key a pasted link names');
       await until(() => document.querySelector('input[aria-label="Work item to link"]') === null && links.querySelectorAll('.jira-work-item').length === 3, 'The link appears and the form closes');
 
-      button('+ Add subtask').click(); await until(() => document.querySelector('input[aria-label="New subtask"]') !== null);
+      button('Add subtask').click(); await until(() => document.querySelector('input[aria-label="New subtask"]') !== null);
       const summary = document.querySelector<HTMLInputElement>('input[aria-label="New subtask"]'); assert(summary !== null && document.activeElement === summary, 'The new subtask summary is focused');
       changeInput(summary, '  Verify the rollout flag '); await settle(); button('Create').click(); await until(() => calls.some(call => call.name === 'local-child'));
       const created = calls.find(call => call.name === 'local-child'); assert(created?.args[0] === 'Verify the rollout flag', 'Create saves the trimmed title locally');

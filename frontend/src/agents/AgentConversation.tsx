@@ -1478,7 +1478,7 @@ export function ConversationComposer({
   onSelectModel, providers, laneId, onSelectProvider, onAttach, attachEnabled = false,
   attachTitle = 'Image attachments are unavailable', attachments = [], previews = {}, onRemoveAttachment, footer, automation, mcp,
   composerRef, onPaste, connection, closing = false, mentions = false, onOpenMcp, routedToCi = false, ciMessageHint,
-  placeholder = "Let's ship something",
+  placeholder = 'Send a follow-up…',
   steerTitle = 'Sends into the running turn now', queueTitle = 'Runs after this turn finishes',
   stopLabel = 'Stop this turn', stopTitle = 'Interrupts the running turn and waits for its work to stop', turnControls = true,
 }: {

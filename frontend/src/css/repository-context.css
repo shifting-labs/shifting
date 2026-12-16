@@ -74,7 +74,7 @@
 
 .rcp-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 .rcp-runline { display: flex; align-items: flex-start; gap: 6px; margin-top: 8px; font-size: 12px; color: var(--muted-foreground); line-height: 1.45; }
-.rcp-runline svg { margin-top: 2px; }
+.rcp-runline svg { flex: none; margin-top: 2px; }
 .rcp-runline.is-blocked { color: var(--warning-text); }
 .rcp-how { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; border: 0; background: none; padding: 0; font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); color: var(--muted-foreground); cursor: pointer; }
 
@@ -98,8 +98,8 @@
 .rcp-review__kind { white-space: nowrap; color: var(--tone-fg); }
 .rcp-review__origin { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.rcp-q-add input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--input); border-radius: var(--radius-md); font-size: var(--ui-font-size);
-  box-sizing: border-box; }
+.rcp-q-add input { flex: 1; min-width: 0; height: var(--control-height); padding: 0 10px; border: 1px solid var(--input); border-radius: var(--control-radius); font-size: var(--ui-font-size);
+  box-sizing: border-box; color: var(--foreground); background: var(--control); }
 .rcp-q-add { display: flex; gap: 8px; align-items: center; padding: 8px 0 4px; border-top: 1px solid var(--border); }
 .rcp-q-deeper { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 8px 0 2px; }
 
@@ -109,8 +109,6 @@
 
 .rcp-src__target { display: block; font-family: var(--font-mono); font-size: 12px; color: var(--foreground); overflow-wrap: anywhere; }
 .rcp-src__sub { display: block; color: var(--muted-foreground); margin-top: 1px; }
-
-/* The lightning mark stays beside the run line's first row however narrow the bar gets. */
 
 .rcp-error { margin-top: 16px; border: 1px solid color-mix(in oklab, var(--destructive) 40%, transparent); background: var(--destructive-subtle); border-radius: var(--radius-md); padding: 10px 12px; font-size: 14px; line-height: 1.5;
   overflow-wrap: anywhere; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
@@ -126,9 +124,9 @@
 .rcp-drawer__sub { font-size: 12px; color: var(--muted-foreground); margin-top: 4px; }
 .rcp-drawer__body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4); }
 .rcp-drawer__foot { flex: none; border-top: 1px solid var(--border); padding: var(--space-3) var(--space-4); }
-.rcp-close { width: 28px; height: 28px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); cursor: pointer; display: inline-flex; align-items: center;
+.rcp-close { flex: none; width: var(--control-height-sm); height: var(--control-height-sm); padding: 0; border: 0; border-radius: var(--control-radius); background: transparent; color: var(--muted-foreground); cursor: pointer; display: inline-flex; align-items: center;
   justify-content: center; }
-.rcp-close:hover { background: var(--fill); }
+.rcp-close:hover { background: var(--control-hover); color: var(--foreground); }
 
 .rcp-drawer-label { margin-top: var(--space-5); }
 .rcp-drawer-label:first-child { margin-top: 0; }
@@ -151,6 +149,7 @@
 .rcp-module .rcp-src__target { font-size: inherit; }
 .rcp-module .rcp-src__sub { font-size: var(--font-size-sm); }
 .rcp-module:hover { background: var(--fill); }
+.rcp .rcp-module:focus-visible, .rcp .rcp-review:focus-visible { outline-offset: -2px; }
 .rcp-spec-pick { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
 .rcp-spec-pick input { flex: none; margin: 2px 0 0; }
 .rcp-start { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
@@ -175,8 +174,8 @@
 .rcp-finding__pre { margin: 4px 0 0; max-height: 260px; overflow: auto; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--fill); font-family: var(--font-mono);
   font-size: 12px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rcp-finding__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.rcp-finding__actions select, .rcp-limit select { height: 32px; max-width: 100%; padding: 0 var(--space-2); border: 1px solid var(--input);
-  border-radius: var(--radius-md); color: var(--foreground); background: var(--background); font: var(--menu-font); }
+.rcp-finding__actions select, .rcp-limit select { height: var(--control-height); max-width: 100%; padding: 0 var(--space-2); border: 1px solid var(--input);
+  border-radius: var(--control-radius); color: var(--foreground); background: var(--control); font: var(--menu-font); }
 .rcp-finding__hint { font-size: 12px; color: var(--muted-foreground); }
 
 @container rcp (max-width: 600px) {
@@ -189,7 +188,7 @@
 .rcp-finding__dismiss { display: flex; flex-direction: column; gap: 8px; }
 .rcp-remember { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--ui-font-size); color: var(--foreground); }
 .rcp-remember code { font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }
-.rcp-remember__rule { box-sizing: border-box; width: 100%; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 8px 10px; font: inherit; font-size: 14px;
+.rcp-remember__rule { box-sizing: border-box; width: 100%; border: 1px solid var(--input); background: var(--control); color: var(--foreground); border-radius: var(--control-radius); padding: 8px 10px; font: inherit; font-size: 14px;
   resize: vertical; }
 
 summary.rcp-how, summary.rcp-spec-toggle { display: list-item; }

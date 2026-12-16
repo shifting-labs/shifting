@@ -17,6 +17,7 @@ import {
   ArrowRight, Check, CircleDot, ExternalLink, GitMerge, GitPullRequest, GitPullRequestDraft, Hand, Hourglass, Laptop, LoaderCircle, MessageCircleQuestion,
   SquareKanban, TimerOff, X, type LucideIcon,
 } from 'lucide-react';
+import { Button } from '@shifting/ui/slate';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import Avatar from '../Avatar';
 import { mergePull } from '../assistant/pullActions';
@@ -50,6 +51,7 @@ export function AllMyWork({ items, onDecision, tabsHost = null }: {
   const [repo, setRepo] = useState('');
   const [agent, setAgent] = useState('');
   const [days, setDays] = useState(0);
+  const filtersRef = useRef<HTMLDivElement>(null);
   const repos = [...new Set(items.flatMap(item => item.repos))].sort();
   const agents = [...new Set(items.flatMap(item => item.agents))].sort();
   const since = Date.now() - days * DAY_MS;
@@ -57,28 +59,40 @@ export function AllMyWork({ items, onDecision, tabsHost = null }: {
     && (agent === '' || item.agents.includes(agent)) && (days === 0 || Date.parse(item.updatedAt) >= since));
 
   const filters = (
-    <div className="atn-head mw-filters">
+    <div ref={filtersRef} className="atn-head mw-filters">
       <span className="atn-head__label">All my work</span>
       <span className="atn-count">{shown.length}</span>
       <SourceTabs source={source} onSource={setSource} />
-      <select className="mw-select" aria-label="Filter by repository" value={repo} onChange={event => setRepo(event.target.value)}>
-        <option value="">All repositories</option>
-        {repos.map(each => <option key={each} value={each}>{each}</option>)}
-      </select>
-      <select className="mw-select" aria-label="Filter by agent" value={agent} onChange={event => setAgent(event.target.value)}>
-        <option value="">All agents</option>
-        {agents.map(each => <option key={each} value={each}>{each}</option>)}
-      </select>
-      <select className="mw-select" aria-label="Filter by last update" value={days} onChange={event => setDays(Number(event.target.value))}>
-        {DATES.map(each => <option key={each.days} value={each.days}>{each.label}</option>)}
-      </select>
+      <div className="mw-selects">
+        <select className="mw-select" aria-label="Filter by repository" value={repo} onChange={event => setRepo(event.target.value)}>
+          <option value="">All repositories</option>
+          {repos.map(each => <option key={each} value={each}>{each}</option>)}
+        </select>
+        <select className="mw-select" aria-label="Filter by agent" value={agent} onChange={event => setAgent(event.target.value)}>
+          <option value="">All agents</option>
+          {agents.map(each => <option key={each} value={each}>{each}</option>)}
+        </select>
+        <select className="mw-select" aria-label="Filter by last update" value={days} onChange={event => setDays(Number(event.target.value))}>
+          {DATES.map(each => <option key={each.days} value={each.days}>{each.label}</option>)}
+        </select>
+      </div>
     </div>
   );
 
   return (
     <section className="mw" aria-label="All my work">
       {tabsHost === null ? filters : createPortal(filters, tabsHost)}
-      {shown.length === 0 ? <div className="atn-clear">{items.length === 0 ? 'No work yet.' : 'No work matches these filters.'}</div> : (
+      {shown.length === 0 ? (
+        <div className="mw-empty" role="status">
+          {items.length === 0 ? 'No work yet.' : <>
+            No work matches these filters.
+            <Button variant="outline" size="sm" type="button" onClick={() => {
+              setSource('all'); setRepo(''); setAgent(''); setDays(0);
+              filtersRef.current?.querySelector<HTMLButtonElement>('[role="tab"]')?.focus();
+            }}>Clear filters</Button>
+          </>}
+        </div>
+      ) : (
         <div className="mw-list" role="list" aria-label="Work">
           {shown.map(item => <WorkCard key={item.key} item={item} onOpen={openTarget} onDecision={onDecision} />)}
         </div>
@@ -130,7 +144,8 @@ function WorkCard({ item, onOpen, onDecision }: { item: WorkItem; onOpen: (targe
           <CardAge at={item.updatedAt} />
         </div>
         <div className="mw-card__title" title={item.title}>{item.title}</div>
-        {item.prs.map(pr => <PrBox key={`${pr.repo}#${pr.number}`} pr={pr} onOpen={onOpen} />)}
+        {item.prs.map(pr => <PrBox key={`${pr.repo}#${pr.number}`} pr={pr} onOpen={onOpen}
+          direct={item.source === 'pr' && item.prs.length === 1 && item.target.repo === pr.repo && item.target.number === pr.number} />)}
         {item.prs.length === 0 && item.ended !== null && <div className="mw-card__ended">{item.ended}</div>}
         {running !== null && (
           <div className="mw-run" title={`${running.agent} · ${running.text}`}>
@@ -140,8 +155,8 @@ function WorkCard({ item, onOpen, onDecision }: { item: WorkItem; onOpen: (targe
         )}
         {DecisionIcon !== null && (
           <div>
-            <button type="button" className="mw-mark" title="Open in Decision" onClick={event => { event.stopPropagation(); onDecision(); }}>
-              <DecisionIcon size={12} aria-hidden="true" />{item.decision}
+            <button type="button" className="mw-mark" title="Open in Decide" onClick={event => { event.stopPropagation(); onDecision(); }}>
+              <DecisionIcon size={14} aria-hidden="true" />{item.decision}
             </button>
           </div>
         )}
@@ -208,6 +223,7 @@ function MergeWorkPull({ pr, multiple }: { pr: WorkPr; multiple: boolean }) {
   return (
     <div className="mw-merge-action" onClick={event => event.stopPropagation()}>
       <button type="button" className="mw-merge" aria-label={`Merge ${pr.repo} #${pr.number}`} disabled={state !== 'idle' || checkingHead}
+        aria-busy={state === 'merging' || checkingHead}
         onClick={() => {
           if (!head) { setHeadError(null); setHeadAttempt(attempt => attempt + 1); }
           else void merge();
@@ -222,24 +238,29 @@ function MergeWorkPull({ pr, multiple }: { pr: WorkPr; multiple: boolean }) {
 }
 
 /** One pull request a card delivers through: its number, its reviewers and checks, and where it stands, in its colour. */
-function PrBox({ pr, onOpen }: { pr: WorkPr; onOpen: (target: AgendaTargetDto) => void }) {
+function PrBox({ pr, direct, onOpen }: { pr: WorkPr; direct: boolean; onOpen: (target: AgendaTargetDto) => void }) {
   const status = workPrStatus(pr);
   const ci = pr.state === 'open' ? pr.row?.ciStatus ?? null : null;
   const Icon = pr.state === 'draft' ? GitPullRequestDraft : GitPullRequest;
+  const state = <span className={`mw-pr__state is-${pr.state === 'draft' ? 'draft' : status.tone}`}>{status.text}</span>;
+  const checks = <>
+    {pr.state === 'open' && (pr.row?.requestedReviewers ?? []).map(login => (
+      <span key={login} className="mw-reviewer" title={`${login} · review pending`}><Avatar login={login} size={16} /></span>
+    ))}
+    {ci === 'PASSING' && <Check size={14} className="mw-ci is-passing" aria-label="Checks passing" />}
+    {ci === 'FAILING' && <X size={14} className="mw-ci is-failing" aria-label="Checks failing" />}
+  </>;
+  // The whole card already opens this pull request and names it in its heading.
+  if (direct) return <div className="mw-pr__line">{state}{checks}</div>;
   return (
     <button type="button" className="mw-pr" title={pr.title}
       onClick={event => { event.stopPropagation(); onOpen({ kind: 'PULL', repo: pr.repo, number: pr.number, workspaceId: pr.workspaceId, accountId: pr.accountId, id: null, connectionId: null, cloudId: null }); }}>
       <span className="mw-pr__line">
         <Icon size={14} className="mw-pr__icon" aria-hidden="true" />
         <span className="mw-pr__name">{pr.repo} #{pr.number}</span>
-        {/* ponytail: the list payload names only reviewers still requested; per-reviewer verdicts need review states on the row. */}
-        {pr.state === 'open' && (pr.row?.requestedReviewers ?? []).map(login => (
-          <span key={login} className="mw-reviewer" title={`${login} · review pending`}><Avatar login={login} size={16} /></span>
-        ))}
-        {ci === 'PASSING' && <Check size={14} className="mw-ci is-passing" aria-label="Checks passing" />}
-        {ci === 'FAILING' && <X size={14} className="mw-ci is-failing" aria-label="Checks failing" />}
+        {checks}
       </span>
-      <span className={`mw-pr__state is-${pr.state === 'draft' ? 'draft' : status.tone}`}>{status.text}</span>
+      {state}
     </button>
   );
 }

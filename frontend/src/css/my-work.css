@@ -23,9 +23,10 @@
 }
 
 .mw-tab {
+  min-height: var(--control-height-sm);
   padding: 4px 10px;
   border: 0;
-  border-radius: var(--radius-md);
+  border-radius: var(--control-radius);
   background: transparent;
   color: var(--muted-foreground);
   font: inherit;
@@ -37,16 +38,17 @@
 }
 
 .mw-tab:hover { background: var(--mw-pill-hover, var(--accent)); color: var(--foreground); }
+:is(.mw-tab, .mw-select, .mw-pr, .mw-next__act, .mw-mark, .mw-merge):focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 
 .mw-tab.is-active {
   background: var(--accent);
   color: var(--foreground);
 }
 
-/* A card: its top line, the title, a box per pull request, and what runs, waits or comes next. */
+/* Keep the pull requests and their state directly under the title. */
 .card.mw-card {
-  gap: 6px;
-  padding: 8px 10px 10px;
+  gap: var(--space-2);
+  padding: var(--space-3);
   border-radius: var(--radius-md);
   box-shadow: none;
   color: var(--muted-foreground);
@@ -99,7 +101,8 @@
   overflow: hidden;
   color: var(--foreground);
   font-size: 14px;
-  line-height: 18px;
+  font-weight: var(--font-weight-medium);
+  line-height: 20px;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -109,17 +112,21 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  margin-inline: -8px;
   padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--fill);
+  border: 0;
+  border-radius: var(--control-radius);
+  background: transparent;
   color: var(--muted-foreground);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
-.mw-pr:hover { border-color: var(--border); }
+.mw-pr:hover { background: var(--accent); }
+.mw-pr > .mw-pr__state { padding-left: var(--space-5); }
+.mw-card > .mw-pr__line { flex-wrap: wrap; }
+.mw-pr__line > .mw-pr__state { margin-right: auto; }
 
 .mw-pr__line {
   display: flex;
@@ -185,17 +192,19 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 20px;
+  height: var(--control-height-sm);
   box-sizing: border-box;
   padding: 0 8px;
-  border: 1px solid color-mix(in oklab, var(--warning) 40%, transparent);
-  border-radius: 9999px;
-  background: none;
-  color: var(--foreground);
+  border: 0;
+  border-radius: var(--control-radius);
+  background: var(--warning-subtle);
+  color: var(--warning-text);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
 }
+
+.mw-mark:hover { background: var(--accent); color: var(--foreground); }
 
 .mw-next {
   display: flex;
@@ -211,10 +220,10 @@
 .mw-next__act {
   display: inline-flex;
   align-items: center;
-  height: 28px;
+  height: var(--control-height-sm);
   padding: 0 8px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--control-radius);
   background: var(--popover);
   color: var(--foreground);
   font: var(--control-font);
@@ -229,17 +238,18 @@
   align-self: flex-start;
   align-items: center;
   gap: 6px;
-  padding: 4px 8px;
-  border: 1px solid var(--success);
-  border-radius: var(--radius-sm);
-  background: var(--popover);
-  color: var(--success-text);
+  min-height: var(--control-height-sm);
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: transparent;
+  color: var(--foreground);
   font: var(--action-font);
   cursor: pointer;
 }
 
 .mw-merge:hover:not(:disabled) { background: var(--mw-subtle); }
-.mw-merge:disabled { cursor: default; opacity: 0.65; }
+.mw-merge:disabled { border-color: transparent; color: var(--muted-foreground); cursor: default; }
 .mw-merge__error { color: var(--destructive); overflow-wrap: anywhere; }
 .mw-card__ended { color: var(--muted-foreground); }
 
@@ -252,19 +262,37 @@
 }
 
 .mw-select {
-  height: 22px;
+  height: var(--control-height-sm);
   padding: 0 6px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--control-radius);
   background: var(--background);
   color: var(--foreground);
   font: inherit;
   font-size: 12px;
 }
 
-.mw-tabs + .mw-select {
-  margin-left: auto;
+/* Keep the selectors together when the window bar has room for only the source tabs. */
+.mw-selects {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
+
+.mw-selects > select.mw-select { max-width: min(224px, 100%); }
+
+.mw-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding-block: var(--space-6);
+  color: var(--muted-foreground);
+}
+
+.mw-empty > button { color: var(--foreground); }
 
 .mw-list {
   display: grid;

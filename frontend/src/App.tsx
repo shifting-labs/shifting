@@ -1056,12 +1056,15 @@ function AppContent() {
       {windowState.focused && !layersCovered && !paletteOpen && !starredOpen && taskSwitcher === null &&
         <TaskResultReader layer={visibleLayer} />}
     <LayerCovered.Provider value={layersCovered || layers.length > 0}>
-    <div className="app-shell" inert={layers.length > 0}>
+    <div className="app-shell">
         {/* A web page over the app sits beside the work list; a row picked there brings the app back first. */}
         {!listHidden && <div style={{ display: 'contents' }} onClickCapture={event => {
           if (appCovered && (event.target as Element).closest('.app-sidebar__item, .setw-menu-item')) backToApp();
           // A row opens its own page in place of one opened from the list, even the route's page under it, which navigates nowhere.
-          if ((event.target as Element).closest('.nav-row > .app-sidebar__item, .app-sidebar__running-item')) setPageLayer(null);
+          if ((event.target as Element).closest('.nav-row > .app-sidebar__item, .app-sidebar__running-item')) {
+            setLayers([]);
+            setPageLayer(null);
+          }
         }}><AppSidebar
           pane={workListPane}
           settings={settingsPage === null ? undefined : {
@@ -1077,7 +1080,7 @@ function AppContent() {
           onOpenRecent={row => { if (appCovered) backToApp(); openRecentRow(row, true); }}
         /></div>}
         <LayerCovered.Provider value={layersCovered || visibleLayer !== undefined}>
-        <main className="app-content" inert={appCovered || pageLayer !== null}>
+        <main className="app-content" inert={appCovered || visibleLayer !== undefined}>
           {githubConnected && (page === 'home' || page === 'work') && (
             <HomePage
               allWork={page === 'work'}
@@ -1148,7 +1151,7 @@ function AppContent() {
       </main>
       </LayerCovered.Provider>
       {pageLayer !== null && <ZoomAsPage.Provider value>
-        <div key={layerKey(pageLayer)} style={{ display: 'contents' }} inert={appCovered}>{layerView(pageLayer, () => setPageLayer(null))}</div>
+        <div key={layerKey(pageLayer)} style={{ display: 'contents' }} inert={appCovered || layers.length > 0}>{layerView(pageLayer, () => setPageLayer(null))}</div>
       </ZoomAsPage.Provider>}
     </div>
     </LayerCovered.Provider>

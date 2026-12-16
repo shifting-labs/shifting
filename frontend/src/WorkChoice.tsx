@@ -34,11 +34,11 @@ export default function WorkChoice() {
   return <div className="setup-shell">
     <aside className="setup-sidebar">
       <WindowControls />
-      <div className="setup-brand">Shifting<span>Your work, together.</span></div>
+      <div className="setup-brand">Shifting</div>
       <p>You can change this any time in Settings › General.</p>
     </aside>
     <main className="setup-main">
-      <header><span className="setup-eyebrow">WELCOME</span><h1>Where should your work run?</h1>
+      <header><h1>Where should your work run?</h1>
         <p>Your pull requests, tasks and settings live where the work runs. Shifting looks the same either way.</p></header>
       {error !== null && <div className="setup-error" role="alert">{error}</div>}
       <div className="setup-body work-choice">

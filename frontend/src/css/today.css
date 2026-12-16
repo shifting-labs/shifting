@@ -111,7 +111,9 @@
   padding: 0 6px;
 }
 
-.today--card .assistant-card.is-pick .assistant-card__line {
+/* Growth's Explore pick and an active review need the same space for the item number and diff. */
+.today--card .assistant-card.is-pick .assistant-card__line,
+.assistant-card.is-pick:is(.is-explore, .is-working) .assistant-card__line {
   flex-wrap: wrap;
 }
 

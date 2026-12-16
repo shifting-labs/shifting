@@ -10,25 +10,25 @@
 
 .ct-toolbar { position: relative; z-index: 30; display: flex; flex-wrap: wrap; min-width: 0; align-items: center; gap: var(--space-2); border-bottom: 1px solid var(--border); padding: 6px 12px; }
 .ct-toolbar__spacer { flex: 1; }
-.ct-toolbar > button:not(.ct-icon-button) { padding: 3px var(--space-2); border: 1px solid var(--input); border-radius: var(--radius-sm);
+.ct-toolbar > button:not(.ct-icon-button) { min-height: var(--control-height-sm); padding: 0 var(--space-2); border: 1px solid var(--input); border-radius: var(--control-radius);
   background: var(--background); color: var(--foreground); font: var(--control-font); white-space: nowrap; cursor: pointer; }
 .ct-toolbar > button:not(.ct-icon-button, :disabled):hover { background: var(--accent); }
 .ct-toolbar > button:disabled { opacity: .5; cursor: default; }
-.ct-icon-button { display: inline-flex; width: 26px; height: 26px; flex: none; align-items: center; justify-content: center; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); cursor: pointer; padding: 0; }
+.ct-icon-button { display: inline-flex; width: 26px; height: 26px; flex: none; align-items: center; justify-content: center; border: 0; border-radius: var(--control-radius); background: transparent; color: var(--muted-foreground); cursor: pointer; padding: 0; }
 .ct-icon-button:hover:not(:disabled) { background: var(--accent); color: var(--foreground); }
 .ct-icon-button:disabled { cursor: default; opacity: .35; }
 
 .ct-banner { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); padding: 8px 12px; font-size: 12px; }
 .ct-banner.is-error { border-color: color-mix(in oklab, var(--destructive) 40%, transparent); background: var(--destructive-subtle); color: var(--destructive); }
 .ct-banner button,
-.ct-editor__empty button { border: 1px solid var(--input); border-radius: var(--radius-sm); background: var(--background); color: var(--foreground); cursor: pointer; padding: 2px 8px; font: var(--control-font); }
+.ct-editor__empty button { border: 1px solid var(--input); border-radius: var(--control-radius); background: var(--background); color: var(--foreground); cursor: pointer; min-height: var(--control-height-sm); padding: 0 var(--space-2); font: var(--control-font); }
 
 .ct-work { display: flex; min-height: 0; flex: 1; }
 
 .ct-files { display: flex; min-width: 0; flex: none; flex-direction: column; background: var(--fill); }
 .ct-files__head { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--border); padding: 4px 4px 4px 8px; }
 .ct-scope { display: flex; min-width: 0; flex: 1; gap: 4px; }
-.ct-scope button { display: inline-flex; min-width: 0; align-items: center; gap: 4px; border: 1px solid transparent; border-radius: var(--radius-xl); background: transparent; color: var(--muted-foreground); cursor: pointer; padding: 4px 10px; font-size: 14px; white-space: nowrap; }
+.ct-scope button { display: inline-flex; min-width: 0; align-items: center; gap: 4px; border: 1px solid transparent; border-radius: var(--control-radius); background: transparent; color: var(--muted-foreground); cursor: pointer; min-height: var(--control-height-sm); padding: 0 var(--space-2); font-size: 14px; white-space: nowrap; }
 .ct-scope button:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .ct-scope button[aria-pressed='true'] { border-color: var(--input); background: var(--accent); color: var(--foreground); }
 .ct-scope__count { flex: none; color: var(--muted-foreground); }
@@ -37,11 +37,12 @@
 
 .ct-tree { margin: 0; padding: 0; list-style: none; }
 .ct .ct-tree__row { display: flex; width: 100%; height: 24px; min-width: 0; align-items: center; gap: 4px; border: 0; background: transparent; color: var(--foreground); cursor: pointer; padding: 0 8px; font-size: 14px; text-align: left; }
-.ct-tree__row:hover { background: var(--fill); }
+.ct-tree__row:hover { background: var(--background); }
+.ct .ct-tree__row:focus-visible, .ct .ct-history__row:focus-visible, .ct-run__tab button:focus-visible { outline-offset: -2px; }
 /* IntelliJ paints the test scope green. */
 .ct-tree__row.is-test-root { background: var(--success-subtle); }
-.ct-tree__row.is-test-root:hover { background: var(--success-subtle); }
-.ct-tree__row.is-selected { background: var(--fill); }
+.ct-tree__row.is-test-root:hover:not(.is-selected) { background: var(--success-subtle); }
+.ct-tree__row.is-selected { background: var(--info-subtle); font-weight: var(--font-weight-medium); }
 .ct-tree__twisty { display: inline-flex; width: 16px; flex: none; justify-content: center; }
 .ct-tree__chevron { flex: none; color: var(--muted-foreground); }
 .ct-tree__icon { flex: none; color: var(--muted-foreground); }
@@ -89,6 +90,7 @@
 .ct-text-button { display: inline-flex; flex: none; align-items: center; gap: 4px; border: 1px solid var(--input); border-radius: var(--radius-sm); background: var(--background); color: var(--foreground); cursor: pointer; padding: 4px 8px; font: var(--control-font); }
 .ct-text-button:hover { background: var(--accent); }
 
+.ct-status { flex: none; }
 .ct-status.is-pass { color: var(--success-text); }
 .ct-status.is-fail { color: var(--destructive); }
 .ct-status.is-running { color: var(--info-text); }
@@ -99,7 +101,7 @@
 .ct-run__resize:hover { background: color-mix(in oklab, var(--primary) 90%, transparent); }
 .ct-run__header { display: flex; min-width: 0; align-items: center; gap: 6px; border-bottom: 1px solid transparent; background: var(--fill); padding: 2px 8px; }
 .ct-run.is-open .ct-run__header { border-bottom-color: var(--border); }
-.ct-run__toggle { display: inline-flex; width: 18px; height: 18px; flex: none; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--muted-foreground); cursor: pointer; padding: 0; }
+.ct-run__toggle { display: inline-flex; width: 26px; height: 26px; border-radius: var(--control-radius); flex: none; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--muted-foreground); cursor: pointer; padding: 0; }
 .ct-run__mode { display: inline-flex; flex: none; align-items: center; gap: 4px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--background); color: var(--success-text); padding: 1px 8px; font-size: 12px; }
 .ct-terminal { position: relative; height: 100%; background: var(--background); }
 .ct-terminal__screen { position: absolute; inset: 4px 0 0 10px; }
@@ -109,17 +111,17 @@
 /* Tabs keep their names readable and the strip scrolls, rather than every tab shrinking to an unreadable stub. */
 .ct-run__tab { display: flex; max-width: 260px; flex: none; align-items: center; border: 1px solid transparent; border-radius: var(--radius-sm); }
 .ct-run__tab.is-selected { border-color: var(--input); background: var(--background); }
-.ct-run__tab-open { display: flex; min-width: 0; flex: 1; align-items: center; gap: 4px; border: 0; background: transparent; color: var(--foreground); cursor: pointer; padding: 2px 4px 2px 8px; }
+.ct-run__tab-open { display: flex; min-width: 0; min-height: 26px; flex: 1; align-items: center; gap: 4px; border: 0; background: transparent; color: var(--foreground); cursor: pointer; padding: 2px 4px 2px 8px; }
 .ct-run__tab-label,
 .ct-run__row-name { display: block; min-width: 0; flex: 1; overflow: hidden; padding: 2px 4px; border: 0; background: transparent;
   font-family: var(--font-mono); font-size: 12px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .ct-run__initiator { flex: none; color: var(--muted-foreground); }
-.ct-run__tab-close { display: inline-flex; width: 16px; height: 16px; flex: none; align-items: center; justify-content: center; margin-right: 4px; border: 0; border-radius: 4px; background: transparent; color: var(--muted-foreground); cursor: pointer; padding: 0; }
-.ct-run__tab-close:hover { background: var(--fill); color: var(--foreground); }
-.ct-run__history { display: inline-flex; flex: none; align-items: center; gap: 4px; border: 1px dashed var(--border); border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); cursor: pointer; padding: 1px 8px; font: var(--control-font); }
-.ct-run__history:hover, .ct-run__history.is-open { border-style: solid; background: var(--background); color: var(--foreground); }
+.ct-run__tab-close { display: inline-flex; width: 26px; height: 26px; flex: none; align-items: center; justify-content: center; margin-right: 0; border: 0; border-radius: var(--control-radius); background: transparent; color: var(--muted-foreground); cursor: pointer; padding: 0; }
+.ct-run__toggle:hover, .ct-run__tab-close:hover { background: var(--control-hover); color: var(--foreground); }
+.ct-run__history { display: inline-flex; flex: none; align-items: center; gap: 4px; min-height: var(--control-height-sm); border: 1px solid transparent; border-radius: var(--control-radius); background: transparent; color: var(--muted-foreground); cursor: pointer; padding: 1px 8px; font: var(--control-font); }
+.ct-run__history:hover, .ct-run__history.is-open { border-color: var(--input); background: var(--background); color: var(--foreground); }
 .ct-run__history:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
-.ct-run__history-count { border-radius: var(--radius-md); background: var(--muted); color: var(--foreground); padding: 0 4px; font-size: 12px; }
+.ct-run__history-count { font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
 .ct-run__history-host { position: relative; flex: none; }
 /* Opens upward over the editor: the tab strip scrolls sideways and would clip it, and the panel can be collapsed. */
 .ct-history { bottom: calc(100% + 6px); display: flex; max-width: 70vw; flex-direction: column; }
@@ -128,15 +130,15 @@
 .ct-history__head { border-bottom: 1px solid var(--border); color: var(--muted-foreground); padding: 6px 10px; font-size: 12px; font-weight: 600; }
 .ct-history__list { max-height: 300px; overflow-y: auto; margin: 0; padding: 4px 0; list-style: none; }
 .ct-history__row { display: flex; width: 100%; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--foreground); cursor: pointer; padding: 4px 10px; text-align: left; }
-.ct-history__row:hover, .ct-history__row:focus-visible { outline: none; background: var(--fill); }
+.ct-history__row:hover, .ct-history__row:focus-visible { background: var(--fill); }
 .ct-history__label { overflow: hidden; min-width: 0; flex: 0 1 auto; font: var(--menu-font); text-overflow: ellipsis; white-space: nowrap; }
 /* A zero basis makes the details give way before the run's name. */
 .ct-history__meta { overflow: hidden; min-width: 0; flex: 1 1 0; color: var(--muted-foreground); font-size: 12px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 .ct-run__count { flex: none; margin-left: auto; color: var(--muted-foreground); font-size: 12px; white-space: nowrap; }
 .ct-run__body { display: flex; min-height: 0; flex-direction: column; overflow: hidden; background: var(--background); }
 .ct-run__toolbar { display: flex; min-width: 0; flex: none; align-items: center; gap: 4px; border-bottom: 1px solid var(--border); padding: 1px 8px; }
-.ct-run__action { display: inline-flex; width: 24px; height: 22px; flex: none; align-items: center; justify-content: center; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); cursor: pointer; padding: 0; }
-.ct-run__action:hover:not(:disabled) { background: var(--fill); }
+.ct-run__action { display: inline-flex; width: 26px; height: 26px; flex: none; align-items: center; justify-content: center; border: 0; border-radius: var(--control-radius); background: transparent; color: var(--muted-foreground); cursor: pointer; padding: 0; }
+.ct-run__action:hover:not(:disabled) { background: var(--control-hover); color: var(--foreground); }
 .ct-run__action:disabled { cursor: default; opacity: .35; }
 .ct-run__action.is-failed-only[aria-pressed='true'] { background: var(--destructive-subtle); color: var(--destructive); }
 .ct-run__divider { width: 1px; height: 16px; flex: none; margin: 0 4px; background: var(--border); }

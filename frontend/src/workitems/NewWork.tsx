@@ -97,68 +97,72 @@ export default function NewWork({ destination: initial, words, workspace, worksp
         onCreated={created => { void onCreated(created.kind === 'local' ? created.itemId : '').catch(() => {}); }} />;
   }
   const name = NAMES[destination];
-  const ready = owner !== '' && title.trim() !== '' && (destination !== 'JIRA' || type !== '');
+  const target = choices.find(value => value.id === owner);
+  const ready = !busy && !drafting.busy && target !== undefined && title.trim() !== '' && (destination !== 'JIRA' || type !== '');
   return <div className="wi-new-work">
     {conversation.length > 0 && <section className="wi-talk" aria-label="Conversation with the agent">
       {conversation.map((message, index) => message.role === 'USER'
         ? <p key={index} className="wi-talk__you">{message.text}</p>
         : <div key={index} className="wi-talk__agent"><span className="wi-ai"><Sparkles size={14} aria-hidden="true" />Agent</span><p>{message.text}</p></div>)}
-      {drafting.busy && <p className="wi-muted">Drafting…</p>}
+      {drafting.busy && <p className="wi-muted" role="status">Drafting…</p>}
       {drafting.error && <p className="wi-error" role="alert">{drafting.error}</p>}
       <form className="wi-talk__reply" onSubmit={event => { event.preventDefault(); if (reply.trim()) { void ask_([...conversation, { role: 'USER', text: reply.trim() }]); setReply(''); } }}>
-        <input className="wi-input" aria-label="Ask for changes" placeholder="Ask for changes to the draft" value={reply} disabled={drafting.busy} onChange={event => setReply(event.target.value)} />
-        <Button size="icon-sm" type="submit" aria-label="Send" disabled={drafting.busy || !reply.trim()}><ArrowUp size={16} aria-hidden="true" /></Button>
+        <input className="wi-input" aria-label="Ask for changes" placeholder="Ask for changes to the draft" value={reply} disabled={drafting.busy || busy} onChange={event => setReply(event.target.value)} />
+        <Button size="icon-sm" type="submit" aria-label="Revise draft" title="Revise draft" disabled={drafting.busy || busy || !reply.trim()}><ArrowUp size={16} aria-hidden="true" /></Button>
       </form>
     </section>}
-    <form className="wi-form" onSubmit={event => { event.preventDefault(); void create(); }}>
-      <header className="wi-form__head"><h2>{conversation.length > 0 ? 'Draft' : `New ${name.toLowerCase()}`}</h2>
-        {conversation.length > 0 && <span className="wi-muted">Edit anything here, or ask the agent.</span>}</header>
-      <div className="wi-field"><span className="wi-label" id="wi-dest">Create as</span>
-        <div role="radiogroup" aria-labelledby="wi-dest" className="wi-segmented">
-          {(['LOCAL', ...[...new Set(workspaces.map(value => value.hostingServer.provider))].sort(), ...(jiraConnected || destination === 'JIRA' ? ['JIRA'] as const : [])] as const).map(value =>
-            <button key={value} type="button" role="radio" aria-checked={destination === value} onClick={() => { setDestination(value); setTypes([]); setType(''); }}>
-              {value === 'LOCAL' ? <LockKeyhole size={14} aria-hidden="true" /> : <SourceIcon source={value === 'JIRA' ? 'jira' : 'issue'} size={14} />}{NAMES[value]}</button>)}
+    <form className="wi-form" onSubmit={event => { event.preventDefault(); if (ready) void create(); }}>
+      {/* A reply can replace the text and destination. Keep Cancel available while it arrives. */}
+      <fieldset disabled={drafting.busy || busy}>
+        <header className="wi-form__head"><h2>{conversation.length > 0 ? 'Draft' : 'New work item'}</h2>
+          <div role="radiogroup" aria-label="Create as" className="wi-segmented">
+            {(['LOCAL', ...[...new Set(workspaces.map(value => value.hostingServer.provider))].sort(), ...(jiraConnected || destination === 'JIRA' ? ['JIRA'] as const : [])] as const).map(value =>
+              <button key={value} type="button" role="radio" aria-checked={destination === value} onClick={() => { setDestination(value); setTypes([]); setType(''); }}>
+                {value === 'LOCAL' ? <LockKeyhole size={14} aria-hidden="true" /> : <SourceIcon source={value === 'JIRA' ? 'jira' : 'issue'} size={14} />}{NAMES[value]}</button>)}
+          </div>
+        </header>
+        <div className="wi-grid">
+          {workspace === null && <label className="wi-field"><span className="wi-label">{issue ? 'Repository' : 'Kept in'}</span>
+            <select className="wi-select" value={owner} onChange={event => setOwner(event.target.value)}>
+              {choices.map(value => <option key={value.id} value={value.id}>{value.monitoredOwner}/{value.monitoredRepo}</option>)}
+            </select></label>}
+          {destination === 'JIRA' && <>
+            <label className="wi-field"><span className="wi-label">Site</span><select className="wi-select" value={site} onChange={event => { setSite(event.target.value); setTypes([]); setType(''); }}>
+              <option value="">Choose a site</option>
+              {connections.filter(value => value.state === 'connected').flatMap(connection => connection.sites.map(value =>
+                <option key={`${connection.id}/${value.id}`} value={`${connection.id}/${value.id}`}>{value.name}</option>))}
+            </select></label>
+            <label className="wi-field"><span className="wi-label">Project</span><input className="wi-input" placeholder="DEMO" value={project}
+              onChange={event => { setProject(event.target.value.toUpperCase()); setTypes([]); setType(''); }} onBlur={() => { if (site && project && types.length === 0) void loadTypes(); }} /></label>
+            <label className="wi-field"><span className="wi-label">Type</span><select className="wi-select" value={type} disabled={types.length === 0} onChange={event => setType(event.target.value)}>
+              {types.length === 0 && <option value="">Choose a site and project</option>}
+              {types.map(value => <option key={value.id} value={value.id}>{value.name}</option>)}
+            </select></label>
+          </>}
+          {destination === 'LOCAL' && <>
+            <label className="wi-field"><span className="wi-label">Kind</span><select className="wi-select" value={kind} onChange={event => setKind(event.target.value as WorkItemDto['kind'])}>
+              {Object.entries(KIND_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+            <label className="wi-field"><span className="wi-label">Epic</span><select className="wi-select" value={epic} onChange={event => setEpic(event.target.value)}>
+              <option value="">No epic</option>
+              {epics.filter(row => (row.workspaceId ?? row.work?.workspaceId) === owner).map(row => <option key={row.id} value={row.work?.isEpic ? `LOCAL:${row.id}` : row.id}>{row.title}</option>)}
+            </select></label>
+          </>}
         </div>
-      </div>
-      <div className="wi-grid">
-        {workspace === null && <label className="wi-field"><span className="wi-label">{issue ? 'Repository' : 'Kept in'}</span>
-          <select className="wi-select" value={owner} onChange={event => setOwner(event.target.value)}>
-            {choices.map(value => <option key={value.id} value={value.id}>{value.monitoredOwner}/{value.monitoredRepo}</option>)}
-          </select></label>}
-        {destination === 'JIRA' && <>
-          <label className="wi-field"><span className="wi-label">Site</span><select className="wi-select" value={site} onChange={event => { setSite(event.target.value); setTypes([]); setType(''); }}>
-            <option value="">Choose a site</option>
-            {connections.filter(value => value.state === 'connected').flatMap(connection => connection.sites.map(value =>
-              <option key={`${connection.id}/${value.id}`} value={`${connection.id}/${value.id}`}>{value.name}</option>))}
-          </select></label>
-          <label className="wi-field"><span className="wi-label">Project</span><input className="wi-input" placeholder="DEMO" value={project}
-            onChange={event => { setProject(event.target.value.toUpperCase()); setTypes([]); setType(''); }} onBlur={() => { if (site && project && types.length === 0) void loadTypes(); }} /></label>
-          <label className="wi-field"><span className="wi-label">Type</span><select className="wi-select" value={type} disabled={types.length === 0} onChange={event => setType(event.target.value)}>
-            {types.length === 0 && <option value="">Choose a site and project</option>}
-            {types.map(value => <option key={value.id} value={value.id}>{value.name}</option>)}
-          </select></label>
-        </>}
-        {destination === 'LOCAL' && <>
-          <label className="wi-field"><span className="wi-label">Kind</span><select className="wi-select" value={kind} onChange={event => setKind(event.target.value as WorkItemDto['kind'])}>
-            {Object.entries(KIND_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-          <label className="wi-field"><span className="wi-label">Epic</span><select className="wi-select" value={epic} onChange={event => setEpic(event.target.value)}>
-            <option value="">No epic</option>
-            {epics.filter(row => (row.workspaceId ?? row.work?.workspaceId) === owner).map(row => <option key={row.id} value={row.work?.isEpic ? `LOCAL:${row.id}` : row.id}>{row.title}</option>)}
-          </select></label>
-        </>}
-      </div>
-      <label className="wi-field"><span className="wi-label">Title</span>
-        <input className="wi-input" required maxLength={500} placeholder="What should change?" value={title} onChange={event => setTitle(event.target.value)} /></label>
-      <label className="wi-field"><span className="wi-label">Description</span>
-        <textarea className="wi-input" rows={8} maxLength={65536} value={body} onChange={event => setBody(event.target.value)}
-          placeholder="What needs to change, why, and how to know it is done. Include the context an agent will need." /></label>
-      {destination !== 'LOCAL' && <label className="wi-check is-card"><input type="checkbox" checked={ask} onChange={event => setAsk(event.target.checked)} />
-        <span>Ask me to close it when all linked work is done<small>On the item you can make it close automatically.</small></span></label>}
+        <label className="wi-field"><span className="wi-label">Title</span>
+          <input className="wi-input" autoFocus={!words} required maxLength={500} placeholder="What should change?" value={title} onChange={event => setTitle(event.target.value)} /></label>
+        <label className="wi-field"><span className="wi-label">Description</span>
+          <textarea className="wi-input" rows={5} maxLength={65536} value={body} onChange={event => setBody(event.target.value)}
+            placeholder="Context and acceptance criteria" /></label>
+        {destination !== 'LOCAL' && <label className="wi-check"><input type="checkbox" checked={ask} onChange={event => setAsk(event.target.checked)} />
+          Ask me to close it when all linked work is done</label>}
+      </fieldset>
       {error && <p className="wi-error" role="alert">{error}</p>}
       <footer className="wi-form__foot">
-        <span className="wi-muted">{destination === 'LOCAL' ? 'Stays on this Mac until you push it.' : `Nothing is sent to ${destination === 'JIRA' ? 'Jira' : name.replace(' issue', '')} until you choose Create.`}</span>
-        <Button variant="outline" size="sm" type="button" disabled={busy} onClick={onClose}>Cancel</Button>
-        <Button size="sm" type="submit" disabled={busy || !ready}>{busy ? 'Creating…' : destination === 'LOCAL' ? 'Save locally' : `Create ${name}`}</Button>
+        <span className="wi-muted">{destination === 'LOCAL' ? 'Only on this Mac' : destination === 'JIRA'
+          ? project ? `Jira project ${project}` : 'Choose a Jira site and project.'
+          : target ? `Publishes to ${target.monitoredOwner}/${target.monitoredRepo}` : 'Choose a repository.'}</span>
+        <Button variant="ghost" size="sm" type="button" disabled={busy} onClick={onClose}>Cancel</Button>
+        <Button size="sm" type="submit" disabled={!ready}>{busy ? 'Creating…' : destination === 'LOCAL' ? 'Save locally' : `Create ${name}`}</Button>
       </footer>
     </form>
   </div>;

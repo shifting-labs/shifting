@@ -42,7 +42,7 @@ describe('Working sidebar', () => {
     expect(html).toContain('Fix the connector, Development, Running, owner/repo');
     expect(html).toContain('<span class="app-sidebar__label is-working">Fix the connector<span class="app-sidebar__shimmer" aria-hidden="true"><span>Fix the connector</span></span></span>');
     expect(html).toContain('<span class="task-row__time app-sidebar__label">now</span>');
-    expect(html).not.toContain('aria-label="Running"');
+    expect(html).toContain('class="app-sidebar__running-status" role="status" aria-label="Running"');
     expect(visibleRunningTasks([done], now + eightHours - 1)).toHaveLength(1);
     expect(visibleRunningTasks([done], now + eightHours)).toEqual([]);
     expect(visibleRunningTasks([task], now + eightHours)).toEqual([task]);

@@ -23,7 +23,7 @@ import reviewLight from './assets/review-light.jpg';
 export type PreviewFeature = 'development' | 'automation' | 'assistant';
 const CAPTIONS: Record<PreviewFeature, string> = {
   development: 'Ask for a change, follow the agent, and inspect the result beside your conversation.',
-  automation: 'Choose how far changes go on their own, from a local commit to a merged pull request.',
+  automation: 'Automation starts with a draft PR and can continue through merge.',
   assistant: 'Ask about your day and see tasks that need a decision in one place.',
 };
 
@@ -36,9 +36,6 @@ export default function FeaturePreview({ feature }: { feature: PreviewFeature })
       <img src={feature === 'assistant' ? assistantLight : feature === 'automation' ? reviewLight : developmentLight}
         alt={feature === 'assistant' ? 'The Assistant’s bar with an answer and a task it started' : feature === 'automation' ? 'Private agent discussion beside a pull-request review comment' : 'Agent conversation beside the code changes it made'} />
     </picture>
-    {feature === 'automation' && <div className="setup-preview-sequence" aria-label="Automation stages">
-      <span>Commit</span><span>Draft PR</span><span>CI fix</span><span>Review fix</span><span>Merge</span>
-    </div>}
     <figcaption><span>{CAPTIONS[feature]}</span><button type="button" aria-pressed={playing} onClick={() => setPlaying(value => !value)}>
       {playing ? <Pause size={14} /> : <Play size={14} />}{playing ? 'Pause preview' : 'Play preview'}
     </button></figcaption>

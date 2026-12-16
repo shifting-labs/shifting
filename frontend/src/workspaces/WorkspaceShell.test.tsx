@@ -84,7 +84,22 @@ describe('watched repository workspace UI', () => {
     expect(list).toContain('class="ws-card-path">master · follows upstream/project</div>');
     expect(list).not.toContain('main · follows');
     // Nothing has synced yet, so the card reports the queued state.
-    expect(list.match(/>queued</g)).toHaveLength(1);
+    expect(list.match(/>Queued for sync</g)).toHaveLength(1);
+    expect(list).not.toContain('No open PRs');
+  });
+
+  it('shows review work and active cherry-picks without a dashboard of zero counts', () => {
+    const value = workspace('DIRECT');
+    const render = (activity: { openPrs: number; needsYou: number; tasks: number; runningTask: string | null; spark: null }) =>
+      renderToStaticMarkup(<WorkspaceCards workspaces={[value]} activity={{ [value.id]: activity }} onOpen={() => {}} />);
+    const active = render({ openPrs: 4, needsYou: 1, tasks: 2, runningTask: 'release-branch', spark: null });
+    expect(active).toContain('4 open PRs');
+    expect(active).toContain('1 to review');
+    expect(active).toContain('2 active cherry-picks · release-branch');
+    const quiet = render({ openPrs: 0, needsYou: 0, tasks: 0, runningTask: null, spark: null });
+    expect(quiet).toContain('No open PRs');
+    expect(quiet).not.toContain('to review');
+    expect(quiet).not.toContain('cherry-picks');
   });
 
   it('asks before unwatching and explains that local data is kept', () => {
@@ -119,7 +134,7 @@ describe('watched repository workspace UI', () => {
     const onUnwatch = vi.fn();
     const onDelete = vi.fn();
     const cards = WorkspaceCards({ workspaces: [value], onOpen, onUnwatch, onDelete });
-    const card = cards.props.children[0][0] as ReactElement<{ children: ReactElement[] }>;
+    const card = cards.props.children[0] as ReactElement<{ children: ReactElement[] }>;
     const actions = card.props.children[7] as ReactElement<{ children: ReactElement<ButtonHTMLAttributes<HTMLButtonElement>>[] }>;
     const html = renderToStaticMarkup(cards);
 
@@ -158,7 +173,7 @@ describe('watched repository workspace UI', () => {
 
     expect(html).toContain('My saved Repository tasks');
     expect(html).toContain('owner/repository · main');
-    expect(html).toContain('Local data kept. Open to access saved tasks and files.');
+    expect(html).toContain('Local tasks and files kept');
     expect(html).not.toMatch(/queued|syncing|cloning|Retry|ws-chip|ws-spark/);
     expect(onOpen).not.toHaveBeenCalled();
     expect(onWatch).not.toHaveBeenCalled();
@@ -200,7 +215,7 @@ describe('watched repository workspace UI', () => {
   it('explains where unwatched repositories are kept when Retired is empty', () => {
     const html = renderToStaticMarkup(<RetiredWorkspaceCards workspaces={[]} onOpen={vi.fn()} onWatch={vi.fn()} onDelete={vi.fn()} />);
 
-    expect(html).toContain('No retired workspaces. Repositories you unwatch will appear here with their local data kept.');
+    expect(html).toContain('No retired workspaces. Unwatching keeps your local data.');
     expect(html).not.toContain('<button');
   });
 

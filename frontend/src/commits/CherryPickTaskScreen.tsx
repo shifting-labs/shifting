@@ -326,8 +326,8 @@ function StagesTab({ execution, stages }: { execution: CherryPickExecution; stag
           <li key={stage.stage} className={`cpt-stage is-${stage.state}`}>
             <span className="cpt-stage__marker" aria-hidden="true">
               <span className="cpt-stage__circle">
-                {stage.state === 'done' && <Check size={12} />}
-                {stage.state === 'needs-you' && '!'}
+                {stage.state === 'done' && <Check size={14} />}
+                {stage.state === 'needs-you' && <CircleAlert size={14} />}
               </span>
               {index < stages.length - 1 && <span className="cpt-stage__rail" />}
             </span>
@@ -344,7 +344,7 @@ function StagesTab({ execution, stages }: { execution: CherryPickExecution; stag
         <div className="cpt-list">
           {rebases.map(rebase => (
             <div key={rebase.number} className={`cpt-row${rebase.state === 'RUNNING' ? ' is-live' : ''}`}>
-              <span className="cpt-row__icon is-purple" aria-hidden="true">{rebase.state === 'FAILED' ? <X size={12} /> : <RotateCw size={12} />}</span>
+              <span className={`cpt-row__icon ${rebase.state === 'FAILED' ? 'is-red' : 'is-purple'}`} aria-hidden="true">{rebase.state === 'FAILED' ? <X size={14} /> : <RotateCw size={14} />}</span>
               <span className="cpt-row__text">
                 <span className="cpt-row__title">Auto-rebase #{rebase.number}{rebase.state === 'RUNNING' ? ' · running' : rebase.state === 'FAILED' ? ' · stopped' : ''}</span>
                 <span className="cpt-row__detail">{execution.targetBranch} +{rebase.targetMoved}{rebase.summary ? ` · ${rebase.summary}` : ''}</span>
@@ -388,8 +388,8 @@ function CommitsTab({ execution, view, onView }: {
 }
 
 function CommitLine({ row, flat = false }: { row: CommitRow; flat?: boolean }): React.JSX.Element {
-  const icon = row.state === 'applied' ? <Check size={12} /> : row.state === 'resolving' ? <CircleAlert size={12} />
-    : row.state === 'fixup' ? <Plus size={12} /> : row.state === 'squashed' ? <CornerDownRight size={12} /> : <span className="cpt-ring" />;
+  const icon = row.state === 'applied' ? <Check size={14} /> : row.state === 'resolving' ? <CircleAlert size={14} />
+    : row.state === 'fixup' ? <Plus size={14} /> : row.state === 'squashed' ? <CornerDownRight size={14} /> : <span className="cpt-ring" />;
   return (
     <div className={`cpt-row is-${row.state}${row.kind === 'fixup' && !flat ? ' is-nested' : ''}`}>
       <span className="cpt-row__icon" aria-hidden="true">{icon}</span>
@@ -426,7 +426,7 @@ function CiTab({ rounds, pull, published }: { rounds: CiAutofixRunDto[]; pull: P
             return (
               <div key={check.remoteId ?? `${check.name}-${index}`} className="cpt-row">
                 <span className={`cpt-row__icon ${state.tone}`} aria-hidden="true">
-                  {check.category === 'successful' ? <Check size={12} /> : check.category === 'failing' ? <X size={12} /> : <span className="cpt-ring" />}
+                  {check.category === 'successful' ? <Check size={14} /> : check.category === 'failing' ? <X size={14} /> : <span className="cpt-ring" />}
                 </span>
                 <span className="cpt-row__text"><span className="cpt-row__title cpt-mono">{check.name ?? 'check'}</span></span>
                 <span className={`cpt-row__tag ${state.tone}`}>{state.label}</span>
@@ -443,7 +443,7 @@ function CiTab({ rounds, pull, published }: { rounds: CiAutofixRunDto[]; pull: P
             <div key={attempt.key} className="cpt-row">
               <span className={`cpt-row__icon ${attempt.state === 'passed' ? 'is-green' : attempt.state === 'failed' ? 'is-red' : attempt.state === 'running' ? 'is-blue' : 'is-gray'}`}
                 aria-hidden="true">
-                {attempt.state === 'passed' ? <Check size={12} /> : attempt.state === 'failed' ? <X size={12} /> : <span className="cpt-ring" />}
+                {attempt.state === 'passed' ? <Check size={14} /> : attempt.state === 'failed' ? <X size={14} /> : <span className="cpt-ring" />}
               </span>
               <span className="cpt-row__text">
                 <span className="cpt-row__title">{attempt.title}</span>
@@ -544,9 +544,9 @@ function MilestoneCard({ card, onApprove, onReview, busy = false }: {
   onReview?: () => void;
   busy?: boolean;
 }): React.JSX.Element {
-  const icon = card.kind === 'rebase-run' ? <Spinner /> : card.kind === 'rebase' ? <RotateCw size={12} />
-    : card.kind === 'ci-fail' || card.kind === 'aborted' ? <X size={12} />
-      : card.kind === 'approve' || card.kind === 'stopped' ? '!' : <Check size={12} />;
+  const icon = card.kind === 'rebase-run' ? <Spinner /> : card.kind === 'rebase' ? <RotateCw size={14} />
+    : card.kind === 'ci-fail' || card.kind === 'aborted' ? <X size={14} />
+      : card.kind === 'approve' || card.kind === 'stopped' ? <CircleAlert size={14} /> : <Check size={14} />;
   return (
     <div className={`cpt-card is-${card.kind}`} role="group" aria-label={card.title}>
       <div className="cpt-card__head">

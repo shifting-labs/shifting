@@ -33,7 +33,8 @@ import PersonPanel from './PersonPanel';
 import { circleNeeds } from './priority';
 import TeamPeoplePicker from './TeamPeoplePicker';
 import type { CircleAvatar, TeamActivityFilter, TeamCircle, TeamCoverage, TeamCreateInput, TeamDirectory, TeamMember, TeamMemberInput } from './types';
-import { updateTeams, useTeams } from './useTeams';
+import { settingsRoute } from '../settings/routes';
+import { refreshTeams, updateTeams, useTeams } from './useTeams';
 import { useTeamActivity } from './useTeamActivity';
 import './teams.css';
 import ContributionCard from '../home/ContributionCard';
@@ -298,9 +299,18 @@ export default function TeamsPage() {
   </>;
 
   if (directory === null) return <div className="cir-page">
-    {directoryError && !loading ? <div className="cir-empty" role="alert"><h2>Circles are unavailable</h2><p>{directoryError}</p></div>
-      : directories?.length === 0 ? <div className="cir-empty"><h2>No account signed in</h2><p>Connect an account in Settings to keep circles.</p></div>
-        : <LoadingPage />}
+    {directoryError && !loading ? <div className="cir-empty" role="alert">
+      <h2>Circles are unavailable</h2>
+      <p>{directoryError}</p>
+      <Button variant="outline" size="sm" className="sh-button" type="button" onClick={() => { void refreshTeams(); }}>Try again</Button>
+    </div> : directories?.length === 0 ? <div className="cir-empty">
+      <h2>No account signed in</h2>
+      <p>Connect an account to follow people in Circles.</p>
+      <div className="cir-empty__actions">
+        <a className="sh-button" href={settingsRoute('github')}>GitHub settings</a>
+        <a className="sh-button" href={settingsRoute('gitlab')}>GitLab settings</a>
+      </div>
+    </div> : <LoadingPage />}
   </div>;
 
   const accounts = <Accounts directories={directories ?? []} current={directory.accountId} onSelect={id => { setSelectedAccount(id); saveAccount(id); }} />;
@@ -312,7 +322,10 @@ export default function TeamsPage() {
 
   const coverage = activity.snapshot?.coverage ?? null;
   const status = activity.refreshing ? { tone: 'busy', text: 'Refreshing…' } : activity.refreshError ? { tone: 'failed', text: 'Refresh failed' }
-    : { tone: coverage?.partial ? 'partial' : 'ok', text: coverage?.lastRefreshedAt ? `${coverage.partial ? 'Partial ·' : 'Updated'} ${ago(coverage.lastRefreshedAt)}` : 'Not collected yet' };
+    : activity.error ? { tone: 'failed', text: 'Couldn’t load activity' }
+      : !coverage ? { tone: 'idle', text: 'Loading activity…' }
+        : !coverage.lastRefreshedAt ? { tone: 'idle', text: 'Not collected yet' }
+          : { tone: coverage.partial ? 'partial' : 'ok', text: `${coverage.partial ? 'Partial ·' : 'Updated'} ${ago(coverage.lastRefreshedAt)}` };
   const title = circle?.name ?? 'All circles';
   const counts: Partial<Record<Tab, number>> = { needs: needs.length, members: members.length };
   const emptyScope = personMember?.login ?? (circle ? `people in ${circle.name}` : 'people in your circles');
@@ -390,13 +403,13 @@ export default function TeamsPage() {
             <div className="cir-anchor cir-status-group">
               <button type="button" className={`cir-status is-${status.tone}`} aria-haspopup="dialog" aria-expanded={popover === 'coverage'}
                 title={tab === 'needs' ? 'Current backlog · not limited by period' : undefined} onClick={() => toggle('coverage')}>
-                <span className="cir-status__dot" aria-hidden="true" /><span className="cir-ellipsis">{status.text}</span>
+                <span className="cir-status__dot" aria-hidden="true" /><span className="cir-ellipsis" aria-live="polite">{status.text}</span>
               </button>
-              <Button variant="ghost" size="icon-sm" type="button" className="cir-iconbtn" aria-label="Refresh activity" title="Refresh (runs one bounded collection pass)"
-                disabled={activity.refreshing} onClick={refresh}>
+              <Button variant="ghost" size="icon-sm" type="button" className="cir-iconbtn" aria-label="Refresh activity" title="Refresh activity"
+                aria-busy={activity.refreshing} disabled={activity.refreshing} onClick={refresh}>
                 {activity.refreshing ? <span className="cir-spinner" aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />}
               </Button>
-              {popover === 'coverage' && <CoveragePopover coverage={coverage} refreshError={activity.refreshError} onRefresh={refresh} onClose={() => setPopover(null)} />}
+              {popover === 'coverage' && <CoveragePopover coverage={coverage} refreshError={activity.refreshError} refreshing={activity.refreshing} onRefresh={refresh} onClose={() => setPopover(null)} />}
             </div>
           </div>
         </div>
@@ -416,24 +429,27 @@ export default function TeamsPage() {
                 onClick={() => { setType(id); setLimit(100); }}>{label}</button>)}
             </div>
             : <span className="cir-metric-chip">From Insights: <span className="cir-strong">{METRICS[metric]}</span>
-              <button type="button" aria-label="Clear metric filter" onClick={() => { setMetric(null); setLimit(100); }}><X size={12} aria-hidden="true" /></button>
+              <button type="button" aria-label="Clear metric filter" onClick={() => { setMetric(null); setLimit(100); }}><X size={14} aria-hidden="true" /></button>
             </span>)}
         </div>}
 
         <div className="cir-body">
           {activity.refreshError && <div className="cir-banner" role="alert">
             <TriangleAlert size={16} aria-hidden="true" />
-            <span className="cir-banner__text"><span className="cir-strong">Couldn’t refresh.</span> {activity.refreshError.replace(/\.?$/, '.')} You’re seeing activity recorded {
-              coverage?.lastRefreshedAt ? ago(coverage.lastRefreshedAt) : 'earlier'}.</span>
+            <span className="cir-banner__text"><span className="cir-strong">Couldn’t refresh.</span> {activity.refreshError.replace(/\.?$/, '.')}
+              {coverage?.lastRefreshedAt && ` Showing activity recorded ${ago(coverage.lastRefreshedAt)}.`}</span>
             <Button variant="outline" size="sm" type="button" className="sh-button" onClick={refresh}>Try again</Button>
             <Button variant="ghost" size="sm" type="button" className="sh-button sh-button--ghost" onClick={() => setPopover('coverage')}>Details</Button>
             <Button variant="ghost" size="icon-sm" type="button" className="cir-iconbtn" aria-label="Dismiss" title="Dismiss" onClick={activity.dismissRefreshError}><X size={14} aria-hidden="true" /></Button>
           </div>}
-          {activity.error && <div className="cir-banner" role="alert"><TriangleAlert size={16} aria-hidden="true" /><span className="cir-banner__text">{activity.error}</span></div>}
+          {activity.error && <div className="cir-banner" role="alert">
+            <TriangleAlert size={16} aria-hidden="true" /><span className="cir-banner__text">{activity.error}</span>
+            <Button variant="outline" size="sm" type="button" onClick={() => { void activity.reload(); }}>Retry</Button>
+          </div>}
           {attention.error && tab === 'needs' && <div className="cir-banner is-quiet" role="status">{attention.error}</div>}
           {tab === 'needs' ? <NeedsYou needs={needs} circles={circles} allMemberLogins={logins} viewerLogin={viewerLogin} showCircle={circle === null}
             handled={attention.handled} setHandled={attention.setHandled} notify={notify} onPerson={setInspect} onActivity={() => setTab('activity')} emptyScope={emptyScope} />
-            : activity.snapshot === null ? <LoadingRows />
+            : activity.snapshot === null ? !activity.error && <LoadingRows />
               : tab === 'activity' ? <CircleActivity snapshot={activity.snapshot} people={byId} viewerLogin={viewerLogin} days={days}
                 personLogin={personMember?.login ?? null} metricLabel={metric ? METRICS[metric] : null} filtered={personMember !== null || metric !== null || type !== 'all'}
                 canLoadMore={limit < ACTIVITY_LIMIT_MAX} onLoadMore={() => setLimit(value => Math.min(ACTIVITY_LIMIT_MAX, value + 100))}
@@ -519,9 +535,10 @@ function PersonFilter({ members, selected, onSelect, onClose }: {
   </div>;
 }
 
-function CoveragePopover({ coverage, refreshError, onRefresh, onClose }: {
+function CoveragePopover({ coverage, refreshError, refreshing, onRefresh, onClose }: {
   coverage: TeamCoverage | null;
   refreshError: string | null;
+  refreshing: boolean;
   onRefresh: () => void;
   onClose: () => void;
 }) {
@@ -535,8 +552,8 @@ function CoveragePopover({ coverage, refreshError, onRefresh, onClose }: {
       Private repositories are collected only when watched and accessible to this account.</p>
     {errors.length > 0 && <div className="cir-coverage__errors">{errors.map((text, index) => <span key={index}>{text}</span>)}</div>}
     <div className="cir-coverage__actions">
-      <Button size="sm" type="button" className="sh-button sh-button--primary" onClick={onRefresh}>Refresh now</Button>
-      <Button variant="outline" size="sm" type="button" className="sh-button" onClick={onClose}>Close</Button>
+      <Button size="sm" type="button" disabled={refreshing} onClick={onRefresh}>{refreshing ? 'Refreshing…' : 'Refresh now'}</Button>
+      <Button variant="ghost" size="sm" type="button" onClick={onClose}>Close</Button>
     </div>
   </div>;
 }
@@ -545,16 +562,11 @@ function FirstUse({ provider, accounts, onCreate }: { provider: string; accounts
   return <div className="cir-first">
     <div className="cir-first__inner">
       {accounts}
-      <span className="cir-first__icon" aria-hidden="true"><Users size={20} /></span>
-      <h1>Keep the people you review close</h1>
-      <p>A circle is a private list of {provider} people — colleagues or trusted open-source contributors. See what needs your review from them,
-        what they’ve been working on, and how you’ve collaborated.</p>
-      <ul className="cir-facts">
-        {['Only you can see it', 'No invitations or notifications', `${provider} access stays the same`].map(fact =>
-          <li key={fact}><Check size={14} aria-hidden="true" />{fact}</li>)}
-      </ul>
-      <Button size="sm" type="button" className="sh-button sh-button--primary sh-button--large" onClick={() => onCreate('')}><Plus aria-hidden="true" />Create a circle</Button>
-      <div className="cir-muted cir-first__or">Or start from a name</div>
+      <h1>Circles</h1>
+      <p>Group people you work with on {provider} to see their review requests and recent activity together.</p>
+      <p className="cir-first__privacy">Only you can see your circles. Adding someone sends no invitations or notifications and leaves {provider} access unchanged.</p>
+      <Button type="button" className="cir-first__create" onClick={() => onCreate('')}><Plus size={14} aria-hidden="true" />Create a circle</Button>
+      <div className="cir-muted cir-first__or">Start with a suggested name</div>
       <div className="cir-templates">{TEMPLATES.map(name => <button type="button" key={name} className="cir-template" onClick={() => onCreate(name)}>{name}</button>)}</div>
     </div>
   </div>;

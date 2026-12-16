@@ -15,7 +15,7 @@ import { Button } from '@shifting/ui/slate';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { clock } from '@shifting/ui/displayText';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowUpRight, Calendar as CalendarIcon, Check, ChevronDown, Copy, Layers, Search } from 'lucide-react';
+import { ArrowUpRight, Calendar as CalendarIcon, Check, ChevronDown, ChevronRight, Copy, Layers, Link2, Search } from 'lucide-react';
 import Avatar from '../Avatar';
 import { getCached } from '../dataCache';
 import { ATTENTION_SEED } from '../home/attention';
@@ -68,7 +68,7 @@ const ACTION_OPTIONS: Array<{ value: RecentReason | ''; label: string }> = [
   { value: 'MERGED', label: 'Merged' },
   { value: 'PUSHED', label: 'Pushed' },
   { value: 'EDITED', label: 'Edited' },
-  { value: 'PROMPTED', label: 'You prompted' },
+  { value: 'PROMPTED', label: 'Prompted' },
 ];
 
 export default function RecentPage({ active = true, onOpenRow }: {
@@ -105,6 +105,7 @@ export default function RecentPage({ active = true, onOpenRow }: {
   // The signed-in account Home last read, so your own rows show your face beside "you"; read on each render, since Recent mounts first.
   const me = getCached<UserProfileDto>(ATTENTION_SEED.profile) ?? null;
 
+  const searchRef = useRef<HTMLInputElement>(null);
   const streamRef = useRef<HTMLDivElement>(null);
   const request = useRef(0);
   const inFlight = useRef(false);
@@ -112,6 +113,8 @@ export default function RecentPage({ active = true, onOpenRow }: {
   const oldestDay = useRef<string | null>(null);
 
   const window_ = rangeWindow(range, today);
+  const rangeLabel = RANGE_OPTIONS.find(option => option.key === range)?.label ?? 'Last 7 days';
+  const period = range === 'today' || range === 'yesterday' ? range : `in the ${rangeLabel.toLowerCase()}`;
   useEffect(() => {
     const timer = window.setTimeout(() => setQuery(narrow.trim()), 250);
     return () => window.clearTimeout(timer);
@@ -260,7 +263,7 @@ export default function RecentPage({ active = true, onOpenRow }: {
           <div className="rc-head__tools">
             <span className="rc-menu-anchor">
               {menuButton('range', <CalendarIcon size={14} className="rc-tool__icon" aria-hidden="true" />,
-                RANGE_OPTIONS.find(option => option.key === range)?.label ?? 'Last 7 days', 'rc-range')}
+                rangeLabel, 'rc-range')}
               {menu === 'range' && (
                 <div ref={menuRef} className="rc-menu" role="menu">
                   {RANGE_OPTIONS.map(option => (
@@ -293,7 +296,7 @@ export default function RecentPage({ active = true, onOpenRow }: {
             </span>}
             <label className="rc-search">
               <Search size={14} aria-hidden="true" />
-              <input type="search" placeholder="Search" aria-label="Search recent" value={narrow} onChange={event => setNarrow(event.target.value)} />
+              <input ref={searchRef} type="search" placeholder="Search" aria-label="Search recent" value={narrow} onChange={event => setNarrow(event.target.value)} />
             </label>
           </div>
         </div>
@@ -307,7 +310,7 @@ export default function RecentPage({ active = true, onOpenRow }: {
             <span className="rc-menu-anchor">
               <button type="button" className="rc-chip" aria-pressed={action !== ''} aria-haspopup="menu" aria-expanded={menu === 'action'}
                 onClick={() => setMenu(menu === 'action' ? null : 'action')}>
-                {ACTION_OPTIONS.find(option => option.value === action)?.label ?? 'Any action'}<ChevronDown size={12} className="rc-tool__chevron" aria-hidden="true" />
+                {ACTION_OPTIONS.find(option => option.value === action)?.label ?? 'Any action'}<ChevronDown size={14} className="rc-tool__chevron" aria-hidden="true" />
               </button>
               {menu === 'action' && (
                 <div ref={menuRef} className="rc-menu is-left" role="menu">
@@ -321,9 +324,9 @@ export default function RecentPage({ active = true, onOpenRow }: {
                 </div>
               )}
             </span>
-            <button type="button" role="switch" className="rc-chip is-check" aria-checked={changedOnly} title="Only items with something new since you last opened them"
+            <button type="button" role="switch" className="rc-chip is-check" aria-checked={changedOnly} title="Only show items updated since you last opened them"
               onClick={() => setChangedOnly(value => !value)}>
-              <span className="rc-check" aria-hidden="true">{changedOnly && <Check size={12} />}</span>Changed since I looked
+              <span className="rc-check" aria-hidden="true">{changedOnly && <Check size={14} />}</span>Changed since last read
             </button>
         </div>
       </header>
@@ -357,7 +360,13 @@ export default function RecentPage({ active = true, onOpenRow }: {
           );
         })}
         {(!loading || refreshing) && !error && days.length === 0 && (
-          <div className="rc-empty">{type !== null || action !== '' || changedOnly || query !== '' || workspace !== '' ? 'Nothing matches these filters.' : 'Nothing recorded in this window yet.'}</div>
+          <div className="rc-empty" role="status">{type !== null || action !== '' || changedOnly || query !== '' || workspace !== '' ? <>
+            Nothing matches these filters.
+            <Button variant="outline" size="sm" type="button" onClick={() => {
+              setType(null); setAction(''); setChangedOnly(false); setWorkspace(''); setNarrow(''); setQuery('');
+              searchRef.current?.focus();
+            }}>Clear filters</Button>
+          </> : `No activity ${period}.`}</div>
         )}
         {loading && !refreshing && (
           <div className="rc-foot" role="status"><span className="rc-spin" aria-hidden="true" />
@@ -365,9 +374,9 @@ export default function RecentPage({ active = true, onOpenRow }: {
           </div>
         )}
         {ended && days.length > 0 && (
-          <div className="rc-foot is-end">Nothing older — {retentionDays} days is everything kept.</div>
+          <div className="rc-foot is-end">Recent keeps {retentionDays} days of history.</div>
         )}
-        {!loading && <div className="rc-note">Finished work and earlier days are in <a href="#/calendar">Calendar</a>.</div>}
+        {(!loading || refreshing) && <div className="rc-note"><a href="#/calendar">View earlier days and finished work in Calendar</a></div>}
       </div>
     </div>
   );
@@ -391,12 +400,21 @@ export function Row({ row, change, link = null, me = null, open, onToggle, onOpe
   onToggle: () => void;
   onOpen: () => void;
 }) {
-  const [copied, setCopied] = useState<string | null>(null);
-  const copy = (label: string, value: string) => {
-    void navigator.clipboard.writeText(value);
-    setCopied(label);
-    window.setTimeout(() => setCopied(null), 1200);
+  const [copied, setCopied] = useState<'link' | 'markdown' | 'text' | 'failed' | null>(null);
+  const copyTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(copyTimer.current), []);
+  const copy = async (label: 'link' | 'markdown' | 'text', value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(label);
+    }
+    catch {
+      setCopied('failed');
+    }
+    window.clearTimeout(copyTimer.current);
+    copyTimer.current = window.setTimeout(() => setCopied(null), 1800);
   };
+  const url = row.htmlUrl;
   const repo = splitRepo(row.repo);
   const Icon = TYPE_ICON[row.type];
   // subtitle carries the author only for the two types that have one; on a ticket it is the key and site, on a task its lane (shown when
@@ -434,7 +452,7 @@ export function Row({ row, change, link = null, me = null, open, onToggle, onOpe
             <span className="rc-row__text">{row.title}</span>
             {/* Outside the truncating span, so the key survives the ellipsis. */}
             {key !== null && <span className="rc-row__key">{key}</span>}
-            {change?.moved === true && <span className="rc-row__changed" title="Changed since you looked" aria-label="Changed since you looked" />}
+            {change?.moved === true && <span className="rc-row__changed" title="Changed since last read" aria-label="Changed since last read" />}
           </span>
           {(person !== null || meta !== '') && (
             <span className="rc-row__meta">
@@ -452,34 +470,36 @@ export function Row({ row, change, link = null, me = null, open, onToggle, onOpe
             {/* Pin puts a task back in the sidebar, whatever its age. */}
             {taskId !== undefined && row.workspaceId !== null && <PinButton item={{ key: `task:${taskId}`, title: row.title, reference: 'Task',
               target: { kind: 'task', workspaceId: row.workspaceId, taskId } }} />}
-            <Button variant="outline" size="sm" className="rc-copy h-7 px-2" type="button" title="Copy link" onClick={event => {
+            {url && <Button variant="ghost" size="icon-sm" className="rc-copy" type="button" title="Copy link" aria-label={copied === 'link' ? 'Link copied' : 'Copy link'} onClick={event => {
               event.stopPropagation();
-              copy('link', row.htmlUrl ?? '');
-            }}><Copy size={12} aria-hidden="true" />{copied === 'link' ? 'Copied' : 'Link'}</Button>
-            <Button variant="outline" size="sm" className="rc-copy h-7 px-2" type="button" title="Copy as Markdown" onClick={event => {
+              void copy('link', url);
+            }}>{copied === 'link' ? <Check size={14} aria-hidden="true" /> : <Link2 size={14} aria-hidden="true" />}</Button>}
+            <Button variant="ghost" size="sm" className="rc-copy" type="button" title={url ? 'Copy as Markdown' : 'Copy title'} onClick={event => {
               event.stopPropagation();
-              copy('markdown', rowMarkdown(row));
-            }}><Copy size={12} aria-hidden="true" />{copied === 'markdown' ? 'Copied' : 'Markdown'}</Button>
-            {row.htmlUrl && (
-              <Button variant="outline" size="icon-xs" type="button" aria-label="Open in browser" onClick={event => {
+              void copy('markdown', rowMarkdown(row));
+            }}><Copy size={14} aria-hidden="true" />{copied === 'markdown' ? 'Copied' : url ? 'Markdown' : 'Copy title'}</Button>
+            {url && (
+              <Button variant="ghost" size="icon-sm" type="button" aria-label="Open in browser" title="Open in browser" onClick={event => {
                 event.stopPropagation();
-                void window.bridge.openInAppBrowser(row.htmlUrl ?? '');
-              }}><ArrowUpRight size={12} aria-hidden="true" /></Button>
+                void window.bridge.openInAppBrowser(url);
+              }}><ArrowUpRight size={14} aria-hidden="true" /></Button>
             )}
           </span>
           <span className="rc-row__time">{clock(row.touchedAt)}</span>
+          {row.snippet && <ChevronRight className="rc-row__disclosure" size={14} aria-hidden="true" />}
         </span>
       </div>
+      {copied === 'failed' && <div className="rc-copy-error" role="alert">Couldn’t copy to the clipboard. Try again.</div>}
       {open && row.snippet && (
         <div className="rc-wrote">
           <div className="rc-wrote__head">What you wrote · {clock(row.touchedAt)}</div>
           <div className="rc-wrote__body">“{row.snippet}”</div>
           <div className="rc-wrote__actions">
-            <Button variant="outline" size="xs" type="button"
-              onClick={() => copy('text', row.snippet ?? '')}>
-              <Copy size={12} aria-hidden="true" />{copied === 'text' ? 'Copied' : 'Copy this text'}
+            <Button variant="ghost" size="sm" type="button"
+              onClick={() => { void copy('text', row.snippet ?? ''); }}>
+              <Copy size={14} aria-hidden="true" />{copied === 'text' ? 'Copied' : 'Copy this text'}
             </Button>
-            <Button variant="ghost" size="xs" type="button" onClick={onOpen}>Open the thread</Button>
+            <Button variant="ghost" size="sm" type="button" onClick={onOpen}>Open the thread<ArrowUpRight size={14} aria-hidden="true" /></Button>
           </div>
         </div>
       )}

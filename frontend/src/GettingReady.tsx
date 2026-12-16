@@ -70,11 +70,11 @@ export default function GettingReady() {
   return <div className="setup-shell">
     <aside className="setup-sidebar">
       <WindowControls />
-      <div className="setup-brand">Shifting<span>Your work, together.</span></div>
+      <div className="setup-brand">Shifting</div>
       <p>You can change this any time in Settings › General.</p>
     </aside>
     <main className="setup-main">
-      <header><span className="setup-eyebrow">ON THIS MAC</span><h1>Getting this Mac ready</h1>
+      <header><h1>Getting this Mac ready</h1>
         <p>Shifting downloads what runs your work here, once. Updates bring only what changed.</p></header>
       {error !== null && <div className="setup-error" role="alert">{error}</div>}
       <div className="setup-body getting-ready">

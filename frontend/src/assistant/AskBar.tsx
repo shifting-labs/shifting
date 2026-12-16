@@ -359,7 +359,7 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
       }}>
         {!active ? (
           <button type="button" className="ask-bar__field is-resting" title="Ask the Assistant (⌘J)" onClick={takeFocus}>
-            <Sparkles size={16} className="ask-bar__mark" aria-hidden="true" /><span className="ask-bar__hint">Ask, or say what to get done</span><kbd>⌘J</kbd>
+            <Sparkles size={16} className="ask-bar__mark" aria-hidden="true" /><span className="ask-bar__hint">Ask or start a task</span><kbd>⌘J</kbd>
           </button>
         ) : (<>
           <div className="ask-bar__grip" title="Drag to move it · double-click to put it back at the top middle"
@@ -394,7 +394,7 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
             }
           }}>
             {/* The shared composer: picks show blue, long words wrap, and words spoken into it ask as typed ones do. */}
-            <Composer {...suggestions.inputProps} inputRef={input} aria-label="Ask the Assistant" placeholder="Ask, or say what to get done"
+            <Composer {...suggestions.inputProps} inputRef={input} aria-label="Ask the Assistant" placeholder="Ask or start a task"
               value={picks.text} inlineHighlights={picks.highlights} maxLength={16 * 1024} rows={1}
               onFocus={event => {
                 setFocused(true);
@@ -500,9 +500,9 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
             <footer className="ask-bar__keys">
               {typed === '' && target === null ? <span>Type to ask</span> : null}
               <span><kbd>↑↓</kbd> choose</span>
-              {(typed !== '' || target !== null) && <span><kbd>↵</kbd> do it</span>}
+              {(typed !== '' || target !== null) && <span><kbd>↵</kbd> select</span>}
               {typed !== '' && <span><kbd>Tab</kbd> draft task</span>}
-              {typed !== '' && <span><kbd>⌘↵</kbd> just answer</span>}
+              {typed !== '' && <span><kbd>⌘↵</kbd> answer only</span>}
               <span><kbd>⌘J</kbd> {target === null ? 'point' : 'point again'}</span>
               <span><kbd>esc</kbd> close</span>
             </footer>

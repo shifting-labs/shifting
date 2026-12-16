@@ -119,6 +119,25 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     assert(copy.offsetWidth > 0 && row.offsetHeight === height, 'Revealing copy actions must not move the following rows');
     assert(element<HTMLElement>('.rc-row__text', row).offsetWidth > 0 && row.scrollWidth <= row.clientWidth,
       'The title must share the row with the copy actions');
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    try {
+      let fail = true;
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (value: string) => {
+        if (fail) throw new Error('Clipboard unavailable');
+        assert(value.includes(page.rows[0].title), 'A row without a link copies its title');
+      } } });
+      copy.click();
+      await settle();
+      assert(row.textContent?.includes('Copied') === false && view.host.querySelector('[role="alert"]') !== null, 'Copy failure must be visible');
+      fail = false;
+      copy.click();
+      await settle();
+      assert(copy.textContent === 'Copied' && view.host.querySelector('[role="alert"]') === null, 'A successful retry confirms the copy');
+    }
+    finally {
+      if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
     range.click();
     await settle();
     const rangeMenu = element<HTMLElement>('.rc-menu', view.host);
@@ -207,18 +226,23 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       snippet: 'Find another nit and refactor it', textId: `task:${taskId}:prompt:request-1`,
     };
     await view.resolve(0, page);
-    view.host.querySelector<HTMLElement>('.rc-row')?.click();
+    const row = element('.rc-row', view.host);
+    assert(row.getAttribute('aria-expanded') === 'false' && row.querySelector('.rc-row__disclosure') !== null, 'A prompt has a disclosure before opening');
+    row.click();
     await settle();
-    assert(view.openedTargets.length === 0, 'Expanding the prompt must keep Recent open');
+    assert(row.getAttribute('aria-expanded') === 'true' && view.openedTargets.length === 0, 'Expanding the prompt must keep Recent open');
     await view.click('Open the thread');
     assert(view.openedTargets.join() === `#/workspaces/workspace-1/tasks/agent/${taskId}`, 'Open the thread must select the original task conversation');
   });
   await check('keeps nested row actions independent during keyboard activation', async view => {
     const page = dayPage(today, 1);
-    page.rows[0].snippet = 'A recent comment';
+    view.host.style.width = '480px';
+    page.rows[0] = { ...page.rows[0], reason: 'CHANGES_REQUESTED', reasonLabel: 'Requested changes',
+      snippet: 'A recent comment', htmlUrl: 'https://example.com/review' };
     await view.resolve(0, page);
     const row = element<HTMLElement>('.rc-row', view.host);
     const action = element<HTMLButtonElement>('button', row);
+    const height = row.offsetHeight;
     for (const key of ['Enter', ' ']) {
       const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
       action.dispatchEvent(event);
@@ -229,6 +253,9 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     await settle();
     assert(row.getAttribute('aria-expanded') === 'true', 'The row itself still expands from the keyboard');
+    const title = element('.rc-row__title', row);
+    assert(element('.rc-row__text', row).offsetWidth > 0 && title.scrollWidth <= title.clientWidth && row.offsetHeight === height,
+      'The title stays visible beside the expanded actions without moving the row');
     assert(view.openedTargets.length === 0, 'Row actions must not navigate away from Recent');
   });
   await check('shows real pending loads and retries a failed page once without dropping existing rows', async view => {
@@ -264,6 +291,10 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     await delay(300);
     await settle();
     assert(view.requestCount() === 2 && view.requests[1].query.text === 'memory', 'Typing should issue one trimmed search request');
+    await view.resolve(1, { ...dayPage(today, 0), day: null, activeDays: [] });
+    await view.click('Clear filters');
+    assert(input.value === '' && !view.requests[2]?.query.text && view.requestCount() === 3, 'Clearing a search starts one unfiltered request');
+    assert(document.activeElement === input, 'Clearing restores keyboard focus to the search field');
   });
   await check('keeps the newest filter response when earlier requests finish late', async view => {
     await view.resolve(0, dayPage(today));
@@ -349,11 +380,16 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     await view.activate(true);
     assert(view.requestCount() === 3, 'The next active visit after clear must make one fresh request');
     await view.resolve(2, { ...dayPage(today, 0), day: null, activeDays: [] });
-    assert(view.host.textContent?.includes('Nothing recorded in this window yet.') === true, 'An empty response should show the empty state');
+    assert(view.host.textContent?.includes('No activity in the last 7 days.') === true, 'An empty response should show the empty state');
     await view.activate(false);
     await view.activate(true);
     assert(view.requestCount() === 4 && view.host.querySelector('.rc-spin') === null, 'A previously loaded empty result must also revalidate quietly');
-    assert(view.host.textContent?.includes('Nothing recorded in this window yet.') === true, 'Returning to an empty result must retain its empty state');
+    assert(view.host.textContent?.includes('No activity in the last 7 days.') === true, 'Returning to an empty result must retain its empty state');
+    assert(view.host.querySelector('.rc-note a')?.getAttribute('href') === '#/calendar', 'Calendar stays available during a quiet refresh');
+    await view.click('Last 7 days');
+    await view.click('Yesterday');
+    await view.resolve(4, { ...dayPage(yesterday, 0), day: null, activeDays: [] });
+    assert(view.host.textContent?.includes('No activity yesterday.') === true, 'An empty day names the selected date');
   });
   return results;
 }

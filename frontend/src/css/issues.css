@@ -6,7 +6,9 @@
  *     http://www.apache.org/licenses/LICENSE-2.0
  */
 .issues-error { flex: 0 0 auto; background: var(--destructive-subtle); color: var(--destructive); padding: 8px 12px; font-size: var(--ui-font-size); }
-.issues-load-more { align-self: center; flex: none; margin: 8px; border: 0; background: none; color: var(--foreground); font: inherit; cursor: pointer; }
+.issues-load-more { align-self: center; flex: none; margin: 8px; height: var(--control-height); padding: 0 10px; border: 0; border-radius: var(--control-radius); background: none; color: var(--foreground); font: var(--action-font); cursor: pointer; }
+.issues-load-more:enabled:hover { background: var(--control-hover); }
+.issues-load-more:focus-visible, .issue-type-chip:focus-within { outline: 2px solid var(--ring); outline-offset: 1px; }
 .issues-load-more:disabled { color: var(--muted-foreground); cursor: wait; }
 
 .issues-row { cursor: pointer; }
@@ -33,6 +35,8 @@
 .issues-event-marker { display: grid; width: 24px; height: 24px; place-items: center; border: 1px solid var(--border); border-radius: 50%; background: var(--background); box-shadow: 0 0 0 4px var(--border); }
 .issue-type-chip { cursor: default; }
 .issue-type-chip select { max-width: 130px; border: 0; outline: 0; background: transparent; color: var(--foreground); font: inherit; font-weight: 500; }
+.issue-type-chip select:enabled { cursor: pointer; }
+.issue-type-chip:has(select:enabled):hover { background: var(--control-hover); }
 .issue-type-chip[data-type="task"] select { color: var(--warning-text); }
 .issue-type-chip[data-type="bug"] select { color: var(--destructive); }
 .issue-type-chip[data-type="feature"] select { color: var(--foreground); }

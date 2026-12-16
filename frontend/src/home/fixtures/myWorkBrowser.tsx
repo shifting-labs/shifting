@@ -80,6 +80,31 @@ function installBridge(rows: PullRequestDto[], options: {
 
 const mergeCalls = (calls: ReturnType<typeof installBridge>) => calls.filter(call => call.operation === 'merge');
 
+async function clearsEmptyFilters(): Promise<void> {
+  const pull = row();
+  const calls = installBridge([pull]);
+  const view = mount([work([pull], { agents: ['Development'] })]);
+  try {
+    view.host.style.width = '540px';
+    const selects = [...view.host.querySelectorAll('select')];
+    assert(selects.length === 3 && new Set(selects.map(select => select.offsetTop)).size === 1, 'The three selectors wrap as a group');
+    for (const select of selects) {
+      select.selectedIndex = 1;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    button('Issues', view.host).click();
+    await settle();
+    assert(view.host.querySelector('.mw-card') === null, 'The combined filters hide the pull request');
+    button('Clear filters', view.host).click();
+    await settle();
+    const all = button('All', view.host);
+    assert(selects.every(select => select.selectedIndex === 0) && all.getAttribute('aria-selected') === 'true' && document.activeElement === all,
+      'Clearing restores all filters and returns keyboard focus to All');
+    assert(view.host.querySelector('.mw-card') !== null && view.opens() === 0 && mergeCalls(calls).length === 0, 'Showing the card opens and submits nothing');
+  }
+  finally { view.dispose(); }
+}
+
 async function mergesOnlyOnceWithoutOpening(): Promise<void> {
   const pull = row();
   let release = () => {};
@@ -245,6 +270,7 @@ async function retriesMissingRevisionAndRejectsLaterCommits(): Promise<void> {
 
 export function run() {
   return runScenarios([
+    ['clears empty filters', clearsEmptyFilters],
     ['merges once without opening', mergesOnlyOnceWithoutOpening],
     ['refuses stale or blocked work and retries failures', refusesChangedOrBlockedPullsAndRetries],
     ['queues individual pull requests through their accounts', queuesIndividualPullsThroughTheirAccounts],

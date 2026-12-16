@@ -62,7 +62,7 @@ describe('settings routes', () => {
 
   it('keeps Today and Assistant together on one Agents page, and the built-in rules on Rules', () => {
     expect(settingsRoute('features')).toBe('#/settings/agents/features');
-    for (const row of ['working days', 'enable assistant', 'assistant can start tasks']) {
+    for (const row of ['working days', 'enable assistant', 'assistant can start tasks', 'dictation', 'spoken language', 'written language']) {
       expect(SETTINGS_ENTRIES.filter(entry => matchesSearch(entry, row)).map(entry => entry.section)).toEqual(['features']);
     }
     // Today's picks is a built-in rule, so "today" finds both pages.
@@ -106,6 +106,14 @@ describe('settings routes', () => {
     expect(settingsLocationFromRoute('#/home')).toBeNull();
     expect(settingsLocationFromRoute('#/workspaces/ws-1/settings')).toBeNull();
     expect(settingsLocationFromRoute('#/settings/agents/nonsense')).toEqual({ section: null, workspaceId: null });
+  });
+
+  it('finds provider actions at both account scopes and keeps API key setup global', () => {
+    for (const query of ['Add Codex account', 'claude', 'Antigravity', 'DeepSeek', 'Check all']) {
+      expect(matchesSearch(entryFor('models'), query)).toBe(true);
+      expect(matchesSearch(entryFor('ws-agents'), query)).toBe(true);
+    }
+    expect(matchesSearch(entryFor('ws-agents'), 'Add API key')).toBe(false);
   });
 
   it('matches search on a row title, not only on the page label', () => {

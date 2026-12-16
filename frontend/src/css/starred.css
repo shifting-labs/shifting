@@ -240,9 +240,16 @@
    picture alone; ⌘L still lists the page. */
 .pull-detail__header--bar { container-type: inline-size; }
 .tb-star { display: contents; }
-@container (max-width: 470px) {
-  .pull-detail__bar :is(.tb-star, .tb-slash, .tb-sep, .tb-repo > span:last-child) { display: none; }
-  .pull-detail__bar .tb-repo { flex: none; min-width: 0; }
+@container (max-width: 600px) {
+  .pull-detail__bar { gap: 2px; }
+  .pull-detail__bar .tb-sep,
+  .pull-detail__bar:not(.is-overview) :is(.tb-slash, .tb-repo > span:last-child) { display: none; }
+  .pull-detail__bar:not(.is-overview) .tb-repo { flex: none; justify-content: center; min-width: 28px; margin-left: 0; }
+  .pull-detail__bar:not(.is-overview) .tb-title-host { margin-left: 0; }
+  .pull-detail__bar.is-overview .tb-repo { max-width: 100px; }
+}
+@container (max-width: 520px) {
+  .pull-detail__bar .tb-star { display: none; }
 }
 
 /* The page star: filled and gold once the page is in ⌘L. */

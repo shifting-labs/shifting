@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
+import { TriangleAlert, X } from 'lucide-react';
 import { useAsyncAction } from '../useAsyncAction';
 import { AgentSetupNotice, useAgentAvailability } from '../agents/availability';
 import type { ReactNode } from 'react';
@@ -230,11 +231,12 @@ export default function FlowView({
           <input
             className="cmt-flow-filter"
             value={filter}
-            placeholder="⌕ Filter commits by title…"
+            aria-label="Filter commits by title"
+            placeholder="Filter commits by title…"
             onChange={event => setFilter(event.target.value)}
           />
           <div ref={prPopover} className="cmt-pr-skip" onMouseDown={event => event.stopPropagation()}>
-            <button type="button" onClick={() => setPrPanel(open => !open)}>
+            <button type="button" aria-expanded={prPanel} onClick={() => setPrPanel(open => !open)}>
               Skip by pull request <span className="cmt-pr-skip-count">{skippedPrs.size}</span>
             </button>
             {prPanel && (
@@ -242,7 +244,8 @@ export default function FlowView({
                 <div className="cmt-pr-panel-search">
                   <input
                     value={prSearch}
-                    placeholder="⌕ Search pull requests in this range…"
+                    aria-label="Search pull requests in this range"
+                    placeholder="Search pull requests in this range…"
                     onChange={event => setPrSearch(event.target.value)}
                   />
                 </div>
@@ -260,7 +263,7 @@ export default function FlowView({
                         {pr.mergedAt ? ` · merged ${relativeTime(pr.mergedAt)}` : ''}
                       </span>
                     </span>
-                    {skippedPrs.has(pr.number) && <span className="cmt-pr-row-flag">SKIP</span>}
+                    {skippedPrs.has(pr.number) && <span className="cmt-pr-row-flag">Skip</span>}
                   </label>
                 ))}
                 {prRows.length === 0 && (
@@ -403,7 +406,7 @@ export default function FlowView({
                     <span className="cmt-chip is-skip">skipped by you</span>
                   )}
                   {item.conflict && item.effective && (
-                    <span className="cmt-chip is-conflict">⚠ {item.conflict}</span>
+                    <span className="cmt-chip is-conflict"><TriangleAlert size={14} aria-hidden="true" />{item.conflict}</span>
                   )}
                 </div>
               </div>
@@ -420,11 +423,11 @@ export default function FlowView({
             <div className="cmt-modal-head">
               <span className="cmt-modal-title">Dry run — execution plan</span>
               <div className="cmt-tasks-spacer" />
-              <button type="button" className="cmt-modal-close" onClick={() => setDryRun(false)}>×</button>
+              <button type="button" className="cmt-modal-close" aria-label="Close execution plan" onClick={() => setDryRun(false)}><X size={16} aria-hidden="true" /></button>
             </div>
             <div className="cmt-modal-body">
               <div className="cmt-dry-label is-apply">
-                WILL CHERRY-PICK ({applyItems.length}) — in this order
+                Will cherry-pick ({applyItems.length}) — in this order
               </div>
               <div className="cmt-dry-list">
                 {applyItems.map(item => (
@@ -432,11 +435,11 @@ export default function FlowView({
                     <span className="cmt-order-pos">{item.position}</span>
                     <span className="cmt-order-sha">{shortSha(item.commit.sourceSha)}</span>
                     <span className="cmt-dry-title">{item.commit.title}</span>
-                    {item.conflict && <span className="cmt-dry-conflict">⚠ conflict likely</span>}
+                    {item.conflict && <span className="cmt-dry-conflict"><TriangleAlert size={14} aria-hidden="true" />conflict likely</span>}
                   </div>
                 ))}
               </div>
-              <div className="cmt-dry-label is-skip">SKIPPED BY YOU ({skipItems.length})</div>
+              <div className="cmt-dry-label is-skip">Skipped by you ({skipItems.length})</div>
               <div className="cmt-dry-list">
                 {skipItems.map(item => (
                   <div key={item.commit.sourceSha} className="cmt-dry-row is-skip">
@@ -450,7 +453,7 @@ export default function FlowView({
                 ))}
               </div>
               <div className="cmt-dry-label is-already">
-                ALREADY ON TARGET ({alreadyItems.length}) — detected automatically, never executed
+                Already on target ({alreadyItems.length}) — detected automatically, never executed
               </div>
               <div className="cmt-dry-list">
                 {alreadyItems.map(item => (

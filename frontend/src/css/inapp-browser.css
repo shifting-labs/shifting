@@ -372,8 +372,9 @@
 }
 /* A toggle that is on is filled dark, so the way back out is plain to see. */
 .inapp-browser__nav-btn.is-on, .inapp-browser__nav-btn.is-on:hover:not(:disabled) { background: var(--primary); color: var(--primary-foreground); }
-/* While a web page shows, the work list stays above what the page covers, so it stays in reach. */
-.browser-workspace.is-browsing .app-sidebar { z-index: 1101; }
+/* Let the resize handle straddle the edge of an open card or its backdrop. */
+.browser-workspace .app-sidebar__resize { z-index: 71; }
+.browser-workspace.is-browsing:not(.is-beside) .app-sidebar { z-index: 1101; }
 .browser-rail {
   position: fixed;
   inset: 0 auto 0 0;
@@ -397,13 +398,11 @@
 /* 4 px centres fold over the folded column's 40 px. */
 .browser-workspace.is-full-screen .window-bar,
 .has-title-bar .window-bar { padding-left: 4px; }
-/* The page starts 12px past Forward when it extends under the window buttons.
-   Full-size layers always cover the work list, even when it is open. */
+/* The page starts 12px past Forward when it extends under the window buttons. */
 .browser-workspace { --window-controls-end: 190px; }
 .browser-workspace.is-full-screen,
 .has-title-bar .browser-workspace { --window-controls-end: 116px; }
-.browser-workspace.is-banded,
-.browser-workspace .zoom-card.is-full { --window-row-inset: calc(var(--window-controls-end) - var(--browser-rail-width)); }
+.browser-workspace.is-banded { --window-row-inset: calc(var(--window-controls-end) - var(--browser-rail-width)); }
 .browser-workspace.is-banded .browser-rail { top: var(--window-row-height); padding-top: 4px; }
 /* With the list hidden, the column is only icons beside the page, so it takes the page's colour and the window reads as one surface. */
 .browser-workspace.is-banded .browser-rail { background: var(--background); }
@@ -452,12 +451,12 @@
    It still covers the row, so a click there goes back to the app as before. */
 .browser-workspace.is-banded .inapp-browser__backdrop { background: linear-gradient(transparent var(--window-row-height), var(--scrim) var(--window-row-height)); }
 /* A page beside the open work list is clear of the window buttons, so its header keeps its own padding. */
-:is(.browser-workspace .zoom-card.is-full:not(.is-page), .browser-workspace.is-banded .zoom-card.is-page)
-  :is(.agt-screen-head, .pull-detail__header):not(.agt-panel *, .agt-card__open *) {
+.browser-workspace.is-banded .zoom-card.is-full
+  :is(.agt-screen-head, .pull-detail__header:not(.pull-detail__header--bar), .pull-detail__bar):not(.agt-panel *, .agt-card__open *) {
   padding-left: var(--window-row-inset);
 }
 .zoom-card.is-full .pull-detail__header--tabs { padding-block: var(--space-1); }
-.zoom-card.is-full :is(.agt-screen-head.is-topbar, .tb-panel) { height: var(--window-row-height); min-height: var(--window-row-height); }
+.zoom-card.is-full :is(.agt-screen-head.is-topbar, .tb-panel:not(.pull-detail__bar)) { height: var(--window-row-height); min-height: var(--window-row-height); }
 .browser-rail button { font: inherit; color: inherit; border: 0; cursor: pointer; background: transparent; }
 .browser-rail button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .browser-rail__action { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 32px; border-radius: var(--left-nav-row-radius); flex-shrink: 0; }
@@ -465,7 +464,7 @@
 .browser-rail.is-expanded :is(.browser-rail__action, .browser-rail__page) { justify-content: flex-start; gap: var(--left-nav-row-gap); padding: var(--left-nav-row-padding); font-size: 14px; }
 .browser-rail__action:hover, .browser-rail__row:hover { background: var(--sidebar-accent); }
 /* The place or page in front is a solid grey tile, darker than hover, so it stands out on the column's grey and on white alike. */
-.browser-rail__action.is-active, .browser-rail__row.is-active, .browser-rail .app-sidebar__item.is-active { background: var(--border); color: var(--foreground); }
+.browser-rail__action.is-active, .browser-rail__row.is-active, .browser-rail .app-sidebar__item.is-active { background: var(--selection-fill); color: var(--foreground); }
 .browser-rail__pages { flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; min-height: 0; padding-top: 6px; border-top: var(--divider-width) solid var(--border); }
 /* The app's places and tools use the sidebar's rows; folded, each is an icon with its name on hover. */
 .browser-rail .app-sidebar__nav { flex: none; gap: 2px; padding: 0; }

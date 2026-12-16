@@ -14,7 +14,7 @@
 
 import { Button } from '@shifting/ui/slate';
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type TextareaHTMLAttributes } from 'react';
-import { Bookmark, Bug, Check, ChevronDown, ChevronUp, ChevronsDown, ChevronsUp, ClipboardList, Columns3, CornerDownRight, Equal, ExternalLink, FolderGit2, List, LoaderCircle, Minus, Pencil, RefreshCw, Reply, Search, UserRound, UsersRound, X, Zap } from 'lucide-react';
+import { Bookmark, Bug, Check, ChevronDown, ChevronUp, ChevronsDown, ChevronsUp, ClipboardList, Columns3, CornerDownRight, Equal, ExternalLink, FolderGit2, Link2, List, LoaderCircle, Minus, Pencil, Plus, RefreshCw, Reply, Search, UserRound, UsersRound, X, Zap } from 'lucide-react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { ago, relativeTime } from '@shifting/ui/relativeTime';
 import { Card, Clickable, Pill } from '@shifting/ui/cards';
@@ -341,7 +341,7 @@ export default function JiraScreen({ workspace }: { workspace?: { id: string; na
       {workspace ? <span className="jira-muted">Assigned to {workspace.name} · All boards and assignees</span> : <>
       <div className="jira-anchor">
         <button type="button" className="jira-scope" aria-label="Choose Jira site" aria-haspopup="dialog" aria-expanded={menu === 'site'} onClick={() => toggleMenu('site')}>
-          <span>{site ? jiraSiteDomain(site) : 'Choose a site'}</span><ChevronDown size={12} aria-hidden="true" />
+          <span title={site ? jiraSiteDomain(site) : undefined}>{site ? jiraSiteDomain(site) : 'Choose a site'}</span><ChevronDown size={14} aria-hidden="true" />
         </button>
         {menu === 'site' && <Popover label="Choose Jira site" className="jira-scope-menu" onClose={closeMenu}>
           <section className="jira-menu__section" aria-label="Site"><h3>Site</h3>
@@ -353,7 +353,7 @@ export default function JiraScreen({ workspace }: { workspace?: { id: string; na
       </div>
       <div className="jira-anchor">
         <button type="button" className="jira-chip-button" aria-label="Filter board" aria-haspopup="dialog" aria-expanded={menu === 'board'} onClick={() => toggleMenu('board')}>
-          <span className="jira-chip-button__name">Board</span><span className="jira-chip-button__value">{board?.name ?? 'All boards'}</span><ChevronDown size={12} aria-hidden="true" />
+          {board && <span className="jira-chip-button__name">Board</span>}<span className="jira-chip-button__value" title={board?.name}>{board?.name ?? 'All boards'}</span><ChevronDown size={14} aria-hidden="true" />
         </button>
         {menu === 'board' && <Popover label="Filter board" className="jira-scope-menu" onClose={closeMenu}>
           <MenuItem selected={boardId === null} onPick={() => chooseBoard(null)}>All boards</MenuItem>
@@ -362,7 +362,7 @@ export default function JiraScreen({ workspace }: { workspace?: { id: string; na
       </div>
       <div className="jira-anchor">
         <button type="button" className="jira-chip-button" aria-label="Filter sprint" aria-haspopup="dialog" aria-expanded={menu === 'sprint'} onClick={() => toggleMenu('sprint')}>
-          <span className="jira-chip-button__name">Sprint</span><span className="jira-chip-button__value">{sprint?.name ?? 'All sprints'}</span><ChevronDown size={12} aria-hidden="true" />
+          {sprint && <span className="jira-chip-button__name">Sprint</span>}<span className="jira-chip-button__value" title={sprint?.name}>{sprint?.name ?? 'All sprints'}</span><ChevronDown size={14} aria-hidden="true" />
         </button>
         {menu === 'sprint' && <Popover label="Filter sprint" className="jira-scope-menu" onClose={closeMenu}>
           <MenuItem selected={sprintId === null} onPick={() => chooseSprint(null)}>All sprints</MenuItem>
@@ -373,7 +373,7 @@ export default function JiraScreen({ workspace }: { workspace?: { id: string; na
       </div>
       <div className="jira-anchor">
         <button type="button" className="jira-chip-button jira-mine" aria-pressed={assignment !== 'all'} aria-haspopup="dialog" aria-expanded={menu === 'assignment'} onClick={() => toggleMenu('assignment')}>
-          {assignment !== 'all' && <Check size={12} aria-hidden="true" />}{assignmentLabels[assignment]}<ChevronDown size={12} aria-hidden="true" />
+          {assignment !== 'all' && <Check size={14} aria-hidden="true" />}{assignmentLabels[assignment]}<ChevronDown size={14} aria-hidden="true" />
         </button>
         {menu === 'assignment' && <Popover label="Filter assignment" onClose={closeMenu}>
           {ASSIGNMENTS.map(value => <MenuItem key={value} selected={assignment === value} onPick={() => { setMenu(null); setAssignment(value); remember({ assignment: value }); }}>{assignmentLabels[value]}</MenuItem>)}
@@ -381,7 +381,7 @@ export default function JiraScreen({ workspace }: { workspace?: { id: string; na
       </div>
       </>}
       <div className="jira-anchor">
-        <button type="button" className="jira-chip-button" aria-haspopup="dialog" aria-expanded={menu === 'status'} onClick={() => toggleMenu('status')}><span className="jira-chip-button__name">Status</span><span className="jira-chip-button__value">{status || 'All'}</span><ChevronDown size={12} aria-hidden="true" /></button>
+        <button type="button" className="jira-chip-button" aria-haspopup="dialog" aria-expanded={menu === 'status'} onClick={() => toggleMenu('status')}><span className="jira-chip-button__name">Status</span><span className="jira-chip-button__value">{status || 'All'}</span><ChevronDown size={14} aria-hidden="true" /></button>
         {menu === 'status' && <Popover label="Filter status" className="jira-status-filter" onClose={closeMenu}>
           {['', ...workflowGroups].map(value => <MenuItem key={value} selected={status === value} onPick={() => { setMenu(null); setStatus(value); remember({ status: value }); }}>{value || 'All'}</MenuItem>)}
         </Popover>}
@@ -568,7 +568,7 @@ function JiraWorkItems({ detail, location, busy, mutate }: { detail: JiraIssueDe
   return <div className="jira-work">
     {detail.hierarchyLevel >= 0 && <section aria-label={title}>
       <div className="jira-work__head"><h3>{title}</h3><span className="jira-count">{detail.children.length}</span>{detail.children.length === 0 && <span className="jira-muted">None yet</span>}<span className="jira-spacer" />
-        {form !== 'child' && <button type="button" className="jira-add" disabled={busy} onClick={() => show('child')}>+ Add {noun}</button>}</div>
+        {form !== 'child' && <button type="button" className="jira-add" disabled={busy} onClick={() => show('child')}><Plus size={14} aria-hidden="true" />Add {noun}</button>}</div>
       {detail.children.map(child => <JiraWorkItemRow key={child.id} item={child} onOpen={() => open(child)} />)}
       {detail.childrenTruncated && <p className="jira-work__note">Only the first {detail.children.length} are shown. Open Jira to see the rest.</p>}
       {form === 'child' && <form className="jira-work__form" onKeyDown={escape} onSubmit={event => { event.preventDefault(); void create(); }}>
@@ -582,7 +582,7 @@ function JiraWorkItems({ detail, location, busy, mutate }: { detail: JiraIssueDe
     </section>}
     <section aria-label="Linked work items">
       <div className="jira-work__head"><h3>Linked work items</h3><span className="jira-count">{detail.links.length}</span>{detail.links.length === 0 && <span className="jira-muted">None yet</span>}<span className="jira-spacer" />
-        {form !== 'link' && <button type="button" className="jira-add" disabled={busy} onClick={() => show('link')}>+ Link ticket</button>}</div>
+        {form !== 'link' && <button type="button" className="jira-add" disabled={busy} onClick={() => show('link')}><Link2 size={14} aria-hidden="true" />Link ticket</button>}</div>
       {[...new Set(detail.links.map(value => value.relation))].map(value => <Fragment key={value}><h4>{value}</h4>
         {detail.links.filter(item => item.relation === value).map(item => <JiraWorkItemRow key={item.id} item={item.issue} onOpen={() => open(item.issue)} />)}</Fragment>)}
       {form === 'link' && <form className="jira-work__form" onKeyDown={escape} onSubmit={event => { event.preventDefault(); link(); }}>
@@ -772,7 +772,7 @@ function JiraDetail({ location, scope, sprints, boardId, onClose, onChanged, onS
         <div className="jira-detail__bar">
           <div className="jira-anchor">
             <button type="button" className={`jira-status-button is-${issue.status.category}`} title="Change status" aria-haspopup="dialog" aria-expanded={menu === 'status'} disabled={busy || loading || detail.transitions.length === 0}
-              onClick={() => { const opening = menu !== 'status'; closeMenu(); if (opening) setMenu('status'); }}>{issue.status.name}<ChevronDown size={12} aria-hidden="true" /></button>
+              onClick={() => { const opening = menu !== 'status'; closeMenu(); if (opening) setMenu('status'); }}><span title={issue.status.name}>{issue.status.name}</span><ChevronDown size={14} aria-hidden="true" /></button>
             {menu === 'status' && <Popover label="Change status" className="jira-status-menu" onClose={closeMenu}>{transition
               ? <form className="jira-transition-form" onSubmit={event => { event.preventDefault(); void mutate(() => host.bridge.transitionJiraIssue(location, transition.id, transitionPayload(transition.fields, transitionFields), transitionVersion), closeMenu); }}>
                 <div className="jira-menu__title">{transition.name}</div>
@@ -940,7 +940,7 @@ function JiraFieldEditor({ detail, busy, onCancel, onSave }: { detail: JiraIssue
     {editable('duedate') && <div className="jira-edit__field"><span className="jira-edit__label">Due date{dot(changed.duedate)}</span>
       <div className="jira-edit__row"><input className="jira-field" type="date" aria-label="Due date" value={dueDate} onChange={event => setDueDate(event.target.value)} />{dueDate && <Button variant="outline" size="sm" type="button" className="jira-btn" title="Clear due date" onClick={() => setDueDate('')}>Clear</Button>}</div></div>}
     {editable('labels') && <div className="jira-edit__field"><span className="jira-edit__label">Labels{dot(changed.labels)}</span>
-      <div className="jira-labels-input">{labels.map(value => <span className="jira-label-chip" key={value}>{value}<button type="button" aria-label={`Remove ${value}`} title="Remove" onClick={() => setLabels(labels.filter(item => item !== value))}><X size={12} /></button></span>)}
+      <div className="jira-labels-input">{labels.map(value => <span className="jira-label-chip" key={value}><span title={value}>{value}</span><button type="button" aria-label={`Remove ${value}`} title="Remove" onClick={() => setLabels(labels.filter(item => item !== value))}><X size={14} aria-hidden="true" /></button></span>)}
         <input aria-label="Labels" placeholder="Add label…" value={label} onChange={event => setLabel(event.target.value)} onKeyDown={event => {
           if (event.key === 'Enter' || event.key === ',') { event.preventDefault(); addLabel(); }
           else if (event.key === 'Backspace' && label === '' && labels.length > 0) setLabels(labels.slice(0, -1));

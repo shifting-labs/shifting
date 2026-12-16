@@ -78,7 +78,7 @@ export function GeneralPage({ preferences, quietHours, quietHoursBusy, version, 
       <WorkPlaceCard />
       <PartsCard />
       <SettingsCard>
-        <SettingsRow title="Setup guide" subtitle="Revisit appearance, agents, automation, and feature previews.">
+        <SettingsRow title="Setup guide">
           <Button variant="outline" type="button" className="setw-btn" onClick={() => window.dispatchEvent(new Event(OPEN_SETUP))}>Open setup</Button>
         </SettingsRow>
       </SettingsCard>
@@ -97,7 +97,7 @@ export function GeneralPage({ preferences, quietHours, quietHoursBusy, version, 
             <Toggle on={quietHours.enabled} label="Pause background refresh during quiet hours" disabled={quietHoursBusy} onChange={enabled => onQuietHours({ ...quietHours, enabled })} />
           </SettingsRow>
         </div>}
-        <div className="setw-foot-row"><span>Manual refresh and desktop notifications remain available during quiet hours.</span></div>
+        <div className="setw-foot-row"><span>Manual refresh and notifications still work during quiet hours.</span></div>
       </SettingsCard>
 
       <div className="setw-section"><span className="setw-section-title">Tasks</span></div>
@@ -116,14 +116,14 @@ export function GeneralPage({ preferences, quietHours, quietHoursBusy, version, 
 
       <div className="setw-section">
         <span className="setw-section-title">Recent</span>
-        <span className="setw-section-note">this Mac only — never synced</span>
+        <span className="setw-section-note">On this Mac only · never synced</span>
       </div>
       <SettingsCard>
-        <SettingsRow title="Keep what you touched">
+        <SettingsRow title="Keep recent activity">
           {daysPill(
             preferences.recentRetentionDays,
             RECENT_DAYS,
-            'Keep what you touched',
+            'Keep recent activity',
             days => onChange({ ...preferences, recentRetentionDays: days }),
           )}
         </SettingsRow>
@@ -131,7 +131,7 @@ export function GeneralPage({ preferences, quietHours, quietHoursBusy, version, 
           {confirming ? (
             <>
               <Button variant="destructive" type="button" className="setw-btn is-danger" disabled={clearing} onClick={onClearRecent}>
-                {clearing ? 'Clearing…' : 'Clear everything'}
+                {clearing ? 'Clearing…' : 'Clear recent history'}
               </Button>
               <Button variant="outline" type="button" className="setw-btn" onClick={() => setConfirming(false)}>Cancel</Button>
             </>
@@ -170,7 +170,7 @@ export function AppearancePage({ preferences, error, onChange }: {
           />
         </SettingsRow>
       </SettingsCard>
-      <div className="setw-footnote">System follows your Mac’s appearance, including automatic changes.</div>
+      <div className="setw-footnote">System follows your Mac’s appearance.</div>
       <SettingsCard>
         <SettingsRow title="Sidebar rows" />
         <div className="setw-rowstyles" role="radiogroup" aria-label="Sidebar rows">
@@ -183,7 +183,6 @@ export function AppearancePage({ preferences, error, onChange }: {
           ))}
         </div>
       </SettingsCard>
-      <div className="setw-footnote">Full adds each task’s time, model, and pull request, issue or ticket on a second line.</div>
       <WorkListOpeningCard noteClass="setw-footnote" />
     </div>
   );
@@ -203,7 +202,7 @@ export function WorkListOpeningCard({ noteClass }: { noteClass: string }) {
         />
       </SettingsRow>
     </SettingsCard>
-    <div className={noteClass}>Page shows it beside the list, like a task. Card opens it over the page you’re on. Links and comments always open a card.</div>
+    <div className={noteClass}>Pages open beside the list. Cards overlay the current page. Links and comments always open a card.</div>
   </>;
 }
 
@@ -241,7 +240,7 @@ export function BrowserPage() {
       <div className="setw-section"><span className="setw-section-title">Pages</span></div>
       <SettingsCard>
         <SettingsRow title="Full screen behavior"
-          subtitle="Zoom opens a centered view at about 80% of the window size. Full screen fills the window.">
+          subtitle="Zoom centers the browser at about 80% of the window size.">
           <Segmented<BrowserDisplayMode>
             label="Full screen behavior"
             value={mode}
@@ -252,7 +251,7 @@ export function BrowserPage() {
             onChange={next => { saveBrowserDisplayMode(next); setMode(next); }}
           />
         </SettingsRow>
-        {zoom !== null && <SettingsRow title="Page zoom" subtitle="For sites you haven't zoomed yourself. Sites you zoom keep their own size.">
+        {zoom !== null && <SettingsRow title="Page zoom" subtitle="Sites with custom zoom keep their settings.">
           <SelectPill ariaLabel="Page zoom" value={String(zoom)} label={zoomLabel(zoom)}
             options={ZOOM_STEPS.map(level => ({ value: String(level), label: zoomLabel(level) }))}
             onSelect={value => {
@@ -262,7 +261,7 @@ export function BrowserPage() {
             }} />
         </SettingsRow>}
         {sleep !== undefined && <SettingsRow title="Sleep unused pages"
-          subtitle="A page you haven't looked at for this long frees its memory. It loads again where you left it when you pick it.">
+          subtitle="Sleeping pages free up memory and reload where you left off.">
           <SelectPill ariaLabel="Sleep unused pages" value={String(sleep)} label={sleepLabel(sleep)}
             options={[...SLEEP_MINUTES, null].map(minutes => ({ value: String(minutes), label: sleepLabel(minutes) }))}
             onSelect={value => {

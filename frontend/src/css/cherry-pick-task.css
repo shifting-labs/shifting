@@ -68,19 +68,8 @@
 
 .cpt-card__icon {
   flex: none;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
   display: flex;
   align-items: center;
-  justify-content: center;
-  background: var(--cpt-tone);
-  color: var(--card);
-  font-size: 12px;
-}
-
-.cpt-card.is-rebase-run .cpt-card__icon {
-  background: none;
   color: var(--cpt-tone);
 }
 
@@ -137,11 +126,11 @@
 .cpt-primary,
 .cpt-danger {
   flex: none;
-  border-radius: var(--radius-md);
+  border-radius: var(--control-radius);
   font: inherit;
   font-size: var(--ui-font-size);
   font-weight: var(--font-weight-medium);
-  min-height: 32px;
+  min-height: var(--control-height);
   border: 0;
   padding: 0 var(--space-3);
   cursor: pointer;
@@ -157,6 +146,9 @@
   background: var(--closed);
   color: var(--closed-foreground);
 }
+
+.cpt-primary:hover:not(:disabled) { background: color-mix(in oklab, var(--primary) 90%, transparent); }
+.cpt-danger:hover:not(:disabled) { background: color-mix(in oklab, var(--closed) 90%, transparent); }
 
 .cpt-primary:disabled,
 .cpt-danger:disabled {
@@ -582,7 +574,8 @@
 }
 
 .cpt-seg > button {
-  padding: 4px 8px;
+  min-height: 26px;
+  padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -591,6 +584,8 @@
   cursor: pointer;
 }
 
+.cpt-seg > button:hover { color: var(--foreground); }
+.cpt-seg > button:focus-visible { outline-offset: -2px; }
 .cpt-seg > button[aria-pressed='true'] {
   background: var(--background);
   color: var(--foreground);

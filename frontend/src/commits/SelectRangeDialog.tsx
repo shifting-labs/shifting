@@ -114,7 +114,7 @@ export default function SelectRangeDialog({
           </button>
           <button
             type="button"
-            className="cmt-rd-icon is-close"
+            className="cmt-rd-icon"
             title="Close"
             aria-label="Close"
             onClick={onCancel}

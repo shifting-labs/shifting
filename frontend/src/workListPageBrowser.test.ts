@@ -20,7 +20,7 @@ it('opens work-list pull requests and issues as the page beside the list, and as
     entry: 'src/fixtures/workListPageBrowser.tsx',
     global: 'WorkListPageTests',
     styles: true,
-    width: 1280,
+    width: 1460,
     height: 800,
   });
   expect(results).toHaveLength(1);

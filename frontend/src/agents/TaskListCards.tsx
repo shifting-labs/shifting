@@ -95,13 +95,13 @@ function TypeSlot({ item, checked, onToggle, chip }: {
   chip: boolean;
 }): React.JSX.Element {
   const label = TASK_TYPES[item.type].label;
-  const icon = <TaskTypeIcon type={item.type} size={chip ? 13 : 14} />;
+  const icon = <TaskTypeIcon type={item.type} size={14} />;
   const className = `${chip ? 'agt-type-chip' : 'agt-type-tile'} is-${item.type}`;
   if (onToggle === undefined) {
     return <span className={className} title={label}>{icon}{chip && label}</span>;
   }
   return (
-    <button type="button" className={className} title={label} aria-pressed={checked} aria-label={`${checked ? 'Deselect' : 'Select'} ${item.title}`}
+    <button type="button" className={className} title={`${checked ? 'Deselect' : 'Select'} · ${label}`} aria-pressed={checked} aria-label={`${checked ? 'Deselect' : 'Select'} ${item.title}`}
       onClick={(event) => { event.stopPropagation(); onToggle(); }}>
       <span className="agt-type-glyph">{icon}</span>
       <span className="agt-type-check" aria-hidden="true"><Check size={12} /></span>
@@ -154,7 +154,7 @@ export function TaskItemCard({ item, now, you = 'Y', selecting, checked, onOpen,
       <TaskSourceLink source={item.source} selecting={selecting} />
       {item.state.reason !== null && <div className="agt-item-card__needs"><span aria-hidden="true" />{item.state.reason}</div>}
       {item.message !== null && (
-        <div className="card-box agt-item-card__message">
+        <div className="agt-item-card__message">
           <Speaker message={item.message} you={you} />
           <div className="agt-item-card__said">
             <div className="agt-item-card__who"><span>{item.message.who}</span> · {relativeTime(item.message.at, { suffix: false, now })}</div>

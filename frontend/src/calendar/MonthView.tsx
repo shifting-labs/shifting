@@ -159,7 +159,7 @@ function MonthPanel({ day, data, now, meetings, reminders, showWork, onOpenDay }
         {sameMonth(day, data.today) && <span className="cal-muted">so far</span>}
       </div>
       {counts.length > 0 && (
-        <div className="cal-counts is-wide">
+        <div className="cal-counts">
           {counts.map(count => {
             const Icon = count.icon;
             return (

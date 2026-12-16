@@ -22,7 +22,8 @@
 .app-sidebar__running-item { flex-shrink: 0; }
 .app-sidebar__running-item > span:nth-child(2) { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-sidebar__running-status { display: inline-flex; flex: 0 0 auto; color: var(--muted-foreground); }
-.app-sidebar__running-item.is-running .app-sidebar__running-status { color: var(--info-text); }
+/* The moving label signals progress. With Reduce Motion the same row gets a static status glyph instead. */
+.app-sidebar__running-item.is-running .app-sidebar__running-status { display: none; color: var(--info-text); }
 .app-sidebar__running-item.is-completed .app-sidebar__running-status { color: var(--success-text); }
 .app-sidebar__running-item.is-failed .app-sidebar__running-status { color: var(--destructive); }
 .app-sidebar__running-item.is-blocked .app-sidebar__running-status { color: var(--warning-text); }
@@ -40,7 +41,7 @@
 .task-row__body { display: flex; flex: 1; min-width: 0; flex-direction: column; }
 .task-row__l1 { display: flex; min-width: 0; align-items: center; gap: var(--left-nav-row-gap); }
 .task-row__l1 > .app-sidebar__label:first-child { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.task-row__time { display: none; flex: none; color: var(--muted-foreground); font-size: 12px; }
+.task-row__time { display: none; flex: none; color: var(--muted-foreground); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
 .task-row__wait { display: inline-flex; flex: none; color: var(--warning-text); }
 .task-row__l2 { display: flex; min-width: 0; align-items: center; gap: 8px; overflow: hidden; color: var(--muted-foreground); font-size: 12px; line-height: 16px; white-space: nowrap; }
 .task-row.has-fold .task-row__l2 { padding-right: 40px; }
@@ -48,12 +49,14 @@
 .task-row__fact > svg { width: 12px; height: 12px; }
 .task-row__fact.is-running { color: var(--info-text); }
 .task-row__fact.is-waiting { color: var(--warning-text); }
-.task-row__fold { position: absolute; right: 2px; bottom: 6px; display: inline-flex; align-items: center; gap: 1px; height: 18px; padding: 0 5px; border: 0; border-radius: var(--radius-sm); background: var(--muted); color: var(--foreground); font: inherit; font-size: var(--font-size-sm); cursor: pointer; }
-.task-row__fold > svg { width: 12px; height: 12px; }
-.task-row__fold .task-row__dot { position: absolute; top: -2px; right: -2px; margin: 0; }
+.task-row__fold { position: absolute; right: 2px; top: 24px; display: inline-flex; justify-content: center; align-items: center; gap: 2px; min-width: 32px; height: 24px; padding: 0 4px; border: 0; border-radius: var(--control-radius); background: transparent; color: var(--muted-foreground); font: inherit; font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; cursor: pointer; }
+.task-row__fold > svg { width: 14px; height: 14px; }
+.task-row__fold .task-row__dot { position: absolute; top: 1px; right: 0; margin: 0; }
+.task-row__fold:hover, .task-row__menu:hover { background: var(--background); color: var(--foreground); }
+.task-row__fold:focus-visible, .task-row__menu:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .task-row__menu-host { position: absolute; top: 4px; right: 4px; anchor-scope: --task-menu; }
 .task-row__menu { anchor-name: --task-menu; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-sm); background: var(--sidebar-accent); color: var(--muted-foreground); cursor: pointer; opacity: 0; }
-.task-row__menu:hover { color: var(--foreground); }
+.task-row.has-fold:not(.is-compact) .task-row__menu-host { top: 0; }
 .task-row__menu > svg { width: 14px; height: 14px; }
 .task-row:hover .task-row__menu, .task-row:focus-within .task-row__menu, .task-row__menu[aria-expanded="true"],
 .task-section-head:hover .task-row__menu, .task-section-head:focus-within .task-row__menu { opacity: 1; }
@@ -79,12 +82,12 @@
 .task-finished:is(:hover, :focus-within):has(.task-row__menu) > .task-finished__open { padding-right: 34px; }
 .task-section-head { position: relative; }
 .task-section-head__menu { top: 50%; transform: translateY(-50%); }
-/* One clean line: kind, title and state. The fold chip gives way to the menu under the pointer. */
+/* Keep the disclosure under the pointer when the row's menu appears beside it. */
 .task-row.is-compact > .app-sidebar__item { align-items: center; }
-.task-row.is-compact.has-fold:not(:hover, :focus-within) > .app-sidebar__item { padding-right: 44px; }
-.task-row.is-compact .task-row__fold { top: 50%; bottom: auto; transform: translateY(-50%); }
+.task-row.is-compact.has-fold > .app-sidebar__item { padding-right: 44px; }
+.task-row.is-compact .task-row__fold { top: 50%; height: var(--control-height-sm); transform: translateY(-50%); }
 .task-row.is-compact .task-row__menu-host { top: 50%; transform: translateY(-50%); }
-.task-row.is-compact:hover .task-row__fold, .task-row.is-compact:focus-within .task-row__fold { visibility: hidden; }
+.task-row.is-compact.has-fold .task-row__menu-host { right: 44px; }
 /* Settings' preview of a row style: the same rows on the sidebar's ground. */
 .task-preview { display: flex; width: 248px; flex-direction: column; padding: 6px; border-radius: var(--radius-md); background: var(--sidebar); pointer-events: none; }
 
@@ -115,4 +118,5 @@
 @media (prefers-reduced-motion: reduce) {
   .app-sidebar__label.is-working { color: inherit; }
   .app-sidebar__shimmer { display: none; }
+  .app-sidebar__running-item.is-running .app-sidebar__running-status { display: inline-flex; }
 }

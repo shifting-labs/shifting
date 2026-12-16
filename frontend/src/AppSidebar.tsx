@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import {
   Activity, Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDot, CircleUser, Gauge, Globe, KeyRound,
   FolderGit2, Keyboard, ListChecks, ListFilter, PanelLeft, ScrollText, Search, Settings, SquareCheck,
@@ -39,6 +39,7 @@ import { PinnedTaskBranch, pinIsWorking, pinItems, RunningTaskList, useAllRunnin
 import { NavRow, type NavRowProps } from './NavRow';
 import { linkItems, storedPullUrl } from './WorkRowMenu';
 import Avatar from './Avatar';
+import { SelectPill } from './settings/primitives';
 import { useUserProfile } from './settings/ProfilePage';
 
 /** What the sidebar needs to be the settings window's nav. Absent on every other page. */
@@ -141,7 +142,6 @@ export default function AppSidebar({
   settings?: SettingsNav;
 }) {
   const [query, setQuery] = useState('');
-  const [pickerOpen, setPickerOpen] = useState(false);
   const me = useUserProfile(settings?.github === true);
   const [pinsExpanded, setPinsExpanded] = useState(true);
   const pinnedItems = usePinnedItems();
@@ -170,14 +170,11 @@ export default function AppSidebar({
     || (task.kind === 'REVIEW' || task.kind === 'CI_FIX') && task.status === 'COMPLETED' && onRow(task, pullRows)
     || removedFromRunning(task, removed)).map(task => task.id));
   const found = shownPins.length + shownTasks.filter(task => runningIds.has(task.id) && !leftOut.has(task.id)).length + focus.length + retiring.length;
-  const pickerMenu = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (pickerOpen) pickerMenu.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [pickerOpen]);
-
+  const settingsSearch = useRef<HTMLInputElement>(null);
   const row = ({ key, ...props }: NavRowProps & { key: string }) => <NavRow key={key} {...props} />;
 
   const settingsBody = settings === undefined ? null : (() => {
+    const search = query.trim().toLowerCase();
     const visible = SETTINGS_ENTRIES.filter(entry => matchesSearch(entry, query));
     const picked = settings.workspaces.find(candidate => candidate.id === settings.workspaceId)
       ?? settings.workspaces[0]
@@ -194,11 +191,19 @@ export default function AppSidebar({
         <div className="app-sidebar__search">
           <Search size={14} aria-hidden="true" />
           <input
+            ref={settingsSearch}
             value={query}
-            placeholder="Search"
+            placeholder="Search settings"
             aria-label="Search account and settings"
             onChange={event => setQuery(event.target.value)}
+            onKeyDown={event => {
+              if (event.key === 'Escape' && query) { event.preventDefault(); setQuery(''); }
+            }}
           />
+          {query && <button type="button" className="work-filter__clear" aria-label="Clear settings search"
+            onClick={() => { setQuery(''); settingsSearch.current?.focus(); }}>
+            <X size={14} aria-hidden="true" />
+          </button>}
         </div>
         <nav className="app-sidebar__nav app-sidebar__nav--scroll" aria-label="Settings navigation">
           {SETTINGS_GROUPS.map(group => {
@@ -209,39 +214,16 @@ export default function AppSidebar({
                 {group !== 'Account' && <div className="app-sidebar__brand">{group}</div>}
                 {group === 'Workspace' && (
                   <div className="app-sidebar__picker">
-                    <button
-                      type="button"
-                      className="setw-ws-button"
-                      aria-label="Workspace being edited"
-                      aria-expanded={pickerOpen}
-                      disabled={settings.workspaces.length === 0}
-                      onClick={() => setPickerOpen(open => !open)}
-                    >
-                      {picked === null
-                        ? <span className="setw-avatar" aria-hidden="true">?</span>
-                        : <RepoAvatar github={picked.hostingServer.provider !== 'GITLAB'} owner={picked.selectedOwner} repo={picked.selectedRepo} size={19} />}
-                      <span className="setw-ws-name">
-                        {picked === null ? 'No workspace' : `${picked.selectedOwner}/${picked.selectedRepo}`}
-                      </span>
-                      <ChevronDown size={12} aria-hidden="true" />
-                    </button>
-                    {pickerOpen && (
-                      <div className="setw-menu is-left is-full" role="listbox" ref={pickerMenu}>
-                        {settings.workspaces.map(candidate => (
-                          <button
-                            type="button"
-                            key={candidate.id}
-                            role="option"
-                            aria-selected={candidate.id === picked?.id}
-                            className="setw-menu-item"
-                            onClick={() => { setPickerOpen(false); settings.onWorkspace(candidate.id); }}
-                          >
-                            <RepoAvatar github={candidate.hostingServer.provider !== 'GITLAB'} owner={candidate.selectedOwner} repo={candidate.selectedRepo} size={19} />
-                            <span className="setw-menu-label">{candidate.selectedOwner}/{candidate.selectedRepo}</span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
+                    <SelectPill ariaLabel="Workspace being edited" align="left" disabled={picked === null}
+                      value={picked?.id ?? ''}
+                      label={picked === null ? 'No workspace' : picked.selectedOwner + '/' + picked.selectedRepo}
+                      icon={picked && <RepoAvatar github={picked.hostingServer.provider !== 'GITLAB'} owner={picked.selectedOwner} repo={picked.selectedRepo} size={19} />}
+                      options={settings.workspaces.map(candidate => ({
+                        value: candidate.id,
+                        label: candidate.selectedOwner + '/' + candidate.selectedRepo,
+                        icon: <RepoAvatar github={candidate.hostingServer.provider !== 'GITLAB'} owner={candidate.selectedOwner} repo={candidate.selectedRepo} size={19} />,
+                      }))}
+                      onSelect={settings.onWorkspace} />
                   </div>
                 )}
                 {entries.map(entry => entry.section === 'profile' ? (
@@ -259,6 +241,7 @@ export default function AppSidebar({
                   key: entry.section,
                   label: entry.label,
                   icon: SETTINGS_ICONS[entry.section],
+                  meta: entry.label.toLowerCase().includes(search) ? undefined : entry.rows.find(label => label.toLowerCase().includes(search)),
                   active: entry.section === settings.section,
                   onClick: () => settings.onSection(entry.section),
                 }))}
@@ -388,7 +371,7 @@ function WorkListToggle({ hidden, settings, onToggle }: { hidden: boolean; setti
   const list = settings ? 'the settings list' : 'your work';
   const label = `${hidden ? 'Show' : 'Hide'} ${list}${hidden && waiting > 0 ? `, ${waiting} need you` : ''}`;
   return (
-    <button type="button" className="app-sidebar__toggle work-toggle" aria-label={label} title={`${label} (⌃⌘S)`} onClick={onToggle}>
+    <button type="button" className="app-sidebar__toggle work-toggle" aria-label={label} aria-expanded={!hidden} title={`${label} (⌃⌘S)`} onClick={onToggle}>
       <PanelLeft aria-hidden="true" />
       {hidden && waiting > 0 && <span className="work-toggle__dot" aria-hidden="true" />}
     </button>

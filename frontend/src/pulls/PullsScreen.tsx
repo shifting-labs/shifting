@@ -49,7 +49,7 @@ import PullBrief from './PullBrief';
 import { takePullChanges } from './changesRequest';
 import type { AgentReviewDto, ReviewDraftDto, ReviewEvent } from './agent-review/contracts';
 import { draftCommentCommit, latestReviewDraft, mergeReviewFindings, openFindings, pendingDraftCount, reviewStatus, reviewWithDraft } from './agent-review/model';
-import { PanelViewButtons, TaskTitleMenu, VIEW_ICONS, type PanelView } from '../agents/TaskTopBar';
+import { TaskTitleMenu } from '../agents/TaskTopBar';
 import { RelatedPrSwitcher, sameRelated, useRelatedPullRequests } from '../agents/RelatedPullRequests';
 import PullSearchBar from './PullSearchBar';
 import BetterWordsButton from './BetterWordsButton';
@@ -1051,11 +1051,10 @@ function PullsContent({
     <div className={`pulls-page${overlay ? ' pulls-page--overlay' : ''}${reviewWorkspace === undefined ? '' : ' pulls-page--review-workspace'}`}
       ref={overlayRef}
       role={overlay ? 'dialog' : undefined}
-      aria-modal={overlay && !zoom.page ? true : undefined}
       data-navigation-layer={overlay ? true : undefined}
       aria-label={overlay ? `Pull request ${initialPr?.repo} #${initialPr?.number}` : undefined}
       tabIndex={overlay ? -1 : undefined}>
-      {!singlePullRequest && <section className="pulls-list">
+      {!singlePullRequest && <section className="pulls-list" inert={detailZoomed}>
         <header className="pulls-toolbar" ref={toolbar}>
           <PullFilterTabs
             tab={tab}
@@ -1408,12 +1407,23 @@ export function PullDetailHeader({
   // A draft staged in Overview must also be sendable from the regular pane.
   const reviewInBar = zoom !== undefined || tab === 'code'
     || (tab === 'overview' && (pendingComments.length > 0 || pendingDraftCount(review?.draft ?? null) > 0 || !!review?.draft?.body.trim()));
-  const views: PanelView[] = [
-    { key: 'overview', label: pr === null ? 'Pull request' : `Pull request #${pr.number}`, icon: VIEW_ICONS.pr },
-    { key: pr === null ? 'changes' : 'files', label: 'Changes', icon: VIEW_ICONS.changes },
-    { key: 'review', label: 'Summary', icon: VIEW_ICONS.summary },
-    { key: 'code', label: 'Tears of time', icon: VIEW_ICONS.code, disabled: codeAvailable ? undefined : 'Watch this repository to explore its code' },
+  const views: { key: HeaderTab; label: string; name?: string; title?: string; disabled?: string }[] = [
+    { key: 'overview', label: 'Pull request', name: pr === null ? undefined : `Pull request #${pr.number}` },
+    { key: pr === null ? 'changes' : 'files', label: 'Changes' },
+    { key: 'review', label: 'Summary' },
+    { key: 'code', label: 'Code', title: 'Explore code in Tears of time', disabled: codeAvailable ? undefined : 'Watch this repository to explore its code' },
   ];
+  const active = changesSelected && pr !== null ? 'files' : tab;
+  const moveView = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const tabs = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]:not([aria-disabled="true"])')];
+    const index = tabs.findIndex(button => button === event.target);
+    if (index < 0 || event.altKey || event.ctrlKey || event.metaKey) return;
+    const target = tabKeyTarget(event.key, index, tabs.length);
+    if (target === null) return;
+    event.preventDefault();
+    tabs[target].focus();
+    tabs[target].click();
+  };
   const findings = review === null || reviewChip?.busy ? 0 : openFindings(review).filter(finding => finding.state === 'OPEN').length;
   const head = useRef<HTMLElement>(null);
   usePointTarget(head, pr === null ? null : { kind: 'pull', ref: pullRef(pr.repo, pr.number), label: `#${pr.number} ${detail?.title ?? pr.title}` });
@@ -1428,7 +1438,10 @@ export function PullDetailHeader({
     const sized = new ResizeObserver(() => {
       const style = getComputedStyle(bar);
       const given = ASK_BAR_ROOM + (parseFloat(style.getPropertyValue('--ask-pills-width')) || 0) - (parseFloat(style.paddingRight) || 0);
-      setNarrow(title.getBoundingClientRect().right - bar.getBoundingClientRect().left - given < TITLE_FITS);
+      const bounds = title.getBoundingClientRect();
+      // A wrapped action returns space to the title, making a crowded bar look wide again.
+      const wrapped = bar.lastElementChild !== null && bar.lastElementChild.getBoundingClientRect().top >= bounds.bottom;
+      setNarrow(wrapped || bounds.right - bar.getBoundingClientRect().left - given < TITLE_FITS);
     });
     sized.observe(bar);
     sized.observe(title);
@@ -1436,7 +1449,7 @@ export function PullDetailHeader({
   }, []);
   return (
     <header ref={head} className={`pull-detail__header pull-detail__header--bar${narrow ? ' is-narrow' : ''}`}>
-      <div className="tb-panel pull-detail__bar" role="tablist" aria-label="Pull request views">
+      <div className={`tb-panel pull-detail__bar${tab === 'overview' && detail !== null ? ' is-overview' : ''}`}>
         {pr !== null && <>
           <RepoCrumb repo={pr.repo} label={pr.repo.split('/')[1]} size={16} radius={4} className="tb-repo" />
           <span className="tb-slash" aria-hidden="true">/</span>
@@ -1461,11 +1474,8 @@ export function PullDetailHeader({
           </Button>
           {onZoom !== undefined && zoom === undefined && <Button variant="ghost" size="icon-sm" className="tb-icon" type="button" title="Open larger · Esc returns"
             aria-label="Zoom pull request details" onClick={onZoom}><Maximize2 aria-hidden="true" /></Button>}
-          <span className="tb-sep" aria-hidden="true" />
         </>}
-        <PanelViewButtons views={views} active={tab === 'changes' && pr !== null ? 'files' : tab ?? ''} onSelect={key => onTab(key as HeaderTab)} />
-        {/* With no links, this divider shows only while the host's slot holds a tab (top-bar.css hides it beside an empty slot). */}
-        {((developerTask != null) || (review !== null && agent !== 'reviewer') || agentTab !== undefined) && <span className="tb-sep" aria-hidden="true" />}
+        {(developerTask != null || (review !== null && agent !== 'reviewer')) && <span className="tb-sep" aria-hidden="true" />}
         {developerTask != null && <button type="button" className="tb-link"
           title={`Developer task${developer === null ? '' : ` · ${developer.reason ?? developer.label}`} · opens over this page`}
           onClick={() => zoomReference({ kind: 'task', workspaceId: developerTask.workspaceId, taskId: developerTask.taskId })}>
@@ -1481,7 +1491,6 @@ export function PullDetailHeader({
           {findings > 0 && <span className="tb-reviewer__count">{findings}</span>}
           {reviewChip?.busy === true && <i className="tb-dot is-reviewing" aria-hidden="true" />}
         </button>}
-        {agentTab}
         <span className="tb-gap" />
         {reviewInBar && canReview && detail !== null && <SubmitReviewButton className="sh-btn is-primary" pr={pr}
           detail={detail} review={review} onReviewChange={onReviewChange} pendingComments={pendingComments} onReviewSubmitted={onReviewSubmitted} />}
@@ -1490,6 +1499,18 @@ export function PullDetailHeader({
           : onClose && <Button variant="ghost" size="icon-sm" className="tb-icon" type="button" title="Close (Esc)" aria-label="Close pull request details" onClick={onClose}>
             <X aria-hidden="true" />
           </Button>}
+      </div>
+      <div className="pull-detail__views" role="tablist" aria-label="Pull request views" onKeyDown={moveView}>
+        {views.map(view => (
+          <button key={view.key} type="button" role="tab" className="pull-detail__view"
+            aria-selected={active === view.key} aria-label={view.name ?? view.label}
+            aria-disabled={view.disabled !== undefined} title={view.disabled ?? view.title}
+            tabIndex={active === view.key || (active === null && view.key === 'overview') ? 0 : -1}
+            onClick={view.disabled === undefined ? () => onTab(view.key) : undefined}>
+            {view.label}
+          </button>
+        ))}
+        {agentTab}
       </div>
       {changesSelected && <div className="tb-subrow pull-detail__changes-tools">
         <div className="pull-detail__changes-toolbar" ref={onChangesToolbar} />
@@ -1527,7 +1548,8 @@ export function SubmitReviewButton({ pr, detail, review, onReviewChange, pending
   </>;
 }
 
-function PullActionSheet({ busy, onClose, children, footer }: {
+function PullActionSheet({ number, busy, onClose, children, footer }: {
+  number: number;
   busy: boolean;
   onClose: () => void | Promise<void>;
   children: ReactNode;
@@ -1548,8 +1570,8 @@ function PullActionSheet({ busy, onClose, children, footer }: {
   }}>
     <section className="pr-review-sheet" role="dialog" aria-modal="true" aria-labelledby="pr-review-title">
       <div className="pr-review-sheet__header">
-        <h2 id="pr-review-title">Submit review</h2>
-        <button type="button" aria-label="Close review dialog" disabled={busy} onClick={() => { void onClose(); }}>×</button>
+        <h2 id="pr-review-title">Submit review <span>#{number}</span></h2>
+        <button type="button" aria-label="Close review dialog" disabled={busy} onClick={() => { void onClose(); }}><X size={16} aria-hidden="true" /></button>
       </div>
       <div className="pr-review-sheet__content">{children}</div>
       <footer className="pr-review-sheet__footer">{footer}</footer>
@@ -1771,15 +1793,20 @@ export function ReviewDialog({
     }
   };
 
+  // A restored verdict must stay visible even when a long list of pending threads fills the sheet.
+  const submitLabel = event === 'APPROVE' ? 'Approve' : event === 'REQUEST_CHANGES' ? 'Request changes' : 'Post review';
   return (
-    <PullActionSheet busy={busy} onClose={close} footer={<>
-        {unsavedClose && <button type="button" disabled={busy} onClick={() => { reloadReview(); onClose(); }}>Close without saving</button>}
-        <button type="button" disabled={busy} onClick={() => { void close(); }}>Cancel</button>
+    <PullActionSheet number={detail.number} busy={busy} onClose={close} footer={<>
+        {hasOutgoing && !unconfirmed && <span className="pr-review-sheet__count" role="status">
+          {outgoing.length} pending {outgoing.length === 1 ? 'comment' : 'comments'}
+        </span>}
+        {unsavedClose && <button className="pr-review-sheet__discard" type="button" disabled={busy} onClick={() => { reloadReview(); onClose(); }}>Close without saving</button>}
+        <button type="button" disabled={busy} onClick={() => { void close(); }}>Close</button>
         <button className="is-primary" type="button"
           disabled={busy || unconfirmed || commentEdit !== null || (bodyRequired && !body.trim())}
           title={commentEdit !== null ? 'Save or cancel the comment edit before submitting.' : undefined}
           onClick={() => { void submit(); }}>
-          {submitting ? 'Submitting…' : 'Submit review'}
+          {submitting ? 'Submitting…' : submitLabel}
         </button>
     </>}>
         <div className="pr-review-sheet__tabs" role="tablist">
@@ -1822,6 +1849,26 @@ export function ReviewDialog({
         </div>}
         <BetterWordsButton text={body} textareaRef={bodyRef} repository={detail.repo} workspaceId={review?.workspaceId}
           disabled={busy || reviewSend !== null || bodyPreview} onError={value => setError(value === null ? null : errorMessage(value))} />
+        <div className="pr-review-sheet__verdict" role="radiogroup" aria-label="Review decision">
+          <ReviewChoice
+            disabled={busy || reviewSend !== null}
+            checked={event === 'COMMENT'}
+            title="Comment"
+            description="Submit general feedback without explicit approval."
+            onChange={() => { edited.current = true; setEvent('COMMENT'); }} />
+          {!authored && <ReviewChoice
+            disabled={busy || reviewSend !== null}
+            checked={event === 'APPROVE'}
+            title="Approve"
+            description="Submit feedback and approve merging these changes."
+            onChange={() => { edited.current = true; setEvent('APPROVE'); }} />}
+          {!authored && requestChanges && <ReviewChoice
+            disabled={busy || reviewSend !== null}
+            checked={event === 'REQUEST_CHANGES'}
+            title="Request changes"
+            description="Submit feedback that must be addressed before merging."
+            onChange={() => { edited.current = true; setEvent('REQUEST_CHANGES'); }} />}
+        </div>
         {hasOutgoing && (
           <div className="pr-review-sheet__pending">
             {outgoing.map(({ key, comment, remove, save }) => {
@@ -1873,24 +1920,6 @@ export function ReviewDialog({
             })}
           </div>
         )}
-        <ReviewChoice
-          disabled={busy || reviewSend !== null}
-          checked={event === 'COMMENT'}
-          title="Comment"
-          description="Submit general feedback without explicit approval."
-          onChange={() => { edited.current = true; setEvent('COMMENT'); }} />
-        {!authored && <ReviewChoice
-          disabled={busy || reviewSend !== null}
-          checked={event === 'APPROVE'}
-          title="Approve"
-          description="Submit feedback and approve merging these changes."
-          onChange={() => { edited.current = true; setEvent('APPROVE'); }} />}
-        {!authored && requestChanges && <ReviewChoice
-          disabled={busy || reviewSend !== null}
-          checked={event === 'REQUEST_CHANGES'}
-          title="Request Changes"
-          description="Submit feedback that must be addressed before merging."
-          onChange={() => { edited.current = true; setEvent('REQUEST_CHANGES'); }} />}
         {unconfirmed && <div className="pr-review-sheet__error" role="alert">
           An earlier comment or review is still sending or its delivery is unconfirmed. Check the <a href={detail.htmlUrl ?? undefined}>pull request in your browser</a>.
           {' '}For each unconfirmed one, choose <strong>Confirmed posted</strong> if it is there, or <strong>Confirmed not posted</strong> to return it to pending, then submit your review.
@@ -2022,7 +2051,7 @@ function DetailBody({
 /** The conversation and its private threads, whose view state the key resets for each pull request. */
 function PullConversation({ source, ...overview }: { source?: PrivateThreadSource } & Omit<ComponentProps<typeof PullOverview>, 'privateThreads'>) {
   const privateThreads = usePrivateThreads(source, String(overview.pr.id));
-  return <PullOverview {...overview} privateThreads={privateThreads} />;
+  return <PullOverview {...overview} numberInHeader privateThreads={privateThreads} />;
 }
 
 export function RefreshIcon() {

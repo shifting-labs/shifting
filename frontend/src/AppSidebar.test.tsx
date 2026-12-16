@@ -156,8 +156,8 @@ describe('app sidebar', () => {
   it('hides itself in place of folding to icons, and comes back from the same button in the window row or ⌃⌘S', () => {
     const bar = (hidden: boolean, fullScreen = false) => renderToStaticMarkup(
       <WindowBar fullScreen={fullScreen} folded={hidden} onToggleWorkList={vi.fn()} canGoBack={false} canGoForward onBack={vi.fn()} onForward={vi.fn()} />);
-    expect(bar(false)).toContain('aria-label="Hide your work" title="Hide your work (⌃⌘S)"');
-    expect(bar(true)).toContain('aria-label="Show your work" title="Show your work (⌃⌘S)"');
+    expect(bar(false)).toContain('aria-label="Hide your work" aria-expanded="true" title="Hide your work (⌃⌘S)"');
+    expect(bar(true)).toContain('aria-label="Show your work" aria-expanded="false" title="Show your work (⌃⌘S)"');
     expect(bar(true)).not.toContain('work-toggle__dot');
     for (const markup of [bar(false), bar(true)]) {
       expect(markup).toContain('aria-label="Window controls"');

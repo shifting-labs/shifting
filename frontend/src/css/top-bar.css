@@ -19,8 +19,9 @@
 
 .tb-repo { display: inline-flex; flex: 0 4 auto; min-width: 46px; max-width: 160px; align-items: center; gap: 6px; margin-left: 4px; color: var(--muted-foreground); font-size: 14px; }
 .tb-repo > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-button.tb-repo { padding: 0; border: 0; background: none; }
+button.tb-repo { min-height: 28px; padding: 0; border: 0; background: none; }
 button.tb-repo:hover { color: var(--foreground); }
+button.tb-repo:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .tb-slash { flex: none; color: var(--muted-foreground); }
 .tb-title-host { position: relative; display: inline-flex; flex: 0 1 auto; min-width: 40px; margin-left: -4px; }
 /* The host carries the pull-in: a negative margin on the button itself came off its width and cut the title's last letters. */
@@ -61,10 +62,10 @@ button.tb-split:hover { background: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .tb-state__spin { animation: none; } }
 
 .tb-panel { display: flex; flex: none; min-width: 0; align-items: center; gap: 4px; padding: 0 6px; }
-.tb-view { position: relative; display: inline-flex; flex: none; min-width: 34px; height: 34px; align-items: center; justify-content: center; gap: 4px; padding: 0 8px; border: 0; border-radius: var(--radius-md); background: none; color: var(--foreground); font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.tb-view { position: relative; display: inline-flex; flex: none; min-width: var(--control-height); height: var(--control-height); align-items: center; justify-content: center; gap: 4px; padding: 0 8px; border: 0; border-radius: var(--control-radius); background: none; color: var(--action-foreground); font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; }
 .tb-view > svg { width: 16px; height: 16px; }
-.tb-view:hover:not([aria-disabled="true"]) { background: var(--fill); }
-.tb-view[aria-selected="true"] { background: var(--fill); }
+.tb-view:hover:not([aria-disabled="true"]) { color: var(--foreground); background: var(--fill); }
+.tb-view[aria-selected="true"] { color: var(--foreground); background: var(--selection-fill); }
 .tb-view[aria-disabled="true"] { opacity: 0.4; cursor: default; }
 .tb-view:focus-visible { outline: none; box-shadow: 0 0 0 2px color-mix(in oklab, var(--ring) 50%, transparent); }
 .tb-sep { flex: none; width: 1px; height: 18px; margin: 0 4px; background: var(--border); }
@@ -74,12 +75,12 @@ button.tb-split:hover { background: var(--accent); }
 .tb-dot.is-reviewing { background: var(--info); }
 .tb-dot.is-failed { background: var(--destructive); }
 /* Reserve space for Close so revealing it never shifts the next tab. */
-.tb-extra { display: inline-flex; flex: none; height: 34px; align-items: center; border-radius: var(--radius-md); }
-.tb-extra:is(.is-active, :hover) { background: var(--fill); }
+.tb-extra { display: inline-flex; flex: none; height: var(--control-height); align-items: center; border-radius: var(--control-radius); }
+.tb-extra:hover { background: var(--fill); }
+.tb-extra.is-active { background: var(--selection-fill); }
 .tb-extra > .tb-view:is(:hover, [aria-selected="true"]) { background: none; }
 /* The pull request bar's slot for those views: display: contents puts them in the bar's own row. */
 .tb-slot { display: contents; }
-.tb-sep:has(+ .tb-slot:empty) { display: none; }
 .tb-extra__close { display: grid; place-items: center; visibility: hidden; width: 20px; height: 20px; margin: 0 6px 0 -4px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted-foreground); cursor: pointer; }
 .tb-extra__close > svg { width: 14px; height: 14px; }
 .tb-extra:is(.is-active, :hover, :focus-within) > .tb-extra__close { visibility: visible; }
@@ -105,13 +106,18 @@ button.tb-split:hover { background: var(--accent); }
 /* Renaming shares the row with the state chip instead of pushing it out of the bar. */
 .agt-screen-head.is-topbar .agt-title-edit { flex: 1 1 auto; width: auto; min-width: 80px; height: 28px; box-sizing: border-box; font-size: 14px; }
 
-/* The PR page and the review task wear the same bar: the PR's title opens its menu, then the views, then Developer and Reviewer as labeled links. */
+/* The title bar owns actions. Views stay on their own row even when the page shares space with the browser. */
 /* The bar and the rows under it draw their own rules and insets; the old header's padding and rule would frame them twice. */
 .pull-detail__header.pull-detail__header--bar { display: flex; flex: none; flex-direction: column; min-width: 0; padding: 0; border-bottom: 0; }
 /* Near the window's right edge, the related list opens leftward. */
 .pull-detail__bar .rel-popover { right: 0; left: auto; }
-/* The title takes the free width, so the views and agent links sit at the bar's end; it alone gives way, so the PR number stays whole. */
-.pull-detail__bar .tb-title-host { flex: 1 1 auto; }
+/* Keep the PR number and menu arrow together, even when review actions need a second line. */
+.pull-detail__bar { flex-wrap: wrap; height: auto; padding-block: 4px; border-bottom: 0; }
+.pull-detail__bar .tb-title-host { flex: 1 1 92px; min-width: 92px; }
+.pull-detail__bar:not(:has(button, .tb-repo)) { display: none; }
+/* On the first tab the heading already shows the full title. Keep it in the menu's accessible name. */
+.pull-detail__bar.is-overview .tb-title > span:first-child { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; }
+.pull-detail__bar.is-overview .tb-title__suffix { color: var(--foreground); }
 .pull-detail__bar .rel-switcher-host { flex-shrink: 0; }
 .pull-detail__bar .tb-title-host ~ .tb-gap { flex: none; }
 .tb-title__suffix { flex: none; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }

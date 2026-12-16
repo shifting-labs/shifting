@@ -13,7 +13,7 @@
  */
 import { Button } from '@shifting/ui/slate';
 import { Check, ChevronDown, Plus, X } from 'lucide-react';
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useModalDialog } from '../useModalDialog';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { formatMinuteOfDay, MINUTE_OPTIONS } from './model';
@@ -84,13 +84,40 @@ export function SelectPill({ value, label, icon, options, ariaLabel, quiet, disa
 }) {
   const [open, setOpen] = useState(false);
 
-  const wrap = usePopoverDismiss(() => setOpen(false), false, open);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  const close = () => {
+    setOpen(false);
+    trigger.current?.focus();
+  };
+  const wrap = usePopoverDismiss(event => {
+    if (event.type === 'keydown') close();
+    else setOpen(false);
+  }, false, open);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    trigger.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const selected = list.current?.querySelector<HTMLButtonElement>('[role="option"][aria-selected="true"]:enabled');
+    (selected ?? list.current?.querySelector<HTMLButtonElement>('[role="option"]:enabled'))?.focus();
+  }, [open]);
 
   let lastGroup: string | undefined;
   return (
-    <div className="setw-pill-wrap" ref={wrap}>
+    <div className="setw-pill-wrap" ref={wrap} onBlur={event => {
+      if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+    }}>
       <button
+        ref={trigger}
         type="button"
+        aria-haspopup="listbox"
+        aria-controls={open ? listId : undefined}
+        onKeyDown={event => {
+          if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+          event.preventDefault();
+          setOpen(true);
+        }}
         className={`setw-pill${quiet === true ? ' is-quiet' : ''}`}
         aria-label={ariaLabel}
         aria-expanded={open}
@@ -102,7 +129,18 @@ export function SelectPill({ value, label, icon, options, ariaLabel, quiet, disa
         <ChevronDown size={12} color="var(--muted-foreground)" />
       </button>
       {open && (
-        <div className={`setw-menu${wide === true ? ' is-wide' : ''}${align === 'left' ? ' is-left' : ''}`} role="listbox">
+        <div className={`setw-menu${wide === true ? ' is-wide' : ''}${align === 'left' ? ' is-left' : ''}`}
+          ref={list} id={listId} role="listbox" aria-label={ariaLabel}
+          onKeyDown={event => {
+            if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+            const choices = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="option"]:enabled')];
+            const at = choices.findIndex(choice => choice === event.target);
+            if (at < 0) return;
+            event.preventDefault();
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? choices.length - 1
+              : at + (event.key === 'ArrowDown' ? 1 : -1);
+            choices[(next + choices.length) % choices.length].focus();
+          }}>
           {options.map(option => {
             const heading = option.group !== undefined && option.group !== lastGroup
               ? <div className="setw-menu-group" key={`${option.group}-heading`}>{option.group}</div>
@@ -114,11 +152,12 @@ export function SelectPill({ value, label, icon, options, ariaLabel, quiet, disa
                 <button
                   type="button"
                   role="option"
+                  tabIndex={-1}
                   aria-selected={option.value === value}
                   className="setw-menu-item"
                   disabled={option.disabled}
                   title={option.disabledReason}
-                  onClick={() => { onSelect(option.value); setOpen(false); }}
+                  onClick={() => { onSelect(option.value); close(); }}
                 >
                   {option.icon}
                   <span className="setw-menu-label">{option.label}

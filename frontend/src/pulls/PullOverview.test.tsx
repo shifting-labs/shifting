@@ -397,8 +397,9 @@ describe('PullOverview', () => {
       review={review} onClose={() => {}} onReviewSubmitted={() => {}} />);
 
     expect(html).toContain('>Clarify the cancellation commit message.</textarea>');
-    expect(html).toContain('<input type="radio" name="review-event" checked=""/><span><strong>Request Changes</strong>');
+    expect(html).toContain('<input type="radio" name="review-event" checked=""/><span><strong>Request changes</strong>');
     expect(html).toContain('class="pr-better-words" type="button" aria-busy="false"');
+    expect(html).toContain('class="is-primary" type="button">Request changes</button>');
   });
 
   it('turns a saved change request into a comment where the provider has no change requests', () => {
@@ -409,7 +410,7 @@ describe('PullOverview', () => {
       <ReviewDialog pr={{ ...pullRequest(), origin: 'OTHER' }} detail={detail()} review={review} onClose={() => {}} onReviewSubmitted={() => {}} />
     </PullRequestWorkspaceProvider>);
 
-    expect(html).not.toContain('Request Changes');
+    expect(html).not.toContain('Request changes');
     expect(html).toContain('<input type="radio" name="review-event" checked=""/><span><strong>Comment</strong>');
   });
 
@@ -424,12 +425,12 @@ describe('PullOverview', () => {
     const props: Parameters<typeof ReviewDialog>[0] = { pr: { ...pullRequest(), origin: 'OTHER' }, detail: detail(), review,
       onClose: () => {}, onReviewSubmitted: () => {} };
     const blocked = renderToStaticMarkup(<ReviewDialog {...props} />);
-    expect(blocked).toContain('class="is-primary" type="button" disabled="">Submit review');
+    expect(blocked).toContain('class="is-primary" type="button" disabled="">Request changes');
     expect(blocked).toContain('Add review text to request changes when your comments are on earlier commits.');
 
     review.draft.body = 'Please address the earlier comment.';
     const ready = renderToStaticMarkup(<ReviewDialog {...props} />);
-    expect(ready).toContain('class="is-primary" type="button">Submit review');
+    expect(ready).toContain('class="is-primary" type="button">Request changes');
     expect(ready).not.toContain('Add review text to request changes');
   });
 
@@ -447,7 +448,9 @@ describe('PullOverview', () => {
     const html = renderToStaticMarkup(<ReviewDialog pr={{ ...pullRequest(), origin: 'OTHER' }} detail={detail()} review={review}
       onClose={() => {}} onReviewSubmitted={() => {}} />);
 
-    expect(html).toContain('class="is-primary" type="button">Submit review');
+    const action = { COMMENT: 'Post review', APPROVE: 'Approve', REQUEST_CHANGES: 'Request changes' }[comment.event];
+    expect(html).toContain(`class="is-primary" type="button">${action}</button>`);
+    expect(html).toContain('1 pending comment');
     expect(html).not.toContain('Add review text to request changes');
   });
 
@@ -464,7 +467,7 @@ describe('PullOverview', () => {
     expect(html).toContain('Saved comment');
     expect(html).toContain('class="pr-review-sheet__edit" type="button" disabled=""');
     expect(html).toContain('class="pr-review-sheet__remove" type="button" disabled=""');
-    expect(html).toContain('class="is-primary" type="button" disabled="">Submit review');
+    expect(html).toContain('class="is-primary" type="button" disabled="">Post review');
     expect(html.includes('>Confirmed not posted</button>')).toBe(state === 'UNCERTAIN');
     expect(html.includes('>Confirmed posted</button>')).toBe(state === 'UNCERTAIN');
   });
@@ -479,7 +482,7 @@ describe('PullOverview', () => {
     expect(html).toContain('<input type="radio" disabled="" name="review-event" checked=""/><span><strong>Approve</strong>');
     expect(html).toContain(state === 'UNCERTAIN' ? 'Delivery unconfirmed' : 'Sending…');
     expect(html).toContain('Check the <a href=');
-    expect(html).toContain('class="is-primary" type="button" disabled="">Submit review');
+    expect(html).toContain('class="is-primary" type="button" disabled="">Approve');
     expect(html.includes('>Confirmed posted</button>')).toBe(state === 'UNCERTAIN');
     expect(html.includes('>Confirmed not posted</button>')).toBe(state === 'UNCERTAIN');
   });
@@ -548,8 +551,8 @@ describe('PullOverview', () => {
 
     expect(html).toContain('<strong>Comment</strong>');
     expect(html).not.toContain('<strong>Approve</strong>');
-    expect(html).not.toContain('<strong>Request Changes</strong>');
-    expect(html).toContain('<button class="is-primary" type="button" disabled="">Submit review</button>');
+    expect(html).not.toContain('<strong>Request changes</strong>');
+    expect(html).toContain('<button class="is-primary" type="button" disabled="">Post review</button>');
   });
 
   it('renders the open header, chronological variants, resolved thread and grouped checks', () => {
@@ -1216,7 +1219,7 @@ describe('PullOverview', () => {
     value.labels = names.map(name => ({ name: `label-${name}`, color: 'd4c5f9' }));
 
     const html = renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={value} onRefresh={async () => {}} />);
-    const chips = [...html.matchAll(/<button[^>]*class="pr-meta__chip"[^>]*>(.*?)<\/button>/g)].map(match => match[1]);
+    const chips = [...html.matchAll(/<button[^>]*class="pr-meta__chip"[^>]*>.*?<\/button>/g)].map(match => match[0]);
     expect(chips).toHaveLength(3);
     ['reviewers', 'assignees', 'labels'].forEach((kind, index) => {
       const chip = chips[index];
@@ -1231,9 +1234,10 @@ describe('PullOverview', () => {
       else expect(chip).not.toContain(' other ');
     });
     if (count === 0) {
-      expect(chips[0]).toContain('None');
-      expect(chips[1]).toContain('Assignees');
-      expect(chips[2]).toContain('No labels');
+      ['Reviewers', 'Assignees', 'Labels'].forEach((label, index) => {
+        expect(chips[index]).toContain(`aria-label="Add ${label.toLowerCase()}"`);
+        expect(chips[index]).toContain(`<small>${label}</small>`);
+      });
     }
   });
 
@@ -1386,7 +1390,8 @@ describe('PullOverview', () => {
       onClose={() => {}} />);
 
     expect(html).toContain('class="pulls-page pulls-page--overlay"');
-    expect(html).toContain('role="dialog" aria-modal="true"');
+    expect(html).toContain('role="dialog"');
+    expect(html).not.toContain('aria-modal="true"');
     expect(html).toContain('aria-label="Pull request owner/repo #42"');
     expect(html).toContain('aria-label="Close pull request details"');
     expect(html).toContain('role="status"><span class="pr-skeleton__label">Loading details…</span>');
@@ -1444,7 +1449,7 @@ function captureReviewControls(props: Parameters<typeof ReviewDialog>[0]): { sub
     const footer = view.props.footer;
     captured.controls = {
       submit: footer.props.children.find((child: ReactElement<{ className?: string }>) => child && child.props.className === 'is-primary').props.onClick,
-      close: footer.props.children.find((child: ReactElement<{ children?: unknown }>) => child && child.props.children === 'Cancel').props.onClick,
+      close: footer.props.children.find((child: ReactElement<{ children?: unknown }>) => child && child.props.children === 'Close').props.onClick,
     };
     return view;
   }
@@ -1539,22 +1544,23 @@ describe('the pull request bar', () => {
   }
   const links = (html: string) => [...html.matchAll(/class="tb-link"[^>]*>(?:<svg[^]*?<\/svg>)(Developer|Reviewer)/g)].map(match => match[1]);
 
-  it('names the PR and switches its four views with icons', () => {
+  it('separates named pull request views from title actions', () => {
     const html = header('overview', null);
     expect(html).toContain(`<span>${headerDetail.title}</span><span class="tb-title__suffix">#30304</span>`);
     expect(html).toContain('aria-selected="true" aria-label="Pull request #30304"');
-    for (const view of ['Changes', 'Summary', 'Tears of time']) expect(html).toContain(`aria-selected="false" aria-label="${view}"`);
+    for (const label of ['Pull request', 'Changes', 'Summary', 'Code']) expect(html).toContain(`>${label}</button>`);
+    for (const view of ['Changes', 'Summary', 'Code']) expect(html).toContain(`aria-selected="false" aria-label="${view}"`);
     expect(html).not.toContain('WorkBench');
     // Pin moved into the title menu, beside Open on GitHub.
     expect(html).toContain('role="menuitem">Pin</button>');
     expect(html).toContain('role="menuitem">Open on GitHub</button>');
-    // The overview's PR, Refresh and Open larger sit in the bar before the views, with no row of their own under it.
+    expect(html).toContain('class="pull-detail__views" role="tablist" aria-label="Pull request views"');
     expect(html.indexOf('aria-label="Refresh pull request"')).toBeGreaterThan(html.indexOf('tb-title__suffix'));
     expect(html.indexOf('aria-label="Zoom pull request details"')).toBeLessThan(html.indexOf('aria-label="Pull request #30304"'));
     expect(html).not.toContain('tb-subrow');
     expect(html).not.toContain('Submit review');
     expect(html).not.toContain('pull-detail__merge-action');
-    expect(header('code', null, { codeAvailable: false })).toContain('aria-label="Tears of time" aria-disabled="true" title="Watch this repository to explore its code"');
+    expect(header('code', null, { codeAvailable: false })).toContain('aria-label="Code" aria-disabled="true" title="Watch this repository to explore its code"');
   });
 
   it('puts Submit review beside the diff toolbar in the Changes row', () => {

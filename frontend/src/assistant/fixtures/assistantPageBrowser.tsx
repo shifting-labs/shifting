@@ -127,6 +127,13 @@ async function listsConversationsByDay() {
       'A conversation still answering says Running');
     changeInput(element<HTMLInputElement>('input[aria-label="Search conversations"]'), 'release');
     await until(() => rows().length === 1 && rows()[0].textContent?.includes('Draft the 2.4 release notes') === true, 'Search keeps the titles that match');
+    const search = element<HTMLInputElement>('input[aria-label="Search conversations"]');
+    changeInput(search, 'missing title');
+    await until(() => document.querySelector('.assistant-page__first button') !== null, 'A failed search can be cleared');
+    element<HTMLButtonElement>('.assistant-page__first button').click();
+    await until(() => rows().length === 4 && search.value === '', 'Clear search restores every conversation');
+    changeInput(search, 'release');
+    await until(() => rows().length === 1, 'Filtering again finds the release');
     rows()[0].click();
     await until(() => window.location.hash === '#/assistant/c3', 'A row opens its conversation');
     await until(() => document.querySelector('.assistant-page__title')?.textContent === 'Draft the 2.4 release notes', 'The page shows that conversation');
@@ -140,7 +147,7 @@ async function startsANewConversation() {
     await until(() => pageText().includes('Home waits'), 'The conversation shows');
     element('.assistant-page').dispatchEvent(new KeyboardEvent('keydown', { key: 'n', metaKey: true, bubbles: true, cancelable: true }));
     await until(() => /^#\/assistant\/[0-9a-f-]{36}$/.test(window.location.hash), `⌘N opens a new conversation: ${window.location.hash}`);
-    await until(() => pageText().includes('Ask anything, or say what to get done.'), 'A new conversation starts empty');
+    await until(() => pageText().includes('Ask a question or describe a task.'), 'A new conversation starts empty');
     assert(element('.assistant-page__title').textContent === 'New conversation', 'It is called New conversation until its first words');
   }
   finally { view.dispose(); }

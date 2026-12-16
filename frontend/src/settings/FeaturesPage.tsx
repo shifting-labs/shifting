@@ -24,14 +24,14 @@ import { SelectPill, SettingsCard, SettingsRow, Toggle } from './primitives';
 import { daysPill } from './PersonalPages';
 import { settingsRoute } from './routes';
 
-const DAYS: { day: AgendaDay; letter: string; name: string }[] = [
-  { day: 'MONDAY', letter: 'M', name: 'Monday' },
-  { day: 'TUESDAY', letter: 'T', name: 'Tuesday' },
-  { day: 'WEDNESDAY', letter: 'W', name: 'Wednesday' },
-  { day: 'THURSDAY', letter: 'T', name: 'Thursday' },
-  { day: 'FRIDAY', letter: 'F', name: 'Friday' },
-  { day: 'SATURDAY', letter: 'S', name: 'Saturday' },
-  { day: 'SUNDAY', letter: 'S', name: 'Sunday' },
+const DAYS: { day: AgendaDay; name: string }[] = [
+  { day: 'MONDAY', name: 'Monday' },
+  { day: 'TUESDAY', name: 'Tuesday' },
+  { day: 'WEDNESDAY', name: 'Wednesday' },
+  { day: 'THURSDAY', name: 'Thursday' },
+  { day: 'FRIDAY', name: 'Friday' },
+  { day: 'SATURDAY', name: 'Saturday' },
+  { day: 'SUNDAY', name: 'Sunday' },
 ];
 
 function useFeatureError() {
@@ -104,14 +104,14 @@ function TodayFeature() {
     {error !== null && <div className="setw-error" role="alert">{error}</div>}
     {schedule !== null && (
       <SettingsCard>
-        <SettingsRow title="Working days" subtitle="Other days keep only what people ask of you">
+        <SettingsRow title="Working days" subtitle="On days off, Today shows only requests from others.">
           <span className="setw-days" role="group" aria-label="Working days">
-            {DAYS.map(({ day, letter, name }) => {
+            {DAYS.map(({ day, name }) => {
               const on = schedule.days.includes(day);
               return (
                 <button key={day} type="button" className={`setw-day${on ? ' is-on' : ''}`} aria-pressed={on} aria-label={name} title={name} disabled={busy}
                   onClick={() => save({ ...schedule, days: on ? schedule.days.filter(value => value !== day) : [...schedule.days, day] })}>
-                  {letter}
+                  {name.slice(0, 2)}
                 </button>
               );
             })}
@@ -140,7 +140,7 @@ function AssistantFeature() {
   }, [fail]);
 
   return (
-    <FeatureCard section="Assistant" title="Enable Assistant" subtitle="Task notices stay on when it’s off."
+    <FeatureCard section="Assistant" title="Enable Assistant" subtitle="Turning this off keeps task notifications on."
       error={error} on={setup?.assistantEnabled === true} busy={busy || setup === null}
       onChange={assistantEnabled => {
         if (setup === null) return;
@@ -167,7 +167,7 @@ function AssistantPermissionRows({ onError }: { onError: (failure: unknown) => v
     return () => { current = false; };
   }, [onError]);
 
-  if (value === null) return <div className="setw-row-empty">Loading the Assistant’s switches…</div>;
+  if (value === null) return <div className="setw-row-empty">Loading permissions…</div>;
   const save = (next: AssistantPermissionsDto) => {
     setBusy(true);
     window.bridge.saveAssistantPermissions(next).then(setValue).catch(onError).finally(() => setBusy(false));
@@ -187,7 +187,7 @@ function AssistantPermissionRows({ onError }: { onError: (failure: unknown) => v
       <Toggle label="Assistant can acknowledge and snooze items" on={value.markAttention} disabled={busy}
         onChange={markAttention => save({ ...value, markAttention })} />
     </SettingsRow>
-    <SettingsRow title="Assistant can change pull requests" subtitle="Close, comment, label, approve and more when you ask. Merging stays your click.">
+    <SettingsRow title="Assistant can change pull requests" subtitle="Can close, comment, label, approve and more on request. Assistant can’t merge.">
       <Toggle label="Assistant can change pull requests" on={value.changePullRequests} disabled={busy}
         onChange={changePullRequests => save({ ...value, changePullRequests })} />
     </SettingsRow>
@@ -348,14 +348,14 @@ function VoiceFeature() {
           onSelect={value => saveAutoSend({ ...autoSend, seconds: Number(value) })} />
       </SettingsRow>}
       {choosing && <>
-        <SettingsRow title="I speak">
+        <SettingsRow title="Spoken language">
           <SelectPill quiet ariaLabel="Spoken language" value={spoken ?? ''} label={spokenName ?? 'This Mac’s language'} disabled={busy || translating}
             options={[{ value: '', label: 'This Mac’s language' }, ...languages.spoken.map(language => ({ value: language.id, label: language.name }))]}
             onSelect={value => choose({ spoken: value === '' ? null : value, written })} />
         </SettingsRow>
-        <SettingsRow title="Write it in">
-          <SelectPill quiet ariaLabel="Written language" value={written ?? ''} label={writtenName ?? 'Same as I speak'} disabled={busy || translating}
-            options={[{ value: '', label: 'Same as I speak' }, ...languages.written.map(language => ({ value: language.id, label: language.name }))]}
+        <SettingsRow title="Written language">
+          <SelectPill quiet ariaLabel="Written language" value={written ?? ''} label={writtenName ?? 'Same as spoken'} disabled={busy || translating}
+            options={[{ value: '', label: 'Same as spoken' }, ...languages.written.map(language => ({ value: language.id, label: language.name }))]}
             onSelect={value => choose({ spoken, written: value === '' ? null : value })} />
         </SettingsRow>
       </>}
@@ -368,7 +368,7 @@ const FOCUS_DAYS = [1, 2, 3, 4, 5, 6, 7];
 /** How long untouched work stays in the work list's Focus; it does not depend on the Assistant being on. */
 function FocusWindowCard({ preferences, onChange }: { preferences: AppPreferencesDto | null; onChange: (next: AppPreferencesDto) => void }) {
   return <SettingsCard>
-    <SettingsRow title="Focus window" subtitle="Work you haven't opened or heard from for this long leaves Focus. Its last 3 hours show under Retiring.">
+    <SettingsRow title="Focus window" subtitle="Visits and updates reset the timer. Items move to Retiring for the last 3 hours.">
       {preferences === null ? null : daysPill(preferences.focusWindowDays, FOCUS_DAYS, 'Focus window', days => onChange({ ...preferences, focusWindowDays: days }))}
     </SettingsRow>
   </SettingsCard>;

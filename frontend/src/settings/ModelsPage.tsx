@@ -16,7 +16,7 @@ import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { ProviderIcon } from '../agents/ProviderIcon';
 import type { AgentModelSettingDto, AgentModelType, ModelSettingsDto } from '../types';
-import ProviderRow from './ProviderRow';
+import ProviderRow, { ProvidersHeading } from './ProviderRow';
 import CliAccountsCard, { type CliAccountActions } from './CliAccountsCard';
 import { isAntigravityAccount, isClaudeAccount, isCodexAccount, isDeepSeekKeyLane, providerStatusLabel } from './model';
 import { AddAction, Dialog, Segmented, SelectPill, SettingsCard, SettingsRow, StatusDot, dotTone, type PillOption } from './primitives';
@@ -253,12 +253,10 @@ export default function ModelsPage({ settings, checking, saving = false, error, 
         )}
       </SettingsCard>
 
-      <div className="setw-section"><span className="setw-section-title">Providers</span></div>
+      <ProvidersHeading checkedAt={settings.checkedAt} checking={checking} onCheck={onCheck} />
       <SettingsCard footer={<AddAction label="Add API key" onClick={() => setAddingKey(true)} />}>
         {globalSettings.providers.length === 0 && (
-          <SettingsRow title={checking ? 'Checking providers…' : 'Providers have not been checked yet'}>
-            <Button variant="outline" type="button" className="setw-btn" disabled={checking} onClick={onCheck}>Check</Button>
-          </SettingsRow>
+          <SettingsRow title={checking ? 'Checking providers…' : 'Providers have not been checked yet'} />
         )}
         {globalSettings.providers.filter(provider => !isDeepSeekKeyLane(provider.id) && !isClaudeAccount(provider.id) && !isCodexAccount(provider.id)
           && !isAntigravityAccount(provider.id)).map(provider => (
@@ -278,16 +276,9 @@ export default function ModelsPage({ settings, checking, saving = false, error, 
               </span>
             }
           >
-            {lane !== undefined && <Button variant="outline" type="button" className="setw-btn" disabled={checking} onClick={onCheck}>Check</Button>}
             <Button variant="ghost" type="button" className="setw-btn is-quiet" onClick={() => onRemoveKey(key.alias)}>Remove</Button>
           </SettingsRow>;
         })}
-        {settings.apiKeys.length === 0 && (
-          <SettingsRow
-            title="API keys"
-            subtitle={<span className="setw-status"><StatusDot tone="idle" /><span>None added</span></span>}
-          />
-        )}
       </SettingsCard>
 
       <CliAccountsCard providerName="Codex" providers={globalSettings.providers} checking={checking} onCheck={onCheck}

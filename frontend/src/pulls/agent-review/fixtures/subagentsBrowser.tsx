@@ -151,14 +151,14 @@ export async function run(local = false): Promise<string> {
     button.click();
   };
   const panel = () => host.querySelector<HTMLElement>('.pull-detail > .agt-panel__scroll');
-  const tab = () => host.querySelector('.pull-detail__bar .tb-extra');
+  const tab = () => host.querySelector('.pull-detail__views .tb-extra');
   try {
     flushSync(() => root.render(<ReviewTaskScreen workspaceId={review.workspaceId} reviewId={review.id} browserOpen={false} onBack={() => {}} />));
     for (let attempt = 0; attempt < 60 && host.querySelector('.agt-agent-chip') === null; attempt++) await settle();
     assert(readsBeforeHistory === 1, `The task screen's review read must open the conversation; it read ${readsBeforeHistory} times`);
     const conversation = host.querySelector('.agr-workspace-conversation');
     assert(conversation !== null && tab() === null, 'Subagents must remain a conversation destination until clicked');
-    const slot = fixtureElement<HTMLElement>('.pull-detail__bar .tb-slot', host, 'The bar must hold the conversation slot');
+    const slot = fixtureElement<HTMLElement>('.pull-detail__views .tb-slot', host, 'The bar must hold the conversation slot');
     const divider = slot.previousElementSibling;
     assert(divider === null || !divider.classList.contains('tb-sep') || getComputedStyle(divider).display === 'none', 'An empty slot must not leave a divider');
     assert(!conversation.textContent?.includes('Tracing the blocked writer.'), 'Child messages must stay out of the root transcript');
@@ -169,7 +169,7 @@ export async function run(local = false): Promise<string> {
     icon.dispatchEvent(new MouseEvent('click', { bubbles: true })); await settle();
     assert(tab()?.querySelector('[aria-label="Subagents"][aria-selected="true"]')?.textContent === '3',
       'Clicking the icon must open and select the counted Subagents tab');
-    const bar = fixtureElement<HTMLElement>('.pull-detail__bar', host, 'Missing the pull request bar').getBoundingClientRect();
+    const bar = fixtureElement<HTMLElement>('.pull-detail__views', host, 'Missing the view tabs').getBoundingClientRect();
     const pill = tab()?.getBoundingClientRect();
     assert(pill !== undefined && pill.height === 32 && pill.top >= bar.top && pill.bottom <= bar.bottom && pill.right <= bar.right,
       'The opened tab must sit inside the bar at the height of its views');
@@ -202,7 +202,7 @@ export async function run(local = false): Promise<string> {
     const focusedWidth = inactive.getBoundingClientRect().width;
     assert(getComputedStyle(close).visibility === 'visible' && focusedWidth === width && width === pill.width,
       `Close must be visible without shifting the tab. Active ${pill.width}, inactive ${width}, focused ${focusedWidth}, close ${getComputedStyle(close).visibility}`);
-    click('Tears of time'); await settle();
+    click('Code'); await settle();
     const code = host.querySelector('.pull-detail__code');
     chip('Abort contract', conversation).click(); await settle();
     assert(code !== null && code === host.querySelector('.pull-detail__code') && code.hasAttribute('hidden'),
@@ -213,7 +213,7 @@ export async function run(local = false): Promise<string> {
     assert(tab() !== null && panel()?.textContent?.includes('The failure releases the writer.'), 'A finished chip must reopen a closed tab');
     assert(input.value === 'Keep this unsent question' && window.location.hash === route && subscriptions === 1 && stops === 0,
       'Inspecting agents must preserve the draft and route and reuse exactly one review subscription');
-    click('Tears of time'); await settle();
+    click('Code'); await settle();
     const answer = conversation.querySelector('.agt-answer .agt-md p');
     assert(answer?.firstChild !== null && answer?.firstChild !== undefined, 'Missing the root agent answer');
     const quote = 'releases the writer';

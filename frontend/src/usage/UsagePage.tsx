@@ -13,8 +13,10 @@
  */
 import { Fragment, useEffect, useState, type CSSProperties } from 'react';
 import { RefreshCw } from 'lucide-react';
+import { Button } from '@shifting/ui/slate';
 import type { ModelOptionDto, ProviderUsageDto, TokenUsageDto, UsageAccountDto } from '../types';
 import { modelName } from '../agents/AgentConversation';
+import { settingsRoute } from '../settings/routes';
 import { ProviderIcon } from '../agents/ProviderIcon';
 import { LimitChart } from './LimitChart';
 import { ModelSquares, Punchcard, tokenCount } from './TokenCharts';
@@ -73,10 +75,12 @@ export default function UsagePage() {
       <h1>Usage</h1>
       {checked > 0 && <span className="usage-muted">Checked {new Date(checked).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>}
       <button type="button" className="usage-icon-button" aria-label="Refresh usage" title="Refresh usage (cached for up to a minute)" disabled={loading}
-        onClick={() => setRevision(value => value + 1)}><span className={`sh-spinner${loading ? ' is-spinning' : ''}`}><RefreshCw size={14} /></span></button>
+        onClick={() => setRevision(value => value + 1)}><span className={`sh-spinner${loading ? ' is-spinning' : ''}`}><RefreshCw size={16} aria-hidden="true" /></span></button>
     </div>
     {data === null ? (error
-      ? <div className="usage-empty" role="status">Couldn’t load usage. <button type="button" onClick={() => setRevision(value => value + 1)}>Try again</button></div>
+      ? <div className="usage-empty" role="status">Couldn’t load usage.
+        <Button variant="outline" size="sm" type="button" disabled={loading} onClick={() => setRevision(value => value + 1)}>Try again</Button>
+      </div>
       : <p className="usage-empty" role="status">Loading usage…</p>)
       : <>
         <Limits data={data} now={now} failed={error} />
@@ -89,12 +93,17 @@ function Limits({ data, now, failed }: { data: Loaded; now: number; failed: bool
   const rows = data.accounts.map((account, index) => ({ account, usage: data.usage[index] }));
   const plans = rows.filter(row => !row.account.id.startsWith('api-key-'));
   const keys = rows.filter(row => row.account.id.startsWith('api-key-'));
+  const hasLimits = plans.some(row => (row.usage?.windows.length ?? 0) > 0);
   const columns = Math.max(2, ...plans.map(row => row.usage?.windows.length ?? 0));
   // A failed refresh or a read older than a minute and a half no longer says where use is heading.
   const stale = (usage: ProviderUsageDto) => failed || now - Date.parse(usage.checkedAt) > 90_000;
   return <section aria-label="Plan limits">
-    <div className="setw-section"><span className="setw-section-title">Plan limits</span><span className="setw-section-note">Straight line from the rate so far</span></div>
+    <div className="setw-section">
+      <span className="setw-section-title">Plan limits</span>
+      {hasLimits && <span className="setw-section-note">Projected at the current rate</span>}
+    </div>
     <div className="setw-card usage-card">
+      {rows.length === 0 && <p className="usage-empty">No accounts to report yet. <a className="setw-link" href={settingsRoute('models')}>Manage model accounts</a></p>}
       <div className="usage-lim" style={{ '--usage-columns': columns } as CSSProperties}>
         {plans.map(({ account, usage }) => <Fragment key={account.id}>
           <div className="usage-acct">
@@ -107,7 +116,7 @@ function Limits({ data, now, failed }: { data: Loaded; now: number; failed: bool
             : usage.windows.map(window => <LimitChart key={window.id} window={window} now={now} stale={stale(usage)} />)}
         </Fragment>)}
       </div>
-      {plans.some(row => (row.usage?.windows.length ?? 0) > 0) && <div className="usage-key">
+      {hasLimits && <div className="usage-key">
         <span><i />Used so far</span><span><i className="is-lead" />At this rate</span><span><i className="is-pace" />Even pace</span><span><i className="is-out" />Out until reset</span>
       </div>}
       {keys.map(({ account, usage }) => {
