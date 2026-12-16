@@ -61,6 +61,9 @@ export const taskIdOf = (row: Pick<RecentRowDto, 'type' | 'itemKey'>): string | 
 /** How a pull request is told apart across rows, pins and tasks, whatever the letter case of its repository. */
 export const pullKey = (repo: string, number: number): string => `${repo}#${number}`.toLowerCase();
 
+/** Until Recent records the pull request itself, Focus knows it by repository and number. */
+const pendingPullKey = (repo: string, number: number) => `pr:${pullKey(repo, number)}`;
+
 /** Pinned rows, running tasks and the pull requests Running shows for its tasks already show above Focus. */
 export function shownAbove(row: RecentRowDto, pinned: PinnedItem[], runningTaskIds: ReadonlySet<string>, runningPulls: ReadonlySet<string> = new Set()): boolean {
   const taskId = taskIdOf(row);
@@ -87,7 +90,7 @@ export function focusRows({ rows, opens, tasks, moved, facts = new Map(), remove
   hide: (row: RecentRowDto) => boolean;
 }): { focus: FocusRow[]; retiring: FocusRow[] } {
   const replies = new Map(tasks.flatMap(task => task.endedAt === null ? [] : [[task.id, Date.parse(task.endedAt)] as const]));
-  const pulls = new Map(rows.flatMap(row => row.type === 'PULL_REQUEST' && row.repo !== null && row.number !== null ? [[pullKey(row.repo, row.number), row] as const] : []));
+  const pulls = new Map(rows.flatMap(row => row.type === 'PULL_REQUEST' && row.repo !== null && row.number !== null ? [[pendingPullKey(row.repo, row.number), row] as const] : []));
   // Per item: its latest change, when it joined as something you only read, and its latest touch of any kind.
   const items = new Map<string, { row: RecentRowDto; taskId?: string; changed: number; joined: number; last: number }>();
   const add = (source: RecentRowDto, at: number, last: number, read: boolean) => {
@@ -96,9 +99,13 @@ export function focusRows({ rows, opens, tasks, moved, facts = new Map(), remove
     const pull = task?.pullRequest ?? null;
     // An archived or deleted task leaves; one that opened a pull request is listed as that pull request, merged with its own row.
     if (task?.gone === true && pull === null) return;
-    const own = pull === null || source.repo === null ? undefined : pulls.get(pullKey(source.repo, pull.number));
-    const row: RecentRowDto = pull === null || source.repo === null ? source : { ...source, type: 'PULL_REQUEST', itemKey: own?.itemKey ?? `pr:${source.repo}#${pull.number}`,
-      number: pull.number, title: pull.title, htmlUrl: own?.htmlUrl ?? null, pullRequest: { state: pull.state, draft: pull.draft, queued: false } };
+    let row = source;
+    if (pull !== null) {
+      const key = pendingPullKey(pull.repo, pull.number);
+      const own = pulls.get(key);
+      row = { ...source, type: 'PULL_REQUEST', repo: pull.repo, itemKey: own?.itemKey ?? key, number: pull.number, title: pull.title,
+        htmlUrl: own?.htmlUrl ?? null, pullRequest: { state: pull.state, draft: pull.draft, queued: false } };
+    }
     const known = items.get(row.itemKey);
     const reply = taskId === undefined ? 0 : replies.get(taskId) ?? 0;
     const newer = known === undefined || Date.parse(row.touchedAt) > Date.parse(known.row.touchedAt);
@@ -108,7 +115,8 @@ export function focusRows({ rows, opens, tasks, moved, facts = new Map(), remove
       last: Math.max(known?.last ?? 0, last, reply) });
   };
   for (const row of rows) add(row, Date.parse(row.actedAt ?? row.touchedAt), Date.parse(row.touchedAt), row.reason === 'READ');
-  for (const { row, at } of opens) if (at > now - days * DAY) add(row, at, at, true);
+  // A click before the first dwell still holds the temporary key after Recent gives the pull request its own row.
+  for (const { row, at } of opens) if (at > now - days * DAY) add(pulls.get(row.itemKey) ?? row, at, at, true);
   const window = [...items.values()].flatMap(({ row, taskId, changed, joined, last }) => {
     const activeAt = changed > 0 ? changed : joined;
     const seen = Math.max(activeAt, last);

@@ -361,6 +361,7 @@ final class InteractiveAgentHttpContract
             Optional<JiraSourceResponse> jiraSource) {}
 
     record TaskPullRequestResponse(
+            String repo,
             int number,
             String title,
             String state,

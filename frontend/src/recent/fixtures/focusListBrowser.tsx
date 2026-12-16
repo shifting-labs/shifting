@@ -19,6 +19,7 @@ import type { AgentTaskDto, Bridge, RecentFilterQuery, RecentRowDto } from '../.
 import type { RunningTask } from '../../agents/runningTaskModel';
 import { setPinned } from '../../home/pinned';
 import { refreshRunningTasks } from '../../agents/RunningTasks';
+import { workspaceFixture } from '../../workspaces/fixtures/workspace';
 import { assert, button, changeInput, element, runScenarios, settle, textButton, until } from '../../fixtures/harness';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import '../../index.css';
@@ -234,23 +235,28 @@ async function tasksAsPulls() {
   const trim = (): RunningTask => ({ ...review('r5', 'Trim stale snapshots', 'COMPLETED', 1), pullRequestNumber: null, endedAt: trimEnded });
   const pulls: Record<string, { number: number; title: string }> = { t5: { number: 3152, title: 'Retry stale snapshot reads' }, t6: { number: 77, title: 'Speed up planning for wide joins' } };
   bridge(async () => page([
-    row('t5', 2, 'a', { type: 'TASK', itemKey: 'task:t5', title: 'Retry the snapshot read' }),
+    row('t5', 2, 'a', { type: 'TASK', itemKey: 'task:t5', title: 'Retry the snapshot read', repo: 'contributor/copy' }),
     row('t6', 1, 'a', { type: 'TASK', itemKey: 'task:t6', title: 'Plan wide joins' }),
     row('p77', 1, 'a', { title: 'Speed up planning for wide joins', number: 77 }),
   ]), {
     listRunningTasks: async () => [running, ...reviews, trim()],
+    // A host that predates repository names on linked PRs still knows which repository the fork monitors.
+    getWorkspace: async id => workspaceFixture({ id, topology: 'FORK', selectedRepo: 'copy', monitoredOwner: 'acme', monitoredRepo: 'lakehouse' }),
     getAgentTask: async (id: string) => ({ id, version: 1, archivedAt: null,
       pullRequest: pulls[id] === undefined ? null : { ...pulls[id], state: 'OPEN', draft: false } }) as unknown as AgentTaskDto,
     findStoredPullRequest: async () => null,
     onPullRequestsSynced: () => () => {},
   });
   const fixture = createFixtureRoot();
-  flushSync(() => fixture.root.render(<AppSidebar workspace={null} onOpenRecent={() => {}} pane={{ width: 320, resizing: false, startResize: () => {} }} />));
+  const opened: RecentRowDto[] = [];
+  flushSync(() => fixture.root.render(<AppSidebar workspace={null} onOpenRecent={row => opened.push(row)} pane={{ width: 320, resizing: false, startResize: () => {} }} />));
   const runningNames = () => [...document.querySelectorAll('[aria-label="Running task navigation"] .app-sidebar__running-item')]
     .map(each => each.getAttribute('aria-label')?.split(', ')[0]).toSorted().join('|');
   try {
     await until(() => titles('Focus').includes('Retry stale snapshot reads'), 'A task that opened a pull request shows as that pull request');
     assert(JSON.stringify(titles('Focus')) === '["Retry stale snapshot reads"]', `Focus leaves out task rows and the pull request Running lists: ${titles('Focus').join()}`);
+    button('Retry stale snapshot reads', element('[aria-label="Focus navigation"]')).click();
+    assert(opened[0]?.repo === 'acme/lakehouse' && opened[0].number === 3152 && opened[0].workspaceId === 'a', 'The fork task opens its upstream pull request');
     assert(document.querySelector('[aria-label="Running tasks"] [aria-label^="Plan wide joins, pull request #77"]') !== null, 'Running lists the working task as its pull request');
     assert(runningNames() === 'Add ORC bloom filters|Get CI green on #9|Plan wide joins|Retry stale snapshot reads again|Trim stale snapshots',
       `A finished review or CI fix leaves Running once its pull request has a row; a running one, or one with no row, stays: ${runningNames()}`);

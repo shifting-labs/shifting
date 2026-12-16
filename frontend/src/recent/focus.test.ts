@@ -15,6 +15,7 @@ import { describe, expect, it } from 'vitest';
 import type { RunningTask } from '../agents/runningTaskModel';
 import type { RecentRowDto } from '../types';
 import { DAY, focusDays, focusRows, leftLabel, matchesFilter, pullKey, shownAbove, type FocusRow } from './focus';
+import { recentItemTarget } from './routes';
 
 const HOUR = 3_600_000;
 const now = Date.parse('2026-12-09T12:00:00Z');
@@ -82,7 +83,8 @@ describe('the work list\'s Focus', () => {
 
   it('lists a task that opened a pull request as that pull request, merged with the pull request\'s own row', () => {
     const taskRow = row('t1', 2, { type: 'TASK', itemKey: 'task:t1', title: 'Retry the snapshot read', workspaceId: 'a' });
-    const facts = new Map([['t1', { gone: false, pullRequest: { number: 3152, title: 'Retry stale snapshot reads', state: 'OPEN' as const, draft: false } }]]);
+    const pullRequest = { repo: 'acme/lakehouse', number: 3152, title: 'Retry stale snapshot reads', state: 'OPEN', draft: false };
+    const facts = new Map([['t1', { gone: false, pullRequest }]]);
     const shown = (rows: RecentRowDto[]) => focusRows({ rows, opens: [], tasks: [], moved: new Map(), facts, days: 2, now, hide: () => false }).focus
       .map(item => [item.row.type, item.row.itemKey, item.row.title, item.row.number, item.taskId]);
     expect(shown([taskRow, row('a1', 5)])).toEqual([['PULL_REQUEST', 'pr:acme/lakehouse#3152', 'Retry stale snapshot reads', 3152, 't1'], ['PULL_REQUEST', 'pr:a1', 'a1', 1, undefined]]);
@@ -90,8 +92,23 @@ describe('the work list\'s Focus', () => {
     expect(shown([taskRow, own])).toEqual([['PULL_REQUEST', 'pr:99', 'Retry stale snapshot reads in the scanner', 3152, 't1']]);
     expect(shown([own, taskRow])).toEqual([['PULL_REQUEST', 'pr:99', 'Retry stale snapshot reads in the scanner', 3152, 't1']]);
     // Archived, the task leaves, but the pull request it opened is work of its own.
-    facts.set('t1', { ...facts.get('t1')!, gone: true });
+    facts.set('t1', { gone: true, pullRequest });
     expect(shown([taskRow])).toEqual([['PULL_REQUEST', 'pr:acme/lakehouse#3152', 'Retry stale snapshot reads', 3152, 't1']]);
+  });
+
+  it('opens a fork task’s upstream pull request once, even after its own Recent row arrives', () => {
+    const taskRow = row('t1', 1, { type: 'TASK', itemKey: 'task:t1', repo: 'contributor/copy', workspaceId: 'a', number: null });
+    const pullRequest = { repo: 'upstream/project', number: 42, title: 'Fix the parser', state: 'open', draft: false };
+    const facts = new Map([['t1', { gone: false, pullRequest }]]);
+    const target = { kind: 'pull', repo: 'upstream/project', number: 42, workspaceId: 'a' };
+    const options = { tasks: [], moved: new Map(), facts, days: 2, now, hide: () => false };
+    const [first] = focusRows({ ...options, rows: [taskRow], opens: [] }).focus;
+    expect(recentItemTarget(first.row)).toEqual(target);
+
+    const upstream = row('p42', 2, { itemKey: 'pr:99', repo: 'upstream/project', workspaceId: 'a', title: pullRequest.title });
+    const { focus } = focusRows({ ...options, rows: [taskRow, upstream], opens: [{ row: first.row, at: now }] });
+    expect(focus.map(item => recentItemTarget(item.row))).toEqual([target]);
+    expect(focus[0]).toMatchObject({ taskId: 't1', row: { itemKey: 'pr:99' } });
   });
 
   it('leaves out a pull request that Running lists for its task', () => {

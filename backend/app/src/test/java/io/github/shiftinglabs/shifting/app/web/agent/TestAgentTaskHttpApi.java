@@ -423,6 +423,12 @@ class TestAgentTaskHttpApi
         verify(gitHub).fetchPullRequestIdentities("pat", upstream, fork, branch);
         verify(gitHub).fetchPullRequestIdentities("pat", upstream, fork, worktree.generatedBranch());
         verify(gitHub, never()).fetchPullRequestIdentities("pat", fork, fork, branch);
+
+        // Focus reads the task's linked pull request, which follows the generated branch.
+        saveListed(upstream.fullName(), ImmutableList.of(fetchedPullRequest(upstream.fullName(), 43, worktree.generatedBranch())));
+        JsonNode linked = get("/agent/tasks/" + taskId + "?workspaceId=" + workspaceId).getBody().required("pullRequest");
+        assertThat(linked.required("repo").asText()).isEqualTo(upstream.fullName());
+        assertThat(linked.required("number").asInt()).isEqualTo(43);
     }
 
     private void discoverPullRequest(RepoRef source, FetchedPullRequest summary)
