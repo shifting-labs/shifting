@@ -107,10 +107,11 @@ export function CloseRuleCard({ work, source, onChanged }: {
   const { busy, error, run } = useAsyncAction();
   useEffect(() => setStatus(rule?.status ?? ''), [rule?.status]);
   const jira = source.kind === 'JIRA';
-  const save = (next: { mode?: Mode; status?: string; comment?: boolean }) => run(async () => {
+  const save = (next: { mode?: Mode; status?: string; comment?: boolean; includeUnmerged?: boolean }) => run(async () => {
     const mode = next.mode ?? rule?.mode ?? 'ASK';
     await window.bridge.setWorkItemCloseRule(work.workspaceId, work.id, work.revision, mode === 'OFF' ? null
-      : { mode, status: jira ? (next.status ?? status).trim() || null : null, comment: next.comment ?? rule?.comment ?? true });
+      : { mode, status: jira ? (next.status ?? status).trim() || null : null, comment: next.comment ?? rule?.comment ?? true,
+        includeUnmerged: next.includeUnmerged ?? rule?.includeUnmerged ?? false });
     await onChanged();
   });
   const act = (dismiss: boolean) => run(async () => {
@@ -123,11 +124,13 @@ export function CloseRuleCard({ work, source, onChanged }: {
     <header className="wi-section__head"><h3>When to close {source.label}</h3></header>
     <div className="wi-card wi-close">
       <div className="wi-close__rule">
-        <span>When all linked pull requests merge and linked tasks finish, {jira ? 'move it to' : 'close the issue'}</span>
+        <span>When the work is done and linked tasks finish, {jira ? 'move it to' : 'close the issue'}</span>
         {jira && <input className="wi-input wi-close__status" aria-label="Jira status to move it to" placeholder="Done" value={status} disabled={busy || rule === null}
           onChange={event => setStatus(event.target.value)} onBlur={() => { if (rule !== null && status.trim() !== (rule.status ?? '')) void save({ status }); }} />}
         <label className="wi-check"><input type="checkbox" checked={rule?.comment ?? true} disabled={busy || rule === null}
           onChange={event => void save({ comment: event.target.checked })} />Comment with the pull request links</label>
+        <label className="wi-check"><input type="checkbox" checked={rule?.includeUnmerged ?? false} disabled={busy || rule === null}
+          onChange={event => void save({ includeUnmerged: event.target.checked })} />Also close if all pull requests close without merging</label>
       </div>
       <div className="wi-close__foot">
         <span className="wi-muted" role="status">{closing === null ? `${source.label} stays open until you close it.` : closing.detail}</span>

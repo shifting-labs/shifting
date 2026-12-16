@@ -27,12 +27,21 @@ import io.github.shiftinglabs.shifting.agent.core.store.AgentUnitOfWork;
 import io.github.shiftinglabs.shifting.app.jira.JiraService;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemService;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceIssueService;
+import io.github.shiftinglabs.shifting.core.domain.GoalItem;
+import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
 import io.github.shiftinglabs.shifting.core.domain.HostedIssueSource;
 import io.github.shiftinglabs.shifting.core.domain.IssueEpic;
 import io.github.shiftinglabs.shifting.core.domain.IssueTask;
+import io.github.shiftinglabs.shifting.core.domain.JiraIssueSource;
+import io.github.shiftinglabs.shifting.core.domain.JiraIssueTask;
+import io.github.shiftinglabs.shifting.core.domain.PullRequestIdentity;
+import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssuePage;
+import io.github.shiftinglabs.shifting.core.domain.WorkItem;
+import io.github.shiftinglabs.shifting.core.domain.WorkItemEvent;
+import io.github.shiftinglabs.shifting.core.domain.WorkItemLink;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.store.IssueDevelopmentStore;
 import io.github.shiftinglabs.shifting.core.store.JiraIssueTaskStore;
@@ -89,8 +98,10 @@ class TestIssueDevelopmentService
     private final AgentTask task = mock(AgentTask.class, withSettings().mockMaker(MockMakers.INLINE));
     private final TaskId taskId = TaskId.random();
     private final WorkItemService workItems = mock(WorkItemService.class);
+    private final JiraService jira = mock(JiraService.class);
+    private final JiraIssueTaskStore tickets = mock(JiraIssueTaskStore.class);
     private final IssueDevelopmentService service = new IssueDevelopmentService(sources, issues, workspaces, tasks, taskStore,
-            unitOfWork, remote, Clock.fixed(NOW, ZoneOffset.UTC), turns, workItems, mock(JiraIssueTaskStore.class), mock(JiraService.class));
+            unitOfWork, remote, Clock.fixed(NOW, ZoneOffset.UTC), turns, workItems, tickets, jira);
 
     @BeforeEach
     void setUp()
@@ -120,6 +131,59 @@ class TestIssueDevelopmentService
         when(task.id()).thenReturn(taskId);
         when(task.workspaceId()).thenReturn(Optional.of("workspace"));
         when(tasks.getInteractive("workspace", taskId)).thenReturn(task);
+    }
+
+    @Test
+    void commentsOnlyOnTheAttachedIssueForThePublishedPullRequest()
+    {
+        String id = taskId.toString();
+        linked.set(new IssueTask(id, "workspace", SOURCE, Optional.empty(), NOW));
+        PullRequestIdentity pull = publication(Optional.of(SOURCE), Optional.empty(), true);
+        service.pullRequestPublished(id, pull, () -> "Private notes");
+        service.pullRequestEnded("workspace", "work", "upstream/repo#9", pull.url(), false);
+        service.pullRequestEnded("workspace", "work", "upstream/repo#8", pull.url(), true);
+        linked.set(null);
+        service.pullRequestEnded("workspace", "work", "upstream/repo#8", pull.url(), false);
+        verify(remote).comment("workspace", 7, "Pull request published: " + pull.url());
+        verify(remote).comment("workspace", 7, "Pull request merged: " + pull.url());
+        verify(remote, never()).comment("workspace", 7, "Pull request closed without merging: " + pull.url());
+        verifyNoInteractions(jira);
+    }
+
+    @Test
+    void optingOutOfJiraPublicationStillAllowsOneClosureComment()
+    {
+        String id = taskId.toString();
+        JiraIssueSource ticket = new JiraIssueSource("site", "cloud", "1", "DEMO-1", "https://example.net/browse/DEMO-1", "Filters", "", NOW);
+        when(tickets.findBySource("cloud", "1")).thenReturn(Optional.of(new JiraIssueTask(id, "workspace", ticket, "Implement", NOW)));
+        PullRequestIdentity pull = publication(Optional.empty(), Optional.of(ticket), false);
+        service.pullRequestPublished(id, pull, () -> {
+            throw new AssertionError("Unexpected publication");
+        });
+        verifyNoInteractions(jira);
+        when(workItems.beginComment(any(), anyString(), anyString())).thenReturn(true, false);
+        service.pullRequestEnded("workspace", "work", "upstream/repo#8", pull.url(), false);
+        service.pullRequestEnded("workspace", "work", "upstream/repo#8", pull.url(), false);
+        verify(jira).comment(eq("site"), eq("cloud"), eq("1"), eq("Pull request closed without merging: " + pull.url()), any(), anyString(), eq(Optional.empty()));
+    }
+
+    private PullRequestIdentity publication(Optional<HostedIssueSource> issue, Optional<JiraIssueSource> ticket, boolean publish)
+    {
+        String id = taskId.toString();
+        PullRequestIdentity pull = new PullRequestIdentity(PullRequestRef.of("upstream", "repo", 8), "https://github.com/upstream/repo/pull/8",
+                REPO, "feature", "head", REPO, "main", "base", PullRequestIdentity.State.OPEN, true, "author");
+        WorkItemLink attempt = new WorkItemLink(WorkItemLink.taskIdentity(id), new GoalItem(GoalItemKind.TASK, id, "Task", "Filters", NOW),
+                issue, ticket, Optional.of(new WorkItemLink.PullRequestUpdates(publish, true)));
+        WorkItem work = mock(WorkItem.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(work.id()).thenReturn("work");
+        when(work.workspaceId()).thenReturn("workspace");
+        when(work.links()).thenReturn(ImmutableList.of(attempt));
+        when(work.history()).thenReturn(ImmutableList.of(new WorkItemEvent(WorkItemService.publication(id, "upstream/repo#8"), "", "LINKED", "Published", NOW)));
+        when(workItems.requireItem("workspace", "work")).thenReturn(work);
+        when(workItems.forTask(id)).thenReturn(Optional.of(work));
+        when(workItems.publishedPullRequest(id, pull)).thenReturn(Optional.of(attempt));
+        when(workItems.beginComment(any(), anyString(), anyString())).thenReturn(true);
+        return pull;
     }
 
     @Test

@@ -15,9 +15,12 @@ package io.github.shiftinglabs.shifting.persistence.sqlite.converter;
 
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.core.domain.CloseRule;
+import io.github.shiftinglabs.shifting.core.domain.GoalItem;
+import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
 import io.github.shiftinglabs.shifting.core.domain.WorkItem;
 import io.github.shiftinglabs.shifting.core.domain.WorkItemContextLink;
 import io.github.shiftinglabs.shifting.core.domain.WorkItemEvent;
+import io.github.shiftinglabs.shifting.core.domain.WorkItemLink;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -55,6 +58,22 @@ class TestWorkItemConverter
         String older = converter.convertToDatabaseColumn(original).replace(",\"contextLinks\":[]", "");
         assertThat(older).doesNotContain("contextLinks");
         assertThat(converter.convertToEntityAttribute(older)).isEqualTo(original);
+    }
+
+    @Test
+    void retainsTaskUpdatesWithoutEnablingThemOnOldWork()
+    {
+        GoalItem task = new GoalItem(GoalItemKind.TASK, "task", "Task", "Develop", NOW);
+        WorkItem original = item(WorkItem.Priority.NORMAL, 0, ImmutableList.of(), Optional.empty(), 0)
+                .withLinks(ImmutableList.of(new WorkItemLink("TASK:task", task)))
+                .withCloseRule(Optional.of(new CloseRule(CloseRule.Mode.ASK, Optional.empty(), false)));
+        String older = converter.convertToDatabaseColumn(original).replace(",\"updates\":null", "").replace(",\"includeUnmerged\":false", "");
+        assertThat(older).doesNotContain("updates", "includeUnmerged");
+        assertThat(converter.convertToEntityAttribute(older)).isEqualTo(original);
+        WorkItem configured = original.withCloseRule(Optional.of(new CloseRule(CloseRule.Mode.AUTO, Optional.empty(), false, true)))
+                .withLinks(ImmutableList.of(new WorkItemLink("TASK:task", task, Optional.empty(), Optional.empty(),
+                        Optional.of(new WorkItemLink.PullRequestUpdates(false, true)))));
+        assertThat(converter.convertToEntityAttribute(converter.convertToDatabaseColumn(configured))).isEqualTo(configured);
     }
 
     @Test

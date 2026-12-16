@@ -126,7 +126,7 @@ describe('The whole queue', () => {
   it('queues a close the user asked to decide after people and agents, and never as news', () => {
     const close = { id: 'work-1', workspaceId: 'ws1', isEpic: false, title: 'Timestamp filter fails', kind: 'DEVELOP', acceptanceCriteria: '', completionRule: 'MERGED_DELIVERY',
       state: 'DONE', revision: 3, links: [], contextLinks: [], history: [], createdAt: '2026-12-10T08:00:00Z', updatedAt: '2026-12-10T09:00:00Z', priority: 'NORMAL',
-      blockedBy: [], closing: { rule: { mode: 'ASK', status: null, comment: true }, source: 'DEMO-412', stage: 'READY', detail: 'All linked work is done.', dismissed: false } } as const;
+      blockedBy: [], closing: { rule: { mode: 'ASK', status: null, comment: true, includeUnmerged: false }, source: 'DEMO-412', stage: 'READY', detail: 'All linked work is done.', dismissed: false } } as const;
     const queue = upFrontQueue([decision('question', 2), result('fyi', 1, 'fyi')], [], () => false, null, [], [{ ...close, links: [], contextLinks: [], history: [], blockedBy: [] }]);
     expect(keys(queue)).toEqual(['question', 'close:work-1', 'fyi']);
     expect(queue.filter(card => !isFyi(card))).toHaveLength(2);

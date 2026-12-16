@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.app.workitem;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.shifting.app.agent.IssueDevelopmentService;
 import io.github.shiftinglabs.shifting.app.service.epic.EpicNextWork;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestDetailRefreshed;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRefreshService;
@@ -72,17 +73,20 @@ public class GoalDeliveries
     private final PrDetailStore details;
     private final ObjectProvider<EpicNextWork> next;
     private final ObjectProvider<WorkItemCloser> closer;
+    private final ObjectProvider<IssueDevelopmentService> development;
     private final Executor executor;
 
     @Autowired
     public GoalDeliveries(WorkspaceStore workspaces, ObjectProvider<WorkItemService> work, ObjectProvider<PullRequestRefreshService> refresh, PullRequestStore pullRequests,
-            PrDetailStore details, ObjectProvider<EpicNextWork> next, ObjectProvider<WorkItemCloser> closer)
+            PrDetailStore details, ObjectProvider<EpicNextWork> next, ObjectProvider<WorkItemCloser> closer, ObjectProvider<IssueDevelopmentService> development)
     {
-        this(workspaces, work, refresh, pullRequests, details, next, closer, Executors.newSingleThreadExecutor(Thread.ofVirtual().name("goal-deliveries-", 0).factory()));
+        this(workspaces, work, refresh, pullRequests, details, next, closer, development,
+                Executors.newSingleThreadExecutor(Thread.ofVirtual().name("goal-deliveries-", 0).factory()));
     }
 
     GoalDeliveries(WorkspaceStore workspaces, ObjectProvider<WorkItemService> work, ObjectProvider<PullRequestRefreshService> refresh, PullRequestStore pullRequests,
-            PrDetailStore details, ObjectProvider<EpicNextWork> next, ObjectProvider<WorkItemCloser> closer, Executor executor)
+            PrDetailStore details, ObjectProvider<EpicNextWork> next, ObjectProvider<WorkItemCloser> closer, ObjectProvider<IssueDevelopmentService> development,
+            Executor executor)
     {
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.work = requireNonNull(work, "work is null");
@@ -91,6 +95,7 @@ public class GoalDeliveries
         this.details = requireNonNull(details, "details is null");
         this.next = requireNonNull(next, "next is null");
         this.closer = requireNonNull(closer, "closer is null");
+        this.development = requireNonNull(development, "development is null");
         this.executor = requireNonNull(executor, "executor is null");
     }
 
@@ -122,7 +127,8 @@ public class GoalDeliveries
             try {
                 WorkItemView current = work.getObject().linkRelated(item.workspaceId(), item.id());
                 for (GoalItemView link : current.links()) {
-                    if (link.kind() == GoalItemKind.PULL_REQUEST && link.state() == GoalItemState.WORKING) {
+                    if (link.kind() == GoalItemKind.PULL_REQUEST && (link.state() == GoalItemState.WORKING
+                            || link.state() == GoalItemState.UNKNOWN && published(current, link))) {
                         GoalReferenceReader.NumberedKey pull = GoalReferenceReader.NumberedKey.parse(link.key());
                         refresh.getObject().refreshDetail(pull.repo(), pull.number());
                     }
@@ -147,15 +153,32 @@ public class GoalDeliveries
     void record(Optional<String> pullRequest)
     {
         for (WorkItemView item : open(pullRequest)) {
+            boolean settled = false;
             for (GoalItemView link : item.links()) {
-                if (link.kind() != GoalItemKind.PULL_REQUEST || !pullRequest.map(link.key()::equals).orElse(true)) {
+                if (link.kind() != GoalItemKind.PULL_REQUEST) {
                     continue;
                 }
-                if (link.state() == GoalItemState.MERGED) {
+                boolean ended = link.state() == GoalItemState.MERGED || link.state() == GoalItemState.ENDED;
+                if (!ended && !pullRequest.map(link.key()::equals).orElse(true)) {
+                    continue;
+                }
+                if (ended && published(item, link)) {
+                    try {
+                        link.url().ifPresent(url -> development.getObject().pullRequestEnded(item.workspaceId(), item.id(), link.key(), url, link.state() == GoalItemState.MERGED));
+                    }
+                    catch (RuntimeException failure) {
+                        log.warn("Could not post the outcome of {} on work {}", link.key(), item.id(), failure);
+                    }
+                }
+                if (link.state() == GoalItemState.ENDED) {
+                    recordOnce(item, "unmerged:" + link.key(), "Pull request " + link.label() + " closed without merging: " + link.title());
+                    settled = true;
+                }
+                else if (link.state() == GoalItemState.MERGED) {
                     if (recordOnce(item, "merged:" + link.key(), "Pull request " + link.label() + " merged: " + link.title()) && item.epicId().isPresent()) {
                         next.getObject().merged(item, link.label());
                     }
-                    deliver(item);
+                    settled = true;
                 }
                 else if (link.state() == GoalItemState.WORKING) {
                     recordOnce(item, "opened:" + link.key(), "Pull request " + link.label() + " opened: " + link.title());
@@ -179,7 +202,16 @@ public class GoalDeliveries
                     });
                 }
             }
+            // A single refresh can settle several PRs. Record their outcomes before completion stops tracking the work.
+            if (settled) {
+                deliver(item);
+            }
         }
+    }
+
+    private static boolean published(WorkItemView item, GoalItemView link)
+    {
+        return item.history().stream().anyMatch(event -> event.operationId().startsWith("published:") && event.operationId().endsWith(":" + link.key()));
     }
 
     /** Whether this call recorded it. */
@@ -205,7 +237,7 @@ public class GoalDeliveries
             closer.getObject().closeIfReady(item.workspaceId(), item.id());
         }
         catch (RuntimeException failure) {
-            log.warn("Work {} was not concluded on its merge", item.id(), failure);
+            log.warn("Work {} could not be checked for completion", item.id(), failure);
         }
     }
 

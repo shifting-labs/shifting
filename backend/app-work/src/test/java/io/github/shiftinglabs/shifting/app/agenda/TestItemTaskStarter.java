@@ -31,11 +31,14 @@ import io.github.shiftinglabs.shifting.app.service.settings.AppSettingsService;
 import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemService;
 import io.github.shiftinglabs.shifting.core.domain.WorkItem;
+import io.github.shiftinglabs.shifting.core.domain.WorkItemLink.PullRequestUpdates;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.store.RepositoryIssueStore;
 import io.github.shiftinglabs.shifting.core.store.WorkItemStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
+import io.github.shiftinglabs.shifting.integration.jira.JiraIssue;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockMakers;
 
 import java.nio.file.Path;
@@ -47,14 +50,77 @@ import java.util.UUID;
 
 import static io.github.shiftinglabs.shifting.agent.core.AgentTaskFixtures.created;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
 class TestItemTaskStarter
 {
     private static final Instant NOW = Instant.parse("2026-11-14T09:00:00Z");
+
+    @Test
+    void anUnassignedTicketWaitsForAValidWorkspaceAndAgentBeforeStarting()
+    {
+        InteractiveAgentTaskStarter starter = mock(InteractiveAgentTaskStarter.class);
+        ModelSettingsService models = mock(ModelSettingsService.class);
+        WorkspaceStore workspaces = mock(WorkspaceStore.class);
+        JiraService jira = mock(JiraService.class);
+        JiraIssue ticket = mock(JiraIssue.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(ticket.connectionId()).thenReturn("site");
+        when(ticket.cloudId()).thenReturn("cloud");
+        when(ticket.id()).thenReturn("7");
+        when(ticket.key()).thenReturn("DEMO-7");
+        when(ticket.title()).thenReturn("Remember filters");
+        when(ticket.body()).thenReturn("");
+        when(ticket.updatedAt()).thenReturn(NOW);
+        when(jira.cachedIssue("cloud", "7")).thenReturn(Optional.of(ticket));
+        WorkItemService work = mock(WorkItemService.class);
+        ItemTaskStarter starts = new ItemTaskStarter(starter, models, mock(AppSettingsService.class), workspaces, mock(WorkItemStore.class),
+                mock(RepositoryIssueStore.class), jira, work);
+        String ref = AgendaRefs.jira("cloud", "7");
+        ItemTaskStarter.Options options = starts.options(ref);
+        assertThat(options.workspaceId()).isEmpty();
+        TaskId id = TaskId.random();
+        ItemTaskStarter.Choice choice = new ItemTaskStarter.Choice("ws", "claude", "opus", Optional.of("medium"), DevelopmentAutomation.DEFAULT,
+                new ItemTaskStarter.ItemSettings(options.sourceId(), options.revision(), options.completionRule(),
+                        Optional.of(new PullRequestUpdates(false, true)), Optional.empty()));
+        assertThatThrownBy(() -> starts.startConfigured(ref, choice, id, "start")).hasMessageContaining("no longer watched");
+        when(workspaces.findById("ws")).thenReturn(Optional.of(mock(Workspace.class, withSettings().mockMaker(MockMakers.INLINE))));
+        when(models.get(Optional.of("ws"))).thenReturn(new ModelSettingsService.ModelSettings(ImmutableList.of(), ImmutableList.of(),
+                ImmutableList.of(), ImmutableList.of(), Optional.empty()));
+        assertThatThrownBy(() -> starts.startConfigured(ref, choice, id, "start")).hasMessageContaining("available development agent");
+        verify(jira, never()).assignWorkspace(any(), any(), any(), any());
+
+        when(models.get(Optional.of("ws"))).thenReturn(claude());
+        starts.startConfigured(ref, choice, id, "start");
+        verify(jira).assignWorkspace("site", "cloud", "7", "ws");
+        ArgumentCaptor<InteractiveTaskStart> sent = ArgumentCaptor.forClass(InteractiveTaskStart.class);
+        verify(starter).start(sent.capture(), any(), any(), any());
+        assertThat(sent.getValue().workspaceId()).isEqualTo("ws");
+        assertThat(sent.getValue().jiraSource().orElseThrow().issueId()).isEqualTo("7");
+        assertThat(sent.getValue().defaults().model()).contains("opus");
+        assertThat(sent.getValue().defaults().effort()).contains("medium");
+        assertThat(sent.getValue().laneId().value()).isEqualTo("claude");
+        assertThat(sent.getValue().initialAutomation()).contains(DevelopmentAutomation.DEFAULT);
+
+        InteractiveTaskStart original = sent.getValue();
+        InteractiveTaskStart edited = new InteractiveTaskStart(TaskId.random(), "ws", "Keep the existing filters", original.laneId(), original.defaults(), "custom",
+                original.initialAutomation(), Optional.empty(), original.jiraSource(), Optional.empty(), ImmutableList.of(), ImmutableList.of());
+        starts.startConfigured(edited, choice.itemSettings());
+        verify(starter).start(eq(edited), any(), any(), any());
+        when(ticket.updatedAt()).thenReturn(NOW.plusSeconds(5));
+        assertThatThrownBy(() -> starts.startConfigured(edited, choice.itemSettings())).hasMessageContaining("Refresh the ticket");
+
+        // Once the attempt was persisted it can be replayed even though the ticket has changed.
+        when(work.forTask(edited.taskId().toString())).thenReturn(Optional.of(mock(WorkItem.class, withSettings().mockMaker(MockMakers.INLINE))));
+        starts.startConfigured(edited, choice.itemSettings());
+        verify(starter).start(edited);
+    }
 
     @Test
     void editedPromptReplacesOnlyTheFirstMessageAndKeepsTheItemLink()
@@ -71,10 +137,7 @@ class TestItemTaskStarter
         when(workspaces.findById("ws1")).thenReturn(Optional.of(workspace));
         when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.of("ws1")))
                 .thenReturn(new AgentModelSetting(AgentModelType.DEVELOPMENT, true, "claude", "Claude Code", "opus", "Opus", Optional.empty()));
-        when(models.get()).thenReturn(new ModelSettingsService.ModelSettings(ImmutableList.of(), ImmutableList.of(new ModelSettingsService.Provider("claude", "Claude Code",
-                Optional.empty(), AgentProviderStatus.Readiness.READY, Optional.empty(), "", Optional.empty(),
-                new AgentCapabilities(true, true, true, ImmutableSet.of(AgentPermissionPolicy.AUTO), ImmutableSet.of()), ImmutableList.of(), "opus", "")),
-                ImmutableList.of(), ImmutableList.of(), Optional.empty()));
+        when(models.get()).thenReturn(claude());
         when(settings.developmentAutomation()).thenReturn(new DevelopmentAutomation(true, AutomationLevel.DRAFT_PR, Optional.empty()));
         List<InteractiveTaskStart> sent = new ArrayList<>();
         when(starter.start(any(), any(), any(), any())).thenAnswer(call -> {
@@ -92,5 +155,13 @@ class TestItemTaskStarter
 
         assertThat(sent).extracting(InteractiveTaskStart::message).containsExactly("Only the cart page", canonical.message());
         assertThat(sent).extracting(InteractiveTaskStart::workItemId).containsOnly(Optional.of("work"));
+    }
+
+    private static ModelSettingsService.ModelSettings claude()
+    {
+        return new ModelSettingsService.ModelSettings(ImmutableList.of(), ImmutableList.of(new ModelSettingsService.Provider("claude", "Claude Code",
+                Optional.empty(), AgentProviderStatus.Readiness.READY, Optional.empty(), "", Optional.empty(),
+                new AgentCapabilities(true, true, true, ImmutableSet.of(AgentPermissionPolicy.AUTO), ImmutableSet.of()), ImmutableList.of(), "opus", "")),
+                ImmutableList.of(), ImmutableList.of(), Optional.empty());
     }
 }

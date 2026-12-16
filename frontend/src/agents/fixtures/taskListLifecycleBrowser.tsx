@@ -26,6 +26,7 @@ import AgentTasksView, { useAgentTaskCreation } from '../AgentTasksView';
 import { useTaskAttention } from '../attention';
 import { UNCONFIRMED_REQUEST } from '../contracts';
 import { createPreviewBridge, previewTask } from './previewBridge';
+import { lastTaskStart } from '../taskStartPreferences';
 import { workItemsByTask } from '../taskList';
 
 const noop = () => {};
@@ -74,6 +75,8 @@ async function creationAfterDeparture(departure: 'unmount' | 'switch', replay: b
     await settle();
     await settle();
     assert(opened.length === 0, 'A departed composer must not navigate when its task finishes');
+    assert(lastTaskStart(workspaceId)?.agent.model === requests[0].defaults.model && !lastTaskStart(activeWorkspace),
+      'A late acceptance remembers the original workspace and leaves the new one alone');
     if (departure === 'switch') assert(host.textContent === 'Keep the next workspace draft', 'The old completion must not clear the new workspace draft');
     if (replay) assert(JSON.stringify(requests[0]) === JSON.stringify(requests[1]), 'Reconciliation still replays the accepted identity');
   }
@@ -215,8 +218,12 @@ async function retainedComposer() {
   try {
     show(true);
     await until(() => host.querySelector('textarea[aria-label="Describe a task"]') !== null, 'The retained composer loads');
+    await until(() => host.querySelector('.agt-auto-chip') !== null, 'The workspace automation loads');
+    element<HTMLButtonElement>('.agt-auto-chip', host).click(); await settle();
+    changeInput(element<HTMLInputElement>('.agt-auto-card input[type="range"]', host), '0'); await settle();
     await send('Finish after opening an existing task');
     await until(() => requests.length === 1, 'Creation is pending before the user opens another task');
+    assert(!lastTaskStart(workspaceId), 'Pending sends do not change the last successful choice');
     show(false);
     pending.resolve(previewTask(workspaceId, requests[0].taskId));
     await until(() => host.querySelector('textarea[aria-label="Describe a task"]') !== null, 'The hidden composer settles its completed request');
@@ -226,6 +233,15 @@ async function retainedComposer() {
     await send('Create while this composer stays visible');
     await until(() => opened.length === 1, 'A visible composer opens its accepted task');
     assert(opened[0] === requests[1].taskId, 'Only the visible creation takes over navigation');
+    assert(requests[1].developmentAutomation?.level === 'DRAFT_PR' && lastTaskStart(workspaceId)?.level === 'DRAFT_PR',
+      'The retained Tasks page sends again with the previous selection');
+    await until(() => host.querySelector('.agt-auto-chip') !== null, 'The Tasks page is ready for another draft');
+    bridge.createAgentTask = async () => { throw new Error('Cannot create task'); };
+    element<HTMLButtonElement>('.agt-auto-chip', host).click(); await settle();
+    changeInput(element<HTMLInputElement>('.agt-auto-card input[type="range"]', host), '2'); await settle();
+    await send('Try another step');
+    await until(() => host.textContent?.includes('Cannot create task') === true, 'The rejected send returns to the composer');
+    assert(lastTaskStart(workspaceId)?.level === 'DRAFT_PR', 'A failed start keeps the last successful choice');
   }
   finally { dispose(); }
 }

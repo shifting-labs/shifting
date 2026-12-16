@@ -12,33 +12,51 @@
  * limitations under the License.
  */
 import { useEffect, useState } from 'react';
-import { ConfirmDialog } from '../ConfirmDialog';
 import { developmentDefaults, displayModelName, effortLabel, laneDefaults, laneLabel, laneModels, modelEffort, providerAvailable, providerStatusLabel } from '../settings/model';
 import type { TaskLaunch } from './AgentTasksView';
-import type { ModelProviderDto } from '../types';
+import type { ModelProviderDto, ModelSettingsDto } from '../types';
+import type { PreferredAgent } from './taskStartPreferences';
 
-/** The provider, model and effort a new task starts on: every provider the workspace knows, seeded from the Development default. */
-export function useLaunchChoice(workspaceId: string) {
-  const [providers, setProviders] = useState<ModelProviderDto[] | null>(null);
+export function itemStartProviders(providers: ModelProviderDto[], workspaceId: string) {
+  return providers.filter(provider => provider.capabilities.permissionPolicies.includes('AUTO')
+    && (provider.workspaceId == null || provider.workspaceId === workspaceId));
+}
+
+/** A provider can lose access to the workspace or change its catalog between starts. */
+export function launchDefaults(settings: ModelSettingsDto, workspaceId: string, preferred?: PreferredAgent): PreferredAgent {
+  if (!preferred || !launchReady(itemStartProviders(settings.providers, workspaceId), preferred.laneId, preferred.model)) {
+    return developmentDefaults(settings);
+  }
+  const model = laneModels(settings.providers, preferred.laneId).find(option => option.id === preferred.model);
+  const serviceTier = model?.serviceTiers?.find(tier => tier.id === preferred.serviceTier && tier.name.toLowerCase() === 'fast')?.id;
+  return { ...preferred, effort: preferred.effort === null ? null : modelEffort(model, preferred.effort) || null, serviceTier };
+}
+
+/** Other launchers use Development settings directly. Item starts may have a more recent workspace choice. */
+export function useLaunchChoice(workspaceId: string, preferred?: PreferredAgent) {
+  const [catalog, setCatalog] = useState<{ workspaceId: string; providers: ModelProviderDto[] } | null>(null);
+  const providers = catalog?.workspaceId === workspaceId ? catalog.providers : null;
   const [laneId, setLaneId] = useState('');
   const [model, setModel] = useState('');
   const [effort, setEffort] = useState('');
 
   useEffect(() => {
+    if (!workspaceId) return;
+    setCatalog(null);
     let active = true;
     void window.bridge.getModelSettings(workspaceId)
       .then(settings => {
         if (!active) return;
-        const defaults = developmentDefaults(settings);
-        setProviders(settings.providers);
-        setLaneId(defaults.laneId);
-        setModel(defaults.model);
-        setEffort(defaults.effort ?? '');
+        const initial = launchDefaults(settings, workspaceId, preferred);
+        setCatalog({ workspaceId, providers: settings.providers });
+        setLaneId(initial.laneId);
+        setModel(initial.model);
+        setEffort(initial.effort ?? '');
       })
       // An unreadable catalog offers nothing to choose, which the empty list already says.
-      .catch(() => { if (active) setProviders([]); });
+      .catch(() => { if (active) setCatalog({ workspaceId, providers: [] }); });
     return () => { active = false; };
-  }, [workspaceId]);
+  }, [workspaceId, preferred]);
 
   return {
     providers,
@@ -66,16 +84,6 @@ export function launchReady(providers: ModelProviderDto[] | null, laneId: string
     && laneModels(providers, laneId).some(option => option.id === model);
 }
 
-export default function StartDevelopmentDialog({ workspaceId, issueNumber, onConfirm, onCancel }: {
-  workspaceId: string;
-  issueNumber: number;
-  onConfirm: (launch: TaskLaunch) => void;
-  onCancel: () => void;
-}) {
-  const choice = useLaunchChoice(workspaceId);
-  return <StartDevelopmentChoice issueNumber={issueNumber} {...choice} onConfirm={() => onConfirm(choice.launch)} onCancel={onCancel} />;
-}
-
 type LaunchFieldsProps = {
   providers: ModelProviderDto[] | null;
   laneId: string;
@@ -85,25 +93,6 @@ type LaunchFieldsProps = {
   onSelectModel: (model: string) => void;
   onSelectEffort: (effort: string) => void;
 };
-
-export function StartDevelopmentChoice({ issueNumber, onConfirm, onCancel, ...fields }: LaunchFieldsProps & {
-  issueNumber: number;
-  onConfirm: () => void;
-  onCancel: () => void;
-}) {
-  return (
-    <ConfirmDialog
-      title={`Start development on #${issueNumber}?`}
-      confirmLabel="Start"
-      confirmDisabled={!launchReady(fields.providers, fields.laneId, fields.model)}
-      onConfirm={onConfirm}
-      onCancel={onCancel}
-    >
-      <p>Choose the agent that opens this issue&rsquo;s task. You can still change it before sending the first message.</p>
-      <LaunchFields {...fields} fieldClassName="sh-confirm-dialog__choice" />
-    </ConfirmDialog>
-  );
-}
 
 /** Provider, model and effort selects; a provider that is not set up stays listed, disabled, with its status. */
 export function LaunchFields({ providers, laneId, model, effort, onSelectLane, onSelectModel, onSelectEffort, fieldClassName }: LaunchFieldsProps & {
@@ -120,6 +109,7 @@ export function LaunchFields({ providers, laneId, model, effort, onSelectLane, o
       <label className={fieldClassName}>
         <span>Agent provider</span>
         <select value={laneId} onChange={event => onSelectLane(event.target.value)}>
+          {!providers.some(provider => provider.id === laneId) && <option value={laneId} disabled>Choose an agent</option>}
           {providers.map(provider => {
             const available = providerAvailable(provider.readiness);
             return (
@@ -136,6 +126,7 @@ export function LaunchFields({ providers, laneId, model, effort, onSelectLane, o
       <label className={fieldClassName}>
         <span>Model</span>
         <select value={model} onChange={event => onSelectModel(event.target.value)}>
+          {!models.some(option => option.id === model) && <option value={model} disabled>Choose a model</option>}
           {models.map(option => <option key={option.id} value={option.id}>{displayModelName(option.name)}</option>)}
         </select>
       </label>
@@ -144,6 +135,7 @@ export function LaunchFields({ providers, laneId, model, effort, onSelectLane, o
       <label className={fieldClassName}>
         <span>Effort</span>
         <select value={effort} onChange={event => onSelectEffort(event.target.value)}>
+          {effort === '' && <option value="">Default</option>}
           {efforts.map(option => <option key={option} value={option}>{effortLabel(option)}</option>)}
         </select>
       </label>

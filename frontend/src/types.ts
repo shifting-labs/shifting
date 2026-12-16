@@ -21,7 +21,7 @@ import type { GuideBridge } from './pulls/guide/contracts';
 import type { FocusBreakBackground } from './focus/contracts';
 import type { VoiceBridge } from './dictation/contracts';
 import type { CompanionBridge } from './companion/contracts';
-import type { WorkItemBridge, CreateWorkItem, EpicDraftMessage, EpicDraftReply, EpicJoinDto, EpicRecordDto, WorkItemDto, WorkItemDecision, GoalItemDto, GoalItemKind } from './workitems/contracts';
+import type { CloseRule, CompletionRule, WorkItemBridge, CreateWorkItem, EpicDraftMessage, EpicDraftReply, EpicJoinDto, EpicRecordDto, WorkItemDto, WorkItemDecision, GoalItemDto, GoalItemKind } from './workitems/contracts';
 import type { NoticeSnapshot } from './notices/contracts';
 import type { DigestRequest } from './assistant/results';
 import type { RunningTask } from './agents/runningTaskModel';
@@ -1292,6 +1292,7 @@ export type AgentDevelopmentCiDto = ReturnType<typeof agentContracts.parseAgentD
 export type CiAutofixRunDto = ReturnType<typeof agentContracts.parseCiAutofixRun>;
 
 export type CreateAgentTaskRequest = {
+  itemSettings?: ItemStartChoice['itemSettings'];
   jiraSource?: JiraSourceRequest;
   issueSource?: IssueTaskSourceRequest;
   /** The work item a task without a source is for; the task becomes its attempt. */
@@ -2035,6 +2036,28 @@ export type RecentChangeDto = {
 };
 
 /** Where an agenda item opens: the page that already shows its pull request, issue, ticket, task, review or work item. */
+export type ItemStartOptions = {
+  kind: 'JIRA' | 'ISSUE' | 'WORK';
+  sourceId: string;
+  label: string;
+  workspaceId: string | null;
+  revision: number | null;
+  completionRule: CompletionRule;
+  closeRule: CloseRule | null;
+};
+
+export type ItemStartChoice = {
+  kind: ItemStartOptions['kind'];
+  workspaceId: string;
+  laneId: string;
+  model: string;
+  effort: string | null;
+  automation: DevelopmentAutomationDto;
+  itemSettings: Pick<ItemStartOptions, 'sourceId' | 'revision' | 'completionRule' | 'closeRule'> & {
+    updates: { commentOnPublish: boolean; commentOnClose: boolean } | null;
+  };
+};
+
 export type AgendaTargetDto = {
   kind: 'PULL' | 'ISSUE' | 'JIRA' | 'TASK' | 'REVIEW' | 'WORK';
   workspaceId: string | null;
@@ -3385,7 +3408,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** Sends the fix of the user's own pull request in the queue to its development task: the changes asked for, failing checks or a conflict. */
   fixAgendaItem: (ref: string) => Promise<AgendaDto>;
   /** Starts the task a row suggests, as its item's own Start button does. */
-  startAgendaItem: (ref: string) => Promise<AgendaDto>;
+  itemStartOptions: (ref: string) => Promise<ItemStartOptions>;
+  startAgendaItem: (ref: string, choice: Omit<ItemStartChoice, 'kind'>, update?: boolean) => Promise<AgendaDto>;
   getPicks: () => Promise<PicksDto>;
   getLately: () => Promise<LatelyDto>;
   getRecap: () => Promise<RecapDto>;

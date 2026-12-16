@@ -41,7 +41,6 @@ import io.github.shiftinglabs.shifting.agent.spi.ReviewThreadReply;
 import io.github.shiftinglabs.shifting.app.ci.CiAutofixService;
 import io.github.shiftinglabs.shifting.app.ci.StartCiAutofixCommand;
 import io.github.shiftinglabs.shifting.app.discussion.ReviewFixService;
-import io.github.shiftinglabs.shifting.app.jira.JiraService;
 import io.github.shiftinglabs.shifting.app.review.ReviewRound;
 import io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingConnectionService;
@@ -133,13 +132,13 @@ class TestDevelopmentFollowupCoordinator
     private final Set<String> held = new HashSet<>();
     private final DevelopmentBranchService branches = mock(DevelopmentBranchService.class);
     private final ReviewFixService reviewFixes = mock(ReviewFixService.class);
-    private final JiraService jira = mock(JiraService.class);
+    private final IssueDevelopmentService development = mock(IssueDevelopmentService.class);
     private final PullRequestReplacementStore replacements = mock(PullRequestReplacementStore.class);
     private final TextOnlyHelper helper = mock(TextOnlyHelper.class);
     private final ReviewRound reviewRound = mock(ReviewRound.class);
     private List<ReviewThreadReply> reviewReplies = ImmutableList.of();
     private final DevelopmentFollowupCoordinator coordinator = new DevelopmentFollowupCoordinator(
-            turns, turnStore, git, pending::add, ci, hosting, dispatch, clock, branches, reviewFixes, connections, replacements, jira, helper, reviewRound);
+            turns, turnStore, git, pending::add, ci, hosting, dispatch, clock, branches, reviewFixes, connections, replacements, development, helper, reviewRound);
     private final TaskId taskId = TaskId.random();
     private final TaskWorktree worktree = new TaskWorktree(taskId, "workspace", new RepositoryIdentity("owner", "repo"),
             Path.of("/tmp", taskId.toString()), "shifting/task/" + taskId, BASE);
@@ -699,7 +698,7 @@ class TestDevelopmentFollowupCoordinator
         verify(turns).finishDevelopmentContinuation(taskId, source.id());
         verify(turns, never()).failDevelopmentContinuation(any(), any(), anyString());
         verify(ci, never()).startDevelopment(any(), any(), any(), any());
-        verify(jira).pullRequestPublished(eq(taskId.toString()), eq(pr(HEAD, true).url()), any());
+        verify(development).pullRequestPublished(eq(taskId.toString()), eq(pr(HEAD, true)), any());
     }
 
     @Test
@@ -708,17 +707,17 @@ class TestDevelopmentFollowupCoordinator
         prepare(local(BASE, false), local(HEAD, false), DRAFT_ONLY, true);
         trackedRemote(Optional.empty(), Optional.empty());
         generated(CREATE_DRAFT_PR, true, () -> coordinator.publishDraftPullRequest(taskId.toString(), "Keep selection", "Retain identifiers across refreshes."));
-        doThrow(new IllegalStateException("Jira is unavailable")).when(jira).pullRequestPublished(anyString(), anyString(), any());
+        doThrow(new IllegalStateException("Jira is unavailable")).when(development).pullRequestPublished(anyString(), any(), any());
 
         advance();
 
-        verify(turns).failDevelopmentContinuation(eq(taskId), eq(source.id()), contains("Comment on Jira: Jira is unavailable"));
+        verify(turns).failDevelopmentContinuation(eq(taskId), eq(source.id()), contains("Update work item: Jira is unavailable"));
         verifyCreated(route.headRepository(), route.headBranch(), route.baseBranch(), "Keep selection", "Retain identifiers across refreshes.", true);
-        clearInvocations(writes, jira, turns);
-        doNothing().when(jira).pullRequestPublished(anyString(), anyString(), any());
+        clearInvocations(writes, development, turns);
+        doNothing().when(development).pullRequestPublished(anyString(), any(), any());
         prepare(local(HEAD, false), local(HEAD, false), DRAFT_ONLY, true);
         advance();
-        verify(jira).pullRequestPublished(eq(taskId.toString()), eq(pr(HEAD, true).url()), any());
+        verify(development).pullRequestPublished(eq(taskId.toString()), eq(pr(HEAD, true)), any());
         verifyNoInteractions(writes);
         verify(turns).finishDevelopmentContinuation(taskId, source.id());
     }
@@ -1125,7 +1124,7 @@ class TestDevelopmentFollowupCoordinator
         var rejected = new DevelopmentFollowupCoordinator(turns, turnStore, git, ignored -> {
             throw new RejectedExecutionException("stopped");
         },
-                ci, hosting, dispatch, clock, branches, reviewFixes, connections, replacements, jira, helper, reviewRound);
+                ci, hosting, dispatch, clock, branches, reviewFixes, connections, replacements, development, helper, reviewRound);
         rejected.completed(outcome);
         verify(turns).failDevelopmentContinuation(eq(taskId), eq(source.id()), contains("Could not start"));
     }

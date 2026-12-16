@@ -22,6 +22,7 @@ interface ConfirmDialogProps {
   title: string;
   children: ReactNode;
   confirmLabel: string;
+  extraAction?: ReactNode;
   cancelLabel?: string;
   busy?: boolean;
   confirmDisabled?: boolean;
@@ -30,7 +31,7 @@ interface ConfirmDialogProps {
   onCancel: () => void;
 }
 
-export function ConfirmDialog({ title, children, confirmLabel, cancelLabel = 'Cancel', busy = false, confirmDisabled = false, destructive = false, onConfirm, onCancel }: ConfirmDialogProps) {
+export function ConfirmDialog({ title, children, extraAction, confirmLabel, cancelLabel = 'Cancel', busy = false, confirmDisabled = false, destructive = false, onConfirm, onCancel }: ConfirmDialogProps) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useModalDialog(cancelRef);
   const id = useId();
@@ -54,6 +55,7 @@ export function ConfirmDialog({ title, children, confirmLabel, cancelLabel = 'Ca
       <h2 id={`${id}-title`} className="sh-confirm-dialog__title">{title}</h2>
       <div id={`${id}-body`} className="sh-confirm-dialog__body">{children}</div>
       <div className="sh-confirm-dialog__actions">
+        {extraAction}
         <Button variant="outline" size="sm" ref={cancelRef} type="button" className="sh-button" disabled={busy} onClick={onCancel}>{cancelLabel}</Button>
         <Button variant={destructive ? destructive ? 'destructive' : 'outline' : 'default'} size="sm" type="button" className={`sh-button ${destructive ? 'sh-confirm-dialog__confirm is-destructive' : 'sh-button--primary'}`} disabled={busy || confirmDisabled} onClick={onConfirm}>
           {busy && <span className="sh-spinner is-spinning"><LoaderCircle size={14} className="sh-confirm-dialog__spinner" aria-hidden="true" /></span>}

@@ -22,9 +22,7 @@ import { SourceIcon } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
 import { anyJiraConnected } from '../jira/contracts';
 import Composer from '../Composer';
-import type { TaskLaunch } from '../agents/AgentTasksView';
 import { useAgentAvailability } from '../agents/availability';
-import StartDevelopmentDialog from '../agents/StartDevelopmentDialog';
 import { issueAttentionKey } from '../home/attention';
 import { recordAttentionAction } from '../home/useAttentionVisit';
 import type { NavigationMode } from '../navigationHistory';
@@ -34,7 +32,7 @@ import { workItemRoute, type HostingProviderName, type IssueCard, type UnifiedWo
 import { cardsOf, ISSUE_PAGE, nearListEnd, useIssuePages, type IssueSource } from './issuePages';
 import { KIND_LABELS } from './model';
 import { workspaceAgentTaskRoute, workspaceRoute } from '../workspaces/model';
-import WorkspaceIssuesScreen from '../workspaces/WorkspaceIssuesScreen';
+import WorkspaceIssuesScreen, { IssueStartDialog } from '../workspaces/WorkspaceIssuesScreen';
 import { IssueDevelopmentActions, IssueRow, ListCard } from '../workspaces/IssueRow';
 import { notifyIssueDevelopmentChanged } from '../workspaces/issueDevelopment';
 import { useUnmarkEpic } from '../workspaces/useUnmarkEpic';
@@ -101,13 +99,12 @@ function FilterChip({ name, value, options, onChange }: { name: string; value: s
  * Work items in one list: local work, GitHub and GitLab issues, and Jira tickets. In a workspace (`workspace` set) the list
  * holds that repository's alone and the Jira tab is the workspace's own Jira page; on Home it holds every repository's.
  */
-export default function WorkItemsPage({ workspace, jira, issueNumber = null, onSelectIssue, onStartIssue }: {
+export default function WorkItemsPage({ workspace, jira, issueNumber = null, onSelectIssue }: {
   workspace: WorkspaceDto | null;
   jira?: ReactNode;
   /** In a workspace: the issue the address names. */
   issueNumber?: number | null;
   onSelectIssue?: (number: number, mode: NavigationMode) => void;
-  onStartIssue?: (number: number, launch: TaskLaunch) => void;
 }) {
   const [rows, setRows] = useState<UnifiedWorkItem[] | null>(null);
   const [workspaces, setWorkspaces] = useState<WorkspaceDto[]>(workspace ? [workspace] : []);
@@ -405,7 +402,7 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
               labelColors={metadata[entry.issue.workspaceId]?.labels ?? {}} labelFilter={label} onFilterLabel={value => setLabel(current => current === value ? '' : value)}
               selected={reading(entry.issue)} onPick={() => openIssue(entry.issue)}
               actions={<IssueDevelopmentActions issue={entry.issue} changingEpic={changingEpic} onToggleEpic={() => requestEpic(entry.issue)}
-                onStart={onStartIssue === undefined || !availability.any || entry.issue.workspaceId !== workspace?.id ? undefined : () => setStarting(entry.issue)}
+                onStart={!availability.any ? undefined : () => setStarting(entry.issue)}
                 onViewTask={link => { window.location.hash = workspaceAgentTaskRoute(link.workspaceId, link.taskId); }} />} />
             : <WorkRow key={entry.row.id} row={entry.row} selected={selectedRow?.id === entry.row.id || pane?.kind === 'issue' && entry.row.work === null
               && entry.row.reference?.kind === 'ISSUE' && entry.row.reference.key.toLowerCase() === `${pane.repository}#${pane.number}`.toLowerCase()}
@@ -432,15 +429,14 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
             onCreated={async id => { await reload(); setPane({ kind: 'row', id }); }} />
           : pane?.kind === 'issue'
             ? <WorkspaceIssuesScreen key={`${pane.workspaceId}#${pane.number}`} workspaceId={pane.workspaceId} repository={pane.repository} initialIssueNumber={pane.number}
-              onStartDevelopment={pane.workspaceId === workspace?.id ? onStartIssue : undefined} onChanged={() => { void reread(); }} synced={syncs}
+              onChanged={() => { void reread(); }} synced={syncs}
               onViewTask={link => { window.location.hash = workspaceAgentTaskRoute(link.workspaceId, link.taskId); }} />
             : selectedRow?.work != null && ownerOf !== null
               ? <LocalWorkItems key={selectedRow.work.id} workspace={ownerOf} zoomedItemId={selectedRow.work.id} />
               : <p className="wi-empty">No work item selected.</p>}
       </section>}
     </div>}
-    {starting !== null && onStartIssue !== undefined && <StartDevelopmentDialog workspaceId={starting.workspaceId} issueNumber={starting.number}
-      onCancel={() => setStarting(null)} onConfirm={launch => { setStarting(null); onStartIssue(starting.number, launch); }} />}
+    {starting && <IssueStartDialog workspaceId={starting.workspaceId} repository={starting.repository} number={starting.number} title={starting.title} onCancel={() => setStarting(null)} />}
     {unmarkEpic.dialog}
   </div>;
 }

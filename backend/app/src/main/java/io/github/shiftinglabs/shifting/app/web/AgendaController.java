@@ -18,6 +18,7 @@ import io.github.shiftinglabs.shifting.app.agenda.AgendaSchedule;
 import io.github.shiftinglabs.shifting.app.agenda.AgendaService;
 import io.github.shiftinglabs.shifting.app.agenda.AgendaSettings;
 import io.github.shiftinglabs.shifting.app.agenda.AgendaView;
+import io.github.shiftinglabs.shifting.app.agenda.ItemTaskStarter;
 import io.github.shiftinglabs.shifting.app.agenda.Lessons;
 import io.github.shiftinglabs.shifting.app.agenda.QueueFixes;
 import io.github.shiftinglabs.shifting.core.domain.AgendaDay;
@@ -76,10 +77,25 @@ public class AgendaController
     public record MarkRequest(String ref, Optional<AgendaDay.Mark> mark) {}
 
     @PostMapping("/agenda/today/start")
-    public AgendaView start(@RequestBody PickRequest request)
+    public AgendaView start(@RequestBody StartRequest request)
     {
-        checkText(request.ref(), "ref");
-        return agenda.start(request.ref());
+        return agenda.start(checkText(request.ref(), "ref"), Optional.of(request.choice().toDomain()), request.update());
+    }
+
+    public record StartRequest(String ref, Choice choice, boolean update)
+    {
+        public StartRequest
+        {
+            requireNonNull(choice, "Choose a workspace and agent first");
+        }
+    }
+
+    public record Choice(String workspaceId, String laneId, String model, Optional<String> effort, DevelopmentAutomationDto automation, ItemTaskStarter.ItemSettings itemSettings)
+    {
+        ItemTaskStarter.Choice toDomain()
+        {
+            return new ItemTaskStarter.Choice(workspaceId, laneId, model, effort, automation.toDomain().chosen(), itemSettings);
+        }
     }
 
     public record PickRequest(String ref) {}

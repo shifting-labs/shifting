@@ -28,7 +28,7 @@ import { Archive, ArchiveRestore, Check, Circle, Link2, LoaderCircle, Plus, Tras
 import { DeleteTasksDialog } from './DeleteTasksDialog';
 import { Chevron } from '../Chevron';
 import RepoAvatar from '../RepoAvatar';
-import { INTERACTIVE_LANE_ID, developmentDefaults, displayModelName, isDeepSeekKeyLane, laneDefaults, laneLabel, providerAvailable } from '../settings/model';
+import { INTERACTIVE_LANE_ID, displayModelName, isDeepSeekKeyLane, laneDefaults, laneLabel, providerAvailable } from '../settings/model';
 import { settingsRoute } from '../settings/routes';
 import { getCached, setCached } from '../dataCache';
 import { pollVisible } from '../ide/pollVisible';
@@ -42,6 +42,8 @@ import { TaskSourceAttachment } from './TaskSourceAttachment';
 import { useTaskWorkItem, WorkItemPrompt, type TaskWorkItem } from './WorkItemPrompt';
 import { ProviderIcon } from './ProviderIcon';
 import TaskHeader from './TaskHeader';
+import { launchDefaults } from './StartDevelopmentDialog';
+import { lastTaskStart, rememberTaskStart } from './taskStartPreferences';
 import { AutomationControl } from './AutomationControl';
 import Composer, { ComposerAttachments } from '../Composer';
 import McpServerPicker from './McpServerPicker';
@@ -49,7 +51,7 @@ import ComposerModelControls from './ComposerModelControls';
 import '../css/agents.css';
 import type {
   AgentTaskActivityDto, AgentTaskChangesDto, AgentTaskDto, AgentTaskStartupPhase, CherryPickExecution, CiAutofixRunDto, DevelopmentAutomationDto,
-  ModelOptionDto, ModelProviderDto, ModelSettingsDto, UserProfileDto,
+  ItemStartChoice, ModelOptionDto, ModelProviderDto, ModelSettingsDto, UserProfileDto,
 } from '../types';
 import { acceptsImages, createTaskCreationTracker, type AgentBridgePort, type TaskCreationTracker } from './model';
 import { agentProviderUnavailableFrom, CHECKING_ACCEPTANCE, unconfirmedRequest } from './contracts';
@@ -69,7 +71,7 @@ export type DraftImage = { id: string; name: string; url: string };
 export type TaskModelSelection = { model: string; effort: string | null; serviceTier?: string | null };
 
 /** A provider, model and effort chosen before the composer opened. */
-export type TaskLaunch = { laneId: string } & TaskModelSelection;
+export type TaskLaunch = ({ laneId: string } & TaskModelSelection) | ItemStartChoice;
 type TaskTab = 'active' | 'archived';
 
 /** How often the starting screen asks which creation step the in-flight request is in. */
@@ -161,7 +163,7 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
   repository?: string;
   active?: boolean;
   sourceJira?: JiraIssue | null;
-  /** A launch the caller chose; without one the workspace's Development agent decides. */
+  /** A prepared launch takes precedence over the workspace's previous manual start. */
   initialLaunch?: TaskLaunch;
   bridge: () => AgentBridgePort;
   onOpenTask: (taskId: string) => void;
@@ -220,7 +222,11 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
   const [sourceError, setSourceError] = useState<string | null>(null);
   const sourceRequest = useRef(0);
   const sourceTitle = useRef<string | null>(null);
-  const [automation, setAutomation] = useState<DevelopmentAutomationDto | null>(null);
+  const itemLaunch = initialLaunch && 'itemSettings' in initialLaunch ? initialLaunch : undefined;
+  const direct = initialLaunch === undefined && sourceIssueNumber === null && sourceJira === null && workItemId === undefined && !autoStart;
+  const previous = useMemo(() => direct ? lastTaskStart(workspaceId) : undefined, [direct, workspaceId]);
+  const initialAutomation = itemLaunch?.automation;
+  const [automation, setAutomation] = useState<DevelopmentAutomationDto | null>(initialAutomation ?? null);
   const [savedAutomation, setSavedAutomation] = useState<DevelopmentAutomationDto | null>(null);
   const [automationError, setAutomationError] = useState<string | null>(null);
   const [images, setImages] = useState<DraftImage[]>([]);
@@ -254,36 +260,19 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
   if (submissionRef.current === null) submissionRef.current = createTaskCreationTracker();
   const submissions = submissionRef.current;
 
-  /**
-   * Use the resolved Development setting, even when its provider needs setup.
-   * Explicit launches retain their lane until the user changes it.
-   */
-  const applyCatalog = useCallback((settings: ModelSettingsDto, preferredLaneId = initialLaunch?.laneId) => {
+  const applyCatalog = useCallback((settings: ModelSettingsDto) => {
     setCatalog(settings);
-    // An explicitly supplied launch keeps its provider and model, including while it needs setup.
-    if (initialLaunch !== undefined && preferredLaneId === initialLaunch.laneId
-      && settings.providers.some((candidate) => candidate.id === initialLaunch.laneId)) {
+    // A prepared start must keep its explicit agent even when the provider needs setup.
+    if (initialLaunch !== undefined) {
+      const offered = settings.providers.some(candidate => candidate.id === initialLaunch.laneId);
       setLaneId(initialLaunch.laneId);
-      setSelection({ model: initialLaunch.model, effort: initialLaunch.effort });
+      setSelection(offered ? { model: initialLaunch.model, effort: initialLaunch.effort } : null);
       return;
     }
-    if (preferredLaneId !== undefined) {
-      const named = settings.providers.find((candidate) => candidate.id === preferredLaneId);
-      if (named !== undefined && named.selectedModel !== '') {
-        setLaneId(named.id);
-        setSelection({ model: named.selectedModel, effort: named.selectedEffort === '' ? null : named.selectedEffort });
-        return;
-      }
-      if (named === undefined) {
-        setLaneId(preferredLaneId);
-        setSelection(null);
-        return;
-      }
-    }
-    const defaults = developmentDefaults(settings);
-    setLaneId(defaults.laneId);
-    setSelection(defaults.model === '' ? null : { model: defaults.model, effort: defaults.effort });
-  }, [initialLaunch]);
+    const { laneId, model, effort, serviceTier } = launchDefaults(settings, workspaceId, previous?.agent);
+    setLaneId(laneId);
+    setSelection(model === '' ? null : { model, effort, serviceTier });
+  }, [initialLaunch, previous, workspaceId]);
 
   const selectionMissing = selection === null;
   useEffect(() => {
@@ -337,10 +326,16 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
 
   useEffect(() => {
     let active = true;
-    void bridge().getDevelopmentAutomation().then(value => { if (active) { setAutomation(value); setSavedAutomation(value); } })
-      .catch(() => { if (active) setAutomationError('Unable to load automation settings. Reopen this page to try again.'); });
+    // A confirmed task already has automation. Only the composer's Reset action needs the saved default.
+    void bridge().getDevelopmentAutomation().then(value => {
+      if (!active) return;
+      setSavedAutomation(value);
+      if (!initialAutomation) setAutomation(previous ? { ...value, level: previous.level } : value);
+    }).catch(() => {
+      if (active && !initialAutomation) setAutomationError('Unable to load automation settings. Reopen this page to try again.');
+    });
     return () => { active = false; };
-  }, [bridge, workspaceId]);
+  }, [bridge, workspaceId, initialAutomation, previous]);
 
   const refreshIssue = useCallback(async () => {
     if (sourceIssueNumber === null) return;
@@ -479,7 +474,7 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
     }, sourceJira === null ? undefined : {
       connectionId: sourceJira.connectionId, cloudId: sourceJira.cloudId, issueId: sourceJira.id,
       key: sourceJira.key, title: sourceJira.title, body: sourceJira.body, updatedAt: sourceJira.updatedAt, ...(replaces === undefined ? {} : { replaces }),
-    }, workItemId);
+    }, workItemId, itemLaunch?.itemSettings);
     const pageIds = splitPages(message).pages.flatMap(page => page.kind === 'file' ? [pageDrafts.current.get(page.path)].filter(id => id !== undefined) : []);
     const sent = pageIds.length === 0 ? request : { ...request, draftPageIds: pageIds };
     // The create call blocks until the first turn is running; the backend names the step it is in meanwhile.
@@ -491,6 +486,9 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
     }, STARTUP_POLL_MS);
     const acceptCreatedTask = (task: AgentTaskDto) => {
       submissions.settled(request.taskId);
+      if ((direct || itemLaunch) && task.id === request.taskId && task.workspaceId === workspaceId) {
+        rememberTaskStart({ ...itemLaunch, workspaceId, laneId, ...selection, automation });
+      }
       if (issue !== null) {
         if (task.issueSource !== null && task.issueSource !== undefined) recordAttentionAction(issueAttentionKey(task.issueSource.repo, task.issueSource.number, task.workspaceId), 'prompt');
         notifyIssueDevelopmentChanged(issue.id);
@@ -504,8 +502,8 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
       setDraft('');
       setReference(null);
       setAbout(null);
-      // A choice made for one task does not carry over to the next.
-      setAutomation(savedAutomation);
+      // A retained Tasks composer keeps the accepted settings, but each task needs its own grants and attachments.
+      if (!direct) setAutomation(savedAutomation);
       setMcpServerIds([]);
       clearImages();
       clearPageDrafts();
@@ -553,7 +551,7 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
       }
     }
   }, [about, blocker, bridge, clearImages, clearPageDrafts, draft, images, issue, sourceJira, laneId, onOpenCreatedTask, onOpenTask, replaces, savedAutomation, selection, submissions,
-    automation, setTasks, workItemId, workspaceId, mcpServerIds]);
+    automation, setTasks, workItemId, workspaceId, mcpServerIds, itemLaunch, direct]);
 
   // A decided start reaches the composer that opens for it, or one already open on the same work; saying it was taken keeps a composer
   // opened later from sending it again.

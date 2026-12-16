@@ -87,7 +87,6 @@ import WorkItemsPage from './workitems/WorkItemsPage';
 import { prepareAgentInput, prepareNewTaskInput } from './agents/preparedInput';
 import {
   workspaceIssueRoute,
-  workspaceIssueTaskRoute,
   workspaceAgentTaskRoute,
   workspaceLocationFromRoute,
   workspacePullRequestRoute,
@@ -1087,7 +1086,6 @@ function AppContent() {
               assistantChat={assistantAvailable}
               notices={noticesRead ? notices : null}
               onSelectRepo={openPr}
-              onStartIssue={(workspaceId, issueNumber) => navigateTo(workspaceIssueTaskRoute(workspaceId, issueNumber), 'push')}
             />
           )}
           {page === 'work-items' && <WorkItemsPage workspace={null} />}

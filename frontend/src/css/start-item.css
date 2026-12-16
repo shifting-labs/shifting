@@ -1,0 +1,90 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.sh-confirm-dialog:has(.start-item) {
+  width: 500px;
+}
+
+.start-item, .start-item__fields, .start-item__updates {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.start-item__subject {
+  font-weight: var(--font-weight-medium);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.start-item .sh-confirm-dialog__choice, .start-item__workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.start-item .sh-confirm-dialog__choice span, .start-item__workspace span, .start-item small {
+  color: var(--action-foreground);
+}
+
+.start-item .sh-confirm-dialog__choice select {
+  min-width: 0;
+  padding: var(--space-2);
+  text-overflow: ellipsis;
+  background: var(--background);
+}
+
+.start-item select:focus-visible, .start-item input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.start-item__updates {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-4);
+}
+
+.start-item__updates label:not(.sh-confirm-dialog__choice) {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
+.start-item input[type='checkbox'] {
+  accent-color: var(--primary);
+  margin: 0;
+}
+
+.start-item strong {
+  font-weight: var(--font-weight-semibold);
+}
+
+.start-item small {
+  margin-top: calc(-1 * var(--space-2));
+  font-size: var(--font-size-sm);
+}
+
+.start-item [role='alert'] {
+  color: var(--destructive);
+}
+
+.start-item__edit {
+  margin-right: auto;
+}

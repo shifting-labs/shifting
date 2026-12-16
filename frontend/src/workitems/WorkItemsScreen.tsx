@@ -34,7 +34,8 @@ import { epicWork, localEpicId, startEpicWork, useEpicGoals, useEpicLend } from 
 import { EpicTabs, workProgress } from '../workspaces/EpicTabs';
 import { EpicWork } from '../workspaces/EpicView';
 import { useUnmarkEpic } from '../workspaces/useUnmarkEpic';
-import { workspaceIssueTaskRoute } from '../workspaces/model';
+import { StartItemDialog } from '../agents/StartItemDialog';
+import { IssueStartDialog } from '../workspaces/WorkspaceIssuesScreen';
 import WorkItemContextLinks from './WorkItemContextLinks';
 import { CloseRuleCard, LinkedWork } from './LinkedWork';
 import { openGoalItem } from './open';
@@ -126,17 +127,11 @@ export function LocalWorkItems({ workspace, zoomedItemId, headerAction }: { work
       .then(issue => { if (active) setIssueTitles(current => new Map(current).set(epicId, issue.title)); }, (): void => undefined);
     return () => { active = false; };
   }, [epicId, unnamedEpic, epicNamed]);
-  const begin = (value: LocalItem) => {
-    if (value.work.isEpic) return;
-    if (value.source !== 'LOCAL') openReference(workspace, value.reference, true);
-    else startEpicWork({ workspaceId: workspace.id, itemId: value.work.id, send: true,
-      draft: `Develop this work item: ${value.work.title}\n\nCall read_issue_context before starting to read this item's full context, linked work items, and its parent Epic, if any. Deliver only this work item.` });
-  };
   const viewTask = (value: LocalItem) => { const task = taskOf(value.work); if (task) zoomReference({ kind: 'task', workspaceId: workspace.id, taskId: task.key }); };
   return <div className="pulls-page issues-page work-items">
     <section className="pull-detail issues-detail" aria-label="Work item details" style={{ width: '100%' }}>
       {item ? <WorkItemDetail key={item.id} workspace={workspace} item={item} all={all} catalog={items} epic={item.work.epicId ? epicName(item.work.epicId) : null}
-        publishing={publishing} onPublishing={setPublishing} onStart={() => begin(item)} onViewTask={() => viewTask(item)}
+        publishing={publishing} onPublishing={setPublishing} onViewTask={() => viewTask(item)}
         onOpenEpic={() => {
           const id = item.work.epicId;
           if (id?.startsWith('LOCAL:')) zoomReference({ kind: 'work', workspaceId: workspace.id, itemId: id.slice(6) });
@@ -158,8 +153,7 @@ function openReference(workspace: WorkspaceDto, reference: UnifiedWorkItem['refe
   }
   else if (reference?.kind === 'ISSUE') {
     const number = Number(reference.key.slice(reference.key.lastIndexOf('#') + 1));
-    if (start) window.location.hash = workspaceIssueTaskRoute(workspace.id, number);
-    else zoomReference({ kind: 'issue', repo: `${workspace.monitoredOwner}/${workspace.monitoredRepo}`, number, workspaceId: workspace.id });
+    zoomReference({ kind: 'issue', repo: `${workspace.monitoredOwner}/${workspace.monitoredRepo}`, number, workspaceId: workspace.id });
   }
 }
 
@@ -220,9 +214,9 @@ function WorkItemForm({ workspaceId, item, epics = [], onClose, onSaved, headerA
   </>;
 }
 
-function WorkItemDetail({ workspace, item, all, catalog, epic, publishing, onPublishing, onStart, onViewTask, onOpenEpic, onChanged, headerAction }: {
+function WorkItemDetail({ workspace, item, all, catalog, epic, publishing, onPublishing, onViewTask, onOpenEpic, onChanged, headerAction }: {
   workspace: WorkspaceDto; item: LocalItem; all: WorkItemDto[]; catalog: UnifiedWorkItem[]; epic: EpicName | null; publishing: boolean; onPublishing: (value: boolean) => void;
-  onStart: () => void; onViewTask: () => void; onOpenEpic: () => void; onChanged: () => Promise<void>; headerAction?: ReactNode;
+  onViewTask: () => void; onOpenEpic: () => void; onChanged: () => Promise<void>; headerAction?: ReactNode;
 }) {
   const goals = useEpicGoals(workspace.id);
   const [editing, setEditing] = useState(false);
@@ -238,6 +232,11 @@ function WorkItemDetail({ workspace, item, all, catalog, epic, publishing, onPub
   const task = taskOf(work);
   const development = work.links.filter(link => link.kind === 'TASK' || link.kind === 'PULL_REQUEST');
   const canStart = availability.any && open && !work.isEpic && !task;
+  const [starting, setStarting] = useState(false);
+  const onStart = () => {
+    if (item.reference?.kind === 'JIRA') openReference(workspace, item.reference, true);
+    else setStarting(true);
+  };
   // One item may be pushed both as an issue and to Jira; its links keep both.
   const canPublish = work.state !== 'DROPPED' && !(work.links.some(link => link.kind === 'ISSUE') && work.links.some(link => link.kind === 'JIRA'));
   const blockers = waitingOn(work, all);
@@ -254,6 +253,13 @@ function WorkItemDetail({ workspace, item, all, catalog, epic, publishing, onPub
   const openLink = (link: GoalItemDto) => openGoalItem(link, workspace.id, taskId => zoomReference({ kind: 'task', workspaceId: workspace.id, taskId }));
   if (editing) return <WorkItemForm workspaceId={workspace.id} item={work} onClose={() => setEditing(false)} onSaved={async () => { await onChanged(); setEditing(false); }} headerAction={headerAction} />;
   return <>
+    {starting && (item.reference?.kind === 'ISSUE'
+      ? <IssueStartDialog workspaceId={workspace.id} repository={repository} number={Number(item.reference.key.split('#').at(-1))} title={work.title} onCancel={() => setStarting(false)} />
+      : <StartItemDialog itemRef={`work:${work.id}`} title={work.title} allowEdit onCancel={() => setStarting(false)} onStart={(launch, send) => {
+        setStarting(false);
+        startEpicWork({ workspaceId: workspace.id, itemId: work.id, launch, send,
+          draft: `Develop this work item: ${work.title}\n\nCall read_issue_context before starting to read this item's full context, linked work items, and its parent Epic, if any. Deliver only this work item.` });
+      }} />)}
     <DetailHeader label={remote ? `Work item · on ${item.source === 'JIRA' ? 'Jira' : provider} ${remote.label}` : 'Work item'}
       tabs={work.isEpic ? <EpicTabs source={<><LocalBadge /> Context</>} progress={workProgress(all, localEpicId(work.id))} work={workShown && !publishing}
         onWork={shown => { setWorkShown(shown); if (shown) onPublishing(false); }} /> : undefined}>

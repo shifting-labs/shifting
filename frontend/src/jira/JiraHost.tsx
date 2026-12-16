@@ -21,7 +21,8 @@ import { JiraHostProvider, JiraWorkspaceBadge, useJiraDialog, type JiraHost } fr
 import { useAgentAvailability } from '../agents/availability';
 import { TaskComposer, StartingAgentTask, useAgentTaskCreation } from '../agents/AgentTasksView';
 import { taskCardState, taskLinks } from '../agents/attention';
-import type { AgentTaskDto, WorkspaceDto } from '../types';
+import { StartItemDialog } from '../agents/StartItemDialog';
+import type { AgentTaskDto, ItemStartChoice, WorkspaceDto } from '../types';
 import { workspaceAgentTaskRoute } from '../workspaces/model';
 import { laneLabel } from '../settings/model';
 import { settingsRoute } from '../settings/routes';
@@ -148,13 +149,21 @@ function JiraLaunch({ issue: initialIssue, draft, replaces, send, onClose, onCha
   issue: JiraIssue; draft?: string; replaces?: string; send?: boolean; onClose: () => void; onChanged: (detail: JiraIssueDetail) => void;
 }) {
   const [issue, setIssue] = useState(initialIssue);
-  return issue.workspace === null
-    ? <JiraWorkspaceDialog issue={issue} onClose={onClose} onAssigned={detail => { setIssue(detail.issue); onChanged(detail); }} />
-    : <JiraLaunchContent issue={issue} workspaceId={issue.workspace.id} draft={draft} replaces={replaces} send={send} onClose={onClose} onChanged={detail => { setIssue(detail.issue); onChanged(detail); }} />;
+  const [configured, setConfigured] = useState<{ choice: ItemStartChoice; send: boolean; workspace: WorkspaceDto } | null>(null);
+  // An Epic can already have supplied a reviewed instruction or explicitly requested a replacement attempt.
+  if (configured === null && (!send && draft === undefined && replaces === undefined || issue.workspace === null)) {
+    return <StartItemDialog itemRef={`jira:${issue.cloudId}:${issue.id}`} title={issue.title} allowEdit onCancel={onClose}
+      onStart={(choice, start, workspace) => setConfigured({ choice, send: start, workspace })} />;
+  }
+  const workspace = configured?.workspace ?? issue.workspace;
+  if (workspace === null) return null;
+  return <JiraLaunchContent issue={issue} workspace={workspace} launch={configured?.choice} draft={draft} replaces={replaces} send={configured?.send ?? send}
+    onClose={onClose} onChanged={detail => { setIssue(detail.issue); onChanged(detail); }} />;
 }
 
-function JiraLaunchContent({ issue, workspaceId, draft, replaces, send, onClose, onChanged }: {
-  issue: JiraIssue; workspaceId: string; draft?: string; replaces?: string; send?: boolean; onClose: () => void; onChanged: (detail: JiraIssueDetail) => void;
+function JiraLaunchContent({ issue, workspace, launch, draft, replaces, send, onClose, onChanged }: {
+  issue: JiraIssue; workspace: NonNullable<JiraIssue['workspace']>; launch?: ItemStartChoice; draft?: string; replaces?: string; send?: boolean;
+  onClose: () => void; onChanged: (detail: JiraIssueDetail) => void;
 }) {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -173,22 +182,24 @@ function JiraLaunchContent({ issue, workspaceId, draft, replaces, send, onClose,
   };
   return <dialog ref={dialog} aria-label={`Develop ${issue.key}`} className="jira-launch" onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
     <header><h2>Develop {issue.key}</h2><span className="jira-spacer" /><Button variant="ghost" size="icon-sm" type="button" className="sh-iconbtn" aria-label="Refresh development source" title="Refresh ticket context" disabled={busy || refreshing} onClick={() => { void refresh(); }}><RefreshCw size={16} /></Button><Button variant="ghost" size="icon-sm" type="button" className="sh-iconbtn" aria-label="Close development" disabled={busy} onClick={onClose}><X size={16} /></Button></header>
-    <p>{issue.title}</p><JiraWorkspaceBadge workspace={issue.workspace} />
-    <p className="jira-muted">Starting moves a To Do ticket to In Progress. When this task publishes a PR, Shifting comments on Jira with its link and approach.</p>
+    <p>{issue.title}</p><JiraWorkspaceBadge workspace={workspace} />
+    {launch === undefined && <p className="jira-muted">Starting moves a To Do ticket to In Progress. When this task publishes a PR, Shifting comments on Jira with its link and approach.</p>}
     {error && <div className="ws-error" role="alert">{error}</div>}
-    <JiraLaunchComposer key={workspaceId} issue={issue} workspaceId={workspaceId} draft={draft} replaces={replaces} send={send} refreshing={refreshing} onBusy={setBusy} />
+    <JiraLaunchComposer key={workspace.id} issue={issue} workspaceId={workspace.id} launch={launch} draft={draft} replaces={replaces} send={send} refreshing={refreshing} onBusy={setBusy} />
   </dialog>;
 }
-function JiraLaunchComposer({ issue, workspaceId, draft, replaces, send, onBusy, refreshing }: {
-  issue: JiraIssue; workspaceId: string; draft?: string; replaces?: string; send?: boolean; onBusy: (busy: boolean) => void; refreshing: boolean;
+function JiraLaunchComposer({ issue, workspaceId, launch, draft, replaces, send, onBusy, refreshing }: {
+  issue: JiraIssue; workspaceId: string; launch?: ItemStartChoice; draft?: string; replaces?: string; send?: boolean; onBusy: (busy: boolean) => void; refreshing: boolean;
 }) {
   const onOpenTask = useCallback((id: string) => { window.location.hash = workspaceAgentTaskRoute(workspaceId, id); }, [workspaceId]);
-  const creation = useAgentTaskCreation({ workspaceId, bridge, sourceJira: issue, initialDraft: draft, replaces, autoStart: send, onOpenTask, onOpenCreatedTask: task => {
+  const creation = useAgentTaskCreation({ workspaceId, bridge, sourceJira: issue, initialLaunch: launch, initialDraft: draft, replaces, autoStart: send, onOpenTask, onOpenCreatedTask: task => {
     recordAttentionAction(`jira:${issue.cloudId}:${issue.id}`, 'prompt');
     window.location.hash = workspaceAgentTaskRoute(task.workspaceId, task.id);
   } });
   const { composer } = creation;
-  useEffect(() => { onBusy(composer.busy); }, [composer.busy, onBusy]);
+  const busy = composer.busy || creation.autoStarting;
+  useEffect(() => { onBusy(busy); }, [busy, onBusy]);
+  if (send && busy && creation.startup === null) return <p role="status">Starting task…</p>;
   return <>{creation.error && <div className="ws-error" role="alert">{creation.error}</div>}{composer.busy && creation.startup !== null
     ? <StartingAgentTask {...composer} startup={creation.startup} />
     : <TaskComposer {...composer} blocker={refreshing ? 'Refreshing ticket context…' : composer.blocker} onOpenSettings={() => { window.location.hash = settingsRoute('ws-agents', workspaceId); }} />}</>;

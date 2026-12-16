@@ -15,7 +15,7 @@ import React, { Activity, useCallback, useEffect, useMemo, useState } from 'reac
 import AgentHome from '../agents/AgentHome';
 import type { TaskAttention } from '../agents/attention';
 import AgentTaskScreen from '../agents/AgentTaskScreen';
-import AgentTasksView, { type TaskLaunch } from '../agents/AgentTasksView';
+import AgentTasksView from '../agents/AgentTasksView';
 import ReviewTaskScreen from '../agents/ReviewTaskScreen';
 import TaskOverview from '../agents/TaskOverview';
 import { workItemsByTask } from '../agents/taskList';
@@ -41,7 +41,7 @@ import WorkspaceIssuesScreen from './WorkspaceIssuesScreen';
 import { RelatedWorkspaceView } from './RelatedWorkspaceView';
 import WorkItemsPage from '../workitems/WorkItemsPage';
 import { useWorkspaceAttention } from './workspaceAttention';
-import type { WorkspaceDto } from '../types';
+import type { ItemStartChoice, WorkspaceDto } from '../types';
 import type { About } from '../ContextChip';
 import {
   workspaceAgentTaskRoute,
@@ -104,8 +104,8 @@ function WorkspaceContent({ mcpServerId, mcpDraft, mcpAbout, onMcpLaunchTaken, w
   // Every agent screen can show every task as a window; Escape puts it away. ⌘\ opens the app's own switcher.
   const [overviewOpen, setOverviewOpen] = useState(false);
   const [openReview, setOpenReview] = useState<{ id: string; repo: string; number: number } | null>(null);
-  // The launch chosen when development was started from an issue; the composer seeds itself with it.
-  const [startLaunch, setStartLaunch] = useState<TaskLaunch>();
+  // A choice belongs to the issue or work item that opened the composer.
+  const [startLaunch, setStartLaunch] = useState<{ source: string | number; choice: ItemStartChoice }>();
   // The instruction an Epic's work prepared for the issue's composer.
   const [startDraft, setStartDraft] = useState<string>();
   const [startReplaces, setStartReplaces] = useState<string>();
@@ -194,6 +194,7 @@ function WorkspaceContent({ mcpServerId, mcpDraft, mcpAbout, onMcpLaunchTaken, w
       setKeptTaskPages([]);
       setOpenCherryPick(null);
       setStartWork(undefined);
+      setStartLaunch(undefined);
       setStartNow(undefined);
     }
     if (tab !== 'home') setOpenEpic(null);
@@ -209,31 +210,28 @@ function WorkspaceContent({ mcpServerId, mcpDraft, mcpAbout, onMcpLaunchTaken, w
     return () => window.clearTimeout(timer);
   }, [workspace, onWorkspaceChanged]);
 
-  const startIssue = useCallback((number: number, instruction: string, replaces?: string): void => {
-    setStartLaunch(undefined);
-    setStartDraft(instruction);
-    setStartReplaces(replaces);
-    window.location.hash = workspaceIssueTaskRoute(workspace.id, number);
-  }, [workspace.id]);
-
   // Work an Epic's Work tab starts, from Home or from a layer over any page; one waiting since before this page opened starts now.
   useEffect(() => {
     const take = (): void => {
       const start = takeEpicStart(workspace.id);
       if (start === null) return;
+      const source = 'issue' in start ? start.issue : start.itemId;
+      setStartLaunch(start.launch && { source, choice: start.launch });
+      setStartNow(start.send ? source : undefined);
       if ('issue' in start) {
-        setStartNow(start.send === true ? start.issue : undefined);
-        startIssue(start.issue, start.instruction, start.replaces);
+        setStartWork(undefined);
+        setStartDraft(start.instruction);
+        setStartReplaces(start.replaces);
+        window.location.hash = workspaceIssueTaskRoute(workspace.id, start.issue);
         return;
       }
-      setStartNow(start.send === true ? start.itemId : undefined);
       setStartWork({ itemId: start.itemId, draft: start.draft });
       window.location.hash = workspaceRoute(workspace.id, 'tasks');
     };
     take();
     window.addEventListener(EPIC_START, take);
     return () => window.removeEventListener(EPIC_START, take);
-  }, [startIssue, workspace.id]);
+  }, [workspace.id]);
 
   const page = relatedWorkspaceId !== null && (tab === 'commits' || tab === 'context')
     ? <RelatedWorkspaceView key={relatedWorkspaceId} workspaceId={workspace.id} relatedWorkspaceId={relatedWorkspaceId} tab={tab} />
@@ -257,11 +255,7 @@ function WorkspaceContent({ mcpServerId, mcpDraft, mcpAbout, onMcpLaunchTaken, w
       );
     }
     if (tab === 'issues' || tab === 'jira') {
-      return <WorkItemsPage workspace={workspace} jira={<JiraScreen workspace={workspace} />} issueNumber={initialIssueNumber} onSelectIssue={onSelectIssue}
-        onStartIssue={(number, launch) => {
-          setStartLaunch(launch); setStartDraft(undefined); setStartReplaces(undefined);
-          window.location.hash = workspaceIssueTaskRoute(workspace.id, number);
-        }} />;
+      return <WorkItemsPage workspace={workspace} jira={<JiraScreen workspace={workspace} />} issueNumber={initialIssueNumber} onSelectIssue={onSelectIssue} />;
     }
     if (tab === 'artifacts') return <ArtifactsPage key={workspace.id} workspaceId={workspace.id} />;
     if (tab === 'context') {
@@ -291,7 +285,7 @@ function WorkspaceContent({ mcpServerId, mcpDraft, mcpAbout, onMcpLaunchTaken, w
             active={openTaskPage === null}
             repository={monitoredRepository}
             sourceIssueNumber={sourceIssueNumber}
-            launch={sourceIssueNumber === null ? undefined : startLaunch}
+            launch={startLaunch?.source === (sourceIssueNumber ?? startWork?.itemId) ? startLaunch?.choice : undefined}
             initialDraft={sourceIssueNumber === null ? startWork?.draft : startDraft}
             replaces={sourceIssueNumber === null ? undefined : startReplaces}
             workItemId={sourceIssueNumber === null ? startWork?.itemId : undefined}
@@ -300,6 +294,7 @@ function WorkspaceContent({ mcpServerId, mcpDraft, mcpAbout, onMcpLaunchTaken, w
             onAutoStart={startTaken}
             onOpenCreatedTask={task => {
               setStartWork(undefined);
+              setStartLaunch(undefined);
               window.location.hash = workspaceAgentTaskRoute(task.workspaceId, task.id);
             }}
             onOpenReview={review => review.number === null ? openReviewWorkspace(review) : setOpenReview({ id: review.id, repo: review.repo, number: review.number })}

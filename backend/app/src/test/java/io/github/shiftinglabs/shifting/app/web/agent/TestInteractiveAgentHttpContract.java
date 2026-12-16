@@ -119,11 +119,11 @@ class TestInteractiveAgentHttpContract
                 "Review the pull request",
                 "codex",
                 new InteractiveAgentHttpContract.TaskDefaults(Optional.of("gpt-5.6-codex"), Optional.of("high"), "AUTO", Optional.empty(), Optional.empty(), Optional.empty()),
-                "create-key", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
+                "create-key", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
 
         assertThat(request.fieldNames()).toIterable()
                 .containsExactlyInAnyOrder("taskId", "workspaceId", "message", "laneId", "defaults", "idempotencyKey", "developmentAutomation", "issueSource", "jiraSource",
-                        "workItemId");
+                        "workItemId", "itemSettings");
         assertThat(request.toString())
                 .doesNotContain("worktree")
                 .doesNotContain("repository")
@@ -160,12 +160,13 @@ class TestInteractiveAgentHttpContract
                 TaskId.random().toString(), "workspace", "Implement", "codex",
                 defaults, "key", Optional.empty(),
                 Optional.of(new IssueSourceInput(7, 7, Instant.EPOCH, Optional.empty())),
-                Optional.of(new JiraSourceInput("connection", "cloud", "10001", "APP-7", source.title(), source.body(), Instant.EPOCH, Optional.empty())), Optional.empty()))
+                Optional.of(new JiraSourceInput("connection", "cloud", "10001", "APP-7", source.title(), source.body(), Instant.EPOCH, Optional.empty())),
+                Optional.empty(), Optional.empty()))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("only one issue source");
         assertThatThrownBy(() -> new InteractiveAgentHttpContract.CreateTaskRequest(
                 TaskId.random().toString(), "workspace", "Implement", "codex",
                 defaults, "key", Optional.empty(),
-                Optional.of(new IssueSourceInput(7, 7, Instant.EPOCH, Optional.empty())), Optional.empty(), Optional.of("work-item")))
+                Optional.of(new IssueSourceInput(7, 7, Instant.EPOCH, Optional.empty())), Optional.empty(), Optional.of("work-item"), Optional.empty()))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("from its source");
     }
 
@@ -178,7 +179,7 @@ class TestInteractiveAgentHttpContract
                 "Task",
                 "codex",
                 new InteractiveAgentHttpContract.TaskDefaults(Optional.empty(), Optional.empty(), "AUTO", Optional.empty(), Optional.empty(), Optional.empty()),
-                "create-key", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()))
+                "create-key", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("model");
         assertThatThrownBy(() -> new InteractiveAgentHttpContract.CreateTaskRequest(
@@ -187,7 +188,7 @@ class TestInteractiveAgentHttpContract
                 "Task",
                 "codex",
                 new InteractiveAgentHttpContract.TaskDefaults(Optional.of("gpt-5.6-codex"), Optional.empty(), "CI_AUTOFIX", Optional.empty(), Optional.empty(), Optional.empty()),
-                "create-key", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()))
+                "create-key", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("AUTO");
     }
@@ -286,6 +287,29 @@ class TestInteractiveAgentHttpContract
 
         assertThat(json.required("failureKind").asText()).isEqualTo("AUTHENTICATION_REQUIRED");
         assertThat(json.toString()).doesNotContain("private-key", "private-provider-turn");
+    }
+
+    @Test
+    void receivesTheIssueUpdateAndClosureChoicesWithEditedInstructions()
+            throws Exception
+    {
+        InteractiveAgentHttpContract.CreateTaskRequest request = objectMapper.readValue("""
+                {"taskId":"11111111-1111-1111-1111-111111111111","workspaceId":"workspace-1",
+                "message":"Preserve existing filters","laneId":"codex","idempotencyKey":"create-key",
+                "defaults":{"model":"model-a","permissionPolicy":"AUTO"},
+                "developmentAutomation":{"level":"DRAFT_PR","ciLaneId":null},
+                "issueSource":{"issueId":42,"number":7,"updatedAt":"2026-09-01T00:00:00Z"},
+                "itemSettings":{"sourceId":"ISSUE:github.com:42","revision":null,"completionRule":"MERGED_DELIVERY",
+                "updates":{"commentOnPublish":true,"commentOnClose":false},
+                "closeRule":{"mode":"ASK","status":null,"comment":false,"includeUnmerged":true}}}
+                """, InteractiveAgentHttpContract.CreateTaskRequest.class);
+
+        var settings = request.itemSettings().orElseThrow();
+        assertThat(settings.sourceId()).isEqualTo("ISSUE:github.com:42");
+        assertThat(settings.revision()).isEmpty();
+        assertThat(settings.updates().orElseThrow().commentOnPublish()).isTrue();
+        assertThat(settings.updates().orElseThrow().commentOnClose()).isFalse();
+        assertThat(settings.closeRule().orElseThrow().includeUnmerged()).isTrue();
     }
 
     @Test

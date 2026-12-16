@@ -23,6 +23,8 @@ import '../../index.css';
 import { reportSpan, weekStart, weekdayDate } from '../model';
 import { openCalendarDay, openWeekReport } from '../report';
 
+import { confirmStart, startItemFixture } from '../../home/fixtures/startItem';
+
 const WORKSPACE = 'workspace-1';
 const REPO = 'owner/repo';
 const NUMBER = 34;
@@ -70,6 +72,7 @@ async function startsFromDay(): Promise<void> {
       return { today, days: [] };
     },
     getWeeklyReportMarks: async () => [],
+    ...startItemFixture(WORKSPACE),
     getAgendaToday: async () => agenda,
     openedPick: async () => {},
     listRunningTasks: async () => [],
@@ -111,10 +114,12 @@ async function startsFromDay(): Promise<void> {
     await until(() => buttons().includes('Start'), 'A pick opens with its Start action');
 
     button('Start', host).click();
+    await confirmStart(host);
     await until(() => host.querySelector('[role="alert"]')?.textContent === REFUSAL && !button('Start', host).disabled,
       'A refused start shows the error and lets the user retry');
     refuse = false;
     button('Start', host).click();
+    await confirmStart(host);
     await until(() => !buttons().includes('Start'), 'Starting work refreshes the calendar picks');
     assert(starts.join() === [WORK.ref, WORK.ref].join() && marks.join() === '', 'Start and retry use the work item ref without marking it');
 

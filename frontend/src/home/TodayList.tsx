@@ -38,6 +38,7 @@ import { useStoredPullRequest } from '../pulls/PullRequestStateIcon';
 import { AccountPullRequestScope, WorkspacePullRequestScope } from '../pulls/PullRequestWorkspace';
 import RepoAvatar from '../RepoAvatar';
 import PicksSheet from './PicksSheet';
+import { StartItemDialog } from '../agents/StartItemDialog';
 import '../css/assistant.css';
 import '../css/today.css';
 
@@ -229,12 +230,14 @@ export function keptIn(agenda: AgendaDto, item: AgendaItemDto): KeptLessonDto | 
 
 /**
  * A pick's main step and what it says: start its pull request's review or open the one at work, rerun its failed checks, start a task
- * for it, or else open it. `perform` does the step and rejects with why it could not; `opens` says the step only opens something.
+ * for it, or else open it. A task always gets its settings before an Undo timer starts.
  */
 export function usePickStep(item: AgendaItemDto, key: string, onOpen: (target: AgendaTargetDto) => void, onStart: TodayAgenda['start'],
   /** When the day's list was made: a review of the pick's pull request started since is the pick's own, and opens once it ends too. */
   since?: string) {
   const [starting, setStarting] = useState(false);
+  type Schedule = (action: () => Promise<void>) => void;
+  const [schedule, setSchedule] = useState<Schedule | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [rerunning, setRerunning] = useState(false);
   // The review this pick started, until the running list shows it.
@@ -289,15 +292,24 @@ export function usePickStep(item: AgendaItemDto, key: string, onOpen: (target: A
       setRerunning(true);
       return;
     }
-    if (starts) await onStart(item.ref);
-    else open();
+    open();
   };
-  const run = () => {
+  const immediate: Schedule = action => {
     setStarting(true);
-    void perform().catch((cause: unknown) => setRefusal(errorMessage(cause))).finally(() => setStarting(false));
+    void action().catch((cause: unknown) => setRefusal(errorMessage(cause))).finally(() => setStarting(false));
   };
+  const begin = (when: Schedule) => {
+    setRefusal(null);
+    if (starts) setSchedule(() => when);
+    else when(perform);
+  };
+  const dialog = schedule !== null && <StartItemDialog key={item.ref} itemRef={item.ref} title={item.title} onCancel={() => setSchedule(null)}
+    onStart={choice => {
+      setSchedule(null);
+      schedule(() => onStart(item.ref, choice));
+    }} />;
   return {
-    action, opensReview, reviews, reruns, working, state, starting, rerunning, refusal, open, perform, run,
+    action, opensReview, reviews, reruns, working, state, starting, rerunning, refusal, open, dialog, begin, run: () => begin(immediate),
     label: opensReview ? 'Open review' : ACTION_LABELS[action],
     icon: opensReview ? ArrowUpRight : ACTION_ICONS[action],
     title: opensReview ? `Open the review task of ${key}` : reviews ? `Start a review task for ${key}` : `${ACTION_LABELS[action]} ${key}`,
@@ -356,6 +368,7 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
         </div>
       )}
       <div className={`assistant-card is-pick${item.reason === 'explore' ? ' is-explore' : ''}${working ? ' is-working' : ''}${focused ? ' is-opened' : ''}`} data-pick={item.ref}>
+        {step.dialog}
         <div className="assistant-card__main">
           <div className="assistant-card__line">
             <span title={REASONS[item.reason].tip}><StatePill text={kind.text} tone={kind.tone} /></span>

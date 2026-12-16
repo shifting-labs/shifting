@@ -23,10 +23,12 @@ import io.github.shiftinglabs.shifting.app.service.epic.EpicSources;
 import io.github.shiftinglabs.shifting.core.domain.CloseRule;
 import io.github.shiftinglabs.shifting.core.domain.GoalItem;
 import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
+import io.github.shiftinglabs.shifting.core.domain.PullRequestIdentity;
 import io.github.shiftinglabs.shifting.core.domain.WorkItem;
 import io.github.shiftinglabs.shifting.core.domain.WorkItemContextLink;
 import io.github.shiftinglabs.shifting.core.domain.WorkItemEvent;
 import io.github.shiftinglabs.shifting.core.domain.WorkItemLink;
+import io.github.shiftinglabs.shifting.core.domain.WorkItemLink.PullRequestUpdates;
 import io.github.shiftinglabs.shifting.core.store.EpicStore;
 import io.github.shiftinglabs.shifting.core.store.WorkItemStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
@@ -264,6 +266,33 @@ public class WorkItemService
         });
     }
 
+    /** Save the user's choices in the same transaction as the new attempt. Opening an existing task never rewrites its choices. */
+    public void admitConfiguredAttempt(TaskId taskId, String sourceId, Optional<Long> revision, WorkItem.CompletionRule completionRule,
+            Optional<PullRequestUpdates> updates, Optional<CloseRule> rule, Runnable persist)
+    {
+        unitOfWork.execute(() -> {
+            Optional<WorkItem> previous = updates.isPresent() ? items.findByIdentity(sourceId) : items.find(sourceId);
+            checkArgument(previous.map(WorkItem::revision).equals(revision), "The work changed. Open Start again.");
+            persist.run();
+            String identity = WorkItemLink.taskIdentity(taskId.toString());
+            WorkItem item = items.findByIdentity(identity).orElseThrow();
+            checkArgument(source(item).map(WorkItemLink::identity).orElse(item.id()).equals(sourceId), "The work's source changed. Open Start again.");
+            List<WorkItemLink> links = item.links().stream().map(link -> link.identity().equals(identity)
+                    ? new WorkItemLink(identity, link.reference(), link.issueSource(), link.jiraSource(), updates) : link).collect(toImmutableList());
+            WorkItem configured = item.withScope(item.title(), item.acceptanceCriteria(), completionRule).withCloseRule(rule).withLinks(links);
+            if (!configured.equals(item)) {
+                String detail = "Task started. " + completionText(completionRule) + "."
+                        + updates.filter(PullRequestUpdates::commentOnPublish).map(value -> " Comment when published.").orElse("")
+                        + updates.filter(PullRequestUpdates::commentOnClose).map(value -> " Comment on merge or close.").orElse("")
+                        + rule.map(value -> value.mode() == CloseRule.Mode.AUTO ? " Close automatically." : " Ask before closing.").orElse("")
+                        + rule.filter(CloseRule::includeUnmerged).map(value -> " Include PRs closed without merging.").orElse("");
+                Instant now = clock.instant();
+                update(configured.revised(now, new WorkItemEvent("start:" + taskId, "", CLOSE_RULE, detail, now)), item.revision());
+            }
+            return null;
+        });
+    }
+
     /** Called only after worktree preparation: the task and the attempt it is for commit together. */
     public void persistAttempt(AgentTask task, String id)
     {
@@ -302,6 +331,40 @@ public class WorkItemService
         WorkItemLink taskLink = GoalReferenceReader.taskLink(task);
         WorkItemLink attempt = new WorkItemLink(taskLink.identity(), taskLink.reference(), source.issueSource(), source.jiraSource());
         saveLinks(item, item.epicId(), ImmutableList.of(source, attempt), "Execution attempt started");
+    }
+
+    public Optional<WorkItem> forTask(String taskId)
+    {
+        return items.findByIdentity(WorkItemLink.taskIdentity(taskId));
+    }
+
+    /** Only the verified publication path associates a PR with this attempt's permission to post updates. */
+    public Optional<WorkItemLink> publishedPullRequest(String taskId, PullRequestIdentity pull)
+    {
+        String identity = WorkItemLink.taskIdentity(taskId);
+        return unitOfWork.execute(() -> items.findByIdentity(identity).flatMap(item -> {
+            WorkItemLink task = item.links().stream().filter(link -> link.identity().equals(identity)).findFirst().orElseThrow();
+            if (task.updates().isEmpty() || !open(item)) {
+                return Optional.of(task);
+            }
+            String key = GoalItem.numberedKey(pull.pullRequest().repoFullName(), pull.pullRequest().number());
+            String operation = publication(taskId, key);
+            if (item.history().stream().noneMatch(event -> event.operationId().equals(operation))) {
+                var workspace = requireWorkspace(workspaces, item.workspaceId());
+                checkArgument(workspace.monitoredRepository().fullName().equalsIgnoreCase(pull.baseRepository().fullName()), "The publication repository changed");
+                Instant now = clock.instant();
+                GoalItem ref = new GoalItem(GoalItemKind.PULL_REQUEST, key, "#" + pull.pullRequest().number(), key, now);
+                WorkItemLink link = new WorkItemLink("PULL_REQUEST:" + workspace.issueHost() + ":" + key, ref);
+                saveLinks(item, item.epicId(), ImmutableList.of(link), "Linked " + key);
+                receipt(item.workspaceId(), item.id(), operation, "Task published " + key);
+            }
+            return Optional.of(task);
+        }));
+    }
+
+    public static String publication(String taskId, String key)
+    {
+        return "published:" + taskId + ":" + key;
     }
 
     /** Atomically binds the previewed revision before any remote request. A lost response cannot silently publish twice. */
@@ -368,16 +431,22 @@ public class WorkItemService
         });
     }
 
-    private void record(String workspaceId, String id, String operationId, String action, String detail)
+    /** Reserve the send before contacting the host. A lost reply must not cause another post on refresh. */
+    public boolean beginComment(WorkItem item, String operation, String detail)
     {
-        unitOfWork.execute(() -> {
+        return record(item.workspaceId(), item.id(), operation, "COMMENT_STARTED", detail);
+    }
+
+    private boolean record(String workspaceId, String id, String operationId, String action, String detail)
+    {
+        return unitOfWork.execute(() -> {
             WorkItem item = requireItem(workspaceId, id);
             if (item.history().stream().anyMatch(event -> event.operationId().equals(operationId))) {
-                return null;
+                return false;
             }
             Instant now = clock.instant();
             update(item.revised(now, new WorkItemEvent(operationId, "", action, detail, now)), item.revision());
-            return null;
+            return true;
         });
     }
 
@@ -734,9 +803,26 @@ public class WorkItemService
             return Optional.of(new WorkItemClosing(rule, label, WorkItemClosing.Stage.WAITING, "Waiting on " + words(waiting) + ".", dismissed));
         }
         if (item.state() != WorkItem.State.DONE) {
+            List<GoalItemView> pulls = links.stream().filter(link -> link.kind() == GoalItemKind.PULL_REQUEST).collect(toImmutableList());
+            if (rule.includeUnmerged() && !pulls.isEmpty() && pulls.stream().allMatch(pull -> pull.state() == GoalItemState.ENDED)
+                    && readyWithoutMerge(item, pulls)) {
+                return Optional.of(new WorkItemClosing(rule, label, WorkItemClosing.Stage.READY, "All linked pull requests closed without merging.", dismissed));
+            }
             return Optional.of(new WorkItemClosing(rule, label, WorkItemClosing.Stage.WAITING, "Waiting until the work is done.", dismissed));
         }
         return Optional.of(new WorkItemClosing(rule, label, WorkItemClosing.Stage.READY, "All linked work is done.", dismissed));
+    }
+
+    // Starting a task must not close its source on the strength of an older attempt's abandoned PR.
+    private static boolean readyWithoutMerge(WorkItem item, List<GoalItemView> pulls)
+    {
+        Optional<String> start = item.history().reversed().stream().filter(event -> event.action().equals(CLOSE_RULE)).findFirst()
+                .map(WorkItemEvent::operationId).filter(operation -> operation.startsWith("start:"));
+        if (start.isEmpty()) {
+            return true;
+        }
+        String taskId = start.orElseThrow().substring("start:".length());
+        return pulls.stream().anyMatch(pull -> item.history().stream().anyMatch(event -> event.operationId().equals(publication(taskId, pull.key()))));
     }
 
     private static String words(List<String> parts)

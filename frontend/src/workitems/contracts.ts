@@ -30,7 +30,7 @@ export type UnifiedWorkItem = {
   provider?: HostingProviderName | null;
 };
 /** What happens to a work item's issue or ticket once the work is done. `status` names the Jira status; null takes the one done status. */
-export type CloseRule = { mode: 'ASK' | 'AUTO'; status: string | null; comment: boolean };
+export type CloseRule = { mode: 'ASK' | 'AUTO'; status: string | null; comment: boolean; includeUnmerged?: boolean };
 export type WorkItemClosing = ReturnType<typeof parseClosing>;
 /** Work the agent drafted from a conversation; only the user's Create makes it. */
 export type WorkDraftDto = { destination: 'LOCAL' | 'ISSUE' | 'JIRA'; title: string; description: string; repositories: string[] };
@@ -123,7 +123,7 @@ function parseClosing(value: unknown) {
   const closing = object(value, 'work item closing');
   const rule = object(closing.rule, 'close rule');
   return {
-    rule: { mode: oneOf(rule.mode, ['ASK', 'AUTO'] as const, 'close rule mode'), status: optionalText(rule.status), comment: rule.comment === true } satisfies CloseRule,
+    rule: { mode: oneOf(rule.mode, ['ASK', 'AUTO'] as const, 'close rule mode'), status: optionalText(rule.status), comment: rule.comment === true, includeUnmerged: rule.includeUnmerged === true } satisfies CloseRule,
     /** What the rule closes: a ticket's key or an issue's number. */
     source: text(closing.source, 'closing source'),
     stage: oneOf(closing.stage, ['WAITING', 'READY', 'CLOSED', 'FAILED'] as const, 'closing stage'),

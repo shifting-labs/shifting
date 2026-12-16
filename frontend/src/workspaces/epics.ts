@@ -18,7 +18,7 @@ import { decideOnCurrent, GOALS_CHANGED } from '../workitems/changes';
 import type { AttentionItem } from '../home/attention';
 import type { JiraIssue } from '../jira/contracts';
 import { pollVisible } from '../ide/pollVisible';
-import type { Bridge } from '../types';
+import type { Bridge, ItemStartChoice } from '../types';
 import { workspaceRoute } from './model';
 
 export type EpicBridge = Pick<Bridge, 'joinEpic' | 'assignWorkItemEpic' | 'orderEpicWork' | 'removeFromEpic'>;
@@ -223,7 +223,7 @@ export function useEpicLend(workspaceId: string): EpicLend {
  * Work a Work tab starts: through its issue's composer, or the task composer for work without an issue or ticket. `send` starts the task
  * at once with that message; without it the composer waits for the user to review and send.
  */
-export type EpicStart = { workspaceId: string; send?: boolean } & ({ issue: number; instruction: string; replaces?: string } | { itemId: string; draft: string });
+export type EpicStart = { workspaceId: string; send?: boolean; launch?: ItemStartChoice } & ({ issue: number; instruction?: string; replaces?: string } | { itemId: string; draft: string });
 export const EPIC_START = 'shifting:epic-start';
 let waitingStart: EpicStart | null = null;
 

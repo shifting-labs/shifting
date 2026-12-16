@@ -51,6 +51,7 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
 import io.github.shiftinglabs.shifting.agent.spi.AgentProviderStatus;
 import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
+import io.github.shiftinglabs.shifting.app.agenda.ItemTaskStarter;
 import io.github.shiftinglabs.shifting.app.agent.AgentTaskStartupProgress;
 import io.github.shiftinglabs.shifting.app.agent.InteractiveAgentTaskCreator;
 import io.github.shiftinglabs.shifting.app.agent.InteractiveAgentTaskStarter;
@@ -155,6 +156,7 @@ class TestAgentHttpErrors
         AgentController controller = new AgentController(
                 taskService,
                 contextBuilds,
+                mock(ItemTaskStarter.class),
                 new InteractiveAgentTaskStarter(new InteractiveAgentTaskCreator(
                         taskService,
                         turnService,

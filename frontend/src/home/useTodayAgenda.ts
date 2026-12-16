@@ -12,7 +12,8 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import type { AgendaDto, HoldUntil } from '../types';
+import type { AgendaDto, ItemStartChoice, HoldUntil } from '../types';
+import { rememberTaskStart } from '../agents/taskStartPreferences';
 import { useHandled } from './useHandled';
 import { withoutSnoozed } from './today';
 import { errorMessage } from '../errorMessage';
@@ -36,7 +37,7 @@ export type TodayAgenda = {
   /** Closes a pick as seen, with no reward and no penalty, until something newer happens on it. */
   gotIt: (ref: string) => void;
   /** Starts the task a pick suggests; rejects with why it could not, which the pick says. */
-  start: (ref: string) => Promise<void>;
+  start: (ref: string, choice: ItemStartChoice, update?: boolean) => Promise<void>;
   hold: (ref: string, until: HoldUntil, time?: string, pullRef?: string) => Promise<void>;
   /** Reads the list again, as after a change in "How picks are chosen". */
   reload: () => void;
@@ -120,8 +121,10 @@ export function useTodayAgenda(workspaceId?: string): TodayAgenda {
   }, [load, request]);
   const mark = useCallback((ref: string, value: PickMark | null) => send(() => window.bridge.markAgendaItem(ref, value)), [send]);
   const gotIt = useCallback((ref: string) => send(() => window.bridge.gotItPick(ref)), [send]);
-  const start = useCallback(async (ref: string) => {
-    await window.bridge.startAgendaItem(ref);
+  const start = useCallback<TodayAgenda['start']>(async (ref, choice, update) => {
+    const { kind, ...request } = choice;
+    await window.bridge.startAgendaItem(ref, request, update);
+    rememberTaskStart({ kind, ...request });
     await load();
   }, [load]);
   const hold = useCallback<TodayAgenda['hold']>(async (ref, until, time, pullRef) => {

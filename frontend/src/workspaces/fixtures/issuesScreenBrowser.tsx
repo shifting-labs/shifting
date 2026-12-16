@@ -437,7 +437,7 @@ async function closedIssueReminder(): Promise<void> {
   const root = createRoot(host);
   try {
     flushSync(() => root.render(<WorkspaceIssuesScreen workspaceId="workspace-1" repository="upstream/app" initialIssueNumber={99}
-      onStartDevelopment={() => { throw new Error('Closed issues cannot launch development'); }} onClose={() => root.unmount()} />));
+      onClose={() => root.unmount()} />));
     await settle();
     assert(host.querySelector('.issues-detail h1')?.textContent?.trim() === `${preview.title} #99` && host.textContent?.includes(preview.body),
       'The closed issue displays the latest title and description');

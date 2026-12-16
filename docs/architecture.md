@@ -930,9 +930,16 @@ findings retain their complete evidence in that same local model.
 
 Pull request and task links may name another workspace's repository; reads
 resolve each through the workspace that watches it. A task belongs to one work
-item, and unlinking it frees it. A close rule saved with the item acts once the
-item is done and no linked task is running: Ask leaves a Decide card, and Auto,
-which the user chooses per item, comments if asked and then moves the Jira ticket
+item, and unlinking it frees it. Home reads the item's workspace and revision
+before starting. The selected agent and the task's PR comment choices are saved
+with the attempt. A verified publication links the PR to that attempt. Only
+its attached source receives requested updates, with a durable receipt guarding
+each comment against repeated refreshes.
+
+A close rule saved with the item acts once the work is done and no linked task
+or PR is running. Users can also include PRs closed without merging. This
+closes the source without recording a successful delivery. Ask leaves a Decide
+card. Auto, chosen per item, comments if requested and then moves the Jira ticket
 through its one done transition or closes the provider issue. Each close records a
 receipt, so it never writes twice, and a failure waits for the user's click
 instead of retrying. Linking a ticket that no workspace has assigns it to the

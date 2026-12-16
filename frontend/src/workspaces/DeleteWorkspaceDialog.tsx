@@ -13,6 +13,7 @@
  */
 import { useAsyncAction } from '../useAsyncAction';
 import { useState } from 'react';
+import { taskStartKey } from '../agents/taskStartPreferences';
 import { ConfirmDialog } from '../ConfirmDialog';
 import type { WorkspaceDto } from '../types';
 import { providerName } from '../pulls/PullRequestWorkspace';
@@ -32,6 +33,7 @@ export default function DeleteWorkspaceDialog({ workspace, onDeleted, onCancel }
     return run(async () => {
       await window.bridge.deleteWorkspace(workspace.id, true, confirmation);
       try {
+        window.localStorage.removeItem(taskStartKey(workspace.id));
         window.localStorage.removeItem(`sh.home.hiddenTasks.${workspace.id}`);
       }
       catch { /* Storage access must not turn a successful deletion into a reported failure. */ }

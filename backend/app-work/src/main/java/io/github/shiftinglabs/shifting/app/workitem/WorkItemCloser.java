@@ -158,7 +158,7 @@ public class WorkItemCloser
 
     private static String comment(WorkItemView item)
     {
-        StringBuilder text = new StringBuilder("The work is done:");
+        StringBuilder text = new StringBuilder(item.state() == WorkItem.State.DONE ? "The work is done:" : "The pull requests closed without merging:");
         for (GoalItemView link : item.links()) {
             if (link.kind() == GoalItemKind.PULL_REQUEST) {
                 text.append("\n- ").append(link.key()).append(' ').append(link.status().toLowerCase(Locale.ROOT)).append(link.url().map(url -> ": " + url).orElse(""));

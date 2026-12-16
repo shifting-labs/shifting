@@ -335,15 +335,37 @@ public class AgendaService
      */
     public AgendaView start(String ref)
     {
+        return start(ref, Optional.empty(), false);
+    }
+
+    public AgendaView start(String ref, Optional<ItemTaskStarter.Choice> choice, boolean update)
+    {
+        LocalDate day = today();
+        requireStart(day, ref, update);
+        TaskId taskId = new TaskId(UUID.nameUUIDFromBytes(("agenda\n" + day + "\n" + ref).getBytes(StandardCharsets.UTF_8)));
+        String key = "agenda:" + taskId.value();
+        if (choice.isPresent()) {
+            starts.startConfigured(ref, choice.orElseThrow(), taskId, key);
+        }
+        else {
+            checkArgument(!update, "Choose an agent for the update");
+            starts.start(starts.item(ref), Optional.empty(), taskId, key)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The development agent isn't ready; check Settings → Models on the Mac"));
+        }
+        return today(Optional.empty());
+    }
+
+    private void requireStart(LocalDate today, String ref, boolean update)
+    {
         requireNonNull(ref, "ref is null");
-        LocalDate today = today();
+        if (update) {
+            // Updates includes watched issues and tickets outside the day's picks and Decide queue.
+            checkArgument(HELD_KINDS.contains(AgendaRefs.kind(ref)), "Only an issue or ticket can start from Updates");
+            return;
+        }
         AgendaDay day = store.find(today).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Today's list is not made yet"));
         AgendaItem item = listedOrQueued(day, ref);
         checkArgument(item.action() == AgendaItem.Action.START && ItemTaskStarter.SOURCES.contains(AgendaRefs.kind(ref)), "That pick does not start work");
-        TaskId taskId = new TaskId(UUID.nameUUIDFromBytes(("agenda\n" + today + "\n" + ref).getBytes(StandardCharsets.UTF_8)));
-        starts.start(starts.item(ref), Optional.empty(), taskId, "agenda:" + taskId.value())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The development agent isn't ready; check Settings → Models on the Mac"));
-        return today(Optional.empty());
     }
 
     public PicksView picksView()

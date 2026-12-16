@@ -692,6 +692,19 @@ describe('steering and queueing', () => {
     expect(submissions.requestFor('workspace-1', 'Profile the reader', 'codex', defaults).workItemId).toBeUndefined();
   });
 
+  it('retries the same issue updates and starts a new request when the user changes them', () => {
+    const tracker = createTaskCreationTracker();
+    const source = { issueId: 123, number: 7, updatedAt: 'source-v1' };
+    const request = (commentOnClose: boolean) => tracker.requestFor('workspace', 'Implement it', 'codex',
+      { model: 'm', effort: 'high', permissionPolicy: 'AUTO' }, [], undefined, source, undefined, undefined, {
+        sourceId: 'ISSUE:github.com:123', revision: null, completionRule: 'MERGED_DELIVERY', closeRule: null,
+        updates: { commentOnPublish: true, commentOnClose },
+      });
+    const first = request(false);
+    expect(request(false)).toBe(first);
+    expect(request(true).idempotencyKey).not.toBe(first.idempotencyKey);
+  });
+
   it('keeps accepted issue provenance stable on replay and separates different source revisions', () => {
     let next = 0;
     const submissions = createTaskCreationTracker(() => `intent-${++next}`);

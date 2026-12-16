@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.agent;
 
+import com.google.common.collect.ImmutableMap;
 import com.google.common.util.concurrent.Striped;
 import io.github.shiftinglabs.shifting.agent.core.AgentConflictException;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
@@ -32,9 +33,12 @@ import io.github.shiftinglabs.shifting.core.domain.IssueEpic;
 import io.github.shiftinglabs.shifting.core.domain.IssueTask;
 import io.github.shiftinglabs.shifting.core.domain.JiraIssueSource;
 import io.github.shiftinglabs.shifting.core.domain.JiraIssueTask;
+import io.github.shiftinglabs.shifting.core.domain.PullRequestIdentity;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssuePage;
+import io.github.shiftinglabs.shifting.core.domain.WorkItem;
 import io.github.shiftinglabs.shifting.core.domain.WorkItemLink;
+import io.github.shiftinglabs.shifting.core.domain.WorkItemLink.PullRequestUpdates;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.store.IssueDevelopmentStore;
 import io.github.shiftinglabs.shifting.core.store.JiraIssueTaskStore;
@@ -51,6 +55,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeoutException;
@@ -63,6 +68,7 @@ import java.util.function.Supplier;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static io.github.shiftinglabs.shifting.app.utils.Locks.withLock;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.function.Function.identity;
@@ -164,6 +170,66 @@ public class IssueDevelopmentService
     {
         return new Source<>(issue, turns.list(TaskId.valueOf(taskId)).stream().filter(turn -> turn.developmentOrigin().isEmpty())
                 .findFirst().map(AgentTurn::id).map(Object::toString), instructions);
+    }
+
+    /** Publication is verified by the delivery coordinator. Only its original source may receive the update. */
+    public void pullRequestPublished(String taskId, PullRequestIdentity pull, Supplier<String> description)
+    {
+        workItems.publishedPullRequest(taskId, pull).ifPresent(attempt -> {
+            if (attempt.jiraSource().isPresent() && attempt.updates().map(PullRequestUpdates::commentOnPublish).orElse(true)) {
+                jira.pullRequestPublished(taskId, pull.url(), description);
+            }
+            if (attempt.issueSource().isPresent() && attempt.updates().filter(PullRequestUpdates::commentOnPublish).isPresent()) {
+                workItems.forTask(taskId).ifPresent(item -> comment(item, attempt, "published", pull.url()));
+            }
+        });
+    }
+
+    public void pullRequestEnded(String workspaceId, String id, String key, String url, boolean merged)
+    {
+        WorkItem item = workItems.requireItem(workspaceId, id);
+        item.links().stream().filter(link -> link.updates().filter(PullRequestUpdates::commentOnClose).isPresent())
+                .filter(link -> item.history().stream().anyMatch(event -> event.operationId().equals(WorkItemService.publication(link.reference().key(), key))))
+                .forEach(link -> comment(item, link, merged ? "merged" : "closed without merging", url));
+    }
+
+    private void comment(WorkItem item, WorkItemLink attempt, String state, String url)
+    {
+        String id = attempt.reference().key();
+        String operation = UUID.nameUUIDFromBytes((id + "\n" + state + "\n" + url).getBytes(UTF_8)).toString();
+        String body = "Pull request " + state + ": " + url;
+        if (item.history().stream().anyMatch(event -> event.operationId().equals(operation))) {
+            return;
+        }
+        attempt.jiraSource().ifPresent(ticket -> JiraIssueLocks.withLock(ticket.cloudId(), ticket.issueId(), () -> {
+            if (jiraSources.findBySource(ticket.cloudId(), ticket.issueId()).filter(link -> link.taskId().equals(id)).isPresent()) {
+                send(item, operation, body, () -> jira.comment(ticket.connectionId(), ticket.cloudId(), ticket.issueId(), body, ImmutableMap.of(), operation, Optional.empty()));
+            }
+            return null;
+        }));
+        attempt.issueSource().ifPresent(issue -> withLock(sourceLocks.get(issue.host() + ":" + issue.issueId()), () -> {
+            Workspace workspace = workspace(item.workspaceId());
+            if (workspace.issueHost().equals(issue.host()) && workspace.monitoredRepository().fullName().equalsIgnoreCase(issue.repo())
+                    && sources.findTask(issue.host(), issue.issueId()).filter(link -> link.taskId().equals(id)).isPresent()) {
+                send(item, operation, body, () -> remote.comment(item.workspaceId(), issue.number(), body));
+            }
+            return null;
+        }));
+    }
+
+    private void send(WorkItem item, String operation, String body, Runnable write)
+    {
+        if (!workItems.beginComment(item, operation, "Posting an update. " + body)) {
+            return;
+        }
+        try {
+            write.run();
+            workItems.receipt(item.workspaceId(), item.id(), operation + ":posted", "Posted an update. " + body);
+        }
+        catch (RuntimeException failure) {
+            workItems.receipt(item.workspaceId(), item.id(), operation + ":failed", "Could not confirm the update. Check the source before posting again. " + body);
+            throw failure;
+        }
     }
 
     public void requireAttachedSources(TaskId taskId, Optional<IssueSourceInput> issue, Optional<JiraSourceInput> jira)
