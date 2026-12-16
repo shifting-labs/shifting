@@ -35,6 +35,9 @@ import io.github.shiftinglabs.shifting.core.domain.GoalItem;
 import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
 import io.github.shiftinglabs.shifting.core.domain.HostedIssueSource;
 import io.github.shiftinglabs.shifting.core.domain.JiraIssueSource;
+import io.github.shiftinglabs.shifting.core.domain.PullRequestIdentity;
+import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
+import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.WorkItem;
 import io.github.shiftinglabs.shifting.core.domain.WorkItemContextLink;
 import io.github.shiftinglabs.shifting.core.domain.WorkItemEvent;
@@ -549,6 +552,46 @@ class TestWorkItemService
         service.receipt("workspace", created.id(), "merged:org/repo#3", "Pull request #3 merged: Fix");
         service.deliver("workspace", created.id());
         assertThat(service.requireItem("workspace", created.id()).state()).isEqualTo(WorkItem.State.WORKING);
+    }
+
+    @Test
+    void configuredStartKeepsItsChoicesAndOnlyClosesAnUnmergedSourceOnRequest()
+    {
+        WorkItemLink source = ticket();
+        AgentTask task = task();
+        String id = task.id().toString();
+        WorkItemLink.PullRequestUpdates updates = new WorkItemLink.PullRequestUpdates(false, true);
+        CloseRule rule = new CloseRule(CloseRule.Mode.ASK, Optional.empty(), false, true);
+        service.admitConfiguredAttempt(task.id(), source.identity(), Optional.empty(), WorkItem.CompletionRule.MERGED_DELIVERY,
+                Optional.of(updates), Optional.of(rule), () -> service.recordAttempt(task, source));
+        WorkItem work = service.forTask(id).orElseThrow();
+        assertThat(work.closeRule()).contains(rule);
+        assertThat(work.links().getLast().updates()).contains(updates);
+        assertThatThrownBy(() -> service.admitConfiguredAttempt(TaskId.random(), source.identity(), Optional.empty(), work.completionRule(),
+                Optional.of(updates), Optional.empty(), () -> {
+                    throw new AssertionError("Stale settings were admitted");
+                })).hasMessageContaining("work changed");
+        Workspace workspace = workspaces.findById("workspace").orElseThrow();
+        RepoRef repo = RepoRef.of("org", "repo");
+        when(workspace.monitoredRepository()).thenReturn(repo);
+        when(workspace.issueHost()).thenReturn("github.com");
+        PullRequestIdentity pr = new PullRequestIdentity(PullRequestRef.of("org", "repo", 7), "https://github.com/org/repo/pull/7", repo, "feature", "head",
+                repo, "main", "base", PullRequestIdentity.State.OPEN, true, "author");
+        service.publishedPullRequest(id, pr);
+        service.publishedPullRequest(id, pr);
+        WorkItem published = service.forTask(id).orElseThrow();
+        assertThat(published.links()).hasSize(3);
+        assertThat(published.history()).filteredOn(event -> event.operationId().equals(WorkItemService.publication(id, "org/repo#7"))).hasSize(1);
+        GoalItem link = published.links().getLast().reference();
+        when(references.view("workspace", link)).thenReturn(new GoalItemView(link.kind(), link.key(), link.label(), link.title(), GoalItemState.ENDED,
+                "Closed", false, Optional.of(pr.url()), Optional.empty(), Optional.of(NOW), Optional.empty()));
+        service.receipt("workspace", work.id(), "unmerged:" + link.key(), "Closed without merging");
+        assertThat(find(work.id()).closing().orElseThrow().stage()).isEqualTo(WorkItemClosing.Stage.READY);
+        assertThat(find(work.id()).state()).isEqualTo(WorkItem.State.WORKING);
+        service.setCloseRule("workspace", work.id(), find(work.id()).revision(), Optional.of(new CloseRule(CloseRule.Mode.ASK, Optional.empty(), false)));
+        assertThat(find(work.id()).closing().orElseThrow().stage()).isEqualTo(WorkItemClosing.Stage.WAITING);
+        assertThat(service.beginComment(work, "comment", "Posting")).isTrue();
+        assertThat(service.beginComment(work, "comment", "Posting")).isFalse();
     }
 
     @Test

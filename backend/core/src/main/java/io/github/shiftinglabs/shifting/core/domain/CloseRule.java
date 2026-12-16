@@ -24,9 +24,15 @@ import static java.util.Objects.requireNonNullElse;
  *
  * @param status the Jira status to move a ticket to; empty takes its workflow's one done status. An issue is closed.
  * @param comment whether to comment with the linked pull requests first
+ * @param includeUnmerged also offer or perform the close if all linked pull requests closed without merging
  */
-public record CloseRule(Mode mode, Optional<String> status, boolean comment)
+public record CloseRule(Mode mode, Optional<String> status, boolean comment, boolean includeUnmerged)
 {
+    public CloseRule(Mode mode, Optional<String> status, boolean comment)
+    {
+        this(mode, status, comment, false);
+    }
+
     public CloseRule
     {
         requireNonNull(mode, "mode is null");

@@ -1034,6 +1034,8 @@ function registerIpc(): void {
     return backendJson(`${backendBase()}/agent/tasks?${query}`)
       .then(parseAgentTasks);
   });
+  ipcMain.handle('agent:tasks:start-options', (_event, ref: string) =>
+    backendJson(`${backendBase()}/agent/tasks/start-options?ref=${encodeURIComponent(ref)}`, { headers: agentHeaders() }));
   ipcMain.handle('agent:tasks:create', async (_event, request: CreateAgentTaskRequest) => {
     const { draftAttachmentIds = [], draftPageIds = [], ...metadata } = request;
     if (draftAttachmentIds.length === 0 && draftPageIds.length === 0) {
@@ -2133,7 +2135,8 @@ function registerIpc(): void {
       { headers: agentHeaders() })));
   ipcMain.handle('agenda:mark', (_event, ref: unknown, mark: unknown) =>
     backendJson(`${backendBase()}/api/agenda/today/marks`, jsonInit('PUT', { ref, mark: mark === 'DONE' || mark === 'TOMORROW' || mark === 'LESS' ? mark : null }, agentHeaders())));
-  ipcMain.handle('agenda:start', (_event, ref: unknown) => backendJson(`${backendBase()}/api/agenda/today/start`, jsonInit('POST', { ref }, agentHeaders())));
+  ipcMain.handle('agenda:start', (_event, ref: string, choice: unknown, update: boolean) =>
+    backendJson(`${backendBase()}/api/agenda/today/start`, jsonInit('POST', { ref, choice, update: update === true }, agentHeaders())));
   ipcMain.handle('agenda:opened', (_event, ref: unknown) => backendJson(`${backendBase()}/api/agenda/today/opened`, jsonInit('POST', { ref }, agentHeaders())));
   ipcMain.handle('home:decisions', () => backendJson(`${backendBase()}/api/home/decisions`, { headers: agentHeaders() }));
   ipcMain.handle('home:timeline:save', (_event, events: unknown) =>

@@ -16,6 +16,7 @@ import { useCallback } from 'react';
 import { flushSync } from 'react-dom';
 import type { AgentStreamMessage, AgentTaskDto, AgentTurnDto, CreateAgentTaskRequest, PullRequestDto, StartAgentTurnRequest } from '../../types';
 import { parseAgentEventSequence, type AgentEventEnvelope } from '../events';
+import { itemStartDefaults, rememberTaskStart } from '../taskStartPreferences';
 import { TaskComposer, useAgentTaskCreation } from '../AgentTasksView';
 import { createPreviewBridge } from './previewBridge';
 import { reviewDraftFixture } from '../../pulls/agent-review/fixtures/review';
@@ -53,19 +54,41 @@ function installPullRequestBridge(bridge: ReturnType<typeof createPreviewBridge>
 }
 
 async function createLocalTask(): Promise<{ name: string; error?: string }[]> {
-  const bridge = createPreviewBridge('workspace-1');
+  const workspaceId = 'workspace-new-task';
+  const bridge = createPreviewBridge(workspaceId);
+  const catalog = await bridge.getModelSettings();
+  const codex = catalog.providers[0];
+  bridge.getModelSettings = async () => ({ ...catalog, providers: [
+    { ...codex, models: codex.models.map(model => ({ ...model, serviceTiers: [{ id: 'priority', name: 'Fast', description: '' }] })) },
+    { ...codex, id: 'claude', label: 'Claude', models: [{ id: 'opus', name: 'Opus', description: '', efforts: ['high', 'max'], defaultEffort: 'high' }] },
+  ] });
+  rememberTaskStart({
+    workspaceId, laneId: 'claude', model: 'opus', effort: 'max', automation: { level: 'REVIEW_FIX', ciLaneId: null },
+    kind: 'ISSUE', itemSettings: { sourceId: 'issue-1', revision: null, completionRule: 'MERGED_DELIVERY',
+      closeRule: null, updates: { commentOnPublish: true, commentOnClose: false } },
+  });
   const { host, root, dispose } = createFixtureRoot();
-  function Harness() {
+  function Harness({ id }: { id: string }) {
     const live = useCallback(() => bridge, []);
-    const creation = useAgentTaskCreation({ workspaceId: 'workspace-1', bridge: live, onOpenTask: () => {} });
+    const creation = useAgentTaskCreation({ workspaceId: id, bridge: live, onOpenTask: () => {} });
     return <TaskComposer {...creation.composer} />;
   }
-  flushSync(() => root.render(<Harness />));
-  try {
+  const show = async (id: string) => {
+    flushSync(() => root.render(<Harness key={id} id={id} />));
     await settle();
+  };
+  try {
+    await show(workspaceId);
+    const provider = element<HTMLButtonElement>('[aria-label="Provider: Claude"]', host, 'Tasks restores the last agent from an issue start');
+    assert(host.querySelector('[aria-label="Model and effort for the new task"]')?.textContent === 'OpusMax', 'Tasks restores the chosen model and effort');
+    provider.click(); await settle();
+    const chooseCodex = [...host.querySelectorAll<HTMLButtonElement>('.agt-provider-picker__row button')].find(row => row.textContent?.startsWith('Codex'));
+    assert(chooseCodex, 'Another agent can be selected before sending');
+    chooseCodex.click(); await settle();
+    element<HTMLButtonElement>('[aria-label="Fast mode"]', host, 'Fast mode available').click(); await settle();
     const chip = element<HTMLButtonElement>('.agt-auto-chip', host, 'Automation must be visible before Send is enabled');
-    assert(chip.getAttribute('aria-label') === 'Automation: Auto-CI fix', 'The chip must name the saved default step');
-    assert(chip.querySelectorAll('.agt-auto-chip__step').length === 3, 'The chip must draw one icon per step that is on');
+    assert(chip.getAttribute('aria-label') === 'Automation: Auto-Review fix', 'The chip must show the previous workspace automation');
+    assert(chip.querySelectorAll('.agt-auto-chip__step').length === 4, 'The chip must draw one icon per step that is on');
     chip.click();
     await settle();
     const slider = element<HTMLInputElement>('.agt-auto-card input[type="range"]', host, 'A new task must offer the automation slider');
@@ -94,8 +117,20 @@ async function createLocalTask(): Promise<{ name: string; error?: string }[]> {
     assert(request.defaults.developmentAutomation?.level === 'DRAFT_PR' && request.developmentAutomation?.level === 'DRAFT_PR',
       'The chosen step must be the task’s automation and its first turn’s');
     assert(bridge.commands.filter(command => command.name === 'createAgentTask').length === 1, 'A successful submit must not duplicate creation');
-    assert(host.querySelector('.agt-auto-chip')?.getAttribute('aria-label') === 'Automation: Auto-CI fix', 'The next task must start from the saved default again');
-    return [{ name: 'The slider chooses one task’s step, resets to the saved default, and does not carry over' }];
+    assert(request.laneId === 'codex' && request.defaults.serviceTier === 'priority' && request.itemSettings === undefined, 'Direct tasks use the visible agent and speed without issue settings');
+    const automation = () => host.querySelector('.agt-auto-chip')?.getAttribute('aria-label');
+    assert(automation() === 'Automation: Auto-Draft PR', 'The retained composer keeps the accepted step');
+    const defaults = itemStartDefaults(workspaceId, { kind: 'ISSUE', workspaceId, sourceId: 'issue-2', label: '#2',
+      revision: null, completionRule: 'MERGED_DELIVERY', closeRule: null }, await bridge.getDevelopmentAutomation());
+    assert(defaults.agent?.laneId === 'codex' && defaults.automation.level === 'DRAFT_PR' && defaults.publish,
+      'Home sees the new workspace choice and still remembers issue updates');
+    await show('another-workspace');
+    assert(automation() === 'Automation: Auto-CI fix' && host.querySelector('[aria-label="Fast mode"]')?.getAttribute('aria-pressed') === 'false',
+      'The other workspace keeps its defaults');
+    await show(workspaceId);
+    assert(automation() === 'Automation: Auto-Draft PR' && host.querySelector('[aria-label="Fast mode"]')?.getAttribute('aria-pressed') === 'true',
+      'A fresh Tasks page restores the last successful start, including Fast mode');
+    return [{ name: 'Direct tasks share agent and automation preferences with item starts, and Reset still uses Settings' }];
   }
   catch (error) { return [{ name: 'Local publication submission', error: errorMessage(error) }]; }
   finally { dispose(); }

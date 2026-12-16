@@ -18,16 +18,28 @@ import java.util.Optional;
 import static com.google.common.base.Preconditions.checkArgument;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
+import static java.util.Objects.requireNonNullElse;
 
 /** The canonical identity is independent of the display key and Jira credential connection. */
-public record WorkItemLink(String identity, GoalItem reference, Optional<HostedIssueSource> issueSource, Optional<JiraIssueSource> jiraSource)
+public record WorkItemLink(String identity, GoalItem reference, Optional<HostedIssueSource> issueSource, Optional<JiraIssueSource> jiraSource,
+        Optional<PullRequestUpdates> updates)
 {
+    /** The user's choices for the pull requests published by this attempt, independent of the work item's close rule. */
+    public record PullRequestUpdates(boolean commentOnPublish, boolean commentOnClose) {}
+
+    public WorkItemLink(String identity, GoalItem reference, Optional<HostedIssueSource> issueSource, Optional<JiraIssueSource> jiraSource)
+    {
+        this(identity, reference, issueSource, jiraSource, Optional.empty());
+    }
+
     public WorkItemLink
     {
         checkText(identity, "identity");
         requireNonNull(reference, "reference is null");
         requireNonNull(issueSource, "issueSource is null");
         requireNonNull(jiraSource, "jiraSource is null");
+        updates = requireNonNullElse(updates, Optional.empty());
+        checkArgument(updates.isEmpty() || reference.kind() == GoalItemKind.TASK, "Only a task has pull request updates");
         checkArgument(issueSource.isEmpty() || jiraSource.isEmpty(), "link has two accepted sources");
     }
 

@@ -204,8 +204,16 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   comes back first with why in a red box, and **Try again**. A reply you edited
   or an answer you picked comes back with its card. With nothing left, Decide
   says **All caught up** and links to Today and Updates.
-  An issue or ticket assigned to you shows as **Assigned to you**; **Start**
-  starts work on it.
+  On **Assigned to you**, choose **Start**. If a Jira ticket has no workspace,
+  pick a watched repository. Issues and local work items keep their workspace.
+  Choose the agent, model, effort and automation for this task. The same dialog
+  opens from **Today** and **Start development** in **Updates**. It remembers
+  the last successful start in the selected workspace on this device.
+  For a ticket or issue, choose whether to comment when the PR is published
+  and when it merges or closes. You can leave the source open, ask before
+  closing it or close it automatically. For local work, choose whether a merge
+  or your acceptance finishes it. **Start task** begins the Undo countdown.
+  Cancel or undo before it ends to leave the item unchanged.
   **Later** brings an item back tomorrow or after your current calendar event,
   and a pull request also after the next push or once checks pass. When
   someone asked you for something, **Dismiss** clears it until something new
@@ -370,8 +378,9 @@ own pull requests' next steps wait in **Decide** instead.
   buttons, the other picks are numbered rows with their state and key; click a
   row to bring it up. **Done** folds what you finished today. If a step can't
   start, a red box says why, with **Try again**. Click the title, the key,
-  or **Open**, to open the pick. Its first button takes the step: **Start** starts suggested work with your saved automation, and on
-  a pull request in a watched repository, **Review** starts Shifting's review
+  or **Open**, to open the pick. **Start** lets you review the workspace and
+  change the agent or automation for this task. On a pull request in a
+  watched repository, **Review** starts Shifting's review
   of it. Each step waits five seconds with **Undo**. While a
   review or another task works on a pick, the card says what runs, and the
   pick steps behind the next one until the work ends; its button then opens
@@ -1492,10 +1501,16 @@ is unavailable through gateway accounts.
 
 ## Start an agent task
 
-1. Open **Tasks → + New task** and pick a ready model.
+1. Open **Tasks → + New task** and check the selected agent and model.
 2. Describe the outcome and how to check it.
 3. Check **Automation**, then **Send**. The task gets its own branch and
    working copy.
+
+Tasks and Home share the agent, model, effort and automation level from
+your last successful start in this workspace on this device. The composer
+also restores **Fast mode** when the selected model still offers it.
+**Reset to default** in **Automation** returns to the level in Settings.
+Select MCP servers and attach files separately for each task.
 
 Choose **Backport** above the composer, or type **@backport** followed by a
 space. The picker lists 20 items at a time; scroll down for more. It lists
@@ -1968,10 +1983,20 @@ repository. They search every stored open issue, not only the ones on screen.
 1. Choose **New** for a local item, an issue, a Jira ticket or an Epic. Or
    describe the work in the box under the list: the agent drafts it, and
    nothing is created until you choose **Create**.
-2. **Start development** starts the agent. Issues and tickets open a prepared
-   composer first. A ticket's agent also reads the tickets it points to: its
-   parent, its Jira links and the tickets its description names, up to ten,
-   as Jira had them when the task started.
+2. Choose **Start development** on a local item, issue or Jira ticket to open
+   the same **Start task** dialog as on Home. Confirm the workspace, agent,
+   model, effort and automation. Choose when to finish local work or which
+   updates to post to the issue or ticket as the PR progresses.
+   The next start in that workspace uses the same agent, model, effort and
+   automation. Shifting remembers comment and closure choices separately for
+   Jira and issues. An item's existing close rule takes precedence. New local
+   items use your last local completion choice. Canceling or undoing a start
+   leaves these preferences unchanged.
+   **Start task** sends the prepared instructions immediately.
+   **Edit instructions…** opens the composer with your settings so you can
+   change the request or add attachments before sending.
+   A ticket's agent also reads up to ten related tickets from its parent,
+   Jira links and description as they were when the task started.
    The **Tasks** list and **Open tasks** cards show the local work item,
    issue or Jira ticket under the task title. Click the source to open it
    without leaving the list. Inside a task, the same source appears above
@@ -1979,10 +2004,12 @@ repository. They search every stored open issue, not only the ones on screen.
    agent received.
 3. Under **Linked pull requests and tasks**, **Link** adds pull requests and
    tasks from any repository; the **×** on a row removes it.
-4. **When to close** decides what happens to the issue or ticket once all
-   linked pull requests merge and linked tasks finish. **Ask me first** puts a
-   card in Decide; **Close automatically** moves the ticket to Done, or closes
-   the issue, for you.
+4. **When to close** decides what happens once the work is done and linked
+   pull requests and tasks finish. **Ask me first** puts a card in Decide.
+   **Close automatically** moves the ticket to Done or closes the issue.
+   Closing every PR without a merge leaves the source open unless you
+   explicitly include unmerged PRs. That option closes only the source.
+   The local work item still needs a merge or your acceptance.
 5. **Push to remote…** publishes a local item as an issue or a Jira ticket.
 
 **Link work item** in an item's **Context** references other work.
@@ -2091,16 +2118,21 @@ GitLab activity comes from your watched GitLab projects.
    sprint, assignee, and status filters you last picked. **Completed** shows finished work,
    including tickets from closed sprints. To open any ticket on the selected
    site directly, enter its issue key in search and press **Enter** or **Open**.
-3. In the ticket's **Shifting** section, choose **Assign workspace**. The
+3. To assign a ticket before starting work, choose **Assign workspace** in
+   the ticket's **Shifting** section. The
    workspace's **Work items → Jira** lists its assigned tickets across boards,
    sprints, sites, and assignees, under **Open** or **Completed**.
-4. Choose **Start development** to work on a ticket. **Refresh tickets** updates
-   the workspace's saved tickets; a failed refresh keeps them visible.
+4. Choose **Start development** to work on a ticket. If it has no workspace,
+   choose one in **Start task**. Canceling the dialog or closing the composer
+   before sending leaves the ticket unassigned. **Refresh tickets** updates
+   the workspace's saved tickets. A failed refresh keeps them visible.
 
 Starting development moves a **To Do** ticket to **In Progress**. If Jira requires
 fields or a workflow choice, change its status first and retry. After the task
 publishes its PR, Shifting posts the PR link and a brief excerpt of its plan and
-approach on Jira. Repeated pushes do not add duplicate comments.
+approach on Jira by default. In **Start task**, you can turn this off or
+request a separate comment when the PR merges or closes. Repeated pushes do not add
+duplicate comments.
 
 In the linked development task, ask “What’s the latest on this ticket?” to
 read its current description, recent comments, status and available moves.

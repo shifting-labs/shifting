@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.app.workitem;
 
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.app.agent.IssueDevelopmentService;
 import io.github.shiftinglabs.shifting.app.service.epic.EpicNextWork;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestDetailRefreshed;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRefreshService;
@@ -59,11 +60,12 @@ class TestGoalDeliveries
     private final PullRequestStore pullRequests = mock(PullRequestStore.class);
     private final PrDetailStore details = mock(PrDetailStore.class);
     private final EpicNextWork next = mock(EpicNextWork.class);
+    private final IssueDevelopmentService development = mock(IssueDevelopmentService.class);
     private final WorkItemCloser closer = mock(WorkItemCloser.class);
     private final DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
     private final GoalDeliveries deliveries = new GoalDeliveries(workspaces, beans.getBeanProvider(WorkItemService.class),
             beans.getBeanProvider(PullRequestRefreshService.class), pullRequests, details, beans.getBeanProvider(EpicNextWork.class),
-            beans.getBeanProvider(WorkItemCloser.class), Runnable::run);
+            beans.getBeanProvider(WorkItemCloser.class), beans.getBeanProvider(IssueDevelopmentService.class), Runnable::run);
 
     @BeforeEach
     void setUp()
@@ -72,6 +74,7 @@ class TestGoalDeliveries
         beans.registerSingleton("pullRequestRefreshService", refresh);
         beans.registerSingleton("epicNextWork", next);
         beans.registerSingleton("workItemCloser", closer);
+        beans.registerSingleton("development", development);
         Workspace workspace = mock(Workspace.class, withSettings().mockMaker(MockMakers.INLINE));
         when(workspace.id()).thenReturn("workspace");
         when(workspaces.findAll()).thenReturn(ImmutableList.of(workspace));
@@ -166,6 +169,25 @@ class TestGoalDeliveries
     }
 
     @Test
+    void followsAConfirmedPublicationEvenIfTheFirstRefreshMissedItAndReportsItsClosure()
+    {
+        WorkItemEvent published = new WorkItemEvent(WorkItemService.publication("task", "owner/repository#7"), "", "RECEIPT", "Published", NOW);
+        WorkItemView pending = item(Optional.empty(), WorkItem.State.WORKING, ImmutableList.of(published), pull(7, GoalItemState.UNKNOWN));
+        when(work.list("workspace")).thenReturn(ImmutableList.of(pending));
+        when(work.linkRelated("workspace", "work-1")).thenReturn(pending);
+        deliveries.follow();
+        verify(refresh).refreshDetail("owner/repository", 7);
+
+        WorkItemView ended = item(Optional.empty(), WorkItem.State.WORKING, ImmutableList.of(published), pull(7, GoalItemState.ENDED), pull(8, GoalItemState.MERGED));
+        when(work.list("workspace")).thenReturn(ImmutableList.of(ended));
+        deliveries.restore();
+        verify(development).pullRequestEnded("workspace", "work-1", "owner/repository#7", "https://github.com/owner/repository/pull/7", false);
+        verify(development, never()).pullRequestEnded("workspace", "work-1", "owner/repository#8", "https://github.com/owner/repository/pull/8", true);
+        verify(work).deliver("workspace", "work-1");
+        verify(closer).closeIfReady("workspace", "work-1");
+    }
+
+    @Test
     void aListRefreshPicksUpTheTasksPullRequestAndRefreshesOnlyTheOpenOnes()
     {
         WorkItemView item = item(EPIC, WorkItem.State.WORKING, ImmutableList.of());
@@ -230,7 +252,7 @@ class TestGoalDeliveries
     private static GoalItemView pull(int number, GoalItemState state)
     {
         return new GoalItemView(GoalItemKind.PULL_REQUEST, "owner/repository#" + number, "#" + number, "Key actions by path and deletion vector", state,
-                state == GoalItemState.MERGED ? "Merged" : state == GoalItemState.ENDED ? "Closed" : "Open", false, Optional.empty(), Optional.empty(),
-                Optional.of(NOW), Optional.empty());
+                state == GoalItemState.MERGED ? "Merged" : state == GoalItemState.ENDED ? "Closed" : "Open", false,
+                Optional.of("https://github.com/owner/repository/pull/" + number), Optional.empty(), Optional.of(NOW), Optional.empty());
     }
 }

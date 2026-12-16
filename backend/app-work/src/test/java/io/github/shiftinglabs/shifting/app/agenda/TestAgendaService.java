@@ -668,8 +668,23 @@ class TestAgendaService
                 mock(AgentTask.class, withSettings().mockMaker(MockMakers.INLINE)), true, "Claude Sonnet", DevelopmentAutomation.DEFAULT)));
 
         agenda.start(ISSUE);
+        ItemTaskStarter.Choice choice = mock(ItemTaskStarter.Choice.class, withSettings().mockMaker(MockMakers.INLINE));
+        agenda.start(ISSUE, Optional.of(choice), false);
 
-        verify(starts).start(eq(start), eq(Optional.empty()), any(), anyString());
+        ArgumentCaptor<TaskId> id = ArgumentCaptor.forClass(TaskId.class);
+        verify(starts).start(eq(start), eq(Optional.empty()), id.capture(), anyString());
+        verify(starts).startConfigured(ISSUE, choice, id.getValue(), "agenda:" + id.getValue().value());
+    }
+
+    @Test
+    void updatesOfferSettingsOnlyForIssuesAndTickets()
+    {
+        agenda.today(Optional.empty());
+        ItemTaskStarter.Choice choice = mock(ItemTaskStarter.Choice.class, withSettings().mockMaker(MockMakers.INLINE));
+        assertThatThrownBy(() -> agenda.start("work:w22", Optional.of(choice), true)).hasMessageContaining("Only an issue or ticket");
+        assertThatThrownBy(() -> agenda.start("jira:cloud:1", Optional.of(choice), false)).hasMessageContaining("not on today's list");
+        agenda.start("jira:cloud:1", Optional.of(choice), true);
+        verify(starts).startConfigured(eq("jira:cloud:1"), eq(choice), any(), anyString());
     }
 
     /** riley's re-review, the user's approved change in another repository, and three pull requests in plugin/storage nobody asked about. */

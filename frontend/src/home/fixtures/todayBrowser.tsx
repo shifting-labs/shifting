@@ -24,9 +24,12 @@ import { pr } from '../../pulls/fixtures/pullRequest';
 import TodayList from '../TodayList';
 import { todayKeys, type TodayScope } from '../today';
 import type { TodayAgenda } from '../useTodayAgenda';
-import type { AgendaDto, AgendaItemDto, AgendaTargetDto, PicksDto } from '../../types';
+import type { AgendaDto, AgendaItemDto, ItemStartChoice, AgendaTargetDto, PicksDto } from '../../types';
 import { workspaceReviewTaskRoute } from '../../workspaces/model';
-import { element, runScenarios, button as findButton } from '../../fixtures/harness';
+import { element, runScenarios, until, button as findButton } from '../../fixtures/harness';
+import { PREVIEW_CATALOG } from '../../agents/fixtures/previewBridge';
+import { workspaceFixture } from '../../workspaces/fixtures/workspace';
+import { confirmStart, startItemFixture } from './startItem';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(message);
@@ -82,7 +85,7 @@ type Mounted = { host: HTMLElement; marks: [string, string | null][]; starts: st
 const settle = () => new Promise(resolve => setTimeout(resolve, 30));
 
 /** One Today 420 px wide, over the Needs attention list that wears its Today tags. */
-function mount(scope: TodayScope, agenda: AgendaDto = AGENDA, start: (ref: string) => Promise<void> = async () => {}): Mounted {
+function mount(scope: TodayScope, agenda: AgendaDto = AGENDA, start: TodayAgenda['start'] = async () => {}): Mounted {
   const host = document.createElement('div');
   host.style.cssText = 'position:relative;left:0;top:0;transform:none;width:420px;max-height:none;padding:14px 16px;';
   document.body.append(host);
@@ -91,13 +94,13 @@ function mount(scope: TodayScope, agenda: AgendaDto = AGENDA, start: (ref: strin
   const starts: string[] = [];
   const opened: string[] = [];
   const bridge = window as unknown as { bridge: Record<string, unknown> };
-  bridge.bridge = { ...bridge.bridge, openedPick: async (ref: string) => { opened.push(ref); },
+  bridge.bridge = { ...bridge.bridge, ...startItemFixture('ws1'), openedPick: async (ref: string) => { opened.push(ref); },
     findStoredPullRequest: async (repo: string, number: number) => pr({ id: number, repo, number, draft: number === 57 }), onPullRequestsSynced: () => () => {},
     getWorkspace: async () => ({ hostingServer: { provider: 'GITHUB' } }) };
   const render = (value: AgendaDto) => {
     const today: TodayAgenda = {
       agenda: scope === 'workspace' ? { ...value, items: value.items.filter(item => item.workspaceId === 'ws1') } : value, error: null,
-      mark: (ref, mark) => { marks.push([ref, mark]); }, gotIt: () => {}, start: ref => { starts.push(ref); return start(ref); }, hold: async () => {}, reload: () => {},
+      mark: (ref, mark) => { marks.push([ref, mark]); }, gotIt: () => {}, start: (ref, choice) => { starts.push(ref); return start(ref, choice); }, hold: async () => {}, reload: () => {},
     };
     flushSync(() => root.render(<>
       <TodayList today={today} scope={scope} />
@@ -211,24 +214,97 @@ async function marksWithoutOpening(): Promise<void> {
 async function startsWorkFromItsPick(): Promise<void> {
   let refuse = true;
   const started = { ...AGENDA, items: ITEMS.map(item => item.ref === 'work:w22' ? { ...item, status: 'done' as const, doneText: 'Started' } : item) };
-  const view = mount('global', AGENDA, async () => {
+  const view = mount('global', AGENDA, async (_ref, choice) => {
     if (refuse) throw new Error("The development agent isn't ready; check Settings → Models");
+    assert(choice.itemSettings.completionRule === 'ACCEPTED_RESULT' && choice.itemSettings.closeRule === null && choice.itemSettings.updates === null, 'Local work waits for acceptance without remote actions');
     view.render(started);
   });
   try {
     const startButton = () => button(show(view.host, 'work:w22'), 'Start');
     const opened = zoomed(() => startButton().click());
+    await until(() => view.host.textContent?.includes('Finish local work') === true, 'Only local completion choices are shown');
+    assert(view.starts.length === 0 && !view.host.querySelector('.start-item__updates'), 'A local item stays private until confirmation');
+    await confirmStart(view.host);
     await settle();
     assert(opened.length === 0 && JSON.stringify(view.starts) === '["work:w22"]', `Start begins the task without opening the item: ${JSON.stringify(view.starts)}`);
     const refusal = view.host.querySelector('.pick-refusal');
     assert(refusal?.textContent === "The development agent isn't ready; check Settings → Models", `What refused it shows in the pick: ${refusal?.textContent}`);
     refuse = false;
     startButton().click();
+    await until(() => view.host.textContent?.includes('Finish local work') === true, 'Retry opens the settings');
+    select('Finish local work', 'ACCEPTED_RESULT');
+    await settle();
+    await confirmStart(view.host);
     await settle();
     assert(view.host.querySelector('[data-pick="work:w22"]') === null && view.host.querySelector('.pick-line.is-done')?.textContent?.includes('Started') === true
       && cards(view.host).length === 1, 'Once started, the pick reads done as a line and the next open pick is the card');
   }
   finally { view.dispose(); }
+}
+
+function select(label: string, value: string): void {
+  const field = [...document.querySelectorAll<HTMLSelectElement>('dialog label select')].find(each => each.parentElement?.querySelector('span')?.textContent === label);
+  if (!field) throw new Error(`Missing field ${label}`);
+  field.value = value;
+  field.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+function sourcePick(jira: boolean) {
+  return pick(jira ? 'jira:cloud:1' : 'issue:ws1:owner/repo#7', {
+    action: 'start', title: 'Keep the selected filters when the results refresh', workspaceId: jira ? null : 'ws1',
+    target: jira ? target('JIRA', { id: '1', workspaceId: null, cloudId: 'cloud', connectionId: 'site' }) : target('ISSUE', { repo: 'owner/repo', number: 7 }),
+  });
+}
+
+function mountSource(jira: boolean, choices: ItemStartChoice[]) {
+  const item = sourcePick(jira);
+  const view = mount('global', { ...AGENDA, items: [item] }, async (_ref, choice) => { choices.push(choice); });
+  window.bridge.itemStartOptions = async () => ({ kind: jira ? 'JIRA' : 'ISSUE', sourceId: item.ref, label: jira ? 'DEMO-7' : 'owner/repo#7',
+    workspaceId: item.workspaceId, revision: null, completionRule: 'MERGED_DELIVERY', closeRule: null });
+  window.bridge.listWorkspaces = async () => [workspaceFixture({ id: 'ws1' }), workspaceFixture({ id: 'ws2', name: 'Web', monitoredRepo: 'web' })];
+  window.bridge.getModelSettings = async workspaceId => ({ ...PREVIEW_CATALOG, providers: [...PREVIEW_CATALOG.providers,
+    { ...PREVIEW_CATALOG.providers[0], id: 'claude', label: 'Claude', workspaceId, selectedEffort: 'medium' }] });
+  button(show(view.host, item.ref), 'Start').click();
+  return view;
+}
+
+async function configuresRemoteSources() {
+  for (const jira of [true, false]) {
+    const choices: ItemStartChoice[] = [];
+    const view = mountSource(jira, choices);
+    try {
+      await until(() => view.host.querySelector('dialog[open] select') !== null, 'Start opens settings');
+      if (jira) {
+        assert(button(view.host, 'Start task').disabled && view.starts.length === 0, 'No repository is silently chosen for a ticket');
+        button(view.host, 'Cancel').click();
+        await settle();
+        assert(view.starts.length === 0 && !view.host.querySelector('dialog'), 'Cancel has no side effects');
+        button(view.host, 'Start').click();
+        await until(() => view.host.querySelector('dialog[open] select') !== null, 'The dialog opens again');
+        select('Workspace', 'ws2');
+      }
+      await until(() => view.host.querySelector('dialog .sh-button--primary:enabled') !== null, 'The workspace agent can start');
+      const checks = view.host.querySelectorAll<HTMLInputElement>('dialog input[type=checkbox]');
+      assert(checks[0].checked === jira && !checks[1].checked, 'Jira keeps its publication default and issue comments are opt-in');
+      checks[0].click();
+      checks[1].click();
+      select('Agent provider', 'claude');
+      await settle();
+      select('Automation', 'CI_FIX');
+      select(jira ? 'Move ticket to Done' : 'Close issue', 'AUTO');
+      await settle();
+      const last = element<HTMLInputElement>('dialog section label:last-child input', view.host);
+      assert(!last.checked, 'Abandoned PRs do not close work by default');
+      if (jira) last.click();
+      await confirmStart(view.host);
+      await until(() => choices.length === 1, 'Only confirmation submits the selection');
+      const [choice] = choices;
+      assert(choice.workspaceId === (jira ? 'ws2' : 'ws1') && choice.laneId === 'claude' && choice.effort === 'medium' && choice.automation.level === 'CI_FIX'
+        && choice.itemSettings.closeRule?.mode === 'AUTO' && !!choice.itemSettings.closeRule.includeUnmerged === jira && choice.itemSettings.updates?.commentOnPublish === !jira && choice.itemSettings.updates.commentOnClose,
+        `Start binds the chosen agent, workspace and source actions: ${JSON.stringify(choice)}`);
+    }
+    finally { view.dispose(); }
+  }
 }
 
 async function upNextAndCaughtUp(): Promise<void> {
@@ -460,7 +536,7 @@ async function reviewStartsFromItsPick(): Promise<void> {
 
 export async function run(): Promise<{ name: string; error?: string }[]> {
   return runScenarios([['picks are cards that fit', picksAreCardsThatFit], ['marks without opening', marksWithoutOpening],
-    ['starts work from its pick', startsWorkFromItsPick], ['Up next and All caught up', upNextAndCaughtUp], ['the sheet changes the picks', sheetChangesThePicks],
+    ['starts work from its pick', startsWorkFromItsPick], ['configures remote sources', configuresRemoteSources], ['Up next and All caught up', upNextAndCaughtUp], ['the sheet changes the picks', sheetChangesThePicks],
     ['keeps, edits and discards the drafted lesson', keepsEditsAndDiscardsTheDraftedLesson], ['reruns checks and opens from its title', rerunsChecksAndOpensFromItsTitle],
     ['review starts from its pick', reviewStartsFromItsPick]]);
 }
@@ -513,10 +589,19 @@ export function workspaceTodayFits(minimumWidth: number, besidePage: boolean): P
 let preview: Mounted | null = null;
 
 /** Draws one Today over its Needs attention for a screenshot, the pick under review open as its card. */
-export async function showPreview(scope: TodayScope): Promise<void> {
+export async function showPreview(scope: TodayScope | 'start'): Promise<void> {
   preview?.dispose();
   document.body.style.margin = '0';
   document.body.style.background = 'var(--background)';
+  if (scope === 'start') {
+    preview = mountSource(true, []);
+    await until(() => document.querySelector('dialog[open] select') !== null, 'The workspace picker opens');
+    select('Workspace', 'ws2');
+    await until(() => document.querySelector('dialog .sh-button--primary:enabled') !== null, 'Agent settings load');
+    select('Move ticket to Done', 'ASK');
+    await settle();
+    return;
+  }
   // One pick is under review, so the amber working card shows beside the others.
   const bridge = window as unknown as { bridge: Record<string, unknown> };
   bridge.bridge = { ...bridge.bridge, listRunningTasks: async () => [{ ...reviewTask('RUNNING'), targetId: 'review-41', title: ITEMS[2].title, pullRequestNumber: 41 }] };

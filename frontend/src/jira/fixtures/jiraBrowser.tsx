@@ -144,6 +144,8 @@ export async function mountPreview(offline = false, openIssue = true, body = jir
     listJiraLinkTypes: async () => [{ id: '10000', name: 'Blocks', inward: 'is blocked by', outward: 'blocks' }, { id: '10003', name: 'Relates', inward: 'relates to', outward: 'relates to' }],
     linkJiraIssue: async (_location, typeId, outward, key) => { record('link', typeId, outward, key); detail = { ...detail, links: [...detail.links, { id: 'l3', relation: outward ? 'blocks' : 'is blocked by', issue: { id: '1013', key, title: 'Upgrade the metastore client', type: 'Task', status: { id: 'todo', name: 'To do', category: 'new' }, priority: null, assignee: null } }] }; return { ...detail, issue }; },
     listWorkspaces: async () => workspaces,
+    itemStartOptions: async () => ({ kind: 'JIRA', sourceId: ticketEpicId(issue), label: issue.key,
+      workspaceId: issue.workspace?.id ?? null, revision: null, completionRule: 'MERGED_DELIVERY', closeRule: null }),
     getAgentTask: async (taskId, workspaceId) => ({ ...previewTask(workspaceId, taskId), pullRequest: { number: 42, title: 'Improve schema discovery', state: 'open', draft: false } }),
     createAgentTask: async request => { taskRequest = request; return previewTask('workspace', request.taskId); },
     openInAppBrowser: async url => { record('browser', url); },
@@ -509,7 +511,8 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       await until(() => (issue as JiraIssue).task === null && pane.querySelector('.jira-task-line') === null);
       assert((issue as JiraIssue).workspace?.id === 'workspace', 'Unlink retains the selected workspace');
       assert(calls.find(call => call.name === 'unlink')?.args[1] === 'unfinished-task', 'Unlink names exactly the previous task');
-      button('Start development', pane).click(); await until(() => document.querySelector('.agt-compose textarea') !== null);
+      button('Start development', pane).click(); await until(() => document.querySelector('.start-item__edit:enabled') !== null);
+      button('Edit instructions…').click(); await until(() => document.querySelector('.agt-compose textarea') !== null);
       assert(document.querySelector('dialog[aria-label^="Assign workspace"]') === null, 'Restart reuses the selected workspace');
       const instructions = element<HTMLTextAreaElement>('.agt-compose textarea', document, 'Task input exists');
       changeInput(instructions, 'Try a fresh approach.'); await settle();
@@ -541,16 +544,29 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       button('Mark ENG-1007 as Epic', card).click(); await until(() => card.querySelector('.jira-epic-active') !== null);
       assert(assignment() === null && calls.filter(call => call.name === 'assign').length === 2, 'Saved workspace is reused for later Epic actions');
     },
-    async 'retains development workspace on cancellation and launches with the saved assignment'() {
+    async 'chooses a workspace and starts directly from Jira with the confirmed updates'() {
       await mountPreview(); const pane = element('.jira-detail', document, 'Details exist');
-      button('Start development', pane).click(); await until(() => document.querySelector('dialog[aria-label="Assign workspace for ENG-1007"][open]') !== null);
-      assert(select('Workspace').value === '', 'Workspace is never inferred from active app state'); assert(document.querySelector('.agt-compose') === null, 'No composer until explicit workspace assignment');
-      choose(select('Workspace'), 'workspace'); await settle(); assignButton().click(); await until(() => document.querySelector('.agt-compose textarea') !== null);
-      assert(calls.find(call => call.name === 'assign')?.args[1] === 'workspace', 'Explicit workspace assignment is persisted before composer opens');
-      button('Close development').click(); await until(() => document.querySelector('.agt-compose') === null);
-      assert(pane.querySelector('[aria-label="Change Shifting workspace: Repository"]') !== null && document.querySelector('.jira-card .jira-workspace')?.textContent?.includes('Repository'), 'Composer cancellation retains workspace on detail and card');
-      button('Start development', pane).click(); await until(() => document.querySelector('.agt-compose textarea') !== null);
-      assert(document.querySelector('dialog[aria-label^="Assign workspace"]') === null && calls.filter(call => call.name === 'assign').length === 1, 'Later development reuses the assigned workspace');
+      button('Start development', pane).click(); await until(() => document.querySelector('.start-item select') !== null);
+      assert(select('Workspace').value === '' && button('Start task').disabled, 'Starting requires a deliberate workspace choice');
+      choose(select('Workspace'), 'workspace'); await until(() => !button('Start task').disabled);
+      button('Cancel', element('.sh-confirm-dialog', document, 'Start dialog')).click(); await settle();
+      assert(issue.workspace === null && taskRequest === null && !calls.some(call => call.name === 'assign'), 'Cancel leaves the ticket untouched');
+      button('Start development', pane).click(); await until(() => document.querySelector('.start-item select') !== null);
+      choose(select('Workspace'), 'workspace'); await until(() => !button('Start task').disabled);
+      document.querySelectorAll<HTMLInputElement>('.start-item__updates input')[1].click();
+      choose(select('Move ticket to'), 'ASK'); await settle();
+      button('Start task').click(); await until(() => taskRequest !== null, 'Start sends immediately with the selected workspace');
+      const created = taskRequest as unknown as CreateAgentTaskRequest;
+      assert(created.workspaceId === 'workspace' && created.jiraSource?.issueId === issue.id && created.itemSettings?.updates?.commentOnClose
+        && created.itemSettings.updates.commentOnPublish && created.itemSettings.closeRule?.mode === 'ASK', 'Start sends both Jira comment settings and the close rule');
+    },
+    async 'edits instructions without assigning the ticket until send'() {
+      await mountPreview(); const pane = element('.jira-detail', document, 'Details exist');
+      button('Start development', pane).click(); await until(() => document.querySelector('.start-item select') !== null);
+      choose(select('Workspace'), 'workspace'); await until(() => document.querySelector('.start-item__edit:enabled') !== null);
+      choose(select('Automation'), 'DRAFT_PR'); await settle();
+      button('Edit instructions…').click(); await until(() => document.querySelector('.agt-compose textarea') !== null);
+      assert(issue.workspace === null && !calls.some(call => call.name === 'assign'), 'Opening the composer does not write an assignment');
       assert(document.querySelector('.agt-issue-attachment strong')?.textContent === 'ENG-1007', 'Source stays above composer');
       const instructions = element<HTMLTextAreaElement>('.agt-compose textarea', document, 'Task input exists'); changeInput(instructions, 'Implement the ticket and preserve compatibility.'); await settle();
       issue = { ...issue, title: 'Updated title from Jira', updatedAt: '2026-09-26T09:00:00Z' };
@@ -559,6 +575,7 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       const send = document.querySelector<HTMLButtonElement>('.agt-compose button[aria-label="Start task"]') ?? document.querySelector<HTMLButtonElement>('.agt-send'); assert(send !== null, 'Task send exists');
       await until(() => !send.disabled); send.click(); await until(() => taskRequest !== null);
       const created = taskRequest as unknown as CreateAgentTaskRequest; assert(created.workspaceId === 'workspace' && created.jiraSource?.issueId === '1007' && created.issueSource === undefined, 'Canonical task request carries Jira metadata and chosen workspace');
+      assert(created.itemSettings?.updates?.commentOnPublish && created.developmentAutomation?.level === 'DRAFT_PR', 'Edited instructions retain the Jira and automation settings');
       assert(created.jiraSource?.updatedAt === '2026-09-26T09:00:00Z', 'Launch uses the deliberately refreshed source');
       assert(!created.message.includes('https://'), 'User prompt does not direct remote ticket fetching');
     },
@@ -632,7 +649,8 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       assert(assignment.contains(document.activeElement) && assignment.contains(document.elementFromPoint(choiceBounds.left + choiceBounds.width / 2, choiceBounds.top + choiceBounds.height / 2)), 'Restored workspace assignment stays above the underlying ticket');
       assignButton().click(); await until(() => pane.querySelector('.jira-epic-active') !== null);
       button('Epic', pane).click(); await until(() => pane.querySelector('.jira-epic-active') === null);
-      button('Start development', pane).click(); await until(() => document.querySelector('.agt-compose textarea') !== null);
+      button('Start development', pane).click(); await until(() => document.querySelector('.start-item__edit:enabled') !== null);
+      button('Edit instructions…').click(); await until(() => document.querySelector('.agt-compose textarea') !== null);
       const launch = element<HTMLDialogElement>('dialog[aria-label="Develop ENG-1007"]', document, 'Development dialog exists');
       const instructions = element<HTMLTextAreaElement>('.agt-compose textarea', launch, 'Development draft exists');
       changeInput(instructions, 'Keep the partition column predicates intact.'); await settle();

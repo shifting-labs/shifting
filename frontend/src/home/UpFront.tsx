@@ -59,6 +59,7 @@ import UpdatesCard from './Updates';
 import { fixStep, preparedStep } from './ownSteps';
 import { PickNote, REASONS, pickHistory } from './PickParts';
 import PicksSheet from './PicksSheet';
+import { StartItemDialog } from '../agents/StartItemDialog';
 import { DayRecap } from './Recaps';
 import { PullFacts, RefChips, StoredMergeFacts, noticeRefs, openRef, pickRefs, repoKey, type RefItem } from './RefChips';
 import { Fold } from './Folds';
@@ -414,7 +415,8 @@ export function updateKey(item: AttentionItem): string | null {
 }
 const NO_ATTENTION: readonly AttentionItem[] = [];
 const NO_KEYS: ReadonlySet<string> = new Set();
-const UPDATES_HOLD = 'updates:read:';
+const UPDATES_HOLD = 'updates:';
+const UPDATE_START = `${UPDATES_HOLD}start:`;
 const WEEK_HOLD = 'week:report:';
 
 /** The running tasks and the cards Decide queues, read from the notices and their digests; ready once both reads answered. */
@@ -441,7 +443,7 @@ const HOST: CardHost = {
  * Finished. Every action waits five seconds before it runs: its card leaves Decide at once, and Undo beside the tabs takes
  * back the newest one still waiting. A card whose action failed comes back first and says why.
  */
-export default function UpFront({ notices, today, recap, rate, work, attention = NO_ATTENTION, onOpenUpdate, onStartUpdate, tabsHost = null }: {
+export default function UpFront({ notices, today, recap, rate, work, attention = NO_ATTENTION, onOpenUpdate, tabsHost = null }: {
   /** Null until the app's first read, so the decisions already waiting are not taken for new ones. */
   notices: AppNotice[] | null;
   today: TodayAgenda;
@@ -453,8 +455,6 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   /** Opens Growth in the panel, from Week. */
   /** Opens what an update is about; without it, Updates opens nothing. */
   onOpenUpdate?: (item: AttentionItem) => void;
-  /** Starts development on an issue or ticket from its update. */
-  onStartUpdate?: (item: AttentionItem) => void;
   /** Home's top row, which stays put while the page scrolls: the tabs go there. Without it they lead the section. */
   tabsHost?: HTMLElement | null;
 }) {
@@ -475,6 +475,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const openComment = useOpenComment();
   const [state, setState] = useState<WindowState>(INITIAL_WINDOW);
   const [sheet, setSheet] = useState(false);
+  const [update, setUpdate] = useState<AttentionItem | null>(null);
   useRecordDecisions(holds);
   // Updates marked read and waiting out their holds, one row or all at once: they are gone until each runs or is undone.
   const [marking, setMarking] = useState<readonly { key: string; items: readonly string[] }[]>([]);
@@ -591,8 +592,9 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
     const before = previous.current;
     if (before === null && !loaded) return;
     previous.current = count;
+    const paused = asking || document.querySelector('dialog:modal') !== null;
     setState(current => {
-      const next = nextWindow(current, before ?? count, count, asking, Date.now());
+      const next = nextWindow(current, before ?? count, count, paused, Date.now());
       return next === current ? current : next;
     });
   }, [count, now, loaded, asking]);
@@ -719,7 +721,10 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const failure = decisionHolds.findLast(each => each.phase === 'failed');
   const failureId = failure === undefined ? null : `${failure.key}:${failure.at}`;
   const failureSeen = useRef<string | null>(null);
-  if (failure !== undefined && failureSeen.current !== failureId && engaged === null) asked = natural.flatMap(sourcesOf).find(card => isPartOf(card, failure.key))?.key ?? failure.key;
+  const failedUpdate = failure?.key.startsWith(UPDATE_START) ? attention.find(item => failure.key === `${UPDATE_START}${item.key}`) : undefined;
+  if (failure !== undefined && !failure.key.startsWith(UPDATES_HOLD) && failureSeen.current !== failureId && engaged === null) {
+    asked = natural.flatMap(sourcesOf).find(card => isPartOf(card, failure.key))?.key ?? failure.key;
+  }
   useEffect(() => { failureSeen.current = failureId; }, [failureId]);
   const [, second] = queue;
   const next = tab === 'decide' && second !== undefined && (isAgendaCard(second) || isSlackCard(second) || isCloseCard(second) || 'notice' in second) ? second : undefined;
@@ -813,10 +818,12 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
             hold(`wait:${entry.item.ref}`, step.words, { verdict: entry.item.title, itemKey: pickShort(entry.item, key), by: ['Your pull request', key].join(' · '),
               refs: pickRefs(entry.item, key), event: agendaEvent(entry, 'Your PR', agenda?.reads[entry.item.ref], links) }, step.run);
           }} onUndo={undo} onOpen={openTarget} onAll={() => { window.location.hash = '#/work'; }} />}
+        {tab === 'updates' && failedUpdate && <FailTile why={failedOf(`${UPDATE_START}${failedUpdate.key}`) ?? 'Task could not start'}
+          onRetry={() => setUpdate(failedUpdate)} />}
         {tab === 'updates' && <UpdatesCard attention={attention} skip={skipUpdate} viewerLogin={login} marking={markingNow} finished={<><TimelineList /><FinishedFold today={today} cards={cards} /></>}
           onOpen={item => onOpenUpdate?.(item)}
-          onStart={onStartUpdate} onMarkRead={(items, words, run) => {
-            const key = `${UPDATES_HOLD}${Date.now()}:${items[0]}`;
+          onStart={setUpdate} onMarkRead={(items, words, run) => {
+            const key = `${UPDATES_HOLD}read:${Date.now()}:${items[0]}`;
             setMarking(now => [...now.filter(each => heldOf(each.key) !== null), { key, items }]);
             hold(key, words, { verdict: items.length === 1 ? '1 update' : `${items.length} updates`, itemKey: '', by: 'Updates' }, run);
           }} />}
@@ -828,6 +835,11 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
           async () => { await window.bridge.writeReport('week', week); })} />}
       </div>
       </div>
+      {update !== null && <StartItemDialog itemRef={update.key} title={update.title} onCancel={() => setUpdate(null)} onStart={choice => {
+        setUpdate(null);
+        hold(`${UPDATE_START}${update.key}`, { pending: 'Starting task', done: 'Task started', icon: Bot, tone: 'link' },
+          { verdict: update.title, itemKey: update.reference ?? update.key, by: 'Updates' }, () => today.start(update.key, choice, true));
+      }} />}
       {sheet && <PicksSheet onClose={() => setSheet(false)} onChanged={today.reload} />}
     </section>
   );
@@ -1252,8 +1264,8 @@ function PickHead({ item, number, today, hold, holding, cardHead, heldRow, day, 
   const primary = () => {
     if (step.opens) { step.run(); return; }
     // A started review keeps its pick: it waits behind the next one while the review runs, then leads again to open what it found.
-    held({ pending: step.reviews ? 'Starting review' : step.reruns ? 'Rerunning checks' : 'Starting', done: step.reviews ? 'Review started' : step.reruns ? 'Checks rerun' : 'Started',
-      icon: step.icon, tone: 'link', returns: step.reviews }, step.perform);
+    step.begin(run => held({ pending: step.reviews ? 'Starting review' : step.reruns ? 'Rerunning checks' : 'Starting', done: step.reviews ? 'Review started' : step.reruns ? 'Checks rerun' : 'Started',
+      icon: step.icon, tone: 'link', returns: step.reviews }, run));
   };
   const state = step.working ? <StatePill text={step.state} spinning /> : running !== null && <span title={running}><StatePill text="Running" tone="accent" spinning /></span>;
   const pull = item.target.kind === 'PULL';
@@ -1261,6 +1273,7 @@ function PickHead({ item, number, today, hold, holding, cardHead, heldRow, day, 
   const comments = useStoredComments(item.target, pull, undefined);
   return (
     <article className={`home-today${ask.active ? ' is-asking' : ''}`} aria-label="Today">
+      {step.dialog}
       {cardHead(ask.active ? ask.back : undefined, <RuleSource history={pickHistory(item, read)} />)}
       {heldRow}
       {!ask.active && day}
@@ -1447,8 +1460,8 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   const ask = useCardAsk({ id: card.key, itemRef: item.ref, visible: card.key, quick: true, agents: cardAgents(item.ref, card.group === 'work'), about: aboutItem(item, key) });
   const primary = () => {
     if (step.opens) { step.run(); return; }
-    held({ pending: step.reviews ? 'Starting review' : step.reruns ? 'Rerunning checks' : 'Starting', done: step.reviews ? 'Review started' : step.reruns ? 'Checks rerun' : 'Started',
-      icon: step.icon, tone: 'link' }, step.perform);
+    step.begin(run => held({ pending: step.reviews ? 'Starting review' : step.reruns ? 'Rerunning checks' : 'Starting', done: step.reviews ? 'Review started' : step.reruns ? 'Checks rerun' : 'Started',
+      icon: step.icon, tone: 'link' }, run));
   };
   // Got it: out until the item is read again after newer activity.
   const gotIt = (words: HoldWords) => held(words, async () => {
@@ -1565,6 +1578,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
                 : <>{quote || summary}{reason}{fixNote}</>;
   return (
     <div ref={sheet} className={`upfront-pick is-sheet${step.working ? ' is-working' : ''}${ask.active ? ' is-asking' : ''}`} role="group" aria-label={item.title}>
+      {step.dialog}
       {deskThread !== null && deskStart !== null && (
         <ThreadDesk key={askId} id={askId ?? ''} target={item.target} source={aboutItem(item, key).label} tip={key} onOpen={open} thread={deskThread} head={head}
           answered={ownWords ? answered : answeredIn(deskThread, viewer?.login)}

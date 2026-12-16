@@ -50,6 +50,7 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentAttachment;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
 import io.github.shiftinglabs.shifting.agent.spi.AgentProviderStatus;
+import io.github.shiftinglabs.shifting.app.agenda.ItemTaskStarter;
 import io.github.shiftinglabs.shifting.app.agent.AgentTaskStartupProgress;
 import io.github.shiftinglabs.shifting.app.agent.InteractiveAgentTaskStarter;
 import io.github.shiftinglabs.shifting.app.agent.InteractiveTaskNaming;
@@ -135,6 +136,7 @@ public class AgentController
 
     private final AgentTaskService taskService;
     private final ContextBuildService contextBuilds;
+    private final ItemTaskStarter itemStarter;
     private final InteractiveAgentTaskStarter taskStarter;
     private final AgentStartupRecovery startupRecovery;
     private final AgentTurnService turnService;
@@ -167,6 +169,7 @@ public class AgentController
     public AgentController(
             AgentTaskService taskService,
             ContextBuildService contextBuilds,
+            ItemTaskStarter itemStarter,
             InteractiveAgentTaskStarter taskStarter,
             AgentStartupRecovery startupRecovery,
             AgentTurnService turnService,
@@ -198,6 +201,7 @@ public class AgentController
     {
         this.taskService = requireNonNull(taskService, "taskService is null");
         this.contextBuilds = requireNonNull(contextBuilds, "contextBuilds is null");
+        this.itemStarter = requireNonNull(itemStarter, "itemStarter is null");
         this.taskStarter = requireNonNull(taskStarter, "taskStarter is null");
         this.startupRecovery = requireNonNull(startupRecovery, "startupRecovery is null");
         this.turnService = requireNonNull(turnService, "turnService is null");
@@ -305,7 +309,7 @@ public class AgentController
     {
         TaskId taskId = TaskId.valueOf(request.taskId());
         sendTiming.debug("send-timing phase=task.request.begin epochMs={} taskId={} turnId=-", System.currentTimeMillis(), taskId);
-        AgentTask task = taskStarter.start(new InteractiveTaskStart(
+        InteractiveTaskStart start = new InteractiveTaskStart(
                 taskId,
                 request.workspaceId(),
                 request.message(),
@@ -323,10 +327,17 @@ public class AgentController
                 request.jiraSource(),
                 request.workItemId(),
                 uploads,
-                pages));
+                pages);
+        AgentTask task = request.itemSettings().map(item -> itemStarter.startConfigured(start, item)).orElseGet(() -> taskStarter.start(start));
         InteractiveAgentHttpContract.TaskResponse response = taskResponse(task);
         sendTiming.debug("send-timing phase=task.request.end epochMs={} taskId={} turnId=-", System.currentTimeMillis(), taskId);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @GetMapping("/tasks/start-options")
+    public ItemTaskStarter.Options startOptions(@RequestParam String ref)
+    {
+        return itemStarter.options(checkText(ref, "ref"));
     }
 
     /** Which creation step an in-flight create request is in; the task may not exist yet, so no workspace scope applies. */

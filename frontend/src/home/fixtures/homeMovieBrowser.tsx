@@ -15,6 +15,8 @@ import { flushSync } from 'react-dom';
 import { controlClock, createFixtureRoot } from '../../fixtures/reactFixture';
 import { assert, controlTimers } from '../../fixtures/harness';
 import { HOLD_MS } from '../hold';
+import { AGENDA_CHANGED } from '../useTodayAgenda';
+import { confirmStart, startItemFixture } from './startItem';
 import '../../index.css';
 import AppSidebar from '../../AppSidebar';
 import HomePage from '../HomePage';
@@ -106,6 +108,7 @@ const sent: string[] = [];
 window.bridge = new Proxy({
   getUserProfile: async () => null,
   getVoiceSettings: async () => ({ enabled: true, spoken: null, written: null }),
+  ...startItemFixture(WS),
   listWorkspaces: async () => [WORKSPACE],
   fetchWorkspaceIssueAttention: async () => ({ snapshot: null, etag: null }),
   listAssistantConversations: async () => [],
@@ -186,6 +189,18 @@ const click = (label: string) => {
   found.click();
 };
 
+function taskField(label: string) {
+  const field = [...host.querySelectorAll<HTMLSelectElement>('dialog label select')].find(select => select.parentElement?.textContent?.startsWith(label));
+  assert(field, `Task dialog offers ${label}`);
+  return field;
+}
+
+function choose(label: string, value: string) {
+  const select = taskField(label);
+  select.value = value;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
 /** Drive each Undo window while the movie is paused at its five- and two-second frames. */
 async function* home(): AsyncGenerator<number> {
   const clock = controlClock(Date.now());
@@ -193,6 +208,15 @@ async function* home(): AsyncGenerator<number> {
   async function* act(label: string, after: () => boolean, what: string): AsyncGenerator<number> {
     const before = sent.length;
     click(label);
+    if (label === 'Start') {
+      await until(() => host.querySelector('dialog[open]') !== null, 'Start opens the task settings');
+      assert(sent.length === before && !waits(5), 'Opening the dialog does not start a task or its Undo timer');
+      await until(() => host.querySelector('dialog .sh-button--primary:enabled') !== null, 'Task defaults loaded');
+      choose('Model', 'gpt-5.6-codex-mini');
+      choose('Automation', 'REVIEW_FIX');
+      await wait(20);
+      await confirmStart(host);
+    }
     await until(() => waits(5), `${label} waits with Undo`);
     yield 1000;
     clock.tick(HOLD_MS - 2000);
@@ -205,10 +229,56 @@ async function* home(): AsyncGenerator<number> {
   }
   try {
     yield* scenes(act);
+    await undoTicketStart();
+    clock.tick(HOLD_MS);
+    holds.tick();
+    assert(sent.length === 4, 'Undo prevents both ticket assignment and task creation');
   } finally {
     holds.restore();
     clock.restore();
   }
+}
+
+/** The same flow on a Decide ticket with no workspace, after the last frame. */
+async function undoTicketStart() {
+  const ticket = pick({ ref: 'jira:cloud:7', action: 'start', reason: 'asked', title: 'Remember selected filters', why: 'Assigned to you in Jira',
+    target: target('JIRA', { connectionId: 'site', cloudId: 'cloud', id: '7', workspaceId: null }), workspaceId: null });
+  agenda = { ...agenda, waiting: [{ ...MENTION, item: ticket }] };
+  window.bridge.listWorkspaces = async () => [WORKSPACE, { ...WORKSPACE, id: 'ws2', name: 'Other workspace' }];
+  window.bridge.itemStartOptions = async ref => {
+    assert(ref === ticket.ref, 'Decide requests settings for the right ticket');
+    return { kind: 'JIRA', sourceId: 'JIRA:5:cloud:7', label: 'DEMO-7', workspaceId: null, revision: null, completionRule: 'MERGED_DELIVERY', closeRule: null };
+  };
+  window.dispatchEvent(new Event(AGENDA_CHANGED));
+  await until(() => host.querySelector('.upfront__tab.is-decide')?.textContent?.includes('1') === true, 'The assigned ticket is in Decide');
+  host.querySelector<HTMLButtonElement>('.upfront__tab.is-decide')?.click();
+  await until(() => shown().includes(ticket.title), 'Decide shows the ticket');
+  click('Start');
+  await until(() => host.querySelector('dialog[open] select') !== null, 'Start asks for a workspace before waiting');
+  const picker = host.querySelector<HTMLSelectElement>('dialog select');
+  assert(picker !== null && picker.value === '' && !waits(5), 'Starting is blocked until a workspace is picked');
+  const ready = () => host.querySelector('dialog .sh-button--primary:enabled') !== null;
+  choose('Workspace', WS);
+  await until(ready, 'Saved workspace agent loaded');
+  assert(taskField('Model').value === 'gpt-5.6-codex-mini' && taskField('Effort').value === 'medium'
+    && taskField('Automation').value === 'REVIEW_FIX', 'A ticket reuses the model, effort and automation of the local start in its workspace');
+  choose('Workspace', 'ws2');
+  await until(() => ready() && taskField('Workspace').value === 'ws2' && taskField('Automation').value === 'DRAFT_PR', 'Switching workspace loads its own defaults');
+  assert(taskField('Model').value === 'gpt-5.6-codex', 'The other workspace keeps its own default model');
+  choose('Workspace', WS);
+  await until(() => ready() && taskField('Automation').value === 'REVIEW_FIX', 'Switching back restores the last successful start');
+  choose('Automation', 'CI_FIX');
+  await wait(20);
+  await confirmStart(host);
+  await until(() => waits(5), 'The confirmed start can be undone');
+  host.querySelector<HTMLButtonElement>('.upfront__undo')?.click();
+  await until(() => !waits(5) && shown().includes(ticket.title), 'Undo keeps the card in Decide');
+  click('Start');
+  await until(() => host.querySelector('dialog[open] select') !== null, 'The ticket start can be reopened');
+  choose('Workspace', WS);
+  await until(ready, 'Reopened start is ready');
+  assert(taskField('Automation').value === 'REVIEW_FIX', 'Undo leaves the previous automation unchanged');
+  host.querySelector<HTMLButtonElement>('dialog .sh-confirm-dialog__actions button')?.click();
 }
 
 async function* scenes(act: (label: string, after: () => boolean, what: string) => AsyncGenerator<number>): AsyncGenerator<number> {
@@ -261,6 +331,7 @@ async function* scenes(act: (label: string, after: () => boolean, what: string) 
   yield 2400;
 
   click('Start');
+  await confirmStart(host);
   await until(() => waits(5), 'The pick waits on Today');
   host.querySelector<HTMLButtonElement>('.upfront__tab.is-work')?.click();
   await until(() => host.querySelector('.home-work') !== null && waits(5), 'Undo remains available on My work');

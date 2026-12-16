@@ -18,8 +18,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Avatar from '../Avatar';
 import CopyLinkButton from '@shifting/ui/CopyLinkButton';
 import { useZoom, ZoomActions, ZoomScrim } from '../Zoom';
-import type { TaskLaunch } from '../agents/AgentTasksView';
-import StartDevelopmentDialog from '../agents/StartDevelopmentDialog';
+import { StartItemDialog } from '../agents/StartItemDialog';
+import { workspaceAgentTaskRoute } from './model';
 import '../css/issues.css';
 import PinButton from '../home/PinButton';
 import { issueAttentionItem, issueAttentionKey, loadHandled } from '../home/attention';
@@ -49,7 +49,7 @@ import type {
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { EpicTabs, workProgress } from './EpicTabs';
 import { EpicWork } from './EpicView';
-import { epicIdentity, useWorkItems } from './epics';
+import { epicIdentity, startEpicWork, useWorkItems } from './epics';
 import { notifyIssueDevelopmentChanged } from './issueDevelopment';
 import { EpicBadge, IssueDevelopmentActions, IssueIcon, type Issue } from './IssueRow';
 import { useUnmarkEpic } from './useUnmarkEpic';
@@ -73,11 +73,10 @@ export async function loadWorkspaceIssueDetail(
     : detail;
 }
 
-export default function WorkspaceIssuesScreen({ workspaceId, repository, initialIssueNumber, onStartDevelopment, onViewTask, onChanged, synced = 0, onClose, openOnWork = false }: {
+export default function WorkspaceIssuesScreen({ workspaceId, repository, initialIssueNumber, onViewTask, onChanged, synced = 0, onClose, openOnWork = false }: {
   workspaceId: string;
   repository: string;
   initialIssueNumber: number | null;
-  onStartDevelopment?: (number: number, launch: TaskLaunch) => void;
   onViewTask?: (link: IssueDevelopmentTaskDto) => void;
   /** After the issue is closed or changed, so a list beside it can reread. */
   onChanged?: () => void;
@@ -109,7 +108,7 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [changingEpic, setChangingEpic] = useState<number | null>(null);
   const [closedIssueId, setClosedIssueId] = useState<number | null>(null);
-  const [startingIssue, setStartingIssue] = useState<number | null>(null);
+  const [startingIssue, setStartingIssue] = useState<Issue | null>(null);
   // The issue whose Work tab is showing; another issue picked from the list opens on its own tab.
   const [workFor, setWorkFor] = useState<number | null>(openOnWork ? initialIssueNumber : null);
   const detailRequest = useRef(0);
@@ -385,7 +384,8 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
     issueState: selected === previewIssue ? previewIssue.state : closedIssueId === selected.id ? 'closed' : 'open',
   }, selected !== null);
   const developmentActions = (issue: Issue) => <IssueDevelopmentActions issue={issue}
-    onStart={onStartDevelopment === undefined || !availability.any ? undefined : setStartingIssue} onViewTask={onViewTask}
+    onStart={availability.any ? () => setStartingIssue(issue) : undefined}
+    onViewTask={onViewTask ?? (link => { window.location.hash = workspaceAgentTaskRoute(link.workspaceId, link.taskId); })}
     onToggleEpic={() => requestEpic(issue)} changingEpic={changingEpic !== null} />;
 
   return (
@@ -454,17 +454,21 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
         </section>
       )}
 
-      {startingIssue !== null && onStartDevelopment !== undefined && (
-        <StartDevelopmentDialog
-          workspaceId={workspaceId}
-          issueNumber={startingIssue}
-          onCancel={() => setStartingIssue(null)}
-          onConfirm={launch => { setStartingIssue(null); onStartDevelopment(startingIssue, launch); }}
-        />
-      )}
+      {startingIssue && <IssueStartDialog workspaceId={workspaceId} repository={repository} number={startingIssue.number} title={startingIssue.title}
+        onCancel={() => setStartingIssue(null)} />}
       {unmarkEpic.dialog}
     </div>
   );
+}
+
+export function IssueStartDialog({ workspaceId, repository, number, title, onCancel }: {
+  workspaceId: string; repository: string; number: number; title: string; onCancel: () => void;
+}) {
+  return <StartItemDialog itemRef={issueAttentionKey(repository, number, workspaceId)} title={title} allowEdit onCancel={onCancel}
+    onStart={(launch, send) => {
+      onCancel();
+      startEpicWork({ workspaceId, issue: number, launch, send });
+    }} />;
 }
 
 type IssueMetadataPickerKind = 'participants' | 'assignees' | 'labels';

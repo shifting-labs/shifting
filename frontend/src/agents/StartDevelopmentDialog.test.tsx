@@ -15,7 +15,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { NO_AGENT_CAPABILITIES } from './capabilities';
-import { StartDevelopmentChoice } from './StartDevelopmentDialog';
+import { LaunchFields, launchDefaults, launchReady } from './StartDevelopmentDialog';
 import { developmentDefaults, laneDefaults, modelEffort } from '../settings/model';
 import type { AgentModelSettingDto, ModelProviderDto } from '../types';
 
@@ -50,6 +50,22 @@ describe('start development dialog', () => {
     expect(developmentDefaults({ agents: [], providers: [provider('claude', 'AUTHENTICATION_REQUIRED'), provider('codex', 'READY')] }).laneId).toBe('codex');
   });
 
+  it('restores only runnable workspace choices and replaces an effort the model no longer offers', () => {
+    const codex = provider('codex', 'READY');
+    const claude = { ...provider('claude', 'READY', ['medium']), workspaceId: 'ws1' };
+    const catalog = { agents: [], apiKeys: [], keyProviders: [], providers: [codex, claude] };
+    const saved = { laneId: 'claude', model: 'claude-mini', effort: 'high' };
+    expect(launchDefaults(catalog, 'ws1', saved)).toEqual({ ...saved, effort: 'medium' });
+    expect(launchDefaults(catalog, 'ws1', { ...saved, serviceTier: 'removed' }).serviceTier).toBeUndefined();
+    const defaults = developmentDefaults(catalog);
+    expect(launchDefaults(catalog, 'ws2', saved)).toEqual(defaults);
+    expect(launchDefaults(catalog, 'ws1', { ...saved, model: 'removed' })).toEqual(defaults);
+    const restricted = { ...claude, capabilities: { ...claude.capabilities, permissionPolicies: [] } };
+    for (const unavailable of [restricted, { ...claude, readiness: 'CLI_MISSING' as const }]) {
+      expect(launchDefaults({ ...catalog, providers: [codex, unavailable] }, 'ws1', saved)).toEqual(defaults);
+    }
+  });
+
   it('seeds the lane\u2019s own model and effort, and keeps an effort only a model still offers', () => {
     expect(laneDefaults([provider('codex', 'READY', ['medium', 'high'], 'high')], 'codex')).toEqual({ model: 'codex-model', effort: 'high' });
     expect(laneDefaults([provider('codex', 'READY', ['medium', 'high'], 'ultra')], 'codex').effort).toBe('medium');
@@ -64,21 +80,19 @@ describe('start development dialog', () => {
 
   it('confirms only once a runnable provider is chosen and says why the others are not', () => {
     const choice = (providers: ModelProviderDto[] | null, laneId: string, model = '', effort = '') => renderToStaticMarkup(
-      <StartDevelopmentChoice issueNumber={7} providers={providers} laneId={laneId} model={model} effort={effort}
-        onSelectLane={() => {}} onSelectModel={() => {}} onSelectEffort={() => {}} onConfirm={() => {}} onCancel={() => {}} />);
+      <LaunchFields fieldClassName="sh-confirm-dialog__choice" providers={providers} laneId={laneId} model={model} effort={effort}
+        onSelectLane={() => {}} onSelectModel={() => {}} onSelectEffort={() => {}} />);
 
     const ready = choice([provider('claude', 'CLI_MISSING'), provider('codex', 'READY', ['medium', 'high'])], 'codex', 'codex-model', 'high');
-    expect(ready).toContain('Start development on #7?');
     expect(ready).toContain('<option value="claude" disabled="">Claude — Not installed</option>');
     expect(ready).toContain('<option value="codex" selected="">Codex</option>');
     expect(ready).toContain('<option value="codex-model" selected="">5.6 Sol</option>');
     expect(ready).toContain('<option value="high" selected="">High</option>');
-    expect(ready).not.toContain('disabled="">Start');
+    expect(launchReady([provider('codex', 'READY')], 'codex', 'codex-model')).toBe(true);
 
     expect(choice([provider('codex', 'READY')], 'codex', 'codex-model')).not.toContain('<span>Effort</span>');
-    expect(choice(null, '')).toContain('disabled="">Start');
+    expect(launchReady(null, '', '')).toBe(false);
     expect(choice([], '')).toContain('No agent provider is available');
-    expect(choice([provider('claude', 'AUTHENTICATION_REQUIRED'), provider('codex', 'READY')], 'claude', 'claude-model'))
-      .toContain('disabled="">Start');
+    expect(launchReady([provider('claude', 'AUTHENTICATION_REQUIRED'), provider('codex', 'READY')], 'claude', 'claude-model')).toBe(false);
   });
 });

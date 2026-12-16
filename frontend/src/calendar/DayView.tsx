@@ -333,6 +333,7 @@ export function PlanPick({ item, viewer, onMark, onStart }: { item: AgendaItemDt
   const Primary = opensPull ? ArrowUpRight : step.icon;
   return (
     <div className={`cal-plan__pick${open ? '' : ' is-closed'}`}>
+      {step.dialog}
       <div className="cal-plan__ref">
         <Target size={14} className="cal-ink is-blue" aria-hidden="true" />
         {pickRef(item) !== '' && <span>{pickRef(item)}</span>}

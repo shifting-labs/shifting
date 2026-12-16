@@ -31,6 +31,7 @@ import io.github.shiftinglabs.shifting.agent.core.WorktreeMutationClaim;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
 import io.github.shiftinglabs.shifting.agent.spi.AgentTurnFailureKind;
+import io.github.shiftinglabs.shifting.app.agenda.ItemTaskStarter;
 import io.github.shiftinglabs.shifting.app.agent.IssueSourceInput;
 import io.github.shiftinglabs.shifting.app.agent.JiraSourceInput;
 import io.github.shiftinglabs.shifting.app.discussion.ReviewFixService;
@@ -260,10 +261,12 @@ final class InteractiveAgentHttpContract
             Optional<DevelopmentAutomationDto> developmentAutomation,
             Optional<IssueSourceInput> issueSource,
             Optional<JiraSourceInput> jiraSource,
-            Optional<String> workItemId)
+            Optional<String> workItemId,
+            Optional<ItemTaskStarter.ItemSettings> itemSettings)
     {
         CreateTaskRequest
         {
+            requireNonNull(itemSettings, "itemSettings is null");
             requireNonNull(issueSource, "issueSource is null");
             requireNonNull(jiraSource, "jiraSource is null");
             checkArgument(issueSource.isEmpty() || jiraSource.isEmpty(), "Choose only one issue source");

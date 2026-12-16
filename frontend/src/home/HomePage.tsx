@@ -29,7 +29,6 @@ import { workspaceAgentTaskRoute } from '../workspaces/model';
 
 type Props = {
   onSelectRepo: (owner: string, repo: string, prNumber?: number) => void;
-  onStartIssue?: (workspaceId: string, issueNumber: number) => void;
   /** Shows All my work in place of Home: the same reads, so moving between the two re-reads nothing. */
   allWork?: boolean;
   /** The Assistant can be messaged from Home. */
@@ -40,7 +39,6 @@ type Props = {
 
 function HomePage({
   onSelectRepo,
-  onStartIssue,
   allWork = false,
   assistantChat = false,
   notices = null,
@@ -93,11 +91,7 @@ function HomePage({
       <div className="mw-home">
         {moment.node}
         <UpFront notices={notices} today={today} recap={recap} rate={rate} work={work} attention={candidates} tabsHost={tabsSlot}
-          onOpenUpdate={openUpdate}
-          onStartUpdate={item => {
-            if (item.jira) { zoomReference({ kind: 'jira', ...jiraIssueLocation(item.jira), start: true }); return; }
-            if (item.workspaceId !== null) onStartIssue?.(item.workspaceId, item.number);
-          }} />
+          onOpenUpdate={openUpdate} />
         <HomeComposer />
       </div>
       </AskProvider>

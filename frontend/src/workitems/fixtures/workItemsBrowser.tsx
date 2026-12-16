@@ -19,6 +19,7 @@ import { assert, changeInput, settle, until, element } from '../../fixtures/harn
 import type { Bridge } from '../../types';
 import type { EpicRecordDto, HostingProviderName, IssueCard, WorkItemDto, UnifiedWorkItem, WorkItemContextLink } from '../contracts';
 import type { JiraConnection } from '../../jira/contracts';
+import { confirmStart, startItemFixture } from '../../home/fixtures/startItem';
 import { EPIC_START, takeEpicStart, type EpicStart } from '../../workspaces/epics';
 import { LocalWorkItems } from '../WorkItemsScreen';
 import WorkItemsPage from '../WorkItemsPage';
@@ -270,6 +271,7 @@ export async function run() {
     { id: 'jira', source: 'JIRA', title: 'Add repository onboarding guidance', description: 'An existing Jira request.', status: 'In progress', closed: false, updatedAt: now,
       reference: { kind: 'JIRA', key: 'connection:site:7', label: 'SH-7', title: 'Add repository onboarding guidance', addedAt: now }, work: null }];
   Object.defineProperty(window, 'bridge', { configurable: true, value: {
+    ...startItemFixture(workspace.id),
     listUnifiedWorkItems: async (_workspace, localOnly = false) => localOnly ? items.filter(value => value.work !== null) : items,
     listWorkItems: async () => [],
     fetchWorkspaceIssues: async (_workspace, page, _size, filter) => { issueReads.push(`${page}:${filter?.q ?? ''}`); return stored(); },
@@ -389,8 +391,9 @@ export async function run() {
   const capture = () => { start = takeEpicStart(workspace.id); };
   window.addEventListener(EPIC_START, capture);
   button('Start development').click();
+  await confirmStart(document.body);
   window.removeEventListener(EPIC_START, capture);
-  assert(JSON.stringify(start).includes('"itemId":"seed"'), 'Development is bound to the retained work item instead of a copied title');
+  assert(JSON.stringify(start).includes('"itemId":"seed"') && JSON.stringify(start).includes('"sourceId":"seed"'), 'Development is bound to the retained work item instead of a copied title');
   assert(JSON.stringify(start).includes('"send":true'), 'Start development starts the agent without asking the user to send a generated prompt');
   button('Close locally').click(); await settle(); await settle();
   window.dispatchEvent(new CustomEvent(GOALS_CHANGED, { detail: workspace.id })); await settle(); await settle();

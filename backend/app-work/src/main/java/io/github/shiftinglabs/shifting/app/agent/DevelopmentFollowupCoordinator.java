@@ -31,7 +31,6 @@ import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge;
 import io.github.shiftinglabs.shifting.app.ci.CiAutofixService;
 import io.github.shiftinglabs.shifting.app.ci.StartCiAutofixCommand;
 import io.github.shiftinglabs.shifting.app.discussion.ReviewFixService;
-import io.github.shiftinglabs.shifting.app.jira.JiraService;
 import io.github.shiftinglabs.shifting.app.review.ReviewRound;
 import io.github.shiftinglabs.shifting.app.service.ai.AgentAttribution;
 import io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper;
@@ -82,7 +81,7 @@ public class DevelopmentFollowupCoordinator
     private final DevelopmentBranchService branches;
     private final ReviewFixService reviewFixes;
     private final PullRequestReplacementStore replacements;
-    private final JiraService jira;
+    private final IssueDevelopmentService development;
     private final TextOnlyHelper helper;
     private final ReviewRound reviewRound;
     private final ConcurrentMap<TaskId, Accepted> accepted = new ConcurrentHashMap<>();
@@ -90,10 +89,10 @@ public class DevelopmentFollowupCoordinator
 
     public DevelopmentFollowupCoordinator(AgentTurnService turns, AgentTurnStore turnStore, DevelopmentGitInspector git, @Qualifier(IO_EXECUTOR) Executor executor,
             CiAutofixService ci, WorkspaceHostingService hosting, HostingIntegrations integrations, Clock clock, DevelopmentBranchService branches, ReviewFixService reviewFixes,
-            HostingConnectionService connections, PullRequestReplacementStore replacements, JiraService jira, TextOnlyHelper helper, ReviewRound reviewRound)
+            HostingConnectionService connections, PullRequestReplacementStore replacements, IssueDevelopmentService development, TextOnlyHelper helper, ReviewRound reviewRound)
     {
         this.reviewRound = requireNonNull(reviewRound, "reviewRound is null");
-        this.jira = requireNonNull(jira, "jira is null");
+        this.development = requireNonNull(development, "development is null");
         this.helper = requireNonNull(helper, "helper is null");
         this.reviewFixes = requireNonNull(reviewFixes, "reviewFixes is null");
         this.replacements = requireNonNull(replacements, "replacements is null");
@@ -198,7 +197,7 @@ public class DevelopmentFollowupCoordinator
             AUTO_COMMIT("Auto commit"),
             REVIEW_ROUND("Review round"),
             CHECK_PUBLICATION("Check publication"),
-            COMMENT_ON_JIRA("Comment on Jira"),
+            UPDATE_SOURCE("Update work item"),
             CREATE_DRAFT_PR("Create draft PR"),
             CI_AUTOFIX("CI Autofix");
 
@@ -300,8 +299,8 @@ public class DevelopmentFollowupCoordinator
             boolean alreadyPushed = publication.remoteHeadSha().filter(local.headSha()::equals).isPresent();
             if (!pendingWork && !newlyPublished(baseline, original, publication)) {
                 if (alreadyPushed && currentPr.map(PullRequestIdentity::headSha).filter(local.headSha()::equals).isPresent()) {
-                    action = Step.COMMENT_ON_JIRA;
-                    commentOnJira(completion, baseline, currentPr.orElseThrow());
+                    action = Step.UPDATE_SOURCE;
+                    updateSource(completion, baseline, currentPr.orElseThrow());
                 }
                 publishReviewReplies(completion, baseline, automation);
                 finish(completion);
@@ -356,8 +355,8 @@ public class DevelopmentFollowupCoordinator
                 }
                 currentPr = verifiedPr;
             }
-            action = Step.COMMENT_ON_JIRA;
-            commentOnJira(completion, baseline, currentPr.orElseThrow());
+            action = Step.UPDATE_SOURCE;
+            updateSource(completion, baseline, currentPr.orElseThrow());
             if (automation.autoCiFix()) {
                 action = Step.CI_AUTOFIX;
                 checkState(owns(completion), "Development automation was stopped");
@@ -382,10 +381,10 @@ public class DevelopmentFollowupCoordinator
         }
     }
 
-    private void commentOnJira(DevelopmentTurnCompletion completion, DevelopmentBaseline baseline, PullRequestIdentity pullRequest)
+    private void updateSource(DevelopmentTurnCompletion completion, DevelopmentBaseline baseline, PullRequestIdentity pullRequest)
     {
         checkState(owns(completion), "Development automation was stopped");
-        jira.pullRequestPublished(completion.task().id().toString(), pullRequest.url(), () -> {
+        development.pullRequestPublished(completion.task().id().toString(), pullRequest, () -> {
             var selected = hosting.captureRead(baseline.worktree().workspaceId());
             checkState(selected.session().access().server().equals(baseline.route().server())
                             && selected.repository().fullPath().equals(baseline.route().baseRepository().fullName()), "The publication repository changed");

@@ -14,7 +14,7 @@
 
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import AgentTasksView, { type TaskLaunch } from '../../agents/AgentTasksView';
+import AgentTasksView from '../../agents/AgentTasksView';
 import { AgentTaskBody } from '../../agents/AgentTaskBody';
 import { useTaskAttention } from '../../agents/attention';
 import { agentTurn, createPreviewBridge, previewTask, TASK_BODY_NOOPS } from '../../agents/fixtures/previewBridge';
@@ -29,11 +29,11 @@ import type { AgentTaskDto, AgentTurnDto, Bridge, CreateAgentTaskRequest, Reposi
 import type { UnifiedWorkItem } from '../../workitems/contracts';
 import { GOALS_CHANGED } from '../../workitems/changes';
 import { LocalWorkItems } from '../../workitems/WorkItemsScreen';
-import { startEpicWork } from '../epics';
+import { startEpicWork, takeEpicStart } from '../epics';
 import WorkspaceIssuesScreen from '../WorkspaceIssuesScreen';
 import WorkspaceShell from '../WorkspaceShell';
 import type { DevelopmentIssue } from '../issueDevelopment';
-import { workspaceAgentTaskRoute, workspaceIssueTaskRoute, workspaceLocationFromRoute, workspaceRoute, type WorkspaceTab } from '../model';
+import { workspaceAgentTaskRoute, workspaceIssueTaskRoute, workspaceRoute, type WorkspaceTab } from '../model';
 import '../../css/base.css';
 import '../../css/agents.css';
 import '../../css/issues.css';
@@ -71,6 +71,10 @@ function fixture() {
   const detail = (): WorkspaceIssueDetailDto => ({ repositoryId: 40, issueNumber: 7, timeline: [], currentType: null, availableTypes: [], refreshedAt: issue.updatedAt });
   const bridge = {
     ...preview,
+    listWorkspaces: async () => [WORKSPACE],
+    itemStartOptions: async ref => ref.startsWith('work:')
+      ? { kind: 'WORK', sourceId: ref.slice(5), label: 'Local work item', workspaceId, revision: 0, completionRule: 'MERGED_DELIVERY', closeRule: null }
+      : { kind: 'ISSUE', sourceId: issue.epicId, label: 'upstream/app#7', workspaceId, revision: null, completionRule: 'MERGED_DELIVERY', closeRule: null },
     // No Epic here holds work, so unmarking needs no confirmation.
     listWorkItems: async () => [],
     listAgentTasks: async () => [],
@@ -106,10 +110,8 @@ async function issueToTask(): Promise<void> {
   const f = fixture();
   const host = document.createElement('div'); document.body.append(host);
   const root = createRoot(host);
-  let started: TaskLaunch | undefined;
   const showIssue = () => flushSync(() => root.render(<WorkspaceIssuesScreen key="issue" workspaceId={f.workspaceId} repository="upstream/app"
     initialIssueNumber={7}
-    onStartDevelopment={(number, launch) => { started = launch; window.location.hash = workspaceIssueTaskRoute(f.workspaceId, number); }}
     onViewTask={link => { window.location.hash = workspaceAgentTaskRoute(link.workspaceId, link.taskId); }} />));
   try {
     showIssue(); await settle();
@@ -130,9 +132,13 @@ async function issueToTask(): Promise<void> {
     choose(dialogSelect(host, 'Agent provider'), 'claude'); await settle();
     choose(dialogSelect(host, 'Model'), 'gpt-5.6-codex-mini'); await settle();
     assert(dialogSelect(host, 'Effort').value === 'medium', 'A model that drops the chosen effort must fall back to its own');
-    button(host, 'Start').click(); await settle();
-    const location = workspaceLocationFromRoute(window.location.hash);
-    assert(location?.sourceIssueNumber === 7 && location.workspaceId === f.workspaceId, 'Card must route to its workspace issue composer');
+    choose(dialogSelect(host, 'Automation'), 'REVIEW_FIX');
+    host.querySelector<HTMLInputElement>('.start-item__updates input')?.click();
+    choose(dialogSelect(host, 'Close issue'), 'ASK'); await settle();
+    button(host, 'Edit instructions…').click(); await settle();
+    const pending = takeEpicStart(f.workspaceId);
+    assert(pending && 'issue' in pending && pending.issue === 7 && pending.send === false, 'Card must route to its workspace issue composer');
+    const started = pending.launch;
     assert(started?.laneId === 'claude' && started.model === 'gpt-5.6-codex-mini' && started.effort === 'medium',
       'The confirmed provider, model and effort must reach the composer');
     f.bridge.createAgentTask = async request => {
@@ -163,7 +169,8 @@ async function issueToTask(): Promise<void> {
     assert(request.message === 'Keep the public API stable', 'User instructions must survive');
     assert(request.laneId === 'claude' && request.defaults.model === 'gpt-5.6-codex-mini' && request.defaults.effort === 'medium',
       'The task must launch on the confirmed provider, model and effort');
-    assert(request.developmentAutomation?.level === 'CI_FIX', 'Automation defaults must survive');
+    assert(request.developmentAutomation?.level === 'REVIEW_FIX' && request.itemSettings?.updates?.commentOnPublish
+      && request.itemSettings.closeRule?.mode === 'ASK', 'The selected automation and issue updates survive editing and retry');
     assert(window.location.hash === workspaceAgentTaskRoute('linked-workspace', request.taskId), 'Returned task workspace controls navigation');
     showIssue(); await settle();
     button(host, 'Mark as Epic').click(); await settle();
@@ -172,6 +179,43 @@ async function issueToTask(): Promise<void> {
     assert(!host.querySelector('[aria-label="Start development"]'), 'Linked task must not offer a duplicate launch');
   }
   finally { flushSync(() => root.unmount()); host.remove(); }
+}
+
+async function startIssueFromDetail(): Promise<void> {
+  const f = fixture();
+  const host = document.createElement('div'); document.body.append(host);
+  const root = createRoot(host);
+  window.location.hash = '';
+  try {
+    flushSync(() => root.render(<WorkspaceIssuesScreen workspaceId={f.workspaceId} repository="upstream/app" initialIssueNumber={7} />));
+    await settle();
+    button(host, 'Start development').click(); await settle();
+    choose(dialogSelect(host, 'Agent provider'), 'claude'); await settle();
+    choose(dialogSelect(host, 'Automation'), 'DRAFT_PR'); await settle();
+    choose(dialogSelect(host, 'Close issue'), 'ASK'); await settle();
+    host.querySelectorAll<HTMLInputElement>('.start-item__updates input')[1].click();
+    button(host, 'Start task').click(); await settle();
+    const pending = takeEpicStart(f.workspaceId);
+    assert(pending && 'issue' in pending && pending.issue === 7 && pending.send && pending.launch, 'An issue detail can start directly');
+    flushSync(() => root.render(<AgentTasksView workspaceId={f.workspaceId} sourceIssueNumber={pending.issue} launch={pending.launch}
+      autoStart={pending.send} bridge={f.bridge} onOpenTask={() => {}} onOpenReview={() => {}} />));
+    await settle(); await settle();
+    const [request] = f.created;
+    assert(f.created.length === 1 && request.message === 'Implement Fix upload timeout' && request.issueSource?.issueId === f.issue.id
+      && request.itemSettings?.updates?.commentOnPublish === false && request.developmentAutomation?.level === 'DRAFT_PR',
+      'The direct start keeps the prepared instructions, issue and confirmed automation');
+    flushSync(() => root.render(<WorkspaceIssuesScreen workspaceId={f.workspaceId} repository="upstream/app" initialIssueNumber={7} />));
+    await settle();
+    button(host, 'Start development').click(); await settle();
+    assert(dialogSelect(host, 'Agent provider').value === 'claude' && dialogSelect(host, 'Automation').value === 'DRAFT_PR'
+      && dialogSelect(host, 'Close issue').value === 'ASK' && host.querySelectorAll<HTMLInputElement>('.start-item__updates input')[1].checked,
+      'A new start restores the accepted agent and issue actions');
+    choose(dialogSelect(host, 'Agent provider'), 'codex'); await settle();
+    button(host, 'Cancel').click(); await settle();
+    button(host, 'Start development').click(); await settle();
+    assert(dialogSelect(host, 'Agent provider').value === 'claude', 'Cancel does not change the last agent');
+  }
+  finally { flushSync(() => root.unmount()); host.remove(); window.location.hash = ''; }
 }
 
 async function preparedInstruction(): Promise<void> {
@@ -528,12 +572,16 @@ async function localDevelopmentThroughWorkspace(): Promise<void> {
   window.addEventListener(ZOOM_REFERENCE, onZoom);
   try {
     show('home'); await settle();
-    button(host, 'Start development').click();
+    button(host, 'Start development').click(); await settle();
+    assert(window.location.hash === '' && host.querySelector('.start-item__updates') === null, 'A local start waits for confirmation without remote actions');
+    choose(dialogSelect(host, 'Finish local work'), 'ACCEPTED_RESULT'); await settle();
+    button(host, 'Start task').click();
     assert(window.location.hash === workspaceRoute(f.workspaceId, 'tasks'), `Local development opens its workspace's tasks: ${window.location.hash}`);
     show('tasks');
     assert(host.textContent?.includes('Starting task…') === true && composer() === null, `The tasks page opens on the task starting: ${failures.join(' | ')}`);
     await settle(); await settle();
-    assert(f.created.length === 1 && f.created[0].workItemId === item.id && f.created[0].message.includes(item.title)
+    assert(f.created.length === 1 && f.created[0].itemSettings?.completionRule === 'ACCEPTED_RESULT' && f.created[0].itemSettings.updates === null
+      && f.created[0].workItemId === item.id && f.created[0].message.includes(item.title)
       && f.created[0].message.includes('read_issue_context') && f.created[0].message.includes('parent Epic'),
       `Start development binds the work and requests its parent context without a composer step: ${JSON.stringify(f.created)} ${failures.join(' | ')}`);
     const card = host.querySelector<HTMLElement>('.agt-work-request');
@@ -624,6 +672,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['A decided start sends itself once, with its source, and is left to the user when blocked', decidedStart],
     ['Local Start development opens its task directly with work-item and parent context', localDevelopmentThroughWorkspace],
     ['Issue Epic actions, composer, replay and linked workspace navigation', issueToTask],
+    ['Issue details start directly with the confirmed task settings', startIssueFromDetail],
     ['Source refresh preserves instructions and blocks Epics without launching', refreshAndCancel],
     ['A prepared instruction waits for Send and keeps the issue in view through startup', preparedInstruction],
     ['Completed tasks retain issue and Jira navigation after cache removal', retainedSource],
