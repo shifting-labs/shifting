@@ -17,6 +17,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { IdeUnsavedChanges } from '../ide/contracts';
 import { privateThreadSource } from '../pulls/PrivateThread';
 import PullBrief from '../pulls/PullBrief';
+import { RelatedPullRequestScope } from '../pulls/PullRequestWorkspace';
 import { PendingReviewCards, pendingManualComments, pullReviewThreads, type CommitRange, type DiffAgentComment } from '../pulls/PullChanges';
 import { SubmitReviewButton } from '../pulls/PullsScreen';
 import type { PendingReviewCommentChange } from '../pulls/ReviewDrafts';
@@ -272,6 +273,9 @@ export default function TaskSidePanel({
   const [shownKey, setShownKey] = useState<RelatedKey | null>(null);
   useEffect(() => { setShownKey(null); }, [task?.id]);
   const shown = shownKey === null ? undefined : related.items.find(item => sameRelated(item, shownKey));
+  const ownRepo = pullRequest?.repo ?? repository ?? '';
+  // Mentions and manual links have no task. Only reuse this workspace for its own repository.
+  const shownWorkspaceId = shown?.task?.workspaceId ?? (shown?.repo.toLowerCase() === ownRepo.toLowerCase() ? workspaceId : undefined);
   const ownKey: RelatedKey | null = pullRequest === null ? null : { repo: pullRequest.repo, number: pullRequest.number };
   const relatedCount = related.items.filter(item => item.pullRequest !== null).length;
   // A related PR shows in the PR view only; a linked task without one opens over the task.
@@ -319,12 +323,12 @@ export default function TaskSidePanel({
       onClick={() => setShownKey(null)}><ChevronLeft aria-hidden="true" /><span>{pullRequest === null ? 'This task' : `#${pullRequest.number}`}</span></button>
       <span className="tb-sep" aria-hidden="true" /></>}
     {task?.interactive === true
-      ? <RelatedPrSwitcher items={related.items} current={currentKey} ownRepo={pullRequest?.repo ?? repository ?? ''} onPick={pickRelated}
+      ? <RelatedPrSwitcher items={related.items} current={currentKey} ownRepo={ownRepo} onPick={pickRelated}
         onLink={related.link} onUnlink={related.unlink} />
       : pullRequest !== null && <span className={`tb-pr is-${prState}`} title={pullRequest.title}><GitPullRequest aria-hidden="true" />#{pullRequest.number}</span>}
     {onOpenPullRequest !== undefined && <Button variant="ghost" size="icon-sm" type="button" className="tb-icon" title="Open larger · Esc returns" aria-label="Open the pull request larger"
       onClick={() => shown?.pullRequest != null
-        ? zoomReference({ kind: 'pull', repo: shown.repo, number: shown.pullRequest.number })
+        ? zoomReference({ kind: 'pull', repo: shown.repo, number: shown.pullRequest.number, workspaceId: shownWorkspaceId })
         : pullRequest !== null && onOpenPullRequest(pullRequest.number)}><Maximize2 aria-hidden="true" /></Button>}
   </>;
   const prTrailing = currentKey === null ? null : <>
@@ -418,15 +422,18 @@ export default function TaskSidePanel({
     toolbar={tab === 'changes' || (tab === 'code' && reviewable) ? changesRow : null} width={width} flush {...keptPanels} />;
   if (tab === 'pr') {
     return (
-      <PanelFrame label={pullRequest === null ? 'Pull request' : `Pull request #${pullRequest.number}`} tabs={tabs} width={width} overview={pullRequest !== null} {...keptPanels}>
-        {pullRequestNotice}
-        {pullRequest === null
-          ? pullRequestNotice === null && (shown !== undefined ? <RelatedPrView key={`${shown.repo}#${shown.pullRequest?.number}`} shown={shown} /> : <>
+      <PanelFrame label={currentKey === null ? 'Pull request' : `Pull request #${currentKey.number}`} tabs={tabs} width={width} overview={pullRequest !== null} {...keptPanels}>
+        {shown === undefined && pullRequestNotice}
+        {shown !== undefined
+          ? <RelatedPullRequestScope key={`${shownWorkspaceId ?? ''}:${shown.repo}#${shown.pullRequest?.number}`} workspaceId={shownWorkspaceId} repository={shown.repo}>
+              <RelatedPrView shown={shown} />
+            </RelatedPullRequestScope>
+          : pullRequest === null
+          ? pullRequestNotice === null && <>
             <NoPullRequestView branch={branch} onCheck={onRefreshPullRequests} checking={pullRequestLoading} />
-            {task?.interactive === true && <div className="rel-nopr"><RelatedPrList items={related.items} current={null} ownRepo={repository ?? ''} onPick={pickRelated}
+            {task?.interactive === true && <div className="rel-nopr"><RelatedPrList items={related.items} current={null} ownRepo={ownRepo} onPick={pickRelated}
               onLink={related.link} onUnlink={related.unlink} /></div>}
-          </>)
-          : shown !== undefined ? <RelatedPrView key={`${shown.repo}#${shown.pullRequest?.number}`} shown={shown} />
+          </>
           : (
             <TaskPullRequestView localReview={localThreads} privateThreads={privateThreads}
               key={`${pullRequest.repo.toLowerCase()}#${pullRequest.number}`}

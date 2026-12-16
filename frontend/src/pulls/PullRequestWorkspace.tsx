@@ -87,6 +87,15 @@ export function WorkspacePullRequestScope({ workspaceId, children }: { workspace
   return <PullRequestWorkspaceProvider workspaceId={workspaceId} server={server}>{children}</PullRequestWorkspaceProvider>;
 }
 
+/** A related PR can be on a different server, or have no workspace at all. Neither inherits the task's account or server. */
+export function RelatedPullRequestScope({ workspaceId, repository, children }: { workspaceId?: string; repository: string; children: ReactNode }) {
+  const parent = useHostingPresentation();
+  if (workspaceId !== undefined && workspaceId === parent.workspaceId) return children;
+  return <PullRequestWorkspace value={{ repository }}>
+    <WorkspacePullRequestScope workspaceId={workspaceId}>{children}</WorkspacePullRequestScope>
+  </PullRequestWorkspace>;
+}
+
 export async function readPullRequestViewer(
   bridge: Pick<Bridge, 'getUserProfile' | 'getWorkspaceHostingViewer' | 'fetchRepoUsers'> & Partial<Pick<Bridge, 'listHostingAccounts'>>,
   { workspaceId, accountId, repository }: HostingWorkspace): Promise<PullRequestViewer | null> {
