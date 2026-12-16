@@ -19,7 +19,6 @@ import { PanelRight } from 'lucide-react';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import '../css/agents.css';
 import type { IdeUnsavedChanges } from '../ide/contracts';
-import { JiraSourceAttachment } from '../jira/JiraSourceAttachment';
 import { useNoticeSource } from '../notices/useNoticeSource';
 import type { CommitRange, DiffAgentComment } from '../pulls/PullChanges';
 import { PullRequestChip } from '../pulls/PullRequestChip';
@@ -42,7 +41,8 @@ import {
 import { AutomationControl, AutomationPill } from './AutomationControl';
 import { BackportChainCard, useBackportChains } from './BackportChains';
 import type { ReviewCardFocus, ReviewRequestTarget } from './InstructionCard';
-import { IssueAttachment } from './IssueAttachment';
+import { TaskSourceAttachment } from './TaskSourceAttachment';
+import { useTaskWorkItem } from './WorkItemPrompt';
 import { LinkedWorkCard, LinkedWorkRequest, SplitChips, SplitWaitRows, useLinkedWorkspaceWork } from './LinkedWorkspaceWork';
 import TaskHeader from './TaskHeader';
 import { StateChip, TaskTitleMenu, type StateKind } from './TaskTopBar';
@@ -331,6 +331,9 @@ export function AgentTaskBody({
   onCleanup?: () => void;
 }): React.JSX.Element {
   const linkedWork = useLinkedWorkspaceWork(state.task?.workspaceId, state.task?.id);
+  const workItem = useTaskWorkItem(state.task?.workspaceId, {
+    taskId: state.task?.issueSource == null && state.task?.jiraSource == null ? state.task?.id : undefined,
+  });
   const backports = useBackportChains(state.task?.workspaceId);
   const sidePanel = useTaskPane();
   const before = historyBefore(state);
@@ -536,7 +539,7 @@ export function AgentTaskBody({
           {backports.chains.filter(view => view.chain.requestingTaskId === state.task?.id && view.chain.acceptances[0]?.turnId === turnId)
             .map(view => <BackportChainCard key={view.chain.id} view={view} />)}</>}
         turns={turns} repository={repository} durableTurns={state.turns} durableTurnsLoading={durableTurnsLoading} models={models} now={now} scroll={scroll} workspaceId={state.task?.workspaceId}
-        localReview={localReview} onOpenReview={onOpenReview} issueSource={state.task?.issueSource} jiraSource={state.task?.jiraSource}
+        localReview={localReview} onOpenReview={onOpenReview} issueSource={state.task?.issueSource} jiraSource={state.task?.jiraSource} workItem={workItem}
         discussions={discussions?.discussions} discussionBusy={discussions?.busy} onSelectPassage={onSelectPassage} onOpenDiscussion={onOpenDiscussion}
         generatedBranch={state.task?.generatedBranch}
         connection={state.connection} running={status === 'running'} activeTurn={state.turn} activeTurnId={state.turn?.id ?? state.latestTurnId}
@@ -618,8 +621,7 @@ export function AgentTaskBody({
         />
       )}
 
-      {state.task?.jiraSource != null && <JiraSourceAttachment source={state.task.jiraSource} />}
-      {state.task?.issueSource != null && <IssueAttachment source={state.task.issueSource} />}
+      {state.task && <TaskSourceAttachment workspaceId={state.task.workspaceId} issue={state.task.issueSource} jira={state.task.jiraSource} workItem={workItem} />}
 
       {!terminal && <SplitWaitRows taskId={state.task?.id} links={linkedWork.links} />}
 
