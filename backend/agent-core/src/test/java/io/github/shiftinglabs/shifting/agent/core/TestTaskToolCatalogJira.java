@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.agent.core;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.codej.Tool;
@@ -52,14 +53,18 @@ class TestTaskToolCatalogJira
     private final List<ProviderApprovalRequest> cards = new ArrayList<>();
     private final List<String> writes = new ArrayList<>();
     private final List<TaskJiraBridge.Transition> requests = new ArrayList<>();
-    private final TaskJiraBridge bridge = new TaskJiraBridge(() -> "In progress", (request, words) -> {
+    private final TaskJiraBridge bridge = new TaskJiraBridge.Linked(() -> "In progress", (request, words) -> {
         requests.add(request);
         return prepared("Move " + request.transitionId(), words.filter("mark Jira done"::equals));
     }, body -> prepared(body, Optional.empty()));
-    private final TaskToolCatalog catalog = AgentTaskFixtures.toolCatalog().taskJira(id -> Optional.of(bridge).filter(_ -> id.equals("linked"))).build();
+    private final TaskToolCatalog catalog = AgentTaskFixtures.toolCatalog().taskJira(id -> switch (id) {
+        case "linked" -> Optional.of(bridge);
+        case "ordinary" -> Optional.of(new TaskJiraBridge.Named((ticket, body) -> prepared(ticket + "\n" + body, Optional.empty())));
+        default -> Optional.empty();
+    }).build();
 
     @Test
-    void onlyTheAttendedRootOnTheLinkedTaskGetsJira()
+    void onlyTheAttendedRootOnTheLinkedTaskGetsTheFullWorkflow()
             throws Exception
     {
         var session = catalog.forSession("linked", ATTENDED, (_, _) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()));
@@ -73,8 +78,44 @@ class TestTaskToolCatalogJira
                 ATTENDED.withPolicy(AgentPermissionPolicy.CHERRY_PICK), ATTENDED.withPolicy(AgentPermissionPolicy.CI_AUTOFIX))) {
             assertThat(catalog.forSession("linked", scope, (_, _) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny())).tools())
                     .extracting(Tool::name).doesNotContain(READ, TRANSITION, COMMENT);
+            assertThat(catalog.forSession("ordinary", scope, (_, _) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny())).tools())
+                    .extracting(Tool::name).doesNotContain(READ, TRANSITION, COMMENT);
         }
         assertThat(catalog.forSession("unlinked", ATTENDED, (_, _) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny())).tools()).isEmpty();
+    }
+
+    @Test
+    void anOrdinaryTaskCanOnlyProposeACommentWithAnExplicitTicket()
+            throws Exception
+    {
+        var session = catalog.forSession("ordinary", ATTENDED, (card, _) -> {
+            cards.add(card);
+            return CompletableFuture.completedFuture(ProviderApprovalDecision.allow());
+        });
+        assertThat(session.tools()).extracting(Tool::name).containsExactly(COMMENT);
+        assertThat(session.instructions()).contains(COMMENT, "previous turn").doesNotContain(READ, TRANSITION);
+        Tool tool = session.tools().getFirst();
+        assertThat(tool.subagents()).isFalse();
+        assertThat(new ObjectMapper().readTree(tool.inputSchema()).path("required").toString()).isEqualTo("[\"ticket\",\"body\"]");
+        for (String invalid : ImmutableList.of("{\"body\":\"hello\"}", "{\"ticket\":\" \",\"body\":\"hello\"}", "{\"ticket\":\"DEMO-7\",\"body\":\" \"}",
+                "{\"ticket\":\"DEMO-7\",\"body\":\"hello\",\"words\":\"post it\"}", "{\"ticket\":\"DEMO-7\",\"body\":\"hello\",\"connectionId\":\"other\"}")) {
+            assertThatThrownBy(() -> tool.call(invalid)).isInstanceOf(IllegalArgumentException.class);
+        }
+        String input = "{\"ticket\":\"DEMO-7\",\"body\":\"Short update.\"}";
+        assertThatThrownBy(() -> tools(ProviderApprovalDecision.allow()).get(COMMENT).call(input)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(cards).isEmpty();
+        for (ProviderApprovalDecision decision : ImmutableList.of(ProviderApprovalDecision.deny(), ProviderApprovalDecision.expired())) {
+            Tool refused = catalog.forSession("ordinary", ATTENDED, (_, _) -> CompletableFuture.completedFuture(decision)).tools().getFirst();
+            assertThat(refused.call(input)).contains("Nothing was posted");
+        }
+        assertThat(writes).isEmpty();
+        assertThat(tool.call(input)).isEqualTo("DEMO-7\nShort update.");
+        assertThat(cards).singleElement().satisfies(card -> {
+            assertThat(card.availableDecisions()).containsExactly(ALLOW_ONCE, DENY);
+            assertThat(card.requestedPermissions()).containsExactly(COMMENT);
+            assertThat(card.detail()).isEqualTo("DEMO-7\nShort update.");
+        });
+        assertThat(writes).containsExactly("DEMO-7\nShort update.");
     }
 
     @Test

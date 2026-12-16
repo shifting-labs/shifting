@@ -2102,6 +2102,15 @@ shows the proposed move and any required choices, such as a resolution, for
 the agent to post it and review the full text on **Comment on Jira ticket**.
 Changing the ticket leaves the Shifting task open.
 
+In a development task you started without a Jira ticket, you can also ask
+“Shorten that update and post it on DEMO-7.” If you already discussed the
+ticket, you can refer back to it. Check the ticket, account and comment,
+then choose **Allow once** to post.
+
+With several Jira sites connected, give the ticket’s full link. If you have
+several accounts on the same site, use the ticket’s linked task. That task
+can comment only on its original ticket, using its original account.
+
 Choose **Unlink task** beside **View task** to release the ticket for a fresh
 attempt. The old task keeps its conversation, checkout, PR and saved ticket
 context. It loses live Jira access and its future PRs no longer post to this
