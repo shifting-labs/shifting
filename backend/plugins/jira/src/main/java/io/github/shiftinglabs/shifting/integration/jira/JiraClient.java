@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /** Explicit remote operations and cache-only projections for Jira tickets. */
 public interface JiraClient
@@ -56,12 +57,19 @@ public interface JiraClient
 
     JiraDtos.Detail transition(String connectionId, String cloudId, String issueId, Instant expected, String transitionId, Map<String, Object> fields);
 
-    /** Runs expiring user authorization after all remote preparation and immediately before the transition write. */
-    JiraDtos.Detail transition(String connectionId, String cloudId, String issueId, Instant expected, String transitionId, Map<String, Object> fields, Runnable beforeWrite);
+    /** Checks the current workflow and expiring user authorization immediately before the transition write. */
+    JiraDtos.Detail transition(String connectionId, String cloudId, String issueId, Instant expected, String transitionId, Map<String, Object> fields,
+            Consumer<List<JiraDtos.Transition>> beforeWrite);
 
     JiraDtos.Detail move(String connectionId, String cloudId, String issueId, Instant expected, Optional<Long> sprintId);
 
-    JiraDtos.Detail comment(String connectionId, String cloudId, String issueId, String body, Map<String, String> mentions, String operationId, Optional<String> parentId);
+    default JiraDtos.Detail comment(String connectionId, String cloudId, String issueId, String body, Map<String, String> mentions, String operationId, Optional<String> parentId)
+    {
+        return comment(connectionId, cloudId, issueId, body, mentions, operationId, parentId, () -> {});
+    }
+
+    JiraDtos.Detail comment(String connectionId, String cloudId, String issueId, String body, Map<String, String> mentions, String operationId, Optional<String> parentId,
+            Runnable beforeWrite);
 
     JiraDtos.Detail editComment(String connectionId, String cloudId, String issueId, String commentId, String body, Map<String, String> mentions, String expectedUpdated);
 

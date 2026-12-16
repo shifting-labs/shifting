@@ -435,8 +435,9 @@ class TestDefaultJiraClient
             refreshed.set(true);
             return json("{\"transitions\":[{\"id\":\"2\",\"name\":\"Start\",\"fields\":{}}]}");
         }).when(remote).request(eq("connection"), eq("cloud"), ArgumentMatchers.contains("/transitions?"), eq("GET"), any());
-        assertThatThrownBy(() -> jira.transition("connection", "cloud", "1001", UPDATED, "2", ImmutableMap.of(), () -> {
+        assertThatThrownBy(() -> jira.transition("connection", "cloud", "1001", UPDATED, "2", ImmutableMap.of(), workflow -> {
             assertThat(refreshed).isTrue();
+            assertThat(workflow).extracting(JiraDtos.Transition::name).containsExactly("Start");
             throw new IllegalArgumentException("Authorization expired during refresh");
         })).hasMessage("Authorization expired during refresh");
         verify(remote, never()).request(anyString(), anyString(), anyString(), eq("POST"), any());
@@ -454,6 +455,22 @@ class TestDefaultJiraClient
         jira.transition("connection", "cloud", "1001", UPDATED, "2", ImmutableMap.of("customfield_1", 3));
         verify(remote).request("connection", "cloud", "/rest/api/3/issue/1001/transitions", "POST",
                 Optional.of(ImmutableMap.of("transition", ImmutableMap.of("id", "2"), "fields", ImmutableMap.of("customfield_1", 3))));
+    }
+
+    @Test
+    void aStoppedCommentNeitherPostsNorReservesTheOperation()
+            throws Exception
+    {
+        jira.refreshIssue("connection", "cloud", "1001");
+        String operation = "operation-123456789";
+        assertThatThrownBy(() -> jira.comment("connection", "cloud", "1001", "Checked", ImmutableMap.of(), operation, Optional.empty(), () -> {
+            throw new IllegalStateException("Task stopped");
+        })).hasMessage("Task stopped");
+        verify(remote, never()).request(anyString(), anyString(), anyString(), eq("POST"), any());
+
+        when(remote.request(eq("connection"), eq("cloud"), eq("/rest/api/3/issue/1001/comment"), eq("POST"), any())).thenReturn(json("{\"id\":\"9\"}"));
+        jira.comment("connection", "cloud", "1001", "Checked", ImmutableMap.of(), operation, Optional.empty());
+        verify(context).wroteOnJira(any(), eq("9"), eq("Checked"));
     }
 
     @Test
