@@ -129,7 +129,9 @@ async function runBuiltFixture<T>(fixture: BrowserFixture, bundle: string): Prom
       app.setPath('userData', ${JSON.stringify(join(directory, 'profile'))});
       ${fixture.beforeReady ?? ''}
       app.whenReady().then(async () => {
-        const window = new BrowserWindow({ show: false, webPreferences: { backgroundThrottling: false${preload} } });
+        // Hidden windows under Xvfb throttle the animation frames that the browser tests wait for.
+        const show = process.platform === 'linux' && Boolean(process.env.CI);
+        const window = new BrowserWindow({ show, webPreferences: { backgroundThrottling: false${preload} } });
         ${size}
         const untilWidth = width => window.webContents.executeJavaScript(
           'new Promise(resolve => { const check = () => innerWidth === ' + width + ' ? resolve() : requestAnimationFrame(check); check(); })');
