@@ -155,21 +155,27 @@ jobs:
 
   frontend-test:
     name: Frontend tests · ${{ matrix.name }}
-    runs-on: macos-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        # A three-core runner fits one browser suite at a time, so each group
-        # is balanced to about five minutes of tests.
         include:
+          # Run these browser tests under Xvfb to avoid competing for macOS runners.
+          # Ubuntu 22.04 lets Electron create its sandbox without an AppArmor exception.
           - name: Pull requests, workspaces
-            files: src/pulls/ src/commits/ src/hosting/ src/workspaces/
+            os: ubuntu-22.04
+            # Wrap Vitest once. This image's xvfb-run mixes stderr into stdout, where each fixture returns JSON.
+            prefix: xvfb-run -a
+            # Concurrent windows on one display can interrupt each other's hover tests.
+            files: --maxWorkers=1 src/pulls/ src/commits/ src/hosting/ src/workspaces/
           - name: Agents, Assistant, IDE
+            os: macos-latest
             files: src/agents/ src/assistant/ src/memory/ src/artifacts/ src/ide/
           # Everything not in the groups above, so a new folder needs no CI change.
           # Vitest 1 takes one --exclude, so the folders share one brace glob.
           - name: App, settings, integrations
+            os: macos-latest
             files: >-
               --exclude 'src/{pulls,commits,hosting,workspaces,agents,assistant,memory,artifacts,ide}/**'
     steps:
@@ -193,7 +199,7 @@ jobs:
         run: npm ci
       - name: Test
         working-directory: frontend
-        run: npm test -- ${{ matrix.files }} --reporter=default --reporter=github-actions --reporter=junit --outputFile=test-results/junit.xml
+        run: ${{ matrix.prefix }} npm test -- ${{ matrix.files }} --reporter=default --reporter=github-actions --reporter=junit --outputFile=test-results/junit.xml
       - name: Upload frontend test reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
