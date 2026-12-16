@@ -729,6 +729,8 @@ export type InAppBrowserTab = InAppNavState & {
   /** The name the user gave this page; null while it goes by the page's own title. */
   name: string | null;
   favicon: string | null;
+  /** The current Slack workspace's icon, separate from the site's favicon. */
+  workspaceIcon?: string;
   error: string | null;
   /** The page is playing sound. */
   audible: boolean;

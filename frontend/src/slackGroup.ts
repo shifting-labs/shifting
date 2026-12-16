@@ -24,7 +24,7 @@ import { writePrivateJson } from './privateFile';
  */
 
 /** The only methods Shifting calls; each reads. Sending is a separate, explicit path. */
-const READS = new Set(['client.counts', 'conversations.history', 'conversations.replies', 'conversations.info', 'usergroups.list', 'users.info', 'users.conversations']);
+const READS = new Set(['client.counts', 'conversations.history', 'conversations.replies', 'conversations.info', 'team.info', 'usergroups.list', 'users.info', 'users.conversations']);
 const TICK_MS = 60_000;
 /** After a page's live connection opens again, as after the Mac wakes, what it missed is read once things settle. */
 const RECONNECT_CATCH_UP_MS = 5_000;
@@ -160,6 +160,17 @@ export function groupEvent(event: SlackEvent): GroupEvent | null {
   };
 }
 
+/** The 88px icon covers the 40px tile on a Retina display. Keep the workspace letter for Slack's generic image. */
+function workspaceIcon(answer: Answer, team: string): string | undefined {
+  const info = answer.team as { id?: string; icon?: Record<string, unknown> } | undefined;
+  if (info?.id !== team || !info.icon || info.icon.image_default) return;
+  for (const size of [88, 102, 132, 68, 44, 34]) {
+    const image = info.icon[`image_${size}`];
+    const url = typeof image === 'string' ? URL.parse(image) : null;
+    if (url?.protocol === 'https:' && !url.username && !url.password && url.hostname.endsWith('.slack-edge.com')) return url.href;
+  }
+}
+
 /** The workspaces the page's Slack is signed in to, without their tokens. */
 const SIGNED_IN = `(() => Object.values(JSON.parse(localStorage.getItem('localConfig_v2') || '{}').teams || {})
   .filter(team => team && team.token).map(team => ({ team: team.id, name: team.name, url: team.url, userId: team.user_id })))()`;
@@ -195,10 +206,37 @@ export class SlackGroupReader {
     this.timer = null;
   }
 
+  /** Slack switches both channels and workspaces in place. Only a new workspace needs a new icon. */
+  private watchIcon(page: Page, setIcon: (icon: string | undefined) => void): void {
+    const { contents } = page;
+    let iconTeam: string | null = null;
+    const clearIcon = () => {
+      iconTeam = null;
+      setIcon(undefined);
+    };
+    const refreshIcon = () => {
+      const team = pageTeam(contents.getURL());
+      if (team === iconTeam) return;
+      clearIcon();
+      if (team === null || (this.pausedUntil.get(team) ?? 0) > this.now()) return;
+      iconTeam = team;
+      void this.call(page, team, 'team.info', { team }).then(answer => {
+        if (contents.isDestroyed() || iconTeam !== team) return;
+        if (answer === null) iconTeam = null;
+        else setIcon(workspaceIcon(answer, team));
+      });
+    };
+    contents.on('did-navigate', clearIcon);
+    contents.on('did-finish-load', refreshIcon);
+    contents.on('did-navigate-in-page', refreshIcon);
+  }
+
   /** A page Shifting reads was made: its stream is listened to once it has loaded, since the debugger answers only a page. */
-  watch(contents: WebContents, groupId: string): void {
-    this.pages.set(contents.id, { contents, groupId });
+  watch(contents: WebContents, groupId: string, setIcon?: (icon: string | undefined) => void): void {
+    const page = { contents, groupId };
+    this.pages.set(contents.id, page);
     contents.once('destroyed', () => this.pages.delete(contents.id));
+    if (setIcon) this.watchIcon(page, setIcon);
     const listen = () => {
       if (contents.isDestroyed() || contents.debugger.isAttached()) return;
       try { contents.debugger.attach('1.3'); }

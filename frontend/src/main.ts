@@ -448,7 +448,7 @@ const slackGroup = new SlackGroupReader({
   checked: async team => { await backendJson(`${backendBase()}/api/slack/group/checked`, jsonPost({ team })); },
   workspaces: async workspaces => { await backendJson(`${backendBase()}/api/slack/group/workspaces`, jsonPost({ workspaces })); },
 }, () => path.join(app.getPath('userData'), 'slack-group-reads.json'));
-browserTabs.watchLivePages((contents, groupId) => slackGroup.watch(contents, groupId));
+browserTabs.watchLivePages((contents, groupId, setIcon) => slackGroup.watch(contents, groupId, setIcon));
 
 function jsonPost(body: unknown): RequestInit {
   return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };

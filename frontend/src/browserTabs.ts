@@ -40,6 +40,8 @@ import { signInAddress, withoutSecrets } from './webPageRules';
 import { PAGE_NOTE } from './agents/pageBlocks';
 import { changePasswordAddress, faviconUrl, host, httpsFirst, normalizeWebAddress, onThisMac } from './webAddress';
 
+type LivePageWatcher = (contents: WebContents, groupId: string, setIcon?: (icon: string | undefined) => void) => void;
+
 type Tab = {
   state: InAppBrowserTab; view: WebContentsView | null; loadVersion: number; committedUrl: string; closing: false | 'user' | 'unused'; visit?: NodeJS.Timeout;
   reopen?: ClosedPage | null;
@@ -514,7 +516,7 @@ export class BrowserTabs {
   private readonly upgrades = new Map<number, { http: string; https: string; timer: ReturnType<typeof setTimeout> }>();
   private readonly sleepCheck: ReturnType<typeof setInterval>;
   /** Hears of each page Shifting reads as its page process starts. */
-  private liveWatcher: ((contents: WebContents, groupId: string) => void) | null = null;
+  private liveWatcher: LivePageWatcher | null = null;
 
   constructor(private readonly window: () => BrowserWindow | null, private readonly storagePath: () => string, private readonly onPresent: () => void = () => {}) {
     asker = {
@@ -526,9 +528,20 @@ export class BrowserTabs {
   }
 
   /** Shifting reads the Slack pages: each one's contents go to the reader as they are made. */
-  watchLivePages(watch: (contents: WebContents, groupId: string) => void): void {
+  watchLivePages(watch: LivePageWatcher): void {
     this.liveWatcher = watch;
-    for (const tab of this.tabs.values()) if (tab.view && !tab.view.webContents.isDestroyed() && this.live(tab)) watch(tab.view.webContents, tab.state.spaceId);
+    for (const tab of this.tabs.values()) this.watchLivePage(tab);
+  }
+
+  private watchLivePage(tab: Tab): void {
+    const contents = tab.view?.webContents;
+    if (!contents || contents.isDestroyed() || !this.live(tab)) return;
+    const setIcon = (icon: string | undefined) => {
+      if (tab.view?.webContents !== contents || contents.isDestroyed() || tab.state.workspaceIcon === icon) return;
+      tab.state.workspaceIcon = icon;
+      this.emit();
+    };
+    this.liveWatcher?.(contents, tab.state.spaceId, this.inGroup(tab) ? setIcon : undefined);
   }
 
   /** Quitting: no page sleeps from here on. It closes no page. */
@@ -1461,6 +1474,7 @@ export class BrowserTabs {
     if (tab.state.type === type) return;
     const wasLive = this.live(tab);
     tab.state.type = type;
+    delete tab.state.workspaceIcon;
     this.saveQuietly();
     const view = tab.view && !tab.view.webContents.isDestroyed() ? tab.view : null;
     if (wasLive !== this.live(tab) && (view || this.live(tab))) {
@@ -2096,7 +2110,7 @@ export class BrowserTabs {
     if (this.live(tab)) webPreferences.backgroundThrottling = false;
     const view = new WebContentsView({ webPreferences });
     tab.view = view;
-    if (this.live(tab)) this.liveWatcher?.(view.webContents, tab.state.spaceId);
+    this.watchLivePage(tab);
     tab.asleep = null;
     tab.typed = false;
     view.setVisible(false);

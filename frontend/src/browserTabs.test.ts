@@ -1365,6 +1365,23 @@ it('gives each page of a group its own type, Slack only for a Slack address, and
   expect(view(1).options.webPreferences?.backgroundThrottling).toBeUndefined();
 });
 
+it('keeps a workspace icon on its live tab without replacing the site favicon or saving it with the page', () => {
+  const icons: ((icon: string | undefined) => void)[] = [];
+  tabs.watchLivePages((_contents, _group, setIcon) => { if (setIcon) icons.push(setIcon); });
+  tabs.addGroup('Team chat', [{ url: 'https://app.slack.com/client/T1/C1', type: 'slack' }]);
+  const icon = 'https://avatars.slack-edge.com/team.png';
+  icons[0](icon);
+  view(0).webContents.emit('page-favicon-updated', {}, ['https://app.slack.com/favicon.ico']);
+  const [tab] = tabs.getState().tabs;
+  expect(tab).toMatchObject({ workspaceIcon: icon, favicon: 'https://app.slack.com/favicon.ico' });
+  expect(fs.readFileSync(file, 'utf8')).not.toContain(icon);
+  tabs.setPageType(tab.id, 'plain');
+  icons[0](icon);
+  expect(tabs.getState().tabs[0].workspaceIcon).toBeUndefined();
+  tabs.setPageType(open('https://app.slack.com/client/T2/C1'), 'slack');
+  expect(icons).toHaveLength(1);
+});
+
 it('keeps a group to 8 pages and you to 5 groups', () => {
   const pages = (count: number) => Array.from({ length: count }, (_, index) => ({ url: `https://example.com/${index}`, type: 'plain' }));
   expect(() => tabs.addGroup('Too many', pages(9))).toThrow('A group holds 8 pages at most.');
