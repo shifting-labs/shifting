@@ -3782,7 +3782,7 @@ async function sendsTheUsersOwnWords(): Promise<void> {
     assert(timers.tick() > 0, 'The words wait out their hold');
     await until(() => view.words.length === 1, 'The words go to the task');
     assert(view.words[0][1] === WORDS, `It sends what the user wrote: ${JSON.stringify(view.words)}`);
-    await until(() => saved.includes(WORDS) && view.host.querySelector('.upfront-pick') !== null, 'The answer is saved and the mention stays on the same card');
+    await until(() => saved.includes(`${view.asked.message} ${WORDS}`) && view.host.querySelector('.upfront-pick') !== null, 'The answer is saved and the mention stays on the same card');
     assert(view.host.querySelector('.upfront__tab.is-decide .upfront__tab-count')?.textContent === '1' && view.host.querySelector('.decision-requests') === null,
       'Only the unanswered mention remains');
   }
