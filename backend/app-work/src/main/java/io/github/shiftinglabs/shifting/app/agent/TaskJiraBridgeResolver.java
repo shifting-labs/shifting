@@ -39,9 +39,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static com.google.common.base.Preconditions.checkArgument;
@@ -51,11 +53,13 @@ import static io.github.shiftinglabs.shifting.app.utils.ContextText.ellipsize;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
 
-/** A retired attempt keeps its snapshot, but only the ticket's current task can act on it. */
+/** A task started from Jira stays bound to its original ticket. A retired attempt keeps only its snapshot. */
 @Component
 public class TaskJiraBridgeResolver
         implements BridgeResolver<TaskJiraBridge>
 {
+    private static final Pattern TICKET = Pattern.compile("(?i)(?:(https://[a-z0-9.-]+)/browse/)?([a-z][a-z0-9_]*-[1-9][0-9]*)");
+
     private final ObjectProvider<TaskPublicationService> publications;
     private final AgentTurnStore turns;
     private final JiraIssueTaskStore sources;
@@ -80,12 +84,58 @@ public class TaskJiraBridgeResolver
     public Optional<TaskJiraBridge> resolve(String taskId)
     {
         TaskId id = TaskId.valueOf(taskId);
-        return sources.findByTaskId(taskId).filter(this::current)
-                .filter(link -> publications.getObject().offered(id).flatMap(AgentTask::workspaceId).filter(link.workspaceId()::equals).isPresent())
-                .flatMap(link -> turns.findActive(id)
+        return publications.getObject().offered(id).flatMap(AgentTask::workspaceId)
+                .flatMap(workspace -> turns.findActive(id)
                         .filter(turn -> turn.developmentOrigin().isEmpty() && turn.cancellationRequestedAt().isEmpty()
                                 && !ReviewFixTurns.isFixTurn(turn) && !turn.idempotencyKey().startsWith(AgentTurn.ASSISTANT_CONTINUATION_PREFIX))
-                        .map(turn -> new Ticket(id, turn.id(), link).bridge()));
+                        .flatMap(turn -> bridge(id, turn.id(), workspace)));
+    }
+
+    private Optional<TaskJiraBridge> bridge(TaskId task, TurnId turn, String workspace)
+    {
+        Optional<JiraIssueTask> source = sources.findByTaskId(task.toString());
+        if (source.isPresent()) {
+            return source.filter(link -> link.workspaceId().equals(workspace) && current(link)).map(link -> new Ticket(task, turn, link).bridge());
+        }
+        if (sites().isEmpty()) {
+            return Optional.empty();
+        }
+        Runnable requireCurrent = () -> {
+            AgentTask active = publications.getObject().requireTask(task, turn);
+            checkState(active.workspaceId().filter(workspace::equals).isPresent() && sources.findByTaskId(task.toString()).isEmpty(), "The task's Jira context changed");
+        };
+        return Optional.of(new TaskJiraBridge.Named((ticket, body) -> {
+            requireCurrent.run();
+            return prepareComment(task, turn, namedTicket(ticket), body, requireCurrent);
+        }));
+    }
+
+    private record SiteAccount(String connectionId, JiraDtos.Site site) {}
+
+    private List<SiteAccount> sites()
+    {
+        return connections.list().stream().filter(connection -> connection.state().equals("connected") && connection.duplicateOf().isEmpty())
+                .flatMap(connection -> connection.sites().stream().map(site -> new SiteAccount(connection.id(), site)))
+                .collect(toImmutableList());
+    }
+
+    // A key can mean different tickets on different sites. Never probe sites in order or send a request to an agent-supplied host.
+    private JiraIssue namedTicket(String ticket)
+    {
+        String reference = ticket.strip();
+        Matcher match = TICKET.matcher(reference.startsWith("https://") ? reference.replaceFirst("[?#].*$", "") : reference);
+        checkArgument(match.matches(), "Give a Jira key or its HTTPS /browse/ link");
+        Optional<String> origin = Optional.ofNullable(match.group(1));
+        String key = match.group(2).toUpperCase(Locale.ROOT);
+        List<SiteAccount> matches = sites().stream().filter(account -> origin.map(account.site().url()::equalsIgnoreCase).orElse(true)).collect(toImmutableList());
+        checkState(!matches.isEmpty(), "No connected Jira site matches that ticket");
+        checkState(matches.stream().map(account -> account.site().id()).distinct().count() == 1, "Several Jira sites are connected. Give the ticket's full /browse/ link.");
+        checkState(matches.size() == 1, "Several accounts are connected to this Jira site. Comment from the ticket's linked task or in Jira.");
+        SiteAccount account = matches.getFirst();
+        JiraIssue issue = jira.refreshIssueByKey(account.connectionId(), account.site().id(), key);
+        checkState(account.connectionId().equals(issue.connectionId()) && account.site().id().equals(issue.cloudId()) && key.equals(issue.key()),
+                "Jira returned another ticket. Check the current ticket link.");
+        return issue;
     }
 
     private boolean current(JiraIssueTask link)
@@ -110,7 +160,7 @@ public class TaskJiraBridgeResolver
 
         private TaskJiraBridge bridge()
         {
-            return new TaskJiraBridge(this::read, this::transition, this::comment);
+            return new TaskJiraBridge.Linked(this::read, this::transition, this::comment);
         }
 
         private void requireCurrent()
@@ -165,7 +215,8 @@ public class TaskJiraBridgeResolver
                     .orElseThrow(() -> new IllegalArgumentException("Choose a transition from read_task_jira"));
             checkState(!selected.to().id().isBlank() && !selected.to().name().isBlank(), "Jira did not supply the destination status");
             checkArgument(!issue.status().id().equals(selected.to().id()), "The ticket is already in that status");
-            String preview = where(issue) + "\n" + issue.status().name() + " → " + selected.to().name() + " (" + selected.name() + ")" + choices(selected, request);
+            String preview = where(issue, account(issue)) + "\n" + issue.status().name() + " → " + selected.to().name() + " (" + selected.name() + ")"
+                    + choices(selected, request);
             Optional<String> authorization = request.choices().isEmpty() && uniqueDestination(detail.transitions(), selected)
                     ? words.authorize(task, turn, said, selected.to().name(), message -> asksFor(message, issue.key(), selected.to().name()))
                     : Optional.empty();
@@ -189,23 +240,36 @@ public class TaskJiraBridgeResolver
             requireCurrent();
             JiraIssue issue = jira.refreshIssue(source.connectionId(), source.cloudId(), source.issueId());
             checkIdentity(issue);
-            String operation = UUID.nameUUIDFromBytes((task + "\n" + turn + "\n" + body).getBytes(UTF_8)).toString();
-            return new Prepared(where(issue) + "\n\n" + body, () -> {
-                requireCurrent();
-                JiraIssue latest = jira.refreshIssue(source.connectionId(), source.cloudId(), source.issueId());
-                checkIdentity(latest);
-                checkState(issue.updatedAt().equals(latest.updatedAt()), "The ticket changed while awaiting approval. Read it again before commenting.");
-                JiraDtos.Detail posted = write(() -> jira.comment(source.connectionId(), source.cloudId(), source.issueId(), body, ImmutableMap.of(), operation,
-                        Optional.empty(), this::requireCurrent));
-                return "Comment posted on " + issue.key() + "." + posted.error().map(error -> " " + error).orElse("");
-            }, Optional.empty());
+            return prepareComment(task, turn, issue, body, this::requireCurrent);
         }
+    }
 
-        private String where(JiraIssue issue)
-        {
-            String account = connections.get(source.connectionId()).account().orElseThrow(() -> new IllegalStateException("Check your Jira sign-in")).displayName();
-            return issue.key() + " · " + issue.url() + " as " + account;
-        }
+    private Prepared prepareComment(TaskId task, TurnId turn, JiraIssue issue, String body, Runnable requireCurrent)
+    {
+        String operation = UUID.nameUUIDFromBytes((task + "\n" + turn + "\n" + body).getBytes(UTF_8)).toString();
+        JiraDtos.Account author = account(issue);
+        return new Prepared(where(issue, author) + "\n\n" + body, () -> {
+            requireCurrent.run();
+            JiraIssue latest = jira.refreshIssue(issue.connectionId(), issue.cloudId(), issue.id());
+            checkState(issue.connectionId().equals(latest.connectionId()) && issue.cloudId().equals(latest.cloudId()) && issue.id().equals(latest.id())
+                            && issue.key().equals(latest.key()) && issue.url().equals(latest.url()) && issue.updatedAt().equals(latest.updatedAt())
+                            && author.accountId().equals(account(latest).accountId()),
+                    "The ticket or Jira account changed while awaiting approval. Check it again before commenting.");
+            JiraDtos.Detail posted = write(() -> jira.comment(issue.connectionId(), issue.cloudId(), issue.id(), body, ImmutableMap.of(), operation,
+                    Optional.empty(), requireCurrent));
+            return "Comment posted on " + issue.key() + "." + posted.error().map(error -> " " + error).orElse("");
+        }, Optional.empty());
+    }
+
+    private JiraDtos.Account account(JiraIssue issue)
+    {
+        JiraDtos.Connection connection = connections.get(issue.connectionId());
+        return connection.account().filter(_ -> connection.state().equals("connected")).orElseThrow(() -> new IllegalStateException("Check your Jira sign-in"));
+    }
+
+    private static String where(JiraIssue issue, JiraDtos.Account account)
+    {
+        return issue.key() + " · " + issue.url() + " as " + account.displayName();
     }
 
     private static JiraDtos.Detail write(Supplier<JiraDtos.Detail> operation)
@@ -215,7 +279,7 @@ public class TaskJiraBridgeResolver
         }
         catch (ResponseStatusException failure) {
             if (failure.getStatusCode().is5xxServerError()) {
-                throw new IllegalStateException("The Jira write could not be confirmed. Check read_task_jira before doing anything else. Do not retry.", failure);
+                throw new IllegalStateException("The Jira write could not be confirmed. Check the ticket in Jira before doing anything else. Do not retry.", failure);
             }
             throw failure;
         }

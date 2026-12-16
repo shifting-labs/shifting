@@ -220,8 +220,11 @@ public final class TaskToolCatalog
             "choices", ImmutableMap.of("type", "array", "maxItems", 20, "description", "One allowed value per required single-choice field",
                     "items", ToolSchemas.object(ImmutableMap.of("fieldId", JIRA_ID, "choiceId", JIRA_ID), "fieldId", "choiceId")),
             "words", WORDS), "transitionId", "updatedAt"));
-    private static final String JIRA_COMMENT_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
-            "body", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", TaskJiraBridge.MAXIMUM_COMMENT)), "body"));
+    private static final ImmutableMap<String, Object> JIRA_BODY = ImmutableMap.of("type", "string", "minLength", 1, "maxLength", TaskJiraBridge.MAXIMUM_COMMENT);
+    private static final String JIRA_COMMENT_SCHEMA = json(ToolSchemas.object(ImmutableMap.of("body", JIRA_BODY), "body"));
+    private static final String NAMED_JIRA_COMMENT_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
+            "ticket", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", TaskJiraBridge.MAXIMUM_TICKET, "description", "Jira browse URL or issue key"),
+            "body", JIRA_BODY), "ticket", "body"));
     private static final String THREADS_DESCRIPTION = "Without threads, list the open review threads on this task's pull request; with threads, reply to, resolve, "
             + "or both, up to " + TaskPublicationBridge.MAXIMUM_THREADS + " of them by commentId as the user. "
             + "Writes run at once on the user's own open pull request or on the user's own words in this turn, else wait for an in-app Allow once / Deny approval; "
@@ -474,10 +477,16 @@ public final class TaskToolCatalog
         // Only the user's own attended development task may write through its connected accounts.
         if (!scope.review() && scope.policy() == AgentPermissionPolicy.AUTO) {
             taskJira.resolve(taskId).ifPresent(bridge -> {
-                tools.add(jiraReadTool(bridge));
-                tools.add(jiraTransitionTool(bridge, approvals));
+                if (bridge instanceof TaskJiraBridge.Linked linked) {
+                    tools.add(jiraReadTool(linked));
+                    tools.add(jiraTransitionTool(linked, approvals));
+                    instructions.add(TaskJiraBridge.LINKED_INSTRUCTION);
+                }
+                else {
+                    instructions.add(TaskJiraBridge.NAMED_INSTRUCTION);
+                }
                 tools.add(jiraCommentTool(bridge, approvals));
-                instructions.add(TaskJiraBridge.INSTRUCTION);
+                instructions.add(TaskJiraBridge.COMMENT_INSTRUCTION);
             });
             pullRequestReplacements.resolve(taskId).ifPresent(bridge -> {
                 tools.add(replacementTool(bridge, approvals));
@@ -834,7 +843,7 @@ public final class TaskToolCatalog
         });
     }
 
-    private static Tool jiraReadTool(TaskJiraBridge bridge)
+    private static Tool jiraReadTool(TaskJiraBridge.Linked bridge)
     {
         return Tool.withSchema(TaskJiraBridge.READ, "Refresh this task's Jira ticket, status, comments and available transitions", NO_ARGUMENTS, arguments -> {
             checkArgument(noArguments(arguments), "read_task_jira accepts no arguments");
@@ -842,7 +851,7 @@ public final class TaskToolCatalog
         });
     }
 
-    private static Tool jiraTransitionTool(TaskJiraBridge bridge, AgentApprovalHandler approvals)
+    private static Tool jiraTransitionTool(TaskJiraBridge.Linked bridge, AgentApprovalHandler approvals)
     {
         return Tool.withSchema(TaskJiraBridge.TRANSITION, "Change this task's Jira status using a transition from read_task_jira. " + RUNS_ON_WORDS,
                 JIRA_TRANSITION_SCHEMA, arguments -> {
@@ -876,10 +885,17 @@ public final class TaskToolCatalog
 
     private static Tool jiraCommentTool(TaskJiraBridge bridge, AgentApprovalHandler approvals)
     {
-        return Tool.withSchema(TaskJiraBridge.COMMENT, "Post a comment on this task's Jira ticket after Allow once", JIRA_COMMENT_SCHEMA, arguments -> {
+        boolean linked = bridge instanceof TaskJiraBridge.Linked;
+        String description = linked ? "Post a comment on this task's Jira ticket" : "Post a comment on a Jira ticket by key or link";
+        return Tool.withSchema(TaskJiraBridge.COMMENT, description + " after Allow once", linked ? JIRA_COMMENT_SCHEMA : NAMED_JIRA_COMMENT_SCHEMA, arguments -> {
             JsonNode input = object(arguments);
-            checkFields(input, ImmutableSet.of("body"));
-            return authorized(bridge.comment().apply(text(input, "body", TaskJiraBridge.MAXIMUM_COMMENT)), approvals, "Comment on Jira ticket", TaskJiraBridge.COMMENT,
+            checkFields(input, linked ? ImmutableSet.of("body") : ImmutableSet.of("ticket", "body"));
+            String body = text(input, "body", TaskJiraBridge.MAXIMUM_COMMENT);
+            TaskPublicationBridge.Prepared comment = switch (bridge) {
+                case TaskJiraBridge.Linked own -> own.comment().apply(body);
+                case TaskJiraBridge.Named named -> named.comment().apply(text(input, "ticket", TaskJiraBridge.MAXIMUM_TICKET), body);
+            };
+            return authorized(comment, approvals, "Comment on Jira ticket", TaskJiraBridge.COMMENT,
                     "The Jira comment is too long to approve", 64 * 1024, "Approval expired. Nothing was posted.", "Not approved. Nothing was posted.");
         });
     }

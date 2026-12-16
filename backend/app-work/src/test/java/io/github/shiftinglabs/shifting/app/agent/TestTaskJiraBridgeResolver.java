@@ -54,6 +54,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -77,6 +78,8 @@ class TestTaskJiraBridgeResolver
             Duration.ofMinutes(10), ImmutableList.of(), Optional.empty(), Optional.empty());
     private static final JiraIssueSource SOURCE = new JiraIssueSource("connection", "cloud", "1001", "DEMO-7", "https://example.atlassian.net/browse/DEMO-7",
             "Window title", "Original description", EPOCH);
+    private static final JiraDtos.Site SITE = new JiraDtos.Site("cloud", "Example", "https://example.atlassian.net");
+    private static final JiraDtos.Connection CONNECTION = connection("connection", SITE);
     private static final JiraDtos.Status WORKING = new JiraDtos.Status("1", "In Progress", "indeterminate");
     private static final JiraDtos.Status DONE = new JiraDtos.Status("2", "Done", "done");
     private static final JiraDtos.Transition FINISH = new JiraDtos.Transition("31", "Finish", DONE, ImmutableList.of());
@@ -109,9 +112,14 @@ class TestTaskJiraBridgeResolver
         when(turns.list(id)).thenReturn(ImmutableList.of(AgentTurn.accepted(TurnId.random(), id, "first", SETTINGS, EPOCH), turn));
         when(sources.findByTaskId(id.toString())).thenReturn(Optional.of(link));
         when(sources.findBySource("cloud", "1001")).thenReturn(Optional.of(link));
-        when(connections.get("connection")).thenReturn(new JiraDtos.Connection("connection", "connected", ImmutableList.of(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.of(new JiraDtos.Account("account", "Example user", Optional.empty())), Optional.empty(), "api_token",
-                Optional.of("private@example.com")));
+        when(connections.get("connection")).thenReturn(CONNECTION);
+        when(connections.list()).thenReturn(ImmutableList.of(CONNECTION));
+    }
+
+    private static JiraDtos.Connection connection(String id, JiraDtos.Site site)
+    {
+        return new JiraDtos.Connection(id, "connected", ImmutableList.of(site), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.of(new JiraDtos.Account(id, "Example user", Optional.empty())), Optional.empty(), "api_token", Optional.of("private@example.com"));
     }
 
     @Test
@@ -123,6 +131,84 @@ class TestTaskJiraBridgeResolver
         when(sources.findBySource("cloud", "1001")).thenReturn(Optional.empty());
         assertThat(resolver.resolve(id.toString())).isEmpty();
         verifyNoInteractions(jira, connections);
+    }
+
+    @Test
+    void anOrdinaryTaskNeedsAnAttendedTurnAndAConnectedSite()
+    {
+        when(sources.findByTaskId(id.toString())).thenReturn(Optional.empty());
+        AgentTurn continuation = AgentTurn.accepted(TurnId.random(), id, AgentTurn.ASSISTANT_CONTINUATION_PREFIX + turn.id(), SETTINGS, EPOCH);
+        when(turns.findActive(id)).thenReturn(Optional.of(continuation));
+        assertThat(resolver.resolve(id.toString())).isEmpty();
+        when(turns.findActive(id)).thenReturn(Optional.of(turn));
+        when(connections.list()).thenReturn(ImmutableList.of());
+        assertThat(resolver.resolve(id.toString())).isEmpty();
+        verifyNoInteractions(jira);
+    }
+
+    @Test
+    void aFollowUpCanProposeACommentWithoutStartingDevelopmentFromJira()
+    {
+        when(sources.findByTaskId(id.toString())).thenReturn(Optional.empty());
+        said("Shorten the draft and post it to the Jira ticket first.");
+        JiraIssue issue = detail(WORKING).issue();
+        when(jira.refreshIssueByKey("connection", "cloud", "DEMO-7")).thenReturn(issue);
+        Prepared comment = named().comment().apply("demo-7", "Ready to test.");
+        assertThat(comment.authorization()).isEmpty();
+        assertThat(comment.description()).isEqualTo("DEMO-7 · " + SOURCE.url() + " as Example user\n\nReady to test.");
+        verify(jira, never()).comment(any(), any(), any(), any(), any(), any(), any(), any());
+        when(jira.refreshIssue("connection", "cloud", "1001")).thenReturn(issue);
+        when(jira.comment(eq("connection"), eq("cloud"), eq("1001"), eq("Ready to test."), eq(ImmutableMap.of()), any(), eq(Optional.empty()), any())).thenAnswer(call -> {
+            call.<Runnable>getArgument(7).run();
+            return detail(WORKING);
+        });
+        assertThat(comment.execute().get()).isEqualTo("Comment posted on DEMO-7.");
+        verify(publications, times(3)).requireTask(id, turn.id());
+        verify(jira, never()).transition(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void aLinkSelectsOneConnectedSiteWithoutTryingOtherSites()
+    {
+        when(sources.findByTaskId(id.toString())).thenReturn(Optional.empty());
+        JiraDtos.Site other = new JiraDtos.Site("other", "Other", "https://other.atlassian.net");
+        when(connections.list()).thenReturn(ImmutableList.of(connection("second", other), CONNECTION));
+        TaskJiraBridge.Named bridge = named();
+        assertThatThrownBy(() -> bridge.comment().apply("DEMO-7", "Update")).hasMessageContaining("Several Jira sites");
+        assertThatThrownBy(() -> bridge.comment().apply("https://unknown.atlassian.net/browse/DEMO-7", "Update")).hasMessageContaining("No connected");
+        for (String invalid : ImmutableList.of("DEMO-0", "1001", "DEMO-7/other", "https://example.atlassian.net@other.atlassian.net/browse/DEMO-7")) {
+            assertThatThrownBy(() -> bridge.comment().apply(invalid, "Update")).isInstanceOf(IllegalArgumentException.class);
+        }
+        verifyNoInteractions(jira);
+        when(jira.refreshIssueByKey("connection", "cloud", "DEMO-7")).thenReturn(detail(WORKING).issue());
+        assertThat(bridge.comment().apply(SOURCE.url() + "?source=share#activity", "Update").description()).contains(SOURCE.url()).doesNotContain("source=share");
+        verify(jira, never()).refreshIssueByKey(eq("second"), any(), any());
+        when(connections.list()).thenReturn(ImmutableList.of(connection("second", SITE), CONNECTION));
+        assertThatThrownBy(() -> bridge.comment().apply(SOURCE.url(), "Update")).hasMessageContaining("Several accounts");
+    }
+
+    @Test
+    void aNamedCommentCannotFollowARedirectOrOutliveItsPreview()
+    {
+        when(sources.findByTaskId(id.toString())).thenReturn(Optional.empty());
+        JiraIssue issue = detail(WORKING).issue();
+        when(jira.refreshIssueByKey("connection", "cloud", "DEMO-8")).thenReturn(issue);
+        assertThatThrownBy(() -> named().comment().apply("DEMO-8", "Update")).hasMessageContaining("another ticket");
+        when(jira.refreshIssueByKey("connection", "cloud", "DEMO-7")).thenReturn(issue);
+        Prepared comment = named().comment().apply("DEMO-7", "Update");
+        when(jira.refreshIssue("connection", "cloud", "1001")).thenReturn(issueAt(EPOCH.plusSeconds(1), WORKING));
+        assertThatThrownBy(comment.execute()::get).hasMessageContaining("changed while awaiting approval");
+        when(jira.refreshIssue("connection", "cloud", "1001")).thenReturn(issue);
+        when(connections.get("connection")).thenReturn(connection("another-author", SITE));
+        assertThatThrownBy(comment.execute()::get).hasMessageContaining("changed while awaiting approval");
+        when(sources.findByTaskId(id.toString())).thenReturn(Optional.of(link));
+        assertThatThrownBy(comment.execute()::get).hasMessageContaining("context changed");
+        verify(jira, never()).comment(any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    private TaskJiraBridge.Named named()
+    {
+        return (TaskJiraBridge.Named) resolver.resolve(id.toString()).orElseThrow();
     }
 
     @Test
@@ -195,7 +281,7 @@ class TestTaskJiraBridgeResolver
     void rejectsStaleRevisionsUnlinkedTasksAndChangedWorkflows()
     {
         when(jira.detail("connection", "cloud", "1001", false)).thenReturn(detail(WORKING, FINISH));
-        TaskJiraBridge bridge = bridge();
+        TaskJiraBridge.Linked bridge = bridge();
         var stale = new TaskJiraBridge.Transition("31", EPOCH.minusSeconds(1), ImmutableMap.of());
         assertThatThrownBy(() -> bridge.transition().apply(stale, Optional.empty())).hasMessageContaining("ticket changed");
         Prepared prepared = bridge.transition().apply(REQUEST, Optional.empty());
@@ -257,9 +343,9 @@ class TestTaskJiraBridgeResolver
         assertThatThrownBy(comment.execute()::get).hasMessageContaining("Turn stopped");
     }
 
-    private TaskJiraBridge bridge()
+    private TaskJiraBridge.Linked bridge()
     {
-        return resolver.resolve(id.toString()).orElseThrow();
+        return (TaskJiraBridge.Linked) resolver.resolve(id.toString()).orElseThrow();
     }
 
     private void said(String text)
@@ -269,12 +355,16 @@ class TestTaskJiraBridgeResolver
         when(logs.readMarked(eq(id), any())).thenReturn(ImmutableList.of(event));
     }
 
+    private static JiraIssue issueAt(Instant updatedAt, JiraDtos.Status status)
+    {
+        return new JiraIssue(SOURCE.connectionId(), SOURCE.cloudId(), SOURCE.issueId(), SOURCE.key(), SOURCE.url(), SOURCE.title(), "Current description",
+                "Task", status, Optional.empty(), ImmutableList.of(), Optional.empty(), Optional.empty(), false, false, updatedAt, Optional.empty(), Optional.empty(),
+                ImmutableList.of(), false, Optional.empty(), Optional.empty());
+    }
+
     private static JiraDtos.Detail detail(JiraDtos.Status status, JiraDtos.Transition... transitions)
     {
-        JiraIssue issue = new JiraIssue(SOURCE.connectionId(), SOURCE.cloudId(), SOURCE.issueId(), SOURCE.key(), SOURCE.url(), SOURCE.title(), "Current description",
-                "Task", status, Optional.empty(), ImmutableList.of(), Optional.empty(), Optional.empty(), false, false, EPOCH, Optional.empty(), Optional.empty(),
-                ImmutableList.of(), false, Optional.empty(), Optional.empty());
-        return new JiraDtos.Detail(issue, ImmutableList.of(), ImmutableList.copyOf(transitions), ImmutableList.of(), ImmutableList.of(), Optional.of(EPOCH),
+        return new JiraDtos.Detail(issueAt(EPOCH, status), ImmutableList.of(), ImmutableList.copyOf(transitions), ImmutableList.of(), ImmutableList.of(), Optional.of(EPOCH),
                 Optional.empty(), false, 0, ImmutableList.of(), false, ImmutableList.of(), ImmutableList.of(), Optional.empty(), Optional.empty(),
                 ImmutableList.of(), ImmutableList.of());
     }
