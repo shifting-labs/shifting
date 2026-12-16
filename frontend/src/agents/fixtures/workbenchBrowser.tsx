@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { ZOOM_REFERENCE } from '../../githubReference';
+import { ZOOM_REFERENCE, type ZoomedReference } from '../../githubReference';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import { useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -28,7 +28,9 @@ import { ZoomActions } from '../../Zoom';
 import type { BriefSubject } from '../../artifacts/contracts';
 import { PullDetailHeader } from '../../pulls/PullsScreen';
 import { reviewDraftFixture, reviewFixture } from '../../pulls/agent-review/fixtures/review';
-import { pr } from '../../pulls/fixtures/pullRequest';
+import { pr, prDetail } from '../../pulls/fixtures/pullRequest';
+import { PullRequestWorkspaceProvider } from '../../pulls/PullRequestWorkspace';
+import { workspaceFixture } from '../../workspaces/fixtures/workspace';
 import { loadHandled } from '../../home/attention';
 import WorktreeChanges from '../../pulls/code-tests/WorktreeChanges';
 import { initialAgentTaskState } from '../model';
@@ -201,6 +203,68 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
   finally {
     if (!keepMounted) { dispose(); desktop.dispose(); Object.assign(window, { bridge: originalBridge }); }
   }
+}
+
+export async function relatedPullRequestRoutes(): Promise<string> {
+  const task = { ...previewTask('source', 'task-1'), interactive: true };
+  const pullRequest = { number: 42, title: 'Fix the parser', state: 'open', draft: false, checks: null, body: null };
+  const items: RelatedPullRequestDto[] = [
+    { repo: 'upstream/project', relation: 'STARTED_FROM_HERE', direction: 'UPSTREAM', pullRequest,
+      task: { workspaceId: 'destination', taskId: 'task-2', title: 'Fix the parser', state: 'FINISHED' } },
+    { repo: 'other/project', relation: 'LINKED', direction: null, pullRequest, task: null },
+    { repo: 'Owner/Project', relation: 'MENTIONED', direction: null, pullRequest, task: null },
+  ];
+  const reads: Parameters<Bridge['fetchPullRequestDetailByRef']>[] = [];
+  const viewers: (string | undefined)[] = [];
+  const users: Parameters<Bridge['fetchRepoUsers']>[] = [];
+  const teams: Parameters<Bridge['fetchRepoTeams']>[] = [];
+  const writes: Parameters<Bridge['updatePrReviewer']>[] = [];
+  const zooms: ZoomedReference[] = [];
+  const listen = (event: Event) => zooms.push((event as CustomEvent<ZoomedReference>).detail);
+  window.addEventListener(ZOOM_REFERENCE, listen);
+  const originalBridge = window.bridge;
+  window.bridge = { ...originalBridge,
+    findTaskAgentReview: async () => null,
+    getRelatedPullRequests: async () => items,
+    getWorkspace: async id => workspaceFixture({ id, monitoredOwner: 'upstream' }),
+    getWorkspaceHostingViewer: async id => { viewers.push(id); return null; },
+    getUserProfile: async () => { viewers.push(undefined); throw new Error('No desktop profile in this fixture'); },
+    fetchPullRequestDetailByRef: async (...args) => { reads.push(args); return prDetail({ repo: args[0], number: args[1] }); },
+    fetchRepoUsers: async (...args) => { users.push(args); return [{ login: 'alice', avatarUrl: null, bot: false }]; },
+    fetchRepoTeams: async (...args) => { teams.push(args); return []; },
+    updatePrReviewer: async (...args) => { writes.push(args); },
+  };
+  const { host, root, dispose } = createFixtureRoot();
+  try {
+    flushSync(() => root.render(<PullRequestWorkspaceProvider workspaceId="source" repository="owner/project">
+      <AgentTaskBody {...TASK_BODY_NOOPS} models={[]} state={{ ...initialAgentTaskState(), task, connection: 'open' }}
+        panelOpen panelTab="pr" repository="owner/project" pullRequests={[]} onOpenPullRequest={() => {}} />
+    </PullRequestWorkspaceProvider>));
+    for (const [item, workspaceId] of [[items[0], 'destination'], [items[1], undefined], [items[2], 'source']] as const) {
+      const row = `.rel-nopr .rel-row__repo[title="${item.repo}"]`;
+      await until(() => host.querySelector(row) !== null, 'The task lists its related pull requests');
+      element(row, host).click();
+      await until(() => host.querySelector('.pr-meta__chip') !== null, 'The related PR opens');
+      element<HTMLButtonElement>('.pr-meta__chip', host).click();
+      await until(() => host.querySelector('[role="option"][aria-label="alice"]') !== null, 'The reviewer list loads');
+      assert(users.at(-1)?.[0] === item.repo && users.at(-1)?.[1] === workspaceId && teams.at(-1)?.[0] === item.repo && teams.at(-1)?.[1] === workspaceId,
+        `Reviewers for ${item.repo} must use ${workspaceId ?? 'no workspace'}, got ${users.at(-1)?.[1]} and ${teams.at(-1)?.[1]}`);
+      const read = reads.at(-1);
+      assert(read?.[0] === item.repo && read[1] === pullRequest.number && read[2] === workspaceId && viewers.at(-1) === workspaceId,
+        'The detail, viewer and picker must use the same route');
+      button('alice', host).click(); await settle();
+      button('Save changes', host).click(); await settle();
+      const saved = writes.at(-1);
+      assert(saved?.[0] === item.repo && saved[1] === pullRequest.number && saved[2] === 'alice' && saved[3] && saved[4] === workspaceId,
+        'The save must go to the displayed pull request and account');
+      button('Open the pull request larger', host).click();
+      const zoom = zooms.at(-1);
+      assert(zoom?.kind === 'pull' && zoom.repo === item.repo && zoom.number === pullRequest.number && zoom.workspaceId === workspaceId, 'Open larger keeps the same route');
+      element<HTMLButtonElement>('.tb-back', host).click();
+    }
+    return 'Related pull request reads and writes use the displayed repository';
+  }
+  finally { dispose(); window.bridge = originalBridge; window.removeEventListener(ZOOM_REFERENCE, listen); }
 }
 
 /** The whole task screen, because opening and closing a utility tab is the wrapper's state, not the body's. */

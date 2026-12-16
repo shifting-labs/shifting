@@ -18,6 +18,7 @@ import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import type { PullRequestDetailDto, PullRequestDto, RelatedPullRequestDto } from '../types';
 import { CheckCounts, PrStateChip } from '../pulls/PrChips';
 import PullOverview from '../pulls/PullOverview';
+import { usePullRequestBridge, usePullRequestWorkspace } from '../pulls/PullRequestWorkspace';
 import PullSearchBar from '../pulls/PullSearchBar';
 import { parsePullSearch, pullRequestMatchesSearch, remotePullRequest } from '../pulls/model';
 import { errorMessage } from '../errorMessage';
@@ -171,6 +172,8 @@ export function RelatedPrSwitcher({ items, current, ownRepo, onPick, onLink, onU
 
 /** Another pull request in the PR view only; Changes, Summary and Code stay on the task. */
 export function RelatedPrView({ shown }: { shown: RelatedPullRequestDto }): React.JSX.Element {
+  const bridge = usePullRequestBridge();
+  const workspaceId = usePullRequestWorkspace();
   const number = shown.pullRequest?.number ?? 0;
   const [detail, setDetail] = useState<PullRequestDetailDto | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -178,18 +181,18 @@ export function RelatedPrView({ shown }: { shown: RelatedPullRequestDto }): Reac
   useEffect(() => {
     let active = true;
     setError(null);
-    void Promise.resolve().then(() => window.bridge.fetchPullRequestDetailByRef(shown.repo, number))
+    void Promise.resolve().then(() => bridge.fetchPullRequestDetailByRef(shown.repo, number))
       .then(value => { if (active) setDetail(value); })
       .catch(failure => { if (active) setError(errorMessage(failure)); });
     return () => { active = false; };
-  }, [shown.repo, number, attempt]);
+  }, [bridge, shown.repo, number, attempt]);
   const relation = RELATION_LINES[shown.relation];
   return <div className="rel-view">
     {relation !== '' && <div className="rel-view__relation">{relation}{shown.direction !== null && ` · ${shown.direction.charAt(0)}${shown.direction.slice(1).toLowerCase()}`}</div>}
     {error !== null && <div className="agt-panel__empty" role="alert">{error}
       <Button variant="outline" size="sm" type="button" className="agt-action" onClick={() => setAttempt(value => value + 1)}>Retry</Button></div>}
     {error === null && detail === null && <div className="agt-panel__empty" role="status">Loading #{number}…</div>}
-    {detail !== null && <PullOverview pr={remotePullRequest(detail)} detail={detail} onRefresh={async () => setAttempt(value => value + 1)}
+    {detail !== null && <PullOverview pr={remotePullRequest(detail)} detail={detail} contributorsWorkspaceId={workspaceId} onRefresh={async () => setAttempt(value => value + 1)}
       onDetailUpdate={(_repo, _number, update) => setDetail(current => current === null ? current : update(current))} />}
   </div>;
 }
