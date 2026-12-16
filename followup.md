@@ -1,5 +1,11 @@
 # Follow-ups
 
+## Desktop redesigns
+
+The [six handoff prompts](frontend/UI-HANDOFF.md) cover pull request
+review, work item creation, My work, workspace navigation, Memory and
+Recent. Each can be assigned independently.
+
 ## Scope pull-request CI to affected areas
 
 CI currently runs the complete backend and frontend checks for every pull
