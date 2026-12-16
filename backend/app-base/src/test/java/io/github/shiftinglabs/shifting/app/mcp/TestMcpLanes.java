@@ -85,14 +85,16 @@ class TestMcpLanes
         CompletableFuture<McpServerStatus> result = new CompletableFuture<>();
         AtomicBoolean cancelled = new AtomicBoolean();
         when(claude.mcpSignIn(DOCS)).thenReturn(signIn(result, cancelled));
+        McpServerStatus connected = new McpServerStatus("docs", McpServerStatus.State.CONNECTED, Optional.empty(), ImmutableList.of("search"));
         McpServerStatus needed = new McpServerStatus("docs", McpServerStatus.State.SIGN_IN_NEEDED, Optional.empty(), ImmutableList.of());
-        when(claude.mcpStatus(List.of(DOCS))).thenReturn(ImmutableList.of(needed));
+        when(claude.mcpStatus(ImmutableList.of(DOCS))).thenReturn(ImmutableList.of(connected)).thenReturn(ImmutableList.of(needed));
 
         assertThat(mcp.signIn("docs-id", WORK)).isEqualTo(URI.create("https://mcp.example.com/authorize?state=1"));
         assertThat(state()).isEqualTo(McpLaneView.State.WAITING);
+        verify(claude, never()).mcpStatus(any());
         verify(events, never()).publishEvent(any(Object.class));
-        result.complete(new McpServerStatus("docs", McpServerStatus.State.CONNECTED, Optional.empty(), ImmutableList.of()));
-        assertThat(state()).isEqualTo(McpLaneView.State.SIGN_IN_NEEDED);
+        result.complete(connected);
+        assertThat(server()).isEqualTo(new McpLaneView.Server("docs-id", McpLaneView.State.CONNECTED, Optional.empty(), ImmutableList.of("search")));
         verify(events).publishEvent(new McpSignedIn("docs-id", WORK));
 
         CompletableFuture<McpServerStatus> second = new CompletableFuture<>();
@@ -103,6 +105,30 @@ class TestMcpLanes
         second.completeExceptionally(new IllegalStateException("cancelled"));
         verify(events, times(1)).publishEvent(any(Object.class));
         assertThat(state()).isEqualTo(McpLaneView.State.SIGN_IN_NEEDED);
+    }
+
+    @Test
+    void finishingWhileOtherServersAreCheckedCannotReturnAnEarlierSignInPrompt()
+    {
+        McpServer other = new McpServer.Remote("other", URI.create("https://other.example.com/mcp"));
+        when(servers.definition("other-id")).thenReturn(other);
+        CompletableFuture<McpServerStatus> result = new CompletableFuture<>();
+        when(claude.mcpSignIn(DOCS)).thenReturn(signIn(result, new AtomicBoolean()));
+        McpServerStatus connected = new McpServerStatus("docs", McpServerStatus.State.CONNECTED, Optional.empty(), ImmutableList.of("search"));
+        McpServerStatus otherStatus = new McpServerStatus("other", McpServerStatus.State.CONNECTED, Optional.empty(), ImmutableList.of("list"));
+        when(claude.mcpStatus(any())).thenAnswer(call -> {
+            List<McpServer> requested = call.getArgument(0);
+            McpServerStatus docs = result.getNow(new McpServerStatus("docs", McpServerStatus.State.SIGN_IN_NEEDED, Optional.empty(), ImmutableList.of()));
+            result.complete(connected);
+            return requested.stream().map(server -> server.equals(DOCS) ? docs : otherStatus).toList();
+        });
+
+        mcp.signIn("docs-id", WORK);
+        assertThat(mcp.status(ImmutableList.of("docs-id", "other-id"), Optional.of(WORK)).getFirst().servers()).containsExactly(
+                new McpLaneView.Server("docs-id", McpLaneView.State.WAITING, Optional.empty(), ImmutableList.of()),
+                new McpLaneView.Server("other-id", McpLaneView.State.CONNECTED, Optional.empty(), ImmutableList.of("list")));
+        verify(claude).mcpStatus(ImmutableList.of(other));
+        assertThat(state()).isEqualTo(McpLaneView.State.CONNECTED);
     }
 
     @Test
