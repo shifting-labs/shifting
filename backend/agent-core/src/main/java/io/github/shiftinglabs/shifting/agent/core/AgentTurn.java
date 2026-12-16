@@ -261,6 +261,13 @@ public record AgentTurn(
         return toBuilder().developmentResult(Optional.of(report)).build();
     }
 
+    /** A new development request replaces the previous hold even if it ends without a report. A private explanation or summary does not. */
+    public boolean supersedesReportOf(AgentTurn previous)
+    {
+        return !id.equals(previous.id()) && developmentOrigin.isEmpty() && state == TurnState.COMPLETED
+                && settings.flatMap(AgentTurnSettings::developmentAutomation).filter(DevelopmentAutomation::enabled).isPresent();
+    }
+
     public AgentTurn withPlan(List<PlanItem> items)
     {
         checkState(state.active(), "cannot update the plan after the turn ended");

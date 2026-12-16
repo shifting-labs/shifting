@@ -295,6 +295,18 @@ class TestAssistantDecisions
     }
 
     @Test
+    void leavesAQuestionTheUserAlreadyAnsweredInTheTaskAlone()
+    {
+        DevelopmentQuestion question = new DevelopmentQuestion("Rebase now?", ImmutableList.of("Rebase", "Wait"));
+        when(approvalService.answered(TASK, TURN, question.text())).thenReturn(true);
+
+        decisions.answer(TASK, TURN, question);
+
+        verify(turnService, never()).answerForUser(any(), anyLong(), any(), any(), any());
+        assertThat(picks.find("question:" + TURN)).isEmpty();
+    }
+
+    @Test
     void answersAGoOnQuestionTheUsersRequestSettlesAndKeepsAChoiceForTheUser()
     {
         DevelopmentQuestion rebase = new DevelopmentQuestion("The fix is merged on main. Rebase onto it now?", ImmutableList.of("Rebase now", "Wait"));

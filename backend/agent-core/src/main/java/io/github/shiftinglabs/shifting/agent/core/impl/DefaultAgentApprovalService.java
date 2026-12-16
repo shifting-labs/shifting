@@ -36,6 +36,7 @@ import io.github.shiftinglabs.shifting.agent.core.store.AgentApprovalStore;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentEventOutboxStore;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentUnitOfWork;
+import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultReport;
 import io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest;
 import io.github.shiftinglabs.shifting.core.domain.RuleAuthorization;
 import org.slf4j.Logger;
@@ -283,6 +284,12 @@ public final class DefaultAgentApprovalService
     }
 
     @Override
+    public boolean answered(TaskId taskId, TurnId turnId, String question)
+    {
+        return approvalStore.listResolved(taskId).stream().anyMatch(card -> card.answers(turnId, question));
+    }
+
+    @Override
     public void denyAllPending()
     {
         deny(approvalStore.listPending(), true);
@@ -372,6 +379,15 @@ public final class DefaultAgentApprovalService
         boolean changed = unitOfWork.execute(() -> {
             boolean resolved = approvalStore.resolve(approval.request().id(), decision, outcome);
             if (resolved) {
+                ProviderApprovalRequest request = approval.request().providerRequest();
+                if (request.requestedPermissions().contains(ProviderApprovalRequest.QUESTION_TOOL) && request.source().parentProviderThreadId().isEmpty()
+                        && decision.answers().values().stream().anyMatch(answer -> !answer.isBlank())) {
+                    // The root can report a hold before asking in the task. Once it resumes with the answer, only a subsequent
+                    // report can leave a question open. Answering never grants delivery.
+                    var turn = turnStore.require(approval.request().turnId());
+                    turn.developmentResult().filter(report -> report.question().isPresent()).ifPresent(report ->
+                            turnStore.update(turn.withDevelopmentResult(new DevelopmentResultReport(false, report.message(), report.reviewReplies()))));
+                }
                 outboxStore.insert(resolutionEvent(approval.request(), decision, outcome, eventId));
             }
             return resolved;

@@ -311,6 +311,9 @@ public class AppNoticeService
             }
             // A development turn the Assistant found the user must see asks them, offering its suggestions as the answers.
             if (open && report.delivery() == AssistantReport.Delivery.INTERRUPT && notice.reviewId().isEmpty() && notice.turnId().isPresent()) {
+                if (answered(TaskId.valueOf(notice.taskId()), TurnId.valueOf(notice.turnId().orElseThrow()), assessed.message())) {
+                    return Optional.of(notice.delivered(AssistantReport.Delivery.PASSIVE, "You already answered this question in the task."));
+                }
                 return Optional.of(asking(assessed, report));
             }
             return Optional.of(toldOnce ? assessed.delivered(AssistantReport.Delivery.ANNOUNCE, QUIET_FINISHES_OFF) : assessed);
@@ -561,10 +564,12 @@ public class AppNoticeService
                     lineExcerpt(work.message(), 280), repository(task), task.laneId().value(), Optional.of(work.itemId()), work.at(), Optional.empty()));
         }
         // A turn that holds delivery asks the user only with a question; otherwise it is a result, such as nothing to deliver.
+        // A development reply need not have a report of its own. Reading about an open question keeps it current.
         Optional<AgentTurn> held = task.state() == TaskState.OPEN && latest.filter(turn -> turn.state() == TurnState.COMPLETED).isPresent()
                 ? report.filter(turn -> turn.state() == TurnState.COMPLETED && turn.developmentResult().filter(result -> !result.readyForDelivery()).isPresent())
+                        .filter(turn -> !latest.orElseThrow().supersedesReportOf(turn))
                 : Optional.empty();
-        if (held.flatMap(AgentTurn::developmentResult).filter(DevelopmentResultReport::asks).isPresent()) {
+        if (held.filter(this::waitingForAnswer).isPresent()) {
             AgentTurn asked = held.orElseThrow();
             if (questionsReading.contains(asked.id())) {
                 return Optional.empty();
@@ -626,6 +631,17 @@ public class AppNoticeService
     private static boolean origin(AgentTurn turn, DevelopmentTurnOrigin.Kind kind)
     {
         return turn.developmentOrigin().filter(origin -> origin.kind() == kind).isPresent();
+    }
+
+    private boolean waitingForAnswer(AgentTurn turn)
+    {
+        DevelopmentResultReport report = turn.developmentResult().orElseThrow();
+        return report.asks() && report.question().filter(question -> answered(turn.taskId(), turn.id(), question.text())).isEmpty();
+    }
+
+    private boolean answered(TaskId task, TurnId turn, String question)
+    {
+        return approvals.listResolved(task).stream().anyMatch(card -> card.answers(turn, question));
     }
 
     /**

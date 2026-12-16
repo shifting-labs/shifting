@@ -2069,7 +2069,7 @@ export type HomeDecisionDto = {
 export type HomeDecisionRecord = Pick<HomeDecisionDto, 'card' | 'outcome' | 'tone' | 'verdict' | 'key' | 'options' | 'chosen' | 'failed' | 'detail'>;
 
 /** A fact in a work timeline. Only live notices and agenda items can offer actions. */
-export type TimelineEntry = { id: string; at: string; label: string; text: string };
+export type TimelineEntry = { id: string; at: string; label: string; text: string; taskId?: string | null };
 export type DecisionEventDto = TimelineEntry & {
   work: string;
   workspaceId: string | null;

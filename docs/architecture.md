@@ -124,9 +124,16 @@ or by task ID until the task has a pull request. Outside a workspace the
 account and stored pull request row scope the history. The local
 `decision_event` table records observations and settled actions by work and
 source ID. A task's earlier events follow its first unambiguous PR link.
-Opening the timeline adds retained task and review records and cached PR
-activity. Only current requests supply controls. Updates lists open histories
-independently of the last day's Finished receipts.
+The selected card previews its own task's retained requests, decisions and
+replies. Opening the timeline adds cached PR activity and pages through the
+selected task's log for plans, updates and work steps. Only current requests
+supply controls. Updates lists open histories independently of the last
+day's Finished receipts.
+
+Answering a root agent's question retires its provisional question in the
+same transaction while preserving the delivery hold. Home and the task
+queue check resolved answers for repeats within the turn. A new development
+request supersedes the old question. A read-only explanation leaves it open.
 
 When a card starts waiting for the user, the approval service hands it to the
 Assistant's decisions, which run on their own thread and never hold the card.

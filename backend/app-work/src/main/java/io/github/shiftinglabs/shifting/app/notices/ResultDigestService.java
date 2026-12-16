@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.app.notices;
 
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.agent.core.AgentStorageException;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.DevelopmentTurnOrigin;
 import io.github.shiftinglabs.shifting.agent.core.TurnId;
@@ -117,12 +118,23 @@ public class ResultDigestService
         List<String> options = turn.flatMap(AgentTurn::developmentResult).flatMap(DevelopmentResultReport::question).map(DevelopmentQuestion::options)
                 .orElse(ImmutableList.of());
         // A question is decided from what the task was asked and what the agent answered, not only its short report.
-        List<TaskRequests.Request> asked = turn.filter(_ -> request.noticeId().startsWith("question:")).map(found -> requests.read(found.taskId()))
+        List<TaskRequests.Request> asked = turn.filter(_ -> request.noticeId().startsWith("question:")).map(this::retainedRequests)
                 .orElse(ImmutableList.of());
         Optional<String> answer = turn.flatMap(found -> asked.stream().filter(each -> each.turnId().equals(found.id().toString())).findFirst())
                 .flatMap(TaskRequests.Request::answer);
         return new ResultDigest(request.noticeId(), host, request.pullRequest().flatMap(this::pull), review.flatMap(this::review), report, options,
                 asked.stream().findFirst().map(TaskRequests.Request::words), answer);
+    }
+
+    private List<TaskRequests.Request> retainedRequests(AgentTurn turn)
+    {
+        try {
+            return requests.read(turn.taskId());
+        }
+        catch (AgentStorageException unavailable) {
+            // The turn's report and choices survive a missing task log.
+            return ImmutableList.of();
+        }
     }
 
     /**

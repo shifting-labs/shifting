@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.app.notices;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import io.github.shiftinglabs.shifting.agent.core.AgentStorageException;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.DevelopmentTurnOrigin;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
@@ -229,14 +230,19 @@ class TestResultDigestService
     @Test
     void aQuestionsDigestKeepsTheWholeReportAndOffersItsAnswers()
     {
+        TaskId task = TaskId.random();
         TurnId turnId = TurnId.random();
         AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(INLINE));
+        when(turn.taskId()).thenReturn(task);
+        when(requests.read(task)).thenThrow(new AgentStorageException("Missing log"));
         when(turn.developmentResult()).thenReturn(Optional.of(new DevelopmentResultReport(false, Optional.of("Two callers still read the old setting name."),
                 ImmutableList.of(), Optional.of(new DevelopmentQuestion("Keep the old setting name?", ImmutableList.of("Keep it", "Remove it"))))));
         when(turns.find(turnId)).thenReturn(Optional.of(turn));
 
-        ResultDigest digest = service.digest(request(Optional.empty(), Optional.empty(), Optional.of(turnId.toString())));
+        ResultDigest digest = service.digest(new ResultDigestService.Request(
+                "question:" + turnId, "workspace", Optional.empty(), Optional.empty(), Optional.of(turnId.toString())));
 
+        assertThat(digest.asked()).isEmpty();
         assertThat(digest.report()).contains("Two callers still read the old setting name.");
         assertThat(digest.options()).containsExactly("Keep it", "Remove it");
     }

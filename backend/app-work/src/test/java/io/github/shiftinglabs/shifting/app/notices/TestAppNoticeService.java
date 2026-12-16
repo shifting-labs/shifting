@@ -18,14 +18,17 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.agent.core.AgentApproval;
+import io.github.shiftinglabs.shifting.agent.core.AgentEventPayload;
 import io.github.shiftinglabs.shifting.agent.core.AgentMetrics;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskDefaults;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnSettings;
+import io.github.shiftinglabs.shifting.agent.core.ApprovalDecision;
 import io.github.shiftinglabs.shifting.agent.core.ApprovalId;
 import io.github.shiftinglabs.shifting.agent.core.ApprovalRequest;
 import io.github.shiftinglabs.shifting.agent.core.BlobRef;
+import io.github.shiftinglabs.shifting.agent.core.DevelopmentAutomation;
 import io.github.shiftinglabs.shifting.agent.core.DevelopmentTurnOrigin;
 import io.github.shiftinglabs.shifting.agent.core.EventId;
 import io.github.shiftinglabs.shifting.agent.core.QueuedAgentInput;
@@ -1116,6 +1119,50 @@ class TestAppNoticeService
                 .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10));
         show(task, push);
         assertThat(service.current()).singleElement().extracting(AppNotice::kind).isEqualTo(AppNotice.Kind.QUESTION);
+    }
+
+    @Test
+    void aTaskAnswerDoesNotComeBackAsAQuestionWhenTheTurnEnds()
+    {
+        AgentTurn asked = turn().withDevelopmentResult(new DevelopmentResultReport(false, Optional.of("Two callers still use this."),
+                        ImmutableList.of(), Optional.of(new DevelopmentQuestion("Keep the name?", ImmutableList.of("Keep", "Remove")))))
+                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10));
+        show(task, asked);
+        approval(asked, ImmutableList.of("AskUserQuestion"), "{\"questions\":[{\"question\":\"Keep the name?\"}]}");
+        var card = approvals.listPending().getFirst();
+        var answer = new ApprovalDecision(card.request().id(), ApprovalDecision.Decision.ALLOW, false, ImmutableMap.of("Keep the name?", "Keep"), NOW.plusSeconds(5), false);
+        when(approvals.listPending()).thenReturn(ImmutableList.of());
+        when(approvals.listResolved(task.id())).thenReturn(ImmutableList.of(card.resolve(answer, AgentEventPayload.ApprovalOutcome.ALLOWED)));
+        assertThat(service.alerts()).singleElement().satisfies(notice -> {
+            assertThat(notice.kind()).isEqualTo(AppNotice.Kind.TURN_FINISHED);
+            assertThat(notice.message()).isEqualTo("Two callers still use this.");
+        });
+
+        AppNotice result = service.current().getFirst();
+        var repeat = new AssistantReport(AssistantReport.State.RESULT_READY, result.id(), AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", task.id().toString()),
+                Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(), Optional.empty())
+                .assessed("Keep the name?").delivered(AssistantReport.Delivery.INTERRUPT, "Waiting for a decision.");
+        when(follows.result(task.id().toString(), result.id(), result.summaryLine())).thenReturn(Optional.of(new AssistantAssessment("read", Optional.empty(),
+                task.id().toString(), "fingerprint", NOW, result.summaryLine(), repeat, "", true, false, AssistantAssessment.State.PUBLISHED)));
+        assertThat(service.alerts()).singleElement().satisfies(notice -> {
+            assertThat(notice.kind()).isEqualTo(AppNotice.Kind.TURN_FINISHED);
+            assertThat(notice.delivery()).isEqualTo(AssistantReport.Delivery.PASSIVE);
+        });
+
+        // The same wording in a fresh turn is an independent decision.
+        AgentTurn next = turnAt(NOW.plusSeconds(20)).withDevelopmentResult(asked.developmentResult().orElseThrow())
+                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(30));
+        show(task, asked, next);
+        assertThat(service.current()).singleElement().extracting(AppNotice::id).isEqualTo("question:" + next.id());
+        AgentTurn explanation = turnAt(NOW.plusSeconds(35)).finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(38));
+        show(task, asked, next, explanation);
+        assertThat(service.current()).singleElement().extracting(AppNotice::id).isEqualTo("question:" + next.id());
+        AgentTurnSettings settings = new AgentTurnSettings(Optional.empty(), Optional.empty(), AgentPermissionPolicy.AUTO, Duration.ZERO,
+                ImmutableList.of(), Optional.empty(), Optional.of(DevelopmentAutomation.DEFAULT));
+        AgentTurn reply = AgentTurn.accepted(TurnId.random(), task.id(), "answer", settings, NOW.plusSeconds(40)).markDeliveryStarted(NOW.plusSeconds(40))
+                .running(new ProviderTurnRef("answer"), Optional.empty()).finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(50));
+        show(task, asked, next, reply);
+        assertThat(service.current()).singleElement().extracting(AppNotice::id).isEqualTo("finished:" + reply.id());
     }
 
     @Test

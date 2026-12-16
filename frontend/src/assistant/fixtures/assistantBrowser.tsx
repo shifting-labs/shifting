@@ -1618,7 +1618,13 @@ function unifiedFixture(id = 'question:unified') {
   const work = 'pr:ws1:owner/repository#58';
   const earlier = { work, workspaceId: 'ws1', taskId: null, reviewId: null, id: 'earlier', at: '2026-10-14T09:30:00Z',
     title: view.asked.title, label: 'Review finished', text: 'The old setting is still used in two examples.' };
-  window.bridge = { ...window.bridge, decisionTimelines: async () => [earlier], decisionTimeline: async key => key === work ? [
+  const taskId = view.asked.taskId;
+  window.bridge = { ...window.bridge, readAgentHistory: async () => ({
+    events: [{ ...step(1, 'npm test', 'OTHER', null), taskId }], firstSequence: 1, lastSequence: 1, latestSequence: 1, beforeCursor: null, afterCursor: null,
+  }), decisionTimelines: async () => [earlier], decisionTimeline: async key => key === work ? [
+    { taskId, id: 'resolved:old', at: '2026-10-14T09:20:00Z', label: 'You answered', text: 'Which name? retry_limit' },
+    { taskId, id: 'approval:old', at: '2026-10-14T09:15:00Z', label: 'Question', text: 'Which name?\n• retry_limit\n• retries' },
+    { taskId, id: 'request:first:1', at: '2026-10-14T09:00:00Z', label: 'You asked the dev agent', text: 'Rename the setting without breaking clients.' },
     earlier, { id: 'ask', at: '2026-10-14T09:32:00Z', label: 'You asked privately', text: 'Can we support both spellings?' },
     { id: 'reply', at: '2026-10-14T09:35:00Z', label: 'Reviewer', text: 'Yes. We can warn when the old setting is used.' },
   ] : [] };
@@ -1636,11 +1642,16 @@ async function unifiesDecisionRequests(): Promise<void> {
       'An agent question and a mention on the same pull request share one position with two requests');
     const fold = [...view.host.querySelectorAll<HTMLButtonElement>('.home-fold__row')].find(row => row.textContent?.startsWith('Timeline'));
     assert(fold !== undefined, 'The question offers the timeline');
+    const context = element<HTMLElement>('.decision-context', view.host, 'Previous decisions are visible before picking an answer');
+    assert(context.textContent?.includes('without breaking clients') && context.textContent.includes('Which name? retry_limit')
+      && context.getBoundingClientRect().top < element<HTMLElement>('[role="radio"]', view.host, 'The live question has choices').getBoundingClientRect().top,
+    'The original request and earlier answer precede the new choices');
     fold?.click();
     await settle();
     await settle();
     const timeline = () => element<HTMLElement>('.decision-timeline', view.host, 'History stays on the card').textContent ?? '';
-    assert(timeline().includes('The old setting') && timeline().includes('Keep max_retries') && timeline().includes('sam mentioned you'),
+    assert(timeline().includes('The old setting') && timeline().includes('Keep max_retries') && timeline().includes('sam mentioned you')
+      && timeline().includes('npm test') && timeline().includes('• retries') && view.host.querySelectorAll('[role="radio"]').length === 2,
       `History joins the review, question and mention: ${timeline()}`);
     choices()[0].click();
     await settle();

@@ -57,8 +57,10 @@ export function noticeEvent(notice: AppNotice, links: ReadonlyMap<string, string
   if (!taskId && !(pull && notice.ruleRun != null)) return undefined;
   const work = pull ? `pr:${workspaceId}:${pull.toLowerCase()}` : `task:${taskId}`;
   const label = notice.kind === 'QUESTION' ? 'Question' : notice.kind === 'APPROVAL' ? 'Approval requested' : noticeLabel(notice);
+  const options = notice.kind === 'QUESTION' ? notice.report?.options ?? [] : [];
+  const text = [notice.report?.assessment || notice.message, ...options.map(option => `• ${option}`)].join('\n');
   return { work, workspaceId, taskId, reviewId, id: notice.id, at: notice.occurredAt, label, title: notice.pullRequestTitle ?? notice.title,
-    text: (notice.report?.assessment || notice.message).slice(0, 65536) };
+    text: text.slice(0, 65536) };
 }
 
 /** Agenda refs name the work. A new request or a later comment on that same ref is a new event. */

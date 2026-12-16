@@ -36,6 +36,18 @@
 .decision-requests button:hover { background: var(--fill); }
 .decision-requests button[aria-pressed="true"] { background: var(--muted); color: var(--foreground); }
 .decision-requests button:focus-visible { outline: 2px solid var(--ring); }
+.decision-context {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--border);
+  font: var(--control-font);
+  overflow-wrap: anywhere;
+}
+.decision-context dt { color: var(--muted-foreground); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
+.decision-context dd { margin: 0; }
 .decision-timeline {
   display: flex;
   flex-direction: column;
@@ -73,7 +85,7 @@
 .decision-timeline__head strong { font-weight: var(--font-weight-semibold); }
 .decision-timeline__head :is(time, span) { color: var(--muted-foreground); font-size: var(--font-size-sm); }
 .decision-timeline__head time { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.decision-timeline p { margin: 0; white-space: pre-wrap; }
-.decision-timeline summary { color: var(--muted-foreground); cursor: pointer; }
-.decision-timeline details[open] summary { font-size: 0; }
-.decision-timeline details[open] summary::after { content: 'Show less'; font-size: var(--font-size-sm); }
+:is(.decision-timeline, .decision-context) p { margin: 0; white-space: pre-wrap; }
+:is(.decision-timeline, .decision-context) summary { cursor: pointer; }
+:is(.decision-timeline, .decision-context) details[open] summary { font-size: 0; }
+:is(.decision-timeline, .decision-context) details[open] summary::after { content: 'Show less'; font-size: var(--font-size-sm); }

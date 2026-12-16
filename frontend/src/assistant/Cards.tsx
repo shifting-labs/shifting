@@ -178,8 +178,8 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
         <div className="assistant-card__main" hidden={ask?.active === true && home?.keep !== true}>
           {brief?.title !== undefined && <p className="sheet__verdict assistant-card__verdict" title={tip}>{plainLine(verdict)}</p>}
           {home?.body ?? (evidence !== undefined && <div className="assistant-evidence">{evidence}</div>)}
-          {children}
           {scope.timeline}
+          {children}
           {ask?.line}
         </div>
         {ask?.thread}

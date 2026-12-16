@@ -68,6 +68,12 @@ export class NoticeStore {
 
   dismiss(id: string): void { this.popups.delete(id); }
 
+  /** A poll started before the answer may still deliver its first snapshot of this request. */
+  resolved(id: string): void {
+    this.remove(id);
+    this.removed.add(id);
+  }
+
   /** Takes a notice off while the backend clears it; false when it isn't listed. */
   remove(id: string): boolean {
     const notice = this.notices.get(id);

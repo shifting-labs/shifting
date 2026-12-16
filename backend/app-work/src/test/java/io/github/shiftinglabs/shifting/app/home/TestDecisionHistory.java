@@ -32,6 +32,8 @@ import io.github.shiftinglabs.shifting.agent.core.store.AgentTaskStore;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
+import io.github.shiftinglabs.shifting.agent.spi.DevelopmentQuestion;
+import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultReport;
 import io.github.shiftinglabs.shifting.agent.spi.ProviderAgentEventSource;
 import io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest;
 import io.github.shiftinglabs.shifting.app.agent.runtime.TaskRequests;
@@ -86,6 +88,7 @@ class TestDecisionHistory
         TurnId id = TurnId.random();
         AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
         when(turn.id()).thenReturn(id);
+        when(turn.taskId()).thenReturn(task.id());
         when(turn.endedAt()).thenReturn(Optional.of(NOW.plusSeconds(3)));
         when(turns.list(task.id())).thenReturn(ImmutableList.of(turn));
         when(requests.read(task.id())).thenReturn(ImmutableList.of(
@@ -93,7 +96,10 @@ class TestDecisionHistory
                 new TaskRequests.Request(id.toString(), NOW.plusSeconds(2), "Limit to three.", Optional.of("Done."))));
         ApprovalId question = ApprovalId.random();
         ProviderApprovalRequest asked = new ProviderApprovalRequest(ProviderApprovalRequest.Kind.TOOL, "Question",
-                "{\"questions\":[{\"question\":\"Keep delays?\",\"header\":\"Delays\",\"multiSelect\":false,\"options\":[]}]}",
+                """
+                {"questions":[{"question":"Keep delays?","header":"Delays","multiSelect":false,
+                    "options":[{"label":"Yes","description":"Give the server time to recover."},{"label":"No"}]}]}
+                """,
                 ImmutableList.of(ProviderApprovalRequest.QUESTION_TOOL), ImmutableList.of(ProviderApprovalRequest.Decision.ALLOW_ONCE, ProviderApprovalRequest.Decision.DENY),
                 false, new ProviderAgentEventSource(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()), NOW);
         AgentApproval pending = AgentApproval.pending(new ApprovalRequest(question, task.id(), id, asked, NOW));
@@ -116,17 +122,40 @@ class TestDecisionHistory
                 new ReviewMessage("a", review.id(), Optional.empty(), ReviewMessage.Author.AGENT, "Yes.", 1, "run", Optional.empty(), Optional.empty(), 0,
                         NOW.plusSeconds(6), Optional.empty())));
 
+        Optional<String> dev = Optional.of(task.id().toString());
+        Optional<String> reviewer = Optional.of(review.taskId());
+        String choices = "Keep delays?\n• Yes — Give the server time to recover.\n• No";
         assertThat(history.read(PULL, WORKSPACE, ImmutableSet.of(), ImmutableSet.of())).containsExactly(
-                new Entry("approval:" + question, NOW, "Question", "Keep delays?"),
-                new Entry("request:" + id + ":1", NOW, "You asked the dev agent", "Retry uploads."),
-                new Entry("resolved:" + question, NOW.plusSeconds(1), "You answered", "Keep delays? Yes"),
-                new Entry("approval:" + followUp, NOW.plusMillis(1100), "Question", "Keep delays?"),
-                new Entry("resolved:" + followUp, NOW.plusMillis(1500), "Denied", "Keep delays?"),
-                new Entry("request:" + id + ":2", NOW.plusSeconds(2), "You asked the dev agent", "Limit to three."),
-                new Entry("finished:" + id, NOW.plusSeconds(3), "Dev agent", "Done."),
-                new Entry("finished:verdict", NOW.plusSeconds(4), "Review finished", "No new findings."),
-                new Entry("review-message:q", NOW.plusSeconds(5), "You asked privately", "Safe?"),
-                new Entry("review-message:a", NOW.plusSeconds(6), "Reviewer", "Yes."));
+                new Entry("approval:" + question, NOW, "Question", choices, dev),
+                new Entry("request:" + id + ":1", NOW, "You asked the dev agent", "Retry uploads.", dev),
+                new Entry("resolved:" + question, NOW.plusSeconds(1), "You answered", "Keep delays? Yes", dev),
+                new Entry("approval:" + followUp, NOW.plusMillis(1100), "Question", choices, dev),
+                new Entry("resolved:" + followUp, NOW.plusMillis(1500), "Denied", choices, dev),
+                new Entry("request:" + id + ":2", NOW.plusSeconds(2), "You asked the dev agent", "Limit to three.", dev),
+                new Entry("finished:" + id, NOW.plusSeconds(3), "Dev agent", "Done.", dev),
+                new Entry("finished:verdict", NOW.plusSeconds(4), "Review finished", "No new findings.", reviewer),
+                new Entry("review-message:q", NOW.plusSeconds(5), "You asked privately", "Safe?", reviewer),
+                new Entry("review-message:a", NOW.plusSeconds(6), "Reviewer", "Yes.", reviewer));
+    }
+
+    @Test
+    void recoversTheFullQuestionAndReportEvenIfHomeMissedTheTurnAndItsLogIsGone()
+    {
+        when(tasks.find(task.id())).thenReturn(Optional.of(task));
+        when(requests.read(task.id())).thenThrow(new AgentStorageException("Missing log"));
+        AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
+        TurnId id = TurnId.random();
+        when(turn.id()).thenReturn(id);
+        when(turn.taskId()).thenReturn(task.id());
+        when(turn.endedAt()).thenReturn(Optional.of(NOW));
+        when(turn.developmentResult()).thenReturn(Optional.of(new DevelopmentResultReport(false, Optional.of("Two clients still depend on it."),
+                ImmutableList.of(), Optional.of(new DevelopmentQuestion("Keep the alias?", ImmutableList.of("Keep", "Remove"))))));
+        when(turns.list(task.id())).thenReturn(ImmutableList.of(turn));
+
+        Optional<String> dev = Optional.of(task.id().toString());
+        assertThat(history.read("task:" + task.id(), WORKSPACE, ImmutableSet.of(), ImmutableSet.of())).containsExactly(
+                new Entry("question:" + id, NOW, "Question", "Keep the alias?\n• Keep\n• Remove", dev),
+                new Entry("report:" + id, NOW, "Agent report", "Two clients still depend on it.", dev));
     }
 
     @Test
@@ -139,7 +168,7 @@ class TestDecisionHistory
         when(reviews.listMessages(review.id())).thenReturn(ImmutableList.of(new ReviewMessage("q", review.id(), Optional.empty(), ReviewMessage.Author.USER,
                 "Is the delay long enough?", 1, "run", Optional.empty(), Optional.empty(), 0, NOW, Optional.empty())));
 
-        Entry question = new Entry("review-message:q", NOW, "You asked privately", "Is the delay long enough?");
+        Entry question = new Entry("review-message:q", NOW, "You asked privately", "Is the delay long enough?", Optional.of(review.taskId()));
         assertThat(history.read("task:" + task.id(), WORKSPACE, ImmutableSet.of(), ImmutableSet.of())).containsExactly(question);
         assertThat(history.read(PULL, WORKSPACE, ImmutableSet.of(task.id().toString()), ImmutableSet.of())).containsExactly(question);
     }
