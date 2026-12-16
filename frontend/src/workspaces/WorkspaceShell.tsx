@@ -11,13 +11,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import React, { Activity, useCallback, useEffect, useState } from 'react';
+import React, { Activity, useCallback, useEffect, useMemo, useState } from 'react';
 import AgentHome from '../agents/AgentHome';
 import type { TaskAttention } from '../agents/attention';
 import AgentTaskScreen from '../agents/AgentTaskScreen';
 import AgentTasksView, { type TaskLaunch } from '../agents/AgentTasksView';
 import ReviewTaskScreen from '../agents/ReviewTaskScreen';
 import TaskOverview from '../agents/TaskOverview';
+import { workItemsByTask } from '../agents/taskList';
 import ArtifactsPage from '../artifacts/ArtifactsPage';
 import CommitsTab, { type CommitSourceSelection } from '../commits/CommitsTab';
 import CherryPickTaskScreen from '../commits/CherryPickTaskScreen';
@@ -133,6 +134,7 @@ function WorkspaceContent({ mcpServerId, mcpDraft, mcpAbout, onMcpLaunchTaken, w
   const zoom = useZoom(useCallback(() => setOpenCherryPick(null), []), zoomedCherryPick);
   const attention = useWorkspaceAttention(workspace.id, monitoredRepository, taskAttention);
   const workItems = useWorkItems(workspace.id);
+  const workByTask = useMemo(() => workItemsByTask(workItems), [workItems]);
   const needsYou = needsYouKeys(visibleAttention(attention.candidates, attention.handled, Date.now()));
   const epics = [...attention.candidates.filter(item => item.isEpic === true), ...workItems.filter(item => item.isEpic)];
   const concludedEpics = useConcludedEpics(workspace.id, epics.map(epicIdentity).join(' '));
@@ -284,6 +286,7 @@ function WorkspaceContent({ mcpServerId, mcpDraft, mcpAbout, onMcpLaunchTaken, w
           <AgentTasksView
             key={sourceIssueNumber ?? startWork?.itemId ?? 'new-task'}
             workspaceId={workspace.id}
+            workByTask={workByTask}
             backports={workspace.capabilities?.forkWorkflows !== false}
             active={openTaskPage === null}
             repository={monitoredRepository}
@@ -344,6 +347,7 @@ function WorkspaceContent({ mcpServerId, mcpDraft, mcpAbout, onMcpLaunchTaken, w
         }} />}
       <AgentHome
         workspaceId={workspace.id}
+        workByTask={workByTask}
         backports={workspace.capabilities?.forkWorkflows !== false}
         repository={monitoredRepository}
         taskAttention={taskAttention}

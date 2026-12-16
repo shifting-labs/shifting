@@ -13,12 +13,13 @@
  */
 
 import React from 'react';
-import { Archive, ArchiveRestore, Check, Cherry, CodeXml, Eye, LayoutGrid, PanelLeft, Trash2, Wrench } from 'lucide-react';
-import { Card, CardActions, CardAge, Clickable, IconButton, LinkKey, Pill } from '../cards/Card';
+import { Archive, ArchiveRestore, Check, Cherry, CodeXml, Eye, LayoutGrid, ListTodo, PanelLeft, Trash2, Wrench } from 'lucide-react';
+import { Card, CardActions, CardAge, Clickable, IconButton, LinkKey, Pill, SourceIcon } from '../cards/Card';
+import { zoomReference } from '../githubReference';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { ProviderAvatar, ProviderIcon, providerBrand } from './ProviderIcon';
 import { taskArchived, taskBusy } from './taskStatus';
-import { TASK_TYPES, type TaskListItem, type TaskListMessage, type TaskType } from './taskList';
+import { TASK_TYPES, type TaskListItem, type TaskListMessage, type TaskListSource, type TaskType } from './taskList';
 
 const TYPE_ICONS = { dev: CodeXml, review: Eye, cherry: Cherry, ci: Wrench };
 
@@ -48,6 +49,24 @@ function StatePill({ item }: { item: TaskListItem }): React.JSX.Element {
 
 function Links({ item }: { item: TaskListItem }): React.JSX.Element {
   return <>{item.links.map((link) => <LinkKey key={`${link.source}:${link.key}`} source={link.source} name={link.key} title={link.title} size={14} />)}</>;
+}
+
+export function TaskSourceLink({ source, selecting = false }: { source: TaskListSource | null; selecting?: boolean }) {
+  if (source === null) return null;
+  const { label, title, target } = source;
+  const name = target.kind === 'issue' ? `${target.repo}#${target.number}` : label;
+  const description = `${name} · ${title}`;
+  const content = <>
+    {target.kind === 'work' ? <ListTodo size={13} aria-hidden="true" /> : <SourceIcon source={target.kind} size={13} tinted />}
+    <strong>{label}</strong><span className="agt-item-source__title">{title}</span>
+  </>;
+  if (selecting) return <span className="agt-item-source" title={description}>{content}</span>;
+  return (
+    <button type="button" className="agt-item-source" title={description} aria-label={`Open ${description}`}
+      onClick={event => { event.stopPropagation(); zoomReference(target); }}>
+      {content}
+    </button>
+  );
 }
 
 export type TaskItemHandlers = {
@@ -132,6 +151,7 @@ export function TaskItemCard({ item, now, you = 'Y', selecting, checked, onOpen,
         <CardAge at={item.at} now={now} />
       </div>
       <div className="agt-item-card__title">{item.title}</div>
+      <TaskSourceLink source={item.source} selecting={selecting} />
       {item.state.reason !== null && <div className="agt-item-card__needs"><span aria-hidden="true" />{item.state.reason}</div>}
       {item.message !== null && (
         <div className="card-box agt-item-card__message">
@@ -163,7 +183,10 @@ export function TaskItemRow({ item, now, selecting, checked, onOpen, onToggle, o
   return (
     <Clickable className={`agt-item-row card-row${checked ? ' is-selected' : ''}`} label={`${TASK_TYPES[item.type].label}: ${item.title}`} onOpen={open}>
       <TypeSlot item={item} checked={checked} onToggle={onToggle} chip={false} />
-      <span className="agt-item-row__title">{item.title}</span>
+      <span className="agt-item-row__name">
+        <span className="agt-item-row__title">{item.title}</span>
+        <TaskSourceLink source={item.source} selecting={selecting} />
+      </span>
       <span className="agt-item-row__said">
         {item.message !== null && <><span className="agt-item-row__who">
           {item.message.laneId !== undefined && <><ProviderIcon id={item.message.laneId} size={12} /> </>}{item.message.who}:</span> {item.message.text}</>}

@@ -23,7 +23,7 @@ import { cherryPickItem, ciFixItem, developmentItem, groupTaskList, latestCiRuns
 
 function item(key: string, at: string, label: TaskListItem['state']['label'] = 'Idle'): TaskListItem {
   return {
-    key, type: 'dev', title: key, at, message: null, links: [], change: null, stages: null,
+    key, type: 'dev', title: key, at, message: null, source: null, links: [], change: null, stages: null,
     state: { label, tone: 'green', spinning: false, reason: null },
     task: null, review: null, execution: null, run: null,
   };

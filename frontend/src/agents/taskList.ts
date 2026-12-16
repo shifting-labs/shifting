@@ -13,12 +13,14 @@
  */
 
 import { cherryPickStages, cherryPickWaitsFor, type StageView } from '../commits/model';
+import type { ZoomedReference } from '../githubReference';
 import type { AttentionLink, AttentionTone } from '../home/attention';
 import { reviewStatus } from '../pulls/agent-review/model';
 import type { AgentReviewDto } from '../pulls/agent-review/contracts';
 import { laneLabel } from '../settings/model';
 import type { AgentTaskActivityDto, AgentTaskChangesDto, AgentTaskDto, CherryPickExecution, CiAutofixRunDto, ModelProviderDto } from '../types';
-import { taskCardState, taskLastMessage, taskLinks, type TaskCardState } from './attention';
+import type { WorkItemDto } from '../workitems/contracts';
+import { taskCardState, taskLastMessage, type TaskCardState } from './attention';
 import { ciWaitsWithoutYou } from './ciAutofix';
 
 /** Every kind of work the Tasks page lists, each with its own colour and icon. */
@@ -34,6 +36,40 @@ export const TASK_TYPES: Record<TaskType, { label: string; newLabel: string }> =
 /** `laneId` is the agent that said it, so the card can show that agent's logo. */
 export type TaskListMessage = { who: string; laneId?: string; text: string; at: string };
 
+export type TaskListSource = {
+  label: string;
+  title: string;
+  target: Extract<ZoomedReference, { kind: 'issue' | 'jira' | 'work' }>;
+};
+
+export type WorkByTask = ReadonlyMap<string, WorkItemDto>;
+
+/** Match the first linked work item, as the task's composer does. */
+export function workItemsByTask(items: WorkItemDto[]): WorkByTask {
+  const byTask = new Map<string, WorkItemDto>();
+  for (const item of items) {
+    for (const link of item.links) {
+      if (link.kind === 'TASK' && !byTask.has(link.key)) byTask.set(link.key, item);
+    }
+  }
+  return byTask;
+}
+
+function taskSource({ workspaceId, issueSource, jiraSource }: AgentTaskDto, work?: WorkItemDto): TaskListSource | null {
+  if (issueSource) {
+    const { repo, number, title } = issueSource;
+    return { label: `Issue #${number}`, title, target: { kind: 'issue', workspaceId, repo, number } };
+  }
+  if (jiraSource) {
+    const { key, title, connectionId, cloudId, issueId } = jiraSource;
+    return { label: key, title, target: { kind: 'jira', connectionId, cloudId, issueId } };
+  }
+  if (work && work.workspaceId === workspaceId) {
+    return { label: 'Work item', title: work.title, target: { kind: 'work', workspaceId, itemId: work.id } };
+  }
+  return null;
+}
+
 /** One task of any type as a card or row draws it. */
 export type TaskListItem = {
   key: string;
@@ -43,6 +79,7 @@ export type TaskListItem = {
   /** When the item last moved: it picks the day group and the age. */
   at: string;
   message: TaskListMessage | null;
+  source: TaskListSource | null;
   links: AttentionLink[];
   change: string | null;
   /** How far a cherry-pick has come through its stages. */
@@ -54,7 +91,7 @@ export type TaskListItem = {
   run: CiAutofixRunDto | null;
 };
 
-const EMPTY: Pick<TaskListItem, 'task' | 'review' | 'execution' | 'run'> = { task: null, review: null, execution: null, run: null };
+const EMPTY = { task: null, review: null, execution: null, run: null, source: null };
 
 /** Words for an enum value the backend sends, such as a pause reason. */
 function words(value: string): string {
@@ -82,7 +119,9 @@ export function developmentItem(
   activity: AgentTaskActivityDto | null,
   changes: AgentTaskChangesDto | null,
   providers: ModelProviderDto[] = [],
+  work?: WorkItemDto,
 ): TaskListItem {
+  const pr = task.pullRequest;
   const message = taskLastMessage(task, activity);
   const lane = providers.find((provider) => provider.id === task.laneId)?.label ?? laneLabel(task.laneId);
   return {
@@ -94,9 +133,10 @@ export function developmentItem(
     at: task.updatedAt,
     message: message === null ? null
       : message.author === 'USER' ? { who: 'You', text: message.text, at: message.at } : { who: lane, laneId: task.laneId, text: message.text, at: message.at },
-    links: taskLinks(task),
+    source: taskSource(task, work),
+    links: pr == null ? [] : [pullRequestLink(pr.number, pr.title, pr.state, pr.draft)],
     // A pull request is already among the links; otherwise the card names what the checkout holds.
-    change: task.pullRequest == null && changes !== null ? changesLabel(changes) : null,
+    change: pr == null && changes !== null ? changesLabel(changes) : null,
     stages: null,
     task,
   };
