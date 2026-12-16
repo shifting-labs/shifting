@@ -22,12 +22,12 @@ import { myWorkItems, type WorkItem } from './work';
 const TODAY = '2026-11-02';
 
 function done(kind: DoneItemDto['kind'], title: string, number: number | null): DoneItemDto {
-  return { kind, title, repo: number === null ? null : 'owner/trino', number, workspaceId: null, id: number === null ? 't1' : null, author: null, at: '2026-11-02T03:00:00Z' };
+  return { kind, title, repo: number === null ? null : 'owner/project', number, workspaceId: null, id: number === null ? 't1' : null, author: null, at: '2026-11-02T03:00:00Z' };
 }
 
 function mine(number: number, extra: Partial<PullRequestDto>): WorkItem[] {
   return myWorkItems({
-    candidates: [pullRequestItem(pr({ repo: 'owner/trino', number, title: `Change ${number}`, author: 'me', state: 'open', ...extra }))],
+    candidates: [pullRequestItem(pr({ repo: 'owner/project', number, title: `Change ${number}`, author: 'me', state: 'open', ...extra }))],
     tasks: [], activity: {}, work: [], viewerLogin: 'me',
   });
 }
@@ -55,17 +55,17 @@ describe('stand-up notes', () => {
       ...mine(1235, { draft: true, ciStatus: 'FAILING' }),
       ...mine(1237, { requestedReviewers: ['ana'] }),
       work({ title: 'Write the design', task: previewTask('ws1', 'task-2') }),
-      work({ ...ticket, prs: [{ repo: 'owner/trino', number: 234, title: 'Support views', state: 'draft', row: null, workspaceId: null, accountId: null }] }),
+      work({ ...ticket, prs: [{ repo: 'owner/project', number: 234, title: 'Support views', state: 'draft', row: null, workspaceId: null, accountId: null }] }),
       // Nobody started it, someone else owns it, or all it delivered has ended: none of these is in progress.
       work({ source: 'jira', label: 'ENG-9', title: 'Untouched ticket' }),
-      work({ source: 'issue', label: 'trino#7', title: 'Opened for others', authored: true }),
-      work({ ...ticket, label: 'ENG-8', prs: [{ repo: 'owner/trino', number: 200, title: 'Done already', state: 'merged', row: null, workspaceId: null, accountId: null }] }),
+      work({ source: 'issue', label: 'project#7', title: 'Opened for others', authored: true }),
+      work({ ...ticket, label: 'ENG-8', prs: [{ repo: 'owner/project', number: 200, title: 'Done already', state: 'merged', row: null, workspaceId: null, accountId: null }] }),
     ];
 
     expect(standupText(TODAY, TODAY, items, inProgress)).toBe(`Today:
 Merged:
 
-* Fix the parser trino#1234
+* Fix the parser project#1234
 
 Done:
 
@@ -73,25 +73,25 @@ Done:
 
 Work in progress:
 
-* Draft Change 1235 trino#1235
+* Draft Change 1235 project#1235
    * Making CI green
-* Sent Change 1237 trino#1237
+* Sent Change 1237 project#1237
 * Developing Write the design
-* Draft Support views ENG-1235 trino#234
+* Draft Support views ENG-1235 project#234
 
 Reviewed:
 
-* Approved Add a metric trino#123
-* Rename a column trino#1236
-* Requested changes on Drop a cache trino#333
-* Merged Bump a library trino#99`);
+* Approved Add a metric project#123
+* Rename a column project#1236
+* Requested changes on Drop a cache project#333
+* Merged Bump a library project#99`);
   });
 
   it('names an earlier day and leaves out how things stand now', () => {
     const items = [done('MERGED', 'Fix the parser', 1234)];
     const inProgress = mine(1237, { requestedReviewers: ['ana'] });
 
-    expect(standupText('2026-11-01', TODAY, items, inProgress)).toBe('Yesterday:\nMerged:\n\n* Fix the parser trino#1234');
+    expect(standupText('2026-11-01', TODAY, items, inProgress)).toBe('Yesterday:\nMerged:\n\n* Fix the parser project#1234');
     expect(standupText('2026-10-30', TODAY, [], inProgress)).toBe('Fri 30 Oct:\nNothing finished');
   });
 });

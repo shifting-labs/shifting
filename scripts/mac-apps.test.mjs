@@ -127,10 +127,10 @@ test('asks root to run exactly the rule for this one user, and refuses any other
     '/usr/bin/install -m 0440 -o root -g wheel "$f" /private/etc/sudoers.d/shifting-lid-closed',
   ].join('\n'));
   assert.equal(shell('remove'), '/usr/bin/pmset -a disablesleep 0\n/bin/rm -f /private/etc/sudoers.d/shifting-lid-closed');
-  for (const name of ['jack\n', 'jack\nALL ALL=(ALL) ALL', "jack'x", 'Jack', '', 'a/b', 'abcdefghijklmnopqrstuvwxyz0123456']) {
+  for (const name of ['tester\n', 'tester\nALL ALL=(ALL) ALL', "tester'x", 'Tester', '', 'a/b', 'abcdefghijklmnopqrstuvwxyz0123456']) {
     assert.equal(spawnSync(binary, ['allow', name]).status, 2, JSON.stringify(name));
   }
-  assert.equal(spawnSync(binary, ['grant', 'jack']).status, 2);
+  assert.equal(spawnSync(binary, ['grant', 'tester']).status, 2);
 });
 
 // The real source, compiled: it refuses what isn't a browser's key or a reason to show, and says when a key isn't saved.

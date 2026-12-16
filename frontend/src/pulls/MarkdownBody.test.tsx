@@ -527,7 +527,7 @@ describe('MarkdownBody', () => {
   });
 
   it('links bare URLs in comments', () => {
-    const url = 'https://github.com/apache/avro/blob/release-1.12.2/lang/java/avro/src/main/java/org/apache/avro/util/ClassSecurityValidator.java';
+    const url = 'https://github.com/example/library/blob/release-1.2.3/lang/java/core/src/main/java/org/example/util/Validator.java';
 
     const html = renderToStaticMarkup(<MarkdownBody body={`See ${url}. This validator matters.`} />);
 
@@ -536,12 +536,12 @@ describe('MarkdownBody', () => {
   });
 
   it('renders an upstream PR link without nested links or leftover Markdown', () => {
-    const body = '- Upstream PR: [trinodb/trino#31610](https://github.com/trinodb/trino/pull/31610)';
+    const body = '- Upstream PR: [example/upstream#428](https://github.com/example/upstream/pull/428)';
     const html = renderToStaticMarkup(<MarkdownBody body={body} repository="acme/downstream" />);
 
     expect(html.match(/<a /g)).toHaveLength(1);
-    expect(html).toContain('class="md-reference is-pull" href="https://github.com/trinodb/trino/pull/31610"');
-    expect(html.replace(/<[^>]+>/g, '')).toBe('Upstream PR: trinodb/trino#31610');
+    expect(html).toContain('class="md-reference is-pull" href="https://github.com/example/upstream/pull/428"');
+    expect(html.replace(/<[^>]+>/g, '')).toBe('Upstream PR: example/upstream#428');
   });
 
   it('hides HTTP link definitions and resolves their references across details', () => {

@@ -63,8 +63,8 @@ class TestAssistantCalendar
 {
     private static final Instant NOW = Instant.parse("2026-12-10T02:00:00Z");
     private static final String C1 = "c1";
-    private static final GoogleCalendar PRIMARY = new GoogleCalendar("you@acme.dev", "Calendar", true);
-    private static final GoogleCalendar TEAM = new GoogleCalendar("team@acme.dev", "Team on-call", false);
+    private static final GoogleCalendar PRIMARY = new GoogleCalendar("you@example.net", "Calendar", true);
+    private static final GoogleCalendar TEAM = new GoogleCalendar("team@example.net", "Team on-call", false);
 
     private final CalendarMeetings meetings = mock(CalendarMeetings.class);
     private final GoogleCalendars calendars = mock(GoogleCalendars.class);
@@ -79,14 +79,14 @@ class TestAssistantCalendar
     @BeforeEach
     void setUp()
     {
-        when(meetings.places()).thenReturn(ImmutableList.of(new CalendarMeetings.Place("p1", "you@acme.dev", ImmutableList.of(PRIMARY, TEAM))));
+        when(meetings.places()).thenReturn(ImmutableList.of(new CalendarMeetings.Place("p1", "you@example.net", ImmutableList.of(PRIMARY, TEAM))));
         when(meetings.meetings(any(), any(), eq(false))).thenReturn(new CalendarMeetings.Meetings(ImmutableList.of(
                 meeting("standup", "Standup", "2026-12-10T10:00:00+08:00", "2026-12-10T10:30:00+08:00", false),
                 meeting("pitch", "Vendor pitch", "2026-12-10T16:00:00+08:00", "2026-12-10T17:00:00+08:00", true)), ImmutableList.of()));
         // Dana's calendar is shared with the user; Robin's isn't.
-        when(calendars.events(eq("p1"), eq("dana@acme.dev"), any(), any())).thenReturn(ImmutableList.of(
-                new GoogleEvent("d1", "dana@acme.dev", "Dentist", "2026-12-10T15:00:00+08:00", "2026-12-10T16:00:00+08:00", false, Optional.empty(), true)));
-        when(calendars.events(eq("p1"), eq("robin@acme.dev"), any(), any())).thenThrow(new IllegalStateException("Not found"));
+        when(calendars.events(eq("p1"), eq("dana@example.net"), any(), any())).thenReturn(ImmutableList.of(
+                new GoogleEvent("d1", "dana@example.net", "Dentist", "2026-12-10T15:00:00+08:00", "2026-12-10T16:00:00+08:00", false, Optional.empty(), true)));
+        when(calendars.events(eq("p1"), eq("robin@example.net"), any(), any())).thenThrow(new IllegalStateException("Not found"));
         calendar = new AssistantCalendar(meetings, calendars, mailbox, reminders, mapper, Clock.fixed(NOW, ZoneOffset.UTC));
         tool = calendar.tool(message, added::add);
     }
@@ -105,14 +105,14 @@ class TestAssistantCalendar
     {
         JsonNode events = call("{\"op\":\"events\",\"first\":\"2026-12-10\",\"last\":\"2026-12-11\",\"query\":\"stand\"}");
         assertThat(events.path("events")).hasSize(1);
-        assertThat(events.path("events").get(0).path("id").asText()).isEqualTo("p1|you@acme.dev|standup");
+        assertThat(events.path("events").get(0).path("id").asText()).isEqualTo("p1|you@example.net|standup");
         assertThat(events.path("events").get(0).path("calendar").asText()).isEqualTo("Calendar");
         assertThat(call("{\"op\":\"events\",\"first\":\"2026-12-10\",\"last\":\"2026-12-31\"}").path("message").asText()).isEqualTo("Choose up to 14 days, from before to");
 
-        JsonNode free = call("{\"op\":\"availability\",\"emails\":[\"dana@acme.dev\",\"robin@acme.dev\"],\"start\":\"2026-12-10T09:00:00+08:00\","
+        JsonNode free = call("{\"op\":\"availability\",\"emails\":[\"dana@example.net\",\"robin@example.net\"],\"start\":\"2026-12-10T09:00:00+08:00\","
                 + "\"end\":\"2026-12-10T18:00:00+08:00\"}");
-        assertThat(OffsetDateTime.parse(free.path("guests").path("dana@acme.dev").get(0).path("start").asText()).toInstant()).isEqualTo(Instant.parse("2026-12-10T07:00:00Z"));
-        assertThat(free.path("guests").path("robin@acme.dev").asText()).isEqualTo("unknown");
+        assertThat(OffsetDateTime.parse(free.path("guests").path("dana@example.net").get(0).path("start").asText()).toInstant()).isEqualTo(Instant.parse("2026-12-10T07:00:00Z"));
+        assertThat(free.path("guests").path("robin@example.net").asText()).isEqualTo("unknown");
         // The user's own busy times leave out what they declined.
         assertThat(free.path("you")).hasSize(1);
     }
@@ -122,13 +122,13 @@ class TestAssistantCalendar
             throws Exception
     {
         String offer = "{\"op\":\"offer_event\",\"title\":\"Retry backoff on timeouts\",\"times\":[{\"start\":\"2026-12-10T15:30:00+08:00\",\"end\":\"2026-12-10T16:00:00+08:00\"},"
-                + "{\"start\":\"2026-12-10T10:30:00+08:00\",\"end\":\"2026-12-10T11:00:00+08:00\"}],\"guests\":[{\"email\":\"dana@acme.dev\",\"name\":\"Dana Reyes\"},"
-                + "{\"email\":\"robin@acme.dev\"}],\"meet\":true,\"remind_before\":10,\"about\":\"acme/warehouse#412\",\"calendar\":\"Team on-call\"}";
+                + "{\"start\":\"2026-12-10T10:30:00+08:00\",\"end\":\"2026-12-10T11:00:00+08:00\"}],\"guests\":[{\"email\":\"dana@example.net\",\"name\":\"Dana Reyes\"},"
+                + "{\"email\":\"robin@example.net\"}],\"meet\":true,\"remind_before\":10,\"about\":\"acme/warehouse#412\",\"calendar\":\"Team on-call\"}";
         assertThat(call(offer).path("outcome").asText()).isEqualTo("done");
 
         AssistantCalendarOffer offered = added.getFirst().calendar().orElseThrow();
         assertThat(offered.kind()).isEqualTo(AssistantCalendarOffer.Kind.EVENT);
-        assertThat(offered.calendarId()).contains("team@acme.dev");
+        assertThat(offered.calendarId()).contains("team@example.net");
         // Soonest first; Dana is free at 10:30 and busy at 15:30, and Robin's calendar can't be read.
         assertThat(offered.times()).extracting(AssistantCalendarOffer.Time::start).containsExactly(Instant.parse("2026-12-10T02:30:00Z"), Instant.parse("2026-12-10T07:30:00Z"));
         assertThat(offered.guests().getFirst().free()).contains(ImmutableList.of(true, false));
@@ -147,21 +147,21 @@ class TestAssistantCalendar
     void offersANewTimeOnlyForTheUsersOwnEventWithAnEmailToItsGuests()
             throws Exception
     {
-        when(calendars.event("p1", "you@acme.dev", "review")).thenReturn(detail("review", true));
-        when(calendars.event("p1", "you@acme.dev", "theirs")).thenReturn(detail("theirs", false));
+        when(calendars.event("p1", "you@example.net", "review")).thenReturn(detail("review", true));
+        when(calendars.event("p1", "you@example.net", "theirs")).thenReturn(detail("theirs", false));
 
-        assertThat(call("{\"op\":\"offer_change\",\"id\":\"p1|you@acme.dev|theirs\",\"start\":\"2026-12-10T16:00:00+08:00\",\"end\":\"2026-12-10T17:00:00+08:00\"}")
+        assertThat(call("{\"op\":\"offer_change\",\"id\":\"p1|you@example.net|theirs\",\"start\":\"2026-12-10T16:00:00+08:00\",\"end\":\"2026-12-10T17:00:00+08:00\"}")
                 .path("message").asText()).isEqualTo("That event is someone else's; only its organizer can move it");
-        call("{\"op\":\"offer_change\",\"id\":\"p1|you@acme.dev|review\",\"start\":\"2026-12-10T16:00:00+08:00\",\"end\":\"2026-12-10T17:00:00+08:00\","
+        call("{\"op\":\"offer_change\",\"id\":\"p1|you@example.net|review\",\"start\":\"2026-12-10T16:00:00+08:00\",\"end\":\"2026-12-10T17:00:00+08:00\","
                 + "\"subject\":\"Design review moves to 4 pm\",\"body\":\"I have to step out.\"}");
 
         AssistantCalendarOffer moved = added.getFirst().calendar().orElseThrow();
         assertThat(moved.kind()).isEqualTo(AssistantCalendarOffer.Kind.MOVE);
         assertThat(moved.was()).contains(new AssistantCalendarOffer.Time(Instant.parse("2026-12-10T06:00:00Z"), Instant.parse("2026-12-10T07:00:00Z")));
         // The user isn't their own guest; Dana is free at the new time.
-        assertThat(moved.guests()).extracting(AssistantCalendarOffer.Guest::email).containsExactly("dana@acme.dev");
+        assertThat(moved.guests()).extracting(AssistantCalendarOffer.Guest::email).containsExactly("dana@example.net");
         assertThat(moved.guests().getFirst().free()).contains(ImmutableList.of(true));
-        assertThat(moved.mail().orElseThrow().to()).containsExactly("dana@acme.dev");
+        assertThat(moved.mail().orElseThrow().to()).containsExactly("dana@example.net");
     }
 
     @Test
@@ -185,24 +185,24 @@ class TestAssistantCalendar
     @Test
     void sendsAnInviteAtTheChosenTimeAndAMoveBeforeItsEmail()
     {
-        AssistantCalendarOffer invite = new AssistantCalendarOffer(AssistantCalendarOffer.Kind.EVENT, "p1", "you@acme.dev", Optional.of("you@acme.dev"),
+        AssistantCalendarOffer invite = new AssistantCalendarOffer(AssistantCalendarOffer.Kind.EVENT, "p1", "you@example.net", Optional.of("you@example.net"),
                 Optional.of("Calendar"), Optional.empty(), "Retry backoff", ImmutableList.of(time("02:30", "03:00"), time("07:00", "07:30")), Optional.empty(),
-                ImmutableList.of(new AssistantCalendarOffer.Guest("Dana", "dana@acme.dev", Optional.empty())), "Walk through the timeout path", true, Optional.of(10),
+                ImmutableList.of(new AssistantCalendarOffer.Guest("Dana", "dana@example.net", Optional.empty())), "Walk through the timeout path", true, Optional.of(10),
                 Optional.of("acme/warehouse#412"), Optional.empty());
         AssistantCalendar.Sent sent = calendar.send(invite, new AssistantCalendar.Answer(true, 1, true, Optional.empty(), Optional.empty(), false));
         ArgumentCaptor<GoogleEventDraft> draft = ArgumentCaptor.forClass(GoogleEventDraft.class);
         verify(calendars).create(eq("p1"), draft.capture());
         assertThat(draft.getValue().start()).isEqualTo("2026-12-10T07:00:00Z");
         assertThat(draft.getValue().meet()).isTrue();
-        assertThat(draft.getValue().attendees()).containsExactly("dana@acme.dev");
+        assertThat(draft.getValue().attendees()).containsExactly("dana@example.net");
         verify(reminders).create(any());
         assertThat(sent.text()).startsWith("Invite sent · Retry backoff").endsWith("reminder set");
 
-        AssistantCalendarOffer move = new AssistantCalendarOffer(AssistantCalendarOffer.Kind.MOVE, "p1", "you@acme.dev", Optional.of("you@acme.dev"), Optional.of("Calendar"),
+        AssistantCalendarOffer move = new AssistantCalendarOffer(AssistantCalendarOffer.Kind.MOVE, "p1", "you@example.net", Optional.of("you@example.net"), Optional.of("Calendar"),
                 Optional.of("review"), "Design review", ImmutableList.of(time("08:00", "09:00")), Optional.of(time("06:00", "07:00")), ImmutableList.of(), "", false,
-                Optional.empty(), Optional.empty(), Optional.of(new AssistantCalendarOffer.Mail(ImmutableList.of("dana@acme.dev"), "Moves to 4 pm", "Sorry.")));
+                Optional.empty(), Optional.empty(), Optional.of(new AssistantCalendarOffer.Mail(ImmutableList.of("dana@example.net"), "Moves to 4 pm", "Sorry.")));
         sent = calendar.send(move, new AssistantCalendar.Answer(true, 0, false, Optional.of("Design review moves to 4 pm"), Optional.empty(), false));
-        verify(calendars).move("p1", "you@acme.dev", "review", Instant.parse("2026-12-10T08:00:00Z"), Instant.parse("2026-12-10T09:00:00Z"));
+        verify(calendars).move("p1", "you@example.net", "review", Instant.parse("2026-12-10T08:00:00Z"), Instant.parse("2026-12-10T09:00:00Z"));
         ArgumentCaptor<GoogleOutgoingMail> mail = ArgumentCaptor.forClass(GoogleOutgoingMail.class);
         verify(mailbox).send(eq("p1"), mail.capture());
         assertThat(mail.getValue().subject()).isEqualTo("Design review moves to 4 pm");
@@ -227,12 +227,12 @@ class TestAssistantCalendar
             throws Exception
     {
         when(mailbox.search("p1", "from:\"Dana\"", "")).thenReturn(new GoogleMailPage(ImmutableList.of(
-                new GoogleMailSummary("m1", "t1", new GoogleMailAddress("Dana Reyes", "dana@acme.dev"), "Retries", "", Optional.empty(), false, false, false),
-                new GoogleMailSummary("m2", "t2", new GoogleMailAddress("Dana Reyes", "DANA@acme.dev"), "Re: Retries", "", Optional.empty(), false, false, false)),
+                new GoogleMailSummary("m1", "t1", new GoogleMailAddress("Dana Reyes", "dana@example.net"), "Retries", "", Optional.empty(), false, false, false),
+                new GoogleMailSummary("m2", "t2", new GoogleMailAddress("Dana Reyes", "DANA@example.net"), "Re: Retries", "", Optional.empty(), false, false, false)),
                 Optional.empty()));
         JsonNode people = call("{\"op\":\"people\",\"name\":\"Dana\"}");
         assertThat(people.path("people")).hasSize(1);
-        assertThat(people.path("people").get(0).path("email").asText()).isEqualTo("dana@acme.dev");
+        assertThat(people.path("people").get(0).path("email").asText()).isEqualTo("dana@example.net");
     }
 
     private JsonNode call(String arguments)
@@ -248,14 +248,14 @@ class TestAssistantCalendar
 
     private static CalendarMeetings.Meeting meeting(String id, String title, String start, String end, boolean declined)
     {
-        return new CalendarMeetings.Meeting("a1|you@acme.dev", "blue", "p1", "you@acme.dev", id, title, start, end, false, declined, false, true);
+        return new CalendarMeetings.Meeting("a1|you@example.net", "blue", "p1", "you@example.net", id, title, start, end, false, declined, false, true);
     }
 
     private static GoogleEventDetail detail(String id, boolean editable)
     {
-        GoogleEvent event = new GoogleEvent(id, "you@acme.dev", "Design review", "2026-12-10T14:00:00+08:00", "2026-12-10T15:00:00+08:00", false, Optional.empty(), editable);
-        return new GoogleEventDetail(event, "Room 4B", Optional.empty(), new GoogleMailAddress("You", "you@acme.dev"), ImmutableList.of(
-                new GoogleAttendee("You", "you@acme.dev", GoogleReply.ACCEPTED, true, false, true),
-                new GoogleAttendee("Dana Reyes", "dana@acme.dev", GoogleReply.ACCEPTED, false, false, false)), "", editable, Optional.empty());
+        GoogleEvent event = new GoogleEvent(id, "you@example.net", "Design review", "2026-12-10T14:00:00+08:00", "2026-12-10T15:00:00+08:00", false, Optional.empty(), editable);
+        return new GoogleEventDetail(event, "Room 4B", Optional.empty(), new GoogleMailAddress("You", "you@example.net"), ImmutableList.of(
+                new GoogleAttendee("You", "you@example.net", GoogleReply.ACCEPTED, true, false, true),
+                new GoogleAttendee("Dana Reyes", "dana@example.net", GoogleReply.ACCEPTED, false, false, false)), "", editable, Optional.empty());
     }
 }

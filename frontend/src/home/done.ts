@@ -16,7 +16,7 @@ import type { DoneItemDto, PullRequestDto } from '../types';
 import { dayText } from './today';
 import type { WorkItem, WorkPr } from './work';
 
-/** The compact reference My work's cards use: "trino#42". */
+/** The compact reference My work's cards use: "project#42". */
 function reference(repo: string, number: number): string {
   return `${repo.slice(repo.indexOf('/') + 1)}#${number}`;
 }

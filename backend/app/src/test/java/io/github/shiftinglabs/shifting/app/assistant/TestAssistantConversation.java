@@ -938,7 +938,7 @@ class TestAssistantConversation
     void sendsACalendarOfferOnceAndUndoesAReminderOnce()
             throws Exception
     {
-        AssistantCalendarOffer.Mail words = new AssistantCalendarOffer.Mail(ImmutableList.of("dana@acme.dev"), "Retry backoff", "Can we look at it Thursday?");
+        AssistantCalendarOffer.Mail words = new AssistantCalendarOffer.Mail(ImmutableList.of("dana@example.net"), "Retry backoff", "Can we look at it Thursday?");
         AssistantItem offered = AssistantItem.calendar(C1, now.get(), mail(words));
         AssistantItem declined = AssistantItem.calendar(C1, now.get(), mail(words));
         AssistantItem reminded = AssistantItem.receipt(C1, now.get(), "Reminder: Cut release notes", AssistantReceipt.done(AssistantReceipt.Operation.REMIND, Optional.empty()),
@@ -1005,7 +1005,7 @@ class TestAssistantConversation
 
     private static AssistantCalendarOffer mail(AssistantCalendarOffer.Mail words)
     {
-        return new AssistantCalendarOffer(AssistantCalendarOffer.Kind.MAIL, "p1", "you@acme.dev", Optional.empty(), Optional.empty(), Optional.empty(), words.subject(),
+        return new AssistantCalendarOffer(AssistantCalendarOffer.Kind.MAIL, "p1", "you@example.net", Optional.empty(), Optional.empty(), Optional.empty(), words.subject(),
                 ImmutableList.of(), Optional.empty(), ImmutableList.of(), "", false, Optional.empty(), Optional.empty(), Optional.of(words));
     }
 
