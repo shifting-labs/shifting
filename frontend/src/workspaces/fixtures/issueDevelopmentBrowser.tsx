@@ -27,6 +27,7 @@ import { ZOOM_REFERENCE, type ZoomedReference } from '../../githubReference';
 import { runAttentionActions } from '../../home/fixtures/attentionBrowser';
 import type { AgentTaskDto, AgentTurnDto, Bridge, CreateAgentTaskRequest, RepositoryIssueSnapshotDto, WorkspaceDto, WorkspaceIssueDetailDto } from '../../types';
 import type { UnifiedWorkItem } from '../../workitems/contracts';
+import { GOALS_CHANGED } from '../../workitems/changes';
 import { LocalWorkItems } from '../../workitems/WorkItemsScreen';
 import { startEpicWork } from '../epics';
 import WorkspaceIssuesScreen from '../WorkspaceIssuesScreen';
@@ -150,7 +151,7 @@ async function issueToTask(): Promise<void> {
       onOpenTask={() => { throw new Error('Creation must use returned workspace'); }} onOpenReview={() => {}}
       onOpenCreatedTask={task => { window.location.hash = workspaceAgentTaskRoute(task.workspaceId, task.id); }} />));
     await settle();
-    button(host, 'Preview issue: upstream/app#7').focus(); await settle();
+    button(host, 'Open issue: upstream/app#7').focus(); await settle();
     assert(f.created.length === 0 && document.querySelector('.ref-card')?.textContent?.includes('Preserve the existing upload API.') === true, 'Opening composer must preview context without starting');
     const input = host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Describe a task"]');
     assert(input !== null && input.value === 'Implement Fix upload timeout', 'Existing composer must be prefilled');
@@ -177,6 +178,13 @@ async function preparedInstruction(): Promise<void> {
   const f = fixture();
   const host = document.createElement('div'); document.body.append(host);
   const root = createRoot(host);
+  let finishCreation = (): void => {};
+  const creating = new Promise<void>(resolve => { finishCreation = resolve; });
+  f.bridge.createAgentTask = async request => {
+    f.created.push(request);
+    await creating;
+    return previewTask(request.workspaceId, request.taskId);
+  };
   try {
     flushSync(() => root.render(<AgentTasksView workspaceId={f.workspaceId} sourceIssueNumber={7} bridge={f.bridge}
       initialDraft="Retry the upload once on a timeout and add a test that times out today." onOpenTask={() => {}} onOpenReview={() => {}} />));
@@ -185,8 +193,11 @@ async function preparedInstruction(): Promise<void> {
     assert(input !== null && input.value === 'Retry the upload once on a timeout and add a test that times out today.',
       'A Goal’s prepared instruction survives the issue loading');
     assert(f.created.length === 0, 'Opening the prepared composer never creates a task');
+    button(host, 'Send — creates the task').click(); await settle();
+    assert(host.querySelector('.agt-bottom .agt-issue-attachment')?.textContent?.includes(f.issue.title)
+      && !host.querySelector('[aria-label="Refresh issue"]'), 'The issue stays above the waiting composer with the submitted context');
   }
-  finally { flushSync(() => root.unmount()); host.remove(); }
+  finally { finishCreation(); flushSync(() => root.unmount()); host.remove(); }
 }
 
 async function refreshAndCancel(): Promise<void> {
@@ -201,7 +212,7 @@ async function refreshAndCancel(): Promise<void> {
     changeInput(input, 'Keep my additional instructions'); await settle();
     f.issue = { ...f.issue, title: 'Updated issue title', body: 'Updated issue description', updatedAt: '2026-09-03T00:00:00Z' };
     button(host, 'Refresh issue').click(); await settle();
-    button(host, 'Preview issue: upstream/app#7').focus(); await settle();
+    button(host, 'Open issue: upstream/app#7').focus(); await settle();
     assert(input.value === 'Keep my additional instructions' && document.querySelector('.ref-card')?.textContent?.includes('Updated issue description') === true,
       'Source refresh must update the attachment without losing user instructions');
     f.issue = { ...f.issue, isEpic: true };
@@ -222,13 +233,38 @@ async function retainedSource(): Promise<void> {
     url: f.issue.htmlUrl, updatedAt: f.issue.updatedAt,
   } };
   f.bridge.fetchWorkspaceIssue = async () => { throw new Error('Open issue cache row removed'); };
+  let workReads = 0;
+  window.bridge.listUnifiedWorkItems = async () => { workReads++; return []; };
+  const opened: ZoomedReference[] = [];
+  const onZoom = (event: Event) => opened.push((event as CustomEvent<ZoomedReference>).detail);
+  window.addEventListener(ZOOM_REFERENCE, onZoom);
+  const show = (task: AgentTaskDto) => flushSync(() => root.render(
+    <AgentTaskBody state={{ ...initialAgentTaskState(), task, connection: 'open' }} models={[]} {...TASK_BODY_NOOPS} />));
   try {
-    flushSync(() => root.render(<AgentTaskBody state={{ ...initialAgentTaskState(), task, connection: 'open' }}
-      models={[]} {...TASK_BODY_NOOPS} />));
+    show(task);
+    button(host, 'Open issue: upstream/app#7').click();
+    const target = opened.at(-1);
+    assert(target?.kind === 'issue' && target.workspaceId === task.workspaceId && target.repo === 'upstream/app' && target.number === 7,
+      'The source opens the original issue over the task');
     button(host, 'View issue: upstream/app#7').click();
     assert(f.opened[0] === f.issue.htmlUrl, 'Completed task must open retained source URL without a cache lookup');
+    host.style.width = '420px';
+    assert(task.issueSource, 'The task has a retained issue');
+    show({ ...task, issueSource: { ...task.issueSource, repo: 'example-org/a-repository-with-a-very-long-name' } });
+    const ref = element('.agt-issue-attachment__ref', host);
+    const repo = element('span', ref);
+    assert(repo.clientWidth < repo.scrollWidth && ref.clientWidth >= ref.scrollWidth && ref.textContent?.endsWith('#7'),
+      'A narrow task pane shortens the repository name while keeping the issue number visible');
+
+    show({ ...task, id: 'ticket-task', issueSource: null, jiraSource: { connectionId: 'connection', cloudId: 'site', issueId: '42', key: 'DEMO-7',
+      title: 'Check the upload', body: '', url: 'https://example.atlassian.net/browse/DEMO-7', updatedAt: task.updatedAt, initialTurnId: null, instructions: '' } });
+    button(host, 'View ticket DEMO-7').click();
+    const ticket = opened.at(-1);
+    assert(ticket?.kind === 'jira' && ticket.connectionId === 'connection' && ticket.cloudId === 'site' && ticket.issueId === '42',
+      'The Jira source opens the ticket from its saved account and site');
+    assert(host.querySelectorAll('.agt-issue-attachment').length === 1 && workReads === 0, 'Saved issues and tickets need no work item lookup');
   }
-  finally { flushSync(() => root.unmount()); host.remove(); }
+  finally { window.removeEventListener(ZOOM_REFERENCE, onZoom); flushSync(() => root.unmount()); host.remove(); }
 }
 
 let conversationHost: HTMLDivElement | null = null;
@@ -295,7 +331,7 @@ export async function mountIssueConversation(running = false): Promise<{ x: numb
     assert(checks.length === 2 && checks.every(check => check.disabled) && checks[0].checked && !checks[1].checked,
       'Commentary checkboxes must render checked state and remain read-only');
   }
-  const buttonBox = button(conversationHost, 'Preview issue: upstream/app#7').getBoundingClientRect();
+  const buttonBox = button(conversationHost, 'Open issue: upstream/app#7').getBoundingClientRect();
   return { x: buttonBox.left + buttonBox.width / 2, y: buttonBox.top + buttonBox.height / 2 };
 }
 
@@ -313,7 +349,7 @@ export async function verifyIssuePreview(): Promise<void> {
 
 export async function verifyIssueKeyboard(): Promise<void> {
   assert(conversationHost !== null, 'Conversation is mounted');
-  const source = button(conversationHost, 'Preview issue: upstream/app#7');
+  const source = button(conversationHost, 'Open issue: upstream/app#7');
   source.focus(); await settle();
   await verifyIssuePreview();
   source.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
@@ -503,6 +539,8 @@ async function localDevelopmentThroughWorkspace(): Promise<void> {
     const card = host.querySelector<HTMLElement>('.agt-work-request');
     assert(card !== null && card.innerText.includes(item.title) && card.innerText.includes(epic.title) && !card.innerText.includes('read_issue_context'),
       'Startup shows the work title and parent Epic while keeping the generated instructions folded');
+    assert(host.querySelector('.agt-bottom .agt-issue-attachment')?.textContent?.includes(item.title),
+      'The waiting composer identifies the work item that started the task');
     const startup = host.querySelector<HTMLDetailsElement>('.agt-starting');
     assert(startup !== null && !startup.open && startup.querySelectorAll('.agt-starting-step').length === 5, 'Initialization starts folded with all steps retained');
     startup.querySelector('summary')?.click(); await settle();
@@ -515,9 +553,10 @@ async function localDevelopmentThroughWorkspace(): Promise<void> {
     assert(window.location.hash === workspaceAgentTaskRoute(f.workspaceId, f.created[0].taskId), `Start development lands on the task's conversation: ${window.location.hash}`);
 
     // A start that asks for review, as a Goal's prepared request does, waits in the composer.
-    startEpicWork({ workspaceId: f.workspaceId, itemId: 'work-2', draft: 'A prepared request' });
+    startEpicWork({ workspaceId: f.workspaceId, itemId: item.id, draft: 'A prepared request' });
     await settle(); await settle();
     assert(Number(f.created.length) === 1 && composer()?.value === 'A prepared request', `A start without send waits for the user: ${JSON.stringify(f.created)}`);
+    assert(host.querySelector('.agt-compose-dock .agt-issue-attachment')?.textContent?.includes(item.title), 'A prepared work item is visible before sending');
 
     const task = previewTask(f.workspaceId, f.created[0].taskId);
     const opening = parseAgentEventSequence(eventFixture.events)[0];
@@ -525,6 +564,8 @@ async function localDevelopmentThroughWorkspace(): Promise<void> {
     const turn = agentTurn('COMPLETED', { id: opening.turnId, taskId: task.id, endedAt: task.updatedAt });
     const firstMessage = { ...opening, taskId: task.id, payload: { ...opening.payload, text: f.created[0].message } };
     const followup = { ...firstMessage, eventId: 'followup', sequence: opening.sequence + 1, turnId: 'followup-turn', payload: { ...opening.payload, text: 'Explain the result' } };
+    let reads = 0;
+    window.bridge.listUnifiedWorkItems = async () => { reads++; return [item, epic]; };
     flushSync(() => root.render(<AgentTaskBody state={{ ...initialAgentTaskState(), task, connection: 'open', events: [firstMessage, followup],
       turns: { [turn.id]: turn, 'followup-turn': { ...turn, id: 'followup-turn' } } }} models={[]} {...TASK_BODY_NOOPS} />));
     await settle(); await settle();
@@ -536,6 +577,21 @@ async function localDevelopmentThroughWorkspace(): Promise<void> {
     host.querySelector<HTMLAnchorElement>('.agt-work-request__title')?.click();
     const openedWork = opened.at(-1);
     assert(openedWork?.kind === 'work' && openedWork.itemId === item.id, 'The title opens its local work item');
+    const row = element<HTMLElement>('.agt-bottom .agt-issue-attachment', host);
+    assert(reads === 1 && row.textContent?.includes(item.title) && row.nextElementSibling?.matches('.agt-compose-dock'),
+      'The first message and composer share one work item lookup');
+    opened.length = 0;
+    button(row, `View work item: ${item.title}`).click();
+    const target = opened.at(-1);
+    assert(target?.kind === 'work' && target.workspaceId === f.workspaceId && target.itemId === item.id, 'The composer opens the work, not its parent Epic');
+
+    flushSync(() => root.render(<AgentTaskBody key="completed" state={{ ...initialAgentTaskState(), task: { ...task, state: 'COMPLETED' }, connection: 'open' }}
+      models={[]} {...TASK_BODY_NOOPS} />));
+    await settle();
+    assert(host.querySelector('.agt-bottom .agt-issue-attachment')?.textContent?.includes(item.title), 'Completed work keeps its source without loaded turns');
+    window.bridge.listUnifiedWorkItems = async () => [epic];
+    window.dispatchEvent(new CustomEvent(GOALS_CHANGED, { detail: f.workspaceId })); await settle();
+    assert(host.querySelector('.agt-issue-attachment') === null, 'Removing the task link clears the work item');
 
     const jiraEpic: UnifiedWorkItem = { ...epic, source: 'JIRA', reference: { kind: 'JIRA', key: 'connection:cloud:1007', label: 'ENG-7',
       title: epic.title, addedAt: f.issue.createdAt } };
@@ -553,7 +609,7 @@ async function localDevelopmentThroughWorkspace(): Promise<void> {
       'Standalone work keeps its card without an invented parent');
     window.bridge.listUnifiedWorkItems = async () => { throw new Error('Work items unavailable'); };
     replay('unavailable'); await settle(); await settle();
-    assert(host.querySelector('.agt-work-request') === null && host.querySelector('.agt-user__bubble')?.textContent?.includes('read_issue_context'),
+    assert(host.querySelector('.agt-work-request, .agt-issue-attachment') === null && host.querySelector('.agt-user__bubble')?.textContent?.includes('read_issue_context'),
       'An unavailable work relationship leaves the original message readable');
     assert(failures.length === 0, `The workspace rendered without errors: ${failures.join(' | ')}`);
   }
@@ -569,8 +625,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['Local Start development opens its task directly with work-item and parent context', localDevelopmentThroughWorkspace],
     ['Issue Epic actions, composer, replay and linked workspace navigation', issueToTask],
     ['Source refresh preserves instructions and blocks Epics without launching', refreshAndCancel],
-    ['A Goal’s prepared instruction opens the issue composer without launching', preparedInstruction],
-    ['Completed task retains source link after cache removal', retainedSource],
+    ['A prepared instruction waits for Send and keeps the issue in view through startup', preparedInstruction],
+    ['Completed tasks retain issue and Jira navigation after cache removal', retainedSource],
     ['Attention actions keep source navigation and launch separate', runAttentionActions],
   ]);
 }

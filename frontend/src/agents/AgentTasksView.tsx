@@ -23,7 +23,6 @@ import { joinPages, splitPages, type PageBlock } from './pageBlocks';
 import { useTaskSuggestions } from './useTaskSuggestions';
 import { editReferenceDraft, referenceDraft, removeReferenceDraft, type ComposerReference } from './composerReference';
 import { notifyJiraChanged, type JiraIssue } from '../jira/contracts';
-import { JiraSourceAttachment } from '../jira/JiraSourceAttachment';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Archive, ArchiveRestore, Check, Circle, Link2, LoaderCircle, Trash2 } from 'lucide-react';
 import { DeleteTasksDialog } from './DeleteTasksDialog';
@@ -39,8 +38,8 @@ import { recordAttentionAction } from '../home/useAttentionVisit';
 import { notifyIssueDevelopmentChanged, type DevelopmentIssue } from '../workspaces/issueDevelopment';
 import { workspaceAgentTaskRoute } from '../workspaces/model';
 import { LinkedWorkList, useLinkedWorkspaceWork } from './LinkedWorkspaceWork';
-import { IssueAttachment } from './IssueAttachment';
-import { WorkItemPrompt } from './WorkItemPrompt';
+import { TaskSourceAttachment } from './TaskSourceAttachment';
+import { useTaskWorkItem, WorkItemPrompt, type TaskWorkItem } from './WorkItemPrompt';
 import { ProviderIcon } from './ProviderIcon';
 import TaskHeader from './TaskHeader';
 import { AutomationControl } from './AutomationControl';
@@ -155,9 +154,10 @@ export function creationBlocker(
  * Everything creating a task needs: the list, the catalog, the chosen model, the draft, why
  * creation is blocked, and the create call itself — shared by the Tasks page and the Home hero.
  */
-export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpenTask, sourceIssueNumber = null, sourceJira = null, onOpenCreatedTask, initialDraft, replaces,
+export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, bridge, onOpenTask, sourceIssueNumber = null, sourceJira = null, onOpenCreatedTask, initialDraft, replaces,
   workItemId, autoStart = false, onAutoStart, taskAttention, active = true }: {
   workspaceId: string;
+  repository?: string;
   active?: boolean;
   sourceJira?: JiraIssue | null;
   /** A launch the caller chose; without one the workspace's Development agent decides. */
@@ -570,6 +570,7 @@ export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpe
     if (blocker === null && (sourceIssueNumber === null || issue !== null)) void create();
   }, [autoStarting, automationError, blocker, catalog, create, issue, sourceIssueNumber, sourceLoading, automation]);
 
+  const workItem = useTaskWorkItem(workspaceId, { itemId: workItemId });
   return {
     /** Everything TaskComposer needs, so a screen spreads it instead of re-listing eighteen props. */
     composer: {
@@ -583,6 +584,11 @@ export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpe
       onReferenceChange: setReference,
       about,
       onAboutChange: setAbout,
+      sourceAttachment: <TaskSourceAttachment workspaceId={workspaceId} workItem={workItem} jira={sourceJira && { ...sourceJira, issueId: sourceJira.id }}
+        issue={issue && {
+          number: issue.number, title: issue.title, body: issue.body, url: issue.htmlUrl,
+          repo: repository ?? new URL(issue.htmlUrl).pathname.split('/').slice(1, 3).join('/'),
+        }} onRefresh={busy ? undefined : () => { void refreshIssue(); }} refreshing={sourceLoading} />,
       blocker,
       busy,
       attaching: operation === 'attachment',
@@ -599,10 +605,7 @@ export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpe
       onSelectModel: (model: string, effort: string | null, serviceTier: string | null) => setSelection({ model, effort, serviceTier }),
       onCreate: () => { void create(); },
     },
-    issueAttachment: sourceJira !== null ? <JiraSourceAttachment source={{ ...sourceJira, issueId: sourceJira.id }} /> : issue === null ? null : <IssueAttachment source={{
-      number: issue.number, title: issue.title, body: issue.body, url: issue.htmlUrl,
-      repo: new URL(issue.htmlUrl).pathname.split('/').slice(1, 3).join('/'),
-    }} onRefresh={() => { void refreshIssue(); }} refreshing={busy || sourceLoading} />,
+    workItem,
     tasks,
     setTasks,
     loading,
@@ -638,7 +641,7 @@ export function startupSteps(
 }
 
 /** The first message is visible while the existing create-and-start request is in flight. */
-export function StartingAgentTask({ draft, images, laneId, providers, models, selection, startup = null, error = null, workspaceId, workItemId }: {
+export function StartingAgentTask({ draft, images, laneId, providers, models, selection, startup = null, error = null, workItem, sourceAttachment }: {
   draft: string;
   images: DraftImage[];
   laneId: string;
@@ -647,8 +650,8 @@ export function StartingAgentTask({ draft, images, laneId, providers, models, se
   selection: TaskModelSelection | null;
   startup?: AgentTaskStartupPhase | null;
   error?: string | null;
-  workspaceId?: string;
-  workItemId?: string;
+  workItem?: TaskWorkItem | null;
+  sourceAttachment?: React.ReactNode;
 }): React.JSX.Element {
   const provider = providers.find((candidate) => candidate.id === laneId)?.label ?? laneLabel(laneId);
   const model = models.find((candidate) => candidate.id === selection?.model);
@@ -672,7 +675,7 @@ export function StartingAgentTask({ draft, images, laneId, providers, models, se
       <div className="agt-transcript" aria-label="Starting task conversation">
         <div>
           <div className="agt-user">
-            <WorkItemPrompt workspaceId={workspaceId} itemId={workItemId} attachments={attachments}>
+            <WorkItemPrompt source={workItem} attachments={attachments}>
               <div className="agt-user__bubble">
                 <PageChips pages={pages} thumbnail={name => images.find(image => image.name === name)?.url} />
                 {attachments}
@@ -699,6 +702,7 @@ export function StartingAgentTask({ draft, images, laneId, providers, models, se
         </div>
       </div>
       <div className="agt-bottom">
+        {sourceAttachment}
         <div className="agt-compose-dock is-task">
           <Composer aria-label="Message agent" placeholder="Waiting for task to start…" rows={2} disabled busy
             onSubmit={() => {}} submitEnabled={false} showSubmit={false} />
@@ -789,7 +793,7 @@ export default function AgentTasksView({
 }: AgentTasksViewProps): React.JSX.Element {
   // Resolved when used, not when rendered: a static render has no window to reach.
   const live = useCallback((): AgentBridgePort => explicitBridge ?? window.bridge, [explicitBridge]);
-  const creation = useAgentTaskCreation({ workspaceId, initialLaunch: launch, bridge: live, onOpenTask, sourceIssueNumber, onOpenCreatedTask, initialDraft, replaces,
+  const creation = useAgentTaskCreation({ workspaceId, repository, initialLaunch: launch, bridge: live, onOpenTask, sourceIssueNumber, onOpenCreatedTask, initialDraft, replaces,
     workItemId, autoStart, onAutoStart, taskAttention, active });
   const { onSelectMcpServers, onDraftChange, onAboutChange } = creation.composer;
   useEffect(() => {
@@ -844,12 +848,11 @@ export default function AgentTasksView({
   const error = creation.error ?? (work.failed.length === 0 ? null : `Could not read ${work.failed.join(', ')}; trying again.`);
   return (
     <AgentTaskList
-      workItemId={workItemId}
+      workItem={creation.workItem}
       repository={repository}
       backports={backports}
       {...creation.composer}
       busy={creation.composer.busy || creation.autoStarting}
-      issueAttachment={creation.issueAttachment}
       tasks={tasks}
       items={items}
       activity={taskAttention.activity}
@@ -922,7 +925,7 @@ export type TaskComposerProps = {
   onCreate: () => void;
   onOpenSettings?: () => void;
   automation?: React.ReactNode;
-  issueAttachment?: React.ReactNode;
+  sourceAttachment?: React.ReactNode;
   images?: DraftImage[];
   busy?: boolean;
   attaching?: boolean;
@@ -942,7 +945,7 @@ export function artifactsQuestion(draft: string): string | null {
 /** The card that creates a task: the first message above its provider, automation and model controls. */
 export function TaskComposer({
   draft, blocker, laneId, providers, models, selection, onDraftChange, onSelectProvider, onSelectModel, onCreate, onOpenSettings, workspaceId,
-  mcpServerIds = [], onSelectMcpServers, images = [], busy = false, attaching = false, onAttach, onPasteImages, onRemoveImage, automation, issueAttachment, onAskArtifacts,
+  mcpServerIds = [], onSelectMcpServers, images = [], busy = false, attaching = false, onAttach, onPasteImages, onRemoveImage, automation, sourceAttachment, onAskArtifacts,
   backport = false, reference = null, onReferenceChange, about = null, onAboutChange,
 }: TaskComposerProps & { backport?: boolean }): React.JSX.Element {
   const availability = useAgentAvailability(workspaceId);
@@ -1023,7 +1026,7 @@ export function TaskComposer({
           )}
         </div>
       )}
-      {issueAttachment}
+      {sourceAttachment}
       <Composer {...suggestions.inputProps} className="is-new-task" inputRef={inputRef} aria-label="Describe a task" placeholder="Let's ship something"
         value={visibleDraft} disabled={disabled} busy={busy || asking} onSubmit={submit}
         inlineHighlights={[...(selected === null || reference === null ? [] : [{
@@ -1106,11 +1109,11 @@ function inType(item: TaskListItem, type: TypeTab): boolean {
 }
 
 export function AgentTaskList({
-  workItemId, tasks, items = [], activity = {}, loading, error, repository,
+  workItem, tasks, items = [], activity = {}, loading, error, repository,
   onOpenTask, onOpenItem, onOpenReviewWorkspace, onNewItem, onArchive, onDelete,
   startup = null, now = Date.now(), initialTab = 'active', initialType = 'all', changes = {}, backports = true, ...composer
 }: TaskComposerProps & {
-  workItemId?: string;
+  workItem?: TaskWorkItem | null;
   tasks: AgentTaskDto[];
   /** The workspace's reviews, cherry-picks and CI fixes, listed beside its agent tasks. */
   items?: TaskListItem[];
@@ -1161,7 +1164,7 @@ export function AgentTaskList({
     return () => window.removeEventListener('keydown', onKey);
   }, [selecting]);
 
-  if (busy && !attaching) return <StartingAgentTask {...{ draft, images, laneId, providers, models, selection, startup, error, workspaceId, workItemId }} />;
+  if (busy && !attaching) return <StartingAgentTask {...{ draft, images, laneId, providers, models, selection, startup, error, workItem }} sourceAttachment={composer.sourceAttachment} />;
 
   const active = tab === 'active';
   const linkedShelf = linked.links.filter(work => work.archived === !active);

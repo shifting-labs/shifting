@@ -17,29 +17,36 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { zoomReference, type ZoomedReference } from '../githubReference';
 import { jiraRoute } from '../jira/contracts';
 import { workspaceIssueRoute } from '../workspaces/model';
-import { workItemRoute, type UnifiedWorkItem } from '../workitems/contracts';
+import { GOALS_CHANGED } from '../workitems/changes';
+import { workItemRoute, type UnifiedWorkItem, type WorkItemDto } from '../workitems/contracts';
 
-/** Resolve the saved relationship, so ordinary messages never become cards because of their wording. */
-export function WorkItemPrompt({ workspaceId, itemId, taskId, attachments, children }: {
-  workspaceId?: string | null;
-  itemId?: string;
-  taskId?: string;
-  attachments?: ReactNode;
-  children: ReactNode;
-}) {
-  const [source, setSource] = useState<{ workspaceId: string; itemId?: string; taskId?: string; item: UnifiedWorkItem; epic: UnifiedWorkItem | null } | null>(null);
+export type TaskWorkItem = { work: WorkItemDto; epic: UnifiedWorkItem | null };
+type WorkLookup = { itemId?: string; taskId?: string };
+
+/** The composer and opening message share the saved relationship, even when the first turn isn't loaded. */
+export function useTaskWorkItem(workspaceId: string | undefined, { itemId, taskId }: WorkLookup): TaskWorkItem | null {
+  const [source, setSource] = useState<(TaskWorkItem & WorkLookup) | null>(null);
   useEffect(() => {
-    if (!workspaceId || (!itemId && !taskId)) return;
-    let active = true;
-    void Promise.resolve().then(() => window.bridge.listUnifiedWorkItems(workspaceId)).then(items => {
-      const found = findWorkItem(items, itemId !== undefined ? { itemId } : { taskId: taskId ?? '' });
-      if (active) setSource(found === null ? null : { workspaceId, itemId, taskId, ...found });
-    }, () => { if (active) setSource(null); });
-    return () => { active = false; };
+    const by = itemId ? { itemId } : taskId ? { taskId } : null;
+    if (!workspaceId || !by) return;
+    let latest = 0;
+    const read = async () => {
+      const request = ++latest;
+      try {
+        const items = await window.bridge.listUnifiedWorkItems(workspaceId, true);
+        if (request !== latest) return;
+        const found = findWorkItem(items, by);
+        setSource(found?.item.work?.workspaceId === workspaceId ? { ...by, work: found.item.work, epic: found.epic } : null);
+      }
+      catch { /* Keep the last known work item on a failed refresh. */ }
+    };
+    const changed = (event: Event) => { if ((event as CustomEvent<string>).detail === workspaceId) void read(); };
+    void read();
+    window.addEventListener(GOALS_CHANGED, changed);
+    return () => { latest++; window.removeEventListener(GOALS_CHANGED, changed); };
   }, [workspaceId, itemId, taskId]);
 
-  if (source === null || source.workspaceId !== workspaceId || source.itemId !== itemId || source.taskId !== taskId) return children;
-  return <WorkItemRequestCard workspaceId={source.workspaceId} item={source.item} epic={source.epic} attachments={attachments} />;
+  return source && source.work.workspaceId === workspaceId && source.itemId === itemId && source.taskId === taskId ? source : null;
 }
 
 /** The work item by its id or by a task it started, and the Epic it belongs to. */
@@ -70,18 +77,19 @@ export function epicLink(workspaceId: string, epic: UnifiedWorkItem): { href: st
   return epic.work === null ? null : { href: workItemRoute(workspaceId, epic.id), target: { kind: 'work', workspaceId, itemId: epic.id } };
 }
 
-export function WorkItemRequestCard({ workspaceId, item, epic, attachments }: {
-  workspaceId: string;
-  item: UnifiedWorkItem;
-  epic: UnifiedWorkItem | null;
+export function WorkItemPrompt({ source, attachments, children }: {
+  source?: TaskWorkItem | null;
   attachments?: ReactNode;
+  children: ReactNode;
 }) {
+  if (!source) return children;
+  const { work: { workspaceId, id, title }, epic } = source;
   const parent = epic === null ? null : epicLink(workspaceId, epic);
   return <article className="agt-user__request agt-work-request" aria-label="Work item request">
     <div className="agt-work-request__label"><ListTodo size={14} aria-hidden="true" />Local work item</div>
-    <a className="agt-work-request__title" href={workItemRoute(workspaceId, item.id)} onClick={event => {
-      event.preventDefault(); zoomReference({ kind: 'work', workspaceId, itemId: item.id });
-    }}>{item.work?.title ?? item.title}</a>
+    <a className="agt-work-request__title" href={workItemRoute(workspaceId, id)} onClick={event => {
+      event.preventDefault(); zoomReference({ kind: 'work', workspaceId, itemId: id });
+    }}>{title}</a>
     {epic !== null && <div className="agt-work-request__epic"><Flag size={14} aria-hidden="true" /><span>Epic</span>
       {parent === null ? <span>{epic.title}</span> : <a href={parent.href} onClick={event => {
         event.preventDefault(); zoomReference(parent.target);

@@ -190,8 +190,8 @@ function JiraLaunchComposer({ issue, workspaceId, draft, replaces, send, onBusy,
   const { composer } = creation;
   useEffect(() => { onBusy(composer.busy); }, [composer.busy, onBusy]);
   return <>{creation.error && <div className="ws-error" role="alert">{creation.error}</div>}{composer.busy && creation.startup !== null
-    ? <StartingAgentTask draft={composer.draft} images={composer.images} laneId={composer.laneId} providers={composer.providers} models={composer.models} selection={composer.selection} startup={creation.startup} />
-    : <TaskComposer {...composer} blocker={refreshing ? 'Refreshing ticket context…' : composer.blocker} issueAttachment={creation.issueAttachment} onOpenSettings={() => { window.location.hash = settingsRoute('ws-agents', workspaceId); }} />}</>;
+    ? <StartingAgentTask {...composer} startup={creation.startup} />
+    : <TaskComposer {...composer} blocker={refreshing ? 'Refreshing ticket context…' : composer.blocker} onOpenSettings={() => { window.location.hash = settingsRoute('ws-agents', workspaceId); }} />}</>;
 }
 
 function useTicketActivity(issue: JiraIssue | null, location: JiraLocation, covered: boolean) {

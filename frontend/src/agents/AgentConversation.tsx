@@ -50,7 +50,7 @@ import Composer, { ComposerAttachments } from '../Composer';
 import PageChips from './PageChips';
 import { joinPages, splitPages, type PageBlock } from './pageBlocks';
 import ComposerModelControls from './ComposerModelControls';
-import { WorkItemPrompt } from './WorkItemPrompt';
+import { WorkItemPrompt, type TaskWorkItem } from './WorkItemPrompt';
 import { WorkingLabel } from './RunningTasks';
 import { InstructionCard, type Instruction, type ReviewRequest, type ReviewRequestTarget } from './InstructionCard';
 import { agentDisplayName,activitySummary,formatDuration,itemKey,planChip,planSummary,projectTranscript,rememberedMemory,turnElapsedMs,turnKey,turnLabel,turnStatus,type ActivityBlock,type ActivityMember,type ApprovalBlock,type CommandAction,type CommandMember,type PlanStep,type ToolMember,type TranscriptTurn,type TurnBlock } from './transcript';
@@ -877,7 +877,7 @@ function TurnFooter({ turn, durable, models }: {
 /** Mirrors SentWords: what the message is about on the first line, the person's words after what their agent reads first. */
 const localReviewPrompt = /^Private (?:local review comment|learning discussion|review finding|shared talk) (\S+)\.\n[\s\S]*?\n\nUser comment:\n([\s\S]*)$/;
 
-export function TurnView({ turn, repository, workspaceId, first, open, now, models, durableTurns, durableTurnsLoading = false, activityChoice, previews, agentLabels, onToggle, onToggleActivity, onDecide, onOpenAgent, generatedRequest = false, generatedBranch = null, turnRequest, localReview, discussions, reviewRequests, issueSource, jiraSource, onOpenReview, onOpenDiscussion, onSelectPassage, discussionBusy = false, focusedDiscussion, onHoverDiscussion, latest = false, children }: {
+export function TurnView({ turn, repository, workItem, first, open, now, models, durableTurns, durableTurnsLoading = false, activityChoice, previews, agentLabels, onToggle, onToggleActivity, onDecide, onOpenAgent, generatedRequest = false, generatedBranch = null, turnRequest, localReview, discussions, reviewRequests, issueSource, jiraSource, onOpenReview, onOpenDiscussion, onSelectPassage, discussionBusy = false, focusedDiscussion, onHoverDiscussion, latest = false, children }: {
   localReview?: LocalReviewThreads;
   discussions?: TaskDiscussionDto[];
   onOpenDiscussion?: (discussionId: string) => void;
@@ -898,7 +898,7 @@ export function TurnView({ turn, repository, workspaceId, first, open, now, mode
   generatedBranch?: string | null;
   turn: TranscriptTurn;
   repository?: string | null;
-  workspaceId?: string | null;
+  workItem?: TaskWorkItem | null;
   first: boolean;
   open: boolean;
   now: number;
@@ -1006,8 +1006,7 @@ export function TurnView({ turn, repository, workspaceId, first, open, now, mode
           </div>
         ) : <div className="agt-user" data-history-anchor={user.id}>
           {openingRequest !== null ? openingRequest : (
-            <WorkItemPrompt workspaceId={first && turn.ordinal === 1 && startsTurn && !generatedRequest ? workspaceId : undefined}
-              taskId={durable?.taskId} attachments={files}>
+            <WorkItemPrompt source={first && turn.ordinal === 1 && startsTurn && !generatedRequest ? workItem : null} attachments={files}>
               <div className="agt-user__bubble">
                 {generatedRequest && startsTurn && (
                   <div className="agt-user__attribution">Shifting · Review request</div>
@@ -1318,7 +1317,7 @@ export function AgentConversation({
   activityChoice, turnChoice, onToggleTurn, onToggleActivity, onDecide,
   previews = {}, agentLabels = {}, pendingApprovals = [], generatedTurnIds, generatedBranch,
   onOpenAgent, children, transcriptFooter, turnFooter, turnRequest, localReview, discussions, reviewRequests, issueSource, jiraSource, onOpenReview, onOpenDiscussion, onSelectPassage, discussionBusy, focusedDiscussion, onHoverDiscussion, label = 'Task transcript',
-  workspaceId,
+  workspaceId, workItem,
 }: {
   turns: TranscriptTurn[];
   /** `owner/repo` a bare `#1234` in the transcript refers to. */
@@ -1370,6 +1369,7 @@ export function AgentConversation({
   label?: string;
   /** The workspace whose memory a Remembered row's Undo changes; without it the rows show no Undo. */
   workspaceId?: string | null;
+  workItem?: TaskWorkItem | null;
 }): React.JSX.Element {
   const pending = scroll.after === null || scroll.following ? pendingMessage : null;
   const liveTurn = turns.find(turn => turn.turnId === activeTurnId);
@@ -1425,7 +1425,7 @@ export function AgentConversation({
             // A request reserves a viewport only until its reply starts, so sending lifts it to the top.
             // From the first block on the turn is its own height, so output stays just above the composer.
             const reserve = latest && turn.blocks.length === 0 && turn.answer === null;
-            return <TurnView key={id} turn={turn} repository={repository} workspaceId={workspaceId} first={index === 0} open={open} now={now}
+            return <TurnView key={id} turn={turn} repository={repository} workItem={workItem} first={index === 0} open={open} now={now}
               models={models} durableTurns={durableTurns} durableTurnsLoading={durableTurnsLoading} activityChoice={activityChoice}
               previews={previews} agentLabels={agentLabels} onToggle={() => onToggleTurn(id, !open)}
               onToggleActivity={onToggleActivity} onDecide={onDecide} onOpenAgent={onOpenAgent}

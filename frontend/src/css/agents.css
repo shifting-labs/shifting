@@ -4038,8 +4038,12 @@ button:is(.agt-type-chip, .agt-type-tile) {
 .agt-issue-attachment__source { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; border: 0; padding: 4px 0; background: none; color: inherit; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
 .agt-issue-attachment__source > svg { flex: none; }
 .agt-issue-attachment__source > strong { flex: 0 1 auto; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agt-issue-attachment__ref { display: flex; }
+.agt-issue-attachment__ref > span { overflow: hidden; text-overflow: ellipsis; }
 .agt-issue-attachment__source > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agt-issue-attachment__source:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
+.agt-issue-attachment__source:only-child { padding-right: 4px; }
+.agt-issue-attachment__source:hover > span { text-decoration: underline; }
+.agt-issue-attachment__source:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: var(--radius-sm); }
 
 /* The kept Tears of time body in the task side panel; its flex display would otherwise override the hidden attribute. */
 .agt-panel > [hidden] {

@@ -1963,6 +1963,9 @@ repository. They search every stored open issue, not only the ones on screen.
    composer first. A ticket's agent also reads the tickets it points to: its
    parent, its Jira links and the tickets its description names, up to ten,
    as Jira had them when the task started.
+   The task shows its local work item, issue or Jira ticket above the composer.
+   Click the title to open it over the conversation. Hover over an issue to
+   preview the description the agent received.
 3. Under **Linked pull requests and tasks**, **Link** adds pull requests and
    tasks from any repository; the **×** on a row removes it.
 4. **When to close** decides what happens to the issue or ticket once all
