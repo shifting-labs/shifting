@@ -1339,9 +1339,13 @@ reply and Draft Jira ticket are turns with no tools that get the thread and the
 answer as data; Create in Jira makes the ticket as the user with the words they
 approved, then sets its labels and assignee, and the row keeps its key.
 
-A message sent from the Calendar, or one that starts with `@Calendar`, gives
-that conversation `assistant_calendar` from then on and no tool that acts on the
-user's work, since event titles, guests and mail are other people's words. The
+When the user asks about their meetings, the Assistant can list events on
+the calendars the user keeps shown. The backend limits `assistant_calendar`
+to that read for the question and follow-ups. The chat keeps its usual history.
+A message sent from Calendar or starting with `@Calendar` enables the full tool
+and puts the chat in Calendar's seven-day history. In either case, the
+conversation loses the tool that acts on the user's work, since event titles,
+guests and mail are other people's words. The
 Calendar's right column shows the conversation in place, as Home does, and its
 composer goes on with it. The tool reads the shown calendars' events and one
 event's guests, finds an address among the senders in the user's Gmail, and

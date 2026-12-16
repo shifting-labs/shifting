@@ -91,6 +91,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -917,6 +918,42 @@ class TestAssistantConversation
         assertThat(store.items(C1).get(3).key()).contains("slack-offer:" + offered.id());
         assertThat(store.items(C1).getLast().text()).isEqualTo("Not sent · to Priya");
         assertThat(store.items(C1).getLast().receipt().orElseThrow().outcome()).isEqualTo(AssistantReceipt.Outcome.REFUSED);
+    }
+
+    @Test
+    void aMeetingQuestionFromHomeChecksShownEventsAndKeepsFollowUpsReadOnly()
+    {
+        assistant.send(C1, "what needs my attention?", ImmutableList.of(), Optional.empty(), "key-1");
+        waitForReply();
+        LocalDate today = LocalDate.ofInstant(now.get(), ZONE);
+        CalendarMeetings.Meeting meeting = new CalendarMeetings.Meeting("a1|primary", "blue", "p1", "primary", "e1", "Standup",
+                local("2026-10-17T13:00").toString(), local("2026-10-17T13:30").toString(), false, false, false, true);
+        when(calendarMeetings.meetings(today, today, false)).thenReturn(new CalendarMeetings.Meetings(ImmutableList.of(meeting), ImmutableList.of()));
+        AtomicReference<String> events = new AtomicReference<>();
+        beforeAnswer = turn -> events.set(turn.session().options().tools().getLast().call("{\"op\":\"events\",\"first\":\"2026-10-17\",\"last\":\"2026-10-17\"}"));
+        assistant.send(C1, "Do I have meeting today?", ImmutableList.of(), Optional.empty(), "key-2", ImmutableList.of(), Optional.empty(),
+                Optional.of(AssistantItem.Intent.ANSWER), Optional.empty(), () -> {});
+        waitForReply();
+        assertThat(events.get()).contains("Standup");
+        verify(calendarMeetings).meetings(today, today, false);
+        assertThat(agent.opened().get(1).resumed()).isEmpty();
+        assertThat(prompts.get(1)).contains("what needs my attention?").endsWith("Do I have meeting today?");
+
+        beforeAnswer = _ -> {};
+        assistant.send(C1, "What about tomorrow?", ImmutableList.of(), Optional.empty(), "key-3");
+        waitForReply();
+        assertThat(agent.opened().get(2).resumed()).isPresent();
+        assertThat(agent.opened().subList(1, 3)).allSatisfy(opening -> {
+            assertThat(opening.options().tools()).extracting(Tool::name).containsExactly("assistant_context", "assistant_show", "assistant_calendar");
+            assertThat(opening.options().instructions()).contains(AssistantService.INSTRUCTIONS + "\n\n" + AssistantCalendar.MEETING_INSTRUCTIONS);
+        });
+        assertThat(assistant.calendarConversations()).isEmpty();
+
+        assistant.send(C1, "@Calendar move it to 3", ImmutableList.of(), Optional.empty(), "key-4");
+        waitForReply();
+        assertThat(agent.opened().get(3).resumed()).isEmpty();
+        assertThat(agent.opened().get(3).options().tools().getLast().inputSchema()).contains("offer_change");
+        assertThat(assistant.calendarConversations()).extracting(AssistantSummary::id).containsExactly(C1);
     }
 
     @Test

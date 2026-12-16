@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.assistant;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.codej.Tool;
 import io.github.shiftinglabs.shifting.app.calendar.CalendarMeetings;
 import io.github.shiftinglabs.shifting.app.calendar.ReminderService;
@@ -23,6 +24,7 @@ import io.github.shiftinglabs.shifting.core.domain.AssistantCalendarOffer;
 import io.github.shiftinglabs.shifting.core.domain.AssistantItem;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReceipt;
 import io.github.shiftinglabs.shifting.core.domain.Reminder;
+import io.github.shiftinglabs.shifting.integration.google.GoogleAccount;
 import io.github.shiftinglabs.shifting.integration.google.GoogleAttendee;
 import io.github.shiftinglabs.shifting.integration.google.GoogleCalendar;
 import io.github.shiftinglabs.shifting.integration.google.GoogleCalendars;
@@ -57,6 +59,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class TestAssistantCalendar
@@ -88,15 +91,76 @@ class TestAssistantCalendar
                 new GoogleEvent("d1", "dana@example.net", "Dentist", "2026-12-10T15:00:00+08:00", "2026-12-10T16:00:00+08:00", false, Optional.empty(), true)));
         when(calendars.events(eq("p1"), eq("robin@example.net"), any(), any())).thenThrow(new IllegalStateException("Not found"));
         calendar = new AssistantCalendar(meetings, calendars, mailbox, reminders, mapper, Clock.fixed(NOW, ZoneOffset.UTC));
-        tool = calendar.tool(message, added::add);
+        tool = calendar.tool(AssistantCalendar.Mode.FULL, message, added::add);
     }
 
     @Test
-    void aConversationFromTheCalendarOrAtCalendarKeepsTheTool()
+    void onlyExplicitCalendarRequestsUseCalendarHistory()
     {
         assertThat(AssistantCalendar.asked(ImmutableList.of(message))).isTrue();
         assertThat(AssistantCalendar.asked(ImmutableList.of(AssistantItem.user(C1, NOW, "@Calendar what's on Friday?", ImmutableList.of(), Optional.empty(), "k")))).isTrue();
         assertThat(AssistantCalendar.asked(ImmutableList.of(AssistantItem.user(C1, NOW, "what's on my calendar?", ImmutableList.of(), Optional.of("pr:o/r#1"), "k")))).isFalse();
+    }
+
+    @Test
+    void aMeetingQuestionAllowsOnlyEventListsUntilTheUserExplicitlyAsksForCalendar()
+            throws Exception
+    {
+        for (String question : ImmutableList.of("Do I have meeting today", "ANY MEETINGS TODAY?", "When's my next meeting?", "What's on my calendar?",
+                "Show me my meetings tomorrow", "Am I free at 3?", "What's my schedule this week?")) {
+            AssistantItem ask = AssistantItem.user(C1, NOW, question, ImmutableList.of(), Optional.of("pr:o/r#1"), "k");
+            assertThat(AssistantCalendar.Mode.NONE.including(ask)).as(question).isEqualTo(AssistantCalendar.Mode.MEETINGS);
+        }
+        AssistantItem ask = AssistantItem.user(C1, NOW, "Do I have meetings today?", ImmutableList.of(), Optional.empty(), "k");
+        tool = calendar.tool(AssistantCalendar.Mode.MEETINGS, ask, added::add);
+        assertThat(tool.inputSchema()).doesNotContain("people", "offer_", "remind", "availability", "summary");
+        assertThat(call("{\"op\":\"events\",\"first\":\"2026-12-10\",\"last\":\"2026-12-10\"}").path("events")).hasSize(2);
+        for (String op : ImmutableList.of("event", "people", "availability", "offer_event", "offer_change", "offer_mail", "remind", "summary")) {
+            assertThat(call("{\"op\":\"" + op + "\"}").path("message").asText()).isEqualTo("op must be one of events");
+        }
+        assertThat(added).isEmpty();
+        verifyNoInteractions(mailbox, calendars, reminders);
+        assertThat(AssistantCalendar.Mode.MEETINGS.including(message)).isEqualTo(AssistantCalendar.Mode.FULL);
+    }
+
+    @Test
+    void unrelatedWorkRepliesAndExplicitTaskRequestsDoNotEnableCalendar()
+    {
+        for (String words : ImmutableList.of("Fix meeting reminders", "What needs my attention today?", "How does the calendar widget work?", "Start a task on meeting notes",
+                "What is a stand-up meeting?", "Can you fix the meeting scheduler?", "What does the meeting function do?")) {
+            assertThat(AssistantCalendar.Mode.NONE.including(AssistantItem.user(C1, NOW, words, ImmutableList.of(), Optional.empty(), "k")))
+                    .as(words).isEqualTo(AssistantCalendar.Mode.NONE);
+        }
+        String words = "Show me my meetings";
+        assertThat(AssistantCalendar.Mode.NONE.including(AssistantItem.reply(C1, NOW, words, ImmutableMap.of()))).isEqualTo(AssistantCalendar.Mode.NONE);
+        for (AssistantItem.Intent intent : ImmutableList.of(AssistantItem.Intent.TASK, AssistantItem.Intent.THIS_TASK, AssistantItem.Intent.BRIEF)) {
+            AssistantItem request = AssistantItem.user(C1, NOW, words, ImmutableList.of(), Optional.empty(), "k", Optional.empty(), Optional.of(intent));
+            assertThat(AssistantCalendar.Mode.NONE.including(request)).isEqualTo(AssistantCalendar.Mode.NONE);
+        }
+    }
+
+    @Test
+    void distinguishesAnEmptyDayFromMissingHiddenOrUnreadCalendars()
+            throws Exception
+    {
+        String request = "{\"op\":\"events\",\"first\":\"2026-12-10\",\"last\":\"2026-12-10\"}";
+        when(meetings.meetings(any(), any(), eq(false))).thenReturn(new CalendarMeetings.Meetings(ImmutableList.of(), ImmutableList.of()));
+        when(meetings.sources()).thenReturn(new CalendarMeetings.Sources(true, true, ImmutableList.of()));
+        assertThat(call(request).path("message").asText()).contains("Google Workspace");
+        for (boolean shown : ImmutableList.of(false, true)) {
+            CalendarMeetings.Calendar source = new CalendarMeetings.Calendar("a1|primary", "primary", "Calendar", true, "blue", shown);
+            CalendarMeetings.Account account = new CalendarMeetings.Account("a1", "you@example.net", GoogleAccount.State.READY, Optional.empty(), ImmutableList.of(source));
+            when(meetings.sources()).thenReturn(new CalendarMeetings.Sources(true, true, ImmutableList.of(account)));
+            if (shown) {
+                assertThat(call(request).toString()).isEqualTo("{\"events\":[],\"unread\":[]}");
+            }
+            else {
+                assertThat(call(request).path("message").asText()).contains("Select a calendar");
+            }
+        }
+        CalendarMeetings.Problem problem = new CalendarMeetings.Problem("you@example.net", Optional.empty(), "Reconnect in Settings");
+        when(meetings.meetings(any(), any(), eq(false))).thenReturn(new CalendarMeetings.Meetings(ImmutableList.of(), ImmutableList.of(problem)));
+        assertThat(call(request).path("unread").get(0).asText()).contains("Reconnect in Settings");
     }
 
     @Test
@@ -139,7 +203,7 @@ class TestAssistantCalendar
         call(offer);
         call(offer);
         assertThat(call(offer).path("message").asText()).isEqualTo("Offer at most 3 things in one reply");
-        assertThat(mapper.readTree(calendar.tool(message, added::add).call(offer.replace("2026-12-10T15:30:00+08:00", "2026-12-09T15:30:00+08:00")))
+        assertThat(mapper.readTree(calendar.tool(AssistantCalendar.Mode.FULL, message, added::add).call(offer.replace("2026-12-10T15:30:00+08:00", "2026-12-09T15:30:00+08:00")))
                 .path("message").asText()).isEqualTo("Offer times from now on");
     }
 

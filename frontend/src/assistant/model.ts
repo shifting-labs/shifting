@@ -193,6 +193,8 @@ export function taskPills(tasks: RunningTask[], notices: AppNotice[]): TaskPill[
 
 // Words that open a question, so ↵ answers them instead of starting work.
 const QUESTION = /^(?:what|why|how|when|where|who|which|whose|is|are|was|were|am|can|could|should|would|will|do|does|did|has|have|had)\b/i;
+const LOOKUP_PREFIX = /^(?:please )?(?:check|show|list|find|tell)(?: me)? (?:(?:if|whether) i have )?/i;
+const SCHEDULE = /^(?:my (?:google )?(?:calendar|schedule|availability)|(?:(?:any|my|next|upcoming|today['’]s|tomorrow['’]s) ){0,2}(?:meetings?|appointments?|stand-?ups?))\b/i;
 
 /**
  * What the bar offers its words for, its guess first. The guess is made on this Mac with no model call: a question gets Just answer, words
@@ -204,7 +206,8 @@ export type IntentChoice = Exclude<AssistantIntent, 'BRIEF'>;
 export function intentChoices(text: string, onScreen: string | null): IntentChoice[] {
   const words = text.trim();
   const choices: IntentChoice[] = onScreen?.startsWith('task:') === true ? ['THIS_TASK', 'TASK', 'ANSWER'] : ['TASK', 'ANSWER'];
-  return words.endsWith('?') || QUESTION.test(words) ? ['ANSWER', ...choices.filter(each => each !== 'ANSWER')] : choices;
+  const question = words.endsWith('?') || QUESTION.test(words) || SCHEDULE.test(words.replace(/\s+/g, ' ').replace(LOOKUP_PREFIX, ''));
+  return question ? ['ANSWER', ...choices.filter(each => each !== 'ANSWER')] : choices;
 }
 
 // Words too common to say two conversations are about the same thing.

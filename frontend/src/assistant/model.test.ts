@@ -337,6 +337,15 @@ describe('the bar\'s choices', () => {
     expect(intentChoices('whatever works, ship it', null)).toEqual(['TASK', 'ANSWER']);
   });
 
+  it('answers a meeting lookup even without a question mark, including on a task page', () => {
+    expect(intentChoices('Do I have meeting today', null)).toEqual(['ANSWER', 'TASK']);
+    expect(intentChoices('Any meetings today', 'task:t1')).toEqual(['ANSWER', 'THIS_TASK', 'TASK']);
+    expect(intentChoices('Show me my next meeting', null)).toEqual(['ANSWER', 'TASK']);
+    expect(intentChoices('Check my calendar', null)).toEqual(['ANSWER', 'TASK']);
+    expect(intentChoices('Please check if I have any meetings today', null)).toEqual(['ANSWER', 'TASK']);
+    expect(intentChoices('Fix the meeting scheduler', null)).toEqual(['TASK', 'ANSWER']);
+  });
+
   it('matches past conversations by the start of a title word, skipping short and common words', () => {
     const summary = (id: string, title: string) => ({ id, title, updatedAt: '2026-12-11T09:00:00Z', running: false });
     const all = [summary('c1', 'Home page loads slowly'), summary('c2', 'Upload retries on client errors'), summary('c3', 'What does the cache keep?')];
