@@ -34,7 +34,9 @@
     "jschardet": "npm:chardet@2.2.0",
     "@electron-forge/cli": {
       "commander@11": "12.1.0"
-    }
+    },
+    "dompurify": "3.5.1",
+    "katex": "0.18.2"
   },
   "devDependencies": {
     "@codingame/esbuild-import-meta-url-plugin": "1.0.3",
