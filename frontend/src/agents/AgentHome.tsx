@@ -38,7 +38,8 @@ import {
 import type { TaskAttention } from './attention';
 import { ProviderIcon } from './ProviderIcon';
 import { taskArchived } from './taskStatus';
-import { developmentItem, reviewItem, type TaskListItem } from './taskList';
+import { TaskSourceLink } from './TaskListCards';
+import { developmentItem, reviewItem, type TaskListItem, type WorkByTask } from './taskList';
 import type { AgentBridgePort } from './model';
 import type {
   AgentTaskActivityDto, AgentTaskChangesDto, AgentTaskDto, AgentTaskStartupPhase, ModelProviderDto,
@@ -104,6 +105,7 @@ function useTodayFolded(): [boolean, (folded: boolean) => void] {
 
 interface AgentHomeProps {
   workspaceId: string;
+  workByTask?: WorkByTask;
   /** "owner/repo", the monitored repository the page belongs to. */
   repository: string;
   /** The workspace's tasks and what they wait on, read once for all its pages. */
@@ -123,7 +125,7 @@ interface AgentHomeProps {
 }
 
 export default function AgentHome({
-  workspaceId, repository, taskAttention, attention, bridge: explicitBridge, onOpenTask, onOpenReview, onOpenSettings, onShowAll, onOpenPullRequest, onOpenIssue, onStartIssue, backports,
+  workspaceId, repository, workByTask, taskAttention, attention, bridge: explicitBridge, onOpenTask, onOpenReview, onOpenSettings, onShowAll, onOpenPullRequest, onOpenIssue, onStartIssue, backports,
 }: AgentHomeProps): React.JSX.Element {
   const live = useCallback((): AgentBridgePort => explicitBridge ?? window.bridge, [explicitBridge]);
   const creation = useAgentTaskCreation({ workspaceId, bridge: live, onOpenTask, taskAttention });
@@ -179,6 +181,7 @@ export default function AgentHome({
       repository={repository}
       workspaceId={workspaceId}
       tasks={openTasks}
+      workByTask={workByTask}
       reviews={work.reviews}
       activity={taskAttention.activity}
       changes={changes}
@@ -208,7 +211,7 @@ export default function AgentHome({
 }
 
 export function AgentHomeView({
-  repository, workspaceId = '', tasks, reviews = [], onOpenTask, onOpenReview, onShowAll,
+  repository, workspaceId = '', tasks, workByTask, reviews = [], onOpenTask, onOpenReview, onShowAll,
   activity = {}, changes = {}, hiddenTasks, onHideTask, onRenameTask, now = Date.now(),
   attention = [], handled = {}, viewerLogin = null, onHandledChange = () => {}, onOpenAttention = () => {},
   onStartIssue, attentionError, jiraConnected = false, startup = null, error = null, today, backports = true, ...composer
@@ -217,6 +220,7 @@ export function AgentHomeView({
   backports?: boolean;
   /** The open tasks, drawn as compact cards above the composer. */
   tasks: AgentTaskDto[];
+  workByTask?: WorkByTask;
   reviews?: AgentReviewDto[];
   /** What each task last said and waits on, by task id. */
   activity?: Record<string, AgentTaskActivityDto>;
@@ -257,7 +261,7 @@ export function AgentHomeView({
   // Open items only: a chip opens the work, and a done or set-aside one has nothing left to start.
   const startHere = today?.agenda?.items.filter(item => item.status === 'open') ?? [];
   const items = [
-    ...tasks.map(task => developmentItem(task, activity[task.id] ?? null, changes[task.id] ?? null, providers)),
+    ...tasks.map(task => developmentItem(task, activity[task.id] ?? null, changes[task.id] ?? null, providers, workByTask?.get(task.id))),
     ...reviews.map(reviewItem).filter(item => item.state.label === 'Running' || item.state.label === 'Needs you'),
   ].sort((left, right) => Number(right.state.spinning) - Number(left.state.spinning));
   // A card in the corner beside the page on wide windows, else at the top of the page; folded, an icon in the corner either way.
@@ -403,6 +407,7 @@ function HomeTaskCard({ item, providers, now, onOpen, onRename, onHide }: {
         )}
         <Pill tone={state.tone} spinning={state.spinning}>{state.label}</Pill>
       </div>
+      <TaskSourceLink source={item.source} />
       <div className={`agt-open-card__last${state.reason === null ? '' : ' is-needs'}`}>{state.reason ?? item.message?.text ?? ''}</div>
       <div className="agt-open-card__foot">
         <span className="agt-open-card__meta"><ProviderIcon id={laneId} size={12} /> {meta}</span>

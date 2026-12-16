@@ -12,9 +12,13 @@
  * limitations under the License.
  */
 import { flushSync } from 'react-dom';
+import '../../css/base.css';
+import '../../css/agents.css';
 import { assert, button, changeInput, element, runScenarios, settle, until } from '../../fixtures/harness';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
+import { ZOOM_REFERENCE, type ZoomedReference } from '../../githubReference';
 import type { AgentTaskDto, Bridge } from '../../types';
+import type { WorkItemDto } from '../../workitems/contracts';
 import { workspaceAgentTaskRoute } from '../../workspaces/model';
 import type { WorkspaceAttention } from '../../workspaces/workspaceAttention';
 import AgentHome from '../AgentHome';
@@ -22,6 +26,7 @@ import AgentTasksView, { useAgentTaskCreation } from '../AgentTasksView';
 import { useTaskAttention } from '../attention';
 import { UNCONFIRMED_REQUEST } from '../contracts';
 import { createPreviewBridge, previewTask } from './previewBridge';
+import { workItemsByTask } from '../taskList';
 
 const noop = () => {};
 const attention: WorkspaceAttention = { candidates: [], handled: {}, applyHandled: noop, error: null, login: null, jiraConnected: false };
@@ -116,6 +121,72 @@ async function taskMembership(surface: 'home' | 'tasks') {
     await until(() => !has(first.title) && !has(added.title), `${surface}: a successfully loaded empty list clears the last task`);
   }
   finally { dispose(); }
+}
+
+async function taskSources() {
+  const workspaceId = 'task-sources';
+  const updatedAt = new Date().toISOString();
+  const older = new Date(Date.now() - 5 * 86400000).toISOString();
+  const issue: AgentTaskDto = { ...previewTask(workspaceId, 'issue'), title: 'Retry requests', updatedAt,
+    issueSource: { host: 'github.com', repo: 'owner/app', number: 7, issueId: 37, title: 'Handle timeouts', body: '', updatedAt,
+      url: 'https://github.com/owner/app/issues/7', instructions: '', initialTurnId: null },
+    pullRequest: { number: 20, title: 'Retry on timeout', state: 'open', draft: false } };
+  const jira: AgentTaskDto = { ...previewTask(workspaceId, 'jira'), title: 'Profile imports', updatedAt: older,
+    jiraSource: { connectionId: 'connection', cloudId: 'site', issueId: '42', key: 'ENG-42', title: 'Reduce import latency '.repeat(12),
+      body: '', url: 'https://example.atlassian.net/browse/ENG-42', updatedAt, initialTurnId: null, instructions: '' } };
+  const local = { ...previewTask(workspaceId, 'local'), title: 'Update the parser', updatedAt: older };
+  const archived = { ...previewTask(workspaceId, 'archived'), title: 'Initial attempt', updatedAt: older, archivedAt: older };
+  const work: WorkItemDto = {
+    id: 'work', title: 'Support new formats', workspaceId, isEpic: false, kind: 'DEVELOP', state: 'WORKING', acceptanceCriteria: '',
+    completionRule: 'MERGED_DELIVERY', revision: 1, priority: 'NORMAL', contextLinks: [], history: [], blockedBy: [], createdAt: older, updatedAt,
+    links: [local, archived, issue].map(task => ({ kind: 'TASK', key: task.id, label: 'Task', title: task.title, state: 'WORKING',
+      status: 'Running', blocked: false, url: null, activity: null, addedAt: task.createdAt })),
+  };
+  const bridge = makeBridge(workspaceId);
+  bridge.listAgentTasks = async () => [issue, jira, local, archived, { ...previewTask(workspaceId, 'plain'), title: 'No origin' }];
+  window.bridge = bridge as unknown as Bridge;
+  const { host, root, dispose } = createFixtureRoot();
+  host.style.width = '720px';
+  const opened: string[] = [];
+  const targets: ZoomedReference[] = [];
+  const onZoom = (event: Event) => { targets.push((event as CustomEvent<ZoomedReference>).detail); };
+  window.addEventListener(ZOOM_REFERENCE, onZoom);
+  function Surface({ home, items }: { home: boolean; items: WorkItemDto[] }) {
+    const taskAttention = useTaskAttention([{ id: workspaceId, name: '', repository: 'owner/app' }]);
+    const props = { workspaceId, bridge, taskAttention, workByTask: workItemsByTask(items), onOpenTask: (id: string) => opened.push(id), onOpenReview: noop };
+    return home ? <AgentHome {...props} repository="owner/app" attention={attention} onShowAll={noop} /> : <AgentTasksView {...props} />;
+  }
+  try {
+    flushSync(() => root.render(<Surface home={false} items={[work]} />));
+    await until(() => host.querySelectorAll('.agt-item-source').length === 3, 'Only tasks with a source show a link');
+    const card = element('.agt-item-card', host);
+    const source = element('button.agt-item-source', card);
+    assert(source.innerText.includes('Issue #7') && source.innerText.includes('Handle timeouts'), 'The issue takes precedence over a work link');
+    assert(card.querySelectorAll('.card-link').length === 1 && card.querySelector('.card-key')?.textContent === '#20', 'The result PR stays separate');
+    source.click();
+    const ticket = element('.agt-item-row button.agt-item-source:has(.is-jira)', host);
+    const title = element('.agt-item-source__title', ticket);
+    assert(ticket.innerText.includes('ENG-42') && title.clientWidth > 0 && title.scrollWidth > title.clientWidth, 'Long ticket titles truncate after the key');
+    ticket.click();
+    button('Open Work item · Support new formats', host).click();
+    const [a, b, c] = targets;
+    assert(a.kind === 'issue' && a.workspaceId === workspaceId && a.repo === 'owner/app' && a.number === 7, 'Opens the issue in its workspace');
+    assert(b.kind === 'jira' && b.connectionId === 'connection' && b.cloudId === 'site' && b.issueId === '42', 'Opens the Jira ticket');
+    assert(c.kind === 'work' && c.workspaceId === workspaceId && c.itemId === work.id && opened.length === 0, 'Opens the work without opening any task');
+    button('Select Retry requests', host).click();
+    await settle();
+    element('.agt-item-row .agt-item-source:has(.is-jira)', host).click();
+    await settle();
+    assert(button('Deselect Profile imports', host) && targets.length === 3, 'Source clicks select tasks during multi-select');
+    element('[data-task-list="archived"]', host).click();
+    await settle();
+    assert(host.querySelector('.agt-item-source')?.textContent?.includes(work.title), 'Archived attempts keep their source');
+    flushSync(() => root.render(<Surface home items={[work]} />));
+    await until(() => host.querySelectorAll('.agt-open-card .agt-item-source').length === 3, 'Open tasks shows the same sources');
+    flushSync(() => root.render(<Surface home items={[]} />));
+    assert(!host.textContent?.includes(work.title), 'Removing the task link clears the local work item');
+  }
+  finally { window.removeEventListener(ZOOM_REFERENCE, onZoom); dispose(); }
 }
 
 async function retainedComposer() {
@@ -252,6 +323,7 @@ export async function run() {
     ['hidden retained composer settles without navigating', retainedComposer],
     ['Tasks adopts additions, deletions and empty polls', () => taskMembership('tasks')],
     ['Home adopts additions, deletions and empty polls', () => taskMembership('home')],
+    ['task sources open independently from the list', taskSources],
     ['local create, archive and delete survive older polls', localTaskChanges],
   ]);
 }

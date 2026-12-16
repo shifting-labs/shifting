@@ -60,7 +60,7 @@ import { ATTENTION_SEED, issueAttentionKey } from '../home/attention';
 import type { TaskAttention } from './attention';
 import { taskArchived, taskBusy } from './taskStatus';
 import { TaskItemCard, TaskItemRow, TaskTypeIcon, viewerInitials, type TaskItemHandlers } from './TaskListCards';
-import { TASK_TYPES, cherryPickItem, ciFixItem, developmentItem, groupTaskList, latestCiRuns, reviewItem, type TaskListItem, type TaskType } from './taskList';
+import { TASK_TYPES, cherryPickItem, ciFixItem, developmentItem, groupTaskList, latestCiRuns, reviewItem, type TaskListItem, type TaskType, type WorkByTask } from './taskList';
 import type { AgentReviewDto } from '../pulls/agent-review/contracts';
 import { errorMessage } from '../errorMessage';
 import { AboutChip, withAbout, type About } from '../ContextChip';
@@ -77,6 +77,7 @@ const STARTUP_POLL_MS = 500;
 
 interface AgentTasksViewProps {
   workspaceId: string;
+  workByTask?: WorkByTask;
   /** A retained composer settles its request in the background without taking over navigation. */
   active?: boolean;
   /** "owner/repo" new tasks start in, named by the chip above the composer. */
@@ -769,6 +770,7 @@ export function useWorkspaceWork(workspaceId: string, bridge: () => AgentBridgeP
 
 export default function AgentTasksView({
   workspaceId,
+  workByTask,
   active,
   repository,
   sourceIssueNumber = null,
@@ -849,6 +851,7 @@ export default function AgentTasksView({
   return (
     <AgentTaskList
       workItem={creation.workItem}
+      workByTask={workByTask}
       repository={repository}
       backports={backports}
       {...creation.composer}
@@ -1109,11 +1112,12 @@ function inType(item: TaskListItem, type: TypeTab): boolean {
 }
 
 export function AgentTaskList({
-  workItem, tasks, items = [], activity = {}, loading, error, repository,
+  workItem, workByTask, tasks, items = [], activity = {}, loading, error, repository,
   onOpenTask, onOpenItem, onOpenReviewWorkspace, onNewItem, onArchive, onDelete,
   startup = null, now = Date.now(), initialTab = 'active', initialType = 'all', changes = {}, backports = true, ...composer
 }: TaskComposerProps & {
   workItem?: TaskWorkItem | null;
+  workByTask?: WorkByTask;
   tasks: AgentTaskDto[];
   /** The workspace's reviews, cherry-picks and CI fixes, listed beside its agent tasks. */
   items?: TaskListItem[];
@@ -1172,7 +1176,7 @@ export function AgentTaskList({
   // Only agent tasks archive; reviews, cherry-picks and CI fixes stay on the active shelf.
   const shelf = [
     ...tasks.filter((task) => taskArchived(task) === !active)
-      .map((task) => developmentItem(task, activity[task.id] ?? null, changes[task.id] ?? null, providers)),
+      .map((task) => developmentItem(task, activity[task.id] ?? null, changes[task.id] ?? null, providers, workByTask?.get(task.id))),
     ...(active ? items : []),
   ];
   const visible = shelf.filter((item) => inType(item, type));
