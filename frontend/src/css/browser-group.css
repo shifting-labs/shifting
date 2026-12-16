@@ -64,13 +64,13 @@
 .group-row .browser-rail__icon.group-row__icon { flex: 0 0 24px; width: 24px; height: 24px; }
 /* The wider tile takes its room from the gap, so a group's name lines up with the pages' names. */
 .browser-rail.is-expanded .group-row .browser-rail__page { gap: calc(var(--left-nav-row-gap) - 8px); }
-.group-tile { display: grid; grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); gap: 2px; width: 24px; height: 24px; padding: 2px; border: 1px solid var(--border); border-radius: 7px; background: var(--background); }
+.group-tile { display: grid; grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); gap: 2px; width: 24px; height: 24px; padding: 3px; border-radius: 7px; background: var(--muted); }
 .group-tile__mini { display: grid; min-width: 0; overflow: hidden; border-radius: 2px; }
 .group-tile__mini :is(span:not(.browser-rail__loading), img, svg) { width: 100%; height: 100%; flex-basis: auto; padding: 0; border-radius: 0; font-size: 0; }
 /* At this size a letter can't show, so each page's tint is drawn deeper to stay apart from its neighbours. */
 .group-tile__mini .space-tile { background: color-mix(in oklab, var(--tone) 55%, transparent); }
-.group-row__icon.is-unread .group-tile { box-shadow: 0 0 0 2px var(--info); }
-.group-row__icon.is-out .group-tile { box-shadow: 0 0 0 2px var(--warning); }
+.group-row__icon.is-unread .group-tile { box-shadow: 0 0 0 1.5px var(--info); }
+.group-row__icon.is-out .group-tile { box-shadow: 0 0 0 1.5px var(--warning); }
 /* A page dragged over a group outlines the group's row: dropping it moves the page in. */
 .group-row.is-drop { outline: 2px solid var(--primary); outline-offset: -2px; background: var(--sidebar-accent); }
 /* A group's menu sits in the top layer, so the column can't cut it off; it opens beside the row. */
