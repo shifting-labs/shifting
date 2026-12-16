@@ -3078,12 +3078,15 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** Minutes a web page may stay out of view before it sleeps; null never. */
   getPageSleep: () => Promise<number | null>;
   setPageSleep: (minutes: number | null) => Promise<void>;
+  getCloseUnusedPages: () => Promise<boolean>;
+  setCloseUnusedPages: (enabled: boolean) => Promise<void>;
   /** Clears visits since a time (all time when null) in one space (every space when null). */
   clearRecentWebPages: (range: { since: string | null; spaceId: string | null }) => Promise<void>;
   onInAppBrowserState: (callback: (state: InAppBrowserState) => void) => () => void;
   onInAppBrowserFind: (callback: (id: string) => void) => () => void;
   selectInAppBrowserTab: (id: string) => Promise<void>;
   pinInAppBrowserTab: (id: string, pinned: boolean) => Promise<void>;
+  showInAppTabMenu: (id: string) => Promise<void>;
   closeInAppBrowserTab: (id: string) => Promise<void>;
   hideInAppBrowser: () => Promise<void>;
   mountInAppBrowser: (id: string, bounds: { x: number; y: number; width: number; height: number }, allowFocusRestore?: boolean) => Promise<void>;

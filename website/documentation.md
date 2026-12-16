@@ -1138,14 +1138,17 @@ words to search Google. While you type, the address bar suggests your open
 pages, then pages from your history, then the search itself; use the arrow keys
 and **Return** to pick one. A thin line under the toolbar shows a page loading,
 and **Reload** becomes **Stop** until it finishes. Pointing at a link shows where
-it goes at the bottom of the page. Your open pages come back
-after a restart. **Pin** keeps
-a page at the top of the column, where closing it only hides it. Drag a page to
-move it, or into the pinned group to pin it; **⌥↑** and **⌥↓** move it too.
+it goes at the bottom of the page. Click a page’s icon in the left column to
+open it. Right-click the icon to choose **Pin page**, **Unpin page** or
+**Close page** without switching pages. You can also copy the link or mute a
+page playing sound. A pinned page stays at the top of the column.
+**Minimize page** hides it and keeps the pin. To close it, unpin it first.
+Drag a page to move it, or into the pinned group to pin it. **⌥↑** and **⌥↓**
+move it too.
 A page opens beside your work list, so a task that waits on you stays in sight;
 choosing anything in the work list or the column brings the app back.
-**⇧⌘T** brings back the last page you closed, with its back history. A page
-playing sound shows a speaker; click it to mute that page. **⌘F** finds text on
+**⇧⌘T** brings back the last closed page, including one closed automatically.
+A page playing sound shows a speaker. Click it to mute that page. **⌘F** finds text on
 a page. The button at the left of the toolbar names the place you came from,
 such as **Pull requests**; it, or **Esc**, takes you back and keeps the page
 open.
@@ -1164,6 +1167,12 @@ faded in the column. Picking it loads it again where you left it, with its back
 history. A page playing sound, a site you allow to send notifications, and a page
 you typed in stay awake. Change the time, or turn sleeping off, under
 **Settings → Browser → Sleep unused pages**.
+
+Open pages come back after a restart. By default, Shifting closes unpinned
+pages after two days without a visit, including time while the app is closed.
+Private pages, live Slack pages and pages kept awake for sound, notifications
+or unsent text stay open. To keep unused pages, turn off **Settings → Browser →
+Close unused pages**. This works independently of page sleep.
 
 **⇧⌘P**, or **New private page** in the page menu, opens a private page. Private
 pages sit in their own group at the end of the column and share one session that

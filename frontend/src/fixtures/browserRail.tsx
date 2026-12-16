@@ -35,7 +35,7 @@ import '../css/settings-window.css';
 const WORK: BrowserSpace = { id: 'default', name: 'Work' };
 const PERSONAL: BrowserSpace = { id: 'personal', name: 'Personal' };
 /** No groups, for the scenarios about pages and spaces. */
-const NO_GROUPS = { groups: [], onOpenGroup: () => {}, onGroupBeside: () => {}, onGroupError: () => {}, onMoveToGroup: () => {} };
+const NO_GROUPS = { groups: [], onOpenGroup: () => {}, onGroupBeside: () => {}, onGroupError: () => {}, onMoveToGroup: () => {}, onPageMenu: () => {} };
 
 function page(id: string, pinned = false, sound: Partial<Pick<InAppBrowserTab, 'audible' | 'muted' | 'spaceId' | 'asleep' | 'private'>> = {}): InAppBrowserTab {
   return {
@@ -150,6 +150,45 @@ async function sleepingPage() {
     assert(opacity(button('Page b'), '.browser-rail__icon') === '1', 'Picking it wakes it, and the fade goes');
   }
   finally { rail.dispose(); }
+}
+
+async function pageIconMenu() {
+  const fixture = createFixtureRoot();
+  const selected: string[] = [];
+  const closed: string[] = [];
+  const menus: string[] = [];
+  const tabs = [page('pin', true), page('other', true), page('a', false, { asleep: true }), page('b', false, { private: true })];
+  const render = (peek: boolean) => flushSync(() => fixture.root.render(
+    <div className="browser-workspace" style={{ '--browser-rail-width': '40px' } as CSSProperties}>
+      <BrowserRail {...NO_GROUPS} state={{ tabs, activeTabId: 'pin', spaces: [WORK], linksSpace: null }} peek={peek} onPeek={() => {}} error={null}
+        places={null} tools={null} onClosePrivate={() => {}} onNewPage={() => {}} onSelect={id => selected.push(id)} onPageMenu={id => menus.push(id)} onClose={id => closed.push(id)}
+        onRename={() => {}} onMove={() => {}} onMute={() => {}} />
+    </div>,
+  ));
+  try {
+    render(false);
+    const icon = button('Page a, sleeping');
+    assert(document.querySelector('.browser-rail__close') === null, 'Folded icons have no separate close button');
+    const rightClick = (target: Element) => {
+      const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 });
+      target.dispatchEvent(event);
+      assert(event.defaultPrevented, 'The page menu replaces the default context menu');
+    };
+    rightClick(element('.browser-rail__icon', icon));
+    rightClick(button('Page other (pinned)'));
+    assert(menus.join() === 'a,other' && !selected.length && !closed.length, 'Right-click targets sleeping and pinned pages without opening or closing them');
+    icon.click();
+    assert(selected.join() === 'a', 'A left click still selects the page');
+    render(true);
+    rightClick(element('.browser-rail__label', button('Page b')));
+    assert(menus.join() === 'a,other,b', 'Right-click on the expanded name opens the same menu');
+    button('Close Page a').click();
+    button('Close Page b').click();
+    assert(row('other').querySelector('.browser-rail__close') === null, 'A hidden pin cannot be minimized again');
+    button('Minimize Page pin').click();
+    assert(closed.join() === 'a,b,pin' && selected.join() === 'a', 'The expanded rows keep their Close and Minimize buttons');
+  }
+  finally { fixture.dispose(); }
 }
 
 async function privateGroup() {
@@ -706,7 +745,7 @@ async function groupsInRail() {
   const live = { ...page('acme', true, { spaceId: slack.id }), url: 'https://app.slack.com/client/T1/C1', title: '#release (Channel) - Acme - 2 new items - Slack', type: 'slack' as const };
   const out = { ...page('side', true, { spaceId: slack.id }), url: 'https://slack.com/signin', title: 'Sign in | Slack', type: 'slack' as const };
   const render = (peek: boolean, groups: BrowserGroup[]) => flushSync(() => fixture.root.render(
-    <BrowserRail groups={groups} onOpenGroup={id => opened.push(id)} onGroupBeside={() => {}} onGroupError={() => {}} onMoveToGroup={(id, group) => moved.push(`${id} ${group}`)}
+    <BrowserRail groups={groups} onOpenGroup={id => opened.push(id)} onGroupBeside={() => {}} onGroupError={() => {}} onPageMenu={() => {}} onMoveToGroup={(id, group) => moved.push(`${id} ${group}`)}
       state={{ tabs: [page('a'), live, out], activeTabId: null, spaces: [WORK], linksSpace: null }} peek={peek} onPeek={() => {}} error={null} places={null} tools={null}
       onClosePrivate={() => {}} onNewPage={() => {}} onSelect={() => {}} onClose={() => {}} onRename={() => {}} onMove={() => {}} onMute={() => {}} />));
   const groups = [{ space: slack, pages: [live, out], loose: [] }, { space: docs, pages: [], loose: [] }];
@@ -828,6 +867,7 @@ export const run = () => runScenarios([
   ['⌥↑ and ⌥↓ move a page with the keyboard', moveWithKeys],
   ['A page playing sound shows a speaker that mutes it', soundMark],
   ['A sleeping page fades its name and says so in its tooltip', sleepingPage],
+  ['Right-clicking a page icon or name opens its menu without selecting the page', pageIconMenu],
   ['Private pages sit in their own group at the end, with a count and Close all', privateGroup],
   ['A group is a square of its pages in the column, ringed for new items or a sign-in, with a menu, opens even when empty, and takes a page dropped on it', groupsInRail],
   ['The Mac lists its Cloud host under its server and opens the host’s own window; that window names the host at the top', cloudHost],

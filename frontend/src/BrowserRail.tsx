@@ -40,6 +40,7 @@ type Props = {
   /** Closes every private page, which ends the private session. */
   onClosePrivate: () => void;
   onSelect: (id: string) => void;
+  onPageMenu: (id: string) => void;
   onClose: (id: string) => void;
   onRename: (id: string, name: string) => void;
   /** Puts a page before another, or at the end of its group when `before` is null. */
@@ -62,7 +63,7 @@ const readFolded = (): string[] => {
 };
 const saveFolded = (ids: string[]) => { try { localStorage.setItem(FOLDED_KEY, JSON.stringify(ids)); } catch { /* the fold is a preference */ } };
 
-function PageRow({ tab, space, active, expanded, dropBefore, onSelect, onClose, onRename, onMute, onKeyMove, drag }: {
+function PageRow({ tab, space, active, expanded, dropBefore, onSelect, onPageMenu, onClose, onRename, onMute, onKeyMove, drag }: {
   tab: InAppBrowserTab;
   /** The page's space, named in its tooltip when there is more than one. */
   space: string | null;
@@ -70,6 +71,7 @@ function PageRow({ tab, space, active, expanded, dropBefore, onSelect, onClose, 
   expanded: boolean;
   dropBefore: boolean;
   onSelect: (id: string) => void;
+  onPageMenu: (id: string) => void;
   onClose: (id: string) => void;
   onRename: (id: string, name: string) => void;
   onMute: (id: string, muted: boolean) => void;
@@ -85,6 +87,7 @@ function PageRow({ tab, space, active, expanded, dropBefore, onSelect, onClose, 
         ? <span className="browser-rail__page"><PageIcon tab={tab} /><input className="browser-rail__rename" {...rename.inputProps} aria-label="Page name" /></span>
         : <>
           <button type="button" className="browser-rail__page" onClick={() => onSelect(tab.id)} onKeyDown={onKeyMove}
+            onContextMenu={event => { event.preventDefault(); onPageMenu(tab.id); }}
             title={`${label}\n${[space, host(tab.url), tab.pinned ? 'pinned' : null, tab.asleep ? 'sleeping' : null].filter(Boolean).join(' · ')}\nDrag or press ⌥↑ ⌥↓ to move`}
             aria-label={`${label}${tab.pinned ? ' (pinned)' : ''}${tab.asleep ? ', sleeping' : ''}`}
             aria-current={active ? 'page' : undefined}>
@@ -98,14 +101,16 @@ function PageRow({ tab, space, active, expanded, dropBefore, onSelect, onClose, 
           </button>}
           {expanded && <button type="button" className="browser-rail__tool" onClick={rename.start}
             title="Rename this page" aria-label={`Rename ${label}`}><Pencil size={14} /></button>}
-          {expanded && <button type="button" className="browser-rail__tool browser-rail__close" onClick={() => onClose(tab.id)}
-            title={tab.pinned ? 'Minimize page and keep pin' : 'Close page'} aria-label={`${tab.pinned ? 'Minimize' : 'Close'} ${label}`}><X size={14} /></button>}
+          {expanded && (!tab.pinned || active) && <button type="button" className="browser-rail__tool browser-rail__close" onClick={() => onClose(tab.id)}
+            title={tab.pinned ? 'Minimize page and keep pin' : 'Close page'} aria-label={`${tab.pinned ? 'Minimize' : 'Close'} ${label}`}>
+            <X size={14} aria-hidden="true" />
+          </button>}
         </>}
     </div>
   );
 }
 
-export default function BrowserRail({ state, groups, onOpenGroup, onGroupBeside, onGroupError, peek, onPeek, error, places, tools, onNewPage, onClosePrivate, onSelect, onClose, onRename, onMove, onMoveToGroup, onMute }: Props) {
+export default function BrowserRail({ state, groups, onOpenGroup, onGroupBeside, onGroupError, peek, onPeek, error, places, tools, onNewPage, onClosePrivate, onSelect, onPageMenu, onClose, onRename, onMove, onMoveToGroup, onMute }: Props) {
   const [dragging, setDragging] = useState<string | null>(null);
   const expanded = peek;
   const rail = useRef<HTMLDivElement>(null);
@@ -183,7 +188,8 @@ export default function BrowserRail({ state, groups, onOpenGroup, onGroupBeside,
       <PageRow key={tab.id} tab={tab} space={tab.private ? 'Private' : state.spaces.length < 2 ? null : state.spaces.find(space => space.id === tab.spaceId)?.name ?? null}
         active={state.activeTabId === tab.id} expanded={expanded}
         dropBefore={dragging !== null && drop?.before === tab.id}
-        onSelect={onSelect} onClose={onClose} onRename={onRename} onMute={onMute} onKeyMove={keyMove}
+        onSelect={onSelect} onPageMenu={id => { setTip(null); onPageMenu(id); }} onClose={onClose}
+        onRename={onRename} onMute={onMute} onKeyMove={keyMove}
         drag={{
           onDragStart: event => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', tab.url); setDragging(tab.id); },
           onDragEnd: finish,
