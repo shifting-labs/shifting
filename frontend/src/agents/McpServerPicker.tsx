@@ -96,6 +96,7 @@ function PickerCard({ workspaceId, laneId, selected, onChange, disabled }: {
           : kind === 'waiting' ? 'Waiting' : row?.word ?? 'Checking'}</span>
         {action && <Button variant={action === 'Cancel' ? 'ghost' : 'outline'} size="sm" className="agt-action" type="button" disabled={lanes.isPending(server.id, laneId)}
           aria-label={`${action} ${server.name}`} onClick={() => void lanes.act(server.id, laneId, action)}>{action}</Button>}
+        {kind === 'signin' && row?.detail && <div role="alert" className="agt-mcp-reason">{row.detail}</div>}
       </div>;
     })}
     {availableSelection && availableSelection.length < selected.length && <Button variant="outline" size="sm" className="agt-action" type="button" disabled={saving || disabled}

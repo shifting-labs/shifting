@@ -27,9 +27,11 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
@@ -39,7 +41,10 @@ import java.util.concurrent.Future;
 import java.util.function.Supplier;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
+import static java.util.function.Function.identity;
 
 /**
  * Each agent account's own view of the MCP servers: whether it connects and is signed in, and its sign-ins, which the agent makes and
@@ -67,27 +72,35 @@ public class McpLanes
     /** Every agent account's status for the servers, or for one account; accounts are checked side by side. */
     public List<McpLaneView> status(List<String> serverIds, Optional<AgentLaneId> only)
     {
-        List<McpServer> definitions = serverIds.stream().map(servers::definition).collect(toImmutableList());
+        Map<String, McpServer> definitions = serverIds.stream().distinct().collect(toImmutableMap(identity(), servers::definition));
         List<AgentLaneId> checked = only.map(lane -> (List<AgentLaneId>) ImmutableList.of(lane)).orElseGet(lanes::lanes);
-        List<Future<McpLaneView>> views = checked.stream().map(lane -> checks.submit(() -> view(lane, serverIds, definitions))).collect(toImmutableList());
+        List<Future<McpLaneView>> views = checked.stream().map(lane -> checks.submit(() -> view(lane, definitions))).collect(toImmutableList());
         return views.stream().map(McpLanes::join).collect(toImmutableList());
     }
 
-    private McpLaneView view(AgentLaneId lane, List<String> serverIds, List<McpServer> definitions)
+    private McpLaneView view(AgentLaneId lane, Map<String, McpServer> definitions)
     {
         String label = lanes.label(lane);
+        // A separate probe started during sign-in can return "needs auth" after the agent has connected, ending the browser poll too soon.
+        Set<String> serverIds = definitions.keySet();
+        Set<String> pending = serverIds.stream().filter(id -> waiting.containsKey(new SignInKey(id, lane))).collect(toImmutableSet());
+        List<McpServer> toCheck = serverIds.stream().filter(id -> !pending.contains(id)).map(definitions::get).collect(toImmutableList());
         List<McpServerStatus> found;
         try {
-            found = lanes.require(lane).mcpStatus(definitions);
+            found = toCheck.isEmpty() ? ImmutableList.of() : lanes.require(lane).mcpStatus(toCheck);
         }
         catch (RuntimeException failure) {
             // An agent that is not installed or signed in checks nothing; Settings shows why instead of a row per server.
             return new McpLaneView(lane.value(), label, McpLaneView.agent(lane), Optional.of(failure.getMessage()), ImmutableList.of());
         }
         ImmutableList.Builder<McpLaneView.Server> rows = ImmutableList.builder();
-        for (int index = 0; index < serverIds.size(); index++) {
-            String serverId = serverIds.get(index);
-            McpServerStatus status = found.get(index);
+        Iterator<McpServerStatus> statuses = found.iterator();
+        for (String serverId : serverIds) {
+            if (pending.contains(serverId)) {
+                rows.add(new McpLaneView.Server(serverId, McpLaneView.State.WAITING, Optional.empty(), ImmutableList.of()));
+                continue;
+            }
+            McpServerStatus status = statuses.next();
             SignInKey key = new SignInKey(serverId, lane);
             McpLaneView.State state = waiting.containsKey(key) && status.state() != McpServerStatus.State.CONNECTED
                     ? McpLaneView.State.WAITING : McpLaneView.State.valueOf(status.state().name());
@@ -105,15 +118,15 @@ public class McpLanes
         McpSignIn signIn = agentCall(() -> lanes.require(lane).mcpSignIn(definition));
         SignInKey key = new SignInKey(serverId, lane);
         waiting.put(key, signIn);
-        signIn.result().whenComplete((_, failure) -> {
-            // A cancelled sign-in left the map before it failed, so only one the agent gave up on keeps its reason.
-            if (waiting.remove(key, signIn) && failure != null) {
+        signIn.result().whenComplete((status, failure) -> {
+            if (!waiting.remove(key, signIn)) {
+                return;
+            }
+            if (failure != null) {
                 failed.put(key, (failure instanceof CompletionException && failure.getCause() != null ? failure.getCause() : failure).getMessage());
             }
-        });
-        // The page that started it may be gone by now; what a finished sign-in sets in motion must not depend on it.
-        signIn.result().thenAccept(status -> {
-            if (status.state() == McpServerStatus.State.CONNECTED) {
+            else if (status.state() == McpServerStatus.State.CONNECTED) {
+                // Listeners can now check the saved sign-in, even if the page that started it is gone.
                 events.publishEvent(new McpSignedIn(serverId, lane));
             }
         });

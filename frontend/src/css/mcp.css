@@ -73,6 +73,8 @@
 .agt-mcp-grow { flex: 1; min-width: 0; }
 .agt-mcp-pick { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 8px; border-radius: var(--radius-sm); }
 .agt-mcp-pick:hover { background: var(--fill); }
+.agt-mcp-pick:has(.agt-mcp-reason) { flex-wrap: wrap; }
+.agt-mcp-reason { flex-basis: 100%; overflow-wrap: anywhere; font-size: var(--font-size-sm); color: var(--warning-text); }
 .agt-mcp-label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .agt-mcp-cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agt-mcp-state { display: inline-flex; flex: none; align-items: center; gap: 4px; color: var(--muted-foreground); font-size: 12px; }

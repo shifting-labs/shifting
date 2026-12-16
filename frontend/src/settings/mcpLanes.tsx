@@ -116,16 +116,35 @@ export function useMcpLanes(serverIds: string[] | null, laneId?: string) {
   useEffect(() => {
     if (waiting === '') return;
     let active = true;
-    let timer: ReturnType<typeof setTimeout>;
+    const retried = new Set<string>();
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
+      // Returning from the browser can wake the poll early. Keep only one check in flight so an older answer cannot win.
+      if (timer === undefined) return;
+      clearTimeout(timer);
+      timer = undefined;
       await Promise.all(waiting.split(',').map(pair => {
         const [serverId, lane] = pair.split(' ');
-        return window.bridge.getMcpLanes([serverId], lane).then(rows => { if (active) merge(rows); }, () => {});
+        return window.bridge.getMcpLanes([serverId], lane).then(rows => {
+          if (!active) return;
+          // Give a fresh agent process one more check to see the saved login. Show an explicit failure immediately.
+          const server = rows[0]?.servers[0];
+          if (server?.state === 'SIGN_IN_NEEDED' && !server.detail && !retried.has(pair)) {
+            retried.add(pair);
+            return;
+          }
+          merge(rows);
+        }, () => {});
       }));
       if (active) timer = setTimeout(poll, WAIT_POLL_MS);
     };
     timer = setTimeout(poll, WAIT_POLL_MS);
-    return () => { active = false; clearTimeout(timer); };
+    window.addEventListener('focus', poll);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      window.removeEventListener('focus', poll);
+    };
   }, [waiting, merge]);
 
   const act = useCallback(async (serverId: string, lane: string, action: LaneAction) => {

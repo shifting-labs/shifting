@@ -40,6 +40,7 @@ export async function run() {
     callbackPort: null, hasEnvironment: false, hasToken: true, allRepositories: false, workspaceIds: [workspace.id] }];
   // What each account would answer for each server; the fake agents change it as the person signs in and out.
   const states = new Map<string, McpLaneState>([['observability claude', 'FAILED'], ['observability codex', 'SIGN_IN_NEEDED']]);
+  let signInFailure: string | null = null;
   const state = (serverId: string, laneId: string) => states.get(`${serverId} ${laneId}`) ?? 'CONNECTED';
   const calls: string[] = [];
   let scope: string | undefined;
@@ -47,7 +48,7 @@ export async function run() {
   const lanes = (serverIds: string[], only?: string): McpLaneDto[] => ACCOUNTS.filter(([laneId]) => only === undefined || laneId === only)
     .map(([laneId, label, agent]) => ({ laneId, label, agent, unavailable: null, servers: serverIds.map(serverId => {
       const found = agent === 'ANTIGRAVITY' ? 'UNKNOWN' : state(serverId, laneId);
-      return { serverId, state: found, detail: found === 'FAILED' ? REFUSED : null, tools: found === 'CONNECTED' ? TOOLS : [] };
+      return { serverId, state: found, detail: found === 'FAILED' ? REFUSED : found === 'SIGN_IN_NEEDED' ? signInFailure : null, tools: found === 'CONNECTED' ? TOOLS : [] };
     }) }));
   const bridge: Partial<Bridge> = {
     // IPC hands back fresh rows on every read.
@@ -88,6 +89,12 @@ export async function run() {
     button('Sign in Claude').click();
     await until(() => document.body.textContent?.includes('Waiting for the browser') === true, 'A sign-in waits for the browser');
     assert(calls.includes('sign in docs claude'), 'Sign in asks the account\'s own agent');
+    states.set('docs claude', 'SIGN_IN_NEEDED');
+    timers.tick(); await settle();
+    timers.tick();
+    await until(() => document.querySelector('button[aria-label="Sign in Claude"]') !== null, 'An unsaved sign-in stops polling after one retry');
+    button('Sign in Claude').click();
+    await until(() => document.body.textContent?.includes('Waiting for the browser') === true, 'Sign-in can be started again');
     states.set('docs claude', 'CONNECTED');
     timers.tick();
     await until(() => document.querySelector('button[aria-label="Sign out Claude"]') !== null, 'The page notices when the browser sign-in finishes');
@@ -137,6 +144,39 @@ export async function run() {
   element<HTMLInputElement>('input[type=checkbox]', picker).click(); await settle();
   assert(chosen.length === 0, 'Removing the last pick returns an explicit empty selection');
   document.body.click();
+
+  const claude = document.body.appendChild(document.createElement('section'));
+  createRoot(claude).render(<McpServerPicker workspaceId={workspace.id} laneId="claude" selected={[]} onChange={ids => { chosen = ids; }} disabled={false} />);
+  await settle();
+  const polling = controlTimers(WAIT_POLL_MS);
+  try {
+    button('MCP servers, 0 selected', claude).click();
+    await until(() => claude.querySelector('[aria-label="Sign in docs-search"]') !== null, 'Claude needs to sign in from the composer');
+    button('Sign in docs-search', claude).click();
+    await until(() => claude.textContent?.includes('Waiting') === true, 'The picker waits for Claude');
+    states.set('docs claude', 'SIGN_IN_NEEDED');
+    signInFailure = 'Claude could not sign in to docs-search: client authentication failed';
+    window.dispatchEvent(new Event('focus'));
+    await until(() => claude.textContent?.includes('client authentication failed') === true, 'The picker shows why Claude could not finish after the browser returned');
+    const check = element<HTMLInputElement>('input[type=checkbox]', claude);
+    assert(check.disabled, 'A browser callback alone does not make the server usable');
+
+    button('Sign in docs-search', claude).click();
+    await until(() => claude.textContent?.includes('Waiting') === true, 'Retry starts a new sign-in');
+    window.dispatchEvent(new Event('focus'));
+    await settle();
+    assert(check.disabled && !claude.textContent?.includes('client authentication failed'), 'The previous failure clears while Claude finishes');
+    signInFailure = null;
+    states.set('docs claude', 'SIGN_IN_NEEDED');
+    polling.tick(); await settle();
+    assert(claude.textContent?.includes('Waiting'), 'One fresh process missing the sign-in does not end the browser poll');
+    states.set('docs claude', 'CONNECTED');
+    polling.tick();
+    await until(() => claude.textContent?.includes('12 tools') === true, 'The open picker finds the tools after the browser closes');
+    check.click(); await settle();
+    assert(chosen.join() === 'docs', 'The signed-in server can be selected without reopening the composer');
+  }
+  finally { polling.restore(); }
 
   // /mcp opens the same picker from either composer instead of sending the words.
   const sent: string[] = [];
