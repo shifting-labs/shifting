@@ -101,6 +101,47 @@ it('makes each call inside the page, to the page\'s own origin, with the token t
   expect(code).not.toMatch(/acme\.slack\.com|xox/);
 });
 
+it('shows the current workspace icon across channel changes and clears it when leaving Slack', async () => {
+  const page = slackPage();
+  const setIcon = vi.fn();
+  reader().watch(page as unknown as WebContents, 'g', setIcon);
+  const icon = 'https://avatars.slack-edge.com/team-88.png';
+  answers['team.info'] = ({ team }) => ({ ok: true, team: { id: team, icon: { image_44: 'https://avatars.slack-edge.com/team-44.png', image_88: icon } } });
+  page.emit('did-finish-load');
+  await vi.waitFor(() => expect(setIcon).toHaveBeenLastCalledWith(icon));
+  page.url = 'https://app.slack.com/client/T1/C2';
+  page.emit('did-navigate-in-page');
+  expect(calls).toEqual([{ method: 'team.info', params: { team: 'T1' } }]);
+  expect(setIcon).toHaveBeenLastCalledWith(icon);
+  page.url = 'https://slack.com/signin';
+  page.emit('did-navigate');
+  page.emit('did-finish-load');
+  expect(setIcon).toHaveBeenLastCalledWith(undefined);
+  expect(calls).toHaveLength(1);
+});
+
+it('ignores a late icon from the previous workspace and skips default and untrusted images', async () => {
+  const page = slackPage();
+  const setIcon = vi.fn();
+  reader().watch(page as unknown as WebContents, 'g', setIcon);
+  const late = Promise.withResolvers<unknown>();
+  const icon = 'https://avatars.slack-edge.com/team.png';
+  answers['team.info'] = ({ team }) => team === 'T1' ? late.promise : { ok: true, team: { id: team, icon: {
+    image_88: 'https://avatars.slack-edge.com.example.com/other.png', image_68: icon, image_default: team === 'T3',
+  } } };
+  page.emit('did-finish-load');
+  page.url = 'https://app.slack.com/client/T2/C1';
+  page.emit('did-navigate-in-page');
+  await vi.waitFor(() => expect(setIcon).toHaveBeenLastCalledWith(icon));
+  late.resolve({ ok: true, team: { id: 'T1', icon: { image_88: 'https://avatars.slack-edge.com/old.png' } } });
+  await new Promise(resolve => setImmediate(resolve));
+  expect(setIcon).toHaveBeenLastCalledWith(icon);
+  page.url = 'https://app.slack.com/client/T3/C1';
+  page.emit('did-navigate-in-page');
+  await new Promise(resolve => setImmediate(resolve));
+  expect(setIcon).toHaveBeenLastCalledWith(undefined);
+});
+
 it('sends what a live page\'s stream holds, named, once the page has loaded, and catches up when its connection opens again', async () => {
   vi.useFakeTimers();
   try {

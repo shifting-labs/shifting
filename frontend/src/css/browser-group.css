@@ -12,14 +12,15 @@
  * new items, amber while the page waits for a sign-in, and a dark outer ring, clear of it, for the page in front.
  */
 /* No scrolling, since a scroller would clip the menus that open to its right; a short window draws smaller tiles so 8 still fit. */
-.group-rail { flex: none; width: 72px; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 12px 0; border-right: 1px solid var(--border); background: var(--sidebar); }
-.group-rail__name { width: 64px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; text-align: center; font-size: 11px; font-weight: 600; line-height: 14px; }
+.group-rail { flex: none; width: 56px; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 12px 4px; border-right: 1px solid var(--border); background: var(--sidebar); }
+.group-rail__name { width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; text-align: center; font-size: 11px; font-weight: 600; line-height: 14px; }
 .group-rail__sep { flex: none; width: 28px; height: 1px; background: var(--border); }
 .group-rail__pages { display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .group-rail__tile { position: relative; }
 .group-rail__page { --ring-gap: var(--sidebar); display: grid; width: 40px; height: 40px; padding: 0; place-items: center; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; background: var(--background); }
 .group-rail__page .space-tile { width: 100%; height: 100%; flex-basis: auto; border-radius: 0; font-size: 16px; }
-.group-rail__page img { width: 20px; height: 20px; }
+.group-rail__page > img { width: 100%; height: 100%; object-fit: cover; }
+.group-rail__page .browser-rail__icon img { width: 20px; height: 20px; }
 .group-rail__page:hover { border-color: var(--muted-foreground); }
 .group-rail__page.is-unread { box-shadow: 0 0 0 2px var(--info); }
 .group-rail__page.is-out { box-shadow: 0 0 0 2px var(--warning); }

@@ -742,7 +742,8 @@ async function groupsInRail() {
   const moved: string[] = [];
   const slack = { id: 'g-slack', name: 'Slack', group: true as const };
   const docs = { id: 'g-docs', name: 'Docs', group: true as const };
-  const live = { ...page('acme', true, { spaceId: slack.id }), url: 'https://app.slack.com/client/T1/C1', title: '#release (Channel) - Acme - 2 new items - Slack', type: 'slack' as const };
+  const live = { ...page('acme', true, { spaceId: slack.id }), url: 'https://app.slack.com/client/T1/C1', title: '#release (Channel) - Acme - 2 new items - Slack',
+    type: 'slack' as const, workspaceIcon: 'https://avatars.slack-edge.com/team.png' };
   const out = { ...page('side', true, { spaceId: slack.id }), url: 'https://slack.com/signin', title: 'Sign in | Slack', type: 'slack' as const };
   const render = (peek: boolean, groups: BrowserGroup[]) => flushSync(() => fixture.root.render(
     <BrowserRail groups={groups} onOpenGroup={id => opened.push(id)} onGroupBeside={() => {}} onGroupError={() => {}} onPageMenu={() => {}} onMoveToGroup={(id, group) => moved.push(`${id} ${group}`)}
@@ -753,6 +754,7 @@ async function groupsInRail() {
     render(false, groups);
     const slackRow = button('Slack group, new messages, needs signing in');
     assert(slackRow.querySelectorAll('.group-tile__mini').length === 4, 'Folded, a group is a square of four page marks');
+    assert(element<HTMLImageElement>('.group-tile__mini img', slackRow).src === live.workspaceIcon, 'The group preview shows its Slack workspace icon');
     assert(slackRow.querySelector('.group-row__icon.is-unread') !== null, 'New items in one of its pages ring it blue, ahead of the sign-in');
     assert(getComputedStyle(element('.group-row__icon.is-unread .group-tile')).boxShadow !== 'none', 'The ring is drawn');
     assert(!/\d/.test(slackRow.textContent ?? ''), 'The tile shows no number');

@@ -55,9 +55,14 @@ function read(tab: InAppBrowserTab): boolean {
   return PAGE_TYPES[tab.type].live && fitsType(tab.type, tab.url);
 }
 
-/** A page's mark in its group: the workspace's tile for a page Shifting reads, else the site's icon. */
+/** Slack's workspace icon, falling back to its letter if the image is missing or fails to load. */
 function PageMark({ tab }: { tab: InAppBrowserTab }) {
-  return read(tab) ? <WorkspaceTile name={groupPageName(tab)} /> : <PageIcon tab={tab} />;
+  const [failed, setFailed] = useState<string>();
+  if (!read(tab)) return <PageIcon tab={tab} />;
+  const icon = tab.workspaceIcon;
+  return icon && icon !== failed
+    ? <img src={icon} alt="" referrerPolicy="no-referrer" draggable={false} onError={() => setFailed(icon)} />
+    : <WorkspaceTile name={groupPageName(tab)} />;
 }
 
 function StateIcon({ state }: { state: GroupPageState }) {

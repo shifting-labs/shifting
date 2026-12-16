@@ -857,7 +857,8 @@ async function pageDialogs() {
 async function groupRail() {
   const team = { id: 'g-team', name: 'Team chat', group: true as const };
   const slack = (id: string, url: string, title: string) => ({ ...page, id, spaceId: team.id, pinned: true, url, title, type: 'slack' as const });
-  const acme = slack('acme', 'https://app.slack.com/client/T1/C1', '#release (Channel) - Acme - Slack');
+  const workspaceIcon = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="88" height="88"><circle cx="44" cy="44" r="44"/></svg>';
+  const acme = { ...slack('acme', 'https://app.slack.com/client/T1/C1', '#release (Channel) - Acme - Slack'), workspaceIcon };
   const north = slack('north', 'https://app.slack.com/client/T2/C1', '#design (Channel) - Northwind - 3 new items - Slack');
   const side = slack('side', 'https://slack.com/signin', 'Sign in | Slack');
   const docs = { ...page, spaceId: team.id, pinned: true };
@@ -877,6 +878,13 @@ async function groupRail() {
     assert(document.querySelector('[aria-label="Pin page"], [aria-label="Unpin page"], [aria-label="Close page"], [aria-label="Minimize page"]') === null,
       'A group page has no Pin and no Close');
     const tiles = [...document.querySelectorAll<HTMLButtonElement>('.group-rail__page')];
+    const avatar = element<HTMLImageElement>('img', tiles[0]);
+    await avatar.decode();
+    assert(element('.group-rail').offsetWidth === 56 && tiles[0].offsetWidth === 40, 'The narrower rail keeps full-size workspace buttons');
+    assert(avatar.getAttribute('src') === workspaceIcon && avatar.width === tiles[0].clientWidth && avatar.height === tiles[0].clientHeight, 'The workspace icon fills its tile');
+    assert(tiles[1].textContent === 'N', 'A workspace without an icon uses its letter');
+    avatar.dispatchEvent(new Event('error'));
+    await until(() => tiles[0].textContent === 'A', 'A failed workspace image falls back to its letter');
     const names = tiles.map(tile => tile.getAttribute('aria-label')).join(' | ');
     assert(names === 'Acme · Slack · Live | Northwind · Slack · Live · 3 new | Sign in to Slack · Slack · Signed out | Docs · Plain',
       `Each tile says its name, type, state and new items: ${names}`);
