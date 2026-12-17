@@ -439,8 +439,8 @@ async function sharedReviewEditor(): Promise<void> {
           onAskAgent={async () => { throw new Error('Reference editor must not submit'); }} /></div>
         <div><ReviewComposer repository="owner/repo" value={value} onChange={setValue} busy={busy}
           placeholder="Ask about this implementation…" ariaLabel="Review question" primaryLabel={outgoing ? 'Post now' : 'Ask agent'}
-          outgoing={outgoing ? 'Posts to GitHub on Example.java R12–R13' : null}
-          suggestion={{ startLine: 12, lines: ['old first', 'old second'] }}
+          outgoing={outgoing ? 'Posts to GitHub on Example.java R9999–R10000' : null}
+          suggestion={{ startLine: 9999, lines: ['old first', 'old second'] }}
           onSubmit={() => { submissions.push({ outgoing, body: value }); }} onCancel={() => { cancellations++; }} /></div>
       </>;
     };
@@ -517,13 +517,19 @@ async function sharedReviewEditor(): Promise<void> {
         && editor.querySelector<HTMLButtonElement>('[aria-label="Bold"]')?.disabled === true,
       'A busy request must disable editing and duplicate actions like the diff editor');
       render(false, true); await settle();
-      const suggestion = '```suggestion\nnew value\n```';
+      const suggestion = '```suggestion\naLongReplacementValueThatMustWrapInsideThePreview\n```';
       changeInput(input, suggestion); await settle();
       textButton('Preview', editor).click(); await settle();
-      const preview = editor.querySelector('.pull-diff-review__preview');
-      assert(preview?.querySelectorAll('.md-suggestion__row.is-del').length === 2
-        && preview.querySelector('.md-suggestion__number')?.textContent === '12', 'Outgoing preview must preserve the exact two-line suggestion base');
-      assert(editor.textContent?.includes('Posts to GitHub on Example.java R12–R13') === true && submissions.length === 1,
+      const preview = fixtureElement('.pull-diff-review__preview .md-suggestion', editor);
+      const numbers = preview.querySelectorAll('.md-suggestion__row.is-del .md-suggestion__number');
+      assert(numbers.length === 2 && numbers[0].textContent === '9999' && numbers[1].textContent === '10000',
+        'Outgoing preview must preserve the exact two-line suggestion base');
+      const digits = document.createRange();
+      digits.selectNodeContents(numbers[1]);
+      assert(digits.getClientRects().length === 1 && digits.getBoundingClientRect().left >= numbers[1].getBoundingClientRect().left,
+        `The full line number must fit on one line inside the gutter at ${width}px`);
+      assert(preview.scrollWidth <= preview.clientWidth, `Suggested code must wrap inside the preview at ${width}px`);
+      assert(editor.textContent?.includes('Posts to GitHub on Example.java R9999–R10000') === true && submissions.length === 1,
         'Opening an outgoing preview must retain its target without publishing');
       const notice = editor.querySelector<HTMLElement>('.agr-composer__outgoing');
       const actions = editor.querySelector('footer');

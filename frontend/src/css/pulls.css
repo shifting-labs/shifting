@@ -818,10 +818,10 @@
 .markdown-body .md-code-block pre code.hljs { overflow: visible; background: transparent; padding: 0; }
 .md-suggestion { overflow: hidden; margin: 14px 0; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--background); }
 .md-suggestion__header { border-bottom: 1px solid var(--border); background: var(--muted); color: var(--foreground); padding: 6px 10px; font-size: 12px; }
-/* Fixed layout and wrapped source, like the diff viewer, so long lines never widen a narrow pane. */
-.markdown-body .md-suggestion__rows { width: 100%; min-width: 0; table-layout: fixed; border-collapse: collapse; font-family: var(--font-mono); font-size: var(--pr-code-font-size); line-height: 1.7; }
+/* Let the gutter grow to fit the widest line number while the source wraps. */
+.markdown-body .md-suggestion__rows { width: 100%; min-width: 0; border-collapse: collapse; font-family: var(--font-mono); font-size: var(--pr-code-font-size); line-height: 1.7; }
 .md-suggestion__number-column { width: 42px; }
-.markdown-body td.md-suggestion__number { border: 0; color: var(--muted-foreground); padding: 0 8px; font-size: 12px; text-align: right; vertical-align: top; user-select: none; }
+.markdown-body td.md-suggestion__number { border: 0; color: var(--muted-foreground); padding: 0 8px; font-size: 12px; text-align: right; vertical-align: top; white-space: nowrap; user-select: none; }
 .markdown-body td.md-suggestion__code { min-width: 0; border: 0; padding: 0 10px; overflow-wrap: anywhere; vertical-align: top; white-space: pre-wrap; word-break: break-word; }
 .md-suggestion__code > span { display: inline-block; width: 17px; user-select: none; }
 .md-suggestion__row.is-del > td { background: var(--diff-del); }
