@@ -21,6 +21,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -114,6 +115,26 @@ final class GitHubPaginator
         return paginateConditional(pat, pathTemplate, typeRef, Optional.empty(), uriVariables).values().orElseThrow();
     }
 
+    /** A partial or shifting page walk cannot establish that a write is missing. */
+    <T> List<T> paginateComplete(String pat, String pathTemplate, ParameterizedTypeReference<List<T>> typeRef, Function<T, Long> remoteId, Object... uriVariables)
+    {
+        ImmutableList.Builder<T> result = ImmutableList.builder();
+        Set<Long> seen = new HashSet<>();
+        boolean complete = forEachPage(MAX_PAGES, page -> fetchPage(pat, pathTemplate, typeRef, page, uriVariables), rows -> {
+            for (T row : rows) {
+                Long id = row == null ? null : remoteId.apply(row);
+                if (id == null || id <= 0 || !seen.add(id)) {
+                    throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub returned missing or repeated IDs while checking review delivery");
+                }
+            }
+            result.addAll(rows);
+        });
+        if (!complete) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub review history exceeded the pagination limit");
+        }
+        return result.build();
+    }
+
     /** Bounded list reads retain partial results; callers map each page before another request starts. */
     static <T> boolean forEachPage(int maxPages, IntFunction<List<T>> fetch, Consumer<List<T>> accept)
     {
@@ -138,13 +159,18 @@ final class GitHubPaginator
     <T> List<T> fetchPage(String pat, String pathTemplate, ParameterizedTypeReference<List<T>> typeRef, int page, Object... uriVariables)
     {
         return translating(() -> {
-            List<T> rows = get(gitHubRestClient, pat, u -> u.path(pathTemplate)
+            ResponseEntity<List<T>> response = get(gitHubRestClient, pat, u -> u.path(pathTemplate)
                     .queryParam("per_page", PAGE_SIZE)
                     .queryParam("page", page)
                     .build(uriVariables))
                     .retrieve()
-                    .body(typeRef);
-            return requireBody(rows, "Empty response from GitHub list endpoint");
+                    .toEntity(typeRef);
+            List<T> rows = requireBody(response.getBody(), "Empty response from GitHub list endpoint");
+            if (response.getStatusCode() != HttpStatus.OK || rows.size() > PAGE_SIZE
+                    || (rows.size() < PAGE_SIZE && response.getHeaders().getOrEmpty(HttpHeaders.LINK).stream().anyMatch(link -> link.contains("rel=\"next\"")))) {
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub returned an incomplete list page");
+            }
+            return rows;
         });
     }
 

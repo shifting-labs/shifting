@@ -454,15 +454,15 @@ class TestSqliteReviewStores
                 Optional.of("a".repeat(40)), OptionalLong.empty());
         ReviewDraftItem reply = new ReviewDraftItem("reply", ReviewDraftItem.Source.MANUAL, Optional.empty(), OptionalInt.empty(), REVIEW_TOOLS,
                 "RIGHT", 42, OptionalInt.empty(), "Reply to the existing discussion", true, Optional.empty(), Optional.empty(), OptionalLong.of(61));
-        reply = reply.withPublication(Optional.of(new ReviewPublication(
-                "attempt-2", ReviewPublication.State.UNCERTAIN, OptionalLong.empty(), OptionalLong.empty(), Optional.empty(), NOW.plusSeconds(11))));
+        ReviewPublication uncertain = new ReviewPublication("attempt-2", ReviewPublication.State.UNCERTAIN, OptionalLong.empty(), OptionalLong.empty(),
+                Optional.empty(), NOW.plusSeconds(11), Optional.of(new ReviewPublication.Send("viewer", Optional.of(HEAD_SHA), NOW.plusSeconds(8))));
+        reply = reply.withPublication(Optional.of(uncertain));
         ReviewDraft draft = ReviewDraft.empty("shifting/sample#7", "Shifting/Sample", 7, NOW)
                 .withSubmission(HEAD_SHA, NOW)
                 .withReview("Close, but the counter is wrong.", "REQUEST_CHANGES", NOW.plusSeconds(1))
                 .withItems(ImmutableList.of(manual, promoted, reply), NOW.plusSeconds(2))
                 .withSummaryFindings(ImmutableList.of("finding-pending"), ImmutableList.of("finding-posted"), NOW.plusSeconds(3))
-                .withReviewPublication(Optional.of(new ReviewPublication(
-                        "attempt-2", ReviewPublication.State.UNCERTAIN, OptionalLong.empty(), OptionalLong.empty(), Optional.empty(), NOW.plusSeconds(11))), NOW.plusSeconds(4));
+                .withReviewPublication(Optional.of(uncertain), NOW.plusSeconds(4));
 
         ReviewDraft saved = draftStore.save(draft);
         entityManager.clear();
@@ -540,6 +540,8 @@ class TestSqliteReviewStores
                 .withOfferedFindings(ImmutableList.of("removed-finding"), NOW)
                 .withReviewPublication(Optional.of(reserved), NOW));
         ReviewDraft retained = draftStore.save(original.withReview("Retained summary", "REQUEST_CHANGES", NOW.plusSeconds(1)));
+        NativeSql.update(entityManager, "UPDATE pr_review_draft SET items_json = json_remove(items_json, '$[2].publication.send'), "
+                + "review_publication_json = json_remove(review_publication_json, '$.send') WHERE id = ?", retained.id());
         entityManager.clear();
 
         ReviewDraft adopted = draftStore.find(repository.id(), 7).orElseThrow();

@@ -437,6 +437,15 @@ public class ReviewController
         return ReviewHttpModels.draft(publications.removeItem(pullRequests.prepareRead(route, repo, number), expectedVersion, itemId));
     }
 
+    @PostMapping("/drafts/check-delivery")
+    public ReviewHttpModels.DeliveryResponse checkDelivery(@RequestParam String repo, @RequestParam int number, @RequestParam long expectedVersion,
+            @RequestParam String expectedDraftId, @RequestParam boolean restoreMissing, @RequestParam Optional<String> moveToHead, PullRequestRoute route)
+    {
+        ReviewPublicationService.DeliveryCheck check = publications.checkDelivery(
+                pullRequests.prepareRead(route, repo, number), expectedVersion, expectedDraftId, restoreMissing, moveToHead);
+        return new ReviewHttpModels.DeliveryResponse(ReviewHttpModels.draft(check.draft()), check.canRestore(), check.moveToHead());
+    }
+
     @PostMapping("/drafts/items/{itemId}/confirm-not-posted")
     public ReviewHttpModels.DraftResponse confirmNotPosted(
             @RequestParam String repo,

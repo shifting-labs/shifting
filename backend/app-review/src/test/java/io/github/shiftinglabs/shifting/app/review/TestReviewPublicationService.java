@@ -15,17 +15,23 @@ package io.github.shiftinglabs.shifting.app.review;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import io.github.shiftinglabs.shifting.app.repository.github.GitHubPullRequestReadClient.ReviewHistory;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubRateLimitException;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingReadSession;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
+import io.github.shiftinglabs.shifting.core.domain.DiffCommit;
+import io.github.shiftinglabs.shifting.core.domain.DiffFile;
 import io.github.shiftinglabs.shifting.core.domain.InlineReviewComment;
+import io.github.shiftinglabs.shifting.core.domain.PrRawDetail;
+import io.github.shiftinglabs.shifting.core.domain.PrReviewState;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineComment;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelinePayload;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail.CiStatus;
+import io.github.shiftinglabs.shifting.core.domain.StoredPrDetail;
 import io.github.shiftinglabs.shifting.core.hosting.HostingAccess;
 import io.github.shiftinglabs.shifting.core.hosting.HostingCapabilities;
 import io.github.shiftinglabs.shifting.core.hosting.HostingInstance;
@@ -52,6 +58,9 @@ import io.github.shiftinglabs.shifting.core.review.ReviewStep;
 import io.github.shiftinglabs.shifting.core.review.ReviewValidation;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -976,6 +985,227 @@ class TestReviewPublicationService
         assertThatThrownBy(() -> service.editItem(ROUTE, after.version(), itemId, "Changed", true)).hasMessageContaining("unknown outcome");
         assertThatThrownBy(() -> service.removeItem(ROUTE, after.version(), itemId)).hasMessageContaining("unknown outcome");
         verify(pullRequests, times(1)).createReviewComment(eq(ROUTE), any(InlineReviewComment.class));
+    }
+
+    @Test
+    void oneCheckConfirmsTheReviewAndItsCommentsWithoutSendingAgain()
+    {
+        reviews.put(finding(FINDING_ID, 1, "src/A.java", 10, 10, "Rename this"));
+        ReviewDraft added = service.addFinding(ROUTE, 0, REVIEW_ID, FINDING_ID);
+        ReviewDraft draft = service.addManual(ROUTE, added.version(), manual("src/A.java", 20, "Rename this"));
+        ReviewDraft uncertain = failedSubmission(draft, "Looks good", "APPROVE");
+        when(pullRequests.readGitHubReviews(ROUTE)).thenReturn(new ReviewHistory(
+                ImmutableList.of(new PrReviewState(501L, "viewer", null, false, "APPROVED", NOW, "Looks good", null, REVIEWED_HEAD)),
+                ImmutableList.of(reviewThread(902, 20), reviewThread(901, 10))));
+
+        ReviewPublicationService.DeliveryCheck checked = service.checkDelivery(ROUTE, uncertain.version(), DRAFT_ID, false, Optional.empty());
+
+        assertThat(checked.canRestore()).isFalse();
+        assertThat(checked.draft().items()).allMatch(ReviewDraftItem::published)
+                .extracting(item -> item.publication().orElseThrow().remoteCommentId()).containsExactly(OptionalLong.of(901), OptionalLong.of(902));
+        assertThat(checked.draft().reviewPublication()).isEmpty();
+        assertThat(checked.draft().body()).isEmpty();
+        assertThat(checked.draft().event()).isEqualTo(ReviewDraft.DEFAULT_EVENT);
+        assertThat(checked.draft().submittedAt(REVIEWED_HEAD)).contains(NOW);
+        assertThat(reviews.findFinding(FINDING_ID)).map(ReviewFinding::state).contains(ReviewFinding.State.RESOLVED);
+        assertThat(service.draft(ROUTE)).isEqualTo(checked.draft());
+        verify(pullRequests).submitReview(eq(ROUTE), eq(PR_ID), any(), any(), any(), anyString());
+        verify(pullRequests, never()).createReviewComment(any(), any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "other,  true,  0, APPROVED, Looks good",
+            "viewer, false, 0, APPROVED, Looks good",
+            "viewer, true, -3600, APPROVED, Looks good",
+            "viewer, true,  0, COMMENTED, Looks good",
+            "viewer, true,  0, APPROVED, Different text",
+    })
+    void aDifferentReviewCannotConfirmAnApproval(String user, boolean sameCommit, int seconds, String state, String body)
+    {
+        ReviewDraft uncertain = failedSubmission(service.draft(ROUTE), "Looks good", "APPROVE");
+        PrReviewState other = new PrReviewState(501L, user, null, false, state, NOW.plusSeconds(seconds), body, null, sameCommit ? REVIEWED_HEAD : CURRENT_HEAD);
+        when(pullRequests.readGitHubReviews(ROUTE)).thenReturn(new ReviewHistory(ImmutableList.of(other), ImmutableList.of()));
+
+        assertThat(service.checkDelivery(ROUTE, uncertain.version(), DRAFT_ID, false, Optional.empty()).draft()).isEqualTo(uncertain);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void pendingAndAmbiguousCommentsStayBlocked(boolean pending)
+    {
+        ReviewDraft uncertain = failedSubmission(service.addManual(ROUTE, 0, manual("src/A.java", 10, "Rename this")), "", "COMMENT");
+        PrReviewState review = new PrReviewState(501L, "viewer", null, false, pending ? "PENDING" : "COMMENTED", pending ? null : NOW, "", null, REVIEWED_HEAD);
+        List<PrTimelineEvent> threads = pending ? ImmutableList.of(reviewThread(901, 10)) : ImmutableList.of(reviewThread(901, 10), reviewThread(902, 10));
+        when(pullRequests.readGitHubReviews(ROUTE)).thenReturn(new ReviewHistory(ImmutableList.of(review), threads));
+
+        ReviewPublicationService.DeliveryCheck checked = service.checkDelivery(ROUTE, uncertain.version(), DRAFT_ID, false, Optional.empty());
+
+        assertThat(checked.draft()).isEqualTo(uncertain);
+        assertThat(checked.canRestore()).isFalse();
+    }
+
+    @Test
+    void missingCommentsAndReviewReturnToPendingOnlyAfterAnExplicitRecheck()
+    {
+        ReviewDraft draft = service.addManual(ROUTE, 0, manual("src/A.java", 10, "Rename this"));
+        ReviewDraft uncertain = failedSubmission(draft, "Please fix this", "REQUEST_CHANGES");
+        when(pullRequests.readGitHubReviews(ROUTE)).thenReturn(new ReviewHistory(ImmutableList.of(), ImmutableList.of()));
+
+        ReviewPublicationService.DeliveryCheck checked = service.checkDelivery(ROUTE, uncertain.version(), DRAFT_ID, false, Optional.empty());
+        assertThat(checked.draft()).isEqualTo(uncertain);
+        assertThat(checked.canRestore()).isTrue();
+
+        ReviewDraft restored = service.checkDelivery(ROUTE, uncertain.version(), DRAFT_ID, true, Optional.empty()).draft();
+        assertThat(restored.items()).isEqualTo(draft.items());
+        assertThat(restored.reviewPublication()).isEmpty();
+        assertThat(restored.body()).isEqualTo("Please fix this");
+        assertThat(restored.event()).isEqualTo("REQUEST_CHANGES");
+        verify(pullRequests, times(2)).readGitHubReviews(ROUTE);
+        verify(pullRequests).submitReview(eq(ROUTE), eq(PR_ID), any(), any(), any(), anyString());
+    }
+
+    @Test
+    void aPartialReadConfirmsOnlyTheExactCommentAndNeverSharesOneReceipt()
+    {
+        ReviewDraft draft = service.addManual(ROUTE, 0, manual("src/A.java", 10, "Rename this"));
+        draft = service.addManual(ROUTE, draft.version(), manual("src/A.java", 20, "Rename this"));
+        draft = service.addManual(ROUTE, draft.version(), manual("src/A.java", 20, "Rename this"));
+        ReviewDraft uncertain = failedSubmission(draft, "", "COMMENT");
+        PrReviewState review = new PrReviewState(501L, "viewer", null, false, "COMMENTED", NOW, "", null, REVIEWED_HEAD);
+        when(pullRequests.readGitHubReviews(ROUTE)).thenReturn(new ReviewHistory(ImmutableList.of(review), ImmutableList.of(reviewThread(901, 10), reviewThread(902, 20))));
+
+        ReviewPublicationService.DeliveryCheck checked = service.checkDelivery(ROUTE, uncertain.version(), DRAFT_ID, true, Optional.empty());
+
+        assertThat(checked.canRestore()).isFalse();
+        assertThat(checked.draft().items()).extracting(item -> item.publication().orElseThrow().state())
+                .containsExactly(ReviewPublication.State.PUBLISHED, ReviewPublication.State.UNCERTAIN, ReviewPublication.State.UNCERTAIN);
+        assertThat(checked.draft().lastSubmission()).isEmpty();
+    }
+
+    @Test
+    void theSummaryCanTravelWithAnOlderBatchWhileTheSubmissionBelongsToTheViewedHead()
+    {
+        ReviewDraft draft = service.addManual(ROUTE, 0, manual("src/A.java", 10, "Rename this"));
+        when(pullRequests.getPullRequestDetail(ROUTE)).thenReturn(detail());
+        when(pullRequests.submitReview(eq(ROUTE), eq(PR_ID), eq("COMMENT"), eq("Comments"), any(), eq(REVIEWED_HEAD)))
+                .thenThrow(new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR));
+        assertThatThrownBy(() -> service.submit(ROUTE, draft.version(), "Comments", "COMMENT", CURRENT_HEAD)).isInstanceOf(ResponseStatusException.class);
+        PrReviewState review = new PrReviewState(501L, "viewer", null, false, "COMMENTED", NOW, "Comments", null, REVIEWED_HEAD);
+        when(pullRequests.readGitHubReviews(ROUTE)).thenReturn(new ReviewHistory(ImmutableList.of(review), ImmutableList.of(reviewThread(901, 10))));
+
+        ReviewDraft checked = service.checkDelivery(ROUTE, service.draft(ROUTE).version(), DRAFT_ID, false, Optional.empty()).draft();
+        assertThat(checked.body()).isEmpty();
+        assertThat(checked.items().getFirst().published()).isTrue();
+        assertThat(checked.submittedAt(CURRENT_HEAD)).contains(NOW);
+    }
+
+    @Test
+    void restoringAMissingApprovalDoesNotRecordASubmission()
+    {
+        ReviewDraft uncertain = failedSubmission(service.draft(ROUTE), "", "APPROVE");
+        when(pullRequests.readGitHubReviews(ROUTE)).thenReturn(new ReviewHistory(ImmutableList.of(), ImmutableList.of()));
+
+        ReviewDraft pending = service.checkDelivery(ROUTE, uncertain.version(), DRAFT_ID, true, Optional.empty()).draft();
+        assertThat(pending.event()).isEqualTo("APPROVE");
+        assertThat(pending.reviewPublication()).isEmpty();
+        assertThat(pending.lastSubmission()).isEmpty();
+    }
+
+    @Test
+    void aCommentThatAppearsOnRecheckIsNeverReturnedToPending()
+    {
+        ReviewDraft uncertain = failedSubmission(service.addManual(ROUTE, 0, manual("src/A.java", 10, "Rename this")), "", "COMMENT");
+        PrReviewState submitted = new PrReviewState(501L, "viewer", null, false, "COMMENTED", NOW, "", null, REVIEWED_HEAD);
+        when(pullRequests.readGitHubReviews(ROUTE))
+                .thenReturn(new ReviewHistory(ImmutableList.of(), ImmutableList.of()))
+                .thenReturn(new ReviewHistory(ImmutableList.of(submitted), ImmutableList.of(reviewThread(901, 10))));
+
+        assertThat(service.checkDelivery(ROUTE, uncertain.version(), DRAFT_ID, false, Optional.empty()).canRestore()).isTrue();
+        ReviewDraft checked = service.checkDelivery(ROUTE, uncertain.version(), DRAFT_ID, true, Optional.empty()).draft();
+
+        assertThat(checked.items().getFirst().published()).isTrue();
+        verify(pullRequests).submitReview(eq(ROUTE), eq(PR_ID), any(), any(), any(), anyString());
+    }
+
+    @Test
+    void aRebasedDraftCanMoveOnlyToTheCommitShownAndOnlyWhileItsLinesStillMatch()
+    {
+        reviews.put(finding(FINDING_ID, 1, "src/A.java", 10, 10, "Rename this"));
+        ReviewDraft draft = service.addFinding(ROUTE, 0, REVIEW_ID, FINDING_ID);
+        ReviewPublication retained = new ReviewPublication("interrupted", ReviewPublication.State.UNCERTAIN, OptionalLong.empty(), OptionalLong.empty(), Optional.empty(), NOW);
+        ReviewDraftItem item = draft.items().getFirst().withBody("Edited wording").withPublication(Optional.of(retained));
+        ReviewDraft uncertain = drafts.save(draft.withItems(ImmutableList.of(item), NOW));
+        when(pullRequests.readGitHubReviews(ROUTE)).thenReturn(new ReviewHistory(ImmutableList.of(), ImmutableList.of()));
+        PrRawDetail raw = new PrRawDetail("Title", "url", "open", "alice", "", NOW, NOW, null, "", ImmutableList.of(), ImmutableMap.of(), ImmutableList.of(), null,
+                false, true, "clean", 1, 0, 1, 0, ImmutableList.of(), CURRENT_HEAD, "branch", "main", "base", Optional.of(1));
+        StoredPrDetail detail = new StoredPrDetail(raw, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), false);
+        when(pullRequests.findStoredDetail(ROUTE)).thenReturn(Optional.of(detail));
+        DiffCommit commit = new DiffCommit(CURRENT_HEAD, "base", "Message", "alice", NOW);
+        when(pullRequests.getPullRequestDiffCommits(ROUTE)).thenReturn(ImmutableList.of(commit));
+        List<DiffFile> files = ImmutableList.of(new DiffFile("src/A.java", "modified", 1, 0, "@@ -9,0 +10 @@\n+  return value;"));
+        when(pullRequests.getValidatedPullRequestDiffFiles(ROUTE, CURRENT_HEAD)).thenReturn(files);
+
+        ReviewPublicationService.DeliveryCheck checked = service.checkDelivery(ROUTE, uncertain.version(), DRAFT_ID, false, Optional.empty());
+        assertThat(checked.moveToHead()).contains(CURRENT_HEAD);
+        assertThat(checked.draft()).isEqualTo(uncertain);
+        assertThat(service.checkDelivery(ROUTE, uncertain.version(), DRAFT_ID, true, Optional.of("other")).draft()).isEqualTo(uncertain);
+        when(pullRequests.getValidatedPullRequestDiffFiles(ROUTE, CURRENT_HEAD))
+                .thenReturn(ImmutableList.of(new DiffFile("src/A.java", "modified", 1, 0, "@@ -9,0 +10 @@\n+  return other;")));
+        assertThat(service.checkDelivery(ROUTE, uncertain.version(), DRAFT_ID, true, checked.moveToHead()).draft()).isEqualTo(uncertain);
+        when(pullRequests.getValidatedPullRequestDiffFiles(ROUTE, CURRENT_HEAD)).thenReturn(files);
+        when(pullRequests.getPullRequestDiffCommits(ROUTE)).thenReturn(ImmutableList.of());
+        assertThat(service.checkDelivery(ROUTE, uncertain.version(), DRAFT_ID, true, checked.moveToHead()).draft()).isEqualTo(uncertain);
+        when(pullRequests.getPullRequestDiffCommits(ROUTE)).thenReturn(ImmutableList.of(commit));
+
+        ReviewDraft moved = service.checkDelivery(ROUTE, uncertain.version(), DRAFT_ID, true, checked.moveToHead()).draft();
+        assertThat(moved.items()).containsExactly(item.withCommitId(CURRENT_HEAD).withPublication(Optional.empty()));
+        assertThat(reviews.findFinding(FINDING_ID)).map(ReviewFinding::state).contains(ReviewFinding.State.OPEN);
+        verify(pullRequests, never()).submitReview(any(), anyLong(), any(), any(), any(), any());
+    }
+
+    @Test
+    void aDeliveryCheckCannotSettleAChangedDraftOrAnotherAccount()
+    {
+        ReviewDraft uncertain = failedSubmission(service.draft(ROUTE), "LGTM", "APPROVE");
+        PullRequestRead other = new PullRequestRead(ROUTE.session(), ROUTE.repository(), ROUTE.number(), "other");
+        when(pullRequests.readGitHubReviews(other)).thenReturn(new ReviewHistory(ImmutableList.of(), ImmutableList.of()));
+        assertThat(service.checkDelivery(other, uncertain.version(), DRAFT_ID, true, Optional.empty()).draft()).isEqualTo(uncertain);
+        assertThatThrownBy(() -> service.checkDelivery(ROUTE, uncertain.version(), "other", true, Optional.empty())).isInstanceOf(ReviewConflictException.class);
+        when(pullRequests.readGitHubReviews(ROUTE)).thenAnswer(invocation -> {
+            service.confirmReview(ROUTE, uncertain.version(), true);
+            return new ReviewHistory(ImmutableList.of(), ImmutableList.of());
+        });
+        assertThatThrownBy(() -> service.checkDelivery(ROUTE, uncertain.version(), DRAFT_ID, true, Optional.empty())).isInstanceOf(ReviewConflictException.class);
+        assertThat(service.draft(ROUTE).body()).isEmpty();
+    }
+
+    @Test
+    void aFailedReadCannotReleaseAnUnconfirmedReview()
+    {
+        ReviewDraft uncertain = failedSubmission(service.draft(ROUTE), "Looks good", "APPROVE");
+        ResponseStatusException failure = new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not read reviews");
+        when(pullRequests.readGitHubReviews(ROUTE)).thenThrow(failure);
+
+        assertThatThrownBy(() -> service.checkDelivery(ROUTE, uncertain.version(), DRAFT_ID, true, Optional.empty())).isSameAs(failure);
+        assertThat(service.draft(ROUTE)).isEqualTo(uncertain);
+        verify(pullRequests).submitReview(eq(ROUTE), eq(PR_ID), any(), any(), any(), anyString());
+    }
+
+    private ReviewDraft failedSubmission(ReviewDraft draft, String body, String event)
+    {
+        when(pullRequests.getPullRequestDetail(ROUTE)).thenReturn(detail());
+        ResponseStatusException failure = new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "GitHub did not confirm delivery");
+        when(pullRequests.submitReview(eq(ROUTE), eq(PR_ID), eq(event), eq(body), any(), eq(REVIEWED_HEAD))).thenThrow(failure);
+        assertThatThrownBy(() -> service.submit(ROUTE, draft.version(), body, event, REVIEWED_HEAD)).isSameAs(failure);
+        return service.draft(ROUTE);
+    }
+
+    private static PrTimelineEvent reviewThread(long id, int line)
+    {
+        PrTimelineComment comment = new PrTimelineComment(id, "viewer", null, false, NOW, "Rename this", null, 501L, null, ImmutableList.of());
+        return new PrTimelineEvent(id, "review_thread", "viewer", NOW, null, PrTimelinePayload.builder().path("src/A.java").side("RIGHT")
+                .line(line).originalLine(line).comments(ImmutableList.of(comment)).build(), Optional.empty());
     }
 
     @Test

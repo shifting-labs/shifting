@@ -169,6 +169,78 @@ class TestGitHubPullRequestOverviewClient
     }
 
     @Test
+    void deliveryChecksReadAllReviewsAndOriginalCommentLocationsWithoutGraphQl()
+    {
+        String reviews = IntStream.rangeClosed(1, 100)
+                .mapToObj(id -> """
+                        {"id":%d,"state":"COMMENTED","submitted_at":"2026-08-20T10:00:00Z","commit_id":"head","user":{"login":"alice"}}
+                        """.formatted(id))
+                .collect(joining(",", "[", "]"));
+        server.expect(requestTo("https://api.github.test/repos/owner/repo/pulls/42/reviews?per_page=100&page=1"))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer pat"))
+                .andExpect(headerDoesNotExist(HttpHeaders.IF_NONE_MATCH))
+                .andRespond(withSuccess(reviews, MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://api.github.test/repos/owner/repo/pulls/42/reviews?per_page=100&page=2"))
+                .andRespond(withSuccess("""
+                        [{"id":101,"state":"PENDING","user":{"login":"alice"}}]
+                        """, MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://api.github.test/repos/owner/repo/pulls/42/comments?per_page=100&page=1"))
+                .andExpect(headerDoesNotExist(HttpHeaders.IF_NONE_MATCH))
+                .andRespond(withSuccess(reviewCommentsPage(), MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://api.github.test/repos/owner/repo/pulls/42/comments?per_page=100&page=2"))
+                .andRespond(withSuccess("""
+                        [{"id":101,"pull_request_review_id":100,"in_reply_to_id":1,"user":{"login":"alice"},"body":"Reply","created_at":"2026-08-20T10:01:00Z"}]
+                        """, MediaType.APPLICATION_JSON));
+
+        var history = client.fetchReviewHistory("pat", PULL_REQUEST);
+
+        assertThat(history.reviews()).hasSize(101);
+        assertThat(history.reviews().getFirst().commitId()).isEqualTo("head");
+        assertThat(history.reviews().getLast().state()).isEqualTo("PENDING");
+        assertThat(history.threads()).hasSize(100);
+        var thread = history.threads().getFirst().payload();
+        assertThat(thread.originalLine()).isEqualTo(12);
+        assertThat(thread.originalStartLine()).isEqualTo(10);
+        assertThat(thread.side()).isEqualTo("RIGHT");
+        assertThat(thread.comments().getLast().reviewId()).isEqualTo(100L);
+        assertThat(thread.comments().getLast().inReplyToId()).isEqualTo(1L);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void deliveryChecksRejectMissingOrRepeatedCommentPages(boolean repeated)
+    {
+        server.expect(requestTo("https://api.github.test/repos/owner/repo/pulls/42/reviews?per_page=100&page=1")).andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://api.github.test/repos/owner/repo/pulls/42/comments?per_page=100&page=1"))
+                .andRespond(withSuccess(reviewCommentsPage(), MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://api.github.test/repos/owner/repo/pulls/42/comments?per_page=100&page=2"))
+                .andRespond(repeated ? withSuccess(reviewCommentsPage(), MediaType.APPLICATION_JSON) : withSuccess());
+
+        assertThatThrownBy(() -> client.fetchReviewHistory("pat", PULL_REQUEST))
+                .isInstanceOfSatisfying(ResponseStatusException.class, failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY));
+    }
+
+    @Test
+    void aShortPageWithANextLinkCannotEstablishDelivery()
+    {
+        server.expect(requestTo("https://api.github.test/repos/owner/repo/pulls/42/reviews?per_page=100&page=1"))
+                .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON).header(HttpHeaders.LINK, "<https://api.github.test/page/2>; rel=\"next\""));
+
+        assertThatThrownBy(() -> client.fetchReviewHistory("pat", PULL_REQUEST))
+                .isInstanceOfSatisfying(ResponseStatusException.class, failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY));
+    }
+
+    private static String reviewCommentsPage()
+    {
+        return IntStream.rangeClosed(1, 100)
+                .mapToObj(id -> """
+                        {"id":%d,"pull_request_review_id":1,"user":{"login":"alice"},"body":"Comment","created_at":"2026-08-20T10:00:00Z",
+                         "path":"A.java","line":20,"original_line":12,"original_start_line":10,"side":"RIGHT","reactions":{"+1":1}}
+                        """.formatted(id))
+                .collect(joining(",", "[", "]"));
+    }
+
+    @Test
     void failedReviewFetchThrowsInsteadOfReportingNoReviews()
     {
         server.expect(requestTo("https://api.github.test/repos/owner/repo/pulls/42/reviews?per_page=100&page=1"))

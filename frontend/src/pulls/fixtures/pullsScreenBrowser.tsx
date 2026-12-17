@@ -902,6 +902,7 @@ export async function runReviewSheet(): Promise<string> {
   });
   const bridge = {
     getReviewDraft: async () => { calls.push('load'); return stored; },
+    checkReviewDraftDelivery: async () => ({ draft: stored, canRestore: false }),
     confirmReviewDraftReview: async (_repo, _number, version, posted) => {
       calls.push(`confirm v${version} ${posted ? 'posted' : 'missing'}`);
       return stored = { ...stored, body: posted ? '' : stored.body, event: posted ? 'COMMENT' : stored.event, reviewPublication: null, version: version + 1 };
@@ -931,7 +932,7 @@ export async function runReviewSheet(): Promise<string> {
     fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: await window.bridge.fetchAttentionPrs?.().catch(() => []) ?? [] }),
     getUserProfile: async () => ({ login: 'bob', name: null, avatarUrl: '', htmlUrl: '', publicRepos: 0, followers: 0, following: 0,
       bio: null, location: null, company: null, email: null }),
-  } satisfies Pick<Bridge, 'getReviewDraft' | 'confirmReviewDraftReview' | 'saveReviewDraft' | 'addReviewDraftComment' | 'submitReviewDraft' | 'getAgentReview'
+  } satisfies Pick<Bridge, 'getReviewDraft' | 'checkReviewDraftDelivery' | 'confirmReviewDraftReview' | 'saveReviewDraft' | 'addReviewDraftComment' | 'submitReviewDraft' | 'getAgentReview'
     | 'fetchPullRequestDetailByRef' | 'fetchPrDiffFiles' | 'fetchPrDiffCommits' | 'getUserProfile' | 'getWorkspaceHostingViewer' | 'fetchWorkspaceHostingAttention'>;
   const originalBridge = window.bridge;
   Object.assign(window, { bridge });

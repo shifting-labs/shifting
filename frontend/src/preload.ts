@@ -844,6 +844,7 @@ const bridge: Bridge = {
   subscribeAgentReview: streamSubscriber('review'),
 
   getReviewDraft: invoke('review:draft:get'),
+  checkReviewDraftDelivery: invoke('review:draft:check-delivery'),
   addReviewDraftComment: invoke('review:draft:add-comment'),
   addReviewDraftFinding: invoke('review:draft:add-finding'),
   editReviewDraftComment: invoke('review:draft:edit'),

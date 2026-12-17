@@ -296,6 +296,23 @@ it('keeps the thread a staged reply answers when it reads the saved review', asy
   expect(await desktop.handlers.get('review:draft:get')?.({}, 'owner/repo', 7)).toEqual(draft);
 });
 
+it.each([true, false])('checks the opened draft on its selected account with restore set to %s', async restore => {
+  await startMain();
+  const draft: ReviewDraftDto = { id: '1#7', repo: 'owner/repo', number: 7, body: '', event: 'COMMENT', items: [], reviewPublication: null,
+    postedSummaryFindingIds: [], version: 5, updatedAt: '2026-09-07T00:00:00Z' };
+  const checked = { draft, canRestore: !restore, moveToHead: restore ? null : 'new-head' };
+  const fetch = vi.fn(async () => new Response(JSON.stringify(checked)));
+  vi.stubGlobal('fetch', fetch);
+
+  const result = await desktop.handlers.get('review:draft:check-delivery')?.({}, 'owner/repo', 7, 4, draft.id, restore, restore ? 'new-head' : undefined, { accountId: 15 });
+
+  expect(result).toEqual(checked);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:9527/api/agent-review/drafts/check-delivery?repo=owner%2Frepo&number=7&accountId=15&expectedVersion=4&expectedDraftId=1%237'
+      + `&restoreMissing=${restore}${restore ? '&moveToHead=new-head' : ''}`,
+    expect.objectContaining({ method: 'POST', headers: withHeaders({ 'X-Shifting-Session': 'test-session' }) }));
+});
+
 it.each(['confirm-not-posted', 'confirm-posted'])('settles an unconfirmed comment through the versioned local %s endpoint', async outcome => {
   await startMain();
   const draft: ReviewDraftDto = { id: '1#7', repo: 'owner/repo', number: 7, body: 'Saved review', event: 'COMMENT', items: [], reviewPublication: null, postedSummaryFindingIds: [], version: 5, updatedAt: '2026-09-07T00:00:00Z' };

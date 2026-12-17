@@ -44,7 +44,9 @@ describe('the finding card', () => {
     } }, place);
     expect(html).toContain('Unconfirmed</span>');
     expect(html).toContain('GitHub did not confirm this comment');
-    expect(html).toContain('It is saved here and is not sent again by itself');
+    expect(html).toContain('Submit review</strong> to check delivery');
+    expect(html).toContain('won’t resend it automatically');
+    expect(html).not.toContain('pull request in your browser');
     expect(html).toContain('Guard the empty value.');
     expect(html).not.toContain('Posted</span>');
     expect(html).not.toContain('View on GitHub');

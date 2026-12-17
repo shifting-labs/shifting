@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { useReviewDraft } from '../ReviewDrafts';
+import { useProviderName } from '../PullRequestWorkspace';
 import { useRef, useState, type ReactNode } from 'react';
 import {
   ArrowUpRight, BookOpen, ChevronDown, CircleCheck, Clock, Code, Copy, Database, Layers, Link2, Lock, MoreHorizontal, Pencil, Undo2, Wrench, Check,
@@ -100,6 +101,7 @@ export default function ReviewFindingCard({
   const [text, setText] = useReviewDraft(`finding:${finding.id}:text`, '');
   const [editVersion, setEditVersion] = useReviewDraft<number | null>(`finding:${finding.id}:version`, null);
   const [error, setError] = useState<string | null>(null);
+  const provider = useProviderName();
   const publication = findingPublication(review, finding);
   const awaitingConfirmation = publication.kind === 'sending' || publication.kind === 'uncertain';
   const messages = messagesFor(review, finding.id);
@@ -181,7 +183,7 @@ export default function ReviewFindingCard({
   const closed: Chip | null = resolved ? { tone: 'resolved', icon: CircleCheck, label: 'Resolved', tip: finding.resolvedByTaskId != null ? 'Resolved by the developer' : 'Resolved by you' }
     : withdrawn ? { tone: 'withdrawn', icon: Undo2, label: 'Withdrawn', tip: 'Withdrawn by the reviewer' } : null;
   const standing: Chip | null = posted ? { tone: 'posted', icon: ArrowUpRight, label: 'Posted', tip: 'Posted on GitHub under your name' }
-    : publication.kind === 'uncertain' ? { tone: 'outdated', icon: Clock, label: 'Unconfirmed', tip: 'GitHub did not confirm this comment' }
+    : publication.kind === 'uncertain' ? { tone: 'outdated', icon: Clock, label: 'Unconfirmed', tip: `${provider} did not confirm this comment` }
       : publication.kind === 'sending' ? { tone: 'posted', icon: Clock, label: 'Sending', tip: 'Being posted on GitHub' }
         : closed !== null ? null
           : provisional ? { tone: 'prov', icon: Clock, label: 'Provisional', tip: 'Found while the review still runs. It can change or be withdrawn.' }
@@ -291,8 +293,7 @@ export default function ReviewFindingCard({
             <span>{reason}{outgoingBody !== null ? ' Your saved review is unchanged.' : ''}</span>
           </div>}
           {publication.kind === 'uncertain' && <div className="fc__reason" role="alert">
-            <span>GitHub did not confirm this comment. Check the <a href={review.pullRequest?.htmlUrl}>pull request in your browser</a>, then open Submit review and choose
-              Confirmed posted if it is there, or Confirmed not posted to prepare it again. It is saved here and is not sent again by itself.</span>
+            <span>{provider} did not confirm this comment. Open <strong>Submit review</strong> to check delivery. Shifting saved your comment and won’t resend it automatically.</span>
           </div>}
           {(place === 'summary' || place === 'file') && lines !== null && rows.length > 0 && !suggests && <div className={`cx${folds ? ' is-folded' : ''}`}>
             <CodeExcerpt path={lines.path} lines={[...above, ...allLines ? rows : rows.slice(0, EXCERPT_LINES)]} />

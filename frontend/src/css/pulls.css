@@ -561,6 +561,17 @@
   font-size: var(--font-size-sm);
   font-variant-numeric: tabular-nums;
 }
+.pr-review-sheet__delivery {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--ui-font-size);
+}
+.pr-review-sheet__delivery span { flex: 1 0 100%; }
+.pr-review-sheet__delivery a { color: var(--brand-text); }
+.pr-review-sheet__footer .pr-review-sheet__delivery button { border: 1px solid var(--border); color: var(--foreground); }
 .pr-review-sheet__content > button.pr-better-words,
 .pr-review-sheet__footer button {
   display: inline-flex;

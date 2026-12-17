@@ -1543,6 +1543,38 @@ function PullActionSheet({ number, busy, initialFocus, onClose, children, footer
   </dialog>;
 }
 
+type DeliveryCheck = {
+  draft: ReviewDraftDto;
+  status: 'checking' | 'failed' | 'ambiguous' | 'missing' | 'posted' | 'restored' | 'moved';
+  moveToHead?: string | null;
+};
+
+const deliveryMessages = {
+  checking: 'Checking delivery on GitHub…',
+  posted: 'GitHub confirmed delivery. Nothing was sent again.',
+  restored: 'Missing items are pending again. Nothing was sent.',
+  moved: 'Moved the pending comments to the current commit. Review them before posting.',
+  missing: 'GitHub hasn’t shown these items yet. Updates can be delayed. Shifting will check again before returning them to pending.',
+  failed: 'Couldn’t check GitHub. Your draft is saved. Check again or confirm delivery manually.',
+  ambiguous: 'Some items may already be posted. Check again or confirm them individually.',
+};
+
+function uncertainDeliveries(draft: ReviewDraftDto | null) {
+  const attempts = draft?.items.flatMap(item => item.publication?.state === 'UNCERTAIN' ? [`${item.id}:${item.publication.at}`] : []) ?? [];
+  if (draft?.reviewPublication?.state === 'UNCERTAIN') attempts.push(`review:${draft.reviewPublication.at}`);
+  return attempts;
+}
+
+function deliveryResult(before: ReviewDraftDto, after: ReviewDraftDto, canRestore: boolean): DeliveryCheck['status'] {
+  if (uncertainDeliveries(after).length > 0) return canRestore ? 'missing' : 'ambiguous';
+  // A second check can discover a delayed post even when the user asked to restore everything.
+  const sent = new Map(before.items.filter(item => item.publication?.state === 'UNCERTAIN').map(item => [item.id, item.commitId]));
+  const pending = after.items.filter(item => sent.has(item.id) && item.publication === null);
+  if (pending.some(item => item.commitId !== sent.get(item.id))) return 'moved';
+  const retained = before.reviewPublication !== null && (after.body !== '' || after.event !== 'COMMENT');
+  return pending.length > 0 || retained ? 'restored' : 'posted';
+}
+
 export function ReviewDialog({
   pr,
   detail,
@@ -1579,7 +1611,9 @@ export function ReviewDialog({
     onChange: text => { edited.current = true; setBody(text); }, textareaRef: bodyRef });
   const inFlight = useRef(false);
   const authored = pr.origin === 'AUTHORED';
-  const requestChanges = useHostingPresentation().capabilities?.requestChanges !== false;
+  const { capabilities, server, accountId } = useHostingPresentation();
+  const requestChanges = capabilities?.requestChanges !== false;
+  const github = server?.provider === 'GITHUB' || (server === undefined && accountId === undefined);
   const [selectedEvent, setEvent] = useState<ReviewEvent>(authored ? 'COMMENT' : draft?.event ?? 'COMMENT');
   const event = authored || (!requestChanges && selectedEvent === 'REQUEST_CHANGES') ? 'COMMENT' : selectedEvent;
   const [submitting, setSubmitting] = useState(false);
@@ -1590,9 +1624,25 @@ export function ReviewDialog({
   const [actionError, setError] = useState<string | null>(null);
   const error = actionError ?? draftError;
   const draftComments = draft?.items.filter(item => !item.published && (item.included || item.publication !== null)) ?? [];
-  // Review text in a send stays as sent until the user says whether it reached the provider.
+  // Review text stays as sent until delivery is settled.
   const reviewSend = draft?.reviewPublication?.state ?? null;
-  const unconfirmed = reviewSend !== null || (draft?.items.some(item => item.publication?.state === 'UNCERTAIN' || item.publication?.state === 'RESERVED') ?? false);
+  const sending = reviewSend === 'RESERVED' || draft?.items.some(item => item.publication?.state === 'RESERVED');
+  const uncertain = uncertainDeliveries(draft);
+  const unconfirmed = sending || uncertain.length > 0;
+  const [delivery, setDelivery] = useState<DeliveryCheck | null>(null);
+  // Settling one comment by hand should not check the rest again. A later send of the same item should.
+  const checked = new Set(uncertainDeliveries(delivery?.draft ?? null));
+  const status = delivery && delivery.draft.id === draft?.id && (uncertain.length > 0
+    ? uncertain.every(key => checked.has(key)) : delivery.draft.version === draft.version) ? delivery.status : null;
+  const checkable = github && !sending && uncertain.length > 0;
+  const manual = !github || status === 'ambiguous' || status === 'failed';
+  const moveToHead = status === 'missing' ? delivery?.moveToHead : null;
+  const stale = moveToHead != null && (moveToHead !== reviewedHead || moveToHead !== detail.headSha);
+  const deliveryMessage = sending ? 'Sending your review…'
+    : !github ? 'Check the pull request before confirming each item.'
+    : stale ? 'Refresh this pull request and reopen Submit review to check the latest commit.'
+    : moveToHead ? 'The original commit is no longer in this pull request. The selected lines still match. Shifting will check GitHub again before moving these comments. Review them before posting.'
+    : deliveryMessages[status ?? 'checking'];
   const earlierCommentsNeedText = event === 'REQUEST_CHANGES' && draftComments.length > 0
     && !draftComments.some(comment => comment.replyToCommentId != null || comment.commitId === reviewedHead);
   const bodyRequired = earlierCommentsNeedText || (event !== 'APPROVE' && draftComments.length === 0);
@@ -1603,10 +1653,10 @@ export function ReviewDialog({
     if (review !== null) void bridge.getAgentReview(review.id).then(onReviewChange, () => {});
   }, [review, bridge, onReviewChange]);
 
-  const showDraft = (updated: ReviewDraftDto) => {
+  const showDraft = useCallback((updated: ReviewDraftDto) => {
     if (updated.body === savedDraft.current?.body && updated.event === savedDraft.current?.event) savedDraft.current = updated;
     if (review !== null) onReviewChange({ ...review, draft: updated });
-  };
+  }, [review, onReviewChange]);
 
   useEffect(() => {
     const incoming = draft;
@@ -1662,7 +1712,7 @@ export function ReviewDialog({
     }
   }, [commentEdit, reviewSend, body, event, draft, refreshDraft, reloadReview, onClose, bridge, detail.repo, detail.number, failed]);
 
-  const writeDraft = async (write: (loaded: ReviewDraftDto) => Promise<void>) => {
+  const writeDraft = useCallback(async (write: (loaded: ReviewDraftDto) => Promise<void>) => {
     if (draft === null || inFlight.current) return;
     inFlight.current = true;
     setSaving(true);
@@ -1678,7 +1728,7 @@ export function ReviewDialog({
       inFlight.current = false;
       setSaving(false);
     }
-  };
+  }, [draft, failed, reloadReview]);
 
   const removeComment = (itemId: string) => writeDraft(async loaded => {
     showDraft(await bridge.removeReviewDraftComment(detail.repo, detail.number, savedDraft.current?.version ?? loaded.version, itemId));
@@ -1694,15 +1744,41 @@ export function ReviewDialog({
     if (posted && review !== null) reloadReview();
   });
 
+  const showDelivery = useCallback((loaded: ReviewDraftDto, updated: ReviewDraftDto) => {
+    if (loaded.reviewPublication !== null && updated.reviewPublication === null) {
+      // Clear only the sent text and verdict. An editor can have unsaved changes when a draft arrives.
+      savedDraft.current = updated;
+      if (!edited.current || body.trim() === loaded.body) setBody(updated.body);
+      if (!edited.current || event === loaded.event) setEvent(authored ? 'COMMENT' : updated.event);
+    }
+    showDraft(updated);
+  }, [authored, body, event, showDraft]);
+
   const confirmReview = (posted: boolean) => writeDraft(async loaded => {
     const updated = await bridge.confirmReviewDraftReview(detail.repo, detail.number, savedDraft.current?.version ?? loaded.version, posted);
-    // The locked box showed the sent text; posted clears it, so Submit cannot send it again.
-    savedDraft.current = updated;
-    setBody(updated.body);
-    setEvent(authored ? 'COMMENT' : updated.event);
-    showDraft(updated);
-    if (posted && review !== null) reloadReview();
+    showDelivery(loaded, updated);
+    if (posted) reloadReview();
   });
+
+  const checkDelivery = useCallback((restoreMissing: boolean, destination?: string) => writeDraft(async loaded => {
+    setDelivery({ draft: loaded, status: 'checking' });
+    try {
+      const target: [string?] = destination === undefined ? [] : [destination];
+      const { draft: updated, canRestore, moveToHead } = await bridge.checkReviewDraftDelivery(detail.repo, detail.number, loaded.version, loaded.id, restoreMissing, ...target);
+      setDelivery({ draft: updated, status: deliveryResult(loaded, updated, canRestore), moveToHead });
+      if (updated.version !== loaded.version) {
+        showDelivery(loaded, updated);
+        reloadReview();
+      }
+    }
+    catch {
+      setDelivery({ draft: loaded, status: 'failed' });
+    }
+  }), [bridge, detail.repo, detail.number, reloadReview, showDelivery, writeDraft]);
+
+  useEffect(() => {
+    if (checkable && status === null && !busy && commentEdit === null) void checkDelivery(false);
+  }, [checkable, status, busy, commentEdit, checkDelivery]);
 
   const outgoing = draftComments.map(item => ({ key: item.id, comment: { ...item, commitId: draftCommentCommit(item, review?.findings ?? []) },
     remove: () => { void removeComment(item.id); },
@@ -1761,6 +1837,15 @@ export function ReviewDialog({
   const submitLabel = event === 'APPROVE' ? 'Approve' : event === 'REQUEST_CHANGES' ? 'Request changes' : 'Post review';
   return (
     <PullActionSheet number={detail.number} busy={busy} initialFocus={bodyRef} onClose={close} footer={<>
+        {(unconfirmed || status === 'restored' || status === 'moved' || status === 'posted') && <div className="pr-review-sheet__delivery">
+          <span role="status">{deliveryMessage}</span>
+          {checkable && status !== 'checking' && status !== null && <>
+            <button type="button" disabled={busy || commentEdit !== null} onClick={() => { void checkDelivery(false); }}>Check again</button>
+            {status === 'missing' && !stale && <button type="button" disabled={busy || commentEdit !== null}
+              onClick={() => { void checkDelivery(true, moveToHead ?? undefined); }}>{moveToHead ? 'Move to current commit' : 'Return all to pending'}</button>}
+          </>}
+          {manual && !sending && detail.htmlUrl && <a href={detail.htmlUrl}>View pull request</a>}
+        </div>}
         {hasOutgoing && !unconfirmed && <span className="pr-review-sheet__count" role="status">
           {outgoing.length} pending {outgoing.length === 1 ? 'comment' : 'comments'}
         </span>}
@@ -1797,7 +1882,7 @@ export function ReviewDialog({
         {earlierCommentsNeedText && !body.trim() && <p>Add review text to request changes when your comments are on earlier commits.</p>}
         {reviewSend !== null && <div className="pr-review-sheet__review-delivery">
           <span className="pull-diff-pending__badge">{reviewSend === 'UNCERTAIN' ? 'Delivery unconfirmed' : 'Sending…'}</span>
-          {reviewSend === 'UNCERTAIN' && <>
+          {manual && reviewSend === 'UNCERTAIN' && <>
             <button className="pr-review-sheet__edit" type="button" disabled={busy || commentEdit !== null}
               title="I found this review on the remote. Mark it posted so it is never sent again."
               onClick={() => { void confirmReview(true); }}>Confirmed posted</button>
@@ -1851,7 +1936,7 @@ export function ReviewDialog({
                     <span className="pull-diff-pending__badge">{publication?.state === 'UNCERTAIN' ? 'Delivery unconfirmed'
                       : publication?.state === 'RESERVED' ? 'Sending…' : 'Pending'}</span></>}
                   menu={<>
-                    {publication?.state === 'UNCERTAIN' && <>
+                    {manual && publication?.state === 'UNCERTAIN' && <>
                       <button className="pr-review-sheet__edit" type="button" disabled={busy || commentEdit !== null}
                         title="I found this comment on the remote. Mark it posted so it is never sent again."
                         onClick={() => { void confirmDelivery(key, true); }}>Confirmed posted</button>
@@ -1879,10 +1964,6 @@ export function ReviewDialog({
             })}
           </div>
         )}
-        {unconfirmed && <div className="pr-review-sheet__error" role="alert">
-          An earlier comment or review is still sending or its delivery is unconfirmed. Check the <a href={detail.htmlUrl ?? undefined}>pull request in your browser</a>.
-          {' '}For each unconfirmed one, choose <strong>Confirmed posted</strong> if it is there, or <strong>Confirmed not posted</strong> to return it to pending, then submit your review.
-        </div>}
         {error && <div className="pr-review-sheet__error" role="alert">{error}</div>}
     </PullActionSheet>
   );

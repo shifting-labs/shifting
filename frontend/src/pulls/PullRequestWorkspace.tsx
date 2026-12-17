@@ -134,6 +134,17 @@ export function routedPullRequestBridge(bridge: Bridge, route: PullRequestRoute 
     postPrReviewComment: (repo, number, comment, key) => bridge.postPrReviewComment(repo, number, comment, key, ...routeArgs)
       .finally(() => reviewDraftChanged(bridge, { repo, number, route })),
     getReviewDraft: (repo, number) => bridge.getReviewDraft(repo, number, ...routeArgs),
+    checkReviewDraftDelivery: async (repo, number, version, id, restore, head) => {
+      let draft: ReviewDraftDto | undefined;
+      try {
+        const checked = await bridge.checkReviewDraftDelivery(repo, number, version, id, restore, head, ...routeArgs);
+        draft = checked.draft;
+        return checked;
+      }
+      finally {
+        if (draft?.version !== version) reviewDraftChanged(bridge, { repo, number, route, draft, ...(draft && !restore ? { submitted: true } : {}) });
+      }
+    },
     addReviewDraftComment: (repo, number, expectedVersion, comment) => writeDraft(repo, number, bridge.addReviewDraftComment(repo, number, expectedVersion, comment, ...routeArgs)),
     addReviewDraftFinding: (repo, number, expectedVersion, reviewId, findingId) => writeDraft(repo, number, bridge.addReviewDraftFinding(repo, number, expectedVersion, reviewId, findingId, ...routeArgs)),
     editReviewDraftComment: (repo, number, expectedVersion, itemId, body, included) => writeDraft(repo, number, bridge.editReviewDraftComment(repo, number, expectedVersion, itemId, body, included, ...routeArgs)),

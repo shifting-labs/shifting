@@ -1584,6 +1584,14 @@ function registerIpc(): void {
 
   ipcMain.handle('review:draft:get', sharedRead((repo: string, number: number, route?: PullRequestRoute) =>
     draft('/drafts', { repo, number: String(number), ...routeQuery(route) })));
+  ipcMain.handle('review:draft:check-delivery', async (_event, repo: string, number: number, expectedVersion: number, expectedDraftId: string,
+    restoreMissing: boolean, moveToHead?: string, route?: PullRequestRoute) => {
+    const result = await backendJson<{ draft: unknown; canRestore: boolean; moveToHead?: string | null }>(reviewUrl('/drafts/check-delivery', {
+      repo, number: String(number), ...routeQuery(route), expectedVersion: String(expectedVersion), expectedDraftId,
+      restoreMissing: String(restoreMissing === true), ...(moveToHead ? { moveToHead } : {}),
+    }), { method: 'POST' });
+    return { draft: parseReviewDraft(result.draft), canRestore: result.canRestore === true, moveToHead: result.moveToHead };
+  });
   ipcMain.handle('review:draft:add-comment', (_event, repo: string, number: number, expectedVersion: number, comment: unknown, route?: PullRequestRoute) =>
     draft('/drafts/items', { repo, number: String(number), ...routeQuery(route) }, jsonInit('POST', { expectedVersion, ...(comment as Record<string, unknown>) })));
   ipcMain.handle('review:draft:add-finding', (_event, repo: string, number: number, expectedVersion: number, reviewId: string, findingId: string, route?: PullRequestRoute) =>

@@ -18,6 +18,7 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.app.config.WriteVersion;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubPullRequestReadClient;
+import io.github.shiftinglabs.shifting.app.repository.github.GitHubPullRequestReadClient.ReviewHistory;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubRepoClient;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingConnectionService;
@@ -64,6 +65,7 @@ import io.github.shiftinglabs.shifting.core.hosting.HostingFailure;
 import io.github.shiftinglabs.shifting.core.hosting.HostingPullRequest;
 import io.github.shiftinglabs.shifting.core.hosting.HostingPullRequestSnapshot;
 import io.github.shiftinglabs.shifting.core.hosting.HostingRepository;
+import io.github.shiftinglabs.shifting.core.hosting.HostingServer;
 import io.github.shiftinglabs.shifting.core.hosting.HostingTarget;
 import io.github.shiftinglabs.shifting.core.hosting.PullRequestContentReader;
 import io.github.shiftinglabs.shifting.core.hosting.PullRequestDiscovery;
@@ -1225,6 +1227,13 @@ public class PullRequestService
     public PullRequestDetail editComment(PullRequestRead route, String target, long commentId, String body)
     {
         return actions.editComment(route, target, commentId, body);
+    }
+
+    /** A delivery check needs the routed account's latest reviews, including pending ones, even when the local discussion looks current. */
+    public ReviewHistory readGitHubReviews(PullRequestRead route)
+    {
+        checkArgument(route.target().access().server().equals(HostingServer.GITHUB_COM), "Delivery checks require GitHub.com");
+        return gitHub.fetchReviewHistory(route.target().access().token(), route.ref());
     }
 
     /** The latest comment of each review thread whose author can push to the repository, read from GitHub now. */

@@ -42,6 +42,13 @@ it('refreshes resolved findings after confirming GitHub publication in Chromium'
   expect(result).toContain('Confirmed publications refresh resolved findings');
 }, deadline(40_000));
 
+it('checks all uncertain comments after a failed send and rechecks before restoring or moving missing comments', async () => {
+  const result = await fixture.run<string>({
+    body: "const results = await window.webContents.executeJavaScript('PendingReviewTests.runDeliveryChecks()');",
+  });
+  expect(result).toBe('Review delivery checks never resend comments');
+}, deadline(40_000));
+
 it('keeps an approval on its viewed commit when detail refreshes and blocks an unknown commit', async () => {
   const result = await fixture.run<string>({
     body: "const results = await window.webContents.executeJavaScript('PendingReviewTests.runApprovalCommitBinding()');",

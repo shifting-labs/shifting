@@ -124,6 +124,21 @@ public class GitHubPullRequestReadClient
         return discussions.fetchPrReviews(pat, pr);
     }
 
+    public ReviewHistory fetchReviewHistory(String pat, PullRequestRef pr)
+    {
+        requirePat(pat);
+        return discussions.fetchReviewHistory(pat, pr);
+    }
+
+    public record ReviewHistory(List<PrReviewState> reviews, List<PrTimelineEvent> threads)
+    {
+        public ReviewHistory
+        {
+            reviews = ImmutableList.copyOf(reviews);
+            threads = ImmutableList.copyOf(threads);
+        }
+    }
+
     public List<PrTimelineEvent> fetchPrTimeline(String pat, PullRequestRef pr)
     {
         return discussions.fetchPrTimeline(pat, pr);

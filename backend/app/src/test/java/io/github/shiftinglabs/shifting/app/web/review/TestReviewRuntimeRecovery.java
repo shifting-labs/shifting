@@ -348,6 +348,28 @@ class TestReviewRuntimeRecovery
     }
 
     @Test
+    void deliveryCheckUsesTheSelectedAccountAndReturnsTheReconciledDraft()
+            throws Exception
+    {
+        MockMvc mvc = standaloneSetup(controller).setCustomArgumentResolvers(new PullRequestRouteResolver()).build();
+        HostingInstance server = new HostingInstance(1, HostingProvider.GITHUB, URI.create("https://github.com"), URI.create("https://api.github.com"));
+        URI url = URI.create("https://github.com/owner/repo");
+        PullRequestRead route = new PullRequestRead(new HostingReadSession(15, "account", new HostingAccess(server, "token")),
+                new HostingRepository(1, 1, "repository", "owner/repo", url, url, Optional.empty(), Optional.of("main")), 7, "viewer");
+        when(pullRequests.prepareRead(PullRequestRoute.account(15), "owner/repo", 7)).thenReturn(route);
+        ReviewDraft draft = ReviewDraft.empty("1#7", "owner/repo", 7, NOW).withVersion(4);
+        when(publications.checkDelivery(route, 4, "1#7", false, Optional.empty()))
+                .thenReturn(new ReviewPublicationService.DeliveryCheck(draft, true, Optional.of("new-head")));
+
+        mvc.perform(post("/api/agent-review/drafts/check-delivery").param("repo", "owner/repo").param("number", "7").param("accountId", "15")
+                        .param("expectedVersion", "4").param("expectedDraftId", "1#7").param("restoreMissing", "false"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.draft.id").value("1#7"))
+                .andExpect(jsonPath("$.canRestore").value(true))
+                .andExpect(jsonPath("$.moveToHead").value("new-head"));
+    }
+
+    @Test
     void postingACommentNowNeedsItsBoxKeyAndPassesTheCommentThrough()
             throws Exception
     {

@@ -24,7 +24,7 @@ import static java.util.Objects.requireNonNull;
  * before the send so no other route can send the item; a known result records the remote ids
  * Shifting could establish, and an uncertain one waits for reconciliation rather than a resend.
  */
-public record ReviewPublication(String attemptId, State state, OptionalLong remoteReviewId, OptionalLong remoteCommentId, Optional<String> url, Instant at)
+public record ReviewPublication(String attemptId, State state, OptionalLong remoteReviewId, OptionalLong remoteCommentId, Optional<String> url, Instant at, Optional<Send> send)
 {
     public ReviewPublication
     {
@@ -34,6 +34,23 @@ public record ReviewPublication(String attemptId, State state, OptionalLong remo
         requireNonNull(remoteCommentId, "remoteCommentId is null");
         requireNonNull(url, "url is null");
         requireNonNull(at, "at is null");
+        requireNonNull(send, "send is null");
+    }
+
+    public ReviewPublication(String attemptId, State state, OptionalLong remoteReviewId, OptionalLong remoteCommentId, Optional<String> url, Instant at)
+    {
+        this(attemptId, state, remoteReviewId, remoteCommentId, url, at, Optional.empty());
+    }
+
+    /** An unconfirmed send may outlive the account selection and the pull request head. */
+    public record Send(String login, Optional<String> headSha, Instant startedAt)
+    {
+        public Send
+        {
+            requireNonNull(login, "login is null");
+            requireNonNull(headSha, "headSha is null");
+            requireNonNull(startedAt, "startedAt is null");
+        }
     }
 
     public enum State

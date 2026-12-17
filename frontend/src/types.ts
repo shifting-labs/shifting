@@ -3707,6 +3707,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
 
   /** The user's local pending review for one pull request; it exists without any agent review. */
   getReviewDraft: (repo: string, number: number, route?: PullRequestRoute) => Promise<ReviewDraftDto>;
+  checkReviewDraftDelivery: (repo: string, number: number, expectedVersion: number, expectedDraftId: string, restoreMissing: boolean,
+    moveToHead?: string, route?: PullRequestRoute) => Promise<{ draft: ReviewDraftDto; canRestore: boolean; moveToHead?: string | null }>;
   addReviewDraftComment: (
     repo: string,
     number: number,

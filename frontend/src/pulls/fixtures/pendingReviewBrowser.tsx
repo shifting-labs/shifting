@@ -20,7 +20,7 @@ import PullsScreen, { ReviewDialog } from '../PullsScreen';
 import { createPreviewBridge } from '../../agents/fixtures/previewBridge';
 import { reviewDraftFixture, reviewFixture } from '../agent-review/fixtures/review';
 import '../../css/base.css';
-import { textButton, element as fixtureElement, assert, changeInput, settle } from '../../fixtures/harness';
+import { textButton, element as fixtureElement, assert, changeInput, settle, until } from '../../fixtures/harness';
 import { DETAIL_REFRESH_INTERVAL } from '../usePullRequestDetail';
 import type { AgentReviewDto, ReviewDraftDto, ReviewDraftItemDto } from '../agent-review/contracts';
 import { errorMessage } from '../../errorMessage';
@@ -358,6 +358,7 @@ export async function runDraftCommentEdit(): Promise<string> {
     fetchPrDiffCommits: async () => commits,
     getAgentReview: async () => currentReview,
     getReviewDraft: async () => draft,
+    checkReviewDraftDelivery: async () => { throw new Error('Offline'); },
     editReviewDraftComment: async (...request) => {
       edits.push(request);
       await new Promise<void>(resolve => { finishSave = resolve; });
@@ -391,7 +392,7 @@ export async function runDraftCommentEdit(): Promise<string> {
     },
     fetchPullRequestDetailByRef: async () => stored,
   } satisfies Pick<Bridge, 'getUserProfile' | 'getWorkspaceHostingViewer' | 'fetchWorkspaceHostingAttention' | 'fetchPrDiffFiles' | 'fetchPrDiffCommits' | 'getAgentReview' | 'getReviewDraft' | 'editReviewDraftComment'
-    | 'saveReviewDraft' | 'submitReviewDraft' | 'fetchPullRequestDetailByRef' | 'betterWords' | 'confirmReviewDraftCommentNotPosted'>;
+    | 'saveReviewDraft' | 'submitReviewDraft' | 'fetchPullRequestDetailByRef' | 'betterWords' | 'confirmReviewDraftCommentNotPosted' | 'checkReviewDraftDelivery'>;
   const previous = window.bridge;
   Object.assign(window, { bridge });
   const { host, root, dispose } = createFixtureRoot('main');
@@ -438,6 +439,8 @@ export async function runDraftCommentEdit(): Promise<string> {
     } })) };
     currentReview = { ...currentReview, draft };
     flushSync(render); await settle();
+    assert(host.textContent?.includes('Couldn’t check GitHub') && !host.textContent.includes('Return all to pending'),
+      'An offline check must leave manual confirmation available without offering a bulk restore');
     const confirm = () => textButton('Confirmed not posted', host, 'Unconfirmed comments must offer explicit recovery');
     const summary = fixtureElement<HTMLTextAreaElement>('[aria-label="Review comment"]', host, 'Review summary must remain editable');
     changeInput(summary, 'Review summary with retries'); await settle();
@@ -474,15 +477,16 @@ export async function runConfirmedPublication(): Promise<string> {
       const finding = { ...reviewFixture().findings[0], state: 'OPEN' as const };
       const uncertain: NonNullable<ReviewDraftDto['reviewPublication']> = { state: 'UNCERTAIN', remoteReviewId: null, remoteCommentId: null, url: null, at: finding.updatedAt };
       const draft: ReviewDraftDto = reviewDraftFixture({ repo: stored.repo, number: stored.number, body: 'Review summary',
-        reviewPublication: summary ? uncertain : null, version: 4, updatedAt: finding.updatedAt,
+        event: summary ? 'APPROVE' : 'COMMENT', reviewPublication: summary ? uncertain : null, version: 4, updatedAt: finding.updatedAt,
         items: summary ? [] : [{ id: 'confirmed-finding', source: 'AGENT_FINDING', findingId: finding.id, findingRevision: finding.revision,
           path: files[0].filename, side: 'RIGHT', line: 1, startLine: null, commitId: 'two', body: finding.body, included: true,
           published: false, publication: uncertain }] });
       let currentReview: AgentReviewDto = reviewFixture({ findings: [finding], draft });
       let savedReview = currentReview;
       let reads = 0;
+      let checks = 0;
       const confirm = () => {
-        const updated: ReviewDraftDto = { ...draft, body: summary ? '' : draft.body, reviewPublication: null, version: draft.version + 1,
+        const updated: ReviewDraftDto = { ...draft, body: summary ? '' : draft.body, event: 'COMMENT', reviewPublication: null, version: draft.version + 1,
           postedSummaryFindingIds: summary ? [finding.id] : [],
           items: draft.items.map(item => ({ ...item, published: true, publication: { ...uncertain, state: 'PUBLISHED' } })) };
         savedReview = { ...savedReview, draft: updated, findings: [{ ...finding, state: 'RESOLVED', version: finding.version + 1 }] };
@@ -496,26 +500,121 @@ export async function runConfirmedPublication(): Promise<string> {
         fetchPrDiffCommits: async () => commits,
         getAgentReview: async () => { reads++; return savedReview; },
         getReviewDraft: async () => savedReview.draft ?? draft,
-        confirmReviewDraftCommentPosted: async () => confirm(),
-        confirmReviewDraftReview: async (_repo, _number, _version, posted) => {
-          assert(posted, 'This scenario confirms a posted review');
-          return confirm();
+        checkReviewDraftDelivery: async () => {
+          checks++;
+          return { draft: summary ? confirm() : draft, canRestore: false };
         },
+        confirmReviewDraftCommentPosted: async () => confirm(),
       } satisfies Pick<Bridge, 'getUserProfile' | 'getWorkspaceHostingViewer' | 'fetchWorkspaceHostingAttention' | 'fetchPrDiffFiles' | 'fetchPrDiffCommits' | 'getAgentReview' | 'getReviewDraft'
-        | 'confirmReviewDraftCommentPosted' | 'confirmReviewDraftReview'>;
+        | 'confirmReviewDraftCommentPosted' | 'checkReviewDraftDelivery'>;
       Object.assign(window, { bridge });
       const render = () => root.render(<ReviewDialog key={String(summary)} pr={remotePullRequest(stored, 'bob')} detail={stored}
         review={currentReview} onReviewChange={value => { currentReview = value; render(); }} onReviewSubmitted={() => {}} onClose={() => {}} />);
       flushSync(render); await settle();
-      const button = [...host.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent === 'Confirmed posted');
-      assert(button !== undefined && reads === 0 && currentReview.findings[0].state === 'OPEN', 'An uncertain send must leave its finding open');
-      button.click(); await settle();
+      if (summary) {
+        assert(fixtureElement<HTMLTextAreaElement>('textarea', host).value === '' && textButton('Post review', host).disabled
+          && host.textContent?.includes('GitHub confirmed delivery'), 'An automatically confirmed review must clear its text and verdict and explain the result');
+      }
+      else {
+        assert(reads === 0 && currentReview.findings[0].state === 'OPEN', 'An uncertain send must leave its finding open');
+        textButton('Confirmed posted', host).click(); await settle();
+      }
+      assert(checks === 1, 'Opening the sheet must check all unconfirmed deliveries once');
       assert(Number(reads) === 1 && String(currentReview.findings[0].state) === 'RESOLVED' && currentReview.findings[0].version === finding.version + 1,
         `Confirming a posted ${summary ? 'review summary' : 'comment'} must refresh the resolved finding, not only the draft`);
       assert(currentReview.draft?.version === draft.version + 1 && host.textContent?.includes('Confirmed posted') === false,
         'The refreshed review must preserve the confirmed publication and clear its recovery controls');
     }
     return 'Confirmed publications refresh resolved findings for comments and review summaries';
+  }
+  finally {
+    dispose();
+    Object.assign(window, { bridge: previous });
+  }
+}
+
+export async function runDeliveryChecks(): Promise<string> {
+  const previous = window.bridge;
+  const { host, root, dispose } = createFixtureRoot('main');
+  const uncertain = { state: 'UNCERTAIN', remoteReviewId: null, remoteCommentId: null, url: null, at: review.createdAt } as const;
+  try {
+    for (const action of ['restore', 'move', 'stale']) {
+      const move = action !== 'restore';
+      let draft = reviewDraftFixture({ items: ['first', 'second'].map((id): ReviewDraftItemDto => ({
+        id, source: 'MANUAL', findingId: null, findingRevision: null, path: files[0].filename, side: 'RIGHT', line: 1, startLine: null,
+        commitId: move ? 'one' : 'two', body: id, included: true, published: false, publication: null,
+      })) });
+      const checks: Parameters<Bridge['checkReviewDraftDelivery']>[] = [];
+      let finish = () => {};
+      let sends = 0;
+      const bridge = {
+        getReviewDraft: async () => draft,
+        getUserProfile: async () => { throw new Error('No viewer'); },
+        fetchPrDiffFiles: async () => files,
+        fetchPrDiffCommits: async () => commits,
+        saveReviewDraft: async (_repo, _number, version, body, event) => (draft = { ...draft, version: version + 1, body, event }),
+        submitReviewDraft: async () => {
+          sends++;
+          draft = { ...draft, version: draft.version + 1, items: draft.items.map(item => ({ ...item, publication: uncertain })) };
+          throw new Error('GitHub API request failed with status 500.');
+        },
+        checkReviewDraftDelivery: async (...args) => {
+          checks.push(args);
+          const [, , version, id, restore, target] = args;
+          if (version !== draft.version || id !== draft.id) throw new Error('Wrong draft or version');
+          if (checks.length === 1) {
+            await new Promise<void>(resolve => { finish = resolve; });
+            draft = { ...draft, version: version + 1, items: draft.items.map(item => item.id === 'first'
+              ? { ...item, published: true, publication: { ...uncertain, state: 'PUBLISHED' } } : item) };
+          }
+          // A delayed GitHub result might make a formerly missing comment ambiguous during a restore.
+          if (restore && !move && checks.length === 2) return { draft, canRestore: false };
+          if (restore) {
+            draft = { ...draft, version: version + 1, items: draft.items.map(item => item.published
+              ? item : { ...item, publication: null, commitId: target ?? item.commitId }) };
+          }
+          const moveToHead = action === 'stale' ? 'newer-head' : move ? stored.headSha : null;
+          return { draft, canRestore: !restore, moveToHead: restore ? null : moveToHead };
+        },
+      } satisfies Pick<Bridge, 'getReviewDraft' | 'getUserProfile' | 'fetchPrDiffFiles' | 'fetchPrDiffCommits'
+        | 'saveReviewDraft' | 'submitReviewDraft' | 'checkReviewDraftDelivery'>;
+      Object.assign(window, { bridge });
+      flushSync(() => root.render(<ReviewDialog key={action} pr={remotePullRequest(stored, 'bob')} detail={stored}
+        onClose={() => {}} onReviewSubmitted={() => {}} />));
+      const post = () => textButton('Post review', host);
+      await until(() => !post().disabled, 'The draft must load before submission');
+      post().click();
+      await until(() => checks.length > 0, 'An uncertain submission must check GitHub automatically');
+      await settle();
+      assert(checks.length === 1 && checks[0][4] === false && checks[0][5] === undefined && host.textContent?.includes('Checking delivery on GitHub')
+        && !host.textContent.includes('status 500') && post().disabled, 'Check the entire batch once and replace the raw submission error');
+      finish();
+      if (action === 'stale') {
+        await until(() => host.textContent?.includes('Refresh this pull request') === true, 'A new head requires another look');
+        assert(!host.textContent?.includes('Move to current commit') && !host.textContent?.includes('Return all to pending')
+          && post().disabled && sends === 1, 'A move cannot target a commit the user has not seen');
+        continue;
+      }
+      const recovery = move ? 'Move to current commit' : 'Return all to pending';
+      await until(() => host.textContent?.includes(recovery) === true, 'Offer one recovery action for missing comments');
+      const summary = fixtureElement<HTMLTextAreaElement>('[aria-label="Review comment"]', host);
+      changeInput(summary, 'Keep this local edit'); await settle();
+      assert(!host.textContent?.includes('Confirmed posted') && !host.querySelector('.pr-review-sheet__pending')?.textContent?.includes('first')
+        && post().disabled && checks.length === 1, 'A confirmed comment must disappear, with no manual decisions or duplicate checks');
+      textButton(recovery, host).click(); await settle();
+      if (!move) {
+        assert(host.textContent?.includes('Confirmed posted') && !host.textContent.includes('pending again') && post().disabled,
+          'A restore that still has an uncertain result must keep submission locked and offer a manual check');
+        textButton('Check again', host).click(); await settle();
+        textButton(recovery, host).click(); await settle();
+      }
+      assert(checks.map(args => args[4]).join(',') === (move ? 'false,true' : 'false,true,false,true')
+        && checks.at(-1)?.[5] === (move ? stored.headSha : undefined) && sends === 1, 'Only the explicit move may name a new commit. No check may resend');
+      assert(draft.items[0].published && draft.items[1].publication === null && draft.items[1].commitId === stored.headSha
+        && summary.value === 'Keep this local edit' && !post().disabled && host.textContent?.includes(move ? 'Moved the pending comments' : 'pending again'),
+        'Recover only the missing comment, preserve unsaved prose and leave posting to the user');
+    }
+    return 'Review delivery checks never resend comments';
   }
   finally {
     dispose();

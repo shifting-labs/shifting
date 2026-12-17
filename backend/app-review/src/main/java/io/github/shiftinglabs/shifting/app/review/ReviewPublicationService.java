@@ -81,8 +81,7 @@ public class ReviewPublicationService
     private static final int MAX_BODY = 60_000;
     // The server answers these before acting on a write, as do the checks before one; the work-item publish uses the same set.
     private static final Set<Integer> REFUSED = ImmutableSet.of(400, 401, 403, 404, 422, 429);
-    private static final String UNCONFIRMED_COMMENT = "The server did not confirm this comment, so it may have been posted. Check the pull request on the remote, "
-            + "then open Submit review and choose Confirmed posted or Confirmed not posted.";
+    private static final String UNCONFIRMED_COMMENT = "This comment may have been posted. Open Submit review to check delivery.";
 
     private final ReviewDraftStore drafts;
     private final AgentReviewStore reviews;
@@ -333,6 +332,66 @@ public class ReviewPublicationService
         });
     }
 
+    /** Only the review sheet asks for this read. Ordinary draft reads stay local, including while a send is running. */
+    public DeliveryCheck checkDelivery(PullRequestRead route, long expectedVersion, String expectedDraftId, boolean restoreMissing, Optional<String> moveToHead)
+    {
+        Lock lock = locks.get(draftId(route));
+        ReviewDraft draft = withLock(lock, () -> expect(route, expectedVersion));
+        if (!draft.id().equals(expectedDraftId)) {
+            throw new ReviewConflictException("The pending review belongs to a different repository");
+        }
+        List<ReviewDraftItem> uncertain = draft.items().stream().filter(ReviewDelivery::uncertain).collect(toImmutableList());
+        if (draft.reviewPublication().isEmpty() && uncertain.isEmpty()) {
+            return new DeliveryCheck(draft, false, Optional.empty());
+        }
+        if (Stream.concat(draft.reviewPublication().stream(), draft.items().stream().flatMap(item -> item.publication().stream()))
+                .anyMatch(value -> value.state() == ReviewPublication.State.RESERVED)) {
+            throw new ReviewConflictException("Wait for the current send before checking delivery");
+        }
+
+        // A second check just before restoring catches a late success. Never hold the draft lock across GitHub requests.
+        ReviewDelivery delivery = ReviewDelivery.check(draft, route.login(), pullRequests.readGitHubReviews(route), now());
+        return withLock(lock, () -> {
+            ReviewDraft current = expect(route, expectedVersion);
+            if (!current.equals(draft)) {
+                throw new ReviewConflictException("Your pending review changed while checking delivery");
+            }
+            List<ReviewDraftItem> missing = uncertain.stream().filter(item -> !delivery.posted().containsKey(item.id())).collect(toImmutableList());
+            Optional<String> replacement = delivery.canRestore() && draft.reviewPublication().isEmpty()
+                    ? ReviewDraftReanchor.replacementHead(route, pullRequests, reviews, missing) : Optional.empty();
+            boolean restore = restoreMissing && delivery.canRestore() && moveToHead.equals(replacement);
+            if (delivery.posted().isEmpty() && !delivery.reviewPosted() && !restore) {
+                return new DeliveryCheck(draft, delivery.canRestore(), replacement);
+            }
+            List<ReviewDraftItem> items = draft.items().stream().map(item -> {
+                if (delivery.posted().containsKey(item.id())) {
+                    return item.withPublication(Optional.of(delivery.posted().get(item.id())));
+                }
+                if (restore && ReviewDelivery.uncertain(item)) {
+                    return replacement.map(item::withCommitId).orElse(item).withPublication(Optional.empty());
+                }
+                return item;
+            }).collect(toImmutableList());
+            ReviewDraft updated = draft.withItems(items, now());
+            if (delivery.reviewPosted() || restore) {
+                updated = updated.withReviewPublication(Optional.empty(), now());
+            }
+            if (delivery.reviewPosted()) {
+                updated = submitted(updated, draft.body(), draft.event());
+            }
+            if (!restore && missing.isEmpty() && updated.reviewPublication().isEmpty() && items.stream().noneMatch(item -> item.included() && !item.published())) {
+                Optional<ReviewPublication.Send> send = Stream.concat(draft.reviewPublication().stream(), uncertain.stream().flatMap(item -> item.publication().stream()))
+                        .flatMap(value -> value.send().stream()).filter(value -> value.headSha().isPresent()).findFirst();
+                if (send.isPresent()) {
+                    updated = updated.withSubmission(send.orElseThrow().headSha().orElseThrow(), send.orElseThrow().startedAt());
+                }
+            }
+            return new DeliveryCheck(savePublished(draft, updated), delivery.canRestore() && !restore, restore ? Optional.empty() : replacement);
+        });
+    }
+
+    public record DeliveryCheck(ReviewDraft draft, boolean canRestore, Optional<String> moveToHead) {}
+
     /** The user checked the remote and confirmed this uncertain comment is absent; preparing it again never sends it. */
     public ReviewDraft confirmNotPosted(PullRequestRead route, long expectedVersion, String itemId)
     {
@@ -390,9 +449,10 @@ public class ReviewPublicationService
             ReviewDraftItem item = requireItem(draft, itemId);
             requireSendable(ImmutableList.of(item));
             String attemptId = UUID.randomUUID().toString();
-            ReviewDraft reserved = drafts.save(draft.withItems(replace(draft.items(), reserve(item, attemptId)), now()));
+            ReviewDraftItem reservedItem = item.withPublication(Optional.of(reserved(route, attemptId, Optional.empty())));
+            ReviewDraft reserved = drafts.save(draft.withItems(replace(draft.items(), reservedItem), now()));
             inFlight.add(attemptId);
-            return new Reservation(attemptId, reserved, ImmutableList.of(item));
+            return new Reservation(reservedItem.publication().orElseThrow(), reserved, ImmutableList.of(item));
         });
         try {
             PullRequestService.Posted posted;
@@ -431,10 +491,10 @@ public class ReviewPublicationService
                     comment.line(), comment.startLine(), body(comment.body()), true, Optional.empty(), comment.commitId(), comment.replyToCommentId(), comment.codeLines());
             requireSendable(ImmutableList.of(item));
             String attemptId = UUID.randomUUID().toString();
-            ReviewDraftItem reserved = reserve(item, attemptId);
+            ReviewDraftItem reserved = item.withPublication(Optional.of(reserved(route, attemptId, Optional.empty())));
             ReviewDraft saved = drafts.save(draft.withItems(earlier.isPresent() ? replace(draft.items(), reserved) : append(draft.items(), reserved), now()));
             inFlight.add(attemptId);
-            return Optional.of(new Reservation(attemptId, saved, ImmutableList.of(item)));
+            return Optional.of(new Reservation(reserved.publication().orElseThrow(), saved, ImmutableList.of(item)));
         });
         if (reservation.isEmpty()) {
             return pullRequests.getPullRequestDetail(route);
@@ -470,7 +530,7 @@ public class ReviewPublicationService
             ReviewDraft draft = stored(route);
             return drafts.save(draft.withItems(draft.items().stream()
                     .filter(item -> !refused || !item.id().equals(itemId))
-                    .map(item -> item.id().equals(itemId) ? item.withPublication(Optional.of(uncertain(reservation.attemptId(), now()))) : item)
+                    .map(item -> item.id().equals(itemId) ? item.withPublication(item.publication().map(value -> uncertain(value, now()))) : item)
                     .collect(toImmutableList()), now()));
         });
         return refused ? failure : new ResponseStatusException(HttpStatus.BAD_GATEWAY, UNCONFIRMED_COMMENT, failure);
@@ -517,12 +577,13 @@ public class ReviewPublicationService
             }
             String attemptId = UUID.randomUUID().toString();
             List<ReviewDraftItem> items = new ArrayList<>(draft.items());
-            sending.forEach(item -> items.set(indexOf(items, item.id()), reserve(item, attemptId)));
+            Optional<ReviewPublication> publication = Optional.of(reserved(route, attemptId, Optional.of(headSha)));
+            sending.forEach(item -> items.set(indexOf(items, item.id()), item.withPublication(publication)));
             // A plain COMMENT without text adds nothing to the remote beyond its comments, which carry their own reservations.
-            Optional<ReviewPublication> review = text.isEmpty() && chosen.equals("COMMENT") ? Optional.empty() : Optional.of(reserved(attemptId));
+            Optional<ReviewPublication> review = text.isEmpty() && chosen.equals("COMMENT") ? Optional.empty() : publication;
             ReviewDraft reserved = drafts.save(draft.withReview(text, chosen, now()).withReviewPublication(review, now()).withItems(items, now()));
             inFlight.add(attemptId);
-            return new Reservation(attemptId, reserved, sending);
+            return new Reservation(publication.orElseThrow(), reserved, sending);
         });
         try {
             Map<String, List<ReviewDraftItem>> groups = new LinkedHashMap<>();
@@ -550,7 +611,7 @@ public class ReviewPublicationService
             for (int index = 0; index < batches.size(); index++) {
                 List<ReviewDraftItem> batch = batches.get(index);
                 boolean last = index == batches.size() - 1;
-                Reservation group = new Reservation(reservation.attemptId(), reservation.draft(), batch);
+                Reservation group = new Reservation(reservation.publication(), reservation.draft(), batch);
                 PullRequestService.Posted posted;
                 try {
                     posted = authorization.map(value -> pullRequests.approveReview(route, prId, headSha, value))
@@ -686,7 +747,7 @@ public class ReviewPublicationService
     private Publication releaseAfterFailure(PullRequestRead route, Reservation reservation, RuntimeException failure, boolean carriedReview)
     {
         log.warn("Review publication {} for {}#{} failed: {}", reservation.attemptId(), route.repository().fullPath(), route.number(), failure.toString());
-        Optional<ReviewPublication> outcome = refused(failure) ? Optional.empty() : Optional.of(uncertain(reservation.attemptId(), now()));
+        Optional<ReviewPublication> outcome = refused(failure) ? Optional.empty() : Optional.of(uncertain(reservation.publication(), now()));
         return withLock(locks.get(draftId(route)), () -> {
             ReviewDraft draft = stored(route);
             List<ReviewDraftItem> items = new ArrayList<>(draft.items());
@@ -881,19 +942,17 @@ public class ReviewPublicationService
         return item;
     }
 
-    private static ReviewDraftItem reserve(ReviewDraftItem item, String attemptId)
+    private ReviewPublication reserved(PullRequestRead route, String attemptId, Optional<String> headSha)
     {
-        return item.withPublication(Optional.of(reserved(attemptId)));
+        Instant startedAt = now();
+        return new ReviewPublication(attemptId, ReviewPublication.State.RESERVED, OptionalLong.empty(), OptionalLong.empty(), Optional.empty(), startedAt,
+                Optional.of(new ReviewPublication.Send(route.login(), headSha, startedAt)));
     }
 
-    private static ReviewPublication reserved(String attemptId)
+    private static ReviewPublication uncertain(ReviewPublication reservation, Instant at)
     {
-        return new ReviewPublication(attemptId, ReviewPublication.State.RESERVED, OptionalLong.empty(), OptionalLong.empty(), Optional.empty(), Instant.EPOCH);
-    }
-
-    private static ReviewPublication uncertain(String attemptId, Instant at)
-    {
-        return new ReviewPublication(attemptId, ReviewPublication.State.UNCERTAIN, OptionalLong.empty(), OptionalLong.empty(), Optional.empty(), at);
+        return new ReviewPublication(reservation.attemptId(), ReviewPublication.State.UNCERTAIN,
+                OptionalLong.empty(), OptionalLong.empty(), Optional.empty(), at, reservation.send());
     }
 
     /** Settles the review text's send when this attempt carries it; a COMMENT without text reserved none. */
@@ -967,7 +1026,7 @@ public class ReviewPublicationService
 
     private Optional<ReviewPublication> effective(Optional<ReviewPublication> publication, Instant at)
     {
-        return publication.map(value -> value.state() == ReviewPublication.State.RESERVED && !inFlight.contains(value.attemptId()) ? uncertain(value.attemptId(), at) : value);
+        return publication.map(value -> value.state() == ReviewPublication.State.RESERVED && !inFlight.contains(value.attemptId()) ? uncertain(value, at) : value);
     }
 
     private ReviewDraft expect(PullRequestRead route, long expectedVersion)
@@ -984,7 +1043,13 @@ public class ReviewPublicationService
         return Instant.now(clock);
     }
 
-    private record Reservation(String attemptId, ReviewDraft draft, List<ReviewDraftItem> items) {}
+    private record Reservation(ReviewPublication publication, ReviewDraft draft, List<ReviewDraftItem> items)
+    {
+        private String attemptId()
+        {
+            return publication.attemptId();
+        }
+    }
 
     private record Remote(long commentId, OptionalLong reviewId, Optional<String> url) {}
 

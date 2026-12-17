@@ -19,6 +19,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubApiSupport.GraphQlResponse;
+import io.github.shiftinglabs.shifting.app.repository.github.GitHubPullRequestReadClient.ReviewHistory;
 import io.github.shiftinglabs.shifting.core.domain.PrMergeQueueRemoval;
 import io.github.shiftinglabs.shifting.core.domain.PrReaction;
 import io.github.shiftinglabs.shifting.core.domain.PrReviewState;
@@ -130,6 +131,22 @@ final class GitHubDiscussionReader
                 .filter(review -> review.user().isPresent())
                 .map(GitHubReview::toReviewState)
                 .collect(toImmutableList());
+    }
+
+    /** Delivery checks need fresh, complete lists and the original REST anchors, without the viewer's reactions or current diff positions. */
+    ReviewHistory fetchReviewHistory(String pat, PullRequestRef pr)
+    {
+        List<GitHubReview> reviews = paginator.paginateComplete(pat, DISCUSSION_SOURCES.get(StoredPrDetail.REVIEWS),
+                new ParameterizedTypeReference<List<GitHubReview>>() {}, GitHubReview::id, pr.owner(), pr.repo(), pr.number());
+        List<GitHubReviewComment> comments = paginator.paginateComplete(pat, DISCUSSION_SOURCES.get(StoredPrDetail.REVIEW_THREADS),
+                new ParameterizedTypeReference<List<GitHubReviewComment>>() {}, GitHubReviewComment::id, pr.owner(), pr.repo(), pr.number());
+        if (reviews.stream().anyMatch(review -> review.user().map(GitHubUser::login).isEmpty() || review.state() == null
+                || (!"PENDING".equals(review.state()) && review.submittedAt() == null))
+                || comments.stream().anyMatch(comment -> comment.user().map(GitHubUser::login).isEmpty() || comment.createdAt().isEmpty() || comment.body() == null)) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub returned incomplete review history");
+        }
+        return new ReviewHistory(reviews.stream().map(GitHubReview::toReviewState).collect(toImmutableList()),
+                toReviewThreadEvents(comments, ImmutableMap.of(), ImmutableMap.of()));
     }
 
     List<PrTimelineEvent> fetchPrTimeline(String pat, PullRequestRef pr) {

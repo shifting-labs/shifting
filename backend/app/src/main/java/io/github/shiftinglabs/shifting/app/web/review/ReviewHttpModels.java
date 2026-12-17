@@ -386,6 +386,8 @@ final class ReviewHttpModels
             Optional<String> url,
             Instant at) {}
 
+    record DeliveryResponse(DraftResponse draft, boolean canRestore, Optional<String> moveToHead) {}
+
     record PublishResponse(DraftResponse draft, List<String> publishedItemIds, Optional<String> uncertainReason) {}
 
     /** A review start; {@code commits} are the consecutive commits, oldest first, its first run covers, and absent or empty means the whole pull request. */

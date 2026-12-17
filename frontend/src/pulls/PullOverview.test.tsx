@@ -463,13 +463,14 @@ describe('PullOverview', () => {
     const html = renderToStaticMarkup(<ReviewDialog pr={pullRequest()} detail={detail()} review={review}
       onClose={() => {}} onReviewSubmitted={() => {}} />);
     expect(html).toContain(state === 'UNCERTAIN' ? 'Delivery unconfirmed' : 'Sending…');
-    expect(html).toContain('Check the <a href=');
+    expect(html).toContain(state === 'UNCERTAIN' ? 'Checking delivery on GitHub' : 'Sending your review');
+    expect(html).not.toContain('View pull request');
     expect(html).toContain('Saved comment');
     expect(html).toContain('class="pr-review-sheet__edit" type="button" disabled=""');
     expect(html).toContain('class="pr-review-sheet__remove" type="button" disabled=""');
     expect(html).toContain('class="is-primary" type="button" disabled="">Post review');
-    expect(html.includes('>Confirmed not posted</button>')).toBe(state === 'UNCERTAIN');
-    expect(html.includes('>Confirmed posted</button>')).toBe(state === 'UNCERTAIN');
+    expect(html).not.toContain('>Confirmed not posted</button>');
+    expect(html).not.toContain('>Confirmed posted</button>');
   });
 
   it.each(['UNCERTAIN', 'RESERVED'] as const)('locks review text and verdict whose send is %s', state => {
@@ -481,10 +482,18 @@ describe('PullOverview', () => {
     expect(html).toMatch(/<textarea[^>]* disabled=""[^>]*>Sent once<\/textarea>/);
     expect(html).toContain('<input type="radio" disabled="" name="review-event" checked=""/><span><strong>Approve</strong>');
     expect(html).toContain(state === 'UNCERTAIN' ? 'Delivery unconfirmed' : 'Sending…');
-    expect(html).toContain('Check the <a href=');
+    expect(html).toContain(state === 'UNCERTAIN' ? 'Checking delivery on GitHub' : 'Sending your review');
     expect(html).toContain('class="is-primary" type="button" disabled="">Approve');
-    expect(html.includes('>Confirmed posted</button>')).toBe(state === 'UNCERTAIN');
-    expect(html.includes('>Confirmed not posted</button>')).toBe(state === 'UNCERTAIN');
+    expect(html).not.toContain('>Confirmed posted</button>');
+    expect(html).not.toContain('>Confirmed not posted</button>');
+
+    const gitlab = renderToStaticMarkup(<PullRequestWorkspaceProvider
+      server={{ provider: 'GITLAB', webBaseUrl: 'https://git.example.com', apiBaseUrl: 'https://git.example.com/api/v4' }}>
+      <ReviewDialog pr={pullRequest()} detail={detail()} review={review} onClose={() => {}} onReviewSubmitted={() => {}} />
+    </PullRequestWorkspaceProvider>);
+    expect(gitlab).not.toContain('Checking delivery on GitHub');
+    expect(gitlab.includes('>Confirmed posted</button>')).toBe(state === 'UNCERTAIN');
+    expect(gitlab.includes('>Confirmed not posted</button>')).toBe(state === 'UNCERTAIN');
   });
 
   it('submits body-only findings through the durable draft and reloads its cleared prose', async () => {
