@@ -657,6 +657,10 @@ async function peekAndTips() {
     assert(!button('Page a').matches(':focus-visible') && document.querySelector('.browser-rail__tip') === null,
       'Focus coming back to a clicked row names nothing');
 
+    flushSync(() => fixture.root.render(<Host update={{ status: 'downloaded', version: '0.6.0' }} />));
+    await until(() => document.querySelector('.browser-rail__tip')?.textContent?.startsWith('Restart to install v0.6.0') === true,
+      'A downloaded update offers an early restart');
+    assert(element('.browser-rail__tip-more').textContent?.includes('when tasks finish') === true, 'The tip explains why Shifting is waiting');
     flushSync(() => fixture.root.render(<Host update={{ status: 'error', version: '0.6.0', message: 'The download stopped. Shifting is still running.' }} />));
     await until(() => document.querySelector('.browser-rail__tip')?.textContent?.startsWith('Update failed') === true,
       'A failed update opens its tip without being pointed at');

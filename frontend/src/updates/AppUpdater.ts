@@ -21,16 +21,18 @@ import { newerRelease, RELEASES_URL, releaseVersion, type AppUpdateState } from 
 
 declare const __SHIFTING_SIGNED_RELEASE__: boolean;
 const CHECK_INTERVAL = 60 * 60_000;
+const WORK_CHECK_INTERVAL = 10_000;
 const STALL_AFTER = 30_000;
 
 /** Metadata checks never start Squirrel: its check downloads, so only the user's click may call it. */
 export class AppUpdater {
   private state: AppUpdateState = { status: 'idle' };
   private timer?: ReturnType<typeof setInterval>;
+  private restartTimer?: ReturnType<typeof setTimeout>;
   private checking = false;
   private stopped = false;
   private downloaded = false;
-  private restartConfirmed = false;
+  private shutdownStarted = false;
   private enabled = false;
   private download?: AbortController;
   private folder?: string;
@@ -59,6 +61,7 @@ export class AppUpdater {
   stop(): void {
     this.stopped = true;
     clearInterval(this.timer);
+    clearTimeout(this.restartTimer);
     this.discard();
   }
 
@@ -90,38 +93,10 @@ export class AppUpdater {
 
   async install(): Promise<void> {
     if (!this.enabled || this.stopped || !['available', 'downloaded', 'error'].includes(this.state.status) || !('version' in this.state)) return;
-    if (!this.downloaded) this.restartConfirmed = false;
-    await this.confirmAndProceed(this.state.version);
-  }
-
-  private async confirmAndProceed(version: string): Promise<void> {
-    const total = this.state.status === 'idle' ? undefined : this.state.total;
-    this.publish({ status: 'confirming', version, total });
+    if (this.downloaded) return this.tryRestart('click');
+    const { version, total } = this.state;
+    this.publish({ status: 'downloading', version, progress: 0, total });
     try {
-      const running = !this.restartConfirmed && await this.hasRunningWork();
-      if (this.stopped) return;
-      if (running) {
-        const window = this.window();
-        if (!window || window.isDestroyed()) throw new Error('Open Shifting to start the update.');
-        const result = await dialog.showMessageBox(window, {
-          type: 'warning', title: 'Update Shifting', message: 'Update and interrupt running work?',
-          detail: this.downloaded ? `Shifting ${version} is ready. Restarting now will interrupt running tasks and terminal commands.`
-            : `Shifting ${version} will download and restart automatically. Running tasks and terminal commands will be interrupted when it restarts, including work started during the download.`,
-          buttons: ['Cancel', 'Update and restart'], defaultId: 0, cancelId: 0, noLink: true,
-        });
-        if (result.response !== 1) { this.publish({ status: this.downloaded ? 'downloaded' : 'available', version, total }); return; }
-        this.restartConfirmed = true;
-      }
-      if (this.stopped) return;
-      if (this.downloaded) {
-        // Shutdown may already have stopped the backend when preparation fails and the user retries.
-        this.restartConfirmed = true;
-        this.publish({ status: 'restarting', version });
-        await this.prepareRestart();
-        if (!this.stopped) autoUpdater.quitAndInstall();
-        return;
-      }
-      this.publish({ status: 'downloading', version, progress: 0, total });
       const feed = await this.fetchRelease(version);
       if (this.stopped) return;
       // Squirrel reports nothing until its own download ends, so it gets the zip Shifting already counted and checked.
@@ -130,6 +105,48 @@ export class AppUpdater {
       autoUpdater.checkForUpdates();
     }
     catch (error) { this.failed(error); }
+  }
+
+  private async tryRestart(trigger: 'automatic' | 'click'): Promise<void> {
+    if (this.stopped || this.state.status === 'idle') return;
+    clearTimeout(this.restartTimer);
+    const { version, total } = this.state;
+    if (trigger === 'click' || this.state.status !== 'downloaded') this.publish({ status: 'confirming', version, total });
+    // A click takes over from any background check still in flight, even if the user then cancels.
+    const checking = this.state;
+    try {
+      // Once shutdown starts the backend may no longer be available to answer a retry.
+      const running = this.shutdownStarted ? false : await this.hasRunningWork().catch(() => undefined);
+      if (this.stopped || this.state !== checking) return;
+      if (running === undefined) return this.waitForIdle(version, total, 'Couldn’t check running work. Shifting will try again.');
+      if (running) {
+        const interrupt = trigger === 'click' && await this.confirmRestart(version);
+        if (this.stopped || this.state !== checking) return;
+        if (!interrupt) return this.waitForIdle(version, total);
+      }
+      this.shutdownStarted = true;
+      this.publish({ status: 'restarting', version });
+      await this.prepareRestart();
+      if (!this.stopped) autoUpdater.quitAndInstall();
+    }
+    catch (error) { this.failed(error); }
+  }
+
+  private waitForIdle(version: string, total?: number, message?: string): void {
+    if (this.state.status !== 'downloaded' || this.state.message !== message) this.publish({ status: 'downloaded', version, total, message });
+    this.restartTimer = setTimeout(() => { void this.tryRestart('automatic'); }, WORK_CHECK_INTERVAL);
+    this.restartTimer.unref();
+  }
+
+  private async confirmRestart(version: string): Promise<boolean> {
+    const window = this.window();
+    if (!window || window.isDestroyed()) return false;
+    const result = await dialog.showMessageBox(window, {
+      type: 'warning', title: 'Update Shifting', message: 'Interrupt running work to update now?',
+      detail: `Restarting to install Shifting ${version} will interrupt running tasks and terminal commands. Cancel to wait until they finish.`,
+      buttons: ['Cancel', 'Update anyway'], defaultId: 0, cancelId: 0, noLink: true,
+    });
+    return result.response === 1;
   }
 
   /**
@@ -184,13 +201,13 @@ export class AppUpdater {
 
   private failed = (error: unknown): void => {
     console.warn('Shifting update failed', error);
+    clearTimeout(this.restartTimer);
     this.discard();
     const state = this.state;
     if (this.stopped || state.status === 'idle') return;
     // At progress 1 Shifting's own checks have passed, so an error is Squirrel's signature check.
     const message = this.downloaded ? 'The update couldn’t be installed. Shifting is still running.'
       : error instanceof DamagedDownload ? 'The download was damaged. Retry gets a fresh copy.'
-      : state.status === 'confirming' ? 'The update couldn’t start. Shifting is still running.'
       : state.status === 'downloading' && state.progress === 1 ? 'macOS couldn’t verify the update. Shifting is still running.'
       : 'The download stopped. Shifting is still running.';
     this.publish({ status: 'error', version: state.version, total: state.total, message });
@@ -206,7 +223,7 @@ export class AppUpdater {
     // Squirrel emits this only after verifying the downloaded application's code signature.
     this.downloaded = true;
     this.discard();
-    void this.confirmAndProceed(this.state.version);
+    void this.tryRestart('automatic');
   };
 }
 

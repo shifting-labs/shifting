@@ -59,6 +59,12 @@ beforeEach(() => {
 });
 afterEach(() => { updater.stop(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 async function start() { updater.start(); await vi.advanceTimersByTimeAsync(0); }
+async function downloadWhileBusy() {
+  running.mockResolvedValue(true);
+  await start(); await updater.install();
+  events.emit('update-downloaded'); await vi.advanceTimersByTimeAsync(0);
+  expect(updater.read().status).toBe('downloaded');
+}
 /** The local feed Squirrel was given, and the zip it names. */
 function feed() {
   const path = fileURLToPath(mocks.native.setFeedURL.mock.calls[0][0].url);
@@ -164,39 +170,110 @@ it('never hands Squirrel a download that does not match its manifest, and delete
   expect(updater.read()).toMatchObject({ status: 'error', message: 'The download was damaged. Retry gets a fresh copy.' });
   expect(mocks.native.setFeedURL).not.toHaveBeenCalled(); expect(mocks.native.checkForUpdates).not.toHaveBeenCalled();
 });
-it('holds a verified update when work starts during its download and the user defers', async () => {
-  await start(); await updater.install();
+it('downloads first, waits silently for work to finish, then restarts once', async () => {
   running.mockResolvedValue(true);
-  mocks.confirm.mockResolvedValueOnce({ response: 0 });
+  await start(); await updater.install();
+  expect(running).not.toHaveBeenCalled();
+  expect(mocks.native.checkForUpdates).toHaveBeenCalledTimes(1);
   events.emit('update-downloaded');
   await vi.advanceTimersByTimeAsync(0);
-  expect(mocks.confirm).toHaveBeenCalledTimes(1);
   expect(updater.read()).toEqual({ status: 'downloaded', version: '0.6.0', total: 1024 });
+  send.mockClear();
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(running).toHaveBeenCalledTimes(3);
+  expect(send).not.toHaveBeenCalled();
+  expect(mocks.confirm).not.toHaveBeenCalled();
   expect(shutdown).not.toHaveBeenCalled();
   running.mockResolvedValue(false);
-  await updater.install();
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(mocks.confirm).not.toHaveBeenCalled();
+  expect(shutdown).toHaveBeenCalledTimes(1);
   expect(mocks.native.checkForUpdates).toHaveBeenCalledTimes(1);
   expect(mocks.native.quitAndInstall).toHaveBeenCalledTimes(1);
 });
-it('confirms running work once before downloading and never asks again before automatic restart', async () => {
-  await start(); running.mockResolvedValue(true);
-  await updater.install();
-  expect(mocks.confirm).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ buttons: ['Cancel', 'Update and restart'], defaultId: 0 }));
+it('asks only on a restart click, including for work started during the download, and keeps waiting on Cancel', async () => {
+  await start(); await updater.install();
+  running.mockResolvedValue(true);
   events.emit('update-downloaded'); await vi.advanceTimersByTimeAsync(0);
+  expect(mocks.confirm).not.toHaveBeenCalled();
+  mocks.confirm.mockResolvedValueOnce({ response: 0 });
+  await Promise.all([updater.install(), updater.install()]);
+  expect(mocks.confirm).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+    buttons: ['Cancel', 'Update anyway'], defaultId: 0, cancelId: 0,
+  }));
+  expect(updater.read().status).toBe('downloaded');
+  await vi.advanceTimersByTimeAsync(10_000);
   expect(mocks.confirm).toHaveBeenCalledTimes(1);
+  expect(shutdown).not.toHaveBeenCalled();
+  running.mockResolvedValue(false);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(mocks.native.checkForUpdates).toHaveBeenCalledTimes(1);
   expect(mocks.native.quitAndInstall).toHaveBeenCalledTimes(1);
 });
-it('cancels without downloading or stopping work', async () => {
-  await start(); running.mockResolvedValue(true); mocks.confirm.mockResolvedValue({ response: 0 });
+it('rechecks work on a restart click and skips the prompt if it just finished', async () => {
+  await downloadWhileBusy();
+  running.mockResolvedValue(false);
   await updater.install();
-  expect(updater.read().status).toBe('available');
-  expect(mocks.native.checkForUpdates).not.toHaveBeenCalled(); expect(shutdown).not.toHaveBeenCalled();
+  expect(mocks.confirm).not.toHaveBeenCalled();
+  expect(mocks.native.quitAndInstall).toHaveBeenCalledTimes(1);
 });
-it('fails closed if running work cannot be checked', async () => {
-  await start(); running.mockRejectedValue(new Error('Backend offline'));
+it('waits for Update anyway before interrupting work and cancels the automatic check', async () => {
+  await downloadWhileBusy();
+  const answer = Promise.withResolvers<{ response: number }>();
+  mocks.confirm.mockReturnValueOnce(answer.promise);
+  const restart = updater.install();
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(running).toHaveBeenCalledTimes(2);
+  expect(shutdown).not.toHaveBeenCalled();
+  answer.resolve({ response: 1 }); await restart;
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(mocks.confirm).toHaveBeenCalledTimes(1);
+  expect(shutdown).toHaveBeenCalledTimes(1);
+  expect(mocks.native.checkForUpdates).toHaveBeenCalledTimes(1);
+  expect(mocks.native.quitAndInstall).toHaveBeenCalledTimes(1);
+});
+it('ignores a stale idle result after a manual restart was cancelled', async () => {
+  await downloadWhileBusy();
+  const pending = Promise.withResolvers<boolean>();
+  running.mockReturnValueOnce(pending.promise);
+  await vi.advanceTimersByTimeAsync(10_000);
+  mocks.confirm.mockResolvedValueOnce({ response: 0 });
   await updater.install();
-  expect(updater.read()).toMatchObject({ status: 'error', message: 'The update couldn’t start. Shifting is still running.' });
-  expect(mocks.native.checkForUpdates).not.toHaveBeenCalled(); expect(shutdown).not.toHaveBeenCalled();
+  pending.resolve(false); await vi.advanceTimersByTimeAsync(0);
+  expect(updater.read().status).toBe('downloaded');
+  expect(shutdown).not.toHaveBeenCalled();
+});
+it('keeps a verified download and retries if running work cannot be checked', async () => {
+  await start(); await updater.install();
+  running.mockRejectedValue(new Error('Backend offline'));
+  events.emit('update-downloaded'); await vi.advanceTimersByTimeAsync(0);
+  await updater.install();
+  expect(updater.read()).toMatchObject({ status: 'downloaded', message: expect.stringContaining('try again') });
+  expect(mocks.confirm).not.toHaveBeenCalled();
+  expect(shutdown).not.toHaveBeenCalled();
+  running.mockResolvedValue(false);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(mocks.native.checkForUpdates).toHaveBeenCalledTimes(1);
+  expect(mocks.native.quitAndInstall).toHaveBeenCalledTimes(1);
+});
+it('leaves the staged update to the next launch on ordinary quit', async () => {
+  await downloadWhileBusy();
+  updater.stop();
+  running.mockResolvedValue(false);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(running).toHaveBeenCalledTimes(1);
+  expect(shutdown).not.toHaveBeenCalled();
+  expect(mocks.native.quitAndInstall).not.toHaveBeenCalled();
+});
+it('ignores a check that finishes after quit', async () => {
+  await downloadWhileBusy();
+  const pending = Promise.withResolvers<boolean>();
+  running.mockReturnValueOnce(pending.promise);
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(running).toHaveBeenCalledTimes(2);
+  updater.stop();
+  pending.resolve(false); await vi.advanceTimersByTimeAsync(0);
+  expect(shutdown).not.toHaveBeenCalled();
 });
 it('keeps the installed app running on a native download or signature error and allows retry', async () => {
   await start(); await updater.install(); events.emit('error', new Error('Invalid signature'));
@@ -207,9 +284,9 @@ it('keeps the installed app running on a native download or signature error and 
   await updater.install(); expect(mocks.native.checkForUpdates).toHaveBeenCalledTimes(2);
 });
 it('retries a failed shutdown without downloading or confirming again', async () => {
-  await start(); running.mockResolvedValue(true); await updater.install();
+  await downloadWhileBusy();
   shutdown.mockRejectedValueOnce(new Error('Backend still stopping'));
-  events.emit('update-downloaded'); await vi.advanceTimersByTimeAsync(0);
+  await updater.install();
   expect(updater.read()).toMatchObject({ status: 'error', message: 'The update couldn’t be installed. Shifting is still running.' });
   expect(mocks.native.quitAndInstall).not.toHaveBeenCalled();
   await updater.install();

@@ -43,12 +43,15 @@ function view(state: Exclude<AppUpdateState, { status: 'idle' }>): View {
   const percent = state.progress !== undefined && state.progress < 1 ? Math.floor(state.progress * 100) : null;
   switch (state.status) {
     case 'available': return { mark: 'available', percent: 0, label: `Update to ${v}`, meta: state.total ? mb(state.total) : undefined,
-      tip: `Update to ${v}\n${state.total ? `${mb(state.total)}. ` : ''}Shifting restarts when it’s ready.`, name: `Update to ${v}`,
+      tip: `Update to ${v}\n${state.total ? `${mb(state.total)}. ` : ''}Download now. Shifting waits for tasks and terminals before restarting.`, name: `Update to ${v}`,
       said: `Shifting ${state.version} is available.`, busy: false };
     case 'confirming': return { mark: 'available', percent: 0, label: 'Checking running work…',
-      tip: 'Checking running work…\nIf tasks are running, you’ll be asked first.', name: 'Checking running work…', said: '', busy: true };
-    case 'downloaded': return { mark: 'ready', percent: 0, label: 'Restart to install', meta: v, tip: `Restart to install ${v}\nDownloaded and checked.`,
-      name: `Restart to install ${v}`, said: 'Update ready. Restart to install.', busy: false, tone: 'ready' };
+      tip: 'Checking running work…', name: 'Checking running work…', said: '', busy: true };
+    case 'downloaded': {
+      const wait = state.message ?? 'Shifting will restart when tasks finish and terminal sessions close.';
+      return { mark: 'ready', percent: 0, label: 'Restart to install', meta: v, tip: `Restart to install ${v}\n${wait}`,
+        name: `Restart to install ${v}`, said: `Update ready. ${wait}`, busy: false, tone: 'ready' };
+    }
     case 'restarting': return { mark: 'restart', percent: 0, label: 'Restarting…', tip: 'Restarting…', name: 'Restarting…',
       said: 'Restarting to install the update.', busy: true };
     case 'error': return { mark: 'failed', percent: 0, label: `Retry ${v}`, tip: `Update failed. Click to retry.${state.message ? `\n${state.message}` : ''}`,
@@ -66,11 +69,12 @@ function view(state: Exclude<AppUpdateState, { status: 'idle' }>): View {
 
 export function UpdateAction({ state, onClick }: { state: AppUpdateState; onClick: () => void }) {
   const button = useRef<HTMLButtonElement>(null);
-  const failed = state.status === 'error';
   useEffect(() => {
-    // The rail opens this icon's tip for a while: the person clicked Update and is waiting for a restart, not pointing at the rail.
-    if (failed) button.current?.dispatchEvent(new CustomEvent('rail-tip', { bubbles: true, detail: 8000 }));
-  }, [failed]);
+    // Explain why the expected restart hasn't happened even if the pointer has left the rail.
+    if (state.status === 'error' || state.status === 'downloaded') {
+      button.current?.dispatchEvent(new CustomEvent('rail-tip', { bubbles: true, detail: 8000 }));
+    }
+  }, [state.status]);
   if (state.status === 'idle') return null;
   const row = view(state);
   // aria-disabled keeps a busy button reachable with Tab, so its name can be read with the percent in it.
@@ -82,7 +86,7 @@ export function UpdateAction({ state, onClick }: { state: AppUpdateState; onClic
       {row.meta && <span className="app-sidebar__update-meta">{row.meta}</span>}
     </button>
     <span className="sr-only" role="status">{row.said}</span>
-    {state.message && <p className="app-sidebar__update-error" role="alert">{state.message}</p>}
+    {state.status === 'error' && state.message && <p className="app-sidebar__update-error" role="alert">{state.message}</p>}
   </div>;
 }
 

@@ -80,13 +80,16 @@ determine app startup; runtime updates ship with Shifting releases.
 
 Signed macOS builds check public GitHub release metadata in Electron main at
 startup and hourly. Only the main window's top-level renderer can request an
-update. A click checks running work and, if needed, obtains one confirmation
-before starting Electron's native updater against a version-pinned release feed.
-Squirrel verifies the signed application; a verified download triggers automatic
-restart after editor storage is flushed and the backend exits. Failed downloads
-leave the current app running. Development, unsigned, and Mac App Store builds
-do not use this updater. The release job emits architecture-specific metadata
-only after signature, notarization, and ZIP checks pass.
+update. A click downloads the selected release and its changed parts before
+Squirrel verifies the signed application. Electron checks for running work
+after verification and waits until tasks and terminal sessions finish before
+restarting. Only an explicit restart request can prompt to interrupt work.
+If the app quits first, Squirrel applies the update on the next launch.
+Before restarting, the updater flushes editor storage and waits for the backend
+to exit. Failed downloads leave the current app running. Development, unsigned,
+and Mac App Store builds do not use this updater. The release job emits
+architecture-specific metadata only after signature, notarization, and ZIP
+checks pass.
 
 The IDE's Java language server uses a suitable installed JDK when available
 and otherwise shares the backend's Java runtime, avoiding a second bundled JRE.
