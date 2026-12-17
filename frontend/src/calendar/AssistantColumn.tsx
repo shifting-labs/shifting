@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { ArrowUp, ChevronLeft, LoaderCircle, MessageSquare, Sparkles, SquarePen } from 'lucide-react';
 import Composer from '../Composer';
 import { AboutChip, type About } from '../ContextChip';
@@ -21,6 +21,7 @@ import { openReceipt } from '../assistant/openReceipt';
 import Transcript from '../assistant/Transcript';
 import { openTarget } from '../home/TodayList';
 import { settingsRoute } from '../settings/routes';
+import { moveTab } from '../tabNavigation';
 import type { AssistantSummaryDto, AssistantViewDto } from '../types';
 import '../css/calendar.css';
 
@@ -56,6 +57,7 @@ export function AssistantColumn({ conversation, chat, sending, history, onHistor
   onRefresh: () => void;
 }) {
   const conversations = useCalendarConversations(history);
+  const panelId = useId();
   const scroller = useRef<HTMLDivElement>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const items = chat?.items ?? [];
@@ -79,16 +81,18 @@ export function AssistantColumn({ conversation, chat, sending, history, onHistor
         <Sparkles size={16} className="cal-ai" aria-hidden="true" />
         <h2 className="cal-talk__title">Assistant</h2>
         <span className="cal-sum__grow" />
-        <div className="cal-seg" role="tablist" aria-label="Assistant view">
-          <button type="button" role="tab" aria-selected={!history} className="cal-seg__item" onClick={() => onHistory(false)}>Chat</button>
-          <button type="button" role="tab" aria-selected={history} className="cal-seg__item" onClick={() => onHistory(true)}>History</button>
+        <div className="cal-seg" role="tablist" aria-label="Assistant view" onKeyDown={moveTab}>
+          <button type="button" role="tab" id={`${panelId}-chat`} aria-controls={panelId} aria-selected={!history}
+            tabIndex={history ? -1 : 0} className="cal-seg__item" onClick={() => onHistory(false)}>Chat</button>
+          <button type="button" role="tab" id={`${panelId}-history`} aria-controls={panelId} aria-selected={history}
+            tabIndex={history ? 0 : -1} className="cal-seg__item" onClick={() => onHistory(true)}>History</button>
         </div>
         <button type="button" className="cal-step" title="New conversation" aria-label="New conversation" onClick={() => open(crypto.randomUUID())}>
           <SquarePen size={16} aria-hidden="true" />
         </button>
       </div>
       {/* Kept while the history shows, so the conversation keeps its place. */}
-      <div className="cal-talk__place" style={history ? { display: 'none' } : undefined}>
+      <div className="cal-talk__place" role="tabpanel" id={history ? undefined : panelId} aria-labelledby={`${panelId}-chat`} style={history ? { display: 'none' } : undefined}>
         <div ref={scroller} className="home-chat" role="log" aria-label="Conversation" tabIndex={0}>
           {conversation !== null && items.length > 0 && (
             <Transcript conversation={conversation} chat={chat} notices={[]} chatEnabled turns typing onShow={openTarget} onOpenReceipt={openReceipt}
@@ -101,10 +105,10 @@ export function AssistantColumn({ conversation, chat, sending, history, onHistor
         </div>
       </div>
       {history && (
-        <div className="cal-history" role="list" aria-label="Conversations this week">
+        <div className="cal-history" role="tabpanel" id={panelId} aria-labelledby={`${panelId}-history`}>
           {conversations === null ? null : conversations.length === 0 ? <p className="cal-side__empty">No conversations from the Calendar this last week.</p>
             : conversations.map(each => (
-              <button key={each.id} type="button" role="listitem" className="cal-history__row" aria-current={each.id === conversation ? 'true' : undefined}
+              <button key={each.id} type="button" className="cal-history__row" aria-current={each.id === conversation ? 'true' : undefined}
                 onClick={() => open(each.id)}>
                 {each.running ? <LoaderCircle size={14} className="cal-history__spin" aria-label="Working" /> : <MessageSquare size={14} aria-hidden="true" />}
                 <span className="cal-cut">{each.title}</span>

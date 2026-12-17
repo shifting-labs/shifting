@@ -16,7 +16,7 @@ import StarButton from '../starred/StarButton';
 import { GoogleHostProvider, useEventLayer, useGoogle } from '@shifting/google/renderer';
 import type { GoogleCalendar } from '@shifting/google/contracts';
 import { Button } from '@shifting/ui/slate';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react';
 import { AlarmClock, Calendar1, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, PanelRightClose, PanelRightOpen, Plus, RefreshCw, type LucideIcon } from 'lucide-react';
 import { openArtifact } from '../artifacts/ArtifactsPage';
 import { errorMessage } from '../errorMessage';
@@ -25,6 +25,7 @@ import { useHandled } from '../home/useHandled';
 import { useAssistant } from '../assistant/useAssistant';
 import { useTodayAgenda, type PickMark } from '../home/useTodayAgenda';
 import { isoDay } from '../recent/model';
+import { moveTab } from '../tabNavigation';
 import type { CalendarMeetingDto, CalendarMeetingsDto, CalendarRangeDto, CalendarSourcesDto, ReminderDto, ReportSpan, WeeklyReportDto } from '../types';
 import { withAbout, type About } from '../ContextChip';
 import { DayView, usePickPopover, type DayViewProps } from './DayView';
@@ -218,11 +219,19 @@ const PLACEHOLDERS: Record<Column, string> = {
 type Column = 'day' | 'summary' | 'assistant';
 
 function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef: RefObject<(subject: GoogleSubject) => void> }) {
+  const panelId = useId();
   // Home's Report opens the page at its week with its Summary, and a reminder's alert at its day; otherwise the page opens on today.
   const [view, setView] = useState<CalendarView>(() => calendarAsk()?.report === true ? calendarAsk()?.span ?? 'week' : 'day');
   const [cursor, setCursor] = useState(() => calendarAsk()?.day ?? isoDay(new Date()));
   const [column, setColumn] = useState<Column>(() => calendarAsk()?.report === true ? 'summary' : 'day');
   const summary = column === 'summary';
+  // The summary is mounted inside each grid, so switching spans replaces its focused tab.
+  const spanTab = useRef<HTMLButtonElement>(null);
+  const focusSpan = useRef(false);
+  useLayoutEffect(() => {
+    if (focusSpan.current) spanTab.current?.focus();
+    focusSpan.current = false;
+  }, [view]);
   const [draft, setDraft] = useState('');
   const [about, setAbout] = useState<About | null>(null);
   const [folded, setFolded] = useStoredFold();
@@ -396,7 +405,8 @@ function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef:
     onOpen={setConversation} onBack={() => { setColumn('day'); setHistory(false); }} onRetry={assistant.retry} onRefresh={assistant.refresh} /> : summary && data !== null ? (
     <SummaryPanel span={view} from={span.from} to={span.to} label={spanLabel(view, cursor)} today={today} now={now} report={reports.report} days={spanDays}
       meetings={meetings.meetings ?? []} reminders={shownReminders} subjects={subjects} making={making} onBack={() => { setColumn('day'); setSheet(false); }}
-      onSpan={which => move({ view: which })} onWrite={() => write(view, span.from)} onOpenReport={() => setSheet(true)} onMakeStory={makeStory} />
+      spanTab={spanTab} onSpan={which => { focusSpan.current = which !== view; move({ view: which }); }}
+      onWrite={() => write(view, span.from)} onOpenReport={() => setSheet(true)} onMakeStory={makeStory} />
   ) : undefined;
   const gridProps: DayViewProps | null = data === null ? null : {
     day: cursor, data, now, meetings: meetings.meetings, problems: meetings.problems, showWork: sources.sources?.work ?? true, openMeeting: layer.open?.event.id ?? null,
@@ -421,9 +431,10 @@ function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef:
         <h1>Calendar</h1>
         {/* The kit's buttons set their display as !important, so a narrow page hides these through their box. */}
         <span className="cal-wide"><StarButton card={{ target: { kind: 'page', page: 'calendar' }, title: 'Calendar', meta: `${VIEWS.find(each => each.view === view)?.label ?? 'Day'} view` }} /></span>
-        <div className="cal-seg" role="tablist" aria-label="Calendar view">
+        <div className="cal-seg" role="tablist" aria-label="Calendar view" onKeyDown={moveTab}>
           {VIEWS.map(({ view: each, label, icon: Icon }) => (
-            <button key={each} type="button" role="tab" aria-selected={view === each} className="cal-seg__item" aria-label={label} title={label} onClick={() => move({ view: each })}>
+            <button key={each} type="button" role="tab" id={`${panelId}-${each}`} aria-controls={panelId} aria-selected={view === each} tabIndex={view === each ? 0 : -1}
+              className="cal-seg__item" aria-label={label} title={label} onClick={() => move({ view: each })}>
               <Icon size={14} aria-hidden="true" /><span className="cal-label">{label}</span>
             </button>
           ))}
@@ -456,7 +467,7 @@ function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef:
         <span>{data === null ? 'Couldn’t load the calendar.' : 'Couldn’t refresh. Showing the last loaded calendar.'} {error}</span>
         <Button variant="outline" size="sm" type="button" onClick={refresh}>Retry</Button>
       </div>}
-      <div className="cal-body">
+      <div className="cal-body" id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${view}`}>
         <Sources cursor={cursor} today={today} days={data?.days ?? null} sources={sources.sources} onShow={sources.show} onPick={setCursor}
           onMonth={steps => move({ cursor: stepCursor('month', cursor, steps) })} />
         {gridProps === null ? <main className="cal-main">

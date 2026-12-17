@@ -13,16 +13,17 @@
  */
 
 import { Button } from '@shifting/ui/slate';
-import { useState, type CSSProperties, type ReactNode } from 'react';
-import { BookOpen, Check, ChevronLeft, ChevronRight, Copy, FileText, Sparkles } from 'lucide-react';
+import { useId, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { BookOpen, ChevronLeft, ChevronRight, FileText, Sparkles } from 'lucide-react';
 import { openTarget } from '../home/TodayList';
 import { isoDay } from '../recent/model';
+import { moveTab } from '../tabNavigation';
 import type { CalendarDayDto, CalendarFinishedDto, CalendarMeetingDto, ReminderDto, ReportSpan, WeeklyReportDto } from '../types';
 import { clock24, spanCounts } from './day';
 import { finishedTarget } from './DayView';
 import { duration, topAreas, weekdayDate } from './model';
 import { summaryLines } from './report';
-import { BlockView } from './ReportSheet';
+import { BlockView, ReportCopyButton } from './ReportSheet';
 import '../css/calendar.css';
 
 const SPANS: { span: ReportSpan; label: string }[] = [{ span: 'day', label: 'Day' }, { span: 'week', label: 'Week' }, { span: 'month', label: 'Month' }];
@@ -59,6 +60,7 @@ export type SummaryProps = {
   subjects: string[];
   making: boolean;
   onBack: () => void;
+  spanTab: RefObject<HTMLButtonElement | null>;
   onSpan: (span: ReportSpan) => void;
   /** Drafts the span's report on the user's click. */
   onWrite: () => void;
@@ -68,6 +70,7 @@ export type SummaryProps = {
 
 /** The Calendar's right column for a day, a week or a month: the Assistant's bullet points over the span's counts, areas and lists. */
 export function SummaryPanel(props: SummaryProps) {
+  const panelId = useId();
   const { span, from, to, label, today, now, report, days, meetings, reminders, subjects, making } = props;
   const inSpan = (day: string) => day >= from && day <= to;
   const done = days.filter(day => inSpan(day.day) && day.day <= today);
@@ -86,15 +89,16 @@ export function SummaryPanel(props: SummaryProps) {
       <div className="cal-sum__head">
         <button type="button" className="cal-step" title="Back" aria-label="Back" onClick={props.onBack}><ChevronLeft size={16} aria-hidden="true" /></button>
         <h2>Summary</h2>
-        <div className="cal-seg" role="tablist" aria-label="Summary span">
+        <div className="cal-seg" role="tablist" aria-label="Summary span" onKeyDown={moveTab}>
           {SPANS.map(each => (
-            <button key={each.span} type="button" role="tab" aria-selected={span === each.span} className="cal-seg__item" onClick={() => props.onSpan(each.span)}>
+            <button key={each.span} type="button" role="tab" id={`${panelId}-${each.span}`} aria-controls={panelId} aria-selected={span === each.span}
+              ref={span === each.span ? props.spanTab : undefined} tabIndex={span === each.span ? 0 : -1} className="cal-seg__item" onClick={() => props.onSpan(each.span)}>
               {each.label}
             </button>
           ))}
         </div>
       </div>
-      <div className="cal-sum__body">
+      <div className="cal-sum__body" id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${span}`}>
         <div className="cal-sum__card" key={`${span}:${from}`}>
           <div className="cal-sum__top">
             <Sparkles size={14} className="cal-ai" aria-hidden="true" /><span className="cal-small cal-ai">AI summary</span>
@@ -157,19 +161,11 @@ function Bullets({ span, started, report, onWrite }: { span: ReportSpan; started
 }
 
 function Actions({ report, subjects, making, onOpenReport, onMakeStory }: Pick<SummaryProps, 'report' | 'subjects' | 'making' | 'onOpenReport' | 'onMakeStory'>) {
-  const [copied, setCopied] = useState(false);
   const ready = report !== null && report !== undefined && !report.drafting;
-  const copy = () => {
-    if (ready) void navigator.clipboard.writeText(report.text).then(() => setCopied(true), () => undefined);
-  };
   return (
     <div className="cal-sum__actions">
       {ready && <Button size="sm" type="button" title="Read the report, change it, or write it again" onClick={onOpenReport}><FileText aria-hidden="true" />Open report</Button>}
-      {ready && (
-        <Button size="sm" variant="ghost" type="button" className="cal-quiet" onClick={copy}>
-          {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}{copied ? 'Copied' : 'Copy as Markdown'}
-        </Button>
-      )}
+      {ready && <ReportCopyButton text={report.text} quiet />}
       <Button size="sm" variant="ghost" type="button" className="cal-quiet" disabled={making || subjects.length === 0}
         title={subjects.length === 0 ? 'Nothing finished here to tell yet'
           : 'Draft a story page in Artifacts from this work: its timeline, what you asked and decided, and what you learned'} onClick={onMakeStory}>

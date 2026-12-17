@@ -13,11 +13,12 @@
  */
 
 import { Button } from '@shifting/ui/slate';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Check, CircleCheck, CloudUpload, Copy, Eye, Pencil, RotateCcw, Sparkles, X } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Check, CircleAlert, CircleCheck, CloudUpload, Copy, Eye, Pencil, RotateCcw, Sparkles, X } from 'lucide-react';
 import Avatar from '../Avatar';
 import { errorMessage } from '../errorMessage';
 import { settingsRoute } from '../settings/routes';
+import { moveTab } from '../tabNavigation';
 import type { WeeklyReportDto } from '../types';
 import { reportBlocks, savedAt, summaryChanged, type Block, type Segment } from './report';
 import '../css/calendar.css';
@@ -25,6 +26,31 @@ import '../css/calendar.css';
 /** The spinning ring the design draws while the Assistant writes. */
 export function Spinner(): React.JSX.Element {
   return <span className="cal-spinner" aria-hidden="true" />;
+}
+
+export function ReportCopyButton({ text, quiet = false }: { text: string; quiet?: boolean }) {
+  const [feedback, setFeedback] = useState<{ text: string; copied: boolean } | null>(null);
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = window.setTimeout(() => setFeedback(null), 1500);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setFeedback({ text, copied: true });
+    }
+    catch {
+      setFeedback({ text, copied: false });
+    }
+  };
+  const copied = feedback?.text === text ? feedback.copied : null;
+  const Icon = copied === null ? Copy : copied ? Check : CircleAlert;
+  return (
+    <Button size="sm" type="button" variant={quiet ? 'ghost' : 'default'} className={quiet ? 'cal-quiet' : undefined} onClick={copy} aria-live="polite">
+      <Icon size={14} aria-hidden="true" />{copied === null ? 'Copy as Markdown' : copied ? 'Copied' : 'Copy failed'}
+    </Button>
+  );
 }
 
 /**
@@ -38,10 +64,10 @@ export default function ReportSheet({ report, onClose, onWriteAgain, onSaved }: 
   onWriteAgain: () => Promise<void>;
   onSaved: (report: WeeklyReportDto) => void;
 }) {
+  const panelId = useId();
   const [mode, setMode] = useState<'preview' | 'edit'>('preview');
   const [text, setText] = useState(report.text);
   const [saving, setSaving] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -59,7 +85,6 @@ export default function ReportSheet({ report, onClose, onWriteAgain, onSaved }: 
   }, [span, start]);
   const change = (value: string) => {
     setText(value);
-    setCopied(false);
     setSaving(true);
     setError(null);
     pending.current = value;
@@ -76,19 +101,18 @@ export default function ReportSheet({ report, onClose, onWriteAgain, onSaved }: 
     if (edited) setConfirm(true);
     else again();
   };
-  const copy = () => {
-    void navigator.clipboard.writeText(text).then(() => setCopied(true), (failure: unknown) => setError(errorMessage(failure)));
-  };
   const changed = summaryChanged(report, text);
   const editing = mode === 'edit' && !drafting;
+  const SaveIcon = error !== null ? CircleAlert : saving || drafting ? CloudUpload : CircleCheck;
   const saveText = error !== null ? `Not saved: ${error}` : drafting ? 'Writing…' : saving ? 'Saving…' : `${edited ? 'Edited · saved ' : 'Saved '}${savedAt(report.savedAt, new Date())}`;
   return (
     <aside className="cal-sheet" aria-label="Report">
       <div className="cal-sheet__head">
         <button type="button" className="cal-sheet__close" title="Close" aria-label="Close" onClick={onClose}><X size={16} aria-hidden="true" /></button>
-        <div className={`cal-seg${drafting ? ' is-waiting' : ''}`} role="tablist" aria-label="Report view">
+        <div className={`cal-seg${drafting ? ' is-waiting' : ''}`} role="tablist" aria-label="Report view" onKeyDown={moveTab}>
           {([['preview', 'Preview', Eye], ['edit', 'Edit', Pencil]] as const).map(([each, label, Icon]) => (
-            <button key={each} type="button" role="tab" aria-selected={mode === each} className="cal-seg__item" onClick={() => { if (!drafting) setMode(each); }}>
+            <button key={each} type="button" role="tab" id={`${panelId}-${each}`} aria-controls={panelId} aria-selected={mode === each}
+              tabIndex={mode === each ? 0 : -1} disabled={drafting} className="cal-seg__item" onClick={() => setMode(each)}>
               <Icon size={14} aria-hidden="true" />{label}
             </button>
           ))}
@@ -97,9 +121,7 @@ export default function ReportSheet({ report, onClose, onWriteAgain, onSaved }: 
         <Button size="sm" variant="ghost" type="button" disabled={drafting} title="Draft it fresh from the record" onClick={writeAgain}>
           <RotateCcw size={14} aria-hidden="true" />Write again
         </Button>
-        <Button size="sm" type="button" onClick={copy}>
-          {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}{copied ? 'Copied' : 'Copy as Markdown'}
-        </Button>
+        <ReportCopyButton text={text} />
       </div>
       {confirm && (
         <div className="cal-sheet__confirm" role="alertdialog" aria-label="Write again">
@@ -109,7 +131,7 @@ export default function ReportSheet({ report, onClose, onWriteAgain, onSaved }: 
           <Button size="sm" type="button" onClick={again}>Write again</Button>
         </div>
       )}
-      <div className="cal-sheet__body">
+      <div className="cal-sheet__body" id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${mode}`}>
         {editing
           ? <textarea className="cal-sheet__text" aria-label="Report" value={text} spellCheck={false} rows={text.split('\n').length + 2}
             onChange={event => change(event.target.value)} />
@@ -122,7 +144,7 @@ export default function ReportSheet({ report, onClose, onWriteAgain, onSaved }: 
           </span>
         )}
         <span className="cal-sheet__saved">
-          {saving || drafting ? <CloudUpload size={12} aria-hidden="true" /> : <CircleCheck size={12} aria-hidden="true" />}{saveText}
+          <SaveIcon size={12} aria-hidden="true" />{saveText}
         </span>
       </div>
     </aside>

@@ -92,25 +92,45 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     }],
     ['saves an edit after a pause, says the summary changed, and copies what is shown', async () => {
       const copied: string[] = [];
-      const clipboard = Object.getOwnPropertyDescriptor(Navigator.prototype, 'clipboard');
-      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => { copied.push(text); } } });
+      const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+      let blocked = true;
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => {
+        if (blocked) throw new Error('Clipboard unavailable');
+        copied.push(text);
+      } } });
       const timers = controlTimers(700);
+      const feedback = controlTimers(1500);
       const view = sheet(report());
       try {
-        button('Edit', view.host).click(); await settle();
+        const preview = button('Preview', view.host);
+        const edit = button('Edit', view.host);
+        preview.focus();
+        preview.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+        await settle();
+        assert(document.activeElement === edit && preview.tabIndex === -1 && edit.tabIndex === 0, 'Arrow keys move focus and selection together');
         const edited = DRAFTED.replace('riley.', 'riley. Most of next week goes to the migration.');
         changeInput(element<HTMLTextAreaElement>('textarea', view.host), edited); await settle();
         assert(view.foot().includes('Saving…') && view.saves().length === 0, `A change waits for a pause before saving: ${view.foot()}`);
         timers.tick(); await settle();
         assert(view.saves().length === 1 && view.saves()[0][1] === edited, `The pause saves the text as typed: ${JSON.stringify(view.saves())}`);
         assert(view.foot().includes('Summary drafted by the Assistant, changed by you') && view.foot().includes('Edited · saved'), `The footer says it changed: ${view.foot()}`);
-        button('Copy as Markdown', view.host).click(); await settle();
-        assert(copied.length === 1 && copied[0] === edited && button('Copied', view.host) !== null, 'Copy as Markdown copies what is shown');
+        const copy = button('Copy as Markdown', view.host);
+        copy.click(); await settle();
+        assert(button('Copy failed', view.host) === copy && view.foot().includes('Edited · saved') && view.saves().length === 1, 'Clipboard rejection leaves the saved report alone');
+        feedback.tick(); await settle();
+        assert(button('Copy as Markdown', view.host) === copy, 'Copy failure clears');
+        blocked = false;
+        copy.click(); await settle();
+        assert(copied.length === 1 && copied[0] === edited && button('Copied', view.host) === copy, 'Copy as Markdown retries with the current text');
+        feedback.tick(); await settle();
+        assert(button('Copy as Markdown', view.host) === copy, 'Copy confirmation clears');
       }
       finally {
+        feedback.restore();
         timers.restore();
         view.dispose();
-        if (clipboard === undefined) Reflect.deleteProperty(navigator, 'clipboard');
+        if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
+        else Reflect.deleteProperty(navigator, 'clipboard');
       }
     }],
     ['asks before a fresh draft replaces the user’s changes', async () => {

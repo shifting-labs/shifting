@@ -30,6 +30,16 @@ const REPO = 'owner/repo';
 const NUMBER = 34;
 const REFUSAL = 'The development agent is unavailable';
 
+async function moveToTab(group: () => ParentNode, from: string, key: string, to: string) {
+  const current = button(from, group());
+  current.focus();
+  current.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  await until(() => {
+    const next = button(to, group());
+    return document.activeElement === next && next.getAttribute('aria-selected') === 'true' && next.tabIndex === 0 && button(from, group()).tabIndex === -1;
+  }, `${key} should move focus and selection from ${from} to ${to}`);
+}
+
 function pick(ref: string, title: string, action: AgendaItemDto['action'], target: AgendaTargetDto): AgendaItemDto {
   return {
     ref, title, action, target, reason: 'asked', why: '', at: null, workspaceId: target.workspaceId, where: null,
@@ -140,7 +150,7 @@ async function startsFromDay(): Promise<void> {
     assert(marks.join() === `${PULL.ref}:DONE`, 'Done marks the pick separately');
     assert(onGrid(PULL.title) !== null, 'A pick closed here keeps its place on the grid');
 
-    button('Month', host).click();
+    await moveToTab(() => host, 'Day', 'End', 'Month');
     await until(() => buttons().includes('Open day'), 'Month shows a day to open');
     button('Open day', host).click();
     await until(() => button('Day', host).getAttribute('aria-selected') === 'true', 'Open day goes back to the Day view');
@@ -193,7 +203,7 @@ async function summarizesASpan(): Promise<void> {
     button('Open report', host).click();
     await until(() => host.querySelector('aside[aria-label="Report"]')?.textContent?.includes(`Report on week ${monday}`) === true, 'Open report shows the report over the grid');
 
-    button('Month', panel() ?? host).click();
+    await moveToTab(() => panel() ?? host, 'Week', 'ArrowRight', 'Month');
     await until(() => shows('No summary of this month yet.') && host.querySelector('aside[aria-label="Report"]') === null,
       'Another span shows what it has, without writing, and closes the report');
     button('Summarize', panel() ?? host).click();
@@ -288,7 +298,7 @@ async function asksTheAssistantInTheRightColumn(): Promise<void> {
       'The conversation shows in the column');
     assert(composer()?.value === '' && composer()?.placeholder === 'Reply, or ask for something else' && host.querySelector('.cal-summarize') === null,
       'The composer goes on with the conversation');
-    button('History', host).click();
+    await moveToTab(() => host, 'Chat', 'ArrowLeft', 'History');
     await until(() => host.querySelector('.cal-history')?.textContent?.includes('Move my 2 pm') === true, 'History lists the week’s conversations');
     host.querySelector<HTMLButtonElement>('.cal-history__row')?.click();
     await until(() => host.querySelector('.cal-history') === null, 'Picking one goes back to the chat');

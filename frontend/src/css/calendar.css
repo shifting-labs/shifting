@@ -59,7 +59,7 @@
 .cal-seg__item { display: flex; align-items: center; gap: 6px; height: var(--control-height-sm); padding: 0 10px; border: 0; border-radius: var(--control-radius); background: transparent;
   color: var(--muted-foreground); font: var(--action-font); cursor: pointer; }
 .cal-seg__item:hover { color: var(--foreground); background: var(--fill); }
-.cal-seg__item[aria-selected="true"] { background: var(--accent); color: var(--foreground); }
+.cal-seg__item[aria-selected="true"] { background: var(--selection-fill); box-shadow: inset 0 0 0 1px var(--border); color: var(--foreground); }
 .cal-top .cal-seg__item { height: var(--control-height); }
 .cal-top .cal-seg__item > svg { display: none; }
 .cal-page :is(.cal-seg__item, .cal-step, .cal-source, .cal-mini__day, .cal-row, .cal-chip, .cal-fold__head, .cal-history__row):focus-visible {
