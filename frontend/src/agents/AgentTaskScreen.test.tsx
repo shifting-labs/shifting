@@ -35,7 +35,7 @@ import { pr, prDetail } from '../pulls/fixtures/pullRequest';
 import { lifecycle } from '../commits/fixtures/lifecycle';
 import { EMPTY_TIMELINE_PAYLOAD } from '../pulls/model';
 import { agentTurn as turn, previewTask } from './fixtures/previewBridge';
-import { renderTaskBody, type TaskBodyProps } from './fixtures/taskBody';
+import { renderTaskBody, type TaskBodyProps, type TaskBodyState } from './fixtures/taskBody';
 import { NO_AGENT_CAPABILITIES } from './capabilities';
 import type {
   AgentCapabilitiesDto,
@@ -131,7 +131,7 @@ function allTurnsOpen(state: Partial<AgentTaskState>): Record<string, boolean> {
 }
 
 function body(
-  state: Partial<AgentTaskState>,
+  state: Partial<TaskBodyState>,
   activityChoice: Record<string, boolean> = {},
   turnChoice: Record<string, boolean> = allTurnsOpen(state),
   previews: Record<string, AttachmentPreview> = {},
@@ -139,7 +139,7 @@ function body(
   return renderBody({ capabilities: CAPABILITIES, ...state }, { activityChoice, turnChoice, previews });
 }
 
-function renderBody(state: Partial<AgentTaskState>, props: TaskBodyProps = {}): string {
+function renderBody(state: Partial<TaskBodyState>, props: TaskBodyProps = {}): string {
   return renderTaskBody(state, { models: MODELS, ...props });
 }
 
@@ -1720,7 +1720,7 @@ describe('agent task detail', () => {
   });
 
   it('allows text paste while an image loads and keeps submission disabled until it finishes', () => {
-    const state: AgentTaskState = {
+    const state: TaskBodyState = {
       ...initialAgentTaskState(), task: task('t-1', 'OPEN', 'x'), connection: 'open', capabilities: CAPABILITIES, composer: 'Screenshot details', sending: true,
     };
     const render = (attaching: boolean) => renderBody(state, { attaching });

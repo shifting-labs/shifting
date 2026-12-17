@@ -16,12 +16,13 @@ import '../../css/tokens.css';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import { useReducer, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { LayerCovered } from '../../Zoom';
 import { AgentConversation, useConversationHistory } from '../AgentConversation';
 import AgentTaskScreen from '../AgentTaskScreen';
 import { AgentTaskBody } from '../AgentTaskBody';
 import type { AgentHistoryPageDto, AgentTaskDto, AgentTurnDto } from '../../types';
 import { parseAgentEventSequence, type AgentEventEnvelope } from '../events';
-import { agentTaskReducer, historyAfter, historyBefore, initialAgentTaskState } from '../model';
+import { agentTaskReducer, createTaskDraft, historyAfter, historyBefore, initialAgentTaskState } from '../model';
 import { projectTranscript } from '../transcript';
 import { createPreviewBridge, previewTask, TASK_BODY_NOOPS } from './previewBridge';
 import { assert, changeInput, settle, until, element, runScenarios } from '../../fixtures/harness';
@@ -339,9 +340,10 @@ async function streamsWhileReadingEarlier(): Promise<void> {
 async function sentMessageGlidesToTop(): Promise<void> {
   const earlier = earlierTurn();
   const completed = durable('earlier', 'COMPLETED');
+  const composer = createTaskDraft('Check the next step');
   const initial = agentTaskReducer({
     ...initialAgentTaskState(), task: { ...previewTask('workspace', 'scroll-fixture'), mutationClaim: null, developmentContinuationUnfinished: false },
-    turn: completed, turns: { earlier: completed }, connection: 'open', composer: 'Check the next step',
+    turn: completed, turns: { earlier: completed }, connection: 'open',
   }, { type: 'history/loaded', page: latest(earlier), direction: 'latest' });
   const { host, root, dispose } = createFixtureRoot();
   host.style.cssText = 'height: 560px; width: 760px; font: 14px -apple-system, sans-serif';
@@ -351,7 +353,7 @@ async function sentMessageGlidesToTop(): Promise<void> {
     deliver = events => dispatch({ type: 'history/loaded', page: latest(events), direction: 'latest' });
     return <AgentTaskBody
       state={state} models={[]} historyLoading={false} turnChoice={{ earlier: true }} onLoadHistory={() => {}}
-      onSend={() => { dispatch({ type: 'composer/changed', text: '' }); dispatch({ type: 'message/sent', text: state.composer }); }}
+      composer={composer} onSend={() => { dispatch({ type: 'message/sent', text: composer.read() }); composer.write(''); }}
       onSelectModel={() => {}} onBack={() => {}} onCancel={() => {}} onComplete={() => {}}
       onDecide={() => {}} onCompose={() => {}} onStopServer={() => {}} onMarkFailed={() => {}}
     />;
@@ -405,7 +407,7 @@ async function sendsWhileOlderHistoryLoads(): Promise<void> {
   bridge.readAgentPendingApprovals = async () => [];
   bridge.readAgentHistory = async (_taskId, before) => {
     if (before === undefined) {
-      if (++reads === 1) return read(5000);
+      if (++reads <= 2) return read(5000);
       return new Promise(resolve => { replies.latest = resolve; });
     }
     if (before === '1000') return new Promise(resolve => { replies.older = resolve; });
@@ -418,8 +420,12 @@ async function sendsWhileOlderHistoryLoads(): Promise<void> {
   bridge.startAgentTurn = () => new Promise(() => {});
   const { host, root, dispose } = createFixtureRoot();
   host.style.cssText = 'height: 560px; width: 760px; font: 14px -apple-system, sans-serif';
+  const render = (covered: boolean) => flushSync(() => root.render(
+    <LayerCovered.Provider value={covered}>
+      <AgentTaskScreen workspaceId="workspace" taskId={task.id} bridge={bridge} onBack={() => {}} />
+    </LayerCovered.Provider>));
   try {
-    flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace" taskId={task.id} bridge={bridge} onBack={() => {}} />));
+    render(false);
     await until(() => host.querySelector<HTMLButtonElement>('[aria-label="Send message"]') !== null
       && host.textContent?.includes('Message 5000') === true, 'The task should load its latest history');
     const container = element<HTMLElement>('.agt-transcript', host, 'The transcript must exist');
@@ -430,6 +436,12 @@ async function sendsWhileOlderHistoryLoads(): Promise<void> {
     scrollOlder();
     await until(() => host.textContent?.includes('Message 1971') === true && !host.textContent?.includes('Message 5000'),
       'Paging earlier should leave the latest history window');
+    render(true);
+    render(false);
+    await until(() => reads === 2, 'Uncovering the task should catch up with its current turn');
+    await settle();
+    assert(host.textContent?.includes('Message 1971') === true && !host.textContent?.includes('Message 5000'),
+      'Returning from a linked task must keep the older page on screen');
     scrollOlder();
     await until(() => replies.older !== undefined, 'Another older history request should remain in flight');
     const input = element<HTMLTextAreaElement>('[aria-label="Message the agent"]', host, 'The composer must exist while reading history');
@@ -438,7 +450,7 @@ async function sendsWhileOlderHistoryLoads(): Promise<void> {
     const send = host.querySelector<HTMLButtonElement>('[aria-label="Send message"]');
     assert(send !== null && !send.disabled, 'An idle task must allow sending while history loads');
     flushSync(() => send.click());
-    assert(replies.latest !== undefined && reads === 2, 'Sending must start one latest history request without waiting for the older read');
+    assert(replies.latest !== undefined && reads === 3, 'Sending must start one latest history request without waiting for the older read');
     const pending = host.querySelector('[data-history-anchor="pending-message"]');
     assert(pending?.textContent?.includes('Continue from the latest result') === true,
       'The sent message must appear before either history response or turn startup returns');

@@ -207,12 +207,12 @@ describe('waiting for the user', () => {
 it('blocks competing actions during a continuation without inventing a running provider', () => {
   const owned = { ...state, task: { ...task, developmentContinuationUnfinished: true }, composer: 'Keep this draft' };
   expect(runtimeStatus(owned)).toBe('idle');
-  expect(canSend(owned)).toBe(false);
+  expect(canSend(owned, owned.composer)).toBe(false);
   expect(canComplete(owned)).toBe(false);
   expect(developmentQuestion(owned)).toBeNull();
   const executing = { ...owned, turn: { ...turn, state: 'RUNNING' }, capabilities: { ...NO_AGENT_CAPABILITIES, steering: true } };
-  expect(canSteer(executing)).toBe(false);
-  expect(canQueue(executing)).toBe(false);
+  expect(canSteer(executing, executing.composer)).toBe(false);
+  expect(canQueue(executing, executing.composer)).toBe(false);
   const html = renderTaskBody(owned);
   expect(html).toContain('<span class="agt-auto-pill is-blue">');
   expect(html).toContain('Automation active');

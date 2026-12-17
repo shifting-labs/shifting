@@ -15,6 +15,7 @@
 import { Button } from '@shifting/ui/slate';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { LayerCovered } from '../Zoom';
 import type { IdeUnsavedChanges } from '../ide/contracts';
 import { privateThreadSource } from '../pulls/PrivateThread';
 import PullBrief from '../pulls/PullBrief';
@@ -202,9 +203,10 @@ export default function TaskSidePanel({
     : codeAvailable ? { kind: 'task', taskId: task.id, workspaceId } : null;
   const prRepo = pullRequest?.repo;
   const prNumber = pullRequest?.number;
+  const covered = React.useContext(LayerCovered);
   const prLocalReview = useLocalReviewThreads(prRepo === undefined || prNumber === undefined ? null : {
     repo: prRepo, number: prNumber, workspaceId,
-  });
+  }, { active: !covered });
   // The task hook accepts new comments immediately; the PR hook adds discussions from other tasks.
   const localSources = new Map<string, { thread: LocalReviewThreadDto; actions: LocalReviewThreads }>();
   for (const source of [localReview, prLocalReview]) {

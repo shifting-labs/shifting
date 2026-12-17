@@ -21,10 +21,10 @@ import { draftPullRequestRequest } from './DevelopmentFacts';
 import { ciActivity, ciAutofixRequest, ciMessage, ciMessageUnavailable } from './ciAutofix';
 import { parseAgentDevelopmentCi, parseAgentTask, parseAgentTurn, parseCiAutofixRun } from './contracts';
 import { taskStatePill } from './taskStatus';
-import { initialAgentTaskState, type AgentTaskState } from './model';
+import { initialAgentTaskState } from './model';
 import { parseAgentEventSequence, type AgentEventEnvelope } from './events';
 import { agentTurn, previewTask } from './fixtures/previewBridge';
-import { renderTaskBody } from './fixtures/taskBody';
+import { renderTaskBody, type TaskBodyState } from './fixtures/taskBody';
 import { NO_AGENT_CAPABILITIES } from './capabilities';
 import { CI_PROJECTION, CI_RUN } from './fixtures/ciAutofix';
 import contracts from './fixtures/agent-contracts-v1.json';
@@ -117,7 +117,7 @@ describe('the queue behind a running turn', () => {
     };
   }
 
-  function body(state: Partial<AgentTaskState>, providerStatus: AgentProviderStatus | null = null): string {
+  function body(state: Partial<TaskBodyState>, providerStatus: AgentProviderStatus | null = null): string {
     return renderTaskBody({ task: { ...previewTask('workspace-1', 't-1'), state: 'OPEN' }, connection: 'open', ...state }, {
       models: MODELS, providerStatus, onEditQueued: () => {},
     });
@@ -607,28 +607,30 @@ describe('CI automation presentation', () => {
     }
   });
 
-  const paused: AgentTaskState & { task: AgentTaskDto } = {
+  const paused: TaskBodyState & { task: AgentTaskDto } = {
     ...initialAgentTaskState(), connection: 'open' as const, composer: '@ci Use the compatibility fix',
     task: { ...previewTask('workspace-1', 'source-task'), interactive: true, mutationClaim: null, developmentContinuationUnfinished: true, developmentCi: CI_PROJECTION },
   };
 
+  const message = ciMessage(paused.composer ?? '');
+
   it('requires current paused CI authority and a bounded text message', () => {
-    expect(ciMessageUnavailable(paused)).toBeNull();
-    expect(ciMessageUnavailable({ ...paused, composer: '@ci' })).not.toBeNull();
-    expect(ciMessageUnavailable({ ...paused, composer: '@ci ' + 'a'.repeat(16_384) })).toBeNull();
-    expect(ciMessageUnavailable({ ...paused, composer: '@ci ' + 'a'.repeat(16_385) })).not.toBeNull();
-    expect(ciMessageUnavailable({ ...paused, connection: 'reconnecting' })).not.toBeNull();
-    expect(ciMessageUnavailable({ ...paused, sending: true })).not.toBeNull();
+    expect(ciMessageUnavailable(paused, message)).toBeNull();
+    expect(ciMessageUnavailable(paused, ciMessage('@ci'))).not.toBeNull();
+    expect(ciMessageUnavailable(paused, ciMessage('@ci ' + 'a'.repeat(16_384)))).toBeNull();
+    expect(ciMessageUnavailable(paused, ciMessage('@ci ' + 'a'.repeat(16_385)))).not.toBeNull();
+    expect(ciMessageUnavailable({ ...paused, connection: 'reconnecting' }, message)).not.toBeNull();
+    expect(ciMessageUnavailable({ ...paused, sending: true }, message)).not.toBeNull();
     for (const ci of [undefined, { ...CI_PROJECTION, canMessage: false }, { ...CI_PROJECTION, status: 'ACTIVE' as const }, { ...CI_PROJECTION, status: 'FINISHED' as const }]) {
-      expect(ciMessageUnavailable({ ...paused, task: { ...paused.task, developmentCi: ci } })).not.toBeNull();
+      expect(ciMessageUnavailable({ ...paused, task: { ...paused.task, developmentCi: ci } }, message)).not.toBeNull();
     }
-    expect(ciMessageUnavailable({ ...paused, task: { ...paused.task, developmentContinuationUnfinished: false } })).toBeNull();
-    expect(ciMessageUnavailable({ ...paused, task: { ...paused.task, state: 'COMPLETED' } })).not.toBeNull();
+    expect(ciMessageUnavailable({ ...paused, task: { ...paused.task, developmentContinuationUnfinished: false } }, message)).toBeNull();
+    expect(ciMessageUnavailable({ ...paused, task: { ...paused.task, state: 'COMPLETED' } }, message)).not.toBeNull();
   });
 
   it('shows CI activity separately and routes the composer without a history panel', () => {
     expect(ciActivity(CI_PROJECTION)).toBe('CI needs your input');
-    const render = (state: AgentTaskState = paused) => renderTaskBody(state);
+    const render = (state: TaskBodyState = paused) => renderTaskBody(state);
     const html = render();
     expect(html).toContain('CI needs your input');
     expect(html).toContain('title="Choose the compatibility fix."');
@@ -659,7 +661,7 @@ describe('CI automation presentation', () => {
   });
 
   it('shows waiting CI as automation while the agent is idle and keeps the next draft visible', () => {
-    const state: AgentTaskState = { ...paused, composer: 'Make another change', task: { ...paused.task,
+    const state: TaskBodyState = { ...paused, composer: 'Make another change', task: { ...paused.task,
       developmentCi: { ...CI_PROJECTION, status: 'ACTIVE', activity: 'WATCHING_CI', attemptsUsed: 0, canMessage: false } } };
     const html = renderTaskBody(state);
     expect(html).toContain('Waiting for CI</span>');
@@ -672,11 +674,11 @@ describe('CI automation presentation', () => {
     expect(html).toContain('placeholder="Draft your next message…"');
     expect(html).toContain('Make another change</textarea>');
     expect(html).toMatch(/<button[^>]*aria-label="Send message"[^>]*disabled/);
-    expect(ciMessageUnavailable({ ...state, composer: '@ci Continue' })).not.toBeNull();
+    expect(ciMessageUnavailable(state, ciMessage('@ci Continue'))).not.toBeNull();
   });
 
   it('shows CI Autofix beside an idle task without blocking its next message', () => {
-    const state: AgentTaskState = { ...paused, composer: 'Make another change', task: { ...paused.task, developmentContinuationUnfinished: false,
+    const state: TaskBodyState = { ...paused, composer: 'Make another change', task: { ...paused.task, developmentContinuationUnfinished: false,
       developmentCi: { ...CI_PROJECTION, status: 'ACTIVE', activity: 'WATCHING_CI', attemptsUsed: 0, canMessage: false } } };
     const html = renderTaskBody(state);
     expect(html).toMatch(/<span class="agt-auto-pill__label" role="status">.*Waiting for CI<\/span>/);
@@ -699,9 +701,9 @@ describe('CI automation presentation', () => {
   });
 
   it('allows steering the linked CI turn using its own provider capability', () => {
-    const active: AgentTaskState = { ...paused, task: { ...paused.task,
+    const active: TaskBodyState = { ...paused, task: { ...paused.task,
       developmentCi: { ...CI_PROJECTION, status: 'ACTIVE', activity: 'FIXING', currentTurnId: 'ci-turn' } } };
-    expect(ciMessageUnavailable(active)).toBeNull();
+    expect(ciMessageUnavailable(active, message)).toBeNull();
     const html = renderTaskBody(active);
     expect(html).toContain('Steer the running CI agent');
     expect(html).toMatch(/<button[^>]*aria-label="Send to CI agent"(?![^>]*disabled)[^>]*>/);
@@ -710,7 +712,7 @@ describe('CI automation presentation', () => {
       { ...active.task?.developmentCi, canMessage: false },
       { ...active.task?.developmentCi, activity: 'PUSHING' },
     ]) {
-      expect(ciMessageUnavailable({ ...active, task: { ...paused.task, developmentCi: { ...CI_PROJECTION, ...ci } } })).not.toBeNull();
+      expect(ciMessageUnavailable({ ...active, task: { ...paused.task, developmentCi: { ...CI_PROJECTION, ...ci } } }, message)).not.toBeNull();
     }
   });
 

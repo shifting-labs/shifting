@@ -13,7 +13,8 @@
  */
 import { Button } from '@shifting/ui/slate';
 import { ChevronDown, GitPullRequest, Plus, X } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { LayerCovered } from '../Zoom';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import type { PullRequestDetailDto, PullRequestDto, RelatedPullRequestDto } from '../types';
 import { CheckCounts, PrStateChip } from '../pulls/PrChips';
@@ -51,9 +52,10 @@ export function useRelatedPullRequests(workspaceId?: string, taskId?: string): {
   unlink?: (item: RelatedPullRequestDto) => void;
 } {
   const [items, setItems] = useState<RelatedPullRequestDto[]>([]);
+  const covered = useContext(LayerCovered);
+  useEffect(() => { setItems([]); }, [workspaceId, taskId]);
   useEffect(() => {
-    setItems([]);
-    if (workspaceId === undefined || taskId === undefined) return;
+    if (covered || workspaceId === undefined || taskId === undefined) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     const read = async () => {
@@ -65,7 +67,7 @@ export function useRelatedPullRequests(workspaceId?: string, taskId?: string): {
     const poll = () => { if (!document.hidden) void read(); else timer = setTimeout(poll, 15_000); };
     void read();
     return () => { active = false; clearTimeout(timer); };
-  }, [workspaceId, taskId]);
+  }, [covered, workspaceId, taskId]);
   if (workspaceId === undefined || taskId === undefined) return { items };
   return {
     items,

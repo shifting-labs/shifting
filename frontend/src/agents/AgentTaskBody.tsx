@@ -16,7 +16,7 @@ import StarButton from '../starred/StarButton';
 import { Button } from '@shifting/ui/slate';
 import McpServerPicker from './McpServerPicker';
 import { PanelRight } from 'lucide-react';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import '../css/agents.css';
 import type { IdeUnsavedChanges } from '../ide/contracts';
 import { useNoticeSource } from '../notices/useNoticeSource';
@@ -71,7 +71,8 @@ import {
   retryableInput,
   runtimeStatus,
   type AgentRuntimeStatus,
-  type AgentTaskState
+  type AgentTaskState,
+  type TaskDraft,
 } from './model';
 import type { FixableComment } from './taskFix';
 import { taskArchived } from './taskStatus';
@@ -137,9 +138,20 @@ function completeTitle(status: AgentRuntimeStatus, state: AgentTaskState): strin
   }
 }
 
+function TaskQueue({ composer, editEnabled, ...props }: React.ComponentProps<typeof ConversationQueue> & { composer: TaskDraft }) {
+  const isEmpty = () => composer.read() === '';
+  const empty = useSyncExternalStore(composer.subscribe, isEmpty, isEmpty);
+  return <ConversationQueue {...props} editEnabled={editEnabled && empty} />;
+}
+
+function DraftControls({ composer, children }: { composer: TaskDraft; children: (text: string) => React.ReactNode }) {
+  const text = useSyncExternalStore(composer.subscribe, composer.read, composer.read);
+  return children(text);
+}
+
 /** The task view renders supplied task state; AgentTaskScreen owns its stream, actions, and clock. */
 export function AgentTaskBody({
-  state, models, onBack, backLabel, onSend: send, onCancel, onComplete, onDecide, onCompose, onSelectModel, onSelectMcpServers,
+  state, models, onBack, backLabel, onSend: send, onCancel, onComplete, onDecide, composer, onCompose, onSelectModel, onSelectMcpServers,
   discussions, onSelectPassage, onOpenDiscussion, onJumpToPassage, onHoverDiscussion, discussionFocus,
   onStopServer, onMarkFailed, onRename, onArchive, composerRef,
   provider = '',
@@ -258,6 +270,7 @@ export function AgentTaskBody({
   onCancel: () => void;
   onComplete: () => void;
   onDecide: ApprovalDecider;
+  composer: TaskDraft;
   onCompose: (text: string) => void;
   onSelectMcpServers?: (ids: string[]) => Promise<void>;
   onSelectModel: (model: string, effort: string | null, serviceTier: string | null) => void;
@@ -397,12 +410,10 @@ export function AgentTaskBody({
   };
   const status = runtimeStatus(state);
   const keyLane = isDeepSeekKeyLane(state.task?.laneId ?? '');
-  const routedToCi = ciMessage(state.composer) !== null;
-  const ciUnavailable = ciMessageUnavailable(state);
   const automationActive = state.task?.developmentContinuationUnfinished === true;
   const [mcpOpen, setMcpOpen] = useState(false);
   const mcpDisabled = state.sending || status !== 'idle' || automationActive;
-  const mcpPicker = state.task?.interactive && onSelectMcpServers && !routedToCi ? <McpServerPicker workspaceId={state.task.workspaceId} laneId={state.task.laneId}
+  const mcpPicker = state.task?.interactive && onSelectMcpServers ? <McpServerPicker workspaceId={state.task.workspaceId} laneId={state.task.laneId}
     selected={state.task.defaults.mcpServerIds ?? []} onChange={onSelectMcpServers} disabled={mcpDisabled} open={mcpOpen} onOpenChange={setMcpOpen} /> : null;
   const currentCi = state.task?.developmentCi?.status === 'FINISHED' ? null : state.task?.developmentCi;
   // Shown only on the composer's automation chip: the stopped step turns red and its hover says why.
@@ -470,10 +481,28 @@ export function AgentTaskBody({
   const queueImageBlocked = hasDraftImages && !nextImagesAccepted;
   const authenticationFailure = state.turn?.failureKind === 'AUTHENTICATION_REQUIRED';
   const providerBlocked = keyRemoved || (providerStatus !== null && !providerAvailable(providerStatus.readiness));
-  const providerRecoveryRequired = !routedToCi && status === 'idle' && !automationActive && (authenticationFailure || providerBlocked);
+  const providerRecoveryRequired = status === 'idle' && !automationActive && (authenticationFailure || providerBlocked);
   const providerStartBlocked = providerBlocked || (authenticationFailure && !providerStatusFresh);
   const authenticationRetry = authenticationFailure ? retryableInput(state) : null;
   const archived = state.task !== null && taskArchived(state.task);
+  const stats = <TaskStats metrics={state.task?.metrics ?? null} turns={turns} now={now} />;
+  const context = <>
+    {state.task && <TaskSourceAttachment workspaceId={state.task.workspaceId} issue={state.task.issueSource} jira={state.task.jiraSource} workItem={workItem} />}
+
+    {!terminal && <SplitWaitRows taskId={state.task?.id} links={linkedWork.links} />}
+
+    {/* What automation is doing now on the left, the task's pull request on the right. */}
+    {(automationPill !== null || taskPr !== null) && <div className="agt-auto-row">
+      {automationPill}
+      {taskPr !== null && (
+        <PullRequestChip
+          pullRequest={taskPr}
+          pressed={pullRequestShowing}
+          onClick={() => { if (pullRequestShowing) onTogglePanel(); else showPullRequest(); }}
+        />
+      )}
+    </div>}
+  </>;
   // The bar can point at the task by its header.
   const head = useRef<HTMLElement>(null);
   usePointTarget(head, state.task === null ? null : { kind: 'task', ref: `task:${state.task.id}`, label: state.task.title });
@@ -576,8 +605,8 @@ export function AgentTaskBody({
 
       {!terminal && plan !== null && plan.steps.length > 0 && <PlanCard steps={plan.steps} open={planOpen} onToggle={onTogglePlan} repository={repository} />}
 
-      {!terminal && (
-        <ConversationQueue
+      {!terminal && state.queue.length > 0 && (
+        <TaskQueue composer={composer}
           queue={state.queue.map(input => ({
             ...input,
             preview: localReview?.threads.flatMap(thread => thread.messages).find(message => message.queuedInputId === input.id)?.body ?? input.preview,
@@ -592,7 +621,7 @@ export function AgentTaskBody({
             : automationActive ? 'Available when automation finishes' : undefined}
           onRemove={onRemoveQueued}
           onEdit={onEditQueued}
-          editEnabled={!state.sending && state.composer === '' && state.attachments.length === 0 && status !== 'closing'}
+          editEnabled={!state.sending && state.attachments.length === 0 && status !== 'closing'}
           steerEnabled={canSteer(state, state.queue[0]?.preview ?? '')}
           onSteer={onSteerQueued}
           onResume={onResumeQueue}
@@ -603,74 +632,64 @@ export function AgentTaskBody({
         <RecoveryCard task={state.task} turn={state.turn} working={working} onStopServer={onStopServer} onMarkFailed={onMarkFailed} />
       )}
 
-      {providerRecoveryRequired && (
-        <ProviderRecoveryCard
-          provider={provider}
-          laneId={state.task?.laneId ?? ''}
-          status={providerStatus}
-          keyRemoved={keyRemoved}
-          statusFresh={providerStatusFresh}
-          failedTurn={authenticationFailure}
-          checking={providerChecking}
-          input={authenticationRetry}
-          sending={state.sending}
-          onRefresh={onRefreshProvider}
-          onRetry={onRetryAuthentication}
-          onOpenSettings={onOpenSettings}
-          onSignIn={onSignInProvider}
-        />
-      )}
-
-      {state.task && <TaskSourceAttachment workspaceId={state.task.workspaceId} issue={state.task.issueSource} jira={state.task.jiraSource} workItem={workItem} />}
-
-      {!terminal && <SplitWaitRows taskId={state.task?.id} links={linkedWork.links} />}
-
-      {/* What automation is doing now on the left, the task's pull request on the right. */}
-      {(automationPill !== null || taskPr !== null) && <div className="agt-auto-row">
-        {automationPill}
-        {taskPr !== null && (
-          <PullRequestChip
-            pullRequest={taskPr}
-            pressed={pullRequestShowing}
-            onClick={() => { if (pullRequestShowing) onTogglePanel(); else showPullRequest(); }}
-          />
-        )}
-      </div>}
-
-      {/* The design's composer: the message above one row of controls, and one round button. */}
-      {!terminal && status !== 'recovery' && !providerRecoveryRequired && (
-        <ConversationComposer
-          automation={automationControl}
-          mcp={mcpPicker}
-          onOpenMcp={mcpPicker === null || mcpDisabled ? undefined : () => setMcpOpen(true)}
-          mentions={state.task?.interactive === true} routedToCi={routedToCi}
-          ciMessageHint={routedToCi ? ciUnavailable ?? (currentCi?.status === 'ACTIVE' ? 'Steer the running CI agent' : 'Send to CI Autofix') : undefined}
-          placeholder={question !== null ? 'Waiting for your response…'
-            : status === 'idle' && automationActive && !routedToCi ? 'Draft your next message…' : undefined}
-          value={state.composer} onChange={onCompose} onSend={onSend} onStop={automationActive ? onStopServer : onCancel} onSteer={onSteer} onQueue={onQueue}
-          running={status === 'running'} sending={state.sending}
-          stopLabel={automationActive ? 'Stop automation' : undefined}
-          stopTitle={automationActive ? 'Stops automation and keeps this task open after its agents stop' : undefined}
-          disabled={status === 'closing' || state.connection === 'connecting' || (state.sending && !attaching)}
-          sendEnabled={routedToCi ? ciUnavailable === null && ciPollingError === null && !ciSubmissionBlocked : canSend(state) && !submissionBlocked}
-          steerEnabled={!routedToCi && canSteer(state) && !steerImageBlocked} queueEnabled={!routedToCi && canQueue(state) && !queueImageBlocked && !submissionBlocked}
-          connection={state.connection} closing={status === 'closing'}
-          composerRef={composerRef}
-          onEditQueued={onEditQueued !== undefined && state.queue[0]?.turnId === null
-            && ['QUEUED', 'PAUSED'].includes(state.queue[0].state) ? () => onEditQueued(state.queue[0].id) : undefined}
-          onPaste={event => {
-            cacheJiraLinks(event.clipboardData.getData('text/plain'));
-            pasteImage(event, !routedToCi && imagesAccepted && (status === 'idle' || status === 'running') && !state.sending, onPasteImages);
-          }}
-          steerTitle={steerImageBlocked ? 'The running turn’s model does not accept images'
-            : state.capabilities?.steering === true ? 'Sends into the running turn now' : 'This provider cannot take input into a running turn'}
-          queueTitle={queueImageBlocked ? 'The next-turn model does not accept images' : 'Runs after this turn finishes'}
-          attachments={state.attachments} previews={previews} onRemoveAttachment={onRemoveAttachment}
-          onAttach={onAttach} attachEnabled={!routedToCi && imagesAccepted} attachTitle={routedToCi ? 'CI Autofix accepts text only' : attachTitle}
-          models={models} provider={provider} model={state.task?.defaults.model ?? null}
-          effort={state.task?.defaults.effort} serviceTier={state.task?.defaults.serviceTier} onSelectModel={onSelectModel}
-          footer={<TaskStats metrics={state.task?.metrics ?? null} turns={turns} now={now} />} />
-      )}
+      <DraftControls composer={composer}>{text => {
+        const ciText = ciMessage(text);
+        const routedToCi = ciText !== null;
+        const ciUnavailable = ciMessageUnavailable(state, ciText);
+        return <>
+          {providerRecoveryRequired && !routedToCi && (
+            <ProviderRecoveryCard
+              provider={provider}
+              laneId={state.task?.laneId ?? ''}
+              status={providerStatus}
+              keyRemoved={keyRemoved}
+              statusFresh={providerStatusFresh}
+              failedTurn={authenticationFailure}
+              checking={providerChecking}
+              input={authenticationRetry}
+              sending={state.sending}
+              onRefresh={onRefreshProvider}
+              onRetry={onRetryAuthentication}
+              onOpenSettings={onOpenSettings}
+              onSignIn={onSignInProvider}
+            />
+          )}
+          {context}
+          {!terminal && status !== 'recovery' && (!providerRecoveryRequired || routedToCi) && (
+            <ConversationComposer
+              automation={automationControl}
+              mcp={routedToCi ? null : mcpPicker}
+              onOpenMcp={routedToCi || mcpPicker === null || mcpDisabled ? undefined : () => setMcpOpen(true)}
+              mentions={state.task?.interactive === true} routedToCi={routedToCi}
+              ciMessageHint={routedToCi ? ciUnavailable ?? (currentCi?.status === 'ACTIVE' ? 'Steer the running CI agent' : 'Send to CI Autofix') : undefined}
+              placeholder={question !== null ? 'Waiting for your response…'
+                : status === 'idle' && automationActive && !routedToCi ? 'Draft your next message…' : undefined}
+              value={text} onChange={onCompose} onSend={onSend} onStop={automationActive ? onStopServer : onCancel} onSteer={onSteer} onQueue={onQueue}
+              running={status === 'running'} sending={state.sending}
+              stopLabel={automationActive ? 'Stop automation' : undefined}
+              stopTitle={automationActive ? 'Stops automation and keeps this task open after its agents stop' : undefined}
+              disabled={status === 'closing' || state.connection === 'connecting' || (state.sending && !attaching)}
+              sendEnabled={routedToCi ? ciUnavailable === null && ciPollingError === null && !ciSubmissionBlocked : canSend(state, text) && !submissionBlocked}
+              steerEnabled={!routedToCi && canSteer(state, text) && !steerImageBlocked} queueEnabled={!routedToCi && canQueue(state, text) && !queueImageBlocked && !submissionBlocked}
+              connection={state.connection} closing={status === 'closing'}
+              composerRef={composerRef}
+              onEditQueued={onEditQueued !== undefined && state.queue[0]?.turnId === null
+                && ['QUEUED', 'PAUSED'].includes(state.queue[0].state) ? () => onEditQueued(state.queue[0].id) : undefined}
+              onPaste={event => {
+                cacheJiraLinks(event.clipboardData.getData('text/plain'));
+                pasteImage(event, !routedToCi && imagesAccepted && (status === 'idle' || status === 'running') && !state.sending, onPasteImages);
+              }}
+              steerTitle={steerImageBlocked ? 'The running turn’s model does not accept images'
+                : state.capabilities?.steering === true ? 'Sends into the running turn now' : 'This provider cannot take input into a running turn'}
+              queueTitle={queueImageBlocked ? 'The next-turn model does not accept images' : 'Runs after this turn finishes'}
+              attachments={state.attachments} previews={previews} onRemoveAttachment={onRemoveAttachment}
+              onAttach={onAttach} attachEnabled={!routedToCi && imagesAccepted} attachTitle={routedToCi ? 'CI Autofix accepts text only' : attachTitle}
+              models={models} provider={provider} model={state.task?.defaults.model ?? null}
+              effort={state.task?.defaults.effort} serviceTier={state.task?.defaults.serviceTier} onSelectModel={onSelectModel}
+              footer={stats} />
+          )}
+        </>;
+      }}</DraftControls>
       </AgentConversation>
       </section>
       {panelOpen && state.task !== null && (

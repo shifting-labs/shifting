@@ -13,7 +13,8 @@
  */
 import { Button, buttonVariants } from '@shifting/ui/slate';
 import { useAsyncAction } from '../useAsyncAction';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { LayerCovered } from '../Zoom';
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, ChevronDown, CornerDownRight, CornerUpLeft, GitBranchPlus, GitMerge, GitPullRequest, Hourglass, Square, X } from 'lucide-react';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { zoomReference } from '../githubReference';
@@ -51,9 +52,12 @@ export function useLinkedWorkspaceWork(workspaceId?: string, taskId?: string) {
   const [links, setLinks] = useState<LinkedWorkspaceWorkDto[]>([]);
   const [incoming, setIncoming] = useState<LinkedWorkspaceWorkDto | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const covered = useContext(LayerCovered);
   useEffect(() => {
     setLinks([]); setIncoming(null); setError(null);
-    if (!workspaceId) return;
+  }, [workspaceId, taskId]);
+  useEffect(() => {
+    if (!workspaceId || covered) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     const read = async () => {
@@ -69,7 +73,7 @@ export function useLinkedWorkspaceWork(workspaceId?: string, taskId?: string) {
     void read();
     window.addEventListener(LINKED_WORK_CHANGED, refresh);
     return () => { active = false; clearTimeout(timer); window.removeEventListener(LINKED_WORK_CHANGED, refresh); };
-  }, [workspaceId, taskId]);
+  }, [covered, workspaceId, taskId]);
   return { links, incoming, error };
 }
 

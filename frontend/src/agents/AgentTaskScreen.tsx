@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { ConfirmDialog } from '../ConfirmDialog';
 import type { IdeUnsavedChanges } from '../ide/contracts';
 import UnsavedChanges from '../ide/UnsavedChanges';
@@ -43,6 +43,7 @@ import type {
   WorkspaceDto
 } from '../types';
 import { useNow } from '../useNow';
+import { LayerCovered } from '../Zoom';
 import type { AttachmentPreview } from './AgentConversation';
 import { AgentTaskBody } from './AgentTaskBody';
 import type { ReviewCardFocus } from './InstructionCard';
@@ -65,6 +66,7 @@ import {
   canSend,
   canSteer,
   createDraftSubmissionTracker,
+  createTaskDraft,
   historyAfter,
   historyBefore,
   initialAgentTaskState,
@@ -165,6 +167,7 @@ export default function AgentTaskScreen({
   const [ask, setAsk] = useState<{ title: string; body: React.ReactNode; label: string; act: () => void } | null>(null);
   const confirmationPendingRef = useRef(false);
   const confirmationRequestRef = useRef(0);
+  const [composer] = useState(createTaskDraft);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const editingQueuedRef = useRef(false);
   const focusAfterQueueEdit = useRef<string | null>(null);
@@ -229,8 +232,9 @@ export default function AgentTaskScreen({
   const previewWork = useRef<Promise<void>>(Promise.resolve());
   previewsRef.current = previews;
   const running = runtimeStatus(state) === 'running';
-  // The clock only ticks while a turn runs or a merge counts down; a finished turn's elapsed time is fixed by its events.
-  const now = useNow(running || state.task?.autoMerge?.state === 'READY');
+  const covered = useContext(LayerCovered);
+  // A finished turn's elapsed time is fixed by its events.
+  const now = useNow(!covered && (running || state.task?.autoMerge?.state === 'READY'));
   // Resolved when used, not when rendered: the product route reaches Electron's bridge, and a
   // static render has no window to reach.
   const live = useCallback((): AgentBridgePort => explicitBridge ?? window.bridge, [explicitBridge]);
@@ -251,11 +255,11 @@ export default function AgentTaskScreen({
       dispatch({ type: 'notice/changed', notice: 'This task\'s model can\'t read pictures, so nothing was added. Pick a model that can, or describe what you see.' });
       return;
     }
-    const message = [draft.composer, text].filter(Boolean).join('\n\n');
+    const message = [composer.read(), text].filter(Boolean).join('\n\n');
     // Like any action, what arrives replaces the last notice, such as a page picture refused just before.
     dispatch({ type: 'notice/changed', notice: null });
     submissions.draftChanged(taskId, message, [...draft.attachments, ...attachments].map(attachment => attachment.id));
-    dispatch({ type: 'composer/changed', text: message });
+    composer.write(message);
     dispatch({ type: 'attachments/added', attachments });
     composerRef.current?.focus();
   });
@@ -275,6 +279,7 @@ export default function AgentTaskScreen({
 
   useEffect(() => {
     mountedRef.current = true;
+    setHistoryLoading(false);
     // A hidden page comes back here keeping its state: a send the cleanup below orphaned no longer owns the composer,
     // and the reloaded history shows whatever it delivered.
     if (stateRef.current.sending) dispatch({ type: 'composer/sending', sending: false });
@@ -282,6 +287,7 @@ export default function AgentTaskScreen({
     const projectionRevision = projectionRevisionRef;
     return () => {
       mountedRef.current = false;
+      historyRequestRef.current = null;
       actionRequestRef.current = null;
       sendRequestRef.current = null;
       projectionRevision.current++;
@@ -338,22 +344,25 @@ export default function AgentTaskScreen({
 
   const taskLaneId = state.task?.laneId ?? null;
   useEffect(() => {
+    // A link can leave several tasks underneath it. Stop their streams without unmounting drafts or interrupting a send.
+    if (covered) return;
     let active = true;
-    historyRequestRef.current = null;
-    setHistoryLoading(false);
-    // Streaming pauses only while an older page is on screen: reading earlier in the live page still
-    // gets the output, held in place by the transcript's reading anchor.
-    const session = startAgentTaskSession(live(), taskId, workspaceId, dispatch, () => active,
-      () => historyAfter(stateRef.current) === null);
+    const onLatestPage = () => historyAfter(stateRef.current) === null;
+    const session = startAgentTaskSession(live(), taskId, workspaceId, action => {
+      // Catch up on the current turn without replacing an older page the reader left open.
+      if (action.type === 'history/loaded' && !onLatestPage()) {
+        dispatch({ type: 'events/observed', events: [...(action.earlier ?? []), action.page].flatMap(page => page.events) });
+      }
+      else dispatch(action);
+    }, () => active, onLatestPage);
     session.catch((failure: unknown) => {
       if (active) dispatch({ type: 'notice/changed', notice: failureText(failure) });
     });
     return () => {
       active = false;
-      historyRequestRef.current = null;
       void session.then((stop) => stop(), () => {});
     };
-  }, [live, taskId, workspaceId]);
+  }, [covered, live, taskId, workspaceId]);
 
   const loadHistory = async (direction: 'older' | 'newer' | 'latest'): Promise<void> => {
     if (historyRequestRef.current !== null && direction !== 'latest') return;
@@ -415,12 +424,6 @@ export default function AgentTaskScreen({
     return () => { active = false; };
   }, [live, taskId, taskKeyLane, taskLaneId, workspaceId]);
 
-  useEffect(() => {
-    void refreshProjection(null).catch((failure: unknown) => {
-      if (mountedRef.current) dispatch({ type: 'notice/changed', notice: failureText(failure) });
-    });
-  }, [refreshProjection]);
-
   // Each message shows the settings its turn ran with, which only the durable turn records.
   const unloaded = unloadedTurnIds(state).join(',');
   // After a failed read the messages show as sent rather than staying hidden.
@@ -465,23 +468,24 @@ export default function AgentTaskScreen({
   }
   const { status: attentionStatus, onAction: attentionAction } = useAttentionVisit(viewedItem.current);
   useEffect(() => {
-    if (latestTurnId === null && lifecycleEpoch === 0) return;
+    if (covered) return;
     void refreshProjection(latestTurnId).catch((failure: unknown) => {
       if (mountedRef.current) dispatch({ type: 'notice/changed', notice: failureText(failure) });
     });
-  }, [refreshProjection, lifecycleEpoch, latestTurnId]);
+  }, [covered, refreshProjection, lifecycleEpoch, latestTurnId]);
 
+  // Rechecking the same turn on return must keep any partially answered questions mounted.
+  useEffect(() => { setPendingApprovals(null); }, [taskId, latestTurnId, lifecycleEpoch]);
   useEffect(() => {
+    if (covered || latestTurnId === null) return;
     let active = true;
-    setPendingApprovals(null);
-    if (latestTurnId === null) return;
     void live().readAgentPendingApprovals(taskId, latestTurnId).then((approvals) => {
       if (active) setPendingApprovals(approvals);
     }).catch((failure: unknown) => {
       if (active) dispatch({ type: 'notice/changed', notice: failureText(failure) });
     });
     return () => { active = false; };
-  }, [live, taskId, latestTurnId, lifecycleEpoch]);
+  }, [covered, live, taskId, latestTurnId, lifecycleEpoch]);
 
   // Any ordinary turn can publish a PR, including a turn started outside the PR panel.
   const taskLoaded = state.task !== null;
@@ -500,6 +504,7 @@ export default function AgentTaskScreen({
   const pollContinuation = (continuationUnfinished || ciLive) && state.task?.state === 'OPEN';
   useEffect(() => {
     if (!pollContinuation) { setCiApprovalState(null); return; }
+    if (covered) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const read = async () => {
@@ -533,7 +538,7 @@ export default function AgentTaskScreen({
     };
     timer = setTimeout(() => { void read(); }, 5000);
     return () => { active = false; clearTimeout(timer); };
-  }, [live, taskId, workspaceId, pollContinuation]);
+  }, [covered, live, taskId, workspaceId, pollContinuation]);
   const [ciStopping, setCiStopping] = useState(false);
   const stopCi = async (): Promise<void> => {
     const ci = stateRef.current.task?.developmentCi;
@@ -557,7 +562,7 @@ export default function AgentTaskScreen({
       .catch(failure => { if (mountedRef.current) dispatch({ type: 'notice/changed', notice: `Could not stop auto-merge. ${failureText(failure)}` }); });
   }, [live, taskId, workspaceId]);
   // Review fixes and merges move in the background, so a task that uses them reads its status again every half minute.
-  const pollDelivery = !pollContinuation && state.task?.state === 'OPEN' && automationSelection !== null
+  const pollDelivery = !covered && !pollContinuation && state.task?.state === 'OPEN' && automationSelection !== null
     && includesLevel(automationSelection.level, 'REVIEW_FIX');
   useEffect(() => {
     if (!pollDelivery) return;
@@ -776,9 +781,10 @@ export default function AgentTaskScreen({
     // A rename or another task action must not take ownership of this send's draft and cleanup.
     return run(async current => {
       const draft = stateRef.current;
-      const ciText = ciMessage(draft.composer);
+      const text = composer.read();
+      const ciText = ciMessage(text);
       if (ciText !== null) {
-        if (ciSending.current || attachmentPendingRef.current || confirmation !== null || confirming || ciPollingError !== null || ciMessageUnavailable(draft) !== null) return;
+        if (ciSending.current || attachmentPendingRef.current || confirmation !== null || confirming || ciPollingError !== null || ciMessageUnavailable(draft, ciText) !== null) return;
         const ci = draft.task?.developmentCi;
         if (ci == null) return;
         ciSending.current = true;
@@ -796,7 +802,7 @@ export default function AgentTaskScreen({
           }
           attentionAction('prompt');
           ciRequest.current = null;
-          dispatch({ type: 'composer/changed', text: '' });
+          composer.write('');
           try { await refreshProjection(stateRef.current.latestTurnId); }
           catch { /* The CI service accepted the message; task polling will refresh its activity. */ }
         } finally {
@@ -805,8 +811,8 @@ export default function AgentTaskScreen({
         }
         return;
       }
-      if (attachmentPendingRef.current || automationBlocked || !canSend(stateRef.current)) return;
-      const message = state.composer.trim();
+      if (attachmentPendingRef.current || automationBlocked || !canSend(draft, text)) return;
+      const message = text.trim();
       if (ciMessage(message) !== null) return;
       const task = state.task;
       if (message.length === 0 || task === null) return;
@@ -816,7 +822,7 @@ export default function AgentTaskScreen({
       // replaces; a development turn's request can return seconds after that event. Restoring the draft
       // without draftChanged keeps its idempotency key for a retry.
       const shownTurnId = state.latestTurnId;
-      dispatch({ type: 'composer/changed', text: '' });
+      composer.write('');
       dispatch({ type: 'attachments/cleared' });
       dispatch({ type: 'message/sent', text: message, attachments: state.attachments });
       const restore = () => {
@@ -825,7 +831,7 @@ export default function AgentTaskScreen({
           return;
         }
         dispatch({ type: 'message/cleared' });
-        dispatch({ type: 'composer/changed', text: state.composer });
+        composer.write(text);
         dispatch({ type: 'attachments/added', attachments: state.attachments });
       };
       let turn: AgentTurnDto;
@@ -845,7 +851,7 @@ export default function AgentTaskScreen({
         }
         else if (unconfirmedRequest(failure)) {
           dispatch({ type: 'message/unconfirmed' });
-          dispatch({ type: 'composer/changed', text: state.composer });
+          composer.write(text);
           dispatch({ type: 'attachments/added', attachments: state.attachments });
         }
         else {
@@ -872,7 +878,7 @@ export default function AgentTaskScreen({
   const agentCommentDisabled = taskPr === null || taskPr.state === 'merged' || taskPr.state === 'closed'
     ? 'Code feedback requires an open pull request.' : taskCommentDisabled;
   const localReview = useLocalReviewThreads({ taskId, workspaceId }, {
-    active: state.task?.interactive === true,
+    active: !covered && state.task?.interactive === true,
     bridge: explicitBridge,
     disabledReason: agentCommentDisabled,
     learningDisabledReason: taskCommentDisabled,
@@ -881,7 +887,7 @@ export default function AgentTaskScreen({
   const discussions = useTaskDiscussions(
     state.task?.interactive === true ? { taskId, workspaceId } : null,
     {
-      active: state.task?.interactive === true,
+      active: !covered && state.task?.interactive === true,
       bridge: explicitBridge,
       // A discussion is private and never reaches the provider, so a closed pull request is nothing to it.
       // What stops it is the task releasing the files the agent would read.
@@ -923,14 +929,14 @@ export default function AgentTaskScreen({
   /** The draft reached the task under this key, so the key is released and the composer emptied. */
   const clearSentDraft = (idempotencyKey: string): void => {
     submissions.settled(idempotencyKey);
-    dispatch({ type: 'composer/changed', text: '' });
+    composer.write('');
     dispatch({ type: 'attachments/cleared' });
   };
 
   /** One click, one publication: Shifting builds the request, starts the turn and owns the write. */
   const steer = () => run(async () => {
-    if (attachmentPendingRef.current || !canSteer(stateRef.current)) return;
-    const message = state.composer.trim();
+    const message = composer.read().trim();
+    if (attachmentPendingRef.current || !canSteer(stateRef.current, message)) return;
     if (ciMessage(message) !== null) return;
     const turn = state.turn;
     if (message.length === 0 || turn === null) return;
@@ -960,8 +966,8 @@ export default function AgentTaskScreen({
   });
 
   const queueNext = () => run(async () => {
-    if (attachmentPendingRef.current || automationBlocked || !canQueue(stateRef.current)) return;
-    const message = state.composer.trim();
+    const message = composer.read().trim();
+    if (attachmentPendingRef.current || automationBlocked || !canQueue(stateRef.current, message)) return;
     if (ciMessage(message) !== null) return;
     const task = state.task;
     if (message.length === 0 || task === null) return;
@@ -1004,14 +1010,14 @@ export default function AgentTaskScreen({
   const editQueued = (queuedInputId: string) => run(async () => {
     const current = stateRef.current;
     const input = current.queue.find(input => input.id === queuedInputId);
-    if (editingQueuedRef.current || current.sending || attachmentPendingRef.current || current.composer !== '' || current.attachments.length > 0
+    if (editingQueuedRef.current || current.sending || attachmentPendingRef.current || composer.read() !== '' || current.attachments.length > 0
       || current.task === null || input === undefined || input.turnId !== null || !['QUEUED', 'PAUSED'].includes(input.state)) return;
     editingQueuedRef.current = true;
     dispatch({ type: 'composer/sending', sending: true });
     try {
       const draft = await live().editAgentQueuedInput(taskId, workspaceId, queuedInputId);
       removeQueuedInput(queuedInputId);
-      dispatch({ type: 'composer/changed', text: draft.message });
+      composer.write(draft.message);
       dispatch({ type: 'attachments/added', attachments: draft.attachments });
       attentionAction('update');
       const { model, effort, serviceTier, permissionPolicy, developmentAutomation } = draft.settings;
@@ -1079,7 +1085,7 @@ export default function AgentTaskScreen({
       const stored = await (source === 'clipboard' ? live().pasteAgentAttachments(taskId, workspaceId) : live().pickAgentAttachments(taskId, workspaceId));
       if (!mountedRef.current || stateRef.current.task?.id !== taskId || stored.length === 0) return;
       const draft = stateRef.current;
-      submissions.draftChanged(taskId, draft.composer, [...draft.attachments, ...stored].map((attachment) => attachment.id));
+      submissions.draftChanged(taskId, composer.read(), [...draft.attachments, ...stored].map((attachment) => attachment.id));
       dispatch({ type: 'attachments/added', attachments: stored });
     }
     finally {
@@ -1093,7 +1099,7 @@ export default function AgentTaskScreen({
 
   const removeAttachment = (attachmentId: string) => run(async () => {
     const draft = stateRef.current;
-    submissions.draftChanged(taskId, draft.composer, draft.attachments.filter((attachment) => attachment.id !== attachmentId).map((attachment) => attachment.id));
+    submissions.draftChanged(taskId, composer.read(), draft.attachments.filter((attachment) => attachment.id !== attachmentId).map((attachment) => attachment.id));
     dispatch({ type: 'attachments/removed', attachmentId });
     const preview = previewsRef.current[attachmentId];
     if (preview?.status === 'ready') {
@@ -1367,10 +1373,11 @@ export default function AgentTaskScreen({
       onComplete={complete}
       onCleanup={() => { void cleanupWorktree(); }}
       onDecide={(approvalId, decision, answers) => { void decide(approvalId, decision, answers); }}
+      composer={composer}
       onCompose={(text) => {
         const draft = stateRef.current;
         submissions.draftChanged(taskId, text, draft.attachments.map((attachment) => attachment.id));
-        dispatch({ type: 'composer/changed', text });
+        composer.write(text);
       }}
       onSelectMcpServers={ids => run(async current => {
         const task = stateRef.current.task;

@@ -15,11 +15,12 @@
 import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AgentTaskBody } from '../AgentTaskBody';
-import { initialAgentTaskState, type AgentTaskState } from '../model';
+import { createTaskDraft, initialAgentTaskState, type AgentTaskState } from '../model';
 import { TASK_BODY_NOOPS } from './previewBridge';
 
-export type TaskBodyProps = Partial<Omit<ComponentProps<typeof AgentTaskBody>, 'state'>>;
+export type TaskBodyState = AgentTaskState & { composer?: string };
+export type TaskBodyProps = Partial<Omit<ComponentProps<typeof AgentTaskBody>, 'state' | 'composer'>>;
 
-export function renderTaskBody(state: Partial<AgentTaskState>, props: TaskBodyProps = {}): string {
-  return renderToStaticMarkup(<AgentTaskBody state={{ ...initialAgentTaskState(), ...state }} models={[]} {...TASK_BODY_NOOPS} {...props} />);
+export function renderTaskBody({ composer, ...state }: Partial<TaskBodyState>, props: TaskBodyProps = {}): string {
+  return renderToStaticMarkup(<AgentTaskBody state={{ ...initialAgentTaskState(), ...state }} models={[]} {...TASK_BODY_NOOPS} composer={createTaskDraft(composer)} {...props} />);
 }

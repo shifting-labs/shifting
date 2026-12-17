@@ -557,19 +557,19 @@ describe('composer and lifecycle', () => {
   });
 
   it('refuses Send while busy, empty, or disconnected', () => {
+    const message = 'do the thing';
     const ready: AgentTaskState = {
       ...initialAgentTaskState(),
       task: openTask(),
       turn: turn('COMPLETED'),
-      composer: 'do the thing',
       connection: 'open',
     };
 
-    expect(canSend(ready)).toBe(true);
-    expect(canSend({ ...ready, composer: '   ' })).toBe(false);
-    expect(canSend({ ...ready, sending: true })).toBe(false);
-    expect(canSend({ ...ready, connection: 'failed' })).toBe(false);
-    expect(canSend({ ...ready, turn: turn('RUNNING') })).toBe(false);
+    expect(canSend(ready, message)).toBe(true);
+    expect(canSend(ready, '   ')).toBe(false);
+    expect(canSend({ ...ready, sending: true }, message)).toBe(false);
+    expect(canSend({ ...ready, connection: 'failed' }, message)).toBe(false);
+    expect(canSend({ ...ready, turn: turn('RUNNING') }, message)).toBe(false);
   });
 
   it('records connection state and its reason', () => {
@@ -585,31 +585,31 @@ describe('composer and lifecycle', () => {
 });
 
 describe('steering and queueing', () => {
+  const message = 'also check the tests';
   const running: AgentTaskState = {
     ...initialAgentTaskState(),
     task: openTask(),
     turn: turn('RUNNING'),
-    composer: 'also check the tests',
     connection: 'open',
     capabilities: { ...NO_AGENT_CAPABILITIES, steering: true },
   };
 
   it('offers Steer only for a running turn on a lane that steers, with something to say', () => {
-    expect(canSteer(running)).toBe(true);
-    expect(canSteer({ ...running, capabilities: { ...NO_AGENT_CAPABILITIES, steering: false } })).toBe(false);
-    expect(canSteer({ ...running, composer: ' ' })).toBe(false);
-    expect(canSteer({ ...running, sending: true })).toBe(false);
-    expect(canSteer({ ...running, connection: 'failed' })).toBe(false);
-    expect(canSteer({ ...running, turn: turn('COMPLETED') })).toBe(false);
+    expect(canSteer(running, message)).toBe(true);
+    expect(canSteer({ ...running, capabilities: { ...NO_AGENT_CAPABILITIES, steering: false } }, message)).toBe(false);
+    expect(canSteer(running, ' ')).toBe(false);
+    expect(canSteer({ ...running, sending: true }, message)).toBe(false);
+    expect(canSteer({ ...running, connection: 'failed' }, message)).toBe(false);
+    expect(canSteer({ ...running, turn: turn('COMPLETED') }, message)).toBe(false);
     // An accepted turn has no provider run to steer yet.
-    expect(canSteer({ ...running, turn: turn('ACCEPTED') })).toBe(false);
+    expect(canSteer({ ...running, turn: turn('ACCEPTED') }, message)).toBe(false);
   });
 
   it('offers Run next while a turn runs, whatever the lane can steer', () => {
-    expect(canQueue(running)).toBe(true);
-    expect(canQueue({ ...running, capabilities: { ...NO_AGENT_CAPABILITIES, steering: false } })).toBe(true);
-    expect(canQueue({ ...running, composer: '' })).toBe(false);
-    expect(canQueue({ ...running, turn: turn('COMPLETED') })).toBe(false);
+    expect(canQueue(running, message)).toBe(true);
+    expect(canQueue({ ...running, capabilities: { ...NO_AGENT_CAPABILITIES, steering: false } }, message)).toBe(true);
+    expect(canQueue(running, '')).toBe(false);
+    expect(canQueue({ ...running, turn: turn('COMPLETED') }, message)).toBe(false);
   });
 
   it('retains only an unchanged thrown request across the composer interaction lifecycle', () => {

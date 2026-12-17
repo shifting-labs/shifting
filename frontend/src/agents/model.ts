@@ -122,7 +122,6 @@ export interface AgentTaskState {
   gap: boolean;
   connection: AgentStreamConnectionState;
   connectionDetail: string | null;
-  composer: string;
   /** Images uploaded for the next message, by the references the backend issued. */
   attachments: AgentAttachmentDto[];
   /** True while a command is in flight, so the composer cannot send twice. */
@@ -156,7 +155,6 @@ export type AgentTaskAction =
   | { type: 'live/changed'; sequence: number; turnId: string | null }
   | { type: 'history/loaded'; page: AgentHistoryPageDto; earlier?: AgentHistoryPageDto[]; direction: 'latest' | 'older' | 'newer' }
   | { type: 'connection/changed'; state: AgentStreamConnectionState; detail?: string }
-  | { type: 'composer/changed'; text: string }
   | { type: 'attachments/added'; attachments: AgentAttachmentDto[] }
   | { type: 'attachments/removed'; attachmentId: string }
   | { type: 'attachments/cleared' }
@@ -182,7 +180,6 @@ export function initialAgentTaskState(): AgentTaskState {
     gap: false,
     connection: 'connecting',
     connectionDetail: null,
-    composer: '',
     attachments: [],
     sending: false,
     latestTurnId: null,
@@ -220,8 +217,6 @@ export function agentTaskReducer(state: AgentTaskState, action: AgentTaskAction)
       return { ...state, turns: { ...state.turns, [action.turn.id]: action.turn } };
     case 'connection/changed':
       return { ...state, connection: action.state, connectionDetail: action.detail ?? null };
-    case 'composer/changed':
-      return { ...state, composer: action.text };
     case 'attachments/added':
       return { ...state, attachments: [...state.attachments, ...action.attachments] };
     case 'attachments/removed':
@@ -685,10 +680,10 @@ export function acceptsImages(
 }
 
 /** Whether Send may fire: idle, connected, not already sending, and with something to say. */
-export function canSend(state: AgentTaskState): boolean {
+export function canSend(state: AgentTaskState, message: string): boolean {
   return isIdle(state)
     && !state.sending
-    && state.composer.trim().length > 0
+    && message.trim().length > 0
     && state.connection !== 'failed';
 }
 
@@ -696,7 +691,7 @@ export function canSend(state: AgentTaskState): boolean {
  * Whether Steer may fire: a turn is running on a lane that steers, the screen has its id, and
  * there is something to say. A queue that is starting its next turn is not one to steer.
  */
-export function canSteer(state: AgentTaskState, message = state.composer): boolean {
+export function canSteer(state: AgentTaskState, message: string): boolean {
   return runtimeStatus(state) === 'running'
     && !state.task?.developmentContinuationUnfinished
     && state.capabilities?.steering === true
@@ -707,13 +702,33 @@ export function canSteer(state: AgentTaskState, message = state.composer): boole
 }
 
 /** Whether Run next may fire: something to say while a turn is running. */
-export function canQueue(state: AgentTaskState): boolean {
+export function canQueue(state: AgentTaskState, message: string): boolean {
   return runtimeStatus(state) === 'running'
     && !state.task?.developmentContinuationUnfinished
     && !state.sending
-    && state.composer.trim().length > 0
+    && message.trim().length > 0
     && state.connection !== 'failed';
 }
+
+/** A screen owns the draft across sends and recovery, but only the input controls subscribe to edits. */
+export function createTaskDraft(initial = '') {
+  let text = initial;
+  const listeners = new Set<() => void>();
+  return {
+    read: () => text,
+    write(value: string) {
+      if (text === value) return;
+      text = value;
+      listeners.forEach(listener => listener());
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+  };
+}
+
+export type TaskDraft = ReturnType<typeof createTaskDraft>;
 
 export type DraftSubmissionTracker = {
   keyFor: (kind: 'send' | 'retry' | 'steer' | 'queue', targetId: string, taskId: string, message: string, attachmentIds: string[]) => string;

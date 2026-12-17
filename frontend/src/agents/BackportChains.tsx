@@ -12,10 +12,11 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { Check, Clock, GitMerge, GitPullRequest, Pause, Play, RotateCcw, Square, X } from 'lucide-react';
 import { Pill, type CardTone } from '@shifting/ui/cards';
 import { useAsyncAction } from '../useAsyncAction';
+import { LayerCovered } from '../Zoom';
 import type { BackportChainPrDto, BackportChainViewDto, BackportChainRouteDto, GitCommitDto } from '../types';
 import { workspaceAgentTaskRoute, workspaceCherryPickRoute, workspacePullRequestRoute } from '../workspaces/model';
 import SelectRangeDialog from '../commits/SelectRangeDialog';
@@ -27,9 +28,12 @@ import '../css/backport-chains.css';
 export function useBackportChains(workspaceId?: string) {
   const [chains, setChains] = useState<BackportChainViewDto[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const covered = useContext(LayerCovered);
   useEffect(() => {
     setChains([]); setError(null);
-    if (!workspaceId) return;
+  }, [workspaceId]);
+  useEffect(() => {
+    if (!workspaceId || covered) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     const read = async () => {
@@ -42,7 +46,7 @@ export function useBackportChains(workspaceId?: string) {
     const poll = () => { if (!document.hidden) void read(); else timer = setTimeout(poll, 5000); };
     void read();
     return () => { active = false; clearTimeout(timer); };
-  }, [workspaceId]);
+  }, [covered, workspaceId]);
   return { chains, error };
 }
 

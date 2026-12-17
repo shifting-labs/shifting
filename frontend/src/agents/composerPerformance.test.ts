@@ -29,11 +29,18 @@ it('keeps typing and sending independent of historical event projection in Chrom
   expect(results.filter(result => result.error !== undefined)).toEqual([]);
 }, deadline(45_000));
 
-it('shows the sent message and first logs while the start request is still pending in Chromium', async () => {
+it('keeps the task and pull request histories out of typing and shows progress before send returns', async () => {
   const result = await fixture.run<string>({
     body: "const results = await window.webContents.executeJavaScript('ComposerPerformanceTests.sendProgress()');",
   });
   expect(result).toContain('immediate history loading and no duplicate message');
+}, deadline(30_000));
+
+it('streams only the front task and catches up without losing drafts when following links back', async () => {
+  const streams = await fixture.run<string[]>({
+    body: "const results = await window.webContents.executeJavaScript('ComposerPerformanceTests.stackedTasks()');",
+  });
+  expect(streams).toEqual(['original']);
 }, deadline(30_000));
 
 it('keeps send cleanup independent of a rename during submission in Chromium', async () => {

@@ -15,8 +15,10 @@ import { createFixtureRoot } from '../../fixtures/reactFixture';
 import { useState } from 'react';
 import { flushSync } from 'react-dom';
 import { assert, changeInput, settle, until, element } from '../../fixtures/harness';
+import { LayerCovered } from '../../Zoom';
 import ReviewActivity from '../../pulls/agent-review/ReviewActivity';
-import { reviewFixture } from '../../pulls/agent-review/fixtures/review';
+import { reviewDraftFixture, reviewFixture } from '../../pulls/agent-review/fixtures/review';
+import { pr, prDetail, timelineActivity } from '../../pulls/fixtures/pullRequest';
 import type { AgentPendingApprovalDto, AgentStreamMessage, AgentTaskDto, AgentTurnDto, Bridge } from '../../types';
 import { AgentHomeView } from '../AgentHome';
 import AgentTaskScreen from '../AgentTaskScreen';
@@ -25,7 +27,7 @@ import { AgentTaskList, useAgentTaskCreation } from '../AgentTasksView';
 import { NO_AGENT_CAPABILITIES } from '../capabilities';
 import { CHECKING_ACCEPTANCE, UNCONFIRMED_REQUEST } from '../contracts';
 import type { AgentEventEnvelope } from '../events';
-import { agentTaskReducer, initialAgentTaskState, type AgentTaskState } from '../model';
+import { agentTaskReducer, createTaskDraft, initialAgentTaskState, type AgentTaskState } from '../model';
 import { agentTurn, createPreviewBridge, previewTask, PREVIEW_CATALOG, TASK_BODY_NOOPS } from './previewBridge';
 import { errorMessage } from '../../errorMessage';
 export { run as sendHistoryPerformance } from './sendHistoryPerformanceBrowser';
@@ -75,16 +77,20 @@ async function exercise(surface: 'task' | 'review', verifyCaching: boolean) {
     const [approvals, setApprovals] = useState<AgentPendingApprovalDto[]>([]);
     update = patch => setState(current => ({ ...current, ...patch }));
     approve = setApprovals;
-    const onCompose = (text: string) => setState(current => agentTaskReducer(current, { type: 'composer/changed', text }));
-    const onSend = () => setState(current => ({
-      ...agentTaskReducer(current, { type: 'message/sent', text: current.composer }), composer: '', sending: true,
-    }));
+    const [composer] = useState(createTaskDraft);
+    const [reviewDraft, setReviewDraft] = useState('');
+    const onSend = () => {
+      const text = surface === 'task' ? composer.read() : reviewDraft;
+      setState(current => ({ ...agentTaskReducer(current, { type: 'message/sent', text }), sending: true }));
+      composer.write('');
+      setReviewDraft('');
+    };
     return surface === 'task'
       ? <AgentTaskBody {...TASK_BODY_NOOPS} state={state} models={[]} pendingApprovals={approvals}
-        onCompose={onCompose} onSend={onSend} now={Date.parse('2026-09-06T16:05:00Z')} />
+        composer={composer} onCompose={composer.write} onSend={onSend} now={Date.parse('2026-09-06T16:05:00Z')} />
       : <ReviewActivity review={review} events={state.events} turns={state.turns} models={[]} pendingApprovals={approvals}
-        now={Date.parse('2026-09-06T16:05:00Z')} composer={state.composer} busy={state.sending} pendingMessage={state.pendingMessage}
-        onCompose={onCompose} onSend={onSend} onSteer={() => {}} onQueue={() => {}} onStop={() => {}} onDecide={() => {}} onRemoveQueued={() => {}} />;
+        now={Date.parse('2026-09-06T16:05:00Z')} composer={reviewDraft} busy={state.sending} pendingMessage={state.pendingMessage}
+        onCompose={setReviewDraft} onSend={onSend} onSteer={() => {}} onQueue={() => {}} onStop={() => {}} onDecide={() => {}} onRemoveQueued={() => {}} />;
   }
   try {
     flushSync(() => root.render(<Conversation />));
@@ -167,6 +173,14 @@ export async function sendProgress(renameWhileSending = false): Promise<string> 
   const next = agentTurn('RUNNING', { id: 'next', taskId: TASK_ID, startedAt: AT });
   let task = { ...previewTask('workspace-1', TASK_ID), interactive: true };
   let events = [request(1, previous.id, 'Earlier request'), answer(2, previous.id, 'Earlier answer')];
+  const pull = pr({});
+  const activity = [timelineActivity({ eventType: 'commented', body: 'Earlier pull request comment' })];
+  let timelineReads = 0;
+  const detail = { ...prDetail({}), get recentActivity() { timelineReads++; return activity; } };
+  let payloadReads = 0;
+  const payload = events[0].payload;
+  Object.defineProperty(events[0], 'payload', { get: () => { payloadReads++; return payload; } });
+  bridge.listAgentTaskPullRequests = async () => [pull];
   let historyReads = 0;
   let starts = 0;
   let answered = false;
@@ -193,14 +207,33 @@ export async function sendProgress(renameWhileSending = false): Promise<string> 
     task = { ...task, title, version: task.version + 1 };
     return task;
   };
-  window.bridge = { ...bridge, ...workspaceBridge } as unknown as Bridge;
+  window.bridge = { ...window.bridge, ...bridge, ...workspaceBridge,
+    findTaskAgentReview: async () => null,
+    findAgentReview: async () => null,
+    listAgentReviews: async () => [],
+    getRelatedPullRequests: async () => [],
+    getReviewDraft: async () => reviewDraftFixture({ repo: pull.repo, number: pull.number }),
+    fetchPullRequestDetailByRef: async () => detail,
+    refreshPullRequestDetailByRef: async () => ({ full: true, detail, status: null }),
+  };
   const { host, root, dispose } = createFixtureRoot();
   host.style.cssText = 'height: 640px; width: 840px';
   try {
     flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={TASK_ID} bridge={bridge} onBack={() => {}} />));
     await until(() => host.textContent?.includes('Earlier answer') === true, 'The real task wrapper must load its history');
+    await until(() => host.querySelector('.agt-panel .pr-timeline')?.textContent?.includes('Earlier pull request comment') === true,
+      'The task must show its pull request alongside the conversation');
+    await settle();
+    assert(payloadReads > 0 && timelineReads > 0, 'The initial render must read both histories');
     const input = element<HTMLTextAreaElement>('textarea[aria-label="Message the agent"]', host, 'The real task wrapper must render its composer');
-    changeInput(input, 'Check send progress');
+    input.focus();
+    payloadReads = 0;
+    timelineReads = 0;
+    for (const text of ['Check', 'Check send', 'Check send progress']) {
+      flushSync(() => changeInput(input, text));
+      assert(input.value === text, 'Each edit must appear immediately');
+    }
+    assert(payloadReads === 0 && timelineReads === 0, `Typing reread the task payload ${payloadReads} times and the PR timeline ${timelineReads} times`);
     await until(() => host.querySelector<HTMLButtonElement>('[aria-label="Send message"]')?.disabled === false, 'The loaded task must be sendable');
     host.querySelector<HTMLButtonElement>('[aria-label="Send message"]')?.click();
     await settle();
@@ -232,6 +265,51 @@ export async function sendProgress(renameWhileSending = false): Promise<string> 
     await until(() => !input.disabled, 'The composer must recover after the start response is accepted');
     assert(starts === 1, 'Painting initial progress must not resubmit the request');
     return 'The message and first logs appear before the start response, with immediate history loading and no duplicate message';
+  }
+  finally { dispose(); }
+}
+
+export async function stackedTasks(): Promise<string[]> {
+  const bridge = createPreviewBridge('workspace-1');
+  const streams = new Set<string>();
+  const ids = ['original', 'linked', 'front'];
+  let finished = false;
+  bridge.getAgentTask = async id => ({ ...previewTask('workspace-1', id), interactive: true, mutationClaim: null });
+  bridge.getAgentTurn = async id => agentTurn(finished ? 'COMPLETED' : 'RUNNING', { id, taskId: id, startedAt: AT, endedAt: finished ? AT : null });
+  bridge.readAgentHistory = async id => {
+    const events = [{ ...request(1, id, `Request for ${id}`), taskId: id }];
+    if (finished) events.push({ ...answer(2, id, 'Finished while covered'), taskId: id });
+    return { events, firstSequence: 1, lastSequence: events.length, beforeCursor: null, afterCursor: null, latestSequence: events.length };
+  };
+  bridge.subscribeAgentTask = async (taskId, _after, listener) => {
+    streams.add(taskId);
+    listener({ subscriptionId: taskId, taskId, kind: 'state', state: 'open' });
+    return () => { streams.delete(taskId); };
+  };
+  window.bridge = { ...window.bridge, ...bridge, ...workspaceBridge };
+  const { host, root, dispose } = createFixtureRoot();
+  const show = async (count: number) => {
+    flushSync(() => root.render(ids.slice(0, count).map((id, index) =>
+      <LayerCovered.Provider key={id} value={index < count - 1}>
+        <AgentTaskScreen workspaceId="workspace-1" taskId={id} bridge={bridge} onBack={() => {}} />
+      </LayerCovered.Provider>)));
+    const top = ids[count - 1];
+    await until(() => streams.size === 1 && streams.has(top) && host.textContent?.includes(`Request for ${top}`) === true,
+      'Only the front task should stream activity');
+    return host.querySelectorAll<HTMLTextAreaElement>('textarea[aria-label="Message the agent"]')[count - 1];
+  };
+  try {
+    for (const count of [1, 2, 3]) changeInput(await show(count), `Draft ${count}`);
+    finished = true;
+    for (const count of [2, 1]) {
+      const input = await show(count);
+      const task = input.closest('.agt-screen');
+      await until(() => task?.textContent?.includes('Finished while covered') === true
+        && task.querySelector<HTMLButtonElement>('[aria-label="Send message"]')?.disabled === false,
+      'Returning to a task should catch up on the answer and enable the next turn');
+      assert(input.value === `Draft ${count}`, 'Each stacked task must keep its own unsent text');
+    }
+    return [...streams];
   }
   finally { dispose(); }
 }

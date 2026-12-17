@@ -16,7 +16,7 @@ import { parseAgentTurn } from '../contracts';
 import contracts from './agent-contracts-v1.json';
 import eventFixture from './agent-events-v2.json';
 import { parseAgentEventSequence, type AgentEventEnvelope } from '../events';
-import type { AgentBridgePort } from '../model';
+import { createTaskDraft, type AgentBridgePort } from '../model';
 import { NO_AGENT_CAPABILITIES } from '../capabilities';
 import type {
   AgentQueuedInputDto,
@@ -74,6 +74,7 @@ export const PREVIEW_CATALOG: ModelSettingsDto = {
 
 /** The AgentTaskBody callbacks a render-only fixture never drives. Spread first, then override the one under test. */
 export const TASK_BODY_NOOPS = {
+  composer: createTaskDraft(),
   onSelectModel: () => {},
   onBack: () => {},
   onSend: () => {},

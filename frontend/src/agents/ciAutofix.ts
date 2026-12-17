@@ -55,7 +55,7 @@ export function ciMessage(text: string): string | null {
   return mention.test(text) ? text.replace(mention, '$1').trim() : null;
 }
 
-export function ciMessageUnavailable(state: AgentTaskState): string | null {
+export function ciMessageUnavailable(state: AgentTaskState, message: string | null): string | null {
   const ci = state.task?.developmentCi;
   if (ci == null) return 'No CI Autofix run is available for this task.';
   if (ci.status === 'FINISHED') return 'This CI Autofix run has ended.';
@@ -66,7 +66,6 @@ export function ciMessageUnavailable(state: AgentTaskState): string | null {
   }
   if (state.sending) return 'Sending…';
   if (state.attachments.length > 0) return 'CI Autofix accepts text only. Remove the attached images to send.';
-  const message = ciMessage(state.composer);
   if (!message) return 'Add a message with @ci.';
   if (message.length > 16_384) return 'CI Autofix messages must be 16,384 characters or fewer.';
   return null;
