@@ -56,7 +56,7 @@ function SourceLink({ icon: Icon, label, title, action, onOpen }: {
 }) {
   return <div className="agt-issue-attachment">
     <button type="button" className="agt-issue-attachment__source" aria-label={action} title={title} onClick={onOpen}>
-      <Icon size={16} aria-hidden="true" /><strong>{label}</strong><span>{title}</span><ExternalLink size={14} aria-hidden="true" />
+      <Icon size={16} aria-hidden="true" /><strong>{label}</strong><span>{title}</span>
     </button>
   </div>;
 }
@@ -88,7 +88,7 @@ function IssueAttachment({ workspaceId, source, onRefresh, refreshing = false }:
     </button>
     {onRefresh && <Button variant="ghost" size="icon-sm" type="button" className="agt-headbtn" title="Refresh issue" aria-label="Refresh issue" disabled={refreshing}
       onClick={onRefresh}><RefreshCw size={14} aria-hidden="true" /></Button>}
-    <Button variant="ghost" size="icon-sm" type="button" className="agt-headbtn" title="View issue in browser" aria-label={`View issue: ${source.repo}#${source.number}`}
+    <Button variant="ghost" size="icon-sm" type="button" className="agt-headbtn" title="View issue in browser" aria-label={`View issue in browser: ${source.repo}#${source.number}`}
       onClick={openSource}><ExternalLink size={14} aria-hidden="true" /></Button>
     <ReferenceCard
       id={previewId}

@@ -290,7 +290,7 @@ async function retainedSource(): Promise<void> {
     const target = opened.at(-1);
     assert(target?.kind === 'issue' && target.workspaceId === task.workspaceId && target.repo === 'upstream/app' && target.number === 7,
       'The source opens the original issue over the task');
-    button(host, 'View issue: upstream/app#7').click();
+    button(host, 'View issue in browser: upstream/app#7').click();
     assert(f.opened[0] === f.issue.htmlUrl, 'Completed task must open retained source URL without a cache lookup');
     host.style.width = '420px';
     assert(task.issueSource, 'The task has a retained issue');
@@ -302,7 +302,9 @@ async function retainedSource(): Promise<void> {
 
     show({ ...task, id: 'ticket-task', issueSource: null, jiraSource: { connectionId: 'connection', cloudId: 'site', issueId: '42', key: 'DEMO-7',
       title: 'Check the upload', body: '', url: 'https://example.atlassian.net/browse/DEMO-7', updatedAt: task.updatedAt, initialTurnId: null, instructions: '' } });
-    button(host, 'View ticket DEMO-7').click();
+    const source = button(host, 'View ticket DEMO-7');
+    assert(!source.querySelector('.lucide-external-link'), 'An internal ticket should not advertise browser navigation');
+    source.click();
     const ticket = opened.at(-1);
     assert(ticket?.kind === 'jira' && ticket.connectionId === 'connection' && ticket.cloudId === 'site' && ticket.issueId === '42',
       'The Jira source opens the ticket from its saved account and site');
@@ -629,7 +631,9 @@ async function localDevelopmentThroughWorkspace(): Promise<void> {
     assert(reads === 1 && row.textContent?.includes(item.title) && row.nextElementSibling?.matches('.agt-compose-dock'),
       'The first message and composer share one work item lookup');
     opened.length = 0;
-    button(row, `View work item: ${item.title}`).click();
+    const workSource = button(row, `View work item: ${item.title}`);
+    assert(!workSource.querySelector('.lucide-external-link'), 'An internal work item should not advertise browser navigation');
+    workSource.click();
     const target = opened.at(-1);
     assert(target?.kind === 'work' && target.workspaceId === f.workspaceId && target.itemId === item.id, 'The composer opens the work, not its parent Epic');
 
