@@ -51,7 +51,7 @@ import PageChips from './PageChips';
 import { joinPages, splitPages, type PageBlock } from './pageBlocks';
 import ComposerModelControls from './ComposerModelControls';
 import { WorkItemPrompt, type TaskWorkItem } from './WorkItemPrompt';
-import { WorkingLabel } from './RunningTasks';
+import { WorkingLabel } from '../NavRow';
 import { InstructionCard, type Instruction, type ReviewRequest, type ReviewRequestTarget } from './InstructionCard';
 import { agentDisplayName,activitySummary,formatDuration,itemKey,planChip,planSummary,projectTranscript,rememberedMemory,turnElapsedMs,turnKey,turnLabel,turnStatus,type ActivityBlock,type ActivityMember,type ApprovalBlock,type CommandAction,type CommandMember,type PlanStep,type ToolMember,type TranscriptTurn,type TurnBlock } from './transcript';
 

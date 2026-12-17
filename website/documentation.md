@@ -126,7 +126,7 @@ it means a sign-in needs you. Point at an icon to see its name. Point at **»** 
 its foot to see every name in a panel over the page;
 pick from it, or move away to close it. Beside it, the work list holds your work.
 At its top, type a few words to narrow every section to the rows that hold
-them; **Esc** clears it. It lists, top to bottom, **Pinned**, **Running** tasks,
+them; **Esc** clears it. It lists, top to bottom, **Pinned**, **Working**,
 **Focus**, and **Retiring**. **Pinned** is always first, even with nothing in it.
 Focus is the work you opened, did something on, or that a task replied in or
 others moved, within the last two days, latest change first. Commenting,
@@ -1610,22 +1610,23 @@ while it is idle. The two pull requests say **Waits on** and **Unblocks**, My
 work lists the fix under the pull request it unblocks, and Recent names the
 link on each line.
 
-The work list's **Running** section keeps active tasks visible. A row shows the
-task's state, then its model and its pull request, issue or Jira ticket by
-number, and its time while you point at it; **Settings → Appearance → Sidebar
-rows** switches to a single line with the title and state only. An amber dot
-marks a task waiting for you, and a blue dot one that finished since you last
-opened it; once you open it, the dot turns into a check. A task split from
-another sits under it. A task or backport that opened a pull request is listed
-as that pull request: its name and state come from the pull request, it opens
-the pull request, and the name shimmers while the task works. Once that task
-finishes, its pull request moves to **Focus**. Other finished tasks stay for
-eight hours after work ends, then move to **Focus** while its window lasts;
-a task and the tasks split from it share that time and move together. A
-finished review or CI fix leaves at once when its pull request has a row of its
-own in the work list; its work stays on the pull request's page. Finished tasks under a task
-fold into one line, and the count beside a task folds everything under it.
-They remain available in **Tasks**.
+The work list's **Working** section keeps tasks visible while they run or need
+your attention. Finished work moves to **Focus** after eight hours of inactivity.
+Opening a task or its pull request restarts the eight hours, as does an update
+to either one. Tasks linked to the same pull request and tasks split from one
+another move together. Pinned items stay in **Pinned**.
+
+**Settings → Appearance → Sidebar rows** applies to all four sections.
+**Single line** shows the title and state. **Full** adds details such as the
+model, pull request number, issue or Jira ticket. **Detailed** also lists the
+linked tasks under each pull request. Select the pull request title to open
+the pull request, or a task name to open that task.
+
+An amber dot marks a task waiting for you. A blue dot marks a task that
+finished since you last opened it and turns into a check when you open it.
+Point at a task to see its time. A task split from another sits under it.
+Use the count beside a task to fold everything under it. Finished tasks
+remain available in **Tasks**.
 
 A pull request or issue picked in the work list opens as the page beside it,
 like a task, with the list still in view; **Back** returns to the page you were
@@ -1637,7 +1638,7 @@ A row's **…** menu, also on right-click, pins, renames, folds, marks complete,
 archives or deletes the task; deleting asks first and names what goes. A pull
 request row's menu opens the pull request on GitHub, copies its link, or opens
 its task. A finished review, backport or CI fix has **Remove from list**, which
-hides its row until it runs again. The **Running** heading's menu archives every finished task at once.
+hides its row until it runs again. The **Working** heading's menu archives every finished task at once.
 To keep an older task in the work list, pin it from its menu, its title menu or
 **Recent**: a pinned task keeps its row, with the tasks split from it, under
 **Pinned**, and so does a pinned review.

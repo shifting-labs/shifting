@@ -19,6 +19,7 @@ import type { AgentTaskDto, Bridge, RecentFilterQuery, RecentRowDto } from '../.
 import type { RunningTask } from '../../agents/runningTaskModel';
 import { setPinned } from '../../home/pinned';
 import { refreshRunningTasks } from '../../agents/RunningTasks';
+import { readSidebarRowStyle, saveSidebarRowStyle } from '../../agents/sidebarRowStyle';
 import { workspaceFixture } from '../../workspaces/fixtures/workspace';
 import { assert, button, changeInput, element, runScenarios, settle, textButton, until } from '../../fixtures/harness';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
@@ -116,13 +117,13 @@ async function filterAndRunning() {
     assert(getComputedStyle(time()).display === 'none', 'A Focus row keeps its time out of sight');
     assert(document.querySelector('.app-sidebar [role="tablist"]') === null
       && element('.app-sidebar__traffic').nextElementSibling?.classList.contains('work-filter') === true, 'The work list starts with its filter, no icons above it');
-    assert(document.querySelector('[aria-label="Running tasks"]') !== null && !titles('Focus').includes('Bump Parquet to 1.15'),
-      'A running task shows under Running, not again under Focus');
+    assert(document.querySelector('[aria-label="Working tasks"]') !== null && !titles('Focus').includes('Bump Parquet to 1.15'),
+      'A running task shows under Working, not again under Focus');
 
     const filter = element<HTMLInputElement>('[aria-label="Filter your work"]');
     changeInput(filter, 'parquet');
     await settle();
-    assert(JSON.stringify(titles('Focus')) === '["Cache Parquet footers"]' && document.querySelector('[aria-label="Running tasks"]') !== null,
+    assert(JSON.stringify(titles('Focus')) === '["Cache Parquet footers"]' && document.querySelector('[aria-label="Working tasks"]') !== null,
       `Typing narrows every section: ${titles('Focus').join()}`);
     assert(element('.work-filter__count').textContent === '2', 'The box counts what still shows');
     changeInput(filter, 'parquet orc');
@@ -227,9 +228,9 @@ async function tasksAsPulls() {
     ({ ...running, id, targetId: id, kind: 'REVIEW', title: `Review: ${title}`, status, pullRequestNumber: number });
   const ciFix = (id: string, number: number): RunningTask =>
     ({ ...running, id, targetId: String(number), kind: 'CI_FIX', title: `Get CI green on #${number}`, status: 'COMPLETED', pullRequestNumber: number });
-  // Reviews and CI fixes of the pull request Focus lists (#3152), of the one Running lists (#77), and of one with no row (#9).
-  const reviews = [review('r1', 'Retry stale snapshot reads', 'COMPLETED', 3152), review('r2', 'Retry stale snapshot reads again', 'RUNNING', 3152),
-    review('r3', 'Speed up planning', 'COMPLETED', 77), review('r4', 'Add ORC bloom filters', 'COMPLETED', 9), ciFix('c1', 3152), ciFix('c2', 9)];
+  // #42 has a Recent row but no development task. #77 has both. #9 has neither.
+  const reviews = [review('r1', 'Check partition selection', 'COMPLETED', 42), review('r2', 'Retry stale snapshot reads again', 'RUNNING', 77),
+    review('r3', 'Speed up planning', 'COMPLETED', 77), review('r4', 'Add ORC bloom filters', 'COMPLETED', 9), ciFix('c1', 77), ciFix('c2', 9)];
   // A finished review with no pull request, whose work ends again later.
   let trimEnded = ago(1);
   const trim = (): RunningTask => ({ ...review('r5', 'Trim stale snapshots', 'COMPLETED', 1), pullRequestNumber: null, endedAt: trimEnded });
@@ -238,6 +239,7 @@ async function tasksAsPulls() {
     row('t5', 2, 'a', { type: 'TASK', itemKey: 'task:t5', title: 'Retry the snapshot read', repo: 'contributor/copy' }),
     row('t6', 1, 'a', { type: 'TASK', itemKey: 'task:t6', title: 'Plan wide joins' }),
     row('p77', 1, 'a', { title: 'Speed up planning for wide joins', number: 77 }),
+    row('p42', 1, 'a', { title: 'Check partition selection', number: 42 }),
   ]), {
     listRunningTasks: async () => [running, ...reviews, trim()],
     // A host that predates repository names on linked PRs still knows which repository the fork monitors.
@@ -250,19 +252,19 @@ async function tasksAsPulls() {
   const fixture = createFixtureRoot();
   const opened: RecentRowDto[] = [];
   flushSync(() => fixture.root.render(<AppSidebar workspace={null} onOpenRecent={row => opened.push(row)} pane={{ width: 320, resizing: false, startResize: () => {} }} />));
-  const runningNames = () => [...document.querySelectorAll('[aria-label="Running task navigation"] .app-sidebar__running-item')]
+  const runningNames = () => [...document.querySelectorAll('[aria-label="Working task navigation"] .app-sidebar__running-item')]
     .map(each => each.getAttribute('aria-label')?.split(', ')[0]).toSorted().join('|');
   try {
     await until(() => titles('Focus').includes('Retry stale snapshot reads'), 'A task that opened a pull request shows as that pull request');
-    assert(JSON.stringify(titles('Focus')) === '["Retry stale snapshot reads"]', `Focus leaves out task rows and the pull request Running lists: ${titles('Focus').join()}`);
+    assert(JSON.stringify(titles('Focus')) === '["Retry stale snapshot reads"]', `Focus leaves out task rows and the pull request Working lists: ${titles('Focus').join()}`);
     button('Retry stale snapshot reads', element('[aria-label="Focus navigation"]')).click();
     assert(opened[0]?.repo === 'acme/lakehouse' && opened[0].number === 3152 && opened[0].workspaceId === 'a', 'The fork task opens its upstream pull request');
-    assert(document.querySelector('[aria-label="Running tasks"] [aria-label^="Plan wide joins, pull request #77"]') !== null, 'Running lists the working task as its pull request');
-    assert(runningNames() === 'Add ORC bloom filters|Get CI green on #9|Plan wide joins|Retry stale snapshot reads again|Trim stale snapshots',
-      `A finished review or CI fix leaves Running once its pull request has a row; a running one, or one with no row, stays: ${runningNames()}`);
+    assert(document.querySelector('[aria-label="Working tasks"] [aria-label^="Plan wide joins, pull request #77"]') !== null, 'Working lists the working task as its pull request');
+    assert(runningNames() === 'Add ORC bloom filters|Check partition selection|Get CI green on #9|Plan wide joins|Retry stale snapshot reads again|Trim stale snapshots',
+      `A review stays in Working even if its PR has a Recent row. A development row can represent a finished review or fix: ${runningNames()}`);
     button('More for Review: Trim stale snapshots').click(); await settle();
     textButton('Remove from list', element('.task-row:has([aria-label="More for Review: Trim stale snapshots"])')).click();
-    await until(() => !runningNames().includes('Trim stale snapshots'), 'A finished review can be removed from Running');
+    await until(() => !runningNames().includes('Trim stale snapshots'), 'A finished review can be removed from Working');
     trimEnded = new Date(Date.now() + 1000).toISOString();
     refreshRunningTasks();
     await until(() => runningNames().includes('Trim stale snapshots'), 'It comes back once its work ends again');
@@ -271,12 +273,12 @@ async function tasksAsPulls() {
     assert(items === 'Pin|Open on GitHub|Copy link|Open its task|Remove from list', `Its menu reaches the task too: ${items}`);
 
     setPinned({ key: 'acme/lakehouse#9', title: 'Add ORC bloom filters', reference: '#9', target: { kind: 'pull', repo: 'acme/lakehouse', number: 9, workspaceId: 'a' } }, true);
-    await until(() => runningNames() === 'Plan wide joins|Retry stale snapshot reads again|Trim stale snapshots', 'Pinning a pull request takes its finished review and CI fix out of Running');
+    await until(() => runningNames() === 'Check partition selection|Plan wide joins|Retry stale snapshot reads again|Trim stale snapshots', 'Pinning a pull request takes its finished review and CI fix out of Working');
     button('More for Review: Retry stale snapshot reads again').click(); await settle();
     assert(textButton('Remove from list', element('.task-row:has([aria-label="More for Review: Retry stale snapshot reads again"])'))
       .getAttribute('aria-disabled') === 'true', 'A running review stays until it finishes');
     textButton('Pin', element('.task-row:has([aria-label="More for Review: Retry stale snapshot reads again"])')).click();
-    await until(() => runningNames() === 'Plan wide joins|Trim stale snapshots', 'A pinned review leaves Running');
+    await until(() => runningNames() === 'Check partition selection|Plan wide joins|Trim stale snapshots', 'A pinned review leaves Working');
     assert(document.querySelector('[aria-label="Pinned navigation"] [aria-label="Review: Retry stale snapshot reads again, working"]') !== null, 'It works on under Pinned');
   }
   finally {
@@ -285,7 +287,84 @@ async function tasksAsPulls() {
   }
 }
 
+async function rowStyles() {
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  const task = (number: number, title: string, pullRequestTitle: string, hours: number): RunningTask => ({
+    id: `dev-${number}`, targetId: `dev-${number}`, workspaceId: 'a', repository: 'acme/lakehouse', title, kind: 'TASK', pullRequestNumber: number,
+    pullRequestTitle, startedAt: ago(hours + 1), endedAt: ago(hours), expiresAt: ago(hours - 8), status: 'COMPLETED', parentId: null,
+    branch: null, model: 'Opus 5.5', issueNumber: null, jiraKey: null, waiting: false,
+  });
+  const working = task(812, 'Add date filters to export', 'Filter reports by date', 7);
+  const review: RunningTask = { ...working, kind: 'REVIEW', id: 'review-812', targetId: 'review-812', title: 'Check time zone handling' };
+  const pinned = task(24, 'Remove duplicate reads', 'Cache table metadata', 70);
+  const focused = task(128, 'Retry failed requests', 'Handle expired sessions', 17);
+  const retiring = task(93, 'Check column names', 'Validate imported CSV files', 46);
+  const tasks = [working, review, pinned, focused, retiring];
+  bridge(async () => page([]), {
+    listRunningTasks: async (_ids, pulls) => tasks.filter(task => task !== pinned || pulls?.includes('acme/lakehouse#24')),
+    findStoredPullRequest: async () => null,
+    onPullRequestsSynced: () => () => {},
+  });
+  setPinned({ key: 'acme/lakehouse#24', title: 'Cache table metadata', reference: '#24',
+    target: { kind: 'pull', workspaceId: 'a', repo: 'acme/lakehouse', number: 24 } }, true);
+  const fixture = createFixtureRoot();
+  const list = (name: string) => element(`section[aria-label="${name}"] nav`);
+  const links = (name: string) => [...list(name).querySelectorAll('.is-linked .task-row__l1 > .app-sidebar__label:first-child')].map(e => e.textContent).join('|');
+  const names = ['Pinned', 'Working tasks', 'Focus', 'Retiring'];
+  try {
+    saveSidebarRowStyle('detailed');
+    flushSync(() => fixture.root.render(<AppSidebar workspace={null} onOpenRecent={() => {}} pane={{ width: 260, resizing: false, startResize: () => {} }} />));
+    await until(() => document.querySelectorAll('.work-pull').length === 4, 'All four sections show detailed PRs');
+    assert(readSidebarRowStyle() === 'detailed' && links('Working tasks') === 'Add date filters to export|Check time zone handling',
+      'One PR leads both the development and review task');
+    assert(links('Pinned') === pinned.title && links('Focus') === focused.title && links('Retiring') === retiring.title, 'Each section names its linked tasks');
+    assert(names.every(name => list(name).scrollWidth <= list(name).clientWidth), 'Linked task rows fit a narrow sidebar');
+    const filter = element<HTMLInputElement>('[aria-label="Filter your work"]');
+    changeInput(filter, 'expired requests'); await settle();
+    assert(links('Focus') === focused.title && element('.work-filter__count').textContent === '1', 'A search can match the PR and its linked task together');
+    changeInput(filter, ''); await settle();
+    saveSidebarRowStyle('compact'); await settle();
+    assert(names.every(name => !list(name).querySelector('.is-linked, .nav-row__detail, .task-row__l2')), 'Every section supports Single line');
+    saveSidebarRowStyle('full'); await settle();
+    assert(names.every(name => list(name).querySelector('.nav-row__detail, .task-row__l2') && !list(name).querySelector('.is-linked')), 'Full adds references without task links');
+    saveSidebarRowStyle('detailed'); await settle();
+    now += HOUR;
+    refreshRunningTasks();
+    await until(() => document.querySelector('[aria-label="Working tasks"]') === null && links('Focus').includes(review.title),
+      'At exactly eight hours the entire PR moves into Focus with both task names');
+    assert(list('Focus').querySelectorAll('[aria-label="Filter reports by date"]').length === 1, 'The PR still appears just once');
+    button('Filter reports by date').click(); await settle();
+    assert(links('Working tasks').includes(working.title) && !links('Focus').includes(working.title), 'Opening the PR returns its whole group to Working');
+    const split = { ...task(813, 'Export archived reports', 'Support archived reports', 0), parentId: working.id };
+    tasks.push(split);
+    setPinned({ key: 'acme/lakehouse#812', title: 'Old report title', reference: '#812',
+      target: { kind: 'pull', workspaceId: 'a', repo: 'acme/lakehouse', number: 812 } }, true);
+    refreshRunningTasks();
+    await until(() => document.querySelector('[aria-label="Working tasks"] .is-linked')?.textContent?.includes(split.title) === true,
+      'A split with its own PR remains visible even when the parent PR is pinned');
+    assert(list('Pinned').querySelector('[aria-label="Filter reports by date"]') && links('Pinned').includes(review.title),
+      'The pinned group uses the current PR title and keeps its own linked tasks');
+    const standalone = { ...task(100, 'Review the preflight checks', '', 9), id: 'before-pr', targetId: 'early-review', kind: 'REVIEW' as const,
+      pullRequestNumber: null, pullRequestTitle: null };
+    tasks.push(standalone);
+    refreshRunningTasks();
+    await until(() => titles('Focus').includes(standalone.title), 'A review without a PR also reaches Focus');
+    button(standalone.title, list('Focus')).click(); await settle();
+    assert(window.location.hash === '#/workspaces/a/tasks/review/early-review' && !titles('Focus').includes(standalone.title),
+      'The review opens its own conversation and returns to Working');
+  }
+  finally {
+    fixture.dispose();
+    Date.now = realNow;
+    saveSidebarRowStyle('full');
+    window.localStorage.removeItem('shifting.attention.pinned.v1');
+  }
+}
+
 export const run = () => runScenarios([
+  ['Row style applies everywhere and the eight-hour handoff keeps the linked tasks together', rowStyles],
   ['A pull request shows once, in place of the task that opened it and its finished reviews and CI fixes', tasksAsPulls],
   ['Earlier days start with a short line that folds and keeps its fold', dayLines],
   ['Every row has one menu, from ⋯ or right-click, to pin, archive or reach it', rowMenus],

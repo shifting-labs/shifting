@@ -27,6 +27,7 @@ import io.github.shiftinglabs.shifting.persistence.sqlite.entity.CiAutofixRunEnt
 import io.github.shiftinglabs.shifting.persistence.sqlite.entity.IssueTaskEntity;
 import io.github.shiftinglabs.shifting.persistence.sqlite.entity.JiraIssueTaskEntity;
 import io.github.shiftinglabs.shifting.persistence.sqlite.entity.ReviewFixReplyEntity;
+import io.github.shiftinglabs.shifting.persistence.sqlite.repository.AgentTaskJpaRepository;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.AgentTurnJpaRepository;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.AutoMergeJpaRepository;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.CiAutofixAttemptJpaRepository;
@@ -56,17 +57,19 @@ public class SqliteTaskListDetailsStore
     private final IssueTaskJpaRepository issues;
     private final JiraIssueTaskJpaRepository jira;
     private final AgentTurnJpaRepository turns;
+    private final AgentTaskJpaRepository tasks;
     private final AutoMergeJpaRepository merges;
     private final ReviewFixReplyJpaRepository fixes;
     private final CiAutofixRunJpaRepository runs;
     private final CiAutofixAttemptJpaRepository attempts;
 
     public SqliteTaskListDetailsStore(IssueTaskJpaRepository issues, JiraIssueTaskJpaRepository jira, AgentTurnJpaRepository turns, AutoMergeJpaRepository merges,
-            ReviewFixReplyJpaRepository fixes, CiAutofixRunJpaRepository runs, CiAutofixAttemptJpaRepository attempts)
+            ReviewFixReplyJpaRepository fixes, CiAutofixRunJpaRepository runs, CiAutofixAttemptJpaRepository attempts, AgentTaskJpaRepository tasks)
     {
         this.issues = requireNonNull(issues, "issues is null");
         this.jira = requireNonNull(jira, "jira is null");
         this.turns = requireNonNull(turns, "turns is null");
+        this.tasks = requireNonNull(tasks, "tasks is null");
         this.merges = requireNonNull(merges, "merges is null");
         this.fixes = requireNonNull(fixes, "fixes is null");
         this.runs = requireNonNull(runs, "runs is null");
@@ -86,6 +89,17 @@ public class SqliteTaskListDetailsStore
         var reviewFixes = fixes.findByTaskIdIn(taskIds).stream().map(ReviewFixReplyEntity::toDomain)
                 .collect(groupingBy(ReviewFixReply::taskId, toImmutableList()));
         return new Details(latestCi(taskIds), ImmutableMap.copyOf(reviewFixes), autoMerges, hosted, tickets, initial);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, WorkflowPull> workflowPulls(Set<String> taskIds)
+    {
+        if (taskIds.isEmpty()) {
+            return ImmutableMap.of();
+        }
+        return tasks.findWorkflowPulls(taskIds).stream()
+                .collect(toImmutableMap(AgentTaskJpaRepository.WorkflowPull::getTaskId, row -> new WorkflowPull(row.getNumber(), row.getUpdatedAt())));
     }
 
     private Map<String, CiAutofixRun> latestCi(Set<String> taskIds)

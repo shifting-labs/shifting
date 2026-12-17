@@ -25,6 +25,7 @@ import org.springframework.data.repository.query.Param;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 public interface AgentTaskJpaRepository
         extends JpaRepository<AgentTaskEntity, String>
@@ -36,6 +37,27 @@ public interface AgentTaskJpaRepository
     List<AgentTaskEntity> findByWorkspaceIdOrderByCreatedAtAsc(String workspaceId);
 
     List<AgentTaskEntity> findByStateNotInOrderByCreatedAtAsc(Collection<TaskState> states);
+
+    interface WorkflowPull
+    {
+        String getTaskId();
+
+        int getNumber();
+
+        Instant getUpdatedAt();
+    }
+
+    @Query("""
+            SELECT review.taskId AS taskId, review.number AS number, review.updatedAt AS updatedAt
+            FROM AgentReviewEntity review WHERE review.taskId IN :ids AND review.number IS NOT NULL
+            UNION ALL
+            SELECT pick.agentTaskId, pick.providerPullRequestNumber, pick.updatedAt
+            FROM CherryPickExecutionEntity pick WHERE pick.agentTaskId IN :ids AND pick.providerPullRequestNumber IS NOT NULL
+            UNION ALL
+            SELECT run.agentTaskId, run.pullRequestNumber, run.updatedAt
+            FROM CiAutofixRunEntity run WHERE run.agentTaskId IN :ids AND run.parentTaskId IS NULL
+            """)
+    List<WorkflowPull> findWorkflowPulls(@Param("ids") Set<String> taskIds);
 
     @Query("""
             FROM AgentTaskEntity task

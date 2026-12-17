@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import type { RunningTask } from '../agents/runningTaskModel';
+import { removedFromRunning, RUNNING_TASK_LABELS, WORKING_MS, type RunningTask } from '../agents/runningTaskModel';
 import type { PinnedItem } from '../home/pinned';
 import type { RecentRowDto } from '../types';
 import type { TaskFacts } from './taskFacts';
@@ -27,6 +27,8 @@ export type FocusRow = {
   row: RecentRowDto;
   /** The task a pull request row stands for, when the row was that task's until it opened the pull request. */
   taskId?: string;
+  /** Development tasks that led here, newest first, even when the pull request has its own Recent row. */
+  linkedTasks?: { id: string; title: string; workspaceId: string }[];
   /** When it last changed: your latest action, others' move, or the task's reply. An item you only opened or read keeps the time it joined the list. */
   activeAt: number;
   /** Others moved it since you read it; it counts from when the list first saw that, and does not retire until you look. */
@@ -59,19 +61,21 @@ export function openedRows(): { row: RecentRowDto; at: number }[] {
 export const taskIdOf = (row: Pick<RecentRowDto, 'type' | 'itemKey'>): string | undefined => row.type === 'TASK' ? /^task:(.+)$/.exec(row.itemKey)?.[1] : undefined;
 
 /** How a pull request is told apart across rows, pins and tasks, whatever the letter case of its repository. */
-export const pullKey = (repo: string, number: number): string => `${repo}#${number}`.toLowerCase();
+export const pullKey = (repo: string, number: number, workspaceId?: string | null): string =>
+  `${workspaceId == null ? '' : `${workspaceId}:`}${repo.toLowerCase()}#${number}`;
 
 /** Until Recent records the pull request itself, Focus knows it by repository and number. */
-const pendingPullKey = (repo: string, number: number) => `pr:${pullKey(repo, number)}`;
+const pendingPullKey = (repo: string, number: number, workspaceId?: string | null) => `pr:${pullKey(repo, number, workspaceId)}`;
 
-/** Pinned rows, running tasks and the pull requests Running shows for its tasks already show above Focus. */
+/** Pinned rows and the tasks and pull requests in Working already show above Focus. */
 export function shownAbove(row: RecentRowDto, pinned: PinnedItem[], runningTaskIds: ReadonlySet<string>, runningPulls: ReadonlySet<string> = new Set()): boolean {
   const taskId = taskIdOf(row);
   if (taskId !== undefined && runningTaskIds.has(taskId)) return true;
-  if (row.type === 'PULL_REQUEST' && row.repo !== null && row.number !== null && runningPulls.has(pullKey(row.repo, row.number))) return true;
+  if (row.type === 'PULL_REQUEST' && row.repo !== null && row.number !== null && runningPulls.has(pullKey(row.repo, row.number, row.workspaceId))) return true;
   return pinned.some(({ target }) => target.kind === 'task' ? target.taskId === taskId
     : (target.kind === 'pull' && row.type === 'PULL_REQUEST' || target.kind === 'issue' && row.type === 'ISSUE')
-      && row.number === target.number && row.repo?.toLowerCase() === target.repo.toLowerCase());
+      && row.number === target.number && row.repo?.toLowerCase() === target.repo.toLowerCase()
+      && (target.workspaceId == null || row.workspaceId == null || target.workspaceId === row.workspaceId));
 }
 
 /** Focus and Retiring: work you touched, opened, or that moved or replied, inside the window, latest change first; opening or reading never moves a row. */
@@ -89,26 +93,45 @@ export function focusRows({ rows, opens, tasks, moved, facts = new Map(), remove
   now: number;
   hide: (row: RecentRowDto) => boolean;
 }): { focus: FocusRow[]; retiring: FocusRow[] } {
-  const replies = new Map(tasks.flatMap(task => task.endedAt === null ? [] : [[task.id, Date.parse(task.endedAt)] as const]));
-  const pulls = new Map(rows.flatMap(row => row.type === 'PULL_REQUEST' && row.repo !== null && row.number !== null ? [[pendingPullKey(row.repo, row.number), row] as const] : []));
+  const byId = new Map(tasks.map(task => [task.id, task]));
+  const pulls = new Map<string, RecentRowDto>();
+  for (const row of rows) {
+    if (row.type !== 'PULL_REQUEST' || row.repo === null || row.number === null) continue;
+    const key = pendingPullKey(row.repo, row.number, row.workspaceId);
+    const prior = pulls.get(key);
+    if (prior === undefined || Date.parse(prior.touchedAt) < Date.parse(row.touchedAt)) pulls.set(key, row);
+  }
+  type Link = { title: string; workspaceId: string; at: number };
+  const links = new Map<string, Map<string, Link>>();
   // Per item: its latest change, when it joined as something you only read, and its latest touch of any kind.
   const items = new Map<string, { row: RecentRowDto; taskId?: string; changed: number; joined: number; last: number }>();
-  const add = (source: RecentRowDto, at: number, last: number, read: boolean) => {
+  const add = (source: RecentRowDto, at: number, last: number, read: boolean, fallback = false) => {
     const taskId = taskIdOf(source);
     const task = taskId === undefined ? undefined : facts.get(taskId);
+    const working = taskId === undefined ? undefined : byId.get(taskId);
     const pull = task?.pullRequest ?? null;
     // An archived or deleted task leaves; one that opened a pull request is listed as that pull request, merged with its own row.
     if (task?.gone === true && pull === null) return;
     let row = source;
-    if (pull !== null) {
-      const key = pendingPullKey(pull.repo, pull.number);
-      const own = pulls.get(key);
-      row = { ...source, type: 'PULL_REQUEST', repo: pull.repo, itemKey: own?.itemKey ?? key, number: pull.number, title: pull.title,
-        htmlUrl: own?.htmlUrl ?? null, pullRequest: { state: pull.state, draft: pull.draft, queued: false } };
+    const number = working?.pullRequestNumber ?? pull?.number;
+    const repo = working?.pullRequestNumber != null ? working.repository : pull?.repo;
+    if (taskId !== undefined && number !== undefined && repo !== undefined) {
+      const key = pendingPullKey(repo, number, source.workspaceId);
+      const own = pulls.get(key) ?? pulls.get(pendingPullKey(repo, number));
+      row = own ?? { ...source, type: 'PULL_REQUEST', repo, itemKey: key, number, title: working?.pullRequestTitle ?? pull?.title ?? source.title,
+        htmlUrl: null, pullRequest: pull === null ? null : { state: pull.state, draft: pull.draft, queued: false } };
+      if (!task?.gone && source.workspaceId !== null) {
+        const linked = links.get(row.itemKey) ?? new Map<string, Link>();
+        const touched = Date.parse(source.touchedAt);
+        if (touched > (linked.get(taskId)?.at ?? 0)) {
+          linked.set(taskId, { title: working?.title ?? source.title, workspaceId: source.workspaceId, at: touched });
+        }
+        links.set(row.itemKey, linked);
+      }
     }
     const known = items.get(row.itemKey);
-    const reply = taskId === undefined ? 0 : replies.get(taskId) ?? 0;
-    const newer = known === undefined || Date.parse(row.touchedAt) > Date.parse(known.row.touchedAt);
+    const reply = working?.endedAt == null ? 0 : Date.parse(working.endedAt);
+    const newer = known === undefined || !fallback && Date.parse(row.touchedAt) > Date.parse(known.row.touchedAt);
     items.set(row.itemKey, { row: newer ? row : known.row, taskId: row === source ? known?.taskId : taskId,
       changed: Math.max(known?.changed ?? 0, read ? 0 : at, reply, moved.get(row.itemKey) ?? 0),
       joined: read ? Math.min(known?.joined ?? Infinity, at) : known?.joined ?? Infinity,
@@ -117,10 +140,29 @@ export function focusRows({ rows, opens, tasks, moved, facts = new Map(), remove
   for (const row of rows) add(row, Date.parse(row.actedAt ?? row.touchedAt), Date.parse(row.touchedAt), row.reason === 'READ');
   // A click before the first dwell still holds the temporary key after Recent gives the pull request its own row.
   for (const { row, at } of opens) if (at > now - days * DAY) add(pulls.get(row.itemKey) ?? row, at, at, true);
+  // Recent records prompts and reads. A later reply or pull request change can keep a group in Working past its last Recent row.
+  for (const task of tasks) {
+    if (task.expiresAt === null || removedFromRunning(task, removed)) continue;
+    const deadline = Date.parse(task.expiresAt);
+    const last = deadline - WORKING_MS;
+    if (deadline > now || last <= now - days * DAY) continue;
+    const development = task.kind === 'TASK';
+    const number = development ? null : task.pullRequestNumber;
+    const key = number === null ? `task:${task.id}` : pendingPullKey(task.repository, number, task.workspaceId);
+    const own = number === null ? undefined : pulls.get(key) ?? pulls.get(pendingPullKey(task.repository, number));
+    const source: RecentRowDto = own ?? {
+      id: task.id, itemKey: key, type: number === null ? 'TASK' : 'PULL_REQUEST', number, repo: task.repository, workspaceId: task.workspaceId,
+      title: number === null ? task.title : task.pullRequestTitle ?? task.title, touchedAt: new Date(last).toISOString(), mine: development,
+      reason: 'READ', reasonLabel: RUNNING_TASK_LABELS[task.status], htmlUrl: null, subtitle: null, snippet: null, textId: null, pullRequest: null,
+    };
+    add(source, task.endedAt === null ? last : Date.parse(task.endedAt), last, task.endedAt === null, true);
+  }
   const window = [...items.values()].flatMap(({ row, taskId, changed, joined, last }) => {
     const activeAt = changed > 0 ? changed : joined;
     const seen = Math.max(activeAt, last);
-    const item: FocusRow = { row, taskId, activeAt, moved: moved.has(row.itemKey), leavesAt: seen + days * DAY };
+    const linkedTasks = [...links.get(row.itemKey) ?? []].sort(([, a], [, b]) => b.at - a.at)
+      .map(([id, { title, workspaceId }]) => ({ id, title, workspaceId }));
+    const item: FocusRow = { row, taskId: linkedTasks[0]?.id ?? taskId, linkedTasks, activeAt, moved: moved.has(row.itemKey), leavesAt: seen + days * DAY };
     return !hide(row) && seen > (removed.get(row.itemKey) ?? 0) && (item.moved || item.leavesAt > now) ? [item] : [];
   }).toSorted((a, b) => b.activeAt - a.activeAt);
   return {

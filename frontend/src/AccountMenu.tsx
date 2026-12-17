@@ -15,7 +15,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { Activity, BookOpen, ChevronRight, ExternalLink, Gauge, Settings, TriangleAlert } from 'lucide-react';
 import Avatar from './Avatar';
 import { ProviderIcon } from './agents/ProviderIcon';
-import { useAllRunningTasks } from './agents/RunningTasks';
+import { useRunningTasks } from './agents/RunningTasks';
 import { forecast } from './usage/forecast';
 import { settingsRoute, type SettingsSection } from './settings/routes';
 import { signIns, useUserProfile, type SignIn } from './settings/ProfilePage';
@@ -116,7 +116,7 @@ function AccountMenu({ profile, problems, go, onSettings, onGuide }: {
   const [limits, setLimits] = useState<Limit[] | null>(null);
   const [checked, setChecked] = useState<number | null>(null);
   const [version, setVersion] = useState<string | null>(null);
-  const running = useAllRunningTasks().length;
+  const running = useRunningTasks().filter(task => task.status === 'RUNNING').length;
   useEffect(() => {
     let current = true;
     void read(() => window.bridge.getAppVersion()).then(value => { if (current) setVersion(value.version); }, () => undefined);

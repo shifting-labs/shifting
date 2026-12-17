@@ -654,6 +654,7 @@ class TestSqliteHostingPullRequestStore
         assertThat(desktop.findIdByRepoAndNumber(gitHub.repository().fullPath(), 7)).isPresent();
         assertThat(gitHubRequest.request().id()).isNotIn(publicRow.id(), privateRow.id());
         assertThat(desktop.findByHostingHeadRef(publicServer.repository().id(), "feature")).extracting(PullRequest::id).containsExactly(publicRow.id());
+        assertThat(desktop.findByHostingHeadRefs(publicServer.repository().id(), ImmutableSet.of("feature"))).containsExactly(publicRow);
     }
 
     @Test

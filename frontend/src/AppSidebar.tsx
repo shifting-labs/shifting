@@ -23,9 +23,11 @@ import { SlackMark } from './slack/SlackMark';
 import RepoAvatar, { HostMark, shortWorkspaceName } from './RepoAvatar';
 import type { RecentRowDto, WorkspaceDto } from './types';
 import { FocusSection, useFocusRows } from './recent/FocusList';
-import { matchesFilter, pullKey, shownAbove } from './recent/focus';
+import { matchesFilter, pullKey, shownAbove, type FocusRow } from './recent/focus';
 import { useRemovedRows } from './recent/removedRows';
-import { removedFromRunning, runningBranches, standsForPullRequest, taskTree, type RunningTask } from './agents/runningTaskModel';
+import { removedFromRunning, standsForPullRequest, tasksOnPull } from './agents/runningTaskModel';
+import { useSidebarRowStyle } from './agents/sidebarRowStyle';
+import { noteWorkingAccess } from './agents/workingAccess';
 import { StoredPullRequestIcon } from './pulls/PullRequestStateIcon';
 import {
   SETTINGS_ENTRIES,
@@ -35,7 +37,7 @@ import {
 } from './settings/routes';
 import { workspaceRoute } from './workspaces/model';
 import { openPinned, usePinnedItems } from './home/pinned';
-import { PinnedTaskBranch, pinIsWorking, pinItems, RunningTaskList, useAllRunningTasks, useRunningTasks } from './agents/RunningTasks';
+import { LinkedTaskRows, PinnedTaskBranch, pinIsWorking, pinItems, RunningTaskList, useAllRunningTasks, useRunningTasks } from './agents/RunningTasks';
 import { NavRow, type NavRowProps } from './NavRow';
 import { linkItems, storedPullUrl } from './WorkRowMenu';
 import Avatar from './Avatar';
@@ -147,29 +149,46 @@ export default function AppSidebar({
   const pinnedItems = usePinnedItems();
   const runningTasks = useRunningTasks();
   const allRunningTasks = useAllRunningTasks();
-  // Typing narrows every section to rows that hold each word, in their title, number or repository.
+  const style = useSidebarRowStyle();
+  const detailed = style === 'detailed';
   const [filter, setFilter] = useState('');
-  const shownPins = pinnedItems.filter(item => matchesFilter(filter, item.title, item.reference, 'repo' in item.target ? item.target.repo : null));
-  const shownTasks = runningTasks.filter(task => matchesFilter(filter, task.title, task.repository, task.pullRequestNumber));
-  // What Running lists, so Focus leaves it out: a finished task's pull request is Focus's to show.
-  const listed = runningBranches(taskTree(runningTasks)).flatMap(function all(node): RunningTask[] { return [node.task, ...node.children.flatMap(all)]; });
-  const runningIds = new Set(listed.map(task => task.id));
-  const runningPulls = new Set(listed.filter(standsForPullRequest).map(task => pullKey(task.repository, task.pullRequestNumber)));
-  const { focus, retiring, now } = useFocusRows(workspace?.id ?? null,
-    row => shownAbove(row, pinnedItems, runningIds, runningPulls) || !matchesFilter(filter, row.title, row.number, row.repo));
-  // Running leaves out a task with a row elsewhere: a pinned task or review, a task listed as a pinned pull request, and a finished review or
-  // CI fix of a pull request with a row of its own, whose page holds its work. It also leaves out a finished row the user removed.
   const removed = useRemovedRows();
-  const pinnedPulls = new Set(pinnedItems.flatMap(({ target }) => target.kind === 'pull' ? [pullKey(target.repo, target.number)] : []));
-  const pullRows = new Set([...pinnedPulls, ...runningPulls, ...[...focus, ...retiring].flatMap(({ row }) =>
-    row.type === 'PULL_REQUEST' && row.repo !== null && row.number !== null ? [pullKey(row.repo, row.number)] : [])]);
-  const onRow = (task: RunningTask, pulls: ReadonlySet<string>) => task.pullRequestNumber !== null && pulls.has(pullKey(task.repository, task.pullRequestNumber));
-  const leftOut = new Set(runningTasks.filter(task => pinnedItems.some(({ target }) => target.kind === 'task' ? target.taskId === task.id
-    : target.kind === 'review' && task.kind === 'REVIEW' && target.reviewId === task.targetId)
-    || standsForPullRequest(task) && onRow(task, pinnedPulls)
-    || (task.kind === 'REVIEW' || task.kind === 'CI_FIX') && task.status === 'COMPLETED' && onRow(task, pullRows)
-    || removedFromRunning(task, removed)).map(task => task.id));
-  const found = shownPins.length + shownTasks.filter(task => runningIds.has(task.id) && !leftOut.has(task.id)).length + focus.length + retiring.length;
+  const available = allRunningTasks.filter(task => !removedFromRunning(task, removed));
+  const pins = pinnedItems.map(item => {
+    const { target } = item;
+    const linked = target.kind === 'pull' ? tasksOnPull(available, target.repo, target.number, target.workspaceId) : [];
+    const task = target.kind === 'task' ? available.find(each => each.id === target.taskId)
+      : target.kind === 'review' ? available.find(each => each.kind === 'REVIEW' && each.targetId === target.reviewId) : undefined;
+    const title = linked.find(each => each.pullRequestTitle)?.pullRequestTitle ?? item.title;
+    return { item, linked, task, title };
+  });
+  const shownPins = pins.filter(({ item, linked, task, title }) => matchesFilter(filter, title, item.reference, 'repo' in item.target ? item.target.repo : null,
+    task?.title, task?.pullRequestTitle, ...linked.map(each => each.title)));
+  // A task pin takes its whole branch. A PR pin takes only its own tasks, so other splits still need a place in Working.
+  const leftOut = new Set(pins.flatMap(({ task }) => task ? [task.id] : []));
+  const pinnedPullTasks = new Set(pins.flatMap(({ linked }) => linked.filter(each =>
+    detailed || standsForPullRequest(each) || each.status === 'COMPLETED').map(each => each.id)));
+  const listed = runningTasks.filter(task => !removedFromRunning(task, removed));
+  const runningIds = new Set([...listed.map(task => task.id), ...leftOut]);
+  const runningPulls = new Set(available.flatMap(task => task.pullRequestNumber !== null && runningIds.has(task.id)
+    ? [pullKey(task.repository, task.pullRequestNumber, task.workspaceId), pullKey(task.repository, task.pullRequestNumber)] : []));
+  const recent = useFocusRows(workspace?.id ?? null, row => shownAbove(row, pinnedItems, runningIds, runningPulls));
+  const represented = new Set(listed.filter(standsForPullRequest).map(task => pullKey(task.repository, task.pullRequestNumber, task.workspaceId)));
+  const shownTasks = listed.filter(task => {
+    if (pinnedPullTasks.has(task.id)) return false;
+    // The shorter styles already have a PR row for this review or CI fix in Working.
+    if (!detailed && (task.kind === 'REVIEW' || task.kind === 'CI_FIX') && task.status === 'COMPLETED' && task.pullRequestNumber !== null
+      && represented.has(pullKey(task.repository, task.pullRequestNumber, task.workspaceId))) return false;
+    return matchesFilter(filter, task.title, task.pullRequestTitle, task.repository, task.pullRequestNumber, task.jiraKey, task.issueNumber);
+  });
+  const matches = ({ row, linkedTasks = [] }: FocusRow) => {
+    if (!filter) return true;
+    const linked = row.type === 'PULL_REQUEST' && row.repo && row.number ? tasksOnPull(available, row.repo, row.number, row.workspaceId) : [];
+    return matchesFilter(filter, row.title, row.number, row.repo, ...linkedTasks.map(task => task.title), ...linked.flatMap(task => [task.title, task.pullRequestTitle]));
+  };
+  const focus = recent.focus.filter(matches);
+  const retiring = recent.retiring.filter(matches);
+  const found = shownPins.length + shownTasks.filter(task => !leftOut.has(task.id)).length + focus.length + retiring.length;
   const settingsSearch = useRef<HTMLInputElement>(null);
   const row = ({ key, ...props }: NavRowProps & { key: string }) => <NavRow key={key} {...props} />;
 
@@ -287,28 +306,34 @@ export default function AppSidebar({
           </button>
         )}
         {shownPins.length > 0 && pinsExpanded && <nav id="pinned-items" className="app-sidebar__nav app-sidebar__pinned-list" aria-label="Pinned navigation">
-          {shownPins.map(item => {
-            // A pinned task the read knows draws as a Working row, with the tasks split from it under it.
-            const facts = item.target.kind === 'task' ? allRunningTasks.find(task => item.target.kind === 'task' && task.id === item.target.taskId) : undefined;
-            if (facts !== undefined) return <PinnedTaskBranch key={item.key} pinned={facts} tasks={runningTasks} />;
+          {shownPins.map(({ item, task, linked, title }) => {
             const { target } = item;
-            return row({
+            if (task !== undefined && target.kind === 'task') return <PinnedTaskBranch key={item.key} pinned={task} tasks={listed} />;
+            const detail = 'repo' in target ? [`#${target.number}`, target.repo] : [item.reference ?? (target.kind === 'jira' ? 'Jira' : target.kind === 'review' ? 'Review' : 'Task')];
+            if (detailed && task) detail.push(task.repository);
+            const header = row({
               key: item.key,
-              label: item.title,
-              title: item.reference ? `${item.reference} · ${item.title}` : item.title,
+              label: title,
+              detail: style === 'compact' ? undefined : detail.join(' · '),
+              title: item.reference ? `${item.reference} · ${title}` : title,
               icon: target.kind === 'pull' ? <StoredPullRequestIcon repo={target.repo} number={target.number} workspaceId={target.workspaceId} size={16} /> : target.kind === 'jira' ? <JiraIcon size={16} />
                 : target.kind === 'task' || target.kind === 'review' ? <SquareCheck size={16} /> : <CircleDot size={16} />,
               active: false,
               working: pinIsWorking(target, runningTasks),
               menu: [...pinItems(item, true), ...target.kind === 'pull' ? linkItems('GitHub', storedPullUrl(target.repo, target.number, target.workspaceId)) : []],
-              onClick: () => openPinned(item),
+              onClick: () => {
+                const opened = task ?? linked[0];
+                if (opened) noteWorkingAccess(opened);
+                openPinned(item);
+              },
             });
+            return detailed && linked.length > 0 ? <div key={item.key} className="work-pull">{header}<LinkedTaskRows tasks={linked} /></div> : header;
           })}
         </nav>}
       </section>}
       <RunningTaskList tasks={shownTasks} leftOut={leftOut} />
-      <FocusSection label="Focus" items={focus} now={now} filtering={filter !== ''} onOpenRow={onOpenRecent} />
-      <FocusSection label="Retiring" items={retiring} now={now} onOpenRow={onOpenRecent} />
+      <FocusSection label="Focus" items={focus} now={recent.now} tasks={available} filtering={filter !== ''} onOpenRow={onOpenRecent} />
+      <FocusSection label="Retiring" items={retiring} now={recent.now} tasks={available} onOpenRow={onOpenRecent} />
       {filter !== '' && found === 0 && <div className="app-sidebar__empty">Nothing matches “{filter}”.</div>}
       </div>
       </>}

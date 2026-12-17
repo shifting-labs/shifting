@@ -117,7 +117,7 @@ import {
 } from './pulls/agent-review/contracts';
 import { parseWorktreeChanges, codeHostKey, parseCodeHost, parseLocalRun, parseLocalRunOutput, parseLocalRuns, parseReviewCodeFile, parseReviewCodeFiles } from './pulls/code-tests/contracts';
 import { AgentSubscriptions } from './agents/subscriptions';
-import { parseRunningTasks } from './agents/runningTaskModel';
+import { parseRunningTasks, runningTaskQueries } from './agents/runningTaskModel';
 import { CodeTerminals, parseTerminalLaunch, terminalEnvironment } from './terminals';
 import { Dictation } from './dictation/dictation';
 import { HelperClient } from './companion/HelperClient';
@@ -1029,10 +1029,11 @@ function registerIpc(): void {
         ...(launch === undefined ? {} : { laneId: launch.laneId, model: launch.model, effort: launch.effort }) }),
     })));
 
-  ipcMain.handle('agent:tasks:running', (_event, pinned: unknown) => {
-    const ids = Array.isArray(pinned) ? pinned.filter((id): id is string => typeof id === 'string' && id.trim() !== '').slice(0, 200) : [];
-    const query = ids.map(id => `pinned=${encodeURIComponent(id)}`).join('&');
-    return backendJson(`${backendBase()}/agent/tasks/running${query === '' ? '' : `?${query}`}`).then(parseRunningTasks);
+  ipcMain.handle('agent:tasks:running', async (_event, pinned: unknown, pulls: unknown) => {
+    const queries = runningTaskQueries(pinned, pulls);
+    const results = await Promise.all(queries.map(query => backendJson(`${backendBase()}/agent/tasks/running${query}`).then(parseRunningTasks)));
+    if (results.length === 1) return results[0];
+    return [...new Map(results.flat().map(task => [task.id, task])).values()];
   });
   ipcMain.handle('agent:tasks:list', (_event, workspaceId: string, limit?: number) => {
     const query = new URLSearchParams({ workspaceId });

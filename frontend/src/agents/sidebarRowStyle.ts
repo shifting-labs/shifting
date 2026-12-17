@@ -13,14 +13,17 @@
  */
 import { useSyncExternalStore } from 'react';
 
-/** How the sidebar draws a task: full adds a second line with its time, model and links; compact is one clean line. */
-export type SidebarRowStyle = 'full' | 'compact';
+/** Full adds the row's references. Detailed also names the tasks linked to a pull request. */
+export type SidebarRowStyle = 'full' | 'compact' | 'detailed';
 
 const KEY = 'shifting.sidebar-row-style';
 const CHANGED = 'shifting:sidebar-row-style-changed';
 
 export function readSidebarRowStyle(): SidebarRowStyle {
-  try { return window.localStorage.getItem(KEY) === 'compact' ? 'compact' : 'full'; }
+  try {
+    const style = window.localStorage.getItem(KEY);
+    return style === 'compact' || style === 'detailed' ? style : 'full';
+  }
   catch { return 'full'; }
 }
 

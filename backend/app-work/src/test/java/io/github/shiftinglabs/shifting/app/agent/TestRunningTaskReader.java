@@ -25,6 +25,7 @@ import io.github.shiftinglabs.shifting.agent.core.AgentTurnSettings;
 import io.github.shiftinglabs.shifting.agent.core.ApprovalId;
 import io.github.shiftinglabs.shifting.agent.core.ApprovalRequest;
 import io.github.shiftinglabs.shifting.agent.core.BlobRef;
+import io.github.shiftinglabs.shifting.agent.core.CleanupState;
 import io.github.shiftinglabs.shifting.agent.core.QueuedAgentInput;
 import io.github.shiftinglabs.shifting.agent.core.QueuedInputId;
 import io.github.shiftinglabs.shifting.agent.core.RepositoryIdentity;
@@ -56,6 +57,9 @@ import io.github.shiftinglabs.shifting.core.domain.JiraIssueTask;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
+import io.github.shiftinglabs.shifting.core.domain.RecentItemType;
+import io.github.shiftinglabs.shifting.core.domain.RecentReason;
+import io.github.shiftinglabs.shifting.core.domain.RecentTouch;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.hosting.HostingServer;
@@ -67,6 +71,9 @@ import io.github.shiftinglabs.shifting.core.review.ReviewStep;
 import io.github.shiftinglabs.shifting.core.store.IssueDevelopmentStore;
 import io.github.shiftinglabs.shifting.core.store.JiraIssueTaskStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
+import io.github.shiftinglabs.shifting.core.store.RecentStore;
+import io.github.shiftinglabs.shifting.core.store.TaskListDetailsStore;
+import io.github.shiftinglabs.shifting.core.store.TaskListDetailsStore.WorkflowPull;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -75,12 +82,16 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.OptionalLong;
 
 import static io.github.shiftinglabs.shifting.agent.core.AgentTaskFixtures.created;
+import static io.github.shiftinglabs.shifting.app.review.ReviewTestData.openReview;
 import static io.github.shiftinglabs.shifting.app.review.ReviewTestData.pullRequestReview;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -112,13 +123,17 @@ class TestRunningTaskReader
     private final IssueDevelopmentStore issues = mock(IssueDevelopmentStore.class);
     private final JiraIssueTaskStore jiraIssues = mock(JiraIssueTaskStore.class);
     private final ModelSettingsService models = mock(ModelSettingsService.class);
+    private final TaskListDetailsStore details = mock(TaskListDetailsStore.class);
+    private final RecentStore recent = mock(RecentStore.class);
     private final RunningTaskReader reader = new RunningTaskReader(workspaces, tasks, turns, approvals, queues, reviews, cherryPicks, ciFixes, pullRequests, ownership,
-            related, issues, jiraIssues, models, clock);
+            related, issues, jiraIssues, models, details, recent, clock);
 
     @BeforeEach
     void setup()
     {
         when(clock.instant()).thenReturn(NOW);
+        when(clock.getZone()).thenReturn(ZoneOffset.UTC);
+        when(workspaces.findHostingRepositoryId("workspace")).thenReturn(Optional.of(12L));
         // A fork: tasks check out owner/repo, and their pull requests are in upstream/repo.
         RepoRef upstream = new RepoRef("upstream", "repo");
         Workspace workspace = new Workspace("workspace", "Repository", 1, new RepoRef("owner", "repo"), Optional.of(2L), Optional.of(upstream), 2, upstream,
@@ -173,6 +188,96 @@ class TestRunningTaskReader
     }
 
     @Test
+    void keepsTheActualFinishTimeWhenAnEditOrReadExtendsTheDeadline()
+    {
+        AgentTask task = task(true).withUpdatedAt(NOW);
+        Instant ended = NOW.minus(Duration.ofDays(1));
+        show(task, finished(task, ended));
+        assertThat(reader.current()).singleElement().satisfies(row -> {
+            assertThat(row.endedAt()).contains(ended);
+            assertThat(row.expiresAt()).contains(NOW.plus(Duration.ofHours(8)));
+        });
+
+        Instant opened = NOW.plusSeconds(60);
+        LocalDate today = LocalDate.ofInstant(opened, ZoneOffset.UTC);
+        when(recent.findTouches(any(), any())).thenReturn(ImmutableList.of(new RecentTouch("read", RecentItemType.TASK, "task:" + task.id(), today, opened, ended,
+                RecentReason.READ, 1, null, task.title(), "owner/repo", "workspace", null, true, null, null)));
+        Instant deadline = opened.plus(Duration.ofHours(8));
+        when(clock.instant()).thenReturn(deadline.minusMillis(1));
+        assertThat(reader.current()).singleElement().satisfies(row -> assertThat(row.expiresAt()).contains(deadline));
+        when(clock.instant()).thenReturn(deadline);
+        assertThat(reader.current()).isEmpty();
+        assertThat(reader.current(ImmutableSet.of(), ImmutableSet.of(), Duration.ofDays(2))).singleElement()
+                .satisfies(row -> assertThat(row.expiresAt()).contains(deadline));
+    }
+
+    @Test
+    void automaticCleanupDoesNotBringBackAnInactiveTask()
+    {
+        Instant ended = NOW.minus(Duration.ofDays(3));
+        AgentTask task = task(true).fail("Stopped", ended, NOW.minusSeconds(10)).withWorktreeRemovedAt(NOW.minusSeconds(5));
+        show(task, finished(task, ended));
+        assertThat(reader.current()).isEmpty();
+        show(task.withCleanupState(CleanupState.DELETED, Optional.empty(), NOW), finished(task, ended));
+        assertThat(reader.current()).isEmpty();
+    }
+
+    @Test
+    void aPullRequestChangeOrOpenBringsBackItsSettledTasksUntilEightHoursOfInactivity()
+    {
+        Instant ended = NOW.minus(Duration.ofDays(2));
+        AgentTask task = task(true).fail("Stopped", ended, NOW.plus(Duration.ofDays(7)));
+        show(task, finished(task, ended));
+        link(task, developmentPullRequest("open"));
+        assertThat(reader.current()).singleElement().satisfies(row -> {
+            assertThat(row.pullRequestTitle()).contains("Fix the connector");
+            assertThat(row.expiresAt()).contains(NOW.plus(Duration.ofHours(8)));
+            assertThat(row.endedAt()).contains(ended);
+        });
+        when(clock.instant()).thenReturn(NOW.plus(Duration.ofHours(8)));
+        assertThat(reader.current()).isEmpty();
+
+        Instant opened = NOW.plus(Duration.ofHours(7));
+        PullRequest viewed = new PullRequest(7, "upstream/repo", 42, "Fix the connector", "author", "https://github.com/upstream/repo/pull/42", NOW, NOW,
+                PullRequest.Origin.AUTHORED, ImmutableList.of(), ImmutableMap.of(), false, opened, null, null, ImmutableList.of(), PullRequestDetail.CiStatus.PASSING,
+                1, 1, 1, "open", null, null, true, "clean", NOW, "feature", null, NOW, null, null);
+        link(task, viewed);
+        assertThat(reader.current()).singleElement().satisfies(row -> assertThat(row.expiresAt()).contains(opened.plus(Duration.ofHours(8))));
+        when(clock.instant()).thenReturn(opened.plus(Duration.ofHours(8)));
+        assertThat(reader.current()).isEmpty();
+    }
+
+    @Test
+    void aReviewKeepsTheDevelopmentTaskAndItsSplitTogetherThroughTheLastUpdate()
+    {
+        Instant earlier = NOW.minus(Duration.ofDays(2));
+        AgentTask source = task(true).fail("Stopped", earlier, NOW.plus(Duration.ofDays(7)));
+        AgentTask fix = task(true).fail("Stopped", earlier, NOW.plus(Duration.ofDays(7)));
+        AgentTask review = task(false);
+        when(tasks.listByWorkspace("workspace")).thenReturn(ImmutableList.of(source, fix, review));
+        when(related.links("workspace")).thenReturn(ImmutableList.of(link(source, fix, false)));
+        when(ownership.linkedPullRequests("workspace", ImmutableList.of(source, fix))).thenReturn(ImmutableMap.of(fix.id().toString(), developmentPullRequest("open")));
+        when(details.workflowPulls(ImmutableSet.of(review.id().toString()))).thenReturn(ImmutableMap.of(review.id().toString(), new WorkflowPull(42, earlier)));
+        when(reviews.findReviewByTask(review.id().toString()))
+                .thenReturn(Optional.of(pullRequestReview("review", "workspace", "upstream/repo", 42, review.id().toString(), earlier)));
+        Instant ended = NOW.plus(Duration.ofHours(9));
+        when(clock.instant()).thenReturn(ended);
+        when(turns.findLatest(ImmutableSet.of(source.id(), fix.id(), review.id())))
+                .thenReturn(ImmutableMap.of(source.id(), finished(source, earlier), fix.id(), finished(fix, earlier), review.id(), turn(review, ended.minusSeconds(60))));
+        assertThat(reader.current()).hasSize(3).allSatisfy(row -> assertThat(row.expiresAt()).isEmpty());
+
+        when(turns.findLatest(ImmutableSet.of(source.id(), fix.id(), review.id())))
+                .thenReturn(ImmutableMap.of(source.id(), finished(source, earlier), fix.id(), finished(fix, earlier), review.id(), finished(review, ended)));
+        Instant deadline = ended.plus(Duration.ofHours(8));
+        assertThat(reader.current()).hasSize(3).allSatisfy(row -> assertThat(row.expiresAt()).contains(deadline));
+        when(clock.instant()).thenReturn(deadline);
+        assertThat(reader.current()).isEmpty();
+        assertThat(reader.current(ImmutableSet.of(source.id().toString()), ImmutableSet.of(), Duration.ofHours(8))).hasSize(3)
+                .allSatisfy(row -> assertThat(row.expiresAt()).contains(deadline));
+        assertThat(reader.current(ImmutableSet.of(), ImmutableSet.of("upstream/repo#42"), Duration.ofHours(8))).hasSize(3);
+    }
+
+    @Test
     void distinguishesFailuresStopsAndApprovalsFromSuccess()
     {
         AgentTask task = task(true);
@@ -190,7 +295,7 @@ class TestRunningTaskReader
             assertThat(item.status()).isEqualTo(Status.WAITING);
             assertThat(item.expiresAt()).isEmpty();
         });
-        when(ownership.linkedPullRequest(task)).thenReturn(Optional.of(developmentPullRequest("merged")));
+        link(task, developmentPullRequest("merged"));
         assertThat(reader.current()).singleElement().extracting(RunningTask::status).isEqualTo(Status.WAITING);
         show(task, turn(task, NOW));
         assertThat(reader.current()).singleElement().extracting(RunningTask::status).isEqualTo(Status.RUNNING);
@@ -248,7 +353,8 @@ class TestRunningTaskReader
         PullRequest pullRequest = new PullRequest(7, "owner/repo", 42, "Add read support for deletion vectors", "author", "https://github.com/owner/repo/pull/42", NOW, NOW,
                 PullRequest.Origin.AUTHORED, ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of(), PullRequestDetail.CiStatus.PASSING, 0, 0, 0,
                 "open", null, null, true, "clean", NOW, "author/deletion-vectors", null, NOW, null, null);
-        when(pullRequests.findById(7)).thenReturn(Optional.of(pullRequest));
+        when(details.workflowPulls(ImmutableSet.of(task.id().toString()))).thenReturn(ImmutableMap.of(task.id().toString(), new WorkflowPull(42, NOW)));
+        when(pullRequests.findByHostingRepository(12L, ImmutableSet.of(42))).thenReturn(ImmutableMap.of(42, pullRequest));
         when(reviews.findReviewByTask(task.id().toString())).thenReturn(Optional.of(review.withPullRequest(42, OptionalLong.of(7), NOW)));
         assertThat(reader.current()).singleElement().satisfies(item -> {
             assertThat(item.title()).isEqualTo("Add read support for deletion vectors");
@@ -256,6 +362,42 @@ class TestRunningTaskReader
         });
         // Every run's stored diff and evidence stay unparsed; only the latest run's state is read.
         verify(reviews, never()).listRuns(anyString());
+    }
+
+    @Test
+    void keepsTheReviewTitleWhenTheSourceTaskHasAPullRequest()
+    {
+        AgentTask task = created(TaskId.random(), Optional.of("workspace"), false, "Review: Handle time zones", AgentLaneId.CODEX_CLI,
+                new RepositoryIdentity("owner", "repo"), Path.of("/tmp/running-task"), AgentPermissionPolicy.AUTO, NOW);
+        String id = task.id().toString();
+        when(reviews.findReviewByTask(id)).thenReturn(Optional.of(openReview("review", "workspace", "upstream/repo", OptionalInt.of(42), id, Optional.of("source"), NOW)));
+        when(details.workflowPulls(ImmutableSet.of(id))).thenReturn(ImmutableMap.of(id, new WorkflowPull(42, NOW)));
+        when(pullRequests.findByHostingRepository(12L, ImmutableSet.of(42))).thenReturn(ImmutableMap.of(42, developmentPullRequest("open")));
+        show(task, turn(task, NOW));
+        assertThat(reader.current()).singleElement().satisfies(row -> {
+            assertThat(row.title()).isEqualTo("Review: Handle time zones");
+            assertThat(row.pullRequestTitle()).contains("Fix the connector");
+        });
+    }
+
+    @Test
+    void aReviewStartedBeforePublicationSharesItsSourceTasksPullRequest()
+    {
+        Instant earlier = NOW.minus(Duration.ofDays(2));
+        AgentTask source = task(true);
+        AgentTask task = task(false).fail("Stopped", earlier, NOW.plus(Duration.ofDays(7)));
+        AgentReview review = openReview("review", "workspace", "upstream/repo", OptionalInt.empty(), task.id().toString(), Optional.of(source.id().toString()), earlier);
+        when(tasks.listByWorkspace("workspace")).thenReturn(ImmutableList.of(source, task));
+        when(reviews.listReviews("workspace")).thenReturn(ImmutableList.of(review));
+        when(reviews.findReviewByTask(task.id().toString())).thenReturn(Optional.of(review));
+        when(turns.findLatest(ImmutableSet.of(source.id(), task.id()))).thenReturn(ImmutableMap.of(source.id(), turn(source, NOW), task.id(), finished(task, earlier)));
+        link(source, developmentPullRequest("open"));
+
+        assertThat(reader.current()).hasSize(2).allSatisfy(row -> {
+            assertThat(row.pullRequestNumber()).hasValue(42);
+            assertThat(row.pullRequestTitle()).contains("Fix the connector");
+            assertThat(row.expiresAt()).isEmpty();
+        });
     }
 
     @Test
@@ -356,15 +498,15 @@ class TestRunningTaskReader
         CiAutofixRun run = developmentCi(task);
         CiAutofixRun paused = run.pause(CiAutofixRun.PauseReason.RERUN_UNAVAILABLE, "Cannot rerun checks", NOW);
         when(ciFixes.listByParentTaskId(task.id().toString())).thenReturn(ImmutableList.of(paused));
-        when(ownership.linkedPullRequest(task)).thenReturn(Optional.of(developmentPullRequest("open")));
+        link(task, developmentPullRequest("open"));
         assertThat(reader.current()).singleElement().extracting(RunningTask::status).isEqualTo(Status.WAITING);
 
-        when(ownership.linkedPullRequest(task)).thenReturn(Optional.of(developmentPullRequest("merged")));
+        link(task, developmentPullRequest("merged"));
         assertThat(reader.current()).singleElement().satisfies(item -> {
             assertThat(item.pullRequestNumber()).hasValue(42);
             assertThat(item.status()).isEqualTo(Status.COMPLETED);
             assertThat(item.endedAt()).contains(ended);
-            assertThat(item.expiresAt()).contains(ended.plus(Duration.ofHours(8)));
+            assertThat(item.expiresAt()).contains(NOW.plus(Duration.ofHours(8)));
         });
         when(ciFixes.listByParentTaskId(task.id().toString())).thenReturn(ImmutableList.of(run));
         assertThat(reader.current()).singleElement().extracting(RunningTask::status).isEqualTo(Status.COMPLETED);
@@ -389,8 +531,13 @@ class TestRunningTaskReader
         AgentTask task = task(true);
         show(task, turn(task, NOW.minusSeconds(30)));
         assertThat(reader.current()).singleElement().satisfies(item -> assertThat(item.pullRequestNumber()).isEmpty());
-        when(ownership.linkedPullRequest(task)).thenReturn(Optional.of(developmentPullRequest("open")));
+        link(task, developmentPullRequest("open"));
         assertThat(reader.current()).singleElement().satisfies(item -> assertThat(item.pullRequestNumber()).hasValue(42));
+    }
+
+    private void link(AgentTask task, PullRequest pull)
+    {
+        when(ownership.linkedPullRequests("workspace", ImmutableList.of(task))).thenReturn(ImmutableMap.of(task.id().toString(), pull));
     }
 
     private static PullRequest developmentPullRequest(String state)
@@ -457,7 +604,6 @@ class TestRunningTaskReader
         AgentTask source = task(true).fail("Stopped", NOW, NOW.plus(Duration.ofDays(7)));
         AgentTask fix = task(true);
         when(tasks.listByWorkspace("workspace")).thenReturn(ImmutableList.of(source, fix));
-        when(tasks.find(source.id())).thenReturn(Optional.of(source));
         when(related.links("workspace")).thenReturn(ImmutableList.of(link(source, fix, false)));
         when(turns.findLatest(ImmutableSet.of(fix.id(), source.id())))
                 .thenReturn(ImmutableMap.of(fix.id(), turn(fix, later.minusSeconds(60)), source.id(), finished(source, NOW)));
@@ -472,7 +618,7 @@ class TestRunningTaskReader
         show(task, finished(task, NOW.minus(Duration.ofDays(3))));
 
         assertThat(reader.current()).isEmpty();
-        assertThat(reader.current(ImmutableSet.of(task.id().toString()))).singleElement()
+        assertThat(reader.current(ImmutableSet.of(task.id().toString()), ImmutableSet.of(), Duration.ofDays(2))).singleElement()
                 .satisfies(row -> assertThat(row.expiresAt()).contains(NOW.minus(Duration.ofDays(3)).plus(Duration.ofHours(8))));
     }
 
@@ -541,7 +687,7 @@ class TestRunningTaskReader
     private static AgentTask task(boolean interactive, AgentTaskDefaults defaults)
     {
         return created(TaskId.random(), Optional.of("workspace"), interactive, "Fix the connector", new AgentLaneId("codex"),
-                new RepositoryIdentity("owner", "repo"), Path.of("/tmp/running-task"), defaults, NOW.minusSeconds(3600));
+                new RepositoryIdentity("owner", "repo"), Path.of("/tmp/running-task"), defaults, NOW.minus(Duration.ofDays(7)));
     }
 
     private static AgentTurn turn(AgentTask task, Instant at)

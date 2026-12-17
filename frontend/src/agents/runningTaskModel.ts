@@ -11,6 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+export const WORKING_MS = 8 * 3_600_000;
+
 export type RunningTask = {
   id: string;
   workspaceId: string;
@@ -22,6 +24,7 @@ export type RunningTask = {
   startedAt: string;
   expiresAt: string | null;
   pullRequestNumber: number | null;
+  pullRequestTitle?: string | null;
   branch: string | null;
   /** The task this one was split from, when that one is listed too. */
   parentId: string | null;
@@ -43,6 +46,26 @@ export const RUNNING_TASK_LABELS: Record<RunningTask['status'], string> = {
   RUNNING: 'Running', WAITING: 'Needs you', COMPLETED: 'Finished', FAILED: 'Failed', STOPPED: 'Stopped', BLOCKED: 'Needs recovery',
 };
 
+/** Leave room for the HTTP headers even when the user has many pins and quick visits. */
+export function runningTaskQueries(pinned: unknown, pulls: unknown): string[] {
+  const queries: string[] = [];
+  let query = '';
+  for (const [key, values] of [['pinned', pinned], ['pull', pulls]] as const) {
+    if (!Array.isArray(values)) continue;
+    for (const value of values.slice(0, 200)) {
+      if (typeof value !== 'string' || !value.trim()) continue;
+      const param = `${key}=${encodeURIComponent(value)}`;
+      if (param.length >= 6000) continue;
+      if (query.length + 1 + param.length > 6000) {
+        queries.push(query);
+        query = '';
+      }
+      query += (query ? '&' : '?') + param;
+    }
+  }
+  return [...queries, query];
+}
+
 /** Copy only sidebar fields across IPC, never runtime paths or provider data. */
 export function parseRunningTasks(value: unknown): RunningTask[] {
   if (!Array.isArray(value)) throw new Error('Invalid running tasks');
@@ -58,6 +81,7 @@ export function parseRunningTasks(value: unknown): RunningTask[] {
       || !Number.isFinite(Date.parse(item.startedAt as string))
       || item.expiresAt !== null && (typeof item.expiresAt !== 'string' || !Number.isFinite(Date.parse(item.expiresAt)))
       || item.pullRequestNumber !== null && (!Number.isSafeInteger(item.pullRequestNumber) || Number(item.pullRequestNumber) < 1)
+      || item.pullRequestTitle !== undefined && !optionalText(item.pullRequestTitle)
       || item.branch !== null && (typeof item.branch !== 'string' || !item.branch.trim())
       || !optionalText(item.parentId) || !optionalText(item.model) || !optionalText(item.jiraKey)
       || item.endedAt !== null && (typeof item.endedAt !== 'string' || !Number.isFinite(Date.parse(item.endedAt)))
@@ -65,9 +89,9 @@ export function parseRunningTasks(value: unknown): RunningTask[] {
       || typeof item.waiting !== 'boolean') {
       throw new Error('Invalid running task state');
     }
-    const { id, workspaceId, title, repository, kind, targetId, status, startedAt, expiresAt, pullRequestNumber, branch, parentId, endedAt, model, issueNumber,
+    const { id, workspaceId, title, repository, kind, targetId, status, startedAt, expiresAt, pullRequestNumber, pullRequestTitle, branch, parentId, endedAt, model, issueNumber,
       jiraKey, waiting } = item;
-    return { id, workspaceId, title, repository, kind, targetId, status, startedAt, expiresAt, pullRequestNumber, branch, parentId, endedAt, model, issueNumber,
+    return { id, workspaceId, title, repository, kind, targetId, status, startedAt, expiresAt, pullRequestNumber, pullRequestTitle, branch, parentId, endedAt, model, issueNumber,
       jiraKey, waiting } as RunningTask;
   });
 }
@@ -84,23 +108,35 @@ export function isLive(task: RunningTask): boolean {
 export type TaskNode = { task: RunningTask; children: TaskNode[] };
 
 /** Rows nested under the task they were split from, in the list's order; a row whose source is not listed is a root. */
-export function taskTree(tasks: RunningTask[]): TaskNode[] {
+export function taskTree(tasks: RunningTask[], { groupPulls, leftOut }: { groupPulls?: boolean; leftOut?: ReadonlySet<string> } = {}): TaskNode[] {
   const nodes = new Map<string, TaskNode>(tasks.map(task => [task.id, { task, children: [] }]));
+  // In Detailed, a split's reviews and fixes sit beside it under its PR, even though they have no split parent themselves.
+  const splitParents = new Map<string, TaskNode>();
+  if (groupPulls) {
+    for (const task of tasks) {
+      if (!standsForPullRequest(task) || task.parentId === null) continue;
+      const parent = nodes.get(task.parentId);
+      if (parent) splitParents.set(`${task.workspaceId}#${task.pullRequestNumber}`, parent);
+    }
+  }
   const roots: TaskNode[] = [];
   for (const node of nodes.values()) {
-    const parent = node.task.parentId === null ? undefined : nodes.get(node.task.parentId);
+    const { task } = node;
+    if (leftOut?.has(task.id)) continue;
+    const parent = task.parentId !== null ? nodes.get(task.parentId)
+      : task.kind === 'REVIEW' || task.kind === 'CI_FIX' ? splitParents.get(`${task.workspaceId}#${task.pullRequestNumber}`) : undefined;
     (parent === undefined || parent === node ? roots : parent.children).push(node);
   }
   return roots;
 }
 
-/** A finished row the user removed from Running stays out until its work starts again or ends later. */
+/** A finished row the user removed from Working stays out until its work starts again or ends later. */
 export function removedFromRunning(task: RunningTask, removed: ReadonlyMap<string, number>): boolean {
   const at = removed.get(runningRowKey(task));
   return at !== undefined && !isLive(task) && Date.parse(task.endedAt ?? task.startedAt) <= at;
 }
 
-/** A Running row's key in the list's removed rows, apart from Focus's item keys. */
+/** A Working row's key in the list's removed rows, apart from Focus's item keys. */
 export function runningRowKey(task: RunningTask): string {
   return `running:${task.id}`;
 }
@@ -131,9 +167,11 @@ export function standsForPullRequest(task: RunningTask): task is RunningTask & {
   return (task.kind === 'TASK' || task.kind === 'CHERRY_PICK') && task.pullRequestNumber !== null;
 }
 
-/** The branches Running shows: a finished one led by a pull request leaves at once, since Focus lists that pull request. */
-export function runningBranches(nodes: TaskNode[]): TaskNode[] {
-  return nodes.filter(node => !(standsForPullRequest(node.task) && node.task.status === 'COMPLETED' && !node.task.waiting && settledBranch(node)));
+/** A workspace identifies the hosting connection when two remotes share a repository name. */
+export function tasksOnPull(tasks: RunningTask[], repo: string, number: number, workspaceId?: string | null): RunningTask[] {
+  const matches = tasks.filter(task => task.pullRequestNumber === number && task.repository.toLowerCase() === repo.toLowerCase()
+    && (workspaceId == null || task.workspaceId === workspaceId));
+  return workspaceId == null && matches.some(task => task.workspaceId !== matches[0].workspaceId) ? [] : matches;
 }
 
 /** Settled, with nothing under it still live: what folds into a branch's "N finished" line and what archive takes. */

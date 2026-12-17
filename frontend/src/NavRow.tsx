@@ -12,8 +12,14 @@
  * limitations under the License.
  */
 import type { ReactNode } from 'react';
-import { WorkingLabel } from './agents/RunningTasks';
 import { RowMenu, useRowMenu, type RowMenuItem } from './WorkRowMenu';
+
+/** A working name carries a sweep of light; the copy under the moving window is what lights up. */
+export function WorkingLabel({ text, className = '' }: { text: string; className?: string }) {
+  return <span className={`app-sidebar__label is-working${className === '' ? '' : ` ${className}`}`}>
+    {text}<span className="app-sidebar__shimmer" aria-hidden="true"><span>{text}</span></span>
+  </span>;
+}
 
 export type NavRowProps = {
   label: string;
@@ -23,6 +29,8 @@ export type NavRowProps = {
   /** Something running behind the row lights its name. */
   working?: boolean;
   title?: string;
+  /** Secondary text under the title in the work list. */
+  detail?: string;
   badge?: { count: number; label: string };
   /** A short fact at the row's end, such as a time. */
   meta?: string;
@@ -44,19 +52,21 @@ function MenuRow({ menu, ...props }: Omit<NavRowProps, 'menu'> & { menu: RowMenu
   </div>;
 }
 
-function RowButton({ label, icon, active, disabled, working, title, badge, meta, onClick }: Omit<NavRowProps, 'menu'>) {
+function RowButton({ label, icon, active, disabled, working, title, detail, badge, meta, onClick }: Omit<NavRowProps, 'menu'>) {
+  const name = working ? <WorkingLabel text={label} /> : <span className="app-sidebar__label">{label}</span>;
   return (
     <button
       type="button"
-      className={`app-sidebar__item${active ? ' is-active' : ''}`}
+      className={`app-sidebar__item${active ? ' is-active' : ''}${detail ? ' has-detail' : ''}`}
       aria-label={badge !== undefined ? `${label}, ${badge.label}` : working ? `${label}, working` : label}
+      aria-description={detail || undefined}
       aria-current={active ? 'page' : undefined}
       title={title ?? label}
       disabled={disabled}
       onClick={onClick}
     >
       <span aria-hidden="true">{icon}</span>
-      {working ? <WorkingLabel text={label} /> : <span className="app-sidebar__label">{label}</span>}
+      {detail ? <span className="nav-row__body">{name}<span className="nav-row__detail">{detail}</span></span> : name}
       {meta !== undefined && <span className="app-sidebar__meta" aria-hidden="true">{meta}</span>}
       {badge !== undefined && <span className="app-sidebar__badge" aria-hidden="true">{badge.count}</span>}
     </button>

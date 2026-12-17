@@ -22,8 +22,12 @@ import { errorMessage } from '../errorMessage';
 import type { ZoomedReference } from '../githubReference';
 import { workspaceAgentTaskRoute, workspaceCherryPickRoute, workspacePullRequestRoute, workspaceReviewTaskRoute } from '../workspaces/model';
 import { openFromWorkList } from '../workListOpening';
-import { descendants, hasUnreadResult, isLive, rollup, runningBranches, runningRowKey, RUNNING_TASK_LABELS, OPENED_KEPT_MS, OPENED_SINCE, settledBranch, standsForPullRequest, taskTree,
+import { descendants, hasUnreadResult, isLive, rollup, runningRowKey, RUNNING_TASK_LABELS, OPENED_KEPT_MS, OPENED_SINCE, settledBranch, standsForPullRequest, taskTree,
   unreadResult, visibleRunningTasks, workingTaskType, type RunningTask, type TaskNode } from './runningTaskModel';
+import { noteWorkingAccess, rememberWorkingTasks, requestedPullKeys, requestedTaskIds, useWorkingDeadlines } from './workingAccess';
+import { pullKey } from '../recent/focus';
+import { archiveTask, markTaskGone } from '../recent/taskFacts';
+import { NavRow, WorkingLabel } from '../NavRow';
 import { removeFromList, timedKeys } from '../recent/removedRows';
 import { useHash } from '../useHash';
 import { PullRequestStateIcon, useStoredPullRequest } from '../pulls/PullRequestStateIcon';
@@ -54,16 +58,11 @@ export function refreshRunningTasks(): void {
   readNow?.();
 }
 
-/** Pinned tasks come back with their facts whatever their age; the Pinned rows draw them. */
-function pinnedTaskIds(): string[] {
-  return loadPinned().flatMap(item => item.target.kind === 'task' ? [item.target.taskId] : []);
-}
-
 /**
  * Every view in the window that lists running work (the sidebar, the pills and the Assistant) shares one read every five seconds.
  * The read stops with the last view, and a view mounted later starts from a fresh read.
  */
-export function subscribeRunningTasks(listener: (tasks: RunningTask[]) => void): () => void {
+function subscribeRunningTasks(listener: (tasks: RunningTask[]) => void): () => void {
   listeners.add(listener);
   if (latest !== null) listener(latest);
   stopReading ??= startReading();
@@ -83,8 +82,12 @@ function startReading(): () => void {
     if (pending || document.hidden) return;
     pending = true;
     try {
-      const found = await window.bridge.listRunningTasks(pinnedTaskIds());
+      const pins = loadPinned();
+      const ids = requestedTaskIds(pins.flatMap(({ target }) => target.kind === 'task' ? [target.taskId] : []));
+      const pulls = requestedPullKeys(pins.flatMap(({ target }) => target.kind === 'pull' ? [pullKey(target.repo, target.number)] : []));
+      const found = await window.bridge.listRunningTasks(ids, pulls);
       if (active) {
+        rememberWorkingTasks(found);
         latest = found;
         listeners.forEach(listener => listener(found));
       }
@@ -111,37 +114,31 @@ function startReading(): () => void {
 
 /** The sidebar's Working rows; pinned rows read the same snapshot to mark their own work. */
 export function useRunningTasks(): RunningTask[] {
-  const [tasks, setTasks] = useState<RunningTask[]>([]);
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => subscribeRunningTasks(found => { setTasks(found); setNow(Date.now()); }), []);
+  const tasks = useAllRunningTasks();
+  const [, tick] = useState(0);
+  const now = Date.now();
   useEffect(() => {
     const deadlines = tasks.flatMap(task => task.expiresAt === null ? [] : [Date.parse(task.expiresAt)]).filter(at => at > now);
     if (deadlines.length === 0) return;
-    const timer = window.setTimeout(() => setNow(Date.now()), Math.max(0, Math.min(...deadlines) - Date.now()));
+    const timer = window.setTimeout(() => tick(value => value + 1), Math.max(0, Math.min(...deadlines) - Date.now()));
     return () => window.clearTimeout(timer);
   }, [tasks, now]);
   return visibleRunningTasks(tasks, now);
 }
 
-/** The whole last read, pinned tasks past their eight hours included, for the Pinned rows' facts. */
+/** The same read also covers pins and settled work in the Focus window. */
 export function useAllRunningTasks(): RunningTask[] {
   const [tasks, setTasks] = useState<RunningTask[]>([]);
   useEffect(() => subscribeRunningTasks(setTasks), []);
-  return tasks;
+  return useWorkingDeadlines(tasks);
 }
 
 /** A pinned task or review runs itself; a pinned pull request works while any task on it runs. */
 export function pinIsWorking(target: PinnedItem['target'], tasks: RunningTask[]): boolean {
   return tasks.some(task => task.status === 'RUNNING' && (target.kind === 'task' ? task.id === target.taskId
     : target.kind === 'review' ? task.kind === 'REVIEW' && task.targetId === target.reviewId
-    : target.kind === 'pull' && task.pullRequestNumber === target.number && task.repository.toLowerCase() === target.repo.toLowerCase()));
-}
-
-/** A working name carries a sweep of light; the copy under the moving window is what lights up. */
-export function WorkingLabel({ text, className = '' }: { text: string; className?: string }) {
-  return <span className={`app-sidebar__label is-working${className === '' ? '' : ` ${className}`}`}>
-    {text}<span className="app-sidebar__shimmer" aria-hidden="true"><span>{text}</span></span>
-  </span>;
+    : target.kind === 'pull' && task.pullRequestNumber === target.number && task.repository.toLowerCase() === target.repo.toLowerCase()
+      && (target.workspaceId == null || task.workspaceId === target.workspaceId)));
 }
 
 export function runningTaskRoute(task: RunningTask): string {
@@ -180,35 +177,35 @@ function TaskDot({ kind, label }: { kind: 'waiting' | 'unread'; label: string })
   return <span className={`task-row__dot is-${kind}`} role="status" aria-label={label} />;
 }
 
-const NONE: ReadonlySet<string> = new Set();
-
 /**
  * The sidebar's Working rows: each task under the one it was split from, 14px further in per level. A task's finished nested tasks fold into
  * one line, and a branch can fold to its first row. The work list leaves out tasks with a row elsewhere, such as pinned ones, and rows removed from it.
  */
-export function RunningTaskList({ tasks, leftOut = NONE }: { tasks: RunningTask[]; leftOut?: ReadonlySet<string> }) {
+export function RunningTaskList({ tasks, leftOut }: { tasks: RunningTask[]; leftOut?: ReadonlySet<string> }) {
   const [expanded, setExpanded] = useState(true);
-  const roots = runningBranches(taskTree(tasks)).filter(node => !leftOut.has(node.task.id));
+  const detailed = useSidebarRowStyle() === 'detailed';
+  const roots = taskTree(tasks, { groupPulls: detailed, leftOut });
   if (roots.length === 0) return null;
-  return <section className="app-sidebar__running" aria-label="Running tasks">
+  return <section className="app-sidebar__running" aria-label="Working tasks">
     <div className="task-section-head">
-      <button type="button" className="app-sidebar__pinned-heading" aria-label="Running tasks"
-        aria-expanded={expanded} aria-controls="running-tasks" onClick={() => setExpanded(value => !value)}>
-        <span className="app-sidebar__label">Running</span>
+      <button type="button" className="app-sidebar__pinned-heading" aria-label="Working tasks"
+        aria-expanded={expanded} aria-controls="working-tasks" onClick={() => setExpanded(value => !value)}>
+        <span className="app-sidebar__label">Working</span>
         {expanded ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
       </button>
       <WorkingMenu roots={roots} />
     </div>
-    {expanded && <nav id="running-tasks" className="app-sidebar__nav app-sidebar__running-list" aria-label="Running task navigation">
-      {roots.map(node => <TaskBranch key={node.task.id} node={node} depth={0} />)}
+    {expanded && <nav id="working-tasks" className="app-sidebar__nav app-sidebar__running-list" aria-label="Working task navigation">
+      <TaskBranches nodes={roots} depth={0} />
     </nav>}
   </section>;
 }
 
 /** A pinned task's row with the facts the read returned for it, and the tasks split from it still in Working under it. */
 export function PinnedTaskBranch({ pinned, tasks }: { pinned: RunningTask; tasks: RunningTask[] }) {
-  const node = findNode(taskTree([pinned, ...tasks.filter(task => task.id !== pinned.id)]), pinned.id);
-  return node === undefined ? null : <TaskBranch node={node} depth={0} />;
+  const detailed = useSidebarRowStyle() === 'detailed';
+  const node = findNode(taskTree([pinned, ...tasks.filter(task => task.id !== pinned.id)], { groupPulls: detailed }), pinned.id);
+  return node === undefined ? null : <TaskBranches nodes={[node]} depth={0} />;
 }
 
 function findNode(nodes: TaskNode[], id: string): TaskNode | undefined {
@@ -219,16 +216,60 @@ function findNode(nodes: TaskNode[], id: string): TaskNode | undefined {
   return undefined;
 }
 
-function TaskBranch({ node, depth }: { node: TaskNode; depth: number }) {
+/** In Detailed a pull request leads once. Each task keeps its own status, route, menu and split work. */
+function TaskBranches({ nodes, depth, parentPull }: { nodes: TaskNode[]; depth: number; parentPull?: number | null }) {
+  const detailed = useSidebarRowStyle() === 'detailed';
+  const groups = new Map<string, TaskNode[]>();
+  for (const node of nodes) {
+    const { task } = node;
+    const key = detailed && task.pullRequestNumber !== null ? `pr:${task.workspaceId}#${task.pullRequestNumber}` : task.id;
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, [node]);
+    else group.push(node);
+  }
+  return [...groups].map(([key, group]) => {
+    const number = group[0].task.pullRequestNumber;
+    if (!detailed || number === null) return <TaskBranch key={key} node={group[0]} depth={depth} />;
+    if (number === parentPull) return group.map(node => <TaskBranch key={node.task.id} node={node} depth={depth} linked />);
+    return <WorkingPull key={key} nodes={group} number={number} depth={depth} />;
+  });
+}
+
+function WorkingPull({ nodes, number, depth }: { nodes: TaskNode[]; number: number; depth: number }) {
+  const task = nodes.find(node => standsForPullRequest(node.task))?.task ?? nodes[0].task;
+  const { repository, workspaceId } = task;
+  const pr = useStoredPullRequest(repository, number, workspaceId);
+  const name = pr?.title ?? task.pullRequestTitle ?? `Pull request #${number}`;
+  const pin = pullPin(repository, number, name, workspaceId);
+  const pinned = usePinnedItems().some(item => item.key === pin.key);
+  const facts = [`#${number}`, repository, task.model, task.issueNumber === null ? null : `Issue #${task.issueNumber}`, task.jiraKey].filter(Boolean).join(' · ');
+  return <div className="work-pull" style={depthStyle(depth)}>
+    <NavRow label={name} detail={facts} icon={<PullRequestStateIcon pullRequest={pr} size={16} />} active={false}
+      title={`${name} · ${facts}`} menu={[...pinItems(pin, pinned), ...linkItems(hostOf(pr?.htmlUrl ?? null), storedPullUrl(repository, number, workspaceId))]}
+      onClick={() => {
+        noteWorkingAccess(task);
+        openFromWorkList({ kind: 'pull', repo: repository, number, workspaceId });
+      }} />
+    {nodes.map(node => <TaskBranch key={node.task.id} node={node} depth={depth + 1} linked />)}
+  </div>;
+}
+
+/** The same compact task controls under a pinned, Focus or Retiring pull request. */
+export function LinkedTaskRows({ tasks }: { tasks: RunningTask[] }) {
+  return taskTree(tasks).map(node => <TaskBranch key={node.task.id} node={node} depth={1} linked />);
+}
+
+function TaskBranch({ node, depth, linked = false }: { node: TaskNode; depth: number; linked?: boolean }) {
   const [foldedIds, setFolded] = useFoldedTasks();
   const [showFinished, setShowFinished] = useState(false);
+  const detailed = useSidebarRowStyle() === 'detailed';
   const folded = foldedIds.has(node.task.id);
-  const open = node.children.filter(child => !settledBranch(child));
-  const finished = node.children.filter(settledBranch);
+  const open = detailed ? node.children : node.children.filter(child => !settledBranch(child));
+  const finished = detailed ? [] : node.children.filter(settledBranch);
   return <>
-    <TaskRow node={node} depth={depth} folded={folded} onFold={() => setFolded([node.task.id], !folded)} />
+    <TaskRow node={node} depth={depth} linked={linked} folded={folded} onFold={() => setFolded([node.task.id], !folded)} />
     {!folded && <>
-      {open.map(child => <TaskBranch key={child.task.id} node={child} depth={depth + 1} />)}
+      {open.length > 0 && <TaskBranches nodes={open} depth={depth + 1} parentPull={linked ? node.task.pullRequestNumber : null} />}
       {finished.length > 0 && (showFinished ? finished.map(child => <TaskBranch key={child.task.id} node={child} depth={depth + 1} />)
         : <FinishedLine nodes={finished} depth={depth + 1} onOpen={() => setShowFinished(true)} />)}
     </>}
@@ -259,25 +300,28 @@ function FinishedLine({ nodes, depth, onOpen }: { nodes: TaskNode[]; depth: numb
 }
 
 /** Line 1: kind, title, state and time. Line 2: model and the pull request, issue or ticket by number. */
-function TaskRow({ node, depth, folded, onFold }: { node: TaskNode; depth: number; folded: boolean; onFold: () => void }) {
+function TaskRow({ node, depth, linked, folded, onFold }: { node: TaskNode; depth: number; linked: boolean; folded: boolean; onFold: () => void }) {
   const { task } = node;
-  const compact = useSidebarRowStyle() === 'compact';
+  const style = useSidebarRowStyle();
+  const compact = linked || style === 'compact';
   const [error, setError] = useState<string | null>(null);
   const act = (work: () => Promise<void>) => { setError(null); work().catch((failure: unknown) => setError(errorMessage(failure))); };
   const rename = useRenameDraft(task.title, title => act(() => renameTask(task, title)));
   const label = RUNNING_TASK_LABELS[task.status];
-  const type = workingTaskType(task.kind);
+  const type = linked && task.kind === 'CI_FIX' ? 'ci' : linked && task.kind === 'CHERRY_PICK' ? 'cherry' : workingTaskType(task.kind);
   // A task that opened a pull request is drawn as it, named and coloured by its stored row; it never asks the host.
-  const pull = standsForPullRequest(task) ? task.pullRequestNumber : null;
+  const pull = !linked && standsForPullRequest(task) ? task.pullRequestNumber : null;
   const pr = useStoredPullRequest(task.repository, pull, task.workspaceId);
   // The eye icon already says "Review".
-  const name = pull !== null ? pr?.title ?? task.title : type === 'review' ? task.title.replace(/^Review:? /, '') : task.title;
+  const name = pull !== null ? pr?.title ?? task.pullRequestTitle ?? task.title
+    : linked && type === 'review' && task.title === task.pullRequestTitle ? `Review #${task.pullRequestNumber}`
+    : type === 'review' ? task.title.replace(/^Review:? /, '') : task.title;
   const menu = useRowMenu();
   const pin = pull === null ? pinOf(task) : pullPin(task.repository, pull, name, task.workspaceId);
   const pinned = usePinnedItems().some(item => item.key === pin?.key);
-  const deletion = useDeleteTask(() => refreshRunningTasks());
+  const deletion = useDeleteTask(id => { markTaskGone(id); refreshRunningTasks(); });
   const url = pr?.htmlUrl ?? null;
-  const items = taskMenuItems(node, { pin, pinned, removable: depth === 0, folded, onFold, onRename: rename.start, act, onDelete: () => deletion.request(task.targetId, task.workspaceId),
+  const items = taskMenuItems(node, { pin, pinned, removable: depth === 0 || linked, folded, onFold, onRename: rename.start, act, onDelete: () => deletion.request(task.targetId, task.workspaceId),
     pull: pull === null ? null : { host: hostOf(url), url: url === null ? storedPullUrl(task.repository, pull, task.workspaceId) : () => Promise.resolve(url) } });
   const Icon = task.status === 'RUNNING' ? LoaderCircle : task.status === 'COMPLETED' ? CheckCircle2
     : task.status === 'FAILED' ? CircleX : task.status === 'STOPPED' ? CirclePause : TriangleAlert;
@@ -302,12 +346,13 @@ function TaskRow({ node, depth, folded, onFold }: { node: TaskNode; depth: numbe
     folded && sum !== null && sum.needsYou > 0 && <span key="needs" className="task-row__fact is-waiting" title={`${sum.needsYou} need you`}>
       <TriangleAlert aria-hidden="true" />{sum.needsYou}</span>,
   ].filter(Boolean);
-  return <div className={`task-row${sum !== null ? ' has-fold' : ''}${compact ? ' is-compact' : ''}`} style={depthStyle(depth)} {...menu.rowProps}>
+  return <div className={`task-row${sum !== null ? ' has-fold' : ''}${compact ? ' is-compact' : ''}${linked ? ' is-linked' : ''}`} style={depthStyle(depth)} {...menu.rowProps}>
     {rename.editing ? <input className="task-row__rename" {...rename.inputProps} />
       : <button type="button" className={`app-sidebar__item app-sidebar__running-item is-${task.status.toLowerCase()}`}
         aria-label={`${name}, ${pull === null ? TASK_TYPES[type].label : `pull request #${pull}`}, ${state}, ${task.repository}`}
         title={`${name} · ${task.repository} · ${state}`}
         onClick={() => {
+          noteWorkingAccess(task);
           if (unread) markOpened(task);
           if (pull === null) window.location.hash = runningTaskRoute(task);
           else openFromWorkList({ kind: 'pull', repo: task.repository, number: pull, workspaceId: task.workspaceId });
@@ -322,6 +367,7 @@ function TaskRow({ node, depth, folded, onFold }: { node: TaskNode; depth: numbe
             <span className="task-row__time app-sidebar__label">{relativeTime(since, { suffix: false })}</span>
           </span>
           {!compact && (facts.length > 0 || sum !== null) && <span className="task-row__l2 app-sidebar__label">{facts}</span>}
+          {!compact && style === 'detailed' && <span className="nav-row__detail">{[task.repository, task.branch].filter(Boolean).join(' · ')}</span>}
         </span>
       </button>}
     <span className="task-row__tools">
@@ -337,39 +383,43 @@ function TaskRow({ node, depth, folded, onFold }: { node: TaskNode; depth: numbe
   </div>;
 }
 
-const PREVIEW: { depth: number; title: string; running: boolean; waiting: boolean; model: string; pr: number; issue: number | null }[] = [
-  { depth: 0, title: 'Add date filters to export', running: false, waiting: true, model: 'Opus 5.5', pr: 812, issue: 31 },
-  { depth: 1, title: 'Fix time-zone parsing', running: true, waiting: false, model: 'GPT-5.6 Codex', pr: 915, issue: null },
+const PREVIEW = [
+  { depth: 0, title: 'Filter dates', running: false, model: 'Opus 5.5', pr: 812 },
+  { depth: 1, title: 'Check time zones', running: true, model: 'GPT-5.6 Codex', pr: 915 },
 ];
 
 /** Two sample rows the way the sidebar draws a row style, for its choice in Settings; nothing in it opens. */
 export function SidebarRowPreview({ rowStyle }: { rowStyle: SidebarRowStyle }) {
-  const compact = rowStyle === 'compact';
+  const detailed = rowStyle === 'detailed';
+  const compact = rowStyle !== 'full';
   return <span className="task-preview" aria-hidden="true">
-    {PREVIEW.map(row => <span key={row.title} className={`task-row${row.depth === 0 ? ' has-fold' : ''}${compact ? ' is-compact' : ''}`}
-      style={depthStyle(row.depth)}>
+    {detailed && <span className="app-sidebar__item has-detail">
+      <span><PullRequestStateIcon pullRequest={{ state: 'open', draft: false }} size={14} /></span>
+      <span className="nav-row__body"><span className="app-sidebar__label">Filter exports by date</span>
+        <span className="nav-row__detail">#812 · demo/reports</span></span>
+    </span>}
+    {PREVIEW.map(row => <span key={row.title} className={`task-row${detailed ? ' is-linked' : row.depth === 0 ? ' has-fold' : ''}${compact ? ' is-compact' : ''}`}
+      style={depthStyle(detailed ? 1 : row.depth)}>
       <span className={`app-sidebar__item app-sidebar__running-item ${row.running ? 'is-running' : 'is-completed'}`}>
         <span><TaskTypeIcon type="dev" size={16} /></span>
         <span className="task-row__body">
           <span className="task-row__l1">
             {row.running ? <WorkingLabel text={row.title} /> : <span className="app-sidebar__label">{row.title}</span>}
-            {row.waiting && <span className="task-row__wait"><Hourglass size={12} /></span>}
             <span className="app-sidebar__running-status">{row.running ? <LoaderCircle size={14} /> : <CheckCircle2 size={14} />}</span>
           </span>
           {!compact && <span className="task-row__l2 app-sidebar__label">
             <span className="task-row__fact">{row.model}</span>
             <span className="task-row__fact"><GitPullRequest />{row.pr}</span>
-            {row.issue !== null && <span className="task-row__fact"><CircleDot />{row.issue}</span>}
           </span>}
         </span>
       </span>
-      {row.depth === 0 && <span className="task-row__fold"><ChevronDown />1</span>}
+      {!detailed && row.depth === 0 && <span className="task-row__fold"><ChevronDown />1</span>}
     </span>)}
   </span>;
 }
 
-/** What pins a Running row: a development task, or a review's conversation. Backports and CI fixes have no pin of their own. */
-function pinOf(task: RunningTask): PinnedItem | null {
+/** What pins a Working row: a development task, or a review's conversation. Backports and CI fixes have no pin of their own. */
+export function pinOf(task: RunningTask): PinnedItem | null {
   if (task.kind === 'TASK') return { key: `task:${task.id}`, title: task.title, reference: 'Task', target: { kind: 'task', workspaceId: task.workspaceId, taskId: task.id } };
   if (task.kind === 'REVIEW') return { key: `review:${task.targetId}`, title: task.title, reference: 'Review', target: { kind: 'review', workspaceId: task.workspaceId, reviewId: task.targetId } };
   return null;
@@ -389,13 +439,13 @@ export function pinItems(pin: PinnedItem | null, pinned: boolean): RowMenuItem[]
 }
 
 /**
- * A Running row's menu. A development task can be renamed, folded, completed, archived and deleted; a review, backport or
+ * A Working row's menu. A development task can be renamed, folded, completed, archived and deleted; a review, backport or
  * CI fix leaves with its own work, so its menu pins it, reaches its pull request, and once finished takes it off the list.
  */
 function taskMenuItems(node: TaskNode, { pin, pinned, removable, folded, onFold, onRename, act, onDelete, pull }: {
   pin: PinnedItem | null;
   pinned: boolean;
-  /** A top row of Running; a nested one goes with its task. */
+  /** A top row of Working; a nested one goes with its task. */
   removable: boolean;
   folded: boolean;
   onFold: () => void;
@@ -418,7 +468,7 @@ function taskMenuItems(node: TaskNode, { pin, pinned, removable, folded, onFold,
     return [
       ...pinItems(pin, pinned),
       ...linkItems(pull.host, pull.url),
-      { label: 'Open its task', icon: <SquareCheck aria-hidden="true" />, run: () => { window.location.hash = runningTaskRoute(task); } },
+      { label: 'Open its task', icon: <SquareCheck aria-hidden="true" />, run: () => { noteWorkingAccess(task); window.location.hash = runningTaskRoute(task); } },
       ...fold,
       ...task.kind === 'TASK' ? ['separator' as const, { label: under.length > 0 ? `Archive the task with the ${under.length} under it` : 'Archive the task',
         icon: <Archive aria-hidden="true" />, disabled: archiveReason, run: () => act(() => archiveTasks([task, ...under.filter(each => each.kind === 'TASK')])) }] : remove,
@@ -443,7 +493,7 @@ function taskMenuItems(node: TaskNode, { pin, pinned, removable, folded, onFold,
   ];
 }
 
-/** The Running heading's menu: archive everything finished, or fold every branch. */
+/** The Working heading's menu: archive everything finished, or fold every branch. */
 function WorkingMenu({ roots }: { roots: TaskNode[] }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -459,7 +509,7 @@ function WorkingMenu({ roots }: { roots: TaskNode[] }) {
       disabled: branches.length === 0 ? 'No task has tasks under it' : undefined, run: () => setFolded(branches, !allFolded) },
   ];
   return <>
-    <RowMenu label="Running" items={items} open={open} onOpenChange={setOpen} className="task-section-head__menu" />
+    <RowMenu label="Working" items={items} open={open} onOpenChange={setOpen} className="task-section-head__menu" />
     {error !== null && <span role="alert" className="task-row__error">{error}</span>}
   </>;
 }
@@ -471,10 +521,7 @@ function archivable(nodes: TaskNode[]): RunningTask[] {
 
 async function archiveTasks(tasks: RunningTask[]): Promise<void> {
   try {
-    for (const task of tasks) {
-      const current = await window.bridge.getAgentTask(task.targetId, task.workspaceId);
-      if (current.archivedAt === null) await window.bridge.archiveAgentTask(task.targetId, task.workspaceId, current.version, true);
-    }
+    for (const task of tasks) await archiveTask(task.targetId, task.workspaceId);
   }
   finally { refreshRunningTasks(); }
 }

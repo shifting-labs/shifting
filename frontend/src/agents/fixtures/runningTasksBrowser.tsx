@@ -54,7 +54,7 @@ export async function run() {
   const root = createRoot(host);
   root.render(<RunningTasks />);
   await settle();
-  assert(!host.textContent?.includes('Running'), 'Empty sidebar should hide Running');
+  assert(!host.textContent?.includes('Working'), 'Empty sidebar should hide Working');
   const refresh = async () => { window.dispatchEvent(new Event('focus')); await settle(); };
   snapshot = [task]; await refresh();
   const row = () => host.querySelector<HTMLButtonElement>('.app-sidebar__running-item');
@@ -68,8 +68,8 @@ export async function run() {
     && getComputedStyle(shimmer.firstElementChild as Element).animationName === 'app-sidebar-shimmer-text', 'The shimmer should run on transforms only');
   row()?.click();
   assert(window.location.hash === '#/workspaces/ws-2/tasks/agent/one', 'Click should navigate to the owning workspace');
-  const button = host.querySelector<HTMLButtonElement>('[aria-controls="running-tasks"]');
-  assert(button?.textContent === 'Running', 'Sidebar heading should say Running');
+  const button = host.querySelector<HTMLButtonElement>('[aria-controls="working-tasks"]');
+  assert(button?.textContent === 'Working', 'Sidebar heading should say Working');
   button?.click(); await settle(); assert(row() === null, 'Section should collapse');
   button?.click(); await settle(); assert(row() !== null, 'Section should expand');
   now += 60_000;
@@ -207,7 +207,7 @@ export async function run() {
   assert(window.localStorage.getItem('shifting.attention.pinned.v1') === '[]', 'A deleted task loses its pin');
   deleting.unmount();
 
-  // A task that opened a pull request is drawn as it, from the stored row, until it finishes.
+  // A task that opened a pull request is drawn as it, from the stored row, through completion.
   const opened: RunningTask = { ...task, id: 'snapshot', targetId: 'snapshot', title: 'Retry the snapshot read', pullRequestNumber: 3152, startedAt: new Date(now).toISOString() };
   snapshot = [opened];
   Object.assign(window, { bridge: {
@@ -238,7 +238,22 @@ export async function run() {
   pullItems.find(item => item.textContent === 'Open its task')?.click(); await settle();
   assert(hash() === '#/workspaces/ws-2/tasks/agent/snapshot', `Open its task goes to the task (${hash()})`);
   snapshot = [{ ...opened, status: 'COMPLETED', endedAt: new Date(now).toISOString(), expiresAt: new Date(now + eightHours).toISOString() }]; await refresh();
-  assert(host.textContent === '', 'Finished, it leaves Running at once: its pull request is under Focus');
+  assert(row()?.getAttribute('aria-label')?.includes('pull request #3152, Finished'), 'A finished pull request stays in Working');
+  saveSidebarRowStyle('detailed'); await settle(); await settle();
+  const linked = element('.work-pull .task-row.is-linked .app-sidebar__running-item', host);
+  assert(linked.textContent?.includes(opened.title) && element('.work-pull .nav-row__body', host).textContent?.includes('Retry stale snapshot reads'),
+    'The PR and its differently named development task are visible together');
+  now += 7 * 3_600_000;
+  linked.click(); await settle();
+  assert(hash() === '#/workspaces/ws-2/tasks/agent/snapshot', 'The linked task name opens its task directly');
+  now += eightHours - 1;
+  await refresh();
+  assert(row() !== null, 'A repeated click renews the clock even if the route is unchanged');
+  now += 1;
+  for (const callback of [...timers.values()]) callback();
+  await settle();
+  assert(row() === null, 'The pull request leaves Working eight hours after its last access');
+  saveSidebarRowStyle('full');
   pulls.unmount();
 
   // Results from before the list first kept opened times count as opened, so this part runs after the real clock.

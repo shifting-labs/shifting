@@ -164,8 +164,9 @@ public class SqlitePullRequestStore
         if (headRefs.isEmpty()) {
             return ImmutableList.of();
         }
-        return jpaRepository.findByHostingRepositoryIdAndHeadRefIn(repositoryId, headRefs).stream()
-                .map(row -> row.toDomain(null)).collect(toImmutableList());
+        List<PullRequestEntity> rows = jpaRepository.findByHostingRepositoryIdAndHeadRefIn(repositoryId, headRefs);
+        Map<Long, PrViewState> states = viewStateStore.findByPrIds(rows.stream().map(PullRequestEntity::getId).collect(toImmutableSet()));
+        return rows.stream().map(row -> row.toDomain(states.get(row.getId()))).collect(toImmutableList());
     }
 
     @Override

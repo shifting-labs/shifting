@@ -3492,8 +3492,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   saveAssistantPermissions: (permissions: AssistantPermissionsDto) => Promise<AssistantPermissionsDto>;
 
   listAgentTasks: (workspaceId: string, limit?: number) => Promise<AgentTaskDto[]>;
-  /** {@code pinned}: task ids to return whatever their age, for the sidebar's Pinned rows. */
-  listRunningTasks: (pinned?: string[]) => Promise<RunningTask[]>;
+  /** Requested task IDs and pinned pull requests include their work even outside the Focus window. */
+  listRunningTasks: (pinned?: string[], pulls?: string[]) => Promise<RunningTask[]>;
   createAgentTask: (request: CreateAgentTaskRequest) => Promise<AgentTaskDto>;
   getAgentTask: (taskId: string, workspaceId: string) => Promise<AgentTaskDto>;
   /** Polled while createAgentTask is in flight; the task may not exist yet, so it takes no workspace. */

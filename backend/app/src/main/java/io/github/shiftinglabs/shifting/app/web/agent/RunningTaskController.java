@@ -18,33 +18,42 @@ import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.app.agent.RunningTask;
 import io.github.shiftinglabs.shifting.app.agent.RunningTaskReader;
+import io.github.shiftinglabs.shifting.app.service.settings.AppSettingsService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 import static com.google.common.base.Preconditions.checkArgument;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
 
 @RestController
 public class RunningTaskController
 {
     private final RunningTaskReader tasks;
+    private final AppSettingsService settings;
 
-    public RunningTaskController(RunningTaskReader tasks)
+    public RunningTaskController(RunningTaskReader tasks, AppSettingsService settings)
     {
         this.tasks = requireNonNull(tasks, "tasks is null");
+        this.settings = requireNonNull(settings, "settings is null");
     }
 
-    /** {@code pinned}: the task ids the sidebar has pinned, returned whatever their age. */
+    /** A pinned task ID or pull request (repository#number) includes the linked task group whatever its age. */
     @GetMapping("/agent/tasks/running")
-    public List<RunningTask> current(@RequestParam(required = false) Optional<List<String>> pinned)
+    public List<RunningTask> current(@RequestParam(required = false) Optional<List<String>> pinned, @RequestParam(required = false) Optional<List<String>> pull)
     {
         List<String> ids = pinned.orElse(ImmutableList.of());
         checkArgument(ids.size() <= 200, "Too many pinned tasks");
         ids.forEach(TaskId::valueOf);
-        return tasks.current(ImmutableSet.copyOf(ids));
+        List<String> pulls = pull.orElse(ImmutableList.of());
+        checkArgument(pulls.size() <= 200, "Too many pinned pull requests");
+        return tasks.current(ImmutableSet.copyOf(ids), pulls.stream().map(key -> key.toLowerCase(Locale.ROOT)).collect(toImmutableSet()),
+                Duration.ofDays(settings.preferences().focusWindowDays()));
     }
 }

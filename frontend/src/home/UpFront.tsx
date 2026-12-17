@@ -21,7 +21,7 @@ import {
   EyeOff, FileDiff, FileText, GitMerge, GitPullRequest, GitPullRequestDraft, Hourglass, Info, Link, LoaderCircle, MessageSquareReply, MessagesSquare, RefreshCw, Scale, Send, Sparkles, SquareKanban, Sun, Undo2, Wrench,
   type LucideIcon,
 } from 'lucide-react';
-import { subscribeRunningTasks } from '../agents/RunningTasks';
+import { useRunningTasks } from '../agents/RunningTasks';
 import type { RunningTask } from '../agents/runningTaskModel';
 import { ActingButtons, ApprovalCard, DeadlineTimer, HoldStatus, NoticeCard, SheetTitle, StatePill, plainLine } from '../assistant/Cards';
 import { ResultCard, type CardHost } from '../assistant/ResultCards';
@@ -422,8 +422,7 @@ const WEEK_HOLD = 'week:report:';
 
 /** The running tasks and the cards Decide queues, read from the notices and their digests; ready once both reads answered. */
 function useDecisionCards(notices: AppNotice[] | null): { cards: WaitingCard[]; tasks: RunningTask[]; ready: boolean } {
-  const [tasks, setTasks] = useState<RunningTask[]>([]);
-  useEffect(() => subscribeRunningTasks(setTasks), []);
+  const tasks = useRunningTasks();
   const read = notices ?? NO_NOTICES;
   const { digests, ready } = useDigests(read);
   const cards = useMemo(() => waitingCards(read, tasks, digests), [read, tasks, digests]);

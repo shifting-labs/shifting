@@ -15,8 +15,12 @@ package io.github.shiftinglabs.shifting.app.agent;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.graph.GraphBuilder;
+import com.google.common.graph.Graphs;
+import com.google.common.graph.MutableGraph;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
+import io.github.shiftinglabs.shifting.agent.core.CleanupState;
 import io.github.shiftinglabs.shifting.agent.core.QueuedAgentInput;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TaskState;
@@ -37,27 +41,33 @@ import io.github.shiftinglabs.shifting.core.cherrypick.CherryPickLifecycle;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixRun;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixStore;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
+import io.github.shiftinglabs.shifting.core.domain.RecentTouch;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewRunOverview;
 import io.github.shiftinglabs.shifting.core.store.IssueDevelopmentStore;
 import io.github.shiftinglabs.shifting.core.store.JiraIssueTaskStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
+import io.github.shiftinglabs.shifting.core.store.RecentStore;
+import io.github.shiftinglabs.shifting.core.store.TaskListDetailsStore;
+import io.github.shiftinglabs.shifting.core.store.TaskListDetailsStore.WorkflowPull;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
-import java.util.OptionalLong;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
@@ -66,13 +76,13 @@ import static java.util.Comparator.comparing;
 import static java.util.Comparator.naturalOrder;
 import static java.util.Comparator.reverseOrder;
 import static java.util.Objects.requireNonNull;
-import static java.util.stream.Collectors.groupingBy;
+import static java.util.function.BinaryOperator.maxBy;
 
 /** Projects existing local lifecycle facts; opening the sidebar never starts or changes work. */
 @Service
 public class RunningTaskReader
 {
-    private static final Duration COMPLETION_RETENTION = Duration.ofHours(8);
+    private static final Duration INACTIVITY_WINDOW = Duration.ofHours(8);
 
     private final WorkspaceStore workspaces;
     private final AgentTaskStore tasks;
@@ -88,11 +98,14 @@ public class RunningTaskReader
     private final IssueDevelopmentStore issues;
     private final JiraIssueTaskStore jiraIssues;
     private final ModelSettingsService models;
+    private final TaskListDetailsStore details;
+    private final RecentStore recent;
     private final Clock clock;
 
     public RunningTaskReader(WorkspaceStore workspaces, AgentTaskStore tasks, AgentTurnStore turns, AgentApprovalStore approvals, QueuedInputStore queues,
             AgentReviewStore reviews, CherryPickExecutionStore cherryPicks, CiAutofixStore ciFixes, PullRequestStore pullRequests, TaskPullRequestOwnership ownership,
-            RelatedWorkspaceWork related, IssueDevelopmentStore issues, JiraIssueTaskStore jiraIssues, ModelSettingsService models, Clock clock)
+            RelatedWorkspaceWork related, IssueDevelopmentStore issues, JiraIssueTaskStore jiraIssues, ModelSettingsService models,
+            TaskListDetailsStore details, RecentStore recent, Clock clock)
     {
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
@@ -108,82 +121,153 @@ public class RunningTaskReader
         this.issues = requireNonNull(issues, "issues is null");
         this.jiraIssues = requireNonNull(jiraIssues, "jiraIssues is null");
         this.models = requireNonNull(models, "models is null");
+        this.details = requireNonNull(details, "details is null");
+        this.recent = requireNonNull(recent, "recent is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
     public List<RunningTask> current()
     {
-        return current(ImmutableSet.of());
+        return current(ImmutableSet.of(), ImmutableSet.of(), INACTIVITY_WINDOW);
     }
 
-    /**
-     * Pinned tasks come back whatever their age, for the sidebar's Pinned rows. A task split from another shares one clock with it: the chain
-     * stays while any task in it is live and leaves when the last one's eight hours end, and a split task never shows without its source.
-     */
-    public List<RunningTask> current(Set<String> pinned)
+    /** Pinned items and Focus need the same task facts beyond the Working deadline. They never extend that deadline. */
+    public List<RunningTask> current(Set<String> pinned, Set<String> pulls, Duration window)
     {
         Instant now = clock.instant();
-        Set<String> waitingTurns = approvals.listPending().stream().map(approval -> approval.request().turnId().toString()).collect(toImmutableSet());
+        Instant since = now.minus(window);
         List<Workspace> retained = workspaces.findAllRetained();
-        // A task checks out a fork's physical repository, but its pull requests are in the workspace's monitored one.
-        Map<String, String> repositories = retained.stream().collect(toImmutableMap(Workspace::id, workspace -> workspace.monitoredRepository().fullName()));
         Map<String, String> parents = new HashMap<>();
         Set<String> waitingForMerge = new HashSet<>();
         for (Workspace workspace : retained) {
             related.links(workspace.id()).stream().filter(link -> link.kind().isEmpty()).forEach(link -> parents.put(link.targetTaskId(), link.sourceTaskId()));
             related.waiting(workspace.id()).forEach(link -> waitingForMerge.add(link.sourceTaskId()));
         }
-        // Workspace history has no recent-page limit that could hide an older running task.
-        Map<TaskId, AgentTask> visibleTasks = new LinkedHashMap<>();
-        retained.stream()
-                .flatMap(workspace -> tasks.listByWorkspace(workspace.id()).stream())
-                .filter(task -> task.archivedAt().isEmpty())
-                .filter(task -> !task.state().terminal() || task.updatedAt().plus(COMPLETION_RETENTION).isAfter(now) || pinned.contains(task.id().toString()))
-                .forEach(task -> visibleTasks.put(task.id(), task));
-        for (AgentTask task : ImmutableList.copyOf(visibleTasks.values())) {
-            Optional<String> parent = Optional.ofNullable(parents.get(task.id().toString()));
-            while (parent.isPresent() && !visibleTasks.containsKey(TaskId.valueOf(parent.orElseThrow()))) {
-                Optional<AgentTask> found = tasks.find(TaskId.valueOf(parent.orElseThrow()))
-                        .filter(value -> value.archivedAt().isEmpty() && value.workspaceId().filter(repositories::containsKey).isPresent());
-                found.ifPresent(value -> visibleTasks.put(value.id(), value));
-                parent = found.flatMap(value -> Optional.ofNullable(parents.get(value.id().toString())));
+        List<Group> groups = groups(retained, parents, pinned, pulls, since, now);
+        Set<TaskId> ids = groups.stream().flatMap(group -> group.members().values().stream()).map(candidate -> candidate.task().id()).collect(toImmutableSet());
+        Map<TaskId, AgentTurn> latest = turns.findLatest(ids);
+        Set<String> waitingTurns = approvals.listPending().stream().map(approval -> approval.request().turnId().toString()).collect(toImmutableSet());
+        Map<String, Optional<String>> labels = new HashMap<>();
+        ImmutableList.Builder<RunningTask> result = ImmutableList.builder();
+        for (Group group : groups) {
+            Map<String, RunningTask> rows = new LinkedHashMap<>();
+            for (Candidate candidate : group.members().values()) {
+                read(candidate, waitingTurns, Optional.ofNullable(latest.get(candidate.task().id()))).ifPresent(row -> rows.put(row.id(), row));
+            }
+            Instant last = rows.values().stream().flatMap(row -> row.endedAt().stream()).reduce(group.activeAt(), maxBy(naturalOrder()));
+            boolean live = rows.values().stream().anyMatch(row -> row.endedAt().isEmpty());
+            if (!live && !group.requested() && !last.isAfter(since)) {
+                continue;
+            }
+            Optional<Instant> expiresAt = live ? Optional.empty() : Optional.of(last.plus(INACTIVITY_WINDOW));
+            for (RunningTask row : rows.values()) {
+                Candidate candidate = group.members().get(row.id());
+                AgentTask task = candidate.task();
+                result.add(row.withFacts(Optional.ofNullable(parents.get(row.id())).filter(rows::containsKey), expiresAt,
+                        task.defaults().model().flatMap(model -> labels.computeIfAbsent(task.laneId().value() + "/" + model,
+                                key -> Optional.of(models.modelLabel(task.laneId(), model)))),
+                        task.interactive() ? issueNumber(task) : OptionalInt.empty(),
+                        task.interactive() ? jiraIssues.findByTaskId(row.id()).map(source -> source.source().key()) : Optional.empty(),
+                        waitingForMerge.contains(row.id()), candidate.pull().map(PullRequest::title)));
             }
         }
-        Map<TaskId, AgentTurn> latestTurns = turns.findLatest(visibleTasks.keySet().stream().collect(toImmutableSet()));
-        Map<String, Optional<String>> labels = new HashMap<>();
-        Map<String, RunningTask> rows = new LinkedHashMap<>();
-        for (AgentTask task : visibleTasks.values()) {
-            read(task, repositories.get(task.workspaceId().orElseThrow()), waitingTurns, Optional.ofNullable(latestTurns.get(task.id())))
-                    .map(row -> row.withFacts(task.defaults().model().flatMap(model -> labels.computeIfAbsent(task.laneId().value() + "/" + model,
-                                    key -> Optional.of(models.modelLabel(task.laneId(), model)))),
-                            task.interactive() ? issueNumber(task) : OptionalInt.empty(),
-                            task.interactive() ? jiraIssues.findByTaskId(task.id().toString()).map(source -> source.source().key()) : Optional.empty(),
-                            waitingForMerge.contains(task.id().toString())))
-                    .ifPresent(row -> rows.put(row.id(), row));
-        }
-        return rows.values().stream()
-                .collect(groupingBy(row -> root(row.id(), parents, rows), LinkedHashMap::new, toImmutableList()))
-                .values().stream()
-                .flatMap(chain -> {
-                    // Live while any task in it runs, needs the user or is blocked; otherwise its last task's eight hours.
-                    Optional<Instant> expiresAt = chain.stream().anyMatch(row -> row.expiresAt().isEmpty()) ? Optional.empty()
-                            : chain.stream().map(row -> row.expiresAt().orElseThrow()).max(naturalOrder());
-                    return chain.stream().map(row -> row.inChain(Optional.ofNullable(parents.get(row.id())).filter(rows::containsKey), expiresAt));
-                })
-                .filter(item -> item.expiresAt().map(at -> at.isAfter(now)).orElse(true) || pinned.contains(item.id()))
+        return result.build().stream()
                 .sorted(comparing((RunningTask task) -> task.expiresAt().isPresent()).thenComparing(RunningTask::startedAt, reverseOrder())
                         .thenComparing(RunningTask::id))
-                .collect(ImmutableList.toImmutableList());
+                .collect(toImmutableList());
     }
 
-    private static String root(String id, Map<String, String> parents, Map<String, RunningTask> rows)
+    private record Candidate(AgentTask task, String repository, Optional<PullRequest> pull, Instant activeAt) {}
+
+    private record Group(Map<String, Candidate> members, Instant activeAt, boolean requested) {}
+
+    /** A split can link two different PRs. The group stays while any member is live or recently used. */
+    private List<Group> groups(List<Workspace> retained, Map<String, String> parents, Set<String> pinned, Set<String> pulls, Instant since, Instant now)
     {
-        String root = id;
-        // ponytail: a split's source is always older, so the walk ends; the bound only guards a hand-edited link list.
-        for (int depth = 0; depth < 64 && parents.containsKey(root) && rows.containsKey(parents.get(root)); depth++) {
-            root = parents.get(root);
+        Map<String, Instant> touched = new HashMap<>();
+        for (RecentTouch touch : recent.findTouches(LocalDate.ofInstant(since, clock.getZone()), LocalDate.ofInstant(now, clock.getZone()))) {
+            touched.merge(touch.itemKey(), touch.touchedAt(), maxBy(naturalOrder()));
         }
-        return root;
+        Map<String, Candidate> candidates = new LinkedHashMap<>();
+        Set<String> requested = new HashSet<>(pinned);
+        MutableGraph<String> links = GraphBuilder.undirected().allowsSelfLoops(true).build();
+        for (Workspace workspace : retained) {
+            String workspaceId = workspace.id();
+            // A fork's tasks check out the fork but its pull requests live in the monitored repository.
+            String repository = workspace.monitoredRepository().fullName();
+            List<AgentTask> listed = tasks.listByWorkspace(workspaceId).stream().filter(task -> task.archivedAt().isEmpty()).collect(toImmutableList());
+            if (listed.isEmpty()) {
+                continue;
+            }
+            // A PR update can bring back a long-settled task. Read its links before applying the age limit, in batches.
+            Map<String, WorkflowPull> workflows = details.workflowPulls(listed.stream()
+                    .filter(task -> !task.interactive()).map(task -> task.id().toString()).collect(toImmutableSet()));
+            Map<String, PullRequest> linked = linkedPulls(workspaceId, listed, workflows);
+            Map<Integer, String> first = new HashMap<>();
+            for (AgentTask task : listed) {
+                String id = task.id().toString();
+                links.addNode(id);
+                Optional<PullRequest> pr = Optional.ofNullable(linked.get(id));
+                Optional<WorkflowPull> workflow = Optional.ofNullable(workflows.get(id));
+                Instant activeAt = Stream.of(Optional.ofNullable(touched.get("task:" + id)), workflow.map(WorkflowPull::updatedAt),
+                                pr.map(PullRequest::updatedAt), pr.map(PullRequest::activityAt), pr.map(PullRequest::viewedAt), pr.map(pull -> touched.get("pr:" + pull.id())))
+                        .flatMap(Optional::stream).reduce(taskActivity(task), maxBy(naturalOrder()));
+                candidates.put(id, new Candidate(task, repository, pr, activeAt));
+                pr.map(PullRequest::number).or(() -> workflow.map(WorkflowPull::number)).ifPresent(number -> {
+                    Optional.ofNullable(first.putIfAbsent(number, id)).ifPresent(other -> links.putEdge(id, other));
+                    if (pulls.contains(repository.toLowerCase(Locale.ROOT) + "#" + number)) {
+                        requested.add(id);
+                    }
+                });
+            }
+        }
+        parents.forEach((child, parent) -> {
+            if (candidates.containsKey(child) && candidates.containsKey(parent)) {
+                links.putEdge(child, parent);
+            }
+        });
+        Set<String> seen = new HashSet<>();
+        ImmutableList.Builder<Group> groups = ImmutableList.builder();
+        for (String id : candidates.keySet()) {
+            if (seen.contains(id)) {
+                continue;
+            }
+            Set<String> ids = Graphs.reachableNodes(links, id);
+            seen.addAll(ids);
+            Instant activeAt = ids.stream().map(candidates::get).map(Candidate::activeAt).max(naturalOrder()).orElseThrow();
+            boolean keep = ids.stream().anyMatch(requested::contains);
+            if (keep || activeAt.isAfter(since) || ids.stream().anyMatch(key -> !candidates.get(key).task().state().terminal())) {
+                groups.add(new Group(ids.stream().collect(toImmutableMap(key -> key, candidates::get)), activeAt, keep));
+            }
+        }
+        return groups.build();
+    }
+
+    private static Instant taskActivity(AgentTask task)
+    {
+        // Retention jobs touch the row when clearing its worktree or runtime, sometimes days after the task finished.
+        if (task.cleanupState() != CleanupState.RETAINED || task.worktreeRemovedAt().filter(task.updatedAt()::equals).isPresent()) {
+            return task.terminalAt().orElseThrow();
+        }
+        return task.updatedAt();
+    }
+
+    private Map<String, PullRequest> linkedPulls(String workspaceId, List<AgentTask> listed, Map<String, WorkflowPull> workflows)
+    {
+        Map<String, PullRequest> linked = new HashMap<>(ownership.linkedPullRequests(workspaceId, listed.stream().filter(AgentTask::interactive).collect(toImmutableList())));
+        // A review started before publication may still point only at the development task.
+        if (!linked.isEmpty() && listed.stream().anyMatch(task -> !task.interactive() && !workflows.containsKey(task.id().toString()))) {
+            reviews.listReviews(workspaceId).stream()
+                    .filter(review -> review.number().isEmpty())
+                    .forEach(review -> review.sourceTaskId().map(linked::get).ifPresent(pull -> linked.put(review.taskId(), pull)));
+        }
+        if (!workflows.isEmpty()) {
+            workspaces.findHostingRepositoryId(workspaceId).ifPresent(id -> {
+                Map<Integer, PullRequest> stored = pullRequests.findByHostingRepository(id, workflows.values().stream().map(WorkflowPull::number).collect(toImmutableSet()));
+                workflows.forEach((taskId, pull) -> Optional.ofNullable(stored.get(pull.number())).ifPresent(pr -> linked.put(taskId, pr)));
+            });
+        }
+        return linked;
     }
 
     private OptionalInt issueNumber(AgentTask task)
@@ -192,13 +276,14 @@ public class RunningTaskReader
         return issues.findByTaskId(task.id().toString()).map(source -> OptionalInt.of(source.source().number())).orElse(OptionalInt.empty());
     }
 
-    private Optional<RunningTask> read(AgentTask task, String repository, Set<String> waitingTurns, Optional<AgentTurn> latest)
+    private Optional<RunningTask> read(Candidate candidate, Set<String> waitingTurns, Optional<AgentTurn> latest)
     {
+        AgentTask task = candidate.task();
+        String repository = candidate.repository();
+        Optional<PullRequest> linked = candidate.pull();
         Kind kind = Kind.TASK;
         String targetId = task.id().toString();
         String title = task.title();
-        // A development task links the pull request assigned to it or opened from its branch, from stored rows only.
-        Optional<PullRequest> linked = task.interactive() ? ownership.linkedPullRequest(task) : Optional.empty();
         OptionalInt number = linked.map(pr -> OptionalInt.of(pr.number())).orElse(OptionalInt.empty());
         Optional<String> branch = task.taskWorktree().map(TaskWorktree::generatedBranch);
         Optional<ReviewRunOverview> run = Optional.empty();
@@ -209,12 +294,14 @@ public class RunningTaskReader
                 targetId = review.orElseThrow().id();
                 // The latest run's state only, without parsing every run's diff and evidence: often several hundred KB a run, read every few seconds.
                 run = Optional.ofNullable(reviews.summarizeRuns(ImmutableSet.of(targetId)).get(targetId));
-                number = review.orElseThrow().number();
-                // The stored task title is only "Review owner/repo#N"; the cached pull request title says what is being reviewed.
-                OptionalLong pullRequestId = review.orElseThrow().pullRequestId();
-                Optional<PullRequest> pullRequest = pullRequestId.isPresent() ? pullRequests.findById(pullRequestId.getAsLong()) : Optional.empty();
-                title = pullRequest.map(PullRequest::title).orElse(title);
-                branch = pullRequest.map(PullRequest::headRef);
+                if (review.orElseThrow().number().isPresent()) {
+                    number = review.orElseThrow().number();
+                }
+                // A PR review has a generic task title. A review started from a task names that task, even after a PR lands.
+                if (review.orElseThrow().sourceTaskId().isEmpty()) {
+                    title = linked.map(PullRequest::title).orElse(title);
+                }
+                branch = linked.map(PullRequest::headRef);
             }
             else {
                 var cherry = cherryPicks.findByAgentTaskId(task.id().toString());
@@ -321,7 +408,7 @@ public class RunningTaskReader
             Optional<Instant> endedAt, OptionalInt number, Optional<String> branch)
     {
         return new RunningTask(task.id().toString(), task.workspaceId().orElseThrow(), title, repository, kind, targetId,
-                status, startedAt, endedAt.map(at -> at.plus(COMPLETION_RETENTION)), number, branch, RunningTask.agent(task.laneId()),
-                Optional.empty(), endedAt, Optional.empty(), OptionalInt.empty(), Optional.empty(), false);
+                status, startedAt, Optional.empty(), number, branch, RunningTask.agent(task.laneId()),
+                Optional.empty(), endedAt, Optional.empty(), OptionalInt.empty(), Optional.empty(), false, Optional.empty());
     }
 }

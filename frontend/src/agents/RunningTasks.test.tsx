@@ -14,7 +14,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PinnedTaskBranch, pinIsWorking, RunningTaskList, runningTaskRoute, SidebarRowPreview } from './RunningTasks';
-import { hasUnreadResult, parseRunningTasks, rollup, settledBranch, taskTree, unreadResult, visibleRunningTasks, type RunningTask } from './runningTaskModel';
+import { hasUnreadResult, parseRunningTasks, rollup, runningTaskQueries, settledBranch, taskTree, unreadResult, visibleRunningTasks, type RunningTask } from './runningTaskModel';
 
 const now = Date.parse('2026-10-01T10:00:00Z');
 const task: RunningTask = {
@@ -27,6 +27,16 @@ describe('Working sidebar', () => {
   beforeEach(() => { vi.spyOn(Date, 'now').mockReturnValue(now); });
   afterEach(() => { vi.restoreAllMocks(); });
 
+  it('keeps pins and quick visits within the request size even when both lists are full', () => {
+    expect(runningTaskQueries(undefined, [])).toEqual(['']);
+    const ids = Array.from({ length: 200 }, (_, i) => String(i).padStart(36, '0'));
+    const pulls = ids.map((_, i) => `owner/repo#${i + 1}`);
+    const queries = runningTaskQueries(ids, pulls);
+    expect(queries.every(query => query.length <= 6000)).toBe(true);
+    expect(queries.flatMap(query => new URLSearchParams(query).getAll('pinned'))).toEqual(ids);
+    expect(queries.flatMap(query => new URLSearchParams(query).getAll('pull'))).toEqual(pulls);
+  });
+
   it('hides empty sections and places newer running tasks above recent completions', () => {
     expect(renderToStaticMarkup(<RunningTaskList tasks={[]} />)).toBe('');
     const older = { ...task, id: 'old', startedAt: new Date(now - 60_000).toISOString() };
@@ -35,8 +45,8 @@ describe('Working sidebar', () => {
     const items = visibleRunningTasks([done, older, task], now);
     expect(items.map(item => item.id)).toEqual(['one', 'old', 'done']);
     const html = renderToStaticMarkup(<RunningTaskList tasks={items} />);
-    expect(html).toContain('aria-label="Running tasks" aria-expanded="true"');
-    expect(html).toContain('>Running</span>');
+    expect(html).toContain('aria-label="Working tasks" aria-expanded="true"');
+    expect(html).toContain('>Working</span>');
     expect(html).toContain('is-completed');
     expect(html).toContain('Finished');
     expect(html).toContain('Fix the connector, Development, Running, owner/repo');
@@ -46,6 +56,17 @@ describe('Working sidebar', () => {
     expect(visibleRunningTasks([done], now + eightHours - 1)).toHaveLength(1);
     expect(visibleRunningTasks([done], now + eightHours)).toEqual([]);
     expect(visibleRunningTasks([task], now + eightHours)).toEqual([task]);
+  });
+
+  it('puts a split and its review under the same PR in Detailed only', () => {
+    const split = { ...task, id: 'split', parentId: task.id, pullRequestNumber: 7 };
+    const review = { ...task, id: 'review', kind: 'REVIEW' as const, pullRequestNumber: 7 };
+    expect(taskTree([task, split, review])).toHaveLength(2);
+    const tree = taskTree([task, split, review], { groupPulls: true });
+    expect(tree).toHaveLength(1);
+    expect(tree[0].children.map(node => node.task)).toEqual([split, review]);
+    const pinned = taskTree([task, split, review], { groupPulls: true, leftOut: new Set([review.id]) });
+    expect(pinned[0].children.map(node => node.task)).toEqual([split]);
   });
 
   it('nests a split task under its source, folds finished ones into a line and rolls up a branch', () => {
@@ -73,12 +94,12 @@ describe('Working sidebar', () => {
     expect(renderToStaticMarkup(<RunningTaskList tasks={[parent, live]} leftOut={new Set(['parent'])} />)).toBe('');
   });
 
-  it('lists a task that opened a pull request as that pull request until it finishes', () => {
+  it('lists a task that opened a pull request as that pull request through completion', () => {
     const opened: RunningTask = { ...task, pullRequestNumber: 812 };
     expect(renderToStaticMarkup(<RunningTaskList tasks={[opened]} />)).toContain('aria-label="Fix the connector, pull request #812, Running, owner/repo"');
     expect(renderToStaticMarkup(<RunningTaskList tasks={[{ ...opened, status: 'FAILED' }]} />)).toContain('pull request #812, Failed');
-    // Finished, its pull request is under Focus, so the row leaves Running at once.
-    expect(renderToStaticMarkup(<RunningTaskList tasks={[{ ...opened, status: 'COMPLETED' }]} />)).toBe('');
+    // Finishing keeps the pull request in Working until its deadline.
+    expect(renderToStaticMarkup(<RunningTaskList tasks={[{ ...opened, status: 'COMPLETED' }]} />)).toContain('pull request #812, Finished');
     // A review's pull request is someone else's, so the review keeps its own row.
     const review: RunningTask = { ...task, kind: 'REVIEW', pullRequestNumber: 7, status: 'COMPLETED' };
     expect(renderToStaticMarkup(<RunningTaskList tasks={[review]} />)).toContain('Review, Finished');
@@ -106,7 +127,11 @@ describe('Working sidebar', () => {
     expect(compact).not.toContain('task-row__l2');
     expect(compact).not.toContain('task-row__time');
     expect(compact).toContain('is-compact');
-    expect(compact).toContain('Add date filters to export');
+    expect(compact).toContain('Filter dates');
+    const detailed = renderToStaticMarkup(<SidebarRowPreview rowStyle="detailed" />);
+    expect(detailed).toContain('Filter exports by date');
+    expect(detailed.match(/is-linked/g)).toHaveLength(2);
+    expect(detailed).toContain('Check time zones');
     // The sidebar draws full rows until the user picks otherwise.
     expect(renderToStaticMarkup(<RunningTaskList tasks={[{ ...task, model: 'Opus 5.5' }]} />)).toContain('task-row__l2');
   });

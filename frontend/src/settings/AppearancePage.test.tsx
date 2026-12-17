@@ -20,8 +20,9 @@ describe('Appearance', () => {
     const html = renderToStaticMarkup(<AppearancePage preferences={{ taskRetentionDays: 30, recentRetentionDays: 14, prWarmCount: 10, autoMergeDelayMinutes: 5, focusWindowDays: 2, theme: 'SYSTEM' }}
       error={null} onChange={() => {}} />);
     expect(html).toContain('role="radiogroup" aria-label="Sidebar rows"');
-    expect(html.match(/class="task-preview"/g)).toHaveLength(2);
+    expect(html.match(/class="task-preview"/g)).toHaveLength(3);
     expect(html).toMatch(/role="radio" aria-checked="true" class="setw-rowstyle is-current">.*?Full<\/span><\/button>/);
     expect(html).toMatch(/role="radio" aria-checked="false" class="setw-rowstyle">.*?Single line<\/span><\/button>/);
+    expect(html).toMatch(/role="radio" aria-checked="false" class="setw-rowstyle">.*?Detailed<\/span><\/button>/);
   });
 });

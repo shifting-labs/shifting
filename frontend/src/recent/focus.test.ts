@@ -22,7 +22,11 @@ const now = Date.parse('2026-12-09T12:00:00Z');
 const ago = (hours: number) => new Date(now - hours * HOUR).toISOString();
 const row = (id: string, hoursAgo: number, extra: Partial<RecentRowDto> = {}) =>
   ({ id, itemKey: `pr:${id}`, type: 'PULL_REQUEST', repo: 'acme/lakehouse', number: Number(id.replace(/\D/g, '') || 1), title: id, touchedAt: ago(hoursAgo), actedAt: ago(hoursAgo), reason: 'COMMENTED', ...extra } as RecentRowDto);
-const task = (id: string, endedHoursAgo: number) => ({ id, endedAt: ago(endedHoursAgo) } as RunningTask);
+const task = (id: string, endedHoursAgo: number, extra: Partial<RunningTask> = {}): RunningTask => ({
+  id, workspaceId: 'a', title: 'Retry the snapshot read', repository: 'acme/lakehouse', kind: 'TASK', targetId: id, status: 'COMPLETED',
+  startedAt: ago(endedHoursAgo + 1), endedAt: ago(endedHoursAgo), expiresAt: ago(endedHoursAgo - 8), pullRequestNumber: null, branch: null,
+  parentId: null, model: null, issueNumber: null, jiraKey: null, waiting: false, ...extra,
+});
 const run = (rows: RecentRowDto[], options: Partial<Parameters<typeof focusRows>[0]> = {}) => {
   const { focus, retiring } = focusRows({ rows, opens: [], tasks: [], moved: new Map(), days: 2, now, hide: () => false, ...options });
   return { focus: focus.map(item => item.row.id), retiring: retiring.map(item => item.row.id) };
@@ -87,13 +91,13 @@ describe('the work list\'s Focus', () => {
     const facts = new Map([['t1', { gone: false, pullRequest }]]);
     const shown = (rows: RecentRowDto[]) => focusRows({ rows, opens: [], tasks: [], moved: new Map(), facts, days: 2, now, hide: () => false }).focus
       .map(item => [item.row.type, item.row.itemKey, item.row.title, item.row.number, item.taskId]);
-    expect(shown([taskRow, row('a1', 5)])).toEqual([['PULL_REQUEST', 'pr:acme/lakehouse#3152', 'Retry stale snapshot reads', 3152, 't1'], ['PULL_REQUEST', 'pr:a1', 'a1', 1, undefined]]);
+    expect(shown([taskRow, row('a1', 5)])).toEqual([['PULL_REQUEST', 'pr:a:acme/lakehouse#3152', 'Retry stale snapshot reads', 3152, 't1'], ['PULL_REQUEST', 'pr:a1', 'a1', 1, undefined]]);
     const own = row('p3152', 1, { itemKey: 'pr:99', title: 'Retry stale snapshot reads in the scanner' });
     expect(shown([taskRow, own])).toEqual([['PULL_REQUEST', 'pr:99', 'Retry stale snapshot reads in the scanner', 3152, 't1']]);
     expect(shown([own, taskRow])).toEqual([['PULL_REQUEST', 'pr:99', 'Retry stale snapshot reads in the scanner', 3152, 't1']]);
     // Archived, the task leaves, but the pull request it opened is work of its own.
     facts.set('t1', { gone: true, pullRequest });
-    expect(shown([taskRow])).toEqual([['PULL_REQUEST', 'pr:acme/lakehouse#3152', 'Retry stale snapshot reads', 3152, 't1']]);
+    expect(shown([taskRow])).toEqual([['PULL_REQUEST', 'pr:a:acme/lakehouse#3152', 'Retry stale snapshot reads', 3152, 't1']]);
   });
 
   it('opens a fork task’s upstream pull request once, even after its own Recent row arrives', () => {
@@ -111,12 +115,64 @@ describe('the work list\'s Focus', () => {
     expect(focus[0]).toMatchObject({ taskId: 't1', row: { itemKey: 'pr:99' } });
   });
 
-  it('leaves out a pull request that Running lists for its task', () => {
-    expect(shownAbove(row('p3152', 1), [], new Set(), new Set([pullKey('ACME/Lakehouse', 3152)]))).toBe(true);
-    expect(shownAbove(row('p3153', 1), [], new Set(), new Set([pullKey('acme/lakehouse', 3152)]))).toBe(false);
+  it('keeps one current name and workspace per linked task when Recent has several days for the same pull request', () => {
+    const pullRequest = { repo: 'acme/lakehouse', number: 42, title: 'Fix the parser', state: 'open', draft: false };
+    const facts = new Map(['t1', 't2', 'archived'].map(id => [id, { gone: id === 'archived', pullRequest }]));
+    const source = (id: string, hours: number, title: string) => row(id, hours, { type: 'TASK', itemKey: `task:${id}`, title, workspaceId: 'a' });
+    const rows = [source('t1', 1, 'Retry the read'), source('t2', 2, 'Adjust tests'), source('t1', 24, 'Old name'),
+      source('archived', 0, 'Off the list'), row('p42', 4, { title: 'Fix parser retries' }), row('p42', 20, { title: 'Former title' })];
+    for (const ordered of [rows, rows.toReversed()]) {
+      const { focus } = focusRows({ rows: ordered, opens: [], tasks: [], moved: new Map(), facts, days: 2, now, hide: () => false });
+      expect(focus).toHaveLength(1);
+      expect(focus[0].row.title).toBe('Fix parser retries');
+      expect(focus[0].taskId).toBe('t1');
+      expect(focus[0].linkedTasks).toEqual([
+        { id: 't1', title: 'Retry the read', workspaceId: 'a' },
+        { id: 't2', title: 'Adjust tests', workspaceId: 'a' },
+      ]);
+    }
   });
 
-  it('leaves out what Pinned and Running already show', () => {
+  it('hands a settled task without a Recent touch to Focus at its deadline, then retires it from its last activity', () => {
+    const settled = task('t1', 80, { expiresAt: ago(0) });
+    const options = { rows: [], opens: [], tasks: [settled], moved: new Map(), days: 2, now, hide: () => false };
+    expect(focusRows({ ...options, now: now - 1 }).focus).toEqual([]);
+    const { focus } = focusRows(options);
+    expect(focus).toHaveLength(1);
+    expect(focus[0].leavesAt).toBe(now + 40 * HOUR);
+    expect(recentItemTarget(focus[0].row)).toBe('#/workspaces/a/tasks/agent/t1');
+    expect(run([], { tasks: [settled], now: now + 37 * HOUR })).toEqual({ focus: [], retiring: ['t1'] });
+    expect(run([], { tasks: [settled], now: now + 40 * HOUR })).toEqual({ focus: [], retiring: [] });
+    expect(run([], { tasks: [settled], facts: new Map([['t1', { gone: true, pullRequest: null }]]) }).focus).toEqual([]);
+  });
+
+  it('hands a pull request and its settled tasks to Focus together and prefers its own Recent row', () => {
+    const pull = { pullRequestNumber: 42, pullRequestTitle: 'Fix the parser' };
+    const dev = task('t1', 10, pull);
+    const review = task('r1', 9, { ...pull, kind: 'REVIEW', title: 'Check the parser' });
+    const ci = task('c1', 9, { ...pull, kind: 'CI_FIX', title: 'Repair tests' });
+    const options = { rows: [], opens: [], tasks: [review, dev, ci], moved: new Map(), days: 2, now, hide: () => false };
+    const { focus } = focusRows(options);
+    expect(focus).toHaveLength(1);
+    expect(focus[0].row.title).toBe(pull.pullRequestTitle);
+    expect(focus[0].linkedTasks).toEqual([{ id: dev.id, title: dev.title, workspaceId: dev.workspaceId }]);
+    expect(recentItemTarget(focus[0].row)).toEqual({ kind: 'pull', repo: dev.repository, number: 42, workspaceId: 'a' });
+    const own = row('p42', 20, { itemKey: 'pr:100', title: 'Fix parser retries', workspaceId: 'a' });
+    const real = focusRows({ ...options, rows: [own] }).focus;
+    expect(real.map(item => item.row)).toEqual([own]);
+    expect(real[0].activeAt).toBe(now - 9 * HOUR);
+    expect(run([], { tasks: [review], removed: new Map([['running:r1', now - HOUR]]) }).focus).toEqual([]);
+  });
+
+  it('leaves out a pull request that Working lists for its task', () => {
+    expect(shownAbove(row('p3152', 1), [], new Set(), new Set([pullKey('ACME/Lakehouse', 3152)]))).toBe(true);
+    expect(shownAbove(row('p3153', 1), [], new Set(), new Set([pullKey('acme/lakehouse', 3152)]))).toBe(false);
+    const pull = row('p3152', 1, { workspaceId: 'a' });
+    expect(shownAbove(pull, [], new Set(), new Set([pullKey('acme/lakehouse', 3152, 'b')]))).toBe(false);
+    expect(shownAbove(pull, [], new Set(), new Set([pullKey('acme/lakehouse', 3152, 'a')]))).toBe(true);
+  });
+
+  it('leaves out what Pinned and Working already show', () => {
     const pinned = [{ key: 'acme/lakehouse#2', title: 'b2', target: { kind: 'pull' as const, repo: 'ACME/lakehouse', number: 2 } }];
     const taskRow = row('t1', 1, { type: 'TASK', itemKey: 'task:t1' });
     expect(run([row('a1', 1), row('b2', 1), taskRow], { hide: each => shownAbove(each, pinned, new Set(['t1'])) })).toEqual({ focus: ['a1'], retiring: [] });

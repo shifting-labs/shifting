@@ -19,14 +19,20 @@ import io.github.shiftinglabs.shifting.core.domain.IssueTask;
 import io.github.shiftinglabs.shifting.core.domain.JiraIssueTask;
 import io.github.shiftinglabs.shifting.core.merge.AutoMerge;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Related records for a page of interactive tasks, keyed by task ID. Missing relationships have no entry. */
+/** Related records for task lists, keyed by task ID. Missing relationships have no entry. */
 public interface TaskListDetailsStore
 {
     Details read(Set<String> taskIds);
+
+    /** The pull requests of reviews, backports and standalone CI runs, without their diffs, commits or attempts. */
+    Map<String, WorkflowPull> workflowPulls(Set<String> taskIds);
+
+    record WorkflowPull(int number, Instant updatedAt) {}
 
     record Details(Map<String, CiAutofixRun> latestCi, Map<String, List<ReviewFixReply>> reviewFixes, Map<String, AutoMerge> autoMerges,
             Map<String, IssueTask> issues, Map<String, JiraIssueTask> jira, Map<String, String> initialTurns) {}

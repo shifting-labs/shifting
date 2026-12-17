@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.persistence.sqlite.store;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.agent.core.AgentStorageException;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskDefaults;
 import io.github.shiftinglabs.shifting.agent.core.RepositoryIdentity;
@@ -50,6 +51,8 @@ import io.github.shiftinglabs.shifting.core.rebase.BranchRebase;
 import io.github.shiftinglabs.shifting.core.rebase.BranchRebaseId;
 import io.github.shiftinglabs.shifting.core.rebase.BranchRebaseStore;
 import io.github.shiftinglabs.shifting.core.store.StorageException;
+import io.github.shiftinglabs.shifting.core.store.TaskListDetailsStore;
+import io.github.shiftinglabs.shifting.core.store.TaskListDetailsStore.WorkflowPull;
 import io.github.shiftinglabs.shifting.persistence.sqlite.entity.CiAutofixAttemptEntity;
 import io.github.shiftinglabs.shifting.persistence.sqlite.entity.CiAutofixRunEntity;
 import io.github.shiftinglabs.shifting.persistence.sqlite.entity.WorkspaceEntity;
@@ -89,6 +92,9 @@ class TestSqliteCiAutofixStore
 
     @Autowired
     private SqliteCiAutofixStore store;
+
+    @Autowired
+    private TaskListDetailsStore details;
 
     @Autowired
     private BranchRebaseStore rebases;
@@ -397,12 +403,14 @@ class TestSqliteCiAutofixStore
                         scope.headRef(), scope.baseRef(), scope.laneId(), Optional.of(parent.toString())), HEAD, HEAD, BASE, prototype.authorization(), NOW)
                 .assignAgentTask(repair.toString(), NOW);
         store.insert(owned);
-        CiAutofixRun standalone = newRun("standalone", "standalone-feature", NOW.plusSeconds(1));
+        CiAutofixRun standalone = newRun("standalone", "standalone-feature", NOW.plusSeconds(1)).assignAgentTask("standalone-task", NOW.plusSeconds(2));
         store.insert(standalone);
         BranchRebase rebase = rebases.createOrGet(BranchRebase.create(BranchRebaseId.random(), "owned-rebase", repair.toString(), RepoRef.of("shifting", "physical"),
                 checkout.canonicalWorktree(), "owned-feature", "main", HEAD, BASE, NOW));
 
         assertThat(store.listByParentTaskId(parent.toString())).containsExactly(owned);
+        assertThat(details.workflowPulls(ImmutableSet.of(repair.toString(), "standalone-task"))).hasSize(1)
+                .containsEntry("standalone-task", new WorkflowPull(7, NOW.plusSeconds(2)));
         assertThat(store.findByActiveBranch(scope.workspaceId(), "SHIFTING/SAMPLE", "owned-feature")).contains(owned);
         List<CiAutofixRunId> polled = store.listNonFinishedIds(Optional.empty(), 10);
         assertThat(polled).containsExactlyInAnyOrder(owned.id(), standalone.id());

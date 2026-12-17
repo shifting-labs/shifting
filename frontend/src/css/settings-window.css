@@ -1239,7 +1239,7 @@
 :root .setw-menu-divider { margin: 4px -4px; background: var(--border); }
 
 /* Sidebar rows: each style as a preview of the rows it draws, chosen like a radio. */
-.setw-rowstyles { display: flex; flex-wrap: wrap; gap: 12px; padding: 0 16px 16px; }
+.setw-rowstyles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 196px), 1fr)); gap: var(--space-3); padding: 0 var(--space-4) var(--space-4); }
 .setw-rowstyle { flex: 1 1 264px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: none; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; }
 .setw-rowstyle:hover { background: var(--accent); }
 .setw-rowstyle.is-current { border-color: var(--foreground); box-shadow: 0 0 0 1px var(--foreground); }

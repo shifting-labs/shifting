@@ -181,10 +181,10 @@ class TestAssistantContext
         when(running.current()).thenReturn(ImmutableList.of(
                 new RunningTask(TASK.id().toString(), "ws1", TASK.title(), "owner/repository", RunningTask.Kind.TASK, TASK.id().toString(), RunningTask.Status.WAITING,
                         NOW.minusSeconds(600), Optional.empty(), OptionalInt.empty(), Optional.empty(), "Codex",
-                        Optional.empty(), Optional.empty(), Optional.empty(), OptionalInt.empty(), Optional.empty(), false),
+                        Optional.empty(), Optional.empty(), Optional.empty(), OptionalInt.empty(), Optional.empty(), false, Optional.empty()),
                 new RunningTask(FINISHED.id().toString(), "ws1", "Get CI green on #31402", "owner/repository", RunningTask.Kind.CI_FIX, "31402", RunningTask.Status.RUNNING,
                         NOW.minusSeconds(60), Optional.empty(), OptionalInt.of(31402), Optional.of("ci-fix"), "Codex",
-                        Optional.empty(), Optional.empty(), Optional.empty(), OptionalInt.empty(), Optional.empty(), false)));
+                        Optional.empty(), Optional.empty(), Optional.empty(), OptionalInt.empty(), Optional.empty(), false, Optional.empty())));
         for (AgentTask task : ImmutableList.of(TASK, ASKING, FINISHED)) {
             when(tasks.find(task.id())).thenReturn(Optional.of(task));
         }

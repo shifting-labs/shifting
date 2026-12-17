@@ -34,7 +34,9 @@ import { isClientWindow } from '../clientWindow';
 import { PartsCard, WorkPlaceCard } from './WorkPlaceCard';
 import { readWorkListOpening, saveWorkListOpening, type WorkListOpening } from '../workListOpening';
 
-const ROW_STYLES: { value: SidebarRowStyle; label: string }[] = [{ value: 'full', label: 'Full' }, { value: 'compact', label: 'Single line' }];
+const ROW_STYLES: { value: SidebarRowStyle; label: string }[] = [
+  { value: 'compact', label: 'Single line' }, { value: 'full', label: 'Full' }, { value: 'detailed', label: 'Detailed' },
+];
 
 const RETENTION_DAYS = [3, 7, 14, 30, 90];
 const RECENT_DAYS = [7, 14, 30, 90];
@@ -172,7 +174,7 @@ export function AppearancePage({ preferences, error, onChange }: {
       </SettingsCard>
       <div className="setw-footnote">System follows your Mac’s appearance.</div>
       <SettingsCard>
-        <SettingsRow title="Sidebar rows" />
+        <SettingsRow title="Sidebar rows" subtitle="Detailed shows the tasks linked to each pull request." />
         <div className="setw-rowstyles" role="radiogroup" aria-label="Sidebar rows">
           {ROW_STYLES.map(option => (
             <button key={option.value} type="button" role="radio" aria-checked={rowStyle === option.value}

@@ -47,6 +47,7 @@ import { OPEN_SETUP, SETUP_CHANGED } from './onboarding/setup';
 import { AgentAvailabilityProvider, useAgentAvailability } from './agents/availability';
 import { useTaskAttention } from './agents/attention';
 import { TaskResultReader } from './agents/RunningTasks';
+import { useWorkingAccess } from './agents/workingAccess';
 import TaskOverview from './agents/TaskOverview';
 import PullsScreen from './pulls/PullsScreen';
 import CalendarPage from './calendar/CalendarPage';
@@ -941,6 +942,11 @@ function AppContent() {
   const taskAttention = useTaskAttention(status === 'ready' && inWorkspace
     ? [{ id: workspace.id, name: '', repository: `${workspace.monitoredOwner}/${workspace.monitoredRepo}` }] : []);
   const tasksWaiting = Object.values(taskAttention.activity).filter(activity => activity.pendingApproval != null).length;
+  const visibleLayer = topLayer ?? pageLayer ?? undefined;
+  const onScreen = page === 'calendar' && visibleLayer === undefined ? calendarScreen
+    : screenRef(visibleLayer, window.location.hash, inWorkspace ? `${workspace.monitoredOwner}/${workspace.monitoredRepo}` : null);
+  useWorkingAccess(status !== 'ready' ? null : visibleLayer?.kind === 'review' ? `review:${visibleLayer.reviewId}`
+    : visibleLayer === undefined && initialCherryPickId !== null ? `cherry:${initialCherryPickId}` : onScreen);
 
   if (status !== 'ready') {
     if (status === 'needs-setup' && setup !== null) return <SetupFlow initial={setup} connected={hostingConnected} revisit={revisitSetup}
@@ -984,10 +990,7 @@ function AppContent() {
     window.location.hash = workspaceRoute(workspaceId);
   };
 
-  const visibleLayer = topLayer ?? pageLayer ?? undefined;
   const layersCovered = appCovered || askActive || pillsActive;
-  const onScreen = page === 'calendar' && visibleLayer === undefined ? calendarScreen
-    : screenRef(visibleLayer, window.location.hash, inWorkspace ? `${workspace.monitoredOwner}/${workspace.monitoredRepo}` : null);
   // Only the tasks tab swaps its whole page for a route-owned task, so clicking that tab with
   // one open returns to the task list instead of doing nothing.
   const taskPageOpen = workspaceTab === 'tasks'
