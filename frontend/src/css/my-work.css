@@ -41,7 +41,7 @@
 :is(.mw-tab, .mw-select, .mw-pr, .mw-next__act, .mw-mark, .mw-merge):focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 
 .mw-tab.is-active {
-  background: var(--accent);
+  background: var(--selection-fill); box-shadow: inset 0 0 0 1px var(--border);
   color: var(--foreground);
 }
 

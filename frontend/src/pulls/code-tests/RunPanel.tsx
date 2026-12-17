@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { moveTab } from '../../tabNavigation';
 import {
   Bot,
   ChevronDown,
@@ -257,10 +258,10 @@ export default function RunPanel({
           {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
         </button>}
         {!embedded && <span className="ct-run__mode"><Play size={14} aria-hidden="true" /> Run</span>}
-        <div className="ct-run__tabs" role="tablist" aria-label="Runs">
+        <div className="ct-run__tabs" role="tablist" aria-label="Runs" onKeyDown={moveTab}>
           {shownTabs.map(item => (
             <div key={item.id} className={`ct-run__tab${item.id === selectedRunId ? ' is-selected' : ''}`}>
-              <button type="button" role="tab" aria-selected={item.id === selectedRunId} className="ct-run__tab-open"
+              <button type="button" role="tab" aria-selected={item.id === selectedRunId} tabIndex={item.id === selectedRunId ? 0 : -1} className="ct-run__tab-open"
                 title={`${item.initiator === 'USER' ? 'You' : 'Review agent'} · ${statusLabel(item.status)} · ${new Date(item.startedAt).toLocaleTimeString()} · scope: ${scopeText(item)}\n${item.command}`}
                 onClick={() => {
                   onSelectRun(item.id);
@@ -315,9 +316,9 @@ export default function RunPanel({
                   aria-label="Show only failed tests" title={failedOnly ? 'Showing only failed tests — click to show all' : 'Show only failed tests'}
                   onClick={() => setFailedOnly(value => !value)}><CircleX size={14} aria-hidden="true" /></button>
                 <span className="ct-run__divider" aria-hidden="true" />
-                <div className="ct-run__subtabs" role="tablist" aria-label="Run result">
+                <div className="ct-run__subtabs" role="tablist" aria-label="Run result" onKeyDown={moveTab}>
                   {(['tests', 'details'] as const).map(tab => (
-                    <button key={tab} type="button" role="tab" aria-selected={subTab === tab} onClick={() => setSubTab(tab)}>
+                    <button key={tab} type="button" role="tab" aria-selected={subTab === tab} tabIndex={subTab === tab ? 0 : -1} onClick={() => setSubTab(tab)}>
                       {tab === 'tests' ? 'Tests' : 'Details'}
                     </button>
                   ))}
@@ -371,9 +372,9 @@ export default function RunPanel({
                     logFollows.current.follows = element.scrollHeight - element.scrollTop - element.clientHeight < 24;
                   }}>
                     {failure !== undefined && failureText !== '' && <>
-                      <div className="ct-run__subtabs ct-run__log-tabs" role="tablist" aria-label="Run log views">
-                        <button type="button" role="tab" aria-selected={failureShown} onClick={() => setShowOutput(false)}>Failure</button>
-                        <button type="button" role="tab" aria-selected={!failureShown} onClick={() => setShowOutput(true)}>Output</button>
+                      <div className="ct-run__subtabs ct-run__log-tabs" role="tablist" aria-label="Run log views" onKeyDown={moveTab}>
+                        <button type="button" role="tab" aria-selected={failureShown} tabIndex={failureShown ? 0 : -1} onClick={() => setShowOutput(false)}>Failure</button>
+                        <button type="button" role="tab" aria-selected={!failureShown} tabIndex={!failureShown ? 0 : -1} onClick={() => setShowOutput(true)}>Output</button>
                       </div>
                       {failureShown && <div className="ct-run__failure" aria-label="Test failure details">
                         <strong>{failure.name}</strong><pre>{failureText}</pre>

@@ -43,7 +43,7 @@
 }
 
 .upfront__tab:hover { background: var(--fill); color: var(--foreground); }
-.upfront__tab.is-on { background: var(--accent); color: var(--foreground); }
+.upfront__tab.is-on { background: var(--selection-fill); box-shadow: inset 0 0 0 1px var(--border); color: var(--foreground); }
 .upfront__bar :is(.upfront__tab, .upfront__undo, .upfront__handoff):focus-visible,
 .upfront-next:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .upfront__tab-count { font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }

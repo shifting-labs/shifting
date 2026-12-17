@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { moveTab } from '../tabNavigation';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { plural } from '@shifting/ui/displayText';
@@ -208,9 +209,9 @@ export default function AttentionList({
               setOpenOnly(next);
               try { window.localStorage.setItem(OPEN_ONLY_KEY, String(next)); } catch { /* the toggle still works for this visit */ }
             }}>Open only</button>
-          <div className="atn-filters" role="tablist" aria-label="Filter what needs attention">
+          <div className="atn-filters" role="tablist" aria-label="Filter what needs attention" onKeyDown={moveTab}>
             {filters.map(id => (
-              <button key={id} type="button" role="tab" aria-selected={filter === id}
+              <button key={id} type="button" role="tab" aria-selected={filter === id} tabIndex={filter === id ? 0 : -1}
                 className={`atn-filter${filter === id ? ' is-active' : ''}`} onClick={() => setFilter(id)}>
                 {id === 'all' ? 'All' : ATTENTION_SOURCES[id].filter}
               </button>

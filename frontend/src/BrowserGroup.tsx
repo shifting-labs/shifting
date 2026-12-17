@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { moveTab } from './tabNavigation';
 import { useEffect, useState, type DragEvent } from 'react';
 import { Button } from '@shifting/ui/slate';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
@@ -104,7 +105,7 @@ export function GroupRail({ group, activeId, menuOf, onMenuOf: setMenuOf, removi
   return <nav className="group-rail" aria-label={`${space.name} pages`}>
     <span className="group-rail__name" title={space.name}>{space.name}</span>
     <span className="group-rail__sep" aria-hidden="true" />
-    <div className="group-rail__pages" role="tablist" aria-orientation="vertical">
+    <div className="group-rail__pages" role="tablist" aria-orientation="vertical" aria-label="Pages" onKeyDown={moveTab}>
       {pages.map(tab => {
         const name = groupPageName(tab);
         const state = groupPageState(tab);
@@ -112,7 +113,7 @@ export function GroupRail({ group, activeId, menuOf, onMenuOf: setMenuOf, removi
         const on = tab.id === activeId;
         const words = [name, PAGE_TYPES[tab.type].label, state === null ? null : STATE_LABEL[state], unread > 0 ? `${unread} new` : null].filter(Boolean).join(' · ');
         return <span key={tab.id} className="group-rail__tile">
-          <button type="button" role="tab" aria-selected={on} aria-label={words} title={words}
+          <button type="button" role="tab" aria-selected={on} tabIndex={on ? 0 : -1} aria-label={words} title={words}
             className={`group-rail__page${on ? ' is-on' : ''}${unread > 0 ? ' is-unread' : state === 'signed-out' ? ' is-out' : ''}`}
             onClick={() => run(window.bridge.selectInAppBrowserTab(tab.id))}
             onContextMenu={event => { event.preventDefault(); setMenuOf(tab.id); }}>
@@ -128,7 +129,7 @@ export function GroupRail({ group, activeId, menuOf, onMenuOf: setMenuOf, removi
       })}
       {loose.map(tab => {
         const words = `${looseName(tab)} · Not added`;
-        return <button key={tab.id} type="button" role="tab" aria-selected={tab.id === activeId} aria-label={words} title={words}
+        return <button key={tab.id} type="button" role="tab" aria-selected={tab.id === activeId} tabIndex={tab.id === activeId ? 0 : -1} aria-label={words} title={words}
           className={`group-rail__page is-loose${tab.id === activeId ? ' is-on' : ''}`} onClick={() => run(window.bridge.selectInAppBrowserTab(tab.id))}>
           <PageIcon tab={tab} />
         </button>;

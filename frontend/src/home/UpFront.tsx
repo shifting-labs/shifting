@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { moveTab } from '../tabNavigation';
 import { Button } from '@shifting/ui/slate';
 import Avatar from '../Avatar';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -738,9 +739,9 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
 
   const bar = (
     <div className="upfront__bar">
-      <div className="upfront__tabs" role="tablist" aria-label="Up front">
+      <div className="upfront__tabs" role="tablist" aria-label="Up front" onKeyDown={moveTab}>
         {tabs.map(each => (
-          <button key={each.id} type="button" role="tab" aria-selected={tab === each.id} className={`upfront__tab is-${each.id}${tab === each.id ? ' is-on' : ''}`}
+          <button key={each.id} type="button" role="tab" aria-selected={tab === each.id} tabIndex={tab === each.id ? 0 : -1} className={`upfront__tab is-${each.id}${tab === each.id ? ' is-on' : ''}`}
             title={each.tip} onClick={() => pick(each.id)}>
             {each.label}
             {each.count !== null && <span className="upfront__tab-count">{each.count}</span>}

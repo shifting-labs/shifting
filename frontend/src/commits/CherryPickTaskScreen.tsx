@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { moveTab } from '../tabNavigation';
 import { Button } from '@shifting/ui/slate';
 import { Check, CircleAlert, CornerDownRight, Plus, RotateCw, X } from 'lucide-react';
 import { useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
@@ -304,9 +305,9 @@ function PanelHead({ execution, rounds, pull, waits, held, busy, tab, onTab, onA
           </div>
         )}
       </div>
-      <div className="cpt-tabs" role="tablist" aria-label="Cherry-pick views">
+      <div className="cpt-tabs" role="tablist" aria-label="Cherry-pick views" onKeyDown={moveTab}>
         {tabs.map(entry => (
-          <button key={entry.id} type="button" role="tab" aria-selected={tab === entry.id} className={`cpt-tab${tab === entry.id ? ' is-active' : ''}`}
+          <button key={entry.id} type="button" role="tab" aria-selected={tab === entry.id} tabIndex={tab === entry.id ? 0 : -1} className={`cpt-tab${tab === entry.id ? ' is-active' : ''}`}
             onClick={() => onTab(entry.id)}>
             <span className={`cpt-dot ${entry.tone}`} aria-hidden="true" />{entry.label}<span className="cpt-tab__count">{entry.count}</span>
           </button>

@@ -282,7 +282,7 @@ describe('watched repository workspace UI', () => {
 
     expect(pulls).toContain('aria-label="Search pull requests by title, number, or author"');
     expect(issues).toContain('aria-label="Source"');
-    expect(issues).toContain('aria-selected="true">GitHub');
+    expect(issues).toContain('aria-selected="true" tabindex="0">GitHub');
     expect(issues).toContain('aria-label="Filters"');
     expect(issues).not.toContain('Open issues');
   });

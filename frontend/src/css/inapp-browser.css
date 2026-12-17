@@ -456,7 +456,8 @@
   padding-left: var(--window-row-inset);
 }
 .zoom-card.is-full .pull-detail__header--tabs { padding-block: var(--space-1); }
-.zoom-card.is-full :is(.agt-screen-head.is-topbar, .tb-panel:not(.pull-detail__bar)) { height: var(--window-row-height); min-height: var(--window-row-height); }
+.zoom-card.is-full .agt-screen-head.is-topbar { height: var(--window-row-height); min-height: var(--window-row-height); }
+.zoom-card.is-full .tb-task .tb-panel { min-height: calc(var(--window-row-height) - var(--divider-width)); }
 .browser-rail button { font: inherit; color: inherit; border: 0; cursor: pointer; background: transparent; }
 .browser-rail button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .browser-rail__action { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 32px; border-radius: var(--left-nav-row-radius); flex-shrink: 0; }

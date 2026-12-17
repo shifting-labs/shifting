@@ -893,8 +893,10 @@ async function groupRail() {
     assert(tiles.every(tile => !/\d/.test(tile.textContent ?? '')), 'No tile shows a number');
     assert(getComputedStyle(tiles[1]).boxShadow !== 'none', 'The ring is drawn');
     assert(element('.group-rail__count').textContent === '4 of 8', 'The rail counts its pages against the limit');
-    tiles[1].click();
-    assert(browser.actions.at(-1) === 'select north', 'A tile opens its page');
+    assert(tiles.filter(tile => tile.tabIndex === 0).length === 1 && tiles[0].tabIndex === 0, 'Only the active page is in the Tab order');
+    tiles[0].focus();
+    tiles[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    assert(document.activeElement === tiles[1] && browser.actions.at(-1) === 'select north', 'Down moves to and opens the next page');
     button('Type: Slack, Live. Change the type').click();
     await settle();
     assert(!browser.mounted(), 'The type menu covers the page, so the native page comes down');

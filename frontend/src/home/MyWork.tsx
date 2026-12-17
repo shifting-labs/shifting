@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { moveTab } from '../tabNavigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -103,9 +104,9 @@ export function AllMyWork({ items, onDecision, tabsHost = null }: {
 
 function SourceTabs({ source, onSource }: { source: 'all' | WorkSource; onSource: (source: 'all' | WorkSource) => void }) {
   return (
-    <div className="mw-tabs" role="tablist" aria-label="Filter my work by source">
+    <div className="mw-tabs" role="tablist" aria-label="Filter my work by source" onKeyDown={moveTab}>
       {FILTERS.map(id => (
-        <button key={id} type="button" role="tab" aria-selected={source === id}
+        <button key={id} type="button" role="tab" aria-selected={source === id} tabIndex={source === id ? 0 : -1}
           className={`mw-tab${source === id ? ' is-active' : ''}`} onClick={() => onSource(id)}>
           {id === 'all' ? 'All' : WORK_SOURCES[id].filter}
         </button>

@@ -63,7 +63,8 @@ function AskBox({ target, caret }: {
   // the page under a card taller than the window.
   useLayoutEffect(() => {
     const box = input.current;
-    if (caret.current) box?.focus({ preventScroll: true });
+    // A tab can reveal the first card after Home mounts. Keep arrow navigation on that tab.
+    if (caret.current && !document.activeElement?.matches('.home-top [role="tab"]')) box?.focus({ preventScroll: true });
     return () => { caret.current = document.activeElement === box && askDraft(id).text === ''; };
   }, [caret, id]);
   const holds = draft.text.trim() !== '' || draft.line !== '' || dictating;

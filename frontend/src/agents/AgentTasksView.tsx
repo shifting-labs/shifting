@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 
+import { moveTab } from '../tabNavigation';
 import { Button } from '@shifting/ui/slate';
 import { AgentSetupNotice, useAgentAvailability } from './availability';
 import { TaskShortcuts } from './TaskShortcuts';
@@ -1263,7 +1264,7 @@ export function AgentTaskList({
         <div className="agt-type-tabs">
           <div className="agt-tasks-head">
             <h1>Tasks</h1>
-            <div className="agt-tabs" role="tablist" aria-label="Task lists">
+            <div className="agt-tabs" role="tablist" aria-label="Task lists" onKeyDown={moveTab}>
               {([
                 ['active', 'Active', tasks.length - archivedCount + items.length, undefined],
                 ['archived', 'Archived', archivedCount, 'Tasks marked complete archive after 7 days. Idle tasks archive based on their pull request status.'],
@@ -1272,7 +1273,7 @@ export function AgentTaskList({
                   key={id}
                   type="button"
                   role="tab"
-                  aria-selected={tab === id}
+                  aria-selected={tab === id} tabIndex={tab === id ? 0 : -1}
                   data-task-list={id}
                   title={hint}
                   className={`agt-tab${tab === id ? ' is-active' : ''}`}
@@ -1288,7 +1289,7 @@ export function AgentTaskList({
               </button>
             )}
           </div>
-          <div className="agt-type-tabs__list" role="tablist" aria-label="Task types">
+          <div className="agt-type-tabs__list" role="tablist" aria-label="Task types" onKeyDown={moveTab}>
             {TYPE_TABS.map((key) => {
               const matching = shelf.filter(item => inType(item, key));
               const count = key === 'linked' ? linkedShelf.length : matching.length;
@@ -1296,7 +1297,7 @@ export function AgentTaskList({
                 key={key}
                 type="button"
                 role="tab"
-                aria-selected={type === key}
+                aria-selected={type === key} tabIndex={type === key ? 0 : -1}
                 className={`agt-type-tab${type === key ? ' is-active' : ''}`}
                 onClick={() => switchType(key)}
               >
