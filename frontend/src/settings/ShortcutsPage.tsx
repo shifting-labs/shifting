@@ -35,7 +35,7 @@ const SCOPED_SHORTCUTS: { title: string; rows: { label: string; keys: string; de
     { label: 'Previous / next Assistant card', keys: '← / →', detail: 'When a card or its group is focused; Tab switches expanded groups.' },
   ] },
   { title: 'Recent search', rows: [
-    { label: 'Switch items / words', keys: 'Tab' },
+    { label: 'Switch Items / Words', keys: '← / →', detail: 'Press Tab from the search field to focus the current mode.' },
     { label: 'Select a result', keys: '↑ / ↓', detail: 'Control-P and Control-N also move through results.' },
     { label: 'Open the selected result', keys: 'Enter' },
     { label: 'Copy its link or text', keys: '⌘C' },

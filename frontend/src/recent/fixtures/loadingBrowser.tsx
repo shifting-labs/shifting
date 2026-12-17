@@ -21,8 +21,10 @@ import RecentPalette from '../RecentPalette';
 import { isoDay, shiftDay } from '../model';
 import { recentItemTarget } from '../routes';
 import { useRecentTouch } from '../useRecentTouch';
-import { assert, changeInput, settle, element } from '../../fixtures/harness';
+import { assert, button, changeInput, settle, element, until } from '../../fixtures/harness';
 import { errorMessage } from '../../errorMessage';
+
+declare function pressRecentKey(key: string, shift?: boolean): Promise<void>;
 
 type DayPage = Awaited<ReturnType<Window['bridge']['fetchRecent']>>;
 type Pending = { query: RecentFilterQuery; resolve: (page: DayPage) => void; reject: (error: Error) => void };
@@ -101,6 +103,42 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         assert(queued !== null && merged !== null && open !== null, 'Each surface must identify all three PR states');
         assert(new Set([queued, merged, open].map(icon => getComputedStyle(icon).color)).size === 3, 'Queue, merged, and open icons need distinct colours');
       }
+    }
+    finally { flushSync(() => root.unmount()); host.remove(); }
+  });
+  await check('tabs through search modes and scopes without opening a result', async view => {
+    const page = dayPage(today, 1);
+    await view.resolve(0, page);
+    Object.defineProperty(window, 'bridge', { value: { ...window.bridge, searchRecent: async () => page.rows, searchRecentWords: async () => [] }, configurable: true });
+    const opener = element<HTMLButtonElement>('.rc-range', view.host);
+    opener.focus();
+    const host = document.createElement('div');
+    view.host.append(host);
+    const root = createRoot(host);
+    let opened = false;
+    try {
+      flushSync(() => root.render(<RecentPalette onClose={() => root.render(null)} onOpenRow={() => { opened = true; }} onOpenWordHit={() => { opened = true; }} />));
+      const input = element<HTMLInputElement>('.rc-palette__input', host);
+      const items = button('Items', host);
+      const words = button('Words', host);
+      await until(() => document.activeElement === input && host.querySelector('.rc-item') !== null, 'Search starts in the input');
+      await pressRecentKey('Tab');
+      await until(() => document.activeElement === items && words.tabIndex === -1, 'Tab focuses the selected mode');
+      await pressRecentKey('Enter');
+      await pressRecentKey('Right');
+      await until(() => document.activeElement === words && words.tabIndex === 0 && items.tabIndex === -1, 'The right arrow selects Words');
+      assert(!opened, 'Enter on the mode must not open the highlighted result');
+      await pressRecentKey('Tab');
+      await until(() => document.activeElement === button('All', host), 'The next Tab reaches the scopes');
+      await pressRecentKey('Tab');
+      await until(() => document.activeElement === button('Comments', host), 'Tab reaches individual scopes');
+      await pressRecentKey('Enter');
+      await until(() => button('Comments', host).getAttribute('aria-pressed') === 'true', 'Enter selects the focused scope');
+      await pressRecentKey('Tab', true);
+      await pressRecentKey('Tab', true);
+      await until(() => document.activeElement === words, 'Shift+Tab returns through the scopes to Words');
+      await pressRecentKey('Escape');
+      await until(() => document.activeElement === opener && !host.querySelector('dialog'), 'Escape closes search and restores focus');
     }
     finally { flushSync(() => root.unmount()); host.remove(); }
   });

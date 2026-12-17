@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { moveTab } from '../tabNavigation';
 import { Button } from '@shifting/ui/slate';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { clock } from '@shifting/ui/displayText';
@@ -301,9 +302,9 @@ export default function RecentPage({ active = true, onOpenRow }: {
           </div>
         </div>
         <div className="rc-filters">
-            <span className="rc-seg" role="tablist" aria-label="Kind">
+            <span className="rc-seg" role="tablist" aria-label="Kind" onKeyDown={moveTab}>
               {KIND_OPTIONS.map(option => (
-                <button key={option.label} type="button" role="tab" aria-selected={type === option.type} className="rc-seg__item"
+                <button key={option.label} type="button" role="tab" aria-selected={type === option.type} tabIndex={type === option.type ? 0 : -1} className="rc-seg__item"
                   onClick={() => pickType(option.type)}>{option.label}</button>
               ))}
             </span>

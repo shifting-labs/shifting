@@ -12,10 +12,11 @@
  * limitations under the License.
  */
 import { History, MessageSquare, Search, SquareTerminal } from 'lucide-react';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import '../css/recent.css';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { PullRequestStateIcon, pullRequestState } from '../pulls/PullRequestStateIcon';
+import { moveTab } from '../tabNavigation';
 import type { RecentChangeDto, RecentRowDto, RecentWordHitDto } from '../types';
 import { useModalDialog } from '../useModalDialog';
 import { groupForPalette, highlightParts, isoDay, rememberSearch, roleTone, rowMarkdown, TYPE_ICON, type PaletteGroup } from './model';
@@ -78,6 +79,7 @@ export default function RecentPalette({
   onOpenRow: (row: RecentRowDto) => void;
   onOpenWordHit: (hit: RecentWordHitDto) => void;
 }) {
+  const panelId = useId();
   const [mode, setMode] = useState<Mode>('items');
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState<Scope>('ALL');
@@ -93,8 +95,6 @@ export default function RecentPalette({
   const listRef = useRef<HTMLDivElement>(null);
   const searching = query.trim() !== '';
   const idle = mode === 'words' && !searching;
-
-  useEffect(() => { inputRef.current?.focus(); }, []);
 
   useEffect(() => {
     window.bridge.fetchRecentChanges()
@@ -175,11 +175,6 @@ export default function RecentPalette({
 
   const dialog = useModalDialog(inputRef);
   const handleKey = (event: React.KeyboardEvent) => {
-    if (event.key === 'Tab') {
-      event.preventDefault();
-      setMode(current => (current === 'items' ? 'words' : 'items'));
-      return;
-    }
     if (event.key === 'ArrowDown' || (event.key === 'n' && event.ctrlKey)) {
       event.preventDefault();
       setActive(index => (count === 0 ? 0 : (index + 1) % count));
@@ -218,7 +213,7 @@ export default function RecentPalette({
   return (
     <dialog ref={dialog} className="rc-palette" onCancel={event => { event.preventDefault(); onClose(); }} onMouseDown={event => {
       if (event.target === event.currentTarget) onClose();
-    }} role="dialog" aria-label="Recent" aria-modal="true" onKeyDown={handleKey}>
+    }} role="dialog" aria-label="Recent" aria-modal="true">
         <div className="rc-palette__head">
           <Search size={16} aria-hidden="true" />
           <input
@@ -228,12 +223,13 @@ export default function RecentPalette({
             placeholder={mode === 'items' ? 'Search recent items…' : 'Search what you wrote…'}
             aria-label={mode === 'items' ? 'Narrow recent items' : 'Search your own words'}
             onChange={event => setQuery(event.target.value)}
+            onKeyDown={handleKey}
           />
-          <span className="rc-modes" role="tablist">
-            <button type="button" role="tab" aria-selected={mode === 'items'}
-              className={mode === 'items' ? 'is-active' : ''} onClick={() => setMode('items')}>Items</button>
-            <button type="button" role="tab" aria-selected={mode === 'words'}
-              className={mode === 'words' ? 'is-active' : ''} onClick={() => setMode('words')}>Words</button>
+          <span className="rc-modes" role="tablist" aria-label="Search mode" onKeyDown={moveTab}>
+            {([['items', 'Items'], ['words', 'Words']] as const).map(([key, label]) => (
+              <button key={key} type="button" role="tab" id={`${panelId}-${key}`} aria-controls={panelId} aria-selected={mode === key}
+                tabIndex={mode === key ? 0 : -1} className={mode === key ? 'is-active' : ''} onClick={() => setMode(key)}>{label}</button>
+            ))}
           </span>
         </div>
         {mode === 'words' && (
@@ -250,7 +246,7 @@ export default function RecentPalette({
             })}
           </div>
         )}
-        <div className="rc-palette__list" ref={listRef}>
+        <div className="rc-palette__list" ref={listRef} id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${mode}`}>
           {mode === 'items' && itemEntries.map(({ group, item: row }, index) => (
             <Fragment key={row.id}>
               {startsGroup(itemEntries, index) && <GroupHeading group={group} />}
@@ -294,7 +290,7 @@ export default function RecentPalette({
           <span>↑↓ Navigate</span>
           <span>↵ {mode === 'items' ? 'Open' : activeHit?.kind === 'TASK_PROMPT' ? 'Open task' : 'Jump to comment'}</span>
           <span>⌘C Copy</span>
-          <span>⇥ {mode === 'items' ? 'Words' : 'Items'}</span>
+          <span>⇥ ←→ Mode</span>
           <span>{mode === 'words' && searching ? `${count} ${count === 1 ? 'result' : 'results'}` : 'esc Close'}</span>
         </div>
     </dialog>
@@ -336,7 +332,7 @@ function ItemRow({ row, change, active, onHover, onOpen }: {
   const source = row.type === 'JIRA' ? row.subtitle : row.repo;
   return (
     <button type="button" className={`rc-item${active ? ' is-active' : ''}`}
-      onMouseMove={onHover} onClick={onOpen}>
+      onFocus={onHover} onMouseMove={onHover} onClick={onOpen}>
       {row.type === 'PULL_REQUEST'
         ? <PullRequestStateIcon pullRequest={row.pullRequest} size={16} className="rc-glyph" />
         : <Icon className={`rc-glyph is-${roleTone(row)}`} size={16} aria-hidden="true" />}
@@ -369,7 +365,7 @@ function WordRow({ hit, active, onHover, onOpen }: {
   const where = hit.title ?? hit.repo;
   return (
     <button type="button" className={`rc-item${active ? ' is-active' : ''}`}
-      onMouseMove={onHover} onClick={onOpen}>
+      onFocus={onHover} onMouseMove={onHover} onClick={onOpen}>
       <Icon className="rc-glyph is-quiet" size={16} aria-hidden="true" />
       <span className="rc-item__body">
         <span className="rc-word__sentence">

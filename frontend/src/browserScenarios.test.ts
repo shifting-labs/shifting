@@ -91,7 +91,7 @@ testBrowserScenarios([
   },
   {
     name: 'preserves Recent across navigation and loads pages without redundant requests in Chromium',
-    expected: 13, timeout: 30_000,
+    expected: 14, timeout: 30_000,
     fixture: {
       prefix: 'shifting-recent-loading-',
       entry: 'src/recent/fixtures/loadingBrowser.tsx',
@@ -99,6 +99,17 @@ testBrowserScenarios([
       styles: true,
       width: 1100,
       height: 600,
+      preload: `const {contextBridge, ipcRenderer} = require('electron');
+        contextBridge.exposeInMainWorld('pressRecentKey', (key, shift) => ipcRenderer.invoke('test:recent-key', key, shift));`,
+      setup: `ipcMain.handle('test:recent-key', (event, keyCode, shift) => {
+        const key = {keyCode, modifiers: shift ? ['shift'] : []};
+        event.sender.sendInputEvent({ type: 'keyDown', ...key });
+        if (keyCode === 'Enter') event.sender.sendInputEvent({ type: 'char', keyCode: '\\r' });
+        event.sender.sendInputEvent({ type: 'keyUp', ...key });
+      });`,
+      body: `window.webContents.debugger.attach('1.3');
+        await window.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+        const results = await window.webContents.executeJavaScript('RecentLoadingTests.run()');`,
     },
   },
   {
