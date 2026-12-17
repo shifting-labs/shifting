@@ -1422,7 +1422,7 @@ export function PullDetailHeader({
   }, []);
   return (
     <header ref={head} className={`pull-detail__header pull-detail__header--bar${narrow ? ' is-narrow' : ''}`}>
-      <div className={`tb-panel pull-detail__bar${tab === 'overview' && detail !== null ? ' is-overview' : ''}`}>
+      <div className="tb-panel pull-detail__bar">
         {pr !== null && <>
           <RepoCrumb repo={pr.repo} label={pr.repo.split('/')[1]} size={16} radius={4} className="tb-repo" />
           <span className="tb-slash" aria-hidden="true">/</span>

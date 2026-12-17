@@ -242,11 +242,9 @@
 .tb-star { display: contents; }
 @container (max-width: 600px) {
   .pull-detail__bar { gap: 2px; }
-  .pull-detail__bar .tb-sep,
-  .pull-detail__bar:not(.is-overview) :is(.tb-slash, .tb-repo > span:last-child) { display: none; }
-  .pull-detail__bar:not(.is-overview) .tb-repo { flex: none; justify-content: center; min-width: 28px; margin-left: 0; }
-  .pull-detail__bar:not(.is-overview) .tb-title-host { margin-left: 0; }
-  .pull-detail__bar.is-overview .tb-repo { max-width: 100px; }
+  .pull-detail__bar :is(.tb-sep, .tb-slash, .tb-repo > span:last-child) { display: none; }
+  .pull-detail__bar .tb-repo { flex: none; justify-content: center; min-width: 28px; margin-left: 0; }
+  .pull-detail__bar .tb-title-host { margin-left: 0; }
 }
 @container (max-width: 520px) {
   .pull-detail__bar .tb-star { display: none; }

@@ -120,9 +120,6 @@ button.tb-split:hover { background: var(--accent); }
 .pull-detail__bar { flex-wrap: wrap; height: auto; padding-block: 4px; border-bottom: 0; }
 .pull-detail__bar .tb-title-host { flex: 1 1 92px; min-width: 92px; }
 .pull-detail__bar:not(:has(button, .tb-repo)) { display: none; }
-/* On the first tab the heading already shows the full title. Keep it in the menu's accessible name. */
-.pull-detail__bar.is-overview .tb-title > span:first-child { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; }
-.pull-detail__bar.is-overview .tb-title__suffix { color: var(--foreground); }
 .pull-detail__bar .rel-switcher-host { flex-shrink: 0; }
 .pull-detail__bar .tb-title-host ~ .tb-gap { flex: none; }
 .tb-title__suffix { flex: none; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }

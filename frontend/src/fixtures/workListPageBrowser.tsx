@@ -177,6 +177,8 @@ export async function run(): Promise<{ name: string }[]> {
       }
       if (list) assert(reachable(element('.work-filter input', list)), 'The list takes clicks alongside the card');
       const title = element('.tb-title', card);
+      const titleText = element('span:first-child', title);
+      assert(titleText.textContent === titles[7] && reachable(titleText), 'The Pull request tab shows the title in the top bar');
       assert(title.scrollWidth <= title.clientWidth + 1 && reachable(title), 'The pull request number and menu arrow fit');
       const link = button('Copy pull request link', card);
       assert(reachable(link) && element('.pr-overview__number', card).textContent === '', 'Copy stays visible without repeating the number');
