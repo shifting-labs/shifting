@@ -173,11 +173,11 @@ public class IssueDevelopmentService
     }
 
     /** Publication is verified by the delivery coordinator. Only its original source may receive the update. */
-    public void pullRequestPublished(String taskId, PullRequestIdentity pull, Supplier<String> description)
+    public void pullRequestPublished(String taskId, PullRequestIdentity pull)
     {
         workItems.publishedPullRequest(taskId, pull).ifPresent(attempt -> {
             if (attempt.jiraSource().isPresent() && attempt.updates().map(PullRequestUpdates::commentOnPublish).orElse(true)) {
-                jira.pullRequestPublished(taskId, pull.url(), description);
+                jira.pullRequestPublished(taskId, pull.url());
             }
             if (attempt.issueSource().isPresent() && attempt.updates().filter(PullRequestUpdates::commentOnPublish).isPresent()) {
                 workItems.forTask(taskId).ifPresent(item -> comment(item, attempt, "published", pull.url()));

@@ -183,7 +183,7 @@ function JiraLaunchContent({ issue, workspace, launch, draft, replaces, send, on
   return <dialog ref={dialog} aria-label={`Develop ${issue.key}`} className="jira-launch" onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
     <header><h2>Develop {issue.key}</h2><span className="jira-spacer" /><Button variant="ghost" size="icon-sm" type="button" className="sh-iconbtn" aria-label="Refresh development source" title="Refresh ticket context" disabled={busy || refreshing} onClick={() => { void refresh(); }}><RefreshCw size={16} /></Button><Button variant="ghost" size="icon-sm" type="button" className="sh-iconbtn" aria-label="Close development" disabled={busy} onClick={onClose}><X size={16} /></Button></header>
     <p>{issue.title}</p><JiraWorkspaceBadge workspace={workspace} />
-    {launch === undefined && <p className="jira-muted">Starting moves a To Do ticket to In Progress. When this task publishes a PR, Shifting comments on Jira with its link and approach.</p>}
+    {launch === undefined && <p className="jira-muted">Starting moves a To Do ticket to In Progress. When this task publishes a PR, Shifting posts the link and a short status update on Jira.</p>}
     {error && <div className="ws-error" role="alert">{error}</div>}
     <JiraLaunchComposer key={workspace.id} issue={issue} workspaceId={workspace.id} launch={launch} draft={draft} replaces={replaces} send={send} refreshing={refreshing} onBusy={setBusy} />
   </dialog>;

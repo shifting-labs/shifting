@@ -139,7 +139,7 @@ class TestIssueDevelopmentService
         String id = taskId.toString();
         linked.set(new IssueTask(id, "workspace", SOURCE, Optional.empty(), NOW));
         PullRequestIdentity pull = publication(Optional.of(SOURCE), Optional.empty(), true);
-        service.pullRequestPublished(id, pull, () -> "Private notes");
+        service.pullRequestPublished(id, pull);
         service.pullRequestEnded("workspace", "work", "upstream/repo#9", pull.url(), false);
         service.pullRequestEnded("workspace", "work", "upstream/repo#8", pull.url(), true);
         linked.set(null);
@@ -157,9 +157,7 @@ class TestIssueDevelopmentService
         JiraIssueSource ticket = new JiraIssueSource("site", "cloud", "1", "DEMO-1", "https://example.net/browse/DEMO-1", "Filters", "", NOW);
         when(tickets.findBySource("cloud", "1")).thenReturn(Optional.of(new JiraIssueTask(id, "workspace", ticket, "Implement", NOW)));
         PullRequestIdentity pull = publication(Optional.empty(), Optional.of(ticket), false);
-        service.pullRequestPublished(id, pull, () -> {
-            throw new AssertionError("Unexpected publication");
-        });
+        service.pullRequestPublished(id, pull);
         verifyNoInteractions(jira);
         when(workItems.beginComment(any(), anyString(), anyString())).thenReturn(true, false);
         service.pullRequestEnded("workspace", "work", "upstream/repo#8", pull.url(), false);

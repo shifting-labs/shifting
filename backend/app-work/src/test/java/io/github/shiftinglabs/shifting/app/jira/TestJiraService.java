@@ -46,6 +46,7 @@ import io.github.shiftinglabs.shifting.integration.jira.impl.JiraCache;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
@@ -243,17 +244,21 @@ class TestJiraService
         doReturn(json("{\"id\":\"55\"}")).when(remote).request(eq("connection"), eq("cloud"), eq("/rest/api/3/issue/1001/comment"), eq("POST"), any());
         cache.write("connection.cloud.issue.1001", ticketIssue("connection"));
         String url = "https://github.com/owner/repository/pull/7";
-        jira.pullRequestPublished("task", url, () -> "Keep selections stable by retaining their identifiers while refreshing the list.");
-        jira.pullRequestPublished("task", url, () -> { throw new AssertionError("a posted summary must not be regenerated"); });
-        verify(remote, times(1)).request(eq("connection"), eq("cloud"), eq("/rest/api/3/issue/1001/comment"), eq("POST"), any());
-        assertThat(saved.values()).anySatisfy(value -> assertThat(value).contains("ENG-7", url, "retaining their identifiers"));
+        jira.pullRequestPublished("task", url);
+        jira.pullRequestPublished("task", url);
+        ArgumentCaptor<Optional<Object>> request = ArgumentCaptor.captor();
+        verify(remote).request(eq("connection"), eq("cloud"), eq("/rest/api/3/issue/1001/comment"), eq("POST"), request.capture());
+        JsonNode body = mapper.valueToTree(request.getValue().orElseThrow()).path("body");
+        assertThat(body.findValuesAsText("text")).containsExactly("I opened a PR to address this issue. Work is still in progress, and I’m waiting for review.");
+        assertThat(body.findValuesAsText("url")).containsExactly(url);
+        assertThat((String.join(" ", body.findValuesAsText("text")) + " " + url).split("\\s+")).hasSizeLessThanOrEqualTo(80);
         when(tasks.findBySource("cloud", "1001")).thenReturn(Optional.empty());
-        jira.pullRequestPublished("task", "https://github.com/owner/repository/pull/8", () -> { throw new AssertionError("unlinked task"); });
+        jira.pullRequestPublished("task", "https://github.com/owner/repository/pull/8");
         verify(remote, times(1)).request(eq("connection"), eq("cloud"), eq("/rest/api/3/issue/1001/comment"), eq("POST"), any());
     }
 
     @Test
-    void uncertainCommentIsNotPostedAgainAndRetainsItsOriginalSummary()
+    void uncertainCommentIsNotPostedAgain()
     {
         JiraIssueSource source = new JiraIssueSource("connection", "cloud", "1001", "ENG-7", ticketIssue("connection").url(), "A ticket", "", UPDATED);
         JiraIssueTask link = new JiraIssueTask("task", "workspace", source, "Implement", UPDATED);
@@ -263,9 +268,8 @@ class TestJiraService
                 .thenThrow(new IllegalStateException("Connection lost"));
         cache.write("connection.cloud.issue.1001", ticketIssue("connection"));
         String url = "https://github.com/owner/repository/pull/7";
-        assertThatThrownBy(() -> jira.pullRequestPublished("task", url, () -> "Original plan")).hasMessageContaining("Connection lost");
-        assertThatThrownBy(() -> jira.pullRequestPublished("task", url, () -> { throw new AssertionError("summary must stay frozen on retry"); }))
-                .hasMessageContaining("unknown result");
+        assertThatThrownBy(() -> jira.pullRequestPublished("task", url)).hasMessageContaining("Connection lost");
+        assertThatThrownBy(() -> jira.pullRequestPublished("task", url)).hasMessageContaining("unknown result");
         verify(remote, times(1)).request(eq("connection"), eq("cloud"), eq("/rest/api/3/issue/1001/comment"), eq("POST"), any());
     }
 

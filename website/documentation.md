@@ -2144,8 +2144,8 @@ GitLab activity comes from your watched GitLab projects.
 
 Starting development moves a **To Do** ticket to **In Progress**. If Jira requires
 fields or a workflow choice, change its status first and retry. After the task
-publishes its PR, Shifting posts the PR link and a brief excerpt of its plan and
-approach on Jira by default. In **Start task**, you can turn this off or
+publishes its PR, Shifting posts a link on Jira and says the work is still
+in progress and waiting for review. In **Start task**, you can turn this off or
 request a separate comment when the PR merges or closes. Repeated pushes do not add
 duplicate comments.
 

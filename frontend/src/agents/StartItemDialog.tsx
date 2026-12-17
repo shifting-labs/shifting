@@ -122,7 +122,7 @@ export function StartItemDialog({ itemRef, title, allowEdit = false, onStart, on
               <strong>{jira ? 'Jira' : 'Issue'} · {options.label}</strong>
               {jira && <small>Starting moves a To Do ticket to In Progress.</small>}
               <label><input type="checkbox" checked={draft.publish} onChange={event => setDraft({ ...draft, publish: event.target.checked })} />
-                {jira ? 'Comment with the PR link and summary when published' : 'Comment with the PR link when published'}</label>
+                {jira ? 'Comment with the PR link and a short status update when published' : 'Comment with the PR link when published'}</label>
               <label><input type="checkbox" checked={draft.closed} onChange={event => setDraft({ ...draft, closed: event.target.checked })} />Comment when the PR merges or closes</label>
               <label className={field}><span>{jira ? 'Move ticket to ' + (rule?.status ?? 'Done') : 'Close issue'}</span>
                 <select value={rule?.mode ?? 'OFF'} onChange={event => {

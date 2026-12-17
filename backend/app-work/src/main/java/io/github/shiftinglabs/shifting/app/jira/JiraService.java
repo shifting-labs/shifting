@@ -53,7 +53,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -178,8 +177,8 @@ public class JiraService
         });
     }
 
-    /** Uses only published PR text; detached attempts retain context but can no longer write to the ticket. */
-    public void pullRequestPublished(String taskId, String url, Supplier<String> description)
+    /** Detached attempts retain context but can no longer write to the ticket. */
+    public void pullRequestPublished(String taskId, String url)
     {
         tasks.findByTaskId(taskId).ifPresent(link -> JiraIssueLocks.withLock(link.source().cloudId(), link.source().issueId(), () -> {
             JiraIssueSource source = link.source();
@@ -188,21 +187,10 @@ public class JiraService
             }
             String operationId = UUID.nameUUIDFromBytes((source.identity() + "\n" + url).getBytes(UTF_8)).toString();
             String key = "development-comment." + operationId;
-            PullRequestComment comment = cache.read(key, PullRequestComment.class).orElseGet(() -> {
-                String summary = description.get().strip();
-                if (summary.length() > 2000) {
-                    summary = summary.substring(0, 2000).stripTrailing() + "…\nSee the PR for the full description.";
-                }
-                String body = "A pull request is available to address " + source.key() + ":\n" + url
-                        + (summary.isEmpty() ? "\n\nSee the pull request for the implementation details."
-                                : "\n\nPlan and approach (from the PR description):\n" + summary);
-                PullRequestComment pending = new PullRequestComment(body, false);
-                cache.write(key, pending);
-                return pending;
-            });
-            if (!comment.completed()) {
-                client.comment(source.connectionId(), source.cloudId(), source.issueId(), comment.body(), ImmutableMap.of(), operationId, Optional.empty());
-                cache.write(key, new PullRequestComment(comment.body(), true));
+            if (!cache.read(key, PullRequestComment.class).map(PullRequestComment::completed).orElse(false)) {
+                String body = "I opened a PR to address this issue. Work is still in progress, and I’m waiting for review.\n" + url;
+                client.comment(source.connectionId(), source.cloudId(), source.issueId(), body, ImmutableMap.of(), operationId, Optional.empty());
+                cache.write(key, new PullRequestComment(body, true));
             }
             return null;
         }));

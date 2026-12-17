@@ -698,7 +698,7 @@ class TestDevelopmentFollowupCoordinator
         verify(turns).finishDevelopmentContinuation(taskId, source.id());
         verify(turns, never()).failDevelopmentContinuation(any(), any(), anyString());
         verify(ci, never()).startDevelopment(any(), any(), any(), any());
-        verify(development).pullRequestPublished(eq(taskId.toString()), eq(pr(HEAD, true)), any());
+        verify(development).pullRequestPublished(taskId.toString(), pr(HEAD, true));
     }
 
     @Test
@@ -707,17 +707,17 @@ class TestDevelopmentFollowupCoordinator
         prepare(local(BASE, false), local(HEAD, false), DRAFT_ONLY, true);
         trackedRemote(Optional.empty(), Optional.empty());
         generated(CREATE_DRAFT_PR, true, () -> coordinator.publishDraftPullRequest(taskId.toString(), "Keep selection", "Retain identifiers across refreshes."));
-        doThrow(new IllegalStateException("Jira is unavailable")).when(development).pullRequestPublished(anyString(), any(), any());
+        doThrow(new IllegalStateException("Jira is unavailable")).when(development).pullRequestPublished(anyString(), any());
 
         advance();
 
         verify(turns).failDevelopmentContinuation(eq(taskId), eq(source.id()), contains("Update work item: Jira is unavailable"));
         verifyCreated(route.headRepository(), route.headBranch(), route.baseBranch(), "Keep selection", "Retain identifiers across refreshes.", true);
         clearInvocations(writes, development, turns);
-        doNothing().when(development).pullRequestPublished(anyString(), any(), any());
+        doNothing().when(development).pullRequestPublished(anyString(), any());
         prepare(local(HEAD, false), local(HEAD, false), DRAFT_ONLY, true);
         advance();
-        verify(development).pullRequestPublished(eq(taskId.toString()), eq(pr(HEAD, true)), any());
+        verify(development).pullRequestPublished(taskId.toString(), pr(HEAD, true));
         verifyNoInteractions(writes);
         verify(turns).finishDevelopmentContinuation(taskId, source.id());
     }

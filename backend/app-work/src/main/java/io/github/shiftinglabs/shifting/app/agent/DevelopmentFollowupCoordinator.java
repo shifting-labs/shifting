@@ -300,7 +300,7 @@ public class DevelopmentFollowupCoordinator
             if (!pendingWork && !newlyPublished(baseline, original, publication)) {
                 if (alreadyPushed && currentPr.map(PullRequestIdentity::headSha).filter(local.headSha()::equals).isPresent()) {
                     action = Step.UPDATE_SOURCE;
-                    updateSource(completion, baseline, currentPr.orElseThrow());
+                    updateSource(completion, currentPr.orElseThrow());
                 }
                 publishReviewReplies(completion, baseline, automation);
                 finish(completion);
@@ -356,7 +356,7 @@ public class DevelopmentFollowupCoordinator
                 currentPr = verifiedPr;
             }
             action = Step.UPDATE_SOURCE;
-            updateSource(completion, baseline, currentPr.orElseThrow());
+            updateSource(completion, currentPr.orElseThrow());
             if (automation.autoCiFix()) {
                 action = Step.CI_AUTOFIX;
                 checkState(owns(completion), "Development automation was stopped");
@@ -381,15 +381,10 @@ public class DevelopmentFollowupCoordinator
         }
     }
 
-    private void updateSource(DevelopmentTurnCompletion completion, DevelopmentBaseline baseline, PullRequestIdentity pullRequest)
+    private void updateSource(DevelopmentTurnCompletion completion, PullRequestIdentity pullRequest)
     {
         checkState(owns(completion), "Development automation was stopped");
-        development.pullRequestPublished(completion.task().id().toString(), pullRequest, () -> {
-            var selected = hosting.captureRead(baseline.worktree().workspaceId());
-            checkState(selected.session().access().server().equals(baseline.route().server())
-                            && selected.repository().fullPath().equals(baseline.route().baseRepository().fullName()), "The publication repository changed");
-            return integrations.of(selected.target()).contents().description(selected.target(), pullRequest.pullRequest().number());
-        });
+        development.pullRequestPublished(completion.task().id().toString(), pullRequest);
     }
 
     /**
