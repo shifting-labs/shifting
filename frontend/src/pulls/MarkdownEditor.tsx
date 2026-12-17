@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { focusTab } from '../tabNavigation';
 import { Fragment, type ReactNode, type RefObject, useId, useRef, useState } from 'react';
 import { Lock } from 'lucide-react';
 import MarkdownBody, { type SuggestionBase } from './MarkdownBody';
@@ -179,6 +180,23 @@ export function MarkdownToolbar({ onCommand, onSuggest, disabled = false }: {
   );
 }
 
+export function MarkdownTabs({ preview, onChange, textarea }: {
+  preview: boolean;
+  onChange: (preview: boolean) => void;
+  textarea: RefObject<HTMLTextAreaElement | null>;
+}) {
+  return <div className="markdown-tabs" role="tablist" aria-label="Markdown"
+    onKeyDown={event => { if (focusTab(event)) onChange(!preview); }}>
+    <button type="button" role="tab" aria-selected={!preview} tabIndex={preview ? -1 : 0}
+      onClick={() => {
+        onChange(false);
+        requestAnimationFrame(() => textarea.current?.focus());
+      }}>Write</button>
+    <button type="button" role="tab" aria-selected={preview} tabIndex={preview ? 0 : -1}
+      onClick={() => onChange(true)}>Preview</button>
+  </div>;
+}
+
 /**
  * The Write/Preview Markdown editor behind line comments and review questions. Hosts own the header,
  * the footer actions and when a keyboard submit or cancel may run; a disabled action carries its reason as a title
@@ -265,15 +283,7 @@ export default function MarkdownEditor({
     <div className={className === undefined ? 'pull-diff-review' : `pull-diff-review ${className}`}>
       {header}
       <div className="pull-diff-review__bar">
-        <div className="pull-diff-review__tabs" role="tablist">
-          <button type="button" role="tab" aria-selected={!preview} className={preview ? '' : 'is-active'}
-            onClick={() => {
-              setPreview(false);
-              requestAnimationFrame(() => bodyRef.current?.focus());
-            }}>Write</button>
-          <button type="button" role="tab" aria-selected={preview} className={preview ? 'is-active' : ''}
-            onClick={() => setPreview(true)}>Preview</button>
-        </div>
+        <MarkdownTabs preview={preview} onChange={setPreview} textarea={bodyRef} />
         {isPrivate && <button type="button" className="pull-diff-review__private" disabled>
           <Lock size={12} aria-hidden="true" />Private
         </button>}

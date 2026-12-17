@@ -208,7 +208,25 @@ export async function runMainScreen(keepMounted = false, explore = false, missin
     await settle();
     button('Add to review').click();
     await settle();
-    assert(host.querySelector('[aria-label="Submit review, 1 pending review comment"]') !== null, 'Inline review must stage one pending comment');
+    const checkSheet = async (submit: HTMLButtonElement) => {
+      const focus = () => document.activeElement;
+      submit.focus();
+      submit.click(); await settle();
+      const dialog = fixtureElement<HTMLDialogElement>('dialog.pr-sheet-overlay:modal', host, 'Review must block keyboard focus behind the sheet');
+      const editor = fixtureElement<HTMLTextAreaElement>('[aria-label="Review comment"]', dialog);
+      assert(focus() === editor && dialog.textContent?.includes('Keep this pending review'),
+        'The sheet must focus the review body and include the staged comment');
+      for (const shortcut of [{ key: 'f' }, { code: 'Digit5', altKey: true }]) {
+        const event = new KeyboardEvent('keydown', { ...shortcut, metaKey: true, bubbles: true, cancelable: true });
+        editor.dispatchEvent(event);
+        assert(!event.defaultPrevented && focus() === editor, 'The PR list must leave shortcuts in the sheet alone');
+      }
+      submit.focus();
+      assert(focus() === editor, 'The review opener must be inert while the sheet is open');
+      dialog.requestClose(); await settle();
+      assert(!dialog.isConnected && focus() === submit, 'Closing the sheet must return focus to Submit review');
+    };
+    await checkSheet(fixtureElement<HTMLButtonElement>('[aria-label="Submit review, 1 pending review comment"]', host, 'Inline review must stage one pending comment'));
     fixtureElement<HTMLButtonElement>('.pull-row[aria-pressed="true"]', host, 'The current PR must remain selected').click();
     await settle();
     view('Changes').click(); await settle();
@@ -277,11 +295,7 @@ export async function runMainScreen(keepMounted = false, explore = false, missin
       && host.querySelector('[aria-label="Close pull request details"]') !== null,
     'Full screen must keep both the way back to the card and the way out');
     assert(zoomed.querySelector(submitSelector) === submit, 'Full screen must retain Submit review in the bar');
-    submit.click(); await settle();
-    const sheet = fixtureElement('.pr-review-sheet', zoomed, 'Submit review must open the review sheet');
-    assert(sheet.textContent?.includes('Keep this pending review'), 'The sheet must include the staged review comment');
-    sheet.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    await settle();
+    await checkSheet(submit);
     assert(host.querySelector('.pr-review-sheet') === null && host.querySelector('.pull-detail.zoom-card.is-full') === zoomed,
       'Escape must dismiss the sheet and keep the PR in full screen');
     if (keepMounted) {
@@ -834,12 +848,6 @@ export async function runActionSheetDismissal(): Promise<string> {
   const empty: ReviewDraftDto = reviewDraftFixture({ repo: detail.repo, number: detail.number, version: 0, updatedAt: '2026-09-06T16:20:00Z' });
   Object.assign(window, { bridge: { ...originalBridge, getReviewDraft: async () => empty } });
   const close = () => { closes++; };
-  const escape = (handled = false) => {
-    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
-    if (handled) event.preventDefault();
-    document.dispatchEvent(event);
-    assert(event.defaultPrevented, 'A sheet must consume Escape before the underlying screen sees it');
-  };
   try {
     {
       closes = 0;
@@ -850,12 +858,15 @@ export async function runActionSheetDismissal(): Promise<string> {
       const closeButton = host.querySelector('[aria-label="Close review dialog"]')?.getBoundingClientRect();
       assert(header !== undefined && closeButton !== undefined && header.height < 100 && closeButton.width <= 40 && closeButton.height <= 40,
         'Sheet headers must keep the close button compact instead of stretching with the content');
-      escape(true);
-      host.querySelector('[role="dialog"]')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      const dialog = fixtureElement<HTMLDialogElement>('dialog:modal', host);
+      const handled = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      handled.preventDefault();
+      dialog.dispatchEvent(handled);
+      fixtureElement('.pr-review-sheet', host).dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
       assert(closes === 0, 'Handled Escape and presses inside the sheet must not dismiss it');
-      escape();
-      assert(Number(closes) === 1, 'Unhandled Escape must dismiss the sheet once');
-      host.querySelector('.pr-sheet-overlay')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      dialog.requestClose();
+      assert(Number(closes) === 1 && dialog.open, 'The native cancel request must defer dismissal to the draft save handler');
+      dialog.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
       assert(Number(closes) === 2, 'A backdrop press must dismiss the sheet');
     }
     return 'The review sheet preserves dismissal and busy behavior';
@@ -1130,6 +1141,20 @@ export async function runListSearch(): Promise<string> {
     assert(host.querySelector('.pulls-tab')?.textContent === 'Open'
       && host.querySelector('.pulls-tab[aria-selected="true"]')?.textContent === 'Open', 'Open must be the first and initially selected tab');
     assert(titles().join('|') === 'Authored by bob|Requested of bob', `Open must show all open pull requests, but found ${titles().join('|')}`);
+    const more = fixtureElement<HTMLButtonElement>('.pulls-tab-more', host);
+    more.click(); await settle();
+    const shortcuts = [...host.querySelectorAll('.pulls-filter-menu__item')].map(item => ({
+      label: fixtureElement('.pulls-filter-menu__label', item).textContent,
+      hint: fixtureElement('.pulls-filter-menu__key', item).textContent,
+    }));
+    assert(shortcuts.some(({ label, hint }) => label === 'Reviewed' && hint === '⌥⌘5'), 'Reviewed must advertise Option-Command-5');
+    more.click(); await settle();
+    for (const { label, hint } of shortcuts) {
+      assert(hint !== null && /^⌥⌘[1-6]$/.test(hint), 'Filter hints must include Option and Command');
+      window.dispatchEvent(new KeyboardEvent('keydown', { metaKey: true, altKey: true, code: `Digit${hint.at(-1)}`, cancelable: true }));
+      await settle();
+      assert(host.querySelector('.pulls-tab[aria-selected="true"]')?.textContent === label, `The displayed ${hint} must select ${label}`);
+    }
     await pickTab('Review');
     assert(titles().join('|') === 'Requested of bob', `Review must open on the requested pull request, not ${titles().join('|')}`);
     const reads = listReads;

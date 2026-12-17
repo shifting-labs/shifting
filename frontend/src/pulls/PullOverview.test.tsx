@@ -381,8 +381,8 @@ describe('PullOverview', () => {
       onClose={() => {}}
       onReviewSubmitted={() => {}} />);
 
-    expect(html).toContain('class="pr-sheet-overlay"');
-    expect(html).toContain('class="pr-review-sheet" role="dialog"');
+    expect(html).toContain('<dialog class="pr-sheet-overlay" aria-modal="true" aria-labelledby="pr-review-title"');
+    expect(html).toContain('class="pr-review-sheet"');
     expect(html).toContain('class="pr-better-words" type="button" disabled=""');
     expect(html).toContain('>Better words</button>');
     expect(html).toContain('</textarea><button class="pr-better-words"');
@@ -1411,13 +1411,6 @@ describe('PullOverview', () => {
     expect(html).toContain('Loading review conversation…');
     expect(html).not.toContain('class="pulls-list"');
     expect(html).not.toContain('aria-modal="true"');
-  });
-
-  it('moves focus into the review dialog when it opens', () => {
-    const review = renderToStaticMarkup(<ReviewDialog
-      pr={pullRequest()} detail={detail()} onClose={() => {}} onReviewSubmitted={() => {}} />);
-
-    expect(review).toContain('<textarea autofocus=""');
   });
 
   it('offers the related pull request switcher only when a developer task can hold the links', () => {

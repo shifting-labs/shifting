@@ -17,7 +17,7 @@ import { PullRequestWorkspaceProvider, readPullRequestViewer, useHostingPresenta
 import { shortSha } from '@shifting/ui/displayText';
 import type { LucideIcon } from 'lucide-react';
 import { Bell, Bot, Check, CircleSlash, Ellipsis, Eye, GitPullRequest, Maximize2, MessageCircle, PanelRight, RefreshCw, SearchCheck, UserRound, X } from 'lucide-react';
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { findConversationReview, followAgentReview } from '../agents/agentConversations';
 import { useTaskCardState } from '../agents/attention';
 import type { ReviewCardFocus } from '../agents/InstructionCard';
@@ -40,6 +40,7 @@ import Toast from '../Toast';
 import type { AgentTaskDto, Bridge, HostingCapabilitiesDto, HostingServerDto, DiffCommitDto, DiffFileDto, InlineReviewCommentDto, PullRequestDetailDto, PullRequestDto, PullRequestPageDto, PullRequestTaskLink, PullRequestViewer } from '../types';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import UserAvatar from '../UserAvatar';
+import { useModalDialog } from '../useModalDialog';
 import { useResizablePane } from '../useResizablePane';
 import { workspaceReviewTaskRoute } from '../workspaces/model';
 import { useZoom, ZoomActions, ZoomScrim, type ZoomControls } from '../Zoom';
@@ -49,6 +50,7 @@ import PullBrief from './PullBrief';
 import { takePullChanges } from './changesRequest';
 import type { AgentReviewDto, ReviewDraftDto, ReviewEvent } from './agent-review/contracts';
 import { draftCommentCommit, latestReviewDraft, mergeReviewFindings, openFindings, pendingDraftCount, reviewStatus, reviewWithDraft } from './agent-review/model';
+import { tabKeyTarget } from '../tabNavigation';
 import { TaskTitleMenu } from '../agents/TaskTopBar';
 import { RelatedPrSwitcher, sameRelated, useRelatedPullRequests } from '../agents/RelatedPullRequests';
 import PullSearchBar from './PullSearchBar';
@@ -59,7 +61,7 @@ import DetailSkeleton from './DetailSkeleton';
 import type { LocalReviewThreads } from './local-review/types';
 import { useLocalReviewThreads } from './local-review/useLocalReviewThreads';
 import MarkdownBody from './MarkdownBody';
-import MarkdownEditor from './MarkdownEditor';
+import MarkdownEditor, { MarkdownTabs } from './MarkdownEditor';
 import {
   canSubmitReview,
   exactPullNumber,
@@ -192,21 +194,13 @@ export function compactToolbar(width: number) {
   return width < TOOLBAR_COMPACT_WIDTH;
 }
 
-/** Tab an arrow, Home, or End press moves to, or null when the key is not a move. */
-export function tabKeyTarget(key: string, index: number, count: number): number | null {
-  if (key === 'ArrowLeft') return (index - 1 + count) % count;
-  if (key === 'ArrowRight') return (index + 1) % count;
-  if (key === 'Home') return 0;
-  if (key === 'End') return count - 1;
-  return null;
-}
+// Use physical keys because Option changes the character typed by the number row.
+const FILTER_SHORTCUTS = PULL_TABS.map(({ key }, index) => ({ key, code: `Digit${index + 1}`, hint: `⌥⌘${index + 1}` }));
 
 /** Filter an Option-Command-digit press selects, or null; ⌘1–⌘9 belong to the column's places. */
 export function shortcutTab(event: Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'code' | 'metaKey'>): PullTab | null {
   if (!event.metaKey || event.ctrlKey || !event.altKey) return null;
-  // By physical key: ⌥ turns the digit's character into another one.
-  const index = Number(/^Digit([1-9])$/.exec(event.code)?.[1]) - 1;
-  return index >= 0 && index < PULL_TABS.length ? PULL_TABS[index].key : null;
+  return FILTER_SHORTCUTS.find(shortcut => shortcut.code === event.code)?.key ?? null;
 }
 
 /**
@@ -323,7 +317,7 @@ export function PullFilterTabs({ tab, searching, counts, width, panelId, onSelec
                 {/* Counts live here rather than on the tabs: the menu has the
                     room to show them whole. */}
                 <span className="pulls-filter-menu__count">{counts[index]}</span>
-                <span className="pulls-filter-menu__key" aria-hidden="true">{`⌘${index + 1}`}</span>
+                <span className="pulls-filter-menu__key" aria-hidden="true">{FILTER_SHORTCUTS[index].hint}</span>
               </button>
             );
           })}
@@ -652,17 +646,15 @@ function PullsContent({
   useEffect(() => {
     if (singlePullRequest || browserOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.target instanceof Element && event.target.closest('.cm-editor, .xterm') !== null) return;
-      if (isFindShortcut(event)) {
-        event.preventDefault();
+      const shortcut = shortcutTab(event);
+      if (shortcut === null && !isFindShortcut(event)) return;
+      if (document.querySelector('dialog:modal') || (event.target instanceof Element && event.target.closest('.cm-editor, .xterm'))) return;
+      event.preventDefault();
+      if (shortcut !== null) selectTab(shortcut);
+      else {
         event.stopPropagation();
         searchInput.current?.select();
-        return;
       }
-      const shortcut = shortcutTab(event);
-      if (shortcut === null) return;
-      event.preventDefault();
-      selectTab(shortcut);
     };
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
@@ -1548,27 +1540,26 @@ export function SubmitReviewButton({ pr, detail, review, onReviewChange, pending
   </>;
 }
 
-function PullActionSheet({ number, busy, onClose, children, footer }: {
+function PullActionSheet({ number, busy, initialFocus, onClose, children, footer }: {
   number: number;
   busy: boolean;
+  initialFocus: RefObject<HTMLElement | null>;
   onClose: () => void | Promise<void>;
   children: ReactNode;
   footer: ReactNode;
 }) {
-  useEffect(() => {
-    const escape = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.key !== 'Escape') return;
+  const dialog = useModalDialog(initialFocus);
+  return <dialog ref={dialog} className="pr-sheet-overlay" aria-modal="true" aria-labelledby="pr-review-title"
+    onKeyDown={event => event.stopPropagation()}
+    onCancel={event => {
       event.preventDefault();
-      void onClose();
-    };
-    document.addEventListener('keydown', escape);
-    return () => document.removeEventListener('keydown', escape);
-  }, [onClose]);
-
-  return <div className="pr-sheet-overlay" onMouseDown={event => {
-    if (event.target === event.currentTarget) void onClose();
-  }}>
-    <section className="pr-review-sheet" role="dialog" aria-modal="true" aria-labelledby="pr-review-title">
+      event.stopPropagation();
+      if (!busy) void onClose();
+    }}
+    onMouseDown={event => {
+      if (!busy && event.target === event.currentTarget) void onClose();
+    }}>
+    <section className="pr-review-sheet">
       <div className="pr-review-sheet__header">
         <h2 id="pr-review-title">Submit review <span>#{number}</span></h2>
         <button type="button" aria-label="Close review dialog" disabled={busy} onClick={() => { void onClose(); }}><X size={16} aria-hidden="true" /></button>
@@ -1576,7 +1567,7 @@ function PullActionSheet({ number, busy, onClose, children, footer }: {
       <div className="pr-review-sheet__content">{children}</div>
       <footer className="pr-review-sheet__footer">{footer}</footer>
     </section>
-  </div>;
+  </dialog>;
 }
 
 export function ReviewDialog({
@@ -1796,7 +1787,7 @@ export function ReviewDialog({
   // A restored verdict must stay visible even when a long list of pending threads fills the sheet.
   const submitLabel = event === 'APPROVE' ? 'Approve' : event === 'REQUEST_CHANGES' ? 'Request changes' : 'Post review';
   return (
-    <PullActionSheet number={detail.number} busy={busy} onClose={close} footer={<>
+    <PullActionSheet number={detail.number} busy={busy} initialFocus={bodyRef} onClose={close} footer={<>
         {hasOutgoing && !unconfirmed && <span className="pr-review-sheet__count" role="status">
           {outgoing.length} pending {outgoing.length === 1 ? 'comment' : 'comments'}
         </span>}
@@ -1809,14 +1800,10 @@ export function ReviewDialog({
           {submitting ? 'Submitting…' : submitLabel}
         </button>
     </>}>
-        <div className="pr-review-sheet__tabs" role="tablist">
-          <button type="button" role="tab" aria-selected={!bodyPreview} className={bodyPreview ? '' : 'is-active'} onClick={() => {
-            setBodyPreview(false);
-            requestAnimationFrame(() => bodyRef.current?.focus());
-          }}>Write</button>
-          <button type="button" role="tab" aria-selected={bodyPreview} className={bodyPreview ? 'is-active' : ''}
-            onClick={() => { setBodyPreview(true); command.dismiss(); }}>Preview</button>
-        </div>
+        <MarkdownTabs preview={bodyPreview} textarea={bodyRef} onChange={next => {
+          setBodyPreview(next);
+          if (next) command.dismiss();
+        }} />
         {bodyPreview && <div className="pr-review-sheet__preview">
           {body.trim()
             ? <MarkdownBody body={body} repository={detail.repo} />
@@ -1824,7 +1811,6 @@ export function ReviewDialog({
         </div>}
         <textarea
           ref={bodyRef}
-          autoFocus
           hidden={bodyPreview}
           disabled={submitting || saving || reviewSend !== null}
           value={body}

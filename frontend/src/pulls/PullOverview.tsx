@@ -48,7 +48,7 @@ import LocalReviewThreadCard from './local-review/LocalReviewThreadCard';
 import type { LocalReviewThreadDto, LocalReviewThreads } from './local-review/types';
 import MergeQueueRemoval from './MergeQueueRemoval';
 import MarkdownBody, { GitHubReferenceLink, linkIssueNumbers, toggleMarkdownTask, type SuggestionBase } from './MarkdownBody';
-import MarkdownEditor from './MarkdownEditor';
+import MarkdownEditor, { MarkdownTabs } from './MarkdownEditor';
 import { displayActor } from './model';
 import type { ConflictFixTarget } from './ConflictFix';
 import MergeBox, { isQueued } from './MergeBox';
@@ -1340,11 +1340,10 @@ export function DiscussionComposer({
   return (
     <section className="pr-composer">
       <header>
-        <button className={!preview ? 'is-active' : ''} type="button" onClick={() => {
-          setPreview(false);
-          requestAnimationFrame(() => textareaRef.current?.focus());
-        }}>Write</button>
-        <button className={preview ? 'is-active' : ''} type="button" onClick={() => { setPreview(true); mentions.dismiss(); command.dismiss(); }}>Preview</button>
+        <MarkdownTabs preview={preview} textarea={textareaRef} onChange={next => {
+          setPreview(next);
+          if (next) { mentions.dismiss(); command.dismiss(); }
+        }} />
       </header>
       {preview && <MarkdownBody body={body || 'Nothing to preview.'} repository={repository} />}
       <div className="pr-composer__input" hidden={preview}>

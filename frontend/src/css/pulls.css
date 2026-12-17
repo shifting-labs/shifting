@@ -195,7 +195,8 @@
   font-variant-numeric: tabular-nums;
 }
 .pulls-filter-menu__key {
-  width: 20px;
+  flex: none;
+  white-space: nowrap;
   color: var(--muted-foreground);
   font-size: 12px;
   text-align: right;
@@ -430,12 +431,19 @@
 
 .pr-sheet-overlay {
   position: fixed;
-  z-index: 50;
   inset: 0 var(--page-beside-width, 0px) 0 0;
   display: flex;
   justify-content: flex-end;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: 0;
   background: var(--scrim);
 }
+.pr-sheet-overlay::backdrop { background: transparent; }
 
 .pr-review-sheet {
   position: relative;
@@ -502,10 +510,6 @@
   line-height: 1.5;
 }
 .pr-review-sheet__content > textarea:focus { border-color: var(--ring); box-shadow: 0 0 0 1px color-mix(in oklab, var(--ring) 50%, transparent); }
-.pr-review-sheet__tabs { display: flex; gap: var(--space-1); }
-.pr-review-sheet__tabs button { min-height: var(--control-height-sm); border: 0; border-radius: var(--control-radius); background: transparent; color: var(--muted-foreground); padding: 0 var(--space-3); font-weight: var(--font-weight-medium); }
-.pr-review-sheet__tabs button:hover { background: var(--fill); }
-.pr-review-sheet__tabs button.is-active { background: var(--accent); color: var(--foreground); }
 .pr-review-sheet__preview { min-height: 144px; flex: 0 0 auto; border: 1px solid var(--border); border-radius: var(--control-radius); padding: var(--space-3); font-size: var(--ui-font-size); }
 .pr-review-sheet__preview .markdown-body { padding: 0; }
 .pr-review-sheet__verdict {
@@ -1103,8 +1107,6 @@
 
 .pr-composer { margin-top: 22px; }
 .pr-composer > header { display: flex; min-height: 40px; align-items: center; border-bottom: 1px solid var(--border); background: var(--fill); padding: 4px 8px; }
-.pr-composer > header button { border: 0; border-radius: var(--radius-md); background: transparent; color: var(--muted-foreground); padding: 6px 10px; }
-.pr-composer > header button.is-active { border: 1px solid var(--border); background: var(--background); color: var(--foreground); }
 .pr-composer__input { position: relative; }
 .pr-composer textarea { width: 100%; min-height: 150px; max-height: 60vh; field-sizing: content; resize: vertical; border: 0; outline: 0; color: var(--foreground); padding: 14px 16px; font: inherit; font-size: var(--ui-font-size); }
 .pr-composer__error { display: block; border-top: 1px solid color-mix(in oklab, var(--destructive) 40%, transparent); background: var(--destructive-subtle); color: var(--destructive); padding: 8px 12px; font-size: var(--ui-font-size); }
@@ -1562,8 +1564,6 @@
 
 :root .pr-composer { margin-top: var(--space-4); }
 :root .pr-composer > header { gap: 4px; border-color: var(--border); background: var(--card-band); padding: 8px 12px; }
-:root .pr-composer > header button { border: 0; border-radius: var(--control-radius); padding: 6px 12px; font-size: 14px; font-weight: 500; }
-:root .pr-composer > header button.is-active { background: var(--background); color: var(--foreground); box-shadow: var(--shadow-sm); }
 :root .pr-composer textarea { background: transparent; padding: var(--space-4); font-size: var(--ui-font-size); line-height: 20px; }
 :root .pr-composer textarea:focus-visible { outline: 0; }
 :root .pr-composer:has(textarea:focus-visible) { border-color: var(--ring); outline: var(--field-focus-halo) solid color-mix(in oklab, var(--ring) 50%, transparent); }

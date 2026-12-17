@@ -21,6 +21,7 @@ import { parseAgentTask } from '../agents/contracts';
 import contracts from '../agents/fixtures/agent-contracts-v1.json';
 import type { Bridge, WorkspaceDto } from '../types';
 import { reviewFixture } from './agent-review/fixtures/review';
+import { tabKeyTarget } from '../tabNavigation';
 import { PULL_TABS, type PullTab } from './model';
 import {
   compactToolbar,
@@ -31,7 +32,6 @@ import {
   returnedFromInAppBrowser,
   shortcutTab,
   showBlockingDetailLoading,
-  tabKeyTarget,
   tabSlots,
   visibleTabs,
 } from './PullsScreen';

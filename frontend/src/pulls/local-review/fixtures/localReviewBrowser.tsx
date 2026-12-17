@@ -500,6 +500,15 @@ async function sharedReviewEditor(): Promise<void> {
       assert(input.hidden && editor.querySelector('.markdown-body strong')?.textContent === 'snapshot', 'Preview must render Markdown while retaining the editor');
       textButton('Write', editor).click(); await settle();
       assert(!input.hidden && document.activeElement === input && input.value === 'Review this **snapshot**', 'Write must restore the same focused text input');
+      const write = textButton('Write', editor);
+      write.focus();
+      write.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      await settle();
+      assert(input.hidden && document.activeElement === previewTab, 'ArrowRight must select and focus Preview');
+      previewTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
+      await settle();
+      assert(!input.hidden && document.activeElement === write, 'ArrowLeft must leave focus on Write for further tab navigation');
+      write.click(); await settle();
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }));
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       assert(submissions.length === 1 && !submissions[0].outgoing && cancellations === 1, 'Keyboard submit and cancel must retain their private callbacks');
