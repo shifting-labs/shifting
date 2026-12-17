@@ -11,17 +11,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Check, ChevronDown, CircleDashed, FileDiff, GitPullRequest, List, MessagesSquare, Network, PanelRight, SearchCheck, X } from 'lucide-react';
-import { useCallback, useState, type ReactNode } from 'react';
+import { Check, ChevronDown, CircleDashed, MessagesSquare, Network, PanelRight, SearchCheck, X } from 'lucide-react';
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { setPinned, usePinnedItems, type PinnedItem } from '../home/pinned';
+import { moveTab } from '../tabNavigation';
 import { useRenameDraft } from '../renameDraft';
 import '../css/top-bar.css';
-
-/*
- * One top bar over both panes, split where they split: the task's half names it and holds its menu and state; the panel's
- * half switches the panel with icons, labels in tooltips.
- */
 
 export type StateKind = 'running' | 'approval' | 'waiting' | 'connecting' | 'idle' | 'closing' | 'completed' | 'failed' | 'blocked';
 
@@ -80,70 +76,54 @@ export function TaskTitleMenu({ title, suffix, provisional = false, onRename, pi
   </span>;
 }
 
-/** The IDE: a window with its file tree and code, so it never reads as a terminal. */
-export function IdeIcon(): React.JSX.Element {
-  // On Lucide's 24 grid, so the bar's one stroke width draws it as heavy as its neighbors.
-  return <svg className="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <rect x="3" y="3.75" width="18" height="16.5" rx="2.25" /><path d="M3 8.25h18M7.875 8.25v12M13.35 12 11.4 14.25l1.95 2.25M16.65 12l1.95 2.25-1.95 2.25" />
-  </svg>;
-}
-
-export const VIEW_ICONS = { pr: <GitPullRequest aria-hidden="true" />, changes: <FileDiff aria-hidden="true" />, summary: <List aria-hidden="true" />, code: <IdeIcon /> };
-
-export type PanelView = { key: string; label: string; icon: ReactNode; count?: number; disabled?: string };
 export type PanelExtra = { key: string; label: string; count: number; running?: boolean; onClose: () => void };
 export type Reviewer = { tip: string; findings?: number; dot?: 'reviewing' | 'failed'; onOpen: () => void };
 
-/** The panel's half of the bar: its views, Reviewer, the views the conversation opened, the active view's own controls, then the panel toggle. */
-export function TaskPanelBar({ views, active, onSelect, reviewer, extras, onHidePanel, lead, trailing }: {
-  views: PanelView[];
-  active: string;
-  onSelect: (key: string) => void;
+export function TaskPanelBar({ reviewer, onHidePanel, lead, trailing }: {
   reviewer?: Reviewer | null;
-  extras: PanelExtra[];
   onHidePanel?: () => void;
-  /** The active view's own controls after the views, such as which pull request is on screen. */
   lead?: ReactNode;
-  /** The active view's actions before the panel toggle. */
   trailing?: ReactNode;
 }): React.JSX.Element {
-  return <div className="tb-panel" role="tablist" aria-label="Side panel">
-    <PanelViewButtons views={views} active={active} onSelect={onSelect} />
-    {(reviewer || extras.length > 0) && <span className="tb-sep" aria-hidden="true" />}
-    {reviewer && <button type="button" className="tb-view tb-reviewer" title={reviewer.tip} aria-label={reviewer.tip} onClick={reviewer.onOpen}>
-      <SearchCheck aria-hidden="true" />
-      {reviewer.findings !== undefined && reviewer.findings > 0 && <span className="tb-reviewer__count">{reviewer.findings}</span>}
-      {reviewer.dot !== undefined && <i className={`tb-dot is-${reviewer.dot}`} aria-hidden="true" />}
-    </button>}
-    {extras.map(extra => <PanelExtraTab key={extra.key} extra={extra} active={active === extra.key} onSelect={() => onSelect(extra.key)} />)}
-    {lead !== null && lead !== undefined && lead !== false && <><span className="tb-sep" aria-hidden="true" />{lead}</>}
-    <span className="tb-gap" />
-    {trailing}
-    {onHidePanel !== undefined && <button type="button" className="tb-view" aria-label="Hide side panel" title="Hide side panel" aria-pressed="true" onClick={onHidePanel}>
-      <PanelRight aria-hidden="true" />
-    </button>}
+  const bar = useRef<HTMLDivElement>(null);
+  const [narrow, setNarrow] = useState(false);
+  useLayoutEffect(() => {
+    if (!bar.current) return;
+    // Leave room for the PR picker and actions beside the full Assistant field.
+    const observer = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width < 660));
+    observer.observe(bar.current);
+    return () => observer.disconnect();
+  }, []);
+  return <div ref={bar} className={`tb-task${narrow ? ' is-narrow' : ''}`}>
+    <div className="tb-panel">
+      {lead}
+      <span className="tb-gap" />
+      {reviewer && <button type="button" className="tb-view tb-reviewer" title={reviewer.tip} aria-label={reviewer.tip} onClick={reviewer.onOpen}>
+        <SearchCheck aria-hidden="true" />
+        {reviewer.findings !== undefined && reviewer.findings > 0 && <span className="tb-reviewer__count">{reviewer.findings}</span>}
+        {reviewer.dot !== undefined && <i className={`tb-dot is-${reviewer.dot}`} aria-hidden="true" />}
+      </button>}
+      {trailing}
+      {onHidePanel !== undefined && <button type="button" className="tb-view" aria-label="Hide side panel" title="Hide side panel" aria-pressed="true" onClick={onHidePanel}>
+        <PanelRight aria-hidden="true" />
+      </button>}
+    </div>
   </div>;
 }
 
 /** A view the conversation opened, such as Subagents or Discussions: icon and count, closed by its × or Backspace. Both bars draw this one. */
 export function PanelExtraTab({ extra, active, onSelect }: { extra: PanelExtra; active: boolean; onSelect: () => void }): React.JSX.Element {
   return <span className={`tb-extra${active ? ' is-active' : ''}`}>
-    <button type="button" role="tab" className="tb-view" aria-selected={active} aria-label={extra.label}
+    <button type="button" role="tab" className="tb-view" aria-selected={active} aria-label={extra.label} tabIndex={active ? 0 : -1}
       title={extra.count > 0 ? `${extra.label} · ${extra.count}` : extra.label} onClick={onSelect}
-      onKeyDown={event => { if (event.key === 'Backspace' || event.key === 'Delete') { event.preventDefault(); extra.onClose(); } }}>
+      onKeyDown={event => {
+        if (event.key === 'Backspace' || event.key === 'Delete') { event.preventDefault(); extra.onClose(); }
+        else moveTab(event);
+      }}>
       {extra.key === 'agents' ? <Network aria-hidden="true" /> : <MessagesSquare aria-hidden="true" />}
       {extra.count > 0 && <span>{extra.count}</span>}
       {extra.running === true && <i className="tb-dot is-reviewing" aria-hidden="true" />}
     </button>
     <button type="button" className="tb-extra__close" aria-label={`Close ${extra.label}`} title={`Close ${extra.label}`} onClick={extra.onClose}><X aria-hidden="true" /></button>
   </span>;
-}
-
-/** The compact task panel puts the view name in the tooltip. */
-export function PanelViewButtons({ views, active, onSelect }: { views: PanelView[]; active: string; onSelect: (key: string) => void }): React.JSX.Element {
-  return <>{views.map(view => <button key={view.key} type="button" role="tab" className="tb-view" aria-selected={active === view.key} aria-label={view.label}
-    aria-disabled={view.disabled !== undefined} title={view.disabled ?? (view.count === undefined ? view.label : `${view.label} · ${view.count}`)}
-    onClick={view.disabled === undefined ? () => onSelect(view.key) : undefined}>
-    {view.icon}{view.count !== undefined && view.count > 0 && <span>{view.count}</span>}
-  </button>)}</>;
 }

@@ -2504,6 +2504,7 @@
 }
 
 .agt-panel {
+  container-type: inline-size;
   flex: none;
   max-width: calc(100% - min(480px, 60%));
   border-left: 1px solid var(--border);

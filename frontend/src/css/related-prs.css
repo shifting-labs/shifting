@@ -25,6 +25,23 @@
 .rel-switcher__num { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .rel-switcher__more { flex: none; height: 20px; padding: 0 8px; border-radius: 9999px; background: var(--muted); color: var(--foreground); font-size: 12px; line-height: 20px; font-variant-numeric: tabular-nums; }
 .rel-popover { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; width: 380px; max-width: min(380px, calc(100vw - 24px)); max-height: min(500px, calc(100vh - 88px)); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--popover); box-shadow: var(--shadow-xl); }
+@container (width < 540px) {
+  .tb-task .tb-panel .rel-switcher-host { position: static; flex: 1 1 108px; max-width: max-content; }
+  .tb-task .rel-switcher-host ~ .tb-gap { flex: none; margin-inline-start: auto; }
+  .tb-task .rel-switcher__repo { flex: 1 1 0; }
+  .tb-task { position: relative; }
+  .tb-task .rel-popover { inset-inline: var(--space-1); width: auto; }
+  .tb-task .tb-back { flex: none; width: 28px; }
+  .tb-task .tb-back > span, .tb-task .tb-back + .tb-sep { display: none; }
+}
+@container (width < 400px) {
+  .tb-task .tb-panel { column-gap: 2px; }
+  .tb-task .rel-switcher { gap: var(--space-1); padding-inline: 6px; }
+  .tb-task .rel-switcher__more { display: none; }
+}
+@container (width < 360px) {
+  .tb-task .rel-switcher__repo { display: none; }
+}
 .tb-back { display: inline-flex; flex: 0 100 auto; min-width: 24px; height: 34px; align-items: center; gap: 2px; margin-left: -4px; padding: 0 8px 0 4px; border: 0; border-radius: var(--radius-md); background: none; color: var(--foreground); font: inherit; font-size: 14px; cursor: pointer; }
 .tb-back:hover { background: var(--fill); }
 .tb-back > svg { flex: none; width: 16px; height: 16px; }

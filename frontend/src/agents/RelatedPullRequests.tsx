@@ -13,7 +13,7 @@
  */
 import { Button } from '@shifting/ui/slate';
 import { ChevronDown, GitPullRequest, Plus, X } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import type { PullRequestDetailDto, PullRequestDto, RelatedPullRequestDto } from '../types';
 import { CheckCounts, PrStateChip } from '../pulls/PrChips';
@@ -157,7 +157,8 @@ export function RelatedPrSwitcher({ items, current, ownRepo, onPick, onLink, onU
     : shown.pullRequest.state.toLowerCase() === 'closed' ? 'closed' : shown.pullRequest.draft ? 'draft' : 'open';
   return <span className="rel-switcher-host">
     <button type="button" className="rel-switcher" aria-haspopup="listbox" aria-expanded={open}
-      title={`This task's pull request and ${Math.max(0, others)} related`} onClick={() => setOpen(value => !value)}>
+      aria-label={`Switch pull request, ${current.repo}#${current.number}`}
+      title={`${current.repo}#${current.number} · ${Math.max(0, others)} related`} onClick={() => setOpen(value => !value)}>
       <GitPullRequest className={`rel-switcher__icon is-${state}`} aria-hidden="true" />
       {current.repo.toLowerCase() !== ownRepo.toLowerCase() && <span className="rel-switcher__repo" title={current.repo}>{current.repo.split('/')[1] ?? current.repo}</span>}
       <span className="rel-switcher__num">#{current.number}</span>
@@ -171,28 +172,45 @@ export function RelatedPrSwitcher({ items, current, ownRepo, onPick, onLink, onU
 }
 
 /** Another pull request in the PR view only; Changes, Summary and Code stay on the task. */
-export function RelatedPrView({ shown }: { shown: RelatedPullRequestDto }): React.JSX.Element {
+export function RelatedPrView({ shown, renderRefresh }: {
+  shown: RelatedPullRequestDto;
+  renderRefresh?: (source: { loading: boolean; refresh: () => Promise<void> }) => ReactNode;
+}): React.JSX.Element {
   const bridge = usePullRequestBridge();
   const workspaceId = usePullRequestWorkspace();
-  const number = shown.pullRequest?.number ?? 0;
+  const number = shown.pullRequest?.number;
   const [detail, setDetail] = useState<PullRequestDetailDto | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let active = true;
+  const [loading, setLoading] = useState(true);
+  const request = useRef<symbol | null>(null);
+  const load = useCallback(async (manual: boolean) => {
+    if (number === undefined) return;
+    const id = Symbol();
+    request.current = id;
     setError(null);
-    void Promise.resolve().then(() => bridge.fetchPullRequestDetailByRef(shown.repo, number))
-      .then(value => { if (active) setDetail(value); })
-      .catch(failure => { if (active) setError(errorMessage(failure)); });
-    return () => { active = false; };
-  }, [bridge, shown.repo, number, attempt]);
+    setLoading(true);
+    try {
+      const next = manual
+        ? await bridge.refreshAllPullRequestDetailByRef(shown.repo, number)
+        : await bridge.fetchPullRequestDetailByRef(shown.repo, number);
+      if (id === request.current) setDetail(next);
+    }
+    catch (failure) { if (id === request.current) setError(errorMessage(failure)); }
+    finally { if (id === request.current) setLoading(false); }
+  }, [bridge, shown.repo, number]);
+  useEffect(() => {
+    void load(false);
+    return () => { request.current = null; };
+  }, [load]);
+  const refresh = () => load(true);
   const relation = RELATION_LINES[shown.relation];
   return <div className="rel-view">
+    {renderRefresh?.({ loading, refresh })}
     {relation !== '' && <div className="rel-view__relation">{relation}{shown.direction !== null && ` · ${shown.direction.charAt(0)}${shown.direction.slice(1).toLowerCase()}`}</div>}
     {error !== null && <div className="agt-panel__empty" role="alert">{error}
-      <Button variant="outline" size="sm" type="button" className="agt-action" onClick={() => setAttempt(value => value + 1)}>Retry</Button></div>}
+      <Button variant="outline" size="sm" type="button" className="agt-action" disabled={loading} onClick={() => { void refresh(); }}>Retry</Button></div>}
     {error === null && detail === null && <div className="agt-panel__empty" role="status">Loading #{number}…</div>}
-    {detail !== null && <PullOverview pr={remotePullRequest(detail)} detail={detail} contributorsWorkspaceId={workspaceId} onRefresh={async () => setAttempt(value => value + 1)}
+    {detail !== null && <PullOverview pr={remotePullRequest(detail)} detail={detail} contributorsWorkspaceId={workspaceId} onRefresh={refresh}
       onDetailUpdate={(_repo, _number, update) => setDetail(current => current === null ? current : update(current))} />}
   </div>;
 }

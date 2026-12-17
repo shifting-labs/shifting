@@ -20,6 +20,7 @@ import { prepareAgentInput } from '../preparedInput';
 import { installDesktopFixture } from '../../ide/fixtures/desktop';
 import AgentTaskScreen from '../AgentTaskScreen';
 import { AgentTaskBody } from '../AgentTaskBody';
+import { NO_PULL_REQUEST_DETAIL } from '../TaskPullRequestPanel';
 import { StartingAgentTask } from '../AgentTasksView';
 import ReviewTaskScreen from '../ReviewTaskScreen';
 import { TaskCard } from '../TaskCard';
@@ -82,8 +83,9 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
       pullRequest: { number: 48210, title: 'Cover dynamic filter pruning when the probe side is empty in connector tests', state: 'open', draft: false, checks: null, body: null },
       task: null }],
     fetchPullRequestDetailByRef: async () => { throw new Error('Details unavailable'); },
+    refreshAllPullRequestDetailByRef: async () => { throw new Error('Refresh unavailable'); },
   } satisfies Pick<Bridge, 'findTaskAgentReview' | 'getBrief' | 'getBriefRules' | 'listLocalReviewComments' | 'getAgentTask' | 'readWorktreeChanges'
-    | 'listCodeFiles' | 'readCodeFile' | 'listCodeRuns' | 'getRelatedPullRequests' | 'fetchPullRequestDetailByRef'>;
+    | 'listCodeFiles' | 'readCodeFile' | 'listCodeRuns' | 'getRelatedPullRequests' | 'fetchPullRequestDetailByRef' | 'refreshAllPullRequestDetailByRef'>;
   const originalBridge = window.bridge;
   Object.assign(window, { bridge });
   const { host, root, dispose } = createFixtureRoot();
@@ -104,9 +106,16 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
   try {
     flushSync(() => root.render(<Harness />));
     await settle();
-    assert(host.querySelector('[aria-label="Side panel"]')?.querySelectorAll('[role="tab"]').length === 4 && host.textContent?.includes('Developer') === false,
-      'The four panel views sit in the top bar, with no Developer on its own task');
-    click('Changes'); await settle();
+    const views = element<HTMLElement>('[aria-label="Side panel"]', host);
+    const tabs = [...views.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    assert(tabs.map(tab => tab.textContent).join(',') === 'Pull request,Changes,Summary,Code'
+      && views.querySelector('button:not([role="tab"])') === null && !host.textContent?.includes('Developer'),
+    'A task uses the same labels as the PR page and keeps actions outside its tabs');
+    assert(tabs.filter(tab => tab.tabIndex === 0).length === 1 && tabs[0].tabIndex === 0, 'Only the current view is a Tab stop');
+    tabs[0].focus();
+    tabs[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); await settle();
+    assert(document.activeElement === tabs[1] && tabs[1].tabIndex === 0 && tabs[0].getAttribute('tabindex') === '-1',
+      'Right arrow moves focus and selection together');
     assert(host.querySelector('[role="tab"][aria-label="Changes"]')?.getAttribute('aria-selected') === 'true', 'Changes is a direct view switch');
     click('Summary'); await settle();
     assert(host.textContent?.includes('Review changes') === true, 'Local tasks must offer a separate reviewer before creating a PR');
@@ -129,7 +138,7 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
     assert(requests.at(-1)?.request.scope === 'UNCOMMITTED', 'Uncommitted selection must read the task working copy');
     picker.value = 'commit:commit123'; picker.dispatchEvent(new Event('change', { bubbles: true })); await settle();
     assert(requests.at(-1)?.request.commit === 'commit123', 'Clicking a local commit must read its changed files');
-    click('Tears of time'); await settle();
+    click('Code'); await settle();
     assert(host.querySelector('.pull-changes__toolbar') === null, 'Hidden Changes must not leave a toolbar in the header');
     const editor = host.querySelector<HTMLElement>('.ct-ide-surface');
     assert(editor !== null && desktop.opens === 1, 'Code must open one native editor without PR or review prerequisites');
@@ -137,16 +146,19 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
     click('Pull request'); await settle();
     assert(host.textContent?.includes('No pull request yet') === true, 'The PR destination must show its actual empty state');
     await until(() => host.querySelector('.rel-nopr .rel-row') !== null, 'The empty PR view lists the pull requests around the task');
-    assert(host.querySelector('[aria-label="Side panel"] .tb-pr.is-none')?.textContent === 'No pull request yet' && host.querySelector('.agt-panel .tb-subrow') === null,
+    assert(host.querySelector('.agt-panel .tb-panel .tb-pr.is-none')?.textContent === 'No pull request yet' && host.querySelector('.agt-panel .tb-subrow') === null,
       'The bar says the task has no pull request of its own, with no row under it');
     host.querySelector<HTMLElement>('.rel-nopr .rel-row')?.click(); await settle();
     const back = host.querySelector<HTMLButtonElement>('.agt-panel .tb-back');
     assert(back?.textContent === 'This task' && host.querySelector('.rel-switcher')?.textContent?.includes('#48210') === true,
       'A related pull request picked without one of the task\'s own shows in the panel with the way back');
+    button('Refresh pull request', host).click();
+    await until(() => host.querySelector('.rel-view [role="alert"]')?.textContent?.includes('Refresh unavailable') === true,
+      'A task without its own pull request can refresh a related one and see the failure');
     back.click(); await settle();
     assert(host.querySelector('.rel-nopr') !== null && host.querySelector('.agt-panel .tb-back') === null, 'Back returns to the task\'s empty PR view');
     assert(getComputedStyle(editor).display !== 'none' && editor.closest('[hidden]') !== null, 'The code editor must be hidden through its kept ancestor');
-    click('Tears of time'); await settle();
+    click('Code'); await settle();
     assert(host.querySelector('.ct-ide-surface') === editor && desktop.opens === 1, 'Switching destinations must retain the editor and unsaved draft');
     assert(desktop.opens === 1, 'Switching destinations must not reopen the native editor');
     click('Summary'); await settle();
@@ -179,11 +191,11 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
       click('Summary'); await settle();
       await until(() => briefs.at(-1)?.pull?.number === 7, 'A task with a pull request asks for that pull request\'s brief');
       assert(briefs.at(-1)?.taskId === task.id && briefs.at(-1)?.pull?.repo === 'owner/repo', 'The brief is still named by the task, so one written before the pull request is found');
-      click('Tears of time'); await settle();
+      click('Code'); await settle();
       assert(host.querySelector('.ct-ide-surface') === editor && desktop.opens === 1,
         'Linking a PR and navigating its changes must preserve the task working-copy draft');
     }
-    if (keepMounted && !showChanges) { click('Tears of time'); await settle(); }
+    if (keepMounted && !showChanges) { click('Code'); await settle(); }
     if (keepMounted && zoomChanges) {
       const ZoomPreview = () => {
         const [toolbar, setToolbar] = useState<HTMLElement | null>(null);
@@ -207,6 +219,8 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
 
 export async function relatedPullRequestRoutes(): Promise<string> {
   const task = { ...previewTask('source', 'task-1'), interactive: true };
+  const own = pr({ repo: 'owner/project', number: 7 });
+  let ownRefreshes = 0;
   const pullRequest = { number: 42, title: 'Fix the parser', state: 'open', draft: false, checks: null, body: null };
   const items: RelatedPullRequestDto[] = [
     { repo: 'upstream/project', relation: 'STARTED_FROM_HERE', direction: 'UPSTREAM', pullRequest,
@@ -215,6 +229,8 @@ export async function relatedPullRequestRoutes(): Promise<string> {
     { repo: 'Owner/Project', relation: 'MENTIONED', direction: null, pullRequest, task: null },
   ];
   const reads: Parameters<Bridge['fetchPullRequestDetailByRef']>[] = [];
+  const refreshes: Parameters<Bridge['refreshAllPullRequestDetailByRef']>[] = [];
+  let refreshed: ReturnType<typeof Promise.withResolvers<void>>;
   const viewers: (string | undefined)[] = [];
   const users: Parameters<Bridge['fetchRepoUsers']>[] = [];
   const teams: Parameters<Bridge['fetchRepoTeams']>[] = [];
@@ -230,6 +246,11 @@ export async function relatedPullRequestRoutes(): Promise<string> {
     getWorkspaceHostingViewer: async id => { viewers.push(id); return null; },
     getUserProfile: async () => { viewers.push(undefined); throw new Error('No desktop profile in this fixture'); },
     fetchPullRequestDetailByRef: async (...args) => { reads.push(args); return prDetail({ repo: args[0], number: args[1] }); },
+    refreshAllPullRequestDetailByRef: async (...args) => {
+      refreshes.push(args);
+      await refreshed.promise;
+      return prDetail({ repo: args[0], number: args[1], title: 'Fresh details' });
+    },
     fetchRepoUsers: async (...args) => { users.push(args); return [{ login: 'alice', avatarUrl: null, bot: false }]; },
     fetchRepoTeams: async (...args) => { teams.push(args); return []; },
     updatePrReviewer: async (...args) => { writes.push(args); },
@@ -238,10 +259,13 @@ export async function relatedPullRequestRoutes(): Promise<string> {
   try {
     flushSync(() => root.render(<PullRequestWorkspaceProvider workspaceId="source" repository="owner/project">
       <AgentTaskBody {...TASK_BODY_NOOPS} models={[]} state={{ ...initialAgentTaskState(), task, connection: 'open' }}
-        panelOpen panelTab="pr" repository="owner/project" pullRequests={[]} onOpenPullRequest={() => {}} />
+        panelOpen panelTab="pr" repository="owner/project" pullRequests={[own]} onOpenPullRequest={() => {}}
+        pullRequestDetail={{ ...NO_PULL_REQUEST_DETAIL, refresh: async () => { ownRefreshes++; } }} />
     </PullRequestWorkspaceProvider>));
     for (const [item, workspaceId] of [[items[0], 'destination'], [items[1], undefined], [items[2], 'source']] as const) {
-      const row = `.rel-nopr .rel-row__repo[title="${item.repo}"]`;
+      await settle();
+      element('.rel-switcher', host).click();
+      const row = `.rel-popover .rel-row__repo[title="${item.repo}"]`;
       await until(() => host.querySelector(row) !== null, 'The task lists its related pull requests');
       element(row, host).click();
       await until(() => host.querySelector('.pr-meta__chip') !== null, 'The related PR opens');
@@ -257,11 +281,26 @@ export async function relatedPullRequestRoutes(): Promise<string> {
       const saved = writes.at(-1);
       assert(saved?.[0] === item.repo && saved[1] === pullRequest.number && saved[2] === 'alice' && saved[3] && saved[4] === workspaceId,
         'The save must go to the displayed pull request and account');
+      assert(button('Pull request #42', host).getAttribute('aria-selected') === 'true', 'The selected tab names the displayed pull request');
+      const refresh = button('Refresh pull request', host);
+      refreshed = Promise.withResolvers<void>();
+      refresh.click(); await settle();
+      const request = refreshes.at(-1);
+      assert(request?.[0] === item.repo && request[1] === pullRequest.number && request[2] === workspaceId && ownRefreshes === 0,
+        'Refresh must reload only the displayed pull request through its own account');
+      assert(refresh.disabled && refresh.getAttribute('aria-busy') === 'true', 'Refresh shows the linked request in progress');
+      refreshed.resolve();
+      await until(() => !refresh.disabled && host.querySelector('.rel-view')?.textContent?.includes('Fresh details') === true,
+        'The linked view displays the refresh result');
       button('Open the pull request larger', host).click();
       const zoom = zooms.at(-1);
       assert(zoom?.kind === 'pull' && zoom.repo === item.repo && zoom.number === pullRequest.number && zoom.workspaceId === workspaceId, 'Open larger keeps the same route');
       element<HTMLButtonElement>('.tb-back', host).click();
     }
+    await settle();
+    assert(button('Pull request #7', host).getAttribute('aria-selected') === 'true', 'Back restores the original pull request');
+    button('Refresh pull request', host).click();
+    assert(ownRefreshes === 1 && refreshes.length === 3, 'Back restores the task refresh action');
     return 'Related pull request reads and writes use the displayed repository';
   }
   finally { dispose(); window.bridge = originalBridge; window.removeEventListener(ZOOM_REFERENCE, listen); }
@@ -379,7 +418,7 @@ export async function agentSwitch(published = false, utility = false): Promise<s
     const opened = host.querySelector('[aria-label="Side panel"] [role="tab"][aria-selected="true"]')?.getAttribute('aria-label') ?? '';
     assert(published ? opened.startsWith('Pull request') : opened === 'Changes', `The development task opens on its pull request, or on Changes without one (${opened})`);
     if (published) {
-      const switcher = host.querySelector('[aria-label="Side panel"] .rel-switcher-host');
+      const switcher = host.querySelector('.agt-panel .tb-panel .rel-switcher-host');
       assert(switcher?.nextElementSibling?.getAttribute('aria-label') === 'Open the pull request larger', 'Open larger sits beside the PR switcher');
     }
     const reviewer = () => host.querySelector<HTMLButtonElement>('.tb-reviewer');
@@ -389,6 +428,40 @@ export async function agentSwitch(published = false, utility = false): Promise<s
     const scroll = host.querySelector<HTMLElement>('.agt-panel__scroll, .pull-detail__body');
     scroll?.scrollTo(0, scroll.scrollHeight); await settle();
     assert(reviewer()?.getBoundingClientRect().top === top, 'The top bar must stay fixed above scrolling content');
+    if (published) {
+      // Resize the real task panel within a wide window, while the dock stays at the window edge.
+      const pane = element<HTMLElement>('.agt-panel', host);
+      const shell = document.createElement('div');
+      shell.className = 'browser-workspace';
+      shell.innerHTML = '<div class="ask-dock"><div class="ask-bar"></div></div>';
+      host.before(shell);
+      shell.append(host);
+      host.style.width = '100vw';
+      try {
+        for (const [frame, width, field] of [['ws-frame', 422, 300], ['zoom-card', 422, 300], ['zoom-card is-full', 900, 300],
+          ['zoom-card is-full', 422, 32], ['zoom-card is-full', 362, 32], ['zoom-card is-full', 304, 32]] as const) {
+          host.className = frame;
+          pane.style.width = `${width}px`;
+          await settle();
+          const dock = element<HTMLElement>('.ask-bar', shell);
+          assert(parseFloat(getComputedStyle(dock).getPropertyValue('--ask-rest')) === field, `Assistant width in ${frame} at ${width}px`);
+          if (!frame.includes('is-full')) continue;
+          const panel = pane.getBoundingClientRect();
+          const views = [...pane.querySelectorAll('.pull-detail__view')];
+          assert(views.length === 4 && new Set(views.map(view => view.getBoundingClientRect().top)).size === 1,
+            `All four views share one row at ${width}px`);
+          const controls = pane.querySelectorAll<HTMLButtonElement>('.tb-panel button, .pull-detail__views button');
+          assert(controls.length >= 8, 'The narrow pane keeps the four views and PR controls');
+          for (const control of controls) {
+            const rect = control.getBoundingClientRect();
+            assert(rect.width > 0 && rect.left >= panel.left && rect.right <= panel.right
+              && control.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)),
+            `${control.ariaLabel ?? control.title} must receive clicks at ${width}px`);
+          }
+        }
+      }
+      finally { shell.before(host); shell.remove(); }
+    }
     reviewer()?.click(); await settle();
     assert(JSON.stringify(zooms.at(-1)) === JSON.stringify({ kind: 'review', workspaceId: 'workspace-1', reviewId: review.id }),
       'Reviewer opens the review task over the development task instead of leaving it');
@@ -419,7 +492,7 @@ export async function unsavedExit(): Promise<string> {
     flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={taskId} bridge={bridge} onBack={() => { exits++; }} />));
     await until(() => host.querySelector('[aria-label="Show or hide the side panel"]') !== null, 'The task loaded');
     button('Show or hide the side panel', host).click(); await settle();
-    button('Tears of time', host).click();
+    button('Code', host).click();
     await until(() => host.querySelector('.ct-ide-surface') !== null && desktop.opens > 0, 'The native editor opened');
     assert(desktop.opens === 1, `The native editor opens once (opened ${desktop.opens} times)`);
     const editor = host.querySelector('.ct-ide-surface');
@@ -481,12 +554,6 @@ export async function taskHeaderLayout(): Promise<string> {
       host.innerHTML = renderToStaticMarkup(preview);
       const header = layout(label);
       if (label === 'Thumbnail') assert(header.querySelector('button, input, [tabindex]') === null, 'A thumbnail header must remain noninteractive');
-    }
-    // The Assistant bar sits in the window's top row, so a task's panel bar leaves it room only when it is that row.
-    for (const [frame, room] of [['ws-frame', '6px'], ['zoom-card', '6px'], ['zoom-card is-full', '324px']]) {
-      host.innerHTML = `<div class="browser-workspace"><div class="${frame}"><aside class="agt-panel"><div class="tb-panel"></div></aside></div></div>`;
-      const padding = getComputedStyle(element('.tb-panel', host)).paddingRight;
-      assert(padding === room, `A task's panel bar in ${frame} must end ${room} before the edge: ${padding}`);
     }
     host.replaceChildren();
     const renamed: string[] = [];

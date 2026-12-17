@@ -935,8 +935,8 @@ download that translation. Hover the finished words to see what you said.
 
 ## Review a pull request
 
-Icons in the PR's bar switch between **Pull request**, **Changes**,
-**Summary**, and **Tears of time**.
+The PR page and task panel share four tabs. Choose **Pull request**,
+**Changes**, **Summary**, or **Code**.
 
 1. Open **Pull requests** and filter, or search by title, `#number`, or
    `@author`. The bell on a row (**Monitor PR**) follows its updates.
@@ -969,8 +969,9 @@ reviewer team), then choose **Save changes** to apply the selection together.
 
 ## Explore code and tests
 
-For a watched PR, open **Tears of time** and choose **Create worktree to
-explore**. It opens a local editor and starts no agent.
+For a watched PR, open **Code** and choose **Create worktree to explore**.
+Choose **Start editor** if prompted to launch Tears of time. Exploring
+code does not start an agent.
 
 - **Shift twice** or **⌘⇧F** searches everywhere; **⌘F** searches the file.
 - Select a file in the left tree to preview it; double-click to keep its tab open.

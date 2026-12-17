@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { pendingCommentScope } from '../pulls/pendingReviewComment';
 import { findingInResults } from '../pulls/agent-review/model';
 import { prepareAgentInput } from '../agents/preparedInput';
@@ -251,17 +252,17 @@ export default function IdeSurface(props: IdeSurfaceProps) {
   }, [id, props.active, error]);
 
   return <div className="ct-ide-surface" ref={element} style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-    {error ? <div className="ct-empty agr-empty"><div role="alert">{error}</div><IdeCostNotice /><button type="button" className="agr-action is-primary" onClick={() => {
+    {error ? <div className="ct-empty agr-empty"><div role="alert">{error}</div><IdeCostNotice /><Button size="sm" type="button" className="agr-action is-primary" onClick={() => {
       const currentId = idRef.current;
       void (currentId ? window.ide.close(currentId) : Promise.resolve()).then(() => {
         idRef.current = null; setId(null); setError(null); setStartRequested(true); setNeedsStart(false); setAttempt(value => value + 1);
       }).catch(failure => setError(errorMessage(failure)));
-    }}>Reconnect editor</button></div> : needsStart ? <div className="ct-empty agr-empty">
-      <div className="agr-empty__title">Start the IDE for this working copy?</div>
+    }}>Reconnect editor</Button></div> : needsStart ? <div className="ct-empty agr-empty">
+      <div className="agr-empty__title">Start the editor for this working copy?</div>
       <IdeCostNotice />
-      <div className="agr-empty__actions"><button type="button" className="agr-action is-primary" onClick={() => {
+      <div className="agr-empty__actions"><Button size="sm" type="button" title="Start Tears of time" className="agr-action is-primary" onClick={() => {
         setStartRequested(true); setNeedsStart(false);
-      }}>Tears of time</button></div>
+      }}>Start editor</Button></div>
     </div> : id === null && <div className="ct-tools-loading" role="status">
       <span aria-hidden="true"><LogoLoading size={56} /></span>
       <span>{editorPart?.state === 'checking' ? 'Checking the editor…'

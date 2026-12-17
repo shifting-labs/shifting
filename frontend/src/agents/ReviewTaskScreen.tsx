@@ -13,7 +13,8 @@
  */
 import { Button } from '@shifting/ui/slate';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import PullsScreen, { PullDetailHeader, type HeaderTab } from '../pulls/PullsScreen';
+import PullsScreen, { PullDetailHeader } from '../pulls/PullsScreen';
+import type { HeaderTab } from '../pulls/PullRequestViews';
 import AgentReviewTab, { type ReviewNavigationTarget } from '../pulls/agent-review/AgentReviewTab';
 import CodeTestsTab from '../pulls/code-tests/CodeTestsTab';
 import WorktreeChanges from '../pulls/code-tests/WorktreeChanges';

@@ -1622,6 +1622,10 @@
   .pull-detail__view { padding-inline: 8px; }
   .pull-detail__view[aria-selected="true"]::after { inset-inline: 6px; }
 }
+@container (width < 336px) {
+  .pull-detail__views, .pull-detail__view { padding-inline: var(--space-1); }
+  .pull-detail__view[aria-selected="true"]::after { inset-inline: var(--space-1); }
+}
 :root .pull-detail__bar { border-color: var(--border); background: var(--background); }
 :root .pull-detail__bar :is(.tb-icon, .tb-view, .tb-link) { height: var(--control-height); border-radius: var(--control-radius); }
 :root .pull-detail__bar :is(.tb-icon, .tb-view) { min-width: var(--control-height); }

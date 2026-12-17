@@ -14,6 +14,7 @@
 
 import { Button } from '@shifting/ui/slate';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { IdeUnsavedChanges } from '../ide/contracts';
 import { privateThreadSource } from '../pulls/PrivateThread';
 import PullBrief from '../pulls/PullBrief';
@@ -23,7 +24,8 @@ import { SubmitReviewButton } from '../pulls/PullsScreen';
 import type { PendingReviewCommentChange } from '../pulls/ReviewDrafts';
 import { ChevronLeft, GitPullRequest, Maximize2, RefreshCw } from 'lucide-react';
 import { zoomReference } from '../githubReference';
-import { TaskPanelBar, VIEW_ICONS, type PanelExtra, type PanelView, type Reviewer } from './TaskTopBar';
+import PullRequestViews from '../pulls/PullRequestViews';
+import { PanelExtraTab, TaskPanelBar, type Reviewer } from './TaskTopBar';
 import { RelatedPrList, RelatedPrSwitcher, RelatedPrView, sameRelated, useRelatedPullRequests, type RelatedKey } from './RelatedPullRequests';
 import AgentReviewTab, { LocalComments, ReviewStartFrame, type ReviewNavigationTarget } from '../pulls/agent-review/AgentReviewTab';
 import { TaskSummary, type TaskReviewOptions } from '../pulls/agent-review/TaskReviewSummary';
@@ -277,7 +279,6 @@ export default function TaskSidePanel({
   // Mentions and manual links have no task. Only reuse this workspace for its own repository.
   const shownWorkspaceId = shown?.task?.workspaceId ?? (shown?.repo.toLowerCase() === ownRepo.toLowerCase() ? workspaceId : undefined);
   const ownKey: RelatedKey | null = pullRequest === null ? null : { repo: pullRequest.repo, number: pullRequest.number };
-  const relatedCount = related.items.filter(item => item.pullRequest !== null).length;
   // A related PR shows in the PR view only; a linked task without one opens over the task.
   const pickRelated = (item: RelatedPullRequestDto): void => {
     if (item.pullRequest === null) {
@@ -287,12 +288,6 @@ export default function TaskSidePanel({
     setShownKey(ownKey !== null && sameRelated(item, ownKey) ? null : { repo: item.repo, number: item.pullRequest.number });
     onSelectTab('pr');
   };
-  const views: PanelView[] = [
-    { key: 'pr', label: pullRequest === null ? 'Pull request' : `Pull request #${pullRequest.number}`, icon: VIEW_ICONS.pr, count: relatedCount > 0 ? relatedCount : undefined },
-    { key: pullRequest === null ? 'changes' : 'files', label: 'Changes', icon: VIEW_ICONS.changes },
-    { key: 'review', label: 'Summary', icon: VIEW_ICONS.summary },
-    { key: 'code', label: 'Tears of time', icon: VIEW_ICONS.code, disabled: codeAvailable ? undefined : 'The task’s worktree is unavailable' },
-  ];
   const reviewView = review === null ? null : reviewStatus(review);
   const reviewer: Reviewer | null = review === null || reviewView === null ? null : {
     tip: `Reviewer · ${reviewView.chip ?? reviewView.label} · opens the review task`,
@@ -300,7 +295,7 @@ export default function TaskSidePanel({
     dot: reviewView.busy ? 'reviewing' : reviewView.tone === 'danger' ? 'failed' : undefined,
     onOpen: () => zoomReference({ kind: 'review', workspaceId: review.workspaceId, reviewId: review.id }),
   };
-  const extras: PanelExtra[] = shownUtilities.map(utility => ({ key: utility, label: utility === 'agents' ? 'Subagents' : 'Discussions',
+  const extras = shownUtilities.map(utility => ({ key: utility, label: utility === 'agents' ? 'Subagents' : 'Discussions',
     count: utility === 'agents' ? agentCount : discussions?.discussions.length ?? 0, onClose: () => onCloseUtility(utility) }));
   const prState = pullRequest === null ? null : (pullRequestDetail.detail?.state ?? pullRequest.state)?.toLowerCase() === 'merged' ? 'merged'
     : (pullRequestDetail.detail?.state ?? pullRequest.state)?.toLowerCase() === 'closed' ? 'closed' : (pullRequestDetail.detail?.draft ?? pullRequest.draft) ? 'draft' : 'open';
@@ -314,11 +309,10 @@ export default function TaskSidePanel({
     : pullRequest === null && pullRequestLoading && !pullRequestChecked
       ? <div className="agt-muted agt-panel__empty" role="status">Checking for a pull request…</div>
       : null;
-  // The PR view's controls ride in the bar: which PR is on screen after the views (or that the task has none), with the way back from a
-  // related one and Open larger beside it, then Refresh before the panel toggle.
   const currentKey = shown === undefined ? ownKey : shownKey;
   const prLead = currentKey === null ? pullRequestNotice === null && <span className="tb-pr is-none"><GitPullRequest aria-hidden="true" />No pull request yet</span> : <>
     {shown !== undefined && <><button type="button" className="tb-back"
+      aria-label={pullRequest === null ? 'Back to this task' : `Back to #${pullRequest.number}`}
       title={pullRequest === null ? 'Back to this task' : `Back to #${pullRequest.number}, this task's pull request`}
       onClick={() => setShownKey(null)}><ChevronLeft aria-hidden="true" /><span>{pullRequest === null ? 'This task' : `#${pullRequest.number}`}</span></button>
       <span className="tb-sep" aria-hidden="true" /></>}
@@ -331,14 +325,25 @@ export default function TaskSidePanel({
         ? zoomReference({ kind: 'pull', repo: shown.repo, number: shown.pullRequest.number, workspaceId: shownWorkspaceId })
         : pullRequest !== null && onOpenPullRequest(pullRequest.number)}><Maximize2 aria-hidden="true" /></Button>}
   </>;
-  const prTrailing = currentKey === null ? null : <>
-    {pullRequest !== null && <Button variant="ghost" size="icon-sm" type="button" className="tb-icon" title={pullRequestDetail.loading ? 'Refreshing pull request…' : 'Refresh'} aria-label="Refresh pull request"
-      aria-busy={pullRequestDetail.loading} disabled={pullRequestDetail.loading} onClick={() => { void pullRequestDetail.refresh(); }}>
-      <span className={`sh-spinner${pullRequestDetail.loading ? ' is-spinning' : ''}`}><RefreshCw aria-hidden="true" /></span>
-    </Button>}
+  // A related PR owns its refresh inside its own workspace scope, even when this task has no PR.
+  const [refreshTarget, setRefreshTarget] = useState<HTMLSpanElement | null>(null);
+  const refreshButton = ({ loading, refresh }: Pick<TaskPullRequestDetail, 'loading' | 'refresh'>) => (
+    <Button variant="ghost" size="icon-sm" type="button" className="tb-icon" title={loading ? 'Refreshing pull request…' : 'Refresh'} aria-label="Refresh pull request"
+      aria-busy={loading} disabled={loading} onClick={() => { void refresh(); }}>
+      <span className={`sh-spinner${loading ? ' is-spinning' : ''}`}><RefreshCw aria-hidden="true" /></span>
+    </Button>
+  );
+  const prTrailing = currentKey === null ? null : shown === undefined ? refreshButton(pullRequestDetail) : <span className="tb-slot" ref={setRefreshTarget} />;
+  const tabs = <>
+    <TaskPanelBar reviewer={reviewer} onHidePanel={onHidePanel}
+      lead={tab === 'pr' ? prLead : null} trailing={tab === 'pr' ? prTrailing : null} />
+    <PullRequestViews label="Side panel" number={currentKey?.number} changes={pullRequest === null ? 'changes' : 'files'}
+      tab={tab === 'pr' ? 'overview' : tab === 'agents' || tab === 'discussions' ? null : tab}
+      onTab={key => onSelectTab(key === 'overview' ? 'pr' : key)}
+      codeDisabled={codeAvailable ? undefined : 'The task’s worktree is unavailable'}>
+      {extras.map(extra => <PanelExtraTab key={extra.key} extra={extra} active={tab === extra.key} onSelect={() => onSelectTab(extra.key)} />)}
+    </PullRequestViews>
   </>;
-  const tabs = <TaskPanelBar views={views} active={tab} onSelect={key => onSelectTab(key as PanelTab)} reviewer={reviewer} extras={extras} onHidePanel={onHidePanel}
-    lead={tab === 'pr' ? prLead : null} trailing={tab === 'pr' ? prTrailing : null} />;
   const reviewable = pullRequest !== null && pullRequestDetail.detail !== null && pullRequestDetail.detail.state?.toLowerCase() === 'open';
   const changesRow = <div className="tb-subrow pull-detail__changes-tools">
     <div className="pull-detail__changes-toolbar" ref={setChangesToolbar} />
@@ -418,7 +423,7 @@ export default function TaskSidePanel({
     </PanelFrame>;
   }
   if (keptPanels.keptShown) return <PanelFrame
-    label={tab === 'code' ? 'Tears of time' : tab === 'review' ? 'Summary' : 'Changes'} tabs={tabs}
+    label={tab === 'code' ? 'Code' : tab === 'review' ? 'Summary' : 'Changes'} tabs={tabs}
     toolbar={tab === 'changes' || (tab === 'code' && reviewable) ? changesRow : null} width={width} flush {...keptPanels} />;
   if (tab === 'pr') {
     return (
@@ -426,7 +431,7 @@ export default function TaskSidePanel({
         {shown === undefined && pullRequestNotice}
         {shown !== undefined
           ? <RelatedPullRequestScope key={`${shownWorkspaceId ?? ''}:${shown.repo}#${shown.pullRequest?.number}`} workspaceId={shownWorkspaceId} repository={shown.repo}>
-              <RelatedPrView shown={shown} />
+              <RelatedPrView shown={shown} renderRefresh={source => refreshTarget && createPortal(refreshButton(source), refreshTarget)} />
             </RelatedPullRequestScope>
           : pullRequest === null
           ? pullRequestNotice === null && <>

@@ -1927,9 +1927,16 @@
 .browser-workspace:not(.is-beside) :is(
   .app-content > .pulls-page:not(:has(> .pull-detail:not(.is-zoomed))) > .pulls-list > .pulls-toolbar,
   .app-content > .pulls-page > .pull-detail:not(.is-zoomed) .pull-detail__bar,
-  .zoom-card.is-full .agt-panel .tb-panel,
-  .zoom-card.is-full:not(:has(.agt-panel)) :is(.agt-screen-head, .pull-detail__header:not(.pull-detail__header--bar), .pull-detail__bar)
+  .zoom-card.is-full .pull-detail__bar,
+  .zoom-card.is-full:not(:has(.agt-panel)) :is(.agt-screen-head, .pull-detail__header:not(.pull-detail__header--bar))
 ) { padding-right: var(--ask-bar-room); }
+/* Let the task controls wrap below the dock when its task pills need the whole pane. */
+.browser-workspace:not(.is-beside) .zoom-card.is-full .tb-task::before {
+  content: "";
+  flex: none;
+  width: min(100%, var(--ask-bar-room));
+  height: calc(var(--window-row-height) - var(--divider-width));
+}
 .ask-dock {
   position: fixed;
   top: var(--space-1);
@@ -2288,6 +2295,7 @@
    pane says when it is narrow, since its width is the user's and not the window's. */
 .browser-workspace:is(:has(> .ask-dock > .task-pills:not(:empty)),
   :has(.app-content > .pulls-page > .pull-detail:not(.is-zoomed) .pull-detail__header.is-narrow),
+  :has(.zoom-card.is-full .tb-task.is-narrow),
   :has(.zoom-card.is-full .pull-detail__header.is-narrow)) {
   --ask-bar-room: calc(56px + var(--ask-pills-width, 0px));
   & .ask-bar { --ask-rest: 32px; }
@@ -2301,6 +2309,8 @@
 @media (prefers-reduced-motion: no-preference) {
   /* It narrows to its mark and widens back as tasks come and go, and the mark pops in as it lands. */
   .ask-bar, .ask-bar:not(.is-focused) > .ask-bar__island { transition: width 300ms var(--island-spring); }
+  /* Shrink with the divider so the previous width cannot intercept clicks during the drag. */
+  .browser-workspace:has(.zoom-card.is-full .tb-task.is-narrow) :is(.ask-bar, .ask-bar:not(.is-focused) > .ask-bar__island) { transition: none; }
   @container style(--ask-rest: 32px) {
     .ask-bar:not(.is-focused) .ask-bar__mark { animation: agt-icon-pop 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
   }

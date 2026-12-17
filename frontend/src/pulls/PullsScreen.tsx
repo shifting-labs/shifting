@@ -51,6 +51,7 @@ import { takePullChanges } from './changesRequest';
 import type { AgentReviewDto, ReviewDraftDto, ReviewEvent } from './agent-review/contracts';
 import { draftCommentCommit, latestReviewDraft, mergeReviewFindings, openFindings, pendingDraftCount, reviewStatus, reviewWithDraft } from './agent-review/model';
 import { tabKeyTarget } from '../tabNavigation';
+import PullRequestViews, { type HeaderTab } from './PullRequestViews';
 import { TaskTitleMenu } from '../agents/TaskTopBar';
 import { RelatedPrSwitcher, sameRelated, useRelatedPullRequests } from '../agents/RelatedPullRequests';
 import PullSearchBar from './PullSearchBar';
@@ -96,9 +97,6 @@ import { usePullCommentThreads } from './usePullCommentThreads';
 import { pullRequestDiffRevision, usePullRequestChanges } from './usePullRequestChanges';
 import { mergePullRequestDetailStatus, usePullRequestDetail } from './usePullRequestDetail';
 import { pullRef, usePointTarget } from '../assistant/pointTargets';
-
-/** The tabs PullDetailHeader draws itself; hosts add their own through its `agentTab` slot. */
-export type HeaderTab = 'overview' | 'files' | 'changes' | 'review' | 'code';
 
 type AgentReviewContext = {
   workspaceId: string | undefined;
@@ -1399,23 +1397,6 @@ export function PullDetailHeader({
   // A draft staged in Overview must also be sendable from the regular pane.
   const reviewInBar = zoom !== undefined || tab === 'code'
     || (tab === 'overview' && (pendingComments.length > 0 || pendingDraftCount(review?.draft ?? null) > 0 || !!review?.draft?.body.trim()));
-  const views: { key: HeaderTab; label: string; name?: string; title?: string; disabled?: string }[] = [
-    { key: 'overview', label: 'Pull request', name: pr === null ? undefined : `Pull request #${pr.number}` },
-    { key: pr === null ? 'changes' : 'files', label: 'Changes' },
-    { key: 'review', label: 'Summary' },
-    { key: 'code', label: 'Code', title: 'Explore code in Tears of time', disabled: codeAvailable ? undefined : 'Watch this repository to explore its code' },
-  ];
-  const active = changesSelected && pr !== null ? 'files' : tab;
-  const moveView = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    const tabs = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]:not([aria-disabled="true"])')];
-    const index = tabs.findIndex(button => button === event.target);
-    if (index < 0 || event.altKey || event.ctrlKey || event.metaKey) return;
-    const target = tabKeyTarget(event.key, index, tabs.length);
-    if (target === null) return;
-    event.preventDefault();
-    tabs[target].focus();
-    tabs[target].click();
-  };
   const findings = review === null || reviewChip?.busy ? 0 : openFindings(review).filter(finding => finding.state === 'OPEN').length;
   const head = useRef<HTMLElement>(null);
   usePointTarget(head, pr === null ? null : { kind: 'pull', ref: pullRef(pr.repo, pr.number), label: `#${pr.number} ${detail?.title ?? pr.title}` });
@@ -1492,18 +1473,10 @@ export function PullDetailHeader({
             <X aria-hidden="true" />
           </Button>}
       </div>
-      <div className="pull-detail__views" role="tablist" aria-label="Pull request views" onKeyDown={moveView}>
-        {views.map(view => (
-          <button key={view.key} type="button" role="tab" className="pull-detail__view"
-            aria-selected={active === view.key} aria-label={view.name ?? view.label}
-            aria-disabled={view.disabled !== undefined} title={view.disabled ?? view.title}
-            tabIndex={active === view.key || (active === null && view.key === 'overview') ? 0 : -1}
-            onClick={view.disabled === undefined ? () => onTab(view.key) : undefined}>
-            {view.label}
-          </button>
-        ))}
+      <PullRequestViews tab={tab} number={pr?.number} changes={pr === null ? 'changes' : 'files'} onTab={onTab}
+        codeDisabled={codeAvailable ? undefined : 'Watch this repository to explore its code'}>
         {agentTab}
-      </div>
+      </PullRequestViews>
       {changesSelected && <div className="tb-subrow pull-detail__changes-tools">
         <div className="pull-detail__changes-toolbar" ref={onChangesToolbar} />
         {!reviewInBar && canReview && detail !== null && <SubmitReviewButton className="sh-btn is-primary" pr={pr} detail={detail}

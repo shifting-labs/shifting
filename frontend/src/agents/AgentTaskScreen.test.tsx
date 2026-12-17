@@ -536,10 +536,10 @@ describe('agent task side panel', () => {
       panelOpen: true, panelTab: 'review',
       pullRequests: pulls,
     });
-    expect(render({})).toMatch(/aria-selected="false" aria-label="Tears of time" aria-disabled="false"/);
-    expect(render({}, [pullRequest(482, 'Fix preview output limit')])).toContain('Tears of time');
-    expect(render({ checkoutRemovedAt: '2026-08-21T10:00:00Z' })).toMatch(/aria-label="Tears of time" aria-disabled="true" title="The task’s worktree is unavailable"/);
-    expect(render({ interactive: false })).toContain('Tears of time');
+    expect(render({})).toMatch(/aria-selected="false" aria-label="Code" aria-disabled="false"/);
+    expect(render({}, [pullRequest(482, 'Fix preview output limit')])).toContain('title="Explore code in Tears of time"');
+    expect(render({ checkoutRemovedAt: '2026-08-21T10:00:00Z' })).toMatch(/aria-label="Code" aria-disabled="true" title="The task’s worktree is unavailable"/);
+    expect(render({ interactive: false })).toContain('title="Explore code in Tears of time"');
   });
 
   it('lists the task’s private comments under the review on its Summary, with a question once asked on a summary card', () => {
@@ -605,9 +605,9 @@ describe('agent task side panel', () => {
       onOpenPullRequest: () => {},
     });
     expect(markup).toContain('aria-label="Hide side panel"');
-    // Four views, labels in tooltips; WorkBench and Developer are gone from the task screen.
+    // Four labeled views; WorkBench and Developer are gone from the task screen.
     expect(markup).toContain('aria-selected="true" aria-label="Pull request #482"');
-    for (const view of ['Changes', 'Summary', 'Tears of time']) expect(markup).toContain(`aria-selected="false" aria-label="${view}"`);
+    for (const view of ['Changes', 'Summary', 'Code']) expect(markup).toContain(`aria-selected="false" aria-label="${view}"`);
     expect(markup).not.toContain('WorkBench');
     expect(markup).not.toContain('Developer');
     expect(markup).not.toContain('Files changed');
