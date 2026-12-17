@@ -167,7 +167,7 @@ export default function MyWorkCard({ work, steps, holds, reload, onRun, onUndo, 
   return (
     <article className={`home-work${ask.active ? ' is-asking' : ''}`} aria-label="My work">
       <CardHead kind={{ label: 'My work', icon: ListTodo }} meta={ask.back ?? (
-        <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Everything you work on, finished work too" onClick={onAll}>Show all my work</Button>
+        <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Everything you work on, finished work too (⌘M)" onClick={onAll}>Show all my work</Button>
       )} />
       <p className="home-work__line">{workSentence(steps, counts)}</p>
       {ask.active ? <div className="home-work__talk">{ask.thread}</div> : (

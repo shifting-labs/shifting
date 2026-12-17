@@ -78,13 +78,16 @@ or the code editor. Finish or dismiss an open dialog before navigating.
 | --- | --- |
 | **⌘1**–**⌘9** | The places in the column, top to bottom: Home, Workspaces, Recent, Pull requests, Work items, Circles, Calendar, then Slack, Jira and Gmail when you have them |
 | **⌘H** | Home |
+| **⌘M** | All my work |
+| **⌘T** | A new web page in Shifting |
 | **⌘,** | Settings; repository settings from a workspace |
 | **⌘J** | The Assistant's bar; press it again there to point at something on the page |
 | **⇧⌘N** | Focus or open the current workspace's task composer |
 | **⌘\\** or **⌃⌘T** | Open tasks in the current workspace, or in every workspace outside one |
 | **⌃⌘S** | Show or hide your work list |
 
-**⌘H** opens Home; use **Shifting → Hide Shifting** to hide the app.
+To hide Shifting, choose **Shifting → Hide Shifting**. To minimize the window,
+choose **Window → Minimize**.
 
 **New task** preserves a composer already on screen; **Send** creates the task.
 In the task switcher, use arrow keys to choose, **Enter** to open, and **Escape**
@@ -1151,8 +1154,8 @@ card to keep it open; **Escape** closes it.
 
 ## Browse web pages
 
-Choose **New page** in the left column and enter an address, or type
-words to search Google. While you type, the address bar suggests your open
+Press **⌘T** anywhere in Shifting or choose **New page** in the left column.
+Enter an address or type words to search Google. While you type, the address bar suggests your open
 pages, then pages from your history, then the search itself; use the arrow keys
 and **Return** to pick one. A thin line under the toolbar shows a page loading,
 and **Reload** becomes **Stop** until it finishes. Pointing at a link shows where
@@ -1309,8 +1312,9 @@ conversation about pages; acting is your click. Ask answers with the **Browser**
 model in **Settings → Models**, which follows Development until you choose
 another. In a narrow window Ask takes the page area, with **Back to page**.
 
-While a page is in front, the usual browser keys work on it: **⌘T** and **⌘W**
-to open and close a page, **⌘R** to reload it,
+While a page is in front, **⌘T** opens another page in the same sign-in space.
+If the page is private, the new one is private too. Use **⌘W** to close the
+page, **⌘R** to reload it,
 **⌘[** and **⌘]** to go back and forward, **⌃Tab** for the next page and
 **⌥⌘1**–**⌥⌘9** for a page by its place. **Help → Keyboard shortcuts** lists them
 all. Swiping back and forward works when macOS is set to swipe between pages

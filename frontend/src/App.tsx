@@ -903,6 +903,10 @@ function AppContent() {
     }
     // Native accelerators bypass dialog handlers; reference layers allow navigation, but their form dialogs do not.
     if ([...document.querySelectorAll('dialog[open], [aria-modal="true"]:not([data-navigation-layer])')].some(dialog => dialog.checkVisibility())) return;
+    if (target === 'new-page') {
+      browserAction(browserTab?.private ? window.bridge.newPrivateInAppBrowserPage() : window.bridge.newInAppBrowserPage(browserTab?.spaceId));
+      return;
+    }
     backToApp();
     setPaletteOpen(false);
     if (target === 'new-task' || target === 'switch-task') {
@@ -924,7 +928,7 @@ function AppContent() {
       navigateTo(settingsRoute('shortcuts'), 'push');
     }
     else navigatePage(target);
-  }), [backToApp, initialAgentTaskId, layers, navigatePage, navigateTo, openTaskComposer, pageLayer, placeFlags, status, taskSwitcher, toggleList, workspace]);
+  }), [backToApp, browserAction, browserTab?.private, browserTab?.spaceId, initialAgentTaskId, layers, navigatePage, navigateTo, openTaskComposer, pageLayer, placeFlags, status, taskSwitcher, toggleList, workspace]);
 
   const inWorkspace = page === 'workspaces' && workspace !== null;
   const currentPlace: AppPage | null = appCovered ? null : page === 'work' ? 'home' : page;

@@ -44,6 +44,8 @@ export async function run(): Promise<{ name: string }[]> {
   let notificationOpens: Parameters<Bridge['onPrNotificationOpen']>[0] = () => {};
   let browserChanged: (state: InAppBrowserState) => void = () => {};
   let browser: InAppBrowserState = { tabs: [], activeTabId: null, spaces: [{ id: 'default', name: 'Work' }], linksSpace: null };
+  const docs = { id: 'docs', url: 'https://example.com/docs', title: 'Docs', name: null, favicon: null, pinned: false,
+    canGoBack: false, canGoForward: false, loading: false, error: null, audible: false, muted: false, spaceId: 'default', type: 'plain' as const, history: false, zoom: 1 };
   let browserHidden = 0;
   let deferBrowserHide = false;
   let finishStartup: (connected: boolean) => void = () => {};
@@ -60,6 +62,12 @@ export async function run(): Promise<{ name: string }[]> {
     hasPat: () => startup,
     onAppNavigation: callback => { navigate = callback; return () => { navigate = () => {}; }; },
     getInAppBrowserState: async () => browser,
+    getRecentWebPages: async () => [],
+    newInAppBrowserPage: async (spaceId = 'default') => {
+      const tab = { ...docs, id: 'new', url: '', title: 'New page', spaceId };
+      browser = { ...browser, tabs: [...browser.tabs, tab], activeTabId: tab.id };
+      browserChanged(browser);
+    },
     onInAppBrowserPull: () => () => {},
     onInAppBrowserState: callback => { browserChanged = callback; return () => { browserChanged = () => {}; }; },
     getWindowState: async () => ({ fullScreen: false, focused: true }),
@@ -233,8 +241,9 @@ export async function run(): Promise<{ name: string }[]> {
     document.body.append(dialog);
     dialog.showModal();
     navigate('home');
+    navigate('new-page');
     await settle();
-    assert(window.location.hash === '#/recent' && dialog.open, 'Native navigation cannot dismiss a modal form');
+    assert(window.location.hash === '#/recent' && dialog.open && browser.activeTabId === null, 'Native navigation cannot dismiss or cover a modal form');
     dialog.close();
     dialog.remove();
     const customModal = document.createElement('section');
@@ -266,8 +275,15 @@ export async function run(): Promise<{ name: string }[]> {
     referenceLayer.remove();
 
     await go(3, '#/recent');
-    browser = { tabs: [{ id: 'docs', url: 'https://example.com/docs', title: 'Docs', name: null, favicon: null, pinned: false,
-      canGoBack: false, canGoForward: false, loading: false, error: null, audible: false, muted: false, spaceId: 'default', type: 'plain', history: false, zoom: 1 }], spaces: [{ id: 'default', name: 'Work' }], linksSpace: null, activeTabId: 'docs' };
+    navigate('new-page');
+    await until(() => document.activeElement?.getAttribute('aria-label') === 'Web address', '⌘T opens a new page and focuses the address bar');
+    assert(window.location.hash === '#/recent' && browser.tabs.length === 1, 'The new page keeps the current app route');
+    await go('work');
+    assert(document.querySelector('[aria-label="All my work"]') !== null && document.querySelector('.inapp-browser') === null
+      && browser.tabs[0]?.id === 'new', '⌘M shows All my work and keeps the new page open');
+
+    await go(3, '#/recent');
+    browser = { ...browser, tabs: [docs], activeTabId: docs.id };
     browserChanged(browser);
     await until(() => document.querySelector('.inapp-browser') !== null, 'The browser appears over the app');
     const overlay = element<HTMLElement>('.inapp-browser-overlay').getBoundingClientRect();

@@ -296,7 +296,7 @@ export default function BrowserRail({ state, groups, onOpenGroup, onGroupBeside,
         {peek ? <ChevronsLeft size={16} aria-hidden="true" /> : <ChevronsRight size={16} aria-hidden="true" />}
       </button>
       <button type="button" className="browser-rail__action browser-rail__new"
-        onClick={() => onNewPage()} title="Open a new web page" aria-label="Open a new web page">
+        onClick={() => onNewPage()} title="Open a new web page (⌘T)" aria-label="Open a new web page">
         <span className="browser-rail__icon"><Plus size={12} aria-hidden="true" /></span>{expanded && <span>New page</span>}
       </button>
       {error && <div className="browser-rail__error" role="alert" title={error}><TriangleAlert size={16} />{expanded && <span>{error}</span>}</div>}

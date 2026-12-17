@@ -42,7 +42,7 @@ const SCOPED_SHORTCUTS: { title: string; rows: { label: string; keys: string; de
     { label: 'Copy its snippet', keys: '⇧⌘C', detail: 'For an item result; word results copy their text.' },
   ] },
   { title: 'Web pages', rows: [
-    { label: 'New page / close page', keys: '⌘T / ⌘W', detail: 'While a page is in front; ⌘W closes the page, not Shifting.' },
+    { label: 'Close page', keys: '⌘W', detail: 'Closes the web page in front and keeps Shifting open.' },
     { label: 'Reload / reload without the cache', keys: '⌘R / ⇧⌘R', detail: 'While a page is in front; Shifting itself does not reload.' },
     { label: 'Back / forward', keys: '⌘[ / ⌘]', detail: 'A three-finger swipe works too, when macOS swipes between pages with three fingers.' },
     { label: 'Next / previous page', keys: '⌃Tab / ⌃⇧Tab', detail: 'In the order of the Web pages column.' },

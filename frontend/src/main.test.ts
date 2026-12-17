@@ -14,7 +14,7 @@
 
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
-import { nativeTheme } from 'electron';
+import { Menu, nativeTheme } from 'electron';
 import { afterEach, expect, it, vi } from 'vitest';
 import { MAX_ATTACHMENT_BYTES } from './agents/clipboardImage';
 import { NO_AGENT_CAPABILITIES } from './agents/capabilities';
@@ -103,6 +103,16 @@ async function startMain(): Promise<void> {
   await import('./main');
   await expect(desktop.listeners.get('ready')?.()).rejects.toThrow('End test startup');
 }
+
+it.runIf(process.platform === 'darwin')('reserves ⌘M and ⌘T for All my work and a new web page', async () => {
+  await startMain();
+  const menu = vi.mocked(Menu.buildFromTemplate).mock.lastCall?.[0];
+  expect(menu?.find(item => item.label === 'Go')?.submenu).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: 'work', accelerator: 'Command+M' }),
+    expect.objectContaining({ id: 'new-page', accelerator: 'Command+T' }),
+  ]));
+  expect(menu?.find(item => item.role === 'windowMenu')?.submenu).toContainEqual({ role: 'minimize', accelerator: '' });
+});
 
 it.each([{ assignees: [] }, { labels: ['bug'] }])('sends only the requested PR metadata fields: %j', async metadata => {
   await startMain();

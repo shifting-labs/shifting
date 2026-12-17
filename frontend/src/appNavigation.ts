@@ -14,6 +14,8 @@
 
 export const APP_NAVIGATION_SHORTCUTS = [
   { page: 'home', label: 'Home', accelerator: 'Command+H', hint: '⌘H' },
+  { page: 'work', label: 'All my work', accelerator: 'Command+M', hint: '⌘M' },
+  { page: 'new-page', label: 'New web page', accelerator: 'Command+T', hint: '⌘T' },
   { page: 'settings', label: 'Settings', accelerator: 'Command+,', hint: '⌘,' },
   { page: 'new-task', label: 'New task', accelerator: 'Shift+Command+N', hint: '⇧⌘N' },
   { page: 'switch-task', label: 'Switch task', accelerator: 'Command+\\', hint: '⌘\\ / ⌃⌘T' },

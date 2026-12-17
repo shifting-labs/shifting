@@ -576,7 +576,13 @@ function configureApplication(): void {
         { label: 'Bookmarks', accelerator: 'Alt+Command+B', visible: false, acceleratorWorksWhenHidden: true, click: () => browserTabs.openBookmarks() },
         { label: 'New private page', accelerator: 'Shift+Command+P', visible: false, acceleratorWorksWhenHidden: true, click: () => browserTabs.newPrivatePage() },
       ] },
-      { role: 'windowMenu' },
+      { role: 'windowMenu', submenu: [
+        // ⌘M opens All my work. Keep Minimize available from Window.
+        { role: 'minimize', accelerator: '' },
+        { role: 'zoom' },
+        { type: 'separator' },
+        { role: 'front' },
+      ] },
       { role: 'help', submenu: [{ label: 'Keyboard shortcuts', click: () => navigate('shortcuts') }] },
     ]));
   }
