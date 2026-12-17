@@ -1083,6 +1083,14 @@ It doesn't tell you whether the test passed.
    drafts stay out. When the revision changes, recheck the previous
    conclusions against the new patch.
 
+To hear the guide in English, Chinese, Japanese or Korean, open **Narration
+language and voice** beside the speaker. Pick a language and use **Preview
+voice** to compare voices without losing your place. On macOS 26 or later,
+the guide can translate captions on this Mac. Choose **Download** if the
+language pair is missing. The original stays below the translation so you
+can check code terms. For more voices, open **System Settings → Accessibility
+→ Read & Speak**.
+
 <a id="private-review"></a>
 
 ## Ask for a private review

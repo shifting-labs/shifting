@@ -15,6 +15,6 @@ import { testBrowserScenarios } from '../../fixtures/browserScenarios';
 
 testBrowserScenarios([{
   name: 'the guide clock follows local narration and stops on interruption in Chromium',
-  expected: 4, timeout: 20_000,
+  expected: 5, timeout: 20_000,
   fixture: { prefix: 'shifting-guide-playback-', entry: 'src/pulls/fixtures/guidePlaybackBrowser.tsx', global: 'GuidePlaybackTests' },
 }]);

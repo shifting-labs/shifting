@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-// On-device dictation for Shifting's composers. Electron main runs one command
+// On-device dictation and translation. Electron main runs one command
 // per process and reads one JSON object per stdout line:
 //
 //   check          support facts, without asking for anything
@@ -21,6 +21,8 @@
 //   listen <file>  record the microphone into <file> and transcribe it live
 //                  until stdin says "stop"; "cancel" or end of input discards
 //   file <file>    transcribe a saved recording again
+//   translate <from> <to>
+//                  translate a JSON array of captions from stdin without opening the microphone
 //   translation-download <from> <to>
 //                  show Apple's download sheet for a translation pair in a small window
 //
@@ -313,6 +315,23 @@ func file(_ path: String, _ options: Options) async throws {
     try await results.value
 }
 
+func translateCaptions(from: String, to: String) async throws {
+    let captions = try JSONDecoder().decode([String].self, from: FileHandle.standardInput.readDataToEndOfFile())
+    let source = Locale.Language(identifier: from)
+    let target = Locale.Language(identifier: to)
+    switch await LanguageAvailability().status(from: source, to: target) {
+    case .installed:
+        let translator = TranslationSession(installedSource: source, target: target)
+        let requests = captions.map { TranslationSession.Request(sourceText: $0) }
+        let results = try await translator.translations(from: requests)
+        emit(["type": "translated", "captions": results.map(\.targetText)])
+    case .supported:
+        emit(["type": "translation-missing"])
+    default:
+        emit(["type": "translation-unsupported"])
+    }
+}
+
 // Apple downloads a translation pair only from a session a window owns, after asking the user in its own sheet.
 final class DownloadDelegate: NSObject, NSApplicationDelegate {
     // Closing the window without downloading ends the command with no "installed" line.
@@ -324,7 +343,7 @@ struct DownloadView: View {
     let to: Locale.Language
 
     var body: some View {
-        Text("Shifting dictation needs \(named(from.minimalIdentifier)) ↔ \(named(to.minimalIdentifier)) translation.")
+        Text("Shifting needs \(named(from.minimalIdentifier)) ↔ \(named(to.minimalIdentifier)) translation.")
             .padding(24)
             .frame(width: 420)
             .translationTask(TranslationSession.Configuration(source: from, target: to)) { session in
@@ -366,10 +385,11 @@ func run(_ options: Options) async {
         case ("install", 1): try await install(options)
         case ("listen", 2): try await listen(command[1], options)
         case ("file", 2): try await file(command[1], options)
+        case ("translate", 3): try await translateCaptions(from: command[1], to: command[2])
         default:
             FileHandle.standardError.write(Data("""
                 usage: shifting-dictate check | languages | install | listen <file> | file <file> [--locale <id>] [--translate <language>]
-                       shifting-dictate translation-download <from> <to>
+                       shifting-dictate translate <from> <to> | translation-download <from> <to>
 
                 """.utf8))
             exit(2)

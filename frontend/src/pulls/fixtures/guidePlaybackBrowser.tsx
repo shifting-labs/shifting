@@ -36,11 +36,11 @@ export async function run() {
   }
   const spoken: Utterance[] = [];
   let cancelled = 0;
-  const language = (document.documentElement.lang || navigator.language).split('-')[0];
-  const remote = { name: 'Server', lang: language, localService: false, default: true };
-  const local = { name: 'Local', lang: language, localService: true };
+  const remote = { name: 'Server', lang: 'en-US', localService: false, default: true };
+  const local = { name: 'Local', lang: 'en-US', localService: true };
+  const chinese = { name: 'Tingting', lang: 'zh-CN', localService: true };
   const synth = Object.assign(new EventTarget(), {
-    getVoices: () => [remote, local],
+    getVoices: () => [remote, local, chinese],
     speak: (utterance: Utterance) => spoken.push(utterance),
     cancel: () => cancelled++,
   });
@@ -102,6 +102,24 @@ export async function run() {
         flushSync(() => root.render(<Test />));
         flushSync(() => frame?.(performance.now() + 2700));
         assert(!player.replay && !frame && player.progress === 0.72 && spoken.length === count, 'A replay moved or spoke the parent cue');
+      }],
+      ['detects Chinese and resumes at a word in the spoken version of a code name', () => {
+        muted = false;
+        player = startScene({ ...scene, cues: [{ ...scene.cues[0], caption: '检查 TypeOperators 的结果。然后继续。' }] });
+        render({ type: 'play' });
+        const last = spoken.at(-1);
+        assert(last?.voice?.name === 'Tingting' && last.text === '检查 Type Operators 的结果。然后继续。', 'Wrong Chinese voice or text');
+        flushSync(() => frame?.(performance.now() + 500));
+        last.onboundary?.({ charIndex: last.text.indexOf('Operators') });
+        const position = player.progress;
+        flushSync(() => status.narration.preview());
+        const preview = spoken.at(-1);
+        assert(!frame && preview?.text === '检查 Type Operators 的结果。', 'Preview advanced the clock or spoke beyond the first sentence');
+        preview.onboundary?.({ charIndex: 0 });
+        flushSync(() => preview.onend?.());
+        assert(player.progress === position && !status.narration.previewing, 'Preview changed the playhead or did not finish');
+        render({ type: 'play' });
+        assert(spoken.at(-1)?.text === 'Operators 的结果。然后继续。', 'Resumed from a position in the preview or printed caption');
       }],
       ['falls back to captions and stops the clock on reduced motion', () => {
         muted = false;

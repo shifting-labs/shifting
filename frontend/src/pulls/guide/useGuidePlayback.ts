@@ -11,30 +11,29 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useLayoutEffect, useRef, useState, type Dispatch } from 'react';
+import { useLayoutEffect, useRef, useState, type Dispatch } from 'react';
 import type { GuideCue } from './contracts';
 import type { GuideEvent, GuidePlayer } from './player';
+import { useGuideNarration } from './useGuideNarration';
 
 type Speed = Extract<GuideEvent, { type: 'tick' }>['speed'];
 
-function localVoice(): SpeechSynthesisVoice | undefined {
-  if (typeof SpeechSynthesisUtterance !== 'function') return undefined;
-  const local = window.speechSynthesis?.getVoices().filter(voice => voice.localService) ?? [];
-  const language = (document.documentElement.lang || navigator.language).split('-')[0];
-  // On macOS the first/default entry can be a novelty voice.
-  const candidates = local.filter(voice => voice.lang.split(/[-_]/)[0] === language);
-  return candidates.find(voice => voice.name === 'Samantha') ?? candidates.find(voice => voice.default) ?? candidates[0];
-}
+type Bookmark = { text: string; offset: number };
 
-/** Keep word offsets on the actual cue so that a detour can speak independently of the paused explanation. */
-function narrate(cue: GuideCue, offsets: WeakMap<GuideCue, number>, voice: SpeechSynthesisVoice, speed: Speed, failed: () => void) {
-  const start = offsets.get(cue) ?? 0;
-  const utterance = new SpeechSynthesisUtterance(cue.caption.slice(start));
+type SpeechProgress = {
+  start: number;
+  boundary?: (offset: number) => void;
+  end: () => void;
+  failed: () => void;
+};
+
+function narrate(text: string, voice: SpeechSynthesisVoice, speed: Speed, { start, boundary, end, failed }: SpeechProgress) {
+  const utterance = new SpeechSynthesisUtterance(text.slice(start));
   utterance.voice = voice;
   utterance.lang = voice.lang;
-  utterance.rate = speed;
+  utterance.rate = speed * 0.94;
   const engine = window.speechSynthesis;
-  let pending = start < cue.caption.length;
+  let pending = start < text.length;
   let timeout: number;
   function stop() {
     if (!pending) return;
@@ -49,7 +48,7 @@ function narrate(cue: GuideCue, offsets: WeakMap<GuideCue, number>, voice: Speec
   }
   if (pending) {
     utterance.onboundary = event => {
-      if (pending) offsets.set(cue, start + event.charIndex);
+      if (pending) boundary?.(start + event.charIndex);
     };
     utterance.onstart = () => {
       if (!pending) return;
@@ -61,7 +60,7 @@ function narrate(cue: GuideCue, offsets: WeakMap<GuideCue, number>, voice: Speec
       if (!pending) return;
       pending = false;
       window.clearTimeout(timeout);
-      offsets.set(cue, cue.caption.length);
+      end();
     };
     utterance.onerror = fallback;
     timeout = window.setTimeout(fallback, 4000);
@@ -73,39 +72,38 @@ function narrate(cue: GuideCue, offsets: WeakMap<GuideCue, number>, voice: Speec
 
 /** Only the mounted, visible player owns the clock. Speech is optional and never uses a remote voice. */
 export function useGuidePlayback(player: GuidePlayer, dispatch: Dispatch<GuideEvent>, active: boolean, speed: Speed, muted: boolean) {
-  const [selected, setSelected] = useState(localVoice);
-  const [failed, setFailed] = useState(false);
-  const offsets = useRef(new WeakMap<GuideCue, number>());
+  const narration = useGuideNarration(player.scene, player.index);
+  const { text, waiting, onFailure, language } = narration;
+  const [previewing, setPreviewing] = useState(false);
+  // Each detour has its own position. A preview must never update it.
+  const offsets = useRef(new WeakMap<GuideCue, Bookmark>());
   const latest = useRef({ player, dispatch });
   useLayoutEffect(() => { latest.current = { player, dispatch }; });
-  useEffect(() => {
-    const engine = window.speechSynthesis;
-    if (!engine) return;
-    const update = () => setSelected(localVoice());
-    engine.addEventListener('voiceschanged', update);
-    update();
-    return () => engine.removeEventListener('voiceschanged', update);
-  }, []);
 
   const cue = player.scene.cues[player.index];
   const playing = player.paused === null;
   const replay = player.replay !== undefined;
-  const moving = !player.reducedMotion && (playing || replay);
-  const speaker = muted || failed || player.reducedMotion ? undefined : selected;
+  const moving = !player.reducedMotion && ((playing && !waiting) || replay);
+  const speaker = muted || player.reducedMotion ? undefined : narration.speaker;
   const voice = speaker !== undefined;
+  const preview = () => {
+    if (playing || replay) dispatch({ type: 'pause', reason: 'user' });
+    setPreviewing(!previewing);
+  };
 
   useLayoutEffect(() => {
     let animation: number;
-    let narration: ReturnType<typeof narrate> | undefined;
+    let speech: ReturnType<typeof narrate> | undefined;
     let stopped = false;
     const stop = () => {
       stopped = true;
       cancelAnimationFrame(animation);
-      narration?.stop();
+      speech?.stop();
     };
     const pause = () => {
       const { player, dispatch } = latest.current;
       stop();
+      setPreviewing(false);
       if (player.paused === null || player.replay || player.waitingFor) dispatch({ type: 'pause', reason: 'hidden' });
     };
     if (!active || document.hidden) {
@@ -115,24 +113,37 @@ export function useGuidePlayback(player: GuidePlayer, dispatch: Dispatch<GuideEv
     const changed = () => { if (document.hidden) pause(); };
     document.addEventListener('visibilitychange', changed);
     window.addEventListener('blur', pause);
-    if (moving) {
+    if (previewing && speaker && !moving) {
+      const sample = new Intl.Segmenter(language, { granularity: 'sentence' }).segment(text).containing(0)?.segment ?? text;
+      speech = narrate(sample, speaker, speed, {
+        start: 0, end: () => setPreviewing(false), failed: () => { setPreviewing(false); onFailure(speaker); },
+      });
+    }
+    else if (moving) {
       let previous = performance.now();
       let progress = latest.current.player.progress;
       const speak = () => {
         if (progress === 0) offsets.current.delete(cue);
-        if (speaker && !replay) narration = narrate(cue, offsets.current, speaker, speed, () => setFailed(true));
+        if (!speaker || replay) return;
+        const bookmark = offsets.current.get(cue);
+        speech = narrate(text, speaker, speed, {
+          start: bookmark?.text === text ? bookmark.offset : 0,
+          boundary: offset => offsets.current.set(cue, { text, offset }),
+          end: () => offsets.current.set(cue, { text, offset: text.length }),
+          failed: () => onFailure(speaker),
+        });
       };
       const tick = (now: number) => {
         if (stopped) return;
         const { player, dispatch } = latest.current;
         // Replay can reset this same cue while it is still playing.
         if (player.progress < progress) {
-          narration?.stop();
+          speech?.stop();
           progress = player.progress;
           speak();
         }
         progress = player.progress;
-        dispatch({ type: 'tick', elapsedMs: now - previous, speed, voice, waitingOnVoice: narration?.waiting() });
+        dispatch({ type: 'tick', elapsedMs: now - previous, speed, voice, waitingOnVoice: speech?.waiting() });
         previous = now;
         animation = requestAnimationFrame(tick);
       };
@@ -144,7 +155,9 @@ export function useGuidePlayback(player: GuidePlayer, dispatch: Dispatch<GuideEv
       document.removeEventListener('visibilitychange', changed);
       window.removeEventListener('blur', pause);
     };
-  }, [active, cue, moving, replay, speaker, speed, voice]);
+  }, [active, cue, moving, replay, speaker, speed, voice, text, onFailure, language, previewing]);
 
-  return { voice, unavailable: !selected || failed };
+  return { voice, unavailable: !narration.speaker, narration: { ...narration, previewing, preview, stopPreview: () => setPreviewing(false) } };
 }
+
+export type GuideNarration = ReturnType<typeof useGuidePlayback>['narration'];

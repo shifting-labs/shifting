@@ -67,7 +67,7 @@ export default function GuideReader(props: Props) {
   const reader = useRef<HTMLDivElement>(null);
   const caption = useRef<HTMLDivElement>(null);
   const sent = useRef<{ requestId: string; draftKey: string } | null>(null);
-  const { voice, unavailable } = useGuidePlayback(player, dispatch, active, speed, muted);
+  const { voice, unavailable, narration } = useGuidePlayback(player, dispatch, active, speed, muted);
   useBookmark(props, player);
 
   const { scene, index, parent, reducedMotion } = player;
@@ -94,7 +94,7 @@ export default function GuideReader(props: Props) {
     if (active && !panel && (prediction || feedback || index > 0)) {
       caption.current?.scrollIntoView({ block: 'nearest' });
     }
-  }, [active, panel, cue, prediction, feedback, index]);
+  }, [active, panel, cue, prediction, feedback, index, narration.translated]);
   useEffect(() => {
     if (!target || working) return;
     const ready = lesson.scenes.find(item => item.key === target);
@@ -189,7 +189,7 @@ export default function GuideReader(props: Props) {
   const keyboard = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey || !active || event.defaultPrevented) return;
     const element = event.target as HTMLElement;
-    if (element.closest('input,textarea,select,[contenteditable=true]')) return;
+    if (element.closest('input,textarea,select,[contenteditable=true]') || reader.current?.querySelector(':popover-open')) return;
     if (event.key === 'Escape' && (panel || parent)) back();
     else if (event.key === ' ' && !element.closest('button')) togglePlay();
     else if (event.key === 'ArrowLeft' && index > 0) step(-1);
@@ -233,7 +233,10 @@ export default function GuideReader(props: Props) {
                   <FileCode2 /><span>{sourceLabel(item)}</span></button>)}
             </div>
             {(captions || !voice || player.paused !== null) && <button type="button" className="pg-caption-text" title="Ask about this explanation"
-              onClick={() => select({})}>{cue.caption}</button>}
+              onClick={() => select({})}>{narration.translated ? <>
+                <span lang={narration.language}>{narration.translated}</span>
+                <span className="pg-original">{cue.caption}</span>
+              </> : cue.caption}</button>}
             {prediction && <div className="pg-predict">
               <strong>{prediction.question}</strong>
               <div className="pg-chips">{prediction.choices.map(option =>
@@ -242,7 +245,7 @@ export default function GuideReader(props: Props) {
             {feedback && <div className="pg-predict" role="status"><strong>{player.choices.get(cue.id) === cue.predict?.expected ? 'That’s right' : 'Look again'}</strong>{feedback}</div>}
           </div>
         </div>
-        <GuideTransport player={player} speed={speed} voice={voice} unavailable={unavailable} captions={captions} next={next}
+        <GuideTransport player={player} speed={speed} voice={voice} narration={narration} captions={captions} next={next}
           gate={!!prediction && !player.replay} togglePlay={togglePlay} step={step} replay={replay} ask={() => show('Ask')}
           toggleVoice={toggleVoice} toggleCaptions={toggleCaptions} toggleMotion={() => dispatch({ type: 'motion', reduced: !reducedMotion })} setSpeed={setSpeed} />
       </div>

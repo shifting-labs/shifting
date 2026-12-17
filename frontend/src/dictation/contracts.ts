@@ -35,6 +35,8 @@ export type VoiceLanguage = { id: string; name: string };
 /** What one can speak, and what the given spoken language can be written in besides itself. */
 export type VoiceLanguages = { spoken: VoiceLanguage[]; written: VoiceLanguage[] };
 
+export type CaptionTranslation = { state: 'ready'; captions: string[] } | { state: 'missing' | 'unavailable' | 'failed' };
+
 /** Turning the setting on returns the check it ran, so the card can show why it stayed off. */
 export type VoiceToggle = VoiceSettings & { support: VoiceSupport };
 

@@ -16,7 +16,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
-import type { DictationEvent, DictationRefusal, DictationStart, VoiceLanguage, VoiceLanguages, VoiceSettings, VoiceState, VoiceSupport, VoiceToggle } from './contracts';
+import type { CaptionTranslation, DictationEvent, DictationRefusal, DictationStart, VoiceLanguage, VoiceLanguages, VoiceSettings, VoiceState, VoiceSupport, VoiceToggle } from './contracts';
 
 /** What Electron main supplies; a test stands in for each. */
 export interface DictationHost {
@@ -67,6 +67,7 @@ type Kept = { sender: DictationSender; recording: string; seconds: number };
 const SETTLE_MS = 10_000;
 
 const blocked = (microphone: string) => microphone === 'denied' || microphone === 'restricted';
+const locale = (value: unknown) => typeof value === 'string' && /^[a-z]{2,3}([-_][a-z0-9]{2,8}){0,2}$/i.test(value);
 
 export function voiceSupport(facts: CheckFacts | null, macos: string, microphone: string, installing = false): VoiceSupport {
   if (!(Number.parseInt(macos, 10) >= 26)) return { state: 'macos-too-old', macos };
@@ -158,17 +159,35 @@ export class Dictation {
     return { ...this.settings(), support };
   }
 
-  /** Apple downloads a translation pair only after asking in its own sheet, which needs the helper's small window. */
-  downloadTranslation(): Promise<void> {
-    const helper = this.host.helper;
+  /** Translate one guide scene independently of dictation settings and microphone access. */
+  async translateCaptions(from: string, to: string, captions: string[]): Promise<CaptionTranslation> {
+    if (!locale(from) || !locale(to) || !Array.isArray(captions) || !captions.length || captions.length > 8 ||
+        !captions.every(text => typeof text === 'string' && text.length <= 280)) throw new Error('Invalid guide captions');
+    if (this.host.helper === null || Number.parseInt(this.host.macos(), 10) < 26) return { state: 'unavailable' };
+    const [line] = await this.run(['translate', from, to], JSON.stringify(captions));
+    if (line?.type === 'translation-missing') return { state: 'missing' };
+    if (line?.type === 'translation-unsupported') return { state: 'unavailable' };
+    const translated: unknown = line?.captions;
+    if (line?.type !== 'translated' || !Array.isArray(translated) || translated.length !== captions.length ||
+        !translated.every(text => typeof text === 'string' && text.trim())) return { state: 'failed' };
+    return { state: 'ready', captions: translated };
+  }
+
+  async downloadTranslation(): Promise<void> {
     const { written } = this.settings();
-    if (helper === null || written === null) return Promise.reject(new Error('unavailable'));
-    this.downloading ??= this.spokenLocale().then(from => new Promise<void>((resolve, reject) => {
-      if (from === null) {
-        reject(new Error('language-unsupported'));
-        return;
-      }
-      const child = spawn(helper, ['translation-download', from, written]);
+    if (written === null) throw new Error('unavailable');
+    const from = await this.spokenLocale();
+    if (from === null) throw new Error('language-unsupported');
+    return this.downloadPair(from, written);
+  }
+
+  /** Apple downloads a translation pair only after asking in its own sheet, which needs the helper's small window. */
+  async downloadPair(from: string, to: string): Promise<void> {
+    const helper = this.host.helper;
+    if (helper === null || Number.parseInt(this.host.macos(), 10) < 26 || !locale(from) || !locale(to)) throw new Error('unavailable');
+    if (this.downloading) throw new Error('busy');
+    this.downloading = new Promise<void>((resolve, reject) => {
+      const child = spawn(helper, ['translation-download', from, to]);
       let installed = false;
       let error: string | null = null;
       readLines(child, line => {
@@ -177,8 +196,8 @@ export class Dictation {
       });
       child.on('error', () => reject(new Error('unavailable')));
       // Closing the window without downloading leaves no line at all.
-      child.on('exit', () => (installed ? resolve() : reject(new Error(error ?? 'cancelled'))));
-    })).finally(() => {
+      child.on('close', () => (installed ? resolve() : reject(new Error(error ?? 'cancelled'))));
+    }).finally(() => {
       this.downloading = null;
     });
     return this.downloading;
@@ -354,11 +373,16 @@ export class Dictation {
     return this.settings().spoken ?? (await this.facts())?.language ?? null;
   }
 
-  private run(args: string[]): Promise<Line[]> {
+  private run(args: string[], input?: string): Promise<Line[]> {
     const helper = this.host.helper;
     if (helper === null) return Promise.reject(new Error('unavailable'));
     return new Promise((resolve, reject) => {
       const child = spawn(helper, args);
+      if (input !== undefined) {
+        // Captions stay out of the process list. A helper that exits early can close its pipe first.
+        child.stdin.on('error', () => {});
+        child.stdin.end(input);
+      }
       const lines: Line[] = [];
       const timer = setTimeout(() => child.kill(), SETTLE_MS);
       readLines(child, line => lines.push(line));
@@ -366,7 +390,7 @@ export class Dictation {
         clearTimeout(timer);
         reject(error);
       });
-      child.on('exit', () => {
+      child.on('close', () => {
         clearTimeout(timer);
         resolve(lines);
       });

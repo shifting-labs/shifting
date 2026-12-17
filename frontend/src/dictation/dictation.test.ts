@@ -38,6 +38,12 @@ else if (command === 'languages') {
 else if (command === 'translation-download') {
   if (process.env.FAKE_DOWNLOAD !== 'cancel') say({ type: 'installed' });
 }
+else if (command === 'translate') {
+  const captions = JSON.parse(fs.readFileSync(0, 'utf8'));
+  if (process.env.FAKE_TRANSLATION === 'missing') say({ type: 'translation-missing' });
+  else if (process.env.FAKE_TRANSLATION === 'partial') say({ type: 'translated', captions: [] });
+  else say({ type: 'translated', captions: captions.map(text => '译文 ' + text) });
+}
 else if (command === 'install') {
   say({ type: 'progress', fraction: 0.5 });
   if (process.env.FAKE_INSTALL === 'fail') { say({ type: 'error', code: 'failed', message: 'no network' }); process.exit(1); }
@@ -188,6 +194,32 @@ describe('the Voice setting', () => {
 });
 
 describe('spoken and written languages', () => {
+  it('translates a guide over stdin without accessing the microphone or changing dictation settings', async () => {
+    host.microphoneStatus = 'denied';
+    const dictation = new Dictation(host);
+    const captions = ['Check the result.', 'Next line.'];
+    expect(await dictation.translateCaptions('en', 'zh', captions)).toEqual({ state: 'ready', captions: ['译文 Check the result.', '译文 Next line.'] });
+    vi.stubEnv('FAKE_TRANSLATION', 'missing');
+    expect(await dictation.translateCaptions('en', 'ja', captions)).toEqual({ state: 'missing' });
+    expect(calls()).toEqual(['translate en zh', 'translate en ja']);
+    await dictation.downloadPair('en', 'ja');
+    expect(calls().at(-1)).toBe('translation-download en ja');
+    expect(host.askMicrophone).not.toHaveBeenCalled();
+    expect(fs.existsSync(host.settingsFile)).toBe(false);
+  });
+
+  it('rejects malformed captions and incomplete batches, and skips the helper on older Macs', async () => {
+    const dictation = new Dictation(host);
+    await expect(dictation.translateCaptions('en', 'zh', ['a'.repeat(281)])).rejects.toThrow();
+    await expect(dictation.translateCaptions('en', 'zh', Array(9).fill('one'))).rejects.toThrow();
+    await expect(dictation.downloadPair('--translate', 'zh')).rejects.toThrow();
+    vi.stubEnv('FAKE_TRANSLATION', 'partial');
+    expect(await dictation.translateCaptions('en', 'zh', ['one'])).toEqual({ state: 'failed' });
+    host.macos = () => '15.6';
+    expect(await dictation.translateCaptions('en', 'zh', ['one'])).toEqual({ state: 'unavailable' });
+    expect(runs()).toEqual(['translate']);
+  });
+
   it('lists what one can speak and what that language can be written in', async () => {
     const dictation = new Dictation(host);
     expect(await dictation.languages('zh_CN')).toEqual({

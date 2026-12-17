@@ -233,6 +233,78 @@ export async function run() {
         await until(() => host.textContent?.includes(lesson.recall) ?? false, 'Previous Recall missing');
         assert(!host.querySelector('.guide-diagram, .pg-ask') && !requests.length, 'Stale lesson was reused silently');
       }],
+      ['downloads only on request and remembers a local voice without replacing the original explanation', async () => {
+        const spoken: SpeechSynthesisUtterance[] = [];
+        const synth = Object.assign(new EventTarget(), {
+          getVoices: () => [
+            { name: 'Samantha', lang: 'en-US', localService: true },
+            { name: 'Tingting', lang: 'zh-CN', localService: true },
+            { name: 'Meijia', lang: 'zh-TW', localService: true },
+            { name: 'Server', lang: 'zh-CN', localService: false },
+          ],
+          speak: (utterance: SpeechSynthesisUtterance) => spoken.push(utterance),
+          cancel: () => {},
+        });
+        Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: synth });
+        Object.defineProperty(window, 'SpeechSynthesisUtterance', { configurable: true, value: class {
+          constructor(readonly text: string) {}
+        } });
+        let installed = false;
+        let resolveJapanese: () => void = () => {};
+        const japanese = new Promise<void>(resolve => { resolveJapanese = resolve; });
+        const translated = ['比较输入值和上限。', '上限是四。', '输入值被拒绝。'];
+        Object.assign(bridge, {
+          translateGuideCaptions: async (from, to, captions) => {
+            assert(from === 'en' && JSON.stringify(captions) === JSON.stringify(scene.cues.map(item => item.caption)), 'Expected only scene captions');
+            if (to === 'ja') {
+              await japanese;
+              return { state: 'ready', captions: ['入力を比較します。', '上限は四です。', '入力は拒否されます。'] };
+            }
+            return installed ? { state: 'ready', captions: translated } : { state: 'missing' };
+          },
+          downloadGuideTranslation: async (from, to) => { installed = from === 'en' && to === 'zh'; },
+        } satisfies Partial<Bridge>);
+        await mount();
+        const choose = (position: number, value: string) => flushSync(() => {
+          const select = host.querySelectorAll<HTMLSelectElement>('.pg-narration select')[position];
+          select.value = value;
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        click('Narration language and voice');
+        choose(0, 'zh');
+        await until(() => !!host.querySelector('.pg-small[role=status] button'), 'No download offered');
+        assert(!installed && !element('.pg-narration', host).textContent?.includes('Server'), 'Downloaded automatically or offered a remote voice');
+        choose(1, 'zh-TW:Meijia');
+        click('Narration language and voice');
+        click('Download');
+        await until(() => !!host.querySelector('.pg-original'), 'No translated caption');
+        assert(element('.pg-original', host).textContent === cue.caption, 'Lost the original caption');
+        click('Narration language and voice');
+        click('Preview voice');
+        assert(spoken.at(-1)?.text === translated[0] && button('Play').isConnected, 'Preview started the guide or read the wrong sentence');
+        click('Narration language and voice');
+        click('Play');
+        assert(spoken.length === 2 && spoken.at(-1)?.text === translated[0] && spoken.at(-1)?.voice?.name === 'Meijia', 'Wrong text or voice');
+        click('Narration language and voice');
+        choose(0, 'ja');
+        choose(0, 'auto');
+        resolveJapanese();
+        await settle();
+        assert(spoken.at(-1)?.text === cue.caption && !host.querySelector('.pg-original'), 'Late translation replaced original speech');
+        choose(0, 'zh');
+        choose(1, 'zh-TW:Meijia');
+        click('Narration language and voice');
+        await mount();
+        await until(() => !!host.querySelector('.pg-original'), 'Language was not remembered');
+        host.style.width = '360px';
+        click('Narration language and voice');
+        await settle();
+        const menu = element('.pg-narration:popover-open', host);
+        const bounds = menu.getBoundingClientRect();
+        const controls = element('.pg-controls', host).getBoundingClientRect();
+        assert(bounds.left >= 0 && bounds.right <= innerWidth && bounds.width > 200 && Math.abs(controls.top - bounds.bottom) < 1, 'Narration menu misplaced');
+        assert(menu.querySelectorAll('select')[1].value === 'zh-TW:Meijia' && !requests.length, 'Lost the voice choice or made an agent request');
+      }],
     ]);
   }
   finally {

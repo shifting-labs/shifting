@@ -288,6 +288,8 @@ const bridge: Bridge = {
   getBriefRules: invoke('briefs:rules'),
   saveBriefRules: invoke('briefs:save-rules'),
   getGuide: invoke('guides:get'),
+  translateGuideCaptions: invoke('guides:translate'),
+  downloadGuideTranslation: invoke('guides:download-translation'),
   startGuide: invoke('guides:start'),
   stopGuide: invoke('guides:stop'),
   saveGuideRecall: invoke('guides:recall'),

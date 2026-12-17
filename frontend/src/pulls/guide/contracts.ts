@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import type { CaptionTranslation } from '../../dictation/contracts';
 import { count, list, object, oneOf, optionalCount, optionalText, text } from '../wireParse';
 
 export type GuideSubject = { workspaceId: string; repo: string; number: number; head: string };
@@ -35,6 +36,8 @@ export type GuideNote = { text: string; moment: GuideMoment };
 export type GuideRecall = { version: number; recall: string; moment?: GuideMoment; notes?: GuideNote[] };
 
 export type GuideBridge = {
+  translateGuideCaptions: (from: string, to: string, captions: string[]) => Promise<CaptionTranslation>;
+  downloadGuideTranslation: (from: string, to: string) => Promise<void>;
   getGuide: (subject: GuideSubject) => Promise<GuideView>;
   /** Starts a job. Read again while running holds the request ID. */
   startGuide: (subject: GuideSubject, request: GuideRequest) => Promise<GuideView>;
