@@ -14,8 +14,8 @@
 
 import { flushSync } from 'react-dom';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
-import { prDetail } from './pullRequest';
-import type { Bridge, PullRequestDetailDto, PullRequestDetailRefreshDto, PullRequestDto } from '../../types';
+import { pr, prDetail } from './pullRequest';
+import type { Bridge, PullRequestDetailDto, PullRequestDetailRefreshDto } from '../../types';
 import { assert } from '../../fixtures/harness';
 import { ZOOM_REFERENCE } from '../../githubReference';
 import { FOCUS_REFRESH_GAP, REOPEN_AFTER_HIDDEN, usePullRequestDetail, type PullRequestDetailSource } from '../usePullRequestDetail';
@@ -81,9 +81,9 @@ export async function run(): Promise<string> {
     calls[index].answer.resolve({ full: true, detail: { ...cached, title: 'Refreshed PR', ciStatus }, status: null });
     await settle();
   };
-  const activity = (version: number) => window.dispatchEvent(new CustomEvent('shifting:pr-attention-updated', {
-    detail: [{ id: cached.id, repo: cached.repo, number: 7, updatedAt: cached.updatedAt, activityAt: String(version), ciStatus: 'PENDING',
-      commentCount: version, headPushedAt: null, reviewDecision: null } as PullRequestDto],
+  const activity = (version: number, requestedReviewers: string[] = []) => window.dispatchEvent(new CustomEvent('shifting:pr-attention-updated', {
+    detail: [pr({ id: cached.id, repo: cached.repo, number: 7, updatedAt: cached.updatedAt ?? '', activityAt: String(version), ciStatus: 'PENDING',
+      commentCount: version, headPushedAt: null, reviewDecision: null, requestedReviewers })],
   }));
   try {
     flushSync(() => root.render(<Probe active />));
@@ -178,6 +178,21 @@ export async function run(): Promise<string> {
     assert(Number(calls.length) === 12 && !calls[11].checksOnly && !calls[11].opened,
       'Focus after the gap must read the pull request again, asking only for what changed');
     await complete(11);
+    activity(5, ['alice', 'team/reviewers']);
+    await advance(0);
+    assert(Number(calls.length) === 13 && calls[12].opened, 'A reviewer-only update must read the full detail even when another view already refreshed it');
+    calls[12].answer.resolve({ full: true, status: null, detail: { ...cached, reviewers: [
+      { login: 'alice', state: 'PENDING', avatarUrl: null }, { login: 'team/reviewers', state: 'PENDING', avatarUrl: null },
+    ] } });
+    await settle();
+    activity(5, ['team/reviewers', 'Alice']);
+    await advance(0);
+    assert(Number(calls.length) === 13, 'Reviewer order and capitalization alone must not trigger another read');
+    activity(5, []);
+    await advance(0);
+    assert(Number(calls.length) === 14 && calls[13].opened, 'Removing the last reviewer must re-read the full detail');
+    await complete(13);
+    assert(source?.detail?.reviewers.length === 0, 'The removal must reach the open detail');
     return 'Cached-first detail, separate CI/discussion cadence, immediate changes, focus re-reads, no overlap, and visibility/backoff guards';
   }
   finally {

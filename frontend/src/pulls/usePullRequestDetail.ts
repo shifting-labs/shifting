@@ -13,8 +13,9 @@
  */
 
 import { usePullRequestBridge } from './PullRequestWorkspace';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { ZOOM_REFERENCE, type ZoomedReference } from '../githubReference';
+import { LayerCovered } from '../Zoom';
 import { mergePullRequestWriteDetail, type PullDetailUpdater } from './pullDetail';
 import { errorMessage } from '../errorMessage';
 import type {
@@ -76,6 +77,10 @@ function pullRequestKey(target: PullRequestTarget | null): string | null {
   return target === null ? null : `${target.repo.toLowerCase()}#${target.number}`;
 }
 
+function reviewerKey(logins: string[]): string {
+  return JSON.stringify(logins.map(login => login.toLowerCase()).sort());
+}
+
 export interface PullRequestDetailSource {
   /** The detail for the requested pull request, or null while it is unread. */
   detail: PullRequestDetailDto | null;
@@ -102,6 +107,8 @@ export function usePullRequestDetail(
   { active = true, onDetail, onStatus }: PullRequestDetailOptions = {},
 ): PullRequestDetailSource {
   const bridge = usePullRequestBridge();
+  // The larger PR can edit the same request while this pane stays mounted underneath it.
+  const covered = useContext(LayerCovered);
   const [detail, setDetail] = useState<PullRequestDetailDto | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -149,7 +156,7 @@ export function usePullRequestDetail(
       setDetail(null);
       setError(null);
     }
-    if (!active) return;
+    if (!active || covered) return;
     let cancelled = false;
     let refreshTimer: number | undefined;
     let polling = false;
@@ -161,6 +168,7 @@ export function usePullRequestDetail(
     let detailAskedAt = 0;
     let retryAt = 0;
     let observedActivity: string | undefined;
+    let observedReviewers: string | undefined;
     const known = applied.current !== null;
     setLoading(!known);
 
@@ -244,14 +252,23 @@ export function usePullRequestDetail(
       schedule(0);
     };
     const changed = (event: Event) => {
-      const row = (event as CustomEvent<PullRequestDto[] | undefined>).detail?.find(value => value.id === applied.current?.id);
+      const current = applied.current;
+      if (current === null) return;
+      const row = (event as CustomEvent<PullRequestDto[] | undefined>).detail?.find(value => value.id === current.id);
       if (row === undefined) return;
       const version = JSON.stringify([row.updatedAt, row.activityAt, row.ciStatus, row.headPushedAt, row.reviewDecision, row.commentCount]);
-      const current = applied.current;
       const newer = observedActivity !== undefined ? observedActivity !== version
-        : current !== null && (Date.parse(row.updatedAt) > Date.parse(current.updatedAt ?? '') || row.ciStatus !== current.ciStatus);
+        : Date.parse(row.updatedAt) > Date.parse(current.updatedAt ?? '') || row.ciStatus !== current.ciStatus;
+      const reviewers = reviewerKey(row.requestedReviewers);
+      const previousReviewers = observedReviewers ?? reviewerKey(current.reviewers
+        .filter(reviewer => reviewer.state.toUpperCase() === 'PENDING')
+        .map(reviewer => reviewer.login));
+      const reviewersChanged = reviewers !== previousReviewers;
       observedActivity = version;
-      if (!newer) return;
+      observedReviewers = reviewers;
+      if (!newer && !reviewersChanged) return;
+      // A normal poll can return only checks when another view has already fetched the new reviewers.
+      refreshOnOpen ||= reviewersChanged;
       refreshRequested = true;
       clearTimer();
       schedule(0);
@@ -290,7 +307,7 @@ export function usePullRequestDetail(
       window.removeEventListener(ZOOM_REFERENCE, reopened);
       clearTimer();
     };
-  }, [active, apply, bridge, key, number, repo]);
+  }, [active, apply, bridge, covered, key, number, repo]);
 
   const refresh = useCallback(async () => {
     if (repo === null || number === null || key !== currentKey.current) return;

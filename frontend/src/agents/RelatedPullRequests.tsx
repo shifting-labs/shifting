@@ -16,10 +16,11 @@ import { ChevronDown, GitPullRequest, Plus, X } from 'lucide-react';
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { LayerCovered } from '../Zoom';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
-import type { PullRequestDetailDto, PullRequestDto, RelatedPullRequestDto } from '../types';
+import type { PullRequestDto, RelatedPullRequestDto } from '../types';
 import { CheckCounts, PrStateChip } from '../pulls/PrChips';
 import PullOverview from '../pulls/PullOverview';
-import { usePullRequestBridge, usePullRequestWorkspace } from '../pulls/PullRequestWorkspace';
+import { usePullRequestWorkspace } from '../pulls/PullRequestWorkspace';
+import { usePullRequestDetail } from '../pulls/usePullRequestDetail';
 import PullSearchBar from '../pulls/PullSearchBar';
 import { parsePullSearch, pullRequestMatchesSearch, remotePullRequest } from '../pulls/model';
 import { errorMessage } from '../errorMessage';
@@ -178,33 +179,9 @@ export function RelatedPrView({ shown, renderRefresh }: {
   shown: RelatedPullRequestDto;
   renderRefresh?: (source: { loading: boolean; refresh: () => Promise<void> }) => ReactNode;
 }): React.JSX.Element {
-  const bridge = usePullRequestBridge();
   const workspaceId = usePullRequestWorkspace();
   const number = shown.pullRequest?.number;
-  const [detail, setDetail] = useState<PullRequestDetailDto | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const request = useRef<symbol | null>(null);
-  const load = useCallback(async (manual: boolean) => {
-    if (number === undefined) return;
-    const id = Symbol();
-    request.current = id;
-    setError(null);
-    setLoading(true);
-    try {
-      const next = manual
-        ? await bridge.refreshAllPullRequestDetailByRef(shown.repo, number)
-        : await bridge.fetchPullRequestDetailByRef(shown.repo, number);
-      if (id === request.current) setDetail(next);
-    }
-    catch (failure) { if (id === request.current) setError(errorMessage(failure)); }
-    finally { if (id === request.current) setLoading(false); }
-  }, [bridge, shown.repo, number]);
-  useEffect(() => {
-    void load(false);
-    return () => { request.current = null; };
-  }, [load]);
-  const refresh = () => load(true);
+  const { detail, error, loading, refresh, update, replace } = usePullRequestDetail(number === undefined ? null : { repo: shown.repo, number });
   const relation = RELATION_LINES[shown.relation];
   return <div className="rel-view">
     {renderRefresh?.({ loading, refresh })}
@@ -213,7 +190,7 @@ export function RelatedPrView({ shown, renderRefresh }: {
       <Button variant="outline" size="sm" type="button" className="agt-action" disabled={loading} onClick={() => { void refresh(); }}>Retry</Button></div>}
     {error === null && detail === null && <div className="agt-panel__empty" role="status">Loading #{number}…</div>}
     {detail !== null && <PullOverview pr={remotePullRequest(detail)} detail={detail} contributorsWorkspaceId={workspaceId} onRefresh={refresh}
-      onDetailUpdate={(_repo, _number, update) => setDetail(current => current === null ? current : update(current))} />}
+      onDetailUpdate={update} onDetailChange={replace} />}
   </div>;
 }
 

@@ -25,9 +25,9 @@ import { StartingAgentTask } from '../AgentTasksView';
 import ReviewTaskScreen from '../ReviewTaskScreen';
 import { TaskCard } from '../TaskCard';
 import CherryPickTaskScreen from '../../commits/CherryPickTaskScreen';
-import { ZoomActions } from '../../Zoom';
+import { LayerCovered, ZoomActions } from '../../Zoom';
 import type { BriefSubject } from '../../artifacts/contracts';
-import { PullDetailHeader } from '../../pulls/PullsScreen';
+import PullsScreen, { PullDetailHeader } from '../../pulls/PullsScreen';
 import { reviewDraftFixture, reviewFixture } from '../../pulls/agent-review/fixtures/review';
 import { pr, prDetail } from '../../pulls/fixtures/pullRequest';
 import { PullRequestWorkspaceProvider } from '../../pulls/PullRequestWorkspace';
@@ -83,9 +83,10 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
       pullRequest: { number: 48210, title: 'Cover dynamic filter pruning when the probe side is empty in connector tests', state: 'open', draft: false, checks: null, body: null },
       task: null }],
     fetchPullRequestDetailByRef: async () => { throw new Error('Details unavailable'); },
+    refreshPullRequestDetailByRef: async () => { throw new Error('Details unavailable'); },
     refreshAllPullRequestDetailByRef: async () => { throw new Error('Refresh unavailable'); },
   } satisfies Pick<Bridge, 'findTaskAgentReview' | 'getBrief' | 'getBriefRules' | 'listLocalReviewComments' | 'getAgentTask' | 'readWorktreeChanges'
-    | 'listCodeFiles' | 'readCodeFile' | 'listCodeRuns' | 'getRelatedPullRequests' | 'fetchPullRequestDetailByRef' | 'refreshAllPullRequestDetailByRef'>;
+    | 'listCodeFiles' | 'readCodeFile' | 'listCodeRuns' | 'getRelatedPullRequests' | 'fetchPullRequestDetailByRef' | 'refreshPullRequestDetailByRef' | 'refreshAllPullRequestDetailByRef'>;
   const originalBridge = window.bridge;
   Object.assign(window, { bridge });
   const { host, root, dispose } = createFixtureRoot();
@@ -217,6 +218,71 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
   }
 }
 
+export async function taskReviewerSync(): Promise<string> {
+  const workspaceId = 'workspace-1';
+  const bridge = createPreviewBridge(workspaceId);
+  const taskId = bridge.events[0].taskId;
+  const row = pr({ repo: 'owner/project', number: 7 });
+  const original = window.bridge;
+  const getTask = bridge.getAgentTask;
+  bridge.getAgentTask = async (id, workspace) => ({ ...await getTask(id, workspace), interactive: true });
+  bridge.listAgentTaskPullRequests = async () => [row];
+  let detail = prDetail({ repo: row.repo, number: row.number });
+  let writes = 0;
+  window.bridge = { ...original, ...bridge,
+    findTaskAgentReview: async () => null,
+    findAgentReview: async () => null,
+    findPullRequestTask: async () => null,
+    getRelatedPullRequests: async () => [],
+    getReviewDraft: async () => reviewDraftFixture({ repo: row.repo, number: row.number }),
+    getWorkspaceHostingViewer: async () => null,
+    fetchPullRequestDetailByRef: async () => detail,
+    refreshPullRequestDetailByRef: async (_repo, _number, _checksOnly, opened) => opened
+      ? { full: true, detail, status: null }
+      : { full: false, detail: null, status: { ciStatus: detail.ciStatus, checkRuns: [], mergeable: true, mergeableState: 'clean', unavailableSections: [], viewerCanWrite: true } },
+    fetchRepoUsers: async () => [{ login: 'alice', avatarUrl: null, bot: false }],
+    fetchRepoTeams: async () => [],
+    updatePrReviewer: async (repo, number, login, requested, route) => {
+      assert(repo === row.repo && number === row.number && route === workspaceId && requested, 'The larger view edits the same workspace PR');
+      writes++;
+      detail = { ...detail, reviewers: [{ login, avatarUrl: null, state: 'PENDING' }] };
+    },
+  };
+  const { host, root, dispose } = createFixtureRoot();
+  function Task() {
+    const [larger, setLarger] = useState(false);
+    return <>
+      <LayerCovered.Provider value={larger}>
+        <PullRequestWorkspaceProvider workspaceId={workspaceId} repository={row.repo}>
+          <AgentTaskScreen workspaceId={workspaceId} taskId={taskId} bridge={bridge} onBack={() => {}} onOpenPullRequest={() => setLarger(true)} />
+        </PullRequestWorkspaceProvider>
+      </LayerCovered.Provider>
+      {larger && <PullsScreen initialPr={row} repositoryScope={{ workspaceId, repository: row.repo }} onClose={() => setLarger(false)} />}
+    </>;
+  }
+  try {
+    flushSync(() => root.render(<Task />));
+    const reviewers = () => host.querySelector('.agt-panel .pr-meta__chip')?.textContent;
+    await until(() => reviewers() === 'Reviewers', 'The task initially has no requested reviewers');
+    const composer = element<HTMLTextAreaElement>('[aria-label="Message the agent"]', host);
+    changeInput(composer, 'Keep this draft');
+    button('Open the pull request larger', host).click();
+    await until(() => host.querySelector('.is-zoomed .pr-meta__chip') !== null, 'The larger PR opens over the task');
+    const overlay = element('.is-zoomed', host);
+    button('Add reviewers', overlay).click();
+    await until(() => overlay.querySelector('[role="option"][aria-label="alice"]') !== null, 'The reviewer picker loads');
+    button('alice', overlay).click(); await settle();
+    button('Save changes', overlay).click();
+    await until(() => overlay.querySelector('.pr-meta__chip')?.textContent?.includes('alice') === true, 'The larger PR shows the saved reviewer');
+    button('Close pull request details', overlay).click();
+    await until(() => !overlay.isConnected, 'The larger PR closes back to the mounted task');
+    await until(() => reviewers()?.includes('alice') === true, 'Returning to the task must show the reviewer saved in the larger PR');
+    assert(writes === 1 && composer.isConnected && composer.value === 'Keep this draft', 'Refreshing the pane must preserve the task draft and never repeat a write');
+    return 'Reviewer saved in the larger view reaches the task panel';
+  }
+  finally { dispose(); window.bridge = original; }
+}
+
 export async function relatedPullRequestRoutes(): Promise<string> {
   const task = { ...previewTask('source', 'task-1'), interactive: true };
   const own = pr({ repo: 'owner/project', number: 7 });
@@ -229,6 +295,7 @@ export async function relatedPullRequestRoutes(): Promise<string> {
     { repo: 'Owner/Project', relation: 'MENTIONED', direction: null, pullRequest, task: null },
   ];
   const reads: Parameters<Bridge['fetchPullRequestDetailByRef']>[] = [];
+  const opens: Parameters<Bridge['refreshPullRequestDetailByRef']>[] = [];
   const refreshes: Parameters<Bridge['refreshAllPullRequestDetailByRef']>[] = [];
   let refreshed: ReturnType<typeof Promise.withResolvers<void>>;
   const viewers: (string | undefined)[] = [];
@@ -246,6 +313,10 @@ export async function relatedPullRequestRoutes(): Promise<string> {
     getWorkspaceHostingViewer: async id => { viewers.push(id); return null; },
     getUserProfile: async () => { viewers.push(undefined); throw new Error('No desktop profile in this fixture'); },
     fetchPullRequestDetailByRef: async (...args) => { reads.push(args); return prDetail({ repo: args[0], number: args[1] }); },
+    refreshPullRequestDetailByRef: async (...args) => {
+      opens.push(args);
+      return { full: true, status: null, detail: prDetail({ repo: args[0], number: args[1], reviewers: [{ login: 'bob', avatarUrl: null, state: 'PENDING' }] }) };
+    },
     refreshAllPullRequestDetailByRef: async (...args) => {
       refreshes.push(args);
       await refreshed.promise;
@@ -268,7 +339,10 @@ export async function relatedPullRequestRoutes(): Promise<string> {
       const row = `.rel-popover .rel-row__repo[title="${item.repo}"]`;
       await until(() => host.querySelector(row) !== null, 'The task lists its related pull requests');
       element(row, host).click();
-      await until(() => host.querySelector('.pr-meta__chip') !== null, 'The related PR opens');
+      await until(() => host.querySelector('.pr-meta__chip')?.textContent?.includes('bob') === true, 'A related PR replaces cached reviewers on open');
+      const opened = opens.at(-1);
+      assert(opened?.[0] === item.repo && opened[1] === pullRequest.number && opened[3] && opened[4] === workspaceId,
+        'The linked PR refreshes its reviewers through its own account');
       element<HTMLButtonElement>('.pr-meta__chip', host).click();
       await until(() => host.querySelector('[role="option"][aria-label="alice"]') !== null, 'The reviewer list loads');
       assert(users.at(-1)?.[0] === item.repo && users.at(-1)?.[1] === workspaceId && teams.at(-1)?.[0] === item.repo && teams.at(-1)?.[1] === workspaceId,

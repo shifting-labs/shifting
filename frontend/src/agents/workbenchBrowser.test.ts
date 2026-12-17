@@ -34,6 +34,13 @@ it('keeps local WorkBench views and drafts when switching destinations in Chromi
   expect(result).toContain('unsaved code before a PR exists');
 }, deadline(30_000));
 
+it('shows reviewer edits in the task panel after closing the larger pull request', async () => {
+  const result = await fixture.run<string>({
+    body: "const results = await window.webContents.executeJavaScript('WorkbenchTests.taskReviewerSync()');",
+  });
+  expect(result).toContain('reaches the task panel');
+}, deadline(30_000));
+
 it('routes related pull request details and reviewer edits through the displayed repository', async () => {
   const result = await fixture.run<string>({
     body: "const results = await window.webContents.executeJavaScript('WorkbenchTests.relatedPullRequestRoutes()');",
