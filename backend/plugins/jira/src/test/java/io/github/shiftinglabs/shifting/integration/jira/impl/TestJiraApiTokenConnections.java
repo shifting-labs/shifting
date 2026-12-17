@@ -162,6 +162,20 @@ class TestJiraApiTokenConnections
     }
 
     @Test
+    void attachmentReadsUseTheConnectedApiTokenAtTheGateway()
+            throws Exception
+    {
+        prepare();
+        JiraDtos.Connection connected = connections.connectToken(SITE, EMAIL, TOKEN);
+        URI endpoint = URI.create("https://api.atlassian.com/ex/jira/" + CLOUD + "/rest/api/3/attachment/content/7?redirect=false");
+        when(http.attachment(endpoint, Optional.of(EMAIL), TOKEN)).thenReturn(new byte[] {1});
+        assertThat(connections.attachment(connected.id(), CLOUD, "7")).containsExactly(1);
+        assertThatThrownBy(() -> connections.attachment(connected.id(), CLOUD, "../8")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> connections.attachment(connected.id(), "other", "7")).hasMessageContaining("not connected");
+        verify(http).attachment(any(), any(), any());
+    }
+
+    @Test
     void allTicketCallsUseBasicAtGatewayAndOnly401InvalidatesConnection()
             throws Exception
     {

@@ -129,7 +129,7 @@ class TestIssueContextBridgeResolverImpl
         when(jira.issue("connection", "cloud", "10001")).thenReturn(new JiraIssue("connection", "cloud", "10001", "APP-7", source.url(),
                 "Changed Jira title", "Changed Jira body", "Story", new JiraDtos.Status("3", "Done", "done"), Optional.of(author),
                 ImmutableList.of("bug"), Optional.empty(), Optional.empty(), false, false, NOW.plusSeconds(1), Optional.empty(), Optional.empty(),
-                ImmutableList.of(new JiraDtos.Comment("comment-1", Optional.empty(), author, "x".repeat(2_500), NOW.toString(), NOW.toString(), false, Optional.empty())), true,
+                ImmutableList.of(new JiraDtos.Comment("reply", Optional.of("root"), author, "x".repeat(2_500), NOW.toString(), NOW.toString(), false, Optional.empty())), true,
                 Optional.of(NOW), Optional.empty()));
         IssueContextBridge bridge = resolver.resolve(taskId.toString()).orElseThrow();
         JsonNode context = mapper.readTree(bridge.read().get());
@@ -139,6 +139,7 @@ class TestIssueContextBridgeResolverImpl
         assertThat(context.at("/cachedMetadata/differsFromAcceptedDescription").asBoolean()).isTrue();
         assertThat(context.at("/cachedTimeline/truncated").asBoolean()).isTrue();
         assertThat(context.at("/cachedTimeline/events/0/body").asText()).hasSize(2_000);
+        assertThat(context.at("/cachedTimeline/events/0/parentId").asText()).isEqualTo("root");
         assertThat(context.at("/cachedTimeline/events/0/event").asText()).isEqualTo("commented");
         assertThat(context.at("/cachedTimeline/events/0/createdAt").asText()).isEqualTo(NOW.toString());
         assertThat(context.at("/cachedTimeline/events/0/updatedAt").asText()).isEqualTo(NOW.toString());
@@ -165,8 +166,7 @@ class TestIssueContextBridgeResolverImpl
         when(jira.issue("connection", "cloud", "10001")).thenReturn(accepted);
         when(jira.linkedTickets("connection", "cloud", "10001"))
                 .thenReturn(ImmutableList.of(new JiraService.LinkedTicket("APP-1", "parent"), new JiraService.LinkedTicket("APP-2", "is blocked by")));
-        when(jira.searchableCachedIssues()).thenReturn(ImmutableList.of(accepted, saved("cloud", "10002", "APP-1", "y".repeat(4_500)),
-                saved("other-cloud", "20002", "APP-2", "Another site's ticket")));
+        when(jira.cachedIssues("connection", "cloud")).thenReturn(ImmutableList.of(accepted, saved("cloud", "10002", "APP-1", "y".repeat(4_500))));
 
         IssueContextBridge bridge = resolver.resolve(taskId.toString()).orElseThrow();
         JsonNode linked = mapper.readTree(bridge.read().get()).path("linkedTickets");
@@ -183,6 +183,7 @@ class TestIssueContextBridgeResolverImpl
         assertThat(blocking.path("key").asText()).isEqualTo("APP-2");
         assertThat(blocking.path("status").asText()).isEqualTo("missing");
         assertThat(blocking.has("title")).isFalse();
+        verify(jira, never()).searchableCachedIssues();
 
         when(jira.issue("connection", "cloud", "10001")).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND));
         assertThat(mapper.readTree(bridge.read().get()).at("/linkedTickets/tickets")).isEmpty();

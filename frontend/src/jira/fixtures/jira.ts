@@ -12,7 +12,8 @@
  * limitations under the License.
  */
 
-import type { JiraIssue, JiraIssueDetail } from '../contracts';
+import type { JiraConnection, JiraIssue, JiraIssueDetail } from '../contracts';
+export const jiraConnection: JiraConnection = { id: 'connection', authType: 'oauth', tokenEmail: null, account: { accountId: 'alex', displayName: 'Alex Chen', email: 'alex@example.com' }, duplicateOf: null, state: 'connected', sites: [{ id: 'site', name: 'Engineering', url: 'https://example.atlassian.net' }], authorizationUrl: null, pairingCode: null, error: null };
 export const jiraIssue: JiraIssue = {
   connectionId: 'connection', cloudId: 'site', id: '1007', key: 'ENG-1007', url: 'https://example.atlassian.net/browse/ENG-1007',
   title: 'Preserve predicate pushdown for partition columns', body: 'Keep partition filters in the remote query.\n\n- Verify null values.\n- Preserve case-sensitive column names.',

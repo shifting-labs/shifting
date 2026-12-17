@@ -28,6 +28,7 @@ import io.github.shiftinglabs.shifting.app.assistant.CardTalkView;
 import io.github.shiftinglabs.shifting.core.domain.AssistantAsk;
 import io.github.shiftinglabs.shifting.core.domain.AssistantConversation;
 import io.github.shiftinglabs.shifting.core.domain.AssistantItem;
+import io.github.shiftinglabs.shifting.core.domain.AssistantPage;
 import io.github.shiftinglabs.shifting.core.domain.AssistantTarget;
 import io.github.shiftinglabs.shifting.core.domain.DelegatedPick;
 import org.springframework.http.HttpStatus;
@@ -165,7 +166,13 @@ public class AssistantController
         shared.forEach(id -> checkText(id, "shared id", REF));
         request.target().ifPresent(target -> checkText(target.ref(), "target ref", REF));
         return new Accepted(assistant.send(request.conversationId(), request.text(), visible, request.onScreen(), request.key(), shared,
-                request.ask(), request.intent(), request.target(), () -> {}));
+                request.ask().map(this::question), request.intent(), request.target(), () -> {}));
+    }
+
+    private AssistantAsk question(BrowserQuestion request)
+    {
+        AssistantAsk ask = new AssistantAsk(request.pages(), request.quote(), Optional.empty());
+        return request.jira().map(site -> assistant.withJira(ask, site.connectionId(), site.cloudId())).orElse(ask);
     }
 
     @PostMapping("/assistant/stop")
@@ -355,7 +362,11 @@ public class AssistantController
      * @param target what the user pointed at from the bar
      */
     public record MessageRequest(String conversationId, String text, Optional<List<String>> visible, Optional<String> onScreen, String key, Optional<List<String>> shared,
-            Optional<AssistantAsk> ask, Optional<AssistantItem.Intent> intent, Optional<AssistantTarget> target) {}
+            Optional<BrowserQuestion> ask, Optional<AssistantItem.Intent> intent, Optional<AssistantTarget> target) {}
+
+    public record BrowserQuestion(List<AssistantPage> pages, Optional<String> quote, Optional<JiraSite> jira) {}
+
+    public record JiraSite(String connectionId, String cloudId) {}
 
     public record Accepted(String itemId) {}
 

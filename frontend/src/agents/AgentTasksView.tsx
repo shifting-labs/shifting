@@ -475,7 +475,7 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
     }, sourceJira === null ? undefined : {
       connectionId: sourceJira.connectionId, cloudId: sourceJira.cloudId, issueId: sourceJira.id,
       key: sourceJira.key, title: sourceJira.title, body: sourceJira.body, updatedAt: sourceJira.updatedAt, ...(replaces === undefined ? {} : { replaces }),
-    }, workItemId, itemLaunch?.itemSettings);
+    }, workItemId, itemLaunch?.itemSettings, itemLaunch?.browserNotes);
     const pageIds = splitPages(message).pages.flatMap(page => page.kind === 'file' ? [pageDrafts.current.get(page.path)].filter(id => id !== undefined) : []);
     const sent = pageIds.length === 0 ? request : { ...request, draftPageIds: pageIds };
     // The create call blocks until the first turn is running; the backend names the step it is in meanwhile.

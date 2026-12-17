@@ -36,6 +36,7 @@ import static java.util.Objects.requireNonNull;
 /** Bounded requests with redirects disabled: credentials never follow a remote redirect. */
 public class JiraHttpClient
 {
+    static final int MAX_ATTACHMENT_BYTES = 16 * 1024 * 1024;
     private static final int MAX_BYTES = 4 * 1024 * 1024;
     private final ObjectMapper mapper;
     private final HttpClient client;
@@ -60,11 +61,22 @@ public class JiraHttpClient
 
     public JsonNode basicRequest(URI uri, String method, String email, String token, Optional<Object> body)
     {
+        return authorizedRequest(uri, method, Optional.of(basic(email, token)), body);
+    }
+
+    byte[] attachment(URI uri, Optional<String> email, String token)
+    {
+        String authorization = email.map(value -> basic(value, token)).orElseGet(() -> "Bearer " + credential(token));
+        return exchange(uri, "GET", Optional.of(authorization), Optional.empty(), "*/*", MAX_ATTACHMENT_BYTES);
+    }
+
+    private static String basic(String email, String token)
+    {
         if (email == null || email.contains(":")) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Jira credential response was invalid.");
         }
         String encoded = Base64.getEncoder().encodeToString((credential(email) + ":" + credential(token)).getBytes(StandardCharsets.UTF_8));
-        return authorizedRequest(uri, method, Optional.of("Basic " + encoded), body);
+        return "Basic " + encoded;
     }
 
     private static String credential(String value)
@@ -77,14 +89,25 @@ public class JiraHttpClient
 
     private JsonNode authorizedRequest(URI uri, String method, Optional<String> authorization, Optional<Object> body)
     {
+        byte[] bytes = exchange(uri, method, authorization, body, "application/json", MAX_BYTES);
         try {
-            HttpRequest.Builder request = HttpRequest.newBuilder(uri).timeout(timeout).header("Accept", "application/json");
+            return bytes.length == 0 ? mapper.createObjectNode() : mapper.readTree(bytes);
+        }
+        catch (IOException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Jira returned invalid JSON.");
+        }
+    }
+
+    private byte[] exchange(URI uri, String method, Optional<String> authorization, Optional<Object> body, String accept, int maximumBytes)
+    {
+        try {
+            HttpRequest.Builder request = HttpRequest.newBuilder(uri).timeout(timeout).header("Accept", accept);
             authorization.ifPresent(value -> request.header("Authorization", value));
             if (body.isPresent()) {
                 request.header("Content-Type", "application/json");
             }
             request.method(method, body.isPresent() ? HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body.orElseThrow())) : HttpRequest.BodyPublishers.noBody());
-            var pending = client.sendAsync(request.build(), HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofByteArray(), MAX_BYTES));
+            var pending = client.sendAsync(request.build(), HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofByteArray(), maximumBytes));
             HttpResponse<byte[]> response;
             try {
                 // Bound the complete body, including a peer that sends headers then stops sending bytes.
@@ -95,7 +118,6 @@ public class JiraHttpClient
                     pending.cancel(true);
                 }
             }
-            byte[] bytes = response.body();
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 HttpStatus status = switch (response.statusCode()) {
                     case 401 -> HttpStatus.UNAUTHORIZED;
@@ -109,7 +131,7 @@ public class JiraHttpClient
                 // Do not forward remote bodies: authentication servers can include sensitive request data.
                 throw new ResponseStatusException(status, "Jira request was rejected (HTTP " + response.statusCode() + "). Refresh or check your connection and permissions.");
             }
-            return bytes.length == 0 ? mapper.createObjectNode() : mapper.readTree(bytes);
+            return response.body();
         }
         catch (InterruptedException e) {
             Thread.currentThread().interrupt();

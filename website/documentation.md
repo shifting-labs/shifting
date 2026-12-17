@@ -1323,6 +1323,15 @@ conversation about pages; acting is your click. Ask answers with the **Browser**
 model in **Settings → Models**, which follows Development until you choose
 another. In a narrow window Ask takes the page area, with **Back to page**.
 
+On a Jira ticket, **Jira DEMO-7** shows which connected account Ask can use.
+Remove that chip to use just the page. The chip appears for a ticket link
+like `/browse/DEMO-7` when one connected account matches the site. If the
+account can't read the ticket, Ask uses the page alone.
+
+Under an answer, **Start task for DEMO-7** opens the same start dialog as
+**Start development** in Jira. Clear **Include the question and answer from
+Ask as notes** to leave out that exchange. The task can still read the ticket.
+
 While a page is in front, **⌘T** opens another page in the same sign-in space.
 If the page is private, the new one is private too. Use **⌘W** to close the
 page, **⌘R** to reload it,
@@ -2150,8 +2159,16 @@ in progress and waiting for review. In **Start task**, you can turn this off or
 request a separate comment when the PR merges or closes. Repeated pushes do not add
 duplicate comments.
 
-In the linked development task, ask “What’s the latest on this ticket?” to
-read its current description, recent comments, status and available moves.
+In Ask or the linked development task, try “What changed in the replies?
+Check the log and screenshot.” Both can read the description, fields,
+comments and replies available to your Jira account, including details
+collapsed on the page. They can also read directly related tickets on the
+same site and inspect attachments up to 16 MiB. UTF-8 logs can be read in
+parts. Screenshots need an image-capable model and have a 10 MiB limit.
+Parquet previews show the schema, available first row group statistics and
+up to five sample rows for small, flat files.
+
+In the linked development task, ask which status changes are available.
 “Mark this Jira ticket Done” can run immediately when there’s one way to reach
 **Done** and Jira needs no other fields. Otherwise, **Change Jira status**
 shows the proposed move and any required choices, such as a resolution, for

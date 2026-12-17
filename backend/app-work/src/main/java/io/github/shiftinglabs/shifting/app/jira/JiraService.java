@@ -365,28 +365,32 @@ public class JiraService
     /** A ticket another one points to, and how: its Jira link's relation, "parent", or "mentioned in description". */
     public record LinkedTicket(String key, String relation) {}
 
-    /**
-     * The tickets a saved ticket points to, one level deep, from what Shifting saved: its parent, its Jira links either way, then the tickets its
-     * description names on its own site, each once and at most ten. A bare key counts only from a project Shifting has a ticket of on that site,
-     * so "UTF-8" is no ticket.
-     */
+    /** The first ten references from the saved ticket, for the task's local context and bounded prefetch. */
     public List<LinkedTicket> linkedTickets(String connectionId, String cloudId, String issueId)
     {
         JiraDtos.Detail detail = client.detail(connectionId, cloudId, issueId, false);
-        JiraIssue issue = detail.issue();
+        return linkedTickets(detail.issue(), detail.links()).stream().limit(LINKED_TICKETS).collect(toImmutableList());
+    }
+
+    /**
+     * Direct references in order: parent, Jira links either way, then tickets mentioned on the same site.
+     * A bare key counts only for a project known to this connection so "UTF-8" is no ticket.
+     */
+    public List<LinkedTicket> linkedTickets(JiraIssue issue, List<JiraDtos.IssueLink> links)
+    {
         Map<String, String> linked = new LinkedHashMap<>();
         issue.parent().ifPresent(parent -> linked.put(parent.key(), "parent"));
-        detail.links().forEach(link -> linked.putIfAbsent(link.issue().key(), link.relation()));
+        links.forEach(link -> linked.putIfAbsent(link.issue().key(), link.relation()));
         Optional<String> site = host(issue.url());
-        Set<String> projects = client.searchableCachedIssues().stream().filter(ticket -> ticket.cloudId().equals(cloudId)).map(ticket -> project(ticket.key()))
-                .collect(toImmutableSet());
+        Set<String> projects = Stream.concat(Stream.of(issue), cachedIssues(issue.connectionId(), issue.cloudId()).stream())
+                .map(ticket -> project(ticket.key())).collect(toImmutableSet());
         MENTION.matcher(issue.body()).results()
                 .flatMap(mention -> mention.group(3) != null
                         ? Stream.of(mention.group(3)).filter(key -> projects.contains(project(key)))
                         : Stream.of(mention.group(2)).filter(key -> site.filter(mention.group(1)::equalsIgnoreCase).isPresent()))
                 .forEach(key -> linked.putIfAbsent(key, "mentioned in description"));
         linked.remove(issue.key());
-        return linked.entrySet().stream().limit(LINKED_TICKETS).map(entry -> new LinkedTicket(entry.getKey(), entry.getValue())).collect(toImmutableList());
+        return linked.entrySet().stream().map(entry -> new LinkedTicket(entry.getKey(), entry.getValue())).collect(toImmutableList());
     }
 
     /**
@@ -483,6 +487,11 @@ public class JiraService
     public List<JiraIssue> cachedIssues(Set<JiraClient.TicketId> tickets)
     {
         return client.cachedIssues(tickets);
+    }
+
+    public List<JiraIssue> cachedIssues(String connectionId, String cloudId)
+    {
+        return client.cachedIssues(connectionId, cloudId);
     }
 
     public List<JiraIssue> cachedIssues()

@@ -255,7 +255,7 @@ public class IssueContextBridgeResolverImpl
         timeline.put("totalCachedComments", comments.size());
         timeline.put("truncated", cached.map(JiraIssue::commentsTruncated).orElse(false) || comments.size() > MAXIMUM_EVENTS);
         timeline.set("events", objectMapper.valueToTree(comments.stream().skip(Math.max(0, comments.size() - MAXIMUM_EVENTS))
-                .map(comment -> new JiraCommentContext(comment.id(), "commented", comment.author().displayName(), comment.created(), comment.updated(),
+                .map(comment -> new JiraCommentContext(comment.id(), comment.parentId(), "commented", comment.author().displayName(), comment.created(), comment.updated(),
                         cut(comment.body(), MAXIMUM_EVENT_BODY), comment.body().length() > MAXIMUM_EVENT_BODY))
                 .collect(toImmutableList())));
         result.set("linkedTickets", linkedTickets(link.source(), cached.isPresent()));
@@ -263,15 +263,14 @@ public class IssueContextBridgeResolverImpl
         return result.toString();
     }
 
-    /** The tickets the accepted ticket points to, as Shifting saved them when its task started; none while the ticket itself isn't saved. */
     private ObjectNode linkedTickets(JiraIssueSource source, boolean saved)
     {
         ObjectNode linked = objectMapper.createObjectNode();
-        linked.put("coverage", "One level: the ticket's parent, its Jira links and the tickets its description names, at most ten, as saved when the task "
-                + "started. They are context, not work assigned to you, and may be stale; a missing ticket was not saved or could not be read.");
+        linked.put("coverage", "Up to ten direct references from this Jira account's local cache, including the parent, links and description mentions. "
+                + "They are context, not work assigned to you. Cached tickets may be stale or missing.");
         List<JiraService.LinkedTicket> keys = saved ? jira.linkedTickets(source.connectionId(), source.cloudId(), source.issueId()) : ImmutableList.of();
-        Map<String, JiraIssue> tickets = keys.isEmpty() ? ImmutableMap.of() : jira.searchableCachedIssues().stream()
-                .filter(ticket -> ticket.cloudId().equals(source.cloudId())).collect(toImmutableMap(JiraIssue::key, ticket -> ticket, (first, second) -> first));
+        Map<String, JiraIssue> tickets = keys.isEmpty() ? ImmutableMap.of() : jira.cachedIssues(source.connectionId(), source.cloudId()).stream()
+                .collect(toImmutableMap(JiraIssue::key, ticket -> ticket, (first, second) -> first));
         ArrayNode entries = linked.putArray("tickets");
         for (JiraService.LinkedTicket key : keys) {
             ObjectNode entry = entries.addObject().put("key", key.key()).put("relation", key.relation());
@@ -357,7 +356,8 @@ public class IssueContextBridgeResolverImpl
 
     private record EpicWorkContext(int position, String title, WorkItem.State state, boolean current, String doneWhen, List<String> waitsOn, List<EpicLinkContext> links) {}
 
-    private record JiraCommentContext(String id, String event, String actor, String createdAt, String updatedAt, String body, boolean bodyTruncated) {}
+    private record JiraCommentContext(String id, @JsonInclude(NON_ABSENT) Optional<String> parentId, String event, String actor, String createdAt, String updatedAt,
+            String body, boolean bodyTruncated) {}
 
     private record TimelineEventContext(
             String event, String actor, @JsonInclude(NON_ABSENT) Optional<String> timestamp, String body, boolean bodyTruncated,

@@ -15,11 +15,12 @@
 import type { ComponentProps } from 'react';
 import { JiraScreen as IntegrationScreen, JiraTicketLayer as IntegrationTicketLayer } from '@shifting/jira/renderer';
 import { JiraIntegration } from './JiraHost';
+import type { BrowserNotes } from '../types';
 
 export default function JiraScreen(props: ComponentProps<typeof IntegrationScreen>) {
   return <JiraIntegration><IntegrationScreen {...props} /></JiraIntegration>;
 }
 
-export function JiraTicketLayer(props: ComponentProps<typeof IntegrationTicketLayer>) {
-  return <JiraIntegration><IntegrationTicketLayer {...props} /></JiraIntegration>;
+export function JiraTicketLayer({ browserNotes, ...props }: ComponentProps<typeof IntegrationTicketLayer> & { browserNotes?: BrowserNotes }) {
+  return <JiraIntegration browserNotes={browserNotes}><IntegrationTicketLayer {...props} /></JiraIntegration>;
 }

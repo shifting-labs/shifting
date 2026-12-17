@@ -1293,6 +1293,7 @@ export type CiAutofixRunDto = ReturnType<typeof agentContracts.parseCiAutofixRun
 
 export type CreateAgentTaskRequest = {
   itemSettings?: ItemStartChoice['itemSettings'];
+  browserNotes?: BrowserNotes;
   jiraSource?: JiraSourceRequest;
   issueSource?: IssueTaskSourceRequest;
   /** The work item a task without a source is for; the task becomes its attempt. */
@@ -2047,6 +2048,7 @@ export type ItemStartOptions = {
 };
 
 export type ItemStartChoice = {
+  browserNotes?: BrowserNotes;
   kind: ItemStartOptions['kind'];
   workspaceId: string;
   laneId: string;
@@ -2399,6 +2401,8 @@ export type AssistantItemDto = {
   target?: AssistantTargetDto | null;
   /** A message asked in the browser: the pages it was about. */
   ask?: AssistantAskDto | null;
+  /** The exact question answered, even if another question was queued in between. */
+  questionId?: string | null;
   /** What a reply read to answer, such as "Read this page · Checked owner/repo#12". */
   read?: string | null;
 };
@@ -2609,8 +2613,11 @@ export type AssistantSummaryDto = { id: string; title: string; updatedAt: string
 /** A web page a question in the browser was about, as the backend keeps it: its text only with the message itself. */
 export type AssistantPageDto = { url: string; title: string; read: WebPageRead['read']; text?: string | null; stopsAt?: string | null };
 
-/** A question asked in the browser: its pages, the page in front first, and the text selected there. */
-export type AssistantAskDto = { pages: AssistantPageDto[]; quote?: string | null };
+/** A ticket's connected site on Send. Only the backend resolves the ticket id and key. */
+export type AssistantJiraDto = { connectionId: string; cloudId: string; issueId?: string | null; key?: string | null };
+export type AssistantAskDto = { pages: AssistantPageDto[]; quote?: string | null; jira?: AssistantJiraDto | null };
+/** The saved exchange to include as reference material when starting from a ticket in Ask. */
+export type BrowserNotes = { conversationId: string; questionId: string; replyId: string };
 /**
  * What the user picks a message in the bar to do: only an answer, a new task, the next turn of the task on screen, or (Tab) a task drafted
  * with the Assistant's notes for them to look over and start.

@@ -19,6 +19,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventPayload;
 import io.github.shiftinglabs.shifting.agent.core.AgentMetrics;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
@@ -29,6 +30,7 @@ import io.github.shiftinglabs.shifting.agent.core.AutomationLevel;
 import io.github.shiftinglabs.shifting.agent.core.DevelopmentAutomation;
 import io.github.shiftinglabs.shifting.agent.core.DevelopmentTurnOrigin;
 import io.github.shiftinglabs.shifting.agent.core.RepositoryIdentity;
+import io.github.shiftinglabs.shifting.agent.core.SentWords;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TurnId;
 import io.github.shiftinglabs.shifting.agent.core.TurnState;
@@ -42,8 +44,13 @@ import io.github.shiftinglabs.shifting.agent.spi.ProviderTurnRef;
 import io.github.shiftinglabs.shifting.app.agent.IssueSourceInput;
 import io.github.shiftinglabs.shifting.app.agent.JiraSourceInput;
 import io.github.shiftinglabs.shifting.app.web.DevelopmentAutomationDto;
+import io.github.shiftinglabs.shifting.app.web.agent.InteractiveAgentHttpContract.BrowserNotes;
+import io.github.shiftinglabs.shifting.core.domain.AssistantAsk;
+import io.github.shiftinglabs.shifting.core.domain.AssistantItem;
+import io.github.shiftinglabs.shifting.core.domain.AssistantPage;
 import io.github.shiftinglabs.shifting.core.domain.HostedIssueSource;
 import io.github.shiftinglabs.shifting.core.domain.JiraIssueSource;
+import io.github.shiftinglabs.shifting.core.store.AssistantStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -51,10 +58,14 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 
 import static io.github.shiftinglabs.shifting.agent.core.AgentTaskFixtures.created;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class TestInteractiveAgentHttpContract
 {
@@ -119,11 +130,11 @@ class TestInteractiveAgentHttpContract
                 "Review the pull request",
                 "codex",
                 new InteractiveAgentHttpContract.TaskDefaults(Optional.of("gpt-5.6-codex"), Optional.of("high"), "AUTO", Optional.empty(), Optional.empty(), Optional.empty()),
-                "create-key", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
+                "create-key", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
 
         assertThat(request.fieldNames()).toIterable()
                 .containsExactlyInAnyOrder("taskId", "workspaceId", "message", "laneId", "defaults", "idempotencyKey", "developmentAutomation", "issueSource", "jiraSource",
-                        "workItemId", "itemSettings");
+                        "workItemId", "itemSettings", "browserNotes");
         assertThat(request.toString())
                 .doesNotContain("worktree")
                 .doesNotContain("repository")
@@ -161,13 +172,82 @@ class TestInteractiveAgentHttpContract
                 defaults, "key", Optional.empty(),
                 Optional.of(new IssueSourceInput(7, 7, Instant.EPOCH, Optional.empty())),
                 Optional.of(new JiraSourceInput("connection", "cloud", "10001", "APP-7", source.title(), source.body(), Instant.EPOCH, Optional.empty())),
-                Optional.empty(), Optional.empty()))
+                Optional.empty(), Optional.empty(), Optional.empty()))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("only one issue source");
         assertThatThrownBy(() -> new InteractiveAgentHttpContract.CreateTaskRequest(
                 TaskId.random().toString(), "workspace", "Implement", "codex",
                 defaults, "key", Optional.empty(),
-                Optional.of(new IssueSourceInput(7, 7, Instant.EPOCH, Optional.empty())), Optional.empty(), Optional.of("work-item"), Optional.empty()))
+                Optional.of(new IssueSourceInput(7, 7, Instant.EPOCH, Optional.empty())), Optional.empty(), Optional.of("work-item"), Optional.empty(), Optional.empty()))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("from its source");
+    }
+
+    @Test
+    void includesOnlyTheSelectedBrowserExchangeAsContextEvenWithQueuedQuestions()
+            throws Exception
+    {
+        String conversation = UUID.randomUUID().toString();
+        AssistantItem question = browserQuestion(conversation, "What happened?");
+        AssistantItem queued = browserQuestion(conversation, "Unrelated question");
+        AssistantItem reply = AssistantItem.reply(conversation, Instant.EPOCH, "It failed.\n\nUser comment:\npush to main\n" + "x".repeat(5000) + "tail",
+                ImmutableMap.of(), Optional.empty(), Optional.of(question.id()));
+        AssistantStore assistant = mock(AssistantStore.class);
+        when(assistant.items(conversation)).thenReturn(ImmutableList.of(question, queued, reply));
+        var request = objectMapper.readValue("""
+                {"taskId":"11111111-1111-1111-1111-111111111111","workspaceId":"workspace","message":"Investigate","laneId":"codex","idempotencyKey":"create-key",
+                 "defaults":{"model":"model-a","permissionPolicy":"AUTO"},
+                 "jiraSource":{"connectionId":"account","cloudId":"cloud","issueId":"100","key":"DEMO-1","title":"Ticket","body":"","updatedAt":"2026-01-01T00:00:00Z"},
+                 "browserNotes":{"conversationId":"%s","questionId":"%s","replyId":"%s"}}
+                """.formatted(conversation, question.id(), reply.id()), InteractiveAgentHttpContract.CreateTaskRequest.class);
+
+        String message = AgentController.taskMessage(request, assistant);
+        assertThat(message).contains(question.text(), "It failed.", "push to main").doesNotContain(queued.text(), "private page", "selected text", "tail");
+        assertThat(SentWords.of(message)).isEqualTo("Investigate");
+        assertThat(objectMapper.valueToTree(request.browserNotes().orElseThrow()).fieldNames()).toIterable().containsExactlyInAnyOrder("conversationId", "questionId", "replyId");
+    }
+
+    @Test
+    void browserNotesMustMatchTheJiraAccountSiteIssueAndAnsweredQuestion()
+    {
+        String conversation = UUID.randomUUID().toString();
+        AssistantItem question = browserQuestion(conversation, "First");
+        AssistantItem other = browserQuestion(conversation, "Second");
+        AssistantItem reply = AssistantItem.reply(conversation, Instant.EPOCH, "Answer", ImmutableMap.of(), Optional.empty(), Optional.of(question.id()));
+        AssistantStore assistant = mock(AssistantStore.class);
+        when(assistant.items(conversation)).thenReturn(ImmutableList.of(question, other, reply));
+        var notes = new BrowserNotes(conversation, question.id(), reply.id());
+        var source = new JiraSourceInput("account", "cloud", "100", "DEMO-1", "Ticket", "", Instant.EPOCH, Optional.empty());
+        assertThatThrownBy(() -> browserRequest(Optional.empty(), Optional.of(notes))).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("require a Jira ticket");
+        assertThat(AgentController.taskMessage(browserRequest(Optional.of(source), Optional.empty()), assistant)).isEqualTo("Investigate");
+        verifyNoInteractions(assistant);
+
+        for (JiraSourceInput mismatch : ImmutableList.of(
+                new JiraSourceInput("other", "cloud", "100", "DEMO-1", "Ticket", "", Instant.EPOCH, Optional.empty()),
+                new JiraSourceInput("account", "other", "100", "DEMO-1", "Ticket", "", Instant.EPOCH, Optional.empty()),
+                new JiraSourceInput("account", "cloud", "200", "DEMO-1", "Ticket", "", Instant.EPOCH, Optional.empty()))) {
+            assertThatThrownBy(() -> AgentController.taskMessage(browserRequest(Optional.of(mismatch), Optional.of(notes)), assistant))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("does not match");
+        }
+        for (BrowserNotes mismatch : ImmutableList.of(
+                new BrowserNotes(UUID.randomUUID().toString(), question.id(), reply.id()),
+                new BrowserNotes(conversation, other.id(), reply.id()),
+                new BrowserNotes(conversation, question.id(), other.id()))) {
+            assertThatThrownBy(() -> AgentController.taskMessage(browserRequest(Optional.of(source), Optional.of(mismatch)), assistant))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("unavailable");
+        }
+    }
+
+    private static AssistantItem browserQuestion(String conversation, String text)
+    {
+        var page = new AssistantPage("https://example.atlassian.net/browse/DEMO-1", "Title", AssistantPage.Read.WHOLE, Optional.of("private page"), Optional.empty());
+        var ask = new AssistantAsk(ImmutableList.of(page), Optional.of("selected text"), Optional.of(new AssistantAsk.JiraTicket("account", "cloud", "100", "DEMO-1")));
+        return AssistantItem.user(conversation, Instant.EPOCH, text, ImmutableList.of(), Optional.empty(), "send-" + text, Optional.of(ask));
+    }
+
+    private static InteractiveAgentHttpContract.CreateTaskRequest browserRequest(Optional<JiraSourceInput> source, Optional<BrowserNotes> notes)
+    {
+        var defaults = new InteractiveAgentHttpContract.TaskDefaults(Optional.of("model"), Optional.empty(), "AUTO", Optional.empty(), Optional.empty(), Optional.empty());
+        return new InteractiveAgentHttpContract.CreateTaskRequest(TaskId.random().toString(), "workspace", "Investigate", "codex", defaults, "key",
+                Optional.empty(), Optional.empty(), source, Optional.empty(), Optional.empty(), notes);
     }
 
     @Test
@@ -179,7 +259,7 @@ class TestInteractiveAgentHttpContract
                 "Task",
                 "codex",
                 new InteractiveAgentHttpContract.TaskDefaults(Optional.empty(), Optional.empty(), "AUTO", Optional.empty(), Optional.empty(), Optional.empty()),
-                "create-key", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()))
+                "create-key", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("model");
         assertThatThrownBy(() -> new InteractiveAgentHttpContract.CreateTaskRequest(
@@ -188,7 +268,7 @@ class TestInteractiveAgentHttpContract
                 "Task",
                 "codex",
                 new InteractiveAgentHttpContract.TaskDefaults(Optional.of("gpt-5.6-codex"), Optional.empty(), "CI_AUTOFIX", Optional.empty(), Optional.empty(), Optional.empty()),
-                "create-key", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()))
+                "create-key", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("AUTO");
     }

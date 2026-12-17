@@ -13,6 +13,9 @@
  */
 import { flushSync } from 'react-dom';
 import InAppBrowser from '../InAppBrowser';
+import { ZOOM_REFERENCE, type ZoomedReference } from '../githubReference';
+import { AskTicket, askTicket } from '../jira/askTicket';
+import { jiraConnection, jiraIssue } from '../jira/fixtures/jira';
 import type { AssistantAskDto, AssistantItemDto, AssistantSummaryDto, AssistantViewDto, Bridge, InAppBrowserTab, ModelSettingsDto, WebPageRead } from '../types';
 import { assert, button, changeInput, element, runScenarios, settle, until } from './harness';
 import { createFixtureRoot } from './reactFixture';
@@ -73,17 +76,21 @@ function mount({ front = DOCS, assistantOn = true, ready = true, summaries = [] 
     listAssistantConversations: async () => summaries,
     sendAssistantMessage: async (conversation, text, _visible, _onScreen, _key, _shared, ask) => {
       sent.push({ conversation, text, ask });
-      view = { ...view, id: conversation, running: true, steps: ['Read this page'], items: [...view.items, item('USER', text, { ask: ask ?? null })] };
-      return { itemId: 'u1' };
+      const saved = ask?.jira ? { ...ask, jira: { ...ask.jira, issueId: jiraIssue.id, key: jiraIssue.key } } : ask;
+      const user = item('USER', text, { ask: saved ?? null, id: `u${sent.length}` });
+      view = { ...view, id: conversation, running: true, steps: ['Read this page'], items: [...view.items, user] };
+      return { itemId: user.id };
     },
     stopAssistant: async () => { actions.push('stop'); },
     retryAssistant: async () => { actions.push('retry'); return { itemId: 'u1' }; },
   } satisfies Partial<Bridge>;
   window.bridge = bridge as unknown as Bridge;
   window.localStorage.setItem('shifting.browser-display-mode', 'fullscreen');
-  const render = (page = front) => flushSync(() => fixture.root.render(<InAppBrowser tab={page} tabs={tabs} spaces={[{ id: 'default', name: 'Work' }]}
-    railPeek={false} beside={false} besideFits onBeside={() => {}} error={null} onError={message => { if (message !== null) throw new Error(message); }} onBack={() => actions.push('back')} assistantOn={assistantOn}
-    onStartTask={draft => actions.push(`task ${draft}`)} />));
+  const render = (page = front) => flushSync(() => fixture.root.render(<AskTicket value={askTicket(page, [jiraConnection])}>
+    <InAppBrowser tab={page} tabs={tabs} spaces={[{ id: 'default', name: 'Work' }]}
+      railPeek={false} beside={false} besideFits onBeside={() => {}} error={null} onError={message => { if (message !== null) throw new Error(message); }} onBack={() => actions.push('back')} assistantOn={assistantOn}
+      onStartTask={draft => actions.push(`task ${draft}`)} />
+  </AskTicket>));
   render();
   return {
     reads, sent, actions, render, dispose: fixture.dispose,
@@ -170,6 +177,45 @@ async function asksAboutPages() {
     assert(draft === `task Can we tag today?\n\nYes, after [#123](pr:owner/repo#123) merges.\n\nPage: ${DOCS.url}`, `The task starts with the question, answer and page: ${draft}`);
   }
   finally { browser.dispose(); }
+}
+
+async function asksAboutJira() {
+  const front = tab('ticket', jiraIssue.url, jiraIssue.title);
+  const browser = mount({ front });
+  const opened: ZoomedReference[] = [];
+  const open = (event: Event) => opened.push((event as CustomEvent<ZoomedReference>).detail);
+  window.addEventListener(ZOOM_REFERENCE, open);
+  try {
+    button('Ask about this page').click();
+    await until(() => document.querySelector('[aria-label="Remove Jira context"]') !== null, 'A ticket on the connected site adds Jira');
+    assert(document.querySelector('.ask-compose')?.textContent?.includes('alex@example.com'), 'The chip shows which connected account will read it');
+    button('Remove Jira context').click(); await settle();
+    changeInput(question(), 'What does the page say?'); press(question(), 'Enter');
+    await until(() => browser.sent.length === 1 && question().value === '', 'The ordinary page question goes');
+    assert(!browser.sent[0].ask?.jira && browser.sent[0].ask?.pages[0].read === 'WHOLE', 'Removing Jira keeps the page');
+    button(`Add Jira ${jiraIssue.key}`).click(); await settle();
+    changeInput(question(), 'Check all the replies'); press(question(), 'Enter');
+    await until(() => browser.sent.length === 2 && question().value === '', 'The ticket question goes');
+    assert(document.querySelector('.ask-qchips [title="The connected Jira ticket was available to Ask"]')?.textContent === jiraIssue.key,
+      'The saved question names the verified ticket');
+    assert(JSON.stringify(browser.sent[1].ask?.jira) === JSON.stringify({ connectionId: jiraConnection.id, cloudId: jiraIssue.cloudId }),
+      'Only the connected site is sent for resolution');
+    button('Remove this page').click(); await settle();
+    changeInput(question(), 'Which address?'); press(question(), 'Enter');
+    await until(() => browser.sent.length === 3, 'An address-only follow-up is queued');
+    assert(!browser.sent[2].ask?.jira && browser.sent[2].ask?.pages[0].read === 'LEFT_OUT', 'Address-only excludes Jira');
+    browser.answer(item('REPLY', 'See another ticket instead.', { id: 'reply', questionId: 'u2' }));
+    browser.render({ ...front, url: jiraIssue.url + '0' });
+    const label = `Start task for ${jiraIssue.key}`;
+    await until(() => document.querySelector('.ask-acts')?.textContent?.includes(label) === true, 'The answer names its original ticket');
+    button(label).click();
+    const [target] = opened;
+    assert(target?.kind === 'jira' && target.start && !target.send && !target.draft && target.issueId === jiraIssue.id
+      && target.connectionId === jiraConnection.id && target.cloudId === jiraIssue.cloudId, 'Only the verified ticket opens its normal launch flow');
+    assert(target.browserNotes?.questionId === 'u2' && target.browserNotes.replyId === 'reply'
+      && target.browserNotes.conversationId === browser.sent[1].conversation, 'A later question and navigation cannot replace the answered question');
+  }
+  finally { window.removeEventListener(ZOOM_REFERENCE, open); browser.dispose(); }
 }
 
 async function leavesThePageOut() {
@@ -271,6 +317,7 @@ async function listsEarlierConversations() {
 export const run = () => runScenarios([
   ['Ask opens beside the live page, quotes the selection, resizes, and ⇧⌘A toggles it', opensBesideTheLivePage],
   ['A question reads its pages when sent, adds pages with @, shows what it reads, and its answer acts', asksAboutPages],
+  ['A connected Jira page can include its ticket and open a task from the answered question', asksAboutJira],
   ['Leaving This page out sends the address; pages that can\'t be read say so', leavesThePageOut],
   ['Too narrow for both, Ask takes the page area until Back to page', takesThePageAreaWhenNarrow],
   ['With the Assistant off or no model, Ask says why', saysWhenItCannotAnswer],

@@ -11,11 +11,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent,
+import { useContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent,
   type ReactNode } from 'react';
 import { ArrowLeft, ArrowUp, AtSign, Bot, Check, Copy, FileText, GitPullRequest, Globe, History, ListChecks, Loader, Lock, MessageSquare, Plug, Power,
   Quote, Search, Settings, Sparkles, Square, SquarePen, TriangleAlert, X } from 'lucide-react';
 import { renderMarkdown } from './agents/markdown';
+import { JiraIcon } from '@shifting/jira/renderer';
+import { AskTicket, ticketSite } from './jira/askTicket';
+import { zoomReference } from './githubReference';
 import { linkRefs, openAssistant, refFromHref } from './assistant/model';
 import { useAssistant } from './assistant/useAssistant';
 import { openTarget } from './home/TodayList';
@@ -141,6 +144,9 @@ export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover,
   };
 
   const front = webPage(tab) ? tab : null;
+  const offered = useContext(AskTicket);
+  const ticket = thisPage && front ? offered : null;
+  const [omitTicket, setOmitTicket] = useState(false);
   const added = extras.map(id => tabs.find(each => each.id === id)).filter((each): each is InAppBrowserTab => each !== undefined && each.id !== tab.id);
   const count = (front === null ? 0 : 1) + added.length;
   const query = picker?.byAt ? draft.slice(draft.lastIndexOf('@') + 1).trim().toLowerCase() : '';
@@ -168,7 +174,9 @@ export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover,
     const pages = [...(front === null ? [] : [{ id: front.id, withText: thisPage }]), ...added.map(each => ({ id: each.id, withText: true }))];
     // Read now, not when Ask opened, so the question goes with the page as it is.
     const reads = await Promise.all(pages.map(page => window.bridge.readInAppPage(page.id, page.withText).catch((): null => null)));
-    const ask: AssistantAskDto = { pages: reads.filter((read): read is WebPageRead => read !== null), ...(quote === null ? {} : { quote }) };
+    const jira = omitTicket ? undefined : ticketSite(ticket, reads[0]);
+    const ask: AssistantAskDto = { pages: reads.filter((read): read is WebPageRead => read !== null), ...(quote === null ? {} : { quote }),
+      ...(jira && { jira }) };
     if (await send(question, [], null, ask)) {
       setDraft('');
       setQuote(null);
@@ -287,6 +295,10 @@ export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover,
                 {(front !== null || added.length > 0) && <div className="ctx-chips">
                   {front !== null && thisPage && <ContextChip icon={<PageIcon tab={front} />} name="This page" detail={host(front.url, true)} title={front.url}
                     removeLabel="Remove this page" onRemove={() => setThisPage(false)} />}
+                  {ticket && !omitTicket && <ContextChip icon={<JiraIcon size={14} />} name={`Jira ${ticket.key}`} detail={ticket.account}
+                    title={`Read ${ticket.key}, including comments and attachments, through Jira as ${ticket.account}`}
+                    removeLabel="Remove Jira context" onRemove={() => setOmitTicket(true)} />}
+                  {ticket && omitTicket && <button type="button" className="ask-link" onClick={() => setOmitTicket(false)}>Add Jira {ticket.key}</button>}
                   {added.map(each => <ContextChip key={each.id} icon={<PageIcon tab={each} />} name={pageName(each)} title={each.url} removeLabel={`Remove ${pageName(each)}`}
                     onRemove={() => setExtras(current => current.filter(id => id !== each.id))} />)}
                 </div>}
@@ -381,7 +393,10 @@ function Talk({ items, running, steps, conversation, tabs, onLeave, onStartTask,
   const nodes: ReactNode[] = items.map((item, index) => {
     if (item.kind === 'USER') return <Question key={item.id} item={item} tabs={tabs} />;
     if (item.kind === 'REPLY') {
-      const question = items.slice(0, index).findLast(each => each.kind === 'USER');
+      const original = item.questionId ? items.find(each => each.kind === 'USER' && each.id === item.questionId) : undefined;
+      const ticket = original?.ask?.jira;
+      const issueId = ticket?.issueId;
+      const question = original ?? items.slice(0, index).findLast(each => each.kind === 'USER');
       const pull = Object.values(item.targets).find(target => target.kind === 'PULL' && target.repo !== null && target.number !== null);
       const page = question?.ask?.pages[0]?.url;
       const draft = [question?.text, item.text, page === undefined ? null : `Page: ${page}`].filter(Boolean).join('\n\n');
@@ -392,7 +407,12 @@ function Talk({ items, running, steps, conversation, tabs, onLeave, onStartTask,
         <div className="ask-acts">
           {pull !== undefined && <button type="button" className="sh-button" onClick={() => onLeave(() => openTarget(pull))}>
             <GitPullRequest size={14} aria-hidden="true" />Open {pull.repo}#{pull.number}</button>}
-          <button type="button" className="sh-button" onClick={() => onStartTask(draft)}><Bot size={14} aria-hidden="true" />Start a task with this</button>
+          {original && issueId && ticket?.key
+            ? <button type="button" className="sh-button" onClick={() => onLeave(() => zoomReference({
+              kind: 'jira', connectionId: ticket.connectionId, cloudId: ticket.cloudId, issueId, start: true,
+              browserNotes: { conversationId: conversation, questionId: original.id, replyId: item.id },
+            }))}><Bot size={14} aria-hidden="true" />Start task for {ticket.key}</button>
+            : <button type="button" className="sh-button" onClick={() => onStartTask(draft)}><Bot size={14} aria-hidden="true" />Start a task with this</button>}
           <button type="button" className="sh-button sh-button--ghost" onClick={() => void navigator.clipboard.writeText(item.text).then(() => setCopied(item.id), () => {})}>
             {copied === item.id ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}{copied === item.id ? 'Copied' : 'Copy'}</button>
         </div>
@@ -417,8 +437,12 @@ function Talk({ items, running, steps, conversation, tabs, onLeave, onStartTask,
 
 function Question({ item, tabs }: { item: AssistantItemDto; tabs: InAppBrowserTab[] }) {
   const pages = item.ask?.pages ?? [];
+  const key = item.ask?.jira?.key;
   return <div className="ask-question">
-    {pages.length > 0 && <div className="ask-qchips">{pages.map(page => <SentPage key={page.url} page={page} tabs={tabs} />)}</div>}
+    {pages.length > 0 && <div className="ask-qchips">
+      {pages.map(page => <SentPage key={page.url} page={page} tabs={tabs} />)}
+      {key && <span className="ask-mini" title="The connected Jira ticket was available to Ask"><JiraIcon size={12} />{key}</span>}
+    </div>}
     <div className="ask-bubble">
       {item.ask?.quote && <span className="ask-bq"><Quote size={14} aria-hidden="true" /><span className="ask-clamp">{item.ask.quote}</span></span>}
       <span>{item.text}</span>

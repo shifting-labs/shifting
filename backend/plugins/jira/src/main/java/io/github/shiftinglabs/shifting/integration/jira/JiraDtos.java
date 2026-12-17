@@ -82,6 +82,51 @@ public final class JiraDtos
 
     public record Comment(String id, Optional<String> parentId, Person author, String body, String created, String updated, boolean mine, Optional<String> editableText) {}
 
+    public record CommentPage(List<Comment> comments, Optional<Integer> nextStartAt, int total)
+    {
+        public CommentPage
+        {
+            comments = ImmutableList.copyOf(comments);
+        }
+    }
+
+    public record FieldValue(String id, String name, String value) {}
+
+    public record Attachment(String id, String filename, String mimeType, long size)
+    {
+        public Attachment
+        {
+            checkArgument(id != null && id.matches("[0-9]{1,128}"), "Invalid Jira attachment id");
+            checkText(filename, "filename");
+            checkText(mimeType, "mimeType");
+            checkArgument(size >= 0, "Invalid Jira attachment size");
+        }
+    }
+
+    public record AttachmentContent(Attachment attachment, byte[] bytes)
+    {
+        public AttachmentContent
+        {
+            bytes = bytes.clone();
+        }
+
+        @Override
+        public byte[] bytes()
+        {
+            return bytes.clone();
+        }
+    }
+
+    public record TicketContent(JiraIssue issue, List<FieldValue> fields, List<IssueLink> links, List<Attachment> attachments)
+    {
+        public TicketContent
+        {
+            fields = ImmutableList.copyOf(fields);
+            links = ImmutableList.copyOf(links);
+            attachments = ImmutableList.copyOf(attachments);
+        }
+    }
+
     public record Field(String id, String name, boolean required, String schemaType, List<Choice> allowedValues)
     {
         public Field

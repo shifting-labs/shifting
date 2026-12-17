@@ -130,6 +130,13 @@ final class AssistantContext
         return ImmutableList.copyOf(steps);
     }
 
+    synchronized void recordStep(String step)
+    {
+        if (!steps.contains(step)) {
+            steps.add(step);
+        }
+    }
+
     synchronized void serve(String ref, ServedRef value)
     {
         served.putIfAbsent(ref, value);
@@ -190,10 +197,7 @@ final class AssistantContext
                 default -> throw new IllegalArgumentException("Unknown kind " + kind);
             };
             read.refs().forEach((handedOut, target) -> served.putIfAbsent(handedOut, new ServedRef(kind, target)));
-            String step = step(kind, ref, request.path("query").asText(""));
-            if (!steps.contains(step)) {
-                steps.add(step);
-            }
+            recordStep(step(kind, ref, request.path("query").asText("")));
             return mapper.writeValueAsString(read.body());
         }
         catch (JsonProcessingException invalid) {

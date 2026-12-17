@@ -199,6 +199,22 @@ class TestDefaultJiraClient
     }
 
     @Test
+    void linkedTicketReadsAreBoundToTheOriginalConnectionAndSite()
+            throws Exception
+    {
+        JiraIssue kept = JiraMapping.issue("connection", "cloud", "https://example.atlassian.net", ticket());
+        cache.write("connection.cloud.issue.1001", kept);
+        saved.put("jira.other.cloud.issue.1001", "unrelated body");
+        saved.put("jira.connection.another.issue.1001", "unrelated body");
+        doReturn(ImmutableList.of(remote.get("connection"))).when(remote).list();
+
+        assertThat(jira.cachedIssues("connection", "cloud")).containsExactly(kept);
+        assertThat(jira.cachedIssues("other", "cloud")).isEmpty();
+        verify(settings, never()).get("jira.other.cloud.issue.1001");
+        verify(settings, never()).get("jira.connection.another.issue.1001");
+    }
+
+    @Test
     void targetedCatalogReadRetainsTheNewestSnapshotAcrossCredentialsAndSkipsUnrelatedBodies()
             throws Exception
     {
@@ -903,6 +919,92 @@ class TestDefaultJiraClient
         assertThat(jira.issues("connection", "cloud", Optional.of(82L), Optional.of(9L), true, false, false, true, Optional.empty()).issues().getFirst().title())
                 .isEqualTo("Already edited");
         assertThat(jira.issue("connection", "cloud", "1001").title()).isEqualTo("Already edited");
+    }
+
+    @Test
+    void liveTicketReadsIncludeNamedFieldsLinksAndFileMetadataWithoutEditingOptions()
+            throws Exception
+    {
+        JsonNode response = json("""
+                {"id":"1001","key":"DEMO-7","names":{"customfield_1":"Context","customfield_2":"Estimate","customfield_3":"Component"},
+                 "fields":{"summary":"Ticket","description":{"type":"doc","content":[{"type":"text","text":"Description"}]},"updated":"2026-09-26T01:00:00Z",
+                 "customfield_1":{"type":"doc","content":[{"type":"codeBlock","content":[{"type":"text","text":"query"}]}]},
+                 "customfield_2":0,"customfield_3":{"value":"Library","child":{"value":"Reader"}},"customfield_4":false,"blank":null,
+                 "labels":["a","b"],"reporter":{"displayName":"Alice","emailAddress":"private@example.com"},
+                 "subtasks":[{"id":"20","key":"DEMO-8","fields":{"summary":"Part"}}],
+                 "issuelinks":[{"id":"3","type":{"outward":"blocks"},"outwardIssue":{"id":"30","key":"DEMO-9","fields":{"summary":"Other"}}}],
+                 "attachment":[{"id":7,"filename":"log.txt","mimeType":"text/plain","size":8,"content":"https://example.invalid/secret"}]}}
+                """);
+        when(remote.request(eq("connection"), eq("cloud"), startsWith("/rest/api/3/issue/1001?"), eq("GET"), any())).thenAnswer(call -> {
+            assertThat(URLDecoder.decode(call.getArgument(2), StandardCharsets.UTF_8)).contains("fields=*all,-comment,-worklog", "expand=names,schema");
+            return response;
+        });
+
+        JiraDtos.TicketContent ticket = jira.ticketContent("connection", "cloud", "1001");
+        assertThat(ticket.issue().body()).isEqualTo("Description");
+        assertThat(ticket.fields()).contains(
+                new JiraDtos.FieldValue("customfield_1", "Context", "```\nquery\n```"),
+                new JiraDtos.FieldValue("customfield_2", "Estimate", "0"),
+                new JiraDtos.FieldValue("customfield_3", "Component", "Library / Reader"),
+                new JiraDtos.FieldValue("customfield_4", "customfield_4", "false"),
+                new JiraDtos.FieldValue("labels", "labels", "a, b"),
+                new JiraDtos.FieldValue("reporter", "reporter", "Alice"),
+                new JiraDtos.FieldValue("subtasks", "subtasks", "DEMO-8 Part"));
+        assertThat(ticket.fields()).extracting(JiraDtos.FieldValue::id).doesNotContain("blank", "attachment", "description", "issuelinks");
+        assertThat(ticket.links().getFirst().issue().key()).isEqualTo("DEMO-9");
+        assertThat(ticket.attachments()).containsExactly(new JiraDtos.Attachment("7", "log.txt", "text/plain", 8));
+        assertThat(saved).isEmpty();
+        verify(remote).request(anyString(), anyString(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void liveCommentsKeepCompleteBodiesAndParentIdsAcrossShortPages()
+            throws Exception
+    {
+        String body = "long".repeat(1000);
+        when(remote.request(eq("connection"), eq("cloud"), startsWith("/rest/api/3/issue/1001/comment?"), eq("GET"), any())).thenAnswer(call -> {
+            String path = call.getArgument(2);
+            assertThat(path).contains("orderBy=-created");
+            if (path.contains("startAt=0")) {
+                return json("""
+                        {"startAt":0,"total":2,"comments":[{"id":"2","parentId":"1","body":"%s"}]}
+                        """.formatted(body));
+            }
+            assertThat(path).contains("startAt=1");
+            return json("""
+                    {"startAt":1,"total":2,"comments":[{"id":"1","body":"Original"}]}
+                    """);
+        });
+        JiraDtos.CommentPage first = jira.comments("connection", "cloud", "1001", 0);
+        assertThat(first.total()).isEqualTo(2);
+        assertThat(first.comments().getFirst().parentId()).contains("1");
+        assertThat(first.comments().getFirst().body()).isEqualTo(body);
+        JiraDtos.CommentPage last = jira.comments("connection", "cloud", "1001", first.nextStartAt().orElseThrow());
+        assertThat(last.comments().getFirst().id()).isEqualTo("1");
+        assertThat(last.nextStartAt()).isEmpty();
+        assertThatThrownBy(() -> jira.comments("connection", "cloud", "1001", -1)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void downloadsOnlyFilesCurrentlyOnThisTicketAndWithinTheLimit()
+            throws Exception
+    {
+        ObjectNode response = (ObjectNode) json("""
+                {"id":"1001","fields":{"attachment":[
+                  {"id":"7","filename":"test.bin","mimeType":"application/octet-stream","size":3,"content":"https://example.invalid/secret"},
+                  {"id":"8","filename":"large.bin","mimeType":"application/octet-stream","size":16777217}]}}
+                """);
+        doReturn(response).when(remote).request("connection", "cloud", "/rest/api/3/issue/1001?fields=attachment", "GET", Optional.empty());
+        when(remote.attachment("connection", "cloud", "7")).thenReturn(new byte[] {0, 1, -1}, new byte[] {0});
+        JiraDtos.AttachmentContent file = jira.attachment("connection", "cloud", "1001", "7");
+        assertThat(file.attachment().filename()).isEqualTo("test.bin");
+        assertThat(file.bytes()).containsExactly(0, 1, -1);
+        assertThatThrownBy(() -> jira.attachment("connection", "cloud", "1001", "7")).hasMessageContaining("size changed");
+        assertThatThrownBy(() -> jira.attachment("connection", "cloud", "1001", "8")).hasMessageContaining("16 MiB");
+        assertThatThrownBy(() -> jira.attachment("connection", "cloud", "1001", "9")).hasMessageContaining("unavailable");
+        response.put("id", "1002");
+        assertThatThrownBy(() -> jira.attachment("connection", "cloud", "1001", "7")).hasMessageContaining("another ticket");
+        verify(remote, times(2)).attachment(anyString(), anyString(), anyString());
     }
 
     @Test

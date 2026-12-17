@@ -68,6 +68,7 @@ public class DefaultJiraClient
 {
     private static final String BOARD_FIELDS = "summary,issuetype,status,assignee,labels,priority,parent,subtasks,updated,duedate,resolutiondate,statuscategorychangedate";
     private static final String FIELDS = BOARD_FIELDS + ",description,issuelinks";
+    private static final Map<String, Object> DETAIL_FIELDS = ImmutableMap.of("fields", "*all,-comment,-worklog", "expand", "names,schema");
     private static final String KEY = "[A-Z][A-Z0-9_]*-[1-9][0-9]*";
     private static final Pattern ISSUE_CACHE_KEY = Pattern.compile("[A-Za-z0-9_-]+\\.([A-Za-z0-9_-]+)\\.issue\\.([A-Za-z0-9_-]+)");
     private static final int MAX_PAGES = 20;
@@ -355,10 +356,63 @@ public class DefaultJiraClient
                         ImmutableList.of(), ImmutableList.of()));
     }
 
+    @Override
+    public JiraDtos.TicketContent ticketContent(String connectionId, String cloudId, String issueId)
+    {
+        JsonNode value = get(connectionId, cloudId, query(issuePath(issueId), DETAIL_FIELDS));
+        String siteUrl = connections.site(connectionId, cloudId).url();
+        JiraIssue issue = JiraMapping.issue(connectionId, cloudId, siteUrl, value);
+        checkArgument(issueId.equals(issue.id()), "Jira returned another ticket");
+        return new JiraDtos.TicketContent(issue, JiraMapping.fieldValues(siteUrl, value),
+                JiraMapping.links(value.path("fields").path("issuelinks")), JiraMapping.attachments(value));
+    }
+
+    @Override
+    public JiraDtos.CommentPage comments(String connectionId, String cloudId, String issueId, int startAt)
+    {
+        checkArgument(startAt >= 0, "Invalid Jira comment offset");
+        String path = query(issuePath(issueId) + "/comment", ImmutableMap.of("orderBy", "-created", "startAt", startAt, "maxResults", 20));
+        String siteUrl = connections.site(connectionId, cloudId).url();
+        Optional<String> account = connections.get(connectionId).account().map(JiraDtos.Account::accountId);
+        JsonNode response = get(connectionId, cloudId, path);
+        Page<JiraDtos.Comment> page = Page.read(response, "comments", comment -> JiraMapping.comment(siteUrl, account, comment));
+        int total = page.total().orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Jira returned no comment count."));
+        if (response.path("startAt").asInt(startAt) != startAt || page.items().isEmpty() && startAt < total) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Jira returned an incomplete comment page.");
+        }
+        int next = Math.addExact(startAt, page.items().size());
+        return new JiraDtos.CommentPage(page.items(), next < total ? Optional.of(next) : Optional.empty(), total);
+    }
+
+    @Override
+    public JiraDtos.Attachment requireAttachment(String connectionId, String cloudId, String issueId, String attachmentId)
+    {
+        // Jira's download endpoint takes only a file id. Check membership on this ticket with the same account immediately before downloading.
+        JsonNode value = get(connectionId, cloudId, query(issuePath(issueId), ImmutableMap.of("fields", "attachment")));
+        checkArgument(JiraMapping.text(value, "id").filter(issueId::equals).isPresent(), "Jira returned another ticket");
+        JiraDtos.Attachment attachment = JiraMapping.attachments(value).stream().filter(file -> file.id().equals(attachmentId)).findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "This attachment is unavailable on the ticket."));
+        if (attachment.size() > JiraHttpClient.MAX_ATTACHMENT_BYTES) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "This Jira attachment exceeds the 16 MiB limit.");
+        }
+        return attachment;
+    }
+
+    @Override
+    public JiraDtos.AttachmentContent attachment(String connectionId, String cloudId, String issueId, String attachmentId)
+    {
+        JiraDtos.Attachment attachment = requireAttachment(connectionId, cloudId, issueId, attachmentId);
+        byte[] bytes = connections.attachment(connectionId, cloudId, attachment.id());
+        if (bytes.length != attachment.size()) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "The Jira attachment size changed. Read the ticket again.");
+        }
+        return new JiraDtos.AttachmentContent(attachment, bytes);
+    }
+
     private JiraDtos.Detail refreshDetail(String connectionId, String cloudId, String issueId)
     {
         // Custom field ids differ per site, so the dialog asks for every field with the names and schemas that label and type them.
-        JsonNode value = get(connectionId, cloudId, query(issuePath(issueId), ImmutableMap.of("fields", "*all,-comment,-worklog", "expand", "names,schema")));
+        JsonNode value = get(connectionId, cloudId, query(issuePath(issueId), DETAIL_FIELDS));
         JiraIssue issue = refreshIssue(connectionId, cloudId, value);
         String path = issuePath(issueId);
         // These reads only need the ticket, so they run together. They must not take JiraIssueLocks: afterWrite waits for them while holding a stripe.
@@ -598,6 +652,16 @@ public class DefaultJiraClient
     public List<JiraIssue> cachedIssues()
     {
         return cachedIssues(cache.keys(), key -> true, issue -> true);
+    }
+
+    @Override
+    public List<JiraIssue> cachedIssues(String connectionId, String cloudId)
+    {
+        if (connections.list().stream().noneMatch(connection -> connection.id().equals(connectionId))) {
+            return ImmutableList.of();
+        }
+        String prefix = siteKey(connectionId, cloudId) + ".issue.";
+        return cachedIssues(cache.keys(), key -> key.group().startsWith(prefix), issue -> issue.connectionId().equals(connectionId) && issue.cloudId().equals(cloudId));
     }
 
     @Override

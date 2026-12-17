@@ -13,7 +13,7 @@
  */
 
 import { Button } from '@shifting/ui/slate';
-import { useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Flag, Play, RefreshCw, Unlink, X } from 'lucide-react';
 import { IconButton } from '@shifting/ui/cards';
 import { relativeTime } from '@shifting/ui/relativeTime';
@@ -22,7 +22,7 @@ import { useAgentAvailability } from '../agents/availability';
 import { TaskComposer, StartingAgentTask, useAgentTaskCreation } from '../agents/AgentTasksView';
 import { taskCardState, taskLinks } from '../agents/attention';
 import { StartItemDialog } from '../agents/StartItemDialog';
-import type { AgentTaskDto, ItemStartChoice, WorkspaceDto } from '../types';
+import type { AgentTaskDto, BrowserNotes, ItemStartChoice, WorkspaceDto } from '../types';
 import { workspaceAgentTaskRoute } from '../workspaces/model';
 import { laneLabel } from '../settings/model';
 import { settingsRoute } from '../settings/routes';
@@ -145,14 +145,18 @@ function JiraWorkspaceDialog({ issue, onClose, onAssigned }: { issue: JiraIssue;
   </dialog>;
 }
 
+// Ask belongs to the app. The Jira plugin still opens the ordinary ticket and its ordinary launch dialog.
+const AskNotes = createContext<BrowserNotes | undefined>(undefined);
+
 function JiraLaunch({ issue: initialIssue, draft, replaces, send, onClose, onChanged }: {
   issue: JiraIssue; draft?: string; replaces?: string; send?: boolean; onClose: () => void; onChanged: (detail: JiraIssueDetail) => void;
 }) {
   const [issue, setIssue] = useState(initialIssue);
+  const browserNotes = useContext(AskNotes);
   const [configured, setConfigured] = useState<{ choice: ItemStartChoice; send: boolean; workspace: WorkspaceDto } | null>(null);
   // An Epic can already have supplied a reviewed instruction or explicitly requested a replacement attempt.
   if (configured === null && (!send && draft === undefined && replaces === undefined || issue.workspace === null)) {
-    return <StartItemDialog itemRef={`jira:${issue.cloudId}:${issue.id}`} title={issue.title} allowEdit onCancel={onClose}
+    return <StartItemDialog itemRef={`jira:${issue.cloudId}:${issue.id}`} title={issue.title} allowEdit browserNotes={browserNotes} onCancel={onClose}
       onStart={(choice, start, workspace) => setConfigured({ choice, send: start, workspace })} />;
   }
   const workspace = configured?.workspace ?? issue.workspace;
@@ -254,6 +258,6 @@ const jiraHost: JiraHost = {
   BetterWords: BetterWordsButton,
 };
 
-export function JiraIntegration({ children }: { children: ReactNode }) {
-  return <JiraHostProvider host={jiraHost}>{children}</JiraHostProvider>;
+export function JiraIntegration({ children, browserNotes }: { children: ReactNode; browserNotes?: BrowserNotes }) {
+  return <AskNotes value={browserNotes}><JiraHostProvider host={jiraHost}>{children}</JiraHostProvider></AskNotes>;
 }

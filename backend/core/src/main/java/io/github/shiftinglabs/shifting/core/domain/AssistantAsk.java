@@ -21,20 +21,36 @@ import java.util.Optional;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkOptionalText;
+import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
+import static java.util.Objects.requireNonNull;
 
 /**
  * A question asked in the browser's Ask: the pages it is about, the page in front first, and the text the user selected on that page.
  */
-public record AssistantAsk(List<AssistantPage> pages, Optional<String> quote)
+public record AssistantAsk(List<AssistantPage> pages, Optional<String> quote, Optional<JiraTicket> jira)
 {
     public static final int MAXIMUM_PAGES = 5;
     public static final int MAXIMUM_QUOTE = 2_000;
+
+    /** The ticket verified against the front page when the user sent the question. */
+    public record JiraTicket(String connectionId, String cloudId, String issueId, String key)
+    {
+        public JiraTicket
+        {
+            checkText(connectionId, "connectionId");
+            checkText(cloudId, "cloudId");
+            checkText(issueId, "issueId");
+            checkText(key, "key");
+        }
+    }
 
     public AssistantAsk
     {
         pages = ImmutableList.copyOf(pages);
         checkArgument(pages.size() <= MAXIMUM_PAGES, "a question is about at most %s pages", MAXIMUM_PAGES);
         checkOptionalText(quote, "quote", MAXIMUM_QUOTE);
+        requireNonNull(jira, "jira is null");
+        checkArgument(jira.isEmpty() || !pages.isEmpty() && pages.getFirst().read().read(), "A ticket needs an included page");
     }
 
     /** Whether a web page's own words came with it, which may try to steer whoever reads them. */
@@ -45,6 +61,6 @@ public record AssistantAsk(List<AssistantPage> pages, Optional<String> quote)
 
     public AssistantAsk withoutText()
     {
-        return new AssistantAsk(pages.stream().map(AssistantPage::withoutText).collect(toImmutableList()), quote);
+        return new AssistantAsk(pages.stream().map(AssistantPage::withoutText).collect(toImmutableList()), quote, jira);
     }
 }

@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { jiraIssueLocation, jiraTicketLink, type JiraLocation } from './jira/contracts';
-import type { GitHubIssuePreviewDto, PullRequestDetailDto } from './types';
+import type { BrowserNotes, GitHubIssuePreviewDto, PullRequestDetailDto } from './types';
 
 export type GitHubReference = {
   kind: 'issue' | 'pull';
@@ -127,7 +127,7 @@ export type ZoomedReference =
    * `start` also opens the development composer over the ticket, with `draft` as its instruction when given; `replaces` names
    * the ticket's ended task that composer starts another attempt after, and `send` has it send that instruction itself.
    */
-  | ({ kind: 'jira'; start?: boolean; draft?: string; replaces?: string; send?: boolean } & JiraLocation);
+  | ({ kind: 'jira'; start?: boolean; draft?: string; replaces?: string; send?: boolean; browserNotes?: BrowserNotes } & JiraLocation);
 
 /**
  * Shows one work item, task, issue, pull request or Jira ticket over the page or layer that asked for it. Every

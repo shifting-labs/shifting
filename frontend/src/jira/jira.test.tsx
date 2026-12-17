@@ -17,7 +17,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { jiraLocation, jiraRoute } from './contracts';
 import { jiraAttentionItems } from './attention';
 import { JiraIssueActions } from './JiraHost';
-import { jiraIssue } from './fixtures/jira';
+import { jiraConnection, jiraIssue } from './fixtures/jira';
+import { askTicket, ticketSite } from './askTicket';
 import { parseAgentTask } from '../agents/contracts';
 import { createTaskCreationTracker } from '../agents/model';
 import type { AgentTaskDefaultsDto } from '../types';
@@ -26,6 +27,22 @@ import fixture from '../agents/fixtures/agent-contracts-v1.json';
 const source = { connectionId: jiraIssue.connectionId, cloudId: jiraIssue.cloudId, issueId: jiraIssue.id, key: jiraIssue.key,
   title: jiraIssue.title, body: jiraIssue.body, updatedAt: jiraIssue.updatedAt };
 describe('Jira development', () => {
+  it('offers Ask only a unique connected account for the exact Jira page read at send time', () => {
+    const url = jiraIssue.url;
+    const page = { url, loading: false, error: null };
+    const other = { ...jiraConnection, id: 'other' };
+    expect(askTicket(page, [jiraConnection, other])).toBeNull();
+    expect(askTicket(page, [{ ...jiraConnection, state: 'error' }])).toBeNull();
+    expect(askTicket({ ...page, private: true }, [jiraConnection])).toBeNull();
+    expect(askTicket({ ...page, error: 'Failed' }, [jiraConnection])).toBeNull();
+    expect(askTicket({ ...page, url: url.replace('https:', 'http:') }, [jiraConnection])).toBeNull();
+    expect(askTicket({ ...page, url: url.replace('.net', '.net.example.com') }, [jiraConnection])).toBeNull();
+    const ticket = askTicket(page, [jiraConnection, { ...other, duplicateOf: jiraConnection.id }]);
+    expect(ticketSite(ticket, { url, title: '', read: 'PART' })).toEqual({ connectionId: jiraIssue.connectionId, cloudId: jiraIssue.cloudId });
+    for (const read of ['LEFT_OUT', 'SIGN_IN', 'NOT_LOADED', 'PDF'] as const) expect(ticketSite(ticket, { url, title: '', read })).toBeUndefined();
+    expect(ticketSite(ticket, null)).toBeUndefined();
+    expect(ticketSite(ticket, { url: url + '0', title: '', read: 'WHOLE' })).toBeUndefined();
+  });
   it('preserves source identity across routes and separates sites in attention', () => {
     const location = { connectionId: 'with / spaces', cloudId: 'site?other', issueId: '1007' };
     expect(jiraLocation(jiraRoute(location))).toEqual(location);

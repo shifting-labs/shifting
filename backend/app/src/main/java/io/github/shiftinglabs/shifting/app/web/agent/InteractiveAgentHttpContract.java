@@ -39,6 +39,7 @@ import io.github.shiftinglabs.shifting.app.merge.AutoMergeService;
 import io.github.shiftinglabs.shifting.app.review.ReviewRound;
 import io.github.shiftinglabs.shifting.app.web.DevelopmentAutomationDto;
 import io.github.shiftinglabs.shifting.app.web.ci.CiAutofixHttpModels;
+import io.github.shiftinglabs.shifting.core.domain.AssistantConversation;
 import io.github.shiftinglabs.shifting.core.domain.HostedIssueSource;
 import io.github.shiftinglabs.shifting.core.domain.JiraIssueSource;
 
@@ -250,6 +251,17 @@ final class InteractiveAgentHttpContract
         return new AttachmentReference(attachment.id(), attachment.name(), attachment.mediaType());
     }
 
+    /** The exchange the user chose to include. Its words come only from the saved conversation. */
+    record BrowserNotes(String conversationId, String questionId, String replyId)
+    {
+        BrowserNotes
+        {
+            checkArgument(AssistantConversation.isId(conversationId), "Invalid browser conversation id");
+            checkText(questionId, "questionId");
+            checkText(replyId, "replyId");
+        }
+    }
+
     /** The first message creates the task and supplies its provisional title; there is no title field. */
     record CreateTaskRequest(
             String taskId,
@@ -262,13 +274,16 @@ final class InteractiveAgentHttpContract
             Optional<IssueSourceInput> issueSource,
             Optional<JiraSourceInput> jiraSource,
             Optional<String> workItemId,
-            Optional<ItemTaskStarter.ItemSettings> itemSettings)
+            Optional<ItemTaskStarter.ItemSettings> itemSettings,
+            Optional<BrowserNotes> browserNotes)
     {
         CreateTaskRequest
         {
             requireNonNull(itemSettings, "itemSettings is null");
             requireNonNull(issueSource, "issueSource is null");
             requireNonNull(jiraSource, "jiraSource is null");
+            requireNonNull(browserNotes, "browserNotes is null");
+            checkArgument(browserNotes.isEmpty() || jiraSource.isPresent(), "Browser notes require a Jira ticket");
             checkArgument(issueSource.isEmpty() || jiraSource.isEmpty(), "Choose only one issue source");
             requireNonNull(workItemId, "workItemId is null");
             // Work with an issue or ticket becomes that source's attempt through its own admission.

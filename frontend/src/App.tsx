@@ -28,6 +28,7 @@ import JiraScreen, { JiraTicketLayer } from './jira/JiraScreen';
 import { GmailScreen } from './integrations/google';
 import { useGoogle, type GoogleSubject } from '@shifting/google/renderer';
 import { JIRA_CHANGED, anyJiraConnected, type JiraConnection } from './jira/contracts';
+import { AskTicket, askTicket } from './jira/askTicket';
 import HomePage from './home/HomePage';
 import { showDecide } from './home/UpFront';
 import { SHOW_GROUP_PAGE } from './browserGroups';
@@ -153,7 +154,8 @@ function AppContent() {
   const [workspace, setWorkspace] = useState<WorkspaceDto | null>(null);
   const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>('home');
   const [relatedWorkspaceId, setRelatedWorkspaceId] = useState<string | null>(null);
-  const [jiraConnected, setJiraConnected] = useState(false);
+  const [jiraConnections, setJiraConnections] = useState<JiraConnection[]>([]);
+  const jiraConnected = anyJiraConnected(jiraConnections);
   const { status: googleStatus } = useGoogle(window.bridge);
   const googleConnected = (googleStatus?.accounts.length ?? 0) > 0;
   const placeFlags = useMemo(() => ({ githubConnected, jiraConnected, googleConnected }),
@@ -468,7 +470,7 @@ function AppContent() {
     const reload = () => {
       const current = ++request;
       void window.bridge.listJiraConnections().then(connections => {
-        if (current === request) setJiraConnected(anyJiraConnected(connections));
+        if (current === request) setJiraConnections(connections.filter(connection => connection.state === 'connected'));
       }).catch(() => {});
     };
     reload();
@@ -1033,7 +1035,8 @@ function AppContent() {
       </PullRequestWorkspaceProvider>
     )}
     {(layer.kind === 'work' || layer.kind === 'task' || layer.kind === 'review') && <WorkspaceItemLayer target={layer} onClose={onClose} />}
-    {layer.kind === 'jira' && <JiraTicketLayer location={layer} start={layer.start} draft={layer.draft} replaces={layer.replaces} send={layer.send} onClose={onClose} />}
+    {layer.kind === 'jira' && <JiraTicketLayer key={layer.browserNotes?.replyId} location={layer} start={layer.start} draft={layer.draft} replaces={layer.replaces} send={layer.send}
+      browserNotes={layer.browserNotes} onClose={onClose} />}
   </>;
 
   return (
@@ -1201,12 +1204,14 @@ function AppContent() {
       )}
       {besideShown && <BesideEdge width={pageBesideWidth} room={room} onWidth={setWantedBesideWidth} />}
       <LeaveGroup groups={browserGroups} shown={tabGroup?.space.id ?? null} onBack={openGroup} onError={setBrowserError} />
-      {browserTab && <InAppBrowser tab={browserTab} group={tabGroup} tabs={browser.tabs} spaces={browserSpaces} railPeek={railPeek && !inSettings} beside={besideShown}
-        besideFits={besideFits(room)} onBeside={on => { setBeside(on); saveBeside(on); }}
-        error={browserError} onError={setBrowserError} onBack={backToApp}
-        backTo={placeLabel(page, placeFlags)} groups={browserGroups} onOpenGroup={openGroup}
-        assistantOn={assistantEnabled} onStartTask={draft => void startTaskWithDraft(draft)}
-        attachTo={attachTarget?.name ?? null} onAttach={attachPage} />}
+      {browserTab && <AskTicket value={askTicket(browserTab, jiraConnections)}>
+        <InAppBrowser tab={browserTab} group={tabGroup} tabs={browser.tabs} spaces={browserSpaces} railPeek={railPeek && !inSettings} beside={besideShown}
+          besideFits={besideFits(room)} onBeside={on => { setBeside(on); saveBeside(on); }}
+          error={browserError} onError={setBrowserError} onBack={backToApp}
+          backTo={placeLabel(page, placeFlags)} groups={browserGroups} onOpenGroup={openGroup}
+          assistantOn={assistantEnabled} onStartTask={draft => void startTaskWithDraft(draft)}
+          attachTo={attachTarget?.name ?? null} onAttach={attachPage} />
+      </AskTicket>}
       {/* After the web page: Electron takes window drag areas in page order, not by what is drawn on top, so the page's toolbar, a drag
           area under the row, would turn clicks on the row's buttons into window drags. */}
       <WindowBar fullScreen={windowState.fullScreen} settings={inSettings} folded={listHidden} onToggleWorkList={toggleList} canGoBack={navigation.canGoBack || pageLayer !== null} canGoForward={navigation.canGoForward}

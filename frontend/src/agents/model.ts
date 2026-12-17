@@ -748,6 +748,7 @@ export type TaskCreationTracker = {
     jiraSource?: JiraSourceRequest,
     workItemId?: string,
     itemSettings?: CreateAgentTaskRequest['itemSettings'],
+    browserNotes?: CreateAgentTaskRequest['browserNotes'],
   ) => CreateAgentTaskRequest;
   settled: (taskId: string) => void;
 };
@@ -756,7 +757,7 @@ export type TaskCreationTracker = {
 export function createTaskCreationTracker(createKey: () => string = () => globalThis.crypto.randomUUID()): TaskCreationTracker {
   let retained: { signature: string; request: CreateAgentTaskRequest } | null = null;
   return {
-    requestFor(workspaceId, message, laneId, defaults, draftAttachmentIds = [], developmentAutomation, issueSource, jiraSource, workItemId, itemSettings) {
+    requestFor(workspaceId, message, laneId, defaults, draftAttachmentIds = [], developmentAutomation, issueSource, jiraSource, workItemId, itemSettings, browserNotes) {
       const signature = JSON.stringify([
         workspaceId,
         message.trim(),
@@ -773,6 +774,7 @@ export function createTaskCreationTracker(createKey: () => string = () => global
         jiraSource ?? null,
         workItemId ?? null,
         itemSettings ?? null,
+        browserNotes ?? null,
       ]);
       if (retained?.signature !== signature) {
         retained = {
@@ -787,6 +789,7 @@ export function createTaskCreationTracker(createKey: () => string = () => global
             ...(issueSource === undefined ? {} : { issueSource: { ...issueSource } }),
             ...(workItemId === undefined ? {} : { workItemId }),
             ...(itemSettings === undefined ? {} : { itemSettings }),
+            ...(browserNotes === undefined ? {} : { browserNotes }),
             ...(developmentAutomation === undefined ? {} : { developmentAutomation }),
             ...(draftAttachmentIds.length === 0 ? {} : { draftAttachmentIds: [...draftAttachmentIds] }),
             idempotencyKey: createKey(),

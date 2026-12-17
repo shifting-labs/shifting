@@ -17,6 +17,7 @@ import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventPayload;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventPayload.ActivityState;
+import io.github.shiftinglabs.shifting.agent.core.SentWords;
 import io.github.shiftinglabs.shifting.app.agenda.AgendaRefs;
 import io.github.shiftinglabs.shifting.app.jira.JiraService;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingService;
@@ -166,8 +167,10 @@ public class ComposerItems
      */
     public String describe(String message, BiConsumer<String, AgentEventPayload.ToolActivity> reading)
     {
-        Set<String> refs = new LinkedHashSet<>(picked(message));
-        refs.addAll(linkedTickets(message, reading));
+        // Browser evidence and assistant notes cannot select another ticket or trigger a remote read.
+        String words = SentWords.of(message);
+        Set<String> refs = new LinkedHashSet<>(picked(words));
+        refs.addAll(linkedTickets(words, reading));
         List<String> described = refs.stream().map(this::described).flatMap(Optional::stream).collect(toImmutableList());
         if (described.isEmpty()) {
             return message;

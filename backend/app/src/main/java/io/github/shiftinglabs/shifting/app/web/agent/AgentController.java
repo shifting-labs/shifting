@@ -37,6 +37,7 @@ import io.github.shiftinglabs.shifting.agent.core.QueueAgentInputCommand;
 import io.github.shiftinglabs.shifting.agent.core.QueuedAgentInput;
 import io.github.shiftinglabs.shifting.agent.core.QueuedInputId;
 import io.github.shiftinglabs.shifting.agent.core.RenameAgentTaskCommand;
+import io.github.shiftinglabs.shifting.agent.core.SentWords;
 import io.github.shiftinglabs.shifting.agent.core.StartAgentTurnCommand;
 import io.github.shiftinglabs.shifting.agent.core.SteerAgentTurnCommand;
 import io.github.shiftinglabs.shifting.agent.core.StoreAgentAttachmentCommand;
@@ -56,6 +57,7 @@ import io.github.shiftinglabs.shifting.app.agent.InteractiveAgentTaskStarter;
 import io.github.shiftinglabs.shifting.app.agent.InteractiveTaskNaming;
 import io.github.shiftinglabs.shifting.app.agent.InteractiveTaskStart;
 import io.github.shiftinglabs.shifting.app.agent.IssueDevelopmentService;
+import io.github.shiftinglabs.shifting.app.agent.JiraSourceInput;
 import io.github.shiftinglabs.shifting.app.agent.PageFile;
 import io.github.shiftinglabs.shifting.app.agent.PageText;
 import io.github.shiftinglabs.shifting.app.agent.TaskPageFiles;
@@ -82,8 +84,11 @@ import io.github.shiftinglabs.shifting.app.workspace.WorktreeChanges;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixRun;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixRunId;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixStore;
+import io.github.shiftinglabs.shifting.core.domain.AssistantAsk;
+import io.github.shiftinglabs.shifting.core.domain.AssistantItem;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
+import io.github.shiftinglabs.shifting.core.store.AssistantStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestTaskStore;
 import io.github.shiftinglabs.shifting.core.store.TaskListDetailsStore;
 import org.slf4j.Logger;
@@ -120,6 +125,7 @@ import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
+import static io.github.shiftinglabs.shifting.app.utils.ContextText.ellipsize;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Comparator.comparing;
@@ -165,6 +171,7 @@ public class AgentController
     private final ReviewRound reviewRound;
     private final InteractiveTaskNaming naming;
     private final TaskListDetailsStore taskListDetails;
+    private final AssistantStore assistant;
 
     public AgentController(
             AgentTaskService taskService,
@@ -197,7 +204,8 @@ public class AgentController
             AutoMergeService autoMerges,
             InteractiveTaskNaming naming,
             TaskListDetailsStore taskListDetails,
-            ReviewRound reviewRound)
+            ReviewRound reviewRound,
+            AssistantStore assistant)
     {
         this.taskService = requireNonNull(taskService, "taskService is null");
         this.contextBuilds = requireNonNull(contextBuilds, "contextBuilds is null");
@@ -230,6 +238,7 @@ public class AgentController
         this.naming = requireNonNull(naming, "naming is null");
         this.taskListDetails = requireNonNull(taskListDetails, "taskListDetails is null");
         this.reviewRound = requireNonNull(reviewRound, "reviewRound is null");
+        this.assistant = requireNonNull(assistant, "assistant is null");
     }
 
     /**
@@ -312,7 +321,7 @@ public class AgentController
         InteractiveTaskStart start = new InteractiveTaskStart(
                 taskId,
                 request.workspaceId(),
-                request.message(),
+                taskMessage(request, assistant),
                 new AgentLaneId(request.laneId()),
                 new AgentTaskDefaults(
                         request.defaults().model(),
@@ -332,6 +341,29 @@ public class AgentController
         InteractiveAgentHttpContract.TaskResponse response = taskResponse(task);
         sendTiming.debug("send-timing phase=task.request.end epochMs={} taskId={} turnId=-", System.currentTimeMillis(), taskId);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    static String taskMessage(InteractiveAgentHttpContract.CreateTaskRequest request, AssistantStore assistant)
+    {
+        if (request.browserNotes().isEmpty()) {
+            return request.message();
+        }
+        var notes = request.browserNotes().orElseThrow();
+        JiraSourceInput source = request.jiraSource().orElseThrow();
+        List<AssistantItem> items = assistant.items(notes.conversationId());
+        AssistantItem question = items.stream()
+                .filter(item -> item.kind() == AssistantItem.Kind.USER && item.id().equals(notes.questionId()) && item.conversationId().equals(notes.conversationId()))
+                .findFirst().orElseThrow(() -> new IllegalArgumentException("The browser question is unavailable for this Jira ticket."));
+        checkArgument(question.ask().flatMap(AssistantAsk::jira)
+                .filter(ticket -> ticket.connectionId().equals(source.connectionId()) && ticket.cloudId().equals(source.cloudId()) && ticket.issueId().equals(source.issueId()))
+                .isPresent(), "The browser question does not match this Jira ticket.");
+        // Another question may have been queued before this reply arrived.
+        AssistantItem reply = items.stream()
+                .filter(item -> item.kind() == AssistantItem.Kind.REPLY && item.id().equals(notes.replyId()) && item.conversationId().equals(notes.conversationId()))
+                .filter(item -> item.questionId().filter(question.id()::equals).isPresent())
+                .findFirst().orElseThrow(() -> new IllegalArgumentException("The browser reply is unavailable for this question."));
+        String context = "Earlier question in the browser\n" + ellipsize(question.text(), 1000) + "\n\nAssistant reply\n" + ellipsize(reply.text(), 3000);
+        return SentWords.briefed(notes.conversationId(), context, request.message());
     }
 
     @GetMapping("/tasks/start-options")

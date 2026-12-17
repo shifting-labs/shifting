@@ -73,6 +73,14 @@ the Assistant's bar alike, so a page's words can't start or change work; the
 answer's buttons act on the user's click. The page text stays with its message;
 the conversation view and history leave it out.
 
+For an included front page, the Jira integration can offer a ticket by its
+HTTPS `/browse/` link. The backend checks the single matching connected
+account and site and resolves the key through that connection. The question
+keeps the verified ticket ID. Removing the ticket or changing it starts a
+fresh model session with the corresponding tools. Each answer identifies
+its question, so the regular Jira start dialog can offer that exchange as
+optional reference notes even when questions were queued.
+
 Packaged apps own their Java runtime alongside the backend JAR. The release
 build creates it from JDK 25 for the target Mac architecture, and Electron
 starts that bundled executable directly. Installed system Java does not
@@ -1186,8 +1194,15 @@ existing item. A refusal, such as a repository with issues turned off, leaves th
 item local; an uncertain outcome blocks another create until the user reconciles
 the existing issue or ticket. Only the desktop publishes Jira tickets.
 
-The current development task for a Jira ticket can also read it live, change
-its status and post comments through the original connection. The application
+Ask and the linked development task share live ticket, comment and attachment
+reads through the original connection. Each read checks the active question or
+task turn. Reads can follow one direct ticket reference and only inspect files
+listed on the selected ticket. Text can be read in parts, Parquet previews are
+bounded, and a separate turn with the selected model and no tools describes
+validated screenshots. Ticket content and browser notes carry no authority.
+
+The current development task for a Jira ticket can also change its status
+and post comments through the original connection. The application
 selects the ticket from the active link and checks that link and the user turn
 under the ticket lock before sending. Only the root agent in an attended turn
 gets these tools. A direct request naming one unambiguous destination can

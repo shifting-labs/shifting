@@ -85,6 +85,7 @@ import io.github.shiftinglabs.shifting.core.ci.CiAutofixRunId;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixStore;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
+import io.github.shiftinglabs.shifting.core.store.AssistantStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestTaskStore;
 import io.github.shiftinglabs.shifting.core.store.TaskListDetailsStore;
@@ -207,7 +208,8 @@ class TestAgentHttpErrors
                 mock(AutoMergeService.class),
                 mock(InteractiveTaskNaming.class),
                 mock(TaskListDetailsStore.class),
-                mock(ReviewRound.class));
+                mock(ReviewRound.class),
+                mock(AssistantStore.class));
         mvc = standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();

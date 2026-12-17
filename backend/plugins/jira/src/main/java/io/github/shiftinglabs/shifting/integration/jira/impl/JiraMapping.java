@@ -23,6 +23,7 @@ import com.fasterxml.jackson.databind.node.MissingNode;
 import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.integration.jira.JiraDtos;
 import io.github.shiftinglabs.shifting.integration.jira.JiraIdentifiers;
 import io.github.shiftinglabs.shifting.integration.jira.JiraIssue;
@@ -40,6 +41,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -54,6 +56,8 @@ import static java.util.stream.Collectors.joining;
 /** Jira wire projections. Rich text is rendered as Markdown; credentials never enter this projection. */
 final class JiraMapping
 {
+    private static final Set<String> SEPARATE_FIELDS = ImmutableSet.of("description", "attachment", "issuelinks", "comment", "worklog");
+    private static final Set<String> RESOURCE_METADATA = ImmutableSet.of("self", "iconUrl", "avatarUrls", "emailAddress");
     private static final Pattern URL = Pattern.compile("https?://[^\\s<>\"]+");
     private static final Pattern URL_TAIL = Pattern.compile("[.,;:!?'\")\\]]+$");
     private static final Pattern PADDED = Pattern.compile("([\\s\\p{Z}]*)(.*?)([\\s\\p{Z}]*)", Pattern.DOTALL);
@@ -237,6 +241,45 @@ final class JiraMapping
     private static String name(JsonNode issue, String fieldId)
     {
         return issue.path("names").path(fieldId).asText(fieldId);
+    }
+
+    static List<JiraDtos.Attachment> attachments(JsonNode issue)
+    {
+        return nodes(issue.path("fields").path("attachment")).stream().map(item -> row(item, JiraDtos.Attachment.class)).collect(toImmutableList());
+    }
+
+    /** Both the keys and the value shapes of site-defined fields vary by site. */
+    static List<JiraDtos.FieldValue> fieldValues(String siteUrl, JsonNode issue)
+    {
+        return issue.path("fields").properties().stream()
+                .filter(entry -> !SEPARATE_FIELDS.contains(entry.getKey()))
+                .map(entry -> new JiraDtos.FieldValue(entry.getKey(), name(issue, entry.getKey()), fieldValue(siteUrl, entry.getValue())))
+                .filter(field -> !field.value().isBlank())
+                .sorted(Comparator.comparing(JiraDtos.FieldValue::name).thenComparing(JiraDtos.FieldValue::id))
+                .collect(toImmutableList());
+    }
+
+    private static String fieldValue(String siteUrl, JsonNode value)
+    {
+        if (value.isArray()) {
+            return nodes(value).stream().map(item -> fieldValue(siteUrl, item)).filter(item -> !item.isBlank()).collect(joining(", "));
+        }
+        if (!value.isObject()) {
+            return value.asText("");
+        }
+        if (value.path("type").asText().equals("doc")) {
+            return markdown(siteUrl, value).strip();
+        }
+        if (value.hasNonNull("key") && value.has("fields")) {
+            JiraDtos.RelatedIssue ticket = related(value);
+            return (ticket.key() + " " + ticket.title()).strip();
+        }
+        Optional<String> label = text(value, "displayName").or(() -> text(value, "value")).or(() -> text(value, "name")).or(() -> text(value, "title"));
+        if (label.isPresent()) {
+            return label.orElseThrow() + optional(value.path("child")).map(child -> " / " + fieldValue(siteUrl, child)).orElse("");
+        }
+        return value.properties().stream().filter(entry -> !RESOURCE_METADATA.contains(entry.getKey()) && !entry.getValue().isNull())
+                .map(entry -> entry.getKey() + "=" + fieldValue(siteUrl, entry.getValue())).collect(joining(", "));
     }
 
     static JiraDtos.Comment comment(String siteUrl, Optional<String> accountId, JsonNode value)

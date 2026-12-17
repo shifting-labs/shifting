@@ -45,6 +45,17 @@ public interface JiraClient
 
     JiraDtos.Detail detail(String connectionId, String cloudId, String issueId, boolean refresh);
 
+    /** Live ticket values, without editing options or a refresh of the local catalog. */
+    JiraDtos.TicketContent ticketContent(String connectionId, String cloudId, String issueId);
+
+    /** One page of full comments and replies, newest first. */
+    JiraDtos.CommentPage comments(String connectionId, String cloudId, String issueId, int startAt);
+
+    /** Checks that the connected account can still read this file on the selected ticket. */
+    JiraDtos.Attachment requireAttachment(String connectionId, String cloudId, String issueId, String attachmentId);
+
+    JiraDtos.AttachmentContent attachment(String connectionId, String cloudId, String issueId, String attachmentId);
+
     List<JiraDtos.Choice> publicationTypes(String connectionId, String cloudId, String project);
 
     JiraIssueSource publishWorkItem(String connectionId, String cloudId, String project, String type, String title, String body);
@@ -74,6 +85,9 @@ public interface JiraClient
     JiraDtos.Detail editComment(String connectionId, String cloudId, String issueId, String commentId, String body, Map<String, String> mentions, String expectedUpdated);
 
     List<JiraIssue> cachedIssues();
+
+    /** Snapshots from only this saved connection, even when another account has a newer copy. */
+    List<JiraIssue> cachedIssues(String connectionId, String cloudId);
 
     /** Matching catalog snapshots across credentials, including previously saved connections. */
     List<JiraIssue> cachedIssues(Set<TicketId> tickets);

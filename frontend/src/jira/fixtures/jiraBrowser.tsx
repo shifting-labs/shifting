@@ -16,7 +16,7 @@ import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import JiraScreen, { JiraTicketLayer } from '../JiraScreen';
 import { LayerCovered } from '../../Zoom';
-import { jiraDetail, jiraIssue } from './jira';
+import { jiraConnection as connection, jiraDetail, jiraIssue } from './jira';
 import { jiraRoute, notifyJiraChanged, type JiraBoard, type JiraConnection, type JiraIssue, type JiraIssueDetail, type JiraQuery, type JiraUser } from '../contracts';
 import type { Bridge, CreateAgentTaskRequest, WorkspaceDto } from '../../types';
 import type { WorkItemDto } from '../../workitems/contracts';
@@ -39,7 +39,6 @@ let detail: JiraIssueDetail;
 let commentFails = true;
 let assignmentFails = false;
 let taskRequest: CreateAgentTaskRequest | null = null;
-const connection: JiraConnection = { id: 'connection', authType: 'oauth', tokenEmail: null, account: { accountId: 'alex', displayName: 'Alex Chen', email: 'alex@example.com' }, duplicateOf: null, state: 'connected', sites: [{ id: 'site', name: 'Engineering', url: 'https://example.atlassian.net' }], authorizationUrl: null, pairingCode: null, error: null };
 const workspaces = [
   { id: 'workspace', name: 'Repository', monitoredOwner: 'owner', monitoredRepo: 'repository', hostingServer: { provider: 'GITHUB', webBaseUrl: 'https://github.com', apiBaseUrl: 'https://api.github.com' } },
   { id: 'other-workspace', name: 'Connectors', monitoredOwner: 'example', monitoredRepo: 'connectors', hostingServer: { provider: 'GITHUB', webBaseUrl: 'https://github.com', apiBaseUrl: 'https://api.github.com' } },
@@ -578,6 +577,29 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       assert(created.itemSettings?.updates?.commentOnPublish && created.developmentAutomation?.level === 'DRAFT_PR', 'Edited instructions retain the Jira and automation settings');
       assert(created.jiraSource?.updatedAt === '2026-09-26T09:00:00Z', 'Launch uses the deliberately refreshed source');
       assert(!created.message.includes('https://'), 'User prompt does not direct remote ticket fetching');
+    },
+    async 'a start from Ask waits for the usual settings and keeps optional notes separate from instructions'() {
+      const browserNotes = { conversationId: 'conversation', questionId: 'question', replyId: 'reply' };
+      for (const include of [true, false]) {
+        await mountPreview(false, false);
+        issue = { ...issue, workspace: { id: 'workspace', name: 'Repository' } };
+        const location = { connectionId: issue.connectionId, cloudId: issue.cloudId, issueId: issue.id };
+        const host = document.createElement('div'); document.body.append(host);
+        const layer = createRoot(host);
+        try {
+          flushSync(() => layer.render(<JiraTicketLayer location={location} start browserNotes={browserNotes} onClose={() => {}} />));
+          await until(() => document.querySelector('.start-item__edit:enabled') !== null);
+          const notes = [...document.querySelectorAll<HTMLLabelElement>('.start-item label')].find(label => label.textContent?.includes('from Ask'))?.querySelector('input');
+          assert(notes?.checked && taskRequest === null, 'Even an assigned ticket waits for confirmation and offers the Ask notes');
+          if (!include) { notes.click(); await settle(); }
+          button('Start task').click(); await until(() => taskRequest !== null);
+          const created = taskRequest as unknown as CreateAgentTaskRequest;
+          assert(created.jiraSource?.issueId === issue.id && created.itemSettings?.sourceId === ticketEpicId(issue), 'The task has its source and settings');
+          assert(created.message === `Implement ${issue.key}: ${issue.title}`, 'Only the ordinary Jira instruction is sent as the user');
+          assert(JSON.stringify(created.browserNotes) === JSON.stringify(include ? browserNotes : undefined), 'Only selected message ids are sent');
+        }
+        finally { layer.unmount(); host.remove(); }
+      }
     },
     async 'starts another attempt over an ended ticket task and otherwise opens that task'() {
       await mountPreview(false, false);

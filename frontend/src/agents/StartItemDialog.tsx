@@ -19,13 +19,14 @@ import { itemStartDefaults } from './taskStartPreferences';
 import { itemStartProviders, LaunchFields, launchReady, useLaunchChoice } from './StartDevelopmentDialog';
 import { AUTOMATION_STEPS } from './developmentAutomation';
 import { errorMessage } from '../errorMessage';
-import type { ItemStartChoice, ItemStartOptions, DevelopmentAutomationDto, WorkspaceDto } from '../types';
+import type { BrowserNotes, ItemStartChoice, ItemStartOptions, DevelopmentAutomationDto, WorkspaceDto } from '../types';
 import '../css/start-item.css';
 
 type Props = {
   itemRef: string;
   title: string;
   allowEdit?: boolean;
+  browserNotes?: BrowserNotes;
   onCancel: () => void;
   onStart: (choice: ItemStartChoice, send: boolean, workspace: WorkspaceDto) => void;
 };
@@ -38,8 +39,9 @@ const workspaceName = (space: WorkspaceDto, spaces: WorkspaceDto[]) => {
 };
 
 /** The card stays untouched until the user confirms the workspace, agent and source writes together. */
-export function StartItemDialog({ itemRef, title, allowEdit = false, onStart, onCancel }: Props) {
+export function StartItemDialog({ itemRef, title, allowEdit = false, browserNotes, onStart, onCancel }: Props) {
   const covered = useContext(LayerCovered);
+  const [includeNotes, setIncludeNotes] = useState(true);
   const [options, setOptions] = useState<ItemStartOptions | null>(null);
   const [spaces, setSpaces] = useState<WorkspaceDto[]>([]);
   const [workspaceId, setWorkspaceId] = useState('');
@@ -75,10 +77,14 @@ export function StartItemDialog({ itemRef, title, allowEdit = false, onStart, on
   const local = options?.kind === 'WORK';
   const confirm = (send: boolean) => {
     if (options === null || draft === null || !ready) return;
-    onStart({ kind: options.kind, workspaceId, ...choice.launch, automation: draft.automation, itemSettings: {
-      sourceId: options.sourceId, revision: options.revision, completionRule: draft.completion, closeRule: local ? null : draft.rule,
-      updates: local ? null : { commentOnPublish: draft.publish, commentOnClose: draft.closed },
-    } }, send, selected);
+    onStart({
+      kind: options.kind, workspaceId, ...choice.launch, automation: draft.automation,
+      ...(browserNotes && includeNotes ? { browserNotes } : {}),
+      itemSettings: {
+        sourceId: options.sourceId, revision: options.revision, completionRule: draft.completion, closeRule: local ? null : draft.rule,
+        updates: local ? null : { commentOnPublish: draft.publish, commentOnClose: draft.closed },
+      },
+    }, send, selected);
   };
   const field = 'sh-confirm-dialog__choice';
   const disabled = !ready || options === null || draft === null;
@@ -121,6 +127,8 @@ export function StartItemDialog({ itemRef, title, allowEdit = false, onStart, on
             </label> : <section className="start-item__updates" aria-label="Source updates">
               <strong>{jira ? 'Jira' : 'Issue'} · {options.label}</strong>
               {jira && <small>Starting moves a To Do ticket to In Progress.</small>}
+              {browserNotes && <label><input type="checkbox" checked={includeNotes} onChange={event => setIncludeNotes(event.target.checked)} />
+                Include the question and answer from Ask as notes</label>}
               <label><input type="checkbox" checked={draft.publish} onChange={event => setDraft({ ...draft, publish: event.target.checked })} />
                 {jira ? 'Comment with the PR link and a short status update when published' : 'Comment with the PR link when published'}</label>
               <label><input type="checkbox" checked={draft.closed} onChange={event => setDraft({ ...draft, closed: event.target.checked })} />Comment when the PR merges or closes</label>

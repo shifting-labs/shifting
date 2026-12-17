@@ -74,11 +74,43 @@ class TestJiraHttpClient
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("HTTP 302");
             assertThatThrownBy(() -> client.basicRequest(uri(server, "/redirect"), "GET", "alice@example.com", "secret-token", Optional.empty()))
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("HTTP 302");
+            assertThatThrownBy(() -> client.attachment(uri(server, "/redirect"), Optional.empty(), "secret-token"))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("HTTP 302");
             assertThat(redirected).hasValue(0);
             assertThatThrownBy(() -> client.request(uri(server, "/error"), "GET", Optional.empty(), Optional.empty()))
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("HTTP 401").hasMessageNotContaining("sensitive-token");
             assertThatThrownBy(() -> client.basicRequest(uri(server, "/error"), "GET", "alice@example.com", "secret-token", Optional.empty()))
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("HTTP 401").hasMessageNotContaining("sensitive-token");
+        }
+        finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void readsBinaryAttachmentBytesWithAHardLimit()
+            throws Exception
+    {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        AtomicReference<String> authorization = new AtomicReference<>();
+        server.createContext("/file", exchange -> {
+            authorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
+            try (exchange) {
+                exchange.sendResponseHeaders(200, 0);
+                exchange.getResponseBody().write(new byte[] {0, 1, -1});
+                if (exchange.getRequestURI().getPath().endsWith("/large")) {
+                    exchange.getResponseBody().write(new byte[16 * 1024 * 1024]);
+                }
+            }
+        });
+        server.start();
+        try {
+            JiraHttpClient client = new JiraHttpClient(new ObjectMapper());
+            assertThat(client.attachment(uri(server, "/file"), Optional.empty(), "token")).containsExactly(0, 1, -1);
+            assertThat(authorization.get()).isEqualTo("Bearer token");
+            assertThat(client.attachment(uri(server, "/file"), Optional.of("alice@example.com"), "token")).containsExactly(0, 1, -1);
+            assertThat(authorization.get()).isEqualTo("Basic " + Base64.getEncoder().encodeToString("alice@example.com:token".getBytes(StandardCharsets.UTF_8)));
+            assertThatThrownBy(() -> client.attachment(uri(server, "/file/large"), Optional.empty(), "token")).isInstanceOf(ResponseStatusException.class);
         }
         finally {
             server.stop(0);

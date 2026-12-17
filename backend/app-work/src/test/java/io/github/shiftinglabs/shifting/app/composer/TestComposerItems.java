@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.app.composer;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import io.github.shiftinglabs.shifting.agent.core.SentWords;
 import io.github.shiftinglabs.shifting.app.composer.ComposerItems.Kind;
 import io.github.shiftinglabs.shifting.app.jira.JiraService;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingService;
@@ -174,6 +175,8 @@ class TestComposerItems
         assertThat(describe(message)).isEqualTo(message + described);
         String picked = "Compare https://demo.atlassian.net/browse/DEMO-7 with [Demo ticket DEMO-7](jira:cloud:10042)";
         assertThat(describe(picked)).isEqualTo(picked + described);
+        String briefed = SentWords.briefed("chat", picked, "Fix this");
+        assertThat(describe(briefed)).isEqualTo(briefed);
         assertThat(steps).isEmpty();
     }
 

@@ -282,6 +282,23 @@ public class DefaultJiraConnections
 
     public JsonNode request(String connectionId, String cloudId, String path, String method, Optional<Object> body, Runnable beforeRequest)
     {
+        return authorized(connectionId, cloudId, path, beforeRequest, (uri, email, token) -> email.isPresent()
+                ? http.basicRequest(uri, method, email.orElseThrow(), token, body)
+                : http.request(uri, method, Optional.of(token), body));
+    }
+
+    byte[] attachment(String connectionId, String cloudId, String attachmentId)
+    {
+        return authorized(connectionId, cloudId, "/rest/api/3/attachment/content/" + segment(attachmentId) + "?redirect=false", () -> {}, http::attachment);
+    }
+
+    private interface AuthorizedRequest<T>
+    {
+        T send(URI uri, Optional<String> email, String token);
+    }
+
+    private <T> T authorized(String connectionId, String cloudId, String path, Runnable beforeRequest, AuthorizedRequest<T> request)
+    {
         requireNonNull(beforeRequest, "beforeRequest is null");
         URI uri;
         JiraConnectionStore.Connection saved;
@@ -301,13 +318,13 @@ public class DefaultJiraConnections
                 tokenAccepted = true;
                 beforeRequest.run();
                 requestStarted = true;
-                return http.basicRequest(uri, method, connection.tokenEmail().orElseThrow(), saved.credential(), body);
+                return request.send(uri, connection.tokenEmail(), saved.credential());
             }
             String accessToken = accessToken(saved, cloudId, seen);
             tokenAccepted = true;
             beforeRequest.run();
             requestStarted = true;
-            return http.request(uri, method, Optional.of(accessToken), body);
+            return request.send(uri, Optional.empty(), accessToken);
         }
         catch (ResponseStatusException failure) {
             if (tokenAccepted && !requestStarted) {

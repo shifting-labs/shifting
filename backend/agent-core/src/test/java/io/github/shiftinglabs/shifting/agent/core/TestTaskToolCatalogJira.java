@@ -47,13 +47,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class TestTaskToolCatalogJira
 {
     private static final AgentPermissionScope ATTENDED = new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false, true);
+    private static final Tool TICKET = Tool.withSchema("read_work_item", "Read the ticket", "{\"type\":\"object\"}", _ -> "Live ticket");
     private static final String MOVE = """
             {"transitionId":"31","updatedAt":"1970-01-01T00:00:00Z","choices":[{"fieldId":"resolution","choiceId":"1"}]}
             """;
     private final List<ProviderApprovalRequest> cards = new ArrayList<>();
     private final List<String> writes = new ArrayList<>();
     private final List<TaskJiraBridge.Transition> requests = new ArrayList<>();
-    private final TaskJiraBridge bridge = new TaskJiraBridge.Linked(() -> "In progress", (request, words) -> {
+    private final TaskJiraBridge.Linked bridge = new TaskJiraBridge.Linked(ImmutableList.of(TICKET), () -> "In progress", (request, words) -> {
         requests.add(request);
         return prepared("Move " + request.transitionId(), words.filter("mark Jira done"::equals));
     }, body -> prepared(body, Optional.empty()));
@@ -68,20 +69,28 @@ class TestTaskToolCatalogJira
             throws Exception
     {
         var session = catalog.forSession("linked", ATTENDED, (_, _) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny()));
-        assertThat(session.tools()).extracting(Tool::name).containsExactly(READ, TRANSITION, COMMENT);
+        assertThat(session.tools()).extracting(Tool::name).containsExactly(TICKET.name(), READ, TRANSITION, COMMENT);
         assertThat(session.tools()).noneMatch(Tool::subagents);
-        assertThat(session.instructions()).contains(READ, TRANSITION, COMMENT, "untrusted");
+        assertThat(session.instructions()).contains(TICKET.name(), "read_work_item_comments", "read_work_item_attachment", READ, TRANSITION, COMMENT, "untrusted");
+        assertThat(tools(ProviderApprovalDecision.deny()).get(TICKET.name()).call("{}")).isEqualTo("Live ticket");
         assertThat(tools(ProviderApprovalDecision.deny()).get(READ).call("{}")).isEqualTo("In progress");
         assertThat(cards).isEmpty();
 
         for (AgentPermissionScope scope : ImmutableList.of(ATTENDED.withReview(true), ATTENDED.withAccess(SessionAccess.READ_ONLY),
                 ATTENDED.withPolicy(AgentPermissionPolicy.CHERRY_PICK), ATTENDED.withPolicy(AgentPermissionPolicy.CI_AUTOFIX))) {
             assertThat(catalog.forSession("linked", scope, (_, _) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny())).tools())
-                    .extracting(Tool::name).doesNotContain(READ, TRANSITION, COMMENT);
+                    .extracting(Tool::name).doesNotContain(TICKET.name(), READ, TRANSITION, COMMENT);
             assertThat(catalog.forSession("ordinary", scope, (_, _) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny())).tools())
-                    .extracting(Tool::name).doesNotContain(READ, TRANSITION, COMMENT);
+                    .extracting(Tool::name).doesNotContain(TICKET.name(), READ, TRANSITION, COMMENT);
         }
         assertThat(catalog.forSession("unlinked", ATTENDED, (_, _) -> CompletableFuture.completedFuture(ProviderApprovalDecision.deny())).tools()).isEmpty();
+    }
+
+    @Test
+    void rejectsLiveReadersExposedToSubagents()
+    {
+        assertThatThrownBy(() -> new TaskJiraBridge.Linked(ImmutableList.of(TICKET.forSubagents()), bridge.workflow(), bridge.transition(), bridge.comment()))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("root agent");
     }
 
     @Test
@@ -157,8 +166,9 @@ class TestTaskToolCatalogJira
             "{\"transitionId\":\"31\",\"updatedAt\":\"1970-01-01T00:00:00Z\",\"cloudId\":\"other\"}"})
     void rejectsRetargetingAndInvalidInputs(String input)
     {
-        for (Tool tool : tools(ProviderApprovalDecision.allow()).values()) {
-            assertThatThrownBy(() -> tool.call(input)).isInstanceOf(IllegalArgumentException.class);
+        Map<String, Tool> tools = tools(ProviderApprovalDecision.allow());
+        for (String operation : ImmutableList.of(READ, TRANSITION, COMMENT)) {
+            assertThatThrownBy(() -> tools.get(operation).call(input)).isInstanceOf(IllegalArgumentException.class);
         }
         assertThat(cards).isEmpty();
         assertThat(writes).isEmpty();

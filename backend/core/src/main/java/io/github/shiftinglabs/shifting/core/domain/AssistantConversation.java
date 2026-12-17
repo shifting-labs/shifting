@@ -38,9 +38,10 @@ import static java.util.Objects.requireNonNull;
  * @param served each ref the read tool returned in this conversation, with where it opens, so a later message may name it
  * @param updatedAt when the user last wrote in it or a reply last ended, which orders the history
  * @param page the first web page a message in it asked about, without its text, which the history names it by
+ * @param sessionTicket the Jira ticket whose read tools the saved provider session had
  */
 public record AssistantConversation(String id, String title, Optional<String> laneId, Optional<String> model, Optional<DiscussionSession> session, Map<String, ServedRef> served,
-        Instant createdAt, Instant updatedAt, long reportCursor, Optional<AssistantPage> page)
+        Instant createdAt, Instant updatedAt, long reportCursor, Optional<AssistantPage> page, Optional<AssistantAsk.JiraTicket> sessionTicket)
 {
     public AssistantConversation
     {
@@ -50,6 +51,7 @@ public record AssistantConversation(String id, String title, Optional<String> la
         checkOptionalText(laneId, "laneId");
         checkOptionalText(model, "model");
         requireNonNull(session, "session is null");
+        checkArgument(sessionTicket.isEmpty() || session.isPresent(), "A ticket binding needs a saved session");
         served = ImmutableMap.copyOf(served);
         requireNonNull(createdAt, "createdAt is null");
         requireNonNull(updatedAt, "updatedAt is null");
@@ -58,7 +60,7 @@ public record AssistantConversation(String id, String title, Optional<String> la
 
     public static AssistantConversation start(String id, String title, Instant at)
     {
-        return new AssistantConversation(id, title, Optional.empty(), Optional.empty(), Optional.empty(), ImmutableMap.of(), at, at, 0, Optional.empty());
+        return new AssistantConversation(id, title, Optional.empty(), Optional.empty(), Optional.empty(), ImmutableMap.of(), at, at, 0, Optional.empty(), Optional.empty());
     }
 
     /** Whether the text is a conversation id: a UUID in its own spelling, so it is safe as a folder name. */

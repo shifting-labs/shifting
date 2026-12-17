@@ -32,5 +32,5 @@ it('assigns Jira workspaces, opens ticket modals and starts a source-bound task 
     `,
   });
   expect(results.filter(result => result.error !== undefined)).toEqual([]);
-  expect(results).toHaveLength(36);
+  expect(results).toHaveLength(37);
 }, deadline(30_000));

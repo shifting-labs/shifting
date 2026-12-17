@@ -126,6 +126,9 @@ class TestJiraConnections
         when(http.request(URI.create("https://api.atlassian.com/ex/jira/cloud/rest/api/3/issue/10001"), "GET", Optional.of("atlassian-access-token"), Optional.empty()))
                 .thenReturn(mapper.readTree("{\"id\":\"10001\"}"));
         assertThat(connections.request("connection", "cloud", "/rest/api/3/issue/10001", "GET", Optional.empty()).path("id").asText()).isEqualTo("10001");
+        URI attachment = URI.create("https://api.atlassian.com/ex/jira/cloud/rest/api/3/attachment/content/7?redirect=false");
+        when(http.attachment(attachment, Optional.empty(), "atlassian-access-token")).thenReturn(new byte[] {2});
+        assertThat(connections.attachment("connection", "cloud", "7")).containsExactly(2);
         assertThat(cache.encode(connections.list())).doesNotContain(SECRET, "atlassian-access-token", "brokerUrl");
     }
 

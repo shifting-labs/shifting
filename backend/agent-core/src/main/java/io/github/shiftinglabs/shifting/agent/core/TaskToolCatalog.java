@@ -478,7 +478,8 @@ public final class TaskToolCatalog
         if (!scope.review() && scope.policy() == AgentPermissionPolicy.AUTO) {
             taskJira.resolve(taskId).ifPresent(bridge -> {
                 if (bridge instanceof TaskJiraBridge.Linked linked) {
-                    tools.add(jiraReadTool(linked));
+                    tools.addAll(linked.readTools());
+                    tools.add(jiraWorkflowTool(linked));
                     tools.add(jiraTransitionTool(linked, approvals));
                     instructions.add(TaskJiraBridge.LINKED_INSTRUCTION);
                 }
@@ -843,11 +844,11 @@ public final class TaskToolCatalog
         });
     }
 
-    private static Tool jiraReadTool(TaskJiraBridge.Linked bridge)
+    private static Tool jiraWorkflowTool(TaskJiraBridge.Linked bridge)
     {
-        return Tool.withSchema(TaskJiraBridge.READ, "Refresh this task's Jira ticket, status, comments and available transitions", NO_ARGUMENTS, arguments -> {
+        return Tool.withSchema(TaskJiraBridge.READ, "Read this task's Jira status, revision and available transitions before a status change", NO_ARGUMENTS, arguments -> {
             checkArgument(noArguments(arguments), "read_task_jira accepts no arguments");
-            return bridge.read().get();
+            return bridge.workflow().get();
         });
     }
 

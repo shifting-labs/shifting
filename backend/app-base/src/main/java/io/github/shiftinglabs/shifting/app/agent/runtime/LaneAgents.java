@@ -37,6 +37,8 @@ import io.github.shiftinglabs.shifting.agent.core.AgentLanes;
 import io.github.shiftinglabs.shifting.agent.core.AgentResourceService;
 import io.github.shiftinglabs.shifting.agent.core.AgentSetup;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
+import io.github.shiftinglabs.shifting.agent.core.StoreAgentAttachmentCommand;
+import io.github.shiftinglabs.shifting.agent.core.StoredAgentAttachment;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TaskResources;
 import io.github.shiftinglabs.shifting.agent.spi.AgentCapabilities;
@@ -483,12 +485,18 @@ public class LaneAgents
     public Answer answer(AgentLaneId lane, SessionOptions options, Optional<SessionRef> resume, String prompt, Duration limit, Consumer<Turn> started,
             Consumer<AgentEvent> listener)
     {
+        return answer(lane, options, resume, Input.text(prompt), limit, started, listener);
+    }
+
+    private Answer answer(AgentLaneId lane, SessionOptions options, Optional<SessionRef> resume, Input input, Duration limit, Consumer<Turn> started,
+            Consumer<AgentEvent> listener)
+    {
         try {
             Agent agent = require(lane);
             Session session = resume.isPresent() ? agent.resumeSession(resume.orElseThrow(), options) : agent.startSession(options);
             try {
                 AtomicReference<Usage> used = new AtomicReference<>(Usage.NONE);
-                Turn turn = session.start(Input.text(prompt), TurnOptions.defaults().withTimeLimit(limit), event -> {
+                Turn turn = session.start(input, TurnOptions.defaults().withTimeLimit(limit), event -> {
                     if (event instanceof AgentEvent.UsageUpdate update && update.source().isRoot()) {
                         used.set(update.usage());
                     }
@@ -535,11 +543,29 @@ public class LaneAgents
     public Answer answerInScratch(AgentLaneId lane, String folder, Function<Path, SessionOptions> options, String prompt, Duration limit,
             Consumer<Turn> started, Consumer<AgentEvent> listener)
     {
+        return answerInScratch(lane, folder, options, _ -> Input.text(prompt), limit, started, listener);
+    }
+
+    /** One validated image in the same disposable storage as the session that reads it. */
+    public Answer inspectImage(AgentLaneId lane, Function<Path, SessionOptions> options, String prompt, String mediaType, byte[] bytes, Duration limit)
+    {
+        return answerInScratch(lane, "image", options, id -> {
+            StoredAgentAttachment image = resources.storeAttachment(new StoreAgentAttachmentCommand(id, "screenshot", mediaType, bytes));
+            return Input.text(prompt).withAttachment(image.path(), image.mediaType());
+        }, limit, _ -> {}, _ -> {});
+    }
+
+    private Answer answerInScratch(AgentLaneId lane, String folder, Function<Path, SessionOptions> options, Function<TaskId, Input> input, Duration limit,
+            Consumer<Turn> started, Consumer<AgentEvent> listener)
+    {
         TaskId scratchId = TaskId.random();
         TaskResources scratch = resources.allocate(scratchId);
-        boolean stopped = false;
+        boolean stopped = true;
         try {
-            Answer answer = answer(lane, options.apply(scratchWorktree(scratch, folder)), Optional.empty(), prompt, limit, started, listener);
+            Input request = input.apply(scratchId);
+            SessionOptions session = options.apply(scratchWorktree(scratch, folder));
+            stopped = false;
+            Answer answer = answer(lane, session, Optional.empty(), request, limit, started, listener);
             stopped = true;
             return answer;
         }
