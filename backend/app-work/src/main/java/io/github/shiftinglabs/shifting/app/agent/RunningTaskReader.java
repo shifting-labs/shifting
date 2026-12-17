@@ -28,6 +28,7 @@ import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
 import io.github.shiftinglabs.shifting.agent.core.store.QueuedInputStore;
 import io.github.shiftinglabs.shifting.app.agent.RunningTask.Kind;
 import io.github.shiftinglabs.shifting.app.agent.RunningTask.Status;
+import io.github.shiftinglabs.shifting.app.ci.DevelopmentCiOwnership;
 import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
 import io.github.shiftinglabs.shifting.app.workspace.TaskPullRequestOwnership;
 import io.github.shiftinglabs.shifting.core.cherrypick.CherryPickExecution;
@@ -197,7 +198,8 @@ public class RunningTaskReader
         String targetId = task.id().toString();
         String title = task.title();
         // A development task links the pull request assigned to it or opened from its branch, from stored rows only.
-        OptionalInt number = task.interactive() ? ownership.linkedPullRequest(task).map(pr -> OptionalInt.of(pr.number())).orElse(OptionalInt.empty()) : OptionalInt.empty();
+        Optional<PullRequest> linked = task.interactive() ? ownership.linkedPullRequest(task) : Optional.empty();
+        OptionalInt number = linked.map(pr -> OptionalInt.of(pr.number())).orElse(OptionalInt.empty());
         Optional<String> branch = task.taskWorktree().map(TaskWorktree::generatedBranch);
         Optional<ReviewRunOverview> run = Optional.empty();
         if (!task.interactive()) {
@@ -236,9 +238,7 @@ public class RunningTaskReader
             endedAt = task.terminalAt();
         }
         else if (task.state() == TaskState.OPEN) {
-            // A development task's CI Autofix run keeps watching its pull request after the last turn ends.
-            Optional<Status> ci = task.interactive() ? ciFixes.listByParentTaskId(task.id().toString()).stream().max(comparing(CiAutofixRun::createdAt))
-                    .filter(value -> value.status() != CiAutofixRun.Status.FINISHED).map(RunningTaskReader::ciStatus) : Optional.empty();
+            Optional<Status> ci = task.interactive() ? developmentCiStatus(task, linked) : Optional.empty();
             boolean queued = queues.listQueued(task.id()).stream()
                     .anyMatch(input -> !input.state().historical() && input.state() != QueuedAgentInput.State.PAUSED && input.state() != QueuedAgentInput.State.UNCERTAIN);
             if (task.worktreeMutationClaim().filter(claim -> claim.kind() == WorktreeMutationClaim.Kind.RECOVERY).isPresent()) {
@@ -270,6 +270,17 @@ public class RunningTaskReader
         // A review's run spans several turns and starts a few seconds before its first one, so a running review counts from its run.
         Instant shownStart = run.filter(newest -> !newest.state().terminal()).map(ReviewRunOverview::createdAt).orElse(startedAt);
         return Optional.of(item(task, repository, kind, targetId, title, status, shownStart, endedAt, number, branch));
+    }
+
+    private Optional<Status> developmentCiStatus(AgentTask task, Optional<PullRequest> linked)
+    {
+        // A paused watch can outlive the merge if checks never pass. A repair still using the checkout needs to stay visible.
+        Optional<PullRequest> merged = linked.filter(pr -> "merged".equalsIgnoreCase(pr.state()));
+        return ciFixes.listByParentTaskId(task.id().toString()).stream().max(comparing(CiAutofixRun::createdAt))
+                .filter(run -> run.status() != CiAutofixRun.Status.FINISHED)
+                .filter(run -> DevelopmentCiOwnership.writing(run) || merged.filter(pr -> pr.number() == run.scope().pullRequest().number()
+                        && pr.repo().equalsIgnoreCase(run.scope().pullRequest().repoFullName())).isEmpty())
+                .map(RunningTaskReader::ciStatus);
     }
 
     private static RunningTask cherryPick(AgentTask task, String repository, CherryPickExecution execution)

@@ -190,6 +190,8 @@ class TestRunningTaskReader
             assertThat(item.status()).isEqualTo(Status.WAITING);
             assertThat(item.expiresAt()).isEmpty();
         });
+        when(ownership.linkedPullRequest(task)).thenReturn(Optional.of(developmentPullRequest("merged")));
+        assertThat(reader.current()).singleElement().extracting(RunningTask::status).isEqualTo(Status.WAITING);
         show(task, turn(task, NOW));
         assertThat(reader.current()).singleElement().extracting(RunningTask::status).isEqualTo(Status.RUNNING);
     }
@@ -328,11 +330,7 @@ class TestRunningTaskReader
     void keepsADevelopmentTaskRunningWhileItsCiRunWatchesThePullRequest()
     {
         AgentTask task = task(true);
-        String sha = "a".repeat(40);
-        RepoRef repo = new RepoRef("owner", "repo");
-        CiAutofixRun run = CiAutofixRun.create(CiAutofixRunId.random(), "ci", new CiAutofixRun.Scope(new PullRequestRef("owner", "repo", 42), repo,
-                "workspace", repo, "user", "feature", "main", "codex", Optional.of(task.id().toString())), sha, sha, sha,
-                new CiAutofixRun.Authorization(NOW), NOW);
+        CiAutofixRun run = developmentCi(task);
         show(task, turn(task, NOW.minusSeconds(60)).finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW));
         when(ciFixes.listByParentTaskId(task.id().toString())).thenReturn(ImmutableList.of(run));
         assertThat(reader.current()).singleElement().satisfies(item -> {
@@ -350,16 +348,57 @@ class TestRunningTaskReader
     }
 
     @Test
+    void mergedPullRequestStopsAnIdleCiWatchFromKeepingItsTaskLive()
+    {
+        AgentTask task = task(true);
+        Instant ended = NOW.minusSeconds(60);
+        show(task, finished(task, ended));
+        CiAutofixRun run = developmentCi(task);
+        CiAutofixRun paused = run.pause(CiAutofixRun.PauseReason.RERUN_UNAVAILABLE, "Cannot rerun checks", NOW);
+        when(ciFixes.listByParentTaskId(task.id().toString())).thenReturn(ImmutableList.of(paused));
+        when(ownership.linkedPullRequest(task)).thenReturn(Optional.of(developmentPullRequest("open")));
+        assertThat(reader.current()).singleElement().extracting(RunningTask::status).isEqualTo(Status.WAITING);
+
+        when(ownership.linkedPullRequest(task)).thenReturn(Optional.of(developmentPullRequest("merged")));
+        assertThat(reader.current()).singleElement().satisfies(item -> {
+            assertThat(item.pullRequestNumber()).hasValue(42);
+            assertThat(item.status()).isEqualTo(Status.COMPLETED);
+            assertThat(item.endedAt()).contains(ended);
+            assertThat(item.expiresAt()).contains(ended.plus(Duration.ofHours(8)));
+        });
+        when(ciFixes.listByParentTaskId(task.id().toString())).thenReturn(ImmutableList.of(run));
+        assertThat(reader.current()).singleElement().extracting(RunningTask::status).isEqualTo(Status.COMPLETED);
+
+        CiAutofixRun rebase = run.linkBranchRebase("rebase", NOW).pause(CiAutofixRun.PauseReason.REBASE_PAUSED, "Resolve conflicts", NOW);
+        when(ciFixes.listByParentTaskId(task.id().toString())).thenReturn(ImmutableList.of(rebase));
+        assertThat(reader.current()).singleElement().extracting(RunningTask::status).isEqualTo(Status.WAITING);
+    }
+
+    private static CiAutofixRun developmentCi(AgentTask task)
+    {
+        String sha = "a".repeat(40);
+        RepoRef repo = new RepoRef("owner", "repo");
+        return CiAutofixRun.create(CiAutofixRunId.random(), "ci", new CiAutofixRun.Scope(new PullRequestRef("owner", "repo", 42), repo,
+                "workspace", repo, "user", "feature", "main", "codex", Optional.of(task.id().toString())), sha, sha, sha,
+                new CiAutofixRun.Authorization(NOW), NOW);
+    }
+
+    @Test
     void linksADevelopmentTaskToThePullRequestItOwns()
     {
         AgentTask task = task(true);
         show(task, turn(task, NOW.minusSeconds(30)));
         assertThat(reader.current()).singleElement().satisfies(item -> assertThat(item.pullRequestNumber()).isEmpty());
-        PullRequest pullRequest = new PullRequest(7, "owner/repo", 42, "Fix the connector", "author", "https://github.com/owner/repo/pull/42", NOW, NOW,
-                PullRequest.Origin.AUTHORED, ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of(), PullRequestDetail.CiStatus.PASSING,
-                1, 1, 1, "open", null, null, true, "clean", NOW, "running-task", null, NOW, null, null);
-        when(ownership.linkedPullRequest(task)).thenReturn(Optional.of(pullRequest));
+        when(ownership.linkedPullRequest(task)).thenReturn(Optional.of(developmentPullRequest("open")));
         assertThat(reader.current()).singleElement().satisfies(item -> assertThat(item.pullRequestNumber()).hasValue(42));
+    }
+
+    private static PullRequest developmentPullRequest(String state)
+    {
+        Instant mergedAt = state.equals("merged") ? NOW : null;
+        return new PullRequest(7, "owner/repo", 42, "Fix the connector", "author", "https://github.com/owner/repo/pull/42", NOW, NOW,
+                PullRequest.Origin.AUTHORED, ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of(), PullRequestDetail.CiStatus.FAILING,
+                1, 1, 1, state, mergedAt, mergedAt, true, "clean", NOW, "feature", null, NOW, null, null);
     }
 
     @Test
