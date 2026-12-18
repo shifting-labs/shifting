@@ -14,7 +14,7 @@
 /* Count the 9px scrollbar track as part of the right inset, even when the list is short. */
 .app-sidebar__task-sections { min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
 .app-sidebar__task-sections .app-sidebar__nav { padding-right: 0; }
-.app-sidebar__task-sections .app-sidebar__item { padding-right: 2px; }
+.app-sidebar__task-sections .app-sidebar__item { padding-right: var(--space-0-5); }
 .app-sidebar__task-sections, .task-row { --left-nav-row-gap: var(--space-1); --work-icon-size: 14px; }
 :is(.app-sidebar__task-sections, .task-row) .app-sidebar__item > span:first-child { flex: none; width: var(--work-icon-size); height: var(--left-nav-row-line-height); align-items: center; }
 :is(.app-sidebar__task-sections, .task-row) .app-sidebar__item > span:first-child > svg { width: var(--work-icon-size); height: var(--work-icon-size); }
@@ -23,7 +23,7 @@
 .nav-row__body { display: flex; flex: 1; min-width: 0; flex-direction: column; }
 .nav-row__body > .app-sidebar__label, .nav-row__detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-row__detail { display: block; font-size: var(--font-size-sm); line-height: var(--space-4); color: var(--muted-foreground); }
-.task-row.has-fold .nav-row__detail { padding-right: 40px; }
+.task-row.has-fold .nav-row__detail { padding-right: var(--space-10); }
 .work-pull { min-width: 0; padding-bottom: var(--space-1); }
 .work-pull > .nav-row > .app-sidebar__item {
   padding-left: calc(var(--left-nav-row-inset) + var(--task-depth, 0) * var(--work-icon-size));
@@ -40,12 +40,12 @@
 .app-sidebar__running-item > span:nth-child(2) { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-sidebar__running-status { display: inline-flex; flex: 0 0 auto; color: var(--muted-foreground); }
 /* The moving label signals progress. With Reduce Motion the same row gets a static status glyph instead. */
-.app-sidebar__running-item.is-running .app-sidebar__running-status { display: none; color: var(--info-text); }
+.app-sidebar__running-item.is-running .app-sidebar__running-status { color: var(--info-text); }
 .app-sidebar__running-item.is-completed .app-sidebar__running-status { color: var(--success-text); }
 .app-sidebar__running-item.is-failed .app-sidebar__running-status { color: var(--destructive); }
 .app-sidebar__running-item.is-blocked .app-sidebar__running-status { color: var(--warning-text); }
 /* Waiting on the user: an amber dot. Finished since last opened: a blue one, which turns into the check once the task is opened. */
-.task-row__dot { flex: none; width: 8px; height: 8px; margin: 0 3px; border-radius: 50%; }
+.task-row__dot { flex: none; width: 8px; height: 8px; margin: 0 var(--space-0-5); border-radius: 50%; }
 .task-row__dot.is-waiting { background: var(--warning); }
 .task-row__dot.is-unread { background: var(--info-text); }
 /*
@@ -61,17 +61,17 @@
 .task-row__time { display: none; flex: none; color: var(--muted-foreground); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
 .task-row__wait { display: inline-flex; flex: none; color: var(--warning-text); }
 .task-row__l2 { display: flex; min-width: 0; align-items: center; gap: var(--space-2); overflow: hidden; color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; white-space: nowrap; }
-.task-row.has-fold .task-row__l2 { padding-right: 40px; }
-.task-row__fact { display: inline-flex; flex: none; align-items: center; gap: 3px; }
+.task-row.has-fold .task-row__l2 { padding-right: var(--space-10); }
+.task-row__fact { display: inline-flex; flex: none; align-items: center; gap: var(--space-0-5); }
 .task-row__fact > svg { width: 12px; height: 12px; }
 .task-row__fact.is-running { color: var(--info-text); }
 .task-row__fact.is-waiting { color: var(--warning-text); }
-.task-row__fold { position: absolute; right: 2px; top: 24px; display: inline-flex; justify-content: center; align-items: center; gap: 2px; min-width: 32px; height: 24px; padding: 0 4px; border: 0; border-radius: var(--control-radius); background: transparent; color: var(--muted-foreground); font: inherit; font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; cursor: pointer; }
+.task-row__fold { position: absolute; right: var(--space-0-5); top: var(--space-6); display: inline-flex; justify-content: center; align-items: center; gap: var(--space-0-5); min-width: 32px; height: 24px; padding: 0 var(--space-1); border: 0; border-radius: var(--control-radius); background: transparent; color: var(--muted-foreground); font: inherit; font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; cursor: pointer; }
 .task-row__fold > svg { width: 14px; height: 14px; }
 .task-row__fold .task-row__dot { position: absolute; top: 1px; right: 0; margin: 0; }
 .task-row__fold:hover, .task-row__menu:hover { background: var(--background); color: var(--foreground); }
 .task-row__fold:focus-visible, .task-row__menu:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.task-row__menu-host { position: absolute; top: 4px; right: 4px; anchor-scope: --task-menu; }
+.task-row__menu-host { position: absolute; top: var(--space-1); right: var(--space-1); anchor-scope: --task-menu; }
 .task-row__menu { anchor-name: --task-menu; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-sm); background: var(--sidebar-accent); color: var(--muted-foreground); cursor: pointer; opacity: 0; }
 .task-row.has-fold:not(.is-compact) .task-row__menu-host { top: 0; }
 .task-row__menu > svg { width: 14px; height: 14px; }
@@ -79,61 +79,33 @@
 .task-section-head:hover .task-row__menu, .task-section-head:focus-within .task-row__menu { opacity: 1; }
 /* Shown, the time sits before the menu button, which keeps the line's end. */
 .task-row:is(:hover, :has(:focus-visible), :has(.task-row__menu[aria-expanded="true"])) .task-row__time { display: inline; }
-.task-row:is(:hover, :focus-within, :has(.task-row__menu[aria-expanded="true"])) .task-row__l1 { padding-right: 30px; }
+.task-row:is(:hover, :focus-within, :has(.task-row__menu[aria-expanded="true"])) .task-row__l1 { padding-right: var(--space-7); }
 /* The menu sits in the top layer, held to its button; with no room below the button it opens upward. */
-.task-row__popup { position: fixed; inset: auto; margin: 0; position-anchor: --task-menu; top: calc(anchor(bottom) + 2px); right: anchor(right); position-try-fallbacks: flip-block; }
+.task-row__popup { position: fixed; inset: auto; margin: 0; position-anchor: --task-menu; top: calc(anchor(bottom) + var(--space-0-5)); right: anchor(right); position-try-fallbacks: flip-block; }
 /* .tb-menu's display: flex outranks the browser's rule that hides a closed popover. */
 .task-row__popup:not(:popover-open) { display: none; }
-.task-row__popup > button { gap: 8px; }
+.task-row__popup > button { gap: var(--space-2); }
 .task-row__popup > button > svg { flex: none; width: 14px; height: 14px; color: var(--muted-foreground); }
 .task-row__popup > button.is-destructive:not([aria-disabled="true"]), .task-row__popup > button.is-destructive:not([aria-disabled="true"]) > svg { color: var(--destructive-text); }
 /* The row keeps its highlight while the pointer is on ⋯ or its menu is open. */
 .task-row:is(:hover, :has(.task-row__menu[aria-expanded="true"])) > .app-sidebar__item { background: var(--sidebar-accent); }
 .task-row__error { display: block; padding: 0 var(--left-nav-row-inset) var(--space-1); color: var(--destructive); font-size: var(--font-size-sm); overflow-wrap: anywhere; }
 .task-row > .task-row__error { padding-left: calc(var(--task-inset) + var(--work-icon-size) + var(--left-nav-row-gap)); }
-.task-row__rename { box-sizing: border-box; width: calc(100% - 8px - var(--task-depth, 0) * 14px); height: 30px; margin: 2px 4px 2px calc(4px + var(--task-depth, 0) * 14px); padding: 0 8px; border: 1px solid var(--ring); border-radius: var(--radius-sm); background: var(--background); color: var(--foreground); font: inherit; font-size: 14px; }
+.task-row__rename { box-sizing: border-box; width: calc(100% - 8px - var(--task-depth, 0) * 14px); height: 30px; margin: var(--space-0-5) var(--space-1) var(--space-0-5) calc(var(--space-1) + var(--task-depth, 0) * var(--space-3-5)); padding: 0 var(--space-2); border: 1px solid var(--ring); border-radius: var(--radius-sm); background: var(--background); color: var(--foreground); font: inherit; font-size: var(--ui-font-size); }
 /* A task's finished nested tasks, folded into one quiet line. */
-.task-finished > .app-sidebar__item { align-items: center; color: var(--muted-foreground); font-size: 12px; }
+.task-finished > .app-sidebar__item { align-items: center; color: var(--muted-foreground); font-size: var(--font-size-sm); }
 .task-finished__open .task-row__dot { margin-left: auto; }
-.task-finished .task-row__menu { position: absolute; top: 4px; right: 4px; }
-.task-finished:is(:hover, :focus-within):has(.task-row__menu) > .task-finished__open { padding-right: 34px; }
+.task-finished .task-row__menu { position: absolute; top: var(--space-1); right: var(--space-1); }
+.task-finished:is(:hover, :focus-within):has(.task-row__menu) > .task-finished__open { padding-right: var(--space-8); }
 .task-section-head { position: relative; }
 .task-section-head__menu { top: 50%; transform: translateY(-50%); }
 /* Keep the disclosure under the pointer when the row's menu appears beside it. */
 .task-row.is-compact > .app-sidebar__item { align-items: center; }
-.task-row.is-compact.has-fold > .app-sidebar__item { padding-right: 44px; }
+.task-row.is-compact.has-fold > .app-sidebar__item { padding-right: var(--space-11); }
 .task-row.is-compact .task-row__fold { top: 50%; height: var(--control-height-sm); transform: translateY(-50%); }
 .task-row.is-compact .task-row__menu-host { top: 50%; transform: translateY(-50%); }
-.task-row.is-compact.has-fold .task-row__menu-host { right: 44px; }
+.task-row.is-compact.has-fold .task-row__menu-host { right: var(--space-11); }
 /* Settings' preview of a row style: the same rows on the sidebar's ground. */
-.task-preview { display: flex; width: 248px; flex-direction: column; padding: 6px; border-radius: var(--radius-md); background: var(--sidebar); pointer-events: none; }
+.task-preview { display: flex; width: 248px; flex-direction: column; padding: var(--space-1-5); border-radius: var(--radius-md); background: var(--sidebar); pointer-events: none; }
 
-/*
- * A working name: a window moves across while the bright copy inside it moves back, so the copy stays
- * over the dim text. Only transforms animate, which the compositor runs without repainting the sidebar.
- */
-.app-sidebar__label.is-working { position: relative; color: var(--muted-foreground); }
-.app-sidebar__shimmer {
-  position: absolute;
-  inset: 0;
-  color: var(--foreground);
-  mask-image: linear-gradient(90deg, transparent calc(100% - 64px), #000 calc(100% - 32px), transparent);
-  animation: app-sidebar-shimmer 2.4s linear infinite;
-}
-.app-sidebar__shimmer > span {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  animation: app-sidebar-shimmer-text 2.4s linear infinite;
-}
-.is-app-blurred .app-sidebar__shimmer,
-.is-app-blurred .app-sidebar__shimmer > span { animation-play-state: paused; }
-@keyframes app-sidebar-shimmer { from { transform: translateX(-100%); } 75%, to { transform: translateX(64px); } }
-@keyframes app-sidebar-shimmer-text { from { transform: translateX(100%); } 75%, to { transform: translateX(-64px); } }
-
-@media (prefers-reduced-motion: reduce) {
-  .app-sidebar__label.is-working { color: inherit; }
-  .app-sidebar__shimmer { display: none; }
-  .app-sidebar__running-item.is-running .app-sidebar__running-status { display: inline-flex; }
-}
+.app-sidebar__working { margin-left: auto; color: var(--muted-foreground); }

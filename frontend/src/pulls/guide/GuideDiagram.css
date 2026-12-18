@@ -66,7 +66,7 @@
   box-shadow: var(--shadow-xs);
   overflow-wrap: anywhere;
 }
-.gd-layer .gd-node { margin-block: 6px; }
+.gd-layer .gd-node { margin-block: var(--space-1-5); }
 .gd-node[data-pending] {
   color: var(--action-foreground);
   background-color: color-mix(in oklab, var(--muted) 58%, var(--background));
@@ -84,7 +84,7 @@
   display: flex;
   align-items: center;
   color: var(--action-foreground);
-  gap: 6px;
+  gap: var(--space-1-5);
   font: var(--font-weight-medium) var(--code-font-size)/16px var(--font-mono);
 }
 .gd-id svg { flex-shrink: 0; }
@@ -98,14 +98,14 @@
 }
 .gd-questions {
   position: absolute;
-  top: -8px;
+  top: calc(-1 * var(--space-2));
   right: -7px;
   min-width: 17px;
   padding-inline: var(--space-1);
   text-align: center;
   background: var(--primary);
   color: var(--primary-foreground);
-  font: var(--font-weight-semibold) 11px/17px var(--font-sans);
+  font: var(--font-weight-semibold) var(--font-size-sm)/17px var(--font-sans);
   box-sizing: border-box;
   border-radius: var(--radius-xl);
 }
@@ -131,7 +131,7 @@
   display: inline-grid;
   place-items: center;
   color: var(--action-foreground);
-  font: var(--font-weight-medium) 11px/1 var(--font-mono);
+  font: var(--font-weight-medium) var(--font-size-sm)/1 var(--font-mono);
   width: 20px;
   height: 20px;
   box-sizing: border-box;
@@ -192,7 +192,7 @@
   overflow-wrap: anywhere;
   cursor: pointer;
 }
-.gd-label .gd-number { width: 16px; height: 16px; font-size: 10px; }
+.gd-label .gd-number { width: 16px; height: 16px; font-size: var(--font-size-sm); }
 .gd-label[data-active] { color: var(--gd-ink); }
 .gd-label:hover { text-decoration: underline; }
 .gd-route { position: relative; flex-wrap: wrap; background: var(--card); padding: var(--space-1) var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); }
@@ -219,7 +219,7 @@
     align-items: stretch;
     flex: none;
   }
-  .gd-layer .gd-node { margin: 0 6px; padding: var(--space-2); }
+  .gd-layer .gd-node { margin: 0 var(--space-1-5); padding: var(--space-2); }
   .gd-layer .gd-node:only-child {
     display: grid;
     grid-template-columns: auto 1fr;

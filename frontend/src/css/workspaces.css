@@ -6,38 +6,38 @@
 /* Its scrollbar's 9px track is kept and taken out of the right padding, so the cards end where the head does. */
 .ws-page__body { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 0 calc(var(--space-6) - 9px) 30px var(--space-6); }
 
-.ws-head { display: flex; align-items: baseline; gap: 12px; }
+.ws-head { display: flex; align-items: baseline; gap: var(--space-3); }
 
 /* The workspace's name and tabs over each of its pages; the page fills what is left. */
 .ws-frame { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .ws-frame__body { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .ws-bar { container: workspace-bar / inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); min-height: 48px; box-sizing: border-box; padding: var(--space-2) var(--space-6); border-bottom: var(--divider-width) solid var(--border); }
-.ws-bar__name { display: inline-flex; min-width: 0; height: 32px; align-items: center; gap: 8px; font-size: 14px; white-space: nowrap; }
+.ws-bar__name { display: inline-flex; min-width: 0; height: 32px; align-items: center; gap: var(--space-2); font-size: var(--ui-font-size); white-space: nowrap; }
 .ws-bar__name > span { overflow: hidden; text-overflow: ellipsis; }
 .ws-bar__owner { color: var(--muted-foreground); }
 .ws-bar__repo { color: var(--foreground); font-weight: 500; }
 .ws-bar__tabs { display: flex; min-width: 0; flex-wrap: wrap; gap: var(--space-1); }
 .ws-bar__tab {
-  display: inline-flex; height: var(--control-height); align-items: center; gap: 6px; padding: 0 var(--space-2); border: 0; border-radius: var(--control-radius);
+  display: inline-flex; height: var(--control-height); align-items: center; gap: var(--space-1-5); padding: 0 var(--space-2); border: 0; border-radius: var(--control-radius);
   background: transparent; color: var(--muted-foreground); font: inherit; font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); white-space: nowrap; cursor: pointer;
 }
 .ws-bar__tab:hover:not(:disabled, .is-on) { background: var(--fill); color: var(--foreground); }
 .ws-bar__tab.is-on { background: var(--selection-fill); color: var(--foreground); }
 .ws-bar__tab:disabled { cursor: help; opacity: 0.5; }
 .ws-bar__tab:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.ws-bar__count { padding: 0 6px; border-radius: 9999px; background: var(--warning-subtle); color: var(--warning-text); font-size: 12px; font-weight: 600; line-height: 18px; }
+.ws-bar__count { padding: 0 var(--space-1-5); border-radius: var(--radius-full); background: var(--warning-subtle); color: var(--warning-text); font-size: var(--font-size-sm); font-weight: 600; line-height: 18px; }
 
 @container workspace-bar (max-width: 610px) {
-  .ws-bar__tabs { gap: 2px; }
-  .ws-bar__tab { padding-inline: 6px; font-size: 13px; }
+  .ws-bar__tabs { gap: var(--space-0-5); }
+  .ws-bar__tab { padding-inline: var(--space-1-5); font-size: var(--font-size-sm); }
 }
 
 .ws-tabs { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: var(--space-2) var(--space-6) var(--space-3); }
 .ws-tabs button[aria-pressed] {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px var(--space-3);
+  gap: var(--space-2);
+  padding: var(--space-1-5) var(--space-3);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -56,8 +56,8 @@
 .ws-spacer { flex: 1; }
 
 .ws-error {
-  margin-top: 14px;
-  padding: 8px 12px;
+  margin-top: var(--space-3-5);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid color-mix(in oklab, var(--destructive) 40%, transparent);
   border-radius: var(--radius-sm);
   background: var(--destructive-subtle);
@@ -83,9 +83,9 @@
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.1fr) minmax(0, 1fr) auto;
   grid-template-areas: "title activity status actions" "path commits status actions";
   align-items: center;
-  gap: 4px var(--space-4);
+  gap: var(--space-1) var(--space-4);
   min-width: 0;
-  padding: 14px var(--space-2);
+  padding: var(--space-3-5) var(--space-2);
   border-bottom: var(--divider-width) solid var(--border);
 }
 
@@ -143,14 +143,14 @@
 
 .wss-delete-confirmation {
   display: grid;
-  gap: 8px;
+  gap: var(--space-2);
   margin-bottom: var(--space-3);
 }
 
 .wss-delete-confirmation input {
   width: 100%;
   box-sizing: border-box;
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-2-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--popover);
@@ -162,7 +162,7 @@
   grid-area: title;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -182,7 +182,7 @@
 }
 
 /* Keep the star beside its repository and above the row link. */
-.ws-card-title .star-button { position: relative; z-index: 2; margin-block: -4px; }
+.ws-card-title .star-button { position: relative; z-index: 2; margin-block: calc(-1 * var(--space-1)); }
 
 .ws-card-path {
   grid-area: path;
@@ -215,13 +215,13 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
+  gap: var(--space-1) var(--space-2);
 }
 
 .ws-spark {
   display: flex;
   align-items: flex-end;
-  gap: 2px;
+  gap: var(--space-0-5);
   height: 20px;
 }
 
@@ -235,7 +235,7 @@
 .ws-spark > span.is-recent { background: var(--primary); }
 
 .ws-card-spark__label {
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   color: var(--muted-foreground);
   padding-bottom: 1px;
 }
@@ -245,7 +245,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .ws-card-foot__dot {
@@ -267,7 +267,7 @@
   z-index: 2;
   flex: none;
   min-height: var(--control-height-sm);
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--fill);
@@ -301,4 +301,4 @@
 
 .ws-tab-page { padding: var(--space-6); overflow: auto; height: 100%; }
 
-.ws-tab-page h1 { margin: 0; font-size: 24px; font-weight: 600; color: var(--foreground); }
+.ws-tab-page h1 { margin: 0; font-size: var(--font-size-h3); font-weight: 600; color: var(--foreground); }

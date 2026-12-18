@@ -18,6 +18,7 @@ import { assert, changeInput, element, runScenarios, settle, textButton, until }
 import { workspaceFixture } from '../../workspaces/fixtures/workspace';
 import { CommitsBrowser } from '../CommitsTab';
 import { lineRepos } from '../model';
+import '../../css/tokens.css';
 import '../../css/commits.css';
 
 const here = workspaceFixture({ id: 'here', name: 'acme/product', monitoredOwner: 'acme', monitoredRepo: 'product', selectedOwner: 'acme',

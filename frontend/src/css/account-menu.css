@@ -15,43 +15,43 @@
 /* You, at the foot of the left column: a 22px photo in the place of a 16px icon, with a dot when a sign-in needs you. */
 .account-button { position: relative; }
 .app-sidebar__item.account-button > span:first-child { position: relative; width: 22px; flex: 0 0 22px; }
-.browser-rail:not(.is-expanded) .account-button { padding-left: 5px; }
-.account-photo { display: block; flex: none; overflow: hidden; border-radius: 9999px; background: var(--secondary); box-shadow: inset 0 0 0 1px var(--border); }
-.account-dot { position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; border-radius: 9999px; background: var(--warning); box-shadow: 0 0 0 2px var(--sidebar); }
+.browser-rail:not(.is-expanded) .account-button { padding-left: var(--space-1); }
+.account-photo { display: block; flex: none; overflow: hidden; border-radius: var(--radius-full); background: var(--secondary); box-shadow: inset 0 0 0 1px var(--border); }
+.account-dot { position: absolute; top: calc(-1 * var(--space-0-5)); right: calc(-1 * var(--space-0-5)); width: 9px; height: 9px; border-radius: var(--radius-full); background: var(--warning); box-shadow: 0 0 0 2px var(--sidebar); }
 
 /* The menu beside it: who you are, a look at plan limits, then where to go. */
-.account-menu { position: fixed; top: auto; right: auto; margin: 0; box-sizing: border-box; width: 292px; padding: 4px; overflow: auto;
+.account-menu { position: fixed; top: auto; right: auto; margin: 0; box-sizing: border-box; width: 292px; padding: var(--space-1); overflow: auto;
   border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--popover); color: var(--popover-foreground);
-  box-shadow: var(--shadow-lg); font: 14px/20px var(--font-sans); }
+  box-shadow: var(--shadow-lg); font: var(--ui-font-size)/20px var(--font-sans); }
 .account-menu *, .account-menu *::before { box-sizing: border-box; }
-.account-menu__item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 6px 8px; border: 0; border-radius: var(--radius-md);
+.account-menu__item { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 32px; padding: var(--space-1-5) var(--space-2); border: 0; border-radius: var(--radius-md);
   background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .account-menu__item:hover { background: var(--accent); }
 .account-menu__item > svg, .account-menu__head > svg { flex: none; color: var(--muted-foreground); }
-.account-menu__me { gap: 10px; padding: 8px; }
+.account-menu__me { gap: var(--space-2-5); padding: var(--space-2); }
 .account-menu__grow { display: flex; flex: 1; min-width: 0; flex-direction: column; }
 .account-menu__line, .account-menu__cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.account-menu__sub { color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
+.account-menu__sub { color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; }
 .account-menu__grow > .account-menu__sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.account-menu__sep { height: 1px; flex: none; margin: 4px -4px; background: var(--border); }
-.account-menu__kbd { min-width: 20px; padding: 0 5px; border-radius: 4px; background: var(--muted); color: var(--muted-foreground); font: 12px/20px var(--font-sans); text-align: center; }
+.account-menu__sep { height: 1px; flex: none; margin: var(--space-1) calc(-1 * var(--space-1)); background: var(--border); }
+.account-menu__kbd { min-width: 20px; padding: 0 var(--space-1); border-radius: var(--radius-sm); background: var(--muted); color: var(--muted-foreground); font: var(--font-size-sm)/20px var(--font-sans); text-align: center; }
 
-.account-menu__usage { flex-direction: column; align-items: stretch; gap: 10px; padding: 8px 8px 10px; }
-.account-menu__head { display: flex; align-items: center; gap: 8px; }
-.account-menu__limit { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 6px 8px; }
-.account-menu__bar { grid-column: 2 / 4; height: 4px; overflow: hidden; border-radius: 9999px; background: var(--muted); }
+.account-menu__usage { flex-direction: column; align-items: stretch; gap: var(--space-2-5); padding: var(--space-2) var(--space-2) var(--space-2-5); }
+.account-menu__head { display: flex; align-items: center; gap: var(--space-2); }
+.account-menu__limit { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: var(--space-1-5) var(--space-2); }
+.account-menu__bar { grid-column: 2 / 4; height: 4px; overflow: hidden; border-radius: var(--radius-full); background: var(--muted); }
 .account-menu__bar > span { display: block; height: 100%; border-radius: inherit; background: var(--foreground); }
 .account-menu__bar.is-warn > span { background: var(--warning); }
 .account-menu__bar.is-bad > span { background: var(--destructive); }
-.account-menu__verdict { display: flex; grid-column: 2 / 4; align-items: center; gap: 4px; color: var(--warning-text); font-size: 12px; line-height: 16px; }
+.account-menu__verdict { display: flex; grid-column: 2 / 4; align-items: center; gap: var(--space-1); color: var(--warning-text); font-size: var(--font-size-sm); line-height: 16px; }
 .account-menu__verdict.is-bad { color: var(--destructive); }
 
-.account-menu__alert { display: flex; gap: 8px; margin: 4px; padding: 8px; border: 1px solid color-mix(in oklab, var(--warning) 38%, transparent);
+.account-menu__alert { display: flex; gap: var(--space-2); margin: var(--space-1); padding: var(--space-2); border: 1px solid color-mix(in oklab, var(--warning) 38%, transparent);
   border-radius: var(--radius-md); background: var(--warning-subtle); }
-.account-menu__alert > svg { flex: none; margin-top: 2px; color: var(--warning-text); }
+.account-menu__alert > svg { flex: none; margin-top: var(--space-0-5); color: var(--warning-text); }
 .account-menu__warn { color: var(--warning-text); }
 /* Above the app's shared button reset, which otherwise drops the border and fill. */
-.account-menu button.account-menu__fix { align-self: flex-start; height: 28px; margin-top: 8px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius-md);
+.account-menu button.account-menu__fix { align-self: flex-start; height: 28px; margin-top: var(--space-2); padding: 0 var(--space-2-5); border: 1px solid var(--border); border-radius: var(--radius-md);
   background: var(--background); color: var(--foreground); font: inherit; font-weight: 500; cursor: pointer; }
 .account-menu button.account-menu__fix:hover { background: var(--accent); }
-.account-menu__version { padding: 6px 8px 4px; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
+.account-menu__version { padding: var(--space-1-5) var(--space-2) var(--space-1); color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; }

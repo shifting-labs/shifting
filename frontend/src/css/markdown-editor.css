@@ -7,10 +7,10 @@
  */
 
 /* Shared by review comments, private questions and outgoing drafts. */
-.pull-diff-review { display: grid; width: 100%; max-width: 780px; min-width: 0; gap: 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--background); padding: 10px 12px 12px; font-family: var(--font-sans); }
+.pull-diff-review { display: grid; width: 100%; max-width: 780px; min-width: 0; gap: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--background); padding: var(--space-2-5) var(--space-3) var(--space-3); font-family: var(--font-sans); }
 .pull-diff-review strong { font-size: var(--ui-font-size); font-weight: 600; }
-.pull-diff-review__header { display: flex; align-items: center; gap: 8px; }
-.pull-diff-review__bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--border); margin: 0 -12px; padding: 0 12px; }
+.pull-diff-review__header { display: flex; align-items: center; gap: var(--space-2); }
+.pull-diff-review__bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-2); border-bottom: 1px solid var(--border); margin: 0 calc(-1 * var(--space-3)); padding: 0 var(--space-3); }
 .markdown-tabs { display: flex; gap: var(--space-1); }
 .markdown-tabs button {
   min-height: var(--control-height-sm);
@@ -26,34 +26,34 @@
 .markdown-tabs button[aria-selected="true"] { background: var(--selection-fill); color: var(--foreground); box-shadow: inset 0 0 0 1px var(--border); }
 .markdown-tabs button:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .pull-diff-review__bar .markdown-tabs { padding-bottom: var(--space-1); }
-.pull-diff-review__toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 1px; padding-bottom: 4px; }
+.pull-diff-review__toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 1px; padding-bottom: var(--space-1); }
 .pull-diff-review__toolbar button { display: grid; width: 26px; height: 26px; place-items: center; cursor: pointer; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); padding: 0; }
 .pull-diff-review__toolbar button:hover { background: var(--accent); color: var(--foreground); }
-.pull-diff-review__divider { width: 1px; height: 16px; margin: 0 4px; background: var(--border); }
+.pull-diff-review__divider { width: 1px; height: 16px; margin: 0 var(--space-1); background: var(--border); }
 .pull-diff-review__private {
   display: inline-flex;
   align-items: center;
   align-self: center;
-  gap: 4px;
+  gap: var(--space-1);
   margin-right: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--fill);
   color: var(--muted-foreground);
-  padding: 4px 8px;
+  padding: var(--space-1) var(--space-2);
   font: var(--control-font);
 }
 .pull-diff-review__preview { min-height: 88px; border-bottom: 1px solid var(--border); }
-.pull-diff-review__preview .markdown-body { padding: 4px 2px 8px; }
-.pull-diff-review__nothing { margin: 0; color: var(--muted-foreground); padding: 8px 2px; font-size: var(--ui-font-size); }
+.pull-diff-review__preview .markdown-body { padding: var(--space-1) var(--space-0-5) var(--space-2); }
+.pull-diff-review__nothing { margin: 0; color: var(--muted-foreground); padding: var(--space-2) var(--space-0-5); font-size: var(--ui-font-size); }
 /* In flow: a diff file and an IDE comment zone clip anything that floats past their edge. */
 .pull-diff-review > .pr-mention-list { position: static; width: min(300px, 100%); }
-.pull-diff-review textarea { width: 100%; min-height: 88px; max-height: 40vh; field-sizing: content; resize: vertical; border: 1px solid var(--input); border-radius: var(--radius-sm); outline: 0; background: var(--background); padding: 8px; font: inherit; font-size: var(--ui-font-size); }
+.pull-diff-review textarea { width: 100%; min-height: 88px; max-height: 40vh; field-sizing: content; resize: vertical; border: 1px solid var(--input); border-radius: var(--radius-sm); outline: 0; background: var(--background); padding: var(--space-2); font: inherit; font-size: var(--ui-font-size); }
 .pull-diff-review textarea:focus { border-color: var(--ring); box-shadow: 0 0 0 var(--field-focus-halo) color-mix(in oklab, var(--ring) 50%, transparent); }
 .pull-diff-review__error { color: var(--destructive); font-size: var(--ui-font-size); }
 .pull-diff-review__status { margin: 0; color: var(--muted-foreground); font-size: var(--ui-font-size); }
-.pull-diff-review footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.pull-diff-review footer button { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--background); color: var(--foreground); padding: 4px 8px; font-size: var(--ui-font-size); }
+.pull-diff-review footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+.pull-diff-review footer button { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--background); color: var(--foreground); padding: var(--space-1) var(--space-2); font-size: var(--ui-font-size); }
 .pull-diff-review footer button.is-primary { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
 .pull-diff-review footer button:disabled { opacity: 0.5; }
 .pull-diff-review footer button.pr-better-words { margin-right: auto; border-color: var(--border); background: var(--muted); color: var(--merged-text); font-weight: 500; }

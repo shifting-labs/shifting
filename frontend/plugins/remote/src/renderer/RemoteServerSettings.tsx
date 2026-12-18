@@ -177,7 +177,7 @@ function People({ people, you, now, busy, act, ask, newLink }: {
     <Section>People</Section>
     <SettingsCard footer={<Foot>
       <span>Invites work once, for 7 days, for the email you name. Admins never see anyone’s tasks, prompts or code.</span>
-      <Primary disabled={busy} onClick={() => ask({ kind: 'invite', email: '', asked: null })}>Invite someone</Primary>
+      <Outline disabled={busy} onClick={() => ask({ kind: 'invite', email: '', asked: null })}>Invite someone</Outline>
     </Foot>}>
       {people.people.map(person => {
         const me = same(person.email, you);

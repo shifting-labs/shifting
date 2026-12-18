@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-import { Zap } from 'lucide-react';
+import { Check, Zap } from 'lucide-react';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Chevron } from '../Chevron';
 import { displayModelName, effortLabel } from '../settings/model';
@@ -148,7 +148,7 @@ export function ModelPickerCard({ view, models, provider = '', selectedModel, se
             }}
           >
             {displayModelName(model.name)}
-            {model.id === selectedModel && <span className="agt-picker__check" aria-hidden="true">✓</span>}
+            {model.id === selectedModel && <Check className="agt-picker__check" size={14} aria-hidden="true" />}
           </button>
         ))}
       </div>
@@ -171,7 +171,7 @@ export function ModelPickerCard({ view, models, provider = '', selectedModel, se
             }}
           >
             {effortLabel(effort)}
-            {effort === selectedEffort && <span className="agt-picker__check" aria-hidden="true">✓</span>}
+            {effort === selectedEffort && <Check className="agt-picker__check" size={14} aria-hidden="true" />}
           </button>
         ))}
         {current.efforts.length === 0 && <div className="agt-picker__single">This model has no effort setting.</div>}

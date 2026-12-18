@@ -4,30 +4,30 @@
 .today {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .today--workspace {
-  margin-top: 22px;
+  margin-top: var(--space-5);
 }
 
 .today-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-height: 22px;
 }
 
 .today-head__label {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   height: 22px;
   color: var(--muted-foreground);
 }
 
 .today-head__title {
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   letter-spacing: normal;
   text-transform: none;
   color: var(--muted-foreground);
@@ -35,7 +35,7 @@
 }
 
 .today-head__date {
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   color: var(--muted-foreground);
   white-space: nowrap;
 }
@@ -48,8 +48,8 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 2px;
-  font-size: 12px;
+  gap: var(--space-0-5);
+  font-size: var(--font-size-sm);
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
 }
@@ -57,9 +57,9 @@
 .today-fact {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   height: 22px;
-  padding: 0 6px;
+  padding: 0 var(--space-1-5);
   white-space: nowrap;
 }
 
@@ -93,7 +93,7 @@
 }
 
 .today-line {
-  font-size: 14px;
+  font-size: var(--ui-font-size);
   line-height: 18px;
   color: var(--muted-foreground);
 }
@@ -101,14 +101,14 @@
 /* A workspace Home's Today: a bordered card in the corner, its rows on its own white. */
 .today--card {
   margin-top: 0;
-  padding: 12px 10px 10px;
+  padding: var(--space-3) var(--space-2-5) var(--space-2-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--card);
 }
 
 .today--card .today-head {
-  padding: 0 6px;
+  padding: 0 var(--space-1-5);
 }
 
 /* Growth's Explore pick and an active review need the same space for the item number and diff. */
@@ -120,11 +120,11 @@
 /* Beside a title in My work and Needs attention: the item is also on Today. */
 .today-tag {
   flex: none;
-  padding: 0 4px;
-  border-radius: 4px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
   background: var(--info-subtle);
   color: var(--foreground);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   line-height: 16px;
   white-space: nowrap;
 }
@@ -133,16 +133,16 @@
 .today-start-label {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 0 4px 0 2px;
-  font-size: 12px;
+  gap: var(--space-1);
+  padding: 0 var(--space-1) 0 var(--space-0-5);
+  font-size: var(--font-size-sm);
   color: var(--muted-foreground);
 }
 
 .today-start-divider {
   width: 1px;
   height: 16px;
-  margin: 0 4px;
+  margin: 0 var(--space-1);
   background: var(--border);
 }
 
@@ -158,9 +158,7 @@
   min-width: 0;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--fill);
+  border-top: 1px solid var(--border);
 }
 
 .today-picks > * + * { border-top: 1px solid var(--border); }
@@ -168,8 +166,8 @@
 .today-picks .assistant-card { border: 0; border-radius: 0; }
 .today-picks .assistant-card.is-opened { outline-offset: -2px; }
 /* Border-box sizing counts the top padding in the height, so the row grows by it to keep its 20px line clear of the card. */
-.today-picks .today-pick__label { height: 28px; margin: 0; padding: 8px 14px 0; background: var(--popover); }
-.today-picks .today-caught { padding: 0 14px; }
+.today-picks .today-pick__label { height: 28px; margin: 0; padding: var(--space-2) var(--space-3-5) 0; background: var(--popover); }
+.today-picks .today-caught { padding: 0 var(--space-3-5); }
 
 /* An open pick that is not the one shown: its title over its kind and why, a click opens it. */
 .pick-row {
@@ -178,8 +176,8 @@
   box-sizing: border-box;
   align-items: center;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 12px;
-  padding: 10px 14px;
+  gap: var(--space-3);
+  padding: var(--space-2-5) var(--space-3-5);
   border: 0;
   background: transparent;
   color: var(--foreground);
@@ -190,20 +188,20 @@
 
 .pick-row:hover { background: var(--fill); }
 .pick-row:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.pick-row__main { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
-.pick-row__title { overflow: hidden; font-size: 14px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
-.pick-row__sub { overflow: hidden; color: var(--muted-foreground); font-size: 12px; line-height: 17px; text-overflow: ellipsis; white-space: nowrap; }
-.pick-row__age { color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pick-row__main { display: flex; min-width: 0; flex-direction: column; gap: var(--space-1); }
+.pick-row__title { overflow: hidden; font-size: var(--ui-font-size); line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.pick-row__sub { overflow: hidden; color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 17px; text-overflow: ellipsis; white-space: nowrap; }
+.pick-row__age { color: var(--muted-foreground); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* A folded pick keeps its card's yellow while work runs on it. */
 .pick-row.is-working:hover { filter: brightness(0.97); }
 
 /* The repository's avatar stands for the owner in a pick's key. */
-:is(.pick-number, .pick-row__sub) > .repo-avatar { margin-right: 4px; vertical-align: middle; }
+:is(.pick-number, .pick-row__sub) > .repo-avatar { margin-right: var(--space-1); vertical-align: middle; }
 
 /* How much of the day is handled: a segment per pick, green once it is done or set aside. */
 /* A long day's segments narrow so Why these stays in the header. */
-.today-progress { display: inline-flex; flex: 0 1 auto; min-width: 0; align-items: center; gap: 8px; margin-left: 4px; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.today-progress__segments { display: inline-flex; min-width: 0; gap: 4px; }
+.today-progress { display: inline-flex; flex: 0 1 auto; min-width: 0; align-items: center; gap: var(--space-2); margin-left: var(--space-1); color: var(--muted-foreground); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.today-progress__segments { display: inline-flex; min-width: 0; gap: var(--space-1); }
 .today-progress__segments > span { flex: 0 1 12px; min-width: 3px; height: 5px; border-radius: 2px; background: var(--border); }
 .today-progress__segments > .is-done { background: var(--success); }
 .today-progress__segments > .is-aside { background: var(--muted-foreground); opacity: 0.45; }
@@ -225,10 +223,10 @@
   min-width: 0;
   height: 20px;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 4px;
+  gap: var(--space-1-5);
+  margin-bottom: var(--space-1);
   color: var(--foreground);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
 }
 
 .today-pick__label > svg,
@@ -251,14 +249,14 @@
   overflow: visible;
   align-items: start;
   grid-template-columns: 26px minmax(0, 1fr) auto;
-  column-gap: 12px;
-  padding: 12px 12px;
+  column-gap: var(--space-3);
+  padding: var(--space-3) var(--space-3);
   border-radius: var(--radius-lg);
 }
 
-.assistant-card.is-done .assistant-card__main { gap: 2px; padding: 0; }
-.assistant-card.is-done .assistant-card__verdict { font-size: 14px; line-height: 19px; }
-.assistant-card.is-done .assistant-card__line { gap: 4px; font-size: 12px; }
+.assistant-card.is-done .assistant-card__main { gap: var(--space-0-5); padding: 0; }
+.assistant-card.is-done .assistant-card__verdict { font-size: var(--ui-font-size); line-height: 19px; }
+.assistant-card.is-done .assistant-card__line { gap: var(--space-1); font-size: var(--font-size-sm); }
 .assistant-card.is-done .assistant-card__source { color: var(--muted-foreground); }
 .assistant-card.is-done .assistant-card__subject { margin-right: 0; }
 .assistant-card.is-done .assistant-card__side { min-height: 19px; margin-left: 0; }
@@ -267,8 +265,8 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 10px;
-  margin-top: 8px;
+  gap: var(--space-2-5);
+  margin-top: var(--space-2);
   grid-column: 2 / 4;
 }
 
@@ -285,9 +283,9 @@
 .pick-row.is-working { background: var(--warning-subtle); }
 
 /* In the list a footer strip reads as the next row, so the pick's actions sit on the card itself. */
-.assistant-card.is-pick > .assistant-actions { padding: 0 14px 12px; border-top: 0; background: none; }
+.assistant-card.is-pick > .assistant-actions { padding: 0 var(--space-3-5) var(--space-3); border-top: 0; background: none; }
 
-.assistant-card.is-pick .pick-title { font-size: 14px; line-height: 20px; }
+.assistant-card.is-pick .pick-title { font-size: var(--ui-font-size); line-height: 20px; }
 
 .pick-title {
   display: -webkit-box;
@@ -311,14 +309,14 @@
 .assistant-card.is-pick .pick-number { min-width: 0; overflow: hidden; color: var(--foreground); text-overflow: ellipsis; white-space: nowrap; }
 
 /* The pull request's size in lines, beside its wait and size. */
-.pick-diff { display: inline-flex; gap: 6px; font-family: var(--font-mono); font-size: 12px; }
+.pick-diff { display: inline-flex; gap: var(--space-1-5); font-family: var(--font-mono); font-size: var(--font-size-sm); }
 .pick-diff > .is-added { color: var(--success-text); }
 .pick-diff > .is-deleted { color: var(--destructive); }
 .pick-open:hover .pick-title,
 .pick-number:hover { text-decoration: underline; }
 
 /* Fold stays 20px so the kind line keeps its height. */
-.assistant-card.is-pick .assistant-card__side > .card-iconbtn { width: 20px; height: 20px; margin-right: -4px; }
+.assistant-card.is-pick .assistant-card__side > .card-iconbtn { width: 20px; height: 20px; margin-right: calc(-1 * var(--space-1)); }
 
 .pick-open:focus-visible,
 .pick-number:focus-visible {
@@ -345,7 +343,7 @@
 
 .pick-why {
   color: var(--muted-foreground);
-  font-size: 14px;
+  font-size: var(--ui-font-size);
   line-height: 1.45;
   overflow-wrap: anywhere;
   text-wrap: pretty;
@@ -357,25 +355,25 @@
 .pick-note {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
-  margin-top: 4px;
+  gap: var(--space-1-5);
+  margin-top: var(--space-1);
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   line-height: 17px;
   overflow-wrap: anywhere;
 }
 
-.pick-note > svg { flex: none; margin-top: 2px; color: var(--warning-text); }
+.pick-note > svg { flex: none; margin-top: var(--space-0-5); color: var(--warning-text); }
 
 /* The newest lesson kept in the pick's area: one line, the rest and where it came from on hover. */
 .pick-lesson {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 6px;
-  margin-top: 4px;
+  gap: var(--space-1-5);
+  margin-top: var(--space-1);
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   line-height: 17px;
 }
 
@@ -391,14 +389,14 @@
 .pick-refusal {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
+  gap: var(--space-1-5);
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   line-height: 16px;
   overflow-wrap: anywhere;
 }
 
-.pick-refusal > svg { flex: none; margin-top: 2px; }
+.pick-refusal > svg { flex: none; margin-top: var(--space-0-5); }
 
 /* A pick done or set aside: one line where it stood, so the picks around it never move. */
 .pick-line {
@@ -420,12 +418,12 @@
 .today-fyi {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-top: 10px;
+  gap: var(--space-1);
+  margin-top: var(--space-2-5);
 }
 
 .today-fyi__head {
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   letter-spacing: normal;
   text-transform: none;
   color: var(--muted-foreground);
@@ -448,17 +446,17 @@
 }
 
 .pick-line__title:hover { color: var(--foreground); }
-.pick-line__key { flex: none; color: var(--muted-foreground); font-size: 12px; }
+.pick-line__key { flex: none; color: var(--muted-foreground); font-size: var(--font-size-sm); }
 
 /* The end of the day's list: no load-more, just what got done and a rule. */
 .today-caught {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   height: 28px;
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
 }
 
 .today-caught__icon { flex: none; color: var(--success-text); }
@@ -468,9 +466,9 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   font-variant-numeric: tabular-nums;
 }
 
@@ -492,8 +490,8 @@
 .pick-key {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 14px;
-  padding: 8px 12px;
+  gap: var(--space-1-5) var(--space-3-5);
+  padding: var(--space-2) var(--space-3);
   border: 1px dashed var(--border);
   border-radius: var(--radius-lg);
 }
@@ -502,9 +500,9 @@
   display: inline-flex;
   min-height: 20px;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   white-space: nowrap;
   cursor: help;
 }
@@ -536,9 +534,9 @@
   max-height: 88%;
   box-sizing: border-box;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-4);
   overflow-y: auto;
-  padding: 12px 16px 16px;
+  padding: var(--space-3) var(--space-4) var(--space-4);
   border-top: 1px solid var(--border);
   border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   background: var(--popover);
@@ -563,36 +561,36 @@
   display: flex;
   height: 28px;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   color: var(--muted-foreground);
 }
 
-.picks-sheet__title { color: var(--foreground); font-size: 14px; }
+.picks-sheet__title { color: var(--foreground); font-size: var(--ui-font-size); }
 
 .picks-sheet__error {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   color: var(--destructive);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
 }
 
 .picks-sheet__group {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-0-5);
 }
 
 .picks-sheet__group.is-settings {
-  gap: 10px;
-  padding-top: 12px;
+  gap: var(--space-2-5);
+  padding-top: var(--space-3);
   border-top: 1px solid var(--border);
 }
 
 .picks-sheet__name {
-  margin-bottom: 4px;
+  margin-bottom: var(--space-1);
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   letter-spacing: normal;
   text-transform: none;
 }
@@ -602,14 +600,14 @@
   min-width: 0;
   min-height: 32px;
   align-items: center;
-  gap: 10px;
-  font-size: 12px;
+  gap: var(--space-2-5);
+  font-size: var(--font-size-sm);
 }
 
 .picks-sheet__points > summary {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   cursor: pointer;
   list-style: none;
 }
@@ -623,8 +621,8 @@
   min-width: 0;
   min-height: 22px;
   align-items: center;
-  gap: 10px;
-  font-size: 12px;
+  gap: var(--space-2-5);
+  font-size: var(--font-size-sm);
 }
 
 .picks-sheet__point-fact { flex: 1; min-width: 0; color: var(--muted-foreground); }
@@ -639,11 +637,11 @@
   height: 18px;
   flex: none;
   align-items: center;
-  padding: 0 8px;
-  border-radius: 9999px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
   background: var(--fill);
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
 }
 
 .picks-sheet__area {
@@ -651,7 +649,7 @@
   min-width: 0;
   height: 32px;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
 }
 
 .picks-sheet__area-path {
@@ -659,7 +657,7 @@
   min-width: 0;
   overflow: hidden;
   font-family: var(--font-mono, ui-monospace, Menlo, monospace);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -669,10 +667,10 @@
   height: 28px;
   flex: none;
   align-items: center;
-  gap: 4px;
-  padding: 0 8px;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
   border: 1px solid var(--border);
-  border-radius: 9999px;
+  border-radius: var(--radius-full);
   background: transparent;
   color: var(--muted-foreground);
   font: var(--control-font);
@@ -687,8 +685,8 @@
   min-width: 0;
   height: 30px;
   align-items: center;
-  gap: 8px;
-  font-size: 12px;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
 }
 
 .picks-sheet__less > svg { flex: none; color: var(--muted-foreground); }
@@ -701,22 +699,22 @@
   white-space: nowrap;
 }
 
-.picks-sheet__less-key { flex: none; color: var(--muted-foreground); font-size: 12px; }
+.picks-sheet__less-key { flex: none; color: var(--muted-foreground); font-size: var(--font-size-sm); }
 
 .picks-sheet__none {
   display: flex;
   height: 30px;
   align-items: center;
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
 }
 
 .picks-sheet__setting {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  font-size: 12px;
+  gap: var(--space-2-5);
+  font-size: var(--font-size-sm);
 }
 
 .picks-sheet__setting > svg { flex: none; color: var(--muted-foreground); }
@@ -733,7 +731,7 @@
   flex: none;
   padding: 0;
   border: 0;
-  border-radius: 9999px;
+  border-radius: var(--radius-full);
   background: var(--border);
   cursor: pointer;
   transition: background 160ms ease;
@@ -743,8 +741,8 @@
 
 .picks-sheet__switch > span {
   position: absolute;
-  top: 2px;
-  left: 2px;
+  top: var(--space-0-5);
+  left: var(--space-0-5);
   width: 14px;
   height: 14px;
   border-radius: 50%;
@@ -765,7 +763,7 @@
   flex: none;
   align-items: center;
   gap: 1px;
-  padding: 0 4px;
+  padding: 0 var(--space-1);
 }
 
 .effort-ticks > span {
@@ -786,7 +784,7 @@
   height: 26px;
   align-items: center;
   justify-content: center;
-  margin-top: -4px;
+  margin-top: calc(-1 * var(--space-1));
   border-radius: var(--radius-md);
   background: var(--merged-subtle);
   color: var(--merged-text);
@@ -796,20 +794,20 @@
   display: inline-flex;
   min-height: 19px;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   font-variant-numeric: tabular-nums;
 }
 
 .done-effort .effort-ticks { padding: 0; }
-.done-body { margin-top: 10px; }
+.done-body { margin-top: var(--space-2-5); }
 
 .done-gains {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .done-gain {
@@ -817,8 +815,8 @@
   min-width: 0;
   min-height: 20px;
   align-items: center;
-  gap: 8px;
-  font-size: 12px;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
   line-height: 18px;
 }
 
@@ -829,14 +827,14 @@
 
 /* The day's drafted lesson: the sentence, then Keep, Edit and Discard; editing, a field one line tall that grows to two. */
 .done-lesson { align-items: flex-start; }
-.done-lesson > span:first-child { display: inline-flex; flex: none; margin-top: 2px; }
+.done-lesson > span:first-child { display: inline-flex; flex: none; margin-top: var(--space-0-5); }
 
 .done-lesson__main {
   display: flex;
   min-width: 0;
   flex: 1;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .done-lesson__text { overflow-wrap: anywhere; text-wrap: pretty; }
@@ -847,7 +845,7 @@
   display: block;
   width: 100%;
   max-height: 46px;
-  padding: 4px 8px;
+  padding: var(--space-1) var(--space-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--background);
@@ -868,14 +866,14 @@
   min-width: 0;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .done-person {
   display: inline-flex;
   min-width: 0;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .done-person__key {
@@ -891,7 +889,7 @@
   min-width: 0;
   flex: 1;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .done-area__path {
@@ -900,7 +898,7 @@
   flex: 0 1 auto;
   overflow: hidden;
   font-family: var(--font-mono, ui-monospace, Menlo, monospace);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -928,7 +926,7 @@
 .done-area__plus {
   flex: none;
   color: var(--success-text);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   font-variant-numeric: tabular-nums;
 }
 
@@ -937,18 +935,18 @@
   height: 20px;
   flex: none;
   align-items: center;
-  padding: 0 8px;
-  border-radius: 9999px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
   background: var(--success-subtle);
   color: var(--success-text);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
 }
 
 .done-story {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px 10px 10px;
+  gap: var(--space-1-5);
+  padding: var(--space-2) var(--space-2-5) var(--space-2-5);
   border-radius: var(--radius-md);
   background: var(--fill);
 }
@@ -956,9 +954,9 @@
 .done-story__dates {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   font-variant-numeric: tabular-nums;
 }
 
@@ -997,7 +995,7 @@
   border-radius: 50%;
   background: var(--popover);
   color: var(--foreground);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1012,12 +1010,12 @@
   height: 32px;
   box-sizing: border-box;
   align-items: center;
-  gap: 8px;
-  padding: 0 4px 0 12px;
+  gap: var(--space-2);
+  padding: 0 var(--space-1) 0 var(--space-3);
   border: 1px dashed var(--border);
-  border-radius: 9999px;
+  border-radius: var(--radius-full);
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   animation: picks-fade 200ms ease both;
 }
 
@@ -1026,7 +1024,7 @@
   height: 14px;
   flex: none;
   align-items: flex-end;
-  gap: 2px;
+  gap: var(--space-0-5);
 }
 
 .stretch__bars > span { width: 4px; border-radius: 1px; background: var(--heatmap-4); }
@@ -1037,22 +1035,22 @@
   min-width: 0;
   overflow: hidden;
   font-family: var(--font-mono, ui-monospace, Menlo, monospace);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.stretch__hardest { display: inline-flex; flex: none; align-items: center; gap: 4px; white-space: nowrap; }
+.stretch__hardest { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); white-space: nowrap; }
 
 .stretch__next {
   display: inline-flex;
   height: 28px;
   flex: none;
   align-items: center;
-  gap: 4px;
-  padding: 0 8px;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
   border: 0;
-  border-radius: 9999px;
+  border-radius: var(--radius-full);
   background: var(--fill);
   color: var(--foreground);
   font: var(--control-font);

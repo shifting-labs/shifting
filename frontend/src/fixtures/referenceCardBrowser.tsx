@@ -19,6 +19,7 @@ import type { GitHubIssuePreviewDto } from '../types';
 import { ZOOM_REFERENCE, type ZoomedReference } from '../githubReference';
 import { prDetail } from '../pulls/fixtures/pullRequest';
 import { assert, settle, element, until } from './harness';
+import '../css/tokens.css';
 import '../css/reference-card.css';
 import '../css/pulls.css';
 

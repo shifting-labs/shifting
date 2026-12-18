@@ -6,7 +6,7 @@
 
 .epic-drawer {
   position: absolute;
-  inset: 40px 0 0;
+  inset: var(--space-10) 0 0;
   /* Over the sidebar resize grip's 2px overhang (20), which keeps its band on the sidebar side; under sheets and the Goal window. */
   z-index: 21;
   pointer-events: none;
@@ -38,11 +38,11 @@
 
 .epic-cue__ticks {
   position: absolute;
-  top: 8px;
+  top: var(--space-2);
   left: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   transition: opacity 120ms linear;
 }
 
@@ -50,7 +50,7 @@
 .epic-cue__tick {
   width: 5px;
   height: 10px;
-  border-radius: 0 4px 4px 0;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   background: var(--merged);
   box-shadow: inset 1px 0 0 var(--border);
   transition: width 120ms ease-out;
@@ -81,9 +81,9 @@
 /* Starts at the cue's own edge, so the pointer crosses no gap on its way to it. */
 .epic-create {
   position: absolute;
-  top: 6px;
+  top: var(--space-1-5);
   left: 100%;
-  padding-left: 4px;
+  padding-left: var(--space-1);
   visibility: hidden;
   opacity: 0;
   transition: opacity 100ms linear, visibility 0s linear 100ms;
@@ -98,14 +98,14 @@
 .epic-create__label {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 10px 4px 8px;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2-5) var(--space-1) var(--space-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--background);
   box-shadow: var(--shadow-md);
   color: var(--foreground);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   line-height: 16px;
   white-space: nowrap;
 }
@@ -119,11 +119,11 @@
   position: absolute;
   top: 21px;
   left: 30px;
-  padding: 4px 8px;
+  padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-sm);
   background: var(--primary);
   color: var(--primary-foreground);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   line-height: 16px;
   white-space: nowrap;
   opacity: 0;
@@ -165,7 +165,7 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   height: 40px;
   padding: 0 var(--space-2) 0 var(--space-3);
   border-bottom: 1px solid var(--border);
@@ -198,14 +198,14 @@
 
 .epic-card {
   flex: none;
-  gap: 6px;
-  padding: 8px 10px 8px 12px;
+  gap: var(--space-1-5);
+  padding: var(--space-2) var(--space-2-5) var(--space-2) var(--space-3);
 }
 
 .epic-card__title {
   display: -webkit-box;
   overflow: hidden;
-  font-size: 14px;
+  font-size: var(--ui-font-size);
   line-height: 20px;
   text-wrap: pretty;
   -webkit-box-orient: vertical;
@@ -215,10 +215,10 @@
 .epic-card__meta {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
 }
 
 .epic-card__meta > .card-age {
@@ -246,7 +246,7 @@
   flex: none;
   margin-left: auto;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
 }
 
 .epic-card__meta > .epic-card__done + .card-age {
@@ -256,7 +256,7 @@
 .epic-card__children {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   white-space: nowrap;
 }
 

@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { FindResult } from './types';
 
@@ -138,11 +139,11 @@ export default function FindBar({ browserTabId, openRequest = 0, shortcutHere }:
       </span>
       <button type="button" onMouseDown={event => event.preventDefault()}
         aria-label="Previous match" title="Previous match (Shift-Enter)"
-        onClick={() => search(false)}>↑</button>
+        onClick={() => search(false)}><ChevronUp size={16} aria-hidden="true" /></button>
       <button type="button" onMouseDown={event => event.preventDefault()}
         aria-label="Next match" title="Next match (Enter)"
-        onClick={() => search()}>↓</button>
-      <button type="button" aria-label="Close find" title="Close (Esc)" onClick={close}>✕</button>
+        onClick={() => search()}><ChevronDown size={16} aria-hidden="true" /></button>
+      <button type="button" aria-label="Close find" title="Close (Esc)" onClick={close}><X size={16} aria-hidden="true" /></button>
     </div>
   );
 }

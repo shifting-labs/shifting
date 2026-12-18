@@ -458,7 +458,7 @@ function JiraAvatar({ person, size = 20, label = person?.displayName ?? 'Unassig
   const [failedSource, setFailedSource] = useState<string | null>(null);
   const source = person?.avatarUrl?.trim();
   const initials = (person?.displayName ?? '').trim().split(/\s+/).map(part => part[0]).filter(Boolean);
-  return <span className="jira-avatar" title={label} role="img" aria-label={label} style={{ width: size, height: size, fontSize: Math.round(size * 0.4) }}>
+  return <span className="jira-avatar" title={label} role="img" aria-label={label} style={{ width: size, height: size, fontSize: size < 24 ? 'var(--font-size-sm)' : Math.max(12, Math.round(size * 0.4)) }}>
     {source && source !== failedSource ? <img src={source} alt="" width={size} height={size} referrerPolicy="no-referrer" onError={() => setFailedSource(source)} />
       : person ? <span>{initials.length > 1 ? `${initials[0]}${initials[initials.length - 1]}` : initials[0]}</span> : <UserRound size={Math.round(size * 0.6)} aria-hidden="true" />}
   </span>;
@@ -806,7 +806,7 @@ function JiraDetail({ location, scope, sprints, boardId, onClose, onChanged, onS
           <form className="jira-composer" onSubmit={event => { event.preventDefault(); sendComment(); }}>
             <JiraMentionTextarea people={mentionPeople} textareaRef={commentRef} disabled={busy} aria-label="Add a comment" rows={5} placeholder="Write a comment…" value={comment} onValue={setComment} />
             <div className="jira-composer__foot"><BetterWordsButton key={commentRevision} text={comment} textareaRef={commentRef} workspaceId={issue.workspace?.id} disabled={busy} onError={onRewriteError} />
-              <span className="jira-kbd" aria-hidden="true">⌘↵</span><Button size="sm" type="submit" className="jira-btn is-primary" disabled={busy || !comment.trim()}>Send</Button></div>
+              <span className="jira-kbd" aria-hidden="true">⌘↵</span><Button variant="secondary" size="sm" type="submit" className="jira-btn" disabled={busy || !comment.trim()}>Send</Button></div>
           </form>
           {detail.comments.length > 0 && <div className="jira-threads">{jiraCommentThreads(detail.comments).map(({ comment: root, replies }) => {
             // A reply whose own parent is not loaded still answers that parent.

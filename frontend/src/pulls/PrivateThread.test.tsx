@@ -176,14 +176,14 @@ describe('private thread surfaces', () => {
 
   it('shows a thread behind its comment as a chip and a tab, before Ask agent', () => {
     const html = controls(threads());
-    expect(html).toContain('Local · 2 replies ↑');
+    expect(html).toContain('Local · 2 replies');
     expect(html.indexOf('Local · 2 replies')).toBeLessThan(html.indexOf('Ask agent'));
     expect(html).toContain('title="Ask the agent about this comment. Private."');
     expect(renderToStaticMarkup(<PrivateThreadTab threads={threads()} threadKey={KEY} />)).toContain('pr-private-tab');
-    expect(controls(threads({}, thread({ resolved: true })))).toContain('Resolved · 2 replies ↑');
+    expect(controls(threads({}, thread({ resolved: true })))).toContain('Resolved · 2 replies');
     expect(controls(threads({}, thread({ pending: true, messages: [message('h', 'USER', SUMMARY_REQUEST)] })))).toContain('Local · answering…');
     expect(controls(threads({}, thread({ messages: [message('h', 'USER', SUMMARY_REQUEST, 'The agent timed out')] }))))
-      .toContain('Local · couldn’t answer ↑');
+      .toContain('Local · couldn’t answer');
   });
 
   it('offers only Ask agent for a comment with no thread, and none of it for a thread brought forward', () => {
@@ -197,7 +197,7 @@ describe('private thread surfaces', () => {
   it('offers Ask agent only on other people’s comments, and keeps the chip of a thread behind the user’s own', () => {
     expect(controls(threads({}, null), true)).toBe('');
     const own = controls(threads(), true);
-    expect(own).toContain('Local · 2 replies ↑');
+    expect(own).toContain('Local · 2 replies');
     expect(own).not.toContain('Ask agent');
   });
 

@@ -13,7 +13,7 @@
  */
 import { useRef, useState, type ReactNode } from 'react';
 import { getCached, setCached } from '../dataCache';
-import { ChevronRight, LoaderCircle, MessagesSquare } from 'lucide-react';
+import { ArrowUp, Check, ChevronRight, LoaderCircle, MessagesSquare } from 'lucide-react';
 import Avatar from '../Avatar';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { ANSWERING_ELSEWHERE, isSummaryRequest, parseCommentSummary, type CommentSummaryDto, type TalkAgent, type TalkOfferDto, type TaskDiscussionDto } from '../agents/discussions/contracts';
@@ -315,10 +315,11 @@ export function PrivateThreadControls({ threads, threadKey, own, comment }: {
       <button type="button" className={`pr-private-chip${resolved && !pending && !failed ? ' is-resolved' : ''}`}
         title={resolved ? 'Open the resolved private thread' : 'Bring the private thread forward'}
         onClick={() => threads.setForward(threadKey)}>
-        {pending ? 'Local · answering… ↑'
-          : failed ? 'Local · couldn’t answer ↑'
-            : resolved ? <><span className="pr-private-chip__check" aria-hidden="true">✓</span>Resolved · {replies(talk)} ↑</>
-              : `Local · ${replies(talk)} ↑`}
+        {pending ? 'Local · answering…'
+          : failed ? 'Local · couldn’t answer'
+            : resolved ? <><span className="pr-private-chip__check" aria-hidden="true"><Check size={12} /></span>Resolved · {replies(talk)}</>
+              : `Local · ${replies(talk)}`}
+        <ArrowUp size={14} aria-hidden="true" />
       </button>
     )}
     {!own && available.any && <button type="button" className="pr-ask-agent" disabled={threads.disabledReason !== null}

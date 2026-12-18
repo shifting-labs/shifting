@@ -201,7 +201,7 @@ export async function runExploration(): Promise<string> {
   }
   try {
     flushSync(() => root.render(<Harness />)); await settle();
-    const button = host.querySelector<HTMLButtonElement>('.agr-action.is-primary');
+    const button = host.querySelector<HTMLButtonElement>('.agr-empty__actions .agr-action');
     assert(button?.textContent === 'Create worktree to explore' && host.textContent?.includes('additional memory'), 'Explain creation and memory use before launching');
     assert(opened === 0 && attempts === 0, 'Opening the tab must not create a worktree or code server');
     button.click(); await settle();

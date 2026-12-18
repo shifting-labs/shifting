@@ -30,14 +30,14 @@
 
 .ref-card__head {
   flex: none;
-  padding: 12px 14px 12px;
+  padding: var(--space-3) var(--space-3-5) var(--space-3);
   cursor: grab;
 }
 
 .ref-card__ref {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 /* The kind reads before the repository: this card is an issue, or it is a pull request. */
@@ -48,7 +48,7 @@
 
 .ref-card__meta {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   color: var(--muted-foreground);
 }
 
@@ -73,20 +73,20 @@
 
 .ref-card__chip {
   flex: none;
-  border-radius: 9999px;
-  padding: 1px 8px;
-  font-size: 12px;
+  border-radius: var(--radius-full);
+  padding: 1px var(--space-2);
+  font-size: var(--font-size-sm);
   font-weight: 600;
   white-space: nowrap;
 }
 
 .ref-card__title {
   display: -webkit-box;
-  margin-top: 6px;
+  margin-top: var(--space-1-5);
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  font-size: 14px;
+  font-size: var(--ui-font-size);
   font-weight: 600;
   line-height: 1.35;
 }
@@ -94,10 +94,10 @@
 .ref-card__byline {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 8px;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
 }
 
 /* The description takes whatever height the card has left, so resizing the
@@ -108,7 +108,7 @@
   flex-direction: column;
   min-height: 0;
   border-top: 1px solid var(--border);
-  padding: 0 14px 12px;
+  padding: 0 var(--space-3-5) var(--space-3);
 }
 
 /* The top padding scrolls away with the text, which then runs up to the rule. */
@@ -117,9 +117,9 @@
   min-height: 34px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 12px 6px 0 0;
+  padding: var(--space-3) var(--space-1-5) 0 0;
   color: var(--muted-foreground);
-  font-size: 14px;
+  font-size: var(--ui-font-size);
   line-height: 22px;
 }
 
@@ -141,7 +141,7 @@
 .ref-card__body .markdown-body .md-table-scroll,
 .ref-card__body .markdown-body .md-details,
 .ref-card__body .markdown-body .md-alert {
-  margin: 0 0 6px;
+  margin: 0 0 var(--space-1-5);
 }
 
 .ref-card__body .markdown-body h1,
@@ -150,17 +150,17 @@
 .ref-card__body .markdown-body h4,
 .ref-card__body .markdown-body h5,
 .ref-card__body .markdown-body h6 {
-  margin: 0 0 4px;
+  margin: 0 0 var(--space-1);
   border: 0;
   padding: 0;
   color: var(--foreground);
-  font-size: 14px;
+  font-size: var(--ui-font-size);
   font-weight: 600;
   line-height: 22px;
 }
 
 .ref-card__body .markdown-body ul,
-.ref-card__body .markdown-body ol { padding-left: 18px; }
+.ref-card__body .markdown-body ol { padding-left: var(--space-4); }
 .ref-card__body .markdown-body li + li { margin-top: 0; }
 .ref-card__body .markdown-body hr { display: none; }
 
@@ -169,8 +169,8 @@
   flex: none;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin-top: 12px;
+  gap: var(--space-1-5);
+  margin-top: var(--space-3);
 }
 
 .ref-card__spacer { flex: 1; }
@@ -180,15 +180,15 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   margin-left: auto;
 }
 
 .ref-card__tag {
-  border-radius: 9999px;
+  border-radius: var(--radius-full);
   background: var(--muted);
-  padding: 1px 8px;
+  padding: 1px var(--space-2);
   color: var(--foreground);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   white-space: nowrap;
 }

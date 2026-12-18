@@ -13,7 +13,7 @@
  */
 
 import React, { useEffect, useMemo, useReducer, useRef } from 'react';
-import { LoaderCircle } from 'lucide-react';
+import { LoaderCircle, X } from 'lucide-react';
 import { getCached, setCached } from '../dataCache';
 import { pollVisible } from '../ide/pollVisible';
 import { relativeTime } from '@shifting/ui/relativeTime';
@@ -115,7 +115,7 @@ export function TaskCard({ ref, task, events, providers, width, active = false, 
           disabled={pill.spinning}
           onClick={(event) => { event.stopPropagation(); onClose(); }}
         >
-          ✕
+          <X size={14} aria-hidden="true" />
         </button>
       )}
     </div>

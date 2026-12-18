@@ -34,6 +34,7 @@ import { ATTENTION_SEED, pullRequestAttentionKey, pullRequestItem } from '../hom
 import RepoCrumb from '../RepoCrumb';
 import { zoomReference } from '../githubReference';
 import { completeAttentionVisit, recordAttentionAction, useAttentionVisit } from '../home/useAttentionVisit';
+import type { MoreChoice } from '../home/MoreMenu';
 import type { NavigationMode } from '../navigationHistory';
 import { useRecentTouch } from '../recent/useRecentTouch';
 import Toast from '../Toast';
@@ -1281,8 +1282,8 @@ function PullsContent({
               tab={detailTab}
               toolbarTarget={changesToolbar}
               defaultTreeOpen={zoomLayer}
-              taskActions={reviewWorkspace === undefined ? <PullRequestTaskActions
-                key={`${workspaceId ?? ''}:${detail.repo.toLowerCase()}#${detail.number}`}
+              taskActions={reviewWorkspace === undefined ? more => <PullRequestTaskActions
+                key={`${workspaceId ?? ''}:${detail.repo.toLowerCase()}#${detail.number}`} more={more}
                 repo={detail.repo} number={detail.number}
                 authored={viewerLogin ? detail.author?.toLowerCase() === viewerLogin.toLowerCase() : selectedPr.origin === 'AUTHORED'}
                 workspaceId={workspaceId} loading={reviewLoading} contextError={reviewError} review={review}
@@ -2015,7 +2016,7 @@ function DetailBody({
   localReview?: LocalReviewThreads;
   /** The private threads of the conversation's host; absent when the pull request has none. */
   privateThreads?: PrivateThreadSource;
-  taskActions?: ReactNode;
+  taskActions?: (more: MoreChoice[]) => ReactNode;
   conflictFix?: ComponentProps<typeof PullOverview>['conflictFix'];
   pr: PullRequestDto;
   detail: PullRequestDetailDto;

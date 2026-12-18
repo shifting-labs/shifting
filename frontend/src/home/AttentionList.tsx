@@ -403,7 +403,7 @@ export function SnoozeMenu({ anchor, onPick, onClose }: { anchor: DOMRect; onPic
 }
 
 /** A few labelled choices under the button that asked for them, such as when to snooze; a click anywhere else closes them. */
-export function ChoiceMenu<T extends { id: string; label: string; icon: ReactNode }>({ anchor, label, options, hint, onPick, onClose }: {
+export function ChoiceMenu<T extends { id: string; label: string; icon: ReactNode; disabled?: boolean }>({ anchor, label, options, hint, onPick, onClose }: {
   anchor: DOMRect;
   label: string;
   options: readonly T[];
@@ -425,7 +425,7 @@ export function ChoiceMenu<T extends { id: string; label: string; icon: ReactNod
     <div className="atn-menu-catcher" onClick={onClose}>
       <div ref={menu} className="atn-menu" role="group" aria-label={label} onClick={event => event.stopPropagation()}>
         {options.map(option => (
-          <button className="atn-menu__item" key={option.id} type="button" onClick={() => onPick(option)}>
+          <button className="atn-menu__item" key={option.id} type="button" disabled={option.disabled} onClick={() => onPick(option)}>
             <span className="atn-menu__icon" aria-hidden="true">{option.icon}</span>
             <span className="atn-menu__text">{option.label}</span>
             {hint !== undefined && <span className="atn-menu__hint">{hint(option)}</span>}

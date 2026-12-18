@@ -34,8 +34,8 @@ describe('Decide for me on the Rules page', () => {
     const record = { kind: 'PUSH', level: 'ACT' as const, cap: 'ACT' as const, compared: 0, agreed: 0, acted: 0, wrong: 0, ready: false };
     expect(decisionCounts(record)).toEqual([]);
     expect(decisionCounts({ ...record, acted: 3, wrong: 1, compared: 5, agreed: 4 })).toEqual([
-      { text: '✓ 3', title: 'Decided for you 3 times' },
-      { text: '✗ 1', title: 'You marked 1 answer wrong' },
+      { mark: 'acted', text: '3', title: 'Decided for you 3 times' },
+      { mark: 'wrong', text: '1', title: 'You marked 1 answer wrong' },
       { text: '4/5', title: 'Its pick matched your own answer 4 of 5 times' },
     ]);
   });

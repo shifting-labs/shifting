@@ -20,8 +20,9 @@ import { errorMessage } from '../errorMessage';
 import { findConversationReview } from '../agents/agentConversations';
 import { ConfirmDialog } from '../ConfirmDialog';
 import type { AgentReviewDto } from './agent-review/contracts';
+import { MoreMenu, type MoreChoice } from '../home/MoreMenu';
 
-export default function PullRequestTaskActions({ repo, number, authored, workspaceId, loading, contextError, existingTask, review, onNavigate, onRetryContext }: {
+export default function PullRequestTaskActions({ repo, number, authored, workspaceId, loading, contextError, existingTask, review, more = [], onNavigate, onRetryContext }: {
   repo: string;
   number: number;
   authored: boolean;
@@ -30,6 +31,8 @@ export default function PullRequestTaskActions({ repo, number, authored, workspa
   contextError: string | null;
   existingTask: boolean;
   review: AgentReviewDto | null;
+  /** The header's other actions; they share this ⋯ with the task action that isn't shown. */
+  more?: MoreChoice[];
   onNavigate: (route: string) => void;
   onRetryContext: () => void;
 }) {
@@ -88,19 +91,29 @@ export default function PullRequestTaskActions({ repo, number, authored, workspa
   };
   const blocked = loading ? 'Loading workspace…' : contextError !== null ? `Workspace unavailable: ${contextError}`
     : workspaceId === undefined ? 'Add a workspace for this repository to use agent tasks' : null;
+  const kinds = (['development', 'review'] as const).filter(kind => kind === 'development' ? availability.development || existingTask : availability.review || review !== null);
+  // One filled action: Review on someone else's pull request, Development on your own; the other waits behind ⋯.
+  const [shown, ...hidden] = [...kinds].sort((left, right) => Number(right === (authored ? 'development' : 'review')) - Number(left === (authored ? 'development' : 'review')));
+  const assigned = (kind: 'development' | 'review') => kind === 'development' ? existingTask : review !== null;
+  const label = (kind: 'development' | 'review') => kind === 'development' ? 'Development' : 'Review';
+  const icon = (kind: 'development' | 'review') => busy === kind
+    ? <span className="sh-spinner is-spinning"><LoaderCircle className="pr-task-spinner" size={16} aria-hidden="true" /></span>
+    : kind === 'development' ? <GitBranch aria-hidden="true" /> : <Eye aria-hidden="true" />;
+  const title = (kind: 'development' | 'review') => blocked ?? (kind === 'development'
+    ? existingTask ? 'Open assigned development task' : 'Create development task'
+    : review !== null ? 'Open assigned review task' : 'Start review task');
+  const choices: MoreChoice[] = [
+    ...hidden.map(kind => ({ id: kind, label: label(kind), icon: icon(kind), hint: assigned(kind) ? 'Assigned' : '',
+      disabled: blocked !== null || busy !== null, run: () => { void open(kind); } })),
+    ...more,
+  ];
   return <>
-    {(availability.development || existingTask) && <Button type="button" variant="outline" size="sm" aria-label="Development"
-      aria-description={existingTask ? 'Task assigned' : undefined} title={blocked ?? (existingTask ? 'Open assigned development task' : 'Create development task')}
-      disabled={blocked !== null || busy !== null} onClick={() => { void open('development'); }}>
-      {busy === 'development' ? <span className="sh-spinner is-spinning"><LoaderCircle className="pr-task-spinner" size={16} aria-hidden="true" /></span> : <GitBranch aria-hidden="true" />}
-      Development{existingTask && <AssignedDot />}
+    {shown !== undefined && <Button type="button" size="sm" aria-label={label(shown)}
+      aria-description={assigned(shown) ? 'Task assigned' : undefined} title={title(shown)}
+      disabled={blocked !== null || busy !== null} onClick={() => { void open(shown); }}>
+      {icon(shown)}{label(shown)}{assigned(shown) && <AssignedDot />}
     </Button>}
-    {(availability.review || review !== null) && <Button type="button" variant="outline" size="sm" aria-label="Review"
-      aria-description={review !== null ? 'Task assigned' : undefined} title={blocked ?? (review !== null ? 'Open assigned review task' : 'Start review task')}
-      disabled={blocked !== null || busy !== null} onClick={() => { void open('review'); }}>
-      {busy === 'review' ? <span className="sh-spinner is-spinning"><LoaderCircle className="pr-task-spinner" size={16} aria-hidden="true" /></span> : <Eye aria-hidden="true" />}
-      Review{review !== null && <AssignedDot />}
-    </Button>}
+    {choices.length > 0 && <MoreMenu options={choices} />}
     {busy !== null && <span className="pr-task-message" role="status">{busy === 'development' ? 'Opening development task…' : 'Opening review task…'}</span>}
     {contextError !== null && <span className="pr-task-message" role="alert">{contextError}
       <button type="button" aria-label="Retry workspace lookup" title="Retry workspace lookup" onClick={onRetryContext}>

@@ -73,7 +73,7 @@
 .decision-timeline__event::before {
   position: absolute;
   top: 7px;
-  left: -4px;
+  left: calc(-1 * var(--space-1));
   width: 7px;
   height: 7px;
   border-radius: var(--radius-sm);

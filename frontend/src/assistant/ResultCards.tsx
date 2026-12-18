@@ -14,11 +14,7 @@
 import { Button } from '@shifting/ui/slate';
 import { useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import {
-  Check, ChevronDown, ChevronRight, ChevronUp, CircleCheck, CircleX, EyeOff, FileSearch, FlaskConical, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestArrow, GitPullRequestClosed,
-  GitPullRequestDraft, ListTodo, LoaderCircle, MessageCircleQuestion, MessageSquare, MessageSquareReply, PackageCheck, RotateCw, ShieldCheck, ShieldX, Terminal,
-  TriangleAlert, Wrench, X, type LucideIcon,
-} from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, ChevronUp, CircleCheck, CircleX, EyeOff, FileSearch, FlaskConical, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestArrow, GitPullRequestClosed, GitPullRequestDraft, ListTodo, LoaderCircle, MessageCircleQuestion, MessageSquare, MessageSquareReply, PackageCheck, RotateCw, ShieldCheck, ShieldX, Terminal, TriangleAlert, Wrench, X, type LucideIcon } from 'lucide-react';
 import { renderMarkdown } from '../agents/markdown';
 import { Delivered, MergeFacts, type CardKind } from '../home/HomeCard';
 import { requestTaskFix } from '../agents/taskFix';
@@ -473,7 +469,7 @@ function FindingList({ notice, findings, own, host, onAsk, review, actions }: Fi
       } }] : [];
     if (publication.kind === 'publishable') main.push({ id: 'add', label: 'Add to my review', icon: MessageSquare, run: async () => actions.onAddToReview(dto) });
     else if (publication.kind === 'draft' || publication.kind === 'inReviewText') {
-      main.push({ id: 'remove', label: '✓ In my review', icon: MessageSquare, run: async () => actions.onRemoveFromReview(dto) });
+      main.push({ id: 'remove', label: 'In my review', icon: Check, run: async () => actions.onRemoveFromReview(dto) });
     }
     return [...main, ...ask, dismiss];
   };

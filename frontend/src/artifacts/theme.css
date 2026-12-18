@@ -78,8 +78,8 @@ details{margin:0 0 16px}
 summary{cursor:pointer;font-weight:600}
 details[open]>summary{margin-bottom:8px}
 
-/* Eyebrow — a spaced mono kicker above a heading, card or region */
-.eyebrow{display:block;margin:0 0 10px;font:500 12px/1.4 var(--sh-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--sh-accent)}
+/* Eyebrow — kept for pages that use it, drawn as a quiet line: no caps, mono or accent above a heading */
+.eyebrow{display:block;margin:0 0 8px;font:400 14px/20px var(--sh-sans);color:var(--sh-muted)}
 .eyebrow.is-muted{color:var(--sh-muted)}
 h2.eyebrow,h3.eyebrow{margin:0 0 20px}
 
@@ -110,7 +110,7 @@ tr.is-dropped td{color:var(--sh-dim);text-decoration:line-through}
 
 /* In short — <aside class="in-short"><p>…</p></aside> */
 .in-short{margin:0 0 28px;padding:18px 20px;background:var(--sh-surface);border:1px solid var(--sh-line);border-radius:12px;font-size:14px;line-height:1.6}
-.in-short::before{content:"In short";display:block;margin-bottom:8px;font:500 12px/1.4 var(--sh-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--sh-accent)}
+.in-short::before{content:"In short";display:block;margin-bottom:8px;font:600 14px/20px var(--sh-sans);color:var(--sh-fg)}
 .in-short>:last-child{margin-bottom:0}
 
 /* Terms — <dl class="terms"><dt>Term</dt><dd>What it means here.</dd></dl> */
@@ -154,7 +154,7 @@ figcaption{margin-top:12px;padding:0 2px;font-size:12px;line-height:1.6;color:va
 .node.is-quiet rect{fill:none;stroke:var(--sh-border);stroke-dasharray:4 3}
 .node.is-quiet text{font-weight:500}
 .group rect{fill:var(--sh-group);stroke:none}
-.group text{fill:var(--sh-accent);font:500 10.5px var(--sh-mono);letter-spacing:.14em}
+.group text{fill:var(--sh-muted);font:500 12px var(--sh-sans)}
 .edge{fill:none;stroke:var(--sh-muted);stroke-width:1.3}
 .edge.is-accent{stroke:var(--sh-accent);stroke-width:2}
 .edge.is-quiet{stroke:var(--sh-dim);stroke-dasharray:2 3}
@@ -176,7 +176,7 @@ ol.steps .cite{display:block;margin-top:6px}
 
 /* Try it — <div class="try-it">…</div> */
 .try-it{margin:24px 0 28px;padding:18px 20px 20px;background:var(--sh-surface);border:1px solid var(--sh-border);border-radius:12px}
-.try-it::before{content:"Try it";display:block;margin-bottom:12px;font:500 12px/1.4 var(--sh-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--sh-accent)}
+.try-it::before{content:"Try it";display:block;margin-bottom:12px;font:600 14px/20px var(--sh-sans);color:var(--sh-fg)}
 .try-it table{margin:14px 0}
 .try-it>:last-child{margin-bottom:0}
 button{font:inherit;font-size:14px;line-height:1;color:var(--sh-fg);background:var(--sh-surface);border:1px solid var(--sh-border);border-radius:7px;height:28px;padding:0 12px;cursor:pointer}

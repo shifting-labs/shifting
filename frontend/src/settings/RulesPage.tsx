@@ -13,7 +13,7 @@
  */
 import { Button } from '@shifting/ui/slate';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { Check, CircleSlash, Clock, Eye, Minus, Pencil, PencilLine, ShieldCheck } from 'lucide-react';
+import { Check, CircleSlash, Clock, Eye, Minus, Pencil, PencilLine, ShieldCheck, X } from 'lucide-react';
 import { plural, shortDate } from '@shifting/ui/displayText';
 import type { BriefRulesDto, BuiltInRuleDto } from '../artifacts/contracts';
 import { errorMessage } from '../errorMessage';
@@ -66,10 +66,10 @@ export function decisionLevels(cap: AssistantDecisionLevel): SegmentedOption<Ass
 }
 
 /** What happened for a kind, as counts with their sentence on hover; nothing for what has not happened. */
-export function decisionCounts(record: AssistantDecisionRecordDto): { text: string; title: string }[] {
+export function decisionCounts(record: AssistantDecisionRecordDto): { mark?: 'acted' | 'wrong'; text: string; title: string }[] {
   return [
-    ...record.acted > 0 ? [{ text: `✓ ${record.acted}`, title: `Decided for you ${plural(record.acted, 'time')}` }] : [],
-    ...record.wrong > 0 ? [{ text: `✗ ${record.wrong}`, title: `You marked ${plural(record.wrong, 'answer')} wrong` }] : [],
+    ...record.acted > 0 ? [{ mark: 'acted' as const, text: `${record.acted}`, title: `Decided for you ${plural(record.acted, 'time')}` }] : [],
+    ...record.wrong > 0 ? [{ mark: 'wrong' as const, text: `${record.wrong}`, title: `You marked ${plural(record.wrong, 'answer')} wrong` }] : [],
     ...record.compared > 0 ? [{ text: `${record.agreed}/${record.compared}`, title: `Its pick matched your own answer ${record.agreed} of ${plural(record.compared, 'time')}` }] : [],
   ];
 }
@@ -345,7 +345,8 @@ function BuiltInBehaviors() {
           const counts = decisionCounts(record);
           return <SettingsRow key={record.kind} title={name} badge={record.ready ? <Badge>Ready to move up</Badge> : undefined}
             subtitle={counts.length === 0 ? undefined : <span className="setw-decide-counts">
-              {counts.map(count => <span key={count.title} title={count.title}>{count.text}</span>)}
+              {counts.map(count => <span key={count.title} title={count.title}>
+                {count.mark === 'acted' ? <Check size={12} aria-hidden="true" /> : count.mark === 'wrong' ? <X size={12} aria-hidden="true" /> : null}{count.text}</span>)}
             </span>}>
             <Segmented label={`${name}: how far the Assistant goes`} value={record.level} options={decisionLevels(record.cap)} onChange={level => move(record.kind, level)} />
           </SettingsRow>;

@@ -13,7 +13,7 @@
  */
 import { readPullRequestViewer, usePullRequestBridge, useHostingPresentation, useProviderName } from './PullRequestWorkspace';
 import { shortSha } from '@shifting/ui/displayText';
-import { Badge, Button, Prose, Separator, StateBadge } from '@shifting/ui/slate';
+import { Badge, Prose, Separator, StateBadge } from '@shifting/ui/slate';
 import { ArrowLeft, Check, Copy, Ellipsis, ExternalLink, Eye, GitCommitHorizontal, GitPullRequestDraft, Link, LoaderCircle, Pencil, Quote, Tag } from 'lucide-react';
 import Toast from '../Toast';
 import { errorMessage } from '../errorMessage';
@@ -26,8 +26,9 @@ import { parseUnifiedDiff, type DiffRow } from '../diffParse';
 import { openWebLink } from '../githubReference';
 import { pullRequestAttentionKey } from '../home/attention';
 import { recordAttentionAction } from '../home/useAttentionVisit';
-import LearnFromPullButton from '../memory/LearnFromPullButton';
-import ReplayReviewButton from '../memory/ReplayReviewButton';
+import { MoreMenu, type MoreChoice } from '../home/MoreMenu';
+import { useLearnFromPull } from '../memory/useLearnFromPull';
+import { useReplayReview } from '../memory/useReplayReview';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import Avatar from '../Avatar';
 import RepoCrumb from '../RepoCrumb';
@@ -115,7 +116,8 @@ export default function PullOverview({ pr, detail, numberInHeader = false, contr
   contributorsWorkspaceId?: string;
   /** The workspace watching the pull request's repository, whose work may name it. */
   workspaceId?: string;
-  taskActions?: ReactNode;
+  /** The task actions, given the header's other actions to show behind their own ⋯. */
+  taskActions?: (more: MoreChoice[]) => ReactNode;
   /** Where the merge box sends a request to fix conflicts; whether the PR is the viewer's own is read here. */
   conflictFix?: Omit<ConflictFixTarget, 'authored'>;
   localReview?: LocalReviewThreads;
@@ -154,6 +156,18 @@ export default function PullOverview({ pr, detail, numberInHeader = false, contr
   ];
   timeline.sort((left, right) => left.at.localeCompare(right.at));
 
+  const draftToggle = useDraftToggle(detail, onDetailUpdate, onRefresh);
+  const learn = useLearnFromPull(contributorsWorkspaceId, detail.repo, detail.number);
+  const replay = useReplayReview(contributorsWorkspaceId, detail.repo, detail.number);
+  const choices: Record<OverviewAction, MoreChoice | null> = {
+    draft: draftToggle.choice,
+    browser: { id: 'browser', label: `Open on ${provider}`, icon: <ExternalLink aria-hidden="true" />, hint: '',
+      run: () => { void bridge.openInAppBrowser(detail.htmlUrl ?? pr.htmlUrl, undefined, true); } },
+    learn: learn.choice,
+    replay: replay.choice,
+  };
+  const more = overviewActions(displayState, detail.viewerCanWrite || authored, contributorsWorkspaceId !== undefined)
+    .map(id => choices[id]).filter(choice => choice !== null);
   const quote = (body: string) => setQuotedReply(current => ({ id: (current?.id ?? 0) + 1, body }));
   return (
     <ReviewCommentIndex className="pr-overview pull-request-overview">
@@ -168,19 +182,11 @@ export default function PullOverview({ pr, detail, numberInHeader = false, contr
         <div className="pr-overview__branches">
           {displayState === 'Queued' ? <StateBadge className="bg-warning text-warning-foreground">Queued</StateBadge>
             : <StateBadge state={STATE_BADGES[displayState]} />}
-          {(displayState === 'Draft' || displayState === 'Open') && (detail.viewerCanWrite || authored)
-            && <DraftToggle detail={detail} onDetailUpdate={onDetailUpdate} onRefresh={onRefresh} />}
-          <Button type="button" variant="ghost" size="sm" className="ml-auto" aria-label={`${provider}, open in browser`} title="Open in browser"
-            onClick={() => { void bridge.openInAppBrowser(detail.htmlUrl ?? pr.htmlUrl, undefined, true); }}>
-            <ExternalLink aria-hidden="true" /><span className="hidden @2xl/pr-header:inline">{provider}</span>
-          </Button>
+          <span className="ml-auto" />
           {privateThreads !== undefined && <PrivateThreadsToggle threads={privateThreads} />}
           {epic !== null && <PullRequestEpicLink value={epic} />}
-          {contributorsWorkspaceId !== undefined && (displayState === 'Merged' || displayState === 'Closed')
-            && <LearnFromPullButton workspaceId={contributorsWorkspaceId} repo={detail.repo} number={detail.number} />}
-          {contributorsWorkspaceId !== undefined && displayState === 'Merged'
-            && <ReplayReviewButton workspaceId={contributorsWorkspaceId} repo={detail.repo} number={detail.number} />}
-          {taskActions}
+          {taskActions === undefined ? more.length > 0 && <MoreMenu options={more} /> : taskActions(more)}
+          {draftToggle.toast}{learn.toast}{replay.toast}
         </div>
         <div className="pr-overview__branches">
           <span className="pr-overview__base-branch">
@@ -248,12 +254,20 @@ export default function PullOverview({ pr, detail, numberInHeader = false, contr
   );
 }
 
+export type OverviewAction = 'draft' | 'browser' | 'learn' | 'replay';
+
+/** The header's secondary actions, in their menu order. */
+export function overviewActions(displayState: string, canChange: boolean, contributors: boolean): OverviewAction[] {
+  return [
+    ...(displayState === 'Draft' || displayState === 'Open') && canChange ? ['draft' as const] : [],
+    'browser' as const,
+    ...contributors && (displayState === 'Merged' || displayState === 'Closed') ? ['learn' as const] : [],
+    ...contributors && displayState === 'Merged' ? ['replay' as const] : [],
+  ];
+}
+
 /** Marks a draft ready for review, or converts an open pull request back to a draft. */
-export function DraftToggle({ detail, onDetailUpdate, onRefresh }: {
-  detail: PullRequestDetailDto;
-  onDetailUpdate: PullDetailUpdater;
-  onRefresh: () => Promise<void>;
-}) {
+export function useDraftToggle(detail: PullRequestDetailDto, onDetailUpdate: PullDetailUpdater, onRefresh: () => Promise<void>): { choice: MoreChoice; toast: ReactNode } {
   const bridge = usePullRequestBridge();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ id: number; text: string } | null>(null);
@@ -274,13 +288,11 @@ export function DraftToggle({ detail, onDetailUpdate, onRefresh }: {
       setBusy(false);
     }
   };
-  return <>
-    <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => { void toggle(); }}>
-      {draft ? <PullRequestIcon /> : <GitPullRequestDraft />}
-      {draft ? busy ? 'Marking ready…' : 'Ready for review' : busy ? 'Converting…' : 'Convert to draft'}
-    </Button>
-    {error !== null && <Toast key={error.id} text={error.text} onDismiss={() => setError(null)} />}
-  </>;
+  return {
+    choice: { id: 'draft', label: draft ? 'Ready for review' : 'Convert to draft', icon: draft ? <PullRequestIcon /> : <GitPullRequestDraft aria-hidden="true" />,
+      hint: '', disabled: busy, run: () => { void toggle(); } },
+    toast: error !== null && <Toast key={error.id} text={error.text} onDismiss={() => setError(null)} />,
+  };
 }
 
 function PullTitle({ pr, detail, onDetailUpdate }: {

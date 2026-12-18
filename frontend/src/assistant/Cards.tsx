@@ -261,7 +261,8 @@ export function OfferForm({ className = 'assistant-draft', label, head, children
         <span className="assistant-spacer" />
         {actions}
         {onNotNow && <Button variant="outline" size="sm" type="button" className="assistant-button" disabled={busy} onClick={onNotNow}>Not now</Button>}
-        <Button size="sm" type="submit" className="assistant-button is-primary" aria-busy={busy} disabled={busy || !ready}>
+        {/* Secondary: a conversation stacks offers, and only one filled action may share a screen. is-primary stays: ⌘↵ finds it. */}
+        <Button variant="secondary" size="sm" type="submit" className="assistant-button is-primary" aria-busy={busy} disabled={busy || !ready}>
           {busy && <span className="sh-spinner is-spinning"><LoaderCircle className="agt-spin" size={12} aria-hidden="true" /></span>}
           {busy ? saving : save}
         </Button>

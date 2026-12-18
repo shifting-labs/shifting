@@ -6,7 +6,7 @@
   max-width: none;
   max-height: none;
   margin: 0;
-  padding: 24px;
+  padding: var(--space-6);
   overflow: hidden;
   border: 0;
   color: var(--foreground);
@@ -39,8 +39,8 @@
 }
 .windows-update p { margin: 0; }
 .windows-update__progress { font-variant-numeric: tabular-nums; }
-.windows-update .windows-update__footer { position: fixed; right: 24px; bottom: 12vh; left: 24px; font-size: .7em; }
-.windows-update__spinner { position: relative; width: 48px; height: 48px; margin: 0 auto 32px; }
+.windows-update .windows-update__footer { position: fixed; right: var(--space-6); bottom: 12vh; left: var(--space-6); font-size: .7em; }
+.windows-update__spinner { position: relative; width: 48px; height: 48px; margin: 0 auto var(--space-8); }
 .windows-update__spinner span { position: absolute; inset: 0; animation: windows-update-spin 2.4s cubic-bezier(.4, 0, .2, 1) infinite; }
 .windows-update__spinner span::before { content: ""; position: absolute; top: 0; left: 21px; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 

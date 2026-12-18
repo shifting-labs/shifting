@@ -81,7 +81,6 @@
   overflow: hidden;
   font-weight: 600;
   line-height: 1;
-  letter-spacing: 0.2px;
   user-select: none;
 }
 
@@ -101,7 +100,7 @@
 }
 
 /* How an approved pull request's checks stand, in their colour. */
-.atn-checks { display: inline-flex; align-items: center; gap: 4px; }
+.atn-checks { display: inline-flex; align-items: center; gap: var(--space-1); }
 .atn-checks > svg { flex: none; }
 .atn-checks > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .atn-checks.is-pass > svg { color: var(--success-text); }
@@ -140,12 +139,12 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-height: 22px;
 }
 
 .atn-head__label {
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   letter-spacing: normal;
   text-transform: none;
   color: var(--muted-foreground);
@@ -153,14 +152,14 @@
 }
 
 .atn-count {
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   color: var(--muted-foreground);
   white-space: nowrap;
 }
 
 .atn-approved__toggle {
   margin-left: auto;
-  padding: 2px 0;
+  padding: var(--space-0-5) 0;
   border: 0;
   background: none;
   color: var(--foreground);
@@ -174,8 +173,8 @@
 
 .atn-filters {
   display: inline-flex;
-  gap: 2px;
-  margin-left: 4px;
+  gap: var(--space-0-5);
+  margin-left: var(--space-1);
 }
 
 .atn-filter {
@@ -206,10 +205,10 @@
 .atn-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 1px 8px 1px 6px;
+  gap: var(--space-1);
+  padding: 1px var(--space-2) 1px var(--space-1-5);
   border: 1px solid var(--border);
-  border-radius: 9999px;
+  border-radius: var(--radius-full);
   background: var(--card);
   font: var(--control-font);
   min-height: 24px;
@@ -224,7 +223,7 @@
   height: 10px;
   box-sizing: border-box;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 .atn-toggle:hover {
@@ -249,7 +248,7 @@
 .atn-detail__status {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   color: var(--muted-foreground);
 }
 
@@ -289,8 +288,8 @@
 .atn-detail {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
+  gap: var(--space-1);
+  font-size: var(--font-size-sm);
   line-height: 17px;
   color: var(--foreground);
 }
@@ -320,7 +319,7 @@
 }
 
 .atn-detail .markdown-body :is(ul, ol) {
-  padding-left: 16px;
+  padding-left: var(--space-4);
 }
 
 .atn-detail .markdown-body li + li {
@@ -332,7 +331,7 @@
 }
 
 .atn-detail .markdown-body .md-code-block pre {
-  padding: 4px 8px;
+  padding: var(--space-1) var(--space-2);
 }
 
 .atn-detail .markdown-body a {
@@ -343,7 +342,7 @@
 .atn-detail__file {
   overflow: hidden;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   color: var(--muted-foreground);
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -351,14 +350,14 @@
 
 .atn-detail__commit {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
 .atn-detail__sha {
   flex: none;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   color: var(--brand-text);
 }
 
@@ -374,12 +373,12 @@
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  padding: 4px 8px;
+  padding: var(--space-1) var(--space-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--background);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   line-height: 16px;
   word-break: break-all;
 }
@@ -387,35 +386,35 @@
 .atn-detail__failed {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   color: var(--destructive);
 }
 
 .atn-detail__labels {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .atn-clear {
-  margin-top: 12px;
-  padding: 28px;
+  margin-top: var(--space-3);
+  padding: var(--space-7);
   border: 1px dashed var(--border);
   border-radius: var(--radius-xl);
   text-align: center;
-  font-size: 14px;
+  font-size: var(--ui-font-size);
   color: var(--muted-foreground);
 }
 
 /* Needs attention's parts: what is new since the viewer last looked, then the rest. */
 .atn-group {
-  margin-top: 10px;
-  font-size: 12px;
+  margin-top: var(--space-2-5);
+  font-size: var(--font-size-sm);
   color: var(--muted-foreground);
 }
 
 .atn-head + .atn-group {
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 /* A row with news since the viewer last looked, marked in its left gutter. */
@@ -427,7 +426,7 @@
   content: '';
   position: absolute;
   top: 17px;
-  left: 4px;
+  left: var(--space-1);
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -466,16 +465,18 @@
   gap: var(--space-2);
   border: none;
   background: none;
-  padding: 6px var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
   border-radius: var(--radius-sm);
   font: var(--menu-font);
   color: var(--foreground);
   cursor: pointer;
 }
 
-.atn-menu__item:is(:hover, :focus-visible) {
+.atn-menu__item:is(:hover, :focus-visible):not(:disabled) {
   background: var(--accent);
 }
+
+.atn-menu__item:disabled { opacity: .5; cursor: default; }
 
 .atn-menu__icon {
   display: flex;
@@ -512,17 +513,17 @@
   z-index: 110;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   background: var(--primary);
   color: var(--primary-foreground);
   border-radius: var(--radius-lg);
-  padding: 8px 12px 8px 14px;
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-3-5);
   box-shadow: var(--shadow-xl);
   animation: atn-pop 140ms ease-out;
 }
 
 .sh-toast__text {
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   white-space: nowrap;
 }
 
@@ -532,7 +533,7 @@
   color: var(--primary-foreground);
   font: var(--action-font);
   border-radius: var(--radius-sm);
-  padding: 4px 8px;
+  padding: var(--space-1) var(--space-2);
   cursor: pointer;
 }
 
@@ -562,7 +563,7 @@
 .hp-empty {
   font-size: var(--ui-font-size);
   color: var(--muted-foreground);
-  padding: 8px 0;
+  padding: var(--space-2) 0;
 }
 
 /* Native contribution heatmap. Rendered as inline SVG with a viewBox so
@@ -570,7 +571,7 @@
    actual displayed size, no bitmap intermediate. */
 .home-heatmap {
   width: 100%;
-  margin-top: 8px;
+  margin-top: var(--space-2);
 }
 
 .home-heatmap--loading {
@@ -679,11 +680,11 @@
 .home-heatmap__popover-close {
   background: transparent;
   border: none;
-  font-size: 16px;
+  font-size: var(--font-size-title);
   line-height: 1;
   color: var(--muted-foreground);
   cursor: pointer;
-  padding: 0 4px;
+  padding: 0 var(--space-1);
 }
 .home-heatmap__popover-close:hover {
   color: var(--foreground);
@@ -704,7 +705,7 @@
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: baseline;
-  gap: 4px 8px;
+  gap: var(--space-1) var(--space-2);
   padding: var(--space-2) var(--space-3);
   background: transparent;
   border: none;
@@ -766,7 +767,7 @@
 }
 .home-heatmap__tip-date {
   display: block;
-  margin-top: 2px;
+  margin-top: var(--space-0-5);
   font-size: var(--font-size-sm);
   color: var(--muted-foreground);
 }
@@ -775,7 +776,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 8px;
+  margin-top: var(--space-2);
   font-size: var(--font-size-sm);
   color: var(--muted-foreground);
 }
@@ -794,7 +795,7 @@
 .home-heatmap__legend-label {
   font-size: var(--font-size-sm);
   color: var(--muted-foreground);
-  margin: 0 4px;
+  margin: 0 var(--space-1);
 }
 
 .home-heatmap__legend-swatch {
@@ -888,7 +889,7 @@
 .home-contrib__bio-meta {
   display: flex;
   align-items: baseline;
-  gap: 4px;
+  gap: var(--space-1);
   font-size: var(--font-size-sm);
   color: var(--muted-foreground);
 }
@@ -952,7 +953,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px 8px;
+  gap: var(--space-1) var(--space-2);
   margin-left: auto;
 }
 
@@ -960,22 +961,22 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   white-space: nowrap;
 }
 
 .atn-head__hidden > svg { color: var(--muted-foreground); }
-.atn-head__dot { color: var(--muted-foreground); font-size: 12px; }
+.atn-head__dot { color: var(--muted-foreground); font-size: var(--font-size-sm); }
 .atn-head__rule { width: 1px; height: 12px; background: var(--border); }
 
 .atn-head__link {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 4px;
-  padding: 2px 0;
+  gap: var(--space-1);
+  padding: var(--space-0-5) 0;
   border: 0;
   background: none;
   color: var(--foreground);
@@ -1000,8 +1001,8 @@
   min-width: 0;
   min-height: 36px;
   align-items: center;
-  gap: 10px;
-  padding: 0 12px;
+  gap: var(--space-2-5);
+  padding: 0 var(--space-3);
 }
 
 .atn-tray__row + .atn-tray__row { border-top: 1px solid var(--border); }
@@ -1015,7 +1016,7 @@
   background: none;
   color: var(--muted-foreground);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--ui-font-size);
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1023,8 +1024,8 @@
 }
 
 .atn-tray__title:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.atn-tray__key { flex: none; color: var(--muted-foreground); font-size: 12px; }
-.atn-tray__state { flex: none; margin-left: auto; color: var(--muted-foreground); font-size: 12px; white-space: nowrap; }
+.atn-tray__key { flex: none; color: var(--muted-foreground); font-size: var(--font-size-sm); }
+.atn-tray__state { flex: none; margin-left: auto; color: var(--muted-foreground); font-size: var(--font-size-sm); white-space: nowrap; }
 
 .atn-tray__row > .atn-tray__back {
   display: grid;
@@ -1042,5 +1043,5 @@
 .atn-tray__row > .atn-tray__back:hover { background: var(--fill); color: var(--foreground); }
 
 /* Everything on the list was handled this session. */
-.atn-clear.is-hidden { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 20px; }
+.atn-clear.is-hidden { display: flex; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-5); }
 .atn-clear.is-hidden > svg { flex: none; color: var(--muted-foreground); }

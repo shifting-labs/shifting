@@ -20,7 +20,7 @@
 
 .zoom-card.zoom-card {
   /* Keep narrow split views usable by sizing the gutter from the remaining width. */
-  margin: max(5vh, var(--window-row-height, 40px)) clamp(12px, (100% - var(--zoom-left) - var(--zoom-right) - 320px) * .05, 64px) 5vh;
+  margin: max(5vh, var(--window-row-height, var(--space-10))) clamp(var(--space-3), (100% - var(--zoom-left) - var(--zoom-right) - 320px) * .05, var(--space-16)) 5vh;
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--border);

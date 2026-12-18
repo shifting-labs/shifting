@@ -15,6 +15,7 @@ import { createFixtureRoot } from '../../fixtures/reactFixture';
 import { useCallback, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { assert, changeInput, settle, until, element } from '../../fixtures/harness';
+import '../../css/tokens.css';
 import '../../css/agent-review.css';
 import AgentReviewTab from '../../pulls/agent-review/AgentReviewTab';
 import { reviewFixture } from '../../pulls/agent-review/fixtures/review';

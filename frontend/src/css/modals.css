@@ -107,7 +107,7 @@
 
 .modal-repo-row__meta,
 .modal-preview__sub {
-  margin-top: 2px;
+  margin-top: var(--space-0-5);
   font-size: var(--font-size-sm);
   line-height: 16px;
   color: var(--muted-foreground);
@@ -242,7 +242,7 @@
 
 .modal-strategy__option:has(:checked) { border-color: var(--foreground); }
 .modal-strategy__option:has(:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
-.modal-strategy__option input { margin: 2px 0 0; accent-color: var(--primary); }
+.modal-strategy__option input { margin: var(--space-0-5) 0 0; accent-color: var(--primary); }
 .modal-strategy__option strong { font-weight: var(--font-weight-medium); }
 .modal-strategy__option .modal-chip { display: inline-block; margin-left: var(--space-2); }
 .modal-strategy__option small { display: block; margin-top: var(--space-1); color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; }

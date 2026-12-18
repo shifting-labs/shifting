@@ -12,13 +12,12 @@
  * limitations under the License.
  */
 import type { ReactNode } from 'react';
+import { LoaderCircle } from 'lucide-react';
 import { RowMenu, useRowMenu, type RowMenuItem } from './WorkRowMenu';
 
-/** A working name carries a sweep of light; the copy under the moving window is what lights up. */
+/** A working name: its words say what runs, so it carries no decoration of its own. */
 export function WorkingLabel({ text, className = '' }: { text: string; className?: string }) {
-  return <span className={`app-sidebar__label is-working${className === '' ? '' : ` ${className}`}`}>
-    {text}<span className="app-sidebar__shimmer" aria-hidden="true"><span>{text}</span></span>
-  </span>;
+  return <span className={`app-sidebar__label is-working${className === '' ? '' : ` ${className}`}`}>{text}</span>;
 }
 
 export type NavRowProps = {
@@ -67,6 +66,7 @@ function RowButton({ label, icon, active, disabled, working, title, detail, badg
     >
       <span aria-hidden="true">{icon}</span>
       {detail ? <span className="nav-row__body">{name}<span className="nav-row__detail">{detail}</span></span> : name}
+      {working && <span className="sh-spinner is-spinning app-sidebar__working" aria-hidden="true"><LoaderCircle size={14} /></span>}
       {meta !== undefined && <span className="app-sidebar__meta" aria-hidden="true">{meta}</span>}
       {badge !== undefined && <span className="app-sidebar__badge" aria-hidden="true">{badge.count}</span>}
     </button>

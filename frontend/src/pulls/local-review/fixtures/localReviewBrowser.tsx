@@ -229,7 +229,7 @@ async function pendingThreadResponse(): Promise<void> {
           'A running response must use a light sweep instead of the long status message');
         const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
         const footer = card.querySelector<HTMLElement>('.lrc__foot');
-        assert(getComputedStyle(progress, '::before').animationName === (reducedMotion ? 'none' : 'pr-local-review-sweep')
+        assert(getComputedStyle(progress, '::before').animationName === (reducedMotion ? 'none' : 'skeleton-pulse')
           && progress.clientWidth === footer?.clientWidth && progress.clientHeight === footer?.clientHeight,
         'The response indicator must fill the footer background and respect reduced motion');
       }

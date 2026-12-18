@@ -14,35 +14,35 @@
 /* One 44px bar over both panes; each half draws its own part and they share the bottom rule. */
 .agt-screen-head.is-topbar,
 .tb-panel { height: 44px; min-height: 44px; box-sizing: border-box; border-bottom: var(--divider-width) solid var(--border); }
-.agt-screen-head.is-topbar { padding: 0 10px 0 8px; gap: 4px; }
-.agt-screen-head.is-topbar .agt-screen-head__title { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; gap: 6px; overflow: visible; }
+.agt-screen-head.is-topbar { padding: 0 var(--space-2-5) 0 var(--space-2); gap: var(--space-1); }
+.agt-screen-head.is-topbar .agt-screen-head__title { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; gap: var(--space-1-5); overflow: visible; }
 
-.tb-repo { display: inline-flex; flex: 0 4 auto; min-width: 46px; max-width: 160px; align-items: center; gap: 6px; margin-left: 4px; color: var(--muted-foreground); font-size: 14px; }
+.tb-repo { display: inline-flex; flex: 0 4 auto; min-width: 46px; max-width: 160px; align-items: center; gap: var(--space-1-5); margin-left: var(--space-1); color: var(--muted-foreground); font-size: var(--ui-font-size); }
 .tb-repo > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 button.tb-repo { min-height: 28px; padding: 0; border: 0; background: none; }
 button.tb-repo:hover { color: var(--foreground); }
 button.tb-repo:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .tb-slash { flex: none; color: var(--muted-foreground); }
-.tb-title-host { position: relative; display: inline-flex; flex: 0 1 auto; min-width: 40px; margin-left: -4px; }
+.tb-title-host { position: relative; display: inline-flex; flex: 0 1 auto; min-width: 40px; margin-left: calc(-1 * var(--space-1)); }
 /* The host carries the pull-in: a negative margin on the button itself came off its width and cut the title's last letters. */
 .tb-title-host > .tb-title { margin-left: 0; }
-.tb-title { display: inline-flex; min-width: 40px; max-width: 100%; height: 28px; align-items: center; gap: 4px; margin-left: -4px; padding: 0 4px 0 6px; overflow: hidden; border: 0; border-radius: var(--radius-sm); background: none; color: var(--foreground); font: inherit; font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); }
+.tb-title { display: inline-flex; min-width: 40px; max-width: 100%; height: 28px; align-items: center; gap: var(--space-1); margin-left: calc(-1 * var(--space-1)); padding: 0 var(--space-1) 0 var(--space-1-5); overflow: hidden; border: 0; border-radius: var(--radius-sm); background: none; color: var(--foreground); font: inherit; font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); }
 .tb-title > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tb-title > svg { flex: none; width: 16px; height: 16px; color: var(--muted-foreground); }
 .tb-title.is-provisional > span { color: var(--muted-foreground); }
 button.tb-title:hover, button.tb-title[aria-expanded="true"] { background: var(--accent); }
 button.tb-title:focus-visible { outline: none; box-shadow: 0 0 0 2px color-mix(in oklab, var(--ring) 50%, transparent); }
-.tb-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; display: flex; width: 220px; flex-direction: column; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--popover); box-shadow: var(--shadow-xl); }
+.tb-menu { position: absolute; top: calc(100% + var(--space-1-5)); left: 0; z-index: 30; display: flex; width: 220px; flex-direction: column; padding: var(--space-1); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--popover); box-shadow: var(--shadow-xl); }
 .tb-menu[hidden] { display: none; }
-.tb-menu > button { display: flex; height: 28px; align-items: center; padding: 0 10px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--foreground); font: var(--menu-font); text-align: left; cursor: pointer; }
+.tb-menu > button { display: flex; height: 28px; align-items: center; padding: 0 var(--space-2-5); border: 0; border-radius: var(--radius-sm); background: none; color: var(--foreground); font: var(--menu-font); text-align: left; cursor: pointer; }
 .tb-menu > button:hover:not([aria-disabled="true"]), .tb-menu > button:focus-visible { outline: none; background: var(--accent); }
 .tb-menu > button[aria-disabled="true"] { color: var(--muted-foreground); cursor: default; }
-.tb-menu > hr { height: 1px; margin: 4px 6px; border: 0; background: var(--border); }
+.tb-menu > hr { height: 1px; margin: var(--space-1) var(--space-1-5); border: 0; background: var(--border); }
 
 /* Every state: a spinner while something runs, a dot when it waits or rests, a mark when it ended. */
-.tb-state { display: inline-flex; flex: 0 1 auto; min-width: 0; max-width: 230px; height: 20px; align-items: center; gap: 4px; padding: 0 8px; border-radius: 9999px; font-size: 12px; line-height: 1; }
+.tb-state { display: inline-flex; flex: 0 1 auto; min-width: 0; max-width: 230px; height: 20px; align-items: center; gap: var(--space-1); padding: 0 var(--space-2); border-radius: var(--radius-full); font-size: var(--font-size-sm); line-height: 1; }
 .tb-state > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.tb-state > i { flex: none; width: 6px; height: 6px; border-radius: 4px; background: currentColor; }
+.tb-state > i { flex: none; width: 6px; height: 6px; border-radius: var(--radius-sm); background: currentColor; }
 .tb-state > svg { flex: none; width: 12px; height: 12px; }
 .tb-state.is-running { color: var(--info-text); background: var(--info-subtle); }
 .tb-state.is-approval, .tb-state.is-waiting { color: var(--warning-text); background: var(--warning-subtle); }
@@ -50,7 +50,7 @@ button.tb-title:focus-visible { outline: none; box-shadow: 0 0 0 2px color-mix(i
 .tb-state.is-connecting, .tb-state.is-closing, .tb-state.is-completed { color: var(--foreground); background: var(--muted); }
 .tb-state.is-failed, .tb-state.is-blocked { color: var(--destructive); background: var(--destructive-subtle); }
 /* Split marks: this task waits on a fix, the tasks it split off, or the task it was split from. */
-.tb-split { display: inline-flex; flex: none; min-width: 0; max-width: 230px; height: 20px; align-items: center; gap: 4px; padding: 0 8px; border: 0; border-radius: 9999px; background: var(--muted); color: var(--foreground); font: inherit; font-size: 12px; line-height: 1; }
+.tb-split { display: inline-flex; flex: none; min-width: 0; max-width: 230px; height: 20px; align-items: center; gap: var(--space-1); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-full); background: var(--muted); color: var(--foreground); font: inherit; font-size: var(--font-size-sm); line-height: 1; }
 button.tb-split { cursor: pointer; }
 button.tb-split:hover { background: var(--accent); }
 .tb-split > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -61,22 +61,22 @@ button.tb-split:hover { background: var(--accent); }
 .tb-state__spin { animation: sh-spin 1.4s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .tb-state__spin { animation: none; } }
 
-.tb-panel { display: flex; flex: none; min-width: 0; align-items: center; gap: 4px; padding: 0 6px; }
+.tb-panel { display: flex; flex: none; min-width: 0; align-items: center; gap: var(--space-1); padding: 0 var(--space-1-5); }
 .tb-task { display: flex; flex-flow: row-reverse wrap; flex: none; border-bottom: var(--divider-width) solid var(--border); }
-.tb-task .tb-panel { flex: 1 0 min(100%, 244px); flex-wrap: wrap; height: auto; min-height: calc(44px - var(--divider-width)); padding-block: 2px; border-bottom: 0; }
+.tb-task .tb-panel { flex: 1 0 min(100%, 244px); flex-wrap: wrap; height: auto; min-height: calc(44px - var(--divider-width)); padding-block: var(--space-0-5); border-bottom: 0; }
 .tb-task .rel-switcher-host { max-width: 100%; }
 .tb-task .tb-pr { overflow: hidden; }
 .agt-panel > .pull-detail__views { flex: none; font-size: var(--ui-font-size); }
-.tb-view { position: relative; display: inline-flex; flex: none; min-width: var(--control-height); height: var(--control-height); align-items: center; justify-content: center; gap: 4px; padding: 0 8px; border: 0; border-radius: var(--control-radius); background: none; color: var(--action-foreground); font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.tb-view { position: relative; display: inline-flex; flex: none; min-width: var(--control-height); height: var(--control-height); align-items: center; justify-content: center; gap: var(--space-1); padding: 0 var(--space-2); border: 0; border-radius: var(--control-radius); background: none; color: var(--action-foreground); font: inherit; font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; cursor: pointer; }
 .tb-view > svg { width: 16px; height: 16px; }
 .tb-view:hover:not([aria-disabled="true"]) { color: var(--foreground); background: var(--fill); }
 .tb-view[aria-selected="true"] { color: var(--foreground); background: var(--selection-fill); }
 .tb-view[aria-disabled="true"] { opacity: 0.4; cursor: default; }
 .tb-view:focus-visible { outline: none; box-shadow: 0 0 0 2px color-mix(in oklab, var(--ring) 50%, transparent); }
-.tb-sep { flex: none; width: 1px; height: 18px; margin: 0 4px; background: var(--border); }
+.tb-sep { flex: none; width: 1px; height: 18px; margin: 0 var(--space-1); background: var(--border); }
 .tb-gap { flex: 1 1 0; min-width: 0; }
 .tb-reviewer__count { color: var(--warning-text); }
-.tb-dot { position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 4px; box-shadow: 0 0 0 2px var(--background); }
+.tb-dot { position: absolute; top: var(--space-1-5); right: var(--space-1-5); width: 7px; height: 7px; border-radius: var(--radius-sm); box-shadow: 0 0 0 2px var(--background); }
 .tb-dot.is-reviewing { background: var(--info); }
 .tb-dot.is-failed { background: var(--destructive); }
 /* Reserve space for Close so revealing it never shifts the next tab. */
@@ -86,14 +86,14 @@ button.tb-split:hover { background: var(--accent); }
 .tb-extra > .tb-view:is(:hover, [aria-selected="true"]) { background: none; }
 /* The pull request bar's slot for those views: display: contents puts them in the bar's own row. */
 .tb-slot { display: contents; }
-.tb-extra__close { display: grid; place-items: center; visibility: hidden; width: 20px; height: 20px; margin: 0 6px 0 -4px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted-foreground); cursor: pointer; }
+.tb-extra__close { display: grid; place-items: center; visibility: hidden; width: 20px; height: 20px; margin: 0 var(--space-1-5) 0 calc(-1 * var(--space-1)); padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted-foreground); cursor: pointer; }
 .tb-extra__close > svg { width: 14px; height: 14px; }
 .tb-extra:is(.is-active, :hover, :focus-within) > .tb-extra__close { visibility: visible; }
 .tb-extra__close:hover { color: var(--foreground); background: var(--fill); }
 
 /* Rows under the bar (the Changes toolbar), and the PR controls that ride in the bar itself. */
-.tb-subrow { display: flex; flex: none; height: 40px; min-width: 0; align-items: center; gap: 6px; padding: 0 6px 0 10px; box-sizing: border-box; border-bottom: 1px solid var(--border); font-size: 14px; }
-.tb-pr { display: inline-flex; flex: 0 1 auto; min-width: 0; height: 34px; align-items: center; gap: 6px; padding: 0 8px; color: var(--foreground); font-size: 14px; font-variant-numeric: tabular-nums; }
+.tb-subrow { display: flex; flex: none; height: 40px; min-width: 0; align-items: center; gap: var(--space-1-5); padding: 0 var(--space-1-5) 0 var(--space-2-5); box-sizing: border-box; border-bottom: 1px solid var(--border); font-size: var(--ui-font-size); }
+.tb-pr { display: inline-flex; flex: 0 1 auto; min-width: 0; height: 34px; align-items: center; gap: var(--space-1-5); padding: 0 var(--space-2); color: var(--foreground); font-size: var(--ui-font-size); font-variant-numeric: tabular-nums; }
 .tb-pr > svg { flex: none; width: 16px; height: 16px; }
 .tb-pr.is-open > svg { color: var(--success-text); }
 .tb-pr.is-draft > svg { color: var(--draft); }
@@ -102,14 +102,14 @@ button.tb-split:hover { background: var(--accent); }
 .tb-pr.is-none { color: var(--muted-foreground); white-space: nowrap; }
 .tb-pr.is-none > svg { color: var(--muted-foreground); }
 /* The Changes row grows to a second line in a narrow panel instead of pushing its controls off the edge. */
-.tb-subrow.pull-detail__changes-tools { position: relative; height: auto; min-height: 40px; flex-wrap: wrap; padding-block: 4px; }
+.tb-subrow.pull-detail__changes-tools { position: relative; height: auto; min-height: 40px; flex-wrap: wrap; padding-block: var(--space-1); }
 .tb-icon .sh-spinner svg { width: 16px; height: 16px; }
 /* The task half's Back, panel toggle, overview and zoom buttons match the panel half's. */
 .agt-screen-head.is-topbar .agt-headbtn { height: 34px; min-width: 34px; border-radius: var(--radius-md); }
 .agt-screen-head.is-topbar .agt-headbtn:not(:disabled) { color: var(--foreground); }
 .agt-screen-head.is-topbar .agt-headbtn > svg { width: 16px; height: 16px; }
 /* Renaming shares the row with the state chip instead of pushing it out of the bar. */
-.agt-screen-head.is-topbar .agt-title-edit { flex: 1 1 auto; width: auto; min-width: 80px; height: 28px; box-sizing: border-box; font-size: 14px; }
+.agt-screen-head.is-topbar .agt-title-edit { flex: 1 1 auto; width: auto; min-width: 80px; height: 28px; box-sizing: border-box; font-size: var(--ui-font-size); }
 
 /* The title bar owns actions. Views stay on their own row even when the page shares space with the browser. */
 /* The bar and the rows under it draw their own rules and insets; the old header's padding and rule would frame them twice. */
@@ -117,14 +117,14 @@ button.tb-split:hover { background: var(--accent); }
 /* Near the window's right edge, the related list opens leftward. */
 .pull-detail__bar .rel-popover { right: 0; left: auto; }
 /* Keep the PR number and menu arrow together, even when review actions need a second line. */
-.pull-detail__bar { flex-wrap: wrap; height: auto; padding-block: 4px; border-bottom: 0; }
+.pull-detail__bar { flex-wrap: wrap; height: auto; padding-block: var(--space-1); border-bottom: 0; }
 .pull-detail__bar .tb-title-host { flex: 1 1 92px; min-width: 92px; }
 .pull-detail__bar:not(:has(button, .tb-repo)) { display: none; }
 .pull-detail__bar .rel-switcher-host { flex-shrink: 0; }
 .pull-detail__bar .tb-title-host ~ .tb-gap { flex: none; }
 .tb-title__suffix { flex: none; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
-.tb-link { position: relative; display: inline-flex; flex: none; height: 34px; align-items: center; gap: 6px; padding: 0 10px; border: 0; border-radius: var(--radius-md); background: none; color: var(--foreground); font: inherit; font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); white-space: nowrap; cursor: pointer; }
+.tb-link { position: relative; display: inline-flex; flex: none; height: 34px; align-items: center; gap: var(--space-1-5); padding: 0 var(--space-2-5); border: 0; border-radius: var(--radius-md); background: none; color: var(--foreground); font: inherit; font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); white-space: nowrap; cursor: pointer; }
 .tb-link > svg { width: 16px; height: 16px; }
 .tb-link:hover { background: var(--fill); }
 .tb-link:focus-visible { outline: none; box-shadow: 0 0 0 2px color-mix(in oklab, var(--ring) 50%, transparent); }
-.tb-link > .tb-dot { top: 3px; right: 2px; }
+.tb-link > .tb-dot { top: 3px; right: var(--space-0-5); }

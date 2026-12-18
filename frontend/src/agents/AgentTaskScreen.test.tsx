@@ -248,7 +248,7 @@ describe('agent task layout', () => {
       'row-gap: var(--space-1)',
     ]));
     expect(declarations('.agt-compose.is-new-task .agt-compose__input')).toEqual(expect.arrayContaining([
-      'font-size: 14px',
+      'font-size: var(--ui-font-size)',
       'font-weight: 400',
     ]));
     expect(declarations('.agt-attach')).toEqual(expect.arrayContaining([
@@ -312,7 +312,7 @@ describe('agent task layout', () => {
   });
 
   it('positions the composer picker by surface, and names models the short way', () => {
-    expect(declarations('.agt-picker__card')).toContain('bottom: calc(100% + 8px)');
+    expect(declarations('.agt-picker__card')).toContain('bottom: calc(100% + var(--space-2))');
     expect(declarations('.agt-picker__card')).toContain('border-radius: var(--radius-xl)');
     // Every page docks its composer at the bottom, so the pickers open upward everywhere.
     expect(declarations('.agt-dock')).toEqual(expect.arrayContaining(['position: sticky', 'bottom: 0']));
@@ -653,7 +653,7 @@ describe('agent task side panel', () => {
     expect(renderBody(state)).not.toContain('agt-pr-chip');
     // The pill keeps its own width and ring; the dock's flex column would otherwise stretch it.
     expect(declarations('.agt-pr-chip')).toContain('align-self: flex-start');
-    expect(declarations('.agt-pr-chip')).toContain('border-radius: 9999px');
+    expect(declarations('.agt-pr-chip')).toContain('border-radius: var(--radius-full)');
     expect(declarations('.agt-pr-chip:focus-visible')).toContain('outline: 2px solid var(--ring)');
   });
 
@@ -1386,14 +1386,14 @@ describe('agent task detail', () => {
       .match(/<button[^>]*class="agt-turn__head"[^]*?<\/button>/)?.[0];
     const running = header(events.slice(0, 2));
     expect(running).toContain('Working for');
-    expect(running).toContain('class="app-sidebar__shimmer" aria-hidden="true"');
+    expect(running).toContain('is-working');
     expect(running).not.toContain('sh-spinner');
     const waiting = header(events.slice(0, -1));
     expect(waiting).toContain('Waiting on you');
-    expect(waiting).not.toContain('app-sidebar__shimmer');
+    expect(waiting).not.toContain('is-working');
     const finished = header(events);
     expect(finished).toContain('Worked for');
-    expect(finished).not.toContain('app-sidebar__shimmer');
+    expect(finished).not.toContain('is-working');
   });
 
   it('folds a finished turn to its plan and final answer and keeps the totals under the composer', () => {

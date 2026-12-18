@@ -28,10 +28,10 @@ import CliAccountsCard, { type CliAccountActions } from './CliAccountsCard';
 import { AgentModelControls, typeLabel, type ModelChoice } from './ModelsPage';
 import { Badge, SettingsCard, SettingsRow, Toggle } from './primitives';
 
-/** Every workspace page carries which workspace it edits, because the picker can point anywhere. */
-function Eyebrow({ workspace }: { workspace: WorkspaceDto }) {
+/** Every workspace page says under its title which workspace it edits, because the picker can point anywhere. */
+function WorkspaceLine({ workspace }: { workspace: WorkspaceDto }) {
   return (
-    <div className="setw-eyebrow">
+    <div className="setw-workspace-line">
       <RepoAvatar github={workspace.hostingServer.provider !== 'GITLAB'} owner={workspace.selectedOwner} repo={workspace.selectedRepo} size={17} radius={4} />
       <span>{workspace.selectedOwner}/{workspace.selectedRepo}</span>
     </div>
@@ -61,8 +61,8 @@ export function WorkspaceRepositoryPage({ workspace, settings, error, onUnlinkUp
 
   return (
     <div className="setw-page">
-      <Eyebrow workspace={workspace} />
       <h1>Repository</h1>
+      <WorkspaceLine workspace={workspace} />
       {error !== null && <div className="setw-error" role="alert">{error}</div>}
 
       <SettingsCard>
@@ -159,8 +159,8 @@ export function WorkspaceAgentsPage({
   const providers = (models?.providers ?? []).filter(provider => !isClaudeLane(provider.id) && !isCodexAccount(provider.id) && !isAntigravityAccount(provider.id));
   return (
     <div className="setw-page">
-      <Eyebrow workspace={workspace} />
       <h1>Model overrides</h1>
+      <WorkspaceLine workspace={workspace} />
       {error !== null && <div className="setw-error" role="alert">{error}</div>}
 
       <SettingsCard>
@@ -218,8 +218,8 @@ export function WorkspaceAdvancedPage({ workspace, busy, error, onUnwatch, onDel
 }) {
   return (
     <div className="setw-page">
-      <Eyebrow workspace={workspace} />
       <h1>Advanced</h1>
+      <WorkspaceLine workspace={workspace} />
       {error !== null && <div className="setw-error" role="alert">{error}</div>}
       <SettingsCard>
         <SettingsRow title="Unwatch workspace" subtitle="Moves it to Retired and keeps local data">

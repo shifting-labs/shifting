@@ -20,6 +20,7 @@ import type { AgentApprovalDecision, AgentApprovalDto, AgentHistoryPageDto, Agen
 import CherryPickTaskScreen from '../CherryPickTaskScreen';
 import { lifecycle } from './lifecycle';
 import { errorMessage } from '../../errorMessage';
+import '../../css/tokens.css';
 import '../../css/agents.css';
 import '../../css/commits.css';
 

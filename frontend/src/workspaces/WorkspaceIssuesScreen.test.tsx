@@ -131,7 +131,7 @@ describe('WorkspaceIssuesScreen', () => {
 
     expect(headingRule).toContain(':root .issue-overview .pr-description .markdown-body h3');
     expect(headingRule).toContain('border-bottom: 1px solid var(--border)');
-    expect(headingRule).toContain('font-size: 20px');
+    expect(headingRule).toContain('font-size: var(--font-size-h4)');
   });
 
   it('deduplicates participants and keeps the best avatar', () => {

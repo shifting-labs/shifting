@@ -672,7 +672,7 @@ export async function runMergeWhenReady(): Promise<string> {
   try {
     render(running, 'queue');
     await until(() => button('Merge when ready') !== undefined, 'A queue repository must offer Merge when ready while checks run');
-    assert(!button('Merge when ready')?.disabled && button('Merge when ready')?.classList.contains('is-primary'), 'Merge when ready is the one primary action');
+    assert(!button('Merge when ready')?.disabled && button('Merge when ready')?.dataset.variant === 'outline', 'Merge when ready is outlined: the header holds the one primary action');
     button('Merge when ready')?.click();
     button('Merge when ready')?.click();
     await settle();
@@ -1715,10 +1715,16 @@ export async function runAssignedPrActions(): Promise<string> {
       workspaceId={workspaceId} loading={false} contextError={null} existingTask={existingTask} review={existing} onRetryContext={() => {}}
       onNavigate={value => { route = value; }} />));
   };
+  const menuItem = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('.atn-menu__item')]
+    .find(item => item.querySelector('.atn-menu__text')?.textContent === name);
+  // One task action is filled; the other waits behind ⋯.
   const button = (name: string): HTMLButtonElement => {
-    const element = host.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
-    assert(element !== null, `Missing ${name}`);
-    return element;
+    const shown = host.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
+    if (shown !== null) return shown;
+    if (menuItem(name) === undefined) flushSync(() => host.querySelector<HTMLButtonElement>('button[aria-label="More"]')?.click());
+    const item = menuItem(name);
+    assert(item !== undefined, `Missing ${name}`);
+    return item;
   };
   const dialogButton = (name: string): HTMLButtonElement => {
     const element = [...host.querySelectorAll<HTMLButtonElement>('dialog button')].find(candidate => candidate.textContent === name);
@@ -1729,7 +1735,9 @@ export async function runAssignedPrActions(): Promise<string> {
     render(true);
     assert(host.querySelectorAll('button').length === 2, 'Own PRs offer distinct development and review tasks');
     assert(button('Development').textContent === 'Development' && button('Review').textContent === 'Review', 'Both task buttons have visible labels');
-    assert(host.querySelectorAll('.lucide-git-branch').length === 1 && host.querySelectorAll('.lucide-eye').length === 1, 'Development has the branch icon and Review the eye');
+    assert(host.querySelectorAll('[data-variant="default"]').length === 1 && host.querySelector('[data-variant="default"]')?.getAttribute('aria-label') === 'Development',
+      'Own PRs fill Development, the one primary action');
+    assert(button('Development').querySelector('.lucide-git-branch') !== null && button('Review').querySelector('.lucide-eye') !== null, 'Development has the branch icon and Review the eye');
     assert(host.querySelector('[data-assigned]') === null, 'Unassigned task actions stay neutral');
     assert(button('Development').disabled && button('Review').disabled, 'Opening either task requires a workspace');
     render(true, 'workspace');
@@ -1757,11 +1765,11 @@ export async function runAssignedPrActions(): Promise<string> {
     render(true, 'workspace', review, 'both', true);
     for (const theme of ['light', 'dark']) {
       host.style.colorScheme = theme;
-      const dots = ['Development', 'Review'].map(name => button(name).querySelector('[data-assigned]'));
-      assert(button('Review').querySelector('[data-assigned]') !== null && button('Review').getAttribute('aria-description') === 'Task assigned',
-        'An existing review has its own accessible assigned state');
-      assert(dots.every(dot => dot !== null && dot.getBoundingClientRect().width === 8 && getComputedStyle(dot).backgroundColor !== 'rgba(0, 0, 0, 0)'),
-        `Both assigned actions show a filled dot in ${theme} mode`);
+      const dot = button('Development').querySelector('[data-assigned]');
+      assert(button('Review').querySelector('.atn-menu__hint')?.textContent === 'Assigned',
+        'An existing review says so behind ⋯');
+      assert(dot !== null && dot.getBoundingClientRect().width === 8 && getComputedStyle(dot).backgroundColor !== 'rgba(0, 0, 0, 0)',
+        `The assigned action shows a filled dot in ${theme} mode`);
     }
     host.style.colorScheme = '';
     button('Review').click();

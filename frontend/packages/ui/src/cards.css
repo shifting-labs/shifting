@@ -46,7 +46,7 @@
 .card-actions {
   flex: none;
   display: none;
-  gap: 2px;
+  gap: var(--space-0-5);
 }
 
 :is(.card, .card-row):is(:hover, :focus-within) .card-actions {
@@ -59,7 +59,7 @@
 
 .card-age {
   flex: none;
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   color: var(--muted-foreground);
   white-space: nowrap;
 }
@@ -120,10 +120,10 @@
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 1px 8px;
-  border-radius: 9999px;
-  font-size: 12px;
+  gap: var(--space-1);
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-sm);
   white-space: nowrap;
 }
 
@@ -141,7 +141,7 @@
 .pill.is-purple { color: var(--merged-text); background: var(--merged-subtle); }
 
 .pill.is-outline {
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   border: 1px solid color-mix(in oklab, var(--warning) 40%, transparent);
   background: transparent;
   color: var(--foreground);
@@ -149,8 +149,8 @@
 
 /* A ticket's status as it moved: square, and struck through where it came from. */
 .pill.is-square {
-  padding: 1px 8px;
-  border-radius: 4px;
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-sm);
 }
 
 /* A status as a round mark, such as a step on a route. */
@@ -187,20 +187,20 @@
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .card-key {
   flex: none;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   color: var(--muted-foreground);
   white-space: nowrap;
 }
 
 /* The grey box a card quotes what happened in. */
 .card-box {
-  padding: 6px 8px;
+  padding: var(--space-1-5) var(--space-2);
   border-radius: var(--radius-md);
   background: var(--fill);
 }
@@ -208,7 +208,7 @@
 /* ── Rows ──
    One box of rows (ItemRow): Needs attention on both Homes, and Needs you and Activity on Circles. */
 .item-list {
-  margin-top: 6px;
+  margin-top: var(--space-1-5);
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -221,9 +221,9 @@
 .item-row {
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr) auto;
-  gap: 12px;
+  gap: var(--space-3);
   align-items: start;
-  padding: 10px 12px 10px 14px;
+  padding: var(--space-2-5) var(--space-3) var(--space-2-5) var(--space-3-5);
   background: var(--background);
   cursor: pointer;
 }
@@ -234,20 +234,20 @@
 
 .item-row__icon {
   display: flex;
-  padding-top: 2px;
+  padding-top: var(--space-0-5);
 }
 
 .item-row__title {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
 }
 
 .item-row__title > span:first-child {
   min-width: 0;
   overflow: hidden;
-  font-size: 14px;
+  font-size: var(--ui-font-size);
   line-height: 19px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -257,10 +257,10 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
-  margin-top: 4px;
+  gap: var(--space-1) var(--space-2);
+  margin-top: var(--space-1);
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   line-height: 18px;
 }
 
@@ -284,9 +284,9 @@
 .item-person {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
-  padding: 0 4px 0 0;
+  padding: 0 var(--space-1) 0 0;
   border: 0;
   border-radius: var(--radius-lg);
   background: transparent;
@@ -313,16 +313,16 @@ button.item-person:hover {
 /* The latest event, one line that unfolds what happened while it is hovered or the row has focus. */
 .item-row__latest {
   min-width: 0;
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 .item-row__latest-line {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   line-height: 16px;
 }
 
@@ -340,8 +340,8 @@ button.item-person:hover {
 /* White on the hovered row's grey, so the unfolded detail still reads as its own box. */
 .item-row__latest > .item-row__detail {
   display: none;
-  margin-top: 6px;
-  padding: 6px 8px;
+  margin-top: var(--space-1-5);
+  padding: var(--space-1-5) var(--space-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--card);
@@ -355,13 +355,13 @@ button.item-person:hover {
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 0 8px 0 6px;
+  gap: var(--space-1);
+  padding: 0 var(--space-2) 0 var(--space-1-5);
   border: 1px solid var(--border);
-  border-radius: 9999px;
+  border-radius: var(--radius-full);
   background: var(--muted);
   color: var(--foreground);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   line-height: 16px;
   white-space: nowrap;
 }

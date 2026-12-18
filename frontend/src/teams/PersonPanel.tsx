@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import { ArrowUpRight, Check, ChevronLeft, CircleCheck, CircleDot, Eye, GitMerge, GitPullRequest, MessageSquare, MessageSquareText, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Check, ChevronLeft, CircleCheck, CircleDot, Eye, GitMerge, GitPullRequest, MessageSquare, MessageSquareText, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import Avatar from '../Avatar';
 import { SourceIcon } from '../cards/Card';
@@ -128,7 +128,7 @@ export default function PersonPanel({ member, server, circles, backLabel, needs,
       </div>
 
       <div className="cir-label cir-label--row">Latest activity<span className="cir-spacer" />
-        <button type="button" className="cir-link" onClick={onAllActivity}>All activity →</button></div>
+        <button type="button" className="cir-link" onClick={onAllActivity}>All activity<ArrowRight size={14} aria-hidden="true" /></button></div>
       {recent.length === 0 ? <p className="cir-muted">No recorded activity in the {periodLabel.toLowerCase()}.</p>
         : <div className="cir-recent">{recent.map(event => <button type="button" key={event.id} className="cir-recent__row" onClick={() => { void openActivityLink(event.url); }}>
           <span className="cir-recent__icon">{KIND_ICONS[event.kind]}</span>

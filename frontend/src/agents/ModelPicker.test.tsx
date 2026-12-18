@@ -65,7 +65,7 @@ describe('model picker', () => {
     expect(list).toContain('role="listbox"');
     // The lane heads its list, as the reference harness heads its models with the provider's name.
     expect(list).toContain('<div class="agt-picker__heading">Codex</div>');
-    expect(list).toMatch(/<button[^>]*class="agt-picker__row is-current"[^>]*aria-selected="true"[^>]*>5\.6 Sol<span class="agt-picker__check"/);
+    expect(list).toMatch(/<button[^>]*class="agt-picker__row is-current"[^>]*aria-selected="true"[^>]*>5\.6 Sol<svg[^>]*class="lucide lucide-check agt-picker__check"/);
     expect(list).toContain('>5.3 Codex Spark</button>');
     expect(list).not.toContain('Reliable.');
   });
@@ -83,7 +83,7 @@ describe('model picker', () => {
     const efforts = renderToStaticMarkup(
       <ModelPickerCard view="effort" models={MODELS} selectedModel="gpt-5.6-sol" selectedEffort="medium" onSelect={() => {}} onView={() => {}} />);
     expect(efforts).toContain('<div class="agt-picker__heading">Effort</div>');
-    expect(efforts).toMatch(/class="agt-picker__row is-current"[^>]*aria-selected="true"[^>]*>Medium<span class="agt-picker__check"/);
+    expect(efforts).toMatch(/class="agt-picker__row is-current"[^>]*aria-selected="true"[^>]*>Medium<svg[^>]*class="lucide lucide-check agt-picker__check"/);
     expect(efforts).toContain('>Extra high</button>');
     expect(efforts.match(/role="option"/g)).toHaveLength(5);
   });

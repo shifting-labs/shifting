@@ -59,13 +59,9 @@ export async function run() {
   snapshot = [task]; await refresh();
   const row = () => host.querySelector<HTMLButtonElement>('.app-sidebar__running-item');
   assert(row()?.getAttribute('aria-label')?.includes('Running'), 'Running task should appear');
-  const shimmer = row()?.querySelector('.app-sidebar__shimmer');
   const running = element('.app-sidebar__running-status', host);
-  assert(running.getAttribute('aria-label') === 'Running' && shimmer !== null && shimmer !== undefined, 'A running task has a static alternative to the shimmer');
-  assert(running.checkVisibility() === window.matchMedia('(prefers-reduced-motion: reduce)').matches && shimmer.checkVisibility() !== running.checkVisibility(),
-    'Exactly one running signal is visible with either motion preference');
-  assert(getComputedStyle(shimmer).animationName === 'app-sidebar-shimmer'
-    && getComputedStyle(shimmer.firstElementChild as Element).animationName === 'app-sidebar-shimmer-text', 'The shimmer should run on transforms only');
+  assert(running.getAttribute('aria-label') === 'Running' && running.checkVisibility(), 'A running task shows its running status in either motion preference');
+  assert(row()?.querySelector('.app-sidebar__shimmer') === null, 'No light sweeps across a running name');
   row()?.click();
   assert(window.location.hash === '#/workspaces/ws-2/tasks/agent/one', 'Click should navigate to the owning workspace');
   const button = host.querySelector<HTMLButtonElement>('[aria-controls="working-tasks"]');

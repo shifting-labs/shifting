@@ -13,12 +13,7 @@
  */
 import { Button } from '@shifting/ui/slate';
 import { Fragment, createContext, useContext, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
-import {
-  AlarmClock, ArrowUpRight, Ban, CalendarCheck, CalendarClock, CalendarPlus, CheckCheck, CircleCheck, CircleDot, Clock, Crosshair, EyeOff, Flag, GitBranch, GitCompareArrows,
-  GitMerge, GitPullRequest, GitPullRequestArrow, GitPullRequestClosed, GitPullRequestDraft, ListEnd, ListPlus, Mail, MessageSquare, MessageSquarePlus,
-  MessageSquareReply, Pencil, Play, RefreshCw, RotateCw, ScrollText, Send, ShieldCheck, Sparkles, SquareLibrary, SquarePlus, Tag, TriangleAlert, Undo2, UserPlus,
-  Wrench, type LucideIcon,
-} from 'lucide-react';
+import { AlarmClock, ArrowDown, ArrowUpRight, Ban, CalendarCheck, CalendarClock, CalendarPlus, CheckCheck, CircleCheck, CircleDot, Clock, Crosshair, EyeOff, Flag, GitBranch, GitCompareArrows, GitMerge, GitPullRequest, GitPullRequestArrow, GitPullRequestClosed, GitPullRequestDraft, ListEnd, ListPlus, Mail, MessageSquare, MessageSquarePlus, MessageSquareReply, Pencil, Play, RefreshCw, RotateCw, ScrollText, Send, ShieldCheck, Sparkles, SquareLibrary, SquarePlus, Tag, TriangleAlert, Undo2, UserPlus, Wrench, type LucideIcon } from 'lucide-react';
 import { errorMessage } from '../errorMessage';
 import { renderMarkdown } from '../agents/markdown';
 import PickedText from '../agents/PickedText';
@@ -302,7 +297,7 @@ function Receipt({ item, ended, onOpen, onSettings, onUndo }: {
     <div className={`assistant-receipt${outcome === 'DONE' ? '' : ' is-refused'}`} title={tip}>
       <Icon className="assistant-receipt__icon" size={14} aria-hidden="true" />
       <div className="assistant-receipt__text">
-        <span className="assistant-receipt__lead">{item.text}</span>{detail !== null && ` · ${detail}`}{fix === 'BUTTONS' && <span aria-hidden="true"> ↓</span>}
+        <span className="assistant-receipt__lead">{item.text}</span>{detail !== null && ` · ${detail}`}{fix === 'BUTTONS' && <ArrowDown className="assistant-receipt__down" size={12} aria-hidden="true" />}
       </div>
       {turnId !== null && !ended && <StopButton turnId={turnId} />}
       {fix === 'SETTINGS' && <Button variant="outline" size="sm" type="button" className="assistant-button" onClick={() => onSettings('features')}>Settings</Button>}

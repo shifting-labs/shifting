@@ -386,7 +386,7 @@ describe('overflow menu', () => {
 
   it('lays the menu out over the list instead of inside a clipped strip', () => {
     expect(declarations('.pulls-filter-menu')).toEqual(expect.arrayContaining([
-      'position: absolute', 'width: 218px', 'border: 1px solid var(--border)', 'border-radius: var(--radius-lg)', 'padding: 4px',
+      'position: absolute', 'width: 218px', 'border: 1px solid var(--border)', 'border-radius: var(--radius-lg)', 'padding: var(--space-1)',
     ]));
     expect(declarations('.pulls-toolbar__filters')).toContain('position: relative');
     expect(properties('.pulls-toolbar__filters')).not.toContain('overflow');
@@ -407,7 +407,7 @@ describe('the strip never overflows its row', () => {
     );
     expect(properties('.pulls-tab[aria-selected=\'true\']')).not.toContain('font-weight');
     expect(declarations('.pulls-tab')).toEqual(
-      expect.arrayContaining(['flex: none', 'padding: 4px 8px', 'border-radius: var(--radius-sm)', 'font-size: var(--ui-font-size)', 'font-weight: var(--font-weight-medium)']),
+      expect.arrayContaining(['flex: none', 'padding: var(--space-1) var(--space-2)', 'border-radius: var(--radius-sm)', 'font-size: var(--ui-font-size)', 'font-weight: var(--font-weight-medium)']),
     );
   });
 
@@ -421,7 +421,7 @@ describe('the strip never overflows its row', () => {
   });
 
   it('lets the search input fill the row and shrink with the pane', () => {
-    expect(declarations('.pulls-search')).toEqual(expect.arrayContaining(['display: flex', 'gap: 8px']));
+    expect(declarations('.pulls-search')).toEqual(expect.arrayContaining(['display: flex', 'gap: var(--space-2)']));
     expect(declarations('.pulls-search input')).toEqual(expect.arrayContaining(['flex: 1', 'min-width: 0']));
   });
 });

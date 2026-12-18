@@ -194,7 +194,8 @@ export default function EpicView({ epic, workspaceId, repository, work, needsYou
   return (
     <section className="epic-view" aria-label={`Epic: ${epic.title}`}>
       <header className="epic-view__head">
-        <div className="epic-view__kicker">
+        <h1 className="epic-view__title">{epic.title}</h1>
+        <div className="epic-view__meta">
           <Pill tone="purple"><EpicGlyph />Epic</Pill>
           <span>Parent of work from Local, {provider} and Jira</span>
           <span className="item-row__sep">·</span>
@@ -202,7 +203,6 @@ export default function EpicView({ epic, workspaceId, repository, work, needsYou
             {source === null ? <LocalBadge /> : source.jira ? source.jira.key : `${source.repo} #${source.number}`}<ArrowUpRight size={12} aria-hidden="true" />
           </button>
         </div>
-        <h1 className="epic-view__title">{epic.title}</h1>
         {summary.total > 0 && (
           <div className="epic-progress" aria-hidden="true">
             <span className="is-done" style={{ width: widths.finished }} />

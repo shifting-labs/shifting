@@ -121,7 +121,7 @@ export default function SlackPagesSettings() {
     {error !== null && <div className="setw-error" role="alert">{error}</div>}
     <div className="sgs-body">
       <section className="sgs-workspaces" aria-label="Workspaces">
-        <div className="sgs-row"><h3>Workspaces</h3><span className="sgs-muted sgs-grow">{workspaces.length} signed in</span>
+        <div className="sgs-row"><h2>Workspaces</h2><span className="sgs-muted sgs-grow">{workspaces.length} signed in</span>
           <Button variant="outline" size="sm" type="button" disabled={checking}
             onClick={() => { setChecking(true); void window.bridge.checkSlack().then(read, cause => onError(message(cause))).finally(() => setChecking(false)); }}>
             <RotateCw size={14} aria-hidden="true" />{checking ? 'Checking…' : 'Check now'}
@@ -147,7 +147,7 @@ export default function SlackPagesSettings() {
         <p className="sgs-muted">A workspace with a Slack page is live. Others are checked on their schedule.</p>
       </section>
       <section className="sgs-detail" aria-label={workspace.name}>
-        <div className="sgs-row"><Tile name={workspace.name} /><h3>{workspace.name}</h3>{channels !== null && <span className="sgs-muted">{channels.length} channels</span>}</div>
+        <div className="sgs-row"><Tile name={workspace.name} /><h2>{workspace.name}</h2>{channels !== null && <span className="sgs-muted">{channels.length} channels</span>}</div>
         <div className="sgs-row sgs-wrap">
           <label className="sgs-row">DMs<ReachSelect label="DMs" value={workspace.dms} onPick={dms => change(workspace.team, { dms })} /></label>
           <label className="sgs-row">Multi-person DMs<ReachSelect label="Multi-person DMs" value={workspace.mpims} onPick={mpims => change(workspace.team, { mpims })} /></label>

@@ -192,7 +192,7 @@ export function TaskOverviewView({ tasks, repositories, providers, bridge, notic
       <div className="agt-overview__foot">
         <span><kbd className="agt-kbd">{'⌘\\'}</kbd> toggle overview</span>
         <span><kbd className="agt-kbd">esc</kbd> or a click outside · back to the current task</span>
-        <span><kbd className="agt-kbd">← ↑ ↓ →</kbd> select · <kbd className="agt-kbd">Enter</kbd> open · ✕ closes the task</span>
+        <span><kbd className="agt-kbd">← ↑ ↓ →</kbd> select · <kbd className="agt-kbd">Enter</kbd> open · <X size={12} aria-label="The close button" /> closes the task</span>
       </div>
     </div>
   );

@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { X } from 'lucide-react';
 import { forwardRef, useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ContributionDayDto, UserCommitDto } from './types';
@@ -161,7 +162,7 @@ const CommitPopover = forwardRef<HTMLDivElement, {
           onClick={onClose}
           aria-label="Close"
         >
-          ×
+          <X size={16} aria-hidden="true" />
         </button>
       </div>
       {state === 'loading' && (

@@ -16,7 +16,7 @@ import { Ellipsis } from 'lucide-react';
 import { Button } from '@shifting/ui/slate';
 import { ChoiceMenu } from './AttentionList';
 
-export type MoreChoice = { id: string; label: string; icon: ReactNode; hint: string; run: () => void };
+export type MoreChoice = { id: string; label: string; icon: ReactNode; hint: string; run: () => void; disabled?: boolean };
 
 /** What else a card can do, behind its "…", such as a queue card's Not interested, which keeps it out for a year. */
 export function MoreMenu({ options }: { options: MoreChoice[] }) {

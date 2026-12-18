@@ -24,14 +24,14 @@
 .growth-card {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 12px 12px 10px;
+  gap: var(--space-3-5);
+  padding: var(--space-3) var(--space-3) var(--space-2-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--popover);
 }
 
-.growth-area { display: flex; flex-direction: column; gap: 4px; }
+.growth-area { display: flex; flex-direction: column; gap: var(--space-1); }
 .growth-area.is-fading { opacity: 0.72; }
 
 .growth-area__head {
@@ -39,8 +39,8 @@
   min-width: 0;
   height: 20px;
   align-items: center;
-  gap: 8px;
-  font-size: 12px;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
 }
 
 .growth-area__path {
@@ -48,7 +48,7 @@
   flex: 0 1 auto;
   overflow: hidden;
   font-family: var(--font-mono, ui-monospace, Menlo, monospace);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -60,8 +60,8 @@
 .growth-columns {
   display: flex;
   align-items: flex-end;
-  gap: 2px;
-  padding-left: 28px;
+  gap: var(--space-0-5);
+  padding-left: var(--space-7);
 }
 
 .growth-column {
@@ -72,7 +72,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .growth-bar {
@@ -94,19 +94,19 @@
 
 .growth-months {
   display: flex;
-  gap: 2px;
-  margin-top: -10px;
-  padding: 4px 0 0 28px;
+  gap: var(--space-0-5);
+  margin-top: calc(-1 * var(--space-2-5));
+  padding: var(--space-1) 0 0 var(--space-7);
   border-top: 1px solid var(--border);
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
 }
 
 .growth-months > span { min-width: 0; overflow: hidden; white-space: nowrap; }
-.growth-empty { margin: 0; padding: 12px; border: 1px dashed var(--border); border-radius: var(--radius-lg); color: var(--muted-foreground); font-size: 12px; }
+.growth-empty { margin: 0; padding: var(--space-3); border: 1px dashed var(--border); border-radius: var(--radius-lg); color: var(--muted-foreground); font-size: var(--font-size-sm); }
 
-.medals { display: flex; flex-direction: column; gap: 8px; }
-.medals__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }
+.medals { display: flex; flex-direction: column; gap: var(--space-2); }
+.medals__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: var(--space-2); }
 
 .medal-card {
   position: relative;
@@ -114,10 +114,10 @@
   min-width: 0;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 18px 8px 10px;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-2) var(--space-2-5);
   border: 1px solid;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   color: var(--foreground);
   font: inherit;
   outline: 2px solid transparent;
@@ -125,39 +125,39 @@
   cursor: pointer;
 }
 
-.medal-card__new { position: absolute; top: 7px; right: 9px; color: var(--info-text); font-size: 12px; }
-.medal-card__name { display: flex; max-width: 100%; align-items: center; justify-content: center; gap: 6px; font-size: 12px; }
+.medal-card__new { position: absolute; top: 7px; right: 9px; color: var(--info-text); font-size: var(--font-size-sm); }
+.medal-card__name { display: flex; max-width: 100%; align-items: center; justify-content: center; gap: var(--space-1-5); font-size: var(--font-size-sm); }
 .medal-card__name > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.medal-card__latest { color: var(--foreground); font-size: 12px; }
-.medal-count { flex: none; padding: 0 6px; border-radius: 9px; font-size: 12px; font-variant-numeric: tabular-nums; line-height: 16px; }
+.medal-card__latest { color: var(--foreground); font-size: var(--font-size-sm); }
+.medal-count { flex: none; padding: 0 var(--space-1-5); border-radius: calc(var(--radius-lg) - 1px); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; line-height: 16px; }
 
 .medal-open {
   display: flex;
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--popover);
 }
 
-.medal-open__head { display: flex; min-width: 0; align-items: center; gap: 14px; padding: 12px 14px; }
-.medal-open__text { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 4px; }
-.medal-open__name { display: flex; align-items: center; gap: 8px; font-size: 16px; }
-.medal-open__about { color: var(--muted-foreground); font-size: 14px; line-height: 20px; text-wrap: pretty; }
+.medal-open__head { display: flex; min-width: 0; align-items: center; gap: var(--space-3-5); padding: var(--space-3) var(--space-3-5); }
+.medal-open__text { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: var(--space-1); }
+.medal-open__name { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-title); }
+.medal-open__about { color: var(--muted-foreground); font-size: var(--ui-font-size); line-height: 20px; text-wrap: pretty; }
 
 .medal-open__row {
   display: flex;
   min-width: 0;
   height: 34px;
   align-items: center;
-  gap: 10px;
-  padding: 0 14px;
+  gap: var(--space-2-5);
+  padding: 0 var(--space-3-5);
   border-top: 1px solid var(--border);
 }
 
-.medal-open__path { min-width: 0; flex: 1 1 0; overflow: hidden; font-family: var(--font-mono, ui-monospace, Menlo, monospace); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.medal-open__key { flex: none; color: var(--muted-foreground); font-size: 12px; }
-.medal-open__title { min-width: 0; flex: 2 1 0; overflow: hidden; color: var(--muted-foreground); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.medal-open__path { min-width: 0; flex: 1 1 0; overflow: hidden; font-family: var(--font-mono, ui-monospace, Menlo, monospace); font-size: var(--font-size-sm); text-overflow: ellipsis; white-space: nowrap; }
+.medal-open__key { flex: none; color: var(--muted-foreground); font-size: var(--font-size-sm); }
+.medal-open__title { min-width: 0; flex: 2 1 0; overflow: hidden; color: var(--muted-foreground); font-size: var(--ui-font-size); text-overflow: ellipsis; white-space: nowrap; }
 
 .medal-open__row.is-link {
   width: 100%;
@@ -178,13 +178,13 @@
 .medal-open__line {
   display: flex;
   align-items: center;
-  padding-right: 8px;
+  padding-right: var(--space-2);
   border-top: 1px solid var(--border);
 }
 
 .medal-open__line > .medal-open__row { min-width: 0; flex: 1 1 auto; border-top-width: 0; }
 .medal-open__row.is-link:hover .medal-open__title { color: var(--foreground); }
-.medal-open__date { width: 48px; flex: none; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
+.medal-open__date { width: 48px; flex: none; color: var(--muted-foreground); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; text-align: right; }
 
 /* The moment new medals arrive: over the whole window, as the design asks; Ack sends each medal to its slot on Home. */
 .medal-moment {
@@ -193,7 +193,7 @@
   inset: 0;
   display: grid;
   place-items: center;
-  background: rgb(0 0 0 / 45%);
+  background: var(--scrim);
   animation: medal-scrim 200ms ease both;
 }
 
@@ -204,66 +204,22 @@
   max-width: calc(100% - 32px);
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius-xl);
   background: var(--popover);
-  box-shadow: 0 30px 80px rgb(0 0 0 / 45%);
+  box-shadow: var(--shadow-lg);
   color: var(--foreground);
-  animation: medal-card-in 320ms cubic-bezier(.3, 1.4, .5, 1) both;
+  animation: medal-card-in 200ms ease-out both;
 }
 
 @keyframes medal-card-in { from { opacity: 0; transform: translateY(16px) scale(.96); } }
 
-.medal-moment__stage { position: relative; display: grid; height: 230px; place-items: center; overflow: hidden; }
-.medal-moment__fx { position: absolute; inset: 0; pointer-events: none; }
+.medal-moment__stage { position: relative; display: grid; height: 230px; place-items: center; overflow: hidden; background: var(--fill); }
+.medal-moment__medals { position: relative; display: flex; align-items: center; gap: var(--space-6); margin-top: var(--space-4); }
+.medal-moment__medal { display: grid; place-items: center; }
 
-.medal-moment__rays {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 560px;
-  height: 560px;
-  margin: -280px 0 0 -280px;
-  border-radius: 50%;
-  background: repeating-conic-gradient(rgb(255 255 255 / 12%) 0deg 7deg, transparent 7deg 22deg);
-  animation: medal-rays 18s linear infinite;
-}
-
-@keyframes medal-rays { to { transform: rotate(360deg); } }
-
-.medal-moment__spark {
-  position: absolute;
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  transform: rotate(45deg);
-  animation: medal-spark 1.6s ease-out infinite;
-}
-
-.medal-moment__spark.is-round { width: 10px; height: 10px; border-radius: 50%; transform: none; }
-
-@keyframes medal-spark { 0% { opacity: 0; scale: .2; } 30% { opacity: 1; scale: 1.25; } 100% { opacity: 0; scale: .6; } }
-
-.medal-moment__badge {
-  position: absolute;
-  top: 16px;
-  left: 50%;
-  padding: 4px 12px;
-  border-radius: 9999px;
-  font-size: 14px;
-  transform: translateX(-50%);
-  white-space: nowrap;
-  animation: medal-bob 1.8s ease-in-out infinite;
-}
-
-@keyframes medal-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -4px; } }
-
-.medal-moment__medals { position: relative; display: flex; align-items: center; gap: 26px; margin-top: 18px; }
-.medal-moment__medal { display: grid; place-items: center; animation: medal-in 480ms cubic-bezier(.3, 1.7, .5, 1) both; }
-
-@keyframes medal-in { from { opacity: 0; transform: scale(.3); } }
-
-.medal-moment__text { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 22px 4px; text-align: center; }
-.medal-moment__title { font-size: 18px; line-height: 24px; }
+.medal-moment__text { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-4) var(--space-5) var(--space-1); text-align: center; }
+.medal-moment__title { font-size: var(--font-size-xl); line-height: 24px; }
+.medal-moment__count { color: var(--muted-foreground); font-size: var(--ui-font-size); }
 .medal-moment__why {
   max-width: 100%;
   overflow: hidden;
@@ -272,17 +228,17 @@
   background: none;
   color: var(--muted-foreground);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--ui-font-size);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .medal-moment__why.is-link { cursor: pointer; }
 .medal-moment__why.is-link:hover { color: var(--info-text); text-decoration: underline; }
-.medal-moment__chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 4px; }
-.medal-moment__chip { display: inline-flex; height: 24px; align-items: center; gap: 6px; padding: 0 10px; border-radius: 12px; font-size: 12px; }
-.medal-moment__where { font-family: var(--font-mono, ui-monospace, Menlo, monospace); font-size: 12px; opacity: 0.8; }
-.medal-moment__actions { display: flex; justify-content: center; gap: 8px; padding: 18px 22px 22px; }
+.medal-moment__chips { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-1-5); margin-top: var(--space-1); }
+.medal-moment__chip { display: inline-flex; height: 24px; align-items: center; gap: var(--space-1-5); padding: 0 var(--space-2-5); border-radius: var(--radius-lg); font-size: var(--font-size-sm); }
+.medal-moment__where { font-family: var(--font-mono, ui-monospace, Menlo, monospace); font-size: var(--font-size-sm); opacity: 0.8; }
+.medal-moment__actions { display: flex; justify-content: center; gap: var(--space-2); padding: var(--space-4) var(--space-5) var(--space-5); }
 
 .medal-card:focus-visible {
   outline: 2px solid var(--primary);
@@ -292,11 +248,7 @@
 @media (prefers-reduced-motion: reduce) {
   .growth-bar,
   .medal-moment,
-  .medal-moment__card,
-  .medal-moment__rays,
-  .medal-moment__spark,
-  .medal-moment__badge,
-  .medal-moment__medal { animation: none; }
+  .medal-moment__card { animation: none; }
 
   
 }
@@ -305,11 +257,11 @@
 .milestone-list {
   display: flex;
   flex-direction: column;
-  padding: 2px 12px;
+  padding: var(--space-0-5) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--popover);
 }
 
-.milestone-list__row { height: 34px; gap: 10px; font-size: 12px; }
+.milestone-list__row { height: 34px; gap: var(--space-2-5); font-size: var(--font-size-sm); }
 .milestone-list__row + .milestone-list__row { border-top: 1px solid var(--border); }

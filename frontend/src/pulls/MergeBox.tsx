@@ -324,7 +324,7 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, confli
         <span className="merge-box__grow merge-box__quiet" title="GitHub didn't return this repository's merge settings">Merge settings unavailable</span>
         <button type="button" className="merge-box__icon" title="Try again" aria-label="Try again" onClick={() => setModeAttempt(value => value + 1)}><RotateCw aria-hidden="true" /></button>
       </>}
-      {action.kind === 'when-ready' && <Button size="sm" type="button" className="sh-btn is-primary" disabled={busy || scheduling !== null}
+      {action.kind === 'when-ready' && <Button variant="outline" size="sm" type="button" className="sh-btn" disabled={busy || scheduling !== null}
         title="Use GitHub auto-merge if available. Otherwise Shifting waits for checks to pass before queuing or rebasing and merging this commit."
         onClick={() => { void merge('when-ready'); }}>
         {scheduling === 'sending' ? <><span className="sh-spinner is-spinning"><LoaderCircle size={12} aria-hidden="true" /></span>{action.queue ? 'Enqueuing…' : 'Turning on auto-merge…'}</>
@@ -336,7 +336,7 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, confli
         <Button size="sm" type="button" className="sh-btn is-primary" disabled={busy} onClick={() => { void merge('default'); }}>Merge</Button>
         {/* Focus starts on Cancel, so a second Enter never merges by accident. */}
         <Button variant="outline" size="sm" type="button" className="sh-btn" autoFocus disabled={busy} onClick={() => setConfirming(false)}>Cancel</Button>
-      </> : <Button size="sm" type="button" className="sh-btn is-primary" disabled={busy} title={`Merge #${detail.number} into ${base}`} onClick={() => setConfirming(true)}>Merge</Button>)}
+      </> : <Button variant="outline" size="sm" type="button" className="sh-btn" disabled={busy} title={`Merge #${detail.number} into ${base}`} onClick={() => setConfirming(true)}>Merge</Button>)}
       {checkLocal && local?.state === 'STOPPED' && local.headSha === detail.headSha && <div role="status" className="merge-box__error">{local.message}</div>}
       {error !== null && <div role="alert" className="merge-box__error">{error}</div>}
     </div>}

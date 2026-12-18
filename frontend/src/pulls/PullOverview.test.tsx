@@ -18,7 +18,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { InlineReviewCommentDto, PullRequestDetailDto, PullRequestDto, PullTimelineCommentDto, PullTimelinePayloadDto } from '../types';
 import MarkdownBody, { markdownBlocks } from './MarkdownBody';
 import { canSubmitReview, EMPTY_TIMELINE_PAYLOAD as emptyPayload, isReviewRequestedForViewer, remotePullRequest } from './model';
-import PullOverview, { appendQuotedReply, canUpdateComment, commentedCodeLines, CommentEditor, DraftToggle, groupTimelineActivities, isViewerComment, ReviewThread, reviewThreadSuggestion, submitPullRequestComment, threadCodeLines, updateReviewThreadResolution } from './PullOverview';
+import PullOverview, { appendQuotedReply, canUpdateComment, commentedCodeLines, CommentEditor, groupTimelineActivities, overviewActions, useDraftToggle, isViewerComment, ReviewThread, reviewThreadSuggestion, submitPullRequestComment, threadCodeLines, updateReviewThreadResolution } from './PullOverview';
 import { applyViewerReaction, nextViewerReaction, submitPullReaction } from './PullReactions';
 import { displayedMetadataPickerOptions, MAX_UNSELECTED_PEOPLE_PICKER_OPTIONS, MetadataPicker, peoplePickerCandidates } from './PullMetadata';
 import MergeBox, { checkJobId, hasMergeConflicts, isAutoMergeEnabled, mergeAction, unresolvedReviewCount } from './MergeBox';
@@ -55,13 +55,16 @@ describe('PullOverview', () => {
     expect(mergeBoxMarkup(queued)).not.toContain('Removed from queue');
   });
 
-  it('offers the draft toggle only on open pull requests the viewer can change', () => {
-    const header = (value: PullRequestDetailDto, origin: PullRequestDto['origin'] = 'AUTHORED') =>
-      renderToStaticMarkup(<PullOverview pr={{ ...pullRequest(), origin }} detail={value} onRefresh={async () => {}} />);
-    expect(header({ ...detail(), draft: true })).toContain('Ready for review</button>');
-    expect(header({ ...detail(), draft: false })).toContain('Convert to draft</button>');
-    expect(header({ ...detail(), draft: false, state: 'closed' })).not.toContain('Convert to draft');
-    expect(header({ ...detail(), draft: true, viewerCanWrite: false }, 'OTHER')).not.toContain('Ready for review</button>');
+  it('offers the draft toggle only on open pull requests the viewer can change, behind the header\'s ⋯', () => {
+    expect(overviewActions('Draft', true, false)).toEqual(['draft', 'browser']);
+    expect(overviewActions('Open', true, false)).toEqual(['draft', 'browser']);
+    expect(overviewActions('Closed', true, false)).toEqual(['browser']);
+    expect(overviewActions('Draft', false, false)).toEqual(['browser']);
+    expect(overviewActions('Merged', true, true)).toEqual(['browser', 'learn', 'replay']);
+    expect(overviewActions('Closed', true, true)).toEqual(['browser', 'learn']);
+    const html = renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={detail()} onRefresh={async () => {}} />);
+    expect(html).toContain('aria-label="More"');
+    expect(html).not.toContain('Convert to draft');
   });
 
   it('opens the workspace on screen from the repository only when that workspace watches it', () => {
@@ -81,13 +84,15 @@ describe('PullOverview', () => {
     const onDetailUpdate = vi.fn();
     const onRefresh = vi.fn(async () => { expect(onDetailUpdate).toHaveBeenCalledOnce(); });
     vi.stubGlobal('window', { bridge: { markPrReadyForReview, convertPrToDraft } });
-    const captured: { click?: () => void } = {};
+    const captured: { click?: () => void; label?: string } = {};
     function Capture() {
-      const view = DraftToggle({ detail: { ...detail(), draft }, onDetailUpdate, onRefresh });
-      captured.click = view.props.children[0].props.onClick;
-      return view;
+      const view = useDraftToggle({ ...detail(), draft }, onDetailUpdate, onRefresh);
+      captured.click = view.choice.run;
+      captured.label = view.choice.label;
+      return null;
     }
     renderToStaticMarkup(<Capture />);
+    expect(captured.label).toBe(draft ? 'Ready for review' : 'Convert to draft');
     captured.click?.();
     await vi.waitFor(() => expect(onRefresh).toHaveBeenCalledOnce());
     expect(draft ? markPrReadyForReview : convertPrToDraft).toHaveBeenCalledWith('owner/repo', 42);
@@ -573,9 +578,8 @@ describe('PullOverview', () => {
     expect(html).toContain('main');
     expect(html).toContain('feature/overview');
     expect(html).toContain('class="pr-copy-button" aria-label="Copy head branch" title="Copy head branch"');
-    expect(html).toContain('aria-label="GitHub, open in browser" title="Open in browser"');
-    expect(html).toContain('lucide-external-link');
-    expect(html.indexOf('aria-label="GitHub, open in browser"')).toBeLessThan(html.indexOf('feature/overview'));
+    expect(html).toContain('aria-label="More"');
+    expect(html.indexOf('aria-label="More"')).toBeLessThan(html.indexOf('feature/overview'));
     expect(html.indexOf('added <span')).toBeLessThan(html.indexOf('changed the title from'));
     expect(html).toContain('src/Example.java:L12');
     expect(html).toContain('Resolved');

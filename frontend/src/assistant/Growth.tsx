@@ -39,8 +39,6 @@ const LEVEL_MEDALS: Partial<Record<MedalKind, Level>> = { contrib: 'contributor'
 const LEVEL_MILESTONES: Partial<Record<string, Level>> = { contributor: 'contributor', regular: 'regular', 'go-to': 'go_to' };
 const WEEK_MS = 7 * 86_400_000;
 /** Sparks around the pop-up's medals: where each sits from the middle, in a medal's hue. */
-const SPARKS: [number, number, MedalKind][] = [[-150, -70, 'first'], [140, -80, 'merge'], [-120, 62, 'contrib'], [160, 52, 'asked'], [-64, -92, 'regular'],
-  [76, 88, 'story'], [-184, 8, 'r50'], [190, -12, 'first']];
 
 // The backend's levels: Contributor at 10, Regular at 40, Go-to at 120 effort over all time once three people asked, which only the
 // backend knows, so a week is Go-to only when it gave the area that level.
@@ -333,20 +331,10 @@ export function useMedalMoment(growth: GrowthDto | null, see: () => Promise<void
     {open && createPortal(
       <div className="medal-moment" role="presentation">
         <div className="medal-moment__card" role="dialog" aria-modal="true" aria-labelledby="medal-moment-title">
-          <div className="medal-moment__stage" style={{ background: tint(shown[0], 22) }}>
-            <div className="medal-moment__fx" aria-hidden="true">
-              <span className="medal-moment__rays" />
-              {SPARKS.map(([x, y, kind], index) => (
-                <span key={index} className={`medal-moment__spark${index % 3 === 0 ? ' is-round' : ''}`}
-                  style={{ left: `calc(50% + ${x}px)`, top: `calc(50% + ${y}px)`, background: medalHue(kind), animationDelay: `${(index * 0.2) % 1.2}s` }} />
-              ))}
-              <span className="medal-moment__badge" style={{ background: MEDALS[shown[0]].chip, color: MEDALS[shown[0]].ink }}>
-                {kinds.length === 1 ? '1 new medal' : `${kinds.length} new medals`}
-              </span>
-            </div>
+          <div className="medal-moment__stage">
             <div className="medal-moment__medals">
               {shown.map((kind, index) => (
-                <span key={kind} className="medal-moment__medal" style={{ animationDelay: `${150 + index * 120}ms` }}>
+                <span key={kind} className="medal-moment__medal">
                   <Medal kind={kind} size={index === 0 ? 96 : 84} />
                 </span>
               ))}
@@ -354,6 +342,7 @@ export function useMedalMoment(growth: GrowthDto | null, see: () => Promise<void
           </div>
           <div className="medal-moment__text">
             <span id="medal-moment-title" className="medal-moment__title">{headline(fresh)}</span>
+            <span className="medal-moment__count">{kinds.length === 1 ? '1 new medal' : `${kinds.length} new medals`}</span>
             <Why earned={lead(fresh)} onOpen={target => { ack(); openTarget(target); }} />
             <div className="medal-moment__chips">
               {kinds.map(kind => {

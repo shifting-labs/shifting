@@ -5,8 +5,8 @@
  *
  *     http://www.apache.org/licenses/LICENSE-2.0
  */
-.issues-error { flex: 0 0 auto; background: var(--destructive-subtle); color: var(--destructive); padding: 8px 12px; font-size: var(--ui-font-size); }
-.issues-load-more { align-self: center; flex: none; margin: 8px; height: var(--control-height); padding: 0 10px; border: 0; border-radius: var(--control-radius); background: none; color: var(--foreground); font: var(--action-font); cursor: pointer; }
+.issues-error { flex: 0 0 auto; background: var(--destructive-subtle); color: var(--destructive); padding: var(--space-2) var(--space-3); font-size: var(--ui-font-size); }
+.issues-load-more { align-self: center; flex: none; margin: var(--space-2); height: var(--control-height); padding: 0 var(--space-2-5); border: 0; border-radius: var(--control-radius); background: none; color: var(--foreground); font: var(--action-font); cursor: pointer; }
 .issues-load-more:enabled:hover { background: var(--control-hover); }
 .issues-load-more:focus-visible, .issue-type-chip:focus-within { outline: 2px solid var(--ring); outline-offset: 1px; }
 .issues-load-more:disabled { color: var(--muted-foreground); cursor: wait; }
@@ -15,22 +15,22 @@
 .issues-row__state { color: var(--success-text); }
 .issues-row__state.is-quiet { color: var(--muted-foreground); }
 .issues-row__state.is-info { color: var(--info-text); }
-.issues-row .pull-row__labels > button { display: inline-flex; max-width: 100%; border: 0; border-radius: 9999px; background: none; padding: 0; cursor: pointer; }
+.issues-row .pull-row__labels > button { display: inline-flex; max-width: 100%; border: 0; border-radius: var(--radius-full); background: none; padding: 0; cursor: pointer; }
 .issues-row .pull-row__labels > button[aria-pressed="true"] { box-shadow: 0 0 0 1px var(--foreground); }
 .issues-row .pull-row__labels > button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .issues-row__stats { justify-content: space-between; }
-.issues-row__assignees { min-width: 0; overflow: hidden; color: var(--muted-foreground); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.issues-row__assignees { min-width: 0; overflow: hidden; color: var(--muted-foreground); font-size: var(--font-size-sm); text-overflow: ellipsis; white-space: nowrap; }
 
 .issues-detail .pull-detail__toolbar { justify-content: flex-end; }
 .issues-page--pane > .issues-detail { flex: 1; }
-.pr-overview.issue-overview { max-width: 1120px; padding: var(--space-6) var(--space-6) 56px; }
+.pr-overview.issue-overview { max-width: 1120px; padding: var(--space-6) var(--space-6) var(--space-14); }
 .issue-overview .pr-overview__branches strong { color: var(--foreground); font-weight: 500; }
 .issue-overview .pr-state svg { width: 16px; height: 16px; }
 .issue-overview .pr-state.is-closed { background: var(--merged); }
 .issue-conversation { min-width: 0; }
 .issue-comment .pr-reactions { padding-top: 0; }
-.issue-event .pr-bot { margin-left: 4px; }
-.issue-event [data-slot="label-chip"] { margin: 0 2px; vertical-align: 1px; }
+.issue-event .pr-bot { margin-left: var(--space-1); }
+.issue-event [data-slot="label-chip"] { margin: 0 var(--space-0-5); vertical-align: 1px; }
 .issues-activity-loading { color: var(--muted-foreground); }
 .issues-event-marker { display: grid; width: 24px; height: 24px; place-items: center; border: 1px solid var(--border); border-radius: 50%; background: var(--background); box-shadow: 0 0 0 4px var(--border); }
 .issue-type-chip { cursor: default; }
@@ -43,9 +43,9 @@
 .issue-type-chip select:disabled { color: var(--muted-foreground); opacity: 1; }
 
 .issues-row__select { display: block; width: 100%; border: 0; padding: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
-.issues-development-actions { display: inline-flex; flex: none; align-items: center; gap: 4px; }
+.issues-development-actions { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); }
 .issues-development-actions .pulls-toolbar-button[aria-pressed="true"],
 .issues-development-actions .pulls-toolbar-button[aria-pressed="true"]:hover { background: var(--accent); color: var(--foreground); }
-.issues-row__footer { display: flex; align-items: center; gap: 4px; }
+.issues-row__footer { display: flex; align-items: center; gap: var(--space-1); }
 .issues-row__footer .issues-row__select { width: auto; min-width: 0; }
-.issues-epic-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--muted-foreground); font-size: 12px; font-weight: 500; vertical-align: middle; }
+.issues-epic-badge { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-0-5) var(--space-1); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--muted-foreground); font-size: var(--font-size-sm); font-weight: 500; vertical-align: middle; }

@@ -59,7 +59,7 @@
   --brand-subtle: light-dark(oklch(0.97 0.03 160), oklch(0.76 0.17 155 / 12%));
   --brand-border: light-dark(oklch(0.85 0.08 160), oklch(0.76 0.17 155 / 40%));
   --success: light-dark(#1f883d, #238636);
-  --success-foreground: oklch(0.99 0 0);
+  --success-foreground: #ffffff;
   --success-text: light-dark(#1a7f37, oklch(0.78 0.14 145));
   --warning: oklch(0.8 0.16 75);
   --warning-foreground: oklch(0.25 0.06 60);
@@ -69,9 +69,11 @@
   --info-foreground: oklch(0.99 0 0);
   /* Site logos are drawn for light pages, so the disc behind one stays light in both themes. */
   --logo-surface: oklch(0.99 0 0);
+  /* Slate's inverse band: dark in both themes. */
+  --stage: light-dark(oklch(0.141 0.005 285.823), oklch(0.21 0.006 285.885));
   --info-text: light-dark(oklch(0.55 0.19 258), oklch(0.75 0.13 255));
   --merged: light-dark(#8250df, #8957e5);
-  --merged-foreground: oklch(0.99 0 0);
+  --merged-foreground: #ffffff;
   /* 0.52 keeps 4.5:1 on --merged-subtle, which 0.55 missed (4.37:1). */
   --merged-text: light-dark(oklch(0.52 0.2 300), oklch(0.75 0.15 300));
   --draft: light-dark(#6e7781, #6e7681);
@@ -80,12 +82,12 @@
   --closed-foreground: #ffffff;
   --label-gray: oklch(0.6 0.01 286);
   --label-blue: oklch(0.62 0.17 255);
-  --label-green: oklch(0.65 0.15 150);
-  --label-amber: oklch(0.75 0.15 75);
+  --label-green: light-dark(oklch(0.62 0.15 150), oklch(0.65 0.15 150));
+  --label-amber: light-dark(oklch(0.64 0.14 72), oklch(0.75 0.15 75));
   --label-red: oklch(0.62 0.2 25);
   --label-purple: oklch(0.6 0.2 300);
   --label-pink: oklch(0.66 0.19 350);
-  --label-teal: oklch(0.68 0.12 190);
+  --label-teal: light-dark(oklch(0.62 0.11 190), oklch(0.68 0.12 190));
   --chart-1: oklch(0.871 0.006 286.286);
   --chart-2: oklch(0.552 0.016 285.938);
   --chart-3: oklch(0.442 0.017 285.786);
@@ -167,10 +169,31 @@
   --action-font: var(--font-weight-medium) var(--ui-font-size)/20px var(--font-sans);
   --menu-font: var(--control-font);
 
+  /* Slate's 4px scale, with the half steps shadcn's components use. */
+  --space-0-5: 2px;
   --space-1: 4px;
+  --space-1-5: 6px;
   --space-2: 8px;
+  --space-2-5: 10px;
   --space-3: 12px;
+  --space-3-5: 14px;
   --space-4: 16px;
   --space-5: 20px;
   --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+  --space-9: 36px;
+  --space-10: 40px;
+  --space-11: 44px;
+  --space-12: 48px;
+  --space-14: 56px;
+  --space-16: 64px;
+  --space-20: 80px;
+  --space-24: 96px;
+  --space-32: 128px;
+  --radius-full: 9999px;
+  /* Slate's h4 and h3; the pull request title is 28px. */
+  --font-size-h4: 20px;
+  --font-size-h3: 24px;
+  --font-size-pr-title: 28px;
 }

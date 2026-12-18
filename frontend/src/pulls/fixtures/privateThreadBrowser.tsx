@@ -184,14 +184,14 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       await settle();
       const tab = host.querySelector<HTMLElement>('.pr-private-tab');
       assert(tab !== null && getComputedStyle(tab).width === '6px', `The tab is ${tab === null ? 'missing' : getComputedStyle(tab).width} wide`);
-      assert(chip()?.textContent === 'Local · 1 reply ↑', `The chip reads "${chip()?.textContent ?? ''}"`);
+      assert(chip()?.textContent === 'Local · 1 reply', `The chip reads "${chip()?.textContent ?? ''}"`);
     });
 
     await step('The branch-row icon hides and shows private threads, closing the forward card', async () => {
       const toggle = host.querySelector<HTMLButtonElement>('.pr-overview__branches > .pr-private-toggle');
       assert(toggle !== null, 'The private threads toggle must sit in the branch row');
       // Beside the metadata chips it took a line of its own once the labels filled the row.
-      assert(toggle.previousElementSibling?.getAttribute('aria-label') === 'GitHub, open in browser', 'The toggle must follow Open in browser');
+      assert(toggle.previousElementSibling?.classList.contains('ml-auto') === true, 'The toggle must start the row\'s right-hand actions');
       host.style.width = '640px';
       try {
         await settle();
@@ -374,7 +374,7 @@ async function sharesOneTalk(): Promise<string> {
   };
   try {
     flushSync(() => root.render(<Harness bridge={bridge} both />));
-    await until(() => host.querySelector('.pr-private-chip')?.textContent === 'Local · 2 replies ↑', 'The chip counts both agents’ answers');
+    await until(() => host.querySelector('.pr-private-chip')?.textContent === 'Local · 2 replies', 'The chip counts both agents’ answers');
     host.querySelector<HTMLButtonElement>('.pr-private-chip')?.click();
     await until(() => note() !== null, 'The thread opens with what would be shared');
     const lines = [...host.querySelectorAll('.pr-private-thread .lrc__msg, .pr-private-thread [class*="lrc__message"]')].map(line => line.textContent ?? '');

@@ -12,21 +12,21 @@
  * limitations under the License.
  */
 import { useAgentAvailability } from '../agents/availability';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { History } from 'lucide-react';
 import Toast from '../Toast';
 import { errorMessage } from '../errorMessage';
-import '../css/memory.css';
+import type { MoreChoice } from '../home/MoreMenu';
 
 /** Replay review: Agent Review twice on a merged pull request at the head its maintainers first reviewed, with memory and without. Nothing is posted. */
-export default function ReplayReviewButton({ workspaceId, repo, number }: { workspaceId: string; repo: string; number: number }) {
+export function useReplayReview(workspaceId: string | undefined, repo: string, number: number): { choice: MoreChoice | null; toast: ReactNode } {
   const availability = useAgentAvailability(workspaceId);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
-  const replay = async (): Promise<void> => {
+  const replay = async (id: string): Promise<void> => {
     setBusy(true);
     try {
-      const started = await window.bridge.startReviewReplay(workspaceId, { repo, number });
+      const started = await window.bridge.startReviewReplay(id, { repo, number });
       setToast({ id: Date.now(), text: `Replaying #${number} at ${started.head.slice(0, 7)} · 2 reviews · compare them in Memory` });
     }
     catch (cause) {
@@ -36,11 +36,9 @@ export default function ReplayReviewButton({ workspaceId, repo, number }: { work
       setBusy(false);
     }
   };
-  if (!availability.review) return null;
-  return <>
-    <button type="button" className="pr-learn" disabled={busy} onClick={() => void replay()}
-      title={`Starts 2 reviews of #${number} at the head its maintainers first reviewed, with memory and without · nothing is posted`}>
-      <History size={12} aria-hidden="true" />Replay review</button>
-    {toast !== null && <Toast key={toast.id} text={toast.text} onDismiss={() => setToast(null)} />}
-  </>;
+  return {
+    choice: workspaceId === undefined || !availability.review ? null : { id: 'replay', label: 'Replay review', icon: <History aria-hidden="true" />,
+      disabled: busy, hint: '', run: () => { void replay(workspaceId); } },
+    toast: toast !== null && <Toast key={toast.id} text={toast.text} onDismiss={() => setToast(null)} />,
+  };
 }

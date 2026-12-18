@@ -13,18 +13,18 @@
 .mw-home {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 .mw-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px;
+  gap: var(--space-0-5);
 }
 
 .mw-tab {
   min-height: var(--control-height-sm);
-  padding: 4px 10px;
+  padding: var(--space-1) var(--space-2-5);
   border: 0;
   border-radius: var(--control-radius);
   background: transparent;
@@ -52,7 +52,7 @@
   border-radius: var(--radius-md);
   box-shadow: none;
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   line-height: 16px;
 }
 
@@ -65,7 +65,7 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .mw-status {
@@ -93,14 +93,14 @@
   white-space: nowrap;
 }
 
-.mw-card__head .card-age { font-size: 12px; }
+.mw-card__head .card-age { font-size: var(--font-size-sm); }
 .mw-card__open { color: var(--muted-foreground); }
 
 .mw-card__title {
   display: -webkit-box;
   overflow: hidden;
   color: var(--foreground);
-  font-size: 14px;
+  font-size: var(--ui-font-size);
   font-weight: var(--font-weight-medium);
   line-height: 20px;
   overflow-wrap: anywhere;
@@ -111,9 +111,9 @@
 .mw-pr {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-inline: -8px;
-  padding: 6px 8px;
+  gap: var(--space-1);
+  margin-inline: calc(-1 * var(--space-2));
+  padding: var(--space-1-5) var(--space-2);
   border: 0;
   border-radius: var(--control-radius);
   background: transparent;
@@ -132,7 +132,7 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .mw-pr__icon { flex: none; color: var(--muted-foreground); }
@@ -167,7 +167,7 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .mw-run__spin {
@@ -191,16 +191,16 @@
 .mw-mark {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   height: var(--control-height-sm);
   box-sizing: border-box;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--control-radius);
   background: var(--warning-subtle);
   color: var(--warning-text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   cursor: pointer;
 }
 
@@ -210,7 +210,7 @@
   display: flex;
   min-height: 22px;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   color: var(--foreground);
 }
 
@@ -221,7 +221,7 @@
   display: inline-flex;
   align-items: center;
   height: var(--control-height-sm);
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--border);
   border-radius: var(--control-radius);
   background: var(--popover);
@@ -231,15 +231,15 @@
 }
 
 .mw-next__act:hover { background: var(--fill); }
-.mw-merge-action { display: flex; flex-direction: column; gap: 6px; }
+.mw-merge-action { display: flex; flex-direction: column; gap: var(--space-1-5); }
 
 .mw-merge {
   display: inline-flex;
   align-self: flex-start;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-height: var(--control-height-sm);
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--border);
   border-radius: var(--control-radius);
   background: transparent;
@@ -258,18 +258,18 @@
 
 .mw-filters {
   flex-wrap: wrap;
-  row-gap: 6px;
+  row-gap: var(--space-1-5);
 }
 
 .mw-select {
   height: var(--control-height-sm);
-  padding: 0 6px;
+  padding: 0 var(--space-1-5);
   border: 1px solid var(--border);
   border-radius: var(--control-radius);
   background: var(--background);
   color: var(--foreground);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-sm);
 }
 
 /* Keep the selectors together when the window bar has room for only the source tabs. */
