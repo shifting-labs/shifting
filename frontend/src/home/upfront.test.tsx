@@ -31,7 +31,7 @@ import { areaFolder } from './today';
 import { INITIAL_WINDOW, deadlineNext, decideGroup, decideQueue, holdChoices, isFyi, nextWindow, passedAfter, passedBefore, pinnedHead, queueHistory, shownTab, steppedQueue, targetKey,
   liveCard, sourcesOf, todayHead, todayProgress, upFrontQueue, updateKey, type WindowState } from './UpFront';
 import { receiptEvent, taskContext, timelineRows } from './DecisionTimeline';
-import { taskActivity } from './taskActivity';
+import { taskActivity, taskLog } from './taskActivity';
 import { workKey } from './decisionWork';
 import type { AttentionItem } from './attention';
 
@@ -212,6 +212,27 @@ describe('The whole queue', () => {
       { ...event(5), type: 'assistant_message', payload: { phase: 'FINAL', messageKind: 'ANSWER', text: 'Already in the task timeline.' } },
     ]);
     expect(rows.map(row => row.text)).toEqual(['1. Check callers', 'Two clients need the old name.', 'npm test · exit 0']);
+  });
+
+  it('lists the task log line by line for a question, naming reads, searches and failed commands', () => {
+    const event = (sequence: number, type: string, payload: unknown) => ({ type, payload,
+      schemaVersion: 2 as const, eventId: String(sequence), sequence, taskId: 'task', turnId: 'turn', occurredAt: '2026-11-24T10:00:00Z',
+      source: { providerThreadId: null, parentProviderThreadId: null, logicalAgentPath: null, providerTurnId: null, providerItemId: String(sequence), providerEventId: null },
+    }) as Parameters<typeof taskLog>[0][number];
+    const command = (argv: string[], exitCode: number, actions: unknown[]) =>
+      ({ state: 'COMPLETED', argv, output: '', exitCode, truncated: false, cwd: null, durationMs: 5, actions, description: null });
+    const lines = taskLog([
+      event(1, 'assistant_message', { phase: 'FINAL', messageKind: 'COMMENTARY', text: 'Checking the cache key.' }),
+      event(2, 'command', command(['cat', 'src/key.ts'], 0, [{ kind: 'READ', name: 'key.ts', path: 'src/key.ts', query: null }])),
+      event(3, 'command', command(['rg', 'lockfileHash'], 1, [{ kind: 'SEARCH', name: null, path: null, query: 'lockfileHash' }])),
+      event(4, 'command', command(['npm', 'test'], 1, [])),
+    ]);
+    expect(lines.map(({ kind, text, status, result }) => [kind, text, status, result])).toEqual([
+      ['message', 'Checking the cache key.', undefined, undefined],
+      ['read', 'src/key.ts', undefined, undefined],
+      ['search', '“lockfileHash”', 'failed', 'exit 1'],
+      ['command', 'npm test', 'failed', 'exit 1'],
+    ]);
   });
 
   it('previews the original and follow-up messages and the decision for the selected task only', () => {

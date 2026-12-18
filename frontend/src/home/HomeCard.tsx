@@ -12,8 +12,8 @@
  * limitations under the License.
  */
 import type { CSSProperties, ReactNode } from 'react';
-import { Check, CircleAlert, CircleCheck, CircleQuestionMark, CircleX, FolderPen, GitCommitHorizontal, MessageCircleQuestion, RotateCcw, Sparkle, TriangleAlert, type LucideIcon } from 'lucide-react';
-import { Button, Choice, ChoiceGroup, Timeline, TimelineItem } from '@shifting/ui/slate';
+import { Check, CircleAlert, CircleCheck, CircleQuestionMark, CircleX, FolderPen, GitCommitHorizontal, Loader, MessageCircleQuestion, MessageSquareText, RotateCcw, Sparkle, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { ActivityTimeline, Button, Choice, ChoiceGroup, DecisionRequest, QuestionContext, TimelineDecision, TimelineItem, type ContextLogLine } from '@shifting/ui/slate';
 import { clockTime } from './today';
 import Avatar from '../Avatar';
 import { useNow } from '../useNow';
@@ -52,31 +52,68 @@ export function CardHead({ kind, lead, source, tip, onOpen, children, meta }: {
 }
 
 /**
- * The item a decision card's activity ends in: who waits on the user and since when, the turn that asked, the Assistant's read of it, and
- * the answer step.
+ * The item a decision card's activity ends in: who waits on the user and since when, why it asks, and the answer step. Once the user
+ * answers, and while that answer waits with Undo or runs, the decision and the agent's next step stand in its place.
  */
-export type DecisionNow = { who: string; at: string; turnId: string | null; summary: string | null; body: ReactNode };
+export type DecisionNow = {
+  who: string; at: string; question: string;
+  /** Why it asks: the agent's own words before the question, or else the Assistant's read of the turn, which is signed. */
+  brief: { text: string; by?: string } | null;
+  /** Opens the task, the whole of its log. */
+  open?: () => void;
+  body: ReactNode;
+  answered?: { answer: string; own: boolean; recommended: boolean; left: number | null };
+};
 
-/** What waits on the user, with what led to it over the answer: the Assistant's summary, then the turn that asked. */
-export function DecisionNowItem({ now, context }: { now: DecisionNow; context?: ReactNode }) {
+/** One line of the task's log, as the question's context lists it. */
+export type DecisionLogLine = ContextLogLine;
+
+/** How long the agent has waited, as the question's context says it: "Dev agent is paused · 4 min". */
+function waited(who: string, at: string, now: number): string | undefined {
+  const minutes = Math.floor((now - Date.parse(at)) / 60_000);
+  if (!Number.isFinite(minutes) || minutes < 0) return undefined;
+  return `${who} is paused · ${minutes < 60 ? `${Math.max(minutes, 1)} min` : `${Math.floor(minutes / 60)} h`}`;
+}
+
+/**
+ * What waits on the user, as Slate's DecisionRequest: why it asks and what the task did just before, built from the task's log when the
+ * card shows and never saved, then the answers and actions. After Send it is the decision and the agent's next step.
+ */
+export function DecisionNowItem({ now, log = [], total }: { now: DecisionNow; log?: DecisionLogLine[]; total?: number }) {
+  const clock = useNow(true);
+  const { answered } = now;
+  if (answered !== undefined) {
+    return <>
+      <TimelineItem icon={answered.own ? <MessageSquareText /> : <CircleCheck />} tone="decision" actor="You"
+        action={answered.own ? 'answered in your own words' : 'decided'} time="now">
+        <TimelineDecision question={now.question} answer={answered.answer}
+          badge={answered.recommended ? <><Sparkle aria-hidden="true" />Recommended</> : undefined} />
+      </TimelineItem>
+      <TimelineItem icon={<Loader className="slate-spin" />} tone="running" actor={now.who}
+        action={answered.left === null ? 'is working on your answer' : `gets your answer in ${answered.left}s`} time="now" />
+    </>;
+  }
+  const context = <QuestionContext askedAt={now.at} log={log} total={total} onOpen={now.open} waiting={waited(now.who, now.at, clock)}
+    brief={now.brief === null ? undefined : { text: now.brief.text, by: now.brief.by }} />;
   return (
     <TimelineItem current icon={<CircleQuestionMark />} actor={now.who} action="needs your decision" time={clockTime(now.at)} dateTime={now.at}>
-      <div className="decision-card__answer">
-        {now.summary !== null && now.summary.trim() !== '' && <AiSummary>{now.summary}</AiSummary>}
-        {context}
-        {now.body}
-      </div>
+      <DecisionRequest context={context}>{now.body}</DecisionRequest>
     </TimelineItem>
   );
 }
 
-/** A decision's activity under its heading: what happened, oldest first, ending in what it waits on. */
-export function ActivitySection({ meta, notes, children }: { meta?: string; notes?: ReactNode; children: ReactNode }) {
+/**
+ * A decision's activity under its heading, as Slate's ActivityTimeline: the first events, the middle folded, as many of the latest as
+ * fit with the question on screen, then what it waits on.
+ */
+export function ActivitySection({ meta, notes, pinned, refit, children }: { meta?: string; notes?: ReactNode; pinned: ReactNode; refit?: unknown; children?: ReactNode }) {
   return (
     <section className="decision-activity" aria-label="Activity">
       <div className="decision-activity__head"><h3>Activity</h3>{meta !== undefined && <span>{meta}</span>}</div>
       {notes}
-      <Timeline className="decision-timeline" aria-label="Activity, oldest first">{children}</Timeline>
+      <ActivityTimeline className="decision-timeline" aria-label="Activity, oldest first" fitRoot=".assistant-card" refitKey={refit} pinned={pinned}>
+        {children}
+      </ActivityTimeline>
     </section>
   );
 }

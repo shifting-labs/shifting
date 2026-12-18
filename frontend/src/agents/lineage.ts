@@ -1,0 +1,49 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import { useEffect, useState } from 'react';
+import type { WorkLineageNode } from '@shifting/ui/slate';
+import type { AgentTaskDto } from '../types';
+import { modelName } from './AgentConversation';
+
+const open = (url: string) => () => { void window.bridge.openInAppBrowser(url, undefined, true); };
+
+/** What started a task, as Slate's lineage names it: the issue or Jira ticket it was started from, each opening where it lives. */
+export function taskInputs(task: AgentTaskDto): WorkLineageNode[] {
+  const issue = task.issueSource;
+  const jira = task.jiraSource;
+  return [
+    ...issue == null ? [] : [{ kind: 'issue' as const, label: `#${issue.number}`, title: issue.title, onOpen: open(issue.url),
+      preview: { title: issue.title, meta: issue.repo, opens: 'Opens the issue' } }],
+    ...jira == null ? [] : [{ kind: 'jira' as const, label: jira.key, title: jira.title, onOpen: open(jira.url),
+      preview: { title: jira.title, opens: 'Opens in Jira' } }],
+  ];
+}
+
+/** The task behind a card, read once from the local backend, with its model named as its lane's catalog names it. */
+export function useAgentTask(taskId: string | null, workspaceId: string): { task: AgentTaskDto | null; model: string | null } {
+  const [read, setRead] = useState<{ task: AgentTaskDto | null; model: string | null }>({ task: null, model: null });
+  useEffect(() => {
+    if (taskId === null) return;
+    let live = true;
+    void (async () => {
+      const task = await window.bridge.getAgentTask(taskId, workspaceId);
+      const id = task.defaults.model;
+      const lanes = id === null ? null : await window.bridge.getModelSettings(workspaceId).catch(() => null);
+      const models = lanes?.providers.find(lane => lane.id === task.laneId)?.models ?? [];
+      if (live) setRead({ task, model: id === null ? null : modelName(models, id) });
+    })().catch(() => { /* the card reads without it */ });
+    return () => { live = false; };
+  }, [taskId, workspaceId]);
+  return read;
+}

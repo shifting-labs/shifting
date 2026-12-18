@@ -688,33 +688,16 @@
  */
 .decision-card__question { margin: 0; font-size: var(--font-size-h4); font-weight: var(--font-weight-semibold); letter-spacing: -0.015em; line-height: 28px;
   overflow-wrap: anywhere; text-wrap: balance; }
-/* What was asked and answered reads as plain lines under the question, not boxes inside the card. */
-.is-decision .assistant-drawer { border: 0; }
-.is-decision .assistant-drawer__head { min-height: 24px; padding: 0; }
-.is-decision .assistant-drawer__head:hover { background: none; }
-.is-decision .assistant-drawer__head:hover .assistant-drawer__toggle { text-decoration: underline; text-underline-offset: 3px; }
-.is-decision .assistant-drawer__body { padding: var(--space-1) 0 0 var(--space-6); }
 .decision-card__by { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; color: var(--muted-foreground); }
 .is-decision .decision-card__subject, .is-decision .decision-activity { margin-top: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--border); }
 .decision-activity__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
 .decision-activity__head > h3 { margin: 0; font-size: var(--ui-font-size); font-weight: var(--font-weight-semibold); line-height: 20px; }
 .decision-activity__head > span { color: var(--muted-foreground); font-size: var(--font-size-sm); }
-.decision-card__answer { display: flex; min-width: 0; flex-direction: column; gap: var(--space-3); }
-.decision-card__answer > .assistant-actions { margin-top: var(--space-1); }
-/* The turn that asked, as a short log over the answer: its words read as text, its steps as quieter lines with their commands. */
-.decision-turn { display: flex; flex-direction: column; gap: var(--space-2); padding-bottom: var(--space-1); }
-.decision-turn__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); color: var(--muted-foreground);
-  font-size: var(--font-size-sm); line-height: 16px; }
-.decision-turn__rows { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-.decision-turn__rows > li { display: grid; align-items: start; gap: var(--space-2-5); grid-template-columns: 14px minmax(0, 1fr) auto; color: var(--muted-foreground); }
-.decision-turn__rows > li.is-words { color: var(--foreground); }
-.decision-turn__icon { display: grid; height: 20px; place-items: center; }
-.decision-turn__icon > svg { width: 14px; height: 14px; }
-.decision-turn__body { display: flex; min-width: 0; flex-direction: column; gap: var(--space-0-5); }
-.decision-turn__body > p { display: -webkit-box; margin: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-height: 20px;
-  overflow-wrap: anywhere; white-space: pre-line; }
-.decision-turn__body > code { overflow: hidden; font-family: var(--font-mono); font-size: var(--font-size-sm); line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
-.decision-turn__rows time { color: var(--muted-foreground); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; line-height: 20px; }
+.decision-card__by > .decision-card__undo { margin-left: auto; }
+.decision-card__lineage { margin-top: calc(-1 * var(--space-1)); }
+.slate-dreq-answer > .assistant-actions { margin-top: var(--space-1); }
+/* The agent's own words keep their paragraphs. */
+.is-decision .slate-qctx-text { white-space: pre-line; }
 
 /* A sheet's actions: the answer first, Later and Dismiss after it as plain words, and what to open last. */
 .assistant-actions.is-sheet, .upfront-pick.is-sheet > .upfront-pick__foot { gap: var(--space-1); }

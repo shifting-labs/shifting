@@ -18,7 +18,7 @@ import { Timeline as Rail, TimelineCode, TimelineCommits, TimelineDecision, Time
   from '@shifting/ui/slate';
 import Avatar from '../Avatar';
 import { plural } from '@shifting/ui/displayText';
-import { ActivitySection, DecisionNowItem, type DecisionNow } from './HomeCard';
+import { ActivitySection, DecisionNowItem, type DecisionLogLine, type DecisionNow } from './HomeCard';
 import { dayLabel, localDay } from '../assistant/model';
 import { pollVisible } from '../ide/pollVisible';
 import { QUESTION_NOTICE } from '../notices/contracts';
@@ -29,7 +29,7 @@ import { pullTarget } from './decisionWork';
 import { Fold, FoldEnd } from './Folds';
 import { useFold } from './foldState';
 import { pullTimeline } from './pullTimeline';
-import { useTaskActivity } from './taskActivity';
+import { useTaskActivity, type LogLine } from './taskActivity';
 import { clockTime } from './today';
 import { timelineEvent, type EventAttachment, type EventIcon } from './timelineEvent';
 import '../css/decision-timeline.css';
@@ -192,95 +192,66 @@ function Attachment({ value }: { value: EventAttachment }) {
   }
 }
 
+/** A log line of the task, as the question's context lists it. */
+const contextLine = ({ at, kind, text, result, additions, deletions, status }: LogLine): DecisionLogLine =>
+  ({ time: clockTime(at), dateTime: at, kind, text, result, additions, deletions, status });
+
+/** Something another party did on the pull request, such as CI or a reviewer, as a line of the question's context. */
+function pullLine(row: TimelineEntry): DecisionLogLine {
+  const view = timelineEvent(row);
+  return { time: clockTime(row.at), dateTime: row.at, kind: 'event', text: view.action, actor: view.person ?? view.actor,
+    status: view.tone === 'success' ? 'ok' : view.tone === 'destructive' ? 'failed' : undefined };
+}
+
 /**
- * Slate's activity rail: oldest first, grouped by day, the last few events with the rest behind Show earlier. On a decision card it is open
- * under its heading and ends in the item that waits on the user, which stands for the request the card shows.
+ * Slate's activity rail: oldest first, grouped by day, the last few events with the rest behind Show earlier. On a decision card it is
+ * Slate's ActivityTimeline under its heading, ending in the item that waits on the user, which stands for the request the card shows;
+ * that item carries the task's latest log and what happened on the pull request since, read live and never saved.
  */
 function Timeline({ event, current, saved, pullRows, error, now, talking = false }: {
   event: DecisionEventDto; current: TimelineEntry[]; saved: TimelineEntry[] | null; pullRows: TimelineEntry[]; error: boolean; now?: DecisionNow; talking?: boolean;
 }) {
-  // A decision card keeps its answer near its question.
-  const [limit, setLimit] = useState(now === undefined ? 8 : 6);
+  const [limit, setLimit] = useState(8);
   const activity = useTaskActivity(event);
   const rows = timelineRows([...current, ...(saved ?? []), ...pullRows, ...activity.rows])
     .filter(row => now === undefined || (row.id !== event.id && !(talking && row.id.startsWith('talk:'))));
-  // On a decision card the turn that asked goes over the answer, as what led to it, and the rail keeps what came before. A turn the
-  // history does not name falls back to the newest one, which is the one waiting.
-  const inTurn = (turn: string | null | undefined) => turn === undefined ? [] : rows.filter(row => activity.turnOf.has(row.id) && activity.turnOf.get(row.id) === turn);
-  const turn = now === undefined ? [] : [now.turnId, activity.lastTurn].map(inTurn).find(found => found.length > 0) ?? [];
-  const entries = rows.filter(row => !turn.includes(row));
   const active = new Set(now !== undefined ? [] : current.filter(row => !row.id.startsWith('talk:')).map(row => row.id));
-  const shown = entries.slice(0, limit).reverse();
-  const hidden = entries.length - shown.length;
-  const earlier = hidden > 0 ? () => setLimit(size => size + 24) : activity.earlier ?? undefined;
   const notes = <>
     {((saved === null && !error) || activity.loading) && <p role="status" className="home-fold__note">Loading history…</p>}
     {(error || activity.error) && <p role="status" className="home-fold__note">Some history couldn’t be loaded.</p>}
   </>;
-  const items = <>
-      {earlier !== undefined && <TimelineMore count={hidden} onClick={earlier}>{hidden > 0 ? undefined : 'Show earlier events'}</TimelineMore>}
-      {shown.flatMap((row, index) => {
-        const day = localDay(row.at);
-        const view = timelineEvent(row);
-        const item = <TimelineItem key={row.id} icon={ICONS[view.icon]} tone={view.tone}
-          avatar={view.person === undefined ? undefined : <Avatar login={view.person} size={24} />}
-          actor={view.actor} action={view.action} time={clockTime(row.at)} dateTime={row.at}
-          current={active.has(row.id) && index === shown.length - 1}>
-          {view.attachment !== undefined && <Attachment value={view.attachment} />}
-        </TimelineItem>;
-        return index === 0 || day !== localDay(shown[index - 1].at) ? [<TimelineGroup key={`day:${day}`} label={dayLabel(day)} />, item] : [item];
-      })}
-  </>;
+  const items = (shown: TimelineEntry[]) => shown.flatMap((row, index) => {
+    const day = localDay(row.at);
+    const view = timelineEvent(row);
+    const item = <TimelineItem key={row.id} icon={ICONS[view.icon]} tone={view.tone}
+      avatar={view.person === undefined ? undefined : <Avatar login={view.person} size={24} />}
+      actor={view.actor} action={view.action} time={clockTime(row.at)} dateTime={row.at}
+      current={active.has(row.id) && index === shown.length - 1}>
+      {view.attachment !== undefined && <Attachment value={view.attachment} />}
+    </TimelineItem>;
+    return index === 0 || day !== localDay(shown[index - 1].at) ? [<TimelineGroup key={`day:${day}`} label={dayLabel(day)} />, item] : [item];
+  });
   if (now !== undefined) {
+    const oldest = rows.toReversed();
     // The count is only whole once every page of the task's history is in.
-    const first = entries.at(-1);
-    const meta = first === undefined || activity.earlier != null ? undefined
-      : `Started ${new Date(first.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · ${plural(entries.length, 'event')}`;
-    return <ActivitySection meta={meta} notes={notes}>
-      {items}
-      <DecisionNowItem now={now} context={turn.length > 0 && <TurnLog rows={turn.toReversed()} />} />
-    </ActivitySection>;
+    const meta = oldest.length === 0 || activity.earlier != null ? undefined
+      : `Started ${new Date(oldest[0].at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · ${plural(oldest.length, 'event')}`;
+    const log = [...activity.lines.map(contextLine), ...pullRows.filter(row => Date.parse(row.at) > Date.parse(now.at)).map(pullLine)]
+      .sort((a, b) => Date.parse(a.dateTime) - Date.parse(b.dateTime));
+    return <ActivitySection meta={meta} notes={notes} refit={now.answered !== undefined}
+      pinned={<DecisionNowItem now={now} log={log} total={oldest.length} />}>{items(oldest)}</ActivitySection>;
   }
+  const shown = rows.slice(0, limit).reverse();
+  const hidden = rows.length - shown.length;
+  const earlier = hidden > 0 ? () => setLimit(size => size + 24) : activity.earlier ?? undefined;
   return <>
     {notes}
-    <Rail className="decision-timeline" aria-label="Activity, oldest first">{items}</Rail>
+    <Rail className="decision-timeline" aria-label="Activity, oldest first">
+      {earlier !== undefined && <TimelineMore count={hidden} onClick={earlier}>{hidden > 0 ? undefined : 'Show earlier events'}</TimelineMore>}
+      {items(shown)}
+    </Rail>
     <FoldEnd item={event.work} name="timeline" label="Hide timeline" />
   </>;
-}
-
-/** How many of the asking turn's newest steps show over the answer before Show earlier. */
-const TURN_STEPS = 10;
-
-/**
- * What the turn that asked did, newest last: the agent's words and its steps, each with its time. It is read live from the task's log, the
- * same as the task's own page shows it, and never saved.
- */
-function TurnLog({ rows }: { rows: TimelineEntry[] }) {
-  const [all, setAll] = useState(false);
-  const shown = all ? rows : rows.slice(-TURN_STEPS);
-  return <section className="decision-turn" aria-label="This turn">
-    <div className="decision-turn__head">
-      <span>This turn</span>
-      {shown.length < rows.length && <button type="button" className="slate-tl-link" onClick={() => setAll(true)}>
-        Show {plural(rows.length - shown.length, 'earlier step')}
-      </button>}
-    </div>
-    <ol className="decision-turn__rows">
-      {shown.map(row => {
-        const view = timelineEvent(row);
-        const words = row.label === 'Agent update' ? row.text : row.label;
-        const detail = view.attachment?.kind === 'commands' ? view.attachment.lines : row.label === 'Plan' ? [row.text] : [];
-        return <li key={row.id} className={row.label === 'Agent update' ? 'is-words' : undefined}>
-          <span className="decision-turn__icon" aria-hidden="true">{ICONS[view.icon]}</span>
-          <div className="decision-turn__body">
-            <p>{row.label === 'Plan' ? 'Updated its plan' : words}</p>
-            {detail.map((line, index) => row.label === 'Plan' ? <p key={index} className="is-plan">{line}</p> : <code key={index}>{line}</code>)}
-          </div>
-          <time dateTime={row.at} title={new Date(row.at).toLocaleString()}>{clockTime(row.at)}</time>
-        </li>;
-      })}
-    </ol>
-  </section>;
 }
 
 /** A reply may have arrived after the last request left Decide. Reading an existing thread does not start one. */
