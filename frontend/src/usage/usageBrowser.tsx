@@ -50,6 +50,7 @@ export async function run() {
         : usage(accountId, 'max', [limit('five_hour', '5-hour', 34, 2.6, 2.4), limit('seven_day', 'Weekly · all models', 89, 122, 46), limit('opus', 'Weekly · Opus', 60, 122, 46)]);
     },
     getTokenUsage: async () => tokens,
+    getDailyLearning: async () => ({ cap: 1_000_000, usedToday: 420_000 }),
     getModelSettings: async () => ({ agents: [], apiKeys: [], keyProviders: [],
       providers: [{ models: [{ id: 'opus-id', name: 'Opus 5.5' }, { id: 'codex-id', name: 'GPT-5.6-Codex' }, { id: 'sonnet-id', name: 'Sonnet 5.5' }] }] }),
   } as unknown as typeof window.bridge;

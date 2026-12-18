@@ -2107,6 +2107,18 @@ read reads only the guides that changed and replaces what it saved from them;
 a spec you edited is yours and stays. A workspace you add reads its guides once
 on its own in its first week, while agents use its memory.
 
+Each day Learn also reads, on its own, the PRs closed the day before in every
+workspace whose agents use memory, one day a run. A day with more than 30
+closed is skipped, and **Learn from PRs** names it. **Settings → Usage → Daily
+learning** caps the input tokens those runs, folds and a new workspace's guides
+read use in a day; 0 turns them off.
+
+Your own decisions teach memory too. A finding under one of your line threads
+on GitHub adds your comment as a source of each memory it cited, also when you
+posted it from another Shifting. When you resolve three or more findings of one
+kind in an area without posting them, across two or more PRs, memory gets a
+rule not to raise them there; delete it if that's wrong, and it stays deleted.
+
 Learn reads the threads a maintainer took part in. On a merged PR it also
 reads what the author changed afterwards, and learns only the asks those
 changes carried out. It skips asks that Shifting's own review of that PR

@@ -105,7 +105,7 @@ import {
   parseStartContextSpecCheckRequest,
 } from './repository-context/contracts';
 import {
-  parseFoldId, parseMemoryFoldStarted, parseMemoryGuidesRead, parseMemoryHarvestStarted, parseMemoryId, parseMemoryPage, parseMemoryPullQuery, parseMemoryPulls,
+  parseDailyCap, parseDailyLearning, parseFoldId, parseMemoryFoldStarted, parseMemoryGuidesRead, parseMemoryHarvestStarted, parseMemoryId, parseMemoryPage, parseMemoryPullQuery, parseMemoryPulls,
   parseMemorySwitches, parseMemoryText, parseMemoryTitle, parseMemoryVersion, parseOutcomeHide, parseStartMemoryHarvestRequest, parseStartMemoryRunRequest,
 } from './memory/contracts';
 import { parseMarkReplayRequest, parseReplay, parseReplayId, parseReplays, parseStartReplayRequest } from './memory/replays';
@@ -2086,6 +2086,9 @@ function registerIpc(): void {
     backendJson(memoryUrl(workspaceId, '/folds'), jsonInit('POST', parseStartMemoryRunRequest(request))).then(value => parseMemoryFoldStarted(value, workspaceId)));
   ipcMain.handle('memory:unfold', (_event, workspaceId: string, foldId: unknown) =>
     backendJson(memoryUrl(workspaceId, `/folds/${parseFoldId(foldId)}/undo`), { method: 'POST' }).then(parseMemoryPage));
+  ipcMain.handle('memory:daily-learning', () => backendJson(`${backendBase()}/api/memory/daily-learning`).then(parseDailyLearning));
+  ipcMain.handle('memory:daily-learning:save', (_event, cap: unknown) =>
+    backendJson(`${backendBase()}/api/memory/daily-learning`, jsonInit('PUT', { cap: parseDailyCap(cap) })).then(parseDailyLearning));
   ipcMain.handle('memory:pulls', (_event, workspaceId: string, query: unknown) =>
     backendJson(memoryUrl(workspaceId, `/pulls?${new URLSearchParams({ q: parseMemoryPullQuery(query) })}`)).then(parseMemoryPulls));
   const replayUrl = (path = '') => `${backendBase()}/api/agent-review/replays${path}`;

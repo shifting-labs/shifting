@@ -590,6 +590,9 @@ export function LearnCard({ page, data, busy, onLearn, onSearch, onStop, onDelet
         <div className="mem-muted">{cursor === null
           ? 'Reads the newest closed pull requests you wrote or reviewed, up to 30, and saves the rules their maintainers asked for.'
           : `Learned through #${cursor.number}. The next run reads the pull requests you wrote or reviewed that closed after it, up to 30.`}</div>
+        <div className="mem-muted">Each day it also learns on its own from every pull request closed the day before, within the daily token cap in
+          Settings → Usage{page.harvest.learnedThrough === null ? '.' : `; learned through ${page.harvest.learnedThrough}.`}
+          {page.harvest.skipped.length > 0 && ` Skipped ${page.harvest.skipped.slice(-3).join(', ')}: more than 30 closed, so learn those days by hand.`}</div>
         {last !== null && last.outcome !== 'RUNNING' && <LastRun last={last} saved={saved} busy={busy} onDelete={onDelete} onOpen={onOpen} />}
         {availability.development && <><div className="rcp-actions"><Button size="sm" type="button" disabled={busy || !data.build.canStart || blocked}
           onClick={() => onLearn(null)}><Icon name="bolt" size={14} />Learn from my PRs</Button></div>

@@ -42,7 +42,7 @@ import type {
   StartContextSpecCheckRequest,
 } from './repository-context/contracts';
 import type {
-  MemoryFoldStartedDto, MemoryGuidesReadDto, MemoryHarvestStartedDto, MemoryPageDto, MemoryPullDto, MemorySwitchesDto, StartMemoryHarvestRequest,
+  DailyLearningDto, MemoryFoldStartedDto, MemoryGuidesReadDto, MemoryHarvestStartedDto, MemoryPageDto, MemoryPullDto, MemorySwitchesDto, StartMemoryHarvestRequest,
   StartMemoryRunRequest,
 } from './memory/contracts';
 import type { MarkReplayRequest, ReplayDto, StartReplayRequest } from './memory/replays';
@@ -3385,6 +3385,10 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   foldMemory: (workspaceId: string, request: StartMemoryRunRequest) => Promise<MemoryFoldStartedDto>;
   /** Undo on a fold or retirement: the rules come back, and the general rule a fold made goes. */
   undoMemoryFold: (workspaceId: string, foldId: string) => Promise<MemoryPageDto>;
+  /** The input tokens a day daily learning may use across workspaces, and what today's runs used. */
+  getDailyLearning: () => Promise<DailyLearningDto>;
+  /** Saves the daily cap; 0 turns daily learning off. */
+  saveDailyLearning: (cap: number) => Promise<DailyLearningDto>;
   /** Closed pull requests of the monitored repository with the typed number or title words, read from GitHub, to learn from one. */
   searchMemoryPulls: (workspaceId: string, query: string) => Promise<MemoryPullDto[]>;
   /** The workspace's replays of merged pull requests' reviews, newest first. */

@@ -75,7 +75,8 @@ class TestMemoryGuides
     private final WorkspaceStore workspaceStore = mock(WorkspaceStore.class);
     private final WorkspaceRepositoryService workspaces = mock(WorkspaceRepositoryService.class);
     private final ContextBuildService builds = mock(ContextBuildService.class);
-    private final MemoryGuides guides = new MemoryGuides(workspaceStore, workspaces, builds, memories, git, new InMemoryAppSettingsStore(), mapper, clock);
+    private final MemoryLearning learning = mock(MemoryLearning.class);
+    private final MemoryGuides guides = new MemoryGuides(workspaceStore, workspaces, builds, memories, learning, git, new InMemoryAppSettingsStore(), mapper, clock);
 
     @TempDir
     private Path repository;
@@ -88,6 +89,7 @@ class TestMemoryGuides
                 "origin", "origin", "main", ImmutableList.of()));
         when(builds.guides(eq(WORKSPACE), any(), any(), any())).thenReturn(VIEW);
         when(builds.get(WORKSPACE)).thenReturn(VIEW);
+        when(learning.underCap()).thenReturn(true);
     }
 
     @Test
@@ -191,8 +193,14 @@ class TestMemoryGuides
         verify(builds, never()).guides(any(), any(), any(), any());
 
         memories.saveSwitches(WORKSPACE, new MemorySwitches(true, false));
+        when(learning.underCap()).thenReturn(false);
+        guides.readNewWorkspaces();
+        verify(builds, never()).guides(any(), any(), any(), any());
+
+        when(learning.underCap()).thenReturn(true);
         guides.readNewWorkspaces();
         verify(builds).guides(eq(WORKSPACE), any(), any(), any());
+        verify(learning).count(WORKSPACE, VIEW);
         guides.readNewWorkspaces();
         verify(builds).guides(eq(WORKSPACE), any(), any(), any());
     }

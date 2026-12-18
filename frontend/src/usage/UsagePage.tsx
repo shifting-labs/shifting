@@ -20,6 +20,7 @@ import { settingsRoute } from '../settings/routes';
 import { ProviderIcon } from '../agents/ProviderIcon';
 import { LimitChart } from './LimitChart';
 import { ModelSquares, Punchcard, tokenCount } from './TokenCharts';
+import DailyLearning from './DailyLearning';
 import './usage.css';
 
 type Loaded = { accounts: UsageAccountDto[]; usage: (ProviderUsageDto | null)[]; tokens: TokenUsageDto | null };
@@ -86,6 +87,7 @@ export default function UsagePage() {
         <Limits data={data} now={now} failed={error} />
         <Tokens tokens={data.tokens} models={models} />
       </>}
+    <DailyLearning />
   </div>;
 }
 

@@ -76,7 +76,7 @@ class TestMemoryHarvestTools
     private final InMemoryMemoryStore memoryStore = new InMemoryMemoryStore();
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final MemoryService memories = new MemoryService(memoryStore, new InMemoryAppSettingsStore(), mapper, clock);
-    private final MemoryFolds folds = new MemoryFolds(mock(WorkspaceStore.class), service, memories, new InMemoryAppSettingsStore(), mapper, clock);
+    private final MemoryFolds folds = new MemoryFolds(mock(WorkspaceStore.class), service, memories, mock(MemoryLearning.class), new InMemoryAppSettingsStore(), mapper, clock);
     private final MemoryHarvestTools tools = new MemoryHarvestTools(store, service, memories, folds, tasks, unitOfWork, mapper, clock);
 
     @BeforeEach

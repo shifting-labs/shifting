@@ -27,6 +27,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -38,7 +39,8 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * What the Memory page shows: the memories with the scope paths gone from the monitored branch head, the switches, the guideline files
- * every turn reads, the guides reads, the folds, and the outcome notes reviews and development tasks get. Local reads only; a read that fails leaves its part empty.
+ * every turn reads, the guides reads, the folds, daily learning, and the outcome notes reviews and development tasks get. Local reads only; a read
+ * that fails leaves its part empty.
  */
 @Component
 public class MemoryPageReader
@@ -55,13 +57,14 @@ public class MemoryPageReader
     private final MemoryHarvestService harvests;
     private final MemoryGuides guides;
     private final MemoryFolds folds;
+    private final MemoryLearning learning;
     private final FindingOutcomes findings;
     private final ChangeOutcomes changes;
     private final GrowthNotes growth;
 
     public MemoryPageReader(MemoryService memories, ContextBuildService builds, WorkspaceRepositoryService workspaces, GitCommandRunner git,
-            RepositoryGuidelineReader guidelines, MemoryHarvestService harvests, MemoryGuides guides, MemoryFolds folds, FindingOutcomes findings, ChangeOutcomes changes,
-            GrowthNotes growth)
+            RepositoryGuidelineReader guidelines, MemoryHarvestService harvests, MemoryGuides guides, MemoryFolds folds, MemoryLearning learning, FindingOutcomes findings,
+            ChangeOutcomes changes, GrowthNotes growth)
     {
         this.memories = requireNonNull(memories, "memories is null");
         this.builds = requireNonNull(builds, "builds is null");
@@ -71,6 +74,7 @@ public class MemoryPageReader
         this.harvests = requireNonNull(harvests, "harvests is null");
         this.guides = requireNonNull(guides, "guides is null");
         this.folds = requireNonNull(folds, "folds is null");
+        this.learning = requireNonNull(learning, "learning is null");
         this.findings = requireNonNull(findings, "findings is null");
         this.changes = requireNonNull(changes, "changes is null");
         this.growth = requireNonNull(growth, "growth is null");
@@ -99,8 +103,10 @@ public class MemoryPageReader
         }
         Set<String> gone = missing;
         MemoryHarvestService.HarvestState harvest = harvests.state(workspaceId);
+        MemoryLearning.LearningState daily = learning.state(workspaceId);
         return new MemoryPage(list.stream().map(memory -> new Entry(memory, memory.scope().stream().filter(gone::contains).collect(toImmutableList())))
-                .collect(toImmutableList()), memories.switches(workspaceId), files, head, new HarvestView(harvest.cursor(), harvest.last()),
+                .collect(toImmutableList()), memories.switches(workspaceId), files, head,
+                new HarvestView(harvest.cursor(), harvest.last(), daily.learnedThrough(), daily.skipped()),
                 new GuidesView(guides.state(workspaceId).last(), unread), folds.view(workspaceId),
                 new Outcomes(notes(workspaceId, findings::notes), notes(workspaceId, changes::notes), notes(workspaceId, growth::notes)));
     }
@@ -166,13 +172,21 @@ public class MemoryPageReader
         }
     }
 
-    /** How far Learn from my PRs has read, and the latest harvest. */
-    public record HarvestView(Optional<MemoryHarvestService.Cursor> cursor, Optional<MemoryHarvestService.LastRun> last)
+    /**
+     * How far Learn from my PRs has read, the latest harvest, and daily learning.
+     *
+     * @param learnedThrough the last day daily learning read the closed pull requests of
+     * @param skipped the days daily learning skipped because more pull requests closed than one run reads
+     */
+    public record HarvestView(Optional<MemoryHarvestService.Cursor> cursor, Optional<MemoryHarvestService.LastRun> last, Optional<LocalDate> learnedThrough,
+            List<LocalDate> skipped)
     {
         public HarvestView
         {
             requireNonNull(cursor, "cursor is null");
             requireNonNull(last, "last is null");
+            requireNonNull(learnedThrough, "learnedThrough is null");
+            skipped = ImmutableList.copyOf(skipped);
         }
     }
 

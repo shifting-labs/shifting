@@ -157,7 +157,7 @@ async function navigationScenario() {
     getWorkspaceRelationships: async () => relationships(links),
     getMemoryPage: async (id: string) => {
       reads.push(`memory:${id}`);
-      return { memories: [], guidelines: [], head: id, switches: { reviews: true, development: true }, harvest: { cursor: null, last: null }, guides: { last: null, unread: [] }, folds: { last: null, entries: [] }, outcomes: { reviews: [], development: [], growing: [] } };
+      return { memories: [], guidelines: [], head: id, switches: { reviews: true, development: true }, harvest: { cursor: null, last: null, learnedThrough: null, skipped: [] }, guides: { last: null, unread: [] }, folds: { last: null, entries: [] }, outcomes: { reviews: [], development: [], growing: [] } };
     },
     getRepositoryContextSpecChecks: async () => [],
     getRepositoryContextBuild: async () => ({ buildRequestSequence: 0, canStart: true, build: null }),

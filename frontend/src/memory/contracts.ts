@@ -45,8 +45,15 @@ export type LastFoldDto = {
 /** A fold or retirement that can be undone: the general rule a fold made and the rules it removed, each as "m12 · title". */
 export type FoldEntryDto = { id: string; kind: 'FOLDED' | 'RETIRED'; at: string; into: string | null; removed: string[] };
 export type MemoryFoldsDto = { last: LastFoldDto | null; entries: FoldEntryDto[] };
-/** How far Learn from my PRs has read, and the latest harvest. */
-export type MemoryHarvestDto = { cursor: { number: number; closedAt: string } | null; last: HarvestLastRunDto | null };
+/**
+ * How far Learn from my PRs has read, the latest harvest, and daily learning: the last day whose closed pull requests it read, and the days it
+ * skipped because more closed than one run reads.
+ */
+export type MemoryHarvestDto = {
+  cursor: { number: number; closedAt: string } | null; last: HarvestLastRunDto | null; learnedThrough: string | null; skipped: string[];
+};
+/** The input tokens a day that daily learning may use across workspaces, 0 for off, and what today's runs used. */
+export type DailyLearningDto = { cap: number; usedToday: number };
 /**
  * What reviews are told about one group of findings, a severity or suggestion, nit or question: how many of those the user decided they used,
  * how many posted ones the author acted on out of those a later review judged, and whether the user hid it as wrong.
@@ -194,7 +201,18 @@ function harvest(value: unknown): MemoryHarvestDto {
       flagged: count(last.flagged, 'harvest flags'), refused: count(last.refused, 'harvest refusals'), retired: strings(last.retired, 'harvest retirements'),
       outcome: oneOf(last.outcome, ['RUNNING', 'DONE', 'FULL', 'FAILED', 'NOTHING'], 'harvest outcome'),
     },
+    learnedThrough: optionalText(item.learnedThrough), skipped: strings(item.skipped, 'skipped days'),
   };
+}
+
+export function parseDailyLearning(value: unknown): DailyLearningDto {
+  const item = object(value, 'daily learning');
+  return { cap: count(item.cap, 'daily cap'), usedToday: count(item.usedToday, 'tokens used today') };
+}
+
+export function parseDailyCap(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > 1_000_000_000) throw new Error('Malformed daily cap');
+  return value;
 }
 
 function guides(value: unknown): MemoryGuidesDto {

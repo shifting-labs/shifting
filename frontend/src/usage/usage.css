@@ -102,3 +102,4 @@
   .usage-lim { grid-template-columns: minmax(0, 1fr); }
   .usage-bu + .usage-bu { margin-top: var(--space-1); }
 }
+.usage-cap { width: 140px; margin-left: var(--space-2); }

@@ -62,17 +62,20 @@ public class MemoryFolds
     private final WorkspaceStore workspaces;
     private final ContextBuildService builds;
     private final MemoryService memories;
+    private final MemoryLearning learning;
     private final AppSettingsStore settings;
     private final ObjectMapper mapper;
     private final Clock clock;
     // ponytail: one lock for the fold lists of every workspace; they change once per fold.
     private final Object lock = new Object();
 
-    public MemoryFolds(WorkspaceStore workspaces, ContextBuildService builds, MemoryService memories, AppSettingsStore settings, ObjectMapper mapper, Clock clock)
+    public MemoryFolds(WorkspaceStore workspaces, ContextBuildService builds, MemoryService memories, MemoryLearning learning, AppSettingsStore settings, ObjectMapper mapper,
+            Clock clock)
     {
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.builds = requireNonNull(builds, "builds is null");
         this.memories = requireNonNull(memories, "memories is null");
+        this.learning = requireNonNull(learning, "learning is null");
         this.settings = requireNonNull(settings, "settings is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
@@ -149,7 +152,8 @@ public class MemoryFolds
 
     /**
      * Folds each workspace whose agents use memory once a month, counted from its last fold or from when this first saw it, and weekly while
-     * it holds {@value #NEAR_FULL} memories or more. Nothing starts while another run holds the workspace or the Review model is not ready.
+     * it holds {@value #NEAR_FULL} memories or more. Nothing starts while another run holds the workspace, the Review model is not ready, or
+     * the day's own runs have used the daily cap.
      */
     @Scheduled(initialDelayString = "PT5M", fixedDelayString = "PT6H", scheduler = "backgroundJobScheduler")
     public void foldDue()
@@ -172,8 +176,8 @@ public class MemoryFolds
             }
             try {
                 ContextBuildView view = builds.get(id);
-                if (view.canStart()) {
-                    start(id, new ContextBuildRequest("fold-" + UUID.randomUUID(), view.buildRequestSequence()));
+                if (view.canStart() && learning.underCap()) {
+                    learning.count(id, start(id, new ContextBuildRequest("fold-" + UUID.randomUUID(), view.buildRequestSequence())).view());
                     log.info("Workspace {} folds its learned rules on its own", id);
                 }
             }

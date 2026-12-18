@@ -55,17 +55,19 @@ class TestMemoryPageReader
     private final FindingOutcomes findings = mock(FindingOutcomes.class);
     private final ChangeOutcomes changes = mock(ChangeOutcomes.class);
     private final GrowthNotes growth = mock(GrowthNotes.class);
-    private final MemoryGuides guides = new MemoryGuides(mock(WorkspaceStore.class), workspaces, builds, memories, git, new InMemoryAppSettingsStore(), new ObjectMapper(),
-            Clock.fixed(NOW, ZoneOffset.UTC));
-    private final MemoryFolds folds = new MemoryFolds(mock(WorkspaceStore.class), builds, memories, new InMemoryAppSettingsStore(), new ObjectMapper(),
+    private final MemoryLearning learning = mock(MemoryLearning.class);
+    private final MemoryGuides guides = new MemoryGuides(mock(WorkspaceStore.class), workspaces, builds, memories, learning, git, new InMemoryAppSettingsStore(),
+            new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
+    private final MemoryFolds folds = new MemoryFolds(mock(WorkspaceStore.class), builds, memories, learning, new InMemoryAppSettingsStore(), new ObjectMapper(),
             Clock.fixed(NOW, ZoneOffset.UTC));
     private final MemoryPageReader reader = new MemoryPageReader(memories, builds, workspaces, git,
-            new RepositoryGuidelineReader(git, mock(AgentReviewStore.class), mock(AgentTurnStore.class)), harvests, guides, folds, findings, changes, growth);
+            new RepositoryGuidelineReader(git, mock(AgentReviewStore.class), mock(AgentTurnStore.class)), harvests, guides, folds, learning, findings, changes, growth);
 
     @BeforeEach
     void harvests()
     {
         when(harvests.state("workspace")).thenReturn(MemoryHarvestService.HarvestState.EMPTY);
+        when(learning.state("workspace")).thenReturn(MemoryLearning.LearningState.EMPTY);
     }
 
     @TempDir

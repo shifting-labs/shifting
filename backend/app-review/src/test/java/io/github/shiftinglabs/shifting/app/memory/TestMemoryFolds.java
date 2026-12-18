@@ -84,7 +84,8 @@ class TestMemoryFolds
     private final MemoryService memories = new MemoryService(store, new InMemoryAppSettingsStore(), mapper, clock);
     private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
     private final ContextBuildService builds = mock(ContextBuildService.class);
-    private final MemoryFolds folds = new MemoryFolds(workspaces, builds, memories, new InMemoryAppSettingsStore(), mapper, clock);
+    private final MemoryLearning learning = mock(MemoryLearning.class);
+    private final MemoryFolds folds = new MemoryFolds(workspaces, builds, memories, learning, new InMemoryAppSettingsStore(), mapper, clock);
 
     @BeforeEach
     void setUp()
@@ -92,6 +93,7 @@ class TestMemoryFolds
         when(builds.baseline(WORKSPACE)).thenReturn(Optional.of(new ContextBaseline("main", "a".repeat(40))));
         when(builds.fold(eq(WORKSPACE), any(), any(), any())).thenReturn(VIEW);
         when(builds.get(WORKSPACE)).thenReturn(VIEW);
+        when(learning.underCap()).thenReturn(true);
     }
 
     @Test
@@ -168,8 +170,13 @@ class TestMemoryFolds
         verify(builds, never()).fold(any(), any(), any(), any());
 
         now.set(NOW.plus(Duration.ofDays(31)));
+        when(learning.underCap()).thenReturn(false);
+        folds.foldDue();
+        verify(builds, never()).fold(any(), any(), any(), any());
+        when(learning.underCap()).thenReturn(true);
         folds.foldDue();
         verify(builds, times(1)).fold(any(), any(), any(), any());
+        verify(learning).count(WORKSPACE, VIEW);
 
         for (int number = 10; number < 10 + MemoryFolds.NEAR_FULL; number++) {
             store.save(rule("m" + number, WORKSPACE, "Ask " + number + ".", ImmutableList.of()));

@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.web;
 
+import com.fasterxml.jackson.databind.SerializationFeature;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.context.ContextBuildRequest;
 import io.github.shiftinglabs.shifting.app.context.ContextBuildView;
@@ -31,6 +32,8 @@ import io.github.shiftinglabs.shifting.core.memory.Memory;
 import io.github.shiftinglabs.shifting.core.memory.MemorySource;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
+import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
@@ -60,7 +63,8 @@ class TestMemoryController
     private static final MemoryPageReader.MemoryPage PAGE = new MemoryPageReader.MemoryPage(
             ImmutableList.of(new MemoryPageReader.Entry(MEMORY, ImmutableList.of("plugin/"))), new MemorySwitches(true, false),
             ImmutableList.of(new MemoryPageReader.GuidelineView("CONTRIBUTING.md", 5120, false, "https://github.com/owner/repository/blob/abc/CONTRIBUTING.md")),
-            Optional.of("abc"), new MemoryPageReader.HarvestView(Optional.of(new MemoryHarvestService.Cursor(31201, NOW)), Optional.empty()),
+            Optional.of("abc"), new MemoryPageReader.HarvestView(Optional.of(new MemoryHarvestService.Cursor(31201, NOW)), Optional.empty(),
+                    Optional.of(LocalDate.parse("2026-10-01")), ImmutableList.of(LocalDate.parse("2026-09-28"))),
             new MemoryPageReader.GuidesView(Optional.empty(), ImmutableList.of("CONTRIBUTING.md")),
             new MemoryFolds.FoldsView(Optional.empty(), ImmutableList.of(new MemoryFolds.EntryView("fold-1", MemoryFolds.Entry.Kind.FOLDED, NOW, Optional.of("m40 · Tests"),
                     ImmutableList.of("m12 · Table property docs", "m13 · Docs")))),
@@ -74,7 +78,11 @@ class TestMemoryController
     private final MemoryGuides guides = mock(MemoryGuides.class);
     private final MemoryFolds folds = mock(MemoryFolds.class);
     private final OutcomeNotes outcomes = mock(OutcomeNotes.class);
-    private final MockMvc mvc = standaloneSetup(new MemoryController(memories, pages, harvests, guides, folds, outcomes)).build();
+    // Spring Boot writes dates as ISO text, as the app's own mapper does.
+    private final MockMvc mvc = standaloneSetup(new MemoryController(memories, pages, harvests, guides, folds, outcomes))
+            .setMessageConverters(new MappingJackson2HttpMessageConverter(Jackson2ObjectMapperBuilder.json()
+                    .featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS).build()))
+            .build();
 
     @Test
     void readsThePageWithItsMemoriesSwitchesAndGuidelines()
@@ -91,6 +99,8 @@ class TestMemoryController
                 .andExpect(jsonPath("$.memories[0].memory.delivered").value(37))
                 .andExpect(jsonPath("$.memories[0].missingScope[0]").value("plugin/"))
                 .andExpect(jsonPath("$.switches.development").value(false))
+                .andExpect(jsonPath("$.harvest.learnedThrough").value("2026-10-01"))
+                .andExpect(jsonPath("$.harvest.skipped[0]").value("2026-09-28"))
                 .andExpect(jsonPath("$.guidelines[0].url").value("https://github.com/owner/repository/blob/abc/CONTRIBUTING.md"))
                 .andExpect(jsonPath("$.head").value("abc"))
                 .andExpect(jsonPath("$.outcomes.reviews[0].key").value("findings:medium:KEEP"))

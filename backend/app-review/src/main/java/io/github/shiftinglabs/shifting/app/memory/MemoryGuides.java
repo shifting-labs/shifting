@@ -92,18 +92,20 @@ public class MemoryGuides
     private final WorkspaceRepositoryService workspaces;
     private final ContextBuildService builds;
     private final MemoryService memories;
+    private final MemoryLearning learning;
     private final GitCommandRunner git;
     private final AppSettingsStore settings;
     private final ObjectMapper mapper;
     private final Clock clock;
 
-    public MemoryGuides(WorkspaceStore workspaceStore, WorkspaceRepositoryService workspaces, ContextBuildService builds, MemoryService memories, GitCommandRunner git,
-            AppSettingsStore settings, ObjectMapper mapper, Clock clock)
+    public MemoryGuides(WorkspaceStore workspaceStore, WorkspaceRepositoryService workspaces, ContextBuildService builds, MemoryService memories, MemoryLearning learning,
+            GitCommandRunner git, AppSettingsStore settings, ObjectMapper mapper, Clock clock)
     {
         this.workspaceStore = requireNonNull(workspaceStore, "workspaceStore is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.builds = requireNonNull(builds, "builds is null");
         this.memories = requireNonNull(memories, "memories is null");
+        this.learning = requireNonNull(learning, "learning is null");
         this.git = requireNonNull(git, "git is null");
         this.settings = requireNonNull(settings, "settings is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
@@ -182,8 +184,8 @@ public class MemoryGuides
 
     /**
      * A workspace added in the last week whose guides were never read reads them once on its own, while its reviews or development tasks
-     * use memory and no other run holds the workspace. Nothing starts while the repository or the Review model is not ready; the next
-     * check tries again.
+     * use memory, no other run holds the workspace, and the day's own runs are under the daily cap. Nothing starts while the repository or
+     * the Review model is not ready; the next check tries again.
      */
     @Scheduled(initialDelayString = "PT2M", fixedDelayString = "PT15M", scheduler = "backgroundJobScheduler")
     public void readNewWorkspaces()
@@ -198,8 +200,9 @@ public class MemoryGuides
             }
             try {
                 ContextBuildView view = builds.get(id);
-                if (view.canStart()) {
+                if (view.canStart() && learning.underCap()) {
                     Read read = start(id, new ContextBuildRequest("guides-" + UUID.randomUUID(), view.buildRequestSequence()));
+                    learning.count(id, read.view());
                     log.info("Workspace {} reads {} guide files into memory on its own", id, read.files());
                 }
             }

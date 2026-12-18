@@ -29,7 +29,7 @@ const memory: MemoryDto = {
 };
 const idle: ContextBuildViewDto = { buildRequestSequence: 3, canStart: true, build: null };
 const page = (last: HarvestLastRunDto | null, cursor: number | null = null): MemoryPageDto => ({ memories: [memory], switches: { reviews: true, development: true },
-  guidelines: [], head: null, harvest: { cursor: cursor === null ? null : { number: cursor, closedAt: '2026-10-01T00:00:00Z' }, last },
+  guidelines: [], head: null, harvest: { cursor: cursor === null ? null : { number: cursor, closedAt: '2026-10-01T00:00:00Z' }, last, learnedThrough: null, skipped: [] },
   guides: { last: null, unread: [] }, folds: { last: null, entries: [] }, outcomes: { reviews: [], development: [], growing: [] } });
 const data = (build: ContextBuildViewDto): SpecCheckData => ({ workspaceId: 'w', repository: 'owner/repository', checks: [], build, now: 0,
   model: { label: 'Codex · Sol', blocker: null } });
@@ -47,6 +47,10 @@ describe('LearnCard', () => {
     expect(markup).toContain('Starts 1 run · reads the maintainer threads it finds and saves rules · Codex · Sol');
     expect(markup).toContain('Learn from one closed pull request<input type="search"');
     expect(markup).toContain('placeholder="Number, link or title words"');
+    expect(markup).toContain('learns on its own from every pull request closed the day before');
+    const daily = render({ ...page(null), harvest: { ...page(null).harvest, learnedThrough: '2026-10-01', skipped: ['2026-09-28'] } }, idle);
+    expect(daily).toContain('learned through 2026-10-01.');
+    expect(daily).toContain('Skipped 2026-09-28: more than 30 closed');
   });
 
   it('lists what the last harvest saved, with Delete, and its counts', () => {

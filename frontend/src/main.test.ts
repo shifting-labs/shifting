@@ -867,7 +867,7 @@ it('routes memory reads and the user’s changes, refusing a forged memory id be
     origin: { user: false, description: 'Learn from my PRs', taskId: 'task' }, version: 1, previous: null, delivered: 3, cited: 1, reports: [],
     createdAt: '2026-10-02T00:00:00Z', updatedAt: '2026-10-02T00:00:00Z' };
   const page: Record<string, unknown> = { memories: [{ memory, missingScope: [] }], switches: { reviews: true, development: true }, guidelines: [], head: 'a'.repeat(40),
-    harvest: { cursor: null, last: null }, guides: { last: null, unread: [] }, folds: { last: null, entries: [] },
+    harvest: { cursor: null, last: null, learnedThrough: null, skipped: [] }, guides: { last: null, unread: [] }, folds: { last: null, entries: [] },
     outcomes: { reviews: [], development: [], growing: [] } };
   const fetch = vi.fn(async () => new Response(JSON.stringify(page)));
   vi.stubGlobal('fetch', fetch);
@@ -908,6 +908,10 @@ it('routes memory reads and the user’s changes, refusing a forged memory id be
   const fold = 'fold-0b8f4a64-5c1e-4d2a-9f3b-6a7c8d9e0f12';
   await desktop.handlers.get('memory:unfold')?.({}, 'workspace/one', fold);
   expect(fetch).toHaveBeenLastCalledWith(base + `/folds/${fold}/undo`, expect.objectContaining({ method: 'POST' }));
+  fetch.mockImplementation(async () => new Response(JSON.stringify({ cap: 0, usedToday: 420_000 })));
+  await expect(desktop.handlers.get('memory:daily-learning:save')?.({}, 0)).resolves.toEqual({ cap: 0, usedToday: 420_000 });
+  expect(fetch).toHaveBeenLastCalledWith('http://127.0.0.1:9527/api/memory/daily-learning', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ cap: 0 }) }));
+  expect(() => desktop.handlers.get('memory:daily-learning:save')?.({}, -1)).toThrow('Malformed daily cap');
   const pull = { number: 452, title: 'Fix checkpoint write', closedAt: '2026-09-20T00:00:00Z', merged: true };
   fetch.mockImplementation(async () => new Response(JSON.stringify([pull])));
   await expect(desktop.handlers.get('memory:pulls')?.({}, 'workspace/one', 'checkpoint & null')).resolves.toEqual([pull]);

@@ -628,6 +628,8 @@ const bridge: Bridge = {
   readMemoryGuides: invoke('memory:guides'),
   foldMemory: invoke('memory:fold'),
   undoMemoryFold: invoke('memory:unfold'),
+  getDailyLearning: invoke('memory:daily-learning'),
+  saveDailyLearning: invoke('memory:daily-learning:save'),
   searchMemoryPulls: invoke('memory:pulls'),
   listReviewReplays: invoke('replay:list'),
   startReviewReplay: invoke('replay:start'),

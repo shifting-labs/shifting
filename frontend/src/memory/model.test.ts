@@ -103,7 +103,7 @@ describe('memory contracts', () => {
     const page = parseMemoryPage({ memories: [{ memory: stored, missingScope: ['plugin/'] }], switches: { reviews: true, development: false },
       guidelines: [{ path: 'CONTRIBUTING.md', bytes: 5120, cut: false, url: 'https://github.com/owner/repository/blob/a/CONTRIBUTING.md' }], head: null,
       harvest: { cursor: { number: 31201, closedAt: '2026-10-01T00:00:00Z' }, last: { harvestId: 'h', label: 'Learn from my PRs', startedAt: '2026-10-02T00:00:00Z',
-        endedAt: null, pulls: 3, threads: 7, saved: ['m12'], seenAgain: 1, replaced: 0, flagged: 0, refused: 0, retired: [], outcome: 'RUNNING' } },
+        endedAt: null, pulls: 3, threads: 7, saved: ['m12'], seenAgain: 1, replaced: 0, flagged: 0, refused: 0, retired: [], outcome: 'RUNNING' }, learnedThrough: '2026-10-01', skipped: ['2026-09-28'] },
       guides: { last: { guidesId: 'g', startedAt: '2026-10-02T00:00:00Z', endedAt: '2026-10-02T00:05:00Z', files: ['CONTRIBUTING.md'], saved: ['m12'], removed: 2,
         outcome: 'DONE' }, unread: ['AGENTS.md'] },
       folds: { last: null, entries: [{ id: 'fold-1', kind: 'FOLDED', at: '2026-10-03T00:00:00Z', into: 'm40 · Tests', removed: ['m12 · Title', 'm13 · Other'] }] },
@@ -115,6 +115,7 @@ describe('memory contracts', () => {
     expect(page.guides).toEqual({ last: { guidesId: 'g', startedAt: '2026-10-02T00:00:00Z', endedAt: '2026-10-02T00:05:00Z', files: ['CONTRIBUTING.md'],
       saved: ['m12'], removed: 2, outcome: 'DONE' }, unread: ['AGENTS.md'] });
     expect(page.folds.entries[0]).toEqual({ id: 'fold-1', kind: 'FOLDED', at: '2026-10-03T00:00:00Z', into: 'm40 · Tests', removed: ['m12 · Title', 'm13 · Other'] });
+    expect(page.harvest).toMatchObject({ learnedThrough: '2026-10-01', skipped: ['2026-09-28'] });
     expect(page.head).toBeNull();
     expect(page.harvest.cursor?.number).toBe(31201);
     expect(page.harvest.last?.saved).toEqual(['m12']);
