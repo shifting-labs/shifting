@@ -176,11 +176,15 @@ describe('Working sidebar', () => {
     expect(row(html, 'task:fix')).toContain('lucide-wrench');
   });
 
-  it('names the issue, Jira issue or Slack thread a task started from', () => {
-    const html = nav([{ ...task, id: 'issue', issueNumber: 5 }, { ...task, id: 'jira', jiraKey: 'ENG-7' }, { ...task, id: 'slack', slack: 'Looks into the failing export' }]);
+  it('names the issue, Jira issue, Slack thread or Home prompt a task started from', () => {
+    const html = nav([task, { ...task, id: 'issue', issueNumber: 5 }, { ...task, id: 'jira', jiraKey: 'ENG-7' }, { ...task, id: 'slack', slack: 'Looks into the failing export' },
+      { ...task, id: 'home', home: 'add a metadata table for snapshot ids' }]);
     expect(row(html, 'task:issue')).toMatch(/title="Started from #5"><svg[^>]*lucide-circle-dot[^>]*>.*?<\/svg>#5</);
     expect(row(html, 'task:jira')).toMatch(/title="Started from ENG-7"><svg[^>]*lucide-ticket[^>]*>.*?<\/svg>ENG-7</);
     expect(row(html, 'task:slack')).toMatch(/title="Started from Looks into the failing export"><svg[^>]*lucide-hash[^>]*>.*?<\/svg>Slack</);
+    expect(row(html, 'task:home')).toMatch(/title="Started from add a metadata table for snapshot ids"><svg[^>]*lucide-sparkle[^>]*>.*?<\/svg>Home</);
+    // A task started from its composer names no input.
+    expect(row(html, 'task:one')).not.toContain('slate-witem-input');
   });
 
   it('draws detailed rows unless Compact was chosen, reading the old Single line as Compact', () => {
@@ -209,9 +213,10 @@ describe('Working sidebar', () => {
   it('validates the IPC boundary and strips fields outside the sidebar contract', () => {
     expect(parseRunningTasks([{ ...task, runtimePath: '/private/path' }])).toEqual([task]);
     expect(parseRunningTasks([{ ...task, slack: 'Looks into the failing export' }])[0].slack).toBe('Looks into the failing export');
+    expect(parseRunningTasks([{ ...task, home: 'add a metadata table for snapshot ids' }])[0].home).toBe('add a metadata table for snapshot ids');
     for (const input of [null, [{}], [{ ...task, status: 'IDLE' }], [{ ...task, startedAt: 'invalid' }], [{ ...task, expiresAt: 500 }],
       [{ ...task, kind: 'CI_FIX', targetId: 'invalid' }], [{ ...task, pullRequestNumber: 0 }], [{ ...task, branch: ' ' }], [{ ...task, branch: undefined }],
-      [{ ...task, parentId: ' ' }], [{ ...task, issueNumber: 0 }], [{ ...task, slack: ' ' }], [{ ...task, endedAt: 'invalid' }], [{ ...task, waiting: undefined }]]) {
+      [{ ...task, parentId: ' ' }], [{ ...task, issueNumber: 0 }], [{ ...task, slack: ' ' }], [{ ...task, home: ' ' }], [{ ...task, endedAt: 'invalid' }], [{ ...task, waiting: undefined }]]) {
       expect(() => parseRunningTasks(input)).toThrow();
     }
   });

@@ -64,6 +64,7 @@ function inputOf(task: RunningTask): WorkInput | undefined {
   if (task.issueNumber !== null) return { kind: 'issue', label: `#${task.issueNumber}` };
   if (task.jiraKey !== null) return { kind: 'jira', label: task.jiraKey };
   if (task.slack) return { kind: 'slack', label: 'Slack', title: task.slack };
+  if (task.home) return { kind: 'assistant', label: 'Home', title: task.home };
   return undefined;
 }
 

@@ -95,6 +95,7 @@ import io.github.shiftinglabs.shifting.core.domain.AssistantTarget;
 import io.github.shiftinglabs.shifting.core.domain.AssistantTaskDraft;
 import io.github.shiftinglabs.shifting.core.domain.GoalItem;
 import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
+import io.github.shiftinglabs.shifting.core.domain.HomeTaskStart;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
@@ -106,6 +107,7 @@ import io.github.shiftinglabs.shifting.core.hosting.HostingPullRequest;
 import io.github.shiftinglabs.shifting.core.hosting.HostingServer;
 import io.github.shiftinglabs.shifting.core.review.AgentReview;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
+import io.github.shiftinglabs.shifting.core.store.HomeTaskStartStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
 import io.github.shiftinglabs.shifting.core.store.RepositoryIssueStore;
 import io.github.shiftinglabs.shifting.core.store.WorkItemStore;
@@ -206,6 +208,7 @@ class TestAssistantActions
     private final QueuedInputStore queue = mock(QueuedInputStore.class);
     private final TaskLogStore log = mock(TaskLogStore.class);
     private final MemoryTalkShareStore copies = new MemoryTalkShareStore();
+    private final HomeTaskStartStore homeStarts = mock(HomeTaskStartStore.class);
     private final ObjectMapper mapper = AgendaFixtures.mapper();
     private final AtomicReference<AssistantPermissions> allowed = new AtomicReference<>(new AssistantPermissions(true, true, true, true, true, true, true, true, true));
     private final List<AssistantItem> receipts = new ArrayList<>();
@@ -251,7 +254,7 @@ class TestAssistantActions
         work = new AssistantWork(issueDevelopment, jira, epics, workItemService, workItems, workspaces, rows, attentionMarks);
         actions = new AssistantActions(store, permissions, approvals, approvalService, tasks, turns, new ItemTaskStarter(starter, models, settings, workspaces, workItems,
                 issues, jira, workItemService), pullRequestTasks, pullRequests, workspaces, notices, reviews, work, pulls, findings, mapper, clock, guard, reviewer, reviewMessages,
-                hosting, new CardTalks(store, reviews, tasks, turnStore, queue, log, new TalkShares(copies, mock(LaneAgents.class), models, clock)));
+                hosting, new CardTalks(store, reviews, tasks, turnStore, queue, log, new TalkShares(copies, mock(LaneAgents.class), models, clock)), homeStarts);
     }
 
     @Test
@@ -841,6 +844,8 @@ class TestAssistantActions
         assertThat(receipt.turnId()).isPresent();
         assertThat(receipt.target()).contains(AgendaTarget.of(AgendaTarget.Kind.TASK, "ws1", start.taskId().toString()));
         assertThat(store.actions(message.id()).getLast().result()).contains(start.taskId().toString());
+        // The work list names Home, with the user's words, as what started it.
+        verify(homeStarts).save(new HomeTaskStart(start.taskId().toString(), "add a metadata table for snapshot ids", NOW));
     }
 
     @Test
@@ -874,6 +879,7 @@ class TestAssistantActions
                 .endsWith("\n\nLook at IcebergMetadata first.\n\nUser comment:\nadd a metadata table for snapshot ids");
         assertThat(receipt.text()).isEqualTo("Started “Expose snapshot id in metadata”");
         assertThat(receipt.receipt().orElseThrow().target()).contains(AgendaTarget.of(AgendaTarget.Kind.TASK, "ws1", draft.taskId()));
+        verify(homeStarts).save(new HomeTaskStart(draft.taskId(), "add a metadata table for snapshot ids", NOW));
 
         // Notes cleared to nothing start the task on the words alone.
         actions.startDraft(AssistantItem.taskDraft("c1", Instant.parse("2026-12-11T09:00:00Z"), "add a metadata table", draft), "add a metadata table", "");
@@ -920,6 +926,7 @@ class TestAssistantActions
         assertThat(receipt.receipt().orElseThrow().words()).contains("@repo-Repository https://github.com/owner/repository/issues/7  keep it small");
         assertThat(receipt.receipt().orElseThrow().detail()).contains("owner/repository · Claude Code Opus 5.5 · Auto-Draft PR");
         assertThat(receipt.receipt().orElseThrow().target()).contains(AgendaTarget.of(AgendaTarget.Kind.TASK, "ws1", start.taskId().toString()));
+        verify(homeStarts).save(new HomeTaskStart(start.taskId().toString(), "https://github.com/owner/repository/issues/7 keep it small", NOW));
 
         // Sent again under its key, it is the same task.
         actions.startCommand("c1", "@repo-Repository https://github.com/owner/repository/issues/7  keep it small", "k1");
@@ -999,6 +1006,8 @@ class TestAssistantActions
         InteractiveTaskStart jiraStart = started();
         assertThat(jiraStart.message()).isEqualTo("Implement ICE-7: Expire snapshots by branch\n\nNote from the user, in their words to the assistant: “go ahead with the ticket”");
         assertThat(jiraStart.jiraSource().orElseThrow().key()).isEqualTo("ICE-7");
+        // Each started from its item, which names it in the work list, so Home keeps none of them.
+        verify(homeStarts, never()).save(any());
     }
 
     @Test

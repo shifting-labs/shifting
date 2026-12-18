@@ -51,6 +51,7 @@ import io.github.shiftinglabs.shifting.core.cherrypick.CherryPickExecutionStore;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixRun;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixRunId;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixStore;
+import io.github.shiftinglabs.shifting.core.domain.HomeTaskStart;
 import io.github.shiftinglabs.shifting.core.domain.HostedIssueSource;
 import io.github.shiftinglabs.shifting.core.domain.IssueTask;
 import io.github.shiftinglabs.shifting.core.domain.JiraIssueSource;
@@ -70,6 +71,7 @@ import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
 import io.github.shiftinglabs.shifting.core.review.ReviewRunOverview;
 import io.github.shiftinglabs.shifting.core.review.ReviewStep;
+import io.github.shiftinglabs.shifting.core.store.HomeTaskStartStore;
 import io.github.shiftinglabs.shifting.core.store.IssueDevelopmentStore;
 import io.github.shiftinglabs.shifting.core.store.JiraIssueTaskStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
@@ -129,8 +131,9 @@ class TestRunningTaskReader
     private final TaskListDetailsStore details = mock(TaskListDetailsStore.class);
     private final RecentStore recent = mock(RecentStore.class);
     private final SlackHandoffStore handoffs = mock(SlackHandoffStore.class);
+    private final HomeTaskStartStore homeStarts = mock(HomeTaskStartStore.class);
     private final RunningTaskReader reader = new RunningTaskReader(workspaces, tasks, turns, approvals, queues, reviews, cherryPicks, ciFixes, pullRequests, ownership,
-            related, issues, jiraIssues, models, details, recent, handoffs, clock);
+            related, issues, jiraIssues, models, details, recent, handoffs, homeStarts, clock);
 
     @BeforeEach
     void setup()
@@ -660,6 +663,22 @@ class TestRunningTaskReader
             assertThat(row.slack()).contains("Looks into dates before 1970");
             assertThat(row.waiting()).isFalse();
         });
+    }
+
+    @Test
+    void aTaskStartedFromHomeNamesTheWordsThatStartedIt()
+    {
+        AgentTask home = task(true);
+        AgentTask composer = task(true);
+        when(tasks.listByWorkspace("workspace")).thenReturn(ImmutableList.of(home, composer));
+        when(turns.findLatest(ImmutableSet.of(home.id(), composer.id()))).thenReturn(ImmutableMap.of(home.id(), turn(home, NOW.minusSeconds(60)),
+                composer.id(), turn(composer, NOW.minusSeconds(30))));
+        when(homeStarts.findByTaskIds(ImmutableSet.of(home.id().toString(), composer.id().toString())))
+                .thenReturn(ImmutableList.of(new HomeTaskStart(home.id().toString(), "add a metadata table for snapshot ids", NOW.minusSeconds(60))));
+
+        Map<String, RunningTask> rows = reader.current().stream().collect(ImmutableMap.toImmutableMap(RunningTask::id, row -> row));
+        assertThat(rows.get(home.id().toString()).home()).contains("add a metadata table for snapshot ids");
+        assertThat(rows.get(composer.id().toString()).home()).isEmpty();
     }
 
     @Test

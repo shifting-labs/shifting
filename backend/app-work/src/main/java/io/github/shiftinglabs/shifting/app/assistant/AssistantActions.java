@@ -61,12 +61,14 @@ import io.github.shiftinglabs.shifting.core.domain.AssistantReceipt.Operation;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReceipt.Outcome;
 import io.github.shiftinglabs.shifting.core.domain.AssistantTarget;
 import io.github.shiftinglabs.shifting.core.domain.AssistantTaskDraft;
+import io.github.shiftinglabs.shifting.core.domain.HomeTaskStart;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.ServedRef;
 import io.github.shiftinglabs.shifting.core.domain.UserWords;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.store.AssistantStore;
+import io.github.shiftinglabs.shifting.core.store.HomeTaskStartStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.springframework.stereotype.Component;
@@ -200,6 +202,7 @@ class AssistantActions
     private final ReviewFindingService reviewMessages;
     private final WorkspaceHostingService hosting;
     private final CardTalks talks;
+    private final HomeTaskStartStore homeStarts;
 
     AssistantActions(
             AssistantStore store,
@@ -223,7 +226,8 @@ class AssistantActions
             AgentReviewService reviewer,
             ReviewFindingService reviewMessages,
             WorkspaceHostingService hosting,
-            CardTalks talks)
+            CardTalks talks,
+            HomeTaskStartStore homeStarts)
     {
         this.store = requireNonNull(store, "store is null");
         this.permissions = requireNonNull(permissions, "permissions is null");
@@ -247,6 +251,7 @@ class AssistantActions
         this.reviewMessages = requireNonNull(reviewMessages, "reviewMessages is null");
         this.hosting = requireNonNull(hosting, "hosting is null");
         this.talks = requireNonNull(talks, "talks is null");
+        this.homeStarts = requireNonNull(homeStarts, "homeStarts is null");
     }
 
     /**
@@ -433,6 +438,7 @@ class AssistantActions
         TaskId taskId = new TaskId(UUID.nameUUIDFromBytes(input.getBytes(StandardCharsets.UTF_8)));
         ItemTaskStarter.Started started = starts.start(starts.freeText(workspace.id(), words), Optional.empty(), taskId, input)
                 .orElseThrow(() -> new AgentConflictException("The agent for " + workspace.monitoredRepository().fullName() + " isn't ready"));
+        startedFromHome(started, words);
         guard.after(key, "command", true);
         guard.finished(key);
         return AssistantItem.receipt(conversationId, clock.instant(), contributes ? "Started /contribute" : "Started a task", started(started, input).withWords(text));
@@ -453,6 +459,7 @@ class AssistantActions
         ItemTaskStarter.Start start = starts.freeText(value.workspaceId(), words);
         ItemTaskStarter.Started started = starts.start(notes.isBlank() ? start : start.saying(SentWords.briefed(draft.conversationId(), notes, words)), Optional.empty(),
                 new TaskId(UUID.fromString(value.taskId())), key).orElseThrow(() -> new AgentConflictException("The agent for " + value.repository() + " isn't ready"));
+        startedFromHome(started, words);
         return AssistantItem.receipt(draft.conversationId(), clock.instant(), "Started “" + clip(started.task().title(), 80) + "”", started(started, key));
     }
 
@@ -613,6 +620,7 @@ class AssistantActions
             TaskId next = new TaskId(UUID.nameUUIDFromBytes(input.getBytes(StandardCharsets.UTF_8)));
             ItemTaskStarter.Started started = starts.start(starts.freeText(workspace, words), Optional.empty(), next, input)
                     .orElseThrow(() -> new AgentConflictException("The agent for that repository isn't ready"));
+            startedFromHome(started, words);
             return new Sent("Started a new task: “" + clip(started.task().title(), 80) + "”", started(started, input));
         }
         TaskInput.Accepted accepted = TaskInput.accepted(turns, task.id(), input)
@@ -648,6 +656,14 @@ class AssistantActions
     void finished(AssistantItem message)
     {
         message.key().ifPresent(guard::finished);
+    }
+
+    /** Keeps the user's words as what a task they just started from Home began from, which the work list names it by. */
+    private void startedFromHome(ItemTaskStarter.Started started, String words)
+    {
+        if (started.fresh() && !words.isBlank()) {
+            homeStarts.save(new HomeTaskStart(started.task().id().toString(), clip(words, HomeTaskStart.PROMPT), clock.instant()));
+        }
     }
 
     /** A task just started: where it runs, its agent and the automation it delivers with, and the turn it began. */
@@ -1127,14 +1143,18 @@ class AssistantActions
                 return startOnPullRequest(request);
             }
             Optional<String> named = request.optional("workspace").map(ref -> ref.substring("ws:".length()));
-            ItemTaskStarter.Start start = briefed(request, request.optional("from").map(from -> starts.item(from, named).followedBy(NOTE.formatted(request.words())))
-                    .orElseGet(() -> starts.freeText(named.orElseThrow(),
-                            request.optional("command").map(command -> COMMANDS.get(command) + " " + request.words()).orElse(request.words()))));
+            Optional<String> from = request.optional("from");
+            String words = request.optional("command").map(command -> COMMANDS.get(command) + " " + request.words()).orElse(request.words());
+            ItemTaskStarter.Start start = briefed(request, from.map(ref -> starts.item(ref, named).followedBy(NOTE.formatted(request.words())))
+                    .orElseGet(() -> starts.freeText(named.orElseThrow(), words)));
             TaskId taskId = new TaskId(UUID.nameUUIDFromBytes(identity(request).getBytes(StandardCharsets.UTF_8)));
             String key = key(request);
             Optional<ItemTaskStarter.Started> started = starts.start(start, request.optional("agent"), taskId, key);
             if (started.isEmpty()) {
                 return Result.refused(Operation.START_TASK, "That agent isn't ready");
+            }
+            if (from.isEmpty()) {
+                startedFromHome(started.get(), words);
             }
             AgentTask task = started.get().task();
             Optional<AgendaTarget> target = task.workspaceId().map(workspace -> AgendaTarget.of(AgendaTarget.Kind.TASK, workspace, task.id().toString()));

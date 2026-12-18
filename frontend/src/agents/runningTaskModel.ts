@@ -35,6 +35,8 @@ export type RunningTask = {
   jiraKey: string | null;
   /** Handed a Slack thread: the Assistant's one line on what it does there. */
   slack?: string | null;
+  /** Started from the user's words in Home: those words, on one line. */
+  home?: string | null;
   /** Waits for a task split from it to merge. */
   waiting: boolean;
 };
@@ -80,6 +82,7 @@ export function parseRunningTasks(value: unknown): RunningTask[] {
       || item.pullRequestNumber !== null && (!Number.isSafeInteger(item.pullRequestNumber) || Number(item.pullRequestNumber) < 1)
       || item.pullRequestTitle !== undefined && !optionalText(item.pullRequestTitle)
       || item.slack !== undefined && !optionalText(item.slack)
+      || item.home !== undefined && !optionalText(item.home)
       || item.branch !== null && (typeof item.branch !== 'string' || !item.branch.trim())
       || !optionalText(item.parentId) || !optionalText(item.model) || !optionalText(item.jiraKey)
       || item.endedAt !== null && (typeof item.endedAt !== 'string' || !Number.isFinite(Date.parse(item.endedAt)))
@@ -88,9 +91,9 @@ export function parseRunningTasks(value: unknown): RunningTask[] {
       throw new Error('Invalid running task state');
     }
     const { id, workspaceId, title, repository, kind, targetId, status, startedAt, expiresAt, pullRequestNumber, pullRequestTitle, branch, parentId, endedAt, model, issueNumber,
-      jiraKey, slack, waiting } = item;
+      jiraKey, slack, home, waiting } = item;
     return { id, workspaceId, title, repository, kind, targetId, status, startedAt, expiresAt, pullRequestNumber, pullRequestTitle, branch, parentId, endedAt, model, issueNumber,
-      jiraKey, slack, waiting } as RunningTask;
+      jiraKey, slack, home, waiting } as RunningTask;
   });
 }
 

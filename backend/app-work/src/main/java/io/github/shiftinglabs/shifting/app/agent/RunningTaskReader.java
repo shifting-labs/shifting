@@ -40,12 +40,14 @@ import io.github.shiftinglabs.shifting.core.cherrypick.CherryPickExecutionStore;
 import io.github.shiftinglabs.shifting.core.cherrypick.CherryPickLifecycle;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixRun;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixStore;
+import io.github.shiftinglabs.shifting.core.domain.HomeTaskStart;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.RecentTouch;
 import io.github.shiftinglabs.shifting.core.domain.SlackHandoff;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewRunOverview;
+import io.github.shiftinglabs.shifting.core.store.HomeTaskStartStore;
 import io.github.shiftinglabs.shifting.core.store.IssueDevelopmentStore;
 import io.github.shiftinglabs.shifting.core.store.JiraIssueTaskStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
@@ -103,12 +105,13 @@ public class RunningTaskReader
     private final TaskListDetailsStore details;
     private final RecentStore recent;
     private final SlackHandoffStore handoffs;
+    private final HomeTaskStartStore homeStarts;
     private final Clock clock;
 
     public RunningTaskReader(WorkspaceStore workspaces, AgentTaskStore tasks, AgentTurnStore turns, AgentApprovalStore approvals, QueuedInputStore queues,
             AgentReviewStore reviews, CherryPickExecutionStore cherryPicks, CiAutofixStore ciFixes, PullRequestStore pullRequests, TaskPullRequestOwnership ownership,
             RelatedWorkspaceWork related, IssueDevelopmentStore issues, JiraIssueTaskStore jiraIssues, ModelSettingsService models,
-            TaskListDetailsStore details, RecentStore recent, SlackHandoffStore handoffs, Clock clock)
+            TaskListDetailsStore details, RecentStore recent, SlackHandoffStore handoffs, HomeTaskStartStore homeStarts, Clock clock)
     {
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
@@ -127,6 +130,7 @@ public class RunningTaskReader
         this.details = requireNonNull(details, "details is null");
         this.recent = requireNonNull(recent, "recent is null");
         this.handoffs = requireNonNull(handoffs, "handoffs is null");
+        this.homeStarts = requireNonNull(homeStarts, "homeStarts is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -155,6 +159,8 @@ public class RunningTaskReader
         Map<String, Optional<String>> labels = new HashMap<>();
         // ponytail: every hand-off on each read; there is one per Slack question the user handed to an agent, so they stay few.
         Map<String, String> slack = handoffs.all().stream().collect(toImmutableMap(SlackHandoff::taskId, SlackHandoff::plan, (first, second) -> second));
+        Map<String, String> home = homeStarts.findByTaskIds(ids.stream().map(TaskId::toString).collect(toImmutableSet())).stream()
+                .collect(toImmutableMap(HomeTaskStart::taskId, HomeTaskStart::prompt));
         ImmutableList.Builder<RunningTask> result = ImmutableList.builder();
         for (Group group : groups) {
             Map<String, RunningTask> rows = new LinkedHashMap<>();
@@ -176,6 +182,7 @@ public class RunningTaskReader
                         task.interactive() ? issueNumber(task) : OptionalInt.empty(),
                         task.interactive() ? jiraIssues.findByTaskId(row.id()).map(source -> source.source().key()) : Optional.empty(),
                         task.interactive() ? Optional.ofNullable(slack.get(row.id())) : Optional.empty(),
+                        task.interactive() ? Optional.ofNullable(home.get(row.id())) : Optional.empty(),
                         waitingForMerge.contains(row.id()), candidate.pull().map(PullRequest::title)));
             }
         }
@@ -417,6 +424,6 @@ public class RunningTaskReader
     {
         return new RunningTask(task.id().toString(), task.workspaceId().orElseThrow(), title, repository, kind, targetId,
                 status, startedAt, Optional.empty(), number, branch, RunningTask.agent(task.laneId()),
-                Optional.empty(), endedAt, Optional.empty(), OptionalInt.empty(), Optional.empty(), Optional.empty(), false, Optional.empty());
+                Optional.empty(), endedAt, Optional.empty(), OptionalInt.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, Optional.empty());
     }
 }
