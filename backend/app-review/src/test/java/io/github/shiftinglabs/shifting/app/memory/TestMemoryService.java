@@ -29,6 +29,7 @@ import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.IntStream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.app.memory.MemoryFixtures.NOW;
@@ -242,5 +243,82 @@ class TestMemoryService
     {
         return memories.create("workspace", Memory.Kind.RULE, text, text, ImmutableList.of(), ImmutableList.of(pullRequestSource(31201, "alice")),
                 new Memory.Origin(false, "Learn from my PRs", Optional.of("harvest-task"))).memory();
+    }
+
+    @Test
+    void foldsRulesLearnSavedIntoOneGeneralRuleWithEveryOneOfTheirSources()
+    {
+        store.save(MemoryFixtures.rule("m1", "workspace", "Extend the common estimator checks.", ImmutableList.of("sklearn/utils/"), 30001, 30002));
+        store.save(MemoryFixtures.rule("m2", "workspace", "Add a case to the existing test.", ImmutableList.of("sklearn/linear_model/"), 30002, 30003));
+        store.save(MemoryFixtures.userWordsRule("m3", "workspace", "Keep tests small.", NOW));
+        settings.put(MemoryService.LAST_NUMBER, "3");
+        Memory.Origin origin = new Memory.Origin(false, "Folded from m1, m2", Optional.of("fold-task"));
+
+        assertThatThrownBy(() -> memories.fold("workspace", ImmutableList.of("m1", "m3"), "Tests", "Extend tests.", ImmutableList.of(), origin))
+                .hasMessage("ids: m3 is not a rule Learn saved; only those fold");
+        assertThatThrownBy(() -> memories.fold("workspace", ImmutableList.of("m1", "m1"), "Tests", "Extend tests.", ImmutableList.of(), origin))
+                .hasMessage("ids: fold 2 to 12 rules");
+        MemoryService.Folded folded = memories.fold("workspace", ImmutableList.of("m1", "m2"), "Extend existing tests", "Add a case to an existing or common test.",
+                ImmutableList.of("sklearn/"), origin);
+
+        assertThat(folded.rule().id()).isEqualTo("m4");
+        assertThat(folded.rule().sources()).extracting(source -> source.pullRequest().orElseThrow().number()).containsExactly(30001, 30002, 30003);
+        assertThat(MemoryService.learned(folded.rule())).isTrue();
+        assertThat(folded.folded()).extracting(Memory::id).containsExactly("m1", "m2");
+        assertThat(memories.list("workspace")).extracting(Memory::id).containsExactlyInAnyOrder("m3", "m4");
+    }
+
+    @Test
+    void refusesAFoldWhoseSourcesWouldNotFitOneRule()
+    {
+        int[] first = IntStream.rangeClosed(1, 13).map(number -> 30000 + number).toArray();
+        int[] second = IntStream.rangeClosed(14, 25).map(number -> 30000 + number).toArray();
+        store.save(MemoryFixtures.rule("m1", "workspace", "First ask.", ImmutableList.of(), first));
+        store.save(MemoryFixtures.rule("m2", "workspace", "Second ask.", ImmutableList.of(), second));
+        assertThatThrownBy(() -> memories.fold("workspace", ImmutableList.of("m1", "m2"), "Asks", "Both asks.", ImmutableList.of(),
+                new Memory.Origin(false, "Folded from m1, m2", Optional.of("fold-task"))))
+                .hasMessage("ids: these rules have 25 sources together, and a rule keeps at most 24");
+        assertThat(memories.list("workspace")).hasSize(2);
+    }
+
+    @Test
+    void retiresOnlyLearnedRulesManyTurnsReceivedAndNoneCited()
+    {
+        Memory unused = MemoryFixtures.rule("m1", "workspace", "Unused ask.", ImmutableList.of());
+        store.save(withCounts(unused, 20, 0));
+        store.save(withCounts(MemoryFixtures.rule("m2", "workspace", "Cited ask.", ImmutableList.of()), 30, 1));
+        store.save(withCounts(MemoryFixtures.rule("m3", "workspace", "New ask.", ImmutableList.of()), 19, 0));
+        store.save(withCounts(MemoryFixtures.userWordsRule("m4", "workspace", "Your words.", NOW), 40, 0));
+
+        assertThat(memories.retireUnused("workspace")).extracting(Memory::id).containsExactly("m1");
+        assertThat(memories.list("workspace")).extracting(Memory::id).containsExactlyInAnyOrder("m2", "m3", "m4");
+    }
+
+    @Test
+    void undoBringsTheFoldedRulesBackUnlessTheGeneralRuleIsYoursOrMemoryIsFull()
+    {
+        store.save(MemoryFixtures.rule("m1", "workspace", "First ask.", ImmutableList.of()));
+        store.save(MemoryFixtures.rule("m2", "workspace", "Second ask.", ImmutableList.of(), 30002));
+        settings.put(MemoryService.LAST_NUMBER, "2");
+        MemoryService.Folded folded = memories.fold("workspace", ImmutableList.of("m1", "m2"), "Asks", "Both asks.", ImmutableList.of(),
+                new Memory.Origin(false, "Folded from m1, m2", Optional.of("fold-task")));
+        store.save(folded.rule().edited("Asks", "Mine now.", NOW));
+        assertThatThrownBy(() -> memories.unfold("workspace", Optional.of("m3"), folded.folded())).hasMessageContaining("Memory m3 is yours now");
+
+        store.save(folded.rule());
+        memories.unfold("workspace", Optional.of("m3"), folded.folded());
+        assertThat(memories.list("workspace")).extracting(Memory::id).containsExactlyInAnyOrder("m1", "m2");
+
+        for (int number = 10; number < 10 + MemoryService.MAX_WORKSPACE_MEMORIES - 2; number++) {
+            store.save(MemoryFixtures.rule("m" + number, "workspace", "Ask " + number + ".", ImmutableList.of()));
+        }
+        assertThatThrownBy(() -> memories.unfold("workspace", Optional.empty(), ImmutableList.of(MemoryFixtures.rule("m5", "workspace", "Retired.", ImmutableList.of()))))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("delete some to bring these back");
+    }
+
+    private static Memory withCounts(Memory memory, int delivered, int cited)
+    {
+        return new Memory(memory.id(), memory.workspaceId(), memory.kind(), memory.title(), memory.text(), memory.scope(), memory.sources(), memory.origin(),
+                memory.version(), memory.previous(), delivered, cited, memory.reports(), memory.createdAt(), memory.updatedAt());
     }
 }

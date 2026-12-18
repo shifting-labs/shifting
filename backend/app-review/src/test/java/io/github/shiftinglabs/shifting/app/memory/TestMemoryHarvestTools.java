@@ -39,6 +39,7 @@ import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.memory.Memory;
 import io.github.shiftinglabs.shifting.core.memory.MemoryReport;
 import io.github.shiftinglabs.shifting.core.memory.MemorySource;
+import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -75,7 +76,8 @@ class TestMemoryHarvestTools
     private final InMemoryMemoryStore memoryStore = new InMemoryMemoryStore();
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final MemoryService memories = new MemoryService(memoryStore, new InMemoryAppSettingsStore(), mapper, clock);
-    private final MemoryHarvestTools tools = new MemoryHarvestTools(store, service, memories, tasks, unitOfWork, mapper, clock);
+    private final MemoryFolds folds = new MemoryFolds(mock(WorkspaceStore.class), service, memories, new InMemoryAppSettingsStore(), mapper, clock);
+    private final MemoryHarvestTools tools = new MemoryHarvestTools(store, service, memories, folds, tasks, unitOfWork, mapper, clock);
 
     @BeforeEach
     void setUp()
@@ -290,6 +292,33 @@ class TestMemoryHarvestTools
                 .collect(ImmutableMap.toImmutableMap(number -> MemoryHarvestTools.GUIDE_SAVED + "m" + (100 + number), number -> "1"))));
         assertThat(call(bridge, "repository_context_guides_save", "{\"memories\":[{\"kind\":\"SPEC\",\"title\":\"One more\",\"text\":\"Text.\","
                 + "\"path\":\"CONTRIBUTING.md\",\"quote\":\"Words\"}]}").path("results").get(0).path("error").asText()).isEqualTo("this read has saved 60 memories, its limit");
+    }
+
+    @Test
+    void aFoldReadsOnlyLearnedRulesAndKeepsEachFoldForUndo()
+            throws Exception
+    {
+        memoryStore.save(rule("m13", WORKSPACE, "Add a case to the existing test.", ImmutableList.of("plugin/"), 30002));
+        ContextBuild harvest = build(1);
+        store.save(Optional.empty(), new ContextBuild(harvest.sequence(), harvest.requestKey(), harvest.requestDigest(), WORKSPACE, TASK.toString(),
+                harvest.physicalRepository(), 1, harvest.repository(), harvest.baselineSha(), harvest.branch(), harvest.laneId(), harvest.defaults(), harvest.requestedAt(),
+                ContextBuild.Capture.empty(), new ContextBuild.Fold("fold-1")));
+        ReviewBridge bridge = tools.bridge(TASK.toString()).orElseThrow();
+        assertThat(bridge.tools()).extracting(Tool::name).containsExactly("repository_context_fold_rules", "repository_context_fold_save");
+
+        JsonNode rules = call(bridge, "repository_context_fold_rules", "{}");
+        assertThat(rules.path("total").intValue()).isEqualTo(2);
+        assertThat(rules.path("rules").findValuesAsText("id")).containsExactly("m11", "m13");
+        assertThat(call(bridge, "repository_context_fold_save", "{\"ids\":[\"m11\",\"m12\"],\"title\":\"Docs\",\"text\":\"Document it.\"}")
+                .path("error").path("message").asText()).isEqualTo("ids: m12 is not a rule Learn saved; only those fold");
+
+        JsonNode saved = call(bridge, "repository_context_fold_save", "{\"ids\":[\"m11\",\"m13\"],\"title\":\"Plugin changes\","
+                + "\"text\":\"Document new properties and extend the existing test.\",\"scope\":[\"plugin/\"]}");
+        String id = saved.path("id").asText();
+        assertThat(saved.path("activityLine").asText()).isEqualTo("Folded m11, m13 into " + id + " · Plugin changes");
+        assertThat(memories.get(WORKSPACE, id).origin().description()).isEqualTo("Folded from m11, m13");
+        assertThat(current().capture().attempts()).containsKey(MemoryHarvestTools.FOLDED + id);
+        assertThat(folds.view(WORKSPACE).entries()).singleElement().satisfies(entry -> assertThat(entry.into()).hasValue(id + " · Plugin changes"));
     }
 
     private static ContextBuild guides(Map<String, String> attempts)

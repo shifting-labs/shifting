@@ -67,7 +67,8 @@ public record Memory(
     public static final int MAX_TITLE = 80;
     public static final int MAX_TEXT_BYTES = 600;
     public static final int MAX_SCOPE = 8;
-    public static final int MAX_SOURCES = 8;
+    // A fold keeps every source of the rules it merges.
+    public static final int MAX_SOURCES = 24;
     public static final int MAX_REPORTS = 8;
     private static final int MAX_SCOPE_PATH = 300;
     private static final Pattern ID = Pattern.compile("m[1-9][0-9]{0,17}");

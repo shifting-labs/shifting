@@ -15,8 +15,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ContextBuildViewDto } from '../repository-context/contracts';
 import type { SpecCheckData } from '../repository-context/ContextSpecCheck';
-import type { GuidesLastReadDto, HarvestLastRunDto, MemoryDto, MemoryPageDto } from './contracts';
-import { GuidesCard, LearnCard } from './MemoryPage';
+import type { FoldEntryDto, GuidesLastReadDto, HarvestLastRunDto, LastFoldDto, MemoryDto, MemoryPageDto } from './contracts';
+import { FoldCard, GuidesCard, LearnCard } from './MemoryPage';
 
 const memory: MemoryDto = {
   id: 'm31', kind: 'RULE', title: 'Connector session properties', text: 'When a connector adds a session property, give it a catalog property too.',
@@ -30,7 +30,7 @@ const memory: MemoryDto = {
 const idle: ContextBuildViewDto = { buildRequestSequence: 3, canStart: true, build: null };
 const page = (last: HarvestLastRunDto | null, cursor: number | null = null): MemoryPageDto => ({ memories: [memory], switches: { reviews: true, development: true },
   guidelines: [], head: null, harvest: { cursor: cursor === null ? null : { number: cursor, closedAt: '2026-10-01T00:00:00Z' }, last },
-  guides: { last: null, unread: [] }, outcomes: { reviews: [], development: [], growing: [] } });
+  guides: { last: null, unread: [] }, folds: { last: null, entries: [] }, outcomes: { reviews: [], development: [], growing: [] } });
 const data = (build: ContextBuildViewDto): SpecCheckData => ({ workspaceId: 'w', repository: 'owner/repository', checks: [], build, now: 0,
   model: { label: 'Codex · Sol', blocker: null } });
 const last = (outcome: HarvestLastRunDto['outcome']): HarvestLastRunDto => ({ harvestId: 'h', label: 'Learn from my PRs', startedAt: '2026-10-02T00:00:00Z',
@@ -118,5 +118,35 @@ describe('GuidesCard', () => {
     expect(markup).toContain('Saved 12 memories from the guides');
     expect(markup).toContain('>Stop</button>');
     expect(markup).not.toContain('Read guides</button>');
+  });
+});
+
+describe('FoldCard', () => {
+  const folded: FoldEntryDto = { id: 'fold-1', kind: 'FOLDED', at: '2026-10-02T00:00:00Z', into: 'm40 · Extend existing tests',
+    removed: ['m12 · Extend the common checks', 'm13 · Add a case to the existing test'] };
+  const retired: FoldEntryDto = { id: 'fold-2', kind: 'RETIRED', at: '2026-10-02T00:00:00Z', into: null, removed: ['m9 · Old ask'] };
+  const fold = (last: LastFoldDto | null, entries: FoldEntryDto[], build: ContextBuildViewDto = idle) => renderToStaticMarkup(<FoldCard
+    page={{ ...page(null), folds: { last, entries } }} data={data(build)} busy={false} onFold={() => {}} onStop={() => {}} onUndo={() => {}} />);
+
+  it('lists each fold and retirement with Undo, and offers Fold now', () => {
+    const markup = fold({ foldId: 'f', startedAt: '2026-10-02T00:00:00Z', endedAt: null, folded: 1, retired: 1, outcome: 'DONE' }, [folded, retired]);
+    expect(markup).toContain('The last fold made 1 general rule');
+    expect(markup).toContain(' · 1 unused rule retired');
+    expect(markup).toContain('Folded m12, m13 into m40 · Extend existing tests');
+    expect(markup).toContain('Retired m9 · Old ask');
+    expect(markup.match(/>Undo<\/button>/g)).toHaveLength(2);
+    expect(markup).toContain('Fold now</button>');
+    expect(markup).toContain('Starts 1 run · merges rules that ask the same thing · Codex · Sol');
+  });
+
+  it('follows a running fold with its activity and Stop, keeping Undo', () => {
+    const running: ContextBuildViewDto = { buildRequestSequence: 4, canStart: false, build: { kind: 'FOLD', requestKey: 'k', taskId: 'task', checkId: 'f',
+      task: null, activeTurn: { cancellationRequestedAt: null }, pendingApprovals: 0, outcome: 'RUNNING', detail: null,
+      activity: [{ at: '2026-10-02T00:00:00Z', text: 'Folded m12, m13 into m40 · Extend existing tests', tone: 'DONE' }] } };
+    const markup = fold(null, [folded], running);
+    expect(markup).toContain('Folding learned rules');
+    expect(markup).toContain('>Stop</button>');
+    expect(markup).not.toContain('Fold now</button>');
+    expect(markup).toContain('>Undo</button>');
   });
 });

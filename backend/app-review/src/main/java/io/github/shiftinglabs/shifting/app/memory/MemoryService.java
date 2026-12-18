@@ -35,6 +35,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -54,6 +55,9 @@ public class MemoryService
 {
     static final int PAGE_SIZE = 20;
     static final int MAX_WORKSPACE_MEMORIES = 300;
+    static final int MAX_FOLD = 12;
+    // Turns that received a rule without any finding citing it before a fold retires it.
+    static final int UNUSED_DELIVERIES = 20;
     static final String LAST_NUMBER = "memory.lastNumber";
     static final String SWITCHES = "workspace.memory.";
     private static final Duration UNDO_WINDOW = Duration.ofMinutes(10);
@@ -121,6 +125,64 @@ public class MemoryService
             settings.put(LAST_NUMBER, Long.toString(number));
             store.save(memory);
             return new Created(memory, retired);
+        }
+    }
+
+    /**
+     * Folds rules Learn saved that ask the same thing into one general rule, under the next number, with every source of the rules it
+     * replaces, oldest first. The general rule is Learn's too, so a later harvest can add to it; the folded rules are deleted.
+     */
+    public Folded fold(String workspaceId, List<String> ids, String title, String text, List<String> scope, Memory.Origin origin)
+    {
+        synchronized (lock) {
+            List<String> distinct = ImmutableList.copyOf(new LinkedHashSet<>(ids));
+            checkArgument(distinct.size() >= 2 && distinct.size() <= MAX_FOLD, "ids: fold 2 to %s rules", MAX_FOLD);
+            List<Memory> members = distinct.stream().map(id -> get(workspaceId, id)).collect(toImmutableList());
+            members.forEach(member -> checkArgument(learned(member), "ids: %s is not a rule Learn saved; only those fold", member.id()));
+            Map<String, MemorySource> sources = new LinkedHashMap<>();
+            members.stream().flatMap(member -> member.sources().stream()).sorted(Comparator.comparing(MemorySource::at))
+                    .forEach(source -> sources.putIfAbsent(source.key(), source));
+            checkArgument(sources.size() <= Memory.MAX_SOURCES, "ids: these rules have %s sources together, and a rule keeps at most %s", sources.size(), Memory.MAX_SOURCES);
+            long number = settings.get(LAST_NUMBER).map(Long::parseLong).orElse(0L) + 1;
+            Instant now = clock.instant();
+            Memory folded = new Memory("m" + number, workspaceId, Memory.Kind.RULE, title, text, scope, ImmutableList.copyOf(sources.values()), origin, 1, Optional.empty(),
+                    0, 0, ImmutableList.of(), now, now);
+            settings.put(LAST_NUMBER, Long.toString(number));
+            store.save(folded);
+            members.forEach(member -> store.delete(member.id()));
+            return new Folded(folded, members);
+        }
+    }
+
+    /** Retires the rules Learn saved that reviews never used: delivered to {@value #UNUSED_DELIVERIES} turns or more, cited by none, never reported. */
+    public List<Memory> retireUnused(String workspaceId)
+    {
+        synchronized (lock) {
+            List<Memory> unused = store.list(workspaceId).stream()
+                    .filter(memory -> learned(memory) && memory.delivered() >= UNUSED_DELIVERIES && memory.cited() == 0 && memory.reports().isEmpty())
+                    .collect(toImmutableList());
+            unused.forEach(memory -> store.delete(memory.id()));
+            return unused;
+        }
+    }
+
+    /**
+     * Undo on a fold or retirement: the removed rules come back as they were and the general rule a fold made goes. Refused when the user
+     * has made the general rule theirs, or when memory has no room for the rules.
+     */
+    public void unfold(String workspaceId, Optional<String> generalId, List<Memory> removed)
+    {
+        synchronized (lock) {
+            Optional<Memory> general = generalId.flatMap(store::find).filter(memory -> memory.workspaceId().equals(workspaceId));
+            if (general.filter(memory -> memory.origin().user()).isPresent()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Memory " + generalId.orElseThrow() + " is yours now; change it in Memory");
+            }
+            if (store.list(workspaceId).size() - (general.isPresent() ? 1 : 0) + removed.size() > MAX_WORKSPACE_MEMORIES) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "A workspace keeps at most " + MAX_WORKSPACE_MEMORIES + " memories; delete some to bring these back");
+            }
+            removed.forEach(memory -> checkArgument(memory.workspaceId().equals(workspaceId), "Memory %s is not in this workspace", memory.id()));
+            general.ifPresent(memory -> store.delete(memory.id()));
+            removed.forEach(store::save);
         }
     }
 
@@ -405,6 +467,16 @@ public class MemoryService
     public static Optional<String> flag(Memory memory)
     {
         return memory.reports().stream().reduce((first, second) -> second).map(report -> "reported wrong: " + report.reason());
+    }
+
+    /** The general rule a fold made, and the rules it replaced as they were. */
+    public record Folded(Memory rule, List<Memory> folded)
+    {
+        public Folded
+        {
+            requireNonNull(rule, "rule is null");
+            folded = ImmutableList.copyOf(folded);
+        }
     }
 
     /** A new memory, and the rule a full workspace retired to make room for it. */

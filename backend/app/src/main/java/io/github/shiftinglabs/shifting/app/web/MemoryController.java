@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.app.web;
 
 import io.github.shiftinglabs.shifting.app.context.ContextBuildRequest;
+import io.github.shiftinglabs.shifting.app.memory.MemoryFolds;
 import io.github.shiftinglabs.shifting.app.memory.MemoryGuides;
 import io.github.shiftinglabs.shifting.app.memory.MemoryHarvestService;
 import io.github.shiftinglabs.shifting.app.memory.MemoryPageReader;
@@ -49,14 +50,16 @@ public class MemoryController
     private final MemoryPageReader pages;
     private final MemoryHarvestService harvests;
     private final MemoryGuides guides;
+    private final MemoryFolds folds;
     private final OutcomeNotes outcomes;
 
-    public MemoryController(MemoryService memories, MemoryPageReader pages, MemoryHarvestService harvests, MemoryGuides guides, OutcomeNotes outcomes)
+    public MemoryController(MemoryService memories, MemoryPageReader pages, MemoryHarvestService harvests, MemoryGuides guides, MemoryFolds folds, OutcomeNotes outcomes)
     {
         this.memories = requireNonNull(memories, "memories is null");
         this.pages = requireNonNull(pages, "pages is null");
         this.harvests = requireNonNull(harvests, "harvests is null");
         this.guides = requireNonNull(guides, "guides is null");
+        this.folds = requireNonNull(folds, "folds is null");
         this.outcomes = requireNonNull(outcomes, "outcomes is null");
     }
 
@@ -137,9 +140,24 @@ public class MemoryController
 
     /** Read guides: starts one run over the guide files new or changed since the last read. Only the local clone is read. */
     @PostMapping("/guides")
-    public MemoryGuides.Read guides(@PathVariable String workspaceId, @RequestBody GuidesRequest request)
+    public MemoryGuides.Read guides(@PathVariable String workspaceId, @RequestBody RunRequest request)
     {
         return guides.start(workspaceId, new ContextBuildRequest(request.requestKey(), request.expectedBuildSequence()));
+    }
+
+    /** Fold now: retires the rules reviews never used and starts one run that merges the rules Learn saved that ask the same thing. */
+    @PostMapping("/folds")
+    public MemoryFolds.Started fold(@PathVariable String workspaceId, @RequestBody RunRequest request)
+    {
+        return folds.start(workspaceId, new ContextBuildRequest(request.requestKey(), request.expectedBuildSequence()));
+    }
+
+    /** Undo on a fold or retirement: the rules come back, and the general rule a fold made goes. */
+    @PostMapping("/folds/{foldId}/undo")
+    public MemoryPage unfold(@PathVariable String workspaceId, @PathVariable String foldId)
+    {
+        folds.undo(workspaceId, foldId);
+        return pages.page(workspaceId);
     }
 
     /** The closed pull requests a typed number or title words name, to pick one to learn from. GitHub is only read. */
@@ -181,9 +199,10 @@ public class MemoryController
         }
     }
 
-    public record GuidesRequest(String requestKey, Long expectedBuildSequence)
+    /** Starts a run that takes only the request key and the build sequence: Read guides, Fold now. */
+    public record RunRequest(String requestKey, Long expectedBuildSequence)
     {
-        public GuidesRequest
+        public RunRequest
         {
             checkArgument(requestKey != null && expectedBuildSequence != null, "requestKey and expectedBuildSequence are required");
         }

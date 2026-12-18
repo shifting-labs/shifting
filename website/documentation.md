@@ -2124,6 +2124,13 @@ and that maintainers asked for longest ago. **Learn** lists the rules its last
 run retired. When no rule can retire, Learn says memory is full: delete
 memories you no longer need, and its next run reads the unsaved asks again.
 
+Once a month, and weekly while a workspace holds 270 memories or more, Learn
+folds its rules: rules it saved that ask the same thing become one general rule
+with all their sources, and rules that 20 agent turns received without any
+finding citing them retire. **Memory → Learn from PRs** lists each fold and
+retirement with **Undo**, and **Fold now** runs one. Your own rules, rules from
+your words, and specs are never folded.
+
 **Memory → Outcomes** shows what agents learn from how your work went over the
 last 90 days:
 

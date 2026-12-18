@@ -49,7 +49,7 @@ const TABS = [
 ] as const;
 type MemoryTab = typeof TABS[number][0];
 /** What the workspace's one restricted run is called where a message names it. */
-const RUN_NAMES: Record<NonNullable<ContextBuildViewDto['build']>['kind'], string> = { CHECK: 'check', HARVEST: 'harvest', GUIDES: 'guides read' };
+const RUN_NAMES: Record<NonNullable<ContextBuildViewDto['build']>['kind'], string> = { CHECK: 'check', HARVEST: 'harvest', GUIDES: 'guides read', FOLD: 'fold' };
 type Drawer = { kind: 'spec'; directory: string | null } | { kind: 'memory'; id: string } | { kind: 'replay'; id: string };
 
 /**
@@ -220,6 +220,14 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
     say(read.started ? `Reading ${plural(read.files, 'guide file')} · conventions become specs, commands recipes`
       : read.removed > 0 ? `No guide changed · ${plural(read.removed, 'memory', 'memories')} of removed guides deleted` : 'No guide changed since the last read');
   });
+  const fold = (): void => void perform(async () => {
+    const started = await window.bridge.foldMemory(workspaceId, { requestKey: crypto.randomUUID(), expectedBuildSequence: build.buildRequestSequence });
+    if (!mounted.current) return;
+    setBuild(started.view);
+    await load();
+    const retired = started.retired > 0 ? ` · ${plural(started.retired, 'unused rule')} retired` : '';
+    say(started.started ? `Folding learned rules${retired}` : `Fewer than two learned rules to fold${retired}`);
+  });
   const saveSwitches = (next: { reviews: boolean; development: boolean }) =>
     change(() => window.bridge.saveMemorySwitches(workspaceId, next), () => say(next.reviews || next.development ? 'Memory switches saved' : 'Agents get no memory now'));
   const outcomeCount = page.outcomes.reviews.length + page.outcomes.development.length + page.outcomes.growing.length;
@@ -271,7 +279,7 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
                 event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
               }}>
               {label}{(counts[id] ?? 0) > 0 && <span className="mem-page-tab__count">{counts[id]}</span>}
-              {((id === 'learn' && run?.kind === 'HARVEST' && run.outcome === 'RUNNING') || (id === 'guidelines' && run?.kind === 'GUIDES' && run.outcome === 'RUNNING')
+              {((id === 'learn' && (run?.kind === 'HARVEST' || run?.kind === 'FOLD') && run.outcome === 'RUNNING') || (id === 'guidelines' && run?.kind === 'GUIDES' && run.outcome === 'RUNNING')
                 || (id === 'specs' && activeCheck(checks) !== null) || (id === 'replays' && replays.some(replayRunning)))
                 && <span aria-label="Running"><Spinner size={12} /></span>}
             </button>)}
@@ -285,6 +293,8 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
           {tab === 'learn' && <LearnCard page={page} data={data} busy={busy} onLearn={learn} onSearch={searchPulls} onStop={actions.stop}
             onDelete={id => change(() => window.bridge.deleteMemory(workspaceId, id), () => say('Memory deleted', id))}
             onOpen={id => open({ kind: 'memory', id })} />}
+          {tab === 'learn' && <FoldCard page={page} data={data} busy={busy} onFold={fold} onStop={actions.stop}
+            onUndo={id => change(() => window.bridge.undoMemoryFold(workspaceId, id), () => say('Undone · the rules are back'))} />}
           {tab === 'specs' && run !== null && run.kind === 'CHECK' && run.outcome === 'RUNNING' && <div className="rcp-status" role="status" aria-live="polite"><div className="rcp-status__row">
             <span className="rcp-status__icon rcp-tone--blue"><Spinner size={14} /></span>
             <div className="rcp-status__main">
@@ -590,6 +600,51 @@ export function LearnCard({ page, data, busy, onLearn, onSearch, onStop, onDelet
       </>}
     </div>
   </section>;
+}
+
+/**
+ * Folds: what monthly folds merged and retired, each with Undo, the run that folds, and Fold now. A fold merges rules Learn saved that ask
+ * the same thing into one general rule with all their sources, after retiring the ones reviews never used.
+ */
+export function FoldCard({ page, data, busy, onFold, onStop, onUndo }: {
+  page: MemoryPageDto; data: SpecCheckData; busy: boolean; onFold: () => void; onStop: (taskId: string) => void; onUndo: (id: string) => void;
+}) {
+  const availability = useAgentAvailability(data.workspaceId);
+  const run = data.build.build;
+  const { last, entries } = page.folds;
+  const blocked = data.model.blocker !== null;
+  const folding = run !== null && run.kind === 'FOLD' && run.outcome === 'RUNNING';
+  return <div className="mem-learn" role="group" aria-label="Folds">
+    <span className="mem-learn__icon"><BookOpen size={16} aria-hidden="true" /></span>
+    <div className="mem-learn__main">
+      {folding && run !== null ? <>
+        <div className="mem-learn__title"><Spinner size={14} />Folding learned rules</div>
+        {run.activity.length > 0 && <div className="rcp-feed">{run.activity.slice(-3).map((line, index) =>
+          <div className={`rcp-feed__line rcp-tone--${line.tone === 'FAILED' ? 'red' : 'green'}`} key={index}>
+            <span className="rcp-feed__mark">{line.tone === 'FAILED' ? <X size={12} aria-hidden="true" /> : <Check size={12} aria-hidden="true" />}</span><span className="rcp-feed__text">{line.text}</span></div>)}</div>}
+        <div className="rcp-actions"><Button variant="outline" size="sm" type="button" className="text-destructive" disabled={busy || run.activeTurn?.cancellationRequestedAt != null}
+          onClick={() => onStop(run.taskId)}>Stop</Button></div>
+      </> : <>
+        <div className="mem-learn__title">Fold learned rules</div>
+        <div className="mem-muted">Once a month, merges rules Learn saved that ask the same thing into one general rule with all their sources, after
+          retiring rules 20 turns received that no finding cited. Your rules and specs are never folded.</div>
+        {last !== null && last.outcome === 'DONE' && <div className="mem-learn__last"><div>The last fold made {plural(last.folded, 'general rule')}
+          {last.retired > 0 && <span className="mem-muted"> · {plural(last.retired, 'unused rule')} retired</span>}</div></div>}
+        {last !== null && last.outcome === 'FAILED' && <div className="mem-learn__last mem-warn">The last fold did not finish; what it folded stays, with Undo.</div>}
+        {availability.development && <><div className="rcp-actions"><Button size="sm" type="button" disabled={busy || !data.build.canStart || blocked}
+          onClick={onFold}><Icon name="bolt" size={14} />Fold now</Button></div>
+        <RunLine workspaceId={data.workspaceId} blocked={blocked}>{data.model.blocker
+          ?? `Starts 1 run · merges rules that ask the same thing · ${data.model.label}`}</RunLine></>}
+      </>}
+      {entries.length > 0 && <div className="mem-box mem-learn__saved">{entries.map(entry => <div className="mem-learn__item" key={entry.id}>
+        <span className="mem-learn__text">{entry.kind === 'FOLDED'
+          ? <>Folded {entry.removed.map(line => line.split(' · ')[0]).join(', ')} into {entry.into ?? 'a general rule'}</>
+          : <>Retired {entry.removed.join('; ')}</>}
+          <span className="mem-muted"> · {shortDate(entry.at, data.now)}</span></span>
+        <button type="button" className="rcp-link mem-learn__delete" disabled={busy} title={entry.removed.join('\n')} onClick={() => onUndo(entry.id)}>Undo</button>
+      </div>)}</div>}
+    </div>
+  </div>;
 }
 
 /** Learn from one pull request: the closed ones a typed number or title words name, each with Learn. */

@@ -38,7 +38,7 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * What the Memory page shows: the memories with the scope paths gone from the monitored branch head, the switches, the guideline files
- * every turn reads, the guides reads, and the outcome notes reviews and development tasks get. Local reads only; a read that fails leaves its part empty.
+ * every turn reads, the guides reads, the folds, and the outcome notes reviews and development tasks get. Local reads only; a read that fails leaves its part empty.
  */
 @Component
 public class MemoryPageReader
@@ -54,12 +54,14 @@ public class MemoryPageReader
     private final RepositoryGuidelineReader guidelines;
     private final MemoryHarvestService harvests;
     private final MemoryGuides guides;
+    private final MemoryFolds folds;
     private final FindingOutcomes findings;
     private final ChangeOutcomes changes;
     private final GrowthNotes growth;
 
     public MemoryPageReader(MemoryService memories, ContextBuildService builds, WorkspaceRepositoryService workspaces, GitCommandRunner git,
-            RepositoryGuidelineReader guidelines, MemoryHarvestService harvests, MemoryGuides guides, FindingOutcomes findings, ChangeOutcomes changes, GrowthNotes growth)
+            RepositoryGuidelineReader guidelines, MemoryHarvestService harvests, MemoryGuides guides, MemoryFolds folds, FindingOutcomes findings, ChangeOutcomes changes,
+            GrowthNotes growth)
     {
         this.memories = requireNonNull(memories, "memories is null");
         this.builds = requireNonNull(builds, "builds is null");
@@ -68,6 +70,7 @@ public class MemoryPageReader
         this.guidelines = requireNonNull(guidelines, "guidelines is null");
         this.harvests = requireNonNull(harvests, "harvests is null");
         this.guides = requireNonNull(guides, "guides is null");
+        this.folds = requireNonNull(folds, "folds is null");
         this.findings = requireNonNull(findings, "findings is null");
         this.changes = requireNonNull(changes, "changes is null");
         this.growth = requireNonNull(growth, "growth is null");
@@ -98,7 +101,7 @@ public class MemoryPageReader
         MemoryHarvestService.HarvestState harvest = harvests.state(workspaceId);
         return new MemoryPage(list.stream().map(memory -> new Entry(memory, memory.scope().stream().filter(gone::contains).collect(toImmutableList())))
                 .collect(toImmutableList()), memories.switches(workspaceId), files, head, new HarvestView(harvest.cursor(), harvest.last()),
-                new GuidesView(guides.state(workspaceId).last(), unread),
+                new GuidesView(guides.state(workspaceId).last(), unread), folds.view(workspaceId),
                 new Outcomes(notes(workspaceId, findings::notes), notes(workspaceId, changes::notes), notes(workspaceId, growth::notes)));
     }
 
@@ -137,7 +140,7 @@ public class MemoryPageReader
 
     /** The page's memories in their stored order, newest first, and the outcome notes reviews and development tasks get. */
     public record MemoryPage(List<Entry> memories, MemorySwitches switches, List<GuidelineView> guidelines, Optional<String> head, HarvestView harvest,
-            GuidesView guides, Outcomes outcomes)
+            GuidesView guides, MemoryFolds.FoldsView folds, Outcomes outcomes)
     {
         public MemoryPage
         {
@@ -147,6 +150,7 @@ public class MemoryPageReader
             requireNonNull(head, "head is null");
             requireNonNull(harvest, "harvest is null");
             requireNonNull(guides, "guides is null");
+            requireNonNull(folds, "folds is null");
             requireNonNull(outcomes, "outcomes is null");
         }
     }

@@ -50,6 +50,7 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentProviderUnavailableExcepti
 import io.github.shiftinglabs.shifting.agent.spi.ProviderTurnRef;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
+import io.github.shiftinglabs.shifting.app.memory.MemoryFolds;
 import io.github.shiftinglabs.shifting.app.memory.MemoryGuides;
 import io.github.shiftinglabs.shifting.app.memory.MemoryHarvestService;
 import io.github.shiftinglabs.shifting.app.service.InMemoryAppSettingsStore;
@@ -124,6 +125,7 @@ class TestContextBuildService
     private final ContextBuildCoordinator coordinator = mock(ContextBuildCoordinator.class);
     private final MemoryHarvestService harvests = mock(MemoryHarvestService.class);
     private final MemoryGuides guides = mock(MemoryGuides.class);
+    private final MemoryFolds folds = mock(MemoryFolds.class);
     private final ContextSpecCheckStore checks = mock(ContextSpecCheckStore.class);
     private final WorktreeService worktrees = mock(WorktreeService.class);
     private final GitCommandRunner git = mock(GitCommandRunner.class);
@@ -189,9 +191,10 @@ class TestContextBuildService
         beans.registerSingleton("contextBuildCoordinator", coordinator);
         beans.registerSingleton("memoryHarvestService", harvests);
         beans.registerSingleton("memoryGuides", guides);
+        beans.registerSingleton("memoryFolds", folds);
         service = new ContextBuildService(builds, workspaces, models, hosting, lanes, tasks, taskStore, turns, turnStore, completions, approvals, checks,
                 worktrees, beans.getBeanProvider(ContextBuildCoordinator.class), beans.getBeanProvider(MemoryHarvestService.class),
-                beans.getBeanProvider(MemoryGuides.class), git, mapper, Clock.fixed(NOW, ZoneOffset.UTC));
+                beans.getBeanProvider(MemoryGuides.class), beans.getBeanProvider(MemoryFolds.class), git, mapper, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
@@ -363,6 +366,20 @@ class TestContextBuildService
         assertThat(service.get(WORKSPACE).build().orElseThrow().outcome()).isEqualTo(ContextBuildService.Outcome.FAILED);
         verify(guides).finish(argThat(build -> build.workId().equals("guides-1")), eq(false));
         verifyNoInteractions(harvests);
+    }
+
+    @Test
+    void aFoldRunsOneTurnAndSettlesWhenTheTurnEnds()
+    {
+        ContextBuildView view = service.fold(WORKSPACE, new ContextBuildRequest("fold", 0), SHA, new ContextBuild.Fold("fold-1"));
+
+        assertThat(view.build().orElseThrow().kind()).isEqualTo("FOLD");
+        ArgumentCaptor<StartAgentTurnCommand> started = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
+        verify(turns).start(started.capture());
+        assertThat(started.getValue().message()).startsWith("Fold the repository memory of owner/repository").contains("repository_context_fold_save");
+        finishTurn(TurnState.COMPLETED, true);
+        assertThat(service.get(WORKSPACE).build().orElseThrow().outcome()).isEqualTo(ContextBuildService.Outcome.SAVED);
+        verify(folds).finish(argThat(build -> build.workId().equals("fold-1")), eq(true));
     }
 
     @Test

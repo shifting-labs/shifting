@@ -35,7 +35,7 @@ import static io.github.shiftinglabs.shifting.core.domain.Checks.isSha;
 import static java.util.Objects.requireNonNull;
 
 /**
- * The workspace's latest restricted run, a spec check turn, a memory harvest or a guides read, and what its tools recorded; execution state belongs to its
+ * The workspace's latest restricted run, a spec check turn, a memory harvest, a guides read or a fold, and what its tools recorded; execution state belongs to its
  * agent task. One run at a time per workspace.
  */
 public record ContextBuild(
@@ -68,6 +68,7 @@ public record ContextBuild(
             case Check check -> check.checkId();
             case Harvest harvest -> harvest.harvestId();
             case Guides guides -> guides.guidesId();
+            case Fold fold -> fold.foldId();
         };
     }
 
@@ -101,8 +102,9 @@ public record ContextBuild(
     @JsonSubTypes({
             @JsonSubTypes.Type(value = Check.class, name = "CHECK"),
             @JsonSubTypes.Type(value = Harvest.class, name = "HARVEST"),
-            @JsonSubTypes.Type(value = Guides.class, name = "GUIDES")})
-    public sealed interface Work permits Check, Harvest, Guides {}
+            @JsonSubTypes.Type(value = Guides.class, name = "GUIDES"),
+            @JsonSubTypes.Type(value = Fold.class, name = "FOLD")})
+    public sealed interface Work permits Check, Harvest, Guides, Fold {}
 
     /**
      * The spec check a turn works for: its planning turn when nothing is being reproduced, otherwise the turn that reproduces one
@@ -169,6 +171,16 @@ public record ContextBuild(
         public Optional<GuideFile> file(String path)
         {
             return files.stream().filter(file -> file.path().equals(path)).findFirst();
+        }
+    }
+
+    /** A fold: one turn that merges the rules Learn saved that ask the same thing; its tools read the rules as they are. */
+    public record Fold(String foldId)
+            implements Work
+    {
+        public Fold
+        {
+            ContextLimits.text(foldId, "fold id", 100);
         }
     }
 

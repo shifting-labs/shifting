@@ -19,6 +19,7 @@ import io.github.shiftinglabs.shifting.app.context.ContextBuildView;
 import io.github.shiftinglabs.shifting.app.memory.ChangeOutcomes;
 import io.github.shiftinglabs.shifting.app.memory.FindingOutcomes;
 import io.github.shiftinglabs.shifting.app.memory.GrowthNotes;
+import io.github.shiftinglabs.shifting.app.memory.MemoryFolds;
 import io.github.shiftinglabs.shifting.app.memory.MemoryGuides;
 import io.github.shiftinglabs.shifting.app.memory.MemoryHarvestService;
 import io.github.shiftinglabs.shifting.app.memory.MemoryPageReader;
@@ -61,6 +62,8 @@ class TestMemoryController
             ImmutableList.of(new MemoryPageReader.GuidelineView("CONTRIBUTING.md", 5120, false, "https://github.com/owner/repository/blob/abc/CONTRIBUTING.md")),
             Optional.of("abc"), new MemoryPageReader.HarvestView(Optional.of(new MemoryHarvestService.Cursor(31201, NOW)), Optional.empty()),
             new MemoryPageReader.GuidesView(Optional.empty(), ImmutableList.of("CONTRIBUTING.md")),
+            new MemoryFolds.FoldsView(Optional.empty(), ImmutableList.of(new MemoryFolds.EntryView("fold-1", MemoryFolds.Entry.Kind.FOLDED, NOW, Optional.of("m40 · Tests"),
+                    ImmutableList.of("m12 · Table property docs", "m13 · Docs")))),
             new MemoryPageReader.Outcomes(ImmutableList.of(new FindingOutcomes.Note("findings:medium:KEEP", OutcomeNotes.Kind.KEEP, "medium", 6, 6, 2, 3, false)),
                     ImmutableList.of(new ChangeOutcomes.Note("changes::CHANGE", OutcomeNotes.Kind.CHANGE, Optional.empty(), 2, 5, OptionalLong.of(670), OptionalLong.of(65),
                             false)), ImmutableList.of(new GrowthNotes.Note("grow:catalog", "catalog", "Contributor, rising", false))));
@@ -69,8 +72,9 @@ class TestMemoryController
     private final MemoryPageReader pages = mock(MemoryPageReader.class);
     private final MemoryHarvestService harvests = mock(MemoryHarvestService.class);
     private final MemoryGuides guides = mock(MemoryGuides.class);
+    private final MemoryFolds folds = mock(MemoryFolds.class);
     private final OutcomeNotes outcomes = mock(OutcomeNotes.class);
-    private final MockMvc mvc = standaloneSetup(new MemoryController(memories, pages, harvests, guides, outcomes)).build();
+    private final MockMvc mvc = standaloneSetup(new MemoryController(memories, pages, harvests, guides, folds, outcomes)).build();
 
     @Test
     void readsThePageWithItsMemoriesSwitchesAndGuidelines()
@@ -169,6 +173,22 @@ class TestMemoryController
                 .andExpect(jsonPath("$.removed").value(1));
         mvc.perform(post("/api/workspaces/workspace/memory/guides").contentType(MediaType.APPLICATION_JSON).content("{\"requestKey\":\"key\"}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void foldsAndUndoesAFold()
+            throws Exception
+    {
+        when(folds.start("workspace", new ContextBuildRequest("key", 2))).thenReturn(new MemoryFolds.Started(true, 1, new ContextBuildView(3, false, Optional.empty())));
+        mvc.perform(post("/api/workspaces/workspace/memory/folds").contentType(MediaType.APPLICATION_JSON).content("{\"requestKey\":\"key\",\"expectedBuildSequence\":2}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.started").value(true))
+                .andExpect(jsonPath("$.retired").value(1));
+        when(pages.page("workspace")).thenReturn(PAGE);
+        mvc.perform(post("/api/workspaces/workspace/memory/folds/fold-1/undo"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.folds.entries[0].into").value("m40 · Tests"));
+        verify(folds).undo("workspace", "fold-1");
     }
 
     @Test

@@ -38,6 +38,13 @@ export type GuidesLastReadDto = {
 };
 /** The latest guides read, and the guide files at the monitored head that a read would read now. */
 export type MemoryGuidesDto = { last: GuidesLastReadDto | null; unread: string[] };
+/** The latest fold: how many general rules it made, and how many unused rules it retired first. */
+export type LastFoldDto = {
+  foldId: string; startedAt: string; endedAt: string | null; folded: number; retired: number; outcome: 'RUNNING' | 'DONE' | 'FAILED' | 'NOTHING';
+};
+/** A fold or retirement that can be undone: the general rule a fold made and the rules it removed, each as "m12 · title". */
+export type FoldEntryDto = { id: string; kind: 'FOLDED' | 'RETIRED'; at: string; into: string | null; removed: string[] };
+export type MemoryFoldsDto = { last: LastFoldDto | null; entries: FoldEntryDto[] };
 /** How far Learn from my PRs has read, and the latest harvest. */
 export type MemoryHarvestDto = { cursor: { number: number; closedAt: string } | null; last: HarvestLastRunDto | null };
 /**
@@ -62,16 +69,18 @@ export type GrowthNoteDto = { key: string; area: string; how: string; hidden: bo
 export type MemoryOutcomesDto = { reviews: OutcomeNoteDto[]; development: ChangeNoteDto[]; growing: GrowthNoteDto[] };
 export type MemoryPageDto = {
   memories: MemoryDto[]; switches: MemorySwitchesDto; guidelines: GuidelineFileDto[]; head: string | null; harvest: MemoryHarvestDto; guides: MemoryGuidesDto;
-  outcomes: MemoryOutcomesDto;
+  folds: MemoryFoldsDto; outcomes: MemoryOutcomesDto;
 };
 /** Learn from my PRs, or Learn from this PR with the pull request and its repository. */
 export type StartMemoryHarvestRequest = { requestKey: string; expectedBuildSequence: number; pull: number | null; repo: string | null };
 /** Whether a run started, and how many pull requests and new maintainer threads it found. */
 export type MemoryHarvestStartedDto = { started: boolean; pulls: number; threads: number; view: ContextBuildViewDto };
-/** Read guides: the run reads the guide files new or changed since the last read. */
-export type StartMemoryGuidesRequest = { requestKey: string; expectedBuildSequence: number };
+/** Read guides or Fold now: a run that takes only its request key and the build sequence it expects. */
+export type StartMemoryRunRequest = { requestKey: string; expectedBuildSequence: number };
 /** Whether a run started, how many guide files it reads, and how many memories of guide files gone from the head were deleted. */
 export type MemoryGuidesReadDto = { started: boolean; files: number; removed: number; view: ContextBuildViewDto };
+/** Whether a fold run started, and how many rules reviews never used were retired first. */
+export type MemoryFoldStartedDto = { started: boolean; retired: number; view: ContextBuildViewDto };
 /** A closed pull request of the monitored repository that a typed number or title words named, to learn from. */
 export type MemoryPullDto = { number: number; title: string; closedAt: string; merged: boolean };
 
@@ -138,6 +147,7 @@ export function parseMemoryPage(value: unknown): MemoryPageDto {
     head: optionalText(item.head),
     harvest: harvest(item.harvest),
     guides: guides(item.guides),
+    folds: folds(item.folds),
     outcomes: outcomes(item.outcomes),
   };
 }
@@ -200,18 +210,45 @@ function guides(value: unknown): MemoryGuidesDto {
   };
 }
 
+function folds(value: unknown): MemoryFoldsDto {
+  const item = object(value, 'folds');
+  const last = item.last == null ? null : object(item.last, 'last fold');
+  return {
+    last: last === null ? null : {
+      foldId: text(last.foldId, 'fold id'), startedAt: text(last.startedAt, 'fold start'), endedAt: optionalText(last.endedAt),
+      folded: count(last.folded, 'fold count'), retired: count(last.retired, 'fold retirements'),
+      outcome: oneOf(last.outcome, ['RUNNING', 'DONE', 'FAILED', 'NOTHING'], 'fold outcome'),
+    },
+    entries: list(item.entries, 'folds', entry => {
+      const found = object(entry, 'fold');
+      return { id: text(found.id, 'fold id'), kind: oneOf(found.kind, ['FOLDED', 'RETIRED'], 'fold kind'), at: text(found.at, 'fold time'),
+        into: optionalText(found.into), removed: strings(found.removed, 'folded rules') };
+    }),
+  };
+}
+
+export function parseMemoryFoldStarted(value: unknown, workspaceId: string): MemoryFoldStartedDto {
+  const item = object(value, 'fold start');
+  return { started: flag(item.started, 'fold start'), retired: count(item.retired, 'fold retirements'), view: parseContextBuildView(item.view, workspaceId) };
+}
+
+export function parseFoldId(value: unknown): string {
+  if (typeof value !== 'string' || !/^fold-[0-9a-f-]{36}$/.test(value)) throw new Error('Malformed fold id');
+  return value;
+}
+
 export function parseMemoryGuidesRead(value: unknown, workspaceId: string): MemoryGuidesReadDto {
   const item = object(value, 'guides read');
   return { started: flag(item.started, 'guides read start'), files: count(item.files, 'guides read files'), removed: count(item.removed, 'guides read removals'),
     view: parseContextBuildView(item.view, workspaceId) };
 }
 
-export function parseStartMemoryGuidesRequest(value: unknown): StartMemoryGuidesRequest {
-  const item = object(value, 'guides request');
-  for (const key of Object.keys(item)) if (!['requestKey', 'expectedBuildSequence'].includes(key)) throw new Error(`Malformed guides request: ${key}`);
-  const requestKey = text(item.requestKey, 'guides request key');
-  const sequence = count(item.expectedBuildSequence, 'guides request sequence');
-  if (requestKey.trim() === '' || !Number.isSafeInteger(sequence) || sequence < 0) throw new Error('Malformed guides request');
+export function parseStartMemoryRunRequest(value: unknown): StartMemoryRunRequest {
+  const item = object(value, 'run request');
+  for (const key of Object.keys(item)) if (!['requestKey', 'expectedBuildSequence'].includes(key)) throw new Error(`Malformed run request: ${key}`);
+  const requestKey = text(item.requestKey, 'run request key');
+  const sequence = count(item.expectedBuildSequence, 'run request sequence');
+  if (requestKey.trim() === '' || !Number.isSafeInteger(sequence) || sequence < 0) throw new Error('Malformed run request');
   return { requestKey, expectedBuildSequence: sequence };
 }
 

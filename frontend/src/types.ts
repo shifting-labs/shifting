@@ -42,7 +42,8 @@ import type {
   StartContextSpecCheckRequest,
 } from './repository-context/contracts';
 import type {
-  MemoryGuidesReadDto, MemoryHarvestStartedDto, MemoryPageDto, MemoryPullDto, MemorySwitchesDto, StartMemoryGuidesRequest, StartMemoryHarvestRequest,
+  MemoryFoldStartedDto, MemoryGuidesReadDto, MemoryHarvestStartedDto, MemoryPageDto, MemoryPullDto, MemorySwitchesDto, StartMemoryHarvestRequest,
+  StartMemoryRunRequest,
 } from './memory/contracts';
 import type { MarkReplayRequest, ReplayDto, StartReplayRequest } from './memory/replays';
 import type {
@@ -3379,7 +3380,11 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** Learn from my PRs, or Learn from this PR: reads maintainer threads on GitHub and starts one harvest run over the new ones; GitHub is only read. */
   startMemoryHarvest: (workspaceId: string, request: StartMemoryHarvestRequest) => Promise<MemoryHarvestStartedDto>;
   /** Read guides: starts one run over the guide files new or changed since the last read; only the local clone is read. */
-  readMemoryGuides: (workspaceId: string, request: StartMemoryGuidesRequest) => Promise<MemoryGuidesReadDto>;
+  readMemoryGuides: (workspaceId: string, request: StartMemoryRunRequest) => Promise<MemoryGuidesReadDto>;
+  /** Fold now: retires the rules reviews never used and starts one run that merges the rules Learn saved that ask the same thing. */
+  foldMemory: (workspaceId: string, request: StartMemoryRunRequest) => Promise<MemoryFoldStartedDto>;
+  /** Undo on a fold or retirement: the rules come back, and the general rule a fold made goes. */
+  undoMemoryFold: (workspaceId: string, foldId: string) => Promise<MemoryPageDto>;
   /** Closed pull requests of the monitored repository with the typed number or title words, read from GitHub, to learn from one. */
   searchMemoryPulls: (workspaceId: string, query: string) => Promise<MemoryPullDto[]>;
   /** The workspace's replays of merged pull requests' reviews, newest first. */

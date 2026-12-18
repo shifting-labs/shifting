@@ -106,6 +106,7 @@ describe('memory contracts', () => {
         endedAt: null, pulls: 3, threads: 7, saved: ['m12'], seenAgain: 1, replaced: 0, flagged: 0, refused: 0, retired: [], outcome: 'RUNNING' } },
       guides: { last: { guidesId: 'g', startedAt: '2026-10-02T00:00:00Z', endedAt: '2026-10-02T00:05:00Z', files: ['CONTRIBUTING.md'], saved: ['m12'], removed: 2,
         outcome: 'DONE' }, unread: ['AGENTS.md'] },
+      folds: { last: null, entries: [{ id: 'fold-1', kind: 'FOLDED', at: '2026-10-03T00:00:00Z', into: 'm40 · Tests', removed: ['m12 · Title', 'm13 · Other'] }] },
       outcomes: { reviews: [{ key: 'findings:low:CHANGE', kind: 'CHANGE', group: 'low', used: 1, decided: 7, acted: 1, judged: 5, hidden: false }],
         development: [{ key: 'changes::KEEP', kind: 'KEEP', area: null, count: 4, of: 5, roughLines: null, otherLines: null, hidden: true }],
         growing: [{ key: 'grow:catalog', area: 'catalog', how: 'New, just started', hidden: false }] } });
@@ -113,6 +114,7 @@ describe('memory contracts', () => {
     expect(page.switches).toEqual({ reviews: true, development: false });
     expect(page.guides).toEqual({ last: { guidesId: 'g', startedAt: '2026-10-02T00:00:00Z', endedAt: '2026-10-02T00:05:00Z', files: ['CONTRIBUTING.md'],
       saved: ['m12'], removed: 2, outcome: 'DONE' }, unread: ['AGENTS.md'] });
+    expect(page.folds.entries[0]).toEqual({ id: 'fold-1', kind: 'FOLDED', at: '2026-10-03T00:00:00Z', into: 'm40 · Tests', removed: ['m12 · Title', 'm13 · Other'] });
     expect(page.head).toBeNull();
     expect(page.harvest.cursor?.number).toBe(31201);
     expect(page.harvest.last?.saved).toEqual(['m12']);
