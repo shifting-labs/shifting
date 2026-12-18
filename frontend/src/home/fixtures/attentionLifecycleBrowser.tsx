@@ -282,7 +282,7 @@ async function pinning(): Promise<void> {
   window.bridge.findStoredPullRequest = async () => stored;
   window.bridge.onPullRequestsSynced = callback => { synced = callback; return noOp; };
   const color = (token: string) => {
-    const icon = f.host.querySelector('[aria-label="Pinned navigation"] .agt-pr-icon');
+    const icon = f.host.querySelector('section[aria-label="Pinned"] .slate-witem-icon');
     const swatch = document.createElement('i'); swatch.style.color = `var(--${token})`; f.host.append(swatch);
     const expected = getComputedStyle(swatch).color; swatch.remove();
     assert(icon !== null && getComputedStyle(icon).color === expected, `Pinned PR must be ${token}: ${icon === null ? 'missing' : getComputedStyle(icon).color}`);
@@ -293,8 +293,8 @@ async function pinning(): Promise<void> {
     assert(f.cards().length === 1 && f.opens === 0 && loadPinned()[0]?.key === original.key, 'Pin must keep the card without opening it');
     color('success-text');
     for (const [state, draft, expected] of [
-      ['open', true, 'draft'],
-      ['closed', true, 'closed'],
+      ['open', true, 'muted-foreground'],
+      ['closed', true, 'destructive'],
       ['merged', true, 'merged-text'],
       ['open', false, 'success-text'],
     ] as const) {
@@ -314,10 +314,10 @@ async function pinning(): Promise<void> {
     window.bridge.findStoredPullRequest = async () => stored;
     for (const destination of [workspace, { ...workspace, id: 'ws-2', name: 'another/project' }, null]) {
       await f.workspace(destination);
-      assert(f.host.querySelector('[aria-label="Pinned navigation"]')?.textContent?.includes(original.title) === true, 'Global pin must remain visible when changing workspace');
+      assert(f.host.querySelector('section[aria-label="Pinned"]')?.textContent?.includes(original.title) === true, 'Global pin must remain visible when changing workspace');
     }
     await f.remount();
-    assert(f.cards().length === 1 && f.host.querySelector('[aria-label="Pinned navigation"]')?.textContent?.includes(original.title) === true,
+    assert(f.cards().length === 1 && f.host.querySelector('section[aria-label="Pinned"]')?.textContent?.includes(original.title) === true,
       'Persisted pins must survive a renderer remount and keep the card');
     color('merged-text');
     button(f.host, `Unpin ${original.title}`).click(); await settle();

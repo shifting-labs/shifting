@@ -20,7 +20,7 @@ import type { RunningTask } from '../agents/runningTaskModel';
 import { setPinned } from '../home/pinned';
 import type { Bridge, WindowState, WorkspaceDto } from '../types';
 import { workspaceFixture } from '../workspaces/fixtures/workspace';
-import { assert, until, element, settle } from './harness';
+import { assert, until, element, settle, workRow } from './harness';
 import '../css/base.css';
 
 const taskLayer = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="Task"]');
@@ -79,8 +79,7 @@ export async function run(): Promise<{ name: string }[]> {
   const { root, dispose: disposeRoot } = createFixtureRoot();
   flushSync(() => root.render(<App />));
   const openPin = (label: string): void => {
-    const button = element<HTMLButtonElement>(`[aria-label="Pinned navigation"] button[aria-label="${label}"]`, document, `Saved pin is visible: ${label}`);
-    button.click();
+    workRow(label, element('section[aria-label="Pinned"]'), `Saved pin is visible: ${label}`).click();
   };
   const closeTask = (): void => {
     const close = taskLayer()?.querySelector<HTMLButtonElement>('[aria-label="Close task"]');
@@ -127,12 +126,12 @@ export async function run(): Promise<{ name: string }[]> {
       startedAt: new Date(Date.now() - 60_000).toISOString(), endedAt: new Date().toISOString(), expiresAt: null,
       pullRequestNumber: null, branch: null, parentId: null, model: null, issueNumber: null, jiraKey: null, waiting: false }];
     refreshRunningTasks();
-    const mark = () => document.querySelector('[aria-label="Pinned navigation"] .app-sidebar__running-item [role="status"]');
+    const mark = () => document.querySelector(`section[aria-label="Pinned"] [data-id="task:${taskId}"] > .slate-witem-main > .slate-wstatus`);
     await until(() => mark() !== null, 'The pinned result did not arrive');
     await settle();
-    assert(mark()?.classList.contains('is-unread'), 'A result stays unread while the window is in the background');
+    assert(mark()?.getAttribute('data-status') === 'unseen', 'A result stays unread while the window is in the background');
     windowChanged({ fullScreen: false, focused: true });
-    await until(() => mark()?.getAttribute('aria-label') === 'Finished', 'Focusing the visible task card should turn the dot into a check');
+    await until(() => mark()?.hasAttribute('data-status') === false, 'Focusing the visible task card should take the dot away');
     closeTask();
     await until(() => taskLayer() === null, 'Closing the task returns to the original page');
     assertOrigin();

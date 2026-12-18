@@ -16,13 +16,11 @@ import { describe, expect, it } from 'vitest';
 import { AppearancePage } from './PersonalPages';
 
 describe('Appearance', () => {
-  it('offers the sidebar row styles as previews, full by default', () => {
+  it('offers the theme and how the work list opens, and leaves row density to the work list\'s View menu', () => {
     const html = renderToStaticMarkup(<AppearancePage preferences={{ taskRetentionDays: 30, recentRetentionDays: 14, prWarmCount: 10, autoMergeDelayMinutes: 5, focusWindowDays: 2, theme: 'SYSTEM' }}
       error={null} onChange={() => {}} />);
-    expect(html).toContain('role="radiogroup" aria-label="Sidebar rows"');
-    expect(html.match(/class="task-preview"/g)).toHaveLength(3);
-    expect(html).toMatch(/role="radio" aria-checked="true" class="setw-rowstyle is-current">.*?Full<\/span><\/button>/);
-    expect(html).toMatch(/role="radio" aria-checked="false" class="setw-rowstyle">.*?Single line<\/span><\/button>/);
-    expect(html).toMatch(/role="radio" aria-checked="false" class="setw-rowstyle">.*?Detailed<\/span><\/button>/);
+    expect(html).toContain('aria-label="Theme"');
+    expect(html).toContain('Open from the work list');
+    expect(html).not.toContain('Sidebar rows');
   });
 });

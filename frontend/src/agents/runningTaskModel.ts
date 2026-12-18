@@ -39,11 +39,6 @@ export type RunningTask = {
   waiting: boolean;
 };
 
-/** Home task pills, the Working sidebar and the Assistant show work as Review or Development. */
-export function workingTaskType(kind: RunningTask['kind']): 'review' | 'dev' {
-  return kind === 'REVIEW' ? 'review' : 'dev';
-}
-
 export const RUNNING_TASK_LABELS: Record<RunningTask['status'], string> = {
   RUNNING: 'Running', WAITING: 'Needs you', COMPLETED: 'Finished', FAILED: 'Failed', STOPPED: 'Stopped', BLOCKED: 'Needs recovery',
 };
@@ -111,23 +106,11 @@ export function isLive(task: RunningTask): boolean {
 export type TaskNode = { task: RunningTask; children: TaskNode[] };
 
 /** Rows nested under the task they were split from, in the list's order; a row whose source is not listed is a root. */
-export function taskTree(tasks: RunningTask[], { groupPulls, leftOut }: { groupPulls?: boolean; leftOut?: ReadonlySet<string> } = {}): TaskNode[] {
+export function taskTree(tasks: RunningTask[]): TaskNode[] {
   const nodes = new Map<string, TaskNode>(tasks.map(task => [task.id, { task, children: [] }]));
-  // In Detailed, a split's reviews and fixes sit beside it under its PR, even though they have no split parent themselves.
-  const splitParents = new Map<string, TaskNode>();
-  if (groupPulls) {
-    for (const task of tasks) {
-      if (!standsForPullRequest(task) || task.parentId === null) continue;
-      const parent = nodes.get(task.parentId);
-      if (parent) splitParents.set(`${task.workspaceId}#${task.pullRequestNumber}`, parent);
-    }
-  }
   const roots: TaskNode[] = [];
   for (const node of nodes.values()) {
-    const { task } = node;
-    if (leftOut?.has(task.id)) continue;
-    const parent = task.parentId !== null ? nodes.get(task.parentId)
-      : task.kind === 'REVIEW' || task.kind === 'CI_FIX' ? splitParents.get(`${task.workspaceId}#${task.pullRequestNumber}`) : undefined;
+    const parent = node.task.parentId === null ? undefined : nodes.get(node.task.parentId);
     (parent === undefined || parent === node ? roots : parent.children).push(node);
   }
   return roots;
@@ -149,15 +132,10 @@ export const OPENED_KEPT_MS = 7 * 24 * 3_600_000;
 /** The opened times' entry for when they were first kept: results from before then count as opened. */
 export const OPENED_SINCE = 'since';
 
-/** Finished since the user last opened it: its row carries a blue dot until they do. */
+/** Finished or failed since the user last opened it: its row carries a blue or red dot until they do. */
 export function unreadResult(task: RunningTask, opened: ReadonlyMap<string, number>, now: number): boolean {
-  return task.status === 'COMPLETED'
+  return (task.status === 'COMPLETED' || task.status === 'FAILED')
     && Date.parse(task.endedAt ?? task.startedAt) > Math.max(opened.get(task.id) ?? 0, opened.get(OPENED_SINCE) ?? 0, now - OPENED_KEPT_MS);
-}
-
-/** A fold keeps the dot of any unread result it hides, including tasks nested more than one level down. */
-export function hasUnreadResult(nodes: TaskNode[], opened: ReadonlyMap<string, number>, now: number): boolean {
-  return nodes.some(node => unreadResult(node.task, opened, now) || hasUnreadResult(node.children, opened, now));
 }
 
 /** Every task under a node, depth first. */
@@ -177,16 +155,9 @@ export function tasksOnPull(tasks: RunningTask[], repo: string, number: number, 
   return workspaceId == null && matches.some(task => task.workspaceId !== matches[0].workspaceId) ? [] : matches;
 }
 
-/** Settled, with nothing under it still live: what folds into a branch's "N finished" line and what archive takes. */
+/** Settled, with nothing under it still live: what archive takes. */
 export function settledBranch(node: TaskNode): boolean {
   return !isLive(node.task) && !descendants(node).some(isLive);
-}
-
-/** What a folded branch rolls up: how many tasks are under it, and how many of those run or need the user. */
-export function rollup(node: TaskNode): { total: number; running: number; needsYou: number } {
-  const under = descendants(node);
-  return { total: under.length, running: under.filter(task => task.status === 'RUNNING').length,
-    needsYou: under.filter(task => task.status === 'WAITING' || task.status === 'BLOCKED').length };
 }
 
 export function visibleRunningTasks(tasks: RunningTask[], now: number): RunningTask[] {

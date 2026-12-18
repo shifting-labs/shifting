@@ -1240,15 +1240,6 @@
 
 :root .setw-menu-divider { margin: var(--space-1) calc(-1 * var(--space-1)); background: var(--border); }
 
-/* Sidebar rows: each style as a preview of the rows it draws, chosen like a radio. */
-.setw-rowstyles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 196px), 1fr)); gap: var(--space-3); padding: 0 var(--space-4) var(--space-4); }
-.setw-rowstyle { flex: 1 1 264px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-lg); background: none; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; }
-.setw-rowstyle:hover { background: var(--accent); }
-.setw-rowstyle.is-current { border-color: var(--foreground); box-shadow: 0 0 0 1px var(--foreground); }
-.setw-rowstyle .task-preview { width: 100%; }
-.setw-rowstyle:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
-.setw-rowstyle__name { margin-top: auto; padding: 0 var(--space-1) var(--space-0-5); font-size: var(--ui-font-size); }
-
 /* Profile: who you are, a card of what Shifting is signed in to as you, then your devices. Each row opens its settings page. */
 .profile-me { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); margin-bottom: var(--space-6); }
 .profile-me__blank { display: grid; width: 64px; height: 64px; flex: none; place-items: center; border-radius: var(--radius-full); background: var(--muted); color: var(--muted-foreground); }

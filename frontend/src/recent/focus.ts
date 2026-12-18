@@ -19,8 +19,6 @@ import type { TaskFacts } from './taskFacts';
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 export const DAY = 24 * HOUR;
-/** Work spends its last three hours in the list under Retiring before it leaves. */
-const RETIRING_MS = 3 * HOUR;
 export const DEFAULT_FOCUS_DAYS = 2;
 
 export type FocusRow = {
@@ -31,7 +29,7 @@ export type FocusRow = {
   linkedTasks?: { id: string; title: string; workspaceId: string }[];
   /** When it last changed: your latest action, others' move, or the task's reply. An item you only opened or read keeps the time it joined the list. */
   activeAt: number;
-  /** Others moved it since you read it; it counts from when the list first saw that, and does not retire until you look. */
+  /** Others moved it since you read it; it counts from when the list first saw that, and does not leave until you look. */
   moved: boolean;
   /** Any touch, a read included, keeps it listed. */
   leavesAt: number;
@@ -78,7 +76,7 @@ export function shownAbove(row: RecentRowDto, pinned: PinnedItem[], runningTaskI
       && (target.workspaceId == null || row.workspaceId == null || target.workspaceId === row.workspaceId));
 }
 
-/** Focus and Retiring: work you touched, opened, or that moved or replied, inside the window, latest change first; opening or reading never moves a row. */
+/** Focus: work you touched, opened, or that moved or replied, inside the window, latest change first; opening or reading never moves a row. */
 export function focusRows({ rows, opens, tasks, moved, facts = new Map(), removed = new Map(), days, now, hide }: {
   rows: RecentRowDto[];
   opens: { row: RecentRowDto; at: number }[];
@@ -92,7 +90,7 @@ export function focusRows({ rows, opens, tasks, moved, facts = new Map(), remove
   days: number;
   now: number;
   hide: (row: RecentRowDto) => boolean;
-}): { focus: FocusRow[]; retiring: FocusRow[] } {
+}): FocusRow[] {
   const byId = new Map(tasks.map(task => [task.id, task]));
   const pulls = new Map<string, RecentRowDto>();
   for (const row of rows) {
@@ -157,7 +155,7 @@ export function focusRows({ rows, opens, tasks, moved, facts = new Map(), remove
     };
     add(source, task.endedAt === null ? last : Date.parse(task.endedAt), last, task.endedAt === null, true);
   }
-  const window = [...items.values()].flatMap(({ row, taskId, changed, joined, last }) => {
+  return [...items.values()].flatMap(({ row, taskId, changed, joined, last }) => {
     const activeAt = changed > 0 ? changed : joined;
     const seen = Math.max(activeAt, last);
     const linkedTasks = [...links.get(row.itemKey) ?? []].sort(([, a], [, b]) => b.at - a.at)
@@ -165,10 +163,6 @@ export function focusRows({ rows, opens, tasks, moved, facts = new Map(), remove
     const item: FocusRow = { row, taskId: linkedTasks[0]?.id ?? taskId, linkedTasks, activeAt, moved: moved.has(row.itemKey), leavesAt: seen + days * DAY };
     return !hide(row) && seen > (removed.get(row.itemKey) ?? 0) && (item.moved || item.leavesAt > now) ? [item] : [];
   }).toSorted((a, b) => b.activeAt - a.activeAt);
-  return {
-    focus: window.filter(item => item.moved || item.leavesAt - now > RETIRING_MS),
-    retiring: window.filter(item => !item.moved && item.leavesAt - now <= RETIRING_MS),
-  };
 }
 
 /** Every word typed is somewhere in the title, number or repository. */
@@ -177,27 +171,4 @@ export function matchesFilter(filter: string, ...fields: (string | number | null
   if (words.length === 0) return true;
   const text = fields.filter(field => field !== null && field !== undefined).join(' ').toLowerCase();
   return words.every(word => text.includes(word));
-}
-
-/** Focus's rows by the day of their latest activity, newest day first; only today's rows need no line above them. */
-export function focusDays(items: FocusRow[], now: number): { key: string; label: string; today: boolean; items: FocusRow[] }[] {
-  const days: { key: string; label: string; today: boolean; items: FocusRow[] }[] = [];
-  for (const item of items) {
-    const key = new Date(item.activeAt).toDateString();
-    const last = days.at(-1);
-    if (last?.key === key) last.items.push(item);
-    else days.push({ key, label: dayLabel(item.activeAt, now), today: key === new Date(now).toDateString(), items: [item] });
-  }
-  return days;
-}
-
-export function dayLabel(at: number, now: number): string {
-  const day = (value: number) => new Date(value).toDateString();
-  if (day(at) === day(now)) return 'Today';
-  if (day(at) === day(now - DAY)) return 'Yesterday';
-  return new Date(at).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
-}
-
-export function leftLabel(ms: number): string {
-  return ms >= HOUR ? `${Math.round(ms / HOUR)}h left` : `${Math.max(1, Math.round(ms / MINUTE))}m left`;
 }

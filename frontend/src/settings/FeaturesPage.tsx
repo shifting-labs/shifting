@@ -368,7 +368,7 @@ const FOCUS_DAYS = [1, 2, 3, 4, 5, 6, 7];
 /** How long untouched work stays in the work list's Focus; it does not depend on the Assistant being on. */
 function FocusWindowCard({ preferences, onChange }: { preferences: AppPreferencesDto | null; onChange: (next: AppPreferencesDto) => void }) {
   return <SettingsCard>
-    <SettingsRow title="Focus window" subtitle="Visits and updates reset the timer. Items move to Retiring for the last 3 hours.">
+    <SettingsRow title="Focus window" subtitle="Visits and updates reset the timer.">
       {preferences === null ? null : daysPill(preferences.focusWindowDays, FOCUS_DAYS, 'Focus window', days => onChange({ ...preferences, focusWindowDays: days }))}
     </SettingsRow>
   </SettingsCard>;

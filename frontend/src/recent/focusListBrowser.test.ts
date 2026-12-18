@@ -14,10 +14,10 @@
 import { expect, it } from 'vitest';
 import { deadline, runBrowserFixture, type ScenarioResult } from '../fixtures/browserFixture';
 
-it('reads Focus for the open workspace, retires its last hours, and filters the work list', async () => {
+it('reads Focus for the open workspace, keeps its last hours, and filters the work list', async () => {
   const results = await runBrowserFixture<ScenarioResult[]>({
     prefix: 'shifting-focus-list-', entry: 'src/recent/fixtures/focusListBrowser.tsx', global: 'FocusListTests', styles: true,
   });
   expect(results.filter(result => result.error)).toEqual([]);
-  expect(results).toHaveLength(7);
+  expect(results).toHaveLength(6);
 }, deadline(30_000));

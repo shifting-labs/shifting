@@ -11,33 +11,19 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react';
-import { Archive, CheckCircle2, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleDot, CirclePause, CircleX, GitPullRequest, Hourglass,
-  LoaderCircle, Pencil, Pin, PinOff, SquareCheck, Trash2, TriangleAlert, X } from 'lucide-react';
-import { relativeTime } from '@shifting/ui/relativeTime';
-import { JiraIcon } from '@shifting/jira/renderer';
-import { loadPinned, PINNED_CHANGED, setPinned, usePinnedItems, type PinnedItem } from '../home/pinned';
-import { useRenameDraft } from '../renameDraft';
-import { errorMessage } from '../errorMessage';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { Archive, CheckCircle2, ChevronsDownUp, ChevronsUpDown, Pencil, Pin, PinOff, SquareCheck, Trash2, X } from 'lucide-react';
+import { loadPinned, PINNED_CHANGED, setPinned, type PinnedItem } from '../home/pinned';
 import type { ZoomedReference } from '../githubReference';
 import { workspaceAgentTaskRoute, workspaceCherryPickRoute, workspacePullRequestRoute, workspaceReviewTaskRoute } from '../workspaces/model';
-import { openFromWorkList } from '../workListOpening';
-import { descendants, hasUnreadResult, isLive, rollup, runningRowKey, RUNNING_TASK_LABELS, OPENED_KEPT_MS, OPENED_SINCE, settledBranch, standsForPullRequest, taskTree,
-  unreadResult, visibleRunningTasks, workingTaskType, type RunningTask, type TaskNode } from './runningTaskModel';
+import { descendants, isLive, runningRowKey, OPENED_KEPT_MS, OPENED_SINCE, settledBranch, unreadResult, visibleRunningTasks, type RunningTask,
+  type TaskNode } from './runningTaskModel';
 import { noteWorkingAccess, rememberWorkingTasks, requestedPullKeys, requestedTaskIds, useWorkingDeadlines } from './workingAccess';
 import { pullKey } from '../recent/focus';
-import { archiveTask, markTaskGone } from '../recent/taskFacts';
-import { NavRow, WorkingLabel } from '../NavRow';
+import { archiveTask } from '../recent/taskFacts';
 import { removeFromList, timedKeys } from '../recent/removedRows';
 import { useHash } from '../useHash';
-import { PullRequestStateIcon, useStoredPullRequest } from '../pulls/PullRequestStateIcon';
-import { TaskTypeIcon } from './TaskListCards';
-import { useSidebarRowStyle, type SidebarRowStyle } from './sidebarRowStyle';
-import { TASK_TYPES } from './taskList';
-import { useDeleteTask } from './DeleteTasksDialog';
-import { hostOf, linkItems, RowMenu, storedPullUrl, useRowMenu, type RowMenuItem } from '../WorkRowMenu';
-import '../css/top-bar.css';
-import '../css/running-tasks.css';
+import { linkItems, storedPullUrl, type RowMenuItem } from '../WorkRowMenu';
 
 const POLL_MS = 5000;
 
@@ -133,14 +119,6 @@ export function useAllRunningTasks(): RunningTask[] {
   return useWorkingDeadlines(tasks);
 }
 
-/** A pinned task or review runs itself; a pinned pull request works while any task on it runs. */
-export function pinIsWorking(target: PinnedItem['target'], tasks: RunningTask[]): boolean {
-  return tasks.some(task => task.status === 'RUNNING' && (target.kind === 'task' ? task.id === target.taskId
-    : target.kind === 'review' ? task.kind === 'REVIEW' && task.targetId === target.reviewId
-    : target.kind === 'pull' && task.pullRequestNumber === target.number && task.repository.toLowerCase() === target.repo.toLowerCase()
-      && (target.workspaceId == null || task.workspaceId === target.workspaceId)));
-}
-
 export function runningTaskRoute(task: RunningTask): string {
   switch (task.kind) {
     case 'TASK': return workspaceAgentTaskRoute(task.workspaceId, task.targetId);
@@ -168,254 +146,14 @@ export function TaskResultReader({ layer }: { layer?: ZoomedReference }) {
   return null;
 }
 
-function markOpened(task: RunningTask): void {
+/** When each task's latest opened result ended; the work list's dots read it. */
+export function useOpenedTasks(): ReadonlyMap<string, number> {
+  return openedTasks.useValue();
+}
+
+export function markOpened(task: RunningTask): void {
   // A remote host's clock can differ from this window's. Acknowledge only the result on screen.
   openedTasks.set(task.id, Date.parse(task.endedAt ?? task.startedAt));
-}
-
-function TaskDot({ kind, label }: { kind: 'waiting' | 'unread'; label: string }) {
-  return <span className={`task-row__dot is-${kind}`} role="status" aria-label={label} />;
-}
-
-/**
- * The sidebar's Working rows: each task under the one it was split from, 14px further in per level. A task's finished nested tasks fold into
- * one line, and a branch can fold to its first row. The work list leaves out tasks with a row elsewhere, such as pinned ones, and rows removed from it.
- */
-export function RunningTaskList({ tasks, leftOut }: { tasks: RunningTask[]; leftOut?: ReadonlySet<string> }) {
-  const [expanded, setExpanded] = useState(true);
-  const detailed = useSidebarRowStyle() === 'detailed';
-  const roots = taskTree(tasks, { groupPulls: detailed, leftOut });
-  if (roots.length === 0) return null;
-  return <section className="app-sidebar__running" aria-label="Working tasks">
-    <div className="task-section-head">
-      <button type="button" className="app-sidebar__pinned-heading" aria-label="Working tasks"
-        aria-expanded={expanded} aria-controls="working-tasks" onClick={() => setExpanded(value => !value)}>
-        <span className="app-sidebar__label">Working</span>
-        {expanded ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
-      </button>
-      <WorkingMenu roots={roots} />
-    </div>
-    {expanded && <nav id="working-tasks" className="app-sidebar__nav app-sidebar__running-list" aria-label="Working task navigation">
-      <TaskBranches nodes={roots} depth={0} />
-    </nav>}
-  </section>;
-}
-
-/** A pinned task's row with the facts the read returned for it, and the tasks split from it still in Working under it. */
-export function PinnedTaskBranch({ pinned, tasks }: { pinned: RunningTask; tasks: RunningTask[] }) {
-  const detailed = useSidebarRowStyle() === 'detailed';
-  const node = findNode(taskTree([pinned, ...tasks.filter(task => task.id !== pinned.id)], { groupPulls: detailed }), pinned.id);
-  return node === undefined ? null : <TaskBranches nodes={[node]} depth={0} />;
-}
-
-function findNode(nodes: TaskNode[], id: string): TaskNode | undefined {
-  for (const node of nodes) {
-    const found = node.task.id === id ? node : findNode(node.children, id);
-    if (found !== undefined) return found;
-  }
-  return undefined;
-}
-
-/** In Detailed a pull request leads once. Each task keeps its own status, route, menu and split work. */
-function TaskBranches({ nodes, depth, parentPull }: { nodes: TaskNode[]; depth: number; parentPull?: number | null }) {
-  const detailed = useSidebarRowStyle() === 'detailed';
-  const groups = new Map<string, TaskNode[]>();
-  for (const node of nodes) {
-    const { task } = node;
-    const key = detailed && task.pullRequestNumber !== null ? `pr:${task.workspaceId}#${task.pullRequestNumber}` : task.id;
-    const group = groups.get(key);
-    if (group === undefined) groups.set(key, [node]);
-    else group.push(node);
-  }
-  return [...groups].map(([key, group]) => {
-    const number = group[0].task.pullRequestNumber;
-    if (!detailed || number === null) return <TaskBranch key={key} node={group[0]} depth={depth} />;
-    if (number === parentPull) return group.map(node => <TaskBranch key={node.task.id} node={node} depth={depth} linked />);
-    return <WorkingPull key={key} nodes={group} number={number} depth={depth} />;
-  });
-}
-
-function WorkingPull({ nodes, number, depth }: { nodes: TaskNode[]; number: number; depth: number }) {
-  const task = nodes.find(node => standsForPullRequest(node.task))?.task ?? nodes[0].task;
-  const { repository, workspaceId } = task;
-  const pr = useStoredPullRequest(repository, number, workspaceId);
-  const name = pr?.title ?? task.pullRequestTitle ?? `Pull request #${number}`;
-  const pin = pullPin(repository, number, name, workspaceId);
-  const pinned = usePinnedItems().some(item => item.key === pin.key);
-  const facts = [`#${number}`, repository, task.model, task.issueNumber === null ? null : `Issue #${task.issueNumber}`, task.jiraKey].filter(Boolean).join(' · ');
-  return <div className="work-pull" style={depthStyle(depth)}>
-    <NavRow label={name} detail={facts} icon={<PullRequestStateIcon pullRequest={pr} size={16} />} active={false}
-      title={`${name} · ${facts}`} menu={[...pinItems(pin, pinned), ...linkItems(hostOf(pr?.htmlUrl ?? null), storedPullUrl(repository, number, workspaceId))]}
-      onClick={() => {
-        noteWorkingAccess(task);
-        openFromWorkList({ kind: 'pull', repo: repository, number, workspaceId });
-      }} />
-    {nodes.map(node => <TaskBranch key={node.task.id} node={node} depth={depth + 1} linked />)}
-  </div>;
-}
-
-/** The same compact task controls under a pinned, Focus or Retiring pull request. */
-export function LinkedTaskRows({ tasks }: { tasks: RunningTask[] }) {
-  return taskTree(tasks).map(node => <TaskBranch key={node.task.id} node={node} depth={1} linked />);
-}
-
-function TaskBranch({ node, depth, linked = false }: { node: TaskNode; depth: number; linked?: boolean }) {
-  const [foldedIds, setFolded] = useFoldedTasks();
-  const [showFinished, setShowFinished] = useState(false);
-  const detailed = useSidebarRowStyle() === 'detailed';
-  const folded = foldedIds.has(node.task.id);
-  const open = detailed ? node.children : node.children.filter(child => !settledBranch(child));
-  const finished = detailed ? [] : node.children.filter(settledBranch);
-  return <>
-    <TaskRow node={node} depth={depth} linked={linked} folded={folded} onFold={() => setFolded([node.task.id], !folded)} />
-    {!folded && <>
-      {open.length > 0 && <TaskBranches nodes={open} depth={depth + 1} parentPull={linked ? node.task.pullRequestNumber : null} />}
-      {finished.length > 0 && (showFinished ? finished.map(child => <TaskBranch key={child.task.id} node={child} depth={depth + 1} />)
-        : <FinishedLine nodes={finished} depth={depth + 1} onOpen={() => setShowFinished(true)} />)}
-    </>}
-  </>;
-}
-
-function depthStyle(depth: number): CSSProperties {
-  return { '--task-depth': depth } as CSSProperties;
-}
-
-/** A task's finished nested tasks as one line; it opens them in place, and archives them on hover. */
-function FinishedLine({ nodes, depth, onOpen }: { nodes: TaskNode[]; depth: number; onOpen: () => void }) {
-  const [error, setError] = useState<string | null>(null);
-  const archived = archivable(nodes);
-  const unread = hasUnreadResult(nodes, openedTasks.useValue(), Date.now());
-  return <div className="task-row task-finished" style={depthStyle(depth)}>
-    <button type="button" className="app-sidebar__item task-finished__open" aria-label={`Show ${nodes.length} finished${unread ? ', unread results' : ''}`} onClick={onOpen}>
-      <span aria-hidden="true"><CheckCircle2 size={14} /></span>
-      <span className="app-sidebar__label">{nodes.length} finished</span>
-      {unread && <TaskDot kind="unread" label="Unread results" />}
-    </button>
-    {archived.length > 0 && <span className="task-row__tools">
-      <button type="button" className="task-row__menu" aria-label={`Archive ${archived.length} finished`} title={`Archive ${archived.length} finished`}
-        onClick={() => { setError(null); archiveTasks(archived).catch((failure: unknown) => setError(errorMessage(failure))); }}><Archive aria-hidden="true" /></button>
-    </span>}
-    {error !== null && <span role="alert" className="task-row__error">{error}</span>}
-  </div>;
-}
-
-/** Line 1: kind, title, state and time. Line 2: model and the pull request, issue or ticket by number. */
-function TaskRow({ node, depth, linked, folded, onFold }: { node: TaskNode; depth: number; linked: boolean; folded: boolean; onFold: () => void }) {
-  const { task } = node;
-  const style = useSidebarRowStyle();
-  const compact = linked || style === 'compact';
-  const [error, setError] = useState<string | null>(null);
-  const act = (work: () => Promise<void>) => { setError(null); work().catch((failure: unknown) => setError(errorMessage(failure))); };
-  const rename = useRenameDraft(task.title, title => act(() => renameTask(task, title)));
-  const label = RUNNING_TASK_LABELS[task.status];
-  const type = linked && task.kind === 'CI_FIX' ? 'ci' : linked && task.kind === 'CHERRY_PICK' ? 'cherry' : workingTaskType(task.kind);
-  // A task that opened a pull request is drawn as it, named and coloured by its stored row; it never asks the host.
-  const pull = !linked && standsForPullRequest(task) ? task.pullRequestNumber : null;
-  const pr = useStoredPullRequest(task.repository, pull, task.workspaceId);
-  // The eye icon already says "Review".
-  const name = pull !== null ? pr?.title ?? task.pullRequestTitle ?? task.title
-    : linked && type === 'review' && task.title === task.pullRequestTitle ? `Review #${task.pullRequestNumber}`
-    : type === 'review' ? task.title.replace(/^Review:? /, '') : task.title;
-  const menu = useRowMenu();
-  const pin = pull === null ? pinOf(task) : pullPin(task.repository, pull, name, task.workspaceId);
-  const pinned = usePinnedItems().some(item => item.key === pin?.key);
-  const deletion = useDeleteTask(id => { markTaskGone(id); refreshRunningTasks(); });
-  const url = pr?.htmlUrl ?? null;
-  const items = taskMenuItems(node, { pin, pinned, removable: depth === 0 || linked, folded, onFold, onRename: rename.start, act, onDelete: () => deletion.request(task.targetId, task.workspaceId),
-    pull: pull === null ? null : { host: hostOf(url), url: url === null ? storedPullUrl(task.repository, pull, task.workspaceId) : () => Promise.resolve(url) } });
-  const Icon = task.status === 'RUNNING' ? LoaderCircle : task.status === 'COMPLETED' ? CheckCircle2
-    : task.status === 'FAILED' ? CircleX : task.status === 'STOPPED' ? CirclePause : TriangleAlert;
-  const opened = openedTasks.useValue();
-  const now = Date.now();
-  const unread = unreadResult(task, opened, now);
-  const state = unread ? 'Finished, not opened yet' : label;
-  // Running: how long it has run. Otherwise: how long since it last changed.
-  const since = task.status === 'RUNNING' ? task.startedAt : task.endedAt ?? task.startedAt;
-  const sum = node.children.length > 0 ? rollup(node) : null;
-  const hiddenDot = !folded || sum === null ? null : sum.needsYou > 0 ? 'waiting'
-    : hasUnreadResult(node.children, opened, now) ? 'unread' : null;
-  const hiddenState = hiddenDot === 'waiting' ? 'Needs you' : 'Unread results';
-  const facts = [
-    task.model !== null && <span key="model" className="task-row__fact">{task.model}</span>,
-    task.pullRequestNumber !== null && <span key="pr" className="task-row__fact" title={`Pull request #${task.pullRequestNumber}`}>
-      <GitPullRequest aria-hidden="true" />{task.pullRequestNumber}</span>,
-    task.issueNumber !== null && <span key="issue" className="task-row__fact" title={`Issue #${task.issueNumber}`}><CircleDot aria-hidden="true" />{task.issueNumber}</span>,
-    task.jiraKey !== null && <span key="jira" className="task-row__fact" title={task.jiraKey}><JiraIcon size={12} />{task.jiraKey}</span>,
-    folded && sum !== null && sum.running > 0 && <span key="running" className="task-row__fact is-running" title={`${sum.running} running`}>
-      <LoaderCircle aria-hidden="true" />{sum.running}</span>,
-    folded && sum !== null && sum.needsYou > 0 && <span key="needs" className="task-row__fact is-waiting" title={`${sum.needsYou} need you`}>
-      <TriangleAlert aria-hidden="true" />{sum.needsYou}</span>,
-  ].filter(Boolean);
-  return <div className={`task-row${sum !== null ? ' has-fold' : ''}${compact ? ' is-compact' : ''}${linked ? ' is-linked' : ''}`} style={depthStyle(depth)} {...menu.rowProps}>
-    {rename.editing ? <input className="task-row__rename" {...rename.inputProps} />
-      : <button type="button" className={`app-sidebar__item app-sidebar__running-item is-${task.status.toLowerCase()}`}
-        aria-label={`${name}, ${pull === null ? TASK_TYPES[type].label : `pull request #${pull}`}, ${state}, ${task.repository}`}
-        title={`${name} · ${task.repository} · ${state}`}
-        onClick={() => {
-          noteWorkingAccess(task);
-          if (unread) markOpened(task);
-          if (pull === null) window.location.hash = runningTaskRoute(task);
-          else openFromWorkList({ kind: 'pull', repo: task.repository, number: pull, workspaceId: task.workspaceId });
-        }}>
-        <span aria-hidden="true">{pull === null ? <TaskTypeIcon type={type} size={16} /> : <PullRequestStateIcon pullRequest={pr} size={16} />}</span>
-        <span className="task-row__body">
-          <span className="task-row__l1">
-            {task.status === 'RUNNING' ? <WorkingLabel text={name} /> : <span className="app-sidebar__label">{name}</span>}
-            {task.waiting && <span className="task-row__wait" title="Waits for a fix to merge"><Hourglass size={12} aria-label="Waits for a fix to merge" /></span>}
-            {unread || task.status === 'WAITING' ? <TaskDot kind={unread ? 'unread' : 'waiting'} label={state} />
-              : <span className="app-sidebar__running-status" role="status" aria-label={label}><Icon size={14} aria-hidden="true" /></span>}
-            <span className="task-row__time app-sidebar__label">{relativeTime(since, { suffix: false })}</span>
-          </span>
-          {!compact && (facts.length > 0 || sum !== null) && <span className="task-row__l2 app-sidebar__label">{facts}</span>}
-          {!compact && style === 'detailed' && <span className="nav-row__detail">{[task.repository, task.branch].filter(Boolean).join(' · ')}</span>}
-        </span>
-      </button>}
-    <span className="task-row__tools">
-      {sum !== null && <button type="button" className="task-row__fold" aria-expanded={!folded}
-        aria-label={`${folded ? 'Show' : 'Fold'} ${sum.total} ${sum.total === 1 ? 'task' : 'tasks'} under it${hiddenDot === null ? '' : `, ${hiddenState}`}`} onClick={onFold}>
-        {folded ? <ChevronRight aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}{sum.total}
-        {hiddenDot !== null && <TaskDot kind={hiddenDot} label={hiddenState} />}
-      </button>}
-      <RowMenu label={task.title} items={items} open={menu.open} onOpenChange={menu.setOpen} />
-    </span>
-    {(error ?? deletion.error) !== null && <span role="alert" className="task-row__error">{error ?? deletion.error}</span>}
-    {deletion.dialog}
-  </div>;
-}
-
-const PREVIEW = [
-  { depth: 0, title: 'Filter dates', running: false, model: 'Opus 5.5', pr: 812 },
-  { depth: 1, title: 'Check time zones', running: true, model: 'GPT-5.6 Codex', pr: 915 },
-];
-
-/** Two sample rows the way the sidebar draws a row style, for its choice in Settings; nothing in it opens. */
-export function SidebarRowPreview({ rowStyle }: { rowStyle: SidebarRowStyle }) {
-  const detailed = rowStyle === 'detailed';
-  const compact = rowStyle !== 'full';
-  return <span className="task-preview" aria-hidden="true">
-    {detailed && <span className="app-sidebar__item has-detail">
-      <span><PullRequestStateIcon pullRequest={{ state: 'open', draft: false }} size={14} /></span>
-      <span className="nav-row__body"><span className="app-sidebar__label">Filter exports by date</span>
-        <span className="nav-row__detail">#812 · demo/reports</span></span>
-    </span>}
-    {PREVIEW.map(row => <span key={row.title} className={`task-row${detailed ? ' is-linked' : row.depth === 0 ? ' has-fold' : ''}${compact ? ' is-compact' : ''}`}
-      style={depthStyle(detailed ? 1 : row.depth)}>
-      <span className={`app-sidebar__item app-sidebar__running-item ${row.running ? 'is-running' : 'is-completed'}`}>
-        <span><TaskTypeIcon type="dev" size={16} /></span>
-        <span className="task-row__body">
-          <span className="task-row__l1">
-            {row.running ? <WorkingLabel text={row.title} /> : <span className="app-sidebar__label">{row.title}</span>}
-            <span className="app-sidebar__running-status">{row.running ? <LoaderCircle size={14} /> : <CheckCircle2 size={14} />}</span>
-          </span>
-          {!compact && <span className="task-row__l2 app-sidebar__label">
-            <span className="task-row__fact">{row.model}</span>
-            <span className="task-row__fact"><GitPullRequest />{row.pr}</span>
-          </span>}
-        </span>
-      </span>
-      {!detailed && row.depth === 0 && <span className="task-row__fold"><ChevronDown />1</span>}
-    </span>)}
-  </span>;
 }
 
 /** What pins a Working row: a development task, or a review's conversation. Backports and CI fixes have no pin of their own. */
@@ -426,7 +164,7 @@ export function pinOf(task: RunningTask): PinnedItem | null {
 }
 
 /** A pull request's pin, keyed as Needs attention and the rest of the app key it. */
-function pullPin(repo: string, number: number, title: string, workspaceId: string): PinnedItem {
+export function pullPin(repo: string, number: number, title: string, workspaceId: string): PinnedItem {
   return { key: `${repo}#${number}`, title, reference: `#${number}`, target: { kind: 'pull', repo, number, workspaceId } };
 }
 
@@ -442,10 +180,10 @@ export function pinItems(pin: PinnedItem | null, pinned: boolean): RowMenuItem[]
  * A Working row's menu. A development task can be renamed, folded, completed, archived and deleted; a review, backport or
  * CI fix leaves with its own work, so its menu pins it, reaches its pull request, and once finished takes it off the list.
  */
-function taskMenuItems(node: TaskNode, { pin, pinned, removable, folded, onFold, onRename, act, onDelete, pull }: {
+export function taskMenuItems(node: TaskNode, { pin, pinned, removable, folded, onFold, onRename, act, onDelete, pull }: {
   pin: PinnedItem | null;
   pinned: boolean;
-  /** A top row of Working; a nested one goes with its task. */
+  /** A task that heads its own row or hangs from a pull request; a sub-task goes with its task. */
   removable: boolean;
   folded: boolean;
   onFold: () => void;
@@ -460,7 +198,7 @@ function taskMenuItems(node: TaskNode, { pin, pinned, removable, folded, onFold,
   const liveUnder = under.filter(isLive).length;
   const working = isLive(task) ? 'It is still working' : undefined;
   const archiveReason = working ?? (liveUnder > 0 ? `${liveUnder} ${liveUnder === 1 ? 'task' : 'tasks'} under it ${liveUnder === 1 ? 'is' : 'are'} still working` : undefined);
-  const fold: RowMenuItem[] = node.children.length > 0 ? [{ label: folded ? 'Show nested tasks' : 'Fold nested tasks', run: onFold,
+  const fold: RowMenuItem[] = node.children.length > 0 ? [{ label: folded ? 'Show sub-tasks' : 'Fold sub-tasks', run: onFold,
     icon: folded ? <ChevronsUpDown aria-hidden="true" /> : <ChevronsDownUp aria-hidden="true" /> }] : [];
   const remove: RowMenuItem[] = removable && task.kind !== 'TASK' ? ['separator', { label: 'Remove from list', icon: <X aria-hidden="true" />,
     disabled: working, run: () => removeFromList(runningRowKey(task)) }] : [];
@@ -493,25 +231,19 @@ function taskMenuItems(node: TaskNode, { pin, pinned, removable, folded, onFold,
   ];
 }
 
-/** The Working heading's menu: archive everything finished, or fold every branch. */
-function WorkingMenu({ roots }: { roots: TaskNode[] }) {
-  const [open, setOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [foldedIds, setFolded] = useFoldedTasks();
+/** The Working heading's menu: archive everything finished, or fold or open every task's sub-tasks. */
+export function workingMenuItems(roots: TaskNode[], isOpen: (node: TaskNode) => boolean, setOpen: (ids: string[], open: boolean) => void,
+  act: (work: () => Promise<void>) => void): RowMenuItem[] {
   const nodes = roots.flatMap(function all(node): TaskNode[] { return [node, ...node.children.flatMap(all)]; });
   const finished = nodes.filter(node => node.task.kind === 'TASK' && settledBranch(node)).map(node => node.task);
-  const branches = nodes.filter(node => node.children.length > 0).map(node => node.task.id);
-  const allFolded = branches.length > 0 && branches.every(id => foldedIds.has(id));
-  const items: RowMenuItem[] = [
+  const branches = nodes.filter(node => node.children.length > 0);
+  const allFolded = branches.length > 0 && branches.every(node => !isOpen(node));
+  return [
     { label: `Archive finished (${finished.length})`, icon: <Archive aria-hidden="true" />, disabled: finished.length === 0 ? 'Nothing has finished' : undefined,
-      run: () => { setError(null); archiveTasks(finished).catch((failure: unknown) => setError(errorMessage(failure))); } },
+      run: () => act(() => archiveTasks(finished)) },
     { label: allFolded ? 'Unfold all' : 'Fold all', icon: allFolded ? <ChevronsUpDown aria-hidden="true" /> : <ChevronsDownUp aria-hidden="true" />,
-      disabled: branches.length === 0 ? 'No task has tasks under it' : undefined, run: () => setFolded(branches, !allFolded) },
+      disabled: branches.length === 0 ? 'No task has sub-tasks' : undefined, run: () => setOpen(branches.map(node => node.task.id), allFolded) },
   ];
-  return <>
-    <RowMenu label="Working" items={items} open={open} onOpenChange={setOpen} className="task-section-head__menu" />
-    {error !== null && <span role="alert" className="task-row__error">{error}</span>}
-  </>;
 }
 
 /** Only agent tasks archive here; a review or cherry-pick row leaves with its own work. */
@@ -526,7 +258,7 @@ async function archiveTasks(tasks: RunningTask[]): Promise<void> {
   finally { refreshRunningTasks(); }
 }
 
-async function renameTask(task: RunningTask, title: string): Promise<void> {
+export async function renameTask(task: Pick<RunningTask, 'targetId' | 'workspaceId'>, title: string): Promise<void> {
   const current = await window.bridge.getAgentTask(task.targetId, task.workspaceId);
   await window.bridge.renameAgentTask(task.targetId, task.workspaceId, current.version, title);
   refreshRunningTasks();
@@ -537,29 +269,31 @@ async function completeTask(task: RunningTask): Promise<void> {
   refreshRunningTasks();
 }
 
-const FOLDED_KEY = 'shifting:sidebar-folded-tasks';
-// ponytail: folded ids are never pruned; the cap keeps the list small without knowing which tasks still exist.
-const MAX_FOLDED = 200;
+const FOLDS_KEY = 'shifting:sidebar-folded-tasks';
+// ponytail: choices are never pruned; the cap keeps the list small without knowing which tasks still exist.
+const MAX_FOLDS = 200;
 const foldListeners = new Set<() => void>();
-let foldedTasks: ReadonlySet<string> = readFolded();
+let folds: ReadonlyMap<string, boolean> = readFolds();
 
-function readFolded(): ReadonlySet<string> {
+function readFolds(): ReadonlyMap<string, boolean> {
   try {
-    const value: unknown = JSON.parse(window.localStorage.getItem(FOLDED_KEY) ?? '[]');
-    return new Set(Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []);
+    const value: unknown = JSON.parse(window.localStorage.getItem(FOLDS_KEY) ?? '[]');
+    // Each entry is [task id, whether its sub-tasks show]. A bare id, from when nested tasks showed unless folded, names what is now the default.
+    return new Map(Array.isArray(value) ? value.filter((entry): entry is [string, boolean] =>
+      Array.isArray(entry) && typeof entry[0] === 'string' && typeof entry[1] === 'boolean') : []);
   }
-  catch { return new Set(); }
+  catch { return new Map(); }
 }
 
-/** Which branches are folded to their first row, kept across restarts. */
-function useFoldedTasks(): [ReadonlySet<string>, (ids: string[], fold: boolean) => void] {
+/** Which tasks' sub-tasks the user opened or folded, kept across restarts; a task without a choice keeps the nav's default. */
+export function useSubtaskFolds(): [ReadonlyMap<string, boolean>, (ids: string[], open: boolean) => void] {
   const value = useSyncExternalStore(listener => { foldListeners.add(listener); return () => { foldListeners.delete(listener); }; },
-    () => foldedTasks, () => foldedTasks);
-  return [value, (ids, fold) => {
-    const next = new Set(foldedTasks);
-    ids.forEach(id => { if (fold) next.add(id); else next.delete(id); });
-    foldedTasks = new Set([...next].slice(-MAX_FOLDED));
-    try { window.localStorage.setItem(FOLDED_KEY, JSON.stringify([...foldedTasks])); } catch { /* A full store keeps folds for this session. */ }
+    () => folds, () => folds);
+  return [value, (ids, open) => {
+    const next = new Map(folds);
+    ids.forEach(id => { next.delete(id); next.set(id, open); });
+    folds = new Map([...next].slice(-MAX_FOLDS));
+    try { window.localStorage.setItem(FOLDS_KEY, JSON.stringify([...folds])); } catch { /* A full store keeps folds for this session. */ }
     foldListeners.forEach(listener => listener());
   }];
 }

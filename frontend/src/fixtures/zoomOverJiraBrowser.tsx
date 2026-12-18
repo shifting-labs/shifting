@@ -286,7 +286,7 @@ async function expandedIssueBesideWorkList(): Promise<void> {
           'The expanded issue and its hit area must fit between navigation and the right edge');
       }
       assert(onTop(element('h1', card)) && onTop(button('Exit full screen', card)), 'The issue title and controls stay in reach');
-      if (list) assert(onTop(element('.work-filter input', list)), 'The visible work list accepts input');
+      if (list) assert(onTop(element('[aria-label="Filter work (/)"]', list)), 'The visible work list accepts input');
       assert(element('.app-content').closest('[inert]') !== null, 'The page under the issue waits');
     };
     check(true, window.innerWidth);
@@ -304,7 +304,7 @@ async function expandedIssueBesideWorkList(): Promise<void> {
     toggle.click(); await settle();
     check(false, edge);
     button('Exit full screen', card).click(); await settle();
-    assert(onTop(element('.work-filter input')) && onTop(card) && onTop(button('Enter full screen', card)),
+    assert(onTop(element('[aria-label="Filter work (/)"]')) && onTop(card) && onTop(button('Enter full screen', card)),
       'Restoring the floating card keeps the list and card controls usable');
   }, { getWindowState: async () => ({ fullScreen: true, focused: true }) });
 }
@@ -484,17 +484,17 @@ async function localWorkAndTasksOverEpic(): Promise<void> {
     await until(() => localLayer()?.textContent?.includes(work.acceptanceCriteria) ?? false, 'Keyboard opens linked local work, not its task');
     assert(onTop(localLayer()) && !onTop(epicLayer()) && window.location.hash === '#/home', 'Local context zooms over the retained Epic');
     localLayer()?.querySelector<HTMLButtonElement>('[aria-label="Enter full screen"]')?.click(); await settle();
-    assert(localLayer()?.classList.contains('is-full') && onTop(element('.work-filter input')),
+    assert(localLayer()?.classList.contains('is-full') && onTop(element('[aria-label="Filter work (/)"]')),
       'The work list stays usable above the older card when local detail expands');
     const workCard = localLayer(); assert(workCard !== null, 'Work card exists');
     const viewTask = [...workCard.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'View task');
     assert(viewTask !== undefined, 'Work detail offers its current task'); viewTask.click();
     await until(() => taskLayer()?.querySelector('.agt-screen') != null && loadedTasks.includes('current-attempt'), 'Current task page opens over work');
-    assert(onTop(taskLayer()) && !onTop(localLayer()) && onTop(element('.work-filter input')),
+    assert(onTop(taskLayer()) && !onTop(localLayer()) && onTop(element('[aria-label="Filter work (/)"]')),
       'The task covers the previous detail and leaves the list usable');
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await settle();
     assert(taskLayer() === null && localLayer() !== null && epicLayer() !== null && onTop(localLayer()), 'Escape closes only the task');
-    assert(localLayer()?.classList.contains('is-full') && onTop(element('.work-filter input')), 'Escape restores the expanded detail and list');
+    assert(localLayer()?.classList.contains('is-full') && onTop(element('[aria-label="Filter work (/)"]')), 'Escape restores the expanded detail and list');
     localLayer()?.querySelector<HTMLButtonElement>('[aria-label="Close work item"]')?.click(); await settle();
     const links = linkedRow.querySelectorAll<HTMLButtonElement>('.epic-row__task');
     assert(links.length === 2 && links[0].textContent?.includes('Completed') && links[1].textContent?.includes('Running'), 'Card names both past and current linked tasks');

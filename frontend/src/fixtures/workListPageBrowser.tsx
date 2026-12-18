@@ -21,7 +21,7 @@ import { prDetail } from '../pulls/fixtures/pullRequest';
 import type { Bridge, InAppBrowserState, InAppBrowserTab } from '../types';
 import { saveWorkListOpening } from '../workListOpening';
 import { workspaceFixture } from '../workspaces/fixtures/workspace';
-import { assert, button, changeInput, element, settle, until } from './harness';
+import { assert, button, changeInput, element, settle, until, workRow } from './harness';
 import '../index.css';
 
 const cards = () => [...document.querySelectorAll<HTMLElement>('.zoom-card')];
@@ -93,14 +93,15 @@ export async function run(): Promise<{ name: string }[]> {
   window.location.hash = '#/recent';
   const { root, dispose } = createFixtureRoot();
   flushSync(() => root.render(<App />));
-  const openPin = (number: number) => element<HTMLButtonElement>(`[aria-label="Pinned navigation"] button[aria-label="${titles[number]}"]`).click();
+  const pinnedRow = (number: number) => workRow(titles[number], element('section[aria-label="Pinned"]'));
+  const openPin = (number: number) => pinnedRow(number).click();
   const shown = (number: number) => pages().length === 1 && pages()[0].closest(`[aria-label="${number === 9 ? 'Issue' : 'Pull request'} ${repo} #${number}"]`) !== null;
   const besideList = () => {
     const page = pages()[0].getBoundingClientRect();
     const list = element('.app-sidebar').getBoundingClientRect();
     assert(Math.abs(page.left - list.right) < 1 && page.top === 0 && page.right === window.innerWidth && page.bottom === window.innerHeight,
       `The page fills the space beside the list (${JSON.stringify(page)}, list ends at ${list.right})`);
-    const row = element(`[aria-label="Pinned navigation"] button[aria-label="${titles[8]}"]`).getBoundingClientRect();
+    const row = pinnedRow(8).getBoundingClientRect();
     assert(!element('.app-shell').inert && element('.app-content').inert && document.querySelector('[aria-modal="true"]') === null
       && document.elementFromPoint(row.left + row.width / 2, row.top + row.height / 2)?.closest('.app-sidebar') !== null,
       'The work list stays usable while the page under it waits');
@@ -145,7 +146,7 @@ export async function run(): Promise<{ name: string }[]> {
     await until(() => floating().length === 1, 'The card opens again');
     browserChanged(browserState(web.id));
     await until(() => document.querySelector('.inapp-browser') !== null, 'A web page opens over the card');
-    const row = element(`[aria-label="Pinned navigation"] button[aria-label="${titles[8]}"]`);
+    const row = pinnedRow(8);
     const box = row.getBoundingClientRect();
     assert(row.closest('[inert]') === null && document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest('.app-sidebar') !== null,
       'The work list beside a web page takes clicks and scrolling while a card is under the page');
@@ -175,13 +176,14 @@ export async function run(): Promise<{ name: string }[]> {
         const bounds = layer.getBoundingClientRect();
         assert(Math.abs(bounds.left - left) <= 1 && Math.abs(bounds.right - right) <= 1, 'The backdrop and dialog stop at both dividers');
       }
-      if (list) assert(reachable(element('.work-filter input', list)), 'The list takes clicks alongside the card');
+      if (list) assert(reachable(button('Filter work (/)', list)), 'The list takes clicks alongside the card');
       const title = element('.tb-title', card);
       const titleText = element('span:first-child', title);
       assert(titleText.textContent === titles[7] && reachable(titleText), 'The Pull request tab shows the title in the top bar');
       assert(title.scrollWidth <= title.clientWidth + 1 && reachable(title), 'The pull request number and menu arrow fit');
-      const link = button('Copy pull request link', card);
-      assert(reachable(link) && element('.pr-overview__number', card).textContent === '', 'Copy stays visible without repeating the number');
+      // Copy link lives in the title's ⋯ menu, and the title does not repeat the number the bar shows.
+      assert(reachable(button('More', element('.pr-overview__actions', card))) && card.querySelector('.pr-title__number') === null,
+        'The title\'s actions stay in reach without repeating the number');
       const views = element('.pull-detail__views', card);
       assert(views.getBoundingClientRect().top >= element('.pull-detail__bar', card).getBoundingClientRect().bottom, 'Views sit below the title actions');
       for (const label of ['Pull request', 'Changes', 'Summary', 'Code']) {
@@ -217,8 +219,8 @@ export async function run(): Promise<{ name: string }[]> {
     close.click(); await settle();
     assert(!sheet.isConnected, 'Close dismisses just the review form');
     checkCard(false, edge);
-    const input = element<HTMLInputElement>('.work-filter input');
-    input.focus();
+    button('Filter work (/)').click(); await settle();
+    const input = element<HTMLInputElement>('[aria-label="Filter work"]');
     changeInput(input, 'mirror'); await settle();
     assert(document.activeElement === input && reachable(input) && card.isConnected, 'Filtering keeps the floating card open');
     button('Summary', card).click(); await settle();

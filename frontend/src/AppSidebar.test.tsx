@@ -64,6 +64,12 @@ function rowCount(markup: string): number {
   return markup.split('class="app-sidebar__item').length - 1;
 }
 
+/** The titles of a work-list group's items, in order. */
+function workTitles(markup: string, group: string): string[] {
+  const section = markup.split(`aria-label="${group}">`)[1]?.split('</section>')[0] ?? '';
+  return [...section.matchAll(/class="slate-witem-text">([^<]+)</g)].map(match => match[1]);
+}
+
 function navLabels(markup: string, label: string): string[] {
   const nav = markup.split(`aria-label="${label}">`)[1]?.split('</nav>')[0] ?? '';
   return [...nav.matchAll(/<button[^>]*aria-label="([^"]+)"/g)].map(match => match[1]);
@@ -143,14 +149,19 @@ describe('app sidebar', () => {
   const workspace = render(WORKSPACE);
   const settings = render(null, { settings: true });
 
-  it('starts the work with its filter, with no icons, title or New task of its own', () => {
+  it('heads the work with its name, a filter behind an icon and the view menu, with no New task of its own', () => {
     for (const markup of [app, workspace, settings]) {
       expect(markup).not.toContain('Your work</span>');
       expect(markup).not.toContain('aria-label="New task"');
     }
     expect(app).not.toContain('role="tablist"');
-    expect(app).toContain('placeholder="Filter" aria-label="Filter your work"');
-    expect(settings).not.toContain('aria-label="Filter your work"');
+    for (const markup of [app, workspace]) {
+      expect(markup).toContain('<span class="slate-wnav-title">Work</span>');
+      expect(markup).toContain('aria-label="Filter work (/)"');
+      expect(markup).toContain('aria-label="View options"');
+      expect(markup).not.toContain('placeholder="Filter work"');
+    }
+    expect(settings).not.toContain('aria-label="Filter work (/)"');
   });
 
   it('hides itself in place of folding to icons, and comes back from the same button in the window row or ⌃⌘S', () => {
@@ -244,20 +255,20 @@ describe('global pinned items', () => {
     expect(dispatchEvent.mock.calls.at(-1)?.[0].type).toBe(PINNED_CHANGED);
     expect(setPrAttentionPinned).toHaveBeenLastCalledWith([pull.key, task.key]);
     for (const markup of [render(null), render(WORKSPACE), render({ ...WORKSPACE, id: 'ws-2' })]) {
-      expect(navLabels(markup, 'Pinned navigation')).toEqual([pull.title, `More for ${pull.title}`, task.title, `More for ${task.title}`]);
-      expect(markup).toContain('aria-label="Pinned items" aria-expanded="true"');
+      expect(workTitles(markup, 'Pinned')).toEqual([pull.title, task.title]);
+      expect(markup).toContain(`aria-label="More actions for ${pull.title}"`);
+      expect(markup).toContain('<section class="slate-wnav-group" aria-label="Pinned"><button type="button" class="slate-wnav-ghead" aria-expanded="true">');
     }
     setPinned(pull, false);
     expect(loadPinned()).toEqual([task]);
     expect(render(null)).not.toContain(pull.title);
   });
 
-  it('keeps the empty Pinned heading without a disclosure button or an empty navigation landmark', () => {
+  it('leaves Pinned out until something is pinned, and says when there is no work at all', () => {
     storage();
     const markup = render(null);
-    expect(markup).toContain('>Pinned</div>');
-    expect(markup).not.toContain('aria-label="Pinned items"');
-    expect(markup).not.toContain('aria-label="Pinned navigation"');
+    expect(markup).not.toContain('aria-label="Pinned"');
+    expect(markup).toContain('<p class="slate-wnav-empty">No work yet.</p>');
   });
 
   it('opens a pinned pull request or issue as the page beside the list unless Card is chosen, and tickets and tasks over the page', () => {

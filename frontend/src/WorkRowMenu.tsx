@@ -11,61 +11,80 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import { Ellipsis, ExternalLink, Link } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { ExternalLink, Link } from 'lucide-react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
+import './css/top-bar.css';
+import './css/running-tasks.css';
 
 /** One choice in a work-list row's menu; `disabled` says why it is off. */
 export type RowMenuItem = { label: string; icon: ReactNode; run: () => void; disabled?: string; destructive?: boolean } | 'separator';
 
-/** Whether a row's menu is open; right-click and Shift+F10 on the row open the same menu as its ⋯ button. */
-export function useRowMenu() {
-  const [open, setOpen] = useState(false);
-  const fromRow = (event: MouseEvent | KeyboardEvent) => { event.preventDefault(); setOpen(true); };
-  return {
-    open,
-    setOpen,
-    rowProps: {
-      onContextMenu: fromRow,
-      onKeyDown: (event: KeyboardEvent) => { if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') fromRow(event); },
-    },
-  };
+/** An open row menu: what it is for, its choices, and the element it hangs from: the row's … or the row itself. */
+export type OpenRowMenu = { label: string; items: RowMenuItem[]; anchor: HTMLElement };
+
+/**
+ * Shows a popover in the top layer, where the nav's scrolling list cannot cut it off, held under `anchor`. It takes focus only once shown,
+ * since a hidden control cannot, and hands focus back to `anchor` before it hides, while the control that had focus is still there.
+ */
+export function useAnchoredPopover(popup: RefObject<HTMLElement | null>, anchor: HTMLElement | null, focus: string): void {
+  useEffect(() => {
+    const element = popup.current;
+    if (element === null || anchor === null) return;
+    anchor.style.setProperty('anchor-name', '--work-menu');
+    element.showPopover();
+    element.querySelector<HTMLElement>(focus)?.focus();
+    return () => {
+      if (element.contains(document.activeElement)) anchor.focus();
+      if (element.matches(':popover-open')) element.hidePopover();
+      anchor.style.removeProperty('anchor-name');
+    };
+  }, [popup, anchor, focus]);
 }
 
-/** A work-list row's ⋯ button and its menu. The menu takes focus while open and hands it back to ⋯ when it closes. */
-export function RowMenu({ label, items, open, onOpenChange, className = '' }: {
-  label: string;
-  items: RowMenuItem[];
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  className?: string;
-}) {
-  const close = useCallback(() => onOpenChange(false), [onOpenChange]);
-  const menu = usePopoverDismiss<HTMLDivElement>(close, true, open);
-  const trigger = useRef<HTMLButtonElement>(null);
-  // The menu sits in the top layer, where the sidebar's scrolling list cannot cut it off. It takes focus only once shown,
-  // since a hidden item cannot, and hands focus back to ⋯ before it hides, while the item that had focus is still there.
-  useEffect(() => {
-    const popup = menu.current;
-    if (popup === null) return;
-    if (open) {
-      popup.togglePopover(true);
-      popup.querySelector<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])')?.focus();
-      return;
-    }
-    if (popup.contains(document.activeElement)) trigger.current?.focus();
-    popup.togglePopover(false);
-  }, [menu, open]);
-  return <span className={`task-row__menu-host ${className}`.trim()}>
-    <button ref={trigger} type="button" className="task-row__menu" aria-haspopup="menu" aria-expanded={open} aria-label={`More for ${label}`} title="More"
-      onClick={() => onOpenChange(!open)}><Ellipsis aria-hidden="true" /></button>
-    <div ref={menu} className="tb-menu task-row__popup" role="menu" aria-label={`${label} menu`} popover="manual">
-      {items.map((item, index) => item === 'separator' ? <hr key={`separator-${index}`} />
-        : <button key={item.label} type="button" role="menuitem" className={item.destructive ? 'is-destructive' : undefined}
-          aria-disabled={item.disabled !== undefined} title={item.disabled}
-          onClick={item.disabled !== undefined ? undefined : () => { onOpenChange(false); item.run(); }}>{item.icon}{item.label}</button>)}
-    </div>
-  </span>;
+/** A work-list row's menu, opened from its … or by right-click or Shift+F10 on the row. A press outside or Escape closes it. */
+export function RowMenu({ menu, onClose }: { menu: OpenRowMenu | null; onClose: () => void }) {
+  const dismiss = useCallback((event: PointerEvent | KeyboardEvent) => {
+    // The … that opened it closes it with its own click.
+    if (event.type === 'pointerdown' && menu?.anchor.contains(event.target as Node)) return;
+    onClose();
+  }, [menu, onClose]);
+  const popup = usePopoverDismiss<HTMLDivElement>(dismiss, false, menu !== null);
+  useAnchoredPopover(popup, menu?.anchor ?? null, '[role="menuitem"]:not([aria-disabled="true"])');
+  // A closed menu keeps its items until the next opens, so the one with focus is still there to hand focus back from.
+  const [last, setLast] = useState(menu);
+  if (menu !== null && menu !== last) setLast(menu);
+  const shown = menu ?? last;
+  return <div ref={popup} className="tb-menu work-menu" role="menu" aria-label={`${shown?.label ?? 'Row'} menu`} popover="manual">
+    {shown?.items.map((item, index) => item === 'separator' ? <hr key={`separator-${index}`} />
+      : <button key={item.label} type="button" role="menuitem" className={item.destructive ? 'is-destructive' : undefined}
+        aria-disabled={item.disabled !== undefined} title={item.disabled}
+        onClick={item.disabled !== undefined ? undefined : () => { onClose(); item.run(); }}>{item.icon}{item.label}</button>)}
+  </div>;
+}
+
+/** A task's new name in a field over its row, opened from the row's menu. Enter or leaving the field saves; Escape keeps the old name. */
+export function RenameField({ title, anchor, onRename, onClose }: { title: string; anchor: HTMLElement; onRename: (title: string) => void; onClose: () => void }) {
+  const popup = useRef<HTMLDivElement>(null);
+  // Enter saves and closes the field, which blurs it; the flag keeps that from saving twice.
+  const done = useRef(false);
+  useAnchoredPopover(popup, anchor, 'input');
+  const finish = (value: string | null) => {
+    if (done.current) return;
+    done.current = true;
+    onClose();
+    const next = value?.trim() ?? '';
+    if (next !== '' && next !== title) onRename(next);
+  };
+  return <div ref={popup} className="work-rename" popover="manual">
+    <input type="text" aria-label="Task name" defaultValue={title} onBlur={event => finish(event.currentTarget.value)}
+      onKeyDown={event => {
+        if (event.key !== 'Enter' && event.key !== 'Escape') return;
+        event.preventDefault();
+        finish(event.key === 'Enter' ? event.currentTarget.value : null);
+        anchor.focus();
+      }} />
+  </div>;
 }
 
 /**

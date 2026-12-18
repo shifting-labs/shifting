@@ -842,23 +842,10 @@ samp {
 @keyframes update-in { from { opacity: 0; transform: scale(0.8); } }
 .app-sidebar__update-error { margin: var(--space-1) var(--space-2-5) var(--space-2); font-size: var(--font-size-sm); line-height: 1.4; color: var(--muted-foreground); }
 
-.app-sidebar__pinned { min-height: 0; flex: 0 1 auto; }
 /* The work list's header: the open workspace, when there is one. */
 .app-sidebar__head { display: flex; align-items: center; gap: var(--space-1); }
-.work-filter__count { flex: none; font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
 .work-filter__clear { display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); }
 .work-filter__clear:hover { color: var(--foreground); background: var(--sidebar-accent); }
-/* Focus starts each earlier day with a short line; the day's name shows under the pointer, with keyboard focus, or while folded. */
-.focus-day { display: flex; align-items: center; gap: var(--left-nav-row-gap); width: 100%; height: 24px; padding: 0 var(--left-nav-row-inset); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); font: inherit; font-size: var(--font-size-sm); line-height: 16px; text-align: left; cursor: pointer; }
-.focus-day__line { flex: none; width: 16px; height: 1px; background: var(--border); }
-.focus-day__label { display: none; align-items: center; gap: var(--space-1); }
-.focus-day:is(:hover, :focus-visible, .is-folded) .focus-day__label { display: inline-flex; }
-.focus-day:is(:hover, :focus-visible, .is-folded) .focus-day__line { background: var(--muted-foreground); }
-.focus-day:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.focus-day__count { font-variant-numeric: tabular-nums; }
-/* Retiring's rows are on their way out. */
-.app-sidebar__focus.is-retiring .app-sidebar__item { color: var(--muted-foreground); }
-.app-sidebar__focus.is-retiring .app-sidebar__meta { color: var(--warning-text); }
 .app-sidebar__head > .app-sidebar__switcher { min-width: 0; flex: 1; }
 .app-sidebar__item > .app-sidebar__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .work-toggle { position: relative; }
@@ -878,14 +865,6 @@ samp {
 /* What's on your server, under a short label the folded column leaves out. */
 .browser-rail__label { padding: var(--space-2) var(--space-2-5) var(--space-0-5); font-size: var(--font-size-sm); line-height: 16px; font-weight: 500; color: var(--muted-foreground); }
 .browser-rail:not(.is-expanded) .browser-rail__label { display: none; }
-/*
- * A work-list row with a ⋯ menu. Its time and ⋯ show at its end only under the pointer, with keyboard focus, or while
- * its menu is open, so the list reads as names; the row keeps its highlight while the pointer is on ⋯.
- */
-.nav-row { position: relative; min-width: 0; }
-.nav-row > .app-sidebar__item { min-width: 0; }
-.nav-row > .task-row__menu-host { top: 50%; transform: translateY(-50%); }
-.nav-row .app-sidebar__meta { display: none; }
 .app-sidebar__nav--scroll .app-sidebar__meta {
   display: block;
   min-width: 0;
@@ -894,27 +873,6 @@ samp {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.nav-row:is(:hover, :has(:focus-visible), :has(.task-row__menu[aria-expanded="true"])) .app-sidebar__meta { display: inline; }
-.nav-row:is(:hover, :has(:focus-visible), :has(.task-row__menu[aria-expanded="true"])) > .app-sidebar__item { padding-right: var(--space-8); background: var(--sidebar-accent); }
-.nav-row:is(:hover, :has(:focus-visible)) .task-row__menu { opacity: 1; }
-.app-sidebar__task-sections > section + section { margin-top: var(--space-2); }
-.app-sidebar__pinned-heading {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  width: 100%;
-  min-height: 28px;
-  padding: 0 var(--sidebar-inset);
-  border: 0;
-  background: transparent;
-  color: var(--muted-foreground);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-  line-height: 16px;
-  text-align: left;
-}
-button.app-sidebar__pinned-heading:hover { color: var(--foreground); }
-.app-sidebar__pinned-heading:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .pin-button {
   display: inline-flex;
   align-items: center;

@@ -124,21 +124,20 @@ your photo at the bottom. Click it for your plan limits at a glance and for
 **Profile**, **Usage**, **Resources**, **Settings** (**⌘,**) and this guide; a dot on
 it means a sign-in needs you. Point at an icon to see its name. Point at **»** at
 its foot to see every name in a panel over the page;
-pick from it, or move away to close it. Beside it, the work list holds your work.
-At its top, type a few words to narrow every section to the rows that hold
-them; **Esc** clears it. It lists, top to bottom, **Pinned**, **Working**,
-**Focus**, and **Retiring**. **Pinned** is always first, even with nothing in it.
+pick from it, or move away to close it. Beside it, the work list holds your work: pull requests, with the tasks working
+on them hanging underneath, and tasks that have no pull request yet. Its header
+reads **Work**. Click its filter icon, or press **/**, to narrow it to the rows
+that hold a few words; **Esc** clears it. Its view icon groups it by **Sections**
+(**Pinned**, **Working** and **Focus**), **Repository** or **Attention**, at
+**Detailed** or **Compact** density.
 Focus is the work you opened, did something on, or that a task replied in or
 others moved, within the last two days, latest change first. Commenting,
 reviewing, resolving a thread, merging, closing, editing or prompting a task
 moves a row to the top, and so does a task's reply or others' activity; opening
-or reading it leaves it in place. Today's rows come first; a short line starts
-each earlier day. Point at the line to see the day, and click it to fold that
-day or open it again. Something new you open from ⌘K joins at the top. Work
-spends its last three hours under Retiring, then leaves; opening it keeps it
-listed, and pin it to keep it. **Settings → Features → Focus window** sets the
+or reading it leaves it in place. Something new you open from ⌘K joins at the
+top. Pin work to keep it listed. **Settings → Features → Focus window** sets the
 two days, up to seven.
-A row shows its time only while you point at it. Point at a row for its **…**
+Point at a row for its **…**
 menu, or right-click it: pin or unpin it, open it on GitHub, copy its link, or
 remove it from the list until something new happens on it. A task's menu
 archives or deletes it instead. Start a task with **⇧⌘N**. In a
@@ -1625,16 +1624,17 @@ Opening a task or its pull request restarts the eight hours, as does an update
 to either one. Tasks linked to the same pull request and tasks split from one
 another move together. Pinned items stay in **Pinned**.
 
-**Settings → Appearance → Sidebar rows** applies to all four sections.
-**Single line** shows the title and state. **Full** adds details such as the
-model, pull request number, issue or Jira ticket. **Detailed** also lists the
-linked tasks under each pull request. Select the pull request title to open
+**Detailed** shows each row's repository and number, then the author of
+someone else's pull request or what started your work: an issue, a Jira ticket
+or a Slack thread. It lists the tasks under each pull request. **Compact** shows
+one line per row with its most urgent mark. Select the pull request title to open
 the pull request, or a task name to open that task.
 
 An amber dot marks a task waiting for you. A blue dot marks a task that
-finished since you last opened it and turns into a check when you open it.
-Point at a task to see its time. A task split from another sits under it.
-Use the count beside a task to fold everything under it. Finished tasks
+finished since you last opened it, and a red dot one that failed; either clears
+when you open it. A spinner marks a running task. A task started from another
+sits under it, behind a count of its sub-tasks that opens by itself when one
+needs you or failed. Finished tasks
 remain available in **Tasks**.
 
 A pull request or issue picked in the work list opens as the page beside it,

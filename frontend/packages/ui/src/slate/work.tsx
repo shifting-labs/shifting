@@ -17,8 +17,8 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type FocusEventHandler, type KeyboardEventHandler, type MouseEvent, type ReactNode } from 'react';
 import { cn } from 'cn';
 import { DropdownMenu } from 'radix-ui';
-import { ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, Circle, CircleDot, CodeXml, Ellipsis, Eye, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft,
-  Hash, Link as LinkIcon, ListChecks, ListFilter, Loader, Reply, Search, SlidersHorizontal, Sparkle, SquareKanban, Ticket, User, Wrench, X, type LucideIcon } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, Circle, CircleDot, CodeXml, Ellipsis, Eye, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed,
+  GitPullRequestDraft, Hash, Link as LinkIcon, ListChecks, ListFilter, Loader, Reply, Search, SlidersHorizontal, Sparkle, SquareKanban, Ticket, User, Wrench, X, type LucideIcon } from 'lucide-react';
 import { Button } from './button';
 import './activity.css';
 import './work.css';
@@ -30,16 +30,23 @@ type Repo = string | { name: string; avatar?: string };
 
 export interface WorkInput { kind: 'issue' | 'jira' | 'slack' | 'assistant' | 'workitem' | 'pr'; label: string; title?: string; href?: string }
 
-/** A task. Its `subtasks` are tasks it started, with the same shape: their own status, pull requests and input. */
+/**
+ * A task. Its `subtasks` are tasks it started, with the same shape: their own status, pull requests and input. They start folded unless one needs
+ * you or failed, or `open` is set; with `onOpenChange` too, `open` holds the fold and each toggle reports the new one.
+ */
 export interface WorkTask {
   id?: string; kind: 'code' | 'review' | 'fix' | 'reply' | 'investigate' | 'task'; title: ReactNode; status?: WorkStatusValue | null; selected?: boolean; href?: string;
-  alsoIn?: string[]; prs?: { number: number; state?: PullState; repo?: Repo; href?: string }[]; input?: WorkInput; open?: boolean; subtasks?: WorkTask[];
+  alsoIn?: string[]; prs?: { number: number; state?: PullState; repo?: Repo; href?: string }[]; input?: WorkInput; open?: boolean; onOpenChange?: (open: boolean) => void;
+  subtasks?: WorkTask[];
 }
 
-/** A pull request (or a task with no pull request yet) and the tasks that hang from it. A task lives under one home PR; other PRs show it in `refs`. */
+/**
+ * A pull request (or a task with no pull request yet) and the tasks that hang from it. A task lives under one home PR; other PRs show it in `refs`.
+ * An issue, a Jira issue or a commit can stand in a list too, as an item with nothing under it. `open` and `onOpenChange` work as on a task.
+ */
 export interface WorkItemData {
-  id: string; kind: 'pr' | 'task'; open?: boolean; state?: PullState; title: string; repo?: Repo; number?: number; author?: string; input?: WorkInput;
-  status?: WorkStatusValue | null; selected?: boolean; href?: string; section?: string; tasks?: WorkTask[]; subtasks?: WorkTask[];
+  id: string; kind: 'pr' | 'task' | 'issue' | 'jira' | 'commit'; open?: boolean; onOpenChange?: (open: boolean) => void; state?: PullState; title: string; repo?: Repo;
+  number?: number; author?: string; input?: WorkInput; status?: WorkStatusValue | null; selected?: boolean; href?: string; section?: string; tasks?: WorkTask[]; subtasks?: WorkTask[];
   refs?: { title: string; home: string; href?: string; /** Opens the task's home inside the app, in place of following `href`. */ onOpen?: () => void }[];
 }
 
@@ -97,6 +104,9 @@ const PR: Record<PullState, [LucideIcon, string]> = {
   open: [GitPullRequest, 'success'], draft: [GitPullRequestDraft, 'muted'], merged: [GitMerge, 'merged'], closed: [GitPullRequestClosed, 'destructive'],
 };
 const TASK: Record<WorkTask['kind'], LucideIcon> = { code: CodeXml, review: Eye, fix: Wrench, reply: Reply, investigate: Search, task: ListChecks };
+const OTHER: Record<Exclude<WorkItemData['kind'], 'pr'>, [LucideIcon, string]> = {
+  task: [ListChecks, 'Task'], issue: [CircleDot, 'Issue'], jira: [Ticket, 'Jira issue'], commit: [GitCommitHorizontal, 'Commit'],
+};
 const INPUT: Partial<Record<WorkLineageNode['kind'], LucideIcon>> = {
   issue: CircleDot, jira: Ticket, slack: Hash, assistant: Sparkle, workitem: SquareKanban, pr: GitPullRequest, person: User,
 };
@@ -124,7 +134,7 @@ function SubtaskRow({ task, onSelect }: { task: WorkTask; onSelect?: (task: Work
   if (task.input) { const Icon = INPUT[task.input.kind] ?? LinkIcon; meta.push(<span key="i" className="slate-witem-input"><Icon />{task.input.label}</span>); }
   if (deeper > 0) meta.push(<span key="d">{deeper}{deeper === 1 ? ' more sub-task' : ' more sub-tasks'}</span>);
   const Icon = TASK[task.kind] ?? ListChecks;
-  return <li><RowLink href={task.href} onSelect={onSelect && (() => onSelect(task))} className="slate-wsub-row" current={task.selected}>
+  return <li data-id={task.id}><RowLink href={task.href} onSelect={onSelect && (() => onSelect(task))} className="slate-wsub-row" current={task.selected}>
     <span className="slate-wtask-icon" aria-hidden="true"><Icon /></span>
     <span className="slate-wsub-body"><span className={cn('slate-wsub-text', task.status === 'running' && 'slate-shimmer')}>{task.title}</span>
       {meta.length > 0 && <span className="slate-wsub-meta">{meta}</span>}</span>
@@ -132,11 +142,13 @@ function SubtaskRow({ task, onSelect }: { task: WorkTask; onSelect?: (task: Work
   </RowLink></li>;
 }
 
-function Subtasks({ items, open: initiallyOpen = false, onSelect }: { items: WorkTask[]; open?: boolean; onSelect?: (task: WorkTask) => void }) {
-  const [open, setOpen] = useState(initiallyOpen || items.some(task => task.status === 'needs-you' || task.status === 'failed'));
+function Subtasks({ items, open: chosen = false, onOpenChange, onSelect }: {
+  items: WorkTask[]; open?: boolean; onOpenChange?: (open: boolean) => void; onSelect?: (task: WorkTask) => void }) {
+  const [own, setOwn] = useState(chosen || items.some(task => task.status === 'needs-you' || task.status === 'failed'));
+  const open = onOpenChange === undefined ? own : chosen;
   const id = useId();
   return <div className="slate-wsub">
-    <button type="button" className="slate-wsub-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+    <button type="button" className="slate-wsub-toggle" aria-expanded={open} aria-controls={id} onClick={() => { setOwn(!open); onOpenChange?.(!open); }}>
       <ChevronRight className="slate-wsub-chev" /><span className="slate-wsub-count">{items.length}{items.length === 1 ? ' sub-task' : ' sub-tasks'}</span>
       {open ? <span className="slate-wstatus" aria-hidden="true" /> : <WorkStatus status={topStatus(collect(items, []))} />}
     </button>
@@ -147,14 +159,14 @@ function Subtasks({ items, open: initiallyOpen = false, onSelect }: { items: Wor
 function TaskRow({ task, onSelect }: { task: WorkTask; onSelect?: (task: WorkTask) => void }) {
   const Icon = TASK[task.kind] ?? ListChecks;
   const also = task.alsoIn ?? [];
-  return <li className="slate-wtask" data-selected={task.selected ? '' : undefined}>
+  return <li className="slate-wtask" data-id={task.id} data-selected={task.selected ? '' : undefined}>
     <RowLink href={task.href} onSelect={onSelect && (() => onSelect(task))} className="slate-wtask-row" current={task.selected}>
       <span className="slate-wtask-icon" aria-hidden="true"><Icon /></span>
       <span className="slate-wtask-text"><span className={task.status === 'running' ? 'slate-shimmer' : undefined}>{task.title}</span>
         {also.length > 0 && <span className="slate-wtask-also" title={`Also linked to ${also.join(', ')}`}>also {also.join(', ')}</span>}</span>
       <WorkStatus status={task.status} />
     </RowLink>
-    {task.subtasks !== undefined && task.subtasks.length > 0 && <Subtasks items={task.subtasks} open={task.open} onSelect={onSelect} />}
+    {task.subtasks !== undefined && task.subtasks.length > 0 && <Subtasks items={task.subtasks} open={task.open} onOpenChange={task.onOpenChange} onSelect={onSelect} />}
   </li>;
 }
 
@@ -163,7 +175,7 @@ export function WorkItem({ item, density = 'detailed', showRepo = true, actions 
   item: WorkItemData; density?: 'detailed' | 'compact'; showRepo?: boolean; actions?: boolean; onSelect?: (item: WorkItemData) => void;
   onSelectTask?: (task: WorkTask) => void; /** The … button; the app opens its own menu. */ onMore?: (event: MouseEvent<HTMLButtonElement>) => void }) {
   const compact = density === 'compact';
-  const [Icon, tone]: [LucideIcon, string] = item.kind === 'task' ? [ListChecks, 'muted'] : PR[item.state ?? 'open'];
+  const [Icon, tone]: [LucideIcon, string] = item.kind === 'pr' ? PR[item.state ?? 'open'] : [OTHER[item.kind][0], 'muted'];
   const meta: ReactNode[] = [];
   if (showRepo && item.repo) meta.push(<span key="r" className="slate-witem-repo"><RepoMark repo={item.repo} decorative />{shortName(repoName(item.repo))}</span>);
   if (item.number !== undefined) meta.push(<span key="n">#{item.number}</span>);
@@ -182,9 +194,9 @@ export function WorkItem({ item, density = 'detailed', showRepo = true, actions 
       </RowLink>
     </li>),
   ];
-  return <li className="slate-witem" data-density={compact ? 'compact' : 'detailed'} data-selected={item.selected ? '' : undefined}>
+  return <li className="slate-witem" data-id={item.id} data-density={compact ? 'compact' : 'detailed'} data-selected={item.selected ? '' : undefined}>
     <RowLink href={item.href} onSelect={onSelect && (() => onSelect(item))} className="slate-witem-main" current={item.selected}>
-      <span className="slate-witem-icon" data-tone={tone} role="img" aria-label={item.kind === 'task' ? 'Task' : `${item.state ?? 'open'} pull request`}><Icon /></span>
+      <span className="slate-witem-icon" data-tone={tone} role="img" aria-label={item.kind === 'pr' ? `${item.state ?? 'open'} pull request` : OTHER[item.kind][1]}><Icon /></span>
       <span className="slate-witem-body">
         <span className="slate-witem-title">{compact && showRepo && item.repo && <RepoMark repo={item.repo} decorative className="slate-witem-inline-repo" />}
           <span className={cn('slate-witem-text', item.kind === 'task' && item.status === 'running' && 'slate-shimmer')}>{item.title}</span></span>
@@ -194,7 +206,7 @@ export function WorkItem({ item, density = 'detailed', showRepo = true, actions 
     </RowLink>
     {actions && <button type="button" className="slate-witem-more" aria-label={`More actions for ${item.title}`} onClick={onMore}><Ellipsis /></button>}
     {!compact && item.kind === 'task' && item.subtasks !== undefined && item.subtasks.length > 0
-      && <div className="slate-witem-children slate-witem-sub"><Subtasks items={item.subtasks} open={item.open} onSelect={onSelectTask} /></div>}
+      && <div className="slate-witem-children slate-witem-sub"><Subtasks items={item.subtasks} open={item.open} onOpenChange={item.onOpenChange} onSelect={onSelectTask} /></div>}
     {linked.length > 0 && <ul className="slate-witem-children" aria-label="Linked work">{linked}</ul>}
   </li>;
 }
@@ -296,7 +308,7 @@ export function WorkNav({ items, sections = [], mode: chosenMode, defaultMode = 
     ? <div className="slate-wnav-head" data-filtering="">
       <label className="slate-wnav-filter"><ListFilter />
         <input ref={input} value={query} placeholder="Filter work" aria-label="Filter work" onChange={event => setQuery(event.target.value)}
-          onKeyDown={event => { if (event.key === 'Escape') close(); }} /></label>
+          onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); close(); } }} /></label>
       <Button variant="ghost" size="icon-sm" aria-label="Close filter" onClick={close}><X /></Button>
     </div>
     : <div className="slate-wnav-head">

@@ -12,15 +12,15 @@
  * limitations under the License.
  */
 import { createRoot } from 'react-dom/client';
-import { assert, element, settle } from '../../fixtures/harness';
-import { RunningTaskList, TaskResultReader, useRunningTasks } from '../RunningTasks';
-import { saveSidebarRowStyle } from '../sidebarRowStyle';
+import { assert, button, changeInput, element, settle, textButton } from '../../fixtures/harness';
+import { TaskResultReader } from '../RunningTasks';
 import type { RunningTask } from '../runningTaskModel';
 import { OPEN_AS_PAGE } from '../../workListOpening';
+import { WorkList } from '../../WorkList';
 import '../../index.css';
 
 function RunningTasks() {
-  return <div className="app-sidebar__task-sections"><RunningTaskList tasks={useRunningTasks()} /></div>;
+  return <WorkList workspace={null} onOpenRecent={() => {}} />;
 }
 
 export async function run() {
@@ -51,37 +51,44 @@ export async function run() {
   }) as typeof window.setTimeout;
   const originalClear = window.clearTimeout;
   window.clearTimeout = id => { if (typeof id === 'number') timers.delete(id); originalClear(id); };
+  const item = (id: string) => host.querySelector<HTMLElement>(`[data-id="${id}"]`);
+  const rowOf = (id: string) => item(id)?.querySelector<HTMLElement>(':scope > .slate-witem-main, :scope > .slate-wtask-row, :scope > .slate-wsub-row') ?? null;
+  const dotOf = (id: string) => rowOf(id)?.querySelector(':scope > .slate-wstatus')?.getAttribute('data-status') ?? null;
+  const working = () => host.querySelector<HTMLElement>('section[aria-label="Working"]');
+  const menu = () => document.querySelector<HTMLElement>('.work-menu:popover-open');
+  const choices = () => [...menu()?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []];
+  const names = () => choices().map(each => each.textContent).join('|');
   const root = createRoot(host);
   root.render(<RunningTasks />);
   await settle();
-  assert(!host.textContent?.includes('Working'), 'Empty sidebar should hide Working');
+  assert(working() === null && !host.textContent?.includes('Working'), 'Empty sidebar should hide Working');
   const refresh = async () => { window.dispatchEvent(new Event('focus')); await settle(); };
   snapshot = [task]; await refresh();
-  const row = () => host.querySelector<HTMLButtonElement>('.app-sidebar__running-item');
-  assert(row()?.getAttribute('aria-label')?.includes('Running'), 'Running task should appear');
-  const running = element('.app-sidebar__running-status', host);
-  assert(running.getAttribute('aria-label') === 'Running' && running.checkVisibility(), 'A running task shows its running status in either motion preference');
-  assert(row()?.querySelector('.app-sidebar__shimmer') === null, 'No light sweeps across a running name');
+  const row = () => rowOf('task:one');
+  assert(dotOf('task:one') === 'running', 'Running task should appear');
+  const spinner = element('.slate-wstatus[data-status="running"]', row() ?? host);
+  assert(spinner.getAttribute('aria-label') === 'Running' && spinner.checkVisibility(), 'A running task shows its spinner in either motion preference');
+  assert(row()?.querySelector('.slate-shimmer')?.textContent === task.title, 'A running light sweeps across a running name');
   row()?.click();
   assert(window.location.hash === '#/workspaces/ws-2/tasks/agent/one', 'Click should navigate to the owning workspace');
-  const button = host.querySelector<HTMLButtonElement>('[aria-controls="working-tasks"]');
-  assert(button?.textContent === 'Working', 'Sidebar heading should say Working');
-  button?.click(); await settle(); assert(row() === null, 'Section should collapse');
-  button?.click(); await settle(); assert(row() !== null, 'Section should expand');
+  const heading = element<HTMLButtonElement>('.slate-wnav-ghead', working() ?? host);
+  assert(heading.textContent === 'Working1', `Sidebar heading should say Working and count its items (${heading.textContent})`);
+  heading.click(); await settle(); assert(row() === null, 'Section should collapse');
+  heading.click(); await settle(); assert(row() !== null, 'Section should expand');
   now += 60_000;
   const eightHours = 8 * 60 * 60 * 1000;
   snapshot = [{ ...task, status: 'COMPLETED', expiresAt: new Date(now + eightHours).toISOString() }]; await refresh();
-  assert(row()?.querySelector('[role="status"]')?.getAttribute('aria-label') === 'Finished', 'Completion should replace the running indicator');
-  const list = element('.app-sidebar__task-sections', host);
-  const icon = element('.app-sidebar__running-item > span:first-child', list).getBoundingClientRect();
-  const title = element('.task-row__l1 > .app-sidebar__label', list).getBoundingClientRect();
-  const status = element('.app-sidebar__running-status', list);
+  assert(row() !== null && dotOf('task:one') === null, 'Completion takes the spinner away; a result already seen shows no mark');
+  const list = element('.slate-wnav-body', host);
+  const icon = element('.slate-witem-icon', row() ?? host).getBoundingClientRect();
+  const title = element('.slate-witem-text', row() ?? host).getBoundingClientRect();
+  const status = element('.slate-wstatus', row() ?? host);
   const rightInset = () => list.getBoundingClientRect().right - status.getBoundingClientRect().right;
   const inset = rightInset();
-  assert(title.left >= icon.right && title.left - icon.left <= 18, 'The task icon and gap leave room for the title');
+  assert(title.left >= icon.right && title.left - icon.left <= 28, 'The task icon and gap leave room for the title');
   list.style.overflowY = 'scroll';
   assert(rightInset() === inset && Math.abs(inset - (icon.left - list.getBoundingClientRect().left)) <= 2,
-    'The two edges stay balanced when the scrollbar appears');
+    `The two edges stay balanced when the scrollbar appears (${inset} on the right, ${icon.left - list.getBoundingClientRect().left} on the left)`);
   list.style.overflowY = '';
   fail = true; await refresh();
   assert(row() !== null, 'Failed reads must preserve the last snapshot');
@@ -90,9 +97,9 @@ export async function run() {
   now += 1;
   for (const callback of [...timers.values()]) callback();
   await settle();
-  assert(host.textContent === '', 'Deadline should hide the section even without a successful poll');
+  assert(row() === null && working() === null, 'Deadline should hide the section even without a successful poll');
   fail = false; snapshot = [{ ...task, startedAt: new Date(now).toISOString() }]; await refresh();
-  assert(row()?.getAttribute('aria-label')?.includes('Running'), 'A new run should reappear without the old deadline');
+  assert(dotOf('task:one') === 'running', 'A new run should reappear without the old deadline');
   delayRead = true;
   window.dispatchEvent(new Event('focus')); await settle();
   root.unmount();
@@ -107,12 +114,14 @@ export async function run() {
   await settle();
   const mounted = reads;
   await refresh();
-  assert(mounted === 1 && reads === 2 && host.querySelectorAll('.app-sidebar__running-item').length === 2,
+  assert(mounted === 1 && reads === 2 && host.querySelectorAll('[data-id="task:one"]').length === 2,
     `Two lists should share one read and both show it: ${mounted} read on mount, ${reads} after a refresh`);
   shared.unmount();
 
-  // A finished task split from another folds under it into one line; the row menu archives the branch and it leaves the sidebar.
+  // A task split from another hangs under it, folded; the row menu renames it, folds it and archives the branch, which leaves the sidebar.
+  window.localStorage.removeItem('shifting:sidebar-folded-tasks');
   const archived: string[] = [];
+  const renamed: string[] = [];
   const parent: RunningTask = { ...task, id: 'parent', targetId: 'parent', title: 'Add date filters to export', status: 'COMPLETED',
     expiresAt: new Date(now + eightHours).toISOString(), endedAt: new Date(now - 120_000).toISOString(), model: 'Opus 5.5', pullRequestNumber: null, issueNumber: 31 };
   const child: RunningTask = { ...parent, id: 'child', targetId: 'child', title: 'Fix time-zone parsing', parentId: 'parent', model: 'GPT-5.6 Codex',
@@ -123,6 +132,7 @@ export async function run() {
     findStoredPullRequest: () => Promise.resolve(null),
     onPullRequestsSynced: () => () => {},
     getAgentTask: (id: string) => Promise.resolve({ id, version: 3, archivedAt: null }),
+    renameAgentTask: (id: string, _workspaceId: string, version: number, value: string) => { renamed.push(`${id}@${version}:${value}`); return Promise.resolve({}); },
     archiveAgentTask: (id: string, _workspaceId: string, version: number, value: boolean) => {
       archived.push(`${id}@${version}:${String(value)}`);
       snapshot = snapshot.filter(each => each.id !== id);
@@ -132,53 +142,63 @@ export async function run() {
   const nested = createRoot(host);
   nested.render(<RunningTasks />);
   await settle();
-  const rows = () => [...host.querySelectorAll<HTMLElement>('.task-row')];
-  const facts = (element: Element | undefined) => [...element?.querySelectorAll('.task-row__fact') ?? []].map(fact => fact.textContent).join('|');
-  assert(rows().length === 2 && rows()[1].classList.contains('task-finished') && rows()[1].textContent === '1 finished',
-    `A finished task under its source folds into one line (${rows().map(each => each.textContent).join(' / ')})`);
-  const time = (row: Element) => element('.task-row__time', row);
-  assert(facts(rows()[0]) === 'Opus 5.5|31' && time(rows()[0]).textContent === '2m' && getComputedStyle(time(rows()[0])).display === 'none',
-    `Line 2 names the model, pull request and issue; line 1 keeps the time since it changed out of sight (${facts(rows()[0])})`);
-  rows()[1].querySelector('button')?.click(); await settle();
-  assert(rows()[1].style.getPropertyValue('--task-depth') === '1' && facts(rows()[1]) === 'GPT-5.6 Codex|915|DEMO-7', 'The finished line opens the task in place, one step in');
-  saveSidebarRowStyle('compact'); await settle();
-  assert(rows().every(row => row.querySelector('.task-row__l2') === null && getComputedStyle(time(row)).display === 'none')
-    && rows()[0].classList.contains('is-compact'), 'Single line drops the second line at once, and its time also waits for the pointer');
-  const disclosure = element<HTMLButtonElement>('.task-row__fold', rows()[0]);
-  const position = disclosure.getBoundingClientRect().left;
-  element('.app-sidebar__running-item', rows()[0]).focus();
-  const more = element('.task-row__menu', rows()[0]);
-  assert(getComputedStyle(disclosure).visibility === 'visible' && disclosure.getBoundingClientRect().left === position
-    && more.getBoundingClientRect().right <= position, 'Focus reveals More beside the existing disclosure without moving or hiding it');
-  disclosure.focus();
-  assert(document.activeElement === disclosure, 'The disclosure stays reachable from the keyboard');
-  disclosure.click(); await settle();
-  assert(rows().length === 1, 'Single line folds a branch directly');
-  disclosure.click(); await settle();
-  saveSidebarRowStyle('full'); await settle();
-  assert(facts(rows()[0]) === 'Opus 5.5|31', 'Full brings the second line back');
-  const fold = rows()[0].querySelector<HTMLButtonElement>('.task-row__fold');
-  assert(fold?.textContent === '1' && fold.getAttribute('aria-expanded') === 'true', 'A task with tasks under it shows their count');
-  fold.click(); await settle();
-  assert(rows().length === 1, 'Folding leaves the first row');
-  fold.click(); await settle();
-  assert([...host.querySelectorAll('.task-row__popup')].every(popup => popup.getClientRects().length === 0), 'Closed menus draw nothing');
-  rows()[0].querySelector<HTMLButtonElement>('.task-row__menu')?.click(); await settle();
-  assert(getComputedStyle(time(rows()[0])).display !== 'none', 'An open menu shows its row\'s time, as the pointer does');
-  const items = [...rows()[0].querySelectorAll<HTMLButtonElement>('.task-row__popup [role="menuitem"]')];
-  assert(items.map(item => item.textContent).join('|') === 'Pin|Rename|Fold nested tasks|Mark complete|Archive 1 finished under it|Archive with the 1 under it|Delete task…',
-    `Row menu (${items.map(item => item.textContent).join('|')})`);
-  const popup = element('.task-row__popup:popover-open', rows()[0], 'The row menu opens in the top layer').getBoundingClientRect();
-  const trigger = element('.task-row__menu', rows()[0]).getBoundingClientRect();
+  const toggle = () => element<HTMLButtonElement>('.slate-wsub-toggle', item('task:parent') ?? host);
+  assert(toggle().textContent === '1 sub-task' && toggle().getAttribute('aria-expanded') === 'false' && item('task:child') === null,
+    `A finished task under its source starts folded (${item('task:parent')?.textContent})`);
+  // Each fact is its own part; the repository's starts with its tinted initial.
+  const facts = (meta: Element | null | undefined) => [...meta?.children ?? []].map(each => each.textContent).join('|');
+  assert(facts(rowOf('task:parent')?.querySelector('.slate-witem-meta')) === 'Rrepo|#31',
+    `The meta row names the repository and the issue it started from (${facts(rowOf('task:parent')?.querySelector('.slate-witem-meta'))})`);
+  toggle().click(); await settle();
+  assert(toggle().getAttribute('aria-expanded') === 'true' && facts(item('task:child')?.querySelector('.slate-wsub-meta')) === '#915|Rrepo|DEMO-7',
+    `The sub-task opens in place with its own pull request and ticket (${facts(item('task:child')?.querySelector('.slate-wsub-meta'))})`);
+  assert(window.localStorage.getItem('shifting:sidebar-folded-tasks') === '[["parent",true]]', 'The fold is kept across restarts');
+  assert(document.querySelectorAll('.work-menu').length === 1 && menu() === null, 'Closed menus draw nothing');
+  const more = () => button(`More actions for ${parent.title}`, host);
+  more().click(); await settle();
+  assert(names() === 'Pin|Rename|Fold sub-tasks|Mark complete|Archive 1 finished under it|Archive with the 1 under it|Delete task…', `Row menu (${names()})`);
+  assert(document.activeElement === choices()[0], 'The open menu takes focus');
+  const popup = element('.work-menu:popover-open', document, 'The row menu opens in the top layer').getBoundingClientRect();
+  const trigger = more().getBoundingClientRect();
   assert(Math.round(popup.top - trigger.bottom) === 2
     && Math.round(popup.right) === Math.round(trigger.right), `The row menu opens under its button (${popup.top},${popup.right} vs ${trigger.bottom},${trigger.right})`);
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await settle();
-  assert(element('.task-row__menu', rows()[0]).getAttribute('aria-expanded') === 'false', 'Escape closes the menu');
-  rows()[0].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); await settle();
-  assert(element('.task-row__menu', rows()[0]).getAttribute('aria-expanded') === 'true', 'Right-click on the row opens the same menu');
-  items.find(item => item.textContent === 'Archive with the 1 under it')?.click(); await settle(); await settle();
+  assert(menu() === null && document.activeElement === more(), 'Escape closes the menu and gives focus back to …');
+  more().click(); await settle();
+  more().click(); await settle();
+  assert(menu() === null, 'The … closes its own menu');
+  choicesFrom(rowOf('task:parent'), 'contextmenu');
+  await settle();
+  assert(names().startsWith('Pin|Rename|'), 'Right-click on the row opens the same menu');
+  textButton('Fold sub-tasks', menu() ?? host).click(); await settle();
+  assert(toggle().getAttribute('aria-expanded') === 'false' && window.localStorage.getItem('shifting:sidebar-folded-tasks') === '[["parent",false]]',
+    'Fold sub-tasks folds them and keeps the choice');
+  rowOf('task:parent')?.focus();
+  rowOf('task:parent')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true })); await settle();
+  assert(names().includes('Show sub-tasks'), 'Shift+F10 opens the menu from the keyboard');
+  textButton('Show sub-tasks', menu() ?? host).click(); await settle();
+  choicesFrom(rowOf('task:child'), 'contextmenu'); await settle();
+  assert(names() === 'Pin|Rename|Mark complete|Archive|Delete task…', `A sub-task's own menu comes from right-click (${names()})`);
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await settle();
+  choicesFrom(element('.slate-wnav-ghead', working() ?? host), 'contextmenu'); await settle();
+  assert(names() === 'Archive finished (2)|Fold all', `The Working heading keeps its menu (${names()})`);
+  textButton('Fold all', menu() ?? host).click(); await settle();
+  assert(toggle().getAttribute('aria-expanded') === 'false', 'Fold all folds every task with sub-tasks');
+  more().click(); await settle();
+  textButton('Rename', menu() ?? host).click(); await settle();
+  const field = element<HTMLInputElement>('.work-rename:popover-open input', document, 'Rename opens a field');
+  const box = field.getBoundingClientRect();
+  const over = rowOf('task:parent')?.getBoundingClientRect();
+  assert(document.activeElement === field && field.value === parent.title && over !== undefined && Math.abs(box.left - over.left) <= 1 && Math.abs(box.top - over.top) <= 1,
+    'The field lies over the row with the name to change, focused');
+  changeInput(field, 'Filter exports by date');
+  field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await settle(); await settle();
+  assert(renamed.join() === 'parent@3:Filter exports by date' && document.querySelector('.work-rename:popover-open') === null,
+    `Enter saves the name once and closes the field (${renamed.join()})`);
+  more().click(); await settle();
+  textButton('Archive with the 1 under it', menu() ?? host).click(); await settle(); await settle();
   assert(archived.join() === 'parent@3:true,child@3:true', `Archive takes the task and the one under it (${archived.join()})`);
-  assert(host.textContent === '', 'Archived tasks leave the sidebar at once');
+  assert(item('task:parent') === null && working() === null, 'Archived tasks leave the sidebar at once');
   nested.unmount();
 
   // Delete asks first, naming what goes, then takes the task and its pin.
@@ -194,8 +214,10 @@ export async function run() {
   const deleting = createRoot(host);
   deleting.render(<RunningTasks />);
   await settle();
-  element('.task-row__menu', rows()[0]).click(); await settle();
-  [...rows()[0].querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(item => item.textContent === 'Delete task…')?.click(); await settle(); await settle();
+  assert(host.querySelector('section[aria-label="Pinned"] [data-id="task:solo"]') !== null && working() === null, 'A pinned task shows under Pinned, not again in Working');
+  button(`More actions for ${solo.title}`, host).click(); await settle();
+  assert(names() === 'Unpin|Rename|Mark complete|Archive|Delete task…', `A pinned task's menu unpins it (${names()})`);
+  textButton('Delete task…', menu() ?? host).click(); await settle(); await settle();
   const dialog = element('[role="dialog"], dialog', document, 'Delete asks first');
   assert(dialog.textContent?.includes('Delete this task?') === true && dialog.textContent.includes('shifting/export-csv'), `The dialog names what goes (${dialog.textContent})`);
   [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(each => each.textContent === 'Delete task')?.click(); await settle(); await settle();
@@ -203,53 +225,51 @@ export async function run() {
   assert(window.localStorage.getItem('shifting.attention.pinned.v1') === '[]', 'A deleted task loses its pin');
   deleting.unmount();
 
-  // A task that opened a pull request is drawn as it, from the stored row, through completion.
+  // A task that opened a pull request hangs under it, read from the stored row, through completion.
   const opened: RunningTask = { ...task, id: 'snapshot', targetId: 'snapshot', title: 'Retry the snapshot read', pullRequestNumber: 3152, startedAt: new Date(now).toISOString() };
   snapshot = [opened];
   Object.assign(window, { bridge: {
     listRunningTasks: () => Promise.resolve(snapshot),
     findStoredPullRequest: () => Promise.resolve({ repo: 'owner/repo', number: 3152, title: 'Retry stale snapshot reads in the scanner', state: 'OPEN', draft: false,
-      htmlUrl: 'https://github.com/owner/repo/pull/3152' }),
+      origin: 'AUTHORED', author: 'me', htmlUrl: 'https://github.com/owner/repo/pull/3152' }),
     onPullRequestsSynced: () => () => {},
   } });
   // Read fresh: an earlier assert narrowed location.hash to the route it checked.
   const hash = (): string => window.location.hash;
+  const pull = 'working:pr:ws-2:owner/repo#3152';
   const pulls = createRoot(host);
   pulls.render(<RunningTasks />);
   await settle(); await settle();
-  assert(row()?.getAttribute('aria-label') === 'Retry stale snapshot reads in the scanner, pull request #3152, Running, owner/repo'
-    && row()?.querySelector('.agt-pr-icon.is-open') !== null, `The row is the pull request (${row()?.getAttribute('aria-label')})`);
+  assert(rowOf(pull)?.querySelector('.slate-witem-text')?.textContent === 'Retry stale snapshot reads in the scanner'
+    && rowOf(pull)?.querySelector('[aria-label="open pull request"]') !== null && dotOf('task:snapshot') === 'running',
+  `The row is the pull request, with its task under it (${rowOf(pull)?.textContent})`);
   const pages: unknown[] = [];
   const asPage = (event: Event) => pages.push((event as CustomEvent).detail);
   window.addEventListener(OPEN_AS_PAGE, asPage);
   const before = hash();
-  row()?.click();
+  rowOf(pull)?.click();
   window.removeEventListener(OPEN_AS_PAGE, asPage);
   assert(JSON.stringify(pages) === JSON.stringify([{ kind: 'pull', repo: 'owner/repo', number: 3152, workspaceId: 'ws-2' }]) && hash() === before,
     `It opens the pull request as the page beside the list (${JSON.stringify(pages)}, ${hash()})`);
-  element('.task-row__menu', rows()[0]).click(); await settle();
-  const pullItems = [...rows()[0].querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-  assert(pullItems.map(item => item.textContent).join('|') === 'Pin|Open on GitHub|Copy link|Open its task|Archive the task'
-    && pullItems.at(-1)?.getAttribute('aria-disabled') === 'true', `Its menu reaches the pull request and the task (${pullItems.map(item => item.textContent).join('|')})`);
-  pullItems.find(item => item.textContent === 'Open its task')?.click(); await settle();
+  button('More actions for Retry stale snapshot reads in the scanner', host).click(); await settle();
+  assert(names() === 'Pin|Open on GitHub|Copy link|Open its task|Archive the task' && choices().at(-1)?.getAttribute('aria-disabled') === 'true',
+    `Its menu reaches the pull request and the task (${names()})`);
+  textButton('Open its task', menu() ?? host).click(); await settle();
   assert(hash() === '#/workspaces/ws-2/tasks/agent/snapshot', `Open its task goes to the task (${hash()})`);
   snapshot = [{ ...opened, status: 'COMPLETED', endedAt: new Date(now).toISOString(), expiresAt: new Date(now + eightHours).toISOString() }]; await refresh();
-  assert(row()?.getAttribute('aria-label')?.includes('pull request #3152, Finished'), 'A finished pull request stays in Working');
-  saveSidebarRowStyle('detailed'); await settle(); await settle();
-  const linked = element('.work-pull .task-row.is-linked .app-sidebar__running-item', host);
-  assert(linked.textContent?.includes(opened.title) && element('.work-pull .nav-row__body', host).textContent?.includes('Retry stale snapshot reads'),
-    'The PR and its differently named development task are visible together');
+  assert(rowOf(pull) !== null && dotOf('task:snapshot') === null, 'A finished pull request stays in Working');
+  const linked = rowOf('task:snapshot');
+  assert(linked?.textContent?.includes(opened.title), 'The PR and its differently named development task are visible together');
   now += 7 * 3_600_000;
-  linked.click(); await settle();
+  linked?.click(); await settle();
   assert(hash() === '#/workspaces/ws-2/tasks/agent/snapshot', 'The linked task name opens its task directly');
   now += eightHours - 1;
   await refresh();
-  assert(row() !== null, 'A repeated click renews the clock even if the route is unchanged');
+  assert(rowOf(pull) !== null, 'A repeated click renews the clock even if the route is unchanged');
   now += 1;
   for (const callback of [...timers.values()]) callback();
   await settle();
-  assert(row() === null, 'The pull request leaves Working eight hours after its last access');
-  saveSidebarRowStyle('full');
+  assert(rowOf(pull) === null, 'The pull request leaves Working eight hours after its last access');
   pulls.unmount();
 
   // Results from before the list first kept opened times count as opened, so this part runs after the real clock.
@@ -260,8 +280,6 @@ export async function run() {
   const dots = createRoot(host);
   dots.render(<><TaskResultReader /><RunningTasks /></>);
   await settle();
-  const named = (title: string) => element(`.app-sidebar__running-item[aria-label^="${title},"]`, host, `${title} has a row`);
-  const mark = (title: string) => named(title).querySelector('.task-row__l1 > [role="status"]');
   const dotColor = (token: string) => {
     const swatch = document.createElement('span');
     swatch.style.background = `var(${token})`;
@@ -270,59 +288,64 @@ export async function run() {
     swatch.remove();
     return color;
   };
-  named('Cache warmup on start').click(); await settle();
+  const drawn = (id: string, token: string) => {
+    const dot = rowOf(id)?.querySelector(':scope > .slate-wstatus > i');
+    return dot !== null && dot !== undefined && getComputedStyle(dot).width === '8px' && getComputedStyle(dot).backgroundColor === dotColor(token);
+  };
+  rowOf('task:watched')?.click(); await settle();
   now += 60_000;
-  const done = (each: RunningTask): RunningTask => ({ ...each, status: 'COMPLETED', endedAt: new Date(now).toISOString(), expiresAt: new Date(now + eightHours).toISOString() });
+  const done = (each: RunningTask, status: RunningTask['status'] = 'COMPLETED'): RunningTask =>
+    ({ ...each, status, endedAt: new Date(now).toISOString(), expiresAt: new Date(now + eightHours).toISOString() });
   snapshot = [done(watched), done(elsewhere)]; await refresh(); await settle();
-  assert(mark('Cache warmup on start')?.getAttribute('aria-label') === 'Finished' && mark('Cache warmup on start')?.querySelector('svg') !== null,
-    `A result that arrives on the open page is read as it comes: ${mark('Cache warmup on start')?.outerHTML}`);
-  const blue = mark('Drop the old cache key');
-  assert(blue?.classList.contains('is-unread') === true && blue.getAttribute('aria-label') === 'Finished, not opened yet'
-    && getComputedStyle(blue).width === '8px' && getComputedStyle(blue).backgroundColor === dotColor('--info-text'),
-  `One that arrives elsewhere has a blue dot: ${blue?.outerHTML}`);
-  named('Drop the old cache key').click(); await settle();
-  assert(mark('Drop the old cache key')?.getAttribute('aria-label') === 'Finished', 'Opening it turns the dot into the check');
+  assert(dotOf('task:watched') === null, `A result that arrives on the open page is read as it comes: ${rowOf('task:watched')?.outerHTML}`);
+  assert(dotOf('task:elsewhere') === 'unseen' && drawn('task:elsewhere', '--label-blue'), `One that arrives elsewhere has a blue dot: ${rowOf('task:elsewhere')?.outerHTML}`);
+  const broken: RunningTask = { ...watched, id: 'broken', targetId: 'broken', title: 'Drop the stale index' };
+  snapshot = [done(watched), done(elsewhere), done(broken, 'FAILED')]; await refresh();
+  assert(dotOf('task:broken') === 'failed' && drawn('task:broken', '--destructive'), 'A failure nobody has looked at has a red dot');
+  rowOf('task:broken')?.click(); await settle();
+  assert(dotOf('task:broken') === null && dotOf('task:elsewhere') === 'unseen', 'Opening a failure takes its own dot away');
+  rowOf('task:elsewhere')?.click(); await settle();
+  assert(dotOf('task:elsewhere') === null, 'Opening a result takes its dot away');
 
   // The work list opens a page over the current task without changing its route.
   dots.render(<><TaskResultReader layer={{ kind: 'issue', workspaceId: 'ws-2', repo: 'owner/repo', number: 9 }} /><RunningTasks /></>);
   await settle();
   now += 60_000;
   snapshot = [done(elsewhere)]; await refresh(); await settle();
-  assert(mark(elsewhere.title)?.classList.contains('is-unread'), 'A later result stays blue while another page covers its task');
+  assert(dotOf('task:elsewhere') === 'unseen', 'A later result stays blue while another page covers its task');
   dots.render(<><TaskResultReader /><RunningTasks /></>);
   await settle();
-  assert(mark(elsewhere.title)?.getAttribute('aria-label') === 'Finished', 'Returning to the task reads that result');
+  assert(dotOf('task:elsewhere') === null, 'Returning to the task reads that result');
 
   const asks: RunningTask = { ...watched, id: 'asks', targetId: 'asks', title: 'Pick a cache size', status: 'WAITING', parentId: watched.id };
   const split = { ...elsewhere, parentId: watched.id };
   window.location.hash = '#/home';
   now += 60_000;
   snapshot = [watched, asks, done(split)]; await refresh();
-  const yellow = mark(asks.title);
-  assert(yellow?.classList.contains('is-waiting') && getComputedStyle(yellow).width === '8px'
-    && getComputedStyle(yellow).backgroundColor === dotColor('--warning'), 'A task waiting for the user has the amber dot');
-  named(asks.title).click(); await settle();
-  assert(mark(asks.title)?.classList.contains('is-waiting'), 'Opening a question does not answer it');
-  const finished = () => element('.task-finished__open', host);
-  const folded = () => element('.task-row__fold', host);
-  const dot = (row: Element) => row.querySelector('.task-row__dot');
-  const bounds = (item: Element) => item.getBoundingClientRect();
-  const summaryDot = dot(finished());
-  assert(summaryDot?.classList.contains('is-unread') && bounds(summaryDot).right > bounds(finished()).right - 24,
-    'The finished line shows the unread dot at its right edge');
-  folded().click(); await settle();
-  assert(dot(folded())?.classList.contains('is-waiting'), 'A folded branch shows a question ahead of unread results');
+  const fold = () => element<HTMLButtonElement>('.slate-wsub-toggle', item('task:watched') ?? host);
+  const foldDot = () => fold().querySelector('.slate-wstatus')?.getAttribute('data-status') ?? null;
+  assert(fold().getAttribute('aria-expanded') === 'true' && dotOf('task:asks') === 'needs-you' && drawn('task:asks', '--label-amber'),
+    'A sub-task waiting for the user opens its fold and has the amber dot');
+  rowOf('task:asks')?.click(); await settle();
+  assert(dotOf('task:asks') === 'needs-you', 'Opening a question does not answer it');
+  assert(dotOf('task:elsewhere') === 'unseen', 'A sub-task\'s unread result keeps its dot');
+  fold().click(); await settle();
+  assert(foldDot() === 'needs-you', 'A folded branch shows a question ahead of unread results');
   snapshot = [watched, done(split)]; await refresh();
-  assert(dot(folded())?.classList.contains('is-unread'), 'A folded branch shows remaining unread results once the question is gone');
-  folded().click(); await settle();
-  finished().click(); await settle();
-  assert(mark(split.title)?.classList.contains('is-unread'), 'Expanding the finished line does not read the result');
-  folded().click(); await settle();
+  assert(foldDot() === 'unseen', 'A folded branch shows remaining unread results once the question is gone');
+  fold().click(); await settle();
+  assert(dotOf('task:elsewhere') === 'unseen', 'Opening the fold does not read the result');
+  fold().click(); await settle();
   dots.render(<><TaskResultReader layer={{ kind: 'task', workspaceId: split.workspaceId, taskId: split.id }} /><RunningTasks /></>);
   await settle();
-  assert(dot(folded()) === null, 'Opening the task in a card clears its dot even while the branch is folded');
+  assert(foldDot() === null, 'Opening the task in a card clears its dot even while the branch is folded');
   dots.unmount();
   window.setTimeout = originalTimeout;
   window.clearTimeout = originalClear;
   return true;
+}
+
+function choicesFrom(target: Element | null, type: 'contextmenu') {
+  assert(target !== null, `Nothing to ${type}`);
+  target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
 }

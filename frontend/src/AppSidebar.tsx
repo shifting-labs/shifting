@@ -13,22 +13,14 @@
  */
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import {
-  Activity, Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDot, CircleUser, Gauge, Globe, KeyRound,
-  FolderGit2, Keyboard, ListChecks, ListFilter, PanelLeft, ScrollText, Search, Settings, SquareCheck,
-  Plug, Server, Smartphone, Sparkle, Sun, Tags, ToggleRight, TriangleAlert, X,
+  Activity, Bot, ChevronLeft, ChevronRight, ChevronsUpDown, CircleUser, Gauge, Globe, KeyRound, FolderGit2, Keyboard, ListChecks, PanelLeft,
+  ScrollText, Search, Settings, Plug, Server, Smartphone, Sparkle, Sun, Tags, ToggleRight, TriangleAlert, X,
 } from 'lucide-react';
 import { JiraIcon } from '@shifting/jira/renderer';
 import { GoogleMark } from '@shifting/google/renderer';
 import { SlackMark } from './slack/SlackMark';
 import RepoAvatar, { HostMark, shortWorkspaceName } from './RepoAvatar';
 import type { RecentRowDto, WorkspaceDto } from './types';
-import { FocusSection, useFocusRows } from './recent/FocusList';
-import { matchesFilter, pullKey, shownAbove, type FocusRow } from './recent/focus';
-import { useRemovedRows } from './recent/removedRows';
-import { removedFromRunning, standsForPullRequest, tasksOnPull } from './agents/runningTaskModel';
-import { useSidebarRowStyle } from './agents/sidebarRowStyle';
-import { noteWorkingAccess } from './agents/workingAccess';
-import { StoredPullRequestIcon } from './pulls/PullRequestStateIcon';
 import {
   SETTINGS_ENTRIES,
   SETTINGS_GROUPS,
@@ -36,10 +28,9 @@ import {
   matchesSearch,
 } from './settings/routes';
 import { workspaceRoute } from './workspaces/model';
-import { openPinned, usePinnedItems } from './home/pinned';
-import { LinkedTaskRows, PinnedTaskBranch, pinIsWorking, pinItems, RunningTaskList, useAllRunningTasks, useRunningTasks } from './agents/RunningTasks';
+import { useRunningTasks } from './agents/RunningTasks';
 import { NavRow, type NavRowProps } from './NavRow';
-import { linkItems, storedPullUrl } from './WorkRowMenu';
+import { WorkList } from './WorkList';
 import Avatar from './Avatar';
 import { SelectPill } from './settings/primitives';
 import { useUserProfile } from './settings/ProfilePage';
@@ -145,50 +136,6 @@ export default function AppSidebar({
 }) {
   const [query, setQuery] = useState('');
   const me = useUserProfile(settings?.github === true);
-  const [pinsExpanded, setPinsExpanded] = useState(true);
-  const pinnedItems = usePinnedItems();
-  const runningTasks = useRunningTasks();
-  const allRunningTasks = useAllRunningTasks();
-  const style = useSidebarRowStyle();
-  const detailed = style === 'detailed';
-  const [filter, setFilter] = useState('');
-  const removed = useRemovedRows();
-  const available = allRunningTasks.filter(task => !removedFromRunning(task, removed));
-  const pins = pinnedItems.map(item => {
-    const { target } = item;
-    const linked = target.kind === 'pull' ? tasksOnPull(available, target.repo, target.number, target.workspaceId) : [];
-    const task = target.kind === 'task' ? available.find(each => each.id === target.taskId)
-      : target.kind === 'review' ? available.find(each => each.kind === 'REVIEW' && each.targetId === target.reviewId) : undefined;
-    const title = linked.find(each => each.pullRequestTitle)?.pullRequestTitle ?? item.title;
-    return { item, linked, task, title };
-  });
-  const shownPins = pins.filter(({ item, linked, task, title }) => matchesFilter(filter, title, item.reference, 'repo' in item.target ? item.target.repo : null,
-    task?.title, task?.pullRequestTitle, ...linked.map(each => each.title)));
-  // A task pin takes its whole branch. A PR pin takes only its own tasks, so other splits still need a place in Working.
-  const leftOut = new Set(pins.flatMap(({ task }) => task ? [task.id] : []));
-  const pinnedPullTasks = new Set(pins.flatMap(({ linked }) => linked.filter(each =>
-    detailed || standsForPullRequest(each) || each.status === 'COMPLETED').map(each => each.id)));
-  const listed = runningTasks.filter(task => !removedFromRunning(task, removed));
-  const runningIds = new Set([...listed.map(task => task.id), ...leftOut]);
-  const runningPulls = new Set(available.flatMap(task => task.pullRequestNumber !== null && runningIds.has(task.id)
-    ? [pullKey(task.repository, task.pullRequestNumber, task.workspaceId), pullKey(task.repository, task.pullRequestNumber)] : []));
-  const recent = useFocusRows(workspace?.id ?? null, row => shownAbove(row, pinnedItems, runningIds, runningPulls));
-  const represented = new Set(listed.filter(standsForPullRequest).map(task => pullKey(task.repository, task.pullRequestNumber, task.workspaceId)));
-  const shownTasks = listed.filter(task => {
-    if (pinnedPullTasks.has(task.id)) return false;
-    // The shorter styles already have a PR row for this review or CI fix in Working.
-    if (!detailed && (task.kind === 'REVIEW' || task.kind === 'CI_FIX') && task.status === 'COMPLETED' && task.pullRequestNumber !== null
-      && represented.has(pullKey(task.repository, task.pullRequestNumber, task.workspaceId))) return false;
-    return matchesFilter(filter, task.title, task.pullRequestTitle, task.repository, task.pullRequestNumber, task.jiraKey, task.issueNumber);
-  });
-  const matches = ({ row, linkedTasks = [] }: FocusRow) => {
-    if (!filter) return true;
-    const linked = row.type === 'PULL_REQUEST' && row.repo && row.number ? tasksOnPull(available, row.repo, row.number, row.workspaceId) : [];
-    return matchesFilter(filter, row.title, row.number, row.repo, ...linkedTasks.map(task => task.title), ...linked.flatMap(task => [task.title, task.pullRequestTitle]));
-  };
-  const focus = recent.focus.filter(matches);
-  const retiring = recent.retiring.filter(matches);
-  const found = shownPins.length + shownTasks.filter(task => !leftOut.has(task.id)).length + focus.length + retiring.length;
   const settingsSearch = useRef<HTMLInputElement>(null);
   const row = ({ key, ...props }: NavRowProps & { key: string }) => <NavRow key={key} {...props} />;
 
@@ -284,58 +231,7 @@ export default function AppSidebar({
       <div className="app-sidebar__traffic" />
       {settingsBody !== null ? settingsBody : <>
       {workspace !== null && <div className="app-sidebar__head"><WorkspaceSwitcher workspace={workspace} /></div>}
-      <div className="app-sidebar__search work-filter">
-        <ListFilter size={14} aria-hidden="true" />
-        <input value={filter} placeholder="Filter" aria-label="Filter your work" onChange={event => setFilter(event.target.value)}
-          onKeyDown={event => { if (event.key === 'Escape' && filter !== '') { event.preventDefault(); setFilter(''); } }} />
-        {filter !== '' && <>
-          <span className="work-filter__count" aria-label={`${found} found`}>{found}</span>
-          <button type="button" className="work-filter__clear" aria-label="Clear filter" onClick={() => setFilter('')}><X size={14} aria-hidden="true" /></button>
-        </>}
-      </div>
-      <div className="app-sidebar__task-sections">
-      {/* Pinned always heads the list, so there is a known place for pins; a filter hides it when no pin matches. */}
-      {(shownPins.length > 0 || filter === '') && <section className="app-sidebar__pinned" aria-label="Pinned">
-        {shownPins.length === 0 ? (
-          <div className="app-sidebar__pinned-heading">Pinned</div>
-        ) : (
-          <button type="button" className="app-sidebar__pinned-heading" aria-label="Pinned items"
-            aria-expanded={pinsExpanded} aria-controls="pinned-items" onClick={() => setPinsExpanded(value => !value)}>
-            <span className="app-sidebar__label">Pinned</span>
-            {pinsExpanded ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
-          </button>
-        )}
-        {shownPins.length > 0 && pinsExpanded && <nav id="pinned-items" className="app-sidebar__nav app-sidebar__pinned-list" aria-label="Pinned navigation">
-          {shownPins.map(({ item, task, linked, title }) => {
-            const { target } = item;
-            if (task !== undefined && target.kind === 'task') return <PinnedTaskBranch key={item.key} pinned={task} tasks={listed} />;
-            const detail = 'repo' in target ? [`#${target.number}`, target.repo] : [item.reference ?? (target.kind === 'jira' ? 'Jira' : target.kind === 'review' ? 'Review' : 'Task')];
-            if (detailed && task) detail.push(task.repository);
-            const header = row({
-              key: item.key,
-              label: title,
-              detail: style === 'compact' ? undefined : detail.join(' · '),
-              title: item.reference ? `${item.reference} · ${title}` : title,
-              icon: target.kind === 'pull' ? <StoredPullRequestIcon repo={target.repo} number={target.number} workspaceId={target.workspaceId} size={16} /> : target.kind === 'jira' ? <JiraIcon size={16} />
-                : target.kind === 'task' || target.kind === 'review' ? <SquareCheck size={16} /> : <CircleDot size={16} />,
-              active: false,
-              working: pinIsWorking(target, runningTasks),
-              menu: [...pinItems(item, true), ...target.kind === 'pull' ? linkItems('GitHub', storedPullUrl(target.repo, target.number, target.workspaceId)) : []],
-              onClick: () => {
-                const opened = task ?? linked[0];
-                if (opened) noteWorkingAccess(opened);
-                openPinned(item);
-              },
-            });
-            return detailed && linked.length > 0 ? <div key={item.key} className="work-pull">{header}<LinkedTaskRows tasks={linked} /></div> : header;
-          })}
-        </nav>}
-      </section>}
-      <RunningTaskList tasks={shownTasks} leftOut={leftOut} />
-      <FocusSection label="Focus" items={focus} now={recent.now} tasks={available} filtering={filter !== ''} onOpenRow={onOpenRecent} />
-      <FocusSection label="Retiring" items={retiring} now={recent.now} tasks={available} onOpenRow={onOpenRecent} />
-      {filter !== '' && found === 0 && <div className="app-sidebar__empty">Nothing matches “{filter}”.</div>}
-      </div>
+      <WorkList workspace={workspace} onOpenRecent={onOpenRecent} />
       </>}
       <div
         className="app-sidebar__resize"

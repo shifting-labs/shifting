@@ -13,15 +13,14 @@
  */
 import { flushSync } from 'react-dom';
 import AppSidebar from '../../AppSidebar';
-import { FocusSection, useFocusRows } from '../FocusList';
-import { dayLabel, noteOpened } from '../focus';
+import { noteOpened } from '../focus';
 import type { AgentTaskDto, Bridge, RecentFilterQuery, RecentRowDto } from '../../types';
 import type { RunningTask } from '../../agents/runningTaskModel';
 import { setPinned } from '../../home/pinned';
 import { refreshRunningTasks } from '../../agents/RunningTasks';
-import { readSidebarRowStyle, saveSidebarRowStyle } from '../../agents/sidebarRowStyle';
+import { WorkList } from '../../WorkList';
 import { workspaceFixture } from '../../workspaces/fixtures/workspace';
-import { assert, button, changeInput, element, runScenarios, settle, textButton, until } from '../../fixtures/harness';
+import { assert, button, changeInput, element, runScenarios, settle, textButton, until, workRow } from '../../fixtures/harness';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import '../../index.css';
 
@@ -41,19 +40,43 @@ function bridge(fetchRecent: (query: RecentFilterQuery) => Promise<ReturnType<ty
     getAppPreferences: async () => ({ theme: 'SYSTEM', taskRetentionDays: 7, recentRetentionDays: 14, prWarmCount: 30, autoMergeDelayMinutes: 60, focusWindowDays: 2 }),
     listRunningTasks: async () => [],
     getAgentTask: async (id: string) => ({ id, version: 1, archivedAt: null, pullRequest: null }) as unknown as AgentTaskDto,
+    findStoredPullRequest: async () => null,
+    onPullRequestsSynced: () => () => {},
     ...extra,
   } satisfies Partial<Bridge> as unknown as Bridge;
 }
 
 function Host({ workspaceId, opened }: { workspaceId: string | null; opened: string[] }) {
-  const { focus, retiring, now } = useFocusRows(workspaceId, () => false);
-  return <>
-    <FocusSection label="Focus" items={focus} now={now} onOpenRow={each => opened.push(each.id)} />
-    <FocusSection label="Retiring" items={retiring} now={now} onOpenRow={each => opened.push(each.id)} />
-  </>;
+  return <WorkList workspace={workspaceId === null ? null : workspaceFixture({ id: workspaceId })} onOpenRecent={each => opened.push(each.id)} />;
 }
 
-const titles = (label: string) => [...document.querySelectorAll(`[aria-label="${label} navigation"] .app-sidebar__label`)].map(each => each.textContent);
+const group = (name: string) => document.querySelector<HTMLElement>(`section[aria-label="${name}"]`);
+const titles = (name: string) => [...group(name)?.querySelectorAll('.slate-witem-text') ?? []].map(each => each.textContent);
+/** The tasks hanging from a group's items, in order. */
+const links = (name: string) => [...group(name)?.querySelectorAll('.slate-wtask-text > span:first-child') ?? []].map(each => each.textContent).join('|');
+const menu = () => document.querySelector<HTMLElement>('.work-menu:popover-open');
+const choices = () => [...menu()?.querySelectorAll('[role="menuitem"]') ?? []].map(item => item.textContent).join('|');
+const sidebar = () => <AppSidebar workspace={null} onOpenRecent={() => {}} pane={{ width: 320, resizing: false, startResize: () => {} }} />;
+
+/** Opens the filter from its icon and types into it. */
+async function filterWork(text: string): Promise<HTMLInputElement> {
+  const open = document.querySelector<HTMLInputElement>('[aria-label="Filter work"]');
+  if (open === null) { button('Filter work (/)').click(); await settle(); }
+  const input = element<HTMLInputElement>('[aria-label="Filter work"]');
+  changeInput(input, text);
+  await settle();
+  return input;
+}
+
+/** Picks a choice in the View menu, which opens on a press as Radix menus do. */
+async function chooseView(choice: string): Promise<void> {
+  button('View options').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' }));
+  await settle();
+  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(each => each.textContent === choice);
+  assert(item !== undefined, `The View menu offers ${choice}`);
+  item.click();
+  await settle();
+}
 
 async function hiddenScopeChange() {
   // A window behind other apps is hidden; opening another workspace there must still show that workspace's items.
@@ -67,10 +90,10 @@ async function hiddenScopeChange() {
   const render = (workspaceId: string | null) => flushSync(() => fixture.root.render(<Host workspaceId={workspaceId} opened={[]} />));
   try {
     render(null);
-    await until(() => document.querySelector('[aria-label="Row a1"]') !== null, 'Every workspace\'s items show outside a workspace');
+    await until(() => titles('Focus').includes('Row a1'), 'Every workspace\'s items show outside a workspace');
     render('b');
-    assert(document.querySelector('[aria-label="Row a1"]') === null, 'Another scope\'s rows never show while the new ones are read');
-    await until(() => document.querySelector('[aria-label="Row b1"]') !== null, 'A hidden window still reads the open workspace');
+    assert(!titles('Focus').includes('Row a1'), 'Another scope\'s rows never show while the new ones are read');
+    await until(() => titles('Focus').includes('Row b1'), 'A hidden window still reads the open workspace');
     assert(JSON.stringify(reads) === '[null,"b"]', `One read per scope: ${JSON.stringify(reads)}`);
   }
   finally {
@@ -79,7 +102,7 @@ async function hiddenScopeChange() {
   }
 }
 
-async function windowAndRetiring() {
+async function windowAndLastHours() {
   const queries: RecentFilterQuery[] = [];
   bridge(async query => {
     queries.push(query);
@@ -89,16 +112,16 @@ async function windowAndRetiring() {
   const fixture = createFixtureRoot();
   try {
     flushSync(() => fixture.root.render(<Host workspaceId={null} opened={opened} />));
-    await until(() => titles('Retiring').length === 1, 'The window\'s last three hours show under Retiring');
+    await until(() => titles('Focus').length === 3, 'Focus lists the window\'s work');
     const today = new Date().toISOString().slice(0, 10);
     assert(queries.length === 2 && queries[1].cursor === 'older' && queries[0].to !== undefined && queries[0].from !== undefined && queries[0].from < today,
       `Focus reads day by day back to the window's start: ${JSON.stringify(queries)}`);
-    assert(JSON.stringify(titles('Focus')) === '["Row m3","Row a1"]', `What others moved comes first, then the newest: ${titles('Focus').join()}`);
-    assert(element('[aria-label="Retiring navigation"] .app-sidebar__meta').textContent === '2h left', 'A retiring row says how long it has');
-    assert(element('[aria-label="Focus navigation"]').firstElementChild?.classList.contains('nav-row') === true, 'Today\'s rows need no line above them');
+    assert(JSON.stringify(titles('Focus')) === '["Row m3","Row a1","Row b2"]',
+      `What others moved comes first, then the newest, the window's last hours included: ${titles('Focus').join()}`);
+    assert(group('Retiring') === null, 'There is no Retiring group');
     noteOpened(row('z9', 80, 'a', { title: 'Row z9' }));
     await until(() => titles('Focus')[0] === 'Row z9', 'What you just opened from ⌘K tops Focus at once');
-    button('Row b2').click();
+    workRow('Row b2').click();
     assert(opened.join() === 'b2', 'A row opens its item');
   }
   finally { fixture.dispose(); }
@@ -110,29 +133,29 @@ async function filterAndRunning() {
   bridge(async () => page([row('a1', 1, 'a', { title: 'Cache Parquet footers' }), row('b2', 2, 'a', { title: 'Reject invalid table properties' }),
     row('t1', 1, 'a', { type: 'TASK', itemKey: 'task:t1', title: 'Bump Parquet to 1.15' })]), { listRunningTasks: async () => [task] });
   const fixture = createFixtureRoot();
-  flushSync(() => fixture.root.render(<AppSidebar workspace={null} onOpenRecent={() => {}} pane={{ width: 320, resizing: false, startResize: () => {} }} />));
+  flushSync(() => fixture.root.render(sidebar()));
   try {
     await until(() => titles('Focus').length === 2, 'Focus lists the window\'s work');
-    const time = () => element('[aria-label="Focus navigation"] .app-sidebar__meta');
-    assert(getComputedStyle(time()).display === 'none', 'A Focus row keeps its time out of sight');
-    assert(document.querySelector('.app-sidebar [role="tablist"]') === null
-      && element('.app-sidebar__traffic').nextElementSibling?.classList.contains('work-filter') === true, 'The work list starts with its filter, no icons above it');
-    assert(document.querySelector('[aria-label="Working tasks"]') !== null && !titles('Focus').includes('Bump Parquet to 1.15'),
-      'A running task shows under Working, not again under Focus');
+    assert(document.querySelector('.app-sidebar [role="tablist"]') === null && element('.app-sidebar__traffic').nextElementSibling?.classList.contains('work-list') === true
+      && element('.slate-wnav-title').textContent === 'Work' && document.querySelector('[aria-label="Filter work"]') === null,
+    'The work list starts with its heading, its filter behind an icon');
+    assert(group('Working') !== null && !titles('Focus').includes('Bump Parquet to 1.15'), 'A running task shows under Working, not again under Focus');
 
-    const filter = element<HTMLInputElement>('[aria-label="Filter your work"]');
-    changeInput(filter, 'parquet');
-    await settle();
-    assert(JSON.stringify(titles('Focus')) === '["Cache Parquet footers"]' && document.querySelector('[aria-label="Working tasks"]') !== null,
+    const filter = await filterWork('parquet');
+    assert(document.activeElement === filter, 'The filter icon opens a focused field');
+    assert(JSON.stringify(titles('Focus')) === '["Cache Parquet footers"]' && titles('Working').includes('Bump Parquet to 1.15'),
       `Typing narrows every section: ${titles('Focus').join()}`);
-    assert(element('.work-filter__count').textContent === '2', 'The box counts what still shows');
-    changeInput(filter, 'parquet orc');
-    await settle();
-    assert(document.querySelector('section[aria-label="Focus"]') === null && element('.app-sidebar__empty').textContent?.includes('parquet orc') === true,
+    await filterWork('parquet orc');
+    assert(group('Focus') === null && group('Working') === null && element('.slate-wnav-empty').textContent?.includes('parquet orc') === true,
       'Every word must match; nothing left says so');
-    filter.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    filter.dispatchEvent(escape);
     await settle();
-    assert(filter.value === '' && titles('Focus').length === 2, 'Escape clears the filter');
+    // Handled here, the Escape leaves an open card alone.
+    assert(escape.defaultPrevented && document.querySelector('[aria-label="Filter work"]') === null && titles('Focus').length === 2, 'Escape clears the filter and closes it');
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true }));
+    await settle();
+    assert(document.activeElement === document.querySelector('[aria-label="Filter work"]'), '/ opens the filter from anywhere outside a field');
   }
   finally { fixture.dispose(); }
 }
@@ -151,34 +174,30 @@ async function rowMenus() {
     archiveAgentTask: async (id: string, _workspaceId: string, version: number) => { archived.push(`${id}@${version}`); return {} as AgentTaskDto; },
   });
   const fixture = createFixtureRoot();
-  flushSync(() => fixture.root.render(<AppSidebar workspace={null} onOpenRecent={() => {}} pane={{ width: 320, resizing: false, startResize: () => {} }} />));
-  const rowOf = (name: string) => element(`[aria-label="Focus navigation"] .nav-row:has([aria-label="${name}"])`);
-  const items = (name: string) => [...rowOf(name).querySelectorAll('[role="menuitem"]')].map(item => item.textContent).join('|');
+  flushSync(() => fixture.root.render(sidebar()));
+  const more = (name: string) => button(`More actions for ${name}`);
   try {
     await until(() => titles('Focus').length === 3, 'Focus lists the rows');
-    assert(element('section[aria-label="Pinned"]').textContent === 'Pinned', 'Only the heading shows when nothing is pinned');
-    const inset = (selector: string) => element(selector).getBoundingClientRect().left - element('.app-sidebar').getBoundingClientRect().left;
-    const icon = inset('.app-sidebar__focus .app-sidebar__item > span:first-child');
-    assert(icon > 0 && icon <= 12 && icon === inset('.app-sidebar__focus .app-sidebar__pinned-heading > span'),
-      `Focus and its row icons share the compact sidebar inset: ${icon}`);
-    button('More for Cache Parquet footers').click(); await settle();
-    assert(items('Cache Parquet footers') === 'Pin|Open on GitHub|Copy link|Remove from list', `A pull request's menu: ${items('Cache Parquet footers')}`);
+    assert(group('Pinned') === null, 'Pinned stays out of the list while nothing is pinned');
+    const inset = (selector: string) => element(selector, group('Focus') ?? document).getBoundingClientRect().left;
+    assert(inset('.slate-witem-icon') === inset('.slate-wnav-gtitle'), `Focus's heading and its row icons line up: ${inset('.slate-witem-icon')}`);
+    more('Cache Parquet footers').click(); await settle();
+    assert(choices() === 'Pin|Open on GitHub|Copy link|Remove from list', `A pull request's menu: ${choices()}`);
     assert(document.activeElement?.textContent === 'Pin', `The open menu takes focus: ${document.activeElement?.textContent}`);
-    assert(getComputedStyle(element('.app-sidebar__meta', rowOf('Cache Parquet footers'))).display !== 'none', 'An open menu shows its row\'s time');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await settle();
-    assert(document.activeElement === button('More for Cache Parquet footers'), 'Closing the menu gives focus back to ⋯');
-    rowOf('Summarize open review comments').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); await settle();
-    assert(button('More for Summarize open review comments').getAttribute('aria-expanded') === 'true', 'Right-click opens the row\'s menu');
-    assert(items('Summarize open review comments') === 'Pin|Archive|Delete task…', `A task's menu: ${items('Summarize open review comments')}`);
-    textButton('Archive', rowOf('Summarize open review comments')).click();
+    assert(document.activeElement === more('Cache Parquet footers'), 'Closing the menu gives focus back to …');
+    workRow('Summarize open review comments').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); await settle();
+    assert(menu()?.getAttribute('aria-label') === 'Summarize open review comments menu', 'Right-click opens the row\'s menu');
+    assert(choices() === 'Pin|Archive|Delete task…', `A task's menu: ${choices()}`);
+    textButton('Archive', menu() ?? document).click();
     await until(() => !titles('Focus').includes('Summarize open review comments'), 'An archived task leaves Focus');
     assert(archived.join() === 't2@4', `Archive sends the task's version: ${archived.join()}`);
-    button('More for Cache Parquet footers').click(); await settle();
-    textButton('Pin', rowOf('Cache Parquet footers')).click();
-    await until(() => document.querySelector('[aria-label="Pinned navigation"] [aria-label="Cache Parquet footers"]') !== null, 'Pin moves the row to Pinned');
+    more('Cache Parquet footers').click(); await settle();
+    textButton('Pin', menu() ?? document).click();
+    await until(() => titles('Pinned').includes('Cache Parquet footers'), 'Pin moves the row to Pinned');
     assert(!titles('Focus').includes('Cache Parquet footers'), 'A pinned row leaves Focus');
-    button('More for Reject invalid table properties').click(); await settle();
-    textButton('Remove from list', rowOf('Reject invalid table properties')).click();
+    more('Reject invalid table properties').click(); await settle();
+    textButton('Remove from list', menu() ?? document).click();
     await until(() => !titles('Focus').includes('Reject invalid table properties'), 'Remove from list takes the row off Focus');
     assert(window.localStorage.getItem('shifting:focus-removed')?.includes('pr:b3') === true, 'The removal is kept across restarts');
   }
@@ -186,37 +205,6 @@ async function rowMenus() {
     fixture.dispose();
     window.localStorage.removeItem('shifting.attention.pinned.v1');
     window.localStorage.removeItem('shifting:focus-removed');
-  }
-}
-
-async function dayLines() {
-  window.localStorage.removeItem('shifting:focus-folded-days');
-  bridge(async () => page([row('n1', 0, 'a', { title: 'Retry flaky catalog lookups', number: 11 }),
-    row('d1', 26, 'a', { title: 'Trim memory used by sort buffers', number: 12 }), row('d2', 26, 'a', { title: 'Show split counts', number: 13 })]));
-  const fixture = createFixtureRoot();
-  flushSync(() => fixture.root.render(<AppSidebar workspace={null} onOpenRecent={() => {}} pane={{ width: 320, resizing: false, startResize: () => {} }} />));
-  const day = dayLabel(Date.now() - 26 * HOUR, Date.now());
-  const line = () => element<HTMLButtonElement>('[aria-label="Focus navigation"] .focus-day');
-  try {
-    await until(() => titles('Focus').length === 3, 'Focus lists today and an earlier day');
-    assert(document.querySelectorAll('.focus-day').length === 1 && line().getAttribute('aria-label') === day
-      && getComputedStyle(element('.focus-day__label', line())).display === 'none', 'An earlier day starts with a short line whose name waits for the pointer');
-    line().click(); await settle();
-    assert(JSON.stringify(titles('Focus')) === '["Retry flaky catalog lookups"]' && line().getAttribute('aria-label') === `${day}, 2 hidden`
-      && element('.focus-day__label', line()).textContent === `${day} · 2` && getComputedStyle(element('.focus-day__label', line())).display !== 'none',
-      `A folded day shows its name and count: ${line().textContent}`);
-    assert(window.localStorage.getItem('shifting:focus-folded-days')?.includes(new Date(Date.now() - 26 * HOUR).toDateString()) === true, 'The fold is kept across restarts');
-    const filter = element<HTMLInputElement>('[aria-label="Filter your work"]');
-    changeInput(filter, 'split'); await settle();
-    assert(JSON.stringify(titles('Focus')) === '["Show split counts"]', `A filter opens folded days so matches show: ${titles('Focus').join()}`);
-    changeInput(filter, ''); await settle();
-    assert(titles('Focus').length === 1, 'Clearing the filter folds the day again');
-    line().click(); await settle();
-    assert(titles('Focus').length === 3 && line().getAttribute('aria-expanded') === 'true', 'Clicking the line opens the day');
-  }
-  finally {
-    fixture.dispose();
-    window.localStorage.removeItem('shifting:focus-folded-days');
   }
 }
 
@@ -252,34 +240,38 @@ async function tasksAsPulls() {
   const fixture = createFixtureRoot();
   const opened: RecentRowDto[] = [];
   flushSync(() => fixture.root.render(<AppSidebar workspace={null} onOpenRecent={row => opened.push(row)} pane={{ width: 320, resizing: false, startResize: () => {} }} />));
-  const runningNames = () => [...document.querySelectorAll('[aria-label="Working task navigation"] .app-sidebar__running-item')]
-    .map(each => each.getAttribute('aria-label')?.split(', ')[0]).toSorted().join('|');
+  // Every row in Working, pull requests and the tasks under them.
+  const workingNames = () => [...group('Working')?.querySelectorAll('.slate-witem-text, .slate-wtask-text > span:first-child') ?? []]
+    .map(each => each.textContent).toSorted().join('|');
+  const tasksUnder = (id: string) => [...document.querySelectorAll(`[data-id="${id}"] .slate-wtask-text > span:first-child`)].map(each => each.textContent).join('|');
   try {
     await until(() => titles('Focus').includes('Retry stale snapshot reads'), 'A task that opened a pull request shows as that pull request');
     assert(JSON.stringify(titles('Focus')) === '["Retry stale snapshot reads"]', `Focus leaves out task rows and the pull request Working lists: ${titles('Focus').join()}`);
-    button('Retry stale snapshot reads', element('[aria-label="Focus navigation"]')).click();
+    workRow('Retry stale snapshot reads', group('Focus') ?? document).click();
     assert(opened[0]?.repo === 'acme/lakehouse' && opened[0].number === 3152 && opened[0].workspaceId === 'a', 'The fork task opens its upstream pull request');
-    assert(document.querySelector('[aria-label="Working tasks"] [aria-label^="Plan wide joins, pull request #77"]') !== null, 'Working lists the working task as its pull request');
-    assert(runningNames() === 'Add ORC bloom filters|Check partition selection|Get CI green on #9|Plan wide joins|Retry stale snapshot reads again|Trim stale snapshots',
-      `A review stays in Working even if its PR has a Recent row. A development row can represent a finished review or fix: ${runningNames()}`);
-    button('More for Review: Trim stale snapshots').click(); await settle();
-    textButton('Remove from list', element('.task-row:has([aria-label="More for Review: Trim stale snapshots"])')).click();
-    await until(() => !runningNames().includes('Trim stale snapshots'), 'A finished review can be removed from Working');
+    assert(tasksUnder('working:pr:a:acme/lakehouse#77') === 'Get CI green on #77|Retry stale snapshot reads again|Speed up planning|Plan wide joins',
+      `Working lists the pull request the task opened, with every task on it: ${tasksUnder('working:pr:a:acme/lakehouse#77')}`);
+    assert(workingNames() === ['Add ORC bloom filters', 'Check partition selection', 'Get CI green on #77', 'Get CI green on #9', 'Plan wide joins', 'Pull request #42',
+      'Pull request #77', 'Pull request #9', 'Retry stale snapshot reads again', 'Speed up planning', 'Trim stale snapshots'].join('|'),
+    `A review stays in Working even if its PR has a Recent row: ${workingNames()}`);
+    button('More actions for Trim stale snapshots').click(); await settle();
+    textButton('Remove from list', menu() ?? document).click();
+    await until(() => !workingNames().includes('Trim stale snapshots'), 'A finished review can be removed from Working');
     trimEnded = new Date(Date.now() + 1000).toISOString();
     refreshRunningTasks();
-    await until(() => runningNames().includes('Trim stale snapshots'), 'It comes back once its work ends again');
-    button('More for Retry stale snapshot reads').click(); await settle();
-    const items = [...element('[aria-label="Focus navigation"]').querySelectorAll('[role="menuitem"]')].map(item => item.textContent).join('|');
-    assert(items === 'Pin|Open on GitHub|Copy link|Open its task|Remove from list', `Its menu reaches the task too: ${items}`);
+    await until(() => workingNames().includes('Trim stale snapshots'), 'It comes back once its work ends again');
+    button('More actions for Retry stale snapshot reads').click(); await settle();
+    assert(choices() === 'Pin|Open on GitHub|Copy link|Open its task|Remove from list', `Its menu reaches the task too: ${choices()}`);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await settle();
 
     setPinned({ key: 'acme/lakehouse#9', title: 'Add ORC bloom filters', reference: '#9', target: { kind: 'pull', repo: 'acme/lakehouse', number: 9, workspaceId: 'a' } }, true);
-    await until(() => runningNames() === 'Check partition selection|Plan wide joins|Retry stale snapshot reads again|Trim stale snapshots', 'Pinning a pull request takes its finished review and CI fix out of Working');
-    button('More for Review: Retry stale snapshot reads again').click(); await settle();
-    assert(textButton('Remove from list', element('.task-row:has([aria-label="More for Review: Retry stale snapshot reads again"])'))
-      .getAttribute('aria-disabled') === 'true', 'A running review stays until it finishes');
-    textButton('Pin', element('.task-row:has([aria-label="More for Review: Retry stale snapshot reads again"])')).click();
-    await until(() => runningNames() === 'Check partition selection|Plan wide joins|Trim stale snapshots', 'A pinned review leaves Working');
-    assert(document.querySelector('[aria-label="Pinned navigation"] [aria-label="Review: Retry stale snapshot reads again, working"]') !== null, 'It works on under Pinned');
+    await until(() => !workingNames().includes('#9'), 'Pinning a pull request takes its tasks out of Working');
+    assert(links('Pinned') === 'Add ORC bloom filters|Get CI green on #9', `They hang from it under Pinned: ${links('Pinned')}`);
+    workRow('Retry stale snapshot reads again').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); await settle();
+    assert(textButton('Remove from list', menu() ?? document).getAttribute('aria-disabled') === 'true', 'A running review stays until it finishes');
+    textButton('Pin', menu() ?? document).click();
+    await until(() => !workingNames().includes('Retry stale snapshot reads again'), 'A pinned review leaves Working');
+    assert(document.querySelector('[data-id="pinned:review:r2"] .slate-wstatus[data-status="running"]') !== null, 'It works on under Pinned');
   }
   finally {
     fixture.dispose();
@@ -287,7 +279,7 @@ async function tasksAsPulls() {
   }
 }
 
-async function rowStyles() {
+async function viewAndHandoff() {
   const realNow = Date.now;
   let now = realNow();
   Date.now = () => now;
@@ -300,8 +292,8 @@ async function rowStyles() {
   const review: RunningTask = { ...working, kind: 'REVIEW', id: 'review-812', targetId: 'review-812', title: 'Check time zone handling' };
   const pinned = task(24, 'Remove duplicate reads', 'Cache table metadata', 70);
   const focused = task(128, 'Retry failed requests', 'Handle expired sessions', 17);
-  const retiring = task(93, 'Check column names', 'Validate imported CSV files', 46);
-  const tasks = [working, review, pinned, focused, retiring];
+  const older = task(93, 'Check column names', 'Validate imported CSV files', 46);
+  const tasks = [working, review, pinned, focused, older];
   bridge(async () => page([]), {
     listRunningTasks: async (_ids, pulls) => tasks.filter(task => task !== pinned || pulls?.includes('acme/lakehouse#24')),
     findStoredPullRequest: async () => null,
@@ -310,66 +302,65 @@ async function rowStyles() {
   setPinned({ key: 'acme/lakehouse#24', title: 'Cache table metadata', reference: '#24',
     target: { kind: 'pull', workspaceId: 'a', repo: 'acme/lakehouse', number: 24 } }, true);
   const fixture = createFixtureRoot();
-  const list = (name: string) => element(`section[aria-label="${name}"] nav`);
-  const links = (name: string) => [...list(name).querySelectorAll('.is-linked .task-row__l1 > .app-sidebar__label:first-child')].map(e => e.textContent).join('|');
-  const names = ['Pinned', 'Working tasks', 'Focus', 'Retiring'];
+  const names = ['Pinned', 'Working', 'Focus'];
   try {
-    saveSidebarRowStyle('detailed');
+    window.localStorage.removeItem('shifting.sidebar-row-style');
     flushSync(() => fixture.root.render(<AppSidebar workspace={null} onOpenRecent={() => {}} pane={{ width: 260, resizing: false, startResize: () => {} }} />));
-    await until(() => document.querySelectorAll('.work-pull').length === 4, 'All four sections show detailed PRs');
-    assert(readSidebarRowStyle() === 'detailed' && links('Working tasks') === 'Add date filters to export|Check time zone handling',
-      'One PR leads both the development and review task');
-    assert(links('Pinned') === pinned.title && links('Focus') === focused.title && links('Retiring') === retiring.title, 'Each section names its linked tasks');
-    assert(names.every(name => list(name).scrollWidth <= list(name).clientWidth), 'Linked task rows fit a narrow sidebar');
-    const filter = element<HTMLInputElement>('[aria-label="Filter your work"]');
-    changeInput(filter, 'expired requests'); await settle();
-    assert(links('Focus') === focused.title && element('.work-filter__count').textContent === '1', 'A search can match the PR and its linked task together');
-    changeInput(filter, ''); await settle();
-    saveSidebarRowStyle('compact'); await settle();
-    assert(names.every(name => !list(name).querySelector('.is-linked, .nav-row__detail, .task-row__l2')), 'Every section supports Single line');
-    saveSidebarRowStyle('full'); await settle();
-    assert(names.every(name => list(name).querySelector('.nav-row__detail, .task-row__l2') && !list(name).querySelector('.is-linked')), 'Full adds references without task links');
-    saveSidebarRowStyle('detailed'); await settle();
+    await until(() => names.every(name => group(name)?.querySelector('.slate-witem-children') !== null), 'All three sections hang tasks from their pull requests');
+    assert(links('Working') === 'Add date filters to export|Check time zone handling', 'One PR leads both the development and review task');
+    assert(links('Pinned') === pinned.title && links('Focus') === `${focused.title}|${older.title}`, `Each section names its linked tasks: ${links('Focus')}`);
+    const body = element('.slate-wnav-body');
+    assert(body.scrollWidth <= body.clientWidth, 'Linked task rows fit a narrow sidebar');
+    await filterWork('expired requests');
+    assert(links('Focus') === focused.title && titles('Focus').length === 1, 'A search can match the PR and its linked task together');
+    button('Close filter').click(); await settle();
+    await chooseView('Compact');
+    assert(names.every(name => !group(name)?.querySelector('.slate-witem-children, .slate-witem-meta'))
+      && window.localStorage.getItem('shifting.sidebar-row-style') === 'compact', 'Compact, from the View menu, applies to every section and is kept');
+    await chooseView('Repository');
+    assert(element('nav.slate-wnav').dataset.mode === 'repo' && group('acme/lakehouse') !== null && group('Working') === null
+      && window.localStorage.getItem('shifting.work-nav-mode') === 'repo', 'Repository groups the work by its repository instead');
+    await chooseView('Sections');
+    await chooseView('Detailed');
     now += HOUR;
     refreshRunningTasks();
-    await until(() => document.querySelector('[aria-label="Working tasks"]') === null && links('Focus').includes(review.title),
+    await until(() => group('Working') === null && links('Focus').includes(review.title),
       'At exactly eight hours the entire PR moves into Focus with both task names');
-    assert(list('Focus').querySelectorAll('[aria-label="Filter reports by date"]').length === 1, 'The PR still appears just once');
-    button('Filter reports by date').click(); await settle();
-    assert(links('Working tasks').includes(working.title) && !links('Focus').includes(working.title), 'Opening the PR returns its whole group to Working');
+    assert(titles('Focus').filter(title => title === 'Filter reports by date').length === 1, 'The PR still appears just once');
+    workRow('Filter reports by date').click(); await settle();
+    assert(links('Working').includes(working.title) && !links('Focus').includes(working.title), 'Opening the PR returns its whole group to Working');
     const split = { ...task(813, 'Export archived reports', 'Support archived reports', 0), parentId: working.id };
     tasks.push(split);
     setPinned({ key: 'acme/lakehouse#812', title: 'Old report title', reference: '#812',
       target: { kind: 'pull', workspaceId: 'a', repo: 'acme/lakehouse', number: 812 } }, true);
     refreshRunningTasks();
-    await until(() => document.querySelector('[aria-label="Working tasks"] .is-linked')?.textContent?.includes(split.title) === true,
-      'A split with its own PR remains visible even when the parent PR is pinned');
-    assert(list('Pinned').querySelector('[aria-label="Filter reports by date"]') && links('Pinned').includes(review.title),
+    await until(() => links('Working').includes(split.title), 'A split with its own PR remains visible even when the parent PR is pinned');
+    assert(titles('Pinned').includes('Filter reports by date') && links('Pinned').includes(review.title),
       'The pinned group uses the current PR title and keeps its own linked tasks');
     const standalone = { ...task(100, 'Review the preflight checks', '', 9), id: 'before-pr', targetId: 'early-review', kind: 'REVIEW' as const,
       pullRequestNumber: null, pullRequestTitle: null };
     tasks.push(standalone);
     refreshRunningTasks();
     await until(() => titles('Focus').includes(standalone.title), 'A review without a PR also reaches Focus');
-    button(standalone.title, list('Focus')).click(); await settle();
+    workRow(standalone.title, group('Focus') ?? document).click(); await settle();
     assert(window.location.hash === '#/workspaces/a/tasks/review/early-review' && !titles('Focus').includes(standalone.title),
       'The review opens its own conversation and returns to Working');
   }
   finally {
     fixture.dispose();
     Date.now = realNow;
-    saveSidebarRowStyle('full');
+    window.localStorage.removeItem('shifting.sidebar-row-style');
+    window.localStorage.removeItem('shifting.work-nav-mode');
     window.localStorage.removeItem('shifting.attention.pinned.v1');
   }
 }
 
 export const run = () => runScenarios([
-  ['Row style applies everywhere and the eight-hour handoff keeps the linked tasks together', rowStyles],
-  ['A pull request shows once, in place of the task that opened it and its finished reviews and CI fixes', tasksAsPulls],
-  ['Earlier days start with a short line that folds and keeps its fold', dayLines],
-  ['Every row has one menu, from ⋯ or right-click, to pin, archive or reach it', rowMenus],
+  ['Density and grouping come from the View menu, and the eight-hour handoff keeps the linked tasks together', viewAndHandoff],
+  ['A pull request shows once, with the task that opened it and its reviews and CI fixes under it', tasksAsPulls],
+  ['Every row has one menu, from … or right-click, to pin, archive or reach it', rowMenus],
   ['A workspace change reads its own items even while the window is hidden', hiddenScopeChange],
-  ['The work list starts with its filter, which narrows every section', filterAndRunning],
+  ['The work list starts with its heading, and its filter narrows every section', filterAndRunning],
   // Last: what it opens stays noted for the rest of the page's life.
-  ['Focus reads the window, puts moved work first, retires its last hours and tops what you just opened', windowAndRetiring],
+  ['Focus reads the window, puts moved work first, keeps its last hours and tops what you just opened', windowAndLastHours],
 ]);

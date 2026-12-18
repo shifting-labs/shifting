@@ -82,6 +82,14 @@ export function button(label: string, root: ParentNode = document, message = `Mi
   return found;
 }
 
+/** A work-list row by its title: an item's, a task's under it, or a sub-task's. */
+export function workRow(title: string, root: ParentNode = document, message = `Missing work row: ${title}`): HTMLElement {
+  const found = [...root.querySelectorAll<HTMLElement>('.slate-witem-main, .slate-wtask-row, .slate-wsub-row')]
+    .find(row => row.querySelector('.slate-witem-text, .slate-wtask-text > span:first-child, .slate-wsub-text')?.textContent === title);
+  assert(found !== undefined, message);
+  return found;
+}
+
 export function textButton(label: string, root: ParentNode = document, message = `Missing ${label} button`): HTMLButtonElement {
   const found = [...root.querySelectorAll<HTMLButtonElement>('button')].find(candidate => candidate.textContent === label);
   assert(found !== undefined, message);
