@@ -1614,21 +1614,25 @@ const barUndo = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('.u
 
 function unifiedFixture(id = 'question:unified') {
   const mention = { ...QUEUE_MENTION, item: { ...QUEUE_MENTION.item, ref: 'pr:owner/repository#58', target: target('PULL', { repo: 'owner/repository', number: 58 }) } };
+  const before = window.bridge;
+  // The question opens on its activity, which reads its task's history as it mounts.
+  const readAgentHistory = async (taskId: string) => ({
+    events: [{ ...step(1, 'npm test', 'OTHER', null), taskId }], firstSequence: 1, lastSequence: 1, latestSequence: 1, beforeCursor: null, afterCursor: null,
+  });
+  window.bridge = { ...before, readAgentHistory } as Bridge;
   const view = upFrontFixture({ waiting: [mention], id });
   const work = 'pr:ws1:owner/repository#58';
   const earlier = { work, workspaceId: 'ws1', taskId: null, reviewId: null, id: 'earlier', at: '2026-10-14T09:30:00Z',
     title: view.asked.title, label: 'Review finished', text: 'The old setting is still used in two examples.' };
   const taskId = view.asked.taskId;
-  window.bridge = { ...window.bridge, readAgentHistory: async () => ({
-    events: [{ ...step(1, 'npm test', 'OTHER', null), taskId }], firstSequence: 1, lastSequence: 1, latestSequence: 1, beforeCursor: null, afterCursor: null,
-  }), decisionTimelines: async () => [earlier], decisionTimeline: async key => key === work ? [
+  window.bridge = { ...window.bridge, readAgentHistory, decisionTimelines: async () => [earlier], decisionTimeline: async key => key === work ? [
     { taskId, id: 'resolved:old', at: '2026-10-14T09:20:00Z', label: 'You answered', text: 'Which name? retry_limit' },
     { taskId, id: 'approval:old', at: '2026-10-14T09:15:00Z', label: 'Question', text: 'Which name?\n• retry_limit\n• retries' },
     { taskId, id: 'request:first:1', at: '2026-10-14T09:00:00Z', label: 'You asked the dev agent', text: 'Rename the setting without breaking clients.' },
     earlier, { id: 'ask', at: '2026-10-14T09:32:00Z', label: 'You asked privately', text: 'Can we support both spellings?' },
     { id: 'reply', at: '2026-10-14T09:35:00Z', label: 'Reviewer', text: 'Yes. We can warn when the old setting is used.' },
   ] : [] };
-  return view;
+  return { ...view, dispose: () => { view.dispose(); window.bridge = before; } };
 }
 
 async function unifiesDecisionRequests(): Promise<void> {
@@ -1640,28 +1644,28 @@ async function unifiesDecisionRequests(): Promise<void> {
     const count = element<HTMLElement>('.upfront__tab.is-decide .upfront__tab-count', view.host, 'Decide counts the work').textContent;
     assert(count === '1' && view.host.querySelector('.upfront-next') === null && choices().length === 2,
       'An agent question and a mention on the same pull request share one position with two requests');
-    const fold = [...view.host.querySelectorAll<HTMLButtonElement>('.home-fold__row')].find(row => row.textContent?.startsWith('Timeline'));
-    assert(fold !== undefined, 'The question offers the timeline');
-    const context = element<HTMLElement>('.decision-context', view.host, 'Previous decisions are visible before picking an answer');
-    assert(context.textContent?.includes('without breaking clients') && context.textContent.includes('Which name? retry_limit')
-      && context.getBoundingClientRect().top < element<HTMLElement>('[role="radio"]', view.host, 'The live question has choices').getBoundingClientRect().top,
-    'The original request and earlier answer precede the new choices');
-    fold?.click();
-    await settle();
-    await settle();
     const timeline = () => element<HTMLElement>('.decision-timeline', view.host, 'History stays on the card').textContent ?? '';
-    // The rail shows the latest events; earlier ones and a step's commands open on request.
+    // The question opens on its activity, which ends in its choices: the latest events show; earlier ones and a step's commands open on request.
+    element<HTMLElement>('.is-decision .decision-activity', view.host, 'The question opens on its activity');
     view.host.querySelector<HTMLButtonElement>('.decision-timeline .slate-tl-more button')?.click();
     await settle();
     [...view.host.querySelectorAll<HTMLButtonElement>('.decision-timeline .slate-tl-link')].find(button => button.textContent === 'Show commands')?.click();
     await settle();
-    assert(timeline().includes('The old setting') && timeline().includes('Keep max_retries') && timeline().includes('sam mentioned you')
+    const request = [...view.host.querySelectorAll<HTMLElement>('.decision-timeline .slate-tl-item')].find(item => item.textContent?.includes('without breaking clients'));
+    assert(request !== undefined && timeline().includes('Which name? retry_limit')
+      && request.getBoundingClientRect().top < element<HTMLElement>('[role="radio"]', view.host, 'The live question has choices').getBoundingClientRect().top,
+    'The original request and earlier answer precede the new choices');
+    // The question itself heads the card; the item it ends in stands for it.
+    assert(timeline().includes('The old setting') && view.host.querySelector('.decision-card__question')?.textContent === 'Keep max_retries working for one more release?'
+      && !timeline().includes('Keep max_retries') && timeline().includes('sam mentioned you')
       && timeline().includes('npm test') && timeline().includes('• retries') && view.host.querySelectorAll('[role="radio"]').length === 2,
       `History joins the review, question and mention: ${timeline()}`);
     choices()[0].click();
     await settle();
+    [...view.host.querySelectorAll<HTMLButtonElement>('.upfront-pick .home-fold__row')].find(row => row.textContent?.startsWith('Timeline'))?.click();
     await settle();
-    assert(view.host.querySelector('.upfront-pick') !== null && timeline().includes('The old setting'), 'Switching to the mention preserves the timeline');
+    await settle();
+    assert(view.host.querySelector('.upfront-pick') !== null && timeline().includes('The old setting'), 'The mention offers the same timeline');
     showDecide(view.asked.id);
     await settle();
     assert(choices()[1].getAttribute('aria-pressed') === 'true' && view.host.querySelector('.upfront-pick') === null, 'An alert selects its own live request');
@@ -2327,11 +2331,11 @@ async function keepsWhatTheButtonsSendInView(): Promise<void> {
       `The conversation has room, and neither the actions nor the composer moved: ${thread.clientHeight} ${Math.round(foot().bottom)}/${reading} ${composer()}/${below}`);
     element<HTMLButtonElement>('[aria-label="Next card"]', view.host, 'The window has a next card').click();
     await settle();
-    const answers = () => [...view.host.querySelectorAll<HTMLElement>('.home-answer')];
+    const answers = () => [...view.host.querySelectorAll<HTMLElement>('.slate-choice')];
     answers()[1].click();
     await settle();
     await ask('What does removing it break?');
-    assert(visible(answers()[1]) && !visible(answers()[0]) && buttonIn(view.host, 'Send answer 2') !== undefined, 'The picked answer, the one its button sends, stays in view');
+    assert(visible(answers()[1]) && !visible(answers()[0]) && buttonIn(view.host, 'Send answer') !== undefined, 'The picked answer, the one its button sends, stays in view');
     press(askInput(view.host), 'Escape');
     await settle();
     assert(visible(answers()[0]) && visible(answers()[1]), 'Back on the card every answer shows');
@@ -2369,7 +2373,7 @@ async function keepsAnOpenReportWholeWhileAsking(): Promise<void> {
   try {
     await settle();
     await settle();
-    view.host.querySelectorAll<HTMLElement>('.home-answer')[1].click();
+    view.host.querySelectorAll<HTMLElement>('.slate-choice')[1].click();
     element<HTMLButtonElement>('.assistant-drawer__head', view.host, 'The question folds its report').click();
     await settle();
     const before = element<HTMLElement>('.assistant-drawer__body', view.host, 'The report opens').getBoundingClientRect().top;
@@ -2381,7 +2385,7 @@ async function keepsAnOpenReportWholeWhileAsking(): Promise<void> {
     const middle = element<HTMLElement>('.assistant-card__main', view.host, 'The card has its middle');
     const bottom = middle.getBoundingClientRect().bottom;
     const opened = element<HTMLElement>('.assistant-drawer__body', view.host, 'The report is open').getBoundingClientRect();
-    const picked = element<HTMLElement>('.home-answer.is-picked', view.host, 'The picked answer shows').getBoundingClientRect();
+    const picked = element<HTMLElement>('.slate-choice[data-checked]', view.host, 'The picked answer shows').getBoundingClientRect();
     assert(middle.scrollHeight <= middle.clientHeight + 1 && opened.bottom <= bottom + 1 && picked.bottom <= bottom + 1,
       `The report and the picked answer show whole: ${middle.scrollHeight}/${middle.clientHeight} ${Math.round(opened.bottom)} ${Math.round(picked.bottom)}/${Math.round(bottom)}`);
     const talk = element<HTMLElement>('.card-thread', view.host, 'The conversation shows');
@@ -3545,15 +3549,15 @@ async function sendsThePickedAnswerAfterItsUndo(): Promise<void> {
     await settle();
     const card = () => view.host.querySelector<HTMLElement>(`.upfront .assistant-card[data-card="${view.asked.id}"]`);
     const shown = () => element<HTMLElement>(`.upfront .assistant-card[data-card="${view.asked.id}"]`, view.host, 'Decide shows the question');
-    const answers = () => [...shown().querySelectorAll<HTMLButtonElement>('.home-answer')];
-    assert(buttonIn(shown(), 'Send choice') === undefined && buttonIn(shown(), 'Send answer 1')?.classList.contains('is-primary') === true
+    const answers = () => [...shown().querySelectorAll<HTMLButtonElement>('.slate-choice')];
+    assert(buttonIn(shown(), 'Send choice') === undefined && buttonIn(shown(), 'Send answer')?.classList.contains('is-primary') === true
       && buttonIn(shown(), 'Dismiss') !== undefined, `The first answer starts picked, and the main button sends it: ${shown().textContent}`);
     assert(shown().querySelector('.upfront-ask, textarea:not(.own-answer)') === null && askAbout(view.host) === 'About #58', `Home's one composer asks about it: ${askAbout(view.host)}`);
     answers()[1].click();
     await settle();
-    assert(view.words.length === 0 && barUndo(view.host) === null && answers()[1].getAttribute('aria-checked') === 'true' && buttonIn(shown(), 'Send answer 2') !== undefined,
+    assert(view.words.length === 0 && barUndo(view.host) === null && answers()[1].getAttribute('aria-checked') === 'true' && buttonIn(shown(), 'Send answer') !== undefined,
       `A click only picks: ${shown().textContent}`);
-    buttonIn(shown(), 'Send answer 2')?.click();
+    buttonIn(shown(), 'Send answer')?.click();
     await settle();
     assert(acting(shown()) === 'Sending: Remove itUndo 5s' && buttonsOff(shown()) && answers().every(answer => answer.matches(':disabled')) && barNote(view.host) === 'Sending: Remove it'
       && barUndo(view.host)?.textContent === 'Undo' && view.host.querySelector('.upfront__note-left')?.textContent === '5s' && view.words.length === 0,
@@ -3561,7 +3565,7 @@ async function sendsThePickedAnswerAfterItsUndo(): Promise<void> {
     barUndo(view.host)?.click();
     await settle();
     assert(card() !== null && acting(shown()) === null && answers()[1].getAttribute('aria-checked') === 'true' && !answers()[1].disabled
-      && buttonIn(shown(), 'Send answer 2')?.disabled === false && barNote(view.host) === null && view.words.length === 0,
+      && buttonIn(shown(), 'Send answer')?.disabled === false && barNote(view.host) === null && view.words.length === 0,
       'Undo leaves the card with its pick, its buttons on again, and sends nothing');
 
     element<HTMLButtonElement>('.upfront__tab.is-today', view.host, 'The window has a Today tab').click();
@@ -3735,9 +3739,9 @@ async function takesActionsBackNewestFirst(): Promise<void> {
     assert(sent[0] === WORDS && shown() === null, `It sends what the user wrote: ${sent.join(' | ')}`);
 
     const question = element<HTMLElement>(`.upfront .assistant-card[data-card="${view.asked.id}"]`, view.host, 'Decide shows the question last');
-    element<HTMLButtonElement>('.home-answer', question, 'The question has its answers').click();
+    element<HTMLButtonElement>('.slate-choice', question, 'The question has its answers').click();
     await settle();
-    buttonIn(question, 'Send answer 1')?.click();
+    buttonIn(question, 'Send answer')?.click();
     await settle();
     assert(acting(question) === 'Sending: Keep it for one more releaseUndo 5s' && view.host.querySelector('.upfront__tab.is-decide .upfront__tab-count') === null,
       `With the last one waiting, it stays on screen and Decide counts none: ${view.host.querySelector('.upfront__tab[aria-selected="true"]')?.textContent} · ${acting(question)}`);
@@ -3771,13 +3775,13 @@ async function sendsTheUsersOwnWords(): Promise<void> {
     await settle();
     const shown = () => element<HTMLElement>(`.upfront .assistant-card[data-card="${view.asked.id}"]`, view.host, 'Decide shows the question');
     const own = () => element<HTMLTextAreaElement>('textarea.own-answer', shown(), 'The question takes the user’s own words');
-    const picked = () => shown().querySelectorAll('.home-answer[aria-checked="true"]').length;
+    const picked = () => shown().querySelectorAll('.slate-choice[aria-checked="true"]').length;
     changeInput(own(), WORDS);
     await settle();
     assert(picked() === 0 && buttonIn(shown(), 'Send your answer') !== undefined, `Typing unpicks the answers, and the main button sends the words: ${shown().textContent}`);
-    element<HTMLButtonElement>('.home-answer', shown(), 'The question has its answers').click();
+    element<HTMLButtonElement>('.slate-choice', shown(), 'The question has its answers').click();
     await settle();
-    assert(own().value === '' && picked() === 1 && buttonIn(shown(), 'Send answer 1') !== undefined, `A pick clears the words: ${own().value}`);
+    assert(own().value === '' && picked() === 1 && buttonIn(shown(), 'Send answer') !== undefined, `A pick clears the words: ${own().value}`);
     changeInput(own(), WORDS);
     await settle();
     enter(own());

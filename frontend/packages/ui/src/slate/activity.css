@@ -90,7 +90,7 @@
 
 .slate-prs { display: grid; min-width: 0; gap: var(--space-1); }
 .slate-prs-head { display: flex; min-width: 0; align-items: flex-start; gap: var(--space-2); }
-.slate-prs-title { min-width: 0; color: var(--foreground); font-size: 15px; font-weight: var(--font-weight-semibold); line-height: 24px; text-decoration: none; text-wrap: pretty; }
+.slate-prs-title { min-width: 0; padding: 0; border: 0; background: none; color: var(--foreground); font-family: inherit; text-align: left; cursor: pointer; font-size: 15px; font-weight: var(--font-weight-semibold); line-height: 24px; text-decoration: none; text-wrap: pretty; }
 .slate-prs-title:hover { text-decoration: underline; text-underline-offset: 3px; }
 .slate-prs-num { color: var(--muted-foreground); font-weight: var(--font-weight-regular); }
 .slate-prs-meta { margin: 0; color: var(--muted-foreground); font-size: 13px; line-height: 20px; }
@@ -106,9 +106,11 @@
 .slate-prs-dim { font-variant-numeric: tabular-nums; }
 
 .slate-choices { display: grid; gap: var(--space-0-5); }
-.slate-choice { display: flex; align-items: flex-start; gap: var(--space-3); margin: 0 0 0 calc(-1 * var(--space-3)); padding: var(--space-2-5) var(--space-3); border-radius: var(--radius-md);
-  outline: none; cursor: pointer; transition: background-color .15s ease-out; }
-.slate-choice:hover { background: color-mix(in oklch, var(--muted) 60%, transparent); }
+.slate-choice { display: flex; align-items: flex-start; gap: var(--space-3); margin: 0 0 0 calc(-1 * var(--space-3)); padding: var(--space-2-5) var(--space-3); border: 0; border-radius: var(--radius-md);
+  background: transparent; color: inherit; font: inherit; text-align: left; outline: none; cursor: pointer; transition: background-color .15s ease-out; }
+.slate-choice:disabled { cursor: default; }
+.slate-choice:disabled:not([data-checked]) { opacity: .6; }
+.slate-choice:hover:not(:disabled) { background: color-mix(in oklch, var(--muted) 60%, transparent); }
 .slate-choice[data-checked] { background: var(--muted); }
 .slate-choice:focus-visible { box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); }
 .slate-choice-dot { width: 16px; height: 16px; flex-shrink: 0; margin-top: var(--space-0-5); border-radius: var(--radius-full); box-shadow: inset 0 0 0 1px var(--muted-foreground); }

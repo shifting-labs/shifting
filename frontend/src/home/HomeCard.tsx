@@ -12,8 +12,8 @@
  * limitations under the License.
  */
 import type { CSSProperties, ReactNode } from 'react';
-import { Check, CircleAlert, CircleCheck, CircleX, FolderPen, GitCommitHorizontal, MessageCircleQuestion, RotateCcw, TriangleAlert, type LucideIcon } from 'lucide-react';
-import { Button } from '@shifting/ui/slate';
+import { Check, CircleAlert, CircleCheck, CircleX, FolderPen, GitCommitHorizontal, MessageCircleQuestion, RotateCcw, Sparkles, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { Button, Choice, ChoiceGroup, Timeline } from '@shifting/ui/slate';
 import Avatar from '../Avatar';
 import { useNow } from '../useNow';
 import '../css/home-cards.css';
@@ -47,6 +47,17 @@ export function CardHead({ kind, lead, source, tip, onOpen, children, meta }: {
       <span className="upfront__spacer" />
       {meta}
     </header>
+  );
+}
+
+/** A decision's activity under its heading: what happened, oldest first, ending in what it waits on. */
+export function ActivitySection({ meta, notes, children }: { meta?: string; notes?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="decision-activity" aria-label="Activity">
+      <div className="decision-activity__head"><h3>Activity</h3>{meta !== undefined && <span>{meta}</span>}</div>
+      {notes}
+      <Timeline className="decision-timeline" aria-label="Activity, oldest first">{children}</Timeline>
+    </section>
   );
 }
 
@@ -209,7 +220,7 @@ const LEVELS = [
 
 type LevelName = typeof LEVELS[number]['name'];
 
-/** An agent's answers, numbered, each over what it means when the agent said. A click picks one; the card's main button sends it. */
+/** An agent's answers, each over what it means when the agent said. A click picks one; the card's main button sends it. */
 export function Answers({ options, label, value, recommended, disabled, onPick }: {
   options: readonly { label: string; title?: string }[];
   label: string;
@@ -219,16 +230,10 @@ export function Answers({ options, label, value, recommended, disabled, onPick }
   onPick: (index: number) => void;
 }) {
   return (
-    <div className="home-answers" role="radiogroup" aria-label={label}>
-      {options.map((option, index) => (
-        <button key={option.label} type="button" role="radio" aria-checked={index === value} disabled={disabled} onClick={() => onPick(index)}
-          className={`home-answer${index === value ? ' is-picked' : ''}`}>
-          <span className="home-answer__number">{index + 1}</span>
-          <span className="home-answer__text">{option.label}{option.title !== undefined && <span className="home-answer__about">{option.title}</span>}</span>
-          {index === recommended && <span className="home-answer__tag">Recommended</span>}
-        </button>
-      ))}
-    </div>
+    <ChoiceGroup aria-label={label} value={String(value)} disabled={disabled} onValueChange={index => onPick(Number(index))}>
+      {options.map((option, index) => <Choice key={option.label} value={String(index)} title={option.label} description={option.title}
+        badge={index === recommended ? <><Sparkles aria-hidden="true" />Recommended</> : undefined} />)}
+    </ChoiceGroup>
   );
 }
 

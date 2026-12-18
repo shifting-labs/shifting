@@ -11,17 +11,18 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Button } from '@shifting/ui/slate';
+import { AgentLabel, Button, PullRequestSummary, Textarea, TimelineItem } from '@shifting/ui/slate';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
-  Activity, AlarmClock, ArrowUpRight, Check, ChevronDown, ChevronRight, Circle, CircleArrowUp, CircleCheck, CircleDot, CirclePause, Clock, EyeOff, FileCheck, FolderPen, GitCommitHorizontal, Globe, ListTodo, LoaderCircle, MessageCircle,
-  MessageCircleQuestion, MessageSquareReply, Search, Send, ShieldAlert, ShieldCheck, ShieldOff, Sparkles, Square, SquareTerminal, Terminal, TriangleAlert, Undo2, Upload, X, XCircle,
+  Activity, AlarmClock, ArrowUpRight, Check, ChevronDown, ChevronRight, Circle, CircleArrowUp, CircleCheck, CircleDot, CirclePause, Clock, Eye, EyeOff, FileCheck, FolderPen, GitCommitHorizontal, Globe, ListChecks, ListTodo, LoaderCircle, MessageCircle,
+  CircleQuestionMark, MessageCircleQuestion, MessageSquareReply, Search, Send, ShieldAlert, ShieldCheck, ShieldOff, Sparkles, Square, SquareTerminal, Terminal, TriangleAlert, Undo2, Upload, X, XCircle,
   type LucideIcon,
 } from 'lucide-react';
-import { Answers, AskLine, CardHead, DeadlineRing, FailTile, MoveUp, waitLeft, type CardKind } from '../home/HomeCard';
+import { ActivitySection, Answers, AskLine, CardHead, DeadlineRing, FailTile, MoveUp, waitLeft, type CardKind } from '../home/HomeCard';
 import { HOLD_MS, useHoldScope, useKept, type Acting, type HoldSubject, type HoldWords, type Holding } from '../home/hold';
 import { clock, plural } from '@shifting/ui/displayText';
-import { relativeTime } from '@shifting/ui/relativeTime';
+import { ago, relativeTime } from '@shifting/ui/relativeTime';
+import { clockTime } from '../home/today';
 import { latestStep, newestSteps, PendingApprovalCard, shellCommand, type ApprovalDecider, type TaskStep } from '../agents/AgentConversation';
 import { DECIDE_FOR_ME } from '../agents/contracts';
 import { useAssistantSuggestion } from '../agents/assistantSuggestion';
@@ -44,13 +45,15 @@ import type { AgentEventEnvelope } from '../agents/events';
 import type { AgendaTargetDto, AgentPendingApprovalDto, AssistantDecisionLevel, AssistantRuleActionDto, HeldReviewReplyDto } from '../types';
 import { useAsyncAction } from '../useAsyncAction';
 import { useNow, useTimeLeft } from '../useNow';
-import { firstSentence, type ResultDigest } from './results';
+import { checkCounts, firstSentence, type DigestPull, type ResultDigest } from './results';
 import { clearLater, clearingTitle, receiptOf, settle, undoClear, useSettled, type Receipt } from './settled';
 import { usePointTarget } from './pointTargets';
 
 const STEP_POLL_MS = 2000;
 const OPEN_HERE = 'Open it here';
 const QUESTION: CardKind = { label: 'Question', icon: MessageCircleQuestion };
+const TASK: CardKind = { label: 'Task', icon: ListChecks };
+const REVIEW: CardKind = { label: 'Review', icon: Eye };
 const MOVE_UP: CardKind = { label: 'Move up?', icon: CircleArrowUp };
 const REMINDER: CardKind = { label: 'Reminder', icon: AlarmClock, tone: 'warning' };
 
@@ -109,12 +112,26 @@ export function SubjectIcon({ subject }: { subject: Subject }) {
   return <span className={`assistant-card__subject${kind === 'ISSUE' ? ' is-open' : ''}`} role="img" aria-label={title} title={title}>{icon}</span>;
 }
 
+/** The pull request a decision is about, at a glance, from its result's digest. */
+function pullSummary(notice: AppNotice, pull: DigestPull | null, onOpen: (() => void) | undefined): ReactNode {
+  if (pull === null || pull.head === null || pull.base === null) return undefined;
+  const checks = checkCounts(pull.checks);
+  return <PullRequestSummary state={pull.state === 'open' && pull.draft ? 'draft' : pull.state} title={pull.title} number={pull.number}
+    repo={pullOf(notice)?.repo ?? notice.repository} author={pull.author} base={pull.base} head={pull.head} additions={pull.additions} deletions={pull.deletions}
+    // Checks still running have neither passed nor failed.
+    files={pull.files} checks={checks.total === 0 || checks.running > 0 ? undefined : { passed: checks.passed, total: checks.total }}
+    reviews={pull.approvers.length === 0 ? undefined : `Approved by ${pull.approvers.join(', ')}`} onOpen={onOpen} />;
+}
+
 /** A notice's subject: the pull request it names, else its task. */
 export function NoticeSubject({ notice }: { notice: AppNotice }) {
   const pull = pullOf(notice);
   return <SubjectIcon subject={pull === null ? { kind: notice.reviewId === null ? 'TASK' : 'REVIEW', workspaceId: notice.workspaceId, repo: null, number: null }
     : { kind: 'PULL', workspaceId: notice.workspaceId, ...pull }} />;
 }
+
+/** What Slate's decision card adds to a card: its kind and what opens it, who asks and when, why, and what it is about. */
+export type Decision = { kind: CardKind; open: () => void; who: string; agent: ReactNode; at: string; why?: ReactNode; subject?: ReactNode };
 
 /** Where a card sits in Results or Decision, as its `data-strip` names it. */
 export type Strip = 'decide' | 'next' | 'fyi' | 'failed';
@@ -125,7 +142,7 @@ export type Tone = 'accent' | 'warn' | 'danger' | 'success' | 'muted' | 'purple'
  * One card of the Assistant, its content the full width: a line led by its kind as a tinted badge and what it is about, its age or
  * deadline at the end; then the verdict, its evidence as chips, anything the card adds, and its footer of actions.
  */
-export function CardRow({ strip, state, tip, verdict, source, agent, rule, subject, side, expiresAt, evidence, children, actions, home, urgent = false, id }: {
+export function CardRow({ strip, state, tip, verdict, source, agent, rule, subject, side, expiresAt, evidence, children, actions, home, decision, urgent = false, id }: {
   strip?: Strip;
   /** The card's kind, such as Question or Result, as a StatePill. */
   state?: ReactNode;
@@ -146,6 +163,11 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
   /** The card's footer: an ActionBar or ActionRow. */
   actions?: ReactNode;
   home?: HomeView;
+  /**
+   * An agent's question on Home, drawn as Slate's decision card: where it comes from, the question, why, who asks and when, what it is
+   * about, then its activity, which ends in the answer: the card's own middle and its actions.
+   */
+  decision?: Decision;
   urgent?: boolean;
   id?: string;
 }) {
@@ -163,6 +185,28 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
     : <span className="assistant-card__side">{side}{timer && expiresAt !== undefined && <DeadlineTimer expiresAt={expiresAt} />}</span>;
   // On Home every card has the same parts: what it is, its title, its own middle, which grows, then its actions, and an action that failed
   // says why above them. Its conversation takes the middle's place, or goes under one whose buttons act on what it shows.
+  if (scope !== null && decision !== undefined) {
+    const { ask, failed } = scope;
+    const now = <TimelineItem current icon={<CircleQuestionMark />} actor={decision.who} action="needs your decision" time={clockTime(decision.at)} dateTime={decision.at}>
+      <div className="decision-card__answer">{children}{ask?.line}{ask?.thread}{actions}</div>
+    </TimelineItem>;
+    return (
+      <div ref={sheet} className={`assistant-card is-sheet is-decision${urgent ? ' is-urgent' : ''}${ask?.active === true ? ' is-asking' : ''}`}
+        data-card={id} data-strip={strip} tabIndex={id === undefined ? undefined : -1}>
+        <CardHead kind={decision.kind} source={source} tip={tip} onOpen={decision.open} meta={<>{aside}{ask?.back}</>}>
+          {rule !== undefined && <RuleSource history={rule} />}
+        </CardHead>
+        <h2 className="decision-card__question">{plainLine(verdict)}</h2>
+        {failed !== undefined && <FailTile why={failed} />}
+        <div className="assistant-card__main">
+          {decision.why}
+          <p className="decision-card__by">{decision.agent}<span>· asked {ago(decision.at)}</span></p>
+          {decision.subject !== undefined && <div className="decision-card__subject">{decision.subject}</div>}
+          {scope.timeline?.(now) ?? <ActivitySection>{now}</ActivitySection>}
+        </div>
+      </div>
+    );
+  }
   if (scope !== null) {
     const { brief, ask, failed } = scope;
     return (
@@ -178,7 +222,7 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
         <div className="assistant-card__main" hidden={ask?.active === true && home?.keep !== true}>
           {brief?.title !== undefined && <p className="sheet__verdict assistant-card__verdict" title={tip}>{plainLine(verdict)}</p>}
           {home?.body ?? (evidence !== undefined && <div className="assistant-evidence">{evidence}</div>)}
-          {scope.timeline}
+          {scope.timeline?.()}
           {children}
           {ask?.line}
         </div>
@@ -455,18 +499,18 @@ function ViewConversation({ onOpen }: { onOpen: () => void }) {
   </Button>;
 }
 
-/** Sends the answer picked on a question card, or the user's own words when they typed some; on Home it names the answer's number. */
-function SendAnswer({ index, own, disabled, onSend }: { index: number; own: boolean; disabled: boolean; onSend: () => void }) {
+/** Sends the answer picked on a question card, or the user's own words when they typed some. */
+function SendAnswer({ own, disabled, onSend }: { own: boolean; disabled: boolean; onSend: () => void }) {
   const home = useHoldScope() !== null;
   return <Button size="sm" type="button" className="assistant-button is-primary" title={home ? 'Send your answer (⌘↵)' : undefined} disabled={disabled} onClick={onSend}>
-    <Send size={14} aria-hidden="true" />{own ? 'Send your answer' : home ? `Send answer ${index + 1}` : 'Send choice'}
+    <Send size={14} aria-hidden="true" />{own ? 'Send your answer' : home ? 'Send answer' : 'Send choice'}
   </Button>;
 }
 
 /** The user's own words in place of the agent's answers: typing unpicks them, and Enter sends. */
 function OwnAnswer({ value, disabled, onChange, onSend }: { value: string; disabled: boolean; onChange: (text: string) => void; onSend: () => void }) {
   const acting = useHoldScope()?.acting !== undefined;
-  return <textarea className={`own-answer${value.trim() === '' ? '' : ' is-picked'}`} rows={1} placeholder="Or type your own answer" aria-label="Your own answer"
+  return <Textarea className={`own-answer${value.trim() === '' ? '' : ' is-picked'}`} rows={2} placeholder="Or type your own answer" aria-label="Your own answer"
     // The backend drops a question's answer over 8 KiB, which would send the question back unanswered.
     maxLength={4000} value={value} disabled={disabled || acting} onChange={event => onChange(event.target.value)}
     onKeyDown={event => {
@@ -819,7 +863,7 @@ export function ApprovalCard({ notice, conversation, onAnswered, onOpen }: {
         verdict={single === null ? `${agent} has ${plural(questions.length, 'question')} before it goes on.` : single.question} source={source} agent={notice.laneId}
         subject={<NoticeSubject notice={notice} />} state={<StatePill text="Question" />} expiresAt={expiresAt}
         actions={<ActionRow start={<ViewConversation onOpen={onOpen} />}
-          end={single !== null && allow !== undefined && reply !== undefined && <SendAnswer index={at} own={own !== ''} disabled={answering} onSend={() => send(reply)} />} />}>
+          end={single !== null && allow !== undefined && reply !== undefined && <SendAnswer own={own !== ''} disabled={answering} onSend={() => send(reply)} />} />}>
         {single !== null && allow !== undefined
           ? <>
             <Choices options={single.options.map(option => ({ label: option.label, title: option.description || undefined }))} label={single.question}
@@ -1063,15 +1107,24 @@ function TaskNoticeCard({ notice, digest, onOpen, onClear }: NoticeCardProps) {
       if (scope === null) void answering.run(run);
       else void act(sentWords(text), run, answered(options, text, Math.max(suggested, 0)));
     };
+    const drawers = <>
+      {digest?.asked != null && <ContextDrawer label="Request" text={digest.asked} headline="" repository={notice.repository} />}
+      {details.trim() !== verdict.trim() && <ContextDrawer label={agentAnswer === null ? 'Context' : 'Answer'} text={details} headline={verdict} repository={notice.repository} />}
+    </>;
+    const who = notice.reviewId === null ? 'Dev agent' : 'Reviewer';
+    const decision: Decision = { kind: notice.reviewId === null ? TASK : REVIEW, open: onOpen, who, at: notice.occurredAt,
+      agent: <AgentLabel name={who} provider={laneLabel(notice.laneId)}
+        icon={providerBrand(notice.laneId) === null ? undefined : <ProviderIcon id={notice.laneId} size={14} />} />,
+      why: drawers, subject: pullSummary(notice, digest?.pull ?? null, scope?.brief?.open) ?? scope?.brief?.line };
     return (
-      <CardRow strip="decide" id={notice.id} urgent={left?.urgent === true} verdict={verdict} source={decisionSource(notice)} agent={notice.laneId} home={{ kind: QUESTION, keep: true }}
+      <CardRow strip="decide" id={notice.id} urgent={left?.urgent === true} verdict={verdict} source={scope === null ? decisionSource(notice) : notice.title}
+        tip={scope === null ? undefined : taskSource(notice)} agent={notice.laneId} home={{ kind: QUESTION, keep: true }} decision={decision}
         subject={<NoticeSubject notice={notice} />} state={<StatePill text="Question" />} expiresAt={notice.expiresAt}
         actions={<ActionRow error={answering.error} start={<ViewConversation onOpen={onOpen} />}
           dismiss={<button type="button" className="assistant-text-button is-dismiss" title="Hide it without acting"
             onClick={scope === null ? onClear : () => void act(DISMISS_WORDS, async () => onClear())}><EyeOff size={14} aria-hidden="true" />Dismiss</button>}
-          end={(own !== '' || picked >= 0) && <SendAnswer index={picked} own={own !== ''} disabled={answering.busy} onSend={() => send(own !== '' ? own : options[picked])} />} />}>
-        {digest?.asked != null && <ContextDrawer label="Request" text={digest.asked} headline="" repository={notice.repository} />}
-        {details.trim() !== verdict.trim() && <ContextDrawer label={agentAnswer === null ? 'Context' : 'Answer'} text={details} headline={verdict} repository={notice.repository} />}
+          end={(own !== '' || picked >= 0) && <SendAnswer own={own !== ''} disabled={answering.busy} onSend={() => send(own !== '' ? own : options[picked])} />} />}>
+        {scope === null && drawers}
         <Choices options={options.map(label => ({ label }))} label={verdict} value={own === '' ? picked : -1} recommended={Math.max(suggested, 0)} disabled={answering.busy}
           onChange={index => { setTyped(''); setChoice(index); }} />
         <OwnAnswer value={typed} disabled={answering.busy} onChange={text => { setTyped(text); setOwnKey(crypto.randomUUID()); }} onSend={() => send(own)} />

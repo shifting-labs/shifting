@@ -988,6 +988,7 @@ function DecisionCard({ card, today, onHold, onPart, failed, acting }: {
       tip: [pull?.key ?? notice.repository.slice(notice.repository.lastIndexOf('/') + 1), notice.pullRequestTitle ?? notice.title].join(' · ') } });
   const hold = onHold(card, refs);
   const open = () => HOST.openNotice(notice.id);
+  const { event } = card;
   const scope: HoldScope = {
     hold, part: onPart(card.key, holdSubject(card, refs)), fyi: card.lane === 'fyi', failed, acting,
     // The header names the pull request, else the task; a rule's own card links to nothing. A review's card leads with the pull request
@@ -999,8 +1000,8 @@ function DecisionCard({ card, today, onHold, onPart, failed, acting }: {
     holdButton: <QueueHold itemRef={`notice:${notice.id}`} pullRef={pullRef} canPush={pullRef !== undefined} checks={null} today={today} hold={hold}
       buttonClass="assistant-button" />,
     ask,
-    timeline: card.event && <DecisionTimeline selected={card.event} events={eventsOf(card)} messages={ask.messages}
-      shown={[notice.message, card.digest?.asked, card.digest?.answer, card.digest?.report]} />,
+    timeline: event === undefined ? undefined : now => <DecisionTimeline selected={event} events={eventsOf(card)} messages={ask.messages}
+      shown={[notice.message, card.digest?.asked, card.digest?.answer, card.digest?.report]} now={now} talking={ask.active} />,
     point: { kind: 'card', ref: onScreen, label: notice.pullRequestTitle ?? notice.title },
   };
   return (

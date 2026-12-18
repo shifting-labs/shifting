@@ -117,6 +117,9 @@ window.bridge = new Proxy({
   listRunningTasks: async () => running,
   homeDecisions: async () => [],
   saveDecisionEvents: async () => {},
+  // The question's card opens on its activity, which reads the task's history.
+  decisionTimeline: async () => [],
+  readAgentHistory: async () => ({ events: [], firstSequence: null, lastSequence: null, beforeCursor: null, afterCursor: null, latestSequence: 0 }),
   recordHomeDecision: async () => {},
   assistantFinished: async () => [],
   commentPr: async (_repo: string, _number: number, text: string) => { sent.push(text); return {}; },
@@ -319,7 +322,7 @@ async function* scenes(act: (label: string, after: () => boolean, what: string) 
   assert(sent[0] === MENTION_READ.actions[0].text, `The drafted reply is what was sent: ${sent[0]}`);
   yield 2400;
 
-  yield* act('Send answer 1', () => upNext() === null && shown().includes(MERGE.item.why), 'The user’s own approved change comes last');
+  yield* act('Send answer', () => upNext() === null && shown().includes(MERGE.item.why), 'The user’s own approved change comes last');
   assert(sent[1] === KEEP, `The task gets the chosen answer: ${sent[1]}`);
   yield 2200;
 

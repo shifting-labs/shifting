@@ -174,7 +174,8 @@ export type HoldScope = {
   holdButton?: ReactNode;
   /** Its conversation with Home's composer. */
   ask?: CardAsk;
-  timeline?: ReactNode;
+  /** The card's history; a decision card hands it the item that waits on the user, which the history ends in. */
+  timeline?: (now?: ReactNode) => ReactNode;
   part?: (name: string) => PartHold;
   /** Why the card's last action failed, which brought the card back. */
   failed?: string;

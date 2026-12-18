@@ -467,13 +467,13 @@ describe('A question’s options', () => {
     expect(html.match(/Recommended/g)).toHaveLength(1);
   });
 
-  it('are numbered on Home, each over what it means', () => {
+  it('are Slate choices on Home, each over what it means', () => {
     const html = renderToStaticMarkup(<HoldContext.Provider value={{ hold: () => {} }}>
       <Choices options={[{ label: 'Only the recent tables', title: 'Faster, and misses old data' }, options[1]]} label="Which tables?" value={1} recommended={0} disabled={false}
         onChange={() => {}} />
     </HoldContext.Provider>);
-    expect(html).toContain('<span class="home-answer__number">1</span><span class="home-answer__text">Only the recent tables<span class="home-answer__about">Faster, and misses old data</span></span>');
-    expect(html).toMatch(/aria-checked="true" class="home-answer is-picked"><span class="home-answer__number">2</);
+    expect(html).toContain('<span class="slate-choice-title">Only the recent tables</span><span class="slate-choice-desc">Faster, and misses old data</span>');
+    expect(html).toMatch(/aria-checked="true"[^>]*data-checked=""[^>]*><span class="slate-choice-dot" aria-hidden="true"><\/span><span class="slate-choice-body"><span class="slate-choice-title">All tables</);
     expect(html.match(/Recommended/g)).toHaveLength(1);
   });
 });

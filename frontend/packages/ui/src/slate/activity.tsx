@@ -153,9 +153,11 @@ export function AgentLabel({ name, provider, model, effort, icon, className, ...
 }
 
 /** A pull request at a glance; stats it doesn't have are left out rather than shown as zeros. */
-export function PullRequestSummary({ state = 'open', title, number, repo, author, base, head, additions, deletions, files, commits, checks, reviews, href, className, ...props }:
+export function PullRequestSummary({ state = 'open', title, number, repo, author, base, head, additions, deletions, files, commits, checks, reviews, href, onOpen, className, ...props }:
   Omit<ComponentProps<'div'>, 'title'> & { state?: PullState; title: ReactNode; number: number; repo: ReactNode; author?: ReactNode; base: string; head: string;
-    additions?: number; deletions?: number; files?: number; commits?: number; checks?: { passed: number; total: number }; reviews?: ReactNode; href?: string }) {
+    additions?: number; deletions?: number; files?: number; commits?: number; checks?: { passed: number; total: number }; reviews?: ReactNode; href?: string;
+    /** Opens it inside the app, in place of following `href`. */
+    onOpen?: () => void }) {
   const passed = checks !== undefined && checks.passed === checks.total;
   const stats: ReactNode[] = [];
   if (additions !== undefined || deletions !== undefined) stats.push(<li key="diff"><DiffStat additions={additions} deletions={deletions} /></li>);
@@ -168,7 +170,8 @@ export function PullRequestSummary({ state = 'open', title, number, repo, author
   if (reviews !== undefined && reviews !== null) stats.push(<li key="reviews"><Eye aria-hidden="true" /><span>{reviews}</span></li>);
   return <div data-slot="pull-request-summary" className={cn('slate-prs', className)} {...props}>
     <div className="slate-prs-head"><StateBadge state={state} size="sm" />
-      <a className="slate-prs-title" href={href}>{title} <span className="slate-prs-num">#{number}</span></a></div>
+      {onOpen === undefined ? <a className="slate-prs-title" href={href}>{title} <span className="slate-prs-num">#{number}</span></a>
+        : <button type="button" className="slate-prs-title" onClick={onOpen}>{title} <span className="slate-prs-num">#{number}</span></button>}</div>
     <p className="slate-prs-meta">{repo}{author !== undefined
       ? <>{' · '}<span className="slate-prs-author">{author}</span>{state === 'merged' ? ' merged into ' : ' wants to merge into '}</>
       : ' · into '}<code>{base}</code> from <code>{head}</code></p>
@@ -176,11 +179,11 @@ export function PullRequestSummary({ state = 'open', title, number, repo, author
   </div>;
 }
 
-const ChoiceContext = createContext<{ value: string | undefined; set: (value: string) => void } | null>(null);
+const ChoiceContext = createContext<{ value: string | undefined; set: (value: string) => void; disabled: boolean } | null>(null);
 
 /** A single choice between two to four answers; arrow keys move the selection. */
-export function ChoiceGroup({ value, defaultValue, onValueChange, className, children, ...props }:
-  Omit<ComponentProps<'div'>, 'defaultValue'> & { value?: string; defaultValue?: string; onValueChange?: (value: string) => void }) {
+export function ChoiceGroup({ value, defaultValue, onValueChange, disabled = false, className, children, ...props }:
+  Omit<ComponentProps<'div'>, 'defaultValue'> & { value?: string; defaultValue?: string; onValueChange?: (value: string) => void; disabled?: boolean }) {
   const [own, setOwn] = useState(defaultValue);
   const group = useRef<HTMLDivElement>(null);
   const current = value !== undefined ? value : own;
@@ -195,7 +198,7 @@ export function ChoiceGroup({ value, defaultValue, onValueChange, className, chi
     const next = items[(index + step + items.length) % items.length];
     next.focus(); next.click();
   };
-  return <ChoiceContext.Provider value={{ value: current, set }}>
+  return <ChoiceContext.Provider value={{ value: current, set, disabled }}>
     <div ref={group} role="radiogroup" data-slot="choice-group" className={cn('slate-choices', className)} onKeyDown={move} {...props}>{children}</div>
   </ChoiceContext.Provider>;
 }
@@ -203,12 +206,11 @@ export function ChoiceGroup({ value, defaultValue, onValueChange, className, chi
 export function Choice({ value, title, description, badge, className }: { value: string; title: ReactNode; description?: ReactNode; badge?: ReactNode; className?: string }) {
   const group = useContext(ChoiceContext);
   const on = group?.value === value;
-  return <div role="radio" aria-checked={on} tabIndex={on || group?.value === undefined ? 0 : -1} data-slot="choice" data-checked={on ? '' : undefined}
-    className={cn('slate-choice', className)} onClick={() => group?.set(value)}
-    onKeyDown={event => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); group?.set(value); } }}>
+  return <button type="button" role="radio" aria-checked={on} tabIndex={on || group?.value === undefined ? 0 : -1} data-slot="choice" data-checked={on ? '' : undefined}
+    disabled={group?.disabled} className={cn('slate-choice', className)} onClick={() => group?.set(value)}>
     <span className="slate-choice-dot" aria-hidden="true" />
     <span className="slate-choice-body"><span className="slate-choice-title">{title}</span>
       {description !== undefined && <span className="slate-choice-desc">{description}</span>}</span>
     {badge !== undefined && <span className="slate-choice-badge">{badge}</span>}
-  </div>;
+  </button>;
 }

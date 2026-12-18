@@ -17,6 +17,8 @@ import { Bot, ChevronDown, ChevronUp, CircleCheck, CircleDot, CircleQuestionMark
 import { Timeline as Rail, TimelineCode, TimelineCommits, TimelineDecision, TimelineDisclosure, TimelineGroup, TimelineItem, TimelineMore, TimelineQuote }
   from '@shifting/ui/slate';
 import Avatar from '../Avatar';
+import { plural } from '@shifting/ui/displayText';
+import { ActivitySection } from './HomeCard';
 import { dayLabel, localDay } from '../assistant/model';
 import { pollVisible } from '../ide/pollVisible';
 import { QUESTION_NOTICE } from '../notices/contracts';
@@ -109,13 +111,24 @@ export function taskContext(rows: TimelineEntry[], selected: DecisionEventDto, s
   });
 }
 
-export function DecisionTimeline({ selected, events, messages, shown = [] }: {
+export function DecisionTimeline({ selected, events, messages, shown = [], now, talking = false }: {
   selected: DecisionEventDto; events: DecisionEventDto[]; messages: ThreadMessage[]; shown?: (string | null | undefined)[];
+  /** On a decision card, the item that waits on the user: the history is open, under its heading, and ends in it. */
+  now?: ReactNode;
+  /** The card's conversation shows in the card itself, so its messages stay out of the history while it does. */
+  talking?: boolean;
 }) {
   const talk = conversation(selected, messages);
   const failed = useSaveEvents(talk);
-  const [open] = useFold(selected.work, 'timeline');
+  const [unfolded] = useFold(selected.work, 'timeline');
+  const open = unfolded || now !== undefined;
   const history = useHistory(selected, open);
+  if (now !== undefined) {
+    return <>
+      <Timeline key={selected.id} event={selected} current={[...events, ...(talking ? [] : talk)]} now={now} talking={talking} {...history} />
+      {failed && <p role="status" className="home-fold__note">Couldn’t save the conversation to this timeline.</p>}
+    </>;
+  }
   const context = taskContext(history.saved ?? [], selected, shown);
   return <>
     {context.length > 0 && <dl className="decision-context" aria-label="Task context">
@@ -179,21 +192,27 @@ function Attachment({ value }: { value: EventAttachment }) {
   }
 }
 
-/** Slate's activity rail: oldest first, grouped by day, the last few events with the rest behind Show earlier. */
-function Timeline({ event, current, saved, pullRows, error }: {
-  event: DecisionEventDto; current: TimelineEntry[]; saved: TimelineEntry[] | null; pullRows: TimelineEntry[]; error: boolean;
+/**
+ * Slate's activity rail: oldest first, grouped by day, the last few events with the rest behind Show earlier. On a decision card it is open
+ * under its heading and ends in the item that waits on the user, which stands for the request the card shows.
+ */
+function Timeline({ event, current, saved, pullRows, error, now, talking = false }: {
+  event: DecisionEventDto; current: TimelineEntry[]; saved: TimelineEntry[] | null; pullRows: TimelineEntry[]; error: boolean; now?: ReactNode; talking?: boolean;
 }) {
-  const [limit, setLimit] = useState(8);
+  // A decision card keeps its answer near its question.
+  const [limit, setLimit] = useState(now === undefined ? 8 : 6);
   const activity = useTaskActivity(event);
-  const entries = timelineRows([...current, ...(saved ?? []), ...pullRows, ...activity.rows]);
-  const active = new Set(current.filter(row => !row.id.startsWith('talk:')).map(row => row.id));
+  const entries = timelineRows([...current, ...(saved ?? []), ...pullRows, ...activity.rows])
+    .filter(row => now === undefined || (row.id !== event.id && !(talking && row.id.startsWith('talk:'))));
+  const active = new Set(now !== undefined ? [] : current.filter(row => !row.id.startsWith('talk:')).map(row => row.id));
   const shown = entries.slice(0, limit).reverse();
   const hidden = entries.length - shown.length;
   const earlier = hidden > 0 ? () => setLimit(size => size + 24) : activity.earlier ?? undefined;
-  return <>
+  const notes = <>
     {((saved === null && !error) || activity.loading) && <p role="status" className="home-fold__note">Loading history…</p>}
     {(error || activity.error) && <p role="status" className="home-fold__note">Some history couldn’t be loaded.</p>}
-    <Rail className="decision-timeline" aria-label="Activity, oldest first">
+  </>;
+  const items = <>
       {earlier !== undefined && <TimelineMore count={hidden} onClick={earlier}>{hidden > 0 ? undefined : 'Show earlier events'}</TimelineMore>}
       {shown.flatMap((row, index) => {
         const day = localDay(row.at);
@@ -206,7 +225,17 @@ function Timeline({ event, current, saved, pullRows, error }: {
         </TimelineItem>;
         return index === 0 || day !== localDay(shown[index - 1].at) ? [<TimelineGroup key={`day:${day}`} label={dayLabel(day)} />, item] : [item];
       })}
-    </Rail>
+  </>;
+  if (now !== undefined) {
+    // The count is only whole once every page of the task's history is in.
+    const first = entries.at(-1);
+    const meta = first === undefined || activity.earlier != null ? undefined
+      : `Started ${new Date(first.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · ${plural(entries.length, 'event')}`;
+    return <ActivitySection meta={meta} notes={notes}>{items}{now}</ActivitySection>;
+  }
+  return <>
+    {notes}
+    <Rail className="decision-timeline" aria-label="Activity, oldest first">{items}</Rail>
     <FoldEnd item={event.work} name="timeline" label="Hide timeline" />
   </>;
 }
