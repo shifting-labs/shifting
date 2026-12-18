@@ -41,6 +41,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.request.WebRequest;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -98,6 +99,15 @@ public class PullRequestController
 
     /** Empty until a detail read has stored the pull request; an empty body is a pull request with no description. */
     public record StoredDescription(Optional<String> body, Optional<Integer> changedFiles, Optional<Integer> commits) {}
+
+    /** For the Overview's AI summary: what the change does, as Home's read of the pull request stored it, with when it was read. */
+    @GetMapping("/prs/stored/intent")
+    public Optional<StoredIntent> storedIntent(@RequestParam("repo") String repo, @RequestParam("number") int number)
+    {
+        return pullRequests.findRead(repo, number).flatMap(read -> read.intent().map(intent -> new StoredIntent(intent, read.at())));
+    }
+
+    public record StoredIntent(String intent, Instant at) {}
 
     /** For a card on Home, which must neither reach the provider nor mark the pull request viewed. */
     @GetMapping("/prs/stored/threads")

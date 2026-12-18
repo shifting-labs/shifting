@@ -2340,6 +2340,8 @@ function registerIpc(): void {
     backendJson(prUrl('/prs/lookup', repo, number, {}, route)));
   ipcMain.handle('prs:stored:description', (_event, repo: string, number: number, route?: PullRequestRoute) =>
     backendJson(prUrl('/prs/stored/description', repo, number, {}, route)));
+  ipcMain.handle('prs:stored:intent', (_event, repo: string, number: number) =>
+    backendJson(prUrl('/prs/stored/intent', repo, number)));
   ipcMain.handle('prs:stored:threads', (_event, repo: string, number: number, route?: PullRequestRoute) =>
     backendJson(prUrl('/prs/stored/threads', repo, number, {}, route)));
   ipcMain.handle('prs:stored:comments', (_event, repo: string, number: number, route?: PullRequestRoute) =>

@@ -140,6 +140,7 @@ const bridge: Bridge = {
   saveReport: invoke('calendar:report:save'),
   makeStory: invoke('stories:make'),
   findStoredPullRequestDescription: invoke('prs:stored:description'),
+  findStoredPullRequestIntent: invoke('prs:stored:intent'),
   findStoredReviewThreads: invoke('prs:stored:threads'),
   findStoredComments: invoke('prs:stored:comments'),
   setPrMonitored: invoke('prs:monitor'),

@@ -12,13 +12,14 @@
  * limitations under the License.
  */
 import { readPullRequestViewer, usePullRequestBridge, useHostingPresentation, useProviderName } from './PullRequestWorkspace';
-import { shortSha } from '@shifting/ui/displayText';
-import { Button, Prose, Separator, StateBadge, WorkLineage, type WorkLineageNode } from '@shifting/ui/slate';
-import { Check, Copy, Ellipsis, ExternalLink, Eye, GitCommitHorizontal, GitPullRequestDraft, Link, LoaderCircle, Pencil, Quote, Tag } from 'lucide-react';
+import { Button, Prose, Separator, StateBadge, Timeline as EventRail, TimelineCode, TimelineCommits, TimelineItem as EventItem, WorkLineage, type TimelineTone,
+  type WorkLineageNode } from '@shifting/ui/slate';
+import { Bot, Check, CircleCheck, CircleDot, Copy, Ellipsis, ExternalLink, Eye, FileDiff, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed,
+  GitPullRequestDraft, Link, LoaderCircle, Milestone, Pencil, Quote, Sparkle, Tag, UserRound } from 'lucide-react';
 import Toast from '../Toast';
 import { errorMessage } from '../errorMessage';
 import { useAsyncAction } from '../useAsyncAction';
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react';
 import type { TaskDiscussionDto } from '../agents/discussions/contracts';
 import { PullSplitMarks } from '../agents/LinkedWorkspaceWork';
 import CopyLinkButton from '@shifting/ui/CopyLinkButton';
@@ -30,7 +31,7 @@ import { recordAttentionAction } from '../home/useAttentionVisit';
 import { MoreMenu, type MoreChoice } from '../home/MoreMenu';
 import { useLearnFromPull } from '../memory/useLearnFromPull';
 import { useReplayReview } from '../memory/useReplayReview';
-import { relativeTime } from '@shifting/ui/relativeTime';
+import { ago, relativeTime } from '@shifting/ui/relativeTime';
 import Avatar from '../Avatar';
 import type {
   Bridge,
@@ -209,23 +210,29 @@ export default function PullOverview({ pr, detail, numberInHeader = false, contr
         </div>
       )}
 
+      <PullSummary key={`${detail.repo.toLowerCase()}#${detail.number}`} repo={detail.repo} number={detail.number} />
+
       <section className="pr-timeline" aria-label="Pull request activity">
         {epic !== null && <PullRequestEpicCard value={epic} />}
         <DescriptionCard pr={pr} detail={detail}
           onDetailUpdate={onDetailUpdate}
           onQuote={quote} />
-        {timeline.map(item => item.kind === 'local' && localReview !== undefined ? (
-          <div className="pr-timeline__slot" key={item.key}>
-            <LocalReviewThreadCard {...localReview} thread={item.thread} />
-          </div>
-        ) : item.kind === 'remote' ? (
-          <div className="pr-timeline__slot" key={item.key}
-            id={item.activities[0].remoteId === null ? undefined : `pr-activity-${item.activities[0].remoteId}`}>
-            <TimelineItem activities={item.activities} viewerLogin={viewerLogin} privateThreads={privateThreads}
-              pr={pr} headRef={detail.headRef ?? pr.headRef} workspaceId={contributorsWorkspaceId} onDetailUpdate={onDetailUpdate}
-              onQuote={quote} />
-          </div>
-        ) : null)}
+        {onRails(timeline.flatMap(item => {
+          if (item.kind === 'local') {
+            return localReview === undefined ? [] : [{ line: false, node: <div className="pr-timeline__slot" key={item.key}>
+              <LocalReviewThreadCard {...localReview} thread={item.thread} />
+            </div> }];
+          }
+          const anchor = item.activities[0].remoteId === null ? undefined : `pr-activity-${item.activities[0].remoteId}`;
+          const line = hasLine(item.activities);
+          return [
+            ...line ? [{ line: true, node: <ActivityLine key={item.key} id={anchor} activities={item.activities} headRef={detail.headRef ?? pr.headRef} pr={pr} /> }] : [],
+            ...hasCards(item.activities) ? [{ line: false, node: <div className="pr-timeline__slot" key={`${item.key}:cards`} id={line ? undefined : anchor}>
+              <TimelineItem activities={item.activities} viewerLogin={viewerLogin} privateThreads={privateThreads}
+                pr={pr} workspaceId={contributorsWorkspaceId} onDetailUpdate={onDetailUpdate} onQuote={quote} />
+            </div> }] : [],
+          ];
+        }))}
         <MergeBox pr={pr} detail={detail} onRefresh={onRefresh} onDetailUpdate={onDetailUpdate} conflictFix={conflictFix === undefined ? undefined : { ...conflictFix, authored }} />
       </section>
       <DiscussionComposer
@@ -392,6 +399,37 @@ function PullTitle({ pr, detail, number, onDetailUpdate }: {
   </div>;
 }
 
+/** What the change does, from the read Home already made of the pull request; reaches neither the host nor a model. */
+function PullSummary({ repo, number }: { repo: string; number: number }) {
+  const bridge = usePullRequestBridge();
+  const [summary, setSummary] = useState<StoredIntent | null>(null);
+  useEffect(() => {
+    let live = true;
+    Promise.resolve().then(() => bridge.findStoredPullRequestIntent(repo, number))
+      .then(found => { if (live) setSummary(found); })
+      .catch(() => { /* Without a read the page simply has no summary. */ });
+    return () => { live = false; };
+  }, [bridge, number, repo]);
+  return <PullSummaryCard summary={summary} />;
+}
+
+type StoredIntent = Awaited<ReturnType<Bridge['findStoredPullRequestIntent']>>;
+
+/** Slate's AI summary Card; nothing without a stored intent. */
+export function PullSummaryCard({ summary }: { summary: StoredIntent }) {
+  if (summary === null) return null;
+  return (
+    <section className="pr-ai-summary" aria-label="AI summary">
+      <header>
+        <Sparkle aria-hidden="true" />
+        AI summary
+        <time dateTime={summary.at} title={summary.at}>Read {ago(summary.at)}</time>
+      </header>
+      <p>{summary.intent}</p>
+    </section>
+  );
+}
+
 function DescriptionCard({ pr, detail, onDetailUpdate, onQuote }: {
   pr: PullRequestDto;
   detail: PullRequestDetailDto;
@@ -520,18 +558,18 @@ function DescriptionCard({ pr, detail, onDetailUpdate, onQuote }: {
   );
 }
 
-export function TimelineItem({ activities, viewerLogin, privateThreads, pr, headRef, workspaceId, onDetailUpdate, onQuote }: {
+/** A group's cards: a comment, a review's words and inline threads, or a review thread. Whatever else it holds is its ActivityLine. */
+export function TimelineItem({ activities, viewerLogin, privateThreads, pr, workspaceId, onDetailUpdate, onQuote }: {
   activities: Activity[];
   viewerLogin?: string;
   privateThreads?: PrivateThreads;
   pr: PullRequestDto;
-  headRef: string | null;
   workspaceId?: string;
   onDetailUpdate: PullDetailUpdater;
   onQuote?: (body: string) => void;
 }) {
   const activity = activities[0];
-  if (activity.eventType === 'reviewed' && activities.some(item => item.eventType === 'review_thread')) {
+  if (hasThreads(activities)) {
     return <ReviewGroup activities={activities} viewerLogin={viewerLogin} privateThreads={privateThreads} pr={pr} workspaceId={workspaceId}
       onDetailUpdate={onDetailUpdate} onQuote={onQuote} />;
   }
@@ -543,8 +581,39 @@ export function TimelineItem({ activities, viewerLogin, privateThreads, pr, head
     return <CommentCard activity={activity} viewerLogin={viewerLogin} privateThreads={privateThreads} pr={pr}
       onDetailUpdate={onDetailUpdate} onQuote={onQuote} />;
   }
-  if (activity.eventType === 'committed') return <CommitEvent activity={activity} />;
-  return <CompactEvent activities={activities} headRef={headRef} pr={pr} />;
+  return null;
+}
+
+const hasThreads = (activities: Activity[]) => activities[0].eventType === 'reviewed' && activities.some(item => item.eventType === 'review_thread');
+
+/** Words stay cards. A review without words is its verdict, a line on the rail like every other event; one with inline threads heads them with its line. */
+function hasLine(activities: Activity[]) {
+  const [first] = activities;
+  return first.eventType === 'reviewed' ? hasThreads(activities) || !first.body?.trim() : first.eventType !== 'commented' && first.eventType !== 'review_thread';
+}
+
+function hasCards(activities: Activity[]) {
+  const [first] = activities;
+  return first.eventType === 'commented' || first.eventType === 'review_thread' || (first.eventType === 'reviewed' && (hasThreads(activities) || Boolean(first.body?.trim())));
+}
+
+/** Lays each run of lines on one Slate rail between the cards. */
+function onRails(entries: { line: boolean; node: ReactElement }[]): ReactNode[] {
+  const laid: ReactNode[] = [];
+  let run: ReactElement[] = [];
+  const close = () => {
+    if (run.length > 0) laid.push(<EventRail className="pr-events" key={`rail:${run[0].key}`}>{run}</EventRail>);
+    run = [];
+  };
+  for (const entry of entries) {
+    if (entry.line) run.push(entry.node);
+    else {
+      close();
+      laid.push(entry.node);
+    }
+  }
+  close();
+  return laid;
 }
 
 export function groupTimelineActivities(activities: Activity[]) {
@@ -592,7 +661,8 @@ function canGroupTimelineEvents(previous: Activity, activity: Activity) {
       || activity.actor !== previous.actor) {
     return false;
   }
-  if (activity.eventType === 'head_ref_force_pushed') return true;
+  // A run of one author's commits is one line with its commit list.
+  if (activity.eventType === 'head_ref_force_pushed' || activity.eventType === 'committed') return true;
   if (activity.eventType !== 'review_requested' && !LABEL_EVENT_TYPES.has(activity.eventType)) return false;
   const previousTime = Date.parse(previous.timestamp ?? '');
   const activityTime = Date.parse(activity.timestamp ?? '');
@@ -609,22 +679,77 @@ function isVisibleTimelineActivity(activity: Activity, threadsByReview: Map<numb
     && (activity.remoteId === null || !threadsByReview.has(activity.remoteId)));
 }
 
-function CommitEvent({ activity }: { activity: Activity }) {
+/**
+ * One of the small events as Slate's timeline draws it: the event's icon on the rail, who did what to which with the person's avatar
+ * before their name, the time, and at most one attachment under it.
+ */
+function ActivityLine({ id, activities, headRef, pr }: { id?: string; activities: Activity[]; headRef: string | null; pr: PullRequestDto }) {
+  const { server } = useHostingPresentation();
+  const activity = activities[0];
   const { payload } = activity;
+  const commits = activity.eventType === 'committed';
+  const login = commits ? activity.actor : displayActor(activity.actor || 'github');
+  const actor = login ? <>
+    {/* Without a GitHub user a commit's actor is the git author's name, which has no profile to open. */}
+    {!commits || payload.actorAvatarUrl ? <UserAvatar login={login} avatarUrl={payload.actorAvatarUrl} size={20} showLogin /> : <><Avatar login={login} size={20} />{login}</>}
+    {payload.actorBot && <> <span className="pr-bot">Bot</span></>}
+  </> : undefined;
+  let action: ReactNode;
+  let attachment: ReactNode = null;
+  if (commits) {
+    const verb = activities.length === 1 ? 'committed' : `added ${activities.length} commits`;
+    action = login ? verb : verb.charAt(0).toUpperCase() + verb.slice(1);
+    attachment = <TimelineCommits commits={activities.map(commit => ({ sha: commit.payload.commitSha ?? '',
+      message: commit.payload.commitMessage?.split('\n')[0] ?? 'Committed' }))} />;
+  }
+  else if (activity.eventType === 'reviewed') action = <>reviewed {reviewBadge(payload)}</>;
+  else {
+    action = eventText(activity, activities, headRef, server?.webBaseUrl ?? 'https://github.com');
+    if (activity.eventType === 'removed_from_merge_queue') attachment = <MergeQueueRemoval activity={activity} repo={pr.repo} number={pr.number} />;
+  }
+  const [icon, tone] = eventIcon(activity);
   return (
-    <div className="pr-commit-event">
-      <span aria-hidden="true"><GitCommitHorizontal size={14} aria-hidden="true" /></span>
-      <div>
-        {/* Without a GitHub user the actor is the git author's name, which has no profile to open. */}
-        {activity.actor && (payload.actorAvatarUrl
-          ? <UserAvatar login={activity.actor} avatarUrl={payload.actorAvatarUrl} size={20} />
-          : <Avatar login={activity.actor} size={20} />)}
-        {payload.commitMessage?.split('\n')[0] ?? 'Committed'}
-        {payload.commitSha && <code>{shortSha(payload.commitSha)}</code>}
-        <time> · {relativeTime(activity.timestamp)}</time>
-      </div>
-    </div>
+    <EventItem id={id} icon={icon} tone={tone} actor={actor} action={action}
+      time={activity.timestamp ? relativeTime(activity.timestamp) : undefined} dateTime={activity.timestamp ?? undefined}>
+      {attachment}
+    </EventItem>
   );
+}
+
+/** The node of an event's line; tone only for outcomes, as Slate's timeline uses it. */
+function eventIcon({ eventType, payload }: Activity): [ReactNode, TimelineTone] {
+  switch (eventType) {
+    case 'committed': return [<GitCommitHorizontal />, 'neutral'];
+    case 'reviewed': switch (payload.state?.toUpperCase()) {
+      // Like its badge, an approval from someone who cannot push stays grey.
+      case 'APPROVED': return [<CircleCheck />, payload.authorCanPush === false ? 'neutral' : 'success'];
+      case 'CHANGES_REQUESTED': return [<FileDiff />, 'destructive'];
+      default: return [<Eye />, 'neutral'];
+    }
+    case 'review_requested':
+    case 'review_request_removed': return [<Eye />, 'neutral'];
+    case 'labeled':
+    case 'unlabeled': return [<Tag />, 'neutral'];
+    case 'renamed': return [<Pencil />, 'neutral'];
+    case 'cross-referenced': return [<Link />, 'neutral'];
+    case 'assigned':
+    case 'unassigned': return [<UserRound />, 'neutral'];
+    case 'milestoned':
+    case 'demilestoned': return [<Milestone />, 'neutral'];
+    case 'head_ref_force_pushed':
+    case 'head_ref_deleted': return [<GitBranch />, 'neutral'];
+    case 'added_to_merge_queue':
+    case 'removed_from_merge_queue':
+    case 'auto_merge_enabled':
+    case 'auto_rebase_enabled':
+    case 'auto_squash_enabled':
+    case 'auto_merge_disabled': return [<GitMerge />, 'neutral'];
+    case 'merged': return [<GitMerge />, 'merged'];
+    case 'closed': return [<GitPullRequestClosed />, 'destructive'];
+    case 'reopened': return [<GitPullRequest />, 'success'];
+    case 'ci_autofix': return [<Bot />, 'neutral'];
+    default: return [<CircleDot />, 'neutral'];
+  }
 }
 
 function CommentCard({ activity, viewerLogin, privateThreads, pr, onDetailUpdate, onQuote }: {
@@ -706,18 +831,8 @@ function ReviewGroup({ activities, viewerLogin, privateThreads, pr, workspaceId,
   onQuote?: (body: string) => void;
 }) {
   const review = activities[0];
-  const actor = displayActor(review.actor || 'github');
-  const badge = reviewBadge(review.payload);
   return (
     <section className="pr-review-group">
-      <div className="pr-review-group__summary">
-        <span className="pr-review-group__marker" aria-hidden="true"><ReviewIcon /></span>
-        <UserAvatar login={actor} avatarUrl={review.payload.actorAvatarUrl} size={24} showLogin />
-        {review.payload.actorBot && <span className="pr-bot-badge">Bot</span>}
-        <span>reviewed</span>
-        <time>{relativeTime(review.timestamp)}</time>
-        {badge}
-      </div>
       {review.body?.trim() && (
         <CommentCard activity={review} viewerLogin={viewerLogin} privateThreads={privateThreads} pr={pr} onDetailUpdate={onDetailUpdate} onQuote={onQuote} />
       )}
@@ -1131,63 +1246,13 @@ export function reviewThreadSuggestion(payload: PullTimelinePayloadDto): Suggest
   };
 }
 
-function CompactEvent({ activities, headRef, pr }: { activities: Activity[]; headRef: string | null; pr: PullRequestDto }) {
-  const { server } = useHostingPresentation();
-  const webBaseUrl = server?.webBaseUrl ?? 'https://github.com';
-  const activity = activities[0];
-  const { payload } = activity;
-  const actor = displayActor(activity.actor || 'github');
-  if (activity.eventType === 'review_requested') {
-    return (
-      <div className="pr-review-group__summary">
-        <span className="pr-review-group__marker" aria-hidden="true"><ReviewIcon /></span>
-        <UserAvatar login={actor} avatarUrl={payload.actorAvatarUrl} size={24} showLogin />
-        {payload.actorBot && <span className="pr-bot">Bot</span>}
-        <span>{eventText(activity, activities, headRef, webBaseUrl)}</span>
-        <time dateTime={activity.timestamp ?? undefined}>{relativeTime(activity.timestamp, { style: 'long' })}</time>
-      </div>
-    );
-  }
-  if (LABEL_EVENT_TYPES.has(activity.eventType)) {
-    return (
-      <div className="pr-event pr-label-event">
-        <span className="pr-label-event__marker" aria-hidden="true"><Tag size={16} aria-hidden="true" /></span>
-        <div className="pr-label-event__content">
-          <span className="pr-label-event__actor">
-            <UserAvatar login={actor} avatarUrl={payload.actorAvatarUrl} size={24} showLogin />
-            {payload.actorBot && <span className="pr-bot">Bot</span>}
-          </span>
-          <span>{activity.eventType === 'labeled' ? 'added' : 'removed'}</span>
-          <span className="pr-label-event__labels">
-            {activities.map(labelActivity => (
-              <LabelBadge name={labelActivity.payload.label ?? 'label'} color={labelActivity.payload.labelColor}
-                key={labelActivity.remoteId ?? labelActivity.payload.label} />
-            ))}
-          </span>
-          {activities.length > 1 && <span>labels</span>}
-          <time>· {relativeTime(activity.timestamp)}</time>
-        </div>
-      </div>
-    );
-  }
-  return (
-    <div className="pr-event pr-actor-event">
-      <UserAvatar login={actor} avatarUrl={payload.actorAvatarUrl} size={24} showLogin />
-      <div>
-        {payload.actorBot && <span className="pr-bot">Bot</span>}{' '}
-        <span>{eventText(activity, activities, headRef, webBaseUrl)}</span>
-        <time> · {relativeTime(activity.timestamp)}</time>
-        {activity.eventType === 'removed_from_merge_queue' && <MergeQueueRemoval activity={activity} repo={pr.repo} number={pr.number} />}
-      </div>
-    </div>
-  );
-}
-
 function eventText(activity: Activity, activities: Activity[], headRef: string | null, webBaseUrl: string) {
   const p = activity.payload;
   switch (activity.eventType) {
-    case 'labeled': return <>added <LabelBadge name={p.label ?? 'label'} color={p.labelColor} /></>;
-    case 'unlabeled': return <>removed <LabelBadge name={p.label ?? 'label'} color={p.labelColor} /></>;
+    case 'labeled':
+    case 'unlabeled': return <>{activity.eventType === 'labeled' ? 'added' : 'removed'}{activities.map(label =>
+      <Fragment key={label.remoteId ?? label.payload.label}>{' '}<LabelBadge name={label.payload.label ?? 'label'} color={label.payload.labelColor} /></Fragment>)}
+      {activities.length > 1 && ' labels'}</>;
     case 'renamed': return <>changed the title from <del>{p.renameFrom}</del> to <strong>{p.renameTo}</strong></>;
     case 'cross-referenced': return <>mentioned this in <GitHubReferenceLink href={p.sourceUrl}>{p.sourceTitle ?? `#${p.sourceNumber ?? ''}`}</GitHubReferenceLink></>;
     case 'review_requested': {
@@ -1217,7 +1282,7 @@ function eventText(activity: Activity, activities: Activity[], headRef: string |
     case 'auto_squash_enabled': return <>enabled merge when ready</>;
     case 'auto_merge_disabled': return <>cancelled merge when ready</>;
     case 'head_ref_force_pushed': return <>force-pushed the head branch{activities.length > 1 ? ` ${activities.length} times` : ''}</>;
-    case 'head_ref_deleted': return <>deleted the {headRef ? <code>{headRef}</code> : 'head'} branch</>;
+    case 'head_ref_deleted': return <>deleted the {headRef ? <TimelineCode>{headRef}</TimelineCode> : 'head'} branch</>;
     case 'convert_to_draft': return <>converted this pull request to draft</>;
     case 'ready_for_review': return <>marked this pull request ready for review</>;
     case 'closed': return <>closed this</>;
@@ -1476,8 +1541,4 @@ function focusComposer(textarea: RefObject<HTMLTextAreaElement | null>): void {
     textarea.current?.focus();
     textarea.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   });
-}
-
-function ReviewIcon() {
-  return <Eye size={16} aria-hidden="true" />;
 }

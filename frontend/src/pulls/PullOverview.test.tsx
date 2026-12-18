@@ -18,7 +18,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { InlineReviewCommentDto, PullRequestDetailDto, PullRequestDto, PullTimelineCommentDto, PullTimelinePayloadDto } from '../types';
 import MarkdownBody, { markdownBlocks } from './MarkdownBody';
 import { canSubmitReview, EMPTY_TIMELINE_PAYLOAD as emptyPayload, isReviewRequestedForViewer, remotePullRequest } from './model';
-import PullOverview, { appendQuotedReply, canUpdateComment, commentedCodeLines, CommentEditor, groupTimelineActivities, overviewActions, useDraftToggle, isViewerComment, ReviewThread, reviewThreadSuggestion, submitPullRequestComment, threadCodeLines, updateReviewThreadResolution } from './PullOverview';
+import PullOverview, { appendQuotedReply, canUpdateComment, commentedCodeLines, CommentEditor, groupTimelineActivities, overviewActions, PullSummaryCard, useDraftToggle, isViewerComment, ReviewThread, reviewThreadSuggestion, submitPullRequestComment, threadCodeLines, updateReviewThreadResolution } from './PullOverview';
 import { applyViewerReaction, nextViewerReaction, submitPullReaction } from './PullReactions';
 import { displayedMetadataPickerOptions, MAX_UNSELECTED_PEOPLE_PICKER_OPTIONS, MetadataPicker, peoplePickerCandidates } from './PullMetadata';
 import MergeBox, { checkJobId, hasMergeConflicts, isAutoMergeEnabled, mergeAction, unresolvedReviewCount } from './MergeBox';
@@ -358,8 +358,9 @@ describe('PullOverview', () => {
     ];
 
     const commits = renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={value} onRefresh={async () => {}} />)
-      .split('class="pr-commit-event"').slice(1);
+      .split('data-slot="timeline-item"').slice(1);
 
+    expect(commits).toHaveLength(2);
     expect(commits[0]).toContain('aria-label="Open carol&#x27;s GitHub profile"');
     expect(commits[0]).toContain('src="https://avatars.example.com/carol"');
     expect(commits[1]).not.toContain('user-avatar-trigger');
@@ -637,15 +638,50 @@ describe('PullOverview', () => {
       .toEqual(['committed', 'head_ref_force_pushed']);
     expect(groupTimelineActivities(value.recentActivity)[1]).toHaveLength(2);
     expect(html).toContain('Retry storage writes');
-    expect(html).toContain('<code>4f81d31</code>');
+    expect(html).toContain('<code class="slate-tl-sha">4f81d31</code>');
+    expect(html.replace(/<[^>]+>/g, '')).toContain('Yuri Ebbing committed');
     expect(html).toContain('force-pushed the head branch 2 times');
     expect(html.match(/force-pushed the head branch/g)).toHaveLength(1);
     expect(html.indexOf('Retry storage writes')).toBeLessThan(html.indexOf('force-pushed the head branch'));
   });
 
+  it('lists one author\'s run of commits on one line under its commit list', () => {
+    const value = detail();
+    value.recentActivity = [
+      timelineActivity({ actor: 'alice', eventType: 'committed', timestamp: '2026-08-20T10:00:00Z', remoteId: null }, { commitSha: 'aaaaaaa1', commitMessage: 'First\n\nBody' }),
+      timelineActivity({ actor: 'alice', eventType: 'committed', timestamp: '2026-08-20T10:01:00Z', remoteId: null }, { commitSha: 'bbbbbbb2', commitMessage: 'Second' }),
+      timelineActivity({ actor: 'bob', eventType: 'committed', timestamp: '2026-08-20T10:02:00Z', remoteId: null }, { commitSha: 'ccccccc3', commitMessage: 'Third' }),
+    ];
+
+    const lines = renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={value} onRefresh={async () => {}} />)
+      .split('data-slot="timeline-item"').slice(1).map(line => line.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '));
+
+    expect(groupTimelineActivities(value.recentActivity).map(group => group.length)).toEqual([2, 1]);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain('alice added 2 commits');
+    expect(lines[0]).toContain('aaaaaaa First bbbbbbb Second');
+    expect(lines[0]).not.toContain('Body');
+    expect(lines[1]).toContain('bob committed');
+    expect(lines[1]).toContain('ccccccc Third');
+  });
+
+  it('shows the stored AI summary in Slate\'s card, and nothing without one', () => {
+    const html = renderToStaticMarkup(<PullSummaryCard summary={{ intent: 'Retries storage writes so a brief outage no longer fails the upload.',
+      at: new Date(Date.now() - 3 * 3_600_000).toISOString() }} />);
+
+    expect(html).toContain('<section class="pr-ai-summary" aria-label="AI summary">');
+    expect(html).toContain('lucide-sparkle');
+    expect(html).toContain('AI summary');
+    expect(html).toContain('>Read 3h ago</time>');
+    expect(html).toContain('<p>Retries storage writes so a brief outage no longer fails the upload.</p>');
+    expect(renderToStaticMarkup(<PullSummaryCard summary={null} />)).toBe('');
+    // The overview reads the summary after it is drawn, so it starts without one.
+    expect(renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={detail()} onRefresh={async () => {}} />)).not.toContain('pr-ai-summary');
+  });
+
   it.each([
-    ['feature/credential-refresh', 'stale-branch', 'deleted the <code>feature/credential-refresh</code> branch'],
-    [null, 'feature/overview', 'deleted the <code>feature/overview</code> branch'],
+    ['feature/credential-refresh', 'stale-branch', 'deleted the <code data-slot="timeline-code" class="slate-tl-code">feature/credential-refresh</code> branch'],
+    [null, 'feature/overview', 'deleted the <code data-slot="timeline-code" class="slate-tl-code">feature/overview</code> branch'],
     [null, null, 'deleted the head branch'],
   ])('names the deleted head branch from detail %s and summary %s', (headRef, summaryHeadRef, expected) => {
     const value = detail();
@@ -677,9 +713,10 @@ describe('PullOverview', () => {
     expect(html.match(/requested a review from/g)).toHaveLength(1);
     expect(html.replace(/<[^>]+>/g, '')).toContain('requested a review from dale, ezra-b, mwade77 and 1 other reviewer');
     expect(html).not.toContain('wren-d');
-    expect(html).toContain('class="pr-review-group__marker"');
-    expect(html).toContain('<time dateTime="2026-09-02T12:03:15Z">15 hours ago</time>');
-    expect(html).not.toContain('· 15 hours ago');
+    expect(html.match(/data-slot="timeline-item"/g)).toHaveLength(1);
+    expect(html).toContain('lucide-eye');
+    expect(html).toContain('<time class="slate-tl-time" dateTime="2026-09-02T12:03:15Z" title="2026-09-02T12:03:15Z">15h ago</time>');
+    expect(html).not.toContain('· 15h ago');
 
     expect(groupTimelineActivities([...value.recentActivity, {
       ...value.recentActivity[3],
@@ -775,11 +812,12 @@ describe('PullOverview', () => {
 
     expect(groups).toHaveLength(2);
     expect(groups[0].map(activity => activity.payload.label)).toEqual(['snowflake', 'clickhouse']);
-    expect(html.match(/class="pr-event pr-label-event"/g)).toHaveLength(1);
-    expect(html).toContain('class="pr-label-event__marker"');
-    expect(html).toContain('snowflake');
-    expect(html).toContain('clickhouse');
-    expect(html).toContain('<span>labels</span>');
+    const lines = html.split('data-slot="timeline-item"').slice(1);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain('lucide-tag');
+    expect(lines[0]).toContain('<span class="pr-bot">Bot</span>');
+    expect(lines[0].replace(/<[^>]+>/g, '')).toContain('github-actions Bot added snowflake clickhouse labels');
+    expect(lines[1]).toContain('changed the title from');
   });
 
   it('names the assignee in assignment events', () => {
@@ -1109,9 +1147,13 @@ describe('PullOverview', () => {
 
     expect(html).not.toContain('Reviewed these changes.');
     expect(html).not.toContain('fion-path');
-    expect(html).toContain('ezra-b');
-    expect(html).toContain('Approved');
-    expect(html).toContain('pr-review-event');
+    // The approval without words is its line on the rail, not an empty card.
+    const lines = html.split('data-slot="timeline-item"').slice(1);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('data-tone="success"');
+    expect(lines[0]).toContain('ezra-b');
+    expect(lines[0]).toContain('reviewed <span class="pr-review-badge is-approved">');
+    expect(html).not.toContain('pr-review-event');
   });
 
   it.each([
@@ -1158,7 +1200,8 @@ describe('PullOverview', () => {
     expect(groups).toHaveLength(1);
     expect(groups[0].map(activity => activity.eventType)).toEqual(['reviewed', 'review_thread']);
     expect(html).toContain('class="pr-review-group"');
-    expect(html).toContain('contributor</strong></button><span>reviewed</span>');
+    expect(html).toContain('contributor</strong></button></span> <span class="slate-tl-action">reviewed');
+    expect(html.indexOf('id="pr-activity-4925022844"')).toBeLessThan(html.indexOf('class="pr-review-group"'));
     expect(html).toContain('src="https://example.com/contributor.png"');
     expect(html).toContain('RewriteCast.java:R67');
     expect(html).toContain('Can you add a test?');

@@ -159,7 +159,7 @@ function StoredDeskThread({ where, thread, onDesk }: { where: Where; thread: Sto
     <HomeCardActions.Provider value={{ desk: () => ({ onOpen: onDesk, slot: <DeskSlot /> }) }}>
       <Scoped where={where}>
         <div className="home-thread">
-          <TimelineItem activities={[...threads]} pr={pull} viewerLogin={viewer?.login} headRef={pull.headRef} workspaceId={where.workspaceId} onDetailUpdate={onDetailUpdate} />
+          <TimelineItem activities={[...threads]} pr={pull} viewerLogin={viewer?.login} workspaceId={where.workspaceId} onDetailUpdate={onDetailUpdate} />
         </div>
       </Scoped>
     </HomeCardActions.Provider>

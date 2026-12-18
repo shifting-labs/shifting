@@ -2761,6 +2761,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** A stored pull request's description and how many files and commits it has, without reaching the host; null until a detail read stored it. */
   findStoredPullRequestDescription: (repo: string, number: number, route?: PullRequestRoute)
     => Promise<{ body: string | null; changedFiles?: number | null; commits?: number | null }>;
+  /** What the change does and why, as Home's read of the pull request stored it, with when it was read; null until a read has an intent. */
+  findStoredPullRequestIntent: (repo: string, number: number) => Promise<{ intent: string; at: string } | null>;
   /** The review threads a detail read stored, without reaching the host or marking the PR viewed; empty until one did. */
   findStoredReviewThreads: (repo: string, number: number, route?: PullRequestRoute) => Promise<PullRequestDetailDto['recentActivity']>;
   /** The comments and worded reviews on the pull request itself that a detail read stored, without reaching the host or marking it viewed. */

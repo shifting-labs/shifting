@@ -50,6 +50,7 @@ import io.github.shiftinglabs.shifting.core.ci.RerunFailedJobsCommand;
 import io.github.shiftinglabs.shifting.core.domain.DiffCommit;
 import io.github.shiftinglabs.shifting.core.domain.DiffFile;
 import io.github.shiftinglabs.shifting.core.domain.DiffFileContent;
+import io.github.shiftinglabs.shifting.core.domain.EventRead;
 import io.github.shiftinglabs.shifting.core.domain.FetchedPullRequest;
 import io.github.shiftinglabs.shifting.core.domain.HandledAction;
 import io.github.shiftinglabs.shifting.core.domain.InlineReviewComment;
@@ -219,6 +220,7 @@ class TestPullRequestService
     @Mock private WorkspaceMetadataService metadata;
     @Mock private WorkspaceStore workspaces;
     @Mock private RecentTouchRecorder recent;
+    @Mock private EventReadStore reads;
     @Mock private WebServerApplicationContext applicationContext;
     @Mock private WebServer server;
 
@@ -4365,6 +4367,21 @@ class TestPullRequestService
         verify(summaries).fetchSummaries("pat", ImmutableList.of(ref), "me");
     }
 
+    @Test
+    void readsOnePullRequestsStoredReadWithoutReachingTheProvider()
+    {
+        EventRead read = new EventRead("pr:owner/repo#7", REVIEWED_AT, REVIEWED_AT, false, "alice pushed a fix.", "Only informs you.", ImmutableList.of(), 1,
+                Optional.of("Retries storage writes so a brief outage no longer fails the upload."));
+        when(reads.find(ImmutableList.of("pr:owner/repo#7"))).thenReturn(ImmutableMap.of("pr:owner/repo#7", read));
+        when(reads.find(ImmutableList.of("pr:owner/repo#8"))).thenReturn(ImmutableMap.of());
+
+        // The event reader saves reads under the lower-case repository.
+        assertThat(service.findRead("Owner/Repo", 7)).contains(read);
+        assertThat(service.findRead("owner/repo", 8)).isEmpty();
+
+        verifyNoInteractions(gitHub, summaries, connections, requests, store, detailStore);
+    }
+
     private void cacheDetail(StoredPrDetail initial, PrDetailFreshness initialTimes)
     {
         cacheDetail(storedPullRequest(), initial, initialTimes);
@@ -4558,7 +4575,7 @@ class TestPullRequestService
     private PullRequestService newService(Clock clock)
     {
         return new PullRequestService(gitHub, integrations, repositories, store, snapshots, detailStore, viewStateStore, recent, credentialService, connections, requests,
-                workspaceHosting, metadata, workspaces, applicationContext, syncSettings, issues, writeVersion, mock(EventReadStore.class), repositoryIssues, clock);
+                workspaceHosting, metadata, workspaces, applicationContext, syncSettings, issues, writeVersion, reads, repositoryIssues, clock);
     }
 
     private PullRequestService serviceAt(AtomicReference<Instant> now)

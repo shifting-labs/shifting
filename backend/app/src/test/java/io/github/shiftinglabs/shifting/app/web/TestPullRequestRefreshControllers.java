@@ -397,6 +397,40 @@ class TestPullRequestRefreshControllers
     }
 
     @Test
+    void readsTheStoredIntentWithoutRoutingOrRefreshingThePullRequest()
+            throws Exception
+    {
+        PullRequestService pullRequests = pullRequests();
+        PullRequestRefreshService refresh = mock(PullRequestRefreshService.class);
+        Instant read = Instant.parse("2026-11-19T09:00:00Z");
+        EventRead withIntent = new EventRead("pr:owner/repository#12", read, read, false, "alice pushed a fix.", "Only informs you.", ImmutableList.of(), 1,
+                Optional.of("Retries storage writes so a brief outage no longer fails the upload."));
+        when(pullRequests.findRead("owner/repository", 12)).thenReturn(Optional.of(withIntent));
+        // A read made before intents has none.
+        when(pullRequests.findRead("owner/repository", 13)).thenReturn(Optional.of(new EventRead("pr:owner/repository#13", read, read, false,
+                "alice pushed a fix.", "Only informs you.", ImmutableList.of(), 1, Optional.empty())));
+        when(pullRequests.findRead("owner/repository", 14)).thenReturn(Optional.empty());
+        var mvc = routed(new PullRequestController(pullRequests, refresh)).build();
+
+        mvc.perform(get("/prs/stored/intent").queryParam("repo", "owner/repository").queryParam("number", "12"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.intent").value("Retries storage writes so a brief outage no longer fails the upload."))
+                .andExpect(jsonPath("$.at").value(notNullValue()));
+        for (String number : ImmutableList.of("13", "14")) {
+            mvc.perform(get("/prs/stored/intent").queryParam("repo", "owner/repository").queryParam("number", number))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string("null"));
+        }
+
+        verify(pullRequests).findRead("owner/repository", 12);
+        verify(pullRequests).findRead("owner/repository", 13);
+        verify(pullRequests).findRead("owner/repository", 14);
+        verify(pullRequests, never()).prepareRead(any(PullRequestRoute.class), anyString(), anyInt());
+        verifyNoMoreInteractions(ignoreStubs(pullRequests));
+        verifyNoInteractions(refresh);
+    }
+
+    @Test
     void readsCheckLogWithoutRefreshingOrWritingThePullRequest()
             throws Exception
     {

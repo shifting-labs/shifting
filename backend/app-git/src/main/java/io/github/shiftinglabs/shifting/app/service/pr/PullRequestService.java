@@ -452,10 +452,22 @@ public class PullRequestService
     /** What the newest activity on each pull request says, once the app has read it, by pull request id. */
     public Map<Long, EventRead> findReads(List<PullRequest> pullRequests)
     {
-        // The pick ref the event reader saves each read under.
         Map<String, Long> ids = pullRequests.stream()
-                .collect(toImmutableMap(pr -> "pr:" + pr.repo().toLowerCase(Locale.ROOT) + "#" + pr.number(), PullRequest::id, (kept, ignored) -> kept));
+                .collect(toImmutableMap(pr -> readSubject(pr.repo(), pr.number()), PullRequest::id, (kept, ignored) -> kept));
         return reads.find(ids.keySet()).entrySet().stream().collect(toImmutableMap(entry -> ids.get(entry.getKey()), Map.Entry::getValue));
+    }
+
+    /** What the app last read from one pull request's newest activity; reaches neither the provider nor a model. */
+    public Optional<EventRead> findRead(String repo, int number)
+    {
+        String subject = readSubject(repo, number);
+        return Optional.ofNullable(reads.find(ImmutableList.of(subject)).get(subject));
+    }
+
+    /** The pick ref the event reader saves each read under. */
+    private static String readSubject(String repo, int number)
+    {
+        return "pr:" + repo.toLowerCase(Locale.ROOT) + "#" + number;
     }
 
     public Set<Long> findMentioned(List<PullRequest> pullRequests)
