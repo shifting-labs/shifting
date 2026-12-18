@@ -46,6 +46,7 @@ import io.github.shiftinglabs.shifting.app.agent.RunningTask.Kind;
 import io.github.shiftinglabs.shifting.app.agent.RunningTask.Status;
 import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
 import io.github.shiftinglabs.shifting.app.workspace.TaskPullRequestOwnership;
+import io.github.shiftinglabs.shifting.app.workspace.WorkspaceRelationships;
 import io.github.shiftinglabs.shifting.core.cherrypick.CherryPickExecutionStore;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixRun;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixRunId;
@@ -61,6 +62,7 @@ import io.github.shiftinglabs.shifting.core.domain.RecentItemType;
 import io.github.shiftinglabs.shifting.core.domain.RecentReason;
 import io.github.shiftinglabs.shifting.core.domain.RecentTouch;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
+import io.github.shiftinglabs.shifting.core.domain.SlackHandoff;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.hosting.HostingServer;
 import io.github.shiftinglabs.shifting.core.review.AgentReview;
@@ -72,6 +74,7 @@ import io.github.shiftinglabs.shifting.core.store.IssueDevelopmentStore;
 import io.github.shiftinglabs.shifting.core.store.JiraIssueTaskStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
 import io.github.shiftinglabs.shifting.core.store.RecentStore;
+import io.github.shiftinglabs.shifting.core.store.SlackHandoffStore;
 import io.github.shiftinglabs.shifting.core.store.TaskListDetailsStore;
 import io.github.shiftinglabs.shifting.core.store.TaskListDetailsStore.WorkflowPull;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
@@ -125,8 +128,9 @@ class TestRunningTaskReader
     private final ModelSettingsService models = mock(ModelSettingsService.class);
     private final TaskListDetailsStore details = mock(TaskListDetailsStore.class);
     private final RecentStore recent = mock(RecentStore.class);
+    private final SlackHandoffStore handoffs = mock(SlackHandoffStore.class);
     private final RunningTaskReader reader = new RunningTaskReader(workspaces, tasks, turns, approvals, queues, reviews, cherryPicks, ciFixes, pullRequests, ownership,
-            related, issues, jiraIssues, models, details, recent, clock);
+            related, issues, jiraIssues, models, details, recent, handoffs, clock);
 
     @BeforeEach
     void setup()
@@ -639,18 +643,41 @@ class TestRunningTaskReader
         when(jiraIssues.findByTaskId(fix.id().toString())).thenReturn(Optional.of(new JiraIssueTask(fix.id().toString(), "workspace",
                 new JiraIssueSource("jira", "cloud", "10007", "DEMO-7", "https://example.atlassian.net/browse/DEMO-7", "Date docs", "", NOW), "Fix it", NOW)));
 
+        when(handoffs.all()).thenReturn(ImmutableList.of(new SlackHandoff("slack:C1:1.2", fix.id().toString(), Optional.empty(), ImmutableList.of("Which dates fail?"),
+                "Looks into dates before 1970", Optional.empty(), NOW, Optional.empty())));
+
         Map<String, RunningTask> rows = reader.current().stream().collect(ImmutableMap.toImmutableMap(RunningTask::id, row -> row));
         assertThat(rows.get(source.id().toString())).satisfies(row -> {
             assertThat(row.model()).contains("GPT-5.6 Codex");
             assertThat(row.issueNumber()).hasValue(31);
             assertThat(row.jiraKey()).isEmpty();
+            assertThat(row.slack()).isEmpty();
             assertThat(row.waiting()).isTrue();
         });
         assertThat(rows.get(fix.id().toString())).satisfies(row -> {
             assertThat(row.model()).isEmpty();
             assertThat(row.jiraKey()).contains("DEMO-7");
+            assertThat(row.slack()).contains("Looks into dates before 1970");
             assertThat(row.waiting()).isFalse();
         });
+    }
+
+    @Test
+    void aSplitIntoAnotherRepositoryIsStillASubTask()
+    {
+        AgentTask source = task(true);
+        AgentTask port = task(true);
+        when(tasks.listByWorkspace("workspace")).thenReturn(ImmutableList.of(source, port));
+        RelatedWorkspaceWork.Link link = link(source, port, false);
+        when(related.links("workspace")).thenReturn(ImmutableList.of(new RelatedWorkspaceWork.Link(link.sourceTaskId(), link.sourceTurnId(), link.targetTaskId(),
+                link.request(), link.repository(), Optional.of(WorkspaceRelationships.Kind.FORK), link.laneId(), link.defaults(), link.createdAt(), link.failure(),
+                link.suggestedAt(), link.declinedAt(), link.waits(), link.waitEnded())));
+        when(turns.findLatest(ImmutableSet.of(source.id(), port.id())))
+                .thenReturn(ImmutableMap.of(source.id(), turn(source, NOW.minusSeconds(90)), port.id(), turn(port, NOW.minusSeconds(60))));
+
+        assertThat(reader.current()).extracting(RunningTask::id, RunningTask::parentId).containsExactlyInAnyOrder(
+                tuple(source.id().toString(), Optional.empty()),
+                tuple(port.id().toString(), Optional.of(source.id().toString())));
     }
 
     private static RelatedWorkspaceWork.Link link(AgentTask source, AgentTask fix, boolean waits)

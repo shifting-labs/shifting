@@ -21,18 +21,19 @@ import java.util.OptionalInt;
 
 /**
  * A navigable task in the sidebar. Split tasks and tasks on the same pull request share an inactivity deadline
- * ({@code expiresAt}), while {@code endedAt} always names the task's own last finish for its unread dot.
+ * ({@code expiresAt}), while {@code endedAt} always names the task's own last finish for its unread dot. What started it is its
+ * issue, its Jira ticket or the Slack thread handed to it ({@code slack}, the Assistant's one line on what it does).
  */
 public record RunningTask(String id, String workspaceId, String title, String repository, Kind kind, String targetId,
         Status status, Instant startedAt, Optional<Instant> expiresAt, OptionalInt pullRequestNumber, Optional<String> branch, String agent,
-        Optional<String> parentId, Optional<Instant> endedAt, Optional<String> model, OptionalInt issueNumber, Optional<String> jiraKey, boolean waiting,
-        Optional<String> pullRequestTitle)
+        Optional<String> parentId, Optional<Instant> endedAt, Optional<String> model, OptionalInt issueNumber, Optional<String> jiraKey, Optional<String> slack,
+        boolean waiting, Optional<String> pullRequestTitle)
 {
-    RunningTask withFacts(Optional<String> parentId, Optional<Instant> expiresAt, Optional<String> model, OptionalInt issueNumber, Optional<String> jiraKey, boolean waiting,
-            Optional<String> pullRequestTitle)
+    RunningTask withFacts(Optional<String> parentId, Optional<Instant> expiresAt, Optional<String> model, OptionalInt issueNumber, Optional<String> jiraKey,
+            Optional<String> slack, boolean waiting, Optional<String> pullRequestTitle)
     {
         return new RunningTask(id, workspaceId, title, repository, kind, targetId, status, startedAt, expiresAt, pullRequestNumber, branch, agent,
-                parentId, endedAt, model, issueNumber, jiraKey, waiting, pullRequestTitle);
+                parentId, endedAt, model, issueNumber, jiraKey, slack, waiting, pullRequestTitle);
     }
 
     public static String agent(AgentLaneId lane)

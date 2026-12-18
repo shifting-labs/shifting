@@ -201,9 +201,10 @@ describe('Working sidebar', () => {
 
   it('validates the IPC boundary and strips fields outside the sidebar contract', () => {
     expect(parseRunningTasks([{ ...task, runtimePath: '/private/path' }])).toEqual([task]);
+    expect(parseRunningTasks([{ ...task, slack: 'Looks into the failing export' }])[0].slack).toBe('Looks into the failing export');
     for (const input of [null, [{}], [{ ...task, status: 'IDLE' }], [{ ...task, startedAt: 'invalid' }], [{ ...task, expiresAt: 500 }],
       [{ ...task, kind: 'CI_FIX', targetId: 'invalid' }], [{ ...task, pullRequestNumber: 0 }], [{ ...task, branch: ' ' }], [{ ...task, branch: undefined }],
-      [{ ...task, parentId: ' ' }], [{ ...task, issueNumber: 0 }], [{ ...task, endedAt: 'invalid' }], [{ ...task, waiting: undefined }]]) {
+      [{ ...task, parentId: ' ' }], [{ ...task, issueNumber: 0 }], [{ ...task, slack: ' ' }], [{ ...task, endedAt: 'invalid' }], [{ ...task, waiting: undefined }]]) {
       expect(() => parseRunningTasks(input)).toThrow();
     }
   });

@@ -42,6 +42,7 @@ import io.github.shiftinglabs.shifting.core.ci.CiAutofixRun;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixStore;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.RecentTouch;
+import io.github.shiftinglabs.shifting.core.domain.SlackHandoff;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewRunOverview;
@@ -49,6 +50,7 @@ import io.github.shiftinglabs.shifting.core.store.IssueDevelopmentStore;
 import io.github.shiftinglabs.shifting.core.store.JiraIssueTaskStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
 import io.github.shiftinglabs.shifting.core.store.RecentStore;
+import io.github.shiftinglabs.shifting.core.store.SlackHandoffStore;
 import io.github.shiftinglabs.shifting.core.store.TaskListDetailsStore;
 import io.github.shiftinglabs.shifting.core.store.TaskListDetailsStore.WorkflowPull;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
@@ -100,12 +102,13 @@ public class RunningTaskReader
     private final ModelSettingsService models;
     private final TaskListDetailsStore details;
     private final RecentStore recent;
+    private final SlackHandoffStore handoffs;
     private final Clock clock;
 
     public RunningTaskReader(WorkspaceStore workspaces, AgentTaskStore tasks, AgentTurnStore turns, AgentApprovalStore approvals, QueuedInputStore queues,
             AgentReviewStore reviews, CherryPickExecutionStore cherryPicks, CiAutofixStore ciFixes, PullRequestStore pullRequests, TaskPullRequestOwnership ownership,
             RelatedWorkspaceWork related, IssueDevelopmentStore issues, JiraIssueTaskStore jiraIssues, ModelSettingsService models,
-            TaskListDetailsStore details, RecentStore recent, Clock clock)
+            TaskListDetailsStore details, RecentStore recent, SlackHandoffStore handoffs, Clock clock)
     {
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
@@ -123,6 +126,7 @@ public class RunningTaskReader
         this.models = requireNonNull(models, "models is null");
         this.details = requireNonNull(details, "details is null");
         this.recent = requireNonNull(recent, "recent is null");
+        this.handoffs = requireNonNull(handoffs, "handoffs is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -140,7 +144,8 @@ public class RunningTaskReader
         Map<String, String> parents = new HashMap<>();
         Set<String> waitingForMerge = new HashSet<>();
         for (Workspace workspace : retained) {
-            related.links(workspace.id()).stream().filter(link -> link.kind().isEmpty()).forEach(link -> parents.put(link.targetTaskId(), link.sourceTaskId()));
+            // A split into another repository is still a sub-task of the task that started it.
+            related.links(workspace.id()).forEach(link -> parents.put(link.targetTaskId(), link.sourceTaskId()));
             related.waiting(workspace.id()).forEach(link -> waitingForMerge.add(link.sourceTaskId()));
         }
         List<Group> groups = groups(retained, parents, pinned, pulls, since, now);
@@ -148,6 +153,8 @@ public class RunningTaskReader
         Map<TaskId, AgentTurn> latest = turns.findLatest(ids);
         Set<String> waitingTurns = approvals.listPending().stream().map(approval -> approval.request().turnId().toString()).collect(toImmutableSet());
         Map<String, Optional<String>> labels = new HashMap<>();
+        // ponytail: every hand-off on each read; there is one per Slack question the user handed to an agent, so they stay few.
+        Map<String, String> slack = handoffs.all().stream().collect(toImmutableMap(SlackHandoff::taskId, SlackHandoff::plan, (first, second) -> second));
         ImmutableList.Builder<RunningTask> result = ImmutableList.builder();
         for (Group group : groups) {
             Map<String, RunningTask> rows = new LinkedHashMap<>();
@@ -168,6 +175,7 @@ public class RunningTaskReader
                                 key -> Optional.of(models.modelLabel(task.laneId(), model)))),
                         task.interactive() ? issueNumber(task) : OptionalInt.empty(),
                         task.interactive() ? jiraIssues.findByTaskId(row.id()).map(source -> source.source().key()) : Optional.empty(),
+                        task.interactive() ? Optional.ofNullable(slack.get(row.id())) : Optional.empty(),
                         waitingForMerge.contains(row.id()), candidate.pull().map(PullRequest::title)));
             }
         }
@@ -409,6 +417,6 @@ public class RunningTaskReader
     {
         return new RunningTask(task.id().toString(), task.workspaceId().orElseThrow(), title, repository, kind, targetId,
                 status, startedAt, Optional.empty(), number, branch, RunningTask.agent(task.laneId()),
-                Optional.empty(), endedAt, Optional.empty(), OptionalInt.empty(), Optional.empty(), false, Optional.empty());
+                Optional.empty(), endedAt, Optional.empty(), OptionalInt.empty(), Optional.empty(), Optional.empty(), false, Optional.empty());
     }
 }
