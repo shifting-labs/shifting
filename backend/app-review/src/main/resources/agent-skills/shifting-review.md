@@ -271,6 +271,13 @@ discussions, resumed turns, and report repair.
    already started: its verdict carries the follow-up. A thread that came from
    one of this review's findings gets the same conclusion as that finding's
    reassessment.
+   Give review_finish readiness, your own judgment of the change apart from
+   what Shifting counts itself: open findings, the user's threads, checks,
+   conflicts and coverage. READY: it can merge once nothing else blocks it.
+   RISKY: a person should look before it merges even with nothing found,
+   such as a change whose risk the evidence could not settle. Say why in one
+   sentence; the user reads it at the top of the review. It approves and
+   merges nothing.
 7. Write the comment the user would type. Only the body is posted, under the
    user's name, on the lines it is about. The title is a short label for
    Shifting's lists, so the body never repeats it and never opens with a

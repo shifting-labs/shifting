@@ -226,6 +226,15 @@ class TestReviewPrompts
     }
 
     @Test
+    void validationJudgesWhetherTheChangeIsReadyToMerge()
+    {
+        String readiness = "Give review_finish readiness";
+        assertThat(ReviewPrompts.stepGuidance(run(VALIDATE))).contains(readiness, "READY when the change can merge once nothing else blocks it", "RISKY when a person should look");
+        assertThat(ReviewPrompts.stepGuidance(run(INVESTIGATE))).doesNotContain(readiness);
+        assertThat(ReviewPrompts.INSTRUCTION).contains(readiness, "READY: it can merge once nothing else blocks it.", "the user reads it at the top of the review");
+    }
+
+    @Test
     void theRulesAskForTheShortPlainAskAPersonTypes()
     {
         assertThat(ReviewPrompts.INSTRUCTION).contains("Write the comment the user would type", "`Nit:`, `Suggestion:` or `Question:` label",

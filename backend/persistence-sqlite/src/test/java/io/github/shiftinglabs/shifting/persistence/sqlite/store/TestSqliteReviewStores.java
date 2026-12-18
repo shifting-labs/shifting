@@ -342,7 +342,8 @@ class TestSqliteReviewStores
         ReviewCandidateValidation request = new ReviewCandidateValidation(1, ReviewCandidateValidation.Outcome.NEEDS_EVIDENCE, "Ownership is unknown",
                 ImmutableList.of("ev-1"), "The caller may close the resource", Optional.empty(), Optional.empty(),
                 Optional.of(new ReviewEvidenceRequest("Who closes the resource?", "Read the caller finally block", "Guaranteed cleanup rejects the leak")));
-        ReviewValidation validation = new ReviewValidation(1, ImmutableList.of(request), COVERAGE, ImmutableList.of(), ImmutableList.of(), "Awaiting evidence", ImmutableList.of());
+        ReviewValidation validation = new ReviewValidation(1, ImmutableList.of(request), COVERAGE, ImmutableList.of(), ImmutableList.of(), "Awaiting evidence", ImmutableList.of(),
+                Optional.empty());
         ReviewInvestigation response = new ReviewInvestigation(initial.changeMap(), initial.reviewedFiles(), ImmutableList.of("ev-1", "ev-2"), initial.candidates(),
                 ImmutableList.of(), ImmutableList.of(new ReviewEvidenceAnswer(1, "Read all callers", ImmutableList.of("ev-2"), Optional.of("Integration fixture unavailable"))),
                 initial.verification(), initial.perspectives(), Optional.of(new ReviewTestCheck(ReviewTestCheck.Outcome.DOES_NOT_PROTECT,
@@ -357,7 +358,7 @@ class TestSqliteReviewStores
                                 "Other callers guarantee cleanup", Optional.of("finding-1"), Optional.of(2), Optional.empty())),
                         COVERAGE, ImmutableList.of(), ImmutableList.of("finding-1"), "Select the missing cleanup",
                         ImmutableList.of(new ReviewThreadVerdict("51", ReviewThreadVerdict.Verdict.PARTLY_ADDRESSED, "One caller still misses the cleanup",
-                                ImmutableList.of("ev-2"), REVIEW_TOOLS, Optional.of(12), "Please close the resource", true))))), NOW)
+                                ImmutableList.of("ev-2"), REVIEW_TOOLS, Optional.of(12), "Please close the resource", true)), Optional.empty()))), NOW)
                 .withCompletionRepairUsed(NOW);
         store.insertReview(review);
         store.insertRun(run);
@@ -376,7 +377,8 @@ class TestSqliteReviewStores
     void aValidationStoredBeforeThreadVerdictsExistedReadsWithNone()
             throws JsonProcessingException
     {
-        ReviewValidation current = new ReviewValidation(1, ImmutableList.of(), COVERAGE, ImmutableList.of(), ImmutableList.of(), "Nothing to select", ImmutableList.of());
+        ReviewValidation current = new ReviewValidation(1, ImmutableList.of(), COVERAGE, ImmutableList.of(), ImmutableList.of(), "Nothing to select", ImmutableList.of(),
+                Optional.empty());
         ObjectNode stored = JsonColumns.mapper().valueToTree(current);
         assertThat(stored.has("threadVerdicts")).isTrue();
         stored.remove("threadVerdicts");

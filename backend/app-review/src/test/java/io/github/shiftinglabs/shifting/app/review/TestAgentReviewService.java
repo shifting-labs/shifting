@@ -2212,7 +2212,7 @@ class TestAgentReviewService
                 "The cleanup path runs in another repository, which this run cannot read", ImmutableList.of(), "", Optional.empty(), Optional.empty(), Optional.empty());
         ReviewValidation report = new ReviewValidation(current.latestSealedInvestigation().orElseThrow().number(),
                 ImmutableList.of(candidate(ReviewCandidateValidation.Outcome.UNRESOLVED), unchecked), coverage(),
-                ImmutableList.of(discoveryCandidate(2, "A cleanup path may retain the parser")), ImmutableList.of(), "Nothing was supported", ImmutableList.of());
+                ImmutableList.of(discoveryCandidate(2, "A cleanup path may retain the parser")), ImmutableList.of(), "Nothing was supported", ImmutableList.of(), Optional.empty());
         fixture.store.updateRun(current.replaceCurrentStep(current.currentStep().orElseThrow().withValidation(report), NOW));
         settleCurrentTurn(fixture, current);
 
@@ -2257,7 +2257,7 @@ class TestAgentReviewService
         ReviewCandidateValidation unresolved = new ReviewCandidateValidation(2, ReviewCandidateValidation.Outcome.UNRESOLVED,
                 "The other repository cannot be read from this run", ImmutableList.of(), "", Optional.empty(), Optional.empty(), Optional.empty());
         ReviewValidation report = new ReviewValidation(1, ImmutableList.of(supported, unresolved), coverage(), ImmutableList.of(), ImmutableList.of(finding.id()),
-                "Select the supported defect", ImmutableList.of());
+                "Select the supported defect", ImmutableList.of(), Optional.empty());
         fixture.store.updateRun(validating.replaceCurrentStep(validating.currentStep().orElseThrow().withValidation(report), NOW));
         settleCurrentTurn(fixture, validating);
 
@@ -2294,7 +2294,7 @@ class TestAgentReviewService
         ReviewEvidence evidence = new ReviewEvidence("E1", "src/App.java", "frozen head", "new Parser()", "allocation");
         ReviewValidation report = new ReviewValidation(1, ImmutableList.of(candidate(ReviewCandidateValidation.Outcome.NEEDS_EVIDENCE)),
                 new ReviewCoverage(false, ImmutableList.of("New parser ownership concern"), ImmutableList.of(), NOW),
-                ImmutableList.of(discoveryCandidate(1, "The parser may leak")), ImmutableList.of(), "Selection recorded", ImmutableList.of());
+                ImmutableList.of(discoveryCandidate(1, "The parser may leak")), ImmutableList.of(), "Selection recorded", ImmutableList.of(), Optional.empty());
         fixture.store.updateRun(validating.withEvidence("E1", evidence, NOW)
                 .replaceCurrentStep(validating.currentStep().orElseThrow().withValidation(report), NOW));
         settleCurrentTurn(fixture, validating);
@@ -2337,7 +2337,7 @@ class TestAgentReviewService
         ReviewCandidateValidation candidate = new ReviewCandidateValidation(1, ReviewCandidateValidation.Outcome.SUPPORTED, "The owner never closes the parser",
                 ImmutableList.of("E1"), "No caller cleanup exists", Optional.of(finding.id()), Optional.of(finding.revision()), Optional.empty());
         ReviewValidation report = new ReviewValidation(1, ImmutableList.of(candidate), coverage(), ImmutableList.of(),
-                candidate.findingId().stream().collect(toImmutableList()), "Select the supported defect", ImmutableList.of());
+                candidate.findingId().stream().collect(toImmutableList()), "Select the supported defect", ImmutableList.of(), Optional.empty());
         fixture.store.updateRun(validating.replaceCurrentStep(validating.currentStep().orElseThrow().withValidation(report), NOW).withCoverage(coverage(), NOW));
         fixture.store.updateFinding(switch (change) {
             case "revision" -> finding.revised("Different claim", "Different behavior", Optional.empty(), Optional.empty(), finding.anchor(), ImmutableList.of(),
@@ -2370,7 +2370,7 @@ class TestAgentReviewService
                 ImmutableList.of("E1"), "No caller cleanup exists", Optional.of(finding.id()), Optional.of(finding.revision()), Optional.empty());
         ReviewCoverage coverage = new ReviewCoverage(true, ImmutableList.of(), ImmutableList.of("Cloud database tests unavailable without credentials"), NOW);
         ReviewValidation report = new ReviewValidation(1, ImmutableList.of(candidate), coverage, ImmutableList.of(), ImmutableList.of(finding.id()), "Select the supported defect",
-                ImmutableList.of());
+                ImmutableList.of(), Optional.empty());
         fixture.store.updateRun(validating.replaceCurrentStep(validating.currentStep().orElseThrow().withValidation(report), NOW));
         settleCurrentTurn(fixture, validating);
 
@@ -2401,7 +2401,7 @@ class TestAgentReviewService
         ReviewCandidateValidation candidate = candidate(ReviewCandidateValidation.Outcome.REJECTED);
         fixture.store.updateRun(revalidating.replaceCurrentStep(revalidating.currentStep().orElseThrow()
                 .withValidation(new ReviewValidation(1, ImmutableList.of(candidate), coverage(), ImmutableList.of(),
-                        ImmutableList.of(), "No supported findings", ImmutableList.of())), NOW));
+                        ImmutableList.of(), "No supported findings", ImmutableList.of(), Optional.empty())), NOW));
         settleCurrentTurn(fixture, revalidating);
 
         fixture.service.reconcile(validating.reviewId());
@@ -2538,7 +2538,7 @@ class TestAgentReviewService
                 "The original trigger and contract still hold", ImmutableList.of("E1"), "No counterexample found",
                 Optional.of(revalidated.id()), Optional.of(revalidated.revision()), Optional.empty());
         ReviewValidation report = new ReviewValidation(1, ImmutableList.of(supported), coverage(), ImmutableList.of(), ImmutableList.of(), "Selection recorded",
-                ImmutableList.of());
+                ImmutableList.of(), Optional.empty());
         fixture.store.updateRun(validating.withCoverage(coverage(), NOW)
                 .replaceCurrentStep(validating.currentStep().orElseThrow().withValidation(report), NOW));
         settleCurrentTurn(fixture, validating);
@@ -3695,7 +3695,7 @@ class TestAgentReviewService
         ReviewCandidateValidation supported = new ReviewCandidateValidation(1, ReviewCandidateValidation.Outcome.SUPPORTED, "The owner never closes the parser",
                 ImmutableList.of("E1"), "No counterexample found", Optional.of(finding.id()), Optional.of(finding.revision()), Optional.empty());
         ReviewValidation report = new ReviewValidation(1, ImmutableList.of(supported), coverage(), ImmutableList.of(), ImmutableList.of(finding.id()), "Selection recorded",
-                ImmutableList.of());
+                ImmutableList.of(), Optional.empty());
         fixture.store.updateRun(validating.withCoverage(coverage(), NOW).replaceCurrentStep(validating.currentStep().orElseThrow().withValidation(report), NOW));
         settleCurrentTurn(fixture, validating);
         fixture.service.reconcile(reviewId);
@@ -3861,7 +3861,7 @@ class TestAgentReviewService
         ReviewCoverage coverage = outcome == ReviewCandidateValidation.Outcome.REJECTED
                 ? coverage() : new ReviewCoverage(false, ImmutableList.of("Parser ownership unresolved"), ImmutableList.of(), NOW);
         ReviewValidation report = new ReviewValidation(revision, ImmutableList.of(candidate(outcome)), coverage, ImmutableList.of(), ImmutableList.of(), "Selection recorded",
-                ImmutableList.of());
+                ImmutableList.of(), Optional.empty());
         fixture.store.updateRun(run.replaceCurrentStep(run.currentStep().orElseThrow().withValidation(report), NOW));
         settleCurrentTurn(fixture, run);
     }
@@ -3926,7 +3926,7 @@ class TestAgentReviewService
     {
         int investigationStep = run.steps().stream().filter(step -> step.investigation().isPresent()).reduce((first, second) -> second).orElseThrow().number();
         ReviewValidation report = new ReviewValidation(investigationStep, ImmutableList.of(), coverage(), ImmutableList.of(), ImmutableList.of(), "Selection recorded",
-                ImmutableList.of());
+                ImmutableList.of(), Optional.empty());
         fixture.store.updateRun(run.withCoverage(coverage(), NOW).replaceCurrentStep(run.currentStep().orElseThrow().withValidation(report), NOW));
         TurnId validation = TurnId.valueOf(run.turnIds().getLast());
         when(fixture.turns.get(validation)).thenReturn(settledTurn(validation, TurnState.COMPLETED, Optional.empty()));

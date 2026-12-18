@@ -21,6 +21,7 @@ import io.github.shiftinglabs.shifting.app.review.AgentReviewProjection.TurnView
 import io.github.shiftinglabs.shifting.app.review.AgentReviewProjection.WorktreeSyncView;
 import io.github.shiftinglabs.shifting.app.review.ReviewConfiguration;
 import io.github.shiftinglabs.shifting.app.review.ReviewDiffAnchors;
+import io.github.shiftinglabs.shifting.app.review.ReviewMergeVerdict;
 import io.github.shiftinglabs.shifting.app.review.ReviewPublicationService;
 import io.github.shiftinglabs.shifting.core.review.AgentReview;
 import io.github.shiftinglabs.shifting.core.review.ReviewAnchor;
@@ -100,6 +101,7 @@ final class ReviewHttpModels
                 projection.draft().map(ReviewHttpModels::draft),
                 // AgentReviewService.listedPullRequests versions these fields for the list.
                 projection.pullRequest().map(pullRequest -> new PullRequestResponse(pullRequest.title(), pullRequest.state(), pullRequest.draft(), pullRequest.htmlUrl())),
+                ReviewMergeVerdict.of(review, projection.runs(), projection.findings(), projection.pullRequest()),
                 projection.worktreeSync(),
                 review.replay());
     }
@@ -271,6 +273,7 @@ final class ReviewHttpModels
             List<String> shiftingTurnIds,
             Optional<DraftResponse> draft,
             Optional<PullRequestResponse> pullRequest,
+            Optional<ReviewMergeVerdict> mergeVerdict,
             Optional<WorktreeSyncView> worktreeSync,
             Optional<AgentReview.Replay> replay) {}
 

@@ -35,6 +35,7 @@ final class ReviewToolDefinitions
     static final int MAX_EVIDENCE = 8;
     static final int MAX_CITED_MEMORIES = 8;
     static final int MAX_VERDICT_EXPLANATION = 600;
+    static final int MAX_READINESS_REASON = 300;
     static final int MAX_EVIDENCE_REF = 200;
     /** Room for the investigation's own hypotheses and every lead of the second reader. */
     static final int MAX_CANDIDATES = 30 + ReviewLead.MAX_LEADS;
@@ -269,25 +270,32 @@ final class ReviewToolDefinitions
                         + "Caveats about evidence strength stay with the candidate they qualify. "
                         + "Warnings do not prevent completion when all scope was reviewed and candidate conclusions have sufficient evidence. "
                         + "threadVerdicts gives each thread from review_get_context kind own_threads one verdict, ADDRESSED, PARTLY_ADDRESSED, "
-                        + "NOT_ADDRESSED, or AWAITING_REPLY, with one or two sentences and the evidence read; a complete review needs one for every listed thread.",
-                object(ImmutableMap.of(
-                        "operationKey", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", MAX_KEY),
-                        "investigationStep", ImmutableMap.of("type", "integer", "minimum", 1),
-                        "newCandidates", ImmutableMap.of("type", "array", "maxItems", MAX_CANDIDATES, "items", candidateSchema()),
-                        "selectedFindingIds", stringArray(ReviewValidation.MAX_SELECTED, 100),
-                        "selectionExplanation", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 2000),
-                        "complete", ImmutableMap.of("type", "boolean"),
-                        "omissions", stringArray(50, 500),
-                        "warnings", ImmutableMap.of("type", "array", "maxItems", 50, "items", object(ImmutableMap.of(
+                        + "NOT_ADDRESSED, or AWAITING_REPLY, with one or two sentences and the evidence read; a complete review needs one for every listed thread. "
+                        + "readiness is your own judgment of the change apart from what Shifting counts itself (open findings, these threads, checks, conflicts, "
+                        + "coverage): READY when it can merge once nothing else blocks it, RISKY when a person should look before it merges even with nothing "
+                        + "found, such as a change whose risk the evidence could not settle; reason is one sentence the user reads at the top of the review.",
+                object(ImmutableMap.<String, Object>builder()
+                        .put("operationKey", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", MAX_KEY))
+                        .put("investigationStep", ImmutableMap.of("type", "integer", "minimum", 1))
+                        .put("newCandidates", ImmutableMap.of("type", "array", "maxItems", MAX_CANDIDATES, "items", candidateSchema()))
+                        .put("selectedFindingIds", stringArray(ReviewValidation.MAX_SELECTED, 100))
+                        .put("selectionExplanation", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 2000))
+                        .put("complete", ImmutableMap.of("type", "boolean"))
+                        .put("omissions", stringArray(50, 500))
+                        .put("warnings", ImmutableMap.of("type", "array", "maxItems", 50, "items", object(ImmutableMap.of(
                                 "text", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 500),
-                                "evidenceRefs", stringArray(MAX_EVIDENCE, 20)), "text", "evidenceRefs")),
-                        "threadVerdicts", ImmutableMap.of("type", "array", "maxItems", ReviewOwnThreads.MAX_THREADS, "items", object(ImmutableMap.of(
+                                "evidenceRefs", stringArray(MAX_EVIDENCE, 20)), "text", "evidenceRefs")))
+                        .put("threadVerdicts", ImmutableMap.of("type", "array", "maxItems", ReviewOwnThreads.MAX_THREADS, "items", object(ImmutableMap.of(
                                 "threadId", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 30),
                                 "verdict", ImmutableMap.of("type", "string", "enum", ImmutableList.of("ADDRESSED", "PARTLY_ADDRESSED", "NOT_ADDRESSED", "AWAITING_REPLY")),
                                 "explanation", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", MAX_VERDICT_EXPLANATION),
-                                "evidenceRefs", stringArray(MAX_EVIDENCE, MAX_EVIDENCE_REF)), "threadId", "verdict", "explanation", "evidenceRefs")),
-                        "validations", ImmutableMap.of("type", "array", "items", validationSchema())),
-                        "operationKey", "complete", "omissions", "validations", "selectedFindingIds", "selectionExplanation"),
+                                "evidenceRefs", stringArray(MAX_EVIDENCE, MAX_EVIDENCE_REF)), "threadId", "verdict", "explanation", "evidenceRefs")))
+                        .put("validations", ImmutableMap.of("type", "array", "items", validationSchema()))
+                        .put("readiness", object(ImmutableMap.of(
+                                "judgment", ImmutableMap.of("type", "string", "enum", ImmutableList.of("READY", "RISKY")),
+                                "reason", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", MAX_READINESS_REASON)), "judgment", "reason"))
+                        .buildOrThrow(),
+                        "operationKey", "complete", "omissions", "validations", "selectedFindingIds", "selectionExplanation", "readiness"),
                 handler);
     }
 

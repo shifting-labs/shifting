@@ -303,6 +303,30 @@ verdicts. Nothing is posted: replying on a thread and resolving it stay the
 user's actions on the pull-request page. Review bodies and top-level comments
 are not threads and are not listed.
 
+## Merge verdict
+
+Every finished findings run says whether to merge, with its reasons, at the
+top of the review and on the pull request's overview
+([ReviewMergeVerdict](ReviewMergeVerdict.java), `mergeVerdict` in the review
+HTTP data). It is computed on each read from what is stored: the latest
+accepted or incomplete run, the findings, and the pull request's last synced
+checks and mergeable flag. Nothing is fetched for it, and it approves, merges
+and posts nothing.
+
+| Verdict | When |
+| --- | --- |
+| Not yet | A Critical, High or Medium finding the review presents is open; one of the user's threads is `NOT_ADDRESSED` or `PARTLY_ADDRESSED`; checks fail; the pull request conflicts with its base; or the test check found `DOES_NOT_PROTECT`, validation did not reject it, and the finding it became is still open. |
+| Needs your look | The run is incomplete; a `Question:` finding is open; a thread is `AWAITING_REPLY`; checks are running; the pull request has commits the run did not review; or the reviewer judged the change `RISKY` or gave no judgment. |
+| Ready | None of the above, and the reviewer judged it `READY`. |
+
+The one part that comes from the agent is `review_finish` `readiness`: `READY`
+or `RISKY` with one sentence, kept on the validation
+(`core.review.ReviewReadiness`) and shown with the verdict. The schema asks for
+it, but a report without it is kept, and its verdict cannot be Ready. Nothing
+records which candidates came from the parts check; the rules save a supported
+one as a defect in the tests, Medium by default, so it blocks as an open
+finding.
+
 ## Discovery responsibilities
 
 ### Prepare a small map of the change
@@ -816,6 +840,7 @@ The implementation is concentrated in the current review service:
 | Test check gate, its outcomes and the comparison with recorded runs | `core.review.ReviewTestCheck`, [ReviewTools](ReviewTools.java), [ReviewFacts](ReviewFacts.java), `LocalRun` records |
 | Private Maven repository per reviewed head | [ReviewMavenRepository](ReviewMavenRepository.java), `assignment` context, `end` in [AgentReviewService](AgentReviewService.java) |
 | Verdicts on the user's own threads, kept on the findings that opened them | [ReviewOwnThreads](ReviewOwnThreads.java), `own_threads` and `review_finish` in [ReviewTools](ReviewTools.java), `core.review.ReviewThreadVerdict`, `ReviewFinding.threadVerdict` |
+| Merge verdict and the reviewer's readiness judgment | [ReviewMergeVerdict](ReviewMergeVerdict.java), `readiness` in `review_finish` in [ReviewTools](ReviewTools.java), `core.review.ReviewReadiness` |
 | Comment form and the user's voice | [ReviewCommentForm](ReviewCommentForm.java), [ReviewVoice](ReviewVoice.java), `assignment.voice`, `PrDetailStore.findReviewThreadsStartedBy` |
 | Provisional coverage and selected/unselected results | Review HTTP models, frontend review contracts/model/details and IDE selection |
 

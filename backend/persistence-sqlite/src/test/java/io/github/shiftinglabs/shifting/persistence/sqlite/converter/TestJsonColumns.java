@@ -74,7 +74,7 @@ class TestJsonColumns
         assertThat(mapper.readValue(older, Epic.class)).isEqualTo(epic(plain));
     }
 
-    /** Each list here was added after rows were saved without it; a row may also hold it as null. */
+    /** Each list and optional here was added after rows were saved without it; a row may also hold it as null. */
     @Test
     void readsAListSavedAsNullOrLeftOutAsEmpty()
             throws Exception
@@ -89,7 +89,8 @@ class TestJsonColumns
         AreaNaming naming = new AreaNaming(LocalDate.parse("2026-09-21"), now, Optional.empty(), ImmutableMap.of("area", "Area"),
                 ImmutableList.of(new AreaNaming.Explore("acme/warehouse:plugin/storage", "Next to your storage work")));
         ReviewCoverage coverage = new ReviewCoverage(true, ImmutableList.of(), ImmutableList.of("No local build"), now);
-        ReviewValidation validation = new ReviewValidation(1, ImmutableList.of(), coverage, ImmutableList.of(), ImmutableList.of(), "Nothing to select", ImmutableList.of());
+        ReviewValidation validation = new ReviewValidation(1, ImmutableList.of(), coverage, ImmutableList.of(), ImmutableList.of(), "Nothing to select", ImmutableList.of(),
+                Optional.empty());
 
         for (String stored : nullAndLeftOut(mapper, epic, "proposals")) {
             assertThat(mapper.readValue(stored, Epic.class).proposals()).isEmpty();
@@ -107,6 +108,9 @@ class TestJsonColumns
             assertThat(mapper.readValue(stored, ReviewCoverage.class).warnings()).isEmpty();
         }
         for (String stored : nullAndLeftOut(mapper, validation, "threadVerdicts")) {
+            assertThat(mapper.readValue(stored, ReviewValidation.class)).isEqualTo(validation);
+        }
+        for (String stored : nullAndLeftOut(mapper, validation, "readiness")) {
             assertThat(mapper.readValue(stored, ReviewValidation.class)).isEqualTo(validation);
         }
     }

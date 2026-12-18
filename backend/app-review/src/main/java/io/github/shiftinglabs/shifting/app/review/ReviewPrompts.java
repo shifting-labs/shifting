@@ -93,6 +93,9 @@ final class ReviewPrompts
             + "Read each listed thread and the current code it points at, then give it a verdict in review_finish threadVerdicts: "
             + "ADDRESSED, PARTLY_ADDRESSED, NOT_ADDRESSED, or AWAITING_REPLY when the author answered and the next word is the user's. "
             + "A resolved mark is not evidence. Do not save a finding that repeats one of these threads.";
+    private static final String READINESS_REQUEST = "Give review_finish readiness, your own judgment apart from the findings, threads, checks and conflicts "
+            + "Shifting counts itself: READY when the change can merge once nothing else blocks it, RISKY when a person should look before it merges "
+            + "even with nothing found. Its reason is one sentence the user reads at the top of the review.";
     private static final String MAVEN_REQUEST = "For Maven, put -Dmaven.repo.local and -Dmaven.repo.local.tail from assignment.mavenRepository on every command, "
             + "so builds write only this head's private repository; install project modules there only from the unmodified head.";
 
@@ -206,7 +209,7 @@ final class ReviewPrompts
                     + "alone it does not make the review incomplete. Zero findings is valid. "
                     + "Unavailable tests alone are warnings, not omissions, and do not prevent a complete review. "
                     + "For fixes/features, HEAD-pass and old-behavior-fail support only the behavior tested. A remaining defect must exist at frozen HEAD. "
-                    + TEST_CHECK_VALIDATION + " " + OWN_THREADS_REQUEST + " " + MAVEN_REQUEST;
+                    + TEST_CHECK_VALIDATION + " " + OWN_THREADS_REQUEST + " " + READINESS_REQUEST + " " + MAVEN_REQUEST;
         };
         return "Review assignment " + step.number() + " for frozen PR head " + abbreviate(run.headSha()) + ". "
                 + (step.repair() ? "Shifting is automatically continuing this assignment after the previous turn could not finish. "

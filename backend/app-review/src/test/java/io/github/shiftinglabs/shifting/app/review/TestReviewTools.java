@@ -92,6 +92,7 @@ import io.github.shiftinglabs.shifting.core.review.ReviewInvestigation;
 import io.github.shiftinglabs.shifting.core.review.ReviewMessage;
 import io.github.shiftinglabs.shifting.core.review.ReviewPerspectiveAssessment;
 import io.github.shiftinglabs.shifting.core.review.ReviewPublication;
+import io.github.shiftinglabs.shifting.core.review.ReviewReadiness;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
 import io.github.shiftinglabs.shifting.core.review.ReviewStep;
 import io.github.shiftinglabs.shifting.core.review.ReviewTestCheck;
@@ -832,6 +833,21 @@ class TestReviewTools
         readSource();
         assertThat(call("review_finish", incomplete("request", ImmutableList.of(needsEvidence(1)))).path("status").asText()).isEqualTo("accepted");
         assertThat(store.findRun(RUN_ID).orElseThrow().currentStep().orElseThrow().validation().orElseThrow().threadVerdicts()).isEmpty();
+    }
+
+    @Test
+    void theReportKeepsTheReviewersReadinessJudgment()
+    {
+        readSource();
+        Map<String, Object> report = finish("finish", ImmutableList.of(assessment(1, "REJECTED")));
+        JsonNode unknown = call("review_finish", with(report, "unknown", "readiness", ImmutableMap.of("judgment", "MAYBE", "reason", "Unsure")));
+        assertThat(unknown.at("/error/field").asText()).isEqualTo("judgment");
+        assertThat(unknown.at("/error/message").asText()).contains("READY or RISKY");
+
+        JsonNode finished = call("review_finish", with(report, "finish", "readiness", ImmutableMap.of("judgment", "RISKY", "reason", "The lock order changed.")));
+        assertThat(finished.path("status").asText()).isEqualTo("accepted");
+        assertThat(store.findRun(RUN_ID).orElseThrow().currentStep().orElseThrow().validation().orElseThrow().readiness())
+                .contains(new ReviewReadiness(ReviewReadiness.Judgment.RISKY, "The lock order changed."));
     }
 
     @Test

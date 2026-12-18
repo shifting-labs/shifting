@@ -49,6 +49,7 @@ import io.github.shiftinglabs.shifting.core.review.ReviewInvestigation;
 import io.github.shiftinglabs.shifting.core.review.ReviewMessage;
 import io.github.shiftinglabs.shifting.core.review.ReviewOperation;
 import io.github.shiftinglabs.shifting.core.review.ReviewPerspectiveAssessment;
+import io.github.shiftinglabs.shifting.core.review.ReviewReadiness;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
 import io.github.shiftinglabs.shifting.core.review.ReviewStep;
 import io.github.shiftinglabs.shifting.core.review.ReviewTestCheck;
@@ -99,6 +100,7 @@ import static io.github.shiftinglabs.shifting.app.review.ReviewToolDefinitions.M
 import static io.github.shiftinglabs.shifting.app.review.ReviewToolDefinitions.MAX_EVIDENCE;
 import static io.github.shiftinglabs.shifting.app.review.ReviewToolDefinitions.MAX_EVIDENCE_REF;
 import static io.github.shiftinglabs.shifting.app.review.ReviewToolDefinitions.MAX_KEY;
+import static io.github.shiftinglabs.shifting.app.review.ReviewToolDefinitions.MAX_READINESS_REASON;
 import static io.github.shiftinglabs.shifting.app.review.ReviewToolDefinitions.MAX_SELECTED_QUESTIONS;
 import static io.github.shiftinglabs.shifting.app.review.ReviewToolDefinitions.MAX_TEXT;
 import static io.github.shiftinglabs.shifting.app.review.ReviewToolDefinitions.MAX_TITLE;
@@ -941,7 +943,8 @@ public class ReviewTools
                 throw new ReviewInvalidRequestException("validations: assess every open finding, including carried findings, as supported or withdraw it with current evidence");
             }
         }
-        ReviewValidation validation = new ReviewValidation(investigationStep, validations, coverage, newCandidates, selected, selectionExplanation, threadVerdicts);
+        ReviewValidation validation = new ReviewValidation(investigationStep, validations, coverage, newCandidates, selected, selectionExplanation, threadVerdicts,
+                readiness(arguments));
         ReviewRun run = call.run().withInvestigation(investigation.withValidations(validations), now()).replaceCurrentStep(step.withValidation(validation), now());
         if (validations.stream().noneMatch(value -> value.outcome() == NEEDS_EVIDENCE)) {
             run = run.withCoverage(coverage, now());
@@ -949,6 +952,16 @@ public class ReviewTools
         store.updateRun(replay.recordedOn(run, result, now()));
         answerPostedFindings(call, judged);
         return result;
+    }
+
+    /** The schema asks for it; a report without one is still kept, and its merge verdict then cannot be Ready. */
+    private static Optional<ReviewReadiness> readiness(JsonNode arguments)
+    {
+        JsonNode value = arguments.path("readiness");
+        if (value.isMissingNode() || value.isNull()) {
+            return Optional.empty();
+        }
+        return Optional.of(new ReviewReadiness(choice(value, "judgment", ReviewReadiness.Judgment.class, "READY or RISKY"), text(value, "reason", MAX_READINESS_REASON)));
     }
 
     /**
