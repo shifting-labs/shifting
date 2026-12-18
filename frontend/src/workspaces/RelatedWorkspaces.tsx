@@ -66,6 +66,7 @@ export function continuesLine(line: RepoLineNodeDto[], index: number) {
 export function RepoLine({ line, workspaces, current }: { line: RepoLineNodeDto[]; workspaces: WorkspaceDto[]; current: string }) {
   return <ol className="related-line" aria-label="Repo line">
     {line.map((node, index) => <li key={node.workspaceId} className={continuesLine(line, index) ? 'is-joined' : undefined}>
+      {continuesLine(line, index) && <ArrowRight size={12} aria-hidden="true" />}
       {index > 0 && !continuesLine(line, index) && node.parentWorkspaceId !== null
         && <span className="related-line-branch">{workspaceName(workspaces, node.parentWorkspaceId)}<ArrowRight size={12} aria-hidden="true" /></span>}
       <span className="related-line-repo" aria-current={node.workspaceId === current ? 'true' : undefined}>{workspaceName(workspaces, node.workspaceId)}</span>

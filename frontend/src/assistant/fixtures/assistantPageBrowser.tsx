@@ -92,7 +92,7 @@ async function readsAConversationWhole() {
   try {
     await until(() => document.querySelector('.assistant-page__title')?.textContent === 'Home page loads slowly', 'The page is titled by the conversation');
     await until(() => pageText().includes('The cards take a while to show up.') && pageText().includes('Home waits for three card lists'), 'The words and the answer read in the page');
-    assert(document.querySelector('.assistant-page .assistant-zoom__turn') !== null, 'The Assistant’s turn stands beside its sparkles tile');
+    assert(document.querySelector('.assistant-page .assistant-zoom__turn') !== null, 'The Assistant’s turn stands beside its sparkle tile');
     assert(pageText().includes('Started “Speed up the Home page cards”'), 'The receipt for the task it started shows');
     const side = element('aside[aria-label="Started here"]');
     await until(() => side.textContent?.includes('Speed up the Home page cards') === true && side.textContent.includes('Working · acme/web'),

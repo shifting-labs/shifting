@@ -15,7 +15,7 @@ import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type R
 import {
   Activity, Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDot, CircleUser, Gauge, Globe, KeyRound,
   FolderGit2, Keyboard, ListChecks, ListFilter, PanelLeft, ScrollText, Search, Settings, SquareCheck,
-  Plug, Server, Smartphone, Sparkles, Sun, Tags, ToggleRight, TriangleAlert, X,
+  Plug, Server, Smartphone, Sparkle, Sun, Tags, ToggleRight, TriangleAlert, X,
 } from 'lucide-react';
 import { JiraIcon } from '@shifting/jira/renderer';
 import { GoogleMark } from '@shifting/google/renderer';
@@ -66,7 +66,7 @@ const SETTINGS_ICONS: Record<SettingsSection, ReactNode> = {
   appearance: <Sun size={16} aria-hidden="true" />,
   browser: <Globe size={16} aria-hidden="true" />,
   shortcuts: <Keyboard size={16} aria-hidden="true" />,
-  models: <Sparkles size={16} aria-hidden="true" />,
+  models: <Sparkle size={16} aria-hidden="true" />,
   workflow: <ListChecks size={16} aria-hidden="true" />,
   features: <ToggleRight size={16} aria-hidden="true" />,
   mcp: <Plug size={16} aria-hidden="true" />,

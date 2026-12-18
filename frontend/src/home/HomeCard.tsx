@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import type { CSSProperties, ReactNode } from 'react';
-import { Check, CircleAlert, CircleCheck, CircleQuestionMark, CircleX, FolderPen, GitCommitHorizontal, MessageCircleQuestion, RotateCcw, Sparkles, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { Check, CircleAlert, CircleCheck, CircleQuestionMark, CircleX, FolderPen, GitCommitHorizontal, MessageCircleQuestion, RotateCcw, Sparkle, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { Button, Choice, ChoiceGroup, Timeline, TimelineItem } from '@shifting/ui/slate';
 import { clockTime } from './today';
 import Avatar from '../Avatar';
@@ -252,7 +252,7 @@ export function Answers({ options, label, value, recommended, disabled, onPick }
   return (
     <ChoiceGroup aria-label={label} value={String(value)} disabled={disabled} onValueChange={index => onPick(Number(index))}>
       {options.map((option, index) => <Choice key={option.label} value={String(index)} title={option.label} description={option.title}
-        badge={index === recommended ? <><Sparkles aria-hidden="true" />Recommended</> : undefined} />)}
+        badge={index === recommended ? <><Sparkle aria-hidden="true" />Recommended</> : undefined} />)}
     </ChoiceGroup>
   );
 }

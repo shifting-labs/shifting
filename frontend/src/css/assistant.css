@@ -1094,23 +1094,7 @@
   text-wrap: pretty;
 }
 
-.assistant-thinking {
-  margin: 0;
-  color: var(--muted-foreground);
-  font-size: var(--ui-font-size);
-  line-height: 1.5;
-}
-
-.assistant-caret {
-  display: inline-block;
-  width: 7px;
-  height: 14px;
-  margin-left: var(--space-1);
-  border-radius: 2px;
-  background: var(--primary);
-  opacity: 0.6;
-  vertical-align: -2px;
-}
+.assistant-typing, .assistant-thinking { display: inline-flex; height: 20px; align-items: center; gap: var(--space-2); color: var(--muted-foreground); font-size: var(--ui-font-size); }
 
 /* A message sent while a reply is written: dashed until its turn comes. */
 .assistant-talk .agt-user.is-waiting .agt-user__bubble {
@@ -1737,7 +1721,7 @@
 .agt-send > svg { display: block; margin: auto; }
 
 /* In Home's window or card the conversation reads as the design's: the user's words in a bubble on the right, each turn of the Assistant's
-   beside a sparkles tile, 20px between them, and no times. */
+   beside a sparkle tile, 20px between them, and no times. */
 :is(.ask-bar, .home-chat, .assistant-page) .assistant-talk { display: contents; }
 :is(.ask-bar, .home-chat, .assistant-page) .assistant-time { display: none; }
 
@@ -1756,27 +1740,6 @@
 .assistant-zoom__said { display: flex; min-width: 0; flex-direction: column; gap: var(--space-2-5); padding-top: var(--space-1); }
 :is(.ask-bar, .home-chat, .assistant-page) .assistant-reply { max-width: none; font-size: var(--ui-font-size); line-height: 20px; }
 
-.assistant-typing { display: inline-flex; height: 20px; align-items: center; gap: var(--space-1); }
-
-.assistant-typing > span {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--muted-foreground);
-  animation: assistant-dot 1s ease-in-out infinite;
-}
-
-.assistant-typing > span:nth-child(2) { animation-delay: 0.15s; }
-.assistant-typing > span:nth-child(3) { animation-delay: 0.3s; }
-
-@keyframes assistant-dot {
-  0%, 80%, 100% { opacity: 0.25; translate: 0 0; }
-  40% { opacity: 1; translate: 0 -2px; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .assistant-typing > span { animation: none; opacity: 0.6; }
-}
 
 .home-updates__finished-list { display: flex; min-width: 0; flex: none; flex-direction: column; gap: var(--space-1-5); }
 

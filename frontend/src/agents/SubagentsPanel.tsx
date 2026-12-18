@@ -14,7 +14,7 @@
 
 import { Button } from '@shifting/ui/slate';
 import { clock, shortDate } from '@shifting/ui/displayText';
-import { CircleCheck, CircleStop, CircleX } from 'lucide-react';
+import { ChevronLeft, CircleCheck, CircleStop, CircleX } from 'lucide-react';
 import { Chevron } from '../Chevron';
 import type { AgentChildSummaryDto } from '../types';
 import { AgentMark } from './AgentMark';
@@ -90,7 +90,7 @@ export default function SubagentsPanel({
     return (
       <section aria-label={`Agent: ${agentDisplayName(label)}`}>
         <div className="agt-panel__head">
-          <button type="button" className="agt-back" onClick={onCloseAgent} aria-label="Back to all subagents">‹</button>
+          <button type="button" className="agt-back" onClick={onCloseAgent} aria-label="Back to all subagents"><ChevronLeft size={16} aria-hidden="true" /></button>
           <AgentMark name={label} muted={agent === undefined} />
           <strong className={`agt-panel__label${agent === undefined ? ' is-muted' : ''}`}>{agentDisplayName(label)}</strong>
           {running

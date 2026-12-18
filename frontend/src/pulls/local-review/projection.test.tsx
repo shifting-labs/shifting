@@ -112,5 +112,5 @@ it("shows the agent's reply with its provider's logo", () => {
   const answer = { ...thread.messages[0], id: 'answer', author: 'AGENT' as const, body: 'Yes, it reads no fields.' };
   const html = render(turn, { ...actions, threads: [{ ...thread, messages: [...thread.messages, answer] }] });
   expect(html).toContain(answer.body);
-  expect(html).toMatch(/<span class="provider-avatar"[^>]*><svg class="provider-icon" data-brand="openai"/);
+  expect(html).toMatch(/class="slate-chavatar slate-agentav"[^]*?<svg class="provider-icon" data-brand="openai"/);
 });

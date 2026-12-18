@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { ArrowLeft, ChevronRight, FileCode2, LoaderCircle, Sparkles } from 'lucide-react';
+import { ArrowLeft, ChevronRight, FileCode2, LoaderCircle, Sparkle } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { forgetCached, getCached } from '../../dataCache';
 import type { PendingReviewCommentChange } from '../ReviewDrafts';
@@ -227,7 +227,7 @@ export default function GuideReader(props: Props) {
           <div className="pg-board"><GuideDiagram player={player} voice={voice} counts={counts} onSelect={selected => select({ selected })} /></div>
           <div ref={caption} className="pg-caption" data-basis={cue.basis}>
             <div className="pg-inline">
-              <strong><Sparkles />{basis[cue.basis]}</strong>
+              <strong><Sparkle />{basis[cue.basis]}</strong>
               {cue.sources.map(id => lesson.evidence.find(item => item.id === id)).map(item => item &&
                 <button className="pg-link" key={item.id} type="button" onClick={() => source(item.id)} title={item.path}>
                   <FileCode2 /><span>{sourceLabel(item)}</span></button>)}

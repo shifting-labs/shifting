@@ -340,7 +340,6 @@ describe('historical activity presentation', () => {
     expect(html).toContain('Worked for 8m 00s');
     expect(html).not.toContain('>Working<');
     expect(html).not.toContain('agt-spin');
-    expect(html).not.toContain('agt-cursor');
     expect(html).not.toContain('is-working');
     expect(html).not.toContain('exit 0');
   });
@@ -350,7 +349,6 @@ describe('historical activity presentation', () => {
     expect(html).toContain('Compiling source files');
     expect(html).not.toContain('agt-act is-running');
     expect(html).not.toContain('agt-icon is-running');
-    expect(html).not.toContain('agt-cursor');
     expect(html).not.toContain('>Running mvn verify<');
   });
 
@@ -358,7 +356,6 @@ describe('historical activity presentation', () => {
     const html = markup(false, null);
     expect(html).toContain('agt-act is-running');
     expect(html).toContain('agt-icon is-running');
-    expect(html).toContain('agt-cursor');
     expect(html).toContain('is-working');
     expect(html).toContain('>Running mvn verify<');
   });

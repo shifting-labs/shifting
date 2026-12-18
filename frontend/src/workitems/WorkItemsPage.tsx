@@ -17,7 +17,7 @@ import { Button } from '@shifting/ui/slate';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, CircleDot, Layers, LockKeyhole, Plus, RefreshCw, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { ChevronDown, CircleDot, Layers, LockKeyhole, Plus, RefreshCw, Search, SlidersHorizontal, Sparkle, X } from 'lucide-react';
 import Avatar from '../Avatar';
 import { SourceIcon } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
@@ -355,7 +355,7 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
               setMenu(false);
               if (tab !== 'LOCAL' && tab !== 'ALL') setTab('ALL');
             }}>
-              <Sparkles size={16} aria-hidden="true" className="wi-ai" />Draft with agent</button>
+              <Sparkle size={16} aria-hidden="true" className="wi-ai" />Draft with agent</button>
             <hr />
             {providers.map(value => <button key={value} type="button" role="menuitem" onClick={() => create(value === 'GITLAB' ? 'GITLAB' : 'GITHUB')}>
               <SourceIcon source="issue" size={16} />{PROVIDER[value]} issue{workspace && <small>{repoOf(workspace)}</small>}</button>)}

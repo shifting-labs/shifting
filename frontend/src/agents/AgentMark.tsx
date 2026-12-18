@@ -18,7 +18,7 @@ import { agentDisplayName } from './transcript';
 /** The design's mark family: one shape and one colour per agent, chosen from its name alone. */
 export const AGENT_MARK_FAMILY = [
   'flower', 'flower-lotus', 'leaf', 'plant', 'sun', 'moon-stars',
-  'planet', 'shooting-star', 'sparkle', 'butterfly', 'feather', 'acorn',
+  'planet', 'shooting-star', 'pine', 'butterfly', 'feather', 'acorn',
 ] as const;
 export const AGENT_MARK_PALETTE = ['var(--label-blue)', 'var(--label-purple)', 'var(--label-pink)', 'var(--label-green)', 'var(--label-amber)', 'var(--label-gray)', 'var(--label-teal)', 'var(--label-red)'] as const;
 type AgentMarkShape = typeof AGENT_MARK_FAMILY[number];
@@ -92,10 +92,10 @@ const GLYPHS: Record<AgentMarkShape, React.JSX.Element> = {
       <path d="M10.5 3.5l1 2.3 2.5.3-1.8 1.7.5 2.5-2.2-1.2-2.2 1.2.5-2.5L7 6.1l2.5-.3z" /><path d="M6.5 10.5l-4 3M8.5 12l-2 1.5M5 8.5l-2.5 2" />
     </>
   ),
-  sparkle: (
+  pine: (
     <>
-      <path className="agt-mark__tone" d="M8 2c.6 3.3 2.7 5.4 6 6-3.3.6-5.4 2.7-6 6-.6-3.3-2.7-5.4-6-6 3.3-.6 5.4-2.7 6-6z" />
-      <path d="M8 2c.6 3.3 2.7 5.4 6 6-3.3.6-5.4 2.7-6 6-.6-3.3-2.7-5.4-6-6 3.3-.6 5.4-2.7 6-6z" />
+      <path className="agt-mark__tone" d="M8 2l3.5 4.5H9.8L13 11H3l3.2-4.5H4.5z" />
+      <path d="M8 2l3.5 4.5H9.8L13 11H3l3.2-4.5H4.5z" /><path d="M8 11v3" />
     </>
   ),
   butterfly: (

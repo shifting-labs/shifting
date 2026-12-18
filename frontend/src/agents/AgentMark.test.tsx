@@ -22,7 +22,7 @@ describe('agent mark', () => {
     expect(agentMark('Preview backend')).toEqual({ shape: 'flower', hue: 0 });
     expect(agentMark('Renderer range')).toEqual({ shape: 'feather', hue: 2 });
     expect(agentMark('History tests')).toEqual({ shape: 'acorn', hue: 1 });
-    expect(agentMark('Range probe')).toEqual({ shape: 'sparkle', hue: 4 });
+    expect(agentMark('Range probe')).toEqual({ shape: 'pine', hue: 4 });
     expect(agentMark('count_dirs')).toEqual({ shape: 'butterfly', hue: 7 });
   });
 

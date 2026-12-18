@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppWindow, ArrowLeft, ArrowRight, Check, ChevronLeft, Columns2, Ellipsis, EyeOff, Globe, KeyRound, Link, Maximize2, Minimize2, Pin, RotateCw, Sparkles, Star, X } from 'lucide-react';
+import { AppWindow, ArrowLeft, ArrowRight, Check, ChevronLeft, Columns2, Ellipsis, EyeOff, Globe, KeyRound, Link, Maximize2, Minimize2, Pin, RotateCw, Sparkle, Star, X } from 'lucide-react';
 import { readBrowserDisplayMode } from './browserPreferences';
 import type { BrowserSpace, InAppBrowserTab } from './types';
 import { SpaceTile } from './BrowserTiles';
@@ -359,7 +359,7 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
           <Pin size={16} /><span className="inapp-browser__label">{tab.pinned ? 'Pinned' : 'Pin'}</span>
         </button>}
         {!tab.private && <button type="button" className={`inapp-browser__ask${askOpen ? ' is-open' : ''}`} aria-label="Ask about this page" aria-pressed={askOpen}
-          title="Ask about this page (⇧⌘A)" onClick={toggleAsk}><Sparkles size={14} aria-hidden="true" /><span className="inapp-browser__label">Ask</span></button>}
+          title="Ask about this page (⇧⌘A)" onClick={toggleAsk}><Sparkle size={14} aria-hidden="true" /><span className="inapp-browser__label">Ask</span></button>}
         {(downloads.length > 0 || downloadsOpen) && <span className="inapp-browser__menu">
           <DownloadsButton downloads={downloads} open={downloadsOpen} onToggle={() => setDownloadsOpen(open => !open)} />
           {downloadsOpen && <DownloadsPanel downloads={downloads} run={run} onClose={closeDownloads} onSettings={browserSettings} />}

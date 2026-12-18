@@ -31,7 +31,7 @@ describe('provider icon', () => {
   it('draws the logo, and the plain agent avatar for a provider without one', () => {
     expect(renderToStaticMarkup(<ProviderIcon id="claude" />)).toContain('data-brand="claude"');
     expect(renderToStaticMarkup(<ProviderIcon id="key:other" />)).toBe('');
-    expect(renderToStaticMarkup(<ProviderAvatar id="codex" />)).toContain('class="provider-avatar"');
+    expect(renderToStaticMarkup(<ProviderAvatar id="codex" />)).toContain('slate-agentav"');
     expect(renderToStaticMarkup(<ProviderAvatar id="key:other" />)).toContain('aria-label="Agent"');
   });
 });

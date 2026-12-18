@@ -15,7 +15,7 @@ import { AgentLabel, Button, PullRequestSummary, Textarea } from '@shifting/ui/s
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   Activity, AlarmClock, ArrowUpRight, Check, ChevronDown, ChevronRight, Circle, CircleArrowUp, CircleCheck, CircleDot, CirclePause, Clock, Eye, EyeOff, FileCheck, FolderPen, GitCommitHorizontal, Globe, ListChecks, ListTodo, LoaderCircle, MessageCircle,
-  MessageCircleQuestion, MessageSquareReply, Search, Send, ShieldAlert, ShieldCheck, ShieldOff, Sparkles, Square, SquareTerminal, Terminal, TriangleAlert, Undo2, Upload, X, XCircle,
+  MessageCircleQuestion, MessageSquareReply, Search, Send, ShieldAlert, ShieldCheck, ShieldOff, Sparkle, Square, SquareTerminal, Terminal, TriangleAlert, Undo2, Upload, X, XCircle,
   type LucideIcon,
 } from 'lucide-react';
 import { ActivitySection, Answers, AskLine, CardHead, DecisionNowItem, type DecisionNow, DeadlineRing, FailTile, MoveUp, waitLeft, type CardKind } from '../home/HomeCard';
@@ -875,7 +875,7 @@ export function ApprovalCard({ notice, conversation, onAnswered, onOpen }: {
             <OwnAnswer value={typed} disabled={answering} onChange={setTyped} onSend={() => send(own)} />
           </>
           : <div className="assistant-question-form"><PendingApprovalCard approval={approval} onDecide={decide} /></div>}
-        {single !== null && suggested >= 0 && suggestion !== null && <EvidenceLine icon={Sparkles}>
+        {single !== null && suggested >= 0 && suggestion !== null && <EvidenceLine icon={Sparkle}>
           <RuleSource history={decideHistory(`Picked “${single.options[suggested].label}”; one click agrees`, suggestion.because)} />{suggestion.because}
         </EvidenceLine>}
         {error !== null && <p className="assistant-card__fail" role="alert">{error}</p>}
@@ -919,7 +919,7 @@ export function ApprovalCard({ notice, conversation, onAnswered, onOpen }: {
       {approval === undefined && <div className="assistant-dim">Loading…</div>}
       {approval !== undefined && lines !== null && lines.runs === null && why === null && lines.needs.length === 0 && approval.detail !== ''
         && <pre className="assistant-command is-block">{approval.detail}</pre>}
-      {suggestion?.pick === 'ALLOW' && <EvidenceLine icon={Sparkles}>
+      {suggestion?.pick === 'ALLOW' && <EvidenceLine icon={Sparkle}>
         <RuleSource history={decideHistory('Would allow it once', suggestion.because)} />{suggestion.because}
       </EvidenceLine>}
       {approval !== undefined && !approval.actionable && <div className="assistant-dim">Waiting on the provider</div>}
@@ -1119,7 +1119,7 @@ function TaskNoticeCard({ notice, digest, onOpen, onClear }: NoticeCardProps) {
     const decision: Decision = { kind: notice.reviewId === null ? TASK : REVIEW, open: onOpen, who, at: notice.occurredAt, turnId: notice.turnId,
       summary: notice.report?.assessment,
       agent: <AgentLabel name={who} provider={laneLabel(notice.laneId)}
-        icon={providerBrand(notice.laneId) === null ? undefined : <ProviderIcon id={notice.laneId} size={14} />} />,
+        providerMark={providerBrand(notice.laneId) === null ? null : <ProviderIcon id={notice.laneId} size={14} />} />,
       why: drawers, subject: pullSummary(notice, digest?.pull ?? null, scope?.brief?.open) ?? scope?.brief?.line };
     return (
       <CardRow strip="decide" id={notice.id} urgent={left?.urgent === true} verdict={verdict} source={scope === null ? decisionSource(notice) : notice.title}
@@ -1133,7 +1133,7 @@ function TaskNoticeCard({ notice, digest, onOpen, onClear }: NoticeCardProps) {
         <Choices options={options.map(label => ({ label }))} label={verdict} value={own === '' ? picked : -1} recommended={Math.max(suggested, 0)} disabled={answering.busy}
           onChange={index => { setTyped(''); setChoice(index); }} />
         <OwnAnswer value={typed} disabled={answering.busy} onChange={text => { setTyped(text); setOwnKey(crypto.randomUUID()); }} onSend={() => send(own)} />
-        {suggested >= 0 && suggestion !== null && <EvidenceLine icon={Sparkles}>
+        {suggested >= 0 && suggestion !== null && <EvidenceLine icon={Sparkle}>
           <RuleSource history={decideHistory(`Picked “${options[suggested]}”; one click agrees`, suggestion.because)} />{suggestion.because}
         </EvidenceLine>}
         {offer !== null && <OfferLine notice={notice} offer={offer} commits={commits} />}

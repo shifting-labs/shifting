@@ -211,7 +211,7 @@ describe('The whole queue', () => {
         cwd: null, durationMs: 20, actions: [], description: null } },
       { ...event(5), type: 'assistant_message', payload: { phase: 'FINAL', messageKind: 'ANSWER', text: 'Already in the task timeline.' } },
     ]);
-    expect(rows.map(row => row.text)).toEqual(['✓ Check callers', 'Two clients need the old name.', 'npm test · exit 0']);
+    expect(rows.map(row => row.text)).toEqual(['1. Check callers', 'Two clients need the old name.', 'npm test · exit 0']);
   });
 
   it('previews the original and follow-up messages and the decision for the selected task only', () => {

@@ -243,7 +243,7 @@ function LinkPrInput({ items, onLink }: { items: RelatedPullRequestDto[]; onLink
   return <div ref={form} className="rel-link-form">
     <div className="rel-link-form__row">
       {/* Focus moves into the box the user just asked for. */}
-      <PullSearchBar className="rel-link-search" autoFocus value={text} label="Pull request to link" placeholder="⌕  Search, or paste a link" disabled={busy}
+      <PullSearchBar className="rel-link-search" autoFocus value={text} label="Pull request to link" placeholder="Search, or paste a link" disabled={busy}
         onChange={value => { setText(value); setError(null); }}
         onKeyDown={event => {
           if (event.key === 'Enter') { event.preventDefault(); submit(); }

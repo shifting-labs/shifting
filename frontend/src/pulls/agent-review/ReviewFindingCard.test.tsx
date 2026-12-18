@@ -123,9 +123,9 @@ describe('the finding card', () => {
     expect(html).toContain('data-review-comment-label="Reviewer" data-review-comment-preview="The value can be empty."');
     expect(html).toContain('data-review-comment-label="Developer" data-review-comment-preview="Fixed in abc1234."');
     expect(html).toContain('<span>Developer</span>');
-    // Only the reviewer's own messages carry the reviewer's logo: its answer, not the developer's reply.
-    expect(html.match(/class="provider-avatar"/g)).toHaveLength(1);
-    expect(html).toContain('data-brand="openai"');
+    // Both are agents, drawn as the robot; only the reviewer's own answer carries the reviewer's logo, not the developer's reply.
+    expect(html.match(/slate-agentav"/g)).toHaveLength(2);
+    expect(html.match(/data-brand="openai"/g)).toHaveLength(1);
   });
 
   it('folds the middle of a long discussion, keeping the first question and the latest exchange', () => {

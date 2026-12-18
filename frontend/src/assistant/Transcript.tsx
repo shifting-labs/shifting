@@ -13,7 +13,7 @@
  */
 import { Button } from '@shifting/ui/slate';
 import { Fragment, createContext, useContext, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
-import { AlarmClock, ArrowDown, ArrowUpRight, Ban, CalendarCheck, CalendarClock, CalendarPlus, CheckCheck, CircleCheck, CircleDot, Clock, Crosshair, EyeOff, Flag, GitBranch, GitCompareArrows, GitMerge, GitPullRequest, GitPullRequestArrow, GitPullRequestClosed, GitPullRequestDraft, ListEnd, ListPlus, Mail, MessageSquare, MessageSquarePlus, MessageSquareReply, Pencil, Play, RefreshCw, RotateCw, ScrollText, Send, ShieldCheck, Sparkles, SquareLibrary, SquarePlus, Tag, TriangleAlert, Undo2, UserPlus, Wrench, type LucideIcon } from 'lucide-react';
+import { AlarmClock, ArrowDown, ArrowUpRight, Ban, CalendarCheck, CalendarClock, CalendarPlus, CheckCheck, CircleCheck, CircleDot, Clock, Crosshair, EyeOff, Flag, GitBranch, GitCompareArrows, GitMerge, GitPullRequest, GitPullRequestArrow, GitPullRequestClosed, GitPullRequestDraft, ListEnd, LoaderCircle, ListPlus, Mail, MessageSquare, MessageSquarePlus, MessageSquareReply, Pencil, Play, RefreshCw, RotateCw, ScrollText, Send, ShieldCheck, Sparkle, SquareLibrary, SquarePlus, Tag, TriangleAlert, Undo2, UserPlus, Wrench, type LucideIcon } from 'lucide-react';
 import { errorMessage } from '../errorMessage';
 import { renderMarkdown } from '../agents/markdown';
 import PickedText from '../agents/PickedText';
@@ -50,6 +50,13 @@ function shownItems(items: AssistantItemDto[], notices: AppNotice[]): AssistantI
  * One conversation's words, answers, receipts and reports, wherever it is read: the user's words, the Assistant's replies and cards, what
  * its actions did, and what the tasks it started raised. Links in a reply open where their item's work lives.
  */
+/** Work in progress as Slate draws it: a spinning loader and the running light across its word. */
+export function Working({ label, className = 'assistant-typing' }: { label: string; className?: string }) {
+  return <span className={className} role="status">
+    <span className="sh-spinner is-spinning"><LoaderCircle size={14} aria-hidden="true" /></span><span className="slate-shimmer">{label}</span>
+  </span>;
+}
+
 export default function Transcript({ conversation, chat, notices, chatEnabled, turns = false, typing = false, onShow, onOpenReceipt, onSettings, onRetry, onRefresh,
   onAnswered, onOpenNotice, onClearNotice, onFailure }: {
   conversation: string;
@@ -58,7 +65,7 @@ export default function Transcript({ conversation, chat, notices, chatEnabled, t
   /** The notices still waiting: a report shows its task's notice as that notice's own card while it lasts. */
   notices: AppNotice[];
   chatEnabled: boolean;
-  /** Each turn of the Assistant's beside one sparkles tile, the user's own words standing alone, as a conversation window or page draws it. */
+  /** Each turn of the Assistant's beside one sparkle tile, the user's own words standing alone, as a conversation window or page draws it. */
   turns?: boolean;
   /** The Assistant writing shows as three dots, as the design draws it, rather than as "Thinking". */
   typing?: boolean;
@@ -147,8 +154,8 @@ export default function Transcript({ conversation, chat, notices, chatEnabled, t
   if (running) {
     const at = waitingFrom === -1 ? entries.length : waitingFrom;
     entries.splice(at, 0, typing
-      ? <span key="thinking" className="assistant-typing" role="status" aria-label="The Assistant is writing"><span /><span /><span /></span>
-      : <p key="thinking" className="assistant-thinking" role="status">Thinking<span className="assistant-caret" aria-hidden="true" /></p>);
+      ? <Working key="thinking" label="Writing" />
+      : <Working key="thinking" label="Thinking" className="assistant-thinking" />);
     said.splice(at, 0, true);
   }
   if (!turns) return <div className="assistant-talk" onClickCapture={openLink} onAuxClickCapture={openLink}>{entries}</div>;
@@ -162,7 +169,7 @@ export default function Transcript({ conversation, chat, notices, chatEnabled, t
     <div className="assistant-talk" onClickCapture={openLink} onAuxClickCapture={openLink}>
       {grouped.map((turn, index) => !turn.assistant ? <Fragment key={index}>{turn.nodes}</Fragment> : (
         <div key={index} className="assistant-zoom__turn">
-          <span className="assistant-zoom__mark is-turn" aria-hidden="true"><Sparkles size={14} /></span>
+          <span className="assistant-zoom__mark is-turn" aria-hidden="true"><Sparkle size={14} /></span>
           <div className="assistant-zoom__said">{turn.nodes}</div>
         </div>
       ))}

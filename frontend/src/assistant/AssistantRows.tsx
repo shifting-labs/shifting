@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useState } from 'react';
-import { ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
+import { ChevronDown, ChevronUp, Sparkle } from 'lucide-react';
 import { WrongDecision } from '../agents/AgentConversation';
 import { RuleSource, type RuleHistory } from '../cards/RuleSource';
 import type { AssistantFinishedDto } from '../types';
@@ -52,7 +52,7 @@ export function AssistantRows({ rows, label, now }: { rows: AssistantFinishedDto
         <div key={row.id} role="listitem" className="upfront-list__item">
           <div className="upfront-list__row" onClick={() => flip(row.id)} aria-expanded={open.has(row.id)}
             title={`${row.did} · ${row.what}${row.key === null ? '' : ` · ${row.key}`}`}>
-            <Sparkles size={14} className={row.wrong ? 'is-danger' : 'is-link'} aria-hidden="true" />
+            <Sparkle size={14} className={row.wrong ? 'is-danger' : 'is-link'} aria-hidden="true" />
             {/* Two lines, so what it did and on what stay readable in the narrow panel: then where, and the rule's name. */}
             <span className="upfront-list__text is-two-line">
               <span className="upfront-list__line"><span className="upfront-list__out">{row.did}</span><span className="upfront-list__what">{row.what}</span></span>

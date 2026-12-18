@@ -13,12 +13,12 @@
  */
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { ArrowUp, ChevronLeft, LoaderCircle, MessageSquare, Sparkles, SquarePen } from 'lucide-react';
+import { ArrowUp, ChevronLeft, LoaderCircle, MessageSquare, Sparkle, SquarePen } from 'lucide-react';
 import Composer from '../Composer';
 import { AboutChip, type About } from '../ContextChip';
 import { conversationWhen, takesSuggestion } from '../assistant/model';
 import { openReceipt } from '../assistant/openReceipt';
-import Transcript from '../assistant/Transcript';
+import Transcript, { Working } from '../assistant/Transcript';
 import { openTarget } from '../home/TodayList';
 import { settingsRoute } from '../settings/routes';
 import { moveTab } from '../tabNavigation';
@@ -78,7 +78,7 @@ export function AssistantColumn({ conversation, chat, sending, history, onHistor
     <section className="cal-sum cal-talk" aria-label="Assistant">
       <div className="cal-sum__head">
         <button type="button" className="cal-step" title="Back" aria-label="Back" onClick={onBack}><ChevronLeft size={16} aria-hidden="true" /></button>
-        <Sparkles size={16} className="cal-ai" aria-hidden="true" />
+        <Sparkle size={16} className="cal-ai" aria-hidden="true" />
         <h2 className="cal-talk__title">Assistant</h2>
         <span className="cal-sum__grow" />
         <div className="cal-seg" role="tablist" aria-label="Assistant view" onKeyDown={moveTab}>
@@ -100,7 +100,7 @@ export function AssistantColumn({ conversation, chat, sending, history, onHistor
               onOpenNotice={id => act(window.bridge.openAppNotice(id), 'Unable to open this task.')}
               onClearNotice={id => act(window.bridge.removeAppNotice(id), 'Unable to clear this notice.')} onFailure={setFailure} />
           )}
-          {items.length === 0 && sending && <span className="assistant-typing" role="status" aria-label="Sending"><span /><span /><span /></span>}
+          {items.length === 0 && sending && <Working label="Sending" />}
           {failure !== null && <p className="assistant-error" role="alert">{failure}</p>}
         </div>
       </div>
@@ -151,7 +151,7 @@ export function CalendarComposer({ draft, about, onLeaveOut, placeholder, sugges
         submitLabel="Send to the Assistant" submitTitle="Send (Enter)" submitContent={<ArrowUp size={14} aria-hidden="true" />}
         header={<AboutChip about={about} onRemove={onLeaveOut} />}
         notice={error !== null && <p className="assistant-error" role="alert">{error}</p>}>
-        {reach && <span className="cal-small cal-muted cal-ask__reach"><Sparkles size={12} className="cal-ai" aria-hidden="true" />Assistant · {REACH}</span>}
+        {reach && <span className="cal-small cal-muted cal-ask__reach"><Sparkle size={12} className="cal-ai" aria-hidden="true" />Assistant · {REACH}</span>}
         <span className="cal-ask__grow" />
       </Composer>
     </div>

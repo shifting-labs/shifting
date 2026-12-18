@@ -1638,7 +1638,6 @@ describe('agent task detail', () => {
     const opened = body({ task: task('t-1', 'OPEN', 'x'), events: reading, connection: 'open' },
       { '00000000-0000-4000-8000-000000000005': true });
     expect(opened).toMatch(/<details class="agt-out"><summary[^>]*>[^]*?Read file[^]*?<\/summary>/);
-    expect(opened).toContain('agt-cursor');
   });
 
   it('keeps approval outcomes without inserting a timestamp into the log', () => {

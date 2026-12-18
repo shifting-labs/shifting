@@ -13,7 +13,7 @@
  */
 import { Button, LabelChip, nearestLabelColor, Prose } from '@shifting/ui/slate';
 import { useAgentAvailability } from '../agents/availability';
-import { CircleCheck, ExternalLink, Plus } from 'lucide-react';
+import { CircleCheck, ExternalLink, LoaderCircle, Plus } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Avatar from '../Avatar';
 import CopyLinkButton from '@shifting/ui/CopyLinkButton';
@@ -669,7 +669,7 @@ export function IssueOverview({
           {timelineLoading && (timeline.length === 0
             // A first read has no activity to append to, so the pane shows the shape it is about to fill.
             ? <SkeletonTimeline label="Loading activity…" />
-            : <div className="pr-event issues-activity-loading"><span className="issues-event-marker">…</span><span>Loading activity…</span></div>)}
+            : <div className="pr-event issues-activity-loading"><span className="issues-event-marker"><span className="sh-spinner is-spinning"><LoaderCircle size={14} aria-hidden="true" /></span></span><span>Loading activity…</span></div>)}
         </section>
         {!readOnly && <DiscussionComposer betterWords workspaceId={workspaceId}
           candidates={candidates} repository={repository} quotedReply={quotedReply} closeLabel="Close issue"

@@ -12,10 +12,10 @@
  * limitations under the License.
  */
 
-import { Ban, Bookmark, Check, ChevronDown, ChevronRight, CircleAlert, Code, ExternalLink, FileText, Flag, GitMerge, ListChecks, Pause, Search, Sparkles, User, X, Zap } from 'lucide-react';
+import { Ban, Bookmark, Check, ChevronDown, ChevronRight, CircleAlert, Code, ExternalLink, FileText, Flag, GitMerge, ListChecks, Pause, Search, Sparkle, User, X, Zap } from 'lucide-react';
 
 const ICONS = { doc: FileText, lesson: Bookmark, link: ExternalLink, merge: GitMerge, check: Check, pause: Pause, alert: CircleAlert,
-  search: Search, review: ListChecks, bolt: Zap, close: X, down: ChevronDown, next: ChevronRight, spark: Sparkles, user: User, code: Code, flag: Flag, off: Ban };
+  search: Search, review: ListChecks, bolt: Zap, close: X, down: ChevronDown, next: ChevronRight, spark: Sparkle, user: User, code: Code, flag: Flag, off: Ban };
 export type IconName = keyof typeof ICONS;
 
 export function Icon({ name, size = 16, className }: { name: IconName; size?: number; className?: string }) {

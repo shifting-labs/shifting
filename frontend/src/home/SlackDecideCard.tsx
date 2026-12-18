@@ -13,7 +13,7 @@
  */
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { Button } from '@shifting/ui/slate';
-import { ArrowUpRight, AtSign, CalendarClock, Check, ChevronDown, Clock, FilePen, Hash, LoaderCircle, Lock, MessageSquare, Reply, Send, Sparkles, Users, X } from 'lucide-react';
+import { ArrowUpRight, AtSign, CalendarClock, Check, ChevronDown, Clock, FilePen, Hash, LoaderCircle, Lock, MessageSquare, Reply, Send, Sparkle, Users, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { SlackCardDto, SlackReplyInput, SlackThreadDto, SlackTicketCreatedDto, SlackTicketDraftDto } from '../types';
 import { errorMessage } from '../errorMessage';
@@ -388,7 +388,7 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
       <div className="upfront-pick__main">
         {catchUp && <div className="slack-polish slack-summary" role="status" aria-live="polite">
           <div className="slack-polish__head">
-            {summary === null ? <span className="sh-spinner is-spinning"><LoaderCircle size={14} aria-hidden="true" /></span> : <Sparkles size={14} aria-hidden="true" />}
+            {summary === null ? <span className="sh-spinner is-spinning"><LoaderCircle size={14} aria-hidden="true" /></span> : <Sparkle size={14} aria-hidden="true" />}
             <span className="slack-polish__label">{summary === null ? 'Summarizing' : 'text' in summary ? 'Summary' : 'No summary'}</span>
           </div>
           {summary === null ? <><div className="slack-skel" /><div className="slack-skel is-short" /></>
@@ -403,7 +403,7 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
         {polish !== null && (
           <div className="slack-polish" role="status" aria-live="polite">
             <div className="slack-polish__head">
-              {polish.phase === 'polishing' ? <span className="sh-spinner is-spinning"><LoaderCircle size={14} aria-hidden="true" /></span> : <Sparkles size={14} aria-hidden="true" />}
+              {polish.phase === 'polishing' ? <span className="sh-spinner is-spinning"><LoaderCircle size={14} aria-hidden="true" /></span> : <Sparkle size={14} aria-hidden="true" />}
               <span className="slack-polish__label">{polish.phase === 'polishing' ? polish.blank ? 'Drafting a reply' : 'Polishing' : polish.blank ? 'Drafted' : 'Polished'}</span>
               {polish.ask !== null && <span className="slack-cap">{polish.ask}</span>}
               <span className="upfront__spacer" />
@@ -444,7 +444,7 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
       </div>
       {handoff !== null && handoffLive(handoff) && handoff.letThemKnow !== null && !handoff.replied && !hidden && !assistant && sentReply === null && (
         <div className="slack-suggest">
-          <span className="slack-suggest__label"><Sparkles size={14} aria-hidden="true" />Let {card.posts[0]?.authorName.split(' ')[0] ?? 'them'} know</span>
+          <span className="slack-suggest__label"><Sparkle size={14} aria-hidden="true" />Let {card.posts[0]?.authorName.split(' ')[0] ?? 'them'} know</span>
           <Button variant="outline" size="sm" type="button" className="upfront-button slack-suggest__words" title="Puts this in the reply box; Send posts it"
             onClick={() => { type(handoff.letThemKnow ?? ''); requestAnimationFrame(() => box.current?.focus()); }}>
             <Reply size={14} aria-hidden="true" /><span>{handoff.letThemKnow}</span>
@@ -456,12 +456,12 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
       )}
       <div className={`home-reply slack-box${assistant ? ' is-assistant' : ''}`}>
         {assistant
-          ? <label htmlFor={`slack-reply:${card.key}`} className="is-ai"><Sparkles size={14} aria-hidden="true" />To the Assistant · stays in Shifting, not posted to Slack</label>
+          ? <label htmlFor={`slack-reply:${card.key}`} className="is-ai"><Sparkle size={14} aria-hidden="true" />To the Assistant · stays in Shifting, not posted to Slack</label>
           : drafted
-            ? <label htmlFor={`slack-reply:${card.key}`} className="is-ai"><Sparkles size={14} aria-hidden="true" />Reply drafted from the dev agent’s answer</label>
+            ? <label htmlFor={`slack-reply:${card.key}`} className="is-ai"><Sparkle size={14} aria-hidden="true" />Reply drafted from the dev agent’s answer</label>
             : <label htmlFor={`slack-reply:${card.key}`} className="sr-only">{place}</label>}
         <div className="slack-box__field">
-          {assistant && <span ref={token} className="slack-token"><Sparkles size={14} aria-hidden="true" />Assistant</span>}
+          {assistant && <span ref={token} className="slack-token"><Sparkle size={14} aria-hidden="true" />Assistant</span>}
           <textarea id={`slack-reply:${card.key}`} ref={box} value={text} rows={2} aria-label={assistant ? 'Ask the Assistant' : undefined} disabled={acting !== undefined}
             placeholder={assistant ? '' : handoff === null ? `${place}, or type @Assistant to hand it off` : place}
             role={options.length > 0 ? 'combobox' : undefined} aria-expanded={options.length > 0 ? true : undefined} aria-controls={options.length > 0 ? listId : undefined}
@@ -482,7 +482,7 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
                     <div id={`${listId}:${index}`} role="option" aria-selected={index === active} className={`slack-mentions__item${index === active ? ' is-on' : ''}`}
                       onMouseDown={event => { event.preventDefault(); pick(option); }}>
                       {option === 'assistant'
-                        ? <><span className="slack-tile is-ai"><Sparkles size={14} aria-hidden="true" /></span><span>Assistant</span>
+                        ? <><span className="slack-tile is-ai"><Sparkle size={14} aria-hidden="true" /></span><span>Assistant</span>
                           <span className="slack-cap slack-mentions__hint">hands it to an agent</span><kbd>↵</kbd></>
                         : <><SlackFace serverId={card.serverId} userId={option.id} name={option.name} className="slack-ava" /><span className="slack-mentions__name">{option.name}</span>
                           <span className="slack-cap">in this thread</span></>}
@@ -510,7 +510,7 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
           <Button size="sm" type="button" className="upfront-button is-primary" disabled={words === '' || talk.running}
             title={handoff !== null && handoff.status !== 'FAILED' ? 'Sends your words to the agent that has the question' : 'Hands the question to an agent'}
             onClick={() => void ask(words)}>
-            <Sparkles size={14} aria-hidden="true" />Ask Assistant
+            <Sparkle size={14} aria-hidden="true" />Ask Assistant
           </Button>
         ) : <>
           <Button size="sm" type="button" className="upfront-button is-primary" disabled={words === ''} title="Posts it in Slack as you, after 5 seconds with Undo" onClick={send}>
@@ -519,7 +519,7 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
           <Button variant="ghost" size="sm" type="button" className="upfront-button" disabled={polishing}
             title={words === '' ? 'Drafts a reply from the thread for you to change; Send posts it'
               : 'Better words for your reply; the last line can say how, such as “more formal”'} onClick={() => void polishNow()}>
-            {polishing ? <span className="sh-spinner is-spinning"><LoaderCircle size={14} aria-hidden="true" /></span> : <Sparkles size={14} aria-hidden="true" />}
+            {polishing ? <span className="sh-spinner is-spinning"><LoaderCircle size={14} aria-hidden="true" /></span> : <Sparkle size={14} aria-hidden="true" />}
             {polishing ? polish?.blank ? 'Drafting' : 'Polishing' : words === '' ? 'Draft a reply' : 'Polish'}
           </Button>
         </>}

@@ -14,7 +14,7 @@
 import { Button } from '@shifting/ui/slate';
 import { clock, shortSha, stopwatch } from '@shifting/ui/displayText';
 import {
-  Check, ChevronDown, CircleAlert, CircleCheck, CircleX, FileText, GitCommitHorizontal, List, ListChecks, Maximize2, MessageSquare, Minimize2, PanelBottom, PanelRight, Plus,
+  Check, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleX, FileText, GitCommitHorizontal, List, ListChecks, Maximize2, MessageSquare, Minimize2, PanelBottom, PanelRight, Plus,
   RefreshCw, X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -214,7 +214,7 @@ export default function PullBrief({ workspaceId, repo, number, taskId, headSha, 
             {page.verdict === 'GOOD' ? <CircleCheck size={12} aria-hidden="true" /> : <CircleX size={12} aria-hidden="true" />}
             {page.verdict === 'GOOD' ? 'Good' : 'Not good'}
           </span>}
-          <span className="bb__title" title={page.title}><span>{page.title}</span>{shown && reader.section !== '' && <span className="bb__section">{reader.section}</span>}</span>
+          <span className="bb__title" title={page.title}><span>{page.title}</span>{shown && reader.section !== '' && <span className="bb__section"><ChevronRight size={14} aria-hidden="true" />{reader.section}</span>}</span>
           {shown && <>
             <button type="button" className="bb__ver" aria-expanded={versions} onClick={() => setVersions(value => !value)}
               title={`Version ${page.version}, written from ${shortSha(page.commit)} at ${clock(page.writtenAt)}. Older versions stay.`}>

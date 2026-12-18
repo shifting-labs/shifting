@@ -15,7 +15,7 @@
 import { clock, plural } from '@shifting/ui/displayText';
 import type { JiraTaskSource } from '../jira/contracts';
 import { JiraIcon } from '@shifting/jira/renderer';
-import { BookMarked,BookOpen,Check,ChevronsDownUp,CircleAlert,CircleDot,CircleCheck,CircleDashed,CircleEllipsis,CircleX,CornerDownRight,FilePenLine,FolderOpen,GitPullRequest,Globe,Hand,Image,ListChecks,ListPlus,LoaderCircle,MessageSquare,Pencil,Search,ShieldCheck,ShieldX,Sparkles,SquareTerminal,Trash2,TriangleAlert,Wrench,type LucideIcon } from 'lucide-react';
+import { BookMarked,BookOpen,Check,ChevronsDownUp,CircleAlert,CircleDot,CircleCheck,CircleDashed,CircleEllipsis,CircleX,CornerDownRight,FilePenLine,FolderOpen,GitPullRequest,Globe,Hand,Image,ListChecks,ListPlus,LoaderCircle,MessageSquare,Pencil,Search,ShieldCheck,ShieldX,Sparkle,SquareTerminal,Trash2,TriangleAlert,Wrench,type LucideIcon } from 'lucide-react';
 import hljs from 'highlight.js/lib/common';
 import React,{ useCallback,useEffect,useId,useLayoutEffect,useMemo,useRef,useState } from 'react';
 import { Chevron } from '../Chevron';
@@ -239,7 +239,6 @@ export function useOutputWheel(containerRef: React.RefObject<HTMLElement | null>
 
 /** A command has one result, even when the provider describes several actions within it. */
 function CommandRows({ member }: { member: CommandMember }): React.JSX.Element {
-  const running = memberState(member) === 'running';
   // hljs escapes the source it highlights, so its markup carries no shell text as HTML.
   const shell = useMemo(
     () => member.command === '' ? null : hljs.highlight(member.command, { language: 'bash', ignoreIllegals: true }).value,
@@ -258,7 +257,6 @@ function CommandRows({ member }: { member: CommandMember }): React.JSX.Element {
         <span className="agt-out__stream">
           {member.output}
           {member.truncated && <span className="agt-muted"> … truncated</span>}
-          {running && <span className="agt-cursor" aria-hidden="true" />}
         </span>
       </pre>
     </details>
@@ -643,7 +641,7 @@ function QuestionView({ block, questions, allow, deny, suggestion, onDecide }: {
 /** What the Assistant would decide on a card that waits for the user, and why, from the user's own requests in the task. */
 function AssistantPick({ verb, because }: { verb: string; because: string }): React.JSX.Element {
   return <div className="agt-appr__pick">
-    <Glyph icon={Sparkles} />
+    <Glyph icon={Sparkle} />
     <span className="agt-appr__pick-verb">{verb}</span>
     <span className="agt-appr__pick-why">{because}</span>
   </div>;
@@ -762,17 +760,16 @@ export function BlockView({ block, repository, activityChoice, agentLabels, onTo
   switch (block.kind) {
     case 'text': {
       const markdown = renderMarkdown(block.text, repository);
-      const cursor = !block.complete && !block.historical && <span className="agt-cursor" aria-hidden="true" />;
-      if (block.role === 'reasoning') return <div className="agt-reasoning">{markdown}{cursor}</div>;
+      if (block.role === 'reasoning') return <div className="agt-reasoning">{markdown}</div>;
       if (block.role === 'planText') {
         return (
           <div className="agt-plan">
             <div className="agt-plan__head"><Glyph icon={ListChecks} /><span className="agt-label">Plan</span></div>
-            <div className="agt-text">{markdown}{cursor}</div>
+            <div className="agt-text">{markdown}</div>
           </div>
         );
       }
-      return <div className="agt-text">{markdown}{cursor}</div>;
+      return <div className="agt-text">{markdown}</div>;
     }
     case 'plan':
       if (block.steps.length === 0) return null;
@@ -971,7 +968,7 @@ export function TurnView({ turn, repository, workItem, first, open, now, models,
       // A code thread lives in Changes, not Summary, so its card opens in place with the whole thread and Reply.
       onOpen: onOpenReview === undefined || !localThread.learningAnchor ? undefined : () => onOpenReview({ kind: 'local', threadId: localThread.id }),
     } : openingRequest !== null ? null
-      : answered !== null && answerTurnId !== null ? { icon: Sparkles, action: 'Decided for you', topic: `${answered.answer} · ${answered.because}`,
+      : answered !== null && answerTurnId !== null ? { icon: Sparkle, action: 'Decided for you', topic: `${answered.answer} · ${answered.because}`,
         links: [{ label: WRONG_LABELS[wrong], title: WRONG_TITLES[wrong], onActivate: () => {
           if (wrong === 'idle' || wrong === 'failed') markWrong({ answerTurnId });
         } }] }
@@ -1074,7 +1071,6 @@ export function TurnView({ turn, repository, workItem, first, open, now, models,
             onOpen={onOpenDiscussion}
             onHover={onHoverDiscussion}
           />
-          {!turn.answer.complete && !turn.answer.historical && <span className="agt-cursor" aria-hidden="true" />}
         </div>
       )}
       {turn.endedAt !== null && <TurnFooter turn={turn} durable={durable} models={models} />}

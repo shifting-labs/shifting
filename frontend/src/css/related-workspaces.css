@@ -21,7 +21,7 @@
 .related-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5) var(--space-3-5); margin: 0; padding: var(--space-3) var(--space-3-5); list-style: none; font-size: var(--font-size-sm); border-bottom: 1px solid var(--border); }
 .related-line li { display: flex; align-items: center; gap: var(--space-1-5); }
 .related-line li.is-joined { margin-left: calc(-1 * var(--space-2)); }
-.related-line li.is-joined::before { content: '→'; color: var(--muted-foreground); }
+.related-line li.is-joined > svg { color: var(--muted-foreground); }
 .related-line-branch { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--muted-foreground); }
 .related-line-repo { padding: var(--space-0-5) var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--foreground); }
 .related-line-repo[aria-current] { color: var(--foreground); border-color: var(--foreground); }

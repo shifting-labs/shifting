@@ -14,7 +14,7 @@
 
 import { Button } from '@shifting/ui/slate';
 import { useId, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
-import { BookOpen, ChevronLeft, ChevronRight, FileText, Sparkles } from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight, FileText, Sparkle } from 'lucide-react';
 import { openTarget } from '../home/TodayList';
 import { isoDay } from '../recent/model';
 import { moveTab } from '../tabNavigation';
@@ -35,7 +35,7 @@ export function SummarizeChips({ onSummarize }: { onSummarize: (span: ReportSpan
   return (
     <div className="cal-summarize">
       <span className="cal-muted cal-small">Summarize</span>
-      <button type="button" className="cal-chip" onClick={() => onSummarize('day')}><Sparkles size={12} className="cal-ai" aria-hidden="true" />Today</button>
+      <button type="button" className="cal-chip" onClick={() => onSummarize('day')}><Sparkle size={12} className="cal-ai" aria-hidden="true" />Today</button>
       <button type="button" className="cal-chip" onClick={() => onSummarize('week')}>This week</button>
       <button type="button" className="cal-chip" onClick={() => onSummarize('month')}>This month</button>
     </div>
@@ -101,7 +101,7 @@ export function SummaryPanel(props: SummaryProps) {
       <div className="cal-sum__body" id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${span}`}>
         <div className="cal-sum__card" key={`${span}:${from}`}>
           <div className="cal-sum__top">
-            <Sparkles size={14} className="cal-ai" aria-hidden="true" /><span className="cal-small cal-ai">AI summary</span>
+            <Sparkle size={14} className="cal-ai" aria-hidden="true" /><span className="cal-small cal-ai">AI summary</span>
             <span className="cal-sum__grow" /><span className="cal-small cal-muted">{label}</span>
           </div>
           <Bullets span={span} started={from <= today} report={report} onWrite={props.onWrite} />
@@ -150,7 +150,7 @@ function Bullets({ span, started, report, onWrite }: { span: ReportSpan; started
     return started ? (
       <div className="cal-sum__none">
         <span className="cal-small cal-muted">No summary of this {span} yet.</span>
-        <Button size="sm" variant="outline" type="button" onClick={onWrite}><Sparkles aria-hidden="true" />Summarize</Button>
+        <Button size="sm" variant="outline" type="button" onClick={onWrite}><Sparkle aria-hidden="true" />Summarize</Button>
       </div>
     ) : <span className="cal-small cal-muted">This {span} hasn’t started yet.</span>;
   }

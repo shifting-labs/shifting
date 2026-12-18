@@ -14,7 +14,7 @@
 
 import { Button } from '@shifting/ui/slate';
 import { useEffect, useState } from 'react';
-import { ArrowUp, LockKeyhole, Sparkles } from 'lucide-react';
+import { ArrowUp, LockKeyhole, Sparkle } from 'lucide-react';
 import { SourceIcon } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
 import type { JiraConnection } from '../jira/contracts';
@@ -103,7 +103,7 @@ export default function NewWork({ destination: initial, words, workspace, worksp
     {conversation.length > 0 && <section className="wi-talk" aria-label="Conversation with the agent">
       {conversation.map((message, index) => message.role === 'USER'
         ? <p key={index} className="wi-talk__you">{message.text}</p>
-        : <div key={index} className="wi-talk__agent"><span className="wi-ai"><Sparkles size={14} aria-hidden="true" />Agent</span><p>{message.text}</p></div>)}
+        : <div key={index} className="wi-talk__agent"><span className="wi-ai"><Sparkle size={14} aria-hidden="true" />Agent</span><p>{message.text}</p></div>)}
       {drafting.busy && <p className="wi-muted" role="status">Drafting…</p>}
       {drafting.error && <p className="wi-error" role="alert">{drafting.error}</p>}
       <form className="wi-talk__reply" onSubmit={event => { event.preventDefault(); if (reply.trim()) { void ask_([...conversation, { role: 'USER', text: reply.trim() }]); setReply(''); } }}>

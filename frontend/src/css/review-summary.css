@@ -148,7 +148,7 @@
 .bb__title { display: inline-flex; min-width: 0; flex: 1; align-items: baseline; gap: var(--space-1-5); }
 .bb__title > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bb__title > .bb__section { flex: none; max-width: 45%; color: var(--muted-foreground); }
-.bb__title > .bb__section::before { margin-right: var(--space-1-5); color: var(--muted-foreground); content: '›'; }
+.bb__title > .bb__section > svg { margin-right: var(--space-1); vertical-align: -2px; }
 .bb__ver { display: inline-flex; height: 26px; flex: none; align-items: center; gap: var(--space-1); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); padding: 0 var(--space-1-5); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
 .bb__ver:hover, .bb__ver[aria-expanded="true"] { background: var(--fill); color: var(--foreground); }
 .sm-verdict, .sm-behind { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); border-radius: var(--radius-full); padding: var(--space-0-5) var(--space-2); font-size: var(--font-size-sm); white-space: nowrap; }

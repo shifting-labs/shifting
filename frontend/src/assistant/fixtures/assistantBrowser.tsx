@@ -1627,7 +1627,7 @@ function unifiedFixture(id = 'question:unified') {
   const taskId = view.asked.taskId;
   window.bridge = { ...window.bridge, readAgentHistory, decisionTimelines: async () => [earlier], decisionTimeline: async key => key === work ? [
     { taskId, id: 'resolved:old', at: '2026-10-14T09:20:00Z', label: 'You answered', text: 'Which name? retry_limit' },
-    { taskId, id: 'approval:old', at: '2026-10-14T09:15:00Z', label: 'Question', text: 'Which name?\n• retry_limit\n• retries' },
+    { taskId, id: 'approval:old', at: '2026-10-14T09:15:00Z', label: 'Question', text: 'Which name?\n1. retry_limit\n2. retries' },
     { taskId, id: 'request:first:1', at: '2026-10-14T09:00:00Z', label: 'You asked the dev agent', text: 'Rename the setting without breaking clients.' },
     earlier, { id: 'ask', at: '2026-10-14T09:32:00Z', label: 'You asked privately', text: 'Can we support both spellings?' },
     { id: 'reply', at: '2026-10-14T09:35:00Z', label: 'Reviewer', text: 'Yes. We can warn when the old setting is used.' },
@@ -1662,7 +1662,7 @@ async function unifiesDecisionRequests(): Promise<void> {
     // The question itself heads the card; the item it ends in stands for it.
     assert(timeline().includes('The old setting') && view.host.querySelector('.decision-card__question')?.textContent === 'Keep max_retries working for one more release?'
       && !timeline().includes('Keep max_retries') && timeline().includes('sam mentioned you')
-      && timeline().includes('npm test') && timeline().includes('• retries') && view.host.querySelectorAll('[role="radio"]').length === 2,
+      && timeline().includes('npm test') && timeline().includes('2. retries') && view.host.querySelectorAll('[role="radio"]').length === 2,
       `History joins the review, question and mention: ${timeline()}`);
     choices()[0].click();
     await settle();

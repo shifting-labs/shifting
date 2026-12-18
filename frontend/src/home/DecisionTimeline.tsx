@@ -13,7 +13,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Bot, ChevronDown, ChevronUp, CircleCheck, CircleDot, CircleQuestionMark, CircleX, Eye, FileDiff, GitCommitHorizontal, GitMerge, GitPullRequest, History,
-  ListChecks, MessageSquare, ShieldCheck, Sparkles, SquareTerminal } from 'lucide-react';
+  ListChecks, MessageSquare, ShieldCheck, Sparkle, SquareTerminal } from 'lucide-react';
 import { Timeline as Rail, TimelineCode, TimelineCommits, TimelineDecision, TimelineDisclosure, TimelineGroup, TimelineItem, TimelineMore, TimelineQuote }
   from '@shifting/ui/slate';
 import Avatar from '../Avatar';
@@ -175,7 +175,7 @@ function useHistory({ work, workspaceId, taskId }: DecisionEventDto, open: boole
 }
 
 const ICONS: Record<EventIcon, ReactNode> = {
-  ask: <MessageSquare />, agent: <Bot />, assistant: <Sparkles />, question: <CircleQuestionMark />, approval: <ShieldCheck />, decided: <CircleCheck />,
+  ask: <MessageSquare />, agent: <Bot />, assistant: <Sparkle />, question: <CircleQuestionMark />, approval: <ShieldCheck />, decided: <CircleCheck />,
   denied: <CircleX />, stopped: <CircleX />, review: <Eye />, commands: <SquareTerminal />, plan: <ListChecks />, opened: <GitPullRequest />, merged: <GitMerge />,
   commit: <GitCommitHorizontal />, comment: <MessageSquare />, approved: <CircleCheck />, changes: <FileDiff />, push: <GitCommitHorizontal />, notice: <CircleDot />,
 };

@@ -50,7 +50,7 @@ function activityOf(events: AgentEventEnvelope[]): { rows: TimelineEntry[]; turn
         rows.push({ id, at, label: block.role === 'planText' ? 'Plan' : 'Agent update', text: block.text });
       }
       else if (block.kind === 'plan') {
-        rows.push({ id, at, label: 'Plan', text: block.steps.map(item => `${item.state === 'COMPLETED' ? '✓' : '•'} ${item.text}`).join('\n') });
+        rows.push({ id, at, label: 'Plan', text: block.steps.map((item, index) => `${index + 1}. ${item.text}`).join('\n') });
       }
     }
   }

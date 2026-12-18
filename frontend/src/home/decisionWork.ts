@@ -58,7 +58,7 @@ export function noticeEvent(notice: AppNotice, links: ReadonlyMap<string, string
   const work = pull ? `pr:${workspaceId}:${pull.toLowerCase()}` : `task:${taskId}`;
   const label = notice.kind === 'QUESTION' ? 'Question' : notice.kind === 'APPROVAL' ? 'Approval requested' : noticeLabel(notice);
   const options = notice.kind === 'QUESTION' ? notice.report?.options ?? [] : [];
-  const text = [notice.report?.assessment || notice.message, ...options.map(option => `• ${option}`)].join('\n');
+  const text = [notice.report?.assessment || notice.message, ...options.map((option, index) => `${index + 1}. ${option}`)].join('\n');
   return { work, workspaceId, taskId, reviewId, id: notice.id, at: notice.occurredAt, label, title: notice.pullRequestTitle ?? notice.title,
     text: text.slice(0, 65536) };
 }

@@ -14,7 +14,7 @@
 
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { Button } from '@shifting/ui/slate';
-import { Bot, Check, Circle, CircleAlert, CircleStop, ExternalLink, LoaderCircle, Lock, MessageCircleQuestion, Sparkles, type LucideIcon } from 'lucide-react';
+import { Bot, Check, Circle, CircleAlert, CircleStop, ExternalLink, LoaderCircle, Lock, MessageCircleQuestion, Sparkle, type LucideIcon } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { PendingApprovalCard } from '../agents/AgentConversation';
 import { renderMarkdown } from '../agents/markdown';
@@ -213,7 +213,7 @@ export function SlackHandoffTalk({ card, asker, handoff, messages, handingOff, n
         {() => (
           <section className="slack-private" aria-label="Assistant and dev agent, only you see this">
             <header className="slack-private__head">
-              <Sparkles size={16} className="is-ai" aria-hidden="true" /><span>Assistant</span>
+              <Sparkle size={16} className="is-ai" aria-hidden="true" /><span>Assistant</span>
               <span className="slack-cap slack-private__about">on {asker}’s question</span>
               <span className="slack-cap slack-private__only"><Lock size={12} aria-hidden="true" />Only you see this</span>
             </header>

@@ -18,7 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { createPortal } from 'react-dom';
 import {
   AlarmClock, ArrowUpRight, AtSign, Bot, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleDot, CircleMinus, CircleX, Clock, Eye,
-  EyeOff, FileDiff, FileText, GitMerge, GitPullRequest, GitPullRequestDraft, Hourglass, Info, Link, LoaderCircle, MessageSquareReply, MessagesSquare, RefreshCw, Scale, Send, Sparkles, SquareKanban, Sun, Undo2, Wrench,
+  EyeOff, FileDiff, FileText, GitMerge, GitPullRequest, GitPullRequestDraft, Hourglass, Info, Link, LoaderCircle, MessageSquareReply, MessagesSquare, RefreshCw, Scale, Send, Sparkle, SquareKanban, Sun, Undo2, Wrench,
   type LucideIcon,
 } from 'lucide-react';
 import { useRunningTasks } from '../agents/RunningTasks';
@@ -1617,7 +1617,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
       {draft !== null && !editingReply && (
         <div className="home-reply">
           <label htmlFor={`reply:${card.key}`} className={by === YOU ? undefined : 'is-ai'}>
-            {by !== YOU && <Sparkles size={14} aria-hidden="true" />}{by === YOU ? 'Your reply' : whoseWords(by)} · not posted
+            {by !== YOU && <Sparkle size={14} aria-hidden="true" />}{by === YOU ? 'Your reply' : whoseWords(by)} · not posted
           </label>
           <textarea id={`reply:${card.key}`} value={reply} rows={1} title="Edit it before you send" disabled={acting !== undefined}
             onChange={event => keepWords(replyKey, withWording(words, { by: YOU, text: event.target.value }, null))} />

@@ -14,7 +14,7 @@
 import { useContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent,
   type ReactNode } from 'react';
 import { ArrowLeft, ArrowUp, AtSign, Bot, Check, Copy, FileText, GitPullRequest, Globe, History, ListChecks, Loader, Lock, MessageSquare, Plug, Power,
-  Quote, Search, Settings, Sparkles, Square, SquarePen, TriangleAlert, X } from 'lucide-react';
+  Quote, Search, Settings, Sparkle, Square, SquarePen, TriangleAlert, X } from 'lucide-react';
 import { renderMarkdown } from './agents/markdown';
 import { JiraIcon } from '@shifting/jira/renderer';
 import { AskTicket, ticketSite } from './jira/askTicket';
@@ -238,7 +238,7 @@ export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover,
         {takeover && <button type="button" className="ask-backpage" onClick={onClose}><ArrowLeft size={14} aria-hidden="true" />Back to page</button>}
         {history && <button type="button" className="ask-icon" aria-label="Back to the conversation" title="Back to the conversation" onClick={() => setHistory(false)}>
           <ArrowLeft size={16} aria-hidden="true" /></button>}
-        <span className="ask-title">{!history && <Sparkles size={16} aria-hidden="true" />}<span className="ask-cut">{title}</span></span>
+        <span className="ask-title">{!history && <Sparkle size={16} aria-hidden="true" />}<span className="ask-cut">{title}</span></span>
         {!history && blocked === null && <>
           {model !== null && <button type="button" className="ask-model" title={`Answers with ${model.label}. Change it in Settings → Models → Browser`}
             onClick={() => settings('models')}>{model.label}</button>}
@@ -401,7 +401,7 @@ function Talk({ items, running, steps, conversation, tabs, onLeave, onStartTask,
       const page = question?.ask?.pages[0]?.url;
       const draft = [question?.text, item.text, page === undefined ? null : `Page: ${page}`].filter(Boolean).join('\n\n');
       return <div key={item.id} className="ask-answer">
-        <div className="ask-who"><Sparkles size={14} aria-hidden="true" />Assistant</div>
+        <div className="ask-who"><Sparkle size={14} aria-hidden="true" />Assistant</div>
         {item.read && <span className="ask-read"><Check size={12} aria-hidden="true" />{item.read}</span>}
         <div className="ask-text">{renderMarkdown(linkRefs(item.text, item.targets))}</div>
         <div className="ask-acts">
@@ -427,7 +427,7 @@ function Talk({ items, running, steps, conversation, tabs, onLeave, onStartTask,
   });
   return <div className="ask-talk" onClickCapture={openLink}>
     {nodes}
-    {running && <div className="ask-answer"><div className="ask-who"><Sparkles size={14} aria-hidden="true" />Assistant</div>
+    {running && <div className="ask-answer"><div className="ask-who"><Sparkle size={14} aria-hidden="true" />Assistant</div>
       <div className="ask-steps" role="status">
         {steps.map(step => <span key={step} className="ask-step"><Check size={14} className="ask-ok" aria-hidden="true" />{step}</span>)}
         <span className="ask-step"><Loader size={14} className="ask-spin" aria-hidden="true" />Writing the answer</span>

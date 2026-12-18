@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, ArrowUpToLine, Clock, CornerDownRight, Crosshair, Globe, List, LoaderCircle, MessageSquare, MessageSquareText, Play, Sparkles, X } from 'lucide-react';
+import { ArrowUp, ArrowUpToLine, Clock, CornerDownRight, Crosshair, Globe, List, LoaderCircle, MessageSquare, MessageSquareText, Play, Sparkle, X } from 'lucide-react';
 import { IconButton } from '../cards/Card';
 import Composer from '../Composer';
 import { AboutChip, withAbout, type About } from '../ContextChip';
@@ -29,7 +29,7 @@ import { openReceipt } from './openReceipt';
 import PointOverlay from './PointOverlay';
 import { MAXIMUM_EXCERPT, VERBS, pointable, pointableAt, verbText, type PointTarget, type Verb } from './pointTargets';
 import type { CardHost } from './ResultCards';
-import Transcript, { Digests } from './Transcript';
+import Transcript, { Digests, Working } from './Transcript';
 import { useDigests } from './useDigests';
 import { useAssistant } from './useAssistant';
 import '../css/assistant.css';
@@ -328,7 +328,7 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
       <div className="ask-bar">
         <div className="ask-bar__island">
           <a className="ask-bar__field is-resting" href={settingsRoute('features')} title="Turn on the Assistant in Settings">
-            <Sparkles size={16} className="ask-bar__mark" aria-hidden="true" /><span className="ask-bar__hint">Set up the Assistant</span>
+            <Sparkle size={16} className="ask-bar__mark" aria-hidden="true" /><span className="ask-bar__hint">Set up the Assistant</span>
           </a>
         </div>
       </div>
@@ -359,7 +359,7 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
       }}>
         {!active ? (
           <button type="button" className="ask-bar__field is-resting" title="Ask the Assistant (⌘J)" onClick={takeFocus}>
-            <Sparkles size={16} className="ask-bar__mark" aria-hidden="true" /><span className="ask-bar__hint">Ask or start a task</span><kbd>⌘J</kbd>
+            <Sparkle size={16} className="ask-bar__mark" aria-hidden="true" /><span className="ask-bar__hint">Ask or start a task</span><kbd>⌘J</kbd>
           </button>
         ) : (<>
           <div className="ask-bar__grip" title="Drag to move it · double-click to put it back at the top middle"
@@ -408,7 +408,7 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
               onSubmit={() => { if (choices.length > 0) choose(choices[highlighted]); else ask(); }} submitEnabled={typed !== '' && !sending} showSubmit={typed !== ''}
               submitLabel="Ask the Assistant" submitTitle="Ask (Enter)" submitContent={<ArrowUp size={14} aria-hidden="true" />}
               header={<>
-                <Sparkles size={16} className="ask-bar__mark" aria-hidden="true" />
+                <Sparkle size={16} className="ask-bar__mark" aria-hidden="true" />
                 {target !== null ? (
                   <span className="ask-bar__chip is-target" title="What your words are about. The Assistant reads it as data; only your words ask for anything.">
                     <Crosshair size={12} aria-hidden="true" />
@@ -512,7 +512,7 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
         {open && (
           <section className="ask-bar__panel" aria-label="Answer">
             <header className="ask-bar__head">
-              <Sparkles size={14} className="ask-bar__mark" aria-hidden="true" />
+              <Sparkle size={14} className="ask-bar__mark" aria-hidden="true" />
               <span className="ask-bar__title" title={title}>{title}</span>
               {busy && <span className="assistant-zoom__status"><LoaderCircle size={12} aria-hidden="true" />Running</span>}
               <IconButton label="Close the answer" title="Close (Esc)" onClick={() => putAway(true)}><X size={14} aria-hidden="true" /></IconButton>
@@ -527,7 +527,7 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
                     onAnswered={id => { setAnswered(current => new Set(current).add(id)); refresh(); }}
                     onOpenNotice={id => act(window.bridge.openAppNotice(id), 'Unable to open this task.')}
                     onClearNotice={id => act(window.bridge.removeAppNotice(id), 'Unable to clear this notice.')} onFailure={setFailure} /></Digests.Provider>
-                  : <span className="assistant-typing" role="status" aria-label="Sending"><span /><span /><span /></span>}
+                  : <Working label="Sending" />}
               </div>
             </div>
             {items.length > 0 && (

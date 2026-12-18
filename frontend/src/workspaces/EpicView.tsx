@@ -15,7 +15,7 @@
 import { useAgentAvailability } from '../agents/availability';
 import React, { useCallback, useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpRight, Check, ChevronRight, Circle, CircleCheck, CircleDotDashed, CircleSlash, ListTree, LoaderCircle, LockKeyhole, Play, Plus,
-  RotateCcw, Search, Sparkles, SquareTerminal, X } from 'lucide-react';
+  RotateCcw, Search, Sparkle, SquareTerminal, X } from 'lucide-react';
 import { StoryButton } from '../artifacts/StoryButton';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { CardActions, CardAge, IconButton, ItemRow, LinkKey, LocalBadge, Pill, SourceIcon } from '../cards/Card';
@@ -279,7 +279,7 @@ export default function EpicView({ epic, workspaceId, repository, work, needsYou
         </button>
         {record !== null && availability.development && (
           <button type="button" className="epic-view__tool is-suggest" disabled={busy || record.breakingDown} onClick={() => { setPicked([]); void run(children.propose); }}>
-            <Sparkles size={14} aria-hidden="true" />{record.breakingDown ? 'Suggesting…' : 'Suggest work'}
+            <Sparkle size={14} aria-hidden="true" />{record.breakingDown ? 'Suggesting…' : 'Suggest work'}
           </button>
         )}
       </div>
@@ -358,7 +358,7 @@ export default function EpicView({ epic, workspaceId, repository, work, needsYou
         <section className="epic-view__proposals" aria-label="Suggested work">
           <div className="epic-view__proposals-head">
             <span className="epic-view__proposals-title">
-              <Sparkles size={14} aria-hidden="true" />{record.breakingDown ? 'Suggesting work…' : `Suggested · ${proposals.length}`}
+              <Sparkle size={14} aria-hidden="true" />{record.breakingDown ? 'Suggesting work…' : `Suggested · ${proposals.length}`}
               {record.breakingDown && <span className="sh-spinner is-spinning"><LoaderCircle size={14} className="agt-spin" aria-hidden="true" /></span>}
             </span>
             <span className="epic-view__proposals-sub">
@@ -388,7 +388,7 @@ export default function EpicView({ epic, workspaceId, repository, work, needsYou
       )}
       {record?.breakdownError != null && <div className="epic-view__error" role="alert">{record.breakdownError}</div>}
       {record?.breakdownNote != null && !record.breakingDown && (
-        <div className="epic-view__nothing" role="status"><Sparkles size={14} aria-hidden="true" />{record.breakdownNote}</div>
+        <div className="epic-view__nothing" role="status"><Sparkle size={14} aria-hidden="true" />{record.breakdownNote}</div>
       )}
       {dropped.length > 0 && (
         <details className="epic-view__dropped">

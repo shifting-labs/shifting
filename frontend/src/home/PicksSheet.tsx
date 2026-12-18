@@ -14,7 +14,7 @@
 import { Button } from '@shifting/ui/slate';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronRight, CircleHelp, Compass, EyeOff, Pin, RotateCcw, Sparkles, ThumbsDown, TriangleAlert, Undo2, X } from 'lucide-react';
+import { Check, ChevronRight, CircleHelp, Compass, EyeOff, Pin, RotateCcw, Sparkle, ThumbsDown, TriangleAlert, Undo2, X } from 'lucide-react';
 import { IconButton } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
 import { areaFolder, shortKey } from './today';
@@ -151,7 +151,7 @@ export default function PicksSheet({ onClose, onChanged }: { onClose: () => void
         </div>
         <div className="picks-sheet__group is-settings">
           <div className="picks-sheet__setting" title="Off: picks come only from Asked and Unfinished, not from your areas. Your work is still recorded for Lately and Growth.">
-            <Sparkles size={14} aria-hidden="true" />
+            <Sparkle size={14} aria-hidden="true" />
             <span className="picks-sheet__setting-name">Personalized picks</span>
             <button type="button" role="switch" aria-checked={picks?.personalized ?? true} aria-label="Personalized picks" className="picks-sheet__switch"
               disabled={picks === null} onClick={() => picks !== null && save({ pinned, muted, personalized: !picks.personalized })}>

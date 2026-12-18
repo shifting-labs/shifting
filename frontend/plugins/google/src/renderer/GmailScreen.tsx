@@ -15,7 +15,7 @@ import { Button, Skeleton } from '@shifting/ui/slate';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import {
   Archive, Check, ChevronDown, Download, Ellipsis, EyeOff, File, FileImage, Forward, Inbox, Mail, MailPlus, Paperclip, PenLine, RefreshCw, Reply, ReplyAll, Search,
-  Settings, Sparkles, Star, SquareArrowOutUpRight, X,
+  Settings, Sparkle, Star, SquareArrowOutUpRight, X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { OPENABLE_ATTACHMENT, type GoogleAccount, type GoogleAttachment, type GoogleMailPage, type GoogleMailSummary, type GoogleMessage } from '../contracts';
@@ -281,7 +281,7 @@ export default function GmailScreen() {
               {host.askAbout && <Button variant="outline" size="sm" type="button" aria-disabled={host.askBlocked !== undefined}
                 className={host.askBlocked ? 'gw-blocked' : ''} title={host.askBlocked ?? 'Start a task with your default agent, with Google Workspace picked and this email named'}
                 onClick={() => !host.askBlocked && host.askAbout?.({ kind: 'mail', profile: account?.profile ?? '', id: message.id, title: message.subject, detail: `from ${display(message.from)}, ${fullTime(message.date)}` })}>
-                <Sparkles aria-hidden="true" className="gw-ai" />Ask about this</Button>}
+                <Sparkle aria-hidden="true" className="gw-ai" />Ask about this</Button>}
             </div>
             <div className="gw-read">
               <h2 className="gw-subject">{message.subject || '(no subject)'}</h2>

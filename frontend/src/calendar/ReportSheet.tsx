@@ -14,7 +14,7 @@
 
 import { Button } from '@shifting/ui/slate';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { Check, CircleAlert, CircleCheck, CloudUpload, Copy, Eye, Pencil, RotateCcw, Sparkles, X } from 'lucide-react';
+import { Check, CircleAlert, CircleCheck, CloudUpload, Copy, Eye, Pencil, RotateCcw, Sparkle, X } from 'lucide-react';
 import Avatar from '../Avatar';
 import { errorMessage } from '../errorMessage';
 import { settingsRoute } from '../settings/routes';
@@ -140,7 +140,7 @@ export default function ReportSheet({ report, onClose, onWriteAgain, onSaved }: 
       <div className="cal-sheet__foot">
         {changed !== null && !drafting && (
           <span className="cal-sheet__note" title="Drafted from the record on your model. The lists come straight from the record.">
-            <Sparkles size={12} aria-hidden="true" />{changed ? 'Summary drafted by the Assistant, changed by you' : 'Summary drafted by the Assistant'}
+            <Sparkle size={12} aria-hidden="true" />{changed ? 'Summary drafted by the Assistant, changed by you' : 'Summary drafted by the Assistant'}
           </span>
         )}
         <span className="cal-sheet__saved">
@@ -173,7 +173,7 @@ export function BlockView({ block, onTryAgain }: { block: Block; onTryAgain: () 
     case 'summary': return (
       <div className="cal-report__p">
         {block.drafted && <span className="cal-report__drafted" title={block.changed ? 'Drafted by the Assistant, changed by you' : 'Drafted by the Assistant'}>
-          <Sparkles size={12} aria-hidden="true" />
+          <Sparkle size={12} aria-hidden="true" />
         </span>}
         {block.bullets
           ? <ul className="cal-report__bullets">{block.lines.map((line, index) => <li key={index}><Segments segments={line} /></li>)}</ul>

@@ -13,7 +13,7 @@
  */
 
 import { Button, Textarea } from '@shifting/ui/slate';
-import { AlignLeft, Check, CircleHelp, Clock, LoaderCircle, Mail, MapPin, Pencil, Sparkles, SquareArrowOutUpRight, Trash2, Users, Video, X, XCircle } from 'lucide-react';
+import { AlignLeft, Check, CircleHelp, Clock, LoaderCircle, Mail, MapPin, Pencil, Sparkle, SquareArrowOutUpRight, Trash2, Users, Video, X, XCircle } from 'lucide-react';
 import { useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import type { GoogleAccount, GoogleCalendar, GoogleEvent, GoogleEventDetail, GoogleEventDraft, GoogleReply } from '../contracts';
 import { clockOf, instant, isoDay, shiftDay, when } from './calendarFormat';
@@ -141,7 +141,7 @@ function EventPopover({ open, detail, error, review, writing, writeError, onClos
   const others = guests.filter(person => !person.self).length;
   const ask = host.askAbout && <Button variant="ghost" size="sm" type="button" className={`gw-ask${host.askBlocked ? ' gw-blocked' : ''}`}
     aria-disabled={host.askBlocked !== undefined} title={host.askBlocked ?? 'Ask the Assistant about this event'}
-    onClick={() => !host.askBlocked && host.askAbout?.({ kind: 'event', profile: open.profile, id: event.id, title: event.title, detail: when(event) })}><Sparkles aria-hidden="true" className="gw-ai" />Ask about this</Button>;
+    onClick={() => !host.askBlocked && host.askAbout?.({ kind: 'event', profile: open.profile, id: event.id, title: event.title, detail: when(event) })}><Sparkle aria-hidden="true" className="gw-ai" />Ask about this</Button>;
   return <div className="gw-pop" role="dialog" aria-label={event.title || 'Event'} style={{ left: open.left, top: open.top, maxHeight: open.maxHeight }}>
     <div className="gw-pop-head">
       <span className="gw-sw" style={{ '--c': open.color } as CSSProperties} aria-hidden="true" />

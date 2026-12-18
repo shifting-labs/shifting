@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
-import { ArrowUp, CircleCheck, Globe, History, LoaderCircle, MessageCircleQuestion, Search, Sparkles, SquarePen, TriangleAlert } from 'lucide-react';
+import { ArrowUp, CircleCheck, Globe, History, LoaderCircle, MessageCircleQuestion, Search, Sparkle, SquarePen, TriangleAlert } from 'lucide-react';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import Composer from '../Composer';
 import { useRunningTasks } from '../agents/RunningTasks';
@@ -90,7 +90,7 @@ function ConversationPage({ id, notices, chatEnabled }: { id: string; notices: A
   return (
     <div className="assistant-page" onKeyDown={newOnShortcut}>
       <header className="assistant-page__head">
-        <span className="assistant-zoom__mark" aria-hidden="true"><Sparkles size={14} /></span>
+        <span className="assistant-zoom__mark" aria-hidden="true"><Sparkle size={14} /></span>
         <h1 className="assistant-page__title" title={title}>{title}</h1>
         {busy && <span className="assistant-zoom__status"><LoaderCircle size={12} aria-hidden="true" />Running</span>}
         <span className="assistant-spacer" />
@@ -195,7 +195,7 @@ function ConversationList() {
   return (
     <div className="assistant-page" onKeyDown={newOnShortcut}>
       <header className="assistant-page__head">
-        <span className="assistant-zoom__mark" aria-hidden="true"><Sparkles size={14} /></span>
+        <span className="assistant-zoom__mark" aria-hidden="true"><Sparkle size={14} /></span>
         <h1 className="assistant-page__title">Conversations</h1>
         <span className="assistant-spacer" />
         <label className="assistant-page__search">

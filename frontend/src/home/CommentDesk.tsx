@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight, LoaderCircle, Lock, Sparkles } from 'lucide-react';
+import { ChevronLeft, ChevronRight, LoaderCircle, Lock, Sparkle } from 'lucide-react';
 import { Button } from '@shifting/ui/slate';
 import { IconButton } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
@@ -103,7 +103,7 @@ export function WordsBox({ label, words, locked, why, repository, suggestion, on
       onBlur={event => { if (!pressed.current && !event.currentTarget.contains(event.relatedTarget)) setWriting(false); }}>
       <label htmlFor={id}>
         <span className="comment-words__label">{label}</span>
-        <span className={by === YOU ? undefined : 'is-ai'}>{by !== YOU && <Sparkles size={14} aria-hidden="true" />}{whoseWords(by)}</span>
+        <span className={by === YOU ? undefined : 'is-ai'}>{by !== YOU && <Sparkle size={14} aria-hidden="true" />}{whoseWords(by)}</span>
       </label>
       <textarea ref={input} id={id} className={shown ? 'is-behind' : undefined} value={text} rows={1} disabled={locked} onFocus={() => setWriting(true)}
         onChange={event => onWrite(event.target.value)} />
@@ -167,7 +167,7 @@ export function useBetterWords({ text, locked, load, onPick }: {
     button: (
       <Button variant="ghost" size="sm" type="button" aria-expanded={choosing} disabled={locked || working || text.trim() === ''}
         title="Other ways to say it, one of them the way you write here. Nothing is posted." onClick={choosing ? close : ask}>
-        {working ? <LoaderCircle size={14} className="card-thread__spin" aria-hidden="true" /> : <Sparkles size={14} aria-hidden="true" />}
+        {working ? <LoaderCircle size={14} className="card-thread__spin" aria-hidden="true" /> : <Sparkle size={14} aria-hidden="true" />}
         {choosing ? 'Keep mine' : working ? 'Finding words' : 'Better words'}
       </Button>
     ),

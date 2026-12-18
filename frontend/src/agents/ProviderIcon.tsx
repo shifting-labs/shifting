@@ -13,7 +13,7 @@
  */
 
 import React from 'react';
-import Avatar from '../Avatar';
+import { AgentAvatar } from '@shifting/ui/slate';
 
 type Brand = 'claude' | 'openai' | 'deepseek';
 
@@ -58,12 +58,7 @@ export function ProviderIcon({ id, size = 14 }: { id: string; size?: number }): 
   );
 }
 
-/** The agent's face beside its name: its provider's logo in a round avatar slot, else the plain "A". */
+/** An agent beside its words, as Slate draws every agent: the robot, with its provider's logo on the corner when it has one. */
 export function ProviderAvatar({ id, size = 22 }: { id: string; size?: number }): React.JSX.Element {
-  if (providerBrand(id) === null) return <Avatar login="Agent" size={size} allowGitHubFallback={false} />;
-  return (
-    <span className="provider-avatar" style={{ width: size, height: size }} aria-hidden="true">
-      <ProviderIcon id={id} size={Math.round(size * 0.62)} />
-    </span>
-  );
+  return <AgentAvatar size={size} providerMark={providerBrand(id) === null ? null : <ProviderIcon id={id} />} />;
 }

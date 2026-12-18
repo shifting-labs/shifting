@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Asterisk, Bot, ChevronRight, LoaderCircle, MessagesSquare, Sparkles, type LucideIcon } from 'lucide-react';
+import { Asterisk, Bot, ChevronRight, LoaderCircle, MessagesSquare, Sparkle, type LucideIcon } from 'lucide-react';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { Button } from '@shifting/ui/slate';
 import { SharedCount } from '../agents/SharedTalk';
@@ -105,7 +105,7 @@ export const useAsk = (): Ask => useContext(AskContext);
 /** Who answers in a card: the Assistant for decisions and picks, the reviewer for a finding, or an agent the user's words name first. */
 export type Answerer = { name: string; icon: LucideIcon; tone: 'assistant' | 'reviewer' | 'dev' };
 
-export const ASSISTANT: Answerer = { name: 'Assistant', icon: Sparkles, tone: 'assistant' };
+export const ASSISTANT: Answerer = { name: 'Assistant', icon: Sparkle, tone: 'assistant' };
 export const REVIEWER: Answerer = { name: 'Reviewer', icon: Asterisk, tone: 'reviewer' };
 export const DEV: Answerer = { name: 'Dev agent', icon: Bot, tone: 'dev' };
 
