@@ -11,10 +11,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { AgentLabel, Button, PullRequestSummary, Textarea, WorkLineage, type WorkLineageNode } from '@shifting/ui/slate';
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { AgentLabel, Button, PullRequestSummary, RepoMark, Textarea, WorkLineage } from '@shifting/ui/slate';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
-  Activity, AlarmClock, ArrowUpRight, Check, ChevronDown, ChevronRight, Circle, CircleArrowUp, CircleCheck, CircleDot, CirclePause, Clock, Eye, EyeOff, FileCheck, FolderPen, GitCommitHorizontal, Globe, ListChecks, ListTodo, LoaderCircle, MessageCircle,
+  Activity, AlarmClock, ArrowUpRight, Check, ChevronDown, ChevronRight, Circle, CircleArrowUp, CircleCheck, CircleDot, CirclePause, CircleQuestionMark, Clock, Eye, EyeOff, FileCheck, FolderPen, GitCommitHorizontal, Globe, ListChecks, ListTodo, LoaderCircle, MessageCircle,
   MessageCircleQuestion, MessageSquareReply, Search, Send, ShieldAlert, ShieldCheck, ShieldOff, Sparkle, Square, SquareTerminal, Terminal, TriangleAlert, Undo2, Upload, X, XCircle,
   type LucideIcon,
 } from 'lucide-react';
@@ -130,16 +130,36 @@ export function NoticeSubject({ notice }: { notice: AppNotice }) {
     : { kind: 'PULL', workspaceId: notice.workspaceId, ...pull }} />;
 }
 
-/** What Slate's decision card adds to a card: its kind and what opens it, who asks and when, why, and what it is about. */
+/** What Slate's decision card adds to a card: its kind and what opens it, where and who asks and when, what it needs, and what it is about. */
 export type Decision = {
-  kind: CardKind; open: () => void; who: string; agent: ReactNode; at: string; why?: ReactNode; subject?: ReactNode;
-  /** Where the work came from and what it made, in one line under who asks. */
+  kind: CardKind; open: () => void; who: string; agent: ReactNode; at: string; subject?: ReactNode;
+  /** The repository the work is in, as "owner/repo". */
+  repo: string;
+  /** Where the work came from, in one line under who asks. */
   lineage?: ReactNode;
-  /** Why it asks, for the question's context. */
-  brief: DecisionNow['brief'];
+  /** What the decision needs from the user, as the Assistant read it. */
+  needs?: string;
+  /** The agent's last words in the turn that asked, for the question's context. */
+  last?: ReactNode;
   /** The user's answer while it waits with Undo or runs; the card shows the decision in place of the question. */
   answered?: { answer: string; own: boolean; recommended: boolean };
 };
+
+/** How long a decision's answer waits, once its card shows, before its tint starts to fade. */
+const ARRIVE_DELAY_MS = 600;
+
+/** Whether an element lies below the window, out of sight: the decision card then offers to jump to its answer. */
+function useBelow(element: HTMLElement | null): boolean {
+  const [below, setBelow] = useState(false);
+  useEffect(() => {
+    if (element === null) { setBelow(false); return; }
+    const observer = new IntersectionObserver(([entry]) =>
+      setBelow(!entry.isIntersecting && entry.boundingClientRect.top >= (entry.rootBounds?.bottom ?? window.innerHeight)));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return below;
+}
 
 /** Where a card sits in Results or Decision, as its `data-strip` names it. */
 export type Strip = 'decide' | 'next' | 'fyi' | 'failed';
@@ -183,6 +203,14 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
   // A card on Home is one the bar can point at.
   const sheet = useRef<HTMLDivElement>(null);
   usePointTarget(sheet, scope?.point ?? null);
+  const [shownAt] = useState(() => Date.now());
+  const [answer, setAnswer] = useState<HTMLDivElement | null>(null);
+  // A decision's answer arrives tinted and fades once from when the card showed; drawn again, such as after an Undo, it starts where that is.
+  const answerRef = useCallback((element: HTMLDivElement | null) => {
+    if (element !== null) element.style.animationDelay = `${ARRIVE_DELAY_MS - (Date.now() - shownAt)}ms`;
+    setAnswer(element);
+  }, [shownAt]);
+  const below = useBelow(answer);
   const made = <>
     {agent !== undefined && providerBrand(agent) !== null
       && <span className="assistant-card__agent" role="img" aria-label={laneLabel(agent)} title={laneLabel(agent)}><ProviderIcon id={agent} size={14} /></span>}
@@ -194,28 +222,56 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
   // On Home every card has the same parts: what it is, its title, its own middle, which grows, then its actions, and an action that failed
   // says why above them. Its conversation takes the middle's place, or goes under one whose buttons act on what it shows.
   if (scope !== null && decision !== undefined) {
-    const { ask, failed } = scope;
-    const acting = scope.acting;
+    const { ask, failed, acting } = scope;
     const answered = decision.answered !== undefined && acting !== undefined ? { ...decision.answered, left: acting.left } : undefined;
-    const now: DecisionNow = { who: decision.who, at: decision.at, question: plainLine(verdict), brief: decision.brief, open: decision.open, answered,
-      body: <>{children}{ask?.line}{ask?.thread}{actions}</> };
+    const Kind = decision.kind.icon;
+    const now: DecisionNow = { who: decision.who, at: decision.at, question: plainLine(verdict), last: decision.last ?? null, answered,
+      body: <div ref={answerRef} className="decision-answer">
+        {children}{ask?.line}{ask?.thread}{actions}
+      </div> };
     return (
       <div ref={sheet} className={`assistant-card is-sheet is-decision${urgent ? ' is-urgent' : ''}${ask?.active === true ? ' is-asking' : ''}`}
         data-card={id} data-strip={strip} tabIndex={id === undefined ? undefined : -1}>
-        <CardHead kind={decision.kind} source={source} tip={tip} onOpen={decision.open} meta={<>{aside}{ask?.back}</>}>
-          {rule !== undefined && <RuleSource history={rule} />}
-        </CardHead>
-        <h2 className="decision-card__question">{plainLine(verdict)}</h2>
+        {/* The head stays at the top of the window while the activity scrolls under it. */}
+        <div className="decision-card__head">
+          <header className="decision-card__task">
+            <div className="decision-card__title">
+              <Kind size={16} className="decision-card__kind-icon" aria-hidden="true" /><span className="decision-card__kind">{decision.kind.label}</span>
+              <h2 className="decision-card__name" title={tip}>{source}</h2>
+              {rule !== undefined && <RuleSource history={rule} />}
+              {aside}{ask?.back}
+              <Button variant="ghost" size="icon-sm" type="button" aria-label={`Open ${decision.kind.label.toLowerCase()}`} title={OPEN_HERE} onClick={decision.open}>
+                <ArrowUpRight aria-hidden="true" />
+              </Button>
+            </div>
+            <p className="decision-card__by">
+              <span className="decision-card__repo"><RepoMark repo={decision.repo} size={16} decorative />{decision.repo}</span>
+              {decision.agent}
+              <span>{answered === undefined ? `asked ${ago(decision.at)}` : 'you answered just now'}</span>
+              {answered !== undefined && acting?.left != null && <button type="button" className="slate-tl-link decision-card__undo"
+                title="Take it back before anything happens" onClick={acting.onUndo}>Undo · {acting.left}s</button>}
+            </p>
+            {decision.lineage}
+          </header>
+          <div className="decision-card__ask">
+            <CircleQuestionMark size={16} className="decision-card__ask-icon" aria-hidden="true" />
+            <div className="decision-card__ask-words">
+              <p className="decision-card__question">{plainLine(verdict)}</p>
+              {decision.needs !== undefined && <dl className="decision-card__why"><div><dt>Needs you</dt><dd>{decision.needs}</dd></div></dl>}
+            </div>
+          </div>
+          {decision.subject !== undefined && <div className="decision-card__subject">{decision.subject}</div>}
+        </div>
         {failed !== undefined && <FailTile why={failed} />}
         <div className="assistant-card__main">
-          {decision.why}
-          <p className="decision-card__by">{decision.agent}<span>· {answered === undefined ? `asked ${ago(decision.at)}` : 'you answered just now'}</span>
-            {answered !== undefined && acting?.left != null && <Button variant="link" size="sm" type="button" className="decision-card__undo"
-              title="Take it back before anything happens" onClick={acting.onUndo}>Undo {acting.left}s</Button>}</p>
-          {decision.lineage}
-          {decision.subject !== undefined && <div className="decision-card__subject">{decision.subject}</div>}
           {scope.timeline?.(now) ?? <ActivitySection pinned={<DecisionNowItem now={now} />} />}
         </div>
+        {below && answer !== null && <div className="decision-jump">
+          <Button variant="outline" size="sm" type="button" onClick={() => {
+            answer.scrollIntoView({ block: 'center' });
+            answer.querySelector<HTMLTextAreaElement>('textarea')?.focus({ preventScroll: true });
+          }}><ChevronDown aria-hidden="true" />Jump to your answer</Button>
+        </div>}
       </div>
     );
   }
@@ -507,15 +563,20 @@ export function ActionRow({ start, end, dismiss, error = null }: { start?: React
 function ViewConversation({ onOpen }: { onOpen: () => void }) {
   const home = useHoldScope() !== null;
   return <Button variant={home ? 'ghost' : 'outline'} size="sm" type="button" className="assistant-button" title={home ? 'View the conversation' : undefined} onClick={onOpen}>
-    {home ? <>Open<ArrowUpRight size={14} aria-hidden="true" /></> : 'View conversation'}
+    {home ? <>Open task<ArrowUpRight size={14} aria-hidden="true" /></> : 'View conversation'}
   </Button>;
 }
 
-/** Sends the answer picked on a question card, or the user's own words when they typed some. */
-function SendAnswer({ own, disabled, onSend }: { own: boolean; disabled: boolean; onSend: () => void }) {
+/**
+ * Sends the answer picked on a question card, or the user's own words when they typed some. On Home, the one answer an agent proposes
+ * goes ahead with it.
+ */
+function SendAnswer({ own, single = false, disabled, onSend }: { own: boolean; single?: boolean; disabled: boolean; onSend: () => void }) {
   const home = useHoldScope() !== null;
-  return <Button size="sm" type="button" className="assistant-button is-primary" title={home ? 'Send your answer (⌘↵)' : undefined} disabled={disabled} onClick={onSend}>
-    <Send size={14} aria-hidden="true" />{own ? 'Send your answer' : home ? 'Send answer' : 'Send choice'}
+  const ahead = home && single && !own;
+  return <Button size="sm" type="button" className="assistant-button is-primary" title={home ? `${ahead ? 'Go ahead as it proposes' : 'Send your answer'} (⌘↵)` : undefined}
+    disabled={disabled} onClick={onSend}>
+    {ahead ? <Check size={14} aria-hidden="true" /> : <Send size={14} aria-hidden="true" />}{ahead ? 'Go ahead' : home ? 'Send answer' : own ? 'Send your answer' : 'Send choice'}
   </Button>;
 }
 
@@ -523,8 +584,11 @@ function SendAnswer({ own, disabled, onSend }: { own: boolean; disabled: boolean
 function OwnAnswer({ value, disabled, placeholder = 'Or type your own answer', onChange, onSend }: {
   value: string; disabled: boolean; placeholder?: string; onChange: (text: string) => void; onSend: () => void;
 }) {
-  const acting = useHoldScope()?.acting !== undefined;
-  return <Textarea className={`own-answer${value.trim() === '' ? '' : ' is-picked'}`} rows={2} placeholder={placeholder} aria-label="Your own answer"
+  const scope = useHoldScope();
+  const acting = scope?.acting !== undefined;
+  // On Home it is one line that grows with the words.
+  return <Textarea className={`own-answer${scope === null ? '' : ' min-h-9 py-1.5'}${value.trim() === '' ? '' : ' is-picked'}`} rows={scope === null ? 2 : 1}
+    placeholder={placeholder} aria-label="Your own answer"
     // The backend drops a question's answer over 8 KiB, which would send the question back unanswered.
     maxLength={4000} value={value} disabled={disabled || acting} onChange={event => onChange(event.target.value)}
     onKeyDown={event => {
@@ -566,16 +630,21 @@ export function ContextDrawer({ text, headline, repository, label = 'Context' }:
  * The agent's answers to one question. The recommended one starts picked. A click picks, and the footer's button sends; on Home the
  * answers are numbered, ⌘↵ sends too, and each says what it means under it.
  */
-export function Choices({ options, label, value, recommended = 0, disabled, onChange }: {
+export function Choices({ options, label, value, recommended = 0, disabled, who = 'the agent', onChange }: {
   options: { label: string; title?: string }[]; label: string; value: number;
   /** The agent's or the Assistant's pick, labelled Recommended. */
   recommended?: number;
-  disabled: boolean; onChange: (index: number) => void;
+  disabled: boolean;
+  /** Who offers them, as Home names it under a single answer. */
+  who?: string;
+  onChange: (index: number) => void;
 }) {
   const scope = useHoldScope();
   if (options.length === 0) return null;
   // While the card's own action waits or runs, the answer it sends is set.
-  if (scope !== null) return <Answers options={options} label={label} value={value} recommended={recommended} disabled={disabled || scope.acting !== undefined} onPick={onChange} />;
+  if (scope !== null) {
+    return <Answers options={options} label={label} value={value} recommended={recommended} disabled={disabled || scope.acting !== undefined} who={who} onPick={onChange} />;
+  }
   return <div className="assistant-choices" role="radiogroup" aria-label={label}>
     {options.map((option, index) => {
       const on = index === value;
@@ -877,7 +946,8 @@ export function ApprovalCard({ notice, conversation, onAnswered, onOpen }: {
         verdict={single === null ? `${agent} has ${plural(questions.length, 'question')} before it goes on.` : single.question} source={source} agent={notice.laneId}
         subject={<NoticeSubject notice={notice} />} state={<StatePill text="Question" />} expiresAt={expiresAt}
         actions={<ActionRow start={<ViewConversation onOpen={onOpen} />}
-          end={single !== null && allow !== undefined && reply !== undefined && <SendAnswer own={own !== ''} disabled={answering} onSend={() => send(reply)} />} />}>
+          end={single !== null && allow !== undefined && reply !== undefined && <SendAnswer own={own !== ''} single={single.options.length === 1} disabled={answering}
+            onSend={() => send(reply)} />} />}>
         {single !== null && allow !== undefined
           ? <>
             <Choices options={single.options.map(option => ({ label: option.label, title: option.description || undefined }))} label={single.question}
@@ -1123,7 +1193,8 @@ function TaskNoticeCard({ notice, digest, onOpen, onClear }: NoticeCardProps) {
       const run = () => answer(text, index < 0 ? ownKey : `${answerKey}:${index}`);
       if (scope === null) void answering.run(run);
       else {
-        setSent({ answer: text, own: index < 0, recommended: index >= 0 && index === Math.max(suggested, 0) });
+        // A single answer is a proposal to go ahead with, not one recommended among others.
+        setSent({ answer: text, own: index < 0, recommended: options.length > 1 && index >= 0 && index === Math.max(suggested, 0) });
         void act(sentWords(text), run, answered(options, text, Math.max(suggested, 0)));
       }
     };
@@ -1132,35 +1203,37 @@ function TaskNoticeCard({ notice, digest, onOpen, onClear }: NoticeCardProps) {
       {details.trim() !== verdict.trim() && <ContextDrawer label={agentAnswer === null ? 'Context' : 'Answer'} text={details} headline={verdict} repository={notice.repository} />}
     </>;
     const who = notice.reviewId === null ? 'Dev agent' : 'Reviewer';
-    // Why it asks: the agent's own words before its question, which may hold what the answers act on, such as a draft; else the
-    // Assistant's read of the turn.
+    // What it needs from the user, as the Assistant read the turn; the agent's own words, which may hold what the answers act on, such
+    // as a draft, close the question's context.
     const assessment = notice.report?.assessment?.trim() ?? '';
     // The question heads the card, so the words leave it out.
     const words = details.replace(verdict.replace(/…$/, ''), '').trim();
     const pull = digest?.pull ?? null;
-    const outputs: WorkLineageNode[] = pull === null ? [] : [{ kind: 'pr', state: pull.state === 'open' && pull.draft ? 'draft' : pull.state, label: `#${pull.number}`,
-      title: pull.title, onOpen: scope?.brief?.open, preview: { title: pull.title, meta: pullOf(notice)?.repo ?? notice.repository, opens: 'Opens the pull request' } }];
     const inputs = task === null ? [] : taskInputs(task);
     const effort = task?.defaults.effort ?? null;
-    const decision: Decision = { kind: notice.reviewId === null ? TASK : REVIEW, open: onOpen, who, at: notice.occurredAt,
-      brief: words !== '' ? { text: words } : assessment !== '' ? { text: assessment, by: 'Assistant' } : null,
+    const decision: Decision = { kind: notice.reviewId === null ? TASK : REVIEW, open: onOpen, who, at: notice.occurredAt, repo: pullOf(notice)?.repo ?? notice.repository,
+      needs: assessment === '' ? undefined : assessment, last: words === '' ? undefined : renderMarkdown(words, notice.repository),
       answered: sent ?? undefined,
       agent: <AgentLabel name={who} provider={laneLabel(notice.laneId)} model={model ?? undefined}
         effort={effort === null ? undefined : effortLabel(effort)}
         providerMark={providerBrand(notice.laneId) === null ? null : <ProviderIcon id={notice.laneId} size={14} />} />,
-      lineage: inputs.length + outputs.length === 0 ? undefined : <WorkLineage variant="inline" className="decision-card__lineage" inputs={inputs} outputs={outputs} />,
+      // Where the work came from; what it made is the pull request under the question.
+      lineage: inputs.length === 0 ? undefined : <WorkLineage variant="inline" className="decision-card__lineage" inputs={inputs} outputs={[]} />,
       subject: pullSummary(notice, pull, scope?.brief?.open) ?? scope?.brief?.line };
     return (
       <CardRow strip="decide" id={notice.id} urgent={left?.urgent === true} verdict={verdict} source={scope === null ? decisionSource(notice) : notice.title}
         tip={scope === null ? undefined : taskSource(notice)} agent={notice.laneId} home={{ kind: QUESTION, keep: true }} decision={decision}
         subject={<NoticeSubject notice={notice} />} state={<StatePill text="Question" />} expiresAt={notice.expiresAt}
         actions={<ActionRow error={answering.error} start={<ViewConversation onOpen={onOpen} />}
-          dismiss={<button type="button" className="assistant-text-button is-dismiss" title="Hide it without acting"
-            onClick={scope === null ? onClear : () => void act(DISMISS_WORDS, async () => onClear())}><EyeOff size={14} aria-hidden="true" />Dismiss</button>}
-          end={(own !== '' || picked >= 0) && <SendAnswer own={own !== ''} disabled={answering.busy} onSend={() => send(own !== '' ? own : options[picked])} />} />}>
+          dismiss={scope === null ? <button type="button" className="assistant-text-button is-dismiss" title="Hide it without acting" onClick={onClear}>
+            <EyeOff size={14} aria-hidden="true" />Dismiss</button>
+            : <Button variant="ghost" size="sm" type="button" className="assistant-button" title="Hide it without acting"
+              onClick={() => void act(DISMISS_WORDS, async () => onClear())}><EyeOff size={14} aria-hidden="true" />Dismiss</Button>}
+          end={(own !== '' || picked >= 0) && <SendAnswer own={own !== ''} single={options.length === 1} disabled={answering.busy}
+            onSend={() => send(own !== '' ? own : options[picked])} />} />}>
         {scope === null && drawers}
         <Choices options={options.map(label => ({ label }))} label={verdict} value={own === '' ? picked : -1} recommended={Math.max(suggested, 0)} disabled={answering.busy}
-          onChange={index => { setTyped(''); setChoice(index); }} />
+          who={who} onChange={index => { setTyped(''); setChoice(index); }} />
         <OwnAnswer value={typed} disabled={answering.busy} placeholder={scope === null ? undefined : `Or tell ${who} what to do instead`}
           onChange={text => { setTyped(text); setOwnKey(crypto.randomUUID()); }} onSend={() => send(own)} />
         {suggested >= 0 && suggestion !== null && <EvidenceLine icon={Sparkle}>

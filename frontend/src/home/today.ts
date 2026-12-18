@@ -139,7 +139,14 @@ export function calendarFact(calendar: AgendaCalendarDto | null): { text: string
 /** A local 24-hour time, as the header and done rows show it. */
 export function clockTime(value: string | number): string {
   const date = new Date(value);
-  return `${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}`;
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+/** When a step happened, as the question's context lists it: the time today, else the day and the time, "Dec 18 · 18:37". */
+export function stepTime(at: string, now = Date.now()): string {
+  const date = new Date(at);
+  return new Date(now).toDateString() === date.toDateString() ? clockTime(at)
+    : `${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · ${clockTime(at)}`;
 }
 
 /** The header's date, "Fri 16 Oct". */

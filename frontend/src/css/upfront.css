@@ -57,7 +57,7 @@
 
 /* Keep Decide steady as the next preview comes and goes. The other tabs have no preview. */
 .upfront__stack { position: relative; min-width: 0; margin-top: var(--space-3); container: upfront-stack / inline-size; }
-.upfront__stack:has(> .is-decide) { padding-top: calc(var(--control-height) + var(--space-1)); }
+.upfront__stack:has(> .is-decide) { padding-top: calc(var(--space-10) + var(--space-3)); }
 /* On Home the tabs sit in the top row, so the stack leads the section. */
 .upfront__stack:first-child { margin-top: 0; }
 
@@ -343,31 +343,33 @@
 /* Under a card Decide for me answered: Wrong, or that the user marked it so. */
 .upfront-detail__wrong { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-3) var(--space-3) var(--space-9); color: var(--muted-foreground); font-size: var(--font-size-sm); }
 
-/* The next decision, one line above the frame; a click steps to it. */
+/* The next decision, one bordered row above the frame: what it is, its title, where it stands; a click steps to it. */
 .upfront-next {
   position: absolute;
   inset: 0 0 auto;
   display: flex;
   width: 100%;
-  height: var(--control-height);
+  height: var(--space-10);
   box-sizing: border-box;
   align-items: center;
-  gap: var(--space-2);
-  padding: 0 var(--space-6);
-  border: 0;
-  border-radius: var(--control-radius);
-  background: transparent;
-  color: var(--muted-foreground);
+  gap: var(--space-2-5);
+  padding: 0 var(--space-3) 0 var(--space-3-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  box-shadow: var(--shadow-xs);
+  color: var(--foreground);
   font: inherit;
-  font-size: var(--font-size-sm);
-  line-height: 16px;
+  font-size: var(--ui-font-size);
+  line-height: 20px;
   text-align: left;
   cursor: pointer;
 }
 
-.upfront-next:hover { background: var(--fill); color: var(--foreground); }
-.upfront-next__label { flex: none; }
-.upfront-next__kind { flex: none; color: var(--foreground); }
+.upfront-next:hover { background: var(--fill); }
+.upfront-next__label, .upfront-next__position { flex: none; color: var(--muted-foreground); font-size: 13px; }
+.upfront-next__kind { display: inline-flex; flex: none; align-items: center; gap: var(--space-1-5); font-weight: var(--font-weight-medium); }
+.upfront-next__kind > svg, .upfront-next__arrow { flex: none; color: var(--muted-foreground); }
 .upfront-next__title { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* A new decision while Today is open: ten seconds, then Decide. */
@@ -683,21 +685,80 @@
 .sheet__verdict { margin: 0; line-height: 20px; overflow-wrap: anywhere; text-wrap: pretty; }
 
 /*
- * An agent's question as Slate's decision card: where it comes from, the question, why and who asks; then, each under a rule, what it is
- * about and its activity, which ends in the answer with the card's actions.
+ * An agent's question as Slate's decision card. Its head (the task, where and who, the question and what it needs, the pull request) stays
+ * at the top of the window while the activity under it scrolls; the activity ends in the answer, one bordered block with the card's actions.
  */
-.decision-card__question { margin: 0; font-size: var(--font-size-h4); font-weight: var(--font-weight-semibold); letter-spacing: -0.015em; line-height: 28px;
-  overflow-wrap: anywhere; text-wrap: balance; }
-.decision-card__by { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; color: var(--muted-foreground); }
-.is-decision .decision-card__subject, .is-decision .decision-activity { margin-top: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--border); }
-.decision-activity__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
-.decision-activity__head > h3 { margin: 0; font-size: var(--ui-font-size); font-weight: var(--font-weight-semibold); line-height: 20px; }
-.decision-activity__head > span { color: var(--muted-foreground); font-size: var(--font-size-sm); }
+.upfront__body.is-decide:has(> .is-decision) { padding: var(--space-4) var(--space-6) var(--space-5); border-radius: var(--radius-xl); box-shadow: var(--shadow-sm); }
+/* Home scrolls as one page, so nothing inside the card may scroll on its own or the head would stick to it instead. */
+.upfront__body.is-decide > .is-decision > .assistant-card__main { overflow: visible; }
+.decision-card__head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  /* It reaches over the card's top padding and sides, so stuck it keeps the same room above the task. */
+  margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-6)) 0;
+  padding: var(--space-4) var(--space-6) var(--space-3-5);
+  border-bottom: 1px solid var(--border);
+  background: var(--card);
+}
+/* Under Home's tab row, which stays at the top of the column. */
+.home-main.is-window .decision-card__head { top: var(--window-row-height); }
+.decision-card__task { display: flex; flex-direction: column; gap: var(--space-1); }
+.decision-card__title { display: flex; min-width: 0; align-items: center; gap: var(--space-2-5); }
+.decision-card__kind-icon { flex: none; color: var(--muted-foreground); }
+.decision-card__kind { flex: none; color: var(--muted-foreground); }
+.decision-card__name { min-width: 0; flex: 1; margin: 0; font-size: var(--font-size-xl); font-weight: var(--font-weight-semibold); letter-spacing: -0.01em; line-height: 26px;
+  overflow-wrap: anywhere; }
+.decision-card__by { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: 0; padding-left: calc(16px + var(--space-2-5));
+  color: var(--muted-foreground); font-size: 13px; line-height: 20px; }
+.decision-card__repo { display: inline-flex; min-width: 0; align-items: center; gap: var(--space-1-5); color: var(--foreground); }
 .decision-card__by > .decision-card__undo { margin-left: auto; }
-.decision-card__lineage { margin-top: calc(-1 * var(--space-1)); }
-.slate-dreq-answer > .assistant-actions { margin-top: var(--space-1); }
-/* The agent's own words keep their paragraphs. */
-.is-decision .slate-qctx-text { white-space: pre-line; }
+.decision-card__lineage { padding-left: calc(16px + var(--space-2-5)); }
+.decision-card__ask { display: flex; align-items: flex-start; gap: var(--space-2-5); }
+.decision-card__ask-icon { flex: none; margin-top: var(--space-1); color: var(--warning-text); }
+.decision-card__ask-words { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: var(--space-1); }
+.decision-card__question { margin: 0; font-size: 15px; font-weight: var(--font-weight-medium); line-height: 24px; overflow-wrap: anywhere; text-wrap: pretty; }
+.decision-card__why { display: grid; gap: var(--space-1); margin: 0; }
+.decision-card__why > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); column-gap: var(--space-3); font-size: var(--ui-font-size); line-height: 22px; }
+.decision-card__why dt { color: var(--muted-foreground); }
+.decision-card__why dd { margin: 0; color: var(--foreground); text-wrap: pretty; }
+.decision-card__subject { padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.is-decision .decision-activity { padding-top: var(--space-1); }
+.decision-activity__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3-5); }
+.decision-activity__head > h3 { margin: 0; font-size: var(--ui-font-size); font-weight: var(--font-weight-semibold); line-height: 20px; }
+.decision-activity__head > span { color: var(--muted-foreground); font-size: 13px; }
+/* The question waits on the user: its line says so in amber, at its end. */
+.decision-waiting { color: var(--warning-text); font-weight: var(--font-weight-medium); }
+.is-decision .slate-tl-current .slate-tl-text { color: var(--muted-foreground); }
+
+/* The answer: one bordered block that arrives tinted amber once, as GitHub highlights a linked comment, then settles. */
+.decision-answer { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) var(--space-5); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); background: var(--card); animation: decision-arrive 1.5s ease-out both; }
+@keyframes decision-arrive {
+  from { border-color: color-mix(in oklch, var(--warning) 40%, transparent); background: var(--warning-subtle); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .decision-answer { animation: none; }
+}
+.decision-answer .slate-choice-title { font-weight: var(--font-weight-regular); }
+.decision-answer > .assistant-actions { margin: 0; }
+/* One answer is the way forward the agent proposes: a filled row to agree to, not a choice. */
+.decision-proposal { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-2-5) var(--space-3-5); border-radius: var(--radius-md);
+  background: var(--muted); }
+.decision-proposal__icon { flex: none; margin-top: var(--space-1); color: var(--foreground); }
+.decision-proposal__words { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: var(--space-0-5); font-size: var(--ui-font-size); line-height: 22px;
+  text-wrap: pretty; }
+.decision-proposal__note { color: var(--muted-foreground); font-size: 13px; line-height: 20px; }
+.decision-proposal__tag { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); color: var(--muted-foreground); font-size: var(--font-size-sm);
+  line-height: 22px; white-space: nowrap; }
+.decision-proposal__tag > svg { color: var(--brand-text); }
+/* While the answer is below the window, a button at the window's bottom edge takes the user to it. It holds no room of its own. */
+.decision-jump { position: sticky; bottom: calc(var(--home-composer, 0px) + var(--space-4)); z-index: 2; display: flex; height: 0; justify-content: center;
+  margin-top: calc(-1 * var(--space-3)); }
+.decision-jump > button { position: absolute; bottom: 0; box-shadow: var(--shadow-md); }
 
 /* A sheet's actions: the answer first, Later and Dismiss after it as plain words, and what to open last. */
 .assistant-actions.is-sheet, .upfront-pick.is-sheet > .upfront-pick__foot { gap: var(--space-1); }

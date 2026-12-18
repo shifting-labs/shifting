@@ -16,7 +16,8 @@
 // AgentAvatar, ProviderMark, PullRequestSummary and ChoiceGroup, ported from the design system's bundle with the same class names and markup.
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 import { cn } from 'cn';
-import { Bot, ChevronDown, ChevronRight, CircleCheck, CircleDot, CircleX, CornerDownRight, Ellipsis, Eye, FileText, GitCommitHorizontal } from 'lucide-react';
+import { Bot, ChevronDown, ChevronUp, CircleCheck, CircleDot, CircleX, CornerDownRight, Eye, FileText, GitCommitHorizontal } from 'lucide-react';
+import { Button } from './button';
 import { StateBadge } from './state-badge';
 import './activity.css';
 
@@ -33,37 +34,51 @@ export function TimelineGroup({ label, className, children, ...props }: Componen
   </li>;
 }
 
-export type TimelineTone = 'neutral' | 'success' | 'merged' | 'destructive' | 'warning' | 'brand' | 'decision' | 'running';
+export type TimelineTone = 'neutral' | 'success' | 'merged' | 'destructive' | 'warning' | 'brand' | 'decision' | 'running' | 'needs';
 
-/** One event: actor + verb + object, then the time, with at most one attachment as children. */
-export function TimelineItem({ icon, avatar, tone = 'neutral', actor, action, time, dateTime, current = false, className, children, ...props }:
-  Omit<ComponentProps<'li'>, 'children'> & { icon?: ReactNode; avatar?: ReactNode; tone?: TimelineTone; actor?: ReactNode; action: ReactNode;
-    time?: ReactNode; dateTime?: string; current?: boolean; children?: ReactNode }) {
+/** The exact time an event's relative time stands for, as its tooltip says it: "Tue, Dec 15, 17:31". */
+function exactTime(dateTime: string | undefined): string | undefined {
+  const at = dateTime === undefined ? NaN : Date.parse(dateTime);
+  return Number.isFinite(at)
+    ? new Date(at).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : dateTime;
+}
+
+/**
+ * One event: actor + verb + object with its time in the sentence, then an inline `link`, something at the line's right (`aside`), and at
+ * most one attachment as children.
+ */
+export function TimelineItem({ icon, tone = 'neutral', actor, action, time, dateTime, link, aside, current = false, className, children, ...props }:
+  Omit<ComponentProps<'li'>, 'children'> & { icon?: ReactNode; tone?: TimelineTone; actor?: ReactNode; action: ReactNode;
+    time?: ReactNode; dateTime?: string; link?: ReactNode; aside?: ReactNode; current?: boolean; children?: ReactNode }) {
   return <li data-slot="timeline-item" aria-current={current ? 'step' : undefined} className={cn('slate-tl-item', current && 'slate-tl-current', className)} {...props}>
-    {avatar !== undefined
-      ? <span className="slate-tl-node slate-tl-node-avatar" aria-hidden="true">{avatar}</span>
-      : <span className="slate-tl-node" data-tone={current ? 'current' : tone} aria-hidden="true">{icon ?? <CircleDot />}</span>}
+    <span className="slate-tl-node" data-tone={current && tone === 'neutral' ? 'current' : tone} aria-hidden="true">{icon ?? <CircleDot />}</span>
     <div className="slate-tl-body">
       <div className="slate-tl-line">
-        <p className="slate-tl-text">{actor !== undefined && <><span className="slate-tl-actor">{actor}</span>{' '}</>}<span className={cn('slate-tl-action', tone === 'running' && 'slate-shimmer')}>{action}</span></p>
-        {time !== undefined && <time className="slate-tl-time" dateTime={dateTime} title={dateTime}>{time}</time>}
+        <p className="slate-tl-text">{actor !== undefined && <><span className="slate-tl-actor">{actor}</span>{' '}</>}
+          <span className={cn('slate-tl-action', tone === 'running' && 'slate-shimmer')}>{action}</span>
+          {time !== undefined && <>{' '}<time className="slate-tl-time" dateTime={dateTime} title={exactTime(dateTime)}>{time}</time></>}
+          {link !== undefined && link !== null && link !== false && <>{' '}{link}</>}</p>
+        {aside !== undefined && aside !== null && <span className="slate-tl-aside">{aside}</span>}
       </div>
       {children !== undefined && children !== null && children !== false && <div className="slate-tl-detail">{children}</div>}
     </div>
   </li>;
 }
 
+/** The fold in the middle of a timeline: an empty dashed node, and a button that shows what it holds. */
 export function TimelineMore({ count: hidden, onClick, children, className }: { count?: number; onClick?: () => void; children?: ReactNode; className?: string }) {
   return <li data-slot="timeline-more" className={cn('slate-tl-item', 'slate-tl-more', className)}>
-    <span className="slate-tl-node" data-tone="more" aria-hidden="true"><Ellipsis /></span>
+    <span className="slate-tl-node" data-tone="more" aria-hidden="true" />
     <div className="slate-tl-body"><div className="slate-tl-line">
-      <button type="button" className="slate-tl-link" onClick={onClick}>{children ?? `Show ${hidden} earlier ${hidden === 1 ? 'event' : 'events'}`}</button>
+      <Button variant="outline" size="sm" type="button" onClick={onClick}>
+        <ChevronDown aria-hidden="true" />{children ?? `Show ${hidden} earlier ${hidden === 1 ? 'event' : 'events'}`}
+      </Button>
     </div></div>
   </li>;
 }
 
-/** Words, clamped to a few lines with Show more when they run longer. */
-export function TimelineQuote({ lines = 2, children, className }: { lines?: number; children: ReactNode; className?: string }) {
+/** Words in a box, clamped to a few lines with a link that shows them whole (`more`) when they run longer. */
+export function TimelineQuote({ lines = 2, more = 'Show more', children, className }: { lines?: number; more?: ReactNode; children: ReactNode; className?: string }) {
   const [open, setOpen] = useState(false);
   const [clamped, setClamped] = useState(false);
   const text = useRef<HTMLDivElement>(null);
@@ -71,9 +86,15 @@ export function TimelineQuote({ lines = 2, children, className }: { lines?: numb
     const element = text.current;
     if (element !== null && !open) setClamped(element.scrollHeight > element.clientHeight + 1);
   }, [open, children]);
+  const Chevron = open ? ChevronUp : ChevronDown;
   return <div data-slot="timeline-quote" className={cn('slate-tl-quote', className)}>
-    <div ref={text} className="slate-tl-quote-text" data-clamped={open ? undefined : ''} style={open ? undefined : { WebkitLineClamp: lines }}>{children}</div>
-    {(clamped || open) && <button type="button" className="slate-tl-link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Show more'}</button>}
+    {/* The box pads the clamped words, so a clipped line never shows in its padding. */}
+    <div className="slate-tl-quote-box">
+      <div ref={text} className="slate-tl-quote-text" data-clamped={open ? undefined : ''} style={open ? undefined : { WebkitLineClamp: lines }}>{children}</div>
+    </div>
+    {(clamped || open) && <button type="button" className="slate-tl-link" aria-expanded={open} onClick={() => setOpen(!open)}>
+      {open ? 'Show less' : more}<Chevron aria-hidden="true" />
+    </button>}
   </div>;
 }
 
@@ -83,7 +104,9 @@ export function TimelineCommits({ commits, max = 3, className }: { commits: { sh
     <ul>{(all ? commits : commits.slice(0, max)).map(commit => <li key={commit.sha}>
       <code className="slate-tl-sha">{commit.sha.slice(0, 7)}</code><span className="slate-tl-msg">{commit.message}</span>
     </li>)}</ul>
-    {commits.length > max && !all && <button type="button" className="slate-tl-link" onClick={() => setAll(true)}>Show {commits.length - max} more</button>}
+    {commits.length > max && !all && <button type="button" className="slate-tl-link" onClick={() => setAll(true)}>
+      Show {commits.length - max} more<ChevronDown aria-hidden="true" />
+    </button>}
   </div>;
 }
 
@@ -98,19 +121,6 @@ export function TimelineRef({ state, badge, title, number, className, ...props }
     <span className="slate-tl-ref-title">{title}</span>
     {number !== undefined && <span className="slate-tl-ref-num">{number}</span>}
   </a>;
-}
-
-/** Noisy detail (tool runs, long reports), closed until asked. */
-export function TimelineDisclosure({ label, openLabel, defaultOpen = false, children, className }:
-  { label: ReactNode; openLabel?: ReactNode; defaultOpen?: boolean; children: ReactNode; className?: string }) {
-  const [open, setOpen] = useState(defaultOpen);
-  const Chevron = open ? ChevronDown : ChevronRight;
-  return <div data-slot="timeline-disclosure" className={cn('slate-tl-disclosure', className)}>
-    <button type="button" className="slate-tl-link" aria-expanded={open} onClick={() => setOpen(!open)}>
-      <Chevron className="slate-tl-chevron" aria-hidden="true" />{open ? openLabel ?? 'Hide' : label}
-    </button>
-    {open && <div className="slate-tl-disclosure-body">{children}</div>}
-  </div>;
 }
 
 /** A made decision: the question in muted text, then the answer, with an optional Recommended badge. */

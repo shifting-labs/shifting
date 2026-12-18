@@ -56,7 +56,7 @@ const subscribe = (listener: () => void) => {
 
 /** Re-renders when a receipt or a pending clear changes. */
 export function useSettled(): number {
-  return useSyncExternalStore(subscribe, () => version);
+  return useSyncExternalStore(subscribe, () => version, () => version);
 }
 
 /** The card's action happened: its receipt shows in its place, and its notice goes so it does not ask again. */

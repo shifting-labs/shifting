@@ -12,13 +12,14 @@
  * limitations under the License.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Bot, ChevronDown, ChevronUp, CircleCheck, CircleDot, CircleQuestionMark, CircleX, Eye, FileDiff, GitCommitHorizontal, GitMerge, GitPullRequest, History,
+import { Bot, ChevronDown, ChevronRight, ChevronUp, CircleCheck, CircleDot, CircleQuestionMark, CircleX, Eye, FilePen, GitCommitHorizontal, GitMerge, GitPullRequest, History,
   ListChecks, MessageSquare, ShieldCheck, Sparkle, SquareTerminal } from 'lucide-react';
-import { Timeline as Rail, TimelineCode, TimelineCommits, TimelineDecision, TimelineDisclosure, TimelineGroup, TimelineItem, TimelineMore, TimelineQuote }
+import { Timeline as Rail, TimelineCode, TimelineCommits, TimelineDecision, TimelineGroup, TimelineItem, TimelineMore, TimelineQuote, type ContextEvent }
   from '@shifting/ui/slate';
 import Avatar from '../Avatar';
 import { plural } from '@shifting/ui/displayText';
-import { ActivitySection, DecisionNowItem, type DecisionLogLine, type DecisionNow } from './HomeCard';
+import { renderMarkdown } from '../agents/markdown';
+import { ActivitySection, DecisionNowItem, eventTime, type DecisionNow, type DecisionSince } from './HomeCard';
 import { dayLabel, localDay } from '../assistant/model';
 import { pollVisible } from '../ide/pollVisible';
 import { QUESTION_NOTICE } from '../notices/contracts';
@@ -30,8 +31,8 @@ import { Fold, FoldEnd } from './Folds';
 import { useFold } from './foldState';
 import { pullTimeline } from './pullTimeline';
 import { contextLine, useTaskActivity } from './taskActivity';
-import { clockTime } from './today';
-import { timelineEvent, type EventAttachment, type EventIcon } from './timelineEvent';
+import { stepTime } from './today';
+import { timelineEvent, type EventAttachment, type EventIcon, type TimelineEventView } from './timelineEvent';
 import '../css/decision-timeline.css';
 
 const CHANGED = 'shifting:decision-history';
@@ -111,12 +112,14 @@ export function taskContext(rows: TimelineEntry[], selected: DecisionEventDto, s
   });
 }
 
-export function DecisionTimeline({ selected, events, messages, shown = [], now, talking = false }: {
+export function DecisionTimeline({ selected, events, messages, shown = [], now, talking = false, requests }: {
   selected: DecisionEventDto; events: DecisionEventDto[]; messages: ThreadMessage[]; shown?: (string | null | undefined)[];
   /** On a decision card, the item that waits on the user: the history is open, under its heading, and ends in it. */
   now?: DecisionNow;
   /** The card's conversation shows in the card itself, so its messages stay out of the history while it does. */
   talking?: boolean;
+  /** The other live requests on the same work, by their event's id: the link on that event selects one, as the card's own. */
+  requests?: ReadonlyMap<string, () => void>;
 }) {
   const talk = conversation(selected, messages);
   const failed = useSaveEvents(talk);
@@ -125,7 +128,7 @@ export function DecisionTimeline({ selected, events, messages, shown = [], now, 
   const history = useHistory(selected, open);
   if (now !== undefined) {
     return <>
-      <Timeline key={selected.id} event={selected} current={[...events, ...(talking ? [] : talk)]} now={now} talking={talking} {...history} />
+      <Timeline key={selected.id} event={selected} current={[...events, ...(talking ? [] : talk)]} now={now} talking={talking} requests={requests} {...history} />
       {failed && <p role="status" className="home-fold__note">Couldn’t save the conversation to this timeline.</p>}
     </>;
   }
@@ -135,7 +138,7 @@ export function DecisionTimeline({ selected, events, messages, shown = [], now, 
       {context.map(row => <div key={row.id}><dt>{row.label}</dt><dd><EntryText text={row.text} /></dd></div>)}
     </dl>}
     <Fold item={selected.work} name="timeline" label="Timeline">
-      {() => <Timeline key={selected.id} event={selected} current={[...events, ...talk]} {...history} />}
+      {() => <Timeline key={selected.id} event={selected} current={[...events, ...talk]} requests={requests} {...history} />}
     </Fold>
     {!open && history.error && <p role="status" className="home-fold__note">Couldn’t load task context.</p>}
     {failed && <p role="status" className="home-fold__note">Couldn’t save the conversation to this timeline.</p>}
@@ -177,65 +180,117 @@ function useHistory({ work, workspaceId, taskId }: DecisionEventDto, open: boole
 const ICONS: Record<EventIcon, ReactNode> = {
   ask: <MessageSquare />, agent: <Bot />, assistant: <Sparkle />, question: <CircleQuestionMark />, approval: <ShieldCheck />, decided: <CircleCheck />,
   denied: <CircleX />, stopped: <CircleX />, review: <Eye />, commands: <SquareTerminal />, plan: <ListChecks />, opened: <GitPullRequest />, merged: <GitMerge />,
-  commit: <GitCommitHorizontal />, comment: <MessageSquare />, approved: <CircleCheck />, changes: <FileDiff />, push: <GitCommitHorizontal />, notice: <CircleDot />,
+  commit: <GitCommitHorizontal />, comment: <MessageSquare />, approved: <CircleCheck />, changes: <FilePen />, push: <GitCommitHorizontal />, notice: <CircleDot />,
 };
 
-function Attachment({ value }: { value: EventAttachment }) {
+/** What the link that opens clamped words whole calls them, by the event's kind; anything else's are a comment. */
+const WHOLE: Partial<Record<EventIcon, string>> = {
+  review: 'Show the whole review', approved: 'Show the whole review', changes: 'Show the whole review', plan: 'Show the whole plan',
+  agent: 'Show the whole message', assistant: 'Show the whole message',
+};
+
+/** Who did it, as the sentence starts: a person's picture or an agent's robot, then the name. */
+function actorOf(view: TimelineEventView): ReactNode {
+  if (view.person !== undefined) return <><Avatar login={view.person} size={20} className="decision-timeline__face" />{view.actor}</>;
+  return view.actor === 'Dev agent' || view.actor === 'Reviewer' ? <><span className="decision-timeline__bot" aria-hidden="true"><Bot /></span>{view.actor}</> : view.actor;
+}
+
+function Attachment({ value, icon, repo }: { value: EventAttachment; icon: EventIcon; repo?: string }) {
   switch (value.kind) {
-    case 'quote': return <TimelineQuote>{value.text}</TimelineQuote>;
+    case 'quote': return <TimelineQuote more={WHOLE[icon] ?? 'Show the whole comment'}>{renderMarkdown(value.text, repo)}</TimelineQuote>;
     case 'code': return <TimelineCode>{value.text}</TimelineCode>;
     case 'commits': return <TimelineCommits commits={value.commits} />;
     case 'decision': return <TimelineDecision answer={value.answer} />;
-    case 'commands': return <TimelineDisclosure label="Show commands" openLabel="Hide commands">
-      {value.lines.map((line, index) => <TimelineCode key={index}>{line}</TimelineCode>)}
-    </TimelineDisclosure>;
+    case 'commands': return <div className="decision-timeline__steps">{value.lines.map((line, index) => <TimelineCode key={index}>{line}</TimelineCode>)}</div>;
   }
 }
 
-/** Something another party did on the pull request, such as CI or a reviewer, as a line of the question's context. */
-function pullLine(row: TimelineEntry): DecisionLogLine {
+/** One event of the rail; a run of steps folds behind its link, and another live request on the work offers to answer it. */
+function EventRow({ row, repo, current, onAnswer }: { row: TimelineEntry; repo?: string; current: boolean; onAnswer?: () => void }) {
+  const [open, setOpen] = useState(false);
   const view = timelineEvent(row);
-  return { time: clockTime(row.at), dateTime: row.at, kind: 'event', text: view.action, actor: view.person ?? view.actor,
-    status: view.tone === 'success' ? 'ok' : view.tone === 'destructive' ? 'failed' : undefined };
+  const { attachment } = view;
+  const steps = attachment?.kind === 'commands' ? attachment.lines.length : null;
+  const Chevron = open ? ChevronDown : ChevronRight;
+  return (
+    <TimelineItem icon={ICONS[view.icon]} tone={view.tone} actor={actorOf(view)} action={view.action} time={eventTime(row.at)} dateTime={row.at} current={current}
+      link={<>
+        {steps !== null && <button type="button" className="slate-tl-link" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? 'Hide steps' : `Show ${plural(steps, 'step')}`}<Chevron aria-hidden="true" />
+        </button>}
+        {onAnswer !== undefined && <button type="button" className="slate-tl-link" onClick={onAnswer}>Answer this request</button>}
+      </>}>
+      {attachment !== undefined && (steps === null || open) && <Attachment value={attachment} icon={view.icon} repo={repo} />}
+    </TimelineItem>
+  );
+}
+
+/**
+ * Where each other live request is answered from: its own event, or, for changes a reviewer asked for, the newest review that asked them,
+ * which reads as the reviewer's words; that request's own row then goes.
+ */
+export function requestRows(rows: TimelineEntry[], requests: ReadonlyMap<string, () => void>): { rows: TimelineEntry[]; links: Map<string, () => void> } {
+  const links = new Map(requests);
+  const review = rows.find(row => row.id.startsWith('pull:') && row.label.endsWith(' · Changes requested'));
+  const asked = rows.filter(row => row.id.startsWith('agenda:') && row.label === 'Changes requested' && links.has(row.id));
+  if (review === undefined || asked.length === 0) return { rows, links };
+  for (const row of asked) {
+    links.set(review.id, links.get(row.id) ?? (() => {}));
+    links.delete(row.id);
+  }
+  return { rows: rows.filter(row => !asked.includes(row)), links };
+}
+
+/** What others did on the pull request while the question waited, oldest first, each with what they wrote or pushed under it. */
+export function waitedEvents(pullRows: TimelineEntry[], at: string, repo?: string): ContextEvent[] {
+  return pullRows.filter(row => Date.parse(row.at) > Date.parse(at)).map(row => {
+    const view = timelineEvent(row);
+    const { attachment } = view;
+    const body = attachment?.kind === 'quote' ? <TimelineQuote>{renderMarkdown(attachment.text, repo)}</TimelineQuote>
+      : attachment?.kind === 'commits' ? <TimelineCommits commits={attachment.commits} />
+        : attachment?.kind === 'code' ? <TimelineCode>{attachment.text}</TimelineCode> : undefined;
+    return { time: stepTime(row.at), dateTime: row.at, icon: ICONS[view.icon], avatar: view.person === undefined ? undefined : <Avatar login={view.person} size={20} />,
+      actor: view.actor ?? '', action: view.action, body };
+  });
 }
 
 /**
  * Slate's activity rail: oldest first, grouped by day, the last few events with the rest behind Show earlier. On a decision card it is
  * Slate's ActivityTimeline under its heading, ending in the item that waits on the user, which stands for the request the card shows;
- * that item carries the task's latest log and what happened on the pull request since, read live and never saved.
+ * that item carries the task's latest log and what others did on the pull request since it asked, read live and never saved.
  */
-function Timeline({ event, current, saved, pullRows, error, now, talking = false }: {
+function Timeline({ event, current, saved, pullRows, error, now, talking = false, requests = NO_REQUESTS }: {
   event: DecisionEventDto; current: TimelineEntry[]; saved: TimelineEntry[] | null; pullRows: TimelineEntry[]; error: boolean; now?: DecisionNow; talking?: boolean;
+  requests?: ReadonlyMap<string, () => void>;
 }) {
   const [limit, setLimit] = useState(8);
   const activity = useTaskActivity(event);
-  const rows = timelineRows([...current, ...(saved ?? []), ...pullRows, ...activity.rows])
-    .filter(row => now === undefined || (row.id !== event.id && !(talking && row.id.startsWith('talk:'))));
+  const pull = pullTarget(event);
+  const repo = pull?.repo ?? undefined;
+  const asked = now === undefined ? NaN : Date.parse(now.at);
+  // What others did on the pull request after it asked shows in the question's own context instead.
+  const all = timelineRows([...current, ...(saved ?? []), ...pullRows, ...activity.rows])
+    .filter(row => now === undefined || (row.id !== event.id && !(talking && row.id.startsWith('talk:')) && !(row.id.startsWith('pull:') && Date.parse(row.at) > asked)));
+  const { rows, links } = requestRows(all, requests);
   const active = new Set(now !== undefined ? [] : current.filter(row => !row.id.startsWith('talk:')).map(row => row.id));
   const notes = <>
     {((saved === null && !error) || activity.loading) && <p role="status" className="home-fold__note">Loading history…</p>}
     {(error || activity.error) && <p role="status" className="home-fold__note">Some history couldn’t be loaded.</p>}
   </>;
-  const items = (shown: TimelineEntry[]) => shown.flatMap((row, index) => {
-    const day = localDay(row.at);
-    const view = timelineEvent(row);
-    const item = <TimelineItem key={row.id} icon={ICONS[view.icon]} tone={view.tone}
-      avatar={view.person === undefined ? undefined : <Avatar login={view.person} size={24} />}
-      actor={view.actor} action={view.action} time={clockTime(row.at)} dateTime={row.at}
-      current={active.has(row.id) && index === shown.length - 1}>
-      {view.attachment !== undefined && <Attachment value={view.attachment} />}
-    </TimelineItem>;
-    return index === 0 || day !== localDay(shown[index - 1].at) ? [<TimelineGroup key={`day:${day}`} label={dayLabel(day)} />, item] : [item];
-  });
+  const item = (row: TimelineEntry, last: boolean) =>
+    <EventRow key={row.id} row={row} repo={repo} current={active.has(row.id) && last} onAnswer={links.get(row.id)} />;
   if (now !== undefined) {
     const oldest = rows.toReversed();
     // The count is only whole once every page of the task's history is in.
     const meta = oldest.length === 0 || activity.earlier != null ? undefined
-      : `Started ${new Date(oldest[0].at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · ${plural(oldest.length, 'event')}`;
-    const log = [...activity.lines.map(contextLine), ...pullRows.filter(row => Date.parse(row.at) > Date.parse(now.at)).map(pullLine)]
-      .sort((a, b) => Date.parse(a.dateTime) - Date.parse(b.dateTime));
+      : `${plural(oldest.length, 'event')} since ${new Date(oldest[0].at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+    const waited = waitedEvents(pullRows, now.at, repo);
+    const since: DecisionSince = waited.length === 0 ? undefined
+      : { icon: <GitPullRequest />, title: `On ${pull === null ? 'the pull request' : `#${pull.number}`} while it waited`, meta: `others, not ${now.who}`, events: waited };
     return <ActivitySection meta={meta} notes={notes} refit={now.answered !== undefined}
-      pinned={<DecisionNowItem now={now} log={log} total={oldest.length} />}>{items(oldest)}</ActivitySection>;
+      pinned={<DecisionNowItem now={now} log={activity.lines.map(contextLine)} since={since} />}>
+      {oldest.map((row, index) => item(row, index === oldest.length - 1))}
+    </ActivitySection>;
   }
   const shown = rows.slice(0, limit).reverse();
   const hidden = rows.length - shown.length;
@@ -244,11 +299,17 @@ function Timeline({ event, current, saved, pullRows, error, now, talking = false
     {notes}
     <Rail className="decision-timeline" aria-label="Activity, oldest first">
       {earlier !== undefined && <TimelineMore count={hidden} onClick={earlier}>{hidden > 0 ? undefined : 'Show earlier events'}</TimelineMore>}
-      {items(shown)}
+      {shown.flatMap((row, index) => {
+        const day = localDay(row.at);
+        const entry = item(row, index === shown.length - 1);
+        return index === 0 || day !== localDay(shown[index - 1].at) ? [<TimelineGroup key={`day:${day}`} label={dayLabel(day)} />, entry] : [entry];
+      })}
     </Rail>
     <FoldEnd item={event.work} name="timeline" label="Hide timeline" />
   </>;
 }
+
+const NO_REQUESTS: ReadonlyMap<string, () => void> = new Map();
 
 /** A reply may have arrived after the last request left Decide. Reading an existing thread does not start one. */
 function SavedTimeline({ event }: { event: DecisionEventDto }) {

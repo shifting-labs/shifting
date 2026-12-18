@@ -11,10 +11,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import type { CSSProperties, ReactNode } from 'react';
-import { Check, CircleAlert, CircleCheck, CircleQuestionMark, CircleX, FolderPen, GitCommitHorizontal, Loader, MessageCircleQuestion, MessageSquareText, RotateCcw, Sparkle, TriangleAlert, type LucideIcon } from 'lucide-react';
+import type { ComponentProps, CSSProperties, ReactNode } from 'react';
+import { Check, CircleAlert, CircleCheck, CircleQuestionMark, CircleX, CornerDownRight, FolderPen, GitCommitHorizontal, Loader, MessageCircleQuestion, MessageSquareText,
+  RotateCcw, Sparkle, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { ActivityTimeline, Button, Choice, ChoiceGroup, DecisionRequest, QuestionContext, TimelineDecision, TimelineItem, type ContextLogLine } from '@shifting/ui/slate';
-import { clockTime } from './today';
+import { relativeTime } from '@shifting/ui/relativeTime';
+import { stepTime } from './today';
 import Avatar from '../Avatar';
 import { useNow } from '../useNow';
 import '../css/home-cards.css';
@@ -52,15 +54,13 @@ export function CardHead({ kind, lead, source, tip, onOpen, children, meta }: {
 }
 
 /**
- * The item a decision card's activity ends in: who waits on the user and since when, why it asks, and the answer step. Once the user
+ * The item a decision card's activity ends in: who waits on the user and since when, what led to it, and the answer step. Once the user
  * answers, and while that answer waits with Undo or runs, the decision and the agent's next step stand in its place.
  */
 export type DecisionNow = {
   who: string; at: string; question: string;
-  /** Why it asks: the agent's own words before the question, or else the Assistant's read of the turn, which is signed. */
-  brief: { text: string; by?: string } | null;
-  /** Opens the task, the whole of its log. */
-  open?: () => void;
+  /** The agent's last words in the turn that asked, the tail of the question's context. */
+  last: ReactNode | null;
   body: ReactNode;
   answered?: { answer: string; own: boolean; recommended: boolean; left: number | null };
 };
@@ -68,35 +68,47 @@ export type DecisionNow = {
 /** One line of the task's log, as the question's context lists it. */
 export type DecisionLogLine = ContextLogLine;
 
-/** How long the agent has waited, as the question's context says it: "Dev agent is paused · 4 min". */
-export function waited(who: string, at: string, now: number): string | undefined {
+/** What others did on the work while the question waited, as its context lists it under its own heading. */
+export type DecisionSince = ComponentProps<typeof QuestionContext>['since'];
+
+/** How long the agent has waited for the user, as its line says it: "waiting 4 min", then "waiting 51 h". */
+export function waited(at: string, now: number): string | undefined {
   const minutes = Math.floor((now - Date.parse(at)) / 60_000);
   if (!Number.isFinite(minutes) || minutes < 0) return undefined;
-  return `${who} is paused · ${minutes < 60 ? `${Math.max(minutes, 1)} min` : `${Math.floor(minutes / 60)} h`}`;
+  return `waiting ${minutes < 60 ? `${Math.max(minutes, 1)} min` : `${Math.floor(minutes / 60)} h`}`;
+}
+
+/** When an event happened, as its sentence says it: "3 days ago", "yesterday", "just now". */
+export function eventTime(at: string): string {
+  const text = relativeTime(at, { style: 'long' });
+  return text === 'now' ? 'just now' : text;
 }
 
 /**
- * What waits on the user, as Slate's DecisionRequest: why it asks and what the task did just before, built from the task's log when the
- * card shows and never saved, then the answers and actions. After Send it is the decision and the agent's next step.
+ * What waits on the user, as Slate's DecisionRequest under an amber node: what the task did just before, its last words and what others did
+ * since, built from the task's log when the card shows and never saved, then the answers and actions. After Send it is the decision and the
+ * agent's next step.
  */
-export function DecisionNowItem({ now, log = [], total }: { now: DecisionNow; log?: DecisionLogLine[]; total?: number }) {
+export function DecisionNowItem({ now, log = [], since }: { now: DecisionNow; log?: DecisionLogLine[]; since?: DecisionSince }) {
   const clock = useNow(true);
   const { answered } = now;
   if (answered !== undefined) {
     return <>
       <TimelineItem icon={answered.own ? <MessageSquareText /> : <CircleCheck />} tone="decision" actor="You"
-        action={answered.own ? 'answered in your own words' : 'decided'} time="now">
+        action={answered.own ? 'answered in your own words' : 'decided'} time="just now">
         <TimelineDecision question={now.question} answer={answered.answer}
           badge={answered.recommended ? <><Sparkle aria-hidden="true" />Recommended</> : undefined} />
       </TimelineItem>
       <TimelineItem icon={<Loader className="slate-spin" />} tone="running" actor={now.who}
-        action={answered.left === null ? 'is working on your answer' : `gets your answer in ${answered.left}s`} time="now" />
+        action={answered.left === null ? 'is working on your answer' : `gets your answer in ${answered.left}s`} />
     </>;
   }
-  const context = <QuestionContext askedAt={now.at} log={log} total={total} onOpen={now.open} waiting={waited(now.who, now.at, clock)}
-    brief={now.brief === null ? undefined : { text: now.brief.text, by: now.brief.by }} />;
+  const context = <QuestionContext askedAt={now.at} log={log} since={since}
+    last={now.last === null ? undefined : { text: now.last, time: stepTime(now.at), dateTime: now.at }} />;
+  const wait = waited(now.at, clock);
   return (
-    <TimelineItem current icon={<CircleQuestionMark />} actor={now.who} action="needs your decision" time={clockTime(now.at)} dateTime={now.at}>
+    <TimelineItem current tone="needs" icon={<CircleQuestionMark />} actor={now.who} action="needs your decision" time={eventTime(now.at)} dateTime={now.at}
+      aside={wait !== undefined && <span className="decision-waiting">{wait}</span>}>
       <DecisionRequest context={context}>{now.body}</DecisionRequest>
     </TimelineItem>
   );
@@ -277,15 +289,29 @@ const LEVELS = [
 
 type LevelName = typeof LEVELS[number]['name'];
 
-/** An agent's answers, each over what it means when the agent said. A click picks one; the card's main button sends it. */
-export function Answers({ options, label, value, recommended, disabled, onPick }: {
+/**
+ * An agent's answers, each over what it means when the agent said. A click picks one; the card's main button sends it. A single answer is
+ * the one way forward the agent proposes: nothing to pick, the main button agrees to it.
+ */
+export function Answers({ options, label, value, recommended, disabled, who, onPick }: {
   options: readonly { label: string; title?: string }[];
   label: string;
   value: number;
   recommended: number;
   disabled: boolean;
+  /** Who proposes them, as the single answer names it. */
+  who: string;
   onPick: (index: number) => void;
 }) {
+  if (options.length === 1) {
+    return (
+      <div className="decision-proposal" role="group" aria-label={label}>
+        <CornerDownRight size={16} className="decision-proposal__icon" aria-hidden="true" />
+        <span className="decision-proposal__words"><span>{options[0].label}</span><span className="decision-proposal__note">The one way forward {who} proposes.</span></span>
+        <span className="decision-proposal__tag"><Sparkle size={14} aria-hidden="true" />Proposed</span>
+      </div>
+    );
+  }
   return (
     <ChoiceGroup aria-label={label} value={String(value)} disabled={disabled} onValueChange={index => onPick(Number(index))}>
       {options.map((option, index) => <Choice key={option.label} value={String(index)} title={option.label} description={option.title}

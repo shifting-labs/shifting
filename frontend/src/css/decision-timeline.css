@@ -11,32 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-.decision-requests {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  padding-bottom: var(--space-2);
-  border-bottom: 1px solid var(--border);
-}
-.decision-requests button {
-  display: inline-flex;
-  min-width: 0;
-  min-height: var(--control-height-sm);
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1) var(--space-2);
-  border: 0;
-  border-radius: var(--control-radius);
-  background: transparent;
-  color: var(--muted-foreground);
-  font: var(--action-font);
-  cursor: pointer;
-}
-.decision-history__list .home-fold__label { display: block; max-width: 55%; }
-.decision-history__list .home-fold__label, .decision-requests button > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.decision-requests button:hover { background: var(--fill); }
-.decision-requests button[aria-pressed="true"] { background: var(--muted); color: var(--foreground); }
-.decision-requests button:focus-visible { outline: 2px solid var(--ring); }
+.decision-history__list .home-fold__label { display: block; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .decision-context {
   display: flex;
   flex-direction: column;
@@ -51,6 +26,12 @@
 .decision-context dd { margin: 0; }
 /* Slate's Timeline draws the rail; long words and links still wrap inside it. */
 .decision-timeline { overflow-wrap: anywhere; }
+/* Who did it leads the sentence with their picture, or an agent's robot. */
+.decision-timeline .slate-tl-actor > .avatar, .decision-timeline__bot { margin-right: var(--space-1-5); vertical-align: top; }
+.decision-timeline__bot { display: inline-flex; width: 20px; height: 20px; align-items: center; justify-content: center; border-radius: var(--radius-full); background: var(--muted);
+  color: var(--foreground); }
+.decision-timeline__bot > svg { width: 14px; height: 14px; }
+.decision-timeline__steps { display: grid; justify-items: start; gap: var(--space-1); }
 .decision-context p { margin: 0; white-space: pre-wrap; }
 .decision-context summary { min-height: var(--control-height-sm); color: var(--muted-foreground); line-height: var(--control-height-sm); cursor: pointer; }
 .decision-context summary:hover { color: var(--foreground); }

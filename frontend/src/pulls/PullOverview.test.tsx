@@ -715,7 +715,8 @@ describe('PullOverview', () => {
     expect(html).not.toContain('wren-d');
     expect(html.match(/data-slot="timeline-item"/g)).toHaveLength(1);
     expect(html).toContain('lucide-eye');
-    expect(html).toContain('<time class="slate-tl-time" dateTime="2026-09-02T12:03:15Z" title="2026-09-02T12:03:15Z">15h ago</time>');
+    // The time sits in the sentence, the exact time in its tooltip.
+    expect(html).toMatch(/requested a review from[^]*<\/span> <time class="slate-tl-time" dateTime="2026-09-02T12:03:15Z" title="Wed, Sep 2, \d\d:\d\d">15h ago<\/time><\/p>/);
     expect(html).not.toContain('· 15h ago');
 
     expect(groupTimelineActivities([...value.recentActivity, {

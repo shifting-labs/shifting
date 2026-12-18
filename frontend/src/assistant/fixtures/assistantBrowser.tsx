@@ -1640,38 +1640,49 @@ async function unifiesDecisionRequests(): Promise<void> {
   try {
     await settle();
     await settle();
-    const choices = () => [...view.host.querySelectorAll<HTMLButtonElement>('.decision-requests button')];
+    const answerLinks = () => [...view.host.querySelectorAll<HTMLButtonElement>('.decision-timeline .slate-tl-link')].filter(link => link.textContent === 'Answer this request');
     const count = element<HTMLElement>('.upfront__tab.is-decide .upfront__tab-count', view.host, 'Decide counts the work').textContent;
-    assert(count === '1' && view.host.querySelector('.upfront-next') === null && choices().length === 2,
-      'An agent question and a mention on the same pull request share one position with two requests');
+    assert(count === '1' && view.host.querySelector('.upfront-next') === null, 'An agent question and a mention on the same pull request share one position');
     const timeline = () => element<HTMLElement>('.decision-timeline', view.host, 'History stays on the card').textContent ?? '';
     // The question opens on its activity, which ends in its choices: the latest events show; earlier ones and a step's commands open on request.
     element<HTMLElement>('.is-decision .decision-activity', view.host, 'The question opens on its activity');
     view.host.querySelector<HTMLButtonElement>('.decision-timeline .slate-tl-more button')?.click();
     await settle();
-    [...view.host.querySelectorAll<HTMLButtonElement>('.decision-timeline .slate-tl-link')].find(button => button.textContent === 'Show commands')?.click();
+    [...view.host.querySelectorAll<HTMLButtonElement>('.decision-timeline .slate-tl-link')].find(button => /^Show \d+ steps?$/.test(button.textContent ?? ''))?.click();
     await settle();
     const request = [...view.host.querySelectorAll<HTMLElement>('.decision-timeline .slate-tl-item')].find(item => item.textContent?.includes('without breaking clients'));
-    assert(request !== undefined && timeline().includes('Which name? retry_limit')
+    assert(request !== undefined && timeline().includes('Which name?') && timeline().includes('retry_limit')
       && request.getBoundingClientRect().top < element<HTMLElement>('[role="radio"]', view.host, 'The live question has choices').getBoundingClientRect().top,
     'The original request and earlier answer precede the new choices');
     // The question carries its own latest log, even where the same work shows in the activity above it.
     const context = element<HTMLElement>('.slate-tl-current .slate-qctx', view.host, 'The question carries its context');
     assert(context.textContent?.includes('npm test') === true, `The question shows the task's latest log: ${context.textContent}`);
-    // The question itself heads the card; the item it ends in stands for it.
+    // The question itself heads the card; the item it ends in stands for it. The mention is an event of its activity, which it is answered from.
     assert(timeline().includes('The old setting') && view.host.querySelector('.decision-card__question')?.textContent === 'Keep max_retries working for one more release?'
       && !timeline().includes('Keep max_retries') && timeline().includes('sam mentioned you')
-      && timeline().includes('npm test') && timeline().includes('2. retries') && view.host.querySelectorAll('[role="radio"]').length === 2,
+      && timeline().includes('npm test') && timeline().includes('retries') && view.host.querySelectorAll('[role="radio"]').length === 2 && answerLinks().length === 1
+      && answerLinks()[0].closest('.slate-tl-item')?.textContent?.includes('sam mentioned you') === true,
       `History joins the review, question and mention: ${timeline()}`);
-    choices()[0].click();
+    answerLinks()[0].click();
     await settle();
     [...view.host.querySelectorAll<HTMLButtonElement>('.upfront-pick .home-fold__row')].find(row => row.textContent?.startsWith('Timeline'))?.click();
     await settle();
     await settle();
-    assert(view.host.querySelector('.upfront-pick') !== null && timeline().includes('The old setting'), 'The mention offers the same timeline');
+    assert(view.host.querySelector('.upfront-pick') !== null && view.host.querySelector('.is-decision') === null && timeline().includes('The old setting'),
+      'The mention offers the same timeline');
+    assert(answerLinks().length === 1 && answerLinks()[0].closest('.slate-tl-item')?.textContent?.includes('Keep max_retries') === true,
+      `The mention's timeline answers the question from its event: ${timeline()}`);
+    answerLinks()[0].click();
+    await settle();
+    assert(view.host.querySelector('.is-decision') !== null && view.host.querySelector('.upfront-pick') === null, 'The question’s event leads back to it');
+    view.host.querySelector<HTMLButtonElement>('.decision-timeline .slate-tl-more button')?.click();
+    await settle();
+    assert(answerLinks().length === 1, 'The mention is still answered from its event');
+    answerLinks()[0].click();
+    await settle();
     showDecide(view.asked.id);
     await settle();
-    assert(choices()[1].getAttribute('aria-pressed') === 'true' && view.host.querySelector('.upfront-pick') === null, 'An alert selects its own live request');
+    assert(view.host.querySelector('.is-decision') !== null && view.host.querySelector('.upfront-pick') === null, 'An alert selects its own live request');
     element<HTMLButtonElement>('.upfront__tab.is-updates', view.host, 'The window has Updates').click();
     await settle();
     const saved: string[] = [];
@@ -1682,7 +1693,8 @@ async function unifiesDecisionRequests(): Promise<void> {
     await settle();
     await settle();
     await until(() => saved.includes('The compatibility test passed.'), 'Updates picks up a reply that arrived after leaving Decide');
-    assert(timeline().includes('The compatibility test passed.') && timeline().includes('Can we support both spellings?') && !view.host.querySelector('.decision-requests'), 'An open timeline in Updates has no live controls');
+    assert(timeline().includes('The compatibility test passed.') && timeline().includes('Can we support both spellings?') && answerLinks().length === 0,
+      'An open timeline in Updates has no live controls');
     assert(view.words.length === 0 && view.marks.length === 0, 'Reading history and switching requests acts on neither one');
   }
   finally { view.dispose(); }
@@ -2378,7 +2390,7 @@ async function keepsAnOpenReportWholeWhileAsking(): Promise<void> {
     await settle();
     view.host.querySelectorAll<HTMLElement>('.slate-choice')[1].click();
     await settle();
-    const before = element<HTMLElement>('.slate-qctx-brief', view.host, 'The question says why it asks, from its report').getBoundingClientRect().top;
+    const before = element<HTMLElement>('.slate-qctx-part[data-part="last"]', view.host, 'The question ends in its report').getBoundingClientRect().top;
     // Words as long as real ones, so the card runs past the window and Home has to scroll to the answer.
     changeInput(askInput(view.host), `What does removing it break? ${Array(10).fill('It passed on the commit before this one.').join(' ')}`);
     enter(askInput(view.host));
@@ -2386,7 +2398,7 @@ async function keepsAnOpenReportWholeWhileAsking(): Promise<void> {
     await settle();
     const middle = element<HTMLElement>('.assistant-card__main', view.host, 'The card has its middle');
     const bottom = middle.getBoundingClientRect().bottom;
-    const opened = element<HTMLElement>('.slate-qctx-brief', view.host, 'The report shows').getBoundingClientRect();
+    const opened = element<HTMLElement>('.slate-qctx-part[data-part="last"]', view.host, 'The report shows').getBoundingClientRect();
     const picked = element<HTMLElement>('.slate-choice[data-checked]', view.host, 'The picked answer shows').getBoundingClientRect();
     assert(middle.scrollHeight <= middle.clientHeight + 1 && opened.bottom <= bottom + 1 && picked.bottom <= bottom + 1,
       `The report and the picked answer show whole: ${middle.scrollHeight}/${middle.clientHeight} ${Math.round(opened.bottom)} ${Math.round(picked.bottom)}/${Math.round(bottom)}`);
@@ -2407,8 +2419,8 @@ async function showsWhatAQuestionIsAbout(): Promise<void> {
   try {
     await settle();
     await settle();
-    // Why it asks is the agent's own answer, draft and all; what it was asked is the request at the head of its activity.
-    const brief = element<HTMLElement>('.slate-qctx-brief', view.host, 'The question says why it asks').textContent ?? '';
+    // Its last message is the agent's own answer, draft and all; what it was asked is the request at the head of its activity.
+    const brief = element<HTMLElement>('.slate-qctx-part[data-part="last"]', view.host, 'The question ends in the agent’s last message').textContent ?? '';
     assert(brief.includes('The UPDATE fails because the filtered column is varchar') && brief.includes('Draft reply: Thanks for the report')
       && !(view.host.textContent ?? '').includes('nothing to publish'), `The question carries the agent's answer, not the short report: ${brief}`);
   }
@@ -3378,8 +3390,8 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
     const next = element<HTMLButtonElement>('button.upfront-next', view.host, 'The next decision has a preview');
     const preview = next.getBoundingClientRect();
     const bounds = frame().getBoundingClientRect();
-    assert(preview.height === 32 && preview.bottom <= bounds.top && preview.left === bounds.left && preview.width === bounds.width,
-      'The compact preview sits entirely above the current decision, aligned to the frame');
+    assert(preview.height === 40 && preview.bottom <= bounds.top && preview.left === bounds.left && preview.width === bounds.width,
+      `The next one's row sits entirely above the current decision, aligned to the frame: ${preview.height}`);
     assert(next.contains(document.elementFromPoint(preview.left + 60, preview.bottom - 2)), 'The entire preview is clickable');
 
     const order = [shown()];
@@ -3558,7 +3570,7 @@ async function sendsThePickedAnswerAfterItsUndo(): Promise<void> {
     await settle();
     // As Slate's decision card: the question becomes what the user decided and what the agent does next, with Undo in its header.
     assert(shown().querySelector('.slate-tl-decision')?.textContent === 'Keep max_retries working for one more release?Remove it' && answers().length === 0
-      && shown().querySelector('.decision-card__by')?.textContent?.includes('you answered just now') === true && buttonIn(shown(), 'Undo 5s') !== undefined
+      && shown().querySelector('.decision-card__by')?.textContent?.includes('you answered just now') === true && buttonIn(shown(), 'Undo · 5s') !== undefined
       && barNote(view.host) === 'Sending: Remove it' && barUndo(view.host)?.textContent === 'Undo' && view.host.querySelector('.upfront__note-left')?.textContent === '5s'
       && view.words.length === 0,
       `The card stays with the decision in place of its answers, nothing is sent, and Undo waits in it and beside the tabs: ${view.host.textContent}`);
@@ -3743,7 +3755,7 @@ async function takesActionsBackNewestFirst(): Promise<void> {
     await settle();
     buttonIn(question, 'Send answer')?.click();
     await settle();
-    assert(question.querySelector('.slate-tl-decision-a')?.textContent?.startsWith('Keep it for one more release') === true && buttonIn(question, 'Undo 5s') !== undefined
+    assert(question.querySelector('.slate-tl-decision-a')?.textContent?.startsWith('Keep it for one more release') === true && buttonIn(question, 'Undo · 5s') !== undefined
       && view.host.querySelector('.upfront__tab.is-decide .upfront__tab-count') === null,
       `With the last one waiting, it stays on screen as the decision and Decide counts none: ${view.host.querySelector('.upfront__tab[aria-selected="true"]')?.textContent} · ${question.textContent}`);
     skipped = 3 * HOLD_MS;
@@ -3757,6 +3769,38 @@ async function takesActionsBackNewestFirst(): Promise<void> {
     await until(() => view.host.querySelector('.upfront__tab.is-today[aria-selected="true"]') !== null, 'Today takes over once nothing waits');
   }
   finally { view.dispose(); timers.restore(); Date.now = clock; }
+}
+
+/**
+ * A single answer is the one way forward the agent proposes: a filled row with nothing to pick, and Go ahead sends it after its hold. Words
+ * of the user's own turn the button back into Send answer.
+ */
+async function goesAheadWithTheOneAnswer(): Promise<void> {
+  const id = 'question:one-answer';
+  const view = upFrontFixture({ id, results: { [id]: digestOf(id, { options: ['Keep it for one more release'] }) } });
+  try {
+    await settle();
+    await settle();
+    const shown = () => element<HTMLElement>(`.upfront .assistant-card[data-card="${id}"]`, view.host, 'Decide shows the question');
+    assert(shown().querySelector('[role="radio"]') === null
+      && shown().querySelector('.decision-proposal')?.textContent === 'Keep it for one more releaseThe one way forward Dev agent proposes.Proposed' && buttonIn(shown(), 'Go ahead')?.classList.contains('is-primary') === true && buttonIn(shown(), 'Send answer') === undefined,
+      `One answer is a proposal to go ahead with: ${shown().textContent}`);
+    const own = () => element<HTMLTextAreaElement>('textarea.own-answer', shown(), 'The question takes the user’s own words');
+    changeInput(own(), 'Remove it now');
+    await settle();
+    assert(buttonIn(shown(), 'Send answer') !== undefined && buttonIn(shown(), 'Go ahead') === undefined && shown().querySelector('.decision-proposal') !== null,
+      'Own words are sent in its place');
+    changeInput(own(), '');
+    await settle();
+    buttonIn(shown(), 'Go ahead')?.click();
+    await settle();
+    assert(shown().querySelector('.slate-tl-decision-a')?.textContent === 'Keep it for one more release' && barNote(view.host) === 'Sending: Keep it for one more release'
+      && view.words.length === 0, `Go ahead holds the proposed answer, and nothing is sent yet: ${barNote(view.host)}`);
+    barUndo(view.host)?.click();
+    await settle();
+    assert(buttonIn(shown(), 'Go ahead') !== undefined && view.words.length === 0, 'Undo puts the proposal back and sends nothing');
+  }
+  finally { view.dispose(); }
 }
 
 /** A question also takes the user's own words: typing unpicks the answers, a pick clears the words, and Enter sends them after the hold. */
@@ -3779,7 +3823,7 @@ async function sendsTheUsersOwnWords(): Promise<void> {
     const picked = () => shown().querySelectorAll('.slate-choice[aria-checked="true"]').length;
     changeInput(own(), WORDS);
     await settle();
-    assert(picked() === 0 && buttonIn(shown(), 'Send your answer') !== undefined, `Typing unpicks the answers, and the main button sends the words: ${shown().textContent}`);
+    assert(picked() === 0 && buttonIn(shown(), 'Send answer') !== undefined, `Typing unpicks the answers, and the main button sends the words: ${shown().textContent}`);
     element<HTMLButtonElement>('.slate-choice', shown(), 'The question has its answers').click();
     await settle();
     assert(own().value === '' && picked() === 1 && buttonIn(shown(), 'Send answer') !== undefined, `A pick clears the words: ${own().value}`);
@@ -3796,7 +3840,7 @@ async function sendsTheUsersOwnWords(): Promise<void> {
     await until(() => view.words.length === 1, 'The words go to the task');
     assert(view.words[0][1] === WORDS, `It sends what the user wrote: ${JSON.stringify(view.words)}`);
     await until(() => saved.includes(`${view.asked.message} ${WORDS}`) && view.host.querySelector('.upfront-pick') !== null, 'The answer is saved and the mention stays on the same card');
-    assert(view.host.querySelector('.upfront__tab.is-decide .upfront__tab-count')?.textContent === '1' && view.host.querySelector('.decision-requests') === null,
+    assert(view.host.querySelector('.upfront__tab.is-decide .upfront__tab-count')?.textContent === '1' && view.host.querySelector('.is-decision') === null,
       'Only the unanswered mention remains');
   }
   finally { view.dispose(); timers.restore(); Date.now = clock; }
@@ -4281,7 +4325,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['shows what a task reports while open', showsWhatATaskReportsWhileOpen],
     ['keeps rule receipts separate from completion', keepsRuleReceiptsSeparateFromCompletion], ['sends @rules to the Assistant', sendsRulesToTheAssistant], ['opens the medal moment and acknowledges it', showsGrowthAndLandsNewMedals], ['opens Growth inside Home’s Week', opensGrowthInsideWeek], ['folds Finished into Updates', foldsFinishedIntoUpdates],
     ['lists updates', listsUpdates], ['runs my work steps', runsMyWorkSteps],
-    ['sends the picked answer after its Undo', sendsThePickedAnswerAfterItsUndo], ['sends the user’s own words', sendsTheUsersOwnWords], ['keeps the card frame in place', keepsTheCardFrameInPlace], ['grows for an open fold', growsForAnOpenFold], ['centers the send arrow', centersTheSendArrow],
+    ['sends the picked answer after its Undo', sendsThePickedAnswerAfterItsUndo],
+    ['goes ahead with the one answer', goesAheadWithTheOneAnswer], ['sends the user’s own words', sendsTheUsersOwnWords], ['keeps the card frame in place', keepsTheCardFrameInPlace], ['grows for an open fold', growsForAnOpenFold], ['centers the send arrow', centersTheSendArrow],
     ['shares a card’s talk between two agents', sharesACardsTalk], ['fits what is shared', fitsWhatIsShared], ['sends straight to a card’s agent', sendsStraightToACardsAgent], ['keeps each card’s words', keepsEachCardsWords],
     ['comes back on the card it showed', comesBackOnTheCardItShowed], ['never moves words to another card', neverMovesWordsToAnotherCard], ['offers only a card’s own agents', offersOnlyACardsOwnAgents],
     ['asks about one line', asksAboutOneLine], ['keeps what the buttons send in view', keepsWhatTheButtonsSendInView], ['keeps an open report whole while asking', keepsAnOpenReportWholeWhileAsking],

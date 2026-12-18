@@ -14,16 +14,16 @@
 
 /* Slate's timeline, decision and summary pieces, as the design system draws them. 13px and 15px are its own sizes. */
 .slate-tl { --tl-surface: var(--card); position: relative; margin: 0; padding: 0; list-style: none; font-size: var(--ui-font-size); line-height: 20px; }
-.slate-tl-item { position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: var(--space-3); padding-bottom: var(--space-5); }
-.slate-tl-item::before { position: absolute; top: 24px; bottom: 0; left: 11.5px; width: 1px; background: var(--border); content: ''; }
+.slate-tl-item { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: var(--space-3); padding-bottom: var(--space-3); }
+.slate-tl-item::before { position: absolute; top: 28px; bottom: 0; left: 13.5px; width: 1px; background: var(--border); content: ''; }
 .slate-tl-item:last-child { padding-bottom: 0; }
 .slate-tl-item:last-child::before { display: none; }
-.slate-tl-group { position: relative; padding: var(--space-1) 0 var(--space-4) var(--space-9); }
-.slate-tl-group::before { position: absolute; top: 0; bottom: 0; left: 11.5px; width: 1px; background: var(--border); content: ''; }
+.slate-tl-group { position: relative; padding: var(--space-1) 0 var(--space-4) var(--space-10); }
+.slate-tl-group::before { position: absolute; top: 0; bottom: 0; left: 13.5px; width: 1px; background: var(--border); content: ''; }
 .slate-tl-group:first-child { padding-top: 0; }
-.slate-tl-group:first-child::before { top: 12px; }
+.slate-tl-group:first-child::before { top: 14px; }
 .slate-tl-group-label { color: var(--muted-foreground); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); line-height: 16px; }
-.slate-tl-node { position: relative; z-index: 1; display: flex; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: var(--radius-full);
+.slate-tl-node { position: relative; z-index: 1; display: flex; width: 28px; height: 28px; align-items: center; justify-content: center; border-radius: var(--radius-full);
   background: var(--muted); color: var(--muted-foreground); box-shadow: 0 0 0 4px var(--tl-surface); }
 .slate-tl-node svg { width: 14px; height: 14px; }
 .slate-tl-node[data-tone='success'] { color: var(--success-text); }
@@ -33,42 +33,50 @@
 .slate-tl-node[data-tone='brand'] { color: var(--brand-text); }
 .slate-tl-node:is([data-tone='decision'], [data-tone='running']) { color: var(--foreground); }
 .slate-tl-node[data-tone='current'] { background: var(--foreground); color: var(--background); }
-.slate-tl-node-avatar { overflow: hidden; background: transparent; }
-.slate-tl-node-avatar > * { width: 24px; height: 24px; }
+/* What waits on the user, in the needs-you amber the left nav uses. */
+.slate-tl-node[data-tone='needs'] { background: var(--warning); color: var(--warning-foreground); }
+.slate-tl-node[data-tone='more'] { box-sizing: border-box; border: 1px dashed var(--border); background: var(--tl-surface); box-shadow: none; }
 .slate-tl-body { min-width: 0; }
-.slate-tl-line { display: flex; min-height: 24px; align-items: flex-start; gap: var(--space-3); padding-top: var(--space-0-5); }
+/* The words sit centred on the node's 28px when they fit on one line. */
+.slate-tl-line { display: flex; min-height: 28px; align-items: flex-start; gap: var(--space-3); padding-top: var(--space-1); }
+.slate-tl-more .slate-tl-line { align-items: center; padding-top: 0; }
 .slate-tl-text { flex: 1; min-width: 0; margin: 0; color: var(--muted-foreground); text-wrap: pretty; }
 .slate-tl-actor { color: var(--foreground); font-weight: var(--font-weight-medium); }
 .slate-tl-action :is(strong, b) { color: var(--foreground); font-weight: var(--font-weight-medium); }
 .slate-tl-action a { color: var(--foreground); font-weight: var(--font-weight-medium); text-decoration: none; }
 .slate-tl-action a:hover { text-decoration: underline; text-underline-offset: 3px; }
-.slate-tl-time { flex-shrink: 0; color: var(--muted-foreground); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; line-height: 20px; white-space: nowrap; }
+.slate-tl-time { color: var(--muted-foreground); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.slate-tl-text > .slate-tl-link { vertical-align: top; }
+.slate-tl-aside { flex-shrink: 0; margin-left: auto; font-size: 13px; line-height: 20px; white-space: nowrap; }
 .slate-tl-detail { margin-top: var(--space-1-5); color: var(--foreground); }
 .slate-tl-current .slate-tl-text { color: var(--foreground); }
-.slate-tl-current .slate-tl-detail { margin-top: var(--space-3); }
+.slate-tl-current .slate-tl-detail { margin-top: var(--space-2-5); }
+/* A link inside an event: the brand's colour, underlined on hover, so it reads as one. */
 .slate-tl-link { display: inline-flex; align-items: center; gap: var(--space-1); margin: 0; padding: 0; border: 0; border-radius: var(--radius-sm); outline: none; background: none;
-  color: var(--muted-foreground); font: inherit; font-size: 13px; font-weight: var(--font-weight-medium); line-height: 20px; cursor: pointer; }
-.slate-tl-link:hover { color: var(--foreground); }
+  color: var(--brand-text); font: inherit; font-size: 13px; font-weight: var(--font-weight-medium); line-height: 20px; cursor: pointer; }
+.slate-tl-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .slate-tl-link:focus-visible { box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); }
-.slate-tl-chevron { width: 14px; height: 14px; }
-.slate-tl-quote-text { white-space: pre-line; text-wrap: pretty; }
+.slate-tl-link > svg { width: 14px; height: 14px; flex-shrink: 0; }
+.slate-tl-quote { display: grid; justify-items: start; gap: var(--space-1-5); }
+.slate-tl-quote-box { justify-self: stretch; padding: var(--space-2-5) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--foreground);
+  font-size: var(--ui-font-size); line-height: 22px; }
+.slate-tl-quote-text { text-wrap: pretty; }
 .slate-tl-quote-text[data-clamped] { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; }
-.slate-tl-quote .slate-tl-link { margin-top: var(--space-0-5); }
-.slate-tl-commits ul { display: grid; gap: var(--space-0-5); margin: 0; padding: 0; list-style: none; }
+.slate-tl-commits ul { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .slate-tl-commits li { display: flex; min-width: 0; align-items: baseline; gap: var(--space-2); font-size: 13px; line-height: 20px; }
+.slate-tl-commits .slate-tl-link { margin-top: var(--space-1); }
 .slate-tl-sha { flex-shrink: 0; color: var(--muted-foreground); font-family: var(--font-mono); font-size: var(--font-size-sm); }
 .slate-tl-msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .slate-tl-code { display: inline-block; max-width: 100%; overflow: hidden; padding: 0 var(--space-1-5); border-radius: var(--radius-sm); background: var(--muted); color: var(--foreground);
   font-family: var(--font-mono); font-size: var(--font-size-sm); line-height: 20px; text-overflow: ellipsis; vertical-align: top; white-space: nowrap; }
-.slate-tl-disclosure-body { display: grid; justify-items: start; gap: var(--space-1); margin-top: var(--space-1-5); }
 .slate-tl-ref { display: inline-flex; max-width: 100%; min-width: 0; align-items: center; gap: var(--space-2); color: var(--foreground); font-size: var(--ui-font-size); line-height: 20px; text-decoration: none; }
 .slate-tl-ref:hover .slate-tl-ref-title { text-decoration: underline; text-underline-offset: 3px; }
 .slate-tl-ref-title { min-width: 0; overflow: hidden; font-weight: var(--font-weight-medium); text-overflow: ellipsis; white-space: nowrap; }
 .slate-tl-ref-num { flex-shrink: 0; color: var(--muted-foreground); }
-.slate-tl-decision { display: grid; gap: var(--space-0-5); }
-.slate-tl-decision-q { min-width: 0; margin: 0; overflow: hidden; color: var(--muted-foreground); font-size: 13px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
-.slate-tl-decision-a { display: flex; align-items: flex-start; gap: var(--space-1-5); margin: 0; color: var(--foreground); font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); line-height: 20px; text-wrap: pretty; }
-.slate-tl-decision-arrow { width: 14px; height: 14px; flex-shrink: 0; margin-top: 3px; color: var(--muted-foreground); }
+.slate-tl-decision { display: grid; gap: var(--space-1); font-size: var(--ui-font-size); line-height: 22px; }
+.slate-tl-decision-q { min-width: 0; margin: 0; color: var(--muted-foreground); text-wrap: pretty; }
+.slate-tl-decision-a { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0; color: var(--foreground); text-wrap: pretty; }
+.slate-tl-decision-arrow { width: 14px; height: 14px; flex-shrink: 0; margin-top: var(--space-1); color: var(--muted-foreground); }
 .slate-tl-decision-badge { display: inline-flex; align-items: center; gap: var(--space-1); margin-left: var(--space-2); color: var(--muted-foreground); font-size: var(--font-size-sm);
   font-weight: var(--font-weight-regular); vertical-align: top; white-space: nowrap; }
 .slate-tl-decision-badge svg { width: 14px; height: 14px; color: var(--brand-text); }

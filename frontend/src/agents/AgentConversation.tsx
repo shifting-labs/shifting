@@ -29,8 +29,8 @@ import { commentFixRequest, conflictFixRequest, reviewFixRequest } from './taskF
 import { linkIssueNumbers } from '../pulls/MarkdownBody';
 import PickedText from './PickedText';
 import { errorMessage } from '../errorMessage';
-import { useNow, useTimeLeft } from '../useNow';
-import { waited } from '../home/HomeCard';
+import { useTimeLeft } from '../useNow';
+import { stepTime } from '../home/today';
 import { Button, Choice, ChoiceGroup, DecisionRequest, QuestionContext, Textarea, type ContextLogLine } from '@shifting/ui/slate';
 import { MEMORY_CHANGED } from '../memory/model';
 import type { AgentIssueSourceDto,AgentApprovalDecision,AgentAttachmentDto,AgentPendingApprovalDto,AgentQueuedInputDto,AgentStreamConnectionState,AgentTurnDto,AssistantSuggestionDto,ModelOptionDto,ModelProviderDto } from '../types';
@@ -576,7 +576,6 @@ function QuestionView({ block, questions, allow, deny, suggestion, onDecide }: {
   const [cleared, setCleared] = useState<Record<string, number>>({});
   const answers = questionAnswers(questions, chosen, typed);
   const asking = React.useContext(Asking);
-  const clock = useNow(asking !== null);
   // The Assistant's pick comes in while the card waits; it fills only a card the user has not started answering.
   const touched = useRef(false);
   useEffect(() => {
@@ -646,8 +645,8 @@ function QuestionView({ block, questions, allow, deny, suggestion, onDecide }: {
     <div className="agt-appr agt-ask" role="group" aria-label={`Question: ${first.question}`}>
       <DecisionRequest
         question={single ? first.question : who === undefined ? undefined : `${who} has ${plural(questions.length, 'question')} before it goes on.`}
-        context={asking !== null && <QuestionContext askedAt={block.at} log={asking.log} waiting={waited(asking.who, block.at, clock)}
-          brief={words === null ? undefined : { text: words }} />}
+        context={asking !== null && <QuestionContext askedAt={block.at} log={asking.log}
+          last={words === null ? undefined : { text: words, time: stepTime(block.at), dateTime: block.at }} />}
         actions={<>
           <Button size="sm" type="button" disabled={questions.some((question) => answers[question.question] === undefined)}
             aria-label={`Send answer: ${first.question}`} onClick={() => onDecide?.(block.approvalId, allow, answers)}>Send answer</Button>

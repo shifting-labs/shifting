@@ -16,8 +16,8 @@
 // task's history folded so the question stays on screen. Ported from the design system's bundle with the same class names and markup.
 import { Children, isValidElement, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from 'cn';
-import { ArrowUpRight, ChevronDown, ChevronRight, CircleCheck, CircleX, FileCode, FilePen, FileText, FlaskConical, History, Loader, MessageSquareText, Search,
-  Sparkle, SquareTerminal, Wrench, type LucideIcon } from 'lucide-react';
+import { ChevronDown, ChevronUp, CircleCheck, CircleX, FileCode, FilePen, FileText, FlaskConical, History, Loader, MessageSquareText, Search,
+  SquareTerminal, Wrench, type LucideIcon } from 'lucide-react';
 import { DiffStat, TimelineGroup, TimelineMore } from './activity';
 import './question.css';
 
@@ -36,45 +36,20 @@ export function CodeRef({ path, lines, href, onOpen, full = false, className }:
     : <button type="button" data-slot="code-ref" className={cn('slate-coderef', className)} title={title} onClick={onOpen}>{body}</button>;
 }
 
-/** One line of the task's log: the agent's own update, a command or path, a search, a test, an edit with its diff, or another party's event. */
+/** One line of the task's log: the agent's own update, a command or path, a search, a test, a tool, or an edit with its diff. */
 export type ContextLogLine = {
-  time: string; dateTime: string; kind: 'message' | 'command' | 'read' | 'edit' | 'search' | 'test' | 'tool' | 'event'; text: ReactNode;
-  result?: ReactNode; additions?: number; deletions?: number; status?: 'ok' | 'failed' | 'running'; actor?: string;
+  time: string; dateTime: string; kind: 'message' | 'command' | 'read' | 'edit' | 'search' | 'test' | 'tool'; text: ReactNode;
+  result?: ReactNode; additions?: number; deletions?: number; status?: 'ok' | 'failed' | 'running';
 };
+
+/** Something others did on the work while the question waited: when, its icon, who and what, and its content, such as their words, under it. */
+export type ContextEvent = { time: string; dateTime: string; icon: ReactNode; avatar?: ReactNode; actor: ReactNode; action: ReactNode; body?: ReactNode };
 
 // The icon for each kind, and whether its text is a command or path shown in mono; anything else draws as a tool.
 const TOOL: [LucideIcon, boolean] = [Wrench, false];
 const KIND: Partial<Record<ContextLogLine['kind'], [LucideIcon, boolean]>> = {
   command: [SquareTerminal, true], read: [FileText, true], edit: [FilePen, true], search: [Search, false], test: [FlaskConical, false], tool: TOOL, message: [MessageSquareText, false],
 };
-
-type BriefProps = { text?: ReactNode; children?: ReactNode; by?: string; sources?: string; updated?: string; refs?: ReactNode; title?: ReactNode; lines?: number;
-  loading?: boolean; loadingLabel?: ReactNode; className?: string };
-
-/** Why the agent is asking: a few sentences by the agent or the Assistant, clamped to `lines` with Show more. */
-export function ContextBrief({ text, children, by, sources, updated, refs, title, lines, loading = false, loadingLabel, className }: BriefProps) {
-  const [open, setOpen] = useState(false);
-  const [clamped, setClamped] = useState(false);
-  const ref = useRef<HTMLParagraphElement>(null);
-  const content = children ?? text;
-  useLayoutEffect(() => {
-    const element = ref.current;
-    if (element !== null && lines !== undefined && !open) setClamped(element.scrollHeight > element.clientHeight + 1);
-  }, [open, lines, content]);
-  const meta = loading ? '' : [by, sources && `from ${sources}`, updated && `updated ${updated}`].filter(Boolean).join(' · ');
-  const clamp = lines !== undefined && !open;
-  return <div data-slot="context-brief" className={cn('slate-qctx-brief', className)}>
-    <p className="slate-qctx-head"><Sparkle className="slate-qctx-ai" />
-      <span className={loading ? 'slate-shimmer' : undefined}>{loading ? loadingLabel ?? 'Summarizing what happened…' : title ?? 'Why it’s asking'}</span>
-      {meta !== '' && <span className="slate-qctx-meta" title={meta}>{meta}</span>}</p>
-    {loading
-      ? <div className="slate-qctx-skel" aria-hidden="true"><i style={{ width: '94%' }} /><i style={{ width: '72%' }} /></div>
-      : <p ref={ref} className="slate-qctx-text" data-clamped={clamp ? '' : undefined} style={clamp ? { WebkitLineClamp: lines } : undefined}>{content}</p>}
-    {!loading && lines !== undefined && (clamped || open)
-      && <button type="button" className="slate-tl-link slate-qctx-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Show more'}</button>}
-    {!loading && refs !== undefined && refs !== null && <div className="slate-qctx-refs">{refs}</div>}
-  </div>;
-}
 
 function minutes(from: string, to: string) {
   const start = Date.parse(from); const end = Date.parse(to);
@@ -85,10 +60,9 @@ function Entry({ line, showTime }: { line: ContextLogLine; showTime: boolean }) 
   const [Icon, mono] = KIND[line.kind] ?? TOOL;
   const running = line.status === 'running';
   const icon = running ? <Loader className="slate-spin" /> : line.status === 'failed' ? <CircleX /> : line.status === 'ok' ? <CircleCheck /> : <Icon />;
-  const who = line.actor ? <span className="slate-qctx-actor">{`${line.actor} `}</span> : null;
-  const body = line.kind === 'message' ? <span className="slate-qctx-msg">{who}{line.text}</span>
+  const body = line.kind === 'message' ? <span className="slate-qctx-msg">{line.text}</span>
     : mono ? <code className={running ? 'slate-shimmer' : undefined}>{line.text}</code>
-      : <span className={cn('slate-qctx-logtext', running && 'slate-shimmer')}>{who}{line.text}</span>;
+      : <span className={cn('slate-qctx-logtext', running && 'slate-shimmer')}>{line.text}</span>;
   const result = line.additions !== undefined || line.deletions !== undefined
     ? <DiffStat additions={line.additions} deletions={line.deletions} bar={false} /> : line.result;
   return <li className="slate-qctx-entry" data-kind={line.kind} data-status={line.status}>
@@ -98,56 +72,63 @@ function Entry({ line, showTime }: { line: ContextLogLine; showTime: boolean }) 
 }
 
 /**
- * The context of an open question: why it's asking, its latest log (at least `lines`, plus every line from `windowMinutes` before
- * `askedAt`, up to `maxLines`), and anything new since. Built when shown; never saved with the answer.
+ * The context of an open question, oldest first: its latest steps (at least `lines`, plus every line from `windowMinutes` before `askedAt`,
+ * up to `maxLines`, the rest behind a link above them), then the agent's `last` message, then what others did on the work `since` it asked.
+ * A time shows only where it changes. Built when shown; never saved with the answer.
  */
-export function QuestionContext({ brief, log = [], askedAt, lines, windowMinutes, maxLines, total, href, onOpen, waiting, density = 'full', newLabel, logTitle,
-  loading = false, loadingLabel, empty, 'aria-label': label, className }: {
-    brief?: Omit<BriefProps, 'children' | 'lines' | 'loading' | 'loadingLabel'> & { text: ReactNode }; log?: ContextLogLine[]; askedAt?: string; lines?: number;
-    windowMinutes?: number; maxLines?: number; total?: number; href?: string; /** Opens the whole task inside the app, in place of following `href`. */ onOpen?: () => void;
-    waiting?: ReactNode; density?: 'full' | 'brief'; newLabel?: ReactNode; logTitle?: ReactNode; loading?: boolean; loadingLabel?: ReactNode; empty?: ReactNode;
-    'aria-label'?: string; className?: string }) {
+export function QuestionContext({ log = [], askedAt, lines = 5, windowMinutes = 15, maxLines = 12, last, since, logTitle, empty, 'aria-label': label, className }: {
+    log?: ContextLogLine[]; askedAt?: string; lines?: number; windowMinutes?: number; maxLines?: number;
+    /** The agent's last words in the turn that asked, with when it said them. */
+    last?: { text: ReactNode; time?: string; dateTime?: string };
+    /** Others' events on the work while it waited, under their own heading, such as "On #1663 while it waited". */
+    since?: { icon?: ReactNode; title: ReactNode; meta?: ReactNode; events: ContextEvent[] };
+    logTitle?: ReactNode; empty?: ReactNode; 'aria-label'?: string; className?: string }) {
   const [all, setAll] = useState(false);
-  const dense = density === 'brief';
-  const before: ContextLogLine[] = []; const after: ContextLogLine[] = [];
-  for (const line of log) {
-    const since = askedAt !== undefined && line.dateTime ? minutes(askedAt, line.dateTime) : null;
-    (since !== null && since > 0 ? after : before).push(line);
-  }
-  const least = lines ?? (dense ? 3 : 5); const span = windowMinutes ?? (dense ? 0 : 15); const most = maxLines ?? (dense ? 3 : 12);
   let inWindow = 0;
-  for (let index = before.length - 1; index >= 0; index--) {
-    const ago = askedAt !== undefined && before[index].dateTime ? minutes(before[index].dateTime, askedAt) : null;
-    if (ago === null || ago > span) break;
+  for (let index = log.length - 1; index >= 0; index--) {
+    const ago = askedAt !== undefined && log[index].dateTime ? minutes(log[index].dateTime, askedAt) : null;
+    if (ago === null || ago > windowMinutes) break;
     inWindow++;
   }
-  const earlier = before.length - Math.min(before.length, most, Math.max(least, inWindow));
-  const rows: ReactNode[] = [];
+  const earlier = log.length - Math.min(log.length, maxLines, Math.max(lines, inWindow));
   let previous: string | null = null;
-  (all ? before : before.slice(earlier)).forEach((line, index) => { rows.push(<Entry key={`b${index}`} line={line} showTime={line.time !== previous} />); previous = line.time; });
-  if (after.length > 0) {
-    rows.push(<li key="new" className="slate-qctx-new" role="separator">{newLabel ?? 'New since it asked'}</li>);
-    previous = null;
-    after.forEach((line, index) => { rows.push(<Entry key={`a${index}`} line={line} showTime={line.time !== previous} />); previous = line.time; });
-  }
-  const Chevron = all ? ChevronDown : ChevronRight;
-  const toTask = <>All {total} events in the task<ArrowUpRight className="slate-tl-chevron" /></>;
-  return <section aria-label={label ?? 'What led to this question'} data-slot="question-context" data-density={dense ? 'brief' : 'full'} className={cn('slate-qctx', className)}>
-    {(brief !== undefined || loading) && <ContextBrief lines={dense ? 2 : undefined} loading={loading} loadingLabel={loadingLabel} {...brief}>{brief?.text}</ContextBrief>}
+  const rows = (all ? log : log.slice(earlier)).map((line, index) => {
+    const row = <Entry key={index} line={line} showTime={line.time !== previous} />;
+    previous = line.time;
+    return row;
+  });
+  let said: string | null = null;
+  const events = since?.events.map((event, index) => {
+    const showTime = event.time !== said;
+    said = event.time;
+    return <li key={index}>
+      <div className="slate-qctx-wline">
+        <time className="slate-qctx-time" dateTime={event.dateTime} aria-hidden={showTime ? undefined : true}>{showTime ? event.time : ''}</time>
+        {event.icon}{event.avatar}<span className="slate-qctx-actor">{event.actor}</span><span className="slate-qctx-what">{event.action}</span>
+      </div>
+      {event.body !== undefined && event.body !== null && <div className="slate-qctx-wbody">{event.body}</div>}
+    </li>;
+  }) ?? [];
+  const Chevron = all ? ChevronUp : ChevronDown;
+  return <section aria-label={label ?? 'What led to this question'} data-slot="question-context" className={cn('slate-qctx', className)}>
     {rows.length > 0
-      ? <div className="slate-qctx-turns">
-        <p className="slate-qctx-head"><History className="slate-qctx-hist" /><span>{logTitle ?? 'Latest activity'}</span>
-          {waiting !== undefined && waiting !== null && <span className="slate-qctx-meta">{waiting}</span>}</p>
-        <ol className="slate-qctx-entries" aria-label="Latest activity">{rows}</ol>
-        {(earlier > 0 || Boolean(total)) && <div className="slate-qctx-foot">
-          {earlier > 0 && <button type="button" className="slate-tl-link" aria-expanded={all} onClick={() => setAll(!all)}>
-            <Chevron className="slate-tl-chevron" />{all ? 'Hide earlier lines' : `Show ${earlier} earlier ${earlier === 1 ? 'line' : 'lines'}`}
-          </button>}
-          {Boolean(total) && (onOpen === undefined ? <a href={href} className="slate-tl-link">{toTask}</a>
-            : <button type="button" className="slate-tl-link" onClick={onOpen}>{toTask}</button>)}
-        </div>}
+      ? <div className="slate-qctx-steps">
+        <p className="slate-qctx-head"><History /><span>{logTitle ?? 'Latest steps'}</span></p>
+        {earlier > 0 && <button type="button" className="slate-tl-link" aria-expanded={all} onClick={() => setAll(!all)}>
+          <Chevron />{all ? 'Hide earlier steps' : `Show ${earlier} earlier ${earlier === 1 ? 'step' : 'steps'}`}
+        </button>}
+        <ol className="slate-qctx-entries" aria-label="Latest steps">{rows}</ol>
       </div>
       : empty !== undefined && empty !== null && <p className="slate-qctx-empty">{empty}</p>}
+    {last !== undefined && <div className="slate-qctx-part" data-part="last">
+      <p className="slate-qctx-head"><MessageSquareText /><span>Its last message</span>
+        {last.time !== undefined && <time className="slate-qctx-meta" dateTime={last.dateTime}>{last.time}</time>}</p>
+      <div className="slate-qctx-say">{last.text}</div>
+    </div>}
+    {events.length > 0 && <div className="slate-qctx-part" data-part="since">
+      <p className="slate-qctx-head">{since?.icon}<span>{since?.title}</span>{since?.meta !== undefined && <span className="slate-qctx-meta">{since.meta}</span>}</p>
+      <ol className="slate-qctx-waited">{events}</ol>
+    </div>}
   </section>;
 }
 

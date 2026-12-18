@@ -17,7 +17,7 @@ import { memberLabel, shellCommand } from '../agents/AgentConversation';
 import type { AgentEventEnvelope } from '../agents/events';
 import { activitySummary, projectTranscript, type ActivityMember } from '../agents/transcript';
 import type { DecisionEventDto, TimelineEntry } from '../types';
-import { clockTime } from './today';
+import { stepTime } from './today';
 
 function step(member: ActivityMember): string {
   if (member.kind === 'command') {
@@ -40,7 +40,7 @@ function line(member: ActivityMember, at: string): LogLine {
   const failed = member.state === 'FAILED' || (member.kind === 'command' && member.exitCode !== null && member.exitCode !== 0);
   const running = member.state === 'STARTED' || member.state === 'PROGRESS';
   const status = failed ? 'failed' : running ? 'running' : undefined;
-  if (member.kind === 'tool') return { ...base, kind: 'tool', text: memberLabel(member), status };
+  if (member.kind === 'tool') return { ...base, kind: 'tool', text: toolWords(memberLabel(member)), status };
   const [action] = member.actions;
   const result = member.exitCode !== null && member.exitCode !== 0 ? `exit ${member.exitCode}` : undefined;
   // A command that only reads a file or searches is listed as that, as the task's own page names it.
@@ -59,9 +59,18 @@ export function taskLog(events: AgentEventEnvelope[]): LogLine[] {
   return activityOf(events).lines;
 }
 
+/** Words people use for a tool's raw name, which reads like code: `read_pull_request_ci` is "Read pull request CI". Other labels stay. */
+export function toolWords(label: string): string {
+  if (!/^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/.test(label)) return label;
+  const words = label.split('_').map(word => SHORT.has(word) ? word.toUpperCase() : word).join(' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+const SHORT = new Set(['ci', 'pr', 'api', 'url', 'id', 'mcp', 'json', 'html', 'http', 'sha', 'ui']);
+
 /** A log line of the task, as the question's context lists it. */
 export const contextLine = ({ at, kind, text, result, additions, deletions, status }: LogLine): ContextLogLine =>
-  ({ time: clockTime(at), dateTime: at, kind, text, result, additions, deletions, status });
+  ({ time: stepTime(at), dateTime: at, kind, text, result, additions, deletions, status });
 
 /** The activity rows, and the same work line by line. */
 function activityOf(events: AgentEventEnvelope[]) {

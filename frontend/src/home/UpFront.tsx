@@ -17,8 +17,9 @@ import Avatar from '../Avatar';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  AlarmClock, ArrowUpRight, AtSign, Bot, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleDot, CircleMinus, CircleX, Clock, Eye,
-  EyeOff, FileDiff, FileText, GitMerge, GitPullRequest, GitPullRequestDraft, Hourglass, Info, Link, LoaderCircle, MessageSquareReply, MessagesSquare, RefreshCw, Scale, Send, Sparkle, SquareKanban, Sun, Undo2, Wrench,
+  AlarmClock, ArrowRight, ArrowUpRight, AtSign, Bot, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleArrowRight, CircleCheck, CircleDot, CircleMinus,
+  CirclePause, CircleX, Clock, Eye, EyeOff, FileDiff, FileSearch, FileText, GitMerge, GitPullRequest, GitPullRequestDraft, Hourglass, Info, Link, LoaderCircle,
+  MessageCircleQuestion, MessageSquareReply, MessagesSquare, PackageCheck, RefreshCw, Scale, Send, ShieldAlert, Sparkle, SquareKanban, Sun, TriangleAlert, Undo2, Wrench,
   type LucideIcon,
 } from 'lucide-react';
 import { useRunningTasks } from '../agents/RunningTasks';
@@ -515,7 +516,8 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
     return previous === undefined || previous.id === source.event?.id;
   })).filter(card => !isSlackCard(card) || !handoffLive(card.slack.handoff) || card.key === onScreen.current || card.key === openedHandoff);
   // A work counts once while any of its requests is still unanswered.
-  const count = natural.filter(card => sourcesOf(card).some(source => !isFyi(source) && busyOf(source.key) === null)).length;
+  const counted = (card: QueueCard | undefined) => card !== undefined && sourcesOf(card).some(source => !isFyi(source) && busyOf(source.key) === null);
+  const count = natural.filter(counted).length;
   const fyi = natural.filter(card => isFyi(card) && sourcesOf(card).some(source => busyOf(source.key) === null)).length;
   const tab = shownTab(state, count);
   // Next steps past the card on screen: it waits behind the others until they have had their turn.
@@ -791,19 +793,11 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
     <section className="upfront" aria-label="Up front">
       {tabsHost === null ? bar : createPortal(bar, tabsHost)}
       <div className="upfront__stack">
-      {next !== undefined && (
-        <button type="button" className="upfront-next" title={`Go to the next one: ${cardVerdict(next)}`} onClick={stepNext}>
-          <span className="upfront-next__label">Next</span>
-          <span className="upfront-next__kind"><PeekKind card={next} /></span>
-          <span className="upfront-next__title">{cardVerdict(next)}</span>
-          {'notice' in next && next.notice.expiresAt !== undefined && <DeadlineTimer expiresAt={next.notice.expiresAt} />}
-        </button>
-      )}
+      {next !== undefined && <UpNext card={next} position={counted(next) ? `${Math.min(before + (counted(queue[0]) ? 2 : 1), count)} of ${count}` : null} onClick={stepNext} />}
       <div className={`upfront__body is-${tab}${emptyToday ? ' is-empty' : ''}`} ref={head}>
         {tab === 'decide' && saveFailed && <div className="home-fold__note" role="status">Couldn’t save some timeline entries.</div>}
-        {tab === 'decide' && queue[0]?.sources && <CurrentRequests card={queue[0]} onSelect={key => { asked = key; pick('decide'); }} />}
         {tab === 'decide' && <Decide queue={queue} now={now} settling={state.settling || decisionInProgress} failedOf={failedOf} acting={acting} onHold={holdCard} onPart={holdPart} onHoldItem={holdItem}
-          today={today} attention={attention} openPicks={picks.length - handled} onTab={pick} />}
+          today={today} attention={attention} openPicks={picks.length - handled} onTab={pick} onRequest={key => { asked = key; pick('decide'); }} />}
         {tab === 'today' && <>
           {state.back !== null && queue[0] !== undefined && (
             <BackBanner back={state.back} verdict={cardVerdict(queue[0])} now={now}
@@ -898,7 +892,7 @@ function CaughtUp({ openPicks, onTab }: { openPicks: number; onTab: (tab: UpFron
 }
 
 /** Decide: the open decision. */
-function Decide({ queue, now, settling, failedOf, acting, onHold, onPart, onHoldItem, today, attention, openPicks, onTab }: {
+function Decide({ queue, now, settling, failedOf, acting, onHold, onPart, onHoldItem, today, attention, openPicks, onTab, onRequest }: {
   queue: QueueCard[];
   now: number;
   settling: boolean;
@@ -913,6 +907,8 @@ function Decide({ queue, now, settling, failedOf, acting, onHold, onPart, onHold
   attention: readonly AttentionItem[];
   openPicks: number;
   onTab: (tab: UpFrontTab) => void;
+  /** Makes another live request on the card's work the one it answers. */
+  onRequest: (key: string) => void;
 }) {
   const [first] = queue;
   if (first === undefined) {
@@ -922,7 +918,7 @@ function Decide({ queue, now, settling, failedOf, acting, onHold, onPart, onHold
   if (isCloseCard(first)) return <CloseDecideCard key={first.key} work={first.close} />;
   if (isAgendaCard(first)) {
     return <QueueItemCard key={`${workKey(first)}:${first.key}`} card={first} today={today} now={now} hold={onHoldItem} onPart={onPart} failed={failedOf(first.key)} acting={acting(first.key)}
-      attention={attention} />;
+      attention={attention} requests={otherRequests(first, onRequest)} />;
   }
   if (isSlackCard(first)) {
     const link = first.slack.posts[0]?.permalink;
@@ -933,42 +929,56 @@ function Decide({ queue, now, settling, failedOf, acting, onHold, onPart, onHold
     return <SlackDecideCard key={first.key} card={first.slack} now={now} hold={onHoldItem} failed={failedOf(first.key)} acting={acting(first.key)}
       more={own => own.length + opens.length === 0 ? null : <MoreMenu options={[...own, ...opens]} />} />;
   }
-  return 'notice' in first ? <DecisionCard key={`${workKey(first)}:${first.key}`} card={first} today={today} onHold={onHold} onPart={onPart} failed={failedOf(first.key)} acting={acting(first.key)} />
-    : null;
+  return 'notice' in first ? <DecisionCard key={`${workKey(first)}:${first.key}`} card={first} today={today} onHold={onHold} onPart={onPart} failed={failedOf(first.key)}
+    acting={acting(first.key)} requests={otherRequests(first, onRequest)} /> : null;
 }
 
-/** Switching requests changes only this card's live controls. History never supplies a button that can act. */
-function CurrentRequests({ card, onSelect }: { card: QueueCard; onSelect: (key: string) => void }) {
-  const sources = sourcesOf(card);
-  const label = (source: Source) => source.event?.label ?? cardVerdict(source);
-  return <div className="decision-requests" role="group" aria-label="Current requests">
-    {sources.map(source => <button type="button" key={source.key} aria-pressed={source.key === card.key}
-      title={source.event?.text || cardVerdict(source)} onClick={() => { if (source.key !== card.key) onSelect(source.key); }}>
-      <span>{label(source)}{sources.some(other => other.key !== source.key && label(other) === label(source)) && ` · ${source.event?.text || cardVerdict(source)}`}</span>
-      {'notice' in source && source.notice.expiresAt && <DeadlineTimer expiresAt={source.notice.expiresAt} />}
-    </button>)}
-  </div>;
+/**
+ * The other live requests on a card's work, by their event's id, each selecting itself as the card's own; history never supplies a button
+ * that can act, so only these do.
+ */
+function otherRequests(card: QueueCard, onRequest: (key: string) => void): ReadonlyMap<string, () => void> {
+  return new Map(sourcesOf(card).flatMap(source => source.key === card.key || source.event === undefined ? [] : [[source.event.id, () => onRequest(source.key)] as const]));
+}
+
+/** The next decision, one bordered row above the card: what it is, its title, where it stands, and a click steps to it. */
+function UpNext({ card, position, onClick }: { card: NoticeItem | AgendaCard | SlackQueueCard | CloseQueueCard; position: string | null; onClick: () => void }) {
+  const kind = peekKind(card);
+  const Icon = kind.icon;
+  return (
+    <button type="button" className="upfront-next" title={`Go to the next one: ${cardVerdict(card)}`} onClick={onClick}>
+      <span className="upfront-next__label">Up next</span>
+      <span className="upfront-next__kind"><Icon size={14} aria-hidden="true" />{kind.label}</span>
+      <span className="upfront-next__title">{cardVerdict(card)}</span>
+      {'notice' in card && card.notice.expiresAt !== undefined && <DeadlineTimer expiresAt={card.notice.expiresAt} />}
+      {position !== null && <span className="upfront-next__position">{position}</span>}
+      <ArrowRight size={16} className="upfront-next__arrow" aria-hidden="true" />
+    </button>
+  );
 }
 
 /** The next decision's kind, as its card names it. */
-function PeekKind({ card }: { card: NoticeItem | AgendaCard | SlackQueueCard | CloseQueueCard }) {
-  if (isCloseCard(card)) return <>{card.close.closing?.stage === 'FAILED' ? 'Close failed' : 'Ready to close'}</>;
-  if (isAgendaCard(card)) return <>{queueKind(card).label}</>;
-  if (isSlackCard(card)) return <>{slackKind(card.slack).label}</>;
+function peekKind(card: NoticeItem | AgendaCard | SlackQueueCard | CloseQueueCard): CardKind {
+  if (isCloseCard(card)) return card.close.closing?.stage === 'FAILED' ? { label: 'Close failed', icon: CircleX } : { label: 'Ready to close', icon: CircleCheck };
+  if (isAgendaCard(card)) return queueKind(card);
+  if (isSlackCard(card)) return slackKind(card.slack);
   const { notice } = card;
   const group = decideGroup(card);
-  return <>{notice.kind === 'FAILURE' ? noticeLabel(notice) : notice.kind === 'QUESTION' ? 'Question' : notice.kind === 'APPROVAL' ? 'Approval'
-    : group === 'fyi' ? 'FYI' : group === 'results' ? notice.reviewId === null ? 'Work delivered' : 'Review finished' : group === 'next' ? 'Next step' : noticeLabel(notice)}</>;
+  return notice.kind === 'FAILURE' ? { label: noticeLabel(notice), icon: TriangleAlert } : notice.kind === 'QUESTION' ? { label: 'Question', icon: MessageCircleQuestion }
+    : notice.kind === 'APPROVAL' ? { label: 'Approval', icon: ShieldAlert } : group === 'fyi' ? { label: 'FYI', icon: Info }
+      : group === 'results' ? notice.reviewId === null ? { label: 'Work delivered', icon: PackageCheck } : { label: 'Review finished', icon: FileSearch }
+        : group === 'next' ? { label: 'Next step', icon: CircleArrowRight } : { label: noticeLabel(notice), icon: CirclePause };
 }
 
 /** The open decision: the Assistant's own card for it, inside the window's hold, with what it links to under its verdict. */
-function DecisionCard({ card, today, onHold, onPart, failed, acting }: {
+function DecisionCard({ card, today, onHold, onPart, failed, acting, requests }: {
   card: NoticeItem;
   today: TodayAgenda;
   onHold: (card: NoticeItem, refs: RefItem[]) => HoldScope['hold'];
   onPart: OnPart;
   failed?: string;
   acting?: Acting;
+  requests: ReadonlyMap<string, () => void>;
 }) {
   const { notice } = card;
   const linked = card.event && pullTarget(card.event);
@@ -1001,7 +1011,7 @@ function DecisionCard({ card, today, onHold, onPart, failed, acting }: {
       buttonClass="assistant-button" />,
     ask,
     timeline: event === undefined ? undefined : now => <DecisionTimeline selected={event} events={eventsOf(card)} messages={ask.messages}
-      shown={[notice.message, card.digest?.asked, card.digest?.answer, card.digest?.report]} now={now} talking={ask.active} />,
+      shown={[notice.message, card.digest?.asked, card.digest?.answer, card.digest?.report]} now={now} talking={ask.active} requests={requests} />,
     point: { kind: 'card', ref: onScreen, label: notice.pullRequestTitle ?? notice.title },
   };
   return (
@@ -1425,7 +1435,7 @@ function QueueHold({ itemRef, pullRef, canPush, checks, today, hold, buttonClass
  * A person's ask, or the user's own pull request, at the head of Decide: each kind shows its own facts, all of them already stored, over its
  * step, Later and, for an ask, Dismiss. Each action waits five seconds with Undo, as every action here does.
  */
-function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attention }: {
+function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attention, requests }: {
   card: AgendaCard;
   today: TodayAgenda;
   now: number;
@@ -1436,6 +1446,8 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   /** Its own action while it waits or runs. */
   acting?: Acting;
   attention: readonly AttentionItem[];
+  /** The other live requests on its work, which its timeline offers to answer. */
+  requests: ReadonlyMap<string, () => void>;
 }) {
   const { item, checks, fixable } = card.entry;
   // The bar can point at the card, which is about its item.
@@ -1608,7 +1620,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
         {body}
         {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
         {deskThread !== null && <DeskThread target={item.target} thread={deskThread} onDesk={how => openDesk(deskThread, how)} />}
-        {card.event && <DecisionTimeline selected={card.event} events={eventsOf(card)} messages={ask.messages} />}
+        {card.event && <DecisionTimeline selected={card.event} events={eventsOf(card)} messages={ask.messages} requests={requests} />}
         {!card.fyi && item.target.kind === 'PULL' ? <PullFolds item={item.ref} target={item.target} talk={ask.talk} />
           : <>{item.target.kind === 'JIRA' && <TicketFolds item={item.ref} target={item.target} />}{ask.line}</>}
       </div>
