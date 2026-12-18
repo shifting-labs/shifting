@@ -14,6 +14,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import type { CardAsk } from './askInCard';
+import type { DecisionNow } from './HomeCard';
 import type { RefItem } from './RefChips';
 import type { PointTarget } from '../assistant/pointTargets';
 import type { DecisionEventDto } from '../types';
@@ -175,7 +176,7 @@ export type HoldScope = {
   /** Its conversation with Home's composer. */
   ask?: CardAsk;
   /** The card's history; a decision card hands it the item that waits on the user, which the history ends in. */
-  timeline?: (now?: ReactNode) => ReactNode;
+  timeline?: (now?: DecisionNow) => ReactNode;
   part?: (name: string) => PartHold;
   /** Why the card's last action failed, which brought the card back. */
   failed?: string;

@@ -28,13 +28,21 @@ function step(member: ActivityMember): string {
 
 /** Task messages, approvals and final answers come from the durable timeline. Add the work between them without replaying controls or output. */
 export function taskActivity(events: AgentEventEnvelope[]): TimelineEntry[] {
+  return activityOf(events).rows;
+}
+
+/** The activity rows, each with the turn it belongs to, and the newest turn. */
+function activityOf(events: AgentEventEnvelope[]): { rows: TimelineEntry[]; turnOf: Map<string, string | null>; lastTurn: string | null | undefined } {
   const times = new Map(events.map(event => [event.eventId, event.occurredAt]));
   const rows: TimelineEntry[] = [];
-  for (const turn of projectTranscript(events)) {
+  const turnOf = new Map<string, string | null>();
+  const turns = projectTranscript(events);
+  for (const turn of turns) {
     for (const block of turn.blocks) {
       const at = times.get(block.id);
       if (!at) continue;
       const id = `activity:${block.id}`;
+      turnOf.set(id, turn.turnId);
       if (block.kind === 'activity') {
         rows.push({ id, at, label: activitySummary(block.members), text: block.members.map(step).join('\n') });
       }
@@ -46,7 +54,7 @@ export function taskActivity(events: AgentEventEnvelope[]): TimelineEntry[] {
       }
     }
   }
-  return rows;
+  return { rows, turnOf, lastTurn: turns.at(-1)?.turnId };
 }
 
 /** Only an expanded timeline reads the selected task's log. Join pages before grouping steps that straddle a page boundary. */
@@ -75,6 +83,6 @@ export function useTaskActivity({ taskId, reviewId }: DecisionEventDto) {
     void load();
     return () => { live = false; };
   }, [taskId, reviewId, pageRequest]);
-  const rows = useMemo(() => taskActivity(events), [events]);
-  return { rows, error, loading, earlier: cursor === null || loading ? null : () => setPageRequest({ before: cursor }) };
+  const { rows, turnOf, lastTurn } = useMemo(() => activityOf(events), [events]);
+  return { rows, turnOf, lastTurn, error, loading, earlier: cursor === null || loading ? null : () => setPageRequest({ before: cursor }) };
 }

@@ -1655,6 +1655,10 @@ async function unifiesDecisionRequests(): Promise<void> {
     assert(request !== undefined && timeline().includes('Which name? retry_limit')
       && request.getBoundingClientRect().top < element<HTMLElement>('[role="radio"]', view.host, 'The live question has choices').getBoundingClientRect().top,
     'The original request and earlier answer precede the new choices');
+    const turn = element<HTMLElement>('.slate-tl-current .decision-turn', view.host, 'The answer shows the turn that asked');
+    assert(turn.textContent?.includes('npm test') === true
+      && ![...view.host.querySelectorAll('.decision-timeline > li:not(.slate-tl-current)')].some(item => item.textContent?.includes('npm test')),
+    `The turn that asked shows over the answer, and not again in the rail: ${turn.textContent}`);
     // The question itself heads the card; the item it ends in stands for it.
     assert(timeline().includes('The old setting') && view.host.querySelector('.decision-card__question')?.textContent === 'Keep max_retries working for one more release?'
       && !timeline().includes('Keep max_retries') && timeline().includes('sam mentioned you')

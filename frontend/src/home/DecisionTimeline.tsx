@@ -18,7 +18,7 @@ import { Timeline as Rail, TimelineCode, TimelineCommits, TimelineDecision, Time
   from '@shifting/ui/slate';
 import Avatar from '../Avatar';
 import { plural } from '@shifting/ui/displayText';
-import { ActivitySection } from './HomeCard';
+import { ActivitySection, DecisionNowItem, type DecisionNow } from './HomeCard';
 import { dayLabel, localDay } from '../assistant/model';
 import { pollVisible } from '../ide/pollVisible';
 import { QUESTION_NOTICE } from '../notices/contracts';
@@ -114,7 +114,7 @@ export function taskContext(rows: TimelineEntry[], selected: DecisionEventDto, s
 export function DecisionTimeline({ selected, events, messages, shown = [], now, talking = false }: {
   selected: DecisionEventDto; events: DecisionEventDto[]; messages: ThreadMessage[]; shown?: (string | null | undefined)[];
   /** On a decision card, the item that waits on the user: the history is open, under its heading, and ends in it. */
-  now?: ReactNode;
+  now?: DecisionNow;
   /** The card's conversation shows in the card itself, so its messages stay out of the history while it does. */
   talking?: boolean;
 }) {
@@ -197,13 +197,18 @@ function Attachment({ value }: { value: EventAttachment }) {
  * under its heading and ends in the item that waits on the user, which stands for the request the card shows.
  */
 function Timeline({ event, current, saved, pullRows, error, now, talking = false }: {
-  event: DecisionEventDto; current: TimelineEntry[]; saved: TimelineEntry[] | null; pullRows: TimelineEntry[]; error: boolean; now?: ReactNode; talking?: boolean;
+  event: DecisionEventDto; current: TimelineEntry[]; saved: TimelineEntry[] | null; pullRows: TimelineEntry[]; error: boolean; now?: DecisionNow; talking?: boolean;
 }) {
   // A decision card keeps its answer near its question.
   const [limit, setLimit] = useState(now === undefined ? 8 : 6);
   const activity = useTaskActivity(event);
-  const entries = timelineRows([...current, ...(saved ?? []), ...pullRows, ...activity.rows])
+  const rows = timelineRows([...current, ...(saved ?? []), ...pullRows, ...activity.rows])
     .filter(row => now === undefined || (row.id !== event.id && !(talking && row.id.startsWith('talk:'))));
+  // On a decision card the turn that asked goes over the answer, as what led to it, and the rail keeps what came before. A turn the
+  // history does not name falls back to the newest one, which is the one waiting.
+  const inTurn = (turn: string | null | undefined) => turn === undefined ? [] : rows.filter(row => activity.turnOf.has(row.id) && activity.turnOf.get(row.id) === turn);
+  const turn = now === undefined ? [] : [now.turnId, activity.lastTurn].map(inTurn).find(found => found.length > 0) ?? [];
+  const entries = rows.filter(row => !turn.includes(row));
   const active = new Set(now !== undefined ? [] : current.filter(row => !row.id.startsWith('talk:')).map(row => row.id));
   const shown = entries.slice(0, limit).reverse();
   const hidden = entries.length - shown.length;
@@ -231,13 +236,51 @@ function Timeline({ event, current, saved, pullRows, error, now, talking = false
     const first = entries.at(-1);
     const meta = first === undefined || activity.earlier != null ? undefined
       : `Started ${new Date(first.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · ${plural(entries.length, 'event')}`;
-    return <ActivitySection meta={meta} notes={notes}>{items}{now}</ActivitySection>;
+    return <ActivitySection meta={meta} notes={notes}>
+      {items}
+      <DecisionNowItem now={now} context={turn.length > 0 && <TurnLog rows={turn.toReversed()} />} />
+    </ActivitySection>;
   }
   return <>
     {notes}
     <Rail className="decision-timeline" aria-label="Activity, oldest first">{items}</Rail>
     <FoldEnd item={event.work} name="timeline" label="Hide timeline" />
   </>;
+}
+
+/** How many of the asking turn's newest steps show over the answer before Show earlier. */
+const TURN_STEPS = 10;
+
+/**
+ * What the turn that asked did, newest last: the agent's words and its steps, each with its time. It is read live from the task's log, the
+ * same as the task's own page shows it, and never saved.
+ */
+function TurnLog({ rows }: { rows: TimelineEntry[] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? rows : rows.slice(-TURN_STEPS);
+  return <section className="decision-turn" aria-label="This turn">
+    <div className="decision-turn__head">
+      <span>This turn</span>
+      {shown.length < rows.length && <button type="button" className="slate-tl-link" onClick={() => setAll(true)}>
+        Show {plural(rows.length - shown.length, 'earlier step')}
+      </button>}
+    </div>
+    <ol className="decision-turn__rows">
+      {shown.map(row => {
+        const view = timelineEvent(row);
+        const words = row.label === 'Agent update' ? row.text : row.label;
+        const detail = view.attachment?.kind === 'commands' ? view.attachment.lines : row.label === 'Plan' ? [row.text] : [];
+        return <li key={row.id} className={row.label === 'Agent update' ? 'is-words' : undefined}>
+          <span className="decision-turn__icon" aria-hidden="true">{ICONS[view.icon]}</span>
+          <div className="decision-turn__body">
+            <p>{row.label === 'Plan' ? 'Updated its plan' : words}</p>
+            {detail.map((line, index) => row.label === 'Plan' ? <p key={index} className="is-plan">{line}</p> : <code key={index}>{line}</code>)}
+          </div>
+          <time dateTime={row.at} title={new Date(row.at).toLocaleString()}>{clockTime(row.at)}</time>
+        </li>;
+      })}
+    </ol>
+  </section>;
 }
 
 /** A reply may have arrived after the last request left Decide. Reading an existing thread does not start one. */

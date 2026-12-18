@@ -12,8 +12,9 @@
  * limitations under the License.
  */
 import type { CSSProperties, ReactNode } from 'react';
-import { Check, CircleAlert, CircleCheck, CircleX, FolderPen, GitCommitHorizontal, MessageCircleQuestion, RotateCcw, Sparkles, TriangleAlert, type LucideIcon } from 'lucide-react';
-import { Button, Choice, ChoiceGroup, Timeline } from '@shifting/ui/slate';
+import { Check, CircleAlert, CircleCheck, CircleQuestionMark, CircleX, FolderPen, GitCommitHorizontal, MessageCircleQuestion, RotateCcw, Sparkles, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { Button, Choice, ChoiceGroup, Timeline, TimelineItem } from '@shifting/ui/slate';
+import { clockTime } from './today';
 import Avatar from '../Avatar';
 import { useNow } from '../useNow';
 import '../css/home-cards.css';
@@ -47,6 +48,25 @@ export function CardHead({ kind, lead, source, tip, onOpen, children, meta }: {
       <span className="upfront__spacer" />
       {meta}
     </header>
+  );
+}
+
+/**
+ * The item a decision card's activity ends in: who waits on the user and since when, the turn that asked, the Assistant's read of it, and
+ * the answer step.
+ */
+export type DecisionNow = { who: string; at: string; turnId: string | null; summary: string | null; body: ReactNode };
+
+/** What waits on the user, with what led to it over the answer: the Assistant's summary, then the turn that asked. */
+export function DecisionNowItem({ now, context }: { now: DecisionNow; context?: ReactNode }) {
+  return (
+    <TimelineItem current icon={<CircleQuestionMark />} actor={now.who} action="needs your decision" time={clockTime(now.at)} dateTime={now.at}>
+      <div className="decision-card__answer">
+        {now.summary !== null && now.summary.trim() !== '' && <AiSummary>{now.summary}</AiSummary>}
+        {context}
+        {now.body}
+      </div>
+    </TimelineItem>
   );
 }
 

@@ -11,18 +11,17 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { AgentLabel, Button, PullRequestSummary, Textarea, TimelineItem } from '@shifting/ui/slate';
+import { AgentLabel, Button, PullRequestSummary, Textarea } from '@shifting/ui/slate';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   Activity, AlarmClock, ArrowUpRight, Check, ChevronDown, ChevronRight, Circle, CircleArrowUp, CircleCheck, CircleDot, CirclePause, Clock, Eye, EyeOff, FileCheck, FolderPen, GitCommitHorizontal, Globe, ListChecks, ListTodo, LoaderCircle, MessageCircle,
-  CircleQuestionMark, MessageCircleQuestion, MessageSquareReply, Search, Send, ShieldAlert, ShieldCheck, ShieldOff, Sparkles, Square, SquareTerminal, Terminal, TriangleAlert, Undo2, Upload, X, XCircle,
+  MessageCircleQuestion, MessageSquareReply, Search, Send, ShieldAlert, ShieldCheck, ShieldOff, Sparkles, Square, SquareTerminal, Terminal, TriangleAlert, Undo2, Upload, X, XCircle,
   type LucideIcon,
 } from 'lucide-react';
-import { ActivitySection, Answers, AskLine, CardHead, DeadlineRing, FailTile, MoveUp, waitLeft, type CardKind } from '../home/HomeCard';
+import { ActivitySection, Answers, AskLine, CardHead, DecisionNowItem, type DecisionNow, DeadlineRing, FailTile, MoveUp, waitLeft, type CardKind } from '../home/HomeCard';
 import { HOLD_MS, useHoldScope, useKept, type Acting, type HoldSubject, type HoldWords, type Holding } from '../home/hold';
 import { clock, plural } from '@shifting/ui/displayText';
 import { ago, relativeTime } from '@shifting/ui/relativeTime';
-import { clockTime } from '../home/today';
 import { latestStep, newestSteps, PendingApprovalCard, shellCommand, type ApprovalDecider, type TaskStep } from '../agents/AgentConversation';
 import { DECIDE_FOR_ME } from '../agents/contracts';
 import { useAssistantSuggestion } from '../agents/assistantSuggestion';
@@ -131,7 +130,13 @@ export function NoticeSubject({ notice }: { notice: AppNotice }) {
 }
 
 /** What Slate's decision card adds to a card: its kind and what opens it, who asks and when, why, and what it is about. */
-export type Decision = { kind: CardKind; open: () => void; who: string; agent: ReactNode; at: string; why?: ReactNode; subject?: ReactNode };
+export type Decision = {
+  kind: CardKind; open: () => void; who: string; agent: ReactNode; at: string; why?: ReactNode; subject?: ReactNode;
+  /** The turn that asked, whose work shows over the answer. */
+  turnId: string | null;
+  /** What the Assistant made of the turn, when it read it. */
+  summary?: string | null;
+};
 
 /** Where a card sits in Results or Decision, as its `data-strip` names it. */
 export type Strip = 'decide' | 'next' | 'fyi' | 'failed';
@@ -187,9 +192,8 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
   // says why above them. Its conversation takes the middle's place, or goes under one whose buttons act on what it shows.
   if (scope !== null && decision !== undefined) {
     const { ask, failed } = scope;
-    const now = <TimelineItem current icon={<CircleQuestionMark />} actor={decision.who} action="needs your decision" time={clockTime(decision.at)} dateTime={decision.at}>
-      <div className="decision-card__answer">{children}{ask?.line}{ask?.thread}{actions}</div>
-    </TimelineItem>;
+    const now: DecisionNow = { who: decision.who, at: decision.at, turnId: decision.turnId, summary: decision.summary ?? null,
+      body: <>{children}{ask?.line}{ask?.thread}{actions}</> };
     return (
       <div ref={sheet} className={`assistant-card is-sheet is-decision${urgent ? ' is-urgent' : ''}${ask?.active === true ? ' is-asking' : ''}`}
         data-card={id} data-strip={strip} tabIndex={id === undefined ? undefined : -1}>
@@ -202,7 +206,7 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
           {decision.why}
           <p className="decision-card__by">{decision.agent}<span>· asked {ago(decision.at)}</span></p>
           {decision.subject !== undefined && <div className="decision-card__subject">{decision.subject}</div>}
-          {scope.timeline?.(now) ?? <ActivitySection>{now}</ActivitySection>}
+          {scope.timeline?.(now) ?? <ActivitySection><DecisionNowItem now={now} /></ActivitySection>}
         </div>
       </div>
     );
@@ -1112,7 +1116,8 @@ function TaskNoticeCard({ notice, digest, onOpen, onClear }: NoticeCardProps) {
       {details.trim() !== verdict.trim() && <ContextDrawer label={agentAnswer === null ? 'Context' : 'Answer'} text={details} headline={verdict} repository={notice.repository} />}
     </>;
     const who = notice.reviewId === null ? 'Dev agent' : 'Reviewer';
-    const decision: Decision = { kind: notice.reviewId === null ? TASK : REVIEW, open: onOpen, who, at: notice.occurredAt,
+    const decision: Decision = { kind: notice.reviewId === null ? TASK : REVIEW, open: onOpen, who, at: notice.occurredAt, turnId: notice.turnId,
+      summary: notice.report?.assessment,
       agent: <AgentLabel name={who} provider={laneLabel(notice.laneId)}
         icon={providerBrand(notice.laneId) === null ? undefined : <ProviderIcon id={notice.laneId} size={14} />} />,
       why: drawers, subject: pullSummary(notice, digest?.pull ?? null, scope?.brief?.open) ?? scope?.brief?.line };
