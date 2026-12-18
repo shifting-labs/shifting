@@ -49,46 +49,11 @@
 }
 .decision-context dt { color: var(--muted-foreground); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
 .decision-context dd { margin: 0; }
-.decision-timeline {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font: var(--control-font);
-  overflow-wrap: anywhere;
-}
-.decision-timeline h4 {
-  margin: var(--space-1) 0 var(--space-2);
-  color: var(--muted-foreground);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-}
-.decision-timeline__event {
-  position: relative;
-  padding: 0 0 var(--space-3) var(--space-4);
-  margin-left: var(--space-1);
-  border-left: 1px solid var(--border);
-}
-.decision-timeline__event::before {
-  position: absolute;
-  top: 7px;
-  left: calc(-1 * var(--space-1));
-  width: 7px;
-  height: 7px;
-  border-radius: var(--radius-sm);
-  background: var(--muted-foreground);
-  box-shadow: 0 0 0 3px var(--card);
-  content: '';
-}
-.decision-timeline__event.is-live::before { background: var(--foreground); }
-.decision-timeline__head { display: flex; gap: var(--space-2); align-items: baseline; }
-.decision-timeline__head strong { font-weight: var(--font-weight-semibold); }
-.decision-timeline__head :is(time, span) { color: var(--muted-foreground); font-size: var(--font-size-sm); }
-.decision-timeline__head time { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
-:is(.decision-timeline, .decision-context) p { margin: 0; white-space: pre-wrap; }
-:is(.decision-timeline, .decision-context) summary { min-height: var(--control-height-sm); color: var(--muted-foreground); line-height: var(--control-height-sm); cursor: pointer; }
-:is(.decision-timeline, .decision-context) summary:hover { color: var(--foreground); }
-:is(.decision-timeline, .decision-context) summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
-:is(.decision-timeline, .decision-context) details[open] summary { font-size: 0; }
-:is(.decision-timeline, .decision-context) details[open] summary::after { content: 'Show less'; font-size: var(--font-size-sm); }
+/* Slate's Timeline draws the rail; long words and links still wrap inside it. */
+.decision-timeline { overflow-wrap: anywhere; }
+.decision-context p { margin: 0; white-space: pre-wrap; }
+.decision-context summary { min-height: var(--control-height-sm); color: var(--muted-foreground); line-height: var(--control-height-sm); cursor: pointer; }
+.decision-context summary:hover { color: var(--foreground); }
+.decision-context summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.decision-context details[open] summary { font-size: 0; }
+.decision-context details[open] summary::after { content: 'Show less'; font-size: var(--font-size-sm); }

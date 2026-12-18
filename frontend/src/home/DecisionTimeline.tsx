@@ -11,8 +11,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, History } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Bot, ChevronDown, ChevronUp, CircleCheck, CircleDot, CircleQuestionMark, CircleX, Eye, FileDiff, GitCommitHorizontal, GitMerge, GitPullRequest, History,
+  ListChecks, MessageSquare, ShieldCheck, Sparkles, SquareTerminal } from 'lucide-react';
+import { Timeline as Rail, TimelineCode, TimelineCommits, TimelineDecision, TimelineDisclosure, TimelineGroup, TimelineItem, TimelineMore, TimelineQuote }
+  from '@shifting/ui/slate';
+import Avatar from '../Avatar';
 import { dayLabel, localDay } from '../assistant/model';
 import { pollVisible } from '../ide/pollVisible';
 import { QUESTION_NOTICE } from '../notices/contracts';
@@ -25,6 +29,7 @@ import { useFold } from './foldState';
 import { pullTimeline } from './pullTimeline';
 import { useTaskActivity } from './taskActivity';
 import { clockTime } from './today';
+import { timelineEvent, type EventAttachment, type EventIcon } from './timelineEvent';
 import '../css/decision-timeline.css';
 
 const CHANGED = 'shifting:decision-history';
@@ -156,35 +161,52 @@ function useHistory({ work, workspaceId, taskId }: DecisionEventDto, open: boole
   return { saved, pullRows, error };
 }
 
+const ICONS: Record<EventIcon, ReactNode> = {
+  ask: <MessageSquare />, agent: <Bot />, assistant: <Sparkles />, question: <CircleQuestionMark />, approval: <ShieldCheck />, decided: <CircleCheck />,
+  denied: <CircleX />, stopped: <CircleX />, review: <Eye />, commands: <SquareTerminal />, plan: <ListChecks />, opened: <GitPullRequest />, merged: <GitMerge />,
+  commit: <GitCommitHorizontal />, comment: <MessageSquare />, approved: <CircleCheck />, changes: <FileDiff />, push: <GitCommitHorizontal />, notice: <CircleDot />,
+};
+
+function Attachment({ value }: { value: EventAttachment }) {
+  switch (value.kind) {
+    case 'quote': return <TimelineQuote>{value.text}</TimelineQuote>;
+    case 'code': return <TimelineCode>{value.text}</TimelineCode>;
+    case 'commits': return <TimelineCommits commits={value.commits} />;
+    case 'decision': return <TimelineDecision answer={value.answer} />;
+    case 'commands': return <TimelineDisclosure label="Show commands" openLabel="Hide commands">
+      {value.lines.map((line, index) => <TimelineCode key={index}>{line}</TimelineCode>)}
+    </TimelineDisclosure>;
+  }
+}
+
+/** Slate's activity rail: oldest first, grouped by day, the last few events with the rest behind Show earlier. */
 function Timeline({ event, current, saved, pullRows, error }: {
   event: DecisionEventDto; current: TimelineEntry[]; saved: TimelineEntry[] | null; pullRows: TimelineEntry[]; error: boolean;
 }) {
-  const [limit, setLimit] = useState(12);
+  const [limit, setLimit] = useState(8);
   const activity = useTaskActivity(event);
   const entries = timelineRows([...current, ...(saved ?? []), ...pullRows, ...activity.rows]);
   const active = new Set(current.filter(row => !row.id.startsWith('talk:')).map(row => row.id));
+  const shown = entries.slice(0, limit).reverse();
+  const hidden = entries.length - shown.length;
+  const earlier = hidden > 0 ? () => setLimit(size => size + 24) : activity.earlier ?? undefined;
   return <>
     {((saved === null && !error) || activity.loading) && <p role="status" className="home-fold__note">Loading history…</p>}
     {(error || activity.error) && <p role="status" className="home-fold__note">Some history couldn’t be loaded.</p>}
-    <ol className="decision-timeline" aria-label="Activity, newest first">
-      {entries.slice(0, limit).map((row, index) => {
+    <Rail className="decision-timeline" aria-label="Activity, oldest first">
+      {earlier !== undefined && <TimelineMore count={hidden} onClick={earlier}>{hidden > 0 ? undefined : 'Show earlier events'}</TimelineMore>}
+      {shown.flatMap((row, index) => {
         const day = localDay(row.at);
-        return <li key={row.id}>
-          {(index === 0 || day !== localDay(entries[index - 1].at)) && <h4>{dayLabel(day)}</h4>}
-          <div className={`decision-timeline__event${active.has(row.id) ? ' is-live' : ''}`}>
-            <div className="decision-timeline__head">
-              <strong>{row.label}</strong>
-              {active.has(row.id) && <span>Current</span>}
-              <time dateTime={row.at} title={new Date(row.at).toLocaleString()}>{clockTime(row.at)}</time>
-            </div>
-            {row.text && <EntryText text={row.text} />}
-          </div>
-        </li>;
+        const view = timelineEvent(row);
+        const item = <TimelineItem key={row.id} icon={ICONS[view.icon]} tone={view.tone}
+          avatar={view.person === undefined ? undefined : <Avatar login={view.person} size={24} />}
+          actor={view.actor} action={view.action} time={clockTime(row.at)} dateTime={row.at}
+          current={active.has(row.id) && index === shown.length - 1}>
+          {view.attachment !== undefined && <Attachment value={view.attachment} />}
+        </TimelineItem>;
+        return index === 0 || day !== localDay(shown[index - 1].at) ? [<TimelineGroup key={`day:${day}`} label={dayLabel(day)} />, item] : [item];
       })}
-    </ol>
-    {entries.length > limit && <button type="button" className="upfront-link is-small" onClick={() => setLimit(size => size + 24)}>
-      Show earlier activity ({entries.length - limit})</button>}
-    {entries.length <= limit && activity.earlier && <button type="button" className="upfront-link is-small" onClick={activity.earlier}>Load earlier task activity</button>}
+    </Rail>
     <FoldEnd item={event.work} name="timeline" label="Hide timeline" />
   </>;
 }

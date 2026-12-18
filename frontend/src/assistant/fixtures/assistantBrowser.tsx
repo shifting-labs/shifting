@@ -1650,6 +1650,11 @@ async function unifiesDecisionRequests(): Promise<void> {
     await settle();
     await settle();
     const timeline = () => element<HTMLElement>('.decision-timeline', view.host, 'History stays on the card').textContent ?? '';
+    // The rail shows the latest events; earlier ones and a step's commands open on request.
+    view.host.querySelector<HTMLButtonElement>('.decision-timeline .slate-tl-more button')?.click();
+    await settle();
+    [...view.host.querySelectorAll<HTMLButtonElement>('.decision-timeline .slate-tl-link')].find(button => button.textContent === 'Show commands')?.click();
+    await settle();
     assert(timeline().includes('The old setting') && timeline().includes('Keep max_retries') && timeline().includes('sam mentioned you')
       && timeline().includes('npm test') && timeline().includes('• retries') && view.host.querySelectorAll('[role="radio"]').length === 2,
       `History joins the review, question and mention: ${timeline()}`);
