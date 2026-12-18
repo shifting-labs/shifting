@@ -57,6 +57,8 @@ import MarkdownEditor, { MarkdownTabs } from './MarkdownEditor';
 import { displayActor } from './model';
 import type { ConflictFixTarget } from './ConflictFix';
 import MergeBox, { isQueued } from './MergeBox';
+import MergeVerdict from './agent-review/MergeVerdict';
+import type { MergeVerdictDto } from './agent-review/contracts';
 import PullMetadata, { LabelBadge } from './PullMetadata';
 import { ReactionPicker, Reactions, useReactionAction, type ReactionAction } from './PullReactions';
 import { mergePullRequestWriteDetail, updatePullReactionDetail, type PullDetailUpdater } from './pullDetail';
@@ -122,8 +124,8 @@ export function isViewerComment(actor: string | null | undefined, viewerLogin: s
   return Boolean(actor && viewerLogin && actor.toLowerCase() === viewerLogin.toLowerCase());
 }
 
-export default function PullOverview({ pr, detail, numberInHeader = false, contributorsWorkspaceId, workspaceId, localReview, privateThreads, taskActions, conflictFix, onRefresh, onDetailUpdate = () => {},
-  onDetailChange = () => { void onRefresh(); } }: {
+export default function PullOverview({ pr, detail, numberInHeader = false, contributorsWorkspaceId, workspaceId, localReview, privateThreads, taskActions, conflictFix,
+  mergeVerdict, onRefresh, onDetailUpdate = () => {}, onDetailChange = () => { void onRefresh(); } }: {
   pr: PullRequestDto;
   detail: PullRequestDetailDto;
   numberInHeader?: boolean;
@@ -137,6 +139,8 @@ export default function PullOverview({ pr, detail, numberInHeader = false, contr
   localReview?: LocalReviewThreads;
   /** The host task's private threads on this pull request's comments, when available. */
   privateThreads?: PrivateThreads;
+  /** What the agent review says about merging, shown above the merge box while the pull request is open. */
+  mergeVerdict?: MergeVerdictDto | null;
   onRefresh: () => Promise<void>;
   onDetailUpdate?: PullDetailUpdater;
   onDetailChange?: (detail: PullRequestDetailDto) => void;
@@ -246,6 +250,7 @@ export default function PullOverview({ pr, detail, numberInHeader = false, contr
             </div> }] : [],
           ];
         }))}
+        {mergeVerdict != null && state === 'open' && <div className="pr-timeline__slot"><MergeVerdict verdict={mergeVerdict} /></div>}
         <MergeBox pr={pr} detail={detail} onRefresh={onRefresh} onDetailUpdate={onDetailUpdate} conflictFix={conflictFix === undefined ? undefined : { ...conflictFix, authored }} />
       </section>
       <DiscussionComposer

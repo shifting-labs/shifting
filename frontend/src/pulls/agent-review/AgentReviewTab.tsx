@@ -56,6 +56,7 @@ import ReviewCommentIndex from '../ReviewCommentIndex';
 import LocalReviewThreadCard from '../local-review/LocalReviewThreadCard';
 import type { LocalReviewThreads } from '../local-review/types';
 import ReviewActivity, { type ReviewConversationPanel } from './ReviewActivity';
+import MergeVerdict from './MergeVerdict';
 import ReviewDetails from './ReviewDetails';
 import ReviewFindingCard from './ReviewFindingCard';
 import { PASSES, ReviewActivityPanel, ReviewEvidencePanel, useReviewActivity } from './ReviewRunPanels';
@@ -943,6 +944,7 @@ export default function AgentReviewTab({
         {head}
         <ReviewCommentIndex className="agr-summary sm-cards" ref={cardsRef}>
           <div className="sm-inner" onClickCapture={followLink}>
+            {review.mergeVerdict != null && <MergeVerdict verdict={review.mergeVerdict} />}
             {run !== null && reportRunId !== null && run.id !== currentRun?.id && notice('neutral', Clock, `Earlier review · head ${shortSha(run.headSha)}`,
               <Button variant="outline" size="sm" type="button" className="sm-btn" onClick={() => setReportRunId(null)}>Show latest review</Button>)}
             {brief !== undefined && (!brief.beside || brief.guide) && <div className="sm-rows">{!brief.beside && brief.row(false)}{brief.guide}</div>}

@@ -88,7 +88,10 @@ export const REVIEW_DRAFT_CODE_MAX_CHARACTERS = 50_000;
 
 export type ReviewDraftItemDto = WithOptional<ReturnType<typeof parseDraftItem>, 'replyToCommentId' | 'codeLines'>;
 export type ReviewDraftDto = ReturnType<typeof parseReviewDraft>;
-export type AgentReviewDto = WithOptional<ReturnType<typeof parseAgentReview>, 'sourceTaskId'>;
+export type AgentReviewDto = WithOptional<ReturnType<typeof parseAgentReview>, 'sourceTaskId' | 'mergeVerdict'>;
+
+/** Whether the review says to merge: what blocks it first, then what needs a look, then the reviewer's own sentence. */
+export type MergeVerdictDto = ReturnType<typeof parseMergeVerdict>;
 
 function flag(value: unknown): boolean {
   return value === true;
@@ -100,6 +103,15 @@ function list(value: unknown): unknown[] {
 
 function strings(value: unknown): string[] {
   return list(value).filter((item): item is string => typeof item === 'string');
+}
+
+function parseMergeVerdict(value: unknown) {
+  const verdict = object(value, 'merge verdict');
+  return {
+    verdict: oneOf(verdict.verdict, ['NOT_YET', 'NEEDS_YOUR_LOOK', 'READY'] as const, 'merge verdict'),
+    reasons: strings(verdict.reasons),
+    judgment: optionalText(verdict.judgment),
+  };
 }
 
 function parseCoverage(value: unknown) {
@@ -453,6 +465,8 @@ export function parseAgentReview(value: unknown) {
     pendingApprovals: count(review.pendingApprovals, 'pending approvals'),
     shiftingTurnIds: strings(review.shiftingTurnIds),
     draft: review.draft === null || review.draft === undefined ? null : parseReviewDraft(review.draft),
+    /** Null until a findings run has finished. */
+    mergeVerdict: review.mergeVerdict == null ? null : parseMergeVerdict(review.mergeVerdict),
     /** The stored PR title and state, once available. */
     pullRequest: pullRequest === null ? null : {
       htmlUrl: text(pullRequest.htmlUrl, 'pull request URL'),

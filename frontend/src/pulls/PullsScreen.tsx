@@ -2075,6 +2075,7 @@ function DetailBody({
   }
   return <div className="pull-detail__body pull-detail__body--overview"><PullConversation
     source={privateThreads}
+    mergeVerdict={review?.mergeVerdict}
     taskActions={taskActions}
     conflictFix={conflictFix}
     localReview={localReview}

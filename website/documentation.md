@@ -1125,6 +1125,12 @@ Watch the repository and pick a ready Review model first.
    wrong, then shows the fix; it is never posted.
    **Ask** on a finding opens a private discussion about it; the chat icon in
    the review's head asks about the review as a whole.
+   Above the findings, and above the merge box on the pull request's
+   overview, the review says whether to merge: **Not yet** (an open Critical,
+   High or Medium finding, a comment of yours not addressed, failing checks,
+   conflicts, or tests that pass with the change undone), **Needs your look**,
+   or **Ready**. The arrow lists its reasons and the reviewer's own sentence.
+   It never approves or merges; that stays your click.
 3. A completed pull request review adds its eligible inline findings to the
    pending review; **Add to review** adds one it left out. Comments you
    write join those findings in the same saved draft, and **My draft review**
