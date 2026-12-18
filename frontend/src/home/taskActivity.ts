@@ -12,10 +12,12 @@
  * limitations under the License.
  */
 import { useEffect, useMemo, useState } from 'react';
+import type { ContextLogLine } from '@shifting/ui/slate';
 import { memberLabel, shellCommand } from '../agents/AgentConversation';
 import type { AgentEventEnvelope } from '../agents/events';
 import { activitySummary, projectTranscript, type ActivityMember } from '../agents/transcript';
 import type { DecisionEventDto, TimelineEntry } from '../types';
+import { clockTime } from './today';
 
 function step(member: ActivityMember): string {
   if (member.kind === 'command') {
@@ -56,6 +58,10 @@ export function taskActivity(events: AgentEventEnvelope[]): TimelineEntry[] {
 export function taskLog(events: AgentEventEnvelope[]): LogLine[] {
   return activityOf(events).lines;
 }
+
+/** A log line of the task, as the question's context lists it. */
+export const contextLine = ({ at, kind, text, result, additions, deletions, status }: LogLine): ContextLogLine =>
+  ({ time: clockTime(at), dateTime: at, kind, text, result, additions, deletions, status });
 
 /** The activity rows, and the same work line by line. */
 function activityOf(events: AgentEventEnvelope[]) {

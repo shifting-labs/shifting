@@ -249,7 +249,7 @@ const turnCount = (await text('.agt-turn')).length;
 const asked = await text('.agt-user__bubble');
 const answered = await text('.agt-turn > .agt-answer');
 await capture('question');
-await click('.agt-ask__option');
+await click('.agt-ask [role="radio"]');
 await send('Send answer: Which path?');
 await until(() => calls.some(call => call[0] === 'question'), 'the answer');
 answer('a1', 't2', 'Then the read path.');

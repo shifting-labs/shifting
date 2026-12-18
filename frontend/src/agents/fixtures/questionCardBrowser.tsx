@@ -17,7 +17,7 @@ import { BlockView } from '../AgentConversation';
 import type { ApprovalBlock } from '../transcript';
 import '../../css/base.css';
 import '../../css/agents.css';
-import { assert, settle, element } from '../../fixtures/harness';
+import { assert, changeInput, settle, element } from '../../fixtures/harness';
 
 const QUESTIONS = {
   questions: [
@@ -63,11 +63,11 @@ const root = createRoot(host);
 let sent: { decision: string; answers?: Record<string, string> } | null = null;
 
 function options(): HTMLButtonElement[] {
-  return [...host.querySelectorAll<HTMLButtonElement>('.agt-ask__option')];
+  return [...host.querySelectorAll<HTMLButtonElement>('.agt-ask :is([role=radio], [role=checkbox])')];
 }
 
 function send(): HTMLButtonElement {
-  const button = element<HTMLButtonElement>('.agt-decision.is-allow', host, 'The question card must offer a send button');
+  const button = element<HTMLButtonElement>('[aria-label^="Send answer: "]', host, 'The question card must offer a send button');
   return button;
 }
 
@@ -88,16 +88,23 @@ export async function mount(): Promise<void> {
 /** Picks by visible label, the way the user does, and reports what the card would send. */
 export async function answer(labels: string[]): Promise<{ picked: string[]; disabled: boolean }> {
   for (const label of labels) {
-    const option = options().find(button => button.querySelector('.agt-ask__label')?.textContent === label);
+    const option = options().find(button => button.querySelector('.slate-choice-title')?.textContent === label);
     assert(option !== undefined, `Missing option: ${label}`);
     option.click();
   }
   await settle();
   return {
-    picked: options().filter(option => option.classList.contains('is-picked'))
-      .map(option => option.querySelector('.agt-ask__label')?.textContent ?? ''),
+    picked: options().filter(option => option.getAttribute('aria-checked') === 'true')
+      .map(option => option.querySelector('.slate-choice-title')?.textContent ?? ''),
     disabled: send().disabled,
   };
+}
+
+/** Types the user's own answer to a question, and reports which of the card's options are still picked. */
+export async function typeOwn(question: string, text: string): Promise<string[]> {
+  changeInput(element<HTMLTextAreaElement>(`textarea[aria-label="Your own answer: ${question}"]`, host), text);
+  await settle();
+  return options().filter(option => option.getAttribute('aria-checked') === 'true').map(option => option.querySelector('.slate-choice-title')?.textContent ?? '');
 }
 
 export async function submit(): Promise<{ decision: string; answers?: Record<string, string> }> {

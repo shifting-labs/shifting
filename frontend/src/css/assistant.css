@@ -908,33 +908,11 @@
 .assistant-ask .assistant-options { flex-direction: row; flex-wrap: wrap; }
 .assistant-ask .assistant-option { min-height: 28px; padding: var(--space-1) var(--space-2-5); border-color: transparent; border-radius: var(--radius-full); background: var(--fill); font: var(--control-font); text-align: left; }
 
-/* A question that one click cannot answer keeps the task's own form inside the row. */
+/* A question that one click cannot answer keeps the task's own form inside the row; the card's ring already counts down. */
 .assistant-question-form .agt-appr { margin: 0; }
-.assistant-question-form .agt-appr__head { display: none; }
-.assistant-question-form :is(.agt-ask__text, .agt-ask__label, .agt-ask__tag) { font-weight: 400; }
+.assistant-question-form .agt-appr__left { display: none; }
+.assistant-question-form :is(.agt-ask__text, .agt-ask__tag) { font-weight: 400; }
 .assistant-question-form .agt-ask__text { font-size: var(--ui-font-size); line-height: 1.5; }
-.assistant-question-form .agt-decisions { margin-top: var(--space-2); }
-
-.assistant-question-form .agt-decisions .agt-decision {
-  height: 26px;
-  padding: 0 var(--space-3);
-  border-color: var(--border);
-  background: var(--popover);
-  color: var(--foreground);
-  font-size: var(--font-size-sm);
-  font-weight: 400;
-}
-
-.assistant-question-form .agt-decisions .agt-decision.is-allow {
-  border-color: transparent;
-  background: var(--primary);
-  color: var(--primary-foreground);
-}
-
-.assistant-question-form .agt-decisions .agt-decision.is-allow:hover:not(:disabled) { background: color-mix(in oklab, var(--primary) 90%, transparent); }
-.assistant-question-form .agt-decisions .agt-decision.is-allow:active:not(:disabled) { background: color-mix(in oklab, var(--primary) 80%, transparent); }
-
-.assistant-question-form .agt-decisions .agt-decision:disabled { opacity: 0.5; }
 
 /* An offer that applies to the task, kept apart from the answer. */
 .assistant-offer {

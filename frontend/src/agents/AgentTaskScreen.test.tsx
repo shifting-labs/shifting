@@ -1691,7 +1691,7 @@ describe('agent task detail', () => {
         header: 'Issue',
         multiSelect: false,
         options: [
-          { label: 'Both', description: 'Fix them together.' },
+          { label: 'Both (Recommended)', description: 'Fix them together.' },
           { label: 'Neither', description: 'Just the links.' },
         ],
       }],
@@ -1700,20 +1700,30 @@ describe('agent task detail', () => {
       .filter((event) => event.type !== 'approval_resolved')
       .map((event) => event.type === 'approval_requested' && event.payload.approvalId === 'approval-1'
         ? { ...event, payload: { ...event.payload, title: 'Allow Claude AskUserQuestion', scope: ['AskUserQuestion'], detail: questions } }
-        : event);
+        : event.type === 'assistant_message' && event.sequence === 3
+          ? { ...event, source: { ...event.source, providerItemId: 'commentary-1' },
+            payload: { messageKind: 'COMMENTARY' as const, phase: 'FINAL' as const, text: 'Two issues match the report.' } }
+          : event);
     const markup = body({ task: task('t-1', 'OPEN', 'x'), events: asked, connection: 'open' });
 
     // The options are the decision, so the raw tool input and its bare allow never appear.
-    expect(markup).toContain('<span class="agt-ask__text">Which issue should I work on?</span>');
-    expect(markup).toContain('<span class="agt-ask__label">Both</span>');
-    expect(markup).toContain('<span class="agt-ask__detail">Fix them together.</span>');
+    expect(markup).toContain('<p class="slate-dreq-q">Which issue should I work on?</p>');
+    // Then why it asks, in the agent's own words, what the task did just before, and how long it has waited.
+    const context = markup.match(/<section aria-label="What led to this question"[^]*?<\/section>/)?.[0] ?? '';
+    expect(context).toContain('Two issues match the report.');
+    expect(context).toContain('<code>npm test</code>');
+    expect(context).toContain('Dev agent is paused · ');
+    // Claude's own recommendation is marked as one rather than left in its label.
+    expect(markup).toContain('<span class="slate-choice-title">Both</span><span class="slate-choice-desc">Fix them together.</span>');
+    expect(markup).toMatch(/<span class="slate-choice-badge"><svg[^>]*>[^]*?<\/svg>Recommended<\/span>/);
     expect(markup).toContain('role="radio" aria-checked="false"');
     // The user can always answer in their own words.
-    expect(markup).toMatch(/<input[^>]*aria-label="Your own answer: Which issue should I work on\?"/);
+    const own = markup.match(/<textarea[^>]*aria-label="Your own answer: Which issue should I work on\?"[^>]*>/)?.[0] ?? '';
+    expect(own).toContain('placeholder="Or tell Dev agent what to do instead"');
     expect(markup).not.toContain('Allow once: Allow Claude AskUserQuestion');
     expect(markup).not.toContain('"multiSelect"');
     // Nothing is sent until a question is answered.
-    expect(markup).toMatch(/class="agt-decision is-allow" disabled=""[^>]*>Send answer</);
+    expect(markup.match(/<button[^>]*aria-label="Send answer: Which issue should I work on\?"[^>]*>/)?.[0]).toContain('disabled=""');
     // Every other approval keeps the allow it had.
     expect(body({ task: task('t-1', 'OPEN', 'x'), events, connection: 'open' })).toContain('aria-label="Allow once: ');
   });

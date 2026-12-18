@@ -29,7 +29,7 @@ import { pullTarget } from './decisionWork';
 import { Fold, FoldEnd } from './Folds';
 import { useFold } from './foldState';
 import { pullTimeline } from './pullTimeline';
-import { useTaskActivity, type LogLine } from './taskActivity';
+import { contextLine, useTaskActivity } from './taskActivity';
 import { clockTime } from './today';
 import { timelineEvent, type EventAttachment, type EventIcon } from './timelineEvent';
 import '../css/decision-timeline.css';
@@ -191,10 +191,6 @@ function Attachment({ value }: { value: EventAttachment }) {
     </TimelineDisclosure>;
   }
 }
-
-/** A log line of the task, as the question's context lists it. */
-const contextLine = ({ at, kind, text, result, additions, deletions, status }: LogLine): DecisionLogLine =>
-  ({ time: clockTime(at), dateTime: at, kind, text, result, additions, deletions, status });
 
 /** Something another party did on the pull request, such as CI or a reviewer, as a line of the question's context. */
 function pullLine(row: TimelineEntry): DecisionLogLine {

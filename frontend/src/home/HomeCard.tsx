@@ -69,7 +69,7 @@ export type DecisionNow = {
 export type DecisionLogLine = ContextLogLine;
 
 /** How long the agent has waited, as the question's context says it: "Dev agent is paused · 4 min". */
-function waited(who: string, at: string, now: number): string | undefined {
+export function waited(who: string, at: string, now: number): string | undefined {
   const minutes = Math.floor((now - Date.parse(at)) / 60_000);
   if (!Number.isFinite(minutes) || minutes < 0) return undefined;
   return `${who} is paused · ${minutes < 60 ? `${Math.max(minutes, 1)} min` : `${Math.floor(minutes / 60)} h`}`;

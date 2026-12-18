@@ -29,7 +29,9 @@ import { commentFixRequest, conflictFixRequest, reviewFixRequest } from './taskF
 import { linkIssueNumbers } from '../pulls/MarkdownBody';
 import PickedText from './PickedText';
 import { errorMessage } from '../errorMessage';
-import { useTimeLeft } from '../useNow';
+import { useNow, useTimeLeft } from '../useNow';
+import { waited } from '../home/HomeCard';
+import { Button, Choice, ChoiceGroup, DecisionRequest, QuestionContext, Textarea, type ContextLogLine } from '@shifting/ui/slate';
 import { MEMORY_CHANGED } from '../memory/model';
 import type { AgentIssueSourceDto,AgentApprovalDecision,AgentAttachmentDto,AgentPendingApprovalDto,AgentQueuedInputDto,AgentStreamConnectionState,AgentTurnDto,AssistantSuggestionDto,ModelOptionDto,ModelProviderDto } from '../types';
 import { AgentMark } from './AgentMark';
@@ -537,7 +539,29 @@ export function PendingApprovalCard({ approval, onDecide }: {
   return <ApprovalView block={pendingApprovalBlock(approval)} onDecide={onDecide} />;
 }
 
-/** A question Claude asked: its own options, answered in place, instead of an allow over raw tool input. */
+/** On a task's own page: who asks there, and the task's log, which an open question's context is built from when it shows. */
+export type QuestionAsking = { who: string; log: ContextLogLine[] };
+
+const Asking = React.createContext<(QuestionAsking & { turns: TranscriptTurn[] }) | null>(null);
+
+/** Claude ends the label of the option it recommends with this. */
+const RECOMMENDED = /\s*\(recommended\)$/i;
+
+/** The agent's own words just before it asked, in the turn that asked. */
+function askedWords(turns: TranscriptTurn[], approvalId: string): string | null {
+  for (const turn of turns) {
+    const at = turn.blocks.findIndex((block) => block.kind === 'approval' && block.approvalId === approvalId);
+    if (at < 0) continue;
+    const words = turn.blocks.slice(0, at).findLast((block) => block.kind === 'text' && block.role === 'commentary' && block.text.trim() !== '');
+    return words?.kind === 'text' ? words.text.trim() : null;
+  }
+  return null;
+}
+
+/**
+ * A question Claude asked, as Slate's DecisionRequest in place of an allow over raw tool input: the question, on a task's own page why it
+ * asks and what it did just before, its own options with the user's words as one more, then Send.
+ */
 function QuestionView({ block, questions, allow, deny, suggestion, onDecide }: {
   block: ApprovalBlock;
   questions: ApprovalQuestion[];
@@ -548,7 +572,11 @@ function QuestionView({ block, questions, allow, deny, suggestion, onDecide }: {
 }): React.JSX.Element {
   const [chosen, setChosen] = useState<Record<string, string[]>>({});
   const [typed, setTyped] = useState<Record<string, string>>({});
+  // A ChoiceGroup whose value is cleared shows its own last pick again, so words typed over a pick start a new group.
+  const [cleared, setCleared] = useState<Record<string, number>>({});
   const answers = questionAnswers(questions, chosen, typed);
+  const asking = React.useContext(Asking);
+  const clock = useNow(asking !== null);
   // The Assistant's pick comes in while the card waits; it fills only a card the user has not started answering.
   const touched = useRef(false);
   useEffect(() => {
@@ -567,73 +595,69 @@ function QuestionView({ block, questions, allow, deny, suggestion, onDecide }: {
   };
   const type = (question: ApprovalQuestion, text: string): void => {
     touched.current = true;
-    if (!question.multiSelect) setChosen((current) => ({ ...current, [question.question]: [] }));
+    if (!question.multiSelect && (chosen[question.question] ?? []).length > 0) {
+      setChosen((current) => ({ ...current, [question.question]: [] }));
+      setCleared((current) => ({ ...current, [question.question]: (current[question.question] ?? 0) + 1 }));
+    }
     setTyped((current) => ({ ...current, [question.question]: text }));
   };
-  return (
-    <div className="agt-appr agt-ask" role="group" aria-label={`Question: ${questions[0].question}`}>
-      <div className="agt-appr__head">
-        <Glyph icon={MessageSquare} className="is-warn" />
-        <span className="agt-appr__chip">Your answer</span>
-        <span className="agt-spacer" />
-        <ApprovalTimeLeft approvalId={block.approvalId} />
-        <span className="agt-mono agt-right">{agentDisplayName(block.agent)}</span>
-      </div>
-      {suggestion?.pick === 'ANSWER' && <AssistantPick verb="Suggested" because={suggestion.because} />}
-      {questions.map((question) => (
-        <div className="agt-ask__question" key={question.question}>
-          <div className="agt-ask__asked">
-            {question.header !== '' && <span className="agt-ask__tag">{question.header}</span>}
-            <span className="agt-ask__text">{question.question}</span>
-          </div>
-          <div className="agt-ask__options" role={question.multiSelect ? 'group' : 'radiogroup'} aria-label={question.question}>
+  const [first] = questions;
+  const single = questions.length === 1;
+  const who = asking?.who;
+  const words = asking === null ? null : askedWords(asking.turns, block.approvalId);
+  const recommended = <><Sparkle aria-hidden="true" />Recommended</>;
+  const shown = ({ label, description }: ApprovalQuestion['options'][number]) => ({ title: label.replace(RECOMMENDED, ''),
+    description: description === '' ? undefined : description, badge: RECOMMENDED.test(label) ? recommended : undefined });
+  const answer = (question: ApprovalQuestion): React.JSX.Element => {
+    const picked = chosen[question.question] ?? [];
+    const own = typed[question.question] ?? '';
+    return (
+      <div className="agt-ask__question" key={question.question}>
+        {!single && <p className="agt-ask__asked">
+          {question.header !== '' && <span className="agt-ask__tag">{question.header}</span>}<span className="agt-ask__text">{question.question}</span>
+        </p>}
+        {question.multiSelect
+          // Slate's Choice is one answer of several; a question that takes several draws the same rows as checkboxes.
+          ? <div className="slate-choices" role="group" aria-label={question.question}>
             {question.options.map((option) => {
-              const picked = (chosen[question.question] ?? []).includes(option.label);
-              return (
-                <button
-                  key={option.label}
-                  type="button"
-                  role={question.multiSelect ? 'checkbox' : 'radio'}
-                  aria-checked={picked}
-                  className={`agt-ask__option${picked ? ' is-picked' : ''}`}
-                  onClick={() => pick(question, option.label)}
-                >
-                  <span className="agt-ask__label">{option.label}</span>
-                  {option.description !== '' && <span className="agt-ask__detail">{option.description}</span>}
-                </button>
-              );
+              const on = picked.includes(option.label);
+              const { title, description, badge } = shown(option);
+              return <button key={option.label} type="button" role="checkbox" aria-checked={on} data-checked={on ? '' : undefined}
+                className="slate-choice agt-ask__check" onClick={() => pick(question, option.label)}>
+                <span className="slate-choice-dot" aria-hidden="true" />
+                <span className="slate-choice-body"><span className="slate-choice-title">{title}</span>
+                  {description !== undefined && <span className="slate-choice-desc">{description}</span>}</span>
+                {badge !== undefined && <span className="slate-choice-badge">{badge}</span>}
+              </button>;
             })}
           </div>
-          <input
-            className={`sh-input agt-ask__other${(typed[question.question] ?? '').trim() === '' ? '' : ' is-picked'}`}
-            placeholder="Or type your own answer"
-            aria-label={`Your own answer: ${question.question}`}
-            // The backend drops an answer over 8 KiB, which would send the question back unanswered.
-            maxLength={4000}
-            value={typed[question.question] ?? ''}
-            onChange={(event) => type(question, event.target.value)}
-          />
-        </div>
-      ))}
-      <div className="agt-decisions">
-        <button
-          type="button"
-          className="agt-decision is-allow"
-          disabled={questions.some((question) => answers[question.question] === undefined)}
-          aria-label={`Send answer: ${questions[0].question}`}
-          onClick={() => onDecide?.(block.approvalId, allow, answers)}
-        >
-          Send answer
-        </button>
-        <button
-          type="button"
-          className="agt-decision is-deny"
-          aria-label={`Dismiss question: ${questions[0].question}`}
-          onClick={() => onDecide?.(block.approvalId, deny)}
-        >
-          Dismiss
-        </button>
+          : <ChoiceGroup key={cleared[question.question] ?? 0} aria-label={question.question} value={picked[0]} onValueChange={(label) => pick(question, label)}>
+            {question.options.map((option) => <Choice key={option.label} value={option.label} {...shown(option)} />)}
+          </ChoiceGroup>}
+        <Textarea className={`own-answer${own.trim() === '' ? '' : ' is-picked'}`} rows={2} aria-label={`Your own answer: ${question.question}`}
+          // Words typed on a question that takes several answers go with the picks, not instead of them.
+          placeholder={who === undefined || question.multiSelect ? 'Or type your own answer' : `Or tell ${who} what to do instead`}
+          // The backend drops an answer over 8 KiB, which would send the question back unanswered.
+          maxLength={4000} value={own} onChange={(event) => type(question, event.target.value)} />
       </div>
+    );
+  };
+  return (
+    <div className="agt-appr agt-ask" role="group" aria-label={`Question: ${first.question}`}>
+      <DecisionRequest
+        question={single ? first.question : who === undefined ? undefined : `${who} has ${plural(questions.length, 'question')} before it goes on.`}
+        context={asking !== null && <QuestionContext askedAt={block.at} log={asking.log} waiting={waited(asking.who, block.at, clock)}
+          brief={words === null ? undefined : { text: words }} />}
+        actions={<>
+          <Button size="sm" type="button" disabled={questions.some((question) => answers[question.question] === undefined)}
+            aria-label={`Send answer: ${first.question}`} onClick={() => onDecide?.(block.approvalId, allow, answers)}>Send answer</Button>
+          <Button size="sm" variant="ghost" type="button" aria-label={`Dismiss question: ${first.question}`}
+            onClick={() => onDecide?.(block.approvalId, deny)}>Dismiss</Button>
+          <ApprovalTimeLeft approvalId={block.approvalId} />
+        </>}>
+        {questions.map(answer)}
+        {suggestion?.pick === 'ANSWER' && <AssistantPick verb="Suggested" because={suggestion.because} />}
+      </DecisionRequest>
     </div>
   );
 }
@@ -1313,7 +1337,7 @@ export function AgentConversation({
   activityChoice, turnChoice, onToggleTurn, onToggleActivity, onDecide,
   previews = {}, agentLabels = {}, pendingApprovals = [], generatedTurnIds, generatedBranch,
   onOpenAgent, children, transcriptFooter, turnFooter, turnRequest, localReview, discussions, reviewRequests, issueSource, jiraSource, onOpenReview, onOpenDiscussion, onSelectPassage, discussionBusy, focusedDiscussion, onHoverDiscussion, label = 'Task transcript',
-  workspaceId, workItem,
+  workspaceId, workItem, asking,
 }: {
   turns: TranscriptTurn[];
   /** `owner/repo` a bare `#1234` in the transcript refers to. */
@@ -1366,6 +1390,8 @@ export function AgentConversation({
   /** The workspace whose memory a Remembered row's Undo changes; without it the rows show no Undo. */
   workspaceId?: string | null;
   workItem?: TaskWorkItem | null;
+  /** On a task's own page, an open question also says why it asks and what the task did just before. */
+  asking?: QuestionAsking;
 }): React.JSX.Element {
   const pending = scroll.after === null || scroll.following ? pendingMessage : null;
   const liveTurn = turns.find(turn => turn.turnId === activeTurnId);
@@ -1396,9 +1422,11 @@ export function AgentConversation({
     window.dispatchEvent(new CustomEvent(MEMORY_CHANGED, { detail: workspaceId }));
   }, [workspaceId]);
   const deadlines = useMemo(() => new Map(pendingApprovals.map(approval => [approval.approvalId, approval.expiresAt])), [pendingApprovals]);
+  const askingTurns = useMemo(() => asking === undefined ? null : { ...asking, turns }, [asking, turns]);
   return (
     <MemoryUndo.Provider value={undo}>
     <ApprovalDeadlines.Provider value={deadlines}>
+    <Asking.Provider value={askingTurns}>
     <div className="agt-conversation">
       {scroll.loading && <div className="agt-history-edge" role="status">Loading activity…</div>}
       <div className="agt-transcript" role="log" aria-label={label} tabIndex={0} {...scroll.transcriptProps}>
@@ -1453,6 +1481,7 @@ export function AgentConversation({
       </div>
       <div className="agt-bottom">{children}</div>
     </div>
+    </Asking.Provider>
     </ApprovalDeadlines.Provider>
     </MemoryUndo.Provider>
   );

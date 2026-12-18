@@ -78,6 +78,7 @@ import type { FixableComment } from './taskFix';
 import { taskArchived } from './taskStatus';
 import { activeAgents, currentPlan, projectAgents, projectTranscript, settleFinalTurn, withApprovalAuthority, type TranscriptTurn } from './transcript';
 import { usePointTarget } from '../assistant/pointTargets';
+import { contextLine, taskLog } from '../home/taskActivity';
 
 const CONNECTION_TEXT: Record<string, string> = {
   connecting: 'Connecting — loading task history…',
@@ -421,6 +422,8 @@ export function AgentTaskBody({
   const terminal = status === 'completed' || status === 'failed';
   const waiting = state.historyPages.length > 0 ? (pendingApprovals?.length ?? 0) > 0
     : turns.some((turn) => turn.blocks.some((block) => block.kind === 'approval' && block.actionable && block.outcome === null));
+  // Read only while something waits on the user, so a running turn's every event does not project the log again.
+  const asking = useMemo(() => ({ who: 'Dev agent', log: waiting ? taskLog(state.events).map(contextLine) : [] }), [waiting, state.events]);
   const question = developmentQuestion(state);
   const generatedActivity = state.turn?.developmentOrigin?.kind === 'AUTO_COMMIT' ? 'Committing'
     : state.turn?.developmentOrigin?.kind === 'PRIVACY_REPAIR' ? 'Checking for private information'
@@ -567,7 +570,7 @@ export function AgentTaskBody({
           .map(work => <LinkedWorkCard key={`${work.createdAt}:${work.targetWorkspaceId}`} work={work} />)}
           {backports.chains.filter(view => view.chain.requestingTaskId === state.task?.id && view.chain.acceptances[0]?.turnId === turnId)
             .map(view => <BackportChainCard key={view.chain.id} view={view} />)}</>}
-        turns={turns} repository={repository} durableTurns={state.turns} durableTurnsLoading={durableTurnsLoading} models={models} now={now} scroll={scroll} workspaceId={state.task?.workspaceId}
+        turns={turns} repository={repository} durableTurns={state.turns} durableTurnsLoading={durableTurnsLoading} models={models} now={now} scroll={scroll} workspaceId={state.task?.workspaceId} asking={asking}
         localReview={localReview} onOpenReview={onOpenReview} issueSource={state.task?.issueSource} jiraSource={state.task?.jiraSource} workItem={workItem}
         discussions={discussions?.discussions} discussionBusy={discussions?.busy} onSelectPassage={onSelectPassage} onOpenDiscussion={onOpenDiscussion}
         generatedBranch={state.task?.generatedBranch}
