@@ -123,11 +123,14 @@ export type AppPage = 'home' | 'work' | 'work-items' | 'recent' | 'calendar' | '
 
 export default function AppSidebar({
   workspace,
+  shown,
   onOpenRecent,
   pane: sidebar,
   settings,
 }: {
   workspace: WorkspaceDto | null;
+  /** What is on screen, so the work list marks its row. */
+  shown?: string | null;
   onOpenRecent: (row: RecentRowDto) => void;
   /** The list's width, which App also uses to place a web page beside it. */
   pane: { width: number; resizing: boolean; startResize: (event: ReactMouseEvent) => void };
@@ -231,7 +234,7 @@ export default function AppSidebar({
       <div className="app-sidebar__traffic" />
       {settingsBody !== null ? settingsBody : <>
       {workspace !== null && <div className="app-sidebar__head"><WorkspaceSwitcher workspace={workspace} /></div>}
-      <WorkList workspace={workspace} onOpenRecent={onOpenRecent} />
+      <WorkList workspace={workspace} shown={shown} onOpenRecent={onOpenRecent} />
       </>}
       <div
         className="app-sidebar__resize"

@@ -28,6 +28,7 @@ import { removeFromList, useRemovedRows } from './recent/removedRows';
 import { archiveTask, markTaskGone } from './recent/taskFacts';
 import type { PullRequestDto, RecentItemType, RecentRowDto, WorkspaceDto } from './types';
 import { hostOf, linkItems, RenameField, RowMenu, storedPullUrl, type RowMenuItem } from './WorkRowMenu';
+import { useRepositoryAvatar } from './RepoAvatar';
 import { openFromWorkList } from './workListOpening';
 import { workspaceAgentTaskRoute } from './workspaces/model';
 
@@ -87,13 +88,32 @@ function StoredPull({ id, repo, number, workspaceId, onRead }: {
   return null;
 }
 
+/** Reads one owner's avatar for the nav's repo marks, as StoredPull reads a pull request. */
+function OwnerAvatar({ owner, onRead }: { owner: string; onRead: (owner: string, source: string | null) => void }) {
+  const source = useRepositoryAvatar(owner);
+  useEffect(() => onRead(owner, source), [owner, source, onRead]);
+  return null;
+}
+
+/** What a task's own page puts on screen, keyed as App keys it. A CI fix shows its pull request, whose row marks it. */
+function screenOf(task: RunningTask): string | null {
+  switch (task.kind) {
+    case 'TASK': return `task:${task.targetId}`;
+    case 'REVIEW': return `review:${task.targetId}`;
+    case 'CHERRY_PICK': return `cherry:${task.targetId}`;
+    case 'CI_FIX': return null;
+  }
+}
+
 type Row = { label: string; open: () => void; menu: RowMenuItem[] };
 
 /**
  * The sidebar's work: pull requests with the tasks working on them hanging underneath, in Pinned, Working and Focus or grouped by
  * repository or attention. A pinned task or pull request takes its tasks out of Working, and Focus leaves out what shows above it.
  */
-export function WorkList({ workspace, onOpenRecent }: { workspace: WorkspaceDto | null; onOpenRecent: (row: RecentRowDto) => void }) {
+export function WorkList({ workspace, shown = null, onOpenRecent }: {
+  workspace: WorkspaceDto | null; /** What is on screen, as App keys it; its row is marked. */ shown?: string | null; onOpenRecent: (row: RecentRowDto) => void;
+}) {
   const [filter, setFilter] = useState('');
   const [mode, setMode] = useState<Mode>(() => { const value = readView(MODE_KEY); return value === 'repo' || value === 'attention' ? value : 'sections'; });
   const [density, setDensity] = useState<Density>(() => readView(DENSITY_KEY) === 'compact' ? 'compact' : 'detailed');
@@ -103,6 +123,9 @@ export function WorkList({ workspace, onOpenRecent }: { workspace: WorkspaceDto 
   const [error, setError] = useState<string | null>(null);
   const [pulls, setPulls] = useState<ReadonlyMap<string, PullRequestDto | null>>(new Map());
   const onRead = useCallback((id: string, pr: PullRequestDto | null) => setPulls(current => current.get(id) === pr ? current : new Map(current).set(id, pr)), []);
+  const [avatars, setAvatars] = useState<ReadonlyMap<string, string | null>>(new Map());
+  const onAvatar = useCallback((owner: string, source: string | null) =>
+    setAvatars(current => current.get(owner) === source ? current : new Map(current).set(owner, source)), []);
   const closeMenu = useCallback(() => setMenu(null), []);
   // The row whose menu opened last, which Rename puts its field over.
   const menuRow = useRef<HTMLElement | null>(null);
@@ -144,6 +167,14 @@ export function WorkList({ workspace, onOpenRecent }: { workspace: WorkspaceDto 
     reads.set(id, { repo, number, workspaceId: workspaceId ?? undefined });
     return pulls.get(id) ?? null;
   };
+  const owners = new Set<string>();
+  const repoOf = (name: string): { name: string; avatar?: string } => {
+    const owner = name.slice(0, name.indexOf('/')).toLowerCase();
+    if (owner !== '') owners.add(owner);
+    return { name, avatar: avatars.get(owner) ?? undefined };
+  };
+  const onScreen = (key: string | null) => key !== null && key === shown;
+  const pullShown = (repo: string, number: number) => onScreen(`pr:${pullKey(repo, number)}`);
   // Sub-tasks start folded unless one needs you or failed; a fold the user chose wins.
   const isOpen = (node: TaskNode) => folds.get(node.task.id) ?? node.children.some(child => {
     const status = statusOf(child.task, opened, now);
@@ -168,14 +199,14 @@ export function WorkList({ workspace, onOpenRecent }: { workspace: WorkspaceDto 
     const title = task.kind === 'REVIEW' && home !== null && task.pullRequestNumber === home && name === task.pullRequestTitle ? `Review #${home}` : name;
     rows.set(id, { label: title, open: () => openTask(task), menu: taskMenu(node, removable, pinOf(task)) });
     const own = task.pullRequestNumber === null || task.pullRequestNumber === home ? undefined : task.pullRequestNumber;
-    return { id, kind: TASK_KIND[task.kind], title, status: statusOf(task, opened, now), input: inputOf(task),
-      prs: own === undefined ? undefined : [{ number: own, state: stateOf(stored(task.repository, own, task.workspaceId)), repo: task.repository }],
+    return { id, kind: TASK_KIND[task.kind], title, status: statusOf(task, opened, now), input: inputOf(task), selected: onScreen(screenOf(task)),
+      prs: own === undefined ? undefined : [{ number: own, state: stateOf(stored(task.repository, own, task.workspaceId)), repo: repoOf(task.repository) }],
       subtasks: node.children.map(child => taskData(child, null, false)), open: isOpen(node), onOpenChange: open => setFolds([task.id], open) };
   };
   // A task shows once in the nav, so its item keeps the task's id, click and menu.
   const taskItem = (node: TaskNode, section: string): WorkItemData => {
-    const { id, title, status, input, subtasks, open, onOpenChange } = taskData(node, null, true);
-    return { id, kind: 'task', title, repo: node.task.repository, status, input, subtasks, open, onOpenChange, section };
+    const { id, title, status, input, selected, subtasks, open, onOpenChange } = taskData(node, null, true);
+    return { id, kind: 'task', title, repo: repoOf(node.task.repository), status, input, selected, subtasks, open, onOpenChange, section };
   };
   /** A pull request and the tasks on it; the task that opened it gives the row its click and menu. */
   const pullItem = (nodes: TaskNode[], number: number, section: string): WorkItemData => {
@@ -197,8 +228,8 @@ export function WorkList({ workspace, onOpenRecent }: { workspace: WorkspaceDto 
       },
       menu: mine ? taskMenu(lead, true, pin, links) : [...pinItems(pin, pinnedKeys.has(pin.key)), ...linkItems(links.host, links.url)],
     });
-    return { id, kind: 'pr', title, state: stateOf(pr), repo, number, author: authorOf(pr), input: mine ? inputOf(lead.task) : undefined,
-      tasks: nodes.map(node => taskData(node, number, true)), section };
+    return { id, kind: 'pr', title, state: stateOf(pr), repo: repoOf(repo), number, author: authorOf(pr), input: mine ? inputOf(lead.task) : undefined,
+      selected: pullShown(repo, number), tasks: nodes.map(node => taskData(node, number, true)), section };
   };
 
   const pinned = pins.filter(({ item, linked, task, title }) => matchesFilter(filter, title, item.reference, 'repo' in item.target ? item.target.repo : null,
@@ -219,8 +250,9 @@ export function WorkList({ workspace, onOpenRecent }: { workspace: WorkspaceDto 
       menu: [...pinItems(item, true), ...target.kind === 'pull' ? linkItems('GitHub', storedPullUrl(target.repo, target.number, target.workspaceId)) : []],
     });
     return { id, kind: target.kind === 'pull' ? 'pr' : target.kind === 'issue' || target.kind === 'jira' ? target.kind : 'task', title: name, state: stateOf(pr),
-      repo: 'repo' in target ? target.repo : undefined, number: 'number' in target ? target.number : undefined, author: authorOf(pr),
+      repo: 'repo' in target ? repoOf(target.repo) : undefined, number: 'number' in target ? target.number : undefined, author: authorOf(pr),
       status: task === undefined ? null : statusOf(task, opened, now), input: task === undefined ? undefined : inputOf(task),
+      selected: target.kind === 'pull' ? pullShown(target.repo, target.number) : onScreen(task === undefined ? null : screenOf(task)),
       tasks: target.kind === 'pull' ? taskTree(linked).map(each => taskData(each, target.number, true)) : undefined, section: 'pinned' };
   });
 
@@ -250,7 +282,8 @@ export function WorkList({ workspace, onOpenRecent }: { workspace: WorkspaceDto 
     if (task && (task.kind === 'REVIEW' || task.kind === 'CHERRY_PICK')) {
       rows.set(id, { label: task.title, open: () => openTask(task),
         menu: [...pinItems(pinOf(task), false), { label: 'Remove from list', icon: <X aria-hidden="true" />, run: () => removeFromList(row.itemKey) }] });
-      return { id, kind: 'task', title: task.title, repo: task.repository, status: statusOf(task, opened, now), input: inputOf(task), section: 'focus' };
+      return { id, kind: 'task', title: task.title, repo: repoOf(task.repository), status: statusOf(task, opened, now), input: inputOf(task),
+        selected: onScreen(screenOf(task)), section: 'focus' };
     }
     const pull = row.type === 'PULL_REQUEST' && row.repo !== null && row.number !== null ? { repo: row.repo, number: row.number } : null;
     const linked = pull === null ? [] : tasksOnPull(available, pull.repo, pull.number, row.workspaceId);
@@ -272,10 +305,12 @@ export function WorkList({ workspace, onOpenRecent }: { workspace: WorkspaceDto 
         noteWorkingAccess(link);
         window.location.hash = workspaceAgentTaskRoute(link.workspaceId, link.id);
       } });
-      return { id: `task:${link.id}`, kind: 'code', title: link.title };
+      return { id: `task:${link.id}`, kind: 'code', title: link.title, selected: onScreen(`task:${link.id}`) };
     });
-    return { id, kind: ROW_KIND[row.type], title, state: pull === null ? undefined : stateOf(row.pullRequest ?? pr), repo: row.repo ?? undefined,
+    return { id, kind: ROW_KIND[row.type], title, state: pull === null ? undefined : stateOf(row.pullRequest ?? pr), repo: row.repo === null ? undefined : repoOf(row.repo),
       number: row.number ?? undefined, author: row.mine ? undefined : authorOf(pr), status: task === undefined ? null : statusOf(task, opened, now),
+      // A task's Recent key is the screen key its page has.
+      selected: pull === null ? onScreen(row.itemKey) : pullShown(pull.repo, pull.number),
       tasks: [...taskTree(linked).map(each => taskData(each, pull?.number ?? null, true)), ...others], section: 'focus' };
   });
 
@@ -312,6 +347,7 @@ export function WorkList({ workspace, onOpenRecent }: { workspace: WorkspaceDto 
       }} />
     {(error ?? deletion.error) !== null && <p role="alert" className="work-list__error">{error ?? deletion.error}</p>}
     {[...reads].map(([id, pull]) => <StoredPull key={id} id={id} {...pull} onRead={onRead} />)}
+    {[...owners].map(owner => <OwnerAvatar key={owner} owner={owner} onRead={onAvatar} />)}
     <RowMenu menu={open === undefined || menu === null ? null : { label: open.label, items: open.menu, anchor: menu.anchor }} onClose={closeMenu} />
     {renaming !== null && <RenameField key={renaming.task.id} title={renaming.task.title} anchor={renaming.anchor}
       onRename={title => act(() => renameTask(renaming.task, title))} onClose={() => setRenaming(null)} />}

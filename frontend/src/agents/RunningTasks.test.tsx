@@ -29,9 +29,9 @@ const task: RunningTask = {
   status: 'RUNNING', startedAt: new Date(now).toISOString(), expiresAt: null, pullRequestNumber: null, branch: null, parentId: null, endedAt: null, model: null, issueNumber: null, jiraKey: null, waiting: false,
 };
 
-function nav(tasks: RunningTask[]): string {
+function nav(tasks: RunningTask[], shown: string | null = null): string {
   live.tasks = tasks;
-  return renderToStaticMarkup(<WorkList workspace={null} onOpenRecent={() => {}} />);
+  return renderToStaticMarkup(<WorkList workspace={null} shown={shown} onOpenRecent={() => {}} />);
 }
 
 /** One item, task or sub-task by its id, up to the next one. */
@@ -126,6 +126,17 @@ describe('Working sidebar', () => {
     expect(row(other, 'working:pr:ws-1:owner/repo#7')).toContain('>Pull request #7<');
     expect(row(other, 'working:pr:ws-1:owner/repo#7')).not.toContain('slate-witem-input');
     expect(row(other, 'task:review')).toContain('>Check the parser<');
+  });
+
+  it('marks the row whose task or pull request is on screen, and only that one', () => {
+    const opened: RunningTask = { ...task, pullRequestNumber: 812, pullRequestTitle: 'Retry stale snapshot reads' };
+    const review: RunningTask = { ...task, id: 'review', targetId: 'review', kind: 'REVIEW', title: 'Review: Retry stale snapshot reads', pullRequestNumber: 812 };
+    const marked = (html: string) => ids(html).filter(id => row(html, id).includes('data-selected=""'));
+    expect(marked(nav([opened, review]))).toEqual([]);
+    expect(marked(nav([opened, review], 'task:one'))).toEqual(['task:one']);
+    expect(marked(nav([opened, review], 'review:review'))).toEqual(['task:review']);
+    expect(marked(nav([opened, review], 'pr:owner/repo#812'))).toEqual(['working:pr:ws-1:owner/repo#812']);
+    expect(row(nav([opened, review], 'task:one'), 'task:one')).toContain('aria-current="page"');
   });
 
   it('draws a pinned task past its eight hours with the tasks split from it under it', () => {

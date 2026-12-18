@@ -947,8 +947,9 @@ function AppContent() {
   const visibleLayer = topLayer ?? pageLayer ?? undefined;
   const onScreen = page === 'calendar' && visibleLayer === undefined ? calendarScreen
     : screenRef(visibleLayer, window.location.hash, inWorkspace ? `${workspace.monitoredOwner}/${workspace.monitoredRepo}` : null);
-  useWorkingAccess(status !== 'ready' ? null : visibleLayer?.kind === 'review' ? `review:${visibleLayer.reviewId}`
-    : visibleLayer === undefined && initialCherryPickId !== null ? `cherry:${initialCherryPickId}` : onScreen);
+  const workScreen = visibleLayer?.kind === 'review' ? `review:${visibleLayer.reviewId}`
+    : visibleLayer === undefined && initialCherryPickId !== null ? `cherry:${initialCherryPickId}` : onScreen;
+  useWorkingAccess(status !== 'ready' ? null : workScreen);
 
   if (status !== 'ready') {
     if (status === 'needs-setup' && setup !== null) return <SetupFlow initial={setup} connected={hostingConnected} revisit={revisitSetup}
@@ -1086,6 +1087,7 @@ function AppContent() {
             onExit: () => { window.location.hash = '#/home'; },
           }}
           workspace={inWorkspace ? workspace : null}
+          shown={workScreen}
           onOpenRecent={row => { if (appCovered) backToApp(); openRecentRow(row, true); }}
         /></div>}
         <LayerCovered.Provider value={layersCovered || visibleLayer !== undefined}>

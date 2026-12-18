@@ -34,19 +34,12 @@ function ownerTile(owner: string): [string, string] {
   return TILES[hash % TILES.length];
 }
 
-/**
- * A repository's owner avatar as a rounded square. The colored initial tile
- * shows while the image loads and stays if it never arrives, so the row never
- * reflows and an unreachable avatar still reads as that repository.
- */
-export default function RepoAvatar({ owner, repo, size, radius = 5, github = true }: Props) {
-  const [loadedSource, setLoadedSource] = useState<string | null>(null);
-  const [failedSource, setFailedSource] = useState<string | null>(null);
+/** The owner's avatar as a data URL: the stored copy first, then a fresh read. Null until one arrives, and on GitLab. */
+export function useRepositoryAvatar(owner: string, github = true): string | null {
   const { server } = useHostingPresentation();
   github = github && server?.provider !== 'GITLAB';
   const login = owner.trim().toLowerCase();
   const [image, setImage] = useState<{ owner: string; source: string } | null>(null);
-  const source = github && image?.owner === login ? image.source : null;
 
   useEffect(() => {
     if (!github || !login || !window.bridge?.getRepositoryAvatar) return;
@@ -59,6 +52,18 @@ export default function RepoAvatar({ owner, repo, size, radius = 5, github = tru
     window.addEventListener('online', refresh);
     return () => { active = false; window.removeEventListener('online', refresh); };
   }, [github, login]);
+  return github && image?.owner === login ? image.source : null;
+}
+
+/**
+ * A repository's owner avatar as a rounded square. The colored initial tile
+ * shows while the image loads and stays if it never arrives, so the row never
+ * reflows and an unreachable avatar still reads as that repository.
+ */
+export default function RepoAvatar({ owner, repo, size, radius = 5, github = true }: Props) {
+  const [loadedSource, setLoadedSource] = useState<string | null>(null);
+  const [failedSource, setFailedSource] = useState<string | null>(null);
+  const source = useRepositoryAvatar(owner, github);
   const loaded = source !== null && loadedSource === source && failedSource !== source;
   const name = `${owner}/${repo}`;
   const [background, color] = ownerTile(owner);
