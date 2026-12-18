@@ -25,6 +25,7 @@ import io.github.shiftinglabs.shifting.app.workspace.WorkspaceRepositoryContext;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceRepositoryService;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
+import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -54,8 +55,10 @@ class TestMemoryPageReader
     private final FindingOutcomes findings = mock(FindingOutcomes.class);
     private final ChangeOutcomes changes = mock(ChangeOutcomes.class);
     private final GrowthNotes growth = mock(GrowthNotes.class);
+    private final MemoryGuides guides = new MemoryGuides(mock(WorkspaceStore.class), workspaces, builds, memories, git, new InMemoryAppSettingsStore(), new ObjectMapper(),
+            Clock.fixed(NOW, ZoneOffset.UTC));
     private final MemoryPageReader reader = new MemoryPageReader(memories, builds, workspaces, git,
-            new RepositoryGuidelineReader(git, mock(AgentReviewStore.class), mock(AgentTurnStore.class)), harvests, findings, changes, growth);
+            new RepositoryGuidelineReader(git, mock(AgentReviewStore.class), mock(AgentTurnStore.class)), harvests, guides, findings, changes, growth);
 
     @BeforeEach
     void harvests()
@@ -95,6 +98,7 @@ class TestMemoryPageReader
         assertThat(page.guidelines()).containsExactly(
                 new MemoryPageReader.GuidelineView("CONTRIBUTING.md", 20 * 1024, true, "https://github.com/owner/repository/blob/" + head + "/CONTRIBUTING.md"),
                 new MemoryPageReader.GuidelineView(".github/DEVELOPMENT.md", 25, false, "https://github.com/owner/repository/blob/" + head + "/.github/DEVELOPMENT.md"));
+        assertThat(page.guides()).isEqualTo(new MemoryPageReader.GuidesView(Optional.empty(), ImmutableList.of(".github/DEVELOPMENT.md", "CONTRIBUTING.md")));
     }
 
     @Test
@@ -105,6 +109,7 @@ class TestMemoryPageReader
         MemoryPageReader.MemoryPage page = reader.page("workspace");
         assertThat(page.memories()).singleElement().satisfies(entry -> assertThat(entry.missingScope()).isEmpty());
         assertThat(page.guidelines()).isEmpty();
+        assertThat(page.guides().unread()).isEmpty();
         assertThat(page.head()).isEmpty();
     }
 

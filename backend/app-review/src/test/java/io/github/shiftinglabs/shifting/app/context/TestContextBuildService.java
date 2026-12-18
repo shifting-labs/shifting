@@ -50,6 +50,7 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentProviderUnavailableExcepti
 import io.github.shiftinglabs.shifting.agent.spi.ProviderTurnRef;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
+import io.github.shiftinglabs.shifting.app.memory.MemoryGuides;
 import io.github.shiftinglabs.shifting.app.memory.MemoryHarvestService;
 import io.github.shiftinglabs.shifting.app.service.InMemoryAppSettingsStore;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelSetting;
@@ -82,6 +83,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doAnswer;
@@ -121,6 +123,7 @@ class TestContextBuildService
     private final LaneAgents lanes = mock(LaneAgents.class);
     private final ContextBuildCoordinator coordinator = mock(ContextBuildCoordinator.class);
     private final MemoryHarvestService harvests = mock(MemoryHarvestService.class);
+    private final MemoryGuides guides = mock(MemoryGuides.class);
     private final ContextSpecCheckStore checks = mock(ContextSpecCheckStore.class);
     private final WorktreeService worktrees = mock(WorktreeService.class);
     private final GitCommandRunner git = mock(GitCommandRunner.class);
@@ -185,9 +188,10 @@ class TestContextBuildService
         DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
         beans.registerSingleton("contextBuildCoordinator", coordinator);
         beans.registerSingleton("memoryHarvestService", harvests);
+        beans.registerSingleton("memoryGuides", guides);
         service = new ContextBuildService(builds, workspaces, models, hosting, lanes, tasks, taskStore, turns, turnStore, completions, approvals, checks,
-                worktrees, beans.getBeanProvider(ContextBuildCoordinator.class), beans.getBeanProvider(MemoryHarvestService.class), git, mapper,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                worktrees, beans.getBeanProvider(ContextBuildCoordinator.class), beans.getBeanProvider(MemoryHarvestService.class),
+                beans.getBeanProvider(MemoryGuides.class), git, mapper, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
@@ -338,6 +342,27 @@ class TestContextBuildService
         verify(completions).complete(any(CompleteAgentTaskCommand.class));
         verify(harvests).finish(builds.find(WORKSPACE).orElseThrow(), true);
         assertThat(settled.canStart()).isTrue();
+    }
+
+    @Test
+    void aGuidesReadRunsOneTurnAndSettlesWhenTheTurnFails()
+    {
+        ContextBuild.Guides read = new ContextBuild.Guides("guides-1", ImmutableList.of(new ContextBuild.GuideFile("CONTRIBUTING.md", "a".repeat(40), 2048)));
+        ContextBuildView view = service.guides(WORKSPACE, new ContextBuildRequest("guides", 0), SHA, read);
+
+        assertThat(view.build().orElseThrow().kind()).isEqualTo("GUIDES");
+        ArgumentCaptor<CreateAgentTaskCommand> created = ArgumentCaptor.forClass(CreateAgentTaskCommand.class);
+        verify(tasks).create(created.capture());
+        assertThat(created.getValue().title()).isEqualTo("Read the guides of owner/repository");
+        ArgumentCaptor<StartAgentTurnCommand> started = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
+        verify(turns).start(started.capture());
+        assertThat(started.getValue().message()).startsWith("Read the project guides of owner/repository").contains("- CONTRIBUTING.md (2 KiB)")
+                .contains("repository_context_guides_save");
+
+        finishTurn(TurnState.FAILED, true);
+        assertThat(service.get(WORKSPACE).build().orElseThrow().outcome()).isEqualTo(ContextBuildService.Outcome.FAILED);
+        verify(guides).finish(argThat(build -> build.workId().equals("guides-1")), eq(false));
+        verifyNoInteractions(harvests);
     }
 
     @Test

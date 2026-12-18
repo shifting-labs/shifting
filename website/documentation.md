@@ -2099,6 +2099,14 @@ The agent reads the repository but never changes it.
    delete entries.
 3. Choose whether **Reviews**, **Development tasks**, or both use memory.
 
+**Memory → Guidelines → Read guides** reads the project's own guides: agent
+instructions such as `AGENTS.md` and `CLAUDE.md`, contributor and developer
+docs, and lint and test configuration. It saves their conventions as specs, and
+their commands and where tests go as recipes, each linking its file. A later
+read reads only the guides that changed and replaces what it saved from them;
+a spec you edited is yours and stays. A workspace you add reads its guides once
+on its own in its first week, while agents use its memory.
+
 Learn reads the threads a maintainer took part in. On a merged PR it also
 reads what the author changed afterwards, and learns only the asks those
 changes carried out. It skips asks that Shifting's own review of that PR

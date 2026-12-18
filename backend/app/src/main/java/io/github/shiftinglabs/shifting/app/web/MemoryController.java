@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.app.web;
 
 import io.github.shiftinglabs.shifting.app.context.ContextBuildRequest;
+import io.github.shiftinglabs.shifting.app.memory.MemoryGuides;
 import io.github.shiftinglabs.shifting.app.memory.MemoryHarvestService;
 import io.github.shiftinglabs.shifting.app.memory.MemoryPageReader;
 import io.github.shiftinglabs.shifting.app.memory.MemoryPageReader.MemoryPage;
@@ -47,13 +48,15 @@ public class MemoryController
     private final MemoryService memories;
     private final MemoryPageReader pages;
     private final MemoryHarvestService harvests;
+    private final MemoryGuides guides;
     private final OutcomeNotes outcomes;
 
-    public MemoryController(MemoryService memories, MemoryPageReader pages, MemoryHarvestService harvests, OutcomeNotes outcomes)
+    public MemoryController(MemoryService memories, MemoryPageReader pages, MemoryHarvestService harvests, MemoryGuides guides, OutcomeNotes outcomes)
     {
         this.memories = requireNonNull(memories, "memories is null");
         this.pages = requireNonNull(pages, "pages is null");
         this.harvests = requireNonNull(harvests, "harvests is null");
+        this.guides = requireNonNull(guides, "guides is null");
         this.outcomes = requireNonNull(outcomes, "outcomes is null");
     }
 
@@ -132,6 +135,13 @@ public class MemoryController
                 request.closedFrom().map(first -> new MemoryHarvestService.ClosedDays(first, request.closedTo().orElseThrow())));
     }
 
+    /** Read guides: starts one run over the guide files new or changed since the last read. Only the local clone is read. */
+    @PostMapping("/guides")
+    public MemoryGuides.Read guides(@PathVariable String workspaceId, @RequestBody GuidesRequest request)
+    {
+        return guides.start(workspaceId, new ContextBuildRequest(request.requestKey(), request.expectedBuildSequence()));
+    }
+
     /** The closed pull requests a typed number or title words name, to pick one to learn from. GitHub is only read. */
     @GetMapping("/pulls")
     public List<ClosedPull> pulls(@PathVariable String workspaceId, @RequestParam(defaultValue = "") String q)
@@ -168,6 +178,14 @@ public class MemoryController
         public OutcomeRequest
         {
             checkArgument(key != null && hidden != null, "key and hidden are required");
+        }
+    }
+
+    public record GuidesRequest(String requestKey, Long expectedBuildSequence)
+    {
+        public GuidesRequest
+        {
+            checkArgument(requestKey != null && expectedBuildSequence != null, "requestKey and expectedBuildSequence are required");
         }
     }
 

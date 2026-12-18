@@ -33,7 +33,7 @@ const page: MemoryPageDto = {
     origin: { user: true, description: 'From you', taskId: null }, version: 1, previous: null, delivered: 0, cited: 0,
     reports: [], missingScope: [], createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
   })),
-  switches: { reviews: true, development: true }, guidelines: [], head: '1404575', harvest: { cursor: null, last: null },
+  switches: { reviews: true, development: true }, guidelines: [], head: '1404575', harvest: { cursor: null, last: null }, guides: { last: null, unread: [] },
   outcomes: {
     reviews: [{ key: 'findings:medium:KEEP', kind: 'KEEP', group: 'medium', used: 6, decided: 6, acted: 3, judged: 4, hidden: false },
       { key: 'findings:nit:CHANGE', kind: 'CHANGE', group: 'nit', used: 1, decided: 7, acted: 0, judged: 0, hidden: true }],
@@ -100,6 +100,7 @@ export function mount(withFindings = false, initial = page) {
       harvests.push(request);
       return { started: true, pulls: 1, threads: 3, view: { buildRequestSequence: 1, canStart: true, build: null } };
     },
+    readMemoryGuides: async () => { calls.push('guides'); throw new Error('Unexpected run'); },
     searchMemoryPulls: async (_workspace, query) => { searches.push(query); return query === '#452' ? [found] : []; },
     startRepositoryContextSpecCheck: async () => { calls.push('check'); throw new Error('Unexpected run'); },
   } satisfies Partial<typeof window.bridge> });

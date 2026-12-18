@@ -15,8 +15,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ContextBuildViewDto } from '../repository-context/contracts';
 import type { SpecCheckData } from '../repository-context/ContextSpecCheck';
-import type { HarvestLastRunDto, MemoryDto, MemoryPageDto } from './contracts';
-import { LearnCard } from './MemoryPage';
+import type { GuidesLastReadDto, HarvestLastRunDto, MemoryDto, MemoryPageDto } from './contracts';
+import { GuidesCard, LearnCard } from './MemoryPage';
 
 const memory: MemoryDto = {
   id: 'm31', kind: 'RULE', title: 'Connector session properties', text: 'When a connector adds a session property, give it a catalog property too.',
@@ -29,7 +29,8 @@ const memory: MemoryDto = {
 };
 const idle: ContextBuildViewDto = { buildRequestSequence: 3, canStart: true, build: null };
 const page = (last: HarvestLastRunDto | null, cursor: number | null = null): MemoryPageDto => ({ memories: [memory], switches: { reviews: true, development: true },
-  guidelines: [], head: null, harvest: { cursor: cursor === null ? null : { number: cursor, closedAt: '2026-10-01T00:00:00Z' }, last }, outcomes: { reviews: [], development: [], growing: [] } });
+  guidelines: [], head: null, harvest: { cursor: cursor === null ? null : { number: cursor, closedAt: '2026-10-01T00:00:00Z' }, last },
+  guides: { last: null, unread: [] }, outcomes: { reviews: [], development: [], growing: [] } });
 const data = (build: ContextBuildViewDto): SpecCheckData => ({ workspaceId: 'w', repository: 'owner/repository', checks: [], build, now: 0,
   model: { label: 'Codex · Sol', blocker: null } });
 const last = (outcome: HarvestLastRunDto['outcome']): HarvestLastRunDto => ({ harvestId: 'h', label: 'Learn from my PRs', startedAt: '2026-10-02T00:00:00Z',
@@ -81,5 +82,41 @@ describe('LearnCard', () => {
     expect(markup).toContain('>Stop</button>');
     expect(markup).not.toContain('Learn from my PRs</button>');
     expect(markup).not.toContain('Learn from one closed pull request');
+  });
+});
+
+describe('GuidesCard', () => {
+  const read = (outcome: GuidesLastReadDto['outcome']): GuidesLastReadDto => ({ guidesId: 'g', startedAt: '2026-10-02T00:00:00Z', endedAt: null,
+    files: ['AGENTS.md', 'CONTRIBUTING.md'], saved: ['m31'], removed: 2, outcome });
+  const guides = (last: GuidesLastReadDto | null, unread: string[], build: ContextBuildViewDto = idle) => renderToStaticMarkup(<GuidesCard
+    page={{ ...page(null), guides: { last, unread } }} data={data(build)} busy={false} onRead={() => {}} onStop={() => {}} onDelete={() => {}} onOpen={() => {}} />);
+
+  it('lists the guide files a read would read and offers Read guides', () => {
+    const markup = guides(null, ['AGENTS.md', 'CONTRIBUTING.md', 'doc/developers/contributing.rst', 'pyproject.toml']);
+    expect(markup).toContain('4 guide files new or changed since the last read: AGENTS.md, CONTRIBUTING.md, doc/developers/contributing.rst, +1 more');
+    expect(markup).toContain('Read guides</button>');
+    expect(markup).toContain('Starts 1 run · saves conventions as specs and commands as recipes · Codex · Sol');
+    expect(guides(null, [])).toContain('No contributor guide, agent instructions or lint and test configuration found');
+  });
+
+  it('shows what the last read saved and deleted, or that it did not finish', () => {
+    const markup = guides(read('DONE'), []);
+    expect(markup).toContain('Every guide file at the monitored head has been read.');
+    expect(markup).toContain('Read 2 guide files');
+    expect(markup).toContain(' · 1 saved');
+    expect(markup).toContain(' · 2 earlier ones deleted');
+    expect(markup).toContain('>Connector session properties</button>');
+    expect(guides(read('FAILED'), ['AGENTS.md'])).toContain('The last read did not finish');
+  });
+
+  it('follows a running read with its activity and Stop', () => {
+    const running: ContextBuildViewDto = { buildRequestSequence: 4, canStart: false, build: { kind: 'GUIDES', requestKey: 'k', taskId: 'task', checkId: 'g',
+      task: null, activeTurn: { cancellationRequestedAt: null }, pendingApprovals: 0, outcome: 'RUNNING', detail: null,
+      activity: [{ at: '2026-10-02T00:00:00Z', text: 'Saved 12 memories from the guides', tone: 'DONE' }] } };
+    const markup = guides(read('RUNNING'), [], running);
+    expect(markup).toContain('Reading 2 guide files');
+    expect(markup).toContain('Saved 12 memories from the guides');
+    expect(markup).toContain('>Stop</button>');
+    expect(markup).not.toContain('Read guides</button>');
   });
 });

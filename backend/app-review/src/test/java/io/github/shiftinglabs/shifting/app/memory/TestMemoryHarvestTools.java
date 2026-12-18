@@ -18,6 +18,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.codej.Tool;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskDefaults;
@@ -45,6 +46,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
@@ -174,7 +176,7 @@ class TestMemoryHarvestTools
         ReviewBridge bridge = tools.bridge(TASK.toString()).orElseThrow();
         JsonNode first = call(bridge, "repository_context_harvest_threads", "{}");
         assertThat(first.path("memories").findParents("id").stream().filter(memory -> memory.path("yours").booleanValue()).map(memory -> memory.path("id").asText()))
-                .containsExactlyInAnyOrder("m12", "m14");
+                .containsExactlyInAnyOrder("m12", "m13", "m14");
 
         assertThat(replace(bridge, "m12", "c1").path("activityLine").asText()).isEqualTo("Flagged m12 for you · it is yours");
         assertThat(replace(bridge, "m13", "c1").path("activityLine").asText()).isEqualTo("Flagged m13 for you · it is a spec");
@@ -254,6 +256,49 @@ class TestMemoryHarvestTools
     {
         return call(bridge, "repository_context_harvest_save", "{\"action\":\"REPLACE\",\"id\":\"" + id + "\",\"title\":\"Property docs\","
                 + "\"text\":\"Document properties on the connector page.\",\"sources\":[\"" + source + "\"]}");
+    }
+
+    @Test
+    void aGuidesReadSavesSpecsAndRecipesCitingOnlyItsFilesUpToItsLimit()
+            throws Exception
+    {
+        store.save(Optional.empty(), guides(ImmutableMap.of()));
+        ReviewBridge bridge = tools.bridge(TASK.toString()).orElseThrow();
+        assertThat(bridge.tools()).extracting(Tool::name).containsExactly("repository_context_guides_save");
+
+        JsonNode answer = call(bridge, "repository_context_guides_save", "{\"memories\":["
+                + "{\"kind\":\"SPEC\",\"title\":\"Changelog fragments\",\"text\":\"Every user-facing change adds a fragment.\",\"path\":\"CONTRIBUTING.md\","
+                + "\"section\":\"Changelog\",\"quote\":\"Add a changelog fragment.\"},"
+                + "{\"kind\":\"RECIPE\",\"title\":\"Run the tests\",\"text\":\"Run pytest -q.\",\"path\":\"README.md\",\"quote\":\"pytest\"},"
+                + "{\"kind\":\"RULE\",\"title\":\"Rule\",\"text\":\"Text.\",\"path\":\"CONTRIBUTING.md\",\"quote\":\"Words\"}]}");
+        JsonNode results = answer.path("results");
+        String id = results.get(0).path("id").asText();
+        assertThat(results.get(1).path("error").asText()).isEqualTo("path: README.md is not a file of this read");
+        assertThat(results.get(2).path("error").asText()).isEqualTo("kind: use SPEC or RECIPE");
+        assertThat(answer.path("activityLine").asText()).isEqualTo("Saved 1 memory from the guides");
+        Memory memory = memories.get(WORKSPACE, id);
+        assertThat(memory.kind()).isEqualTo(Memory.Kind.SPEC);
+        assertThat(memory.origin()).isEqualTo(new Memory.Origin(false, MemoryGuides.ORIGIN, Optional.of(TASK.toString())));
+        assertThat(memory.sources()).singleElement().satisfies(source -> {
+            assertThat(source.url()).hasValue("https://github.com/owner/repository/blob/" + "a".repeat(40) + "/CONTRIBUTING.md");
+            assertThat(source.section()).hasValue("Changelog");
+        });
+        assertThat(MemoryGuides.guidePath(memory, "owner/repository")).hasValue("CONTRIBUTING.md");
+        assertThat(current().capture().attempts()).containsKey(MemoryHarvestTools.GUIDE_SAVED + id);
+
+        store.save(Optional.of(current()), guides(IntStream.range(0, MemoryHarvestTools.MAX_GUIDE_SAVES).boxed()
+                .collect(ImmutableMap.toImmutableMap(number -> MemoryHarvestTools.GUIDE_SAVED + "m" + (100 + number), number -> "1"))));
+        assertThat(call(bridge, "repository_context_guides_save", "{\"memories\":[{\"kind\":\"SPEC\",\"title\":\"One more\",\"text\":\"Text.\","
+                + "\"path\":\"CONTRIBUTING.md\",\"quote\":\"Words\"}]}").path("results").get(0).path("error").asText()).isEqualTo("this read has saved 60 memories, its limit");
+    }
+
+    private static ContextBuild guides(Map<String, String> attempts)
+    {
+        ContextBuild harvest = build(1);
+        return new ContextBuild(harvest.sequence(), harvest.requestKey(), harvest.requestDigest(), WORKSPACE, TASK.toString(), harvest.physicalRepository(), 1,
+                harvest.repository(), harvest.baselineSha(), harvest.branch(), harvest.laneId(), harvest.defaults(), harvest.requestedAt(),
+                new ContextBuild.Capture(attempts, ImmutableList.of(), ImmutableList.of()),
+                new ContextBuild.Guides("guides-1", ImmutableList.of(new ContextBuild.GuideFile("CONTRIBUTING.md", "b".repeat(40), 100))));
     }
 
     private JsonNode call(ReviewBridge bridge, String name, String arguments)

@@ -38,7 +38,7 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * What the Memory page shows: the memories with the scope paths gone from the monitored branch head, the switches, the guideline files
- * every turn reads, and the outcome notes reviews and development tasks get. Local reads only; a read that fails leaves its part empty.
+ * every turn reads, the guides reads, and the outcome notes reviews and development tasks get. Local reads only; a read that fails leaves its part empty.
  */
 @Component
 public class MemoryPageReader
@@ -53,12 +53,13 @@ public class MemoryPageReader
     private final GitCommandRunner git;
     private final RepositoryGuidelineReader guidelines;
     private final MemoryHarvestService harvests;
+    private final MemoryGuides guides;
     private final FindingOutcomes findings;
     private final ChangeOutcomes changes;
     private final GrowthNotes growth;
 
     public MemoryPageReader(MemoryService memories, ContextBuildService builds, WorkspaceRepositoryService workspaces, GitCommandRunner git,
-            RepositoryGuidelineReader guidelines, MemoryHarvestService harvests, FindingOutcomes findings, ChangeOutcomes changes, GrowthNotes growth)
+            RepositoryGuidelineReader guidelines, MemoryHarvestService harvests, MemoryGuides guides, FindingOutcomes findings, ChangeOutcomes changes, GrowthNotes growth)
     {
         this.memories = requireNonNull(memories, "memories is null");
         this.builds = requireNonNull(builds, "builds is null");
@@ -66,6 +67,7 @@ public class MemoryPageReader
         this.git = requireNonNull(git, "git is null");
         this.guidelines = requireNonNull(guidelines, "guidelines is null");
         this.harvests = requireNonNull(harvests, "harvests is null");
+        this.guides = requireNonNull(guides, "guides is null");
         this.findings = requireNonNull(findings, "findings is null");
         this.changes = requireNonNull(changes, "changes is null");
         this.growth = requireNonNull(growth, "growth is null");
@@ -77,6 +79,7 @@ public class MemoryPageReader
         Optional<String> head = builds.baseline(workspaceId).map(ContextBaseline::sha);
         Set<String> missing = ImmutableSet.of();
         List<GuidelineView> files = ImmutableList.of();
+        List<String> unread = ImmutableList.of();
         if (head.isPresent()) {
             try {
                 WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(workspaceId);
@@ -85,6 +88,7 @@ public class MemoryPageReader
                 files = guidelines.files(workspace.repository(), head.orElseThrow()).stream()
                         .map(file -> new GuidelineView(file.path(), file.bytes(), file.cut(), blob + file.path()))
                         .collect(toImmutableList());
+                unread = guides.unread(workspaceId, workspace.repository(), head.orElseThrow());
             }
             catch (RuntimeException failure) {
                 log.warn("The Memory page of workspace {} shows no scope checks or guidelines", workspaceId, failure);
@@ -94,6 +98,7 @@ public class MemoryPageReader
         MemoryHarvestService.HarvestState harvest = harvests.state(workspaceId);
         return new MemoryPage(list.stream().map(memory -> new Entry(memory, memory.scope().stream().filter(gone::contains).collect(toImmutableList())))
                 .collect(toImmutableList()), memories.switches(workspaceId), files, head, new HarvestView(harvest.cursor(), harvest.last()),
+                new GuidesView(guides.state(workspaceId).last(), unread),
                 new Outcomes(notes(workspaceId, findings::notes), notes(workspaceId, changes::notes), notes(workspaceId, growth::notes)));
     }
 
@@ -132,7 +137,7 @@ public class MemoryPageReader
 
     /** The page's memories in their stored order, newest first, and the outcome notes reviews and development tasks get. */
     public record MemoryPage(List<Entry> memories, MemorySwitches switches, List<GuidelineView> guidelines, Optional<String> head, HarvestView harvest,
-            Outcomes outcomes)
+            GuidesView guides, Outcomes outcomes)
     {
         public MemoryPage
         {
@@ -141,6 +146,7 @@ public class MemoryPageReader
             guidelines = ImmutableList.copyOf(guidelines);
             requireNonNull(head, "head is null");
             requireNonNull(harvest, "harvest is null");
+            requireNonNull(guides, "guides is null");
             requireNonNull(outcomes, "outcomes is null");
         }
     }
@@ -163,6 +169,16 @@ public class MemoryPageReader
         {
             requireNonNull(cursor, "cursor is null");
             requireNonNull(last, "last is null");
+        }
+    }
+
+    /** The latest guides read, and the guide files at the monitored head that a read would read now. */
+    public record GuidesView(Optional<MemoryGuides.LastRead> last, List<String> unread)
+    {
+        public GuidesView
+        {
+            requireNonNull(last, "last is null");
+            unread = ImmutableList.copyOf(unread);
         }
     }
 

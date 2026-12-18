@@ -105,8 +105,8 @@ import {
   parseStartContextSpecCheckRequest,
 } from './repository-context/contracts';
 import {
-  parseMemoryHarvestStarted, parseMemoryId, parseMemoryPage, parseMemoryPullQuery, parseMemoryPulls, parseMemorySwitches, parseMemoryText, parseMemoryTitle,
-  parseMemoryVersion, parseOutcomeHide, parseStartMemoryHarvestRequest,
+  parseMemoryGuidesRead, parseMemoryHarvestStarted, parseMemoryId, parseMemoryPage, parseMemoryPullQuery, parseMemoryPulls, parseMemorySwitches, parseMemoryText,
+  parseMemoryTitle, parseMemoryVersion, parseOutcomeHide, parseStartMemoryGuidesRequest, parseStartMemoryHarvestRequest,
 } from './memory/contracts';
 import { parseMarkReplayRequest, parseReplay, parseReplayId, parseReplays, parseStartReplayRequest } from './memory/replays';
 import {
@@ -2080,6 +2080,8 @@ function registerIpc(): void {
     backendJson(memoryUrl(workspaceId, '/outcomes'), jsonInit('PUT', parseOutcomeHide(key, hidden))).then(parseMemoryPage));
   ipcMain.handle('memory:harvest', (_event, workspaceId: string, request: unknown) =>
     backendJson(memoryUrl(workspaceId, '/harvest'), jsonInit('POST', parseStartMemoryHarvestRequest(request))).then(value => parseMemoryHarvestStarted(value, workspaceId)));
+  ipcMain.handle('memory:guides', (_event, workspaceId: string, request: unknown) =>
+    backendJson(memoryUrl(workspaceId, '/guides'), jsonInit('POST', parseStartMemoryGuidesRequest(request))).then(value => parseMemoryGuidesRead(value, workspaceId)));
   ipcMain.handle('memory:pulls', (_event, workspaceId: string, query: unknown) =>
     backendJson(memoryUrl(workspaceId, `/pulls?${new URLSearchParams({ q: parseMemoryPullQuery(query) })}`)).then(parseMemoryPulls));
   const replayUrl = (path = '') => `${backendBase()}/api/agent-review/replays${path}`;

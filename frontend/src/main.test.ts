@@ -867,7 +867,7 @@ it('routes memory reads and the user’s changes, refusing a forged memory id be
     origin: { user: false, description: 'Learn from my PRs', taskId: 'task' }, version: 1, previous: null, delivered: 3, cited: 1, reports: [],
     createdAt: '2026-10-02T00:00:00Z', updatedAt: '2026-10-02T00:00:00Z' };
   const page: Record<string, unknown> = { memories: [{ memory, missingScope: [] }], switches: { reviews: true, development: true }, guidelines: [], head: 'a'.repeat(40),
-    harvest: { cursor: null, last: null }, outcomes: { reviews: [], development: [], growing: [] } };
+    harvest: { cursor: null, last: null }, guides: { last: null, unread: [] }, outcomes: { reviews: [], development: [], growing: [] } };
   const fetch = vi.fn(async () => new Response(JSON.stringify(page)));
   vi.stubGlobal('fetch', fetch);
   const base = 'http://127.0.0.1:9527/api/workspaces/workspace%2Fone/memory';
@@ -895,6 +895,10 @@ it('routes memory reads and the user’s changes, refusing a forged memory id be
   await expect(desktop.handlers.get('memory:harvest')?.({}, 'workspace/one', harvest))
     .resolves.toEqual({ started: true, pulls: 1, threads: 3, view: { buildRequestSequence: 5, canStart: false, build: null } });
   expect(fetch).toHaveBeenLastCalledWith(base + '/harvest', expect.objectContaining({ method: 'POST', body: JSON.stringify(harvest) }));
+  fetch.mockImplementation(async () => new Response(JSON.stringify({ started: true, files: 3, removed: 1, view: { buildRequestSequence: 6, canStart: false, build: null } })));
+  await expect(desktop.handlers.get('memory:guides')?.({}, 'workspace/one', { requestKey: 'guides', expectedBuildSequence: 5 }))
+    .resolves.toEqual({ started: true, files: 3, removed: 1, view: { buildRequestSequence: 6, canStart: false, build: null } });
+  expect(fetch).toHaveBeenLastCalledWith(base + '/guides', expect.objectContaining({ method: 'POST', body: JSON.stringify({ requestKey: 'guides', expectedBuildSequence: 5 }) }));
   const pull = { number: 452, title: 'Fix checkpoint write', closedAt: '2026-09-20T00:00:00Z', merged: true };
   fetch.mockImplementation(async () => new Response(JSON.stringify([pull])));
   await expect(desktop.handlers.get('memory:pulls')?.({}, 'workspace/one', 'checkpoint & null')).resolves.toEqual([pull]);
@@ -902,6 +906,8 @@ it('routes memory reads and the user’s changes, refusing a forged memory id be
   fetch.mockClear();
   expect(() => desktop.handlers.get('memory:pulls')?.({}, 'workspace/one', 'x'.repeat(201))).toThrow('Malformed pull request search');
   expect(() => desktop.handlers.get('memory:harvest')?.({}, 'workspace/one', { ...harvest, repo: null })).toThrow('Malformed harvest request');
+  expect(() => desktop.handlers.get('memory:guides')?.({}, 'workspace/one', { requestKey: 'guides', expectedBuildSequence: 5, pull: 1 }))
+    .toThrow('Malformed guides request: pull');
   expect(() => desktop.handlers.get('memory:delete')?.({}, 'workspace/one', '../m12')).toThrow('Malformed memory id');
   expect(() => desktop.handlers.get('memory:outcome')?.({}, 'workspace/one', 'findings:low:CHANGE', 'yes')).toThrow('Malformed outcome note hidden');
   expect(() => desktop.handlers.get('memory:edit')?.({}, 'workspace/one', 'm12', 0, 'Title', 'Text')).toThrow('Malformed memory version');

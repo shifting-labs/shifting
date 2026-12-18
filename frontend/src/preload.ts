@@ -625,6 +625,7 @@ const bridge: Bridge = {
   saveMemorySwitches: invoke('memory:switches'),
   hideMemoryOutcome: invoke('memory:outcome'),
   startMemoryHarvest: invoke('memory:harvest'),
+  readMemoryGuides: invoke('memory:guides'),
   searchMemoryPulls: invoke('memory:pulls'),
   listReviewReplays: invoke('replay:list'),
   startReviewReplay: invoke('replay:start'),

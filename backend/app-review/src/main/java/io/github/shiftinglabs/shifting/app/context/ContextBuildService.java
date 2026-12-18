@@ -46,6 +46,7 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.app.agent.runtime.WorkflowAgentTasks;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
+import io.github.shiftinglabs.shifting.app.memory.MemoryGuides;
 import io.github.shiftinglabs.shifting.app.memory.MemoryHarvestService;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelSetting;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelType;
@@ -76,7 +77,7 @@ import static java.util.Objects.requireNonNull;
 /**
  * Runs one explicitly requested restricted run at a time per workspace using the existing agent lifecycle: a spec check, its planning
  * turn and then each reproduction as a new turn of the same task, starting from a worktree without the earlier turn's test; a memory
- * harvest, one turn over the maintainer threads it was given.
+ * harvest, one turn over the maintainer threads it was given; a guides read, one turn over the guide files it was given.
  */
 @Service
 public class ContextBuildService
@@ -101,6 +102,7 @@ public class ContextBuildService
     private final WorktreeService worktrees;
     private final ObjectProvider<ContextBuildCoordinator> coordinator;
     private final ObjectProvider<MemoryHarvestService> harvests;
+    private final ObjectProvider<MemoryGuides> guides;
     private final GitCommandRunner git;
     private final ObjectMapper mapper;
     private final Clock clock;
@@ -110,7 +112,8 @@ public class ContextBuildService
             ContextBuildStore builds, WorkspaceRepositoryService workspaces, ModelSettingsService models, WorkspaceHostingService hosting,
             LaneAgents lanes, AgentTaskService tasks, AgentTaskStore taskStore, AgentTurnService turns, AgentTurnStore turnStore,
             AgentCompletionService completions, AgentApprovalService approvals, ContextSpecCheckStore checks, WorktreeService worktrees,
-            ObjectProvider<ContextBuildCoordinator> coordinator, ObjectProvider<MemoryHarvestService> harvests, GitCommandRunner git, ObjectMapper mapper, Clock clock)
+            ObjectProvider<ContextBuildCoordinator> coordinator, ObjectProvider<MemoryHarvestService> harvests, ObjectProvider<MemoryGuides> guides, GitCommandRunner git,
+            ObjectMapper mapper, Clock clock)
     {
         this.builds = requireNonNull(builds, "builds is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
@@ -127,6 +130,7 @@ public class ContextBuildService
         this.worktrees = requireNonNull(worktrees, "worktrees is null");
         this.coordinator = requireNonNull(coordinator, "coordinator is null");
         this.harvests = requireNonNull(harvests, "harvests is null");
+        this.guides = requireNonNull(guides, "guides is null");
         this.git = requireNonNull(git, "git is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
@@ -151,6 +155,12 @@ public class ContextBuildService
     public ContextBuildView harvest(String workspaceId, ContextBuildRequest request, String baselineSha, ContextBuild.Harvest harvest)
     {
         return run(workspaceId, request, baselineSha, harvest);
+    }
+
+    /** One turn over the guide files it carries, at the monitored head. It never continues an earlier task. */
+    public ContextBuildView guides(String workspaceId, ContextBuildRequest request, String baselineSha, ContextBuild.Guides guides)
+    {
+        return run(workspaceId, request, baselineSha, guides);
     }
 
     private ContextBuildView run(String workspaceId, ContextBuildRequest request, String baselineSha, ContextBuild.Work work)
@@ -185,6 +195,7 @@ public class ContextBuildService
             String title = (switch (work) {
                 case ContextBuild.Check ignored -> "Check ";
                 case ContextBuild.Harvest ignored -> "Learn from ";
+                case ContextBuild.Guides ignored -> "Read the guides of ";
             }) + workspace.monitoredRepository().fullName();
             String branch = continued.map(ContextBuild::branch).orElseGet(() -> TaskBranches.generate(id, hosting.viewerLogin(workspaceId)
                     .orElseThrow(() -> new AgentUnavailableException("Select a hosting account for this workspace")), title));
@@ -320,23 +331,21 @@ public class ContextBuildService
                     if (kept.isEmpty() && completed && (!(build.work() instanceof ContextBuild.Check) || build.capture().attempts().containsKey(CHECKED))) {
                         String reason = switch (build.work()) {
                             case ContextBuild.Harvest ignored -> "The harvest finished; Memory keeps what it saved.";
+                            case ContextBuild.Guides ignored -> "The guides read finished; Memory keeps what it saved.";
                             case ContextBuild.Check ignored -> "The spec check finished; its report keeps the results.";
                         };
                         completions.complete(new CompleteAgentTaskCommand(task.orElseThrow().id(), Optional.of(reason)));
-                        if (build.work() instanceof ContextBuild.Harvest) {
-                            harvests.getObject().finish(build, true);
-                        }
+                        finish(build, true);
                     }
                     else {
                         String reason = kept.orElseGet(() -> (switch (build.work()) {
                             case ContextBuild.Harvest ignored -> "The harvest turn did not finish.";
+                            case ContextBuild.Guides ignored -> "The guides read did not finish.";
                             case ContextBuild.Check ignored -> "The check turn ended without saving its result.";
                         }) + turn.map(value -> " Turn outcome: " + value.state()).orElse(" No turn was accepted."));
                         recordGap(workspaceId, taskId, reason);
                         completions.abandon(task.orElseThrow().id(), reason);
-                        if (build.work() instanceof ContextBuild.Harvest) {
-                            harvests.getObject().finish(build, false);
-                        }
+                        finish(build, false);
                     }
                 }
                 completions.cleanupWorktree(task.orElseThrow().id());
@@ -347,6 +356,16 @@ public class ContextBuildService
                 log.debug("Spec check task {} remains available for recovery: {}", taskId, failure.toString());
             }
         });
+    }
+
+    /** Settles what a harvest or a guides read keeps once its run ends; a spec check settles through its own tools. */
+    private void finish(ContextBuild build, boolean completed)
+    {
+        switch (build.work()) {
+            case ContextBuild.Harvest ignored -> harvests.getObject().finish(build, completed);
+            case ContextBuild.Guides ignored -> guides.getObject().finish(build, completed);
+            case ContextBuild.Check ignored -> {}
+        }
     }
 
     /** A spec check reproduces its next candidate as a new turn of this task. */
@@ -430,6 +449,7 @@ public class ContextBuildService
             String kind = switch (value.work()) {
                 case ContextBuild.Check ignored -> "CHECK";
                 case ContextBuild.Harvest ignored -> "HARVEST";
+                case ContextBuild.Guides ignored -> "GUIDES";
             };
             return new BuildView(kind, value.requestKey(), value.taskId(), value.workId(), task.map(TaskView::of), active.map(TurnView::of),
                     active.map(turn -> approvals.listPending(turn.id()).size()).orElse(0), outcome, detail, value.capture().activity());
@@ -482,6 +502,7 @@ public class ContextBuildService
     {
         return switch (build.work()) {
             case ContextBuild.Harvest ignored -> MemoryHarvestService.prompt(build);
+            case ContextBuild.Guides ignored -> MemoryGuides.prompt(build);
             case ContextBuild.Check check -> checkPrompt(build, check);
         };
     }
@@ -542,8 +563,8 @@ public class ContextBuildService
     /**
      * What the page needs to follow the current run and to offer its recovery actions.
      *
-     * @param kind CHECK for a spec check turn, HARVEST for a memory harvest
-     * @param checkId the spec check's or the harvest's id
+     * @param kind CHECK for a spec check turn, HARVEST for a memory harvest, GUIDES for a guides read
+     * @param checkId the spec check's, the harvest's or the guides read's id
      */
     public record BuildView(String kind, String requestKey, String taskId, String checkId, Optional<TaskView> task, Optional<TurnView> activeTurn, int pendingApprovals,
             Outcome outcome, Optional<String> detail, List<ContextBuild.Activity> activity)

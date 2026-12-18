@@ -32,6 +32,12 @@ export type HarvestLastRunDto = {
   harvestId: string; label: string; startedAt: string; endedAt: string | null; pulls: number; threads: number; saved: string[]; seenAgain: number;
   replaced: number; flagged: number; refused: number; retired: string[]; outcome: 'RUNNING' | 'DONE' | 'FULL' | 'FAILED' | 'NOTHING';
 };
+/** The latest guides read: the guide files it read, the memories it saved, and how many it deleted because their file changed or went. */
+export type GuidesLastReadDto = {
+  guidesId: string; startedAt: string; endedAt: string | null; files: string[]; saved: string[]; removed: number; outcome: 'RUNNING' | 'DONE' | 'FAILED' | 'NOTHING';
+};
+/** The latest guides read, and the guide files at the monitored head that a read would read now. */
+export type MemoryGuidesDto = { last: GuidesLastReadDto | null; unread: string[] };
 /** How far Learn from my PRs has read, and the latest harvest. */
 export type MemoryHarvestDto = { cursor: { number: number; closedAt: string } | null; last: HarvestLastRunDto | null };
 /**
@@ -55,12 +61,17 @@ export type ChangeNoteDto = {
 export type GrowthNoteDto = { key: string; area: string; how: string; hidden: boolean };
 export type MemoryOutcomesDto = { reviews: OutcomeNoteDto[]; development: ChangeNoteDto[]; growing: GrowthNoteDto[] };
 export type MemoryPageDto = {
-  memories: MemoryDto[]; switches: MemorySwitchesDto; guidelines: GuidelineFileDto[]; head: string | null; harvest: MemoryHarvestDto; outcomes: MemoryOutcomesDto;
+  memories: MemoryDto[]; switches: MemorySwitchesDto; guidelines: GuidelineFileDto[]; head: string | null; harvest: MemoryHarvestDto; guides: MemoryGuidesDto;
+  outcomes: MemoryOutcomesDto;
 };
 /** Learn from my PRs, or Learn from this PR with the pull request and its repository. */
 export type StartMemoryHarvestRequest = { requestKey: string; expectedBuildSequence: number; pull: number | null; repo: string | null };
 /** Whether a run started, and how many pull requests and new maintainer threads it found. */
 export type MemoryHarvestStartedDto = { started: boolean; pulls: number; threads: number; view: ContextBuildViewDto };
+/** Read guides: the run reads the guide files new or changed since the last read. */
+export type StartMemoryGuidesRequest = { requestKey: string; expectedBuildSequence: number };
+/** Whether a run started, how many guide files it reads, and how many memories of guide files gone from the head were deleted. */
+export type MemoryGuidesReadDto = { started: boolean; files: number; removed: number; view: ContextBuildViewDto };
 /** A closed pull request of the monitored repository that a typed number or title words named, to learn from. */
 export type MemoryPullDto = { number: number; title: string; closedAt: string; merged: boolean };
 
@@ -126,6 +137,7 @@ export function parseMemoryPage(value: unknown): MemoryPageDto {
     }),
     head: optionalText(item.head),
     harvest: harvest(item.harvest),
+    guides: guides(item.guides),
     outcomes: outcomes(item.outcomes),
   };
 }
@@ -173,6 +185,34 @@ function harvest(value: unknown): MemoryHarvestDto {
       outcome: oneOf(last.outcome, ['RUNNING', 'DONE', 'FULL', 'FAILED', 'NOTHING'], 'harvest outcome'),
     },
   };
+}
+
+function guides(value: unknown): MemoryGuidesDto {
+  const item = object(value, 'guides');
+  const last = item.last == null ? null : object(item.last, 'last guides read');
+  return {
+    last: last === null ? null : {
+      guidesId: text(last.guidesId, 'guides read id'), startedAt: text(last.startedAt, 'guides read start'), endedAt: optionalText(last.endedAt),
+      files: strings(last.files, 'guides read files'), saved: strings(last.saved, 'guides read saves'), removed: count(last.removed, 'guides read removals'),
+      outcome: oneOf(last.outcome, ['RUNNING', 'DONE', 'FAILED', 'NOTHING'], 'guides read outcome'),
+    },
+    unread: strings(item.unread, 'unread guides'),
+  };
+}
+
+export function parseMemoryGuidesRead(value: unknown, workspaceId: string): MemoryGuidesReadDto {
+  const item = object(value, 'guides read');
+  return { started: flag(item.started, 'guides read start'), files: count(item.files, 'guides read files'), removed: count(item.removed, 'guides read removals'),
+    view: parseContextBuildView(item.view, workspaceId) };
+}
+
+export function parseStartMemoryGuidesRequest(value: unknown): StartMemoryGuidesRequest {
+  const item = object(value, 'guides request');
+  for (const key of Object.keys(item)) if (!['requestKey', 'expectedBuildSequence'].includes(key)) throw new Error(`Malformed guides request: ${key}`);
+  const requestKey = text(item.requestKey, 'guides request key');
+  const sequence = count(item.expectedBuildSequence, 'guides request sequence');
+  if (requestKey.trim() === '' || !Number.isSafeInteger(sequence) || sequence < 0) throw new Error('Malformed guides request');
+  return { requestKey, expectedBuildSequence: sequence };
 }
 
 export function parseMemoryHarvestStarted(value: unknown, workspaceId: string): MemoryHarvestStartedDto {

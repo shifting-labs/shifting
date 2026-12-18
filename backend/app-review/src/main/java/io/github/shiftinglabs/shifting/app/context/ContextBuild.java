@@ -35,7 +35,7 @@ import static io.github.shiftinglabs.shifting.core.domain.Checks.isSha;
 import static java.util.Objects.requireNonNull;
 
 /**
- * The workspace's latest restricted run, a spec check turn or a memory harvest, and what its tools recorded; execution state belongs to its
+ * The workspace's latest restricted run, a spec check turn, a memory harvest or a guides read, and what its tools recorded; execution state belongs to its
  * agent task. One run at a time per workspace.
  */
 public record ContextBuild(
@@ -67,6 +67,7 @@ public record ContextBuild(
         return switch (work) {
             case Check check -> check.checkId();
             case Harvest harvest -> harvest.harvestId();
+            case Guides guides -> guides.guidesId();
         };
     }
 
@@ -99,8 +100,9 @@ public record ContextBuild(
     @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "kind")
     @JsonSubTypes({
             @JsonSubTypes.Type(value = Check.class, name = "CHECK"),
-            @JsonSubTypes.Type(value = Harvest.class, name = "HARVEST")})
-    public sealed interface Work permits Check, Harvest {}
+            @JsonSubTypes.Type(value = Harvest.class, name = "HARVEST"),
+            @JsonSubTypes.Type(value = Guides.class, name = "GUIDES")})
+    public sealed interface Work permits Check, Harvest, Guides {}
 
     /**
      * The spec check a turn works for: its planning turn when nothing is being reproduced, otherwise the turn that reproduces one
@@ -150,6 +152,34 @@ public record ContextBuild(
         public HarvestPull pull(int number)
         {
             return pulls.stream().filter(pull -> pull.number() == number).findFirst().orElseThrow();
+        }
+    }
+
+    /** A guides read: the project's guide files that are new or changed since the last read, at the run's baseline. */
+    public record Guides(String guidesId, List<GuideFile> files)
+            implements Work
+    {
+        public Guides
+        {
+            ContextLimits.text(guidesId, "guides id", 100);
+            files = ImmutableList.copyOf(files);
+            checkArgument(!files.isEmpty(), "A guides read reads at least one file");
+        }
+
+        public Optional<GuideFile> file(String path)
+        {
+            return files.stream().filter(file -> file.path().equals(path)).findFirst();
+        }
+    }
+
+    /** A guide file at the run's baseline, with the blob id that tells a later read whether it changed. */
+    public record GuideFile(String path, String blob, long bytes)
+    {
+        public GuideFile
+        {
+            ContextLimits.text(path, "guide path", 300);
+            ContextLimits.text(blob, "guide blob", 64);
+            checkArgument(bytes >= 0, "A file size is not negative");
         }
     }
 

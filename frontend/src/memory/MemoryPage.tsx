@@ -49,7 +49,7 @@ const TABS = [
 ] as const;
 type MemoryTab = typeof TABS[number][0];
 /** What the workspace's one restricted run is called where a message names it. */
-const RUN_NAMES: Record<NonNullable<ContextBuildViewDto['build']>['kind'], string> = { CHECK: 'check', HARVEST: 'harvest' };
+const RUN_NAMES: Record<NonNullable<ContextBuildViewDto['build']>['kind'], string> = { CHECK: 'check', HARVEST: 'harvest', GUIDES: 'guides read' };
 type Drawer = { kind: 'spec'; directory: string | null } | { kind: 'memory'; id: string } | { kind: 'replay'; id: string };
 
 /**
@@ -212,6 +212,14 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
     const what = pull === null ? plural(started.pulls, 'pull request') : `#${pull}`;
     say(started.started ? `Learning from ${what} · ${plural(started.threads, 'maintainer thread')} to read` : `No new maintainer threads in ${what}`);
   });
+  const readGuides = (): void => void perform(async () => {
+    const read = await window.bridge.readMemoryGuides(workspaceId, { requestKey: crypto.randomUUID(), expectedBuildSequence: build.buildRequestSequence });
+    if (!mounted.current) return;
+    setBuild(read.view);
+    await load();
+    say(read.started ? `Reading ${plural(read.files, 'guide file')} · conventions become specs, commands recipes`
+      : read.removed > 0 ? `No guide changed · ${plural(read.removed, 'memory', 'memories')} of removed guides deleted` : 'No guide changed since the last read');
+  });
   const saveSwitches = (next: { reviews: boolean; development: boolean }) =>
     change(() => window.bridge.saveMemorySwitches(workspaceId, next), () => say(next.reviews || next.development ? 'Memory switches saved' : 'Agents get no memory now'));
   const outcomeCount = page.outcomes.reviews.length + page.outcomes.development.length + page.outcomes.growing.length;
@@ -263,7 +271,7 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
                 event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
               }}>
               {label}{(counts[id] ?? 0) > 0 && <span className="mem-page-tab__count">{counts[id]}</span>}
-              {((id === 'learn' && run?.kind === 'HARVEST' && run.outcome === 'RUNNING')
+              {((id === 'learn' && run?.kind === 'HARVEST' && run.outcome === 'RUNNING') || (id === 'guidelines' && run?.kind === 'GUIDES' && run.outcome === 'RUNNING')
                 || (id === 'specs' && activeCheck(checks) !== null) || (id === 'replays' && replays.some(replayRunning)))
                 && <span aria-label="Running"><Spinner size={12} /></span>}
             </button>)}
@@ -427,6 +435,9 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
           {tab === 'replays' && <ReplaysSection replays={replays} now={now} onOpen={id => open({ kind: 'replay', id })} />}
 
           {tab === 'guidelines' && <section className="mem-section" aria-label="Guidelines">
+            <GuidesCard page={page} data={data} busy={busy} onRead={readGuides} onStop={actions.stop}
+              onDelete={id => change(() => window.bridge.deleteMemory(workspaceId, id), () => say('Memory deleted', id))}
+              onOpen={id => open({ kind: 'memory', id })} />
             <h2 className="mem-section__title">Guidelines · {plural(page.guidelines.length, 'file')}</h2>
             <div className="mem-muted">Every agent turn gets these files as reference data, read from the commit it starts at; reviews read their base branch.
               Reviews also read the CLAUDE.md or AGENTS.md beside the paths they change.</div>
@@ -628,9 +639,64 @@ function LastRun({ last, saved, busy, onDelete, onOpen }: {
     {last.outcome === 'FULL' && <div className="mem-warn">Memory is full: {plural(last.refused, 'ask')} not saved, and no rule is left that Learn may
       retire. Delete memories you no longer need; the next run reads those threads again.</div>}
     {last.retired.length > 0 && <div className="mem-muted">Retired to make room: {last.retired.join('; ')}</div>}
-    {saved.length > 0 && <div className="mem-box mem-learn__saved">{saved.map(memory => <div className="mem-learn__item" key={memory.id}>
-      <button type="button" className="mem-learn__text" onClick={() => onOpen(memory.id)}>{memory.title}</button>
-      <button type="button" className="rcp-link mem-learn__delete" disabled={busy} onClick={() => onDelete(memory.id)}>Delete</button>
-    </div>)}</div>}
+    <SavedList saved={saved} busy={busy} onDelete={onDelete} onOpen={onOpen} />
+  </div>;
+}
+
+/** What a run saved, each opening its memory, with Delete. */
+function SavedList({ saved, busy, onDelete, onOpen }: { saved: MemoryDto[]; busy: boolean; onDelete: (id: string) => void; onOpen: (id: string) => void }) {
+  if (saved.length === 0) return null;
+  return <div className="mem-box mem-learn__saved">{saved.map(memory => <div className="mem-learn__item" key={memory.id}>
+    <button type="button" className="mem-learn__text" onClick={() => onOpen(memory.id)}>{memory.title}</button>
+    <button type="button" className="rcp-link mem-learn__delete" disabled={busy} onClick={() => onDelete(memory.id)}>Delete</button>
+  </div>)}</div>;
+}
+
+/**
+ * Read guides: the guide files new or changed since the last read, the run that reads them, and what the last read saved. A read keeps
+ * the conventions as specs and the commands and test layout as recipes, and replaces what earlier reads saved from the files it reads.
+ */
+export function GuidesCard({ page, data, busy, onRead, onStop, onDelete, onOpen }: {
+  page: MemoryPageDto; data: SpecCheckData; busy: boolean; onRead: () => void; onStop: (taskId: string) => void; onDelete: (id: string) => void;
+  onOpen: (id: string) => void;
+}) {
+  const availability = useAgentAvailability(data.workspaceId);
+  const run = data.build.build;
+  const { last, unread } = page.guides;
+  const blocked = data.model.blocker !== null;
+  if (run !== null && run.kind === 'GUIDES' && run.outcome === 'RUNNING') {
+    return <div className="mem-learn" role="group" aria-label="Read guides">
+      <span className="mem-learn__icon"><BookOpen size={16} aria-hidden="true" /></span>
+      <div className="mem-learn__main">
+        <div className="mem-learn__title"><Spinner size={14} />Reading {plural(last?.files.length ?? 0, 'guide file')}</div>
+        {run.activity.length > 0 && <div className="rcp-feed">{run.activity.slice(-3).map((line, index) =>
+          <div className={`rcp-feed__line rcp-tone--${line.tone === 'FAILED' ? 'red' : 'green'}`} key={index}>
+            <span className="rcp-feed__mark">{line.tone === 'FAILED' ? <X size={12} aria-hidden="true" /> : <Check size={12} aria-hidden="true" />}</span><span className="rcp-feed__text">{line.text}</span></div>)}</div>}
+        <div className="rcp-actions"><Button variant="outline" size="sm" type="button" className="text-destructive" disabled={busy || run.activeTurn?.cancellationRequestedAt != null}
+          onClick={() => onStop(run.taskId)}>Stop</Button></div>
+      </div>
+    </div>;
+  }
+  const saved = last?.outcome === 'DONE' ? last.saved.map(id => page.memories.find(memory => memory.id === id)).filter(memory => memory !== undefined) : [];
+  return <div className="mem-learn" role="group" aria-label="Read guides">
+    <span className="mem-learn__icon"><BookOpen size={16} aria-hidden="true" /></span>
+    <div className="mem-learn__main">
+      <div className="mem-learn__title">Read guides into memory</div>
+      <div className="mem-muted">{unread.length === 0
+        ? last === null ? 'No contributor guide, agent instructions or lint and test configuration found at the monitored head.'
+          : 'Every guide file at the monitored head has been read.'
+        : `${plural(unread.length, 'guide file')} new or changed since the last read: ${unread.slice(0, 3).join(', ')}${unread.length > 3 ? `, +${unread.length - 3} more` : ''}`}</div>
+      {last !== null && last.outcome === 'DONE' && <div className="mem-learn__last"><div>Read {plural(last.files.length, 'guide file')}
+        {[`${last.saved.length} saved`, last.removed > 0 ? `${last.removed} earlier ${last.removed === 1 ? 'one' : 'ones'} deleted` : '']
+          .filter(part => part !== '').map(part => <span key={part} className="mem-muted"> · {part}</span>)}</div></div>}
+      {last !== null && last.outcome === 'FAILED' && <div className="mem-learn__last mem-warn">The last read did not finish; what it saved is kept, and the next
+        read reads those files again.</div>}
+      <SavedList saved={saved} busy={busy} onDelete={onDelete} onOpen={onOpen} />
+      {availability.development && <><div className="rcp-actions"><Button size="sm" type="button" disabled={busy || !data.build.canStart || blocked}
+        onClick={onRead}><Icon name="bolt" size={14} />Read guides</Button></div>
+      <RunLine workspaceId={data.workspaceId} blocked={blocked}>{data.model.blocker
+        ?? `Starts 1 run · saves conventions as specs and commands as recipes · ${data.model.label}`}</RunLine></>}
+      {!availability.development && <AgentSetupNotice workspaceId={data.workspaceId} />}
+    </div>
   </div>;
 }
