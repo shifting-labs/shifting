@@ -333,6 +333,7 @@
 .pull-row__state { display: inline-flex; flex: 0 0 auto; margin-top: 1px; color: var(--success-text); }
 .pull-row__state--merged { color: var(--merged-text); }
 .pull-row__state--closed { color: var(--destructive-text); }
+.pull-row__state--draft { color: var(--muted-foreground); }
 .pull-row__labels { display: flex; flex-wrap: wrap; gap: var(--space-1); padding-left: var(--space-6); }
 .pull-row__labels > span:not([data-slot]) { padding: var(--space-0-5) var(--space-2); border-radius: var(--radius-full); background: var(--fill); color: var(--foreground); font-size: var(--font-size-sm); font-weight: 500; }
 .pull-row__stats { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); padding-left: var(--space-6); }
@@ -641,17 +642,17 @@
   .pr-overview__title { flex-wrap: wrap; }
   .pr-overview__title:has(.pr-overview__number > span) .pr-title { flex-basis: 100%; }
 }
-.pr-overview__title button,
+.pr-overview__title :where(button:not(.pr-overview__actions *)),
 .pr-overview__number button,
-.pr-overview__branches button:not(:where(dialog button, [data-slot])) { display: grid; width: 26px; height: 26px; flex: 0 0 auto; place-items: center; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); }
-.pr-overview__title button:hover,
+:is(.pr-overview__branches, .pr-overview__actions) button:not(:where(dialog button, [data-slot])) { display: grid; width: 26px; height: 26px; flex: 0 0 auto; place-items: center; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); }
+.pr-overview__title :where(button:not(.pr-overview__actions *)):hover,
 .pr-overview__number button:hover,
-.pr-overview__branches button:not(:where(dialog button, [data-slot])):hover:not(:disabled) { background: var(--accent); }
-.pr-overview__branches button:not(:where(dialog button, [data-slot])):disabled { opacity: .4; cursor: not-allowed; }
+:is(.pr-overview__branches, .pr-overview__actions) button:not(:where(dialog button, [data-slot])):hover:not(:disabled) { background: var(--accent); }
+:is(.pr-overview__branches, .pr-overview__actions) button:not(:where(dialog button, [data-slot])):disabled { opacity: .4; cursor: not-allowed; }
 .pr-task-message { flex-basis: 100%; font-size: var(--font-size-sm); }
-.pr-overview__branches .pr-epic-link { display: inline-flex; width: auto; min-width: 0; max-width: 260px; gap: var(--space-1); padding: 0 var(--space-2); font-size: var(--font-size-sm); white-space: nowrap; }
+:is(.pr-overview__branches, .pr-overview__actions) .pr-epic-link { display: inline-flex; width: auto; min-width: 0; max-width: 260px; gap: var(--space-1); padding: 0 var(--space-2); font-size: var(--font-size-sm); white-space: nowrap; }
 /* As a button it opens its workspace; the negative margin keeps the avatar on the title's edge under the hover tint. */
-.pr-overview__branches .pr-overview__repo { display: inline-flex; width: auto; height: 32px; min-width: 0; align-items: center; gap: var(--space-2); margin: 0 calc(-1 * var(--space-1-5)); padding: 0 var(--space-1-5); color: inherit; }
+:is(.pr-overview__branches, .pr-overview__state) .pr-overview__repo { display: inline-flex; width: auto; height: 32px; min-width: 0; align-items: center; gap: var(--space-2); margin: 0 calc(-1 * var(--space-1-5)); padding: 0 var(--space-1-5); color: inherit; }
 .pr-epic-link svg { flex: none; }
 .pr-epic-link span, .pr-epic-card__next li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pull-detail__body--overview { container: pr-body / inline-size; }
@@ -659,7 +660,7 @@
 /* Beside a page wide enough to hold it, the card takes the link's place in the margin, level with the description. It widens with
    the margin up to the width of a workspace Home's Today card (today.css), whose frame, header and rows it shares. */
 @container pr-body (min-width: 1480px) {
-  .pr-overview__branches .pr-epic-link { display: none; }
+  :is(.pr-overview__branches, .pr-overview__actions) .pr-epic-link { display: none; }
   .pr-timeline > .pr-epic-card {
     position: absolute; top: 0; left: calc(100% + var(--space-8)); display: grid; box-sizing: border-box; width: min(364px, (100cqi - 100%) / 2 - 48px); gap: var(--space-0-5);
     padding: var(--space-3) var(--space-2-5) var(--space-2-5); border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card);
@@ -1019,8 +1020,8 @@
 .pr-local-review__retry button { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-1) var(--space-2); color: var(--foreground); background: var(--background); }
 
 /* Private threads: a task's own notes with the agent on a GitHub comment, never posted. */
-.pr-overview__branches .pr-private-toggle[aria-pressed="true"] { background: var(--accent); color: var(--success-text); }
-.pr-overview__branches .pr-private-toggle[aria-pressed="true"]:hover { background: var(--accent); }
+:is(.pr-overview__branches, .pr-overview__actions) .pr-private-toggle[aria-pressed="true"] { background: var(--accent); color: var(--success-text); }
+:is(.pr-overview__branches, .pr-overview__actions) .pr-private-toggle[aria-pressed="true"]:hover { background: var(--accent); }
 .pr-private-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .pr-ask-agent { flex: none; height: 24px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--fill); color: var(--foreground); padding: 0 var(--space-2); font: var(--control-font); cursor: pointer; white-space: nowrap; }
 .pr-ask-agent:disabled { opacity: 0.5; cursor: default; }
@@ -1382,16 +1383,38 @@
 :root .pr-overview__title { align-items: flex-start; gap: var(--space-1) var(--space-3); }
 :root .pr-overview__title h1 { font-size: var(--font-size-h3); line-height: 32px; font-weight: var(--font-weight-semibold); overflow-wrap: anywhere; }
 :root .pr-overview__number { gap: var(--space-1); font-size: var(--font-size-xl); font-weight: var(--font-weight-regular); }
+/* A pull request's page as Slate's PullRequestPage: a 28px title, balanced, its number after it in muted regular weight; its actions on the
+   same row; then the state line, which names who merges what into where, and where the work came from. */
+:root .pull-request-overview .pr-overview__title h1 { font-size: var(--font-size-pr-title); line-height: 36px; letter-spacing: -0.025em; text-wrap: balance; }
+.pr-title__number { color: var(--muted-foreground); font-weight: var(--font-weight-regular); }
+.pr-overview__actions { display: flex; flex: none; align-items: center; gap: var(--space-2); padding-top: var(--space-0-5); }
+.pr-overview__state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-3); color: var(--muted-foreground); font-size: var(--ui-font-size); }
+.pr-overview__state code { max-width: 440px; overflow: hidden; border-radius: var(--radius-md); background: var(--muted); color: var(--foreground); padding: var(--space-0-5) var(--space-1-5);
+  font-family: var(--font-mono); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+/* The head branch keeps its copy button beside it; a long name clips at its start, so its distinctive end stays in view. */
+.pr-overview__head { display: inline-flex; min-width: 0; max-width: 100%; align-items: center; gap: var(--space-1); }
+.pr-overview__head code { min-width: 0; direction: rtl; }
+.pr-overview__head > button { display: grid; width: 26px; height: 26px; flex: none; place-items: center; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); }
+.pr-overview__head > button:hover { background: var(--accent); }
+.pr-overview__lineage { margin-top: var(--space-5); }
+/* Where the title would be squeezed beside its actions, the actions take their own line under it. */
+@container pr-header (max-width: 760px) {
+  .pull-request-overview .pr-overview__title { flex-wrap: wrap; }
+  .pull-request-overview .pr-overview__title .pr-title { flex-basis: 100%; }
+}
+.pr-overview__state .pr-overview__repo { height: 26px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--foreground); font: inherit; }
 @container pr-header (max-width: 640px) {
   :root .pr-overview__title h1 { font-size: var(--font-size-h4); line-height: 28px; }
-  .pr-overview__branches .pr-overview__repo > span:last-child {
+  :root .pull-request-overview .pr-overview__title h1 { font-size: var(--font-size-h3); line-height: 32px; }
+  .pr-overview__title { flex-wrap: wrap; }
+  :is(.pr-overview__branches, .pr-overview__state) .pr-overview__repo > span:last-child {
     max-width: 25cqi;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
 }
-:root :is(.pr-overview__title, .pr-overview__number, .pr-overview__branches) > button:not([data-slot]),
+:root :is(.pr-overview__title, .pr-overview__number, .pr-overview__branches, .pr-overview__actions) > button:not([data-slot]),
 :root .pr-overview__title .pr-title__edit {
   width: 32px;
   height: 32px;
@@ -1402,14 +1425,14 @@
 :root .pr-title h1:has(.pr-title__edit) { padding-right: var(--space-10); }
 :root .pr-overview__title .pr-title__edit { margin: 0 calc(-1 * var(--space-10)) 0 var(--space-2); vertical-align: top; }
 :root .pr-overview__title .pr-title-editor button { width: auto; }
-:root :is(.pr-overview__title, .pr-overview__number, .pr-overview__branches) button:not([data-slot], .is-primary):hover:not(:disabled) { background: var(--accent); }
+:root :is(.pr-overview__title, .pr-overview__number, .pr-overview__branches, .pr-overview__actions) button:not([data-slot], .is-primary):hover:not(:disabled) { background: var(--accent); }
 :root .pr-overview__branches { gap: var(--space-2); margin-top: var(--space-3); color: var(--muted-foreground); }
 :root .pr-overview__branches + .pr-overview__branches { margin-top: var(--space-2); }
 :root .pr-overview__branches > button { color: var(--foreground); }
 :root .pr-overview__branches > button[data-variant='default'] { color: var(--primary-foreground); }
 /* As specific as the 32px icon-button rule above, and later, so these labelled buttons keep their words on one line. */
 :root .pr-overview__branches > button:is(.pr-epic-link, .pr-learn) { width: auto; padding: 0 var(--space-2-5); font-size: var(--ui-font-size); }
-:root .pr-overview__branches .pr-private-toggle[aria-pressed='true'] { background: var(--accent); color: var(--foreground); }
+:root :is(.pr-overview__branches, .pr-overview__actions) .pr-private-toggle[aria-pressed='true'] { background: var(--accent); color: var(--foreground); }
 :root .pr-overview__branches code { max-width: 440px; border-radius: var(--radius-md); color: var(--foreground); }
 :root .pr-overview__head-branch { align-items: center; border-radius: var(--radius-md); background: none; }
 :root .pr-overview__head-branch button { width: 28px; height: 28px; border: 0; border-radius: var(--control-radius); }

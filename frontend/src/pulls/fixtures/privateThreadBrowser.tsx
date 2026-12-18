@@ -188,24 +188,25 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     });
 
     await step('The branch-row icon hides and shows private threads, closing the forward card', async () => {
-      const toggle = host.querySelector<HTMLButtonElement>('.pr-overview__branches > .pr-private-toggle');
-      assert(toggle !== null, 'The private threads toggle must sit in the branch row');
-      // Beside the metadata chips it took a line of its own once the labels filled the row.
-      assert(toggle.previousElementSibling?.classList.contains('ml-auto') === true, 'The toggle must start the row\'s right-hand actions');
+      const toggle = host.querySelector<HTMLButtonElement>('.pr-overview__actions > .pr-private-toggle');
+      assert(toggle !== null, 'The private threads toggle must sit with the title\'s actions');
+      assert(toggle.parentElement?.firstElementChild === toggle, 'The toggle must start the title\'s actions');
       host.style.width = '640px';
       try {
         await settle();
-        const state = fixtureElement<HTMLElement>('.pr-overview__branches > [data-slot="state-badge"]', host, 'The state pill is missing');
-        const branch = fixtureElement<HTMLElement>('.pr-overview__head-branch code', host, 'The head branch is missing');
+        const title = fixtureElement<HTMLElement>('.pr-overview__title h1', host, 'The title is missing');
+        const branch = fixtureElement<HTMLElement>('.pr-overview__head code', host, 'The head branch is missing');
+        // In a narrow pane the actions take their own line under the title, still above the state line.
         const toggleTop = toggle.getBoundingClientRect().top;
-        const stateBottom = state.getBoundingClientRect().bottom;
-        assert(toggleTop < stateBottom, `The toggle must stay on the state pill's line (${toggleTop} vs ${stateBottom})`);
+        const stateTop = fixtureElement<HTMLElement>('.pr-overview__state', host, 'The state line is missing').getBoundingClientRect().top;
+        assert(toggleTop >= title.getBoundingClientRect().top && toggleTop < stateTop,
+          `The toggle must stay with the title's actions, above the state line (${toggleTop} vs ${title.getBoundingClientRect().top}–${stateTop})`);
         assert(branch.scrollWidth > branch.clientWidth, `The long head branch must overflow its available width (${branch.scrollWidth} vs ${branch.clientWidth})`);
         for (const width of [560, 760, 860, 1100]) {
           host.style.width = `${width}px`;
           await settle();
-          const row = fixtureElement<HTMLElement>('.pr-overview__branches', host, 'The branch row is missing').getBoundingClientRect();
-          const copy = fixtureElement<HTMLElement>('.pr-overview__head-branch button', host, 'The head branch copy button is missing').getBoundingClientRect();
+          const row = fixtureElement<HTMLElement>('.pr-overview__state', host, 'The state line is missing').getBoundingClientRect();
+          const copy = fixtureElement<HTMLElement>('.pr-overview__head button', host, 'The head branch copy button is missing').getBoundingClientRect();
           assert(copy.right <= row.right + 1 && copy.left >= branch.getBoundingClientRect().right - 1,
             `A long head branch must stay inside its row at ${width}px (${branch.getBoundingClientRect().right}, ${copy.right} vs ${row.right})`);
         }

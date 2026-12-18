@@ -138,8 +138,8 @@
 .mem-pull__title { flex: 1; min-width: 0; line-height: 1.45; color: var(--foreground); overflow-wrap: anywhere; }
 
 /* Learn from this PR, beside the pull request page's icon buttons. */
-.pr-overview__branches .pr-learn { display: inline-flex; width: auto; gap: var(--space-1); align-items: center; padding: 0 var(--space-2); color: var(--muted-foreground); font-size: var(--ui-font-size); }
-.pr-overview__branches .pr-learn svg { color: var(--warning-text); }
+:is(.pr-overview__branches, .pr-overview__actions) .pr-learn { display: inline-flex; width: auto; gap: var(--space-1); align-items: center; padding: 0 var(--space-2); color: var(--muted-foreground); font-size: var(--ui-font-size); }
+:is(.pr-overview__branches, .pr-overview__actions) .pr-learn svg { color: var(--warning-text); }
 
 /* Replays: one row per replay, and the drawer that sets the maintainers' comments beside both reviews. */
 .mem-replay { display: flex; width: 100%; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 0; background: var(--background); color: inherit; text-align: left;

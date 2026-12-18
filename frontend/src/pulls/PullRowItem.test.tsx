@@ -25,6 +25,7 @@ const row: PullRow = {
   author: 'someone-else',
   time: '1h',
   kind: 'open',
+  draft: false,
   labels: [],
   labelColors: null,
   status: 'failing',
@@ -41,6 +42,13 @@ describe('pull request monitoring control', () => {
       const html = renderToStaticMarkup(<PullRowItem row={{ ...row, ...changes }} wide selected={false} onPick={() => {}} onMonitor={() => {}} />);
       expect(html).toContain(changes.additions ? '<span class="is-add">+1</span>' : '<span class="is-del">−1</span>');
     }
+  });
+
+  it('draws an open draft with the draft icon, as Slate tells pull request states apart', () => {
+    const draw = (draft: boolean) => renderToStaticMarkup(<PullRowItem row={{ ...row, draft }} wide selected={false} onPick={() => {}} onMonitor={() => {}} />);
+    expect(draw(true)).toContain('class="pull-row__state pull-row__state--draft"');
+    expect(draw(true)).toContain('lucide-git-pull-request-draft');
+    expect(draw(false)).toContain('class="pull-row__state pull-row__state--open"');
   });
 
   it('toggles monitoring separately from opening or selecting the card', () => {

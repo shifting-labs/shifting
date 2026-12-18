@@ -600,7 +600,7 @@ export async function runOverlayChangesStream(): Promise<string> {
   host.style.width = '1200px';
   host.style.height = '800px';
   // A running review shows as the dot on Reviewer in the bar.
-  const busy = () => host.querySelector('.tb-link .tb-dot.is-reviewing') !== null;
+  const busy = () => host.querySelector('.tb-link .tb-status[data-status="running"]') !== null;
   const live = () => streams.filter(stream => stream.live);
   try {
     flushSync(() => root.render(<PullsScreen initialPr={{ repo: review.repo, number: review.number ?? 0 }} initialReviewId={review.id}
@@ -2087,7 +2087,8 @@ export async function runTitleEdit(): Promise<string> {
   try {
     render(); await settle();
     const titleLines = host.querySelector('.pr-title__text')?.getClientRects();
-    const lastLine = titleLines?.[titleLines.length - 1];
+    // The number, when the page shows it inline, ends the title's last line.
+    const lastLine = host.querySelector('.pr-title__number')?.getBoundingClientRect() ?? titleLines?.[titleLines.length - 1];
     const editBounds = button('Edit pull request title').getBoundingClientRect();
     assert(titleLines !== undefined && titleLines.length > 1 && lastLine !== undefined
       && editBounds.left >= lastLine.right && editBounds.left - lastLine.right < 12
@@ -2095,9 +2096,9 @@ export async function runTitleEdit(): Promise<string> {
     button('Edit pull request title').click(); await settle();
     assert(input().value === detail.title && document.activeElement === input(), 'Editing must focus and prefill the current title');
     const editorBounds = input().getBoundingClientRect();
-    const numberBounds = host.querySelector('.pr-overview__number')?.getBoundingClientRect();
-    assert(editorBounds.width > 200 && numberBounds !== undefined && editorBounds.right <= numberBounds.left,
-      'The inline editor must fit beside the PR number in a narrow pane');
+    const rowBounds = host.querySelector('.pr-overview__title')?.getBoundingClientRect();
+    assert(editorBounds.width > 200 && rowBounds !== undefined && editorBounds.right <= rowBounds.right + 1,
+      'The inline editor must fit the title\'s row in a narrow pane');
     assert(editorBounds.height >= 84 && getComputedStyle(input()).fontSize === '16px'
       && input().scrollHeight <= input().clientHeight, 'The taller editor must show the whole title in a smaller font');
     assert(button('Save').disabled, 'Unchanged titles must not write');
@@ -2127,7 +2128,7 @@ export async function runTitleEdit(): Promise<string> {
       'Rejected edits must retain the draft and show the failure');
     button('Save').click(); await settle();
     writes[1].answer.resolve(); await settle();
-    assert(detail.title === 'Updated title' && host.querySelector('h1')?.textContent === 'Updated title'
+    assert(detail.title === 'Updated title' && host.querySelector('.pr-title__text')?.textContent === 'Updated title'
       && host.querySelector('.pr-title-editor') === null, 'Successful saves must update the shared detail and close editing');
     button('Edit pull request title').click(); await settle();
     await type('Stale draft');
@@ -2140,7 +2141,7 @@ export async function runTitleEdit(): Promise<string> {
     await type('Late save'); button('Save').click(); await settle();
     detail = { ...detail, number: detail.number + 1, title: 'Another PR' }; render();
     writes[2].answer.resolve(); await settle();
-    assert(host.querySelector('h1')?.textContent === 'Another PR' && host.querySelector('.pr-title-editor') === null,
+    assert(host.querySelector('.pr-title__text')?.textContent === 'Another PR' && host.querySelector('.pr-title-editor') === null,
       'A late save must not affect another PR');
     detail = { ...detail, viewerCanWrite: false }; render();
     assert(host.querySelector('[aria-label="Edit pull request title"]') === null, 'Another author requires write permission');
@@ -2322,11 +2323,11 @@ export async function runPrivateThreads(answeredBy: 'task' | 'review' | 'history
           resolve: async () => {}, retry: async () => {}, draftReply: async () => '' }} />
       : <PullsScreen initialPr={{ repo: 'owner/repo', number: 8 }}
         repositoryScope={{ workspaceId: 'workspace-1', repository: 'owner/repo' }} onClose={() => {}} />));
-    for (let attempt = 0; attempt < 30 && !(host.querySelector('.pr-overview__branches > .pr-private-toggle')
+    for (let attempt = 0; attempt < 30 && !(host.querySelector('.pr-overview__actions > .pr-private-toggle')
       && host.textContent?.includes('Should this cache be keyed by id?') && askButtons().length === 1); attempt++) await settle();
     assert(taskPanel || document.activeElement === host.querySelector('.pr-composer textarea'), 'A pull request opened to comment on has its comment box focused');
-    assert(host.querySelector('.pr-overview__branches > .pr-private-toggle') !== null && host.textContent?.includes('Should this cache be keyed by id?') === true,
-      `A pull request with a ${answeredBy} to answer must show the private threads toggle beside its branches`);
+    assert(host.querySelector('.pr-overview__actions > .pr-private-toggle') !== null && host.textContent?.includes('Should this cache be keyed by id?') === true,
+      `A pull request with a ${answeredBy} to answer must show the private threads toggle with the title's actions`);
     const asks = askButtons();
     assert(asks.length === 1, `Only carol's comment may offer Ask agent, not the viewer's own; found ${asks.length}`);
     if (retained) {

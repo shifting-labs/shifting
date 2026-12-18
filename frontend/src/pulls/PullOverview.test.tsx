@@ -56,12 +56,12 @@ describe('PullOverview', () => {
   });
 
   it('offers the draft toggle only on open pull requests the viewer can change, behind the header\'s ⋯', () => {
-    expect(overviewActions('Draft', true, false)).toEqual(['draft', 'browser']);
-    expect(overviewActions('Open', true, false)).toEqual(['draft', 'browser']);
-    expect(overviewActions('Closed', true, false)).toEqual(['browser']);
-    expect(overviewActions('Draft', false, false)).toEqual(['browser']);
-    expect(overviewActions('Merged', true, true)).toEqual(['browser', 'learn', 'replay']);
-    expect(overviewActions('Closed', true, true)).toEqual(['browser', 'learn']);
+    expect(overviewActions('Draft', true, false)).toEqual(['copy', 'draft']);
+    expect(overviewActions('Open', true, false)).toEqual(['copy', 'draft']);
+    expect(overviewActions('Closed', true, false)).toEqual(['copy']);
+    expect(overviewActions('Draft', false, false)).toEqual(['copy']);
+    expect(overviewActions('Merged', true, true)).toEqual(['copy', 'learn', 'replay']);
+    expect(overviewActions('Closed', true, true)).toEqual(['copy', 'learn']);
     const html = renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={detail()} onRefresh={async () => {}} />);
     expect(html).toContain('aria-label="More"');
     expect(html).not.toContain('Convert to draft');
@@ -572,8 +572,8 @@ describe('PullOverview', () => {
   it('renders the open header, chronological variants, resolved thread and grouped checks', () => {
     const html = renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={detail()} onRefresh={async () => {}} />);
 
-    expect(html).toContain('<div class="pr-overview__title"><div class="pr-title"><h1><span class="pr-title__text">Example pull request</span>');
-    expect(html).toContain('<div class="pr-overview__number"><span>#42</span>');
+    expect(html).toContain('<div class="pr-overview__title"><div class="pr-title"><h1><span class="pr-title__text">Example pull request</span><span class="pr-title__number"> #42</span>');
+    expect(html).toContain('wants to merge into</span><code>main</code>');
     expect(html).toMatch(/data-slot="state-badge" data-state="open"[^>]*>.*?Open<\/span>/);
     expect(html).toContain('main');
     expect(html).toContain('feature/overview');
@@ -1609,7 +1609,7 @@ describe('the pull request bar', () => {
   it('shows the review status on Reviewer, with a dot only while it runs', () => {
     expect(header('overview', reviewFixture())).toContain('class="tb-reviewer__count">3</span>');
     const running = header('overview', runningReviewFixture());
-    expect(running).toContain('tb-dot is-reviewing');
+    expect(running).toContain('class="slate-wstatus tb-status" data-status="running"');
     expect(running).not.toContain('tb-reviewer__count');
     expect(header('overview', null)).not.toContain('Reviewer');
   });

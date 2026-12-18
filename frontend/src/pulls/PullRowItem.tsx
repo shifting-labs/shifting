@@ -13,7 +13,7 @@
  */
 import { LabelChip, nearestLabelColor } from '@shifting/ui/slate';
 import Avatar from '../Avatar';
-import { Bell, BellRing, Check, CircleDashed, GitMerge, GitPullRequest, GitPullRequestClosed, LoaderCircle, MessageCircle, X } from 'lucide-react';
+import { Bell, BellRing, Check, CircleDashed, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, LoaderCircle, MessageCircle, X } from 'lucide-react';
 import type { PullRow } from './model';
 
 export default function PullRowItem({ row, wide, selected, monitoring = false, onPick, onMonitor }: {
@@ -86,8 +86,8 @@ function NarrowRow({ row }: { row: PullRow }) {
 function Title({ row }: { row: PullRow }) {
   return (
     <span className="pull-row__title">
-      <span className={`pull-row__state pull-row__state--${row.kind}`} aria-hidden="true">
-        {row.kind === 'closed' ? <GitPullRequestClosed size={16} /> : <PullRequestIcon merged={row.kind === 'merged'} />}
+      <span className={`pull-row__state pull-row__state--${row.draft ? 'draft' : row.kind}`} aria-hidden="true">
+        {row.kind === 'closed' ? <GitPullRequestClosed size={16} /> : row.draft ? <GitPullRequestDraft size={16} /> : <PullRequestIcon merged={row.kind === 'merged'} />}
       </span>
       <span>{row.title} <small>#{row.num}</small></span>
     </span>

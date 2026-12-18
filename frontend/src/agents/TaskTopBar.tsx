@@ -14,6 +14,7 @@
 import { Check, ChevronDown, CircleDashed, MessagesSquare, Network, PanelRight, SearchCheck, X } from 'lucide-react';
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
+import { WorkStatus } from '@shifting/ui/slate';
 import { setPinned, usePinnedItems, type PinnedItem } from '../home/pinned';
 import { moveTab } from '../tabNavigation';
 import { useRenameDraft } from '../renameDraft';
@@ -101,7 +102,7 @@ export function TaskPanelBar({ reviewer, onHidePanel, lead, trailing }: {
       {reviewer && <button type="button" className="tb-view tb-reviewer" title={reviewer.tip} aria-label={reviewer.tip} onClick={reviewer.onOpen}>
         <SearchCheck aria-hidden="true" />
         {reviewer.findings !== undefined && reviewer.findings > 0 && <span className="tb-reviewer__count">{reviewer.findings}</span>}
-        {reviewer.dot !== undefined && <i className={`tb-dot is-${reviewer.dot}`} aria-hidden="true" />}
+        {reviewer.dot !== undefined && <WorkStatus className="tb-status" status={reviewer.dot === 'failed' ? 'failed' : 'running'} label={reviewer.dot === 'failed' ? 'Review failed' : 'Reviewing'} />}
       </button>}
       {trailing}
       {onHidePanel !== undefined && <button type="button" className="tb-view" aria-label="Hide side panel" title="Hide side panel" aria-pressed="true" onClick={onHidePanel}>
@@ -122,7 +123,7 @@ export function PanelExtraTab({ extra, active, onSelect }: { extra: PanelExtra; 
       }}>
       {extra.key === 'agents' ? <Network aria-hidden="true" /> : <MessagesSquare aria-hidden="true" />}
       {extra.count > 0 && <span>{extra.count}</span>}
-      {extra.running === true && <i className="tb-dot is-reviewing" aria-hidden="true" />}
+      {extra.running === true && <WorkStatus className="tb-status" status="running" />}
     </button>
     <button type="button" className="tb-extra__close" aria-label={`Close ${extra.label}`} title={`Close ${extra.label}`} onClick={extra.onClose}><X aria-hidden="true" /></button>
   </span>;

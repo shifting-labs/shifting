@@ -13,8 +13,8 @@
  */
 import { readPullRequestViewer, usePullRequestBridge, useHostingPresentation, useProviderName } from './PullRequestWorkspace';
 import { shortSha } from '@shifting/ui/displayText';
-import { Badge, Prose, Separator, StateBadge } from '@shifting/ui/slate';
-import { ArrowLeft, Check, Copy, Ellipsis, ExternalLink, Eye, GitCommitHorizontal, GitPullRequestDraft, Link, LoaderCircle, Pencil, Quote, Tag } from 'lucide-react';
+import { Button, Prose, Separator, StateBadge, WorkLineage, type WorkLineageNode } from '@shifting/ui/slate';
+import { Check, Copy, Ellipsis, ExternalLink, Eye, GitCommitHorizontal, GitPullRequestDraft, Link, LoaderCircle, Pencil, Quote, Tag } from 'lucide-react';
 import Toast from '../Toast';
 import { errorMessage } from '../errorMessage';
 import { useAsyncAction } from '../useAsyncAction';
@@ -23,7 +23,8 @@ import type { TaskDiscussionDto } from '../agents/discussions/contracts';
 import { PullSplitMarks } from '../agents/LinkedWorkspaceWork';
 import CopyLinkButton from '@shifting/ui/CopyLinkButton';
 import { parseUnifiedDiff, type DiffRow } from '../diffParse';
-import { openWebLink } from '../githubReference';
+import { openActivityLink, openWebLink, zoomReference } from '../githubReference';
+import { taskInputs, useAgentTask } from '../agents/lineage';
 import { pullRequestAttentionKey } from '../home/attention';
 import { recordAttentionAction } from '../home/useAttentionVisit';
 import { MoreMenu, type MoreChoice } from '../home/MoreMenu';
@@ -31,17 +32,18 @@ import { useLearnFromPull } from '../memory/useLearnFromPull';
 import { useReplayReview } from '../memory/useReplayReview';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import Avatar from '../Avatar';
-import RepoCrumb from '../RepoCrumb';
 import type {
   Bridge,
   PullCommentTarget,
   PullRequestDetailDto,
   PullRequestDto,
+  PullRequestTaskLink,
   PullTimelineCommentDto,
   PullTimelinePayloadDto,
   PullRequestViewer,
 } from '../types';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
+import RepoCrumb from '../RepoCrumb';
 import UserAvatar from '../UserAvatar';
 import BetterWordsButton from './BetterWordsButton';
 import CodeExcerpt, { type ReviewCommentLine } from './CodeExcerpt';
@@ -74,8 +76,6 @@ export const HomeCardActions = createContext<{
   desk?: (thread: Activity) => { onOpen: (how: 'reply' | 'ask') => void; slot: ReactNode };
 } | null>(null);
 const STATE_BADGES = { Open: 'open', Draft: 'draft', Merged: 'merged', Closed: 'closed' } as const;
-// A long branch name clips at its start, set in pulls.css, so its distinctive end stays in view.
-const BRANCH_BADGE = 'block h-7 min-w-0 shrink truncate rounded-md bg-muted px-2 py-0 font-mono text-xs leading-[26px] font-normal';
 const LABEL_EVENT_TYPES = new Set(['labeled', 'unlabeled']);
 const TIMELINE_EVENT_GROUP_WINDOW_MS = 5 * 60 * 1000;
 const HIDDEN_TIMELINE_EVENTS = new Set([
@@ -161,8 +161,8 @@ export default function PullOverview({ pr, detail, numberInHeader = false, contr
   const replay = useReplayReview(contributorsWorkspaceId, detail.repo, detail.number);
   const choices: Record<OverviewAction, MoreChoice | null> = {
     draft: draftToggle.choice,
-    browser: { id: 'browser', label: `Open on ${provider}`, icon: <ExternalLink aria-hidden="true" />, hint: '',
-      run: () => { void bridge.openInAppBrowser(detail.htmlUrl ?? pr.htmlUrl, undefined, true); } },
+    copy: { id: 'copy', label: 'Copy link', icon: <Copy aria-hidden="true" />, hint: '',
+      run: () => { void navigator.clipboard.writeText(detail.htmlUrl ?? pr.htmlUrl); } },
     learn: learn.choice,
     replay: replay.choice,
   };
@@ -173,38 +173,35 @@ export default function PullOverview({ pr, detail, numberInHeader = false, contr
     <ReviewCommentIndex className="pr-overview pull-request-overview">
       <section className="pr-overview__summary @container/pr-header">
         <div className="pr-overview__title">
-          <PullTitle key={`${detail.repo.toLowerCase()}#${detail.number}`} pr={pr} detail={detail} onDetailUpdate={onDetailUpdate} />
-          <div className="pr-overview__number">
-            {!numberInHeader && <span>#{detail.number}</span>}
-            <CopyLinkButton value={detail.htmlUrl ?? pr.htmlUrl} label="pull request link" />
+          <PullTitle key={`${detail.repo.toLowerCase()}#${detail.number}`} pr={pr} detail={detail} number={numberInHeader ? undefined : detail.number}
+            onDetailUpdate={onDetailUpdate} />
+          <div className="pr-overview__actions">
+            {privateThreads !== undefined && <PrivateThreadsToggle threads={privateThreads} />}
+            {epic !== null && <PullRequestEpicLink value={epic} />}
+            <Button variant="outline" size="sm" type="button" title={`Open on ${provider}`}
+              onClick={() => { void bridge.openInAppBrowser(detail.htmlUrl ?? pr.htmlUrl, undefined, true); }}><ExternalLink aria-hidden="true" />{provider}</Button>
+            {taskActions === undefined ? more.length > 0 && <MoreMenu options={more} /> : taskActions(more)}
+            {draftToggle.toast}{learn.toast}{replay.toast}
           </div>
         </div>
-        <div className="pr-overview__branches">
+        <div className="pr-overview__state">
           {displayState === 'Queued' ? <StateBadge className="bg-warning text-warning-foreground">Queued</StateBadge>
             : <StateBadge state={STATE_BADGES[displayState]} />}
-          <span className="ml-auto" />
-          {privateThreads !== undefined && <PrivateThreadsToggle threads={privateThreads} />}
-          {epic !== null && <PullRequestEpicLink value={epic} />}
-          {taskActions === undefined ? more.length > 0 && <MoreMenu options={more} /> : taskActions(more)}
-          {draftToggle.toast}{learn.toast}{replay.toast}
-        </div>
-        <div className="pr-overview__branches">
-          <span className="pr-overview__base-branch">
-            <RepoCrumb repo={detail.repo} size={24} className="pr-overview__repo" />
-            <Badge asChild variant="outline" className={BRANCH_BADGE}><code>{detail.baseRef ?? 'base unavailable'}</code></Badge>
-          </span>
-          <ArrowLeft className="size-4" aria-hidden="true" />
-          <span className="pr-overview__head-branch">
-            <Badge asChild variant="outline" className={BRANCH_BADGE}>
-              <code title={detail.headRef ?? pr.headRef ?? undefined}><bdi>{detail.headRef ?? pr.headRef ?? 'branch unavailable'}</bdi></code>
-            </Badge>
+          <span>{detail.author ?? pr.author} {displayState === 'Merged' ? 'merged into' : 'wants to merge into'}</span>
+          <code>{detail.baseRef ?? 'base unavailable'}</code>
+          <span>from</span>
+          <span className="pr-overview__head">
+            <code title={detail.headRef ?? pr.headRef ?? undefined}><bdi>{detail.headRef ?? pr.headRef ?? 'branch unavailable'}</bdi></code>
             <CopyLinkButton value={detail.headRef ?? pr.headRef ?? ''} label="head branch" />
           </span>
+          <span>in</span>
+          <RepoCrumb repo={detail.repo} size={16} className="pr-overview__repo" />
         </div>
+        <PullLineage pr={pr} detail={detail} developer={conflictFix?.developerTask ?? null} state={displayState === 'Queued' ? 'open' : STATE_BADGES[displayState]} />
         <PullSplitMarks workspaceId={workspaceId} repo={detail.repo} number={detail.number} />
       </section>
 
-      <Separator className="my-3" />
+      <Separator className="my-6" />
       <PullMetadata detail={detail} contributorsWorkspaceId={contributorsWorkspaceId} onDetailUpdate={onDetailUpdate} />
       {detail.unavailableSections.length > 0 && (
         <div className="pr-unavailable" role="status">
@@ -254,13 +251,13 @@ export default function PullOverview({ pr, detail, numberInHeader = false, contr
   );
 }
 
-export type OverviewAction = 'draft' | 'browser' | 'learn' | 'replay';
+export type OverviewAction = 'copy' | 'draft' | 'learn' | 'replay';
 
 /** The header's secondary actions, in their menu order. */
 export function overviewActions(displayState: string, canChange: boolean, contributors: boolean): OverviewAction[] {
   return [
+    'copy' as const,
     ...(displayState === 'Draft' || displayState === 'Open') && canChange ? ['draft' as const] : [],
-    'browser' as const,
     ...contributors && (displayState === 'Merged' || displayState === 'Closed') ? ['learn' as const] : [],
     ...contributors && displayState === 'Merged' ? ['replay' as const] : [],
   ];
@@ -295,9 +292,40 @@ export function useDraftToggle(detail: PullRequestDetailDto, onDetailUpdate: Pul
   };
 }
 
-function PullTitle({ pr, detail, onDetailUpdate }: {
+/** Fixes #12, Closes #3: the issues a description says it closes, as GitHub reads them. */
+const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b/gi;
+
+/**
+ * Where the pull request came from and what made it, as Slate's lineage strip: the issues it closes and what started its task, then the
+ * task, or the author for a person's own pull request, then this pull request.
+ */
+function PullLineage({ pr, detail, developer, state }: { pr: PullRequestDto; detail: PullRequestDetailDto; developer: PullRequestTaskLink | null;
+  state: 'open' | 'draft' | 'merged' | 'closed' }) {
+  const { task } = useAgentTask(developer?.taskId ?? null, developer?.workspaceId ?? '');
+  const url = detail.htmlUrl ?? pr.htmlUrl;
+  const started = task === null ? [] : taskInputs(task);
+  const closes = [...new Set([...(detail.body ?? '').matchAll(CLOSES)].map(match => Number(match[1])))]
+    .filter(number => !started.some(input => input.label === `#${number}`));
+  const inputs: WorkLineageNode[] = [
+    ...closes.map(number => ({ kind: 'issue' as const, label: `#${number}`, preview: { opens: 'Opens the issue' },
+      onOpen: () => { void openActivityLink(url.replace(/\/pull\/\d+.*$/, `/issues/${number}`)); } })),
+    ...started,
+  ];
+  if (inputs.length === 0 && task === null) return null;
+  const author = detail.author ?? pr.author ?? '';
+  const work: WorkLineageNode = developer !== null && task !== null
+    ? { kind: 'task', label: task.title, preview: { title: task.title, opens: 'Opens the task' },
+      onOpen: () => zoomReference({ kind: 'task', workspaceId: developer.workspaceId, taskId: developer.taskId }) }
+    : { kind: 'person', label: author, initials: author.slice(0, 2).toUpperCase(), preview: { status: 'Author' } };
+  return <WorkLineage className="pr-overview__lineage" inputs={inputs} work={work} hereLabel="this PR"
+    outputs={[{ kind: 'pr', state, label: `#${detail.number}`, title: detail.title ?? pr.title, current: true }]} />;
+}
+
+function PullTitle({ pr, detail, number, onDetailUpdate }: {
   pr: PullRequestDto;
   detail: PullRequestDetailDto;
+  /** Inline after the title, as Slate sets it; left out where the page's bar already names it. */
+  number?: number;
   onDetailUpdate: PullDetailUpdater;
 }) {
   const bridge = usePullRequestBridge();
@@ -341,6 +369,7 @@ function PullTitle({ pr, detail, onDetailUpdate }: {
   return <div className="pr-title">
     {edit === null ? <h1>
       <span className="pr-title__text">{linkIssueNumbers(title, detail.repo, true)}</span>
+      {number !== undefined && <span className="pr-title__number">{` #${number}`}</span>}
       {canEdit && <button className="pr-title__edit" type="button" aria-label="Edit pull request title" title="Edit title" onClick={() => {
         setEdit({ base: title, draft: title });
         setError(null);
@@ -926,7 +955,7 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
       {pendingReplies.map((comment, index) => (
         <ReviewThreadMessage key={index} timestamp={null}
           author={viewerLogin ? <UserAvatar login={viewerLogin} size={22} showLogin /> : <strong>You</strong>}>
-          <MarkdownBody body={comment.body} repository={pr.repo} />
+          <Prose><MarkdownBody body={comment.body} repository={pr.repo} /></Prose>
         </ReviewThreadMessage>
       ))}
     </ReviewThreadCard>
@@ -990,7 +1019,7 @@ function ThreadComment({ comment, fallbackUrl, suggestion, viewerLogin, pr, onDe
         ? <CommentEditor pr={pr} target="review_comment" commentId={commentId} body={comment.body} suggestion={suggestion}
           draft={editDraft} onDraftChange={draft => onEditChange({ commentId, draft })}
           onDetailUpdate={onDetailUpdate} onClose={() => onEditChange(null)} />
-        : <MarkdownBody body={comment.body} repository={pr.repo} suggestion={suggestion} />)}
+        : <Prose><MarkdownBody body={comment.body} repository={pr.repo} suggestion={suggestion} /></Prose>)}
       {privateThreads !== undefined && threadKey !== null && <PrivateThreadTab threads={privateThreads} threadKey={threadKey} />}
     </ReviewThreadMessage>
   );

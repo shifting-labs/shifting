@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import StarButton, { pullCard } from '../starred/StarButton';
-import { Button } from '@shifting/ui/slate';
+import { Button, WorkStatus } from '@shifting/ui/slate';
 import { PullRequestWorkspaceProvider, readPullRequestViewer, useHostingPresentation, usePullRequestBridge, usePullRequestWorkspace } from './PullRequestWorkspace';
 import { shortSha } from '@shifting/ui/displayText';
 import type { LucideIcon } from 'lucide-react';
@@ -1463,7 +1463,7 @@ export function PullDetailHeader({
           onClick={() => zoomReference({ kind: 'review', workspaceId: review.workspaceId, reviewId: review.id })}>
           <SearchCheck aria-hidden="true" />Reviewer
           {findings > 0 && <span className="tb-reviewer__count">{findings}</span>}
-          {reviewChip?.busy === true && <i className="tb-dot is-reviewing" aria-hidden="true" />}
+          {reviewChip?.busy === true && <WorkStatus className="tb-status" status="running" label="Reviewing" />}
         </button>}
         <span className="tb-gap" />
         {reviewInBar && canReview && detail !== null && <SubmitReviewButton className="sh-btn is-primary" pr={pr}

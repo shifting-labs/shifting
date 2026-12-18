@@ -76,9 +76,10 @@ button.tb-split:hover { background: var(--accent); }
 .tb-sep { flex: none; width: 1px; height: 18px; margin: 0 var(--space-1); background: var(--border); }
 .tb-gap { flex: 1 1 0; min-width: 0; }
 .tb-reviewer__count { color: var(--warning-text); }
-.tb-dot { position: absolute; top: var(--space-1-5); right: var(--space-1-5); width: 7px; height: 7px; border-radius: var(--radius-sm); box-shadow: 0 0 0 2px var(--background); }
-.tb-dot.is-reviewing { background: var(--info); }
-.tb-dot.is-failed { background: var(--destructive); }
+/* Slate's work status on an icon button's corner: a spinner while it runs, a red dot when it failed. */
+:root .tb-status { position: absolute; top: var(--space-1); right: var(--space-1); width: auto; height: auto; border-radius: var(--radius-full); background: var(--background); }
+.tb-status svg { width: 10px; height: 10px; }
+.tb-status i { width: 7px; height: 7px; }
 /* Reserve space for Close so revealing it never shifts the next tab. */
 .tb-extra { display: inline-flex; flex: none; height: var(--control-height); align-items: center; border-radius: var(--control-radius); }
 .tb-extra:hover { background: var(--fill); }
@@ -127,4 +128,4 @@ button.tb-split:hover { background: var(--accent); }
 .tb-link > svg { width: 16px; height: 16px; }
 .tb-link:hover { background: var(--fill); }
 .tb-link:focus-visible { outline: none; box-shadow: 0 0 0 2px color-mix(in oklab, var(--ring) 50%, transparent); }
-.tb-link > .tb-dot { top: 3px; right: var(--space-0-5); }
+.tb-link > .tb-status { top: 3px; right: var(--space-0-5); }

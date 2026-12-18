@@ -74,6 +74,8 @@ export type PullRow = {
   author: string;
   time: string;
   kind: 'open' | 'merged' | 'closed';
+  /** An open pull request still in draft, drawn with the draft icon. */
+  draft: boolean;
   labels: string[];
   labelColors: Record<string, string> | null;
   status: 'passing' | 'failing' | 'pending' | null;
@@ -91,6 +93,7 @@ function toRow(pr: PullRequestDto, reviewedTime = false): PullRow {
     repo: pr.repo,
     num: pr.number,
     title: pr.title,
+    draft: kind === 'open' && pr.draft,
     author: (pr.author ?? 'unknown').replace(/^@/, ''),
     time: reviewedTime && pr.reviewedAt
       ? `Reviewed ${relativeTime(pr.reviewedAt)}`
