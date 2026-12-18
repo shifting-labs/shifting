@@ -12,14 +12,16 @@
  * limitations under the License.
  */
 
-// The Slate design system: shadcn/ui's components (license in frontend/licenses) and Slate's own state-badge, label-chip, prose and activity pieces.
+// The Slate design system: shadcn/ui's components (license in frontend/licenses) and Slate's own state-badge, label-chip, prose, activity, question and work pieces.
 export * from './activity';
 export * from './badge';
 export * from './button';
 export * from './item';
 export * from './label-chip';
 export * from './prose';
+export * from './question';
 export * from './separator';
 export * from './skeleton';
 export * from './state-badge';
 export * from './textarea';
+export * from './work';

@@ -1,0 +1,71 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/* Slate's open-question pieces, as the design system draws them. 13px and 15px are its own sizes. */
+.slate-coderef { display: inline-flex; max-width: 100%; height: 22px; align-items: center; gap: var(--space-1); padding: 0 var(--space-1-5); border: 0; border-radius: var(--radius-sm);
+  background: var(--muted); color: var(--foreground); font-family: var(--font-mono); font-size: var(--font-size-sm); line-height: 22px; text-decoration: none; vertical-align: middle; white-space: nowrap; }
+button.slate-coderef { cursor: pointer; }
+.slate-coderef:hover { box-shadow: inset 0 0 0 1px var(--border); }
+.slate-coderef svg { width: 13px; height: 13px; flex-shrink: 0; color: var(--muted-foreground); }
+.slate-coderef-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.slate-coderef-lines { color: var(--muted-foreground); }
+
+.slate-qctx { display: grid; gap: var(--space-3-5); padding: var(--space-3); border-radius: var(--radius-lg); background: color-mix(in oklch, var(--muted) 55%, transparent); color: var(--foreground);
+  container-type: inline-size; font-size: var(--ui-font-size); line-height: 20px; }
+.slate-qctx[data-density='brief'] { gap: var(--space-2); }
+.slate-qctx > *, .slate-dreq > * { min-width: 0; }
+.slate-qctx-head { display: flex; min-width: 0; align-items: center; gap: var(--space-1-5); margin: 0; color: var(--foreground); font-size: 13px; font-weight: var(--font-weight-medium); line-height: 20px; }
+.slate-qctx-head > svg { width: 14px; height: 14px; flex-shrink: 0; color: var(--muted-foreground); }
+.slate-qctx-head > svg.slate-qctx-ai { color: var(--brand-text); }
+.slate-qctx-head > span:not(.slate-qctx-meta) { flex-shrink: 0; white-space: nowrap; }
+.slate-qctx-meta { min-width: 0; margin-left: auto; padding-left: var(--space-3); overflow: hidden; color: var(--muted-foreground); font-size: var(--font-size-sm); font-weight: var(--font-weight-regular);
+  text-overflow: ellipsis; white-space: nowrap; }
+.slate-qctx-text { max-width: 70ch; margin: var(--space-1) 0 0; color: var(--foreground); font-size: var(--ui-font-size); line-height: 22px; text-wrap: pretty; }
+.slate-qctx-text[data-clamped] { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; }
+.slate-qctx-toggle { margin-top: var(--space-0-5); }
+.slate-qctx-refs { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-1-5); margin-top: var(--space-2); }
+.slate-qctx-refs .slate-coderef { margin-right: var(--space-1); margin-left: calc(-1 * var(--space-1-5)); }
+.slate-qctx-skel { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
+.slate-qctx-skel i { display: block; height: 12px; border-radius: var(--radius-sm); background: var(--muted); }
+.slate-qctx-entries { display: grid; gap: var(--space-0-5); margin: var(--space-1-5) 0 0; padding: 0; list-style: none; }
+.slate-qctx-entry { display: grid; min-width: 0; grid-template-columns: 40px 14px minmax(0, 1fr) auto; align-items: start; column-gap: var(--space-2); color: var(--muted-foreground);
+  font-size: var(--font-size-sm); line-height: 20px; }
+.slate-qctx-entry > svg { width: 13px; height: 13px; margin-top: 3.5px; color: var(--muted-foreground); }
+.slate-qctx-entry[data-status='failed'] > svg { color: var(--destructive); }
+.slate-qctx-entry[data-status='ok'] > svg { color: var(--success-text); }
+.slate-qctx-entry code { min-width: 0; overflow: hidden; color: var(--foreground); font-family: var(--font-mono); font-size: var(--font-size-sm); text-overflow: ellipsis; white-space: nowrap; }
+.slate-qctx-time { color: var(--muted-foreground); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; line-height: 20px; white-space: nowrap; }
+.slate-qctx-actor { font-weight: var(--font-weight-medium); }
+.slate-qctx-logtext { min-width: 0; overflow: hidden; color: var(--foreground); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.slate-qctx-msg { min-width: 0; color: var(--foreground); font-size: 13px; line-height: 20px; text-wrap: pretty; }
+.slate-qctx-result { flex-shrink: 0; padding-left: var(--space-2); white-space: nowrap; }
+.slate-qctx-new { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-1-5) 0 var(--space-1); color: var(--brand-text); font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium); line-height: 16px; }
+.slate-qctx-new::after { flex: 1; height: 1px; background: var(--brand-border); content: ''; }
+.slate-qctx-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); margin-top: var(--space-1-5); }
+.slate-qctx-foot a.slate-tl-link { text-decoration: none; }
+.slate-qctx-empty { margin: 0; color: var(--muted-foreground); font-size: 13px; line-height: 20px; }
+@container (max-width: 300px) {
+  .slate-qctx-entry { grid-template-columns: 14px minmax(0, 1fr) auto; }
+  .slate-qctx-entry > .slate-qctx-time, .slate-qctx-entry .slate-qctx-result { display: none; }
+}
+
+.slate-dreq { display: grid; gap: var(--space-4); }
+.slate-dreq-q { margin: 0; color: var(--foreground); font-size: 15px; font-weight: var(--font-weight-semibold); line-height: 22px; text-wrap: pretty; }
+.slate-dreq .slate-qctx { margin-left: calc(-1 * var(--space-3)); }
+.slate-dreq-answer { display: grid; gap: var(--space-3); }
+.slate-dreq-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+/* ActivityTimeline focuses the first revealed event, which has no focus style of its own. */
+.slate-tl > li[tabindex='-1']:focus { outline: none; }

@@ -13,7 +13,7 @@
  */
 
 // Slate's activity pieces for decision cards: Timeline and its attachments, TimelineDecision, DiffStat, AgentLabel,
-// PullRequestSummary and ChoiceGroup, ported from the design system's bundle with the same class names and markup.
+// AgentAvatar, ProviderMark, PullRequestSummary and ChoiceGroup, ported from the design system's bundle with the same class names and markup.
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 import { cn } from 'cn';
 import { Bot, ChevronDown, ChevronRight, CircleCheck, CircleDot, CircleX, CornerDownRight, Ellipsis, Eye, FileText, GitCommitHorizontal } from 'lucide-react';
@@ -45,7 +45,7 @@ export function TimelineItem({ icon, avatar, tone = 'neutral', actor, action, ti
       : <span className="slate-tl-node" data-tone={current ? 'current' : tone} aria-hidden="true">{icon ?? <CircleDot />}</span>}
     <div className="slate-tl-body">
       <div className="slate-tl-line">
-        <p className="slate-tl-text">{actor !== undefined && <><span className="slate-tl-actor">{actor}</span>{' '}</>}<span className="slate-tl-action">{action}</span></p>
+        <p className="slate-tl-text">{actor !== undefined && <><span className="slate-tl-actor">{actor}</span>{' '}</>}<span className={cn('slate-tl-action', tone === 'running' && 'slate-shimmer')}>{action}</span></p>
         {time !== undefined && <time className="slate-tl-time" dateTime={dateTime} title={dateTime}>{time}</time>}
       </div>
       {children !== undefined && children !== null && children !== false && <div className="slate-tl-detail">{children}</div>}
@@ -141,14 +141,41 @@ export function DiffStat({ additions = 0, deletions = 0, bar = true, className, 
   </span>;
 }
 
-/** Who is acting: the agent's name, then its provider, model and effort in muted text. */
-export function AgentLabel({ name, provider, model, effort, icon, className, ...props }:
-  Omit<ComponentProps<'span'>, 'children'> & { name: ReactNode; provider?: string; model?: string; effort?: string; icon?: ReactNode }) {
+/** A provider's own logo; without `src` or children, its initial as a placeholder. */
+export function ProviderMark({ name, src, size = 14, decorative = false, children, className }:
+  { name: string; src?: string; size?: number; decorative?: boolean; children?: ReactNode; className?: string }) {
+  if (src !== undefined) return <img src={src} alt={decorative ? '' : name} width={size} height={size} data-slot="provider-mark" className={cn('slate-provmark', className)} style={{ width: size, height: size }} />;
+  const a11y = decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': name };
+  if (children !== undefined) return <span data-slot="provider-mark" className={cn('slate-provmark', className)} style={{ width: size, height: size }} {...a11y}>{children}</span>;
+  return <span data-slot="provider-mark" data-placeholder="" className={cn('slate-provmark', className)} style={{ width: size, height: size, fontSize: Math.round(size * 0.62) }} title={name} {...a11y}>
+    {name.charAt(0).toUpperCase()}
+  </span>;
+}
+
+/** Who is acting: the agent's name, its provider's mark, then provider, model and effort in muted text. */
+export function AgentLabel({ name, provider, model, effort, icon, providerLogo, providerMark, className, ...props }:
+  Omit<ComponentProps<'span'>, 'children'> & { name: ReactNode; provider?: string; model?: string; effort?: string; icon?: ReactNode;
+    providerLogo?: string; /** Replaces the provider's mark; null leaves it out. */ providerMark?: ReactNode | null }) {
   const meta = [provider, model, effort === undefined ? undefined : `${effort} effort`].filter(Boolean).join(' · ');
+  const mark = providerMark !== undefined ? providerMark : provider ? <ProviderMark name={provider} src={providerLogo} decorative /> : null;
   return <span data-slot="agent-label" className={cn('slate-agent', className)} {...props}>
     <span className="slate-agent-avatar" aria-hidden="true">{icon ?? <Bot />}</span>
     <span className="slate-agent-name">{name}</span>
+    {mark !== null && <span className="slate-agent-prov" title={provider}>{mark}</span>}
     {meta !== '' && <span className="slate-agent-meta">{meta}</span>}
+  </span>;
+}
+
+/** An agent at avatar size: the robot, with its provider's mark on the corner. */
+export function AgentAvatar({ name, provider, providerMark, size, icon, className }:
+  { name?: string; provider?: string | { name: string; logo?: string }; providerMark?: ReactNode | null; size?: number; icon?: ReactNode; className?: string }) {
+  const providerName = typeof provider === 'string' ? provider : provider?.name;
+  const mark = providerMark !== undefined ? providerMark
+    : providerName ? <ProviderMark name={providerName} src={typeof provider === 'string' ? undefined : provider?.logo} size={12} decorative /> : null;
+  return <span data-slot="agent-avatar" role="img" aria-label={[name ?? 'Agent', providerName].filter(Boolean).join(', ')}
+    className={cn('slate-chavatar', 'slate-agentav', className)} style={size === undefined ? undefined : { width: size, height: size }}>
+    {icon ?? <Bot />}
+    {mark !== null && <span className="slate-agentav-badge" aria-hidden="true">{mark}</span>}
   </span>;
 }
 
