@@ -34,7 +34,7 @@ function nav(tasks: RunningTask[], shown: string | null = null): string {
   return renderToStaticMarkup(<WorkList workspace={null} shown={shown} onOpenRecent={() => {}} />);
 }
 
-/** One item, task or sub-task by its id, up to the next one. */
+/** One item or task chip by its id, up to the next one. */
 function row(markup: string, id: string): string {
   const start = markup.indexOf(`data-id="${id}"`);
   expect(start, `${id} is listed`).toBeGreaterThan(-1);
@@ -77,7 +77,7 @@ describe('Working sidebar', () => {
     expect(visibleRunningTasks([task], now + eightHours)).toEqual([task]);
   });
 
-  it('hangs a split task from its source, folded unless one needs you or failed', () => {
+  it('sets a split task in under its source at full size, as the pull request it opened once it opens one', () => {
     const parent: RunningTask = { ...task, id: 'parent', targetId: 'parent', status: 'COMPLETED', endedAt: new Date(now - 120_000).toISOString(),
       model: 'Opus 5.5', issueNumber: 31 };
     const live: RunningTask = { ...task, id: 'live', targetId: 'live', parentId: 'parent', jiraKey: 'DEMO-7', pullRequestNumber: 915 };
@@ -90,22 +90,28 @@ describe('Working sidebar', () => {
     expect(settledBranch(tree[0])).toBe(false);
     expect(settledBranch(tree[0].children[1])).toBe(true);
 
-    const folded = nav([parent, live, done, deep]);
-    // The fold names how many and the most urgent status under it, a question two levels down included.
-    expect(row(folded, 'task:parent')).toMatch(/aria-expanded="false"[^>]*><svg[^>]*>.*?<\/svg><span class="slate-wsub-count">2 sub-tasks<\/span><span class="slate-wstatus" data-status="needs-you"/);
-    expect(row(folded, 'task:parent')).toContain('<span class="slate-witem-input" title="Started from #31">');
-    expect(ids(folded)).toEqual(['task:parent']);
+    const html = nav([parent, live, done, deep]);
+    // Nothing folds: each level is one indent in, a question two levels down included.
+    expect(ids(html)).toEqual(['task:parent', 'working:pr:ws-1:owner/repo#915', 'task:live', 'task:deep', 'task:done']);
+    expect(html.match(/<ul class="slate-witem-kids" aria-label="Sub-tasks">/g)).toHaveLength(2);
+    expect(row(html, 'task:parent')).toContain('<span class="slate-witem-input" title="Started from #31">');
+    // The sub-task that opened #915 shows as that pull request, with itself as its Dev chip and what started it.
+    const pull = row(html, 'working:pr:ws-1:owner/repo#915');
+    expect(pull).toMatch(/<span>#915<\/span><span class="slate-witem-input" title="Started from DEMO-7">.*?DEMO-7<\/span><\/span><span>from Dev<\/span>/);
+    expect(row(html, 'task:live')).toContain('aria-label="Dev · Fix the connector · Running"');
+    // One with no pull request yet is itself, on its branch.
+    expect(row(html, 'task:deep')).toContain('lucide-git-branch');
+    expect(row(html, 'task:deep')).toContain('<span>no PR yet · from Dev</span>');
+    expect(row(html, 'task:deep')).toContain('data-status="needs-you"');
+    expect(row(html, 'task:done')).toContain('data-status="unseen"');
+    expect(nav([parent, { ...live, status: 'FAILED' }])).toContain('data-status="failed"');
 
-    const open = nav([parent, { ...live, status: 'FAILED' }, done]);
-    expect(row(open, 'task:parent')).toContain('aria-expanded="true"');
-    expect(ids(open)).toEqual(['task:parent', 'task:live', 'task:done']);
-    // A sub-task names its own pull request and what started it.
-    expect(row(open, 'task:live')).toContain('#915');
-    expect(row(open, 'task:live')).toContain('DEMO-7');
-    expect(row(open, 'task:live')).toContain('data-status="failed"');
+    // A task on the sub-task's pull request joins it there as a chip, out of Working's own list.
+    const review: RunningTask = { ...task, id: 'review', targetId: 'review', kind: 'REVIEW', title: 'Review: Port the reset rules', pullRequestNumber: 915 };
+    expect(ids(nav([parent, live, review]))).toEqual(['task:parent', 'working:pr:ws-1:owner/repo#915', 'task:live', 'task:review']);
   });
 
-  it('lists the tasks on a pull request under it, the one that opened it first in its own place', () => {
+  it('puts the tasks on a pull request on its chips, named by their part in it', () => {
     const opened: RunningTask = { ...task, pullRequestNumber: 812, pullRequestTitle: 'Retry stale snapshot reads', issueNumber: 31 };
     const review: RunningTask = { ...task, id: 'review', targetId: 'review', kind: 'REVIEW', title: 'Review: Retry stale snapshot reads', pullRequestNumber: 812,
       pullRequestTitle: 'Retry stale snapshot reads', status: 'COMPLETED' };
@@ -116,8 +122,10 @@ describe('Working sidebar', () => {
     expect(pull).toContain('<span class="slate-witem-text">Retry stale snapshot reads</span>');
     // Your own pull request names what started the work.
     expect(pull).toMatch(/repo<\/span><span>#812<\/span><span class="slate-witem-input" title="Started from #31">/);
-    expect(row(html, 'task:one')).toContain('Fix the connector');
-    expect(row(html, 'task:review')).toContain('>Review #812<');
+    expect(row(html, 'task:one')).toMatch(/^data-id="task:one" class="slate-wchip" title="Dev · Fix the connector · Running"/);
+    // A review named after its pull request is just the Review.
+    expect(row(html, 'task:review')).toContain('aria-label="Review · Done, not looked at yet"');
+    expect(html).not.toContain('Review #812');
     expect(nav([{ ...opened, status: 'FAILED' }])).toContain('data-status="failed"');
     expect(nav([{ ...opened, status: 'COMPLETED' }])).toContain('data-status="unseen"');
     // A review's pull request is someone else's: it heads the review without a task of yours.
@@ -125,13 +133,13 @@ describe('Working sidebar', () => {
     expect(ids(other)).toEqual(['working:pr:ws-1:owner/repo#7', 'task:review']);
     expect(row(other, 'working:pr:ws-1:owner/repo#7')).toContain('>Pull request #7<');
     expect(row(other, 'working:pr:ws-1:owner/repo#7')).not.toContain('slate-witem-input');
-    expect(row(other, 'task:review')).toContain('>Check the parser<');
+    expect(row(other, 'task:review')).toContain('aria-label="Review · Check the parser · Done, not looked at yet"');
   });
 
   it('marks the row whose task or pull request is on screen, and only that one', () => {
     const opened: RunningTask = { ...task, pullRequestNumber: 812, pullRequestTitle: 'Retry stale snapshot reads' };
     const review: RunningTask = { ...task, id: 'review', targetId: 'review', kind: 'REVIEW', title: 'Review: Retry stale snapshot reads', pullRequestNumber: 812 };
-    const marked = (html: string) => ids(html).filter(id => row(html, id).includes('data-selected=""'));
+    const marked = (html: string) => ids(html).filter(id => /data-selected=""|aria-current="page"/.test(row(html, id)));
     expect(marked(nav([opened, review]))).toEqual([]);
     expect(marked(nav([opened, review], 'task:one'))).toEqual(['task:one']);
     expect(marked(nav([opened, review], 'review:review'))).toEqual(['task:review']);
@@ -148,9 +156,10 @@ describe('Working sidebar', () => {
     const other: RunningTask = { ...task, id: 'other', targetId: 'other', title: 'Cache warmup on start' };
     const html = nav([pinned, fix, other]);
     const pins = html.slice(html.indexOf('aria-label="Pinned"'), html.indexOf('aria-label="Working"'));
-    // Never opened since it finished, it keeps its blue dot in Pinned too, and its split leaves Working for its fold.
+    // Never opened since it finished, it keeps its blue dot in Pinned too, and its split leaves Working to sit under it.
     expect(row(pins, 'task:pinned')).toContain('data-status="unseen"');
-    expect(row(pins, 'task:pinned')).toContain('<span class="slate-wsub-count">1 sub-task</span><span class="slate-wstatus" data-status="running"');
+    expect(ids(pins)).toEqual(['task:pinned', 'task:fix']);
+    expect(row(pins, 'task:fix')).toContain('data-status="running"');
     expect(ids(html.slice(html.indexOf('aria-label="Working"')))).toEqual(['task:other']);
   });
 
@@ -176,13 +185,13 @@ describe('Working sidebar', () => {
     for (const status of ['RUNNING', 'WAITING', 'STOPPED', 'BLOCKED'] as const) expect(unreadResult({ ...done, status }, new Map(), now)).toBe(false);
   });
 
-  it('marks each kind of task with its own icon, a review with the eye instead of the word', () => {
+  it('marks each kind of task with its own icon, a review with the eye', () => {
     const on = { pullRequestNumber: 7, pullRequestTitle: 'Check the parser' };
     const html = nav([{ ...task, ...on }, { ...task, ...on, id: 'review', kind: 'REVIEW', title: 'Review owner/repository#31710' },
       { ...task, ...on, id: 'pick', kind: 'CHERRY_PICK' }, { ...task, ...on, id: 'fix', kind: 'CI_FIX', targetId: '7' }]);
     expect(row(html, 'task:one')).toContain('lucide-code-xml');
     expect(row(html, 'task:review')).toContain('lucide-eye');
-    expect(row(html, 'task:review')).toContain('>owner/repository#31710<');
+    expect(row(html, 'task:review')).toContain('title="Review · owner/repository#31710 · Running"');
     expect(row(html, 'task:pick')).toContain('lucide-list-checks');
     expect(row(html, 'task:fix')).toContain('lucide-wrench');
   });
@@ -190,10 +199,10 @@ describe('Working sidebar', () => {
   it('names the issue, Jira issue, Slack thread or Home prompt a task started from', () => {
     const html = nav([task, { ...task, id: 'issue', issueNumber: 5 }, { ...task, id: 'jira', jiraKey: 'ENG-7' }, { ...task, id: 'slack', slack: 'Looks into the failing export' },
       { ...task, id: 'home', home: 'add a metadata table for snapshot ids' }]);
-    expect(row(html, 'task:issue')).toMatch(/title="Started from #5"><svg[^>]*lucide-circle-dot[^>]*>.*?<\/svg>#5</);
-    expect(row(html, 'task:jira')).toMatch(/title="Started from ENG-7"><svg[^>]*lucide-ticket[^>]*>.*?<\/svg>ENG-7</);
-    expect(row(html, 'task:slack')).toMatch(/title="Started from Looks into the failing export"><svg[^>]*lucide-hash[^>]*>.*?<\/svg>Slack</);
-    expect(row(html, 'task:home')).toMatch(/title="Started from add a metadata table for snapshot ids"><svg[^>]*lucide-sparkle[^>]*>.*?<\/svg>Home</);
+    expect(row(html, 'task:issue')).toMatch(/title="Started from #5"><svg[^>]*lucide-circle-dot[^>]*>.*?<\/svg><span>#5</);
+    expect(row(html, 'task:jira')).toMatch(/title="Started from ENG-7"><svg[^>]*lucide-ticket[^>]*>.*?<\/svg><span>ENG-7</);
+    expect(row(html, 'task:slack')).toMatch(/title="Started from Looks into the failing export"><svg[^>]*lucide-hash[^>]*>.*?<\/svg><span>Slack</);
+    expect(row(html, 'task:home')).toMatch(/title="Started from add a metadata table for snapshot ids"><svg[^>]*lucide-sparkle[^>]*>.*?<\/svg><span>Home</);
     // A task started from its composer names no input.
     expect(row(html, 'task:one')).not.toContain('slate-witem-input');
   });

@@ -126,7 +126,7 @@ export async function run(): Promise<{ name: string }[]> {
       startedAt: new Date(Date.now() - 60_000).toISOString(), endedAt: new Date().toISOString(), expiresAt: null,
       pullRequestNumber: null, branch: null, parentId: null, model: null, issueNumber: null, jiraKey: null, waiting: false }];
     refreshRunningTasks();
-    const mark = () => document.querySelector(`section[aria-label="Pinned"] [data-id="task:${taskId}"] > .slate-witem-main > .slate-wstatus`);
+    const mark = () => document.querySelector(`section[aria-label="Pinned"] [data-id="task:${taskId}"] > .slate-witem-row > .slate-witem-main > .slate-wstatus`);
     await until(() => mark() !== null, 'The pinned result did not arrive');
     await settle();
     assert(mark()?.getAttribute('data-status') === 'unseen', 'A result stays unread while the window is in the background');

@@ -49,14 +49,14 @@
 .slate-menu-check svg { width: 8px; height: 8px; fill: currentColor; }
 .slate-menu-sep { height: 1px; margin: var(--space-1) calc(-1 * var(--space-1)); background: var(--border); }
 
-.slate-witem { position: relative; font-weight: var(--font-weight-regular); }
+.slate-witem { font-weight: var(--font-weight-regular); }
+.slate-witem-row { position: relative; }
 .slate-witem-main { display: grid; width: 100%; grid-template-columns: 16px minmax(0, 1fr) 16px; align-items: start; column-gap: var(--space-2-5); padding: var(--space-1-5) var(--space-2); border: 0;
   border-radius: var(--radius-md); outline: none; background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
-.slate-witem[data-density='compact'] > .slate-witem-main { padding-top: 5px; padding-bottom: 5px; }
-.slate-witem-main:hover, .slate-wtask-row:hover, .slate-wsub-row:hover, .slate-wsub-toggle:hover { background: color-mix(in oklch, var(--sidebar-accent) 70%, transparent); }
-.slate-witem[data-selected] > .slate-witem-main, .slate-wtask[data-selected] > .slate-wtask-row, .slate-wsub-row[aria-current] {
-  background: color-mix(in oklab, var(--sidebar-foreground) 12%, var(--sidebar)); }
-:is(.slate-witem-main, .slate-wtask-row, .slate-wsub-row, .slate-wsub-toggle, .slate-witem-more, .slate-wnav-ghead):focus-visible { box-shadow: 0 0 0 2px var(--ring); }
+.slate-witem[data-density='compact'] > .slate-witem-row > .slate-witem-main { padding-top: 5px; padding-bottom: 5px; }
+.slate-witem-main:hover, .slate-wchip:hover { background: color-mix(in oklch, var(--sidebar-accent) 70%, transparent); }
+.slate-witem[data-selected] > .slate-witem-row > .slate-witem-main, .slate-wchip[aria-current] { background: color-mix(in oklab, var(--sidebar-foreground) 12%, var(--sidebar)); }
+:is(.slate-witem-main, .slate-witem-more, .slate-wnav-ghead):focus-visible { box-shadow: 0 0 0 2px var(--ring); }
 .slate-witem-icon { display: flex; padding-top: var(--space-0-5); color: var(--muted-foreground); }
 .slate-witem-icon svg { width: 16px; height: 16px; }
 :is(.slate-witem-icon, .slate-lin-icon)[data-tone='success'] { color: var(--success-text); }
@@ -66,10 +66,14 @@
 .slate-witem-title { display: flex; min-width: 0; align-items: center; gap: var(--space-1-5); color: var(--sidebar-foreground); font-size: var(--ui-font-size); line-height: 20px; }
 .slate-witem-inline-repo { flex-shrink: 0; }
 .slate-witem-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-:is(.slate-witem-meta, .slate-wsub-meta) { display: flex; min-width: 0; align-items: center; overflow: hidden; color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; white-space: nowrap; }
-:is(.slate-witem-meta, .slate-wsub-meta) > * { flex-shrink: 0; }
-:is(.slate-witem-meta, .slate-wsub-meta) > :last-child { min-width: 0; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; }
-:is(.slate-witem-meta, .slate-wsub-meta) > * + *::before { margin: 0 5px; content: '\00b7'; }
+/* One line: a part with no room for a few letters wraps onto a clipped second line with its dot, so nothing shows as a sliver; the last part
+   takes what is left and ends in an ellipsis. */
+.slate-witem-meta { display: flex; min-width: 0; height: 16px; flex-wrap: wrap; align-items: center; align-content: flex-start; overflow: clip; overflow-clip-margin: content-box;
+  color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; white-space: nowrap; }
+.slate-witem-meta > * { flex-shrink: 0; }
+.slate-witem-meta > :last-child { min-width: 3em; flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; }
+.slate-witem-input > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.slate-witem-meta > * + *::before { margin: 0 5px; content: '\00b7'; }
 .slate-witem-repo, .slate-witem-input { display: inline-flex; align-items: center; gap: 5px; }
 .slate-witem-input svg { width: 12px; height: 12px; flex-shrink: 0; }
 .slate-wstatus { display: inline-flex; width: 16px; height: 20px; flex-shrink: 0; align-items: center; justify-content: center; }
@@ -82,38 +86,21 @@
   border-radius: var(--radius-sm); outline: none; background: none; color: var(--muted-foreground); cursor: pointer; opacity: 0; pointer-events: none; }
 .slate-witem-more:hover { background: color-mix(in oklch, var(--sidebar-foreground) 8%, transparent); color: var(--sidebar-foreground); }
 .slate-witem-more svg { width: 16px; height: 16px; }
-.slate-witem:is(:hover, :focus-within) > .slate-witem-more { opacity: 1; pointer-events: auto; }
+.slate-witem-row:is(:hover, :focus-within) > .slate-witem-more { opacity: 1; pointer-events: auto; }
 /* The … button takes the status dot's place; an item without one keeps its dot. */
-.slate-witem:has(> .slate-witem-more):is(:hover, :focus-within) > .slate-witem-main > .slate-wstatus { visibility: hidden; }
+.slate-witem-row:has(> .slate-witem-more):is(:hover, :focus-within) > .slate-witem-main > .slate-wstatus { visibility: hidden; }
 
-/* Linked work hangs from the item on one guide line; sub-tasks hang from their task on a second. */
-.slate-witem-children { display: grid; margin: 0 0 var(--space-0-5) 15.5px; padding: 0 0 0 var(--space-2-5); border-left: 1px solid color-mix(in oklch, var(--sidebar-foreground) 14%, transparent);
-  list-style: none; }
-.slate-wtask-row { display: grid; width: 100%; grid-template-columns: 14px minmax(0, 1fr) 16px; align-items: start; column-gap: var(--space-2); padding: 3px var(--space-2); border: 0;
-  border-radius: var(--radius-md); outline: none; background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
-.slate-wtask-icon { display: flex; padding-top: 3px; color: var(--muted-foreground); }
-.slate-wtask-icon svg { width: 14px; height: 14px; }
-.slate-wtask-text { display: flex; min-width: 0; align-items: baseline; gap: var(--space-1-5); color: var(--sidebar-foreground); font-size: 13px; line-height: 20px; }
-.slate-wtask-text > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.slate-wtask-also { flex-shrink: 0; color: var(--muted-foreground); font-size: var(--font-size-sm); }
-.slate-wref .slate-wtask-text > span:first-child { color: var(--muted-foreground); }
-.slate-wsub { margin: 0 0 var(--space-0-5) 14.5px; padding-left: var(--space-2); border-left: 1px solid color-mix(in oklch, var(--sidebar-foreground) 14%, transparent); }
-.slate-witem-sub > .slate-wsub { margin-left: 0; padding-left: 0; border-left: 0; }
-.slate-wsub-toggle, .slate-wsub-row { display: grid; width: 100%; grid-template-columns: 14px minmax(0, 1fr) 16px; border: 0; border-radius: var(--radius-sm); outline: none; background: none;
-  font: inherit; font-weight: var(--font-weight-regular); text-align: left; text-decoration: none; cursor: pointer; }
-.slate-wsub-toggle { align-items: center; column-gap: var(--space-1-5); padding: var(--space-0-5) var(--space-2) var(--space-0-5) var(--space-1-5); color: var(--muted-foreground);
-  font-size: var(--font-size-sm); line-height: 18px; }
-.slate-wsub-row { align-items: start; column-gap: var(--space-2); padding: 3px var(--space-2) 3px var(--space-1-5); color: var(--sidebar-foreground); font-size: 13px; line-height: 20px; }
-.slate-wsub-chev { width: 12px; height: 12px; justify-self: center; transition: transform .15s ease-out; }
-.slate-wsub-toggle[aria-expanded='true'] .slate-wsub-chev { transform: rotate(90deg); }
-.slate-wsub-count, .slate-wsub-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.slate-wsub-list { display: grid; gap: var(--space-0-5); margin: 0; padding: 0; list-style: none; }
-.slate-wsub .slate-wstatus { height: 18px; }
-.slate-wsub-row .slate-wstatus { height: 20px; }
-.slate-wsub-body { display: grid; min-width: 0; gap: 1px; }
-.slate-wsub-pr { display: inline-flex; align-items: center; gap: var(--space-1); }
-.slate-wsub-pr .slate-witem-icon { padding: 0; }
-.slate-wsub-pr .slate-witem-icon svg { width: 12px; height: 12px; }
+/* An item's own tasks are chips at the end of its meta row, one fixed width each. Its meta text stops short of them: the text ends 34px from the row's
+   right edge (padding, status column and gap) while the chips end 8px from it, so it gives up their width less 26px, plus an 8px gap. */
+.slate-wchips { position: absolute; right: var(--space-2); bottom: var(--space-1-5); display: flex; gap: var(--space-1-5); }
+.slate-witem-row[data-chips] .slate-witem-meta { box-sizing: border-box; height: 24px; padding-block: var(--space-1); padding-right: calc(var(--chips) * 62px - 24px); }
+.slate-wchip { display: inline-flex; width: 56px; height: 24px; align-items: center; justify-content: center; gap: var(--space-1-5); padding: 0; border: 0;
+  border-radius: var(--radius-md); outline: none; background: var(--background); box-shadow: inset 0 0 0 1px var(--border); color: var(--muted-foreground); font: inherit;
+  text-decoration: none; cursor: pointer; }
+.slate-wchip > svg { width: 16px; height: 16px; }
+.slate-wchip:focus-visible { box-shadow: inset 0 0 0 1px var(--border), 0 0 0 2px var(--ring); }
+/* The work an item started sits under it at the same size, set in by the indent alone. */
+.slate-witem-kids { display: grid; gap: var(--space-0-5); margin: var(--space-0-5) 0 0; padding: 0 0 0 var(--space-6); list-style: none; }
 
 /* Repo mark: the repo's avatar, or a tinted initial. */
 .slate-repomark { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 4px; color: var(--foreground); font-weight: var(--font-weight-semibold);
@@ -170,4 +157,4 @@
   font-size: var(--font-size-sm); line-height: 16px; }
 .slate-lin-card-foot svg { width: 12px; height: 12px; }
 
-@media (prefers-reduced-motion: reduce) { .slate-wnav-gchev, .slate-wsub-chev { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .slate-wnav-gchev { transition: none; } }

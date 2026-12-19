@@ -11,8 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Archive, CheckCircle2, ChevronsDownUp, ChevronsUpDown, Pencil, Pin, PinOff, SquareCheck, Trash2, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Archive, CheckCircle2, Pencil, Pin, PinOff, SquareCheck, Trash2, X } from 'lucide-react';
 import { loadPinned, PINNED_CHANGED, setPinned, type PinnedItem } from '../home/pinned';
 import type { ZoomedReference } from '../githubReference';
 import { workspaceAgentTaskRoute, workspaceCherryPickRoute, workspacePullRequestRoute, workspaceReviewTaskRoute } from '../workspaces/model';
@@ -177,16 +177,14 @@ export function pinItems(pin: PinnedItem | null, pinned: boolean): RowMenuItem[]
 }
 
 /**
- * A Working row's menu. A development task can be renamed, folded, completed, archived and deleted; a review, backport or
+ * A Working row's menu. A development task can be renamed, completed, archived and deleted; a review, backport or
  * CI fix leaves with its own work, so its menu pins it, reaches its pull request, and once finished takes it off the list.
  */
-export function taskMenuItems(node: TaskNode, { pin, pinned, removable, folded, onFold, onRename, act, onDelete, pull }: {
+export function taskMenuItems(node: TaskNode, { pin, pinned, removable, onRename, act, onDelete, pull }: {
   pin: PinnedItem | null;
   pinned: boolean;
   /** A task that heads its own row or hangs from a pull request; a sub-task goes with its task. */
   removable: boolean;
-  folded: boolean;
-  onFold: () => void;
   onRename: () => void;
   act: (work: () => Promise<void>) => void;
   onDelete: () => void;
@@ -198,8 +196,6 @@ export function taskMenuItems(node: TaskNode, { pin, pinned, removable, folded, 
   const liveUnder = under.filter(isLive).length;
   const working = isLive(task) ? 'It is still working' : undefined;
   const archiveReason = working ?? (liveUnder > 0 ? `${liveUnder} ${liveUnder === 1 ? 'task' : 'tasks'} under it ${liveUnder === 1 ? 'is' : 'are'} still working` : undefined);
-  const fold: RowMenuItem[] = node.children.length > 0 ? [{ label: folded ? 'Show sub-tasks' : 'Fold sub-tasks', run: onFold,
-    icon: folded ? <ChevronsUpDown aria-hidden="true" /> : <ChevronsDownUp aria-hidden="true" /> }] : [];
   const remove: RowMenuItem[] = removable && task.kind !== 'TASK' ? ['separator', { label: 'Remove from list', icon: <X aria-hidden="true" />,
     disabled: working, run: () => removeFromList(runningRowKey(task)) }] : [];
   if (pull !== null) {
@@ -207,7 +203,6 @@ export function taskMenuItems(node: TaskNode, { pin, pinned, removable, folded, 
       ...pinItems(pin, pinned),
       ...linkItems(pull.host, pull.url),
       { label: 'Open its task', icon: <SquareCheck aria-hidden="true" />, run: () => { noteWorkingAccess(task); window.location.hash = runningTaskRoute(task); } },
-      ...fold,
       ...task.kind === 'TASK' ? ['separator' as const, { label: under.length > 0 ? `Archive the task with the ${under.length} under it` : 'Archive the task',
         icon: <Archive aria-hidden="true" />, disabled: archiveReason, run: () => act(() => archiveTasks([task, ...under.filter(each => each.kind === 'TASK')])) }] : remove,
     ];
@@ -220,7 +215,6 @@ export function taskMenuItems(node: TaskNode, { pin, pinned, removable, folded, 
   return [
     ...pinItems(pin, pinned),
     { label: 'Rename', icon: <Pencil aria-hidden="true" />, run: onRename },
-    ...fold,
     { label: 'Mark complete', icon: <CheckCircle2 aria-hidden="true" />, disabled: working, run: () => act(() => completeTask(task)) },
     'separator',
     ...finishedUnder.length > 0 ? [{ label: `Archive ${finishedUnder.length} finished under it`, icon: <Archive aria-hidden="true" />,
@@ -231,18 +225,13 @@ export function taskMenuItems(node: TaskNode, { pin, pinned, removable, folded, 
   ];
 }
 
-/** The Working heading's menu: archive everything finished, or fold or open every task's sub-tasks. */
-export function workingMenuItems(roots: TaskNode[], isOpen: (node: TaskNode) => boolean, setOpen: (ids: string[], open: boolean) => void,
-  act: (work: () => Promise<void>) => void): RowMenuItem[] {
+/** The Working heading's menu: archive everything finished. */
+export function workingMenuItems(roots: TaskNode[], act: (work: () => Promise<void>) => void): RowMenuItem[] {
   const nodes = roots.flatMap(function all(node): TaskNode[] { return [node, ...node.children.flatMap(all)]; });
   const finished = nodes.filter(node => node.task.kind === 'TASK' && settledBranch(node)).map(node => node.task);
-  const branches = nodes.filter(node => node.children.length > 0);
-  const allFolded = branches.length > 0 && branches.every(node => !isOpen(node));
   return [
     { label: `Archive finished (${finished.length})`, icon: <Archive aria-hidden="true" />, disabled: finished.length === 0 ? 'Nothing has finished' : undefined,
       run: () => act(() => archiveTasks(finished)) },
-    { label: allFolded ? 'Unfold all' : 'Fold all', icon: allFolded ? <ChevronsUpDown aria-hidden="true" /> : <ChevronsDownUp aria-hidden="true" />,
-      disabled: branches.length === 0 ? 'No task has sub-tasks' : undefined, run: () => setOpen(branches.map(node => node.task.id), allFolded) },
   ];
 }
 
@@ -267,33 +256,4 @@ export async function renameTask(task: Pick<RunningTask, 'targetId' | 'workspace
 async function completeTask(task: RunningTask): Promise<void> {
   await window.bridge.completeAgentTask(task.targetId, task.workspaceId);
   refreshRunningTasks();
-}
-
-const FOLDS_KEY = 'shifting:sidebar-folded-tasks';
-// ponytail: choices are never pruned; the cap keeps the list small without knowing which tasks still exist.
-const MAX_FOLDS = 200;
-const foldListeners = new Set<() => void>();
-let folds: ReadonlyMap<string, boolean> = readFolds();
-
-function readFolds(): ReadonlyMap<string, boolean> {
-  try {
-    const value: unknown = JSON.parse(window.localStorage.getItem(FOLDS_KEY) ?? '[]');
-    // Each entry is [task id, whether its sub-tasks show]. A bare id, from when nested tasks showed unless folded, names what is now the default.
-    return new Map(Array.isArray(value) ? value.filter((entry): entry is [string, boolean] =>
-      Array.isArray(entry) && typeof entry[0] === 'string' && typeof entry[1] === 'boolean') : []);
-  }
-  catch { return new Map(); }
-}
-
-/** Which tasks' sub-tasks the user opened or folded, kept across restarts; a task without a choice keeps the nav's default. */
-export function useSubtaskFolds(): [ReadonlyMap<string, boolean>, (ids: string[], open: boolean) => void] {
-  const value = useSyncExternalStore(listener => { foldListeners.add(listener); return () => { foldListeners.delete(listener); }; },
-    () => folds, () => folds);
-  return [value, (ids, open) => {
-    const next = new Map(folds);
-    ids.forEach(id => { next.delete(id); next.set(id, open); });
-    folds = new Map([...next].slice(-MAX_FOLDS));
-    try { window.localStorage.setItem(FOLDS_KEY, JSON.stringify([...folds])); } catch { /* A full store keeps folds for this session. */ }
-    foldListeners.forEach(listener => listener());
-  }];
 }

@@ -16,7 +16,7 @@ import { X } from 'lucide-react';
 import { WorkNav, type WorkInput, type WorkItemData, type WorkStatusValue, type WorkTask } from '@shifting/ui/slate';
 import { useDeleteTask } from './agents/DeleteTasksDialog';
 import { markOpened, pinItems, pinOf, pullPin, refreshRunningTasks, renameTask, runningTaskRoute, taskMenuItems, useAllRunningTasks, useOpenedTasks,
-  useRunningTasks, useSubtaskFolds, workingMenuItems } from './agents/RunningTasks';
+  useRunningTasks, workingMenuItems } from './agents/RunningTasks';
 import { removedFromRunning, standsForPullRequest, taskTree, tasksOnPull, unreadResult, type RunningTask, type TaskNode } from './agents/runningTaskModel';
 import { noteWorkingAccess } from './agents/workingAccess';
 import { errorMessage } from './errorMessage';
@@ -41,6 +41,8 @@ const MODE_KEY = 'shifting.work-nav-mode';
 const DENSITY_KEY = 'shifting.sidebar-row-style';
 const SECTIONS = [{ id: 'pinned', title: 'Pinned' }, { id: 'working', title: 'Working' }, { id: 'focus', title: 'Focus' }];
 const TASK_KIND = { TASK: 'code', REVIEW: 'review', CI_FIX: 'fix', CHERRY_PICK: 'task' } as const satisfies Record<RunningTask['kind'], WorkTask['kind']>;
+/** A task's part in the pull request it works on: its chip's name, and where the work it started came from. */
+const ROLE = { TASK: 'Dev', REVIEW: 'Review', CI_FIX: 'CI fix', CHERRY_PICK: 'Backport' } as const satisfies Record<RunningTask['kind'], string>;
 const ROW_KIND = { PULL_REQUEST: 'pr', ISSUE: 'issue', JIRA: 'jira', TASK: 'task', COMMIT: 'commit' } as const satisfies Record<RecentItemType, WorkItemData['kind']>;
 
 function readView(key: string): string | null {
@@ -133,7 +135,6 @@ export function WorkList({ workspace, shown = null, onOpenRecent }: {
   const runningTasks = useRunningTasks();
   const allRunningTasks = useAllRunningTasks();
   const opened = useOpenedTasks();
-  const [folds, setFolds] = useSubtaskFolds();
   const removed = useRemovedRows();
   const deletion = useDeleteTask(id => { markTaskGone(id); refreshRunningTasks(); });
   const now = Date.now();
@@ -175,41 +176,41 @@ export function WorkList({ workspace, shown = null, onOpenRecent }: {
   };
   const onScreen = (key: string | null) => key !== null && key === shown;
   const pullShown = (repo: string, number: number) => onScreen(`pr:${pullKey(repo, number)}`);
-  // Sub-tasks start folded unless one needs you or failed; a fold the user chose wins.
-  const isOpen = (node: TaskNode) => folds.get(node.task.id) ?? node.children.some(child => {
-    const status = statusOf(child.task, opened, now);
-    return status === 'needs-you' || status === 'failed';
-  });
   const openTask = (task: RunningTask) => {
     noteWorkingAccess(task);
     if (unreadResult(task, opened, Date.now())) markOpened(task);
     window.location.hash = runningTaskRoute(task);
   };
   const taskMenu = (node: TaskNode, removable: boolean, pin: PinnedItem | null, pull: Parameters<typeof taskMenuItems>[1]['pull'] = null) =>
-    taskMenuItems(node, { pin, pinned: pin !== null && pinnedKeys.has(pin.key), removable, folded: !isOpen(node), onFold: () => setFolds([node.task.id], !isOpen(node)),
+    taskMenuItems(node, { pin, pinned: pin !== null && pinnedKeys.has(pin.key), removable,
       onRename: () => { if (menuRow.current !== null) setRenaming({ task: node.task, anchor: menuRow.current }); }, act,
       onDelete: () => deletion.request(node.task.targetId, node.task.workspaceId), pull });
 
-  /** A task with the sub-tasks it started. Under its pull request it leaves that out; a sub-task names its own. */
-  const taskData = (node: TaskNode, home: number | null, removable: boolean): WorkTask & { id: string; title: string } => {
+  /** A task's chip on the pull request it works on; its click and menu stay the task's. */
+  const chip = (node: TaskNode, removable: boolean): WorkTask & { id: string } => {
     const { task } = node;
     const id = `task:${task.id}`;
-    // The eye already says Review, and under its pull request a review named after it says only which.
+    // A review named after the pull request it sits on needs no name beyond its role.
     const name = task.kind === 'REVIEW' ? task.title.replace(/^Review:? /, '') : task.title;
-    const title = task.kind === 'REVIEW' && home !== null && task.pullRequestNumber === home && name === task.pullRequestTitle ? `Review #${home}` : name;
+    const title = task.kind === 'REVIEW' && name === task.pullRequestTitle ? ROLE.REVIEW : `${ROLE[task.kind]} · ${name}`;
     rows.set(id, { label: title, open: () => openTask(task), menu: taskMenu(node, removable, pinOf(task)) });
-    const own = task.pullRequestNumber === null || task.pullRequestNumber === home ? undefined : task.pullRequestNumber;
-    return { id, kind: TASK_KIND[task.kind], title, status: statusOf(task, opened, now), input: inputOf(task), selected: onScreen(screenOf(task)),
-      prs: own === undefined ? undefined : [{ number: own, state: stateOf(stored(task.repository, own, task.workspaceId)), repo: repoOf(task.repository) }],
-      subtasks: node.children.map(child => taskData(child, null, false)), open: isOpen(node), onOpenChange: open => setFolds([task.id], open) };
+    return { id, kind: TASK_KIND[task.kind], title, status: statusOf(task, opened, now), selected: onScreen(screenOf(task)) };
   };
+  /** A pull request's own tasks as chips, and the work they started under it. Only the first can be a sub-task; the rest head their own rows. */
+  const onPull = (nodes: TaskNode[], section: string, removable: boolean) => ({ tasks: nodes.map((node, index) => chip(node, removable || index > 0)),
+    children: nodes.flatMap(node => node.children.map(child => childItem(child, node.task, section))) });
   // A task shows once in the nav, so its item keeps the task's id, click and menu.
-  const taskItem = (node: TaskNode, section: string): WorkItemData => {
-    const { id, title, status, input, selected, subtasks, open, onOpenChange } = taskData(node, null, true);
-    return { id, kind: 'task', title, repo: repoOf(node.task.repository), status, input, selected, subtasks, open, onOpenChange, section };
+  const taskItem = (node: TaskNode, section: string, removable = true): WorkItemData => {
+    const { task } = node;
+    const id = `task:${task.id}`;
+    const title = task.kind === 'REVIEW' ? task.title.replace(/^Review:? /, '') : task.title;
+    rows.set(id, { label: title, open: () => openTask(task), menu: taskMenu(node, removable, pinOf(task)) });
+    return { id, kind: 'task', taskKind: TASK_KIND[task.kind], title, repo: repoOf(task.repository), status: statusOf(task, opened, now), input: inputOf(task),
+      note: task.kind === 'TASK' && task.pullRequestNumber === null ? 'no PR yet' : undefined, selected: onScreen(screenOf(task)),
+      children: node.children.map(child => childItem(child, task, section)), section };
   };
   /** A pull request and the tasks on it; the task that opened it gives the row its click and menu. */
-  const pullItem = (nodes: TaskNode[], number: number, section: string): WorkItemData => {
+  const pullItem = (nodes: TaskNode[], number: number, section: string, removable = true): WorkItemData => {
     const lead = nodes.find(node => standsForPullRequest(node.task)) ?? nodes[0];
     const { repository: repo, workspaceId } = lead.task;
     const pr = stored(repo, number, workspaceId);
@@ -226,16 +227,37 @@ export function WorkList({ workspace, shown = null, onOpenRecent }: {
         if (mine && unreadResult(lead.task, opened, Date.now())) markOpened(lead.task);
         openFromWorkList({ kind: 'pull', repo, number, workspaceId });
       },
-      menu: mine ? taskMenu(lead, true, pin, links) : [...pinItems(pin, pinnedKeys.has(pin.key)), ...linkItems(links.host, links.url)],
+      menu: mine ? taskMenu(lead, removable, pin, links) : [...pinItems(pin, pinnedKeys.has(pin.key)), ...linkItems(links.host, links.url)],
     });
     return { id, kind: 'pr', title, state: stateOf(pr), repo: repoOf(repo), number, author: authorOf(pr), input: mine ? inputOf(lead.task) : undefined,
-      selected: pullShown(repo, number), tasks: nodes.map(node => taskData(node, number, true)), section };
+      selected: pullShown(repo, number), ...onPull(nodes, section, removable), section };
   };
+  /**
+   * Work a task started, under the item it hangs from: the pull request it opened, with it and any task on that pull request as chips, or the task itself
+   * until it opens one.
+   */
+  const childItem = (node: TaskNode, parent: RunningTask, section: string): WorkItemData => {
+    const { task } = node;
+    const from = `from ${ROLE[parent.kind]}`;
+    const own = ownPull(node, parent);
+    if (own === null) return { ...taskItem(node, section, false), note: task.pullRequestNumber === null ? `no PR yet · ${from}` : from };
+    return { ...pullItem([node, ...groups.get(pullKey(task.repository, own, task.workspaceId)) ?? []], own, section, false), note: from };
+  };
+
+  const roots = taskTree(listed.filter(task => !taken.has(task.id)
+    && matchesFilter(filter, task.title, task.pullRequestTitle, task.repository, task.pullRequestNumber, task.jiraKey, task.issueNumber)));
+  const groups = new Map<string, TaskNode[]>();
+  for (const node of roots) {
+    const { task } = node;
+    const key = task.pullRequestNumber === null ? task.id : pullKey(task.repository, task.pullRequestNumber, task.workspaceId);
+    groups.set(key, [...groups.get(key) ?? [], node]);
+  }
 
   const pinned = pins.filter(({ item, linked, task, title }) => matchesFilter(filter, title, item.reference, 'repo' in item.target ? item.target.repo : null,
     task?.title, task?.pullRequestTitle, ...linked.map(each => each.title))).map(({ item, linked, task, node, title }): WorkItemData => {
     const { target } = item;
     if (node !== undefined) return standsForPullRequest(node.task) ? pullItem([node], node.task.pullRequestNumber, 'pinned') : taskItem(node, 'pinned');
+    const trees = target.kind === 'pull' ? taskTree(linked) : [];
     const id = `pinned:${item.key}`;
     const pr = target.kind === 'pull' ? stored(target.repo, target.number, target.workspaceId) : null;
     const name = pr?.title ?? title;
@@ -253,22 +275,16 @@ export function WorkList({ workspace, shown = null, onOpenRecent }: {
       repo: 'repo' in target ? repoOf(target.repo) : undefined, number: 'number' in target ? target.number : undefined, author: authorOf(pr),
       status: task === undefined ? null : statusOf(task, opened, now), input: task === undefined ? undefined : inputOf(task),
       selected: target.kind === 'pull' ? pullShown(target.repo, target.number) : onScreen(task === undefined ? null : screenOf(task)),
-      tasks: target.kind === 'pull' ? taskTree(linked).map(each => taskData(each, target.number, true)) : undefined, section: 'pinned' };
+      ...onPull(trees, 'pinned', true), section: 'pinned' };
   });
 
-  const roots = taskTree(listed.filter(task => !taken.has(task.id)
-    && matchesFilter(filter, task.title, task.pullRequestTitle, task.repository, task.pullRequestNumber, task.jiraKey, task.issueNumber)));
-  const groups = new Map<string, TaskNode[]>();
-  for (const node of roots) {
-    const { task } = node;
-    const key = task.pullRequestNumber === null ? task.id : pullKey(task.repository, task.pullRequestNumber, task.workspaceId);
-    groups.set(key, [...groups.get(key) ?? [], node]);
-  }
-  const working = [...groups.values()].map(nodes => {
+  // A pull request a sub-task opened shows under that sub-task, so it leaves Working.
+  const underTasks = new Set(subtaskPulls([...roots, ...pins.flatMap(({ node }) => node === undefined ? [] : [node])]));
+  const working = [...groups].filter(([key]) => !underTasks.has(key)).map(([, nodes]) => {
     const number = nodes[0].task.pullRequestNumber;
     return number === null ? taskItem(nodes[0], 'working') : pullItem(nodes, number, 'working');
   });
-  rows.set('section:working', { label: 'Working', open: () => {}, menu: workingMenuItems(roots, isOpen, setFolds, act) });
+  rows.set('section:working', { label: 'Working', open: () => {}, menu: workingMenuItems(roots, act) });
 
   const focused = focus.filter(({ row, linkedTasks = [] }) => {
     const linked = row.type === 'PULL_REQUEST' && row.repo && row.number ? tasksOnPull(available, row.repo, row.number, row.workspaceId) : [];
@@ -307,11 +323,13 @@ export function WorkList({ workspace, shown = null, onOpenRecent }: {
       } });
       return { id: `task:${link.id}`, kind: 'code', title: link.title, selected: onScreen(`task:${link.id}`) };
     });
+    const trees = taskTree(linked);
+    const own = onPull(trees, 'focus', true);
     return { id, kind: ROW_KIND[row.type], title, state: pull === null ? undefined : stateOf(row.pullRequest ?? pr), repo: row.repo === null ? undefined : repoOf(row.repo),
       number: row.number ?? undefined, author: row.mine ? undefined : authorOf(pr), status: task === undefined ? null : statusOf(task, opened, now),
       // A task's Recent key is the screen key its page has.
       selected: pull === null ? onScreen(row.itemKey) : pullShown(pull.repo, pull.number),
-      tasks: [...taskTree(linked).map(each => taskData(each, pull?.number ?? null, true)), ...others], section: 'focus' };
+      tasks: [...own.tasks, ...others], children: own.children, section: 'focus' };
   });
 
   /** Opens `id`'s menu under `anchor`; `row` is where Rename puts its field. The … that opened a menu closes it again. */
@@ -322,15 +340,17 @@ export function WorkList({ workspace, shown = null, onOpenRecent }: {
     setMenu(current => toggle && current?.anchor === anchor ? null : { id, anchor });
     return true;
   };
-  // Right-click or Shift+F10 on a row opens the menu its … opens; tasks have no … of their own. The Working heading keeps its own menu.
+  // Right-click or Shift+F10 on a row opens the menu its … opens; a task chip opens its task's. The Working heading keeps its own menu.
   const fromRow = (event: MouseEvent | KeyboardEvent) => {
     const target = event.target instanceof Element ? event.target : null;
     const head = target?.closest<HTMLElement>('.slate-wnav-ghead');
-    const holder = target?.closest<HTMLElement>('[data-id]');
-    const row = holder?.firstElementChild instanceof HTMLElement ? holder.firstElementChild : null;
+    const holder = target?.closest<HTMLElement>('[data-id]') ?? null;
+    // A task chip's menu hangs from the chip; Rename puts its field over the row the chip sits on.
+    const chip = holder?.classList.contains('slate-wchip') === true ? holder : null;
+    const line = chip?.closest('.slate-witem-row') ?? holder?.querySelector(':scope > .slate-witem-row') ?? null;
+    const row = line?.querySelector<HTMLElement>(':scope > .slate-witem-main') ?? null;
     const opened = head?.parentElement?.getAttribute('aria-label') === 'Working' ? openMenu('section:working', head, head, false)
-      : holder !== null && holder !== undefined && row !== null
-        && openMenu(holder.dataset.id ?? '', row, holder.querySelector<HTMLElement>(':scope > .slate-witem-more') ?? row, false);
+      : holder !== null && row !== null && openMenu(holder.dataset.id ?? '', row, chip ?? line?.querySelector<HTMLElement>(':scope > .slate-witem-more') ?? row, false);
     if (opened) event.preventDefault();
   };
 
@@ -353,6 +373,20 @@ export function WorkList({ workspace, shown = null, onOpenRecent }: {
       onRename={title => act(() => renameTask(renaming.task, title))} onClose={() => setRenaming(null)} />}
     {deletion.dialog}
   </div>;
+}
+
+/** The pull request a sub-task opened, when it is not the one the task that started it works on. */
+function ownPull(node: TaskNode, parent: RunningTask): number | null {
+  const number = node.task.pullRequestNumber;
+  return number !== null && (number !== parent.pullRequestNumber || node.task.repository.toLowerCase() !== parent.repository.toLowerCase()) ? number : null;
+}
+
+/** The pull requests that sub-tasks anywhere under these tasks opened, by pull key. */
+function subtaskPulls(nodes: TaskNode[]): string[] {
+  return nodes.flatMap(node => node.children.flatMap(child => {
+    const own = ownPull(child, node.task);
+    return [...own === null ? [] : [pullKey(child.task.repository, own, child.task.workspaceId)], ...subtaskPulls([child])];
+  }));
 }
 
 function flatten(nodes: TaskNode[]): RunningTask[] {

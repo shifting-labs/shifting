@@ -82,10 +82,15 @@ export function button(label: string, root: ParentNode = document, message = `Mi
   return found;
 }
 
-/** A work-list row by its title: an item's, a task's under it, or a sub-task's. */
+/** A task chip's task name, which its label gives after the task's part ("Dev · Fix the parser · Running"). */
+export function workChipName(chip: Element): string {
+  return chip.getAttribute('aria-label')?.split(' · ')[1] ?? '';
+}
+
+/** A work-list row by its title: an item's, or a task chip's by its task's name. */
 export function workRow(title: string, root: ParentNode = document, message = `Missing work row: ${title}`): HTMLElement {
-  const found = [...root.querySelectorAll<HTMLElement>('.slate-witem-main, .slate-wtask-row, .slate-wsub-row')]
-    .find(row => row.querySelector('.slate-witem-text, .slate-wtask-text > span:first-child, .slate-wsub-text')?.textContent === title);
+  const found = [...root.querySelectorAll<HTMLElement>('.slate-witem-main, .slate-wchip')]
+    .find(row => (row.classList.contains('slate-wchip') ? workChipName(row) : row.querySelector('.slate-witem-text')?.textContent) === title);
   assert(found !== undefined, message);
   return found;
 }

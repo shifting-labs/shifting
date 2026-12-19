@@ -17,7 +17,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type FocusEventHandler, type KeyboardEventHandler, type MouseEvent, type ReactNode } from 'react';
 import { cn } from 'cn';
 import { DropdownMenu } from 'radix-ui';
-import { ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, Circle, CircleDot, CodeXml, Ellipsis, Eye, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed,
+import { ArrowRight, ArrowUpRight, ChevronDown, Circle, CircleDot, CodeXml, Ellipsis, Eye, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed,
   GitPullRequestDraft, Hash, Link as LinkIcon, ListChecks, ListFilter, Loader, Reply, Search, SlidersHorizontal, Sparkle, SquareKanban, Ticket, User, Wrench, X, type LucideIcon } from 'lucide-react';
 import { Button } from './button';
 import './activity.css';
@@ -30,24 +30,18 @@ type Repo = string | { name: string; avatar?: string };
 
 export interface WorkInput { kind: 'issue' | 'jira' | 'slack' | 'assistant' | 'workitem' | 'pr'; label: string; title?: string; href?: string }
 
-/**
- * A task. Its `subtasks` are tasks it started, with the same shape: their own status, pull requests and input. They start folded unless one needs
- * you or failed, or `open` is set; with `onOpenChange` too, `open` holds the fold and each toggle reports the new one.
- */
-export interface WorkTask {
-  id?: string; kind: 'code' | 'review' | 'fix' | 'reply' | 'investigate' | 'task'; title: ReactNode; status?: WorkStatusValue | null; selected?: boolean; href?: string;
-  alsoIn?: string[]; prs?: { number: number; state?: PullState; repo?: Repo; href?: string }[]; input?: WorkInput; open?: boolean; onOpenChange?: (open: boolean) => void;
-  subtasks?: WorkTask[];
-}
+/** One of a pull request's own tasks, drawn as a chip on its meta row: its kind's icon and its status. `title` names it in the chip's tooltip. */
+export interface WorkTask { id?: string; kind: 'code' | 'review' | 'fix' | 'reply' | 'investigate' | 'task'; title: string; status?: WorkStatusValue | null; selected?: boolean; href?: string }
 
 /**
- * A pull request (or a task with no pull request yet) and the tasks that hang from it. A task lives under one home PR; other PRs show it in `refs`.
- * An issue, a Jira issue or a commit can stand in a list too, as an item with nothing under it. `open` and `onOpenChange` work as on a task.
+ * A pull request, or a task with no pull request yet, with its own tasks as chips and the work it started indented under it, drawn the same way: a
+ * sub-task shows as its pull request once it opens one. An issue, a Jira issue or a commit can stand in a list too, as an item with nothing under it.
  */
 export interface WorkItemData {
-  id: string; kind: 'pr' | 'task' | 'issue' | 'jira' | 'commit'; open?: boolean; onOpenChange?: (open: boolean) => void; state?: PullState; title: string; repo?: Repo;
-  number?: number; author?: string; input?: WorkInput; status?: WorkStatusValue | null; selected?: boolean; href?: string; section?: string; tasks?: WorkTask[]; subtasks?: WorkTask[];
-  refs?: { title: string; home: string; href?: string; /** Opens the task's home inside the app, in place of following `href`. */ onOpen?: () => void }[];
+  id: string; kind: 'pr' | 'task' | 'issue' | 'jira' | 'commit'; state?: PullState; title: string; repo?: Repo; number?: number; author?: string; input?: WorkInput;
+  /** A task item's kind, for its icon. */ taskKind?: WorkTask['kind'];
+  /** The meta row's last word: where a sub-task came from, or that the work has no pull request yet. */ note?: string;
+  status?: WorkStatusValue | null; selected?: boolean; href?: string; section?: string; tasks?: WorkTask[]; children?: WorkItemData[];
 }
 
 export interface WorkLineageNode {
@@ -65,11 +59,8 @@ function topStatus(list: Status[]) {
   for (const status of list) if (status && rankOf(status) > rankOf(best)) best = status;
   return best;
 }
-function collect(list: WorkTask[] | undefined, into: Status[]) {
-  for (const task of list ?? []) { into.push(task.status); collect(task.subtasks, into); }
-  return into;
-}
-const attentionOf = (item: WorkItemData) => topStatus(collect(item.subtasks, collect(item.tasks, [item.status])));
+const attentionOf = (item: WorkItemData): WorkStatusValue | null =>
+  topStatus([item.status, ...(item.tasks ?? []).map(task => task.status), ...(item.children ?? []).map(attentionOf)]);
 
 export function WorkStatus({ status, label, className }: { status?: WorkStatusValue | null; label?: string; className?: string }) {
   if (!status) return <span className={cn('slate-wstatus', className)} aria-hidden="true" />;
@@ -111,7 +102,8 @@ const INPUT: Partial<Record<WorkLineageNode['kind'], LucideIcon>> = {
   issue: CircleDot, jira: Ticket, slack: Hash, assistant: Sparkle, workitem: SquareKanban, pr: GitPullRequest, person: User,
 };
 
-type RowLinkProps = { href?: string; onSelect?: () => void; className: string; title?: string; current?: boolean; children: ReactNode; 'aria-describedby'?: string;
+type RowLinkProps = { href?: string; onSelect?: () => void; className: string; title?: string; current?: boolean; children: ReactNode; 'aria-describedby'?: string; 'aria-label'?: string;
+  'data-id'?: string;
   'data-current'?: string; onFocus?: FocusEventHandler<HTMLElement>; onBlur?: FocusEventHandler<HTMLElement>; onKeyDown?: KeyboardEventHandler<HTMLElement> };
 
 // A row follows `href` when it has one; otherwise it is a button for `onSelect`, so the app can navigate without anchors.
@@ -121,93 +113,49 @@ function RowLink({ href, onSelect, current = false, ...props }: RowLinkProps) {
     : <a href={href} {...shared} onClick={onSelect === undefined ? undefined : event => { event.preventDefault(); onSelect(); }} />;
 }
 
-function SubtaskRow({ task, onSelect }: { task: WorkTask; onSelect?: (task: WorkTask) => void }) {
-  const prs = task.prs ?? [];
-  const deeper = collect(task.subtasks, []).length;
-  const meta: ReactNode[] = [];
-  if (prs.length > 0) {
-    const [Icon, tone] = PR[prs[0].state ?? 'open'];
-    meta.push(<span key="p" className="slate-wsub-pr"><span className="slate-witem-icon" data-tone={tone}><Icon /></span>#{prs[0].number}</span>);
-    if (prs[0].repo) meta.push(<span key="r" className="slate-witem-repo"><RepoMark repo={prs[0].repo} size={12} decorative />{shortName(repoName(prs[0].repo))}</span>);
-    if (prs.length > 1) meta.push(<span key="m">+{prs.length - 1}{prs.length === 2 ? ' PR' : ' PRs'}</span>);
-  }
-  if (task.input) { const Icon = INPUT[task.input.kind] ?? LinkIcon; meta.push(<span key="i" className="slate-witem-input"><Icon />{task.input.label}</span>); }
-  if (deeper > 0) meta.push(<span key="d">{deeper}{deeper === 1 ? ' more sub-task' : ' more sub-tasks'}</span>);
-  const Icon = TASK[task.kind] ?? ListChecks;
-  return <li data-id={task.id}><RowLink href={task.href} onSelect={onSelect && (() => onSelect(task))} className="slate-wsub-row" current={task.selected}>
-    <span className="slate-wtask-icon" aria-hidden="true"><Icon /></span>
-    <span className="slate-wsub-body"><span className={cn('slate-wsub-text', task.status === 'running' && 'slate-shimmer')}>{task.title}</span>
-      {meta.length > 0 && <span className="slate-wsub-meta">{meta}</span>}</span>
-    <WorkStatus status={task.status} />
-  </RowLink></li>;
+/** A task of the item's own: hover names it, a click opens it. */
+function TaskChip({ task, onSelect }: { task: WorkTask; onSelect?: (task: WorkTask) => void }) {
+  const Icon = TASK[task.kind];
+  const label = [task.title, task.status ? STATUS_LABEL[task.status] : undefined].filter(part => part).join(' · ');
+  return <RowLink data-id={task.id} href={task.href} onSelect={onSelect && (() => onSelect(task))} className="slate-wchip" current={task.selected} title={label}
+    aria-label={label}><Icon aria-hidden="true" />{task.status && <WorkStatus status={task.status} label={label} />}</RowLink>;
 }
 
-function Subtasks({ items, open: chosen = false, onOpenChange, onSelect }: {
-  items: WorkTask[]; open?: boolean; onOpenChange?: (open: boolean) => void; onSelect?: (task: WorkTask) => void }) {
-  const [own, setOwn] = useState(chosen || items.some(task => task.status === 'needs-you' || task.status === 'failed'));
-  const open = onOpenChange === undefined ? own : chosen;
-  const id = useId();
-  return <div className="slate-wsub">
-    <button type="button" className="slate-wsub-toggle" aria-expanded={open} aria-controls={id} onClick={() => { setOwn(!open); onOpenChange?.(!open); }}>
-      <ChevronRight className="slate-wsub-chev" /><span className="slate-wsub-count">{items.length}{items.length === 1 ? ' sub-task' : ' sub-tasks'}</span>
-      {open ? <span className="slate-wstatus" aria-hidden="true" /> : <WorkStatus status={topStatus(collect(items, []))} />}
-    </button>
-    {open && <ul id={id} className="slate-wsub-list" aria-label="Sub-tasks">{items.map((task, index) => <SubtaskRow key={task.id ?? index} task={task} onSelect={onSelect} />)}</ul>}
-  </div>;
-}
-
-function TaskRow({ task, onSelect }: { task: WorkTask; onSelect?: (task: WorkTask) => void }) {
-  const Icon = TASK[task.kind] ?? ListChecks;
-  const also = task.alsoIn ?? [];
-  return <li className="slate-wtask" data-id={task.id} data-selected={task.selected ? '' : undefined}>
-    <RowLink href={task.href} onSelect={onSelect && (() => onSelect(task))} className="slate-wtask-row" current={task.selected}>
-      <span className="slate-wtask-icon" aria-hidden="true"><Icon /></span>
-      <span className="slate-wtask-text"><span className={task.status === 'running' ? 'slate-shimmer' : undefined}>{task.title}</span>
-        {also.length > 0 && <span className="slate-wtask-also" title={`Also linked to ${also.join(', ')}`}>also {also.join(', ')}</span>}</span>
-      <WorkStatus status={task.status} />
-    </RowLink>
-    {task.subtasks !== undefined && task.subtasks.length > 0 && <Subtasks items={task.subtasks} open={task.open} onOpenChange={task.onOpenChange} onSelect={onSelect} />}
-  </li>;
-}
-
-/** One pull request or task in the work nav, with its tasks, sub-tasks and work linked from elsewhere hanging below. */
-export function WorkItem({ item, density = 'detailed', showRepo = true, actions = true, onSelect, onSelectTask, onMore }: {
-  item: WorkItemData; density?: 'detailed' | 'compact'; showRepo?: boolean; actions?: boolean; onSelect?: (item: WorkItemData) => void;
-  onSelectTask?: (task: WorkTask) => void; /** The … button; the app opens its own menu. */ onMore?: (event: MouseEvent<HTMLButtonElement>) => void }) {
+/** One pull request or task in the work nav: its own tasks as chips on the meta row, and the work it started indented under it. */
+export function WorkItem({ item, density = 'detailed', showRepo = true, nested = false, onSelect, onSelectTask, onMore }: {
+  item: WorkItemData; density?: 'detailed' | 'compact'; showRepo?: boolean; /** Under another item, where a task with no pull request shows as its branch. */ nested?: boolean;
+  onSelect?: (item: WorkItemData) => void; onSelectTask?: (task: WorkTask) => void;
+  /** Shows the … button; the app opens its own menu. */ onMore?: (item: WorkItemData, event: MouseEvent<HTMLButtonElement>) => void }) {
   const compact = density === 'compact';
-  const [Icon, tone]: [LucideIcon, string] = item.kind === 'pr' ? PR[item.state ?? 'open'] : [OTHER[item.kind][0], 'muted'];
+  const [Icon, tone]: [LucideIcon, string] = item.kind === 'pr' ? PR[item.state ?? 'open']
+    : item.kind === 'task' ? [nested ? GitBranch : TASK[item.taskKind ?? 'task'], 'muted'] : [OTHER[item.kind][0], 'muted'];
   const meta: ReactNode[] = [];
   if (showRepo && item.repo) meta.push(<span key="r" className="slate-witem-repo"><RepoMark repo={item.repo} decorative />{shortName(repoName(item.repo))}</span>);
   if (item.number !== undefined) meta.push(<span key="n">#{item.number}</span>);
   if (item.author) meta.push(<span key="a">{item.author}</span>);
   if (item.input) {
     const InputIcon = INPUT[item.input.kind] ?? LinkIcon;
-    meta.push(<span key="i" className="slate-witem-input" title={`Started from ${item.input.title || item.input.label}`}><InputIcon />{item.input.label}</span>);
+    meta.push(<span key="i" className="slate-witem-input" title={`Started from ${item.input.title || item.input.label}`}><InputIcon /><span>{item.input.label}</span></span>);
   }
-  const linked = compact ? [] : [
-    ...(item.tasks ?? []).map((task, index) => <TaskRow key={`t${task.id ?? index}`} task={task} onSelect={onSelectTask} />),
-    ...(item.refs ?? []).map((link, index) => <li key={`r${index}`} className="slate-wref">
-      <RowLink href={link.href} onSelect={link.onOpen} className="slate-wtask-row" title={`Lives under ${link.home}`}>
-        <span className="slate-wtask-icon" aria-hidden="true"><LinkIcon /></span>
-        <span className="slate-wtask-text"><span>{link.title}</span><span className="slate-wtask-also">in {link.home}</span></span>
-        <span className="slate-wstatus" aria-hidden="true" />
-      </RowLink>
-    </li>),
-  ];
+  if (item.note) meta.push(<span key="o">{item.note}</span>);
+  const chips = compact ? [] : item.tasks ?? [];
+  const children = compact ? [] : item.children ?? [];
   return <li className="slate-witem" data-id={item.id} data-density={compact ? 'compact' : 'detailed'} data-selected={item.selected ? '' : undefined}>
-    <RowLink href={item.href} onSelect={onSelect && (() => onSelect(item))} className="slate-witem-main" current={item.selected}>
-      <span className="slate-witem-icon" data-tone={tone} role="img" aria-label={item.kind === 'pr' ? `${item.state ?? 'open'} pull request` : OTHER[item.kind][1]}><Icon /></span>
-      <span className="slate-witem-body">
-        <span className="slate-witem-title">{compact && showRepo && item.repo && <RepoMark repo={item.repo} decorative className="slate-witem-inline-repo" />}
-          <span className={cn('slate-witem-text', item.kind === 'task' && item.status === 'running' && 'slate-shimmer')}>{item.title}</span></span>
-        {!compact && <span className="slate-witem-meta">{meta}</span>}
-      </span>
-      <WorkStatus status={compact ? attentionOf(item) : item.status} />
-    </RowLink>
-    {actions && <button type="button" className="slate-witem-more" aria-label={`More actions for ${item.title}`} onClick={onMore}><Ellipsis /></button>}
-    {!compact && item.kind === 'task' && item.subtasks !== undefined && item.subtasks.length > 0
-      && <div className="slate-witem-children slate-witem-sub"><Subtasks items={item.subtasks} open={item.open} onOpenChange={item.onOpenChange} onSelect={onSelectTask} /></div>}
-    {linked.length > 0 && <ul className="slate-witem-children" aria-label="Linked work">{linked}</ul>}
+    <div className="slate-witem-row" data-chips={chips.length > 0 ? '' : undefined} style={chips.length > 0 ? { '--chips': chips.length } as CSSProperties : undefined}>
+      <RowLink href={item.href} onSelect={onSelect && (() => onSelect(item))} className="slate-witem-main" current={item.selected}>
+        <span className="slate-witem-icon" data-tone={tone} role="img" aria-label={item.kind === 'pr' ? `${item.state ?? 'open'} pull request` : OTHER[item.kind][1]}><Icon /></span>
+        <span className="slate-witem-body">
+          <span className="slate-witem-title">{compact && showRepo && item.repo && <RepoMark repo={item.repo} decorative className="slate-witem-inline-repo" />}
+            <span className={cn('slate-witem-text', item.kind === 'task' && item.status === 'running' && 'slate-shimmer')}>{item.title}</span></span>
+          {!compact && <span className="slate-witem-meta">{meta}</span>}
+        </span>
+        <WorkStatus status={compact ? attentionOf(item) : item.status} />
+      </RowLink>
+      {onMore && <button type="button" className="slate-witem-more" aria-label={`More actions for ${item.title}`} onClick={event => onMore(item, event)}><Ellipsis /></button>}
+      {chips.length > 0 && <span className="slate-wchips">{chips.map((task, index) => <TaskChip key={task.id ?? index} task={task} onSelect={onSelectTask} />)}</span>}
+    </div>
+    {children.length > 0 && <ul className="slate-witem-kids" aria-label="Sub-tasks">{children.map(child => <WorkItem key={child.id} item={child} density={density} nested
+      onSelect={onSelect} onSelectTask={onSelectTask} onMore={onMore} />)}</ul>}
   </li>;
 }
 
@@ -330,7 +278,7 @@ export function WorkNav({ items, sections = [], mode: chosenMode, defaultMode = 
             <span className="slate-wnav-gcount">{group.items.length}</span><ChevronDown className="slate-wnav-gchev" />
           </button>
           {!isClosed && <ul className="slate-wnav-list">{group.items.map(item => <WorkItem key={item.id} item={item} density={density} showRepo={mode !== 'repo'}
-            onSelect={onSelect} onSelectTask={onSelectTask} actions={onMore !== undefined} onMore={onMore && (event => onMore(item, event))} />)}</ul>}
+            onSelect={onSelect} onSelectTask={onSelectTask} onMore={onMore} />)}</ul>}
         </section>;
       }) : <p className="slate-wnav-empty">{query !== '' ? `Nothing matches “${query}”.` : 'No work yet.'}</p>}
     </div>

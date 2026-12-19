@@ -1634,16 +1634,18 @@ another move together. Pinned items stay in **Pinned**.
 
 **Detailed** shows each row's repository and number, then the author of
 someone else's pull request or what started your work: an issue, a Jira ticket
-or a Slack thread. It lists the tasks under each pull request. **Compact** shows
-one line per row with its most urgent mark. Select the pull request title to open
-the pull request, or a task name to open that task.
+or a Slack thread. A pull request's own tasks sit at the end of that line as
+small buttons, one for its development task and one for its review, each with
+its mark; hover one to see the task's name. **Compact** shows one line per row
+with its most urgent mark. Select the pull request title to open the pull
+request, or a task's button to open that task.
 
 An amber dot marks a task waiting for you. A blue dot marks a task that
 finished since you last opened it, and a red dot one that failed; either clears
 when you open it. A spinner marks a running task. A task started from another
-sits under it, behind a count of its sub-tasks that opens by itself when one
-needs you or failed. Finished tasks
-remain available in **Tasks**.
+sits indented under the row it came from, at the same size: as itself until it
+opens a pull request, then as that pull request, with its own buttons. Finished
+tasks remain available in **Tasks**.
 
 A pull request or issue picked in the work list opens as the page beside it,
 like a task, with the list still in view; **Back** returns to the page you were
@@ -1651,8 +1653,9 @@ on. **Settings → Appearance → Open from the work list → Card** opens them 
 that page instead; the setup guide offers the same choice. A link or a comment
 always opens a card.
 
-A row's **…** menu, also on right-click, pins, renames, folds, marks complete,
-archives or deletes the task; deleting asks first and names what goes. A pull
+A row's **…** menu, also on right-click, pins, renames, marks complete,
+archives or deletes the task, and right-clicking a task's button opens that
+task's menu; deleting asks first and names what goes. A pull
 request row's menu opens the pull request on GitHub, copies its link, or opens
 its task. A finished review, backport or CI fix has **Remove from list**, which
 hides its row until it runs again. The **Working** heading's menu archives every finished task at once.

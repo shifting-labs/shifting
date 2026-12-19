@@ -20,7 +20,7 @@ import { setPinned } from '../../home/pinned';
 import { refreshRunningTasks } from '../../agents/RunningTasks';
 import { WorkList } from '../../WorkList';
 import { workspaceFixture } from '../../workspaces/fixtures/workspace';
-import { assert, button, changeInput, element, runScenarios, settle, textButton, until, workRow } from '../../fixtures/harness';
+import { assert, button, changeInput, element, runScenarios, settle, textButton, until, workChipName, workRow } from '../../fixtures/harness';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import '../../index.css';
 
@@ -52,8 +52,8 @@ function Host({ workspaceId, opened }: { workspaceId: string | null; opened: str
 
 const group = (name: string) => document.querySelector<HTMLElement>(`section[aria-label="${name}"]`);
 const titles = (name: string) => [...group(name)?.querySelectorAll('.slate-witem-text') ?? []].map(each => each.textContent);
-/** The tasks hanging from a group's items, in order. */
-const links = (name: string) => [...group(name)?.querySelectorAll('.slate-wtask-text > span:first-child') ?? []].map(each => each.textContent).join('|');
+/** The tasks on a group's items, in order, by name. */
+const links = (name: string) => [...group(name)?.querySelectorAll('.slate-wchip') ?? []].map(workChipName).join('|');
 const menu = () => document.querySelector<HTMLElement>('.work-menu:popover-open');
 const choices = () => [...menu()?.querySelectorAll('[role="menuitem"]') ?? []].map(item => item.textContent).join('|');
 const sidebar = () => <AppSidebar workspace={null} onOpenRecent={() => {}} pane={{ width: 320, resizing: false, startResize: () => {} }} />;
@@ -241,9 +241,9 @@ async function tasksAsPulls() {
   const opened: RecentRowDto[] = [];
   flushSync(() => fixture.root.render(<AppSidebar workspace={null} onOpenRecent={row => opened.push(row)} pane={{ width: 320, resizing: false, startResize: () => {} }} />));
   // Every row in Working, pull requests and the tasks under them.
-  const workingNames = () => [...group('Working')?.querySelectorAll('.slate-witem-text, .slate-wtask-text > span:first-child') ?? []]
-    .map(each => each.textContent).toSorted().join('|');
-  const tasksUnder = (id: string) => [...document.querySelectorAll(`[data-id="${id}"] .slate-wtask-text > span:first-child`)].map(each => each.textContent).join('|');
+  const workingNames = () => [...group('Working')?.querySelectorAll('.slate-witem-text, .slate-wchip') ?? []]
+    .map(each => each.classList.contains('slate-wchip') ? workChipName(each) : each.textContent).toSorted().join('|');
+  const tasksUnder = (id: string) => [...document.querySelectorAll(`[data-id="${id}"] .slate-wchip`)].map(workChipName).join('|');
   try {
     await until(() => titles('Focus').includes('Retry stale snapshot reads'), 'A task that opened a pull request shows as that pull request');
     assert(JSON.stringify(titles('Focus')) === '["Retry stale snapshot reads"]', `Focus leaves out task rows and the pull request Working lists: ${titles('Focus').join()}`);
@@ -306,16 +306,16 @@ async function viewAndHandoff() {
   try {
     window.localStorage.removeItem('shifting.sidebar-row-style');
     flushSync(() => fixture.root.render(<AppSidebar workspace={null} onOpenRecent={() => {}} pane={{ width: 260, resizing: false, startResize: () => {} }} />));
-    await until(() => names.every(name => group(name)?.querySelector('.slate-witem-children') !== null), 'All three sections hang tasks from their pull requests');
+    await until(() => names.every(name => group(name)?.querySelector('.slate-wchip') !== null), 'All three sections put tasks on their pull requests');
     assert(links('Working') === 'Add date filters to export|Check time zone handling', 'One PR leads both the development and review task');
     assert(links('Pinned') === pinned.title && links('Focus') === `${focused.title}|${older.title}`, `Each section names its linked tasks: ${links('Focus')}`);
     const body = element('.slate-wnav-body');
-    assert(body.scrollWidth <= body.clientWidth, 'Linked task rows fit a narrow sidebar');
+    assert(body.scrollWidth <= body.clientWidth, 'Task chips fit a narrow sidebar');
     await filterWork('expired requests');
     assert(links('Focus') === focused.title && titles('Focus').length === 1, 'A search can match the PR and its linked task together');
     button('Close filter').click(); await settle();
     await chooseView('Compact');
-    assert(names.every(name => !group(name)?.querySelector('.slate-witem-children, .slate-witem-meta'))
+    assert(names.every(name => !group(name)?.querySelector('.slate-wchip, .slate-witem-meta'))
       && window.localStorage.getItem('shifting.sidebar-row-style') === 'compact', 'Compact, from the View menu, applies to every section and is kept');
     await chooseView('Repository');
     assert(element('nav.slate-wnav').dataset.mode === 'repo' && group('acme/lakehouse') !== null && group('Working') === null

@@ -43,7 +43,7 @@ it('ends in the agent’s last message, then what others did while it waited, wi
 it('groups work by what needs attention, counting a sub-task’s status', () => {
   const items: WorkItemData[] = [
     { id: '1', kind: 'pr', title: 'Quiet', number: 1 },
-    { id: '2', kind: 'pr', title: 'Asks', number: 2, tasks: [{ kind: 'code', title: 'Fix', subtasks: [{ kind: 'review', title: 'Check', status: 'needs-you' }] }] },
+    { id: '2', kind: 'pr', title: 'Asks', number: 2, tasks: [{ kind: 'code', title: 'Fix' }], children: [{ id: '2a', kind: 'task', title: 'Check', status: 'needs-you' }] },
     { id: '3', kind: 'task', title: 'Busy', status: 'running' },
   ];
   const html = words(renderToStaticMarkup(<WorkNav items={items} mode="attention" />));
