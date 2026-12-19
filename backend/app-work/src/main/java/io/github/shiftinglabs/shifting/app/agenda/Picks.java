@@ -290,25 +290,28 @@ final class Picks
      */
     static Optional<AgendaItem> yours(Mine mine, RefInfo info, PickSettings settings)
     {
-        boolean failing = mine.ci().filter("failing"::equals).isPresent();
+        boolean failing = failing(mine);
         Optional<Size> size = Optional.of(Size.of(mine.lines()));
-        if (mine.review().decision().filter("changes_requested"::equals).isPresent()) {
-            String why = mine.review().by().stream().findFirst().map(by -> by + " requested changes").orElse("Changes requested on your change");
-            return Optional.of(saying(item(mine.ref(), Reason.ASKED, Action.REPLY, mine.title(), info, info.at(), Optional.empty(), size, Optional.empty()), why));
+        if (mine.review().decision().filter("changes_requested"::equals).isPresent() && !mine.review().answered()) {
+            // Who asked is the newest unanswered reviewer; more than one is named together, since one fix answers them all.
+            String why = mine.feedback().map(left -> left.others().isEmpty() ? left.from() + " requested changes" : people(left) + " left review feedback")
+                    .or(() -> mine.review().by().stream().findFirst().map(by -> by + " requested changes")).orElse("Changes requested on your change");
+            return Optional.of(saying(item(mine.ref(), Reason.ASKED, Action.REPLY, mine.title(), info, mine.feedback().map(Feedback::at).or(info::at), Optional.empty(), size,
+                    Optional.empty()), why));
         }
         // Feedback cleared with Got it stays out until someone writes again.
         Optional<Feedback> feedback = mine.feedback().filter(left -> settings.seen(mine.ref()).filter(seen -> !left.at().isAfter(seen)).isEmpty());
         if (feedback.isPresent()) {
-            String from = feedback.orElseThrow().from();
-            return Optional.of(saying(item(mine.ref(), Reason.ASKED, Action.REPLY, mine.title(), info, Optional.of(feedback.orElseThrow().at()), Optional.empty(), size,
-                    Optional.of(from)), from + " left review feedback"));
+            Feedback left = feedback.orElseThrow();
+            return Optional.of(saying(item(mine.ref(), Reason.ASKED, Action.REPLY, mine.title(), info, Optional.of(left.at()), Optional.empty(), size,
+                    Optional.of(left.from())), people(left) + " left review feedback"));
         }
         if (failing) {
             int count = mine.failingChecks().size();
             String why = count > 1 ? count + " checks failed on your last push" : "A check failed on your last push";
             return Optional.of(saying(item(mine.ref(), Reason.UNFINISHED, Action.RERUN, mine.title(), info, info.at(), Optional.empty(), size, Optional.empty()), why));
         }
-        if (!mine.draft() && mine.mergeable().filter(mergeable -> !mergeable).isPresent()) {
+        if (conflicts(mine)) {
             return Optional.of(saying(item(mine.ref(), Reason.UNFINISHED, Action.OPEN, mine.title(), info, info.at(), Optional.empty(), size, Optional.empty()),
                     "Conflicts with its base branch"));
         }
@@ -327,6 +330,38 @@ final class Picks
         };
         return Optional.of(ready).filter(Boolean::booleanValue)
                 .map(ignored -> saying(item(mine.ref(), Reason.UNFINISHED, Action.MERGE, mine.title(), info, info.at(), Optional.empty(), size, Optional.empty()), why));
+    }
+
+    /** What else the user's own pull request needs beside the step {@code yours} gave it, which the same fix takes care of. */
+    static List<Action> also(Mine mine, Action step)
+    {
+        ImmutableList.Builder<Action> also = ImmutableList.builder();
+        if (step == Action.REPLY && failing(mine)) {
+            also.add(Action.RERUN);
+        }
+        if ((step == Action.REPLY || step == Action.RERUN) && conflicts(mine)) {
+            also.add(Action.OPEN);
+        }
+        return also.build();
+    }
+
+    private static boolean failing(Mine mine)
+    {
+        return mine.ci().filter("failing"::equals).isPresent();
+    }
+
+    private static boolean conflicts(Mine mine)
+    {
+        return !mine.draft() && mine.mergeable().filter(mergeable -> !mergeable).isPresent();
+    }
+
+    private static String people(Feedback left)
+    {
+        return switch (left.others().size()) {
+            case 0 -> left.from();
+            case 1 -> left.from() + " and " + left.others().getFirst();
+            default -> left.from() + " and " + left.others().size() + " others";
+        };
     }
 
     /** The next ready item of an Epic, the planned group of work it belongs to. */

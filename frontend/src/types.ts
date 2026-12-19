@@ -2206,6 +2206,29 @@ export type WaitingDto = {
   chore: boolean;
 };
 
+/**
+ * Which request of one pull request reaches the user. A request is named as its Decide card is: `wait:` and its ref for an item of the
+ * queue, else its notice's id.
+ */
+export type PullDecisionDto = {
+  /** The pull request, as `owner/name#12` in lower case. */
+  pull: string;
+  /** Null while an agent works on it, or while the user set it aside. */
+  lead: string | null;
+  /** The older requests the lead's answer settles too. */
+  covered: string[];
+  /** The requests that wait their turn. */
+  held: string[];
+  /** What the lead settles besides itself, such as "failed checks". */
+  covers: string[];
+  /** What the stopped task was working on, such as "riley’s review". */
+  fixing: string | null;
+  /** Words for the task about what it was not asked yet. */
+  also: string | null;
+  /** The task's open question, which the lead's fix carries along. */
+  question: { text: string; options: string[] } | null;
+};
+
 /** How long an item of the queue is held: until tomorrow, a time, the next push to its pull request, or its checks passing. */
 export type HoldUntil = 'tomorrow' | 'time' | 'push' | 'checks';
 
@@ -2718,7 +2741,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   onAppNotices: (callback: (state: NoticeSnapshot) => void) => () => void;
   openAppNotice: (id: string) => Promise<void>;
   /** Clears a notice for good. */
-  removeAppNotice: (id: string) => Promise<void>;
+  /** `whole` when the user dismissed the card, which clears what it stood for on its pull request too. */
+  removeAppNotice: (id: string, whole?: boolean) => Promise<void>;
   /** ⌘J from any page, browser tab or editor; `open` when ⌥Space brought Shifting forward from another app, which only opens it. */
   onAssistantToggle: (callback: (open?: boolean) => void) => () => void;
   /** Answer on an approval or question alert: the notice whose card Decide opens at. */
@@ -3423,12 +3447,15 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   getAgendaToday: (workspaceId?: string) => Promise<AgendaDto>;
   /** An empty mark lets stored facts decide again. */
   markAgendaItem: (ref: string, mark: 'DONE' | 'TOMORROW' | 'LESS' | null) => Promise<AgendaDto>;
-  /** Closes a pick as seen, with no reward and no penalty, until something newer happens on it. */
+  /** Closes a pick as seen, with what its card stood for on its pull request, until something newer happens on it. */
   gotItPick: (ref: string) => Promise<AgendaDto>;
   /** Holds an item of the queue until tomorrow, a time (an ISO instant), the next push to its pull request, or its checks passing. */
   holdAgendaItem: (ref: string, until: HoldUntil, time?: string, pullRef?: string) => Promise<AgendaDto>;
-  /** Sends the fix of the user's own pull request in the queue to its development task: the changes asked for, failing checks or a conflict. */
-  fixAgendaItem: (ref: string, words?: string) => Promise<AgendaDto>;
+  /**
+   * Sends the fix of the user's own pull request in the queue to its development task, all it needs at once: the changes asked for, failing
+   * checks and a conflict. `answer` answers the question that task had open.
+   */
+  fixAgendaItem: (ref: string, words?: string, answer?: string) => Promise<AgendaDto>;
   /** Starts the task a row suggests, as its item's own Start button does. */
   itemStartOptions: (ref: string) => Promise<ItemStartOptions>;
   /** `words` are the user's own, added to the task's brief. */
@@ -3450,6 +3477,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   saveDecisionEvents: (events: DecisionEventDto[]) => Promise<void>;
   decisionTimeline: (work: string) => Promise<TimelineEntry[]>;
   decisionTimelines: () => Promise<DecisionEventDto[]>;
+  /** Which request of each pull request reaches the user, and which ones it stands for. */
+  pullDecisions: () => Promise<PullDecisionDto[]>;
   /** What the Assistant did without being asked in the last day, which Home's Finished lists apart from the user's own. */
   assistantFinished?: () => Promise<AssistantFinishedDto[]>;
   /** Keeps a decision this Mac's Home made for both Finished tabs. */

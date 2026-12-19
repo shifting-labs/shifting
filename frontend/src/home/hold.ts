@@ -18,7 +18,7 @@ import type { PinnedRequest } from './DecisionTimeline';
 import type { DecisionNow } from './HomeCard';
 import type { RefItem } from './RefChips';
 import type { PointTarget } from '../assistant/pointTargets';
-import type { DecisionEventDto } from '../types';
+import type { DecisionEventDto, PullDecisionDto } from '../types';
 
 /** Every action from Home's Up front window waits this long, with Undo, before it does anything. */
 export const HOLD_MS = 5000;
@@ -46,6 +46,8 @@ export type HoldSubject = {
   recommended?: number;
   /** The linked items, drawn as chips when the row opens. */
   refs?: RefItem[];
+  /** The events of the requests its card stood for, which its action settles too. */
+  covers?: string[];
 };
 
 export type Held = HoldWords & HoldSubject & {
@@ -182,6 +184,8 @@ export type HoldScope = {
   acting?: Acting;
   /** What the bar points at when this card is picked. */
   point?: PointTarget;
+  /** What the card stands for on its pull request. */
+  merged?: PullDecisionDto;
 };
 
 export const HoldContext = createContext<HoldScope | null>(null);

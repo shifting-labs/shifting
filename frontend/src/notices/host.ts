@@ -36,7 +36,7 @@ export class NoticeHost {
   private jumped: string | null = null;
 
   constructor(private readonly window: () => BrowserWindow | null, private readonly read: () => Promise<unknown>,
-    private readonly openNotice: (notice: AppNotice) => Promise<void>, private readonly clear: (id: string) => Promise<void>,
+    private readonly openNotice: (notice: AppNotice) => Promise<void>, private readonly clear: (id: string, whole: boolean) => Promise<void>,
     private readonly reveal: () => Promise<void>,
     private readonly remind: (id: string, action: 'done' | 'snooze') => Promise<void> = async () => undefined) {
     this.store = new NoticeStore();
@@ -66,10 +66,10 @@ export class NoticeHost {
       this.publish();
     });
     // Only the main window clears a notice for good; an alert's × just closes the alert.
-    ipcMain.handle('notices:remove', (event, id: unknown) => {
+    ipcMain.handle('notices:remove', (event, id: unknown, whole: unknown) => {
       if (!owner(event)) throw new Error('Unknown notice owner');
       if (typeof id !== 'string') throw new Error('Invalid notice');
-      this.remove(id); this.publish();
+      this.remove(id, whole === true); this.publish();
     });
     ipcMain.handle('notices:open', async (event, id: unknown) => {
       ownerOrChild(event);
@@ -163,10 +163,13 @@ export class NoticeHost {
     this.publish();
   }
 
-  /** Clears a notice on the backend, which lists it for the phone too; it shows again when the backend doesn't take it. */
-  private remove(id: string): void {
+  /**
+   * Clears a notice on the backend, which lists it for the phone too; it shows again when the backend doesn't take it. `whole` also clears
+   * what its card stood for on its pull request.
+   */
+  private remove(id: string, whole = false): void {
     if (!this.store.remove(id)) return;
-    this.clear(id).catch(() => { this.store.keep(id); void this.refresh(); });
+    this.clear(id, whole).catch(() => { this.store.keep(id); void this.refresh(); });
   }
 
   /**

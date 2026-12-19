@@ -36,7 +36,7 @@ import { usePointTarget, type PointTarget } from '../pointTargets';
 import type { AgentEventEnvelope } from '../../agents/events';
 import type { RunningTask } from '../../agents/runningTaskModel';
 import type { AppNotice } from '../../notices/contracts';
-import type { AgendaDto, AgendaItemDto, AgendaTargetDto, AgentHistoryPageDto, EventReadDto, AgentPendingApprovalDto, AssistantFinishedDto, AssistantItemDto, AssistantListStyle, AssistantReceiptDto, AssistantReportDto, AssistantRowDto, AssistantSummaryDto, AssistantViewDto, Bridge, CardTalkDto, GrowthDto, LatelyDto, PullRequestDto, PullTimelineCommentDto, RecapDayDto, RecapDto, RecapWeekDto, WaitingDto, PullTimelinePayloadDto } from '../../types';
+import type { AgendaDto, AgendaItemDto, AgendaTargetDto, AgentHistoryPageDto, EventReadDto, AgentPendingApprovalDto, AssistantFinishedDto, AssistantItemDto, AssistantListStyle, AssistantReceiptDto, AssistantReportDto, AssistantRowDto, AssistantSummaryDto, AssistantViewDto, Bridge, CardTalkDto, GrowthDto, LatelyDto, PullDecisionDto, PullRequestDto, PullTimelineCommentDto, RecapDayDto, RecapDto, RecapWeekDto, WaitingDto, PullTimelinePayloadDto } from '../../types';
 import { useMedalMoment } from '../Growth';
 import { useGrowth } from '../useGrowth';
 import { forgetCached } from '../../dataCache';
@@ -1545,18 +1545,22 @@ async function enterTalk(host: HTMLElement): Promise<void> {
  * @param notices additional agent cards in the queue
  * @param enabled whether the Assistant can be messaged
  * @param login who the user is
+ * @param pulls which request of each pull request reaches the user
  */
 function upFrontFixture({ waiting = [], id = 'question:turn-up', reads = {}, question = true, loading = false, done = [], notices = [], items = AGENDA.items,
-  running = [], work = [], recap = null, lately = null, attention = [], results = {}, enabled = true, login = null }: {
+  running = [], work = [], recap = null, lately = null, attention = [], results = {}, enabled = true, login = null,
+  pulls = async () => [] }: {
+  pulls?: Bridge['pullDecisions'];
   /** With the panel's Finished beside the window. */
   enabled?: boolean; login?: string | null; waiting?: WaitingDto[]; id?: string; reads?: Record<string, EventReadDto>; question?: boolean; loading?: boolean; done?: AssistantFinishedDto[];
   notices?: AppNotice[]; items?: AgendaDto['items']; running?: RunningTask[]; work?: WorkItem[]; recap?: RecapDto | null; lately?: LatelyDto | null;
   attention?: AttentionItem[]; results?: Record<string, ResultDigest> } = {}): {
   host: HTMLElement; asked: AppNotice; words: unknown[][]; marks: unknown[][]; held: unknown[][]; wrongs: unknown[];
-  redraw: () => void; queue: (next: WaitingDto[]) => void; leave: () => void; dispose: () => void } {
+  redraw: () => void; queue: (next: WaitingDto[]) => void; notify: (next: AppNotice[]) => void; leave: () => void; dispose: () => void } {
   window.localStorage.removeItem('shifting.home-folds');
   resetFolds();
   forgetDecideCard();
+  forgetCached('seed:pull-decisions');
   const asked = { ...notice(id, 'QUESTION', 'task-up', 'Rename the retry setting'), pullRequest: 'owner/repository#58',
     message: 'Keep max_retries working for one more release?' };
   const words: unknown[][] = [];
@@ -1567,7 +1571,7 @@ function upFrontFixture({ waiting = [], id = 'question:turn-up', reads = {}, que
   window.bridge = { ...base, readNoticeDigests: digests({ [asked.id]: digestOf(asked.id, { options: ['Keep it for one more release', 'Remove it'] }), ...results }),
     sendWordsToTask: async (...args: unknown[]) => { words.push(args); return { queued: false }; }, listRunningTasks: async () => running,
     homeDecisions: async () => [], recordHomeDecision: async () => {}, getAgentTask: async (taskId: string, workspaceId: string) => previewTask(workspaceId, taskId),
-    saveDecisionEvents: async () => {}, decisionTimelines: async () => [], decisionTimeline: async () => [],
+    saveDecisionEvents: async () => {}, decisionTimelines: async () => [], decisionTimeline: async () => [], pullDecisions: pulls,
     ...lately === null ? {} : { getLately: async () => lately }, fixAgendaItem: async () => AGENDA, gotItPick: async () => AGENDA, commentPr: async () => ({}), assistantFinished: async () => done,
     markAssistantDecisionWrong: async (target: unknown) => { wrongs.push(target); } } as unknown as Bridge;
   let today: TodayAgenda = { agenda: loading ? null : { ...AGENDA, items, waiting, reads }, error: null, mark: (...args) => { marks.push(args); }, gotIt: () => {}, start: async () => {},
@@ -1582,16 +1586,17 @@ function upFrontFixture({ waiting = [], id = 'question:turn-up', reads = {}, que
   const fixture = createFixtureRoot('main');
   fixture.host.className = 'home-main';
   fixture.host.style.cssText = 'padding: 28px; max-width: 760px;';
+  let shown = notices;
   // Each draw passes a new list, as Home's own redraws do.
   const draw = () => flushSync(() => fixture.root.render(<AskProvider enabled={enabled} viewer={login === null ? null : { login, avatarUrl: null }}><div className="mw-home">
-    <UpFront notices={question ? [asked, ...notices] : [...notices]} today={today} recap={recap} rate={() => {}} work={work} attention={attention}
+    <UpFront notices={question ? [asked, ...shown] : [...shown]} today={today} recap={recap} rate={() => {}} work={work} attention={attention}
       />
     <HomeComposer />
   </div></AskProvider>));
   draw();
   return { host: fixture.host, asked, words, marks, held, wrongs, redraw: draw, leave: () => flushSync(() => fixture.root.render(null)),
     dispose: () => { fixture.dispose(); window.bridge = base; },
-    queue: next => { today = { ...today, agenda: { ...AGENDA, waiting: next, reads } }; draw(); } };
+    queue: next => { today = { ...today, agenda: { ...AGENDA, waiting: next, reads } }; draw(); }, notify: next => { question = false; shown = next; draw(); } };
 }
 
 /** What the bar beside the tabs says about the newest action. */
@@ -1606,7 +1611,7 @@ const buttonsOff = (card: ParentNode) => {
 };
 const barUndo = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('.upfront__undo');
 
-function unifiedFixture(id = 'question:unified') {
+function unifiedFixture(id = 'question:unified', pulls?: Bridge['pullDecisions']) {
   const mention = { ...QUEUE_MENTION, item: { ...QUEUE_MENTION.item, ref: 'pr:owner/repository#58', target: target('PULL', { repo: 'owner/repository', number: 58 }) } };
   const before = window.bridge;
   // The question opens on its activity, which reads its task's history as it mounts.
@@ -1614,7 +1619,7 @@ function unifiedFixture(id = 'question:unified') {
     events: [{ ...step(1, 'npm test', 'OTHER', null), taskId }], firstSequence: 1, lastSequence: 1, latestSequence: 1, beforeCursor: null, afterCursor: null,
   });
   window.bridge = { ...before, readAgentHistory } as Bridge;
-  const view = upFrontFixture({ waiting: [mention], id });
+  const view = upFrontFixture({ waiting: [mention], id, pulls });
   const work = 'pr:ws1:owner/repository#58';
   const earlier = { work, workspaceId: 'ws1', taskId: null, reviewId: null, id: 'earlier', at: '2026-10-14T09:30:00Z',
     title: view.asked.title, label: 'Review finished', text: 'The old setting is still used in two examples.' };
@@ -1629,12 +1634,17 @@ function unifiedFixture(id = 'question:unified') {
   return { ...view, dispose: () => { view.dispose(); window.bridge = before; } };
 }
 
+const MENTION_58 = 'wait:pr:owner/repository#58';
+/** What the backend settles for #58, with `rest` over it. */
+const settled58 = (lead: string | null, rest: Partial<PullDecisionDto> = {}): PullDecisionDto =>
+  ({ pull: 'owner/repository#58', lead, covered: [], held: [], covers: [], fixing: null, also: null, question: null, ...rest });
+
+/** A pull request asks once: the request the backend lets through shows, with the history of all of them, and the one behind it stays out. */
 async function unifiesDecisionRequests(): Promise<void> {
-  const view = unifiedFixture();
+  const view = unifiedFixture('question:unified', async () => [settled58('question:unified', { held: [MENTION_58] })]);
   try {
     await settle();
     await settle();
-    const answerLinks = () => [...view.host.querySelectorAll<HTMLButtonElement>('.decision-timeline .slate-tl-link')].filter(link => link.textContent === 'Answer this request');
     const count = element<HTMLElement>('.upfront__tab.is-decide .upfront__tab-count', view.host, 'Decide counts the work').textContent;
     assert(count === '1' && view.host.querySelector('.upfront-next') === null, 'An agent question and a mention on the same pull request share one position');
     const timeline = () => element<HTMLElement>('.decision-timeline', view.host, 'History stays on the card').textContent ?? '';
@@ -1651,30 +1661,15 @@ async function unifiesDecisionRequests(): Promise<void> {
     // The question carries its own latest log, even where the same work shows in the activity above it.
     const context = element<HTMLElement>('.slate-tl-current .slate-qctx', view.host, 'The question carries its context');
     assert(context.textContent?.includes('npm test') === true, `The question shows the task's latest log: ${context.textContent}`);
-    // The question itself heads the card; the item it ends in stands for it. The mention is an event of its activity, which it is answered from.
+    // The question itself heads the card; the item it ends in stands for it. The mention is an event of its activity, with no button of its own.
     assert(timeline().includes('The old setting') && view.host.querySelector('.decision-card__question')?.textContent === 'Keep max_retries working for one more release?'
       && !timeline().includes('Keep max_retries') && timeline().includes('sam mentioned you')
-      && timeline().includes('npm test') && timeline().includes('retries') && view.host.querySelectorAll('[role="radio"]').length === 2 && answerLinks().length === 1
-      && answerLinks()[0].closest('.slate-tl-item')?.textContent?.includes('sam mentioned you') === true,
+      && timeline().includes('npm test') && timeline().includes('retries') && view.host.querySelectorAll('[role="radio"]').length === 2
+      && !timeline().includes('Answer this request'),
       `History joins the review, question and mention: ${timeline()}`);
-    answerLinks()[0].click();
+    showDecide(MENTION_58);
     await settle();
-    await settle();
-    assert(view.host.querySelector('.upfront-pick') !== null && view.host.querySelector('.is-decision') === null && timeline().includes('The old setting'),
-      'The mention opens on the same timeline');
-    assert(answerLinks().length === 1 && answerLinks()[0].closest('.slate-tl-item')?.textContent?.includes('Keep max_retries') === true,
-      `The mention's timeline answers the question from its event: ${timeline()}`);
-    answerLinks()[0].click();
-    await settle();
-    assert(view.host.querySelector('.is-decision') !== null && view.host.querySelector('.upfront-pick') === null, 'The question’s event leads back to it');
-    view.host.querySelector<HTMLButtonElement>('.decision-timeline .slate-tl-more button')?.click();
-    await settle();
-    assert(answerLinks().length === 1, 'The mention is still answered from its event');
-    answerLinks()[0].click();
-    await settle();
-    showDecide(view.asked.id);
-    await settle();
-    assert(view.host.querySelector('.is-decision') !== null && view.host.querySelector('.upfront-pick') === null, 'An alert selects its own live request');
+    assert(view.host.querySelector('.is-decision') !== null && view.host.querySelector('.upfront-pick') === null, 'An alert for a request behind it opens its pull request’s card');
     element<HTMLButtonElement>('.upfront__tab.is-updates', view.host, 'The window has Updates').click();
     await settle();
     const saved: string[] = [];
@@ -1687,11 +1682,79 @@ async function unifiesDecisionRequests(): Promise<void> {
     const work = element<HTMLButtonElement>('.decision-history__list .home-fold__row', view.host, 'Updates lists the open work');
     if (work.getAttribute('aria-expanded') !== 'true') work.click();
     await until(() => saved.includes('The compatibility test passed.'), 'Updates picks up a reply that arrived after leaving Decide');
-    assert(timeline().includes('The compatibility test passed.') && timeline().includes('Can we support both spellings?') && answerLinks().length === 0,
-      'An open timeline in Updates has no live controls');
-    assert(view.words.length === 0 && view.marks.length === 0, 'Reading history and switching requests acts on neither one');
+    assert(timeline().includes('The compatibility test passed.') && timeline().includes('Can we support both spellings?'), 'The history reads the same in Updates');
+    assert(view.words.length === 0 && view.marks.length === 0, 'Reading history acts on nothing');
   }
   finally { view.dispose(); }
+}
+
+/**
+ * One click answers everything a pull request asks: the review's card says what else it covers and carries its task's open question, Fix it
+ * sends all of it, and nothing else of that pull request comes up while the task works.
+ */
+async function settlesAPullRequestWithOneClick(): Promise<void> {
+  const clock = Date.now;
+  let now = clock();
+  Date.now = () => now;
+  const timers = controlTimers(HOLD_MS);
+  const review: WaitingDto = { ...QUEUE_CHANGES, item: { ...QUEUE_CHANGES.item, ref: 'pr:owner/repository#58', target: target('PULL', { repo: 'owner/repository', number: 58 }) } };
+  const question = { text: 'Keep max_retries working for one more release?', options: ['Keep it for one more release', 'Remove it'] };
+  let decisions = [settled58(MENTION_58, { covered: ['question:one-click'], covers: ['failed checks', 'the conflict with its base branch'], question })];
+  const view = upFrontFixture({ waiting: [review], id: 'question:one-click', pulls: async () => decisions });
+  const fixed: unknown[][] = [];
+  window.bridge = { ...window.bridge, fixAgendaItem: async (...args: unknown[]) => {
+    fixed.push(args);
+    // The task takes the fix, and the pull request waits behind it.
+    decisions = [settled58(null, { held: [MENTION_58, view.asked.id] })];
+    view.redraw();
+    return AGENDA;
+  } } as unknown as Bridge;
+  const card = () => element<HTMLElement>('.upfront-pick', view.host, 'The review has the pull request’s one card');
+  try {
+    await settle();
+    await settle();
+    assert(view.host.querySelector('.upfront__tab.is-decide .upfront__tab-count')?.textContent === '1' && view.host.querySelector('.is-decision') === null,
+      'The review and the older question are one decision');
+    assert(card().textContent?.includes('Also covers failed checks and the conflict with its base branch.') === true
+      && card().textContent?.includes('The agent also asked: Keep max_retries working for one more release?') === true, `The card says what one answer settles: ${card().textContent}`);
+    const answers = () => [...card().querySelectorAll<HTMLButtonElement>('.request-question [role="radio"]')];
+    assert(answers().length === 2 && answers().every(each => each.getAttribute('aria-checked') === 'false'), 'The agent’s answers show, and none is picked for the user');
+    answers()[1].click();
+    await settle();
+    assert(answers()[1].getAttribute('aria-checked') === 'true', 'A click picks the answer');
+    buttonIn(card(), 'Fix it')?.click();
+    await settle();
+    now += HOLD_MS;
+    assert(timers.tick() > 0, 'The fix runs after its hold');
+    await until(() => fixed.length === 1, 'The fix starts');
+    assert(JSON.stringify(fixed[0]) === JSON.stringify(['pr:owner/repository#58', null, 'Remove it']), `One message carries the answer: ${JSON.stringify(fixed[0])}`);
+    await until(() => view.host.querySelector('.upfront-pick') === null, 'The card leaves');
+    await settle();
+    assert(view.host.querySelector('.is-decision') === null && view.host.querySelector('.upfront__tab.is-decide .upfront__tab-count') === null,
+      'The question does not take its place: one click settled the pull request');
+
+    // The task stops without settling it: that is new, so the pull request comes back, once, with the stopped task in front.
+    const stopped: AppNotice = { ...notice('failed:one-click', 'FAILURE', 'task-up', 'Rename the retry setting'), pullRequest: 'owner/repository#58', message: 'The agent exited' };
+    decisions = [settled58(stopped.id, { covered: [MENTION_58], fixing: 'sam’s review', also: 'The checks failed on this pull request\'s last push.' })];
+    now += 60_000;
+    view.notify([stopped]);
+    await until(() => view.host.querySelector('.assistant-card.is-request')?.textContent?.includes('sam’s review') === true, 'The stopped task brings the pull request back');
+    const back = element<HTMLElement>('.assistant-card.is-request', view.host, 'The stopped task has the card');
+    assert(view.host.querySelector('.upfront__tab.is-decide .upfront__tab-count')?.textContent === '1' && back.textContent?.includes('stopped while working on sam’s review') === true,
+      `It says what the task was working on: ${back.textContent}`);
+    buttonIn(back, 'Retry')?.click();
+    await settle();
+    now += HOLD_MS;
+    assert(timers.tick() > 0, 'The retry runs after its hold');
+    await until(() => view.words.length === 1, 'The task is asked again');
+    assert(view.words[0][1] === 'Try again.\n\nThe pull request also needs this. The checks failed on this pull request\'s last push.',
+      `The retry carries what the task was not asked yet: ${JSON.stringify(view.words[0])}`);
+  }
+  finally {
+    view.dispose();
+    timers.restore();
+    Date.now = clock;
+  }
 }
 
 /** An alert's card opens Decide with that card first, over the person who came first, and it stays there as Decide's card on screen. */
@@ -4583,7 +4646,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['answers an approval on Home', answersAnApprovalOnHome],
     ['talks a thread over', talksAThreadOver], ['asks either agent about a thread', asksEitherAgentAboutAThread], ['sends a reply only over what was seen', sendsAReplyOnlyOverWhatWasSeen],
     ['takes actions back newest first', takesActionsBackNewestFirst], ['fills its cards from stored facts', fillsItsCardsFromStoredFacts], ['puts people first in Decide', putsPeopleFirstInDecide], ['opens Decide at an alert’s card', opensDecideAtAnAlertsCard],
-    ['unifies requests and their timeline', unifiesDecisionRequests], ['holds agent cards in Decide', holdsAgentCardsInDecide],
+    ['unifies requests and their timeline', unifiesDecisionRequests], ['settles a pull request with one click', settlesAPullRequestWithOneClick], ['holds agent cards in Decide', holdsAgentCardsInDecide],
     ['prepares the step of each queue item', preparesTheStepOfEachQueueItem], ['opens on Decide when the queue loads late', opensOnDecideWhenTheQueueLoadsLate],
     ['names the rule behind each card', namesTheRuleBehindEachCard], ['lists what the Assistant did in Finished', listsWhatTheAssistantDidInFinished]]);
 }
@@ -4682,7 +4745,7 @@ export async function showListPreview(style: AssistantListStyle | 'tasks' | 'dra
   await new Promise(resolve => setTimeout(resolve, 150));
 }
 
-export async function showViewPreview(name: 'landing' | 'medal' | 'running' | 'upfront' | 'upfront-today' | 'upfront-approval' | 'upfront-moveup' | 'upfront-delivered' | 'upfront-stuck' | 'upfront-checks' | 'upfront-request' | 'upfront-work' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-timeline' | 'upfront-chore' | 'upfront-finished' | 'ask-approval' | 'ask-reply' | 'ask-line' | 'code-reply' | 'code-changes' | 'comment-list' | 'comment-open' | 'comment-talk' | 'comment-evidence' | 'comment-narrow' | 'thread-open' | 'thread-narrow' | 'share-note' | 'share-off' | 'share-sent' | 'share-narrow' | 'share-fresh' | 'share-thread' | 'updates' | 'upfront-caught' | 'upfront-changes'): Promise<void> {
+export async function showViewPreview(name: 'landing' | 'medal' | 'running' | 'upfront' | 'upfront-today' | 'upfront-approval' | 'upfront-moveup' | 'upfront-delivered' | 'upfront-stuck' | 'upfront-checks' | 'upfront-request' | 'upfront-work' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-timeline' | 'upfront-merged' | 'upfront-chore' | 'upfront-finished' | 'ask-approval' | 'ask-reply' | 'ask-line' | 'code-reply' | 'code-changes' | 'comment-list' | 'comment-open' | 'comment-talk' | 'comment-evidence' | 'comment-narrow' | 'thread-open' | 'thread-narrow' | 'share-note' | 'share-off' | 'share-sent' | 'share-narrow' | 'share-fresh' | 'share-thread' | 'updates' | 'upfront-caught' | 'upfront-changes'): Promise<void> {
   if (name === 'updates') {
     // Updates with the newest in full, on its own.
     preview?.dispose();
@@ -4817,6 +4880,17 @@ export async function showViewPreview(name: 'landing' | 'medal' | 'running' | 'u
     await settle();
     [...view.host.querySelectorAll<HTMLButtonElement>('.home-fold__row')].find(row => row.textContent?.startsWith('Timeline'))?.click();
     await new Promise(resolve => setTimeout(resolve, 300));
+    return;
+  }
+  if (name === 'upfront-merged') {
+    // One card for a pull request: the review, what else its fix settles, and the question its task had open.
+    document.body.style.margin = '0';
+    document.body.style.background = 'var(--background)';
+    const item = { ...QUEUE_CHANGES.item, ref: 'pr:owner/repository#58', target: target('PULL', { repo: 'owner/repository', number: 58 }) };
+    preview = upFrontFixture({ waiting: [{ ...QUEUE_CHANGES, item }], id: 'question:merged', pulls: async () => [settled58(MENTION_58, { covered: ['question:merged'],
+      covers: ['failed checks', 'the conflict with its base branch'], question: { text: 'Keep max_retries working for one more release?', options: ['Keep it for one more release', 'Remove it'] } })] });
+    await settle();
+    await settle();
     return;
   }
   if (name === 'upfront-finished') {

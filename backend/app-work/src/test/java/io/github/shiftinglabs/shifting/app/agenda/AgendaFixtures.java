@@ -62,7 +62,7 @@ public final class AgendaFixtures
         refs.put("pr:owner/repository#31390", pull(31390));
         refs.put("pr:unserved/repo#1", pull(1));
         List<AgendaSnapshot.Mine> mine = ImmutableList.of(new AgendaSnapshot.Mine("pr:owner/gateway#612", "Route by client tags", false,
-                new AgendaSnapshot.Review(Optional.of("approved"), ImmutableList.of("finn-ep"), ImmutableList.of()), Optional.of("passing"), ImmutableList.of(),
+                new AgendaSnapshot.Review(Optional.of("approved"), ImmutableList.of("finn-ep"), ImmutableList.of(), false), Optional.of("passing"), ImmutableList.of(),
                 Optional.of(true), false, false, Optional.of(NOW.minusSeconds(172800)), Optional.empty(), 120, Optional.empty()));
         List<AgendaSnapshot.Task> tasks = ImmutableList.of(new AgendaSnapshot.Task("task:t1", "development", "Retry Warehouse commit on conflict", "waiting_on_you",
                 Optional.of("question"), Optional.of("Exponential backoff or a fixed delay?"), Optional.empty(), Optional.of(NOW.minusSeconds(3600)),

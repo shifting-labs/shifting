@@ -247,7 +247,7 @@ public class CompanionHomeActions
             }
             case GotIt value -> {
                 authorize.run();
-                checked(() -> value.seen() ? agenda.gotIt(value.ref()) : agenda.undoGotIt(value.ref()), "That pick is no longer on today's list");
+                checked(() -> home.seen(value.ref(), value.seen()), "That pick is no longer on today's list");
                 yield Optional.empty();
             }
             case Hold value -> {
@@ -274,7 +274,8 @@ public class CompanionHomeActions
             }
             case Fix value -> {
                 authorize.run();
-                checked(() -> fixes.fix(value.ref(), Optional.empty()), "The fix could not start; check the pull request and the development model on the Mac");
+                checked(() -> fixes.fix(value.ref(), Optional.empty(), home.questionNote(value.ref())),
+                        "The fix could not start; check the pull request and the development model on the Mac");
                 yield Optional.empty();
             }
             case Review value -> {

@@ -264,7 +264,7 @@ class TestCompanionHomeActions
         run(pick, "done", Optional.empty());
         verify(agenda).mark("issue:owner/repo#61", Optional.of(AgendaDay.Mark.DONE));
         run(pick, "dismiss", Optional.empty());
-        verify(agenda).gotIt("issue:owner/repo#61");
+        verify(home).seen("issue:owner/repo#61", true);
         assertThatThrownBy(() -> run(pick, "tomorrow", Optional.empty())).hasMessage("This card has changed");
     }
 
@@ -379,7 +379,7 @@ class TestCompanionHomeActions
     {
         offers("pick:pr:owner/repo#41", option("startTask", new Fix("pr:owner/repo#41")));
         run("pick:pr:owner/repo#41", "startTask", Optional.empty());
-        verify(fixes).fix("pr:owner/repo#41", Optional.empty());
+        verify(fixes).fix("pr:owner/repo#41", Optional.empty(), Optional.empty());
         assertThat(authorized).hasValue(1);
     }
 
@@ -401,13 +401,13 @@ class TestCompanionHomeActions
                 new AgentConflictException("This pull request's earlier task has a different checkout; open it from Tasks on the Mac"),
                 WorkspaceException.repositoryNotReady());
         for (RuntimeException refusal : refusals) {
-            doThrow(refusal).when(fixes).fix("pr:owner/repo#41", Optional.empty());
+            doThrow(refusal).when(fixes).fix("pr:owner/repo#41", Optional.empty(), Optional.empty());
             assertThatThrownBy(() -> run(card, "startTask", Optional.empty())).isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessage(refusal.getMessage())
                     .hasCause(refusal);
             assertThat(refusal.getMessage()).as("fits two lines on the phone").hasSizeLessThanOrEqualTo(90);
         }
         // A provider's diagnostic is written for the Mac's settings, so the phone reads one sentence for every provider.
-        doThrow(modelNotReady()).when(fixes).fix("pr:owner/repo#41", Optional.empty());
+        doThrow(modelNotReady()).when(fixes).fix("pr:owner/repo#41", Optional.empty(), Optional.empty());
         assertThatThrownBy(() -> run(card, "startTask", Optional.empty())).isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessage(MODEL_NOT_READY);
     }
 
@@ -423,7 +423,7 @@ class TestCompanionHomeActions
                 new IllegalArgumentException("x".repeat(101)),
                 new ResponseStatusException(HttpStatus.BAD_GATEWAY));
         for (RuntimeException failure : failures) {
-            doThrow(failure).when(fixes).fix("pr:owner/repo#41", Optional.empty());
+            doThrow(failure).when(fixes).fix("pr:owner/repo#41", Optional.empty(), Optional.empty());
             assertThatThrownBy(() -> run(card, "startTask", Optional.empty())).isInstanceOf(CompanionCommandExecutor.Refused.class)
                     .hasMessage("The fix could not start; check the pull request and the development model on the Mac").hasCause(failure);
         }

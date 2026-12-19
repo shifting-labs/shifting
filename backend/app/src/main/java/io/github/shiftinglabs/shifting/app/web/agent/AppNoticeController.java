@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.app.web.agent;
 
 import io.github.shiftinglabs.shifting.app.config.WriteVersion;
 import io.github.shiftinglabs.shifting.app.discussion.ReviewFixService;
+import io.github.shiftinglabs.shifting.app.home.PullDecisions;
 import io.github.shiftinglabs.shifting.app.notices.AppNotice;
 import io.github.shiftinglabs.shifting.app.notices.HomeNotices;
 import io.github.shiftinglabs.shifting.app.service.epic.EpicNextWork;
@@ -34,14 +35,16 @@ import static java.util.Objects.requireNonNull;
 public class AppNoticeController
 {
     private final HomeNotices notices;
+    private final PullDecisions pulls;
     private final WriteVersion writes;
     private final EpicNextWork next;
     private final AgentRuleService rules;
     private final ReviewFixService reviewFixes;
 
-    public AppNoticeController(HomeNotices notices, WriteVersion writes, EpicNextWork next, AgentRuleService rules, ReviewFixService reviewFixes)
+    public AppNoticeController(HomeNotices notices, PullDecisions pulls, WriteVersion writes, EpicNextWork next, AgentRuleService rules, ReviewFixService reviewFixes)
     {
         this.notices = requireNonNull(notices, "notices is null");
+        this.pulls = requireNonNull(pulls, "pulls is null");
         this.writes = requireNonNull(writes, "writes is null");
         this.next = requireNonNull(next, "next is null");
         this.rules = requireNonNull(rules, "rules is null");
@@ -57,16 +60,24 @@ public class AppNoticeController
         if (request.checkNotModified(writes.current() + "-" + next.revision() + "-" + rules.revision() + "-" + reviewFixes.revision() + "-" + notices.version())) {
             return null;
         }
-        return notices.listed();
+        return pulls.quiet(notices.listed());
     }
 
     @PostMapping("/agent/notices/cleared")
     public void clear(@RequestBody ClearedNotice cleared)
     {
+        if (cleared.whole()) {
+            pulls.dismissRest(cleared.id(), cleared.id());
+        }
         notices.clear(cleared.id(), Optional.empty());
     }
 
-    public record ClearedNotice(String id)
+    /**
+     * A notice that leaves Home.
+     *
+     * @param whole the user dismissed the card, which clears what it stood for on its pull request too; else its action settled it
+     */
+    public record ClearedNotice(String id, boolean whole)
     {
         public ClearedNotice
         {

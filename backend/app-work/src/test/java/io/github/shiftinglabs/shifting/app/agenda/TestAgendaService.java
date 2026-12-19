@@ -160,7 +160,7 @@ class TestAgendaService
         PickSettingsService picks = new PickSettingsService(settings, AgendaFixtures.mapper(), clock);
         AgendaDone done = new AgendaDone(cachedPulls, mock(WorkItemStore.class), mock(EpicStore.class), mock(RecentStore.class),
                 mock(ObjectProvider.class), workspaces, identities, mock(RepositoryIssueStore.class), mock(IssueDevelopmentService.class), mock(AgentTaskStore.class),
-                picks, reads, clock);
+                picks, reads, mock(OwnWords.class), clock);
         agenda = new AgendaService(store, reader, calendars, done, new AgendaSettings(settings, AgendaFixtures.mapper()), picks, areas, growth, mock(Finishes.class),
                 starts, mock(Lessons.class), activities, mock(StoryLinks.class), reads, live, new AssistantSettings(settings, AgendaFixtures.mapper()), clock);
     }
@@ -243,7 +243,7 @@ class TestAgendaService
                 // Merging brings the user no gain: a chore.
                 tuple("work", "pr:owner/gateway#612", "merge", "Approved, and checks pass", "open", false, true));
         // Only the user's own pull request is theirs to fix.
-        assertThat(agenda.yours("pr:owner/gateway#612")).map(AgendaItem::action).contains(AgendaItem.Action.MERGE);
+        assertThat(agenda.yours("pr:owner/gateway#612")).map(found -> found.item().action()).contains(AgendaItem.Action.MERGE);
         assertThat(agenda.yours("pr:owner/repo#34")).isEmpty();
         // The re-review waits from when it became the user's.
         assertThat(view.waiting().getFirst().item().at()).contains(MORNING.minus(Duration.ofDays(2)));
@@ -388,6 +388,8 @@ class TestAgendaService
         assertThat(holding.nextHoldAt()).isEmpty();
         assertThat(holding.waitingOnHoldEvent()).isTrue();
         assertThat(holding.waiting()).extracting(waiting -> waiting.item().ref()).contains("pr:owner/repo#34");
+        // Setting one request aside is about the whole pull request.
+        assertThat(agenda.setAsidePulls()).containsExactly(new AgendaService.AsidePull(Optional.of("ws1"), "owner/repo", 34, MORNING));
         assertThatThrownBy(() -> agenda.hold(ref, "push", Optional.empty(), Optional.empty())).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> agenda.hold(ref, "checks", Optional.empty(), Optional.empty())).isInstanceOf(IllegalArgumentException.class);
 
@@ -396,6 +398,7 @@ class TestAgendaService
         AgendaView returned = agenda.today(Optional.empty());
         assertThat(returned.heldNotices()).isEmpty();
         assertThat(returned.waitingOnHoldEvent()).isFalse();
+        assertThat(agenda.setAsidePulls()).isEmpty();
 
         // A cross-repository notice uses a unique cached path on the same server as its workspace.
         HostingRepository related = new HostingRepository(101, 1, "2", "owner/related", URI.create("https://github.com/owner/related"),
@@ -698,7 +701,7 @@ class TestAgendaService
         List<Ask> asks = ImmutableList.of(new Ask("pr:owner/repo#34", "re_review", "Evict stale snapshot entries", Optional.of("riley"), false,
                 Optional.of(now.minus(Duration.ofDays(2))), Optional.of(200), Optional.empty(), Optional.of(3), Optional.empty()));
         List<Mine> mine = ImmutableList.of(new Mine("pr:owner/gateway#612", "Route reads by client tags", false,
-                new AgendaSnapshot.Review(Optional.of("approved"), ImmutableList.of("sam"), ImmutableList.of()), Optional.of("passing"), ImmutableList.of(),
+                new AgendaSnapshot.Review(Optional.of("approved"), ImmutableList.of("sam"), ImmutableList.of(), false), Optional.of("passing"), ImmutableList.of(),
                 Optional.of(true), false, false, Optional.empty(), Optional.empty(), 30, Optional.empty()));
         List<Other> others = ImmutableList.of(
                 new Other("pr:owner/repo#101", AgendaTarget.pull(101, "owner/repo", 101, Optional.of("ws1")), "Parallelize manifest reads", Optional.of("riley"), Optional.of(120),

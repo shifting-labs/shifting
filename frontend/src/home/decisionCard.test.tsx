@@ -19,7 +19,7 @@ import { NoticeCard } from '../assistant/Cards';
 import type { ResultDigest } from '../assistant/results';
 import type { AppNotice } from '../notices/contracts';
 import { pr, timelineActivity, timelineComment } from '../pulls/fixtures/pullRequest';
-import { requestRows, type TimelineRow } from './DecisionTimeline';
+import { withoutEchoes, type TimelineRow } from './DecisionTimeline';
 import { waitedEvents } from './PullActivity';
 import { pullEvents } from './pullTimeline';
 import { AnswerField, DecisionHead, beyondAsk, firstWords, withPeople } from './HomeCard';
@@ -169,18 +169,15 @@ describe('The question’s context', () => {
   });
 });
 
-describe('Another live request on the same work', () => {
-  it('is answered from the review that asked for changes, which stands for its own row', () => {
-    const select = () => {};
+describe('History beside the pull request', () => {
+  it('says once what the pull request shows and what a Retry sent', () => {
     const own = (id: string, at: string, label: string, text: string): TimelineRow => ({ kind: 'own', id, at, place: Date.parse(at), entry: { id, at, label, text } });
     const [review] = pullEvents({ pull: null, activity: [timelineActivity({ actor: 'sam', eventType: 'reviewed', timestamp: '2026-12-17T11:20:00Z', remoteId: 9,
       body: 'Please add a test.' }, { state: 'CHANGES_REQUESTED' })] });
-    const rows: TimelineRow[] = [own('agenda:pr:owner/repository#1663:fix:2026', '2026-12-17T11:21:00Z', 'Changes requested', 'sam asked for changes'),
-      { kind: 'pull', id: review.id, at: review.at, place: review.place, event: review }, own('agenda:pr:owner/repository#1663:reply:2026', '2026-12-16T09:00:00Z', 'Mention', 'sam asks which key to use')];
-    const asks = new Map([[rows[0].id, select], [rows[2].id, select]]);
-    const { rows: shown, links } = requestRows(rows, asks);
-    expect(shown.map(row => row.id)).toEqual([review.id, rows[2].id]);
-    expect([...links.keys()].sort()).toEqual([review.id, rows[2].id].sort());
-    expect(requestRows(rows.slice(2), asks).links.get(rows[2].id)).toBe(select);
+    const rows: TimelineRow[] = [own('agenda:pr:owner/repository#1663:reply:2026', '2026-12-17T11:20:00Z', 'Changes requested', 'sam asked for changes'),
+      { kind: 'pull', id: review.id, at: review.at, place: review.place, event: review }, own('agenda:pr:owner/repository#1663:reply:2025', '2026-12-16T09:00:00Z', 'Mention', 'sam asks which key to use'),
+      own('request:t:1', '2026-12-18T10:00:00Z', 'You asked the dev agent', 'Try again.'), own('decision:failed:t:1', '2026-12-18T10:00:10Z', 'Retried', 'Keep the draft'),
+      own('decision:failed:u:1', '2026-12-18T12:00:00Z', 'Retried', 'Another time')];
+    expect(withoutEchoes(rows).map(row => row.id)).toEqual([review.id, rows[2].id, rows[3].id, rows[5].id]);
   });
 });

@@ -34,7 +34,8 @@ import { useDigests } from '../assistant/useDigests';
 import { GrowthPage } from '../assistant/Growth';
 import { APPROVAL_NOTICE, noticeLabel, type AppNotice } from '../notices/contracts';
 import type {
-  AgendaCalendarDto, AgendaItemDto, AgendaTargetDto, AssistantFinishedDto, EventReadDto, HoldUntil, HomeDecisionDto, MedalKind, RecapDto, SlackCardDto, WaitingDto,
+  AgendaCalendarDto, AgendaItemDto, AgendaTargetDto, AssistantFinishedDto, EventReadDto, HoldUntil, HomeDecisionDto, MedalKind, PullDecisionDto, RecapDto, SlackCardDto,
+  WaitingDto,
 } from '../types';
 import { pollVisible } from '../ide/pollVisible';
 import { useNow } from '../useNow';
@@ -58,6 +59,8 @@ import WeekCard from './WeekCard';
 import DayLine from './DayLine';
 import UpdatesCard from './Updates';
 import { fixStep, preparedStep } from './ownSteps';
+import { CoversLine, OpenQuestion } from './PullCovers';
+import { usePullDecisions } from './usePullDecisions';
 import { PickNote, REASONS, pickHistory } from './PickParts';
 import PicksSheet from './PicksSheet';
 import { StartItemDialog } from '../agents/StartItemDialog';
@@ -151,7 +154,9 @@ export type CloseQueueCard = { key: string; at: number; close: WorkItemDto };
 
 /** Anything Decide queues: an agent's card, an agenda item, a Slack conversation, or a close. */
 type Source = (WaitingCard | AgendaCard | SlackQueueCard | CloseQueueCard) & Trigger;
-export type QueueCard = Source & { sources?: Source[] };
+export type QueueCard = Source & { sources?: Source[];
+  /** The requests on its pull request that it stands for, or that wait behind it, and what its answer settles. */
+  behind?: Source[]; merged?: PullDecisionDto };
 
 export const isAgendaCard = (card: QueueCard): card is AgendaCard => 'entry' in card;
 
@@ -166,18 +171,25 @@ function sourceFyi(card: Source): boolean {
 
 export const sourcesOf = (card: QueueCard): Source[] => card.sources ?? [card];
 export const isFyi = (card: QueueCard): boolean => sourcesOf(card).every(sourceFyi);
-const eventsOf = (card: QueueCard) => sourcesOf(card).flatMap(source => source.event ?? []);
-const contains = (card: QueueCard, key: string) => workKey(card) === key || sourcesOf(card).some(source => source.key === key);
+/** Every live request on the card's work, those it stands for included. */
+const requestsOf = (card: QueueCard): Source[] => [...sourcesOf(card), ...card.behind ?? []];
+const eventsOf = (card: QueueCard) => requestsOf(card).flatMap(source => source.event ?? []);
+const contains = (card: QueueCard, key: string) => workKey(card) === key || requestsOf(card).some(source => source.key === key);
 
-/** Queue live work once. Its controls always belong to a particular source, including when an alert selects that source. */
-export function upFrontQueue(cards: WaitingCard[], waiting: WaitingDto[], working: (target: AgendaTargetDto) => boolean, asking: string | null = null,
+/** The requests that stay out of Decide: another on the same pull request speaks for them, or an agent is at work on it. A lead this window does not list speaks for none. */
+function behindLeads(decisions: readonly PullDecisionDto[], live: ReadonlySet<string>): ReadonlySet<string> {
+  return new Set(decisions.filter(({ lead }) => lead === null || live.has(lead)).flatMap(({ covered, held }) => [...covered, ...held]));
+}
+
+/** Queue live work once, with the request of each pull request that `decisions` lets through. What the user is asking about (`asking`) always shows. */
+export function upFrontQueue(cards: WaitingCard[], waiting: WaitingDto[], decisions: readonly PullDecisionDto[] = [], asking: string | null = null,
   slack: readonly SlackCardDto[] = [], closing: readonly WorkItemDto[] = [], links = linkedPulls(cards, [], []), reads: Record<string, EventReadDto> = {}): QueueCard[] {
   const agents = decideQueue(cards).map(card => ({ ...card, event: 'notice' in card ? noticeEvent(card.notice, links) : undefined }));
   const items = waiting.map(entry => {
     const card: AgendaCard = { key: `wait:${entry.item.ref}`, group: entry.group, at: entry.item.at === null ? Number.MAX_SAFE_INTEGER : Date.parse(entry.item.at),
       entry, fyi: entry.item.status === 'fyi' };
     return { ...card, event: agendaEvent(entry, queueKind(card).label, reads[entry.item.ref], links) };
-  }).filter(({ key, entry }) => key === asking || !working(entry.item.target) || entry.item.action === 'reply');
+  });
   const open = (group: AgendaCard['group']) => items.filter(card => !card.fyi && card.group === group).sort((left, right) => left.at - right.at);
   // A hand-off that needs the user, answered or could not start brings its card back to the front.
   const back: SlackQueueCard[] = slack.filter(card => handoffBack(card.handoff)).map(card => ({ key: card.key, at: slackSince(card), slack: card }));
@@ -195,11 +207,14 @@ export function upFrontQueue(cards: WaitingCard[], waiting: WaitingDto[], workin
     else if (!group.some(other => other.key === source.key)) group.push(source);
   }
   const positions = new Map(ordered.map((card, index) => [card.key, index]));
-  return [...groups.values()].map(sources => {
-    if (sources.length === 1) return sources[0];
+  const hidden = behindLeads(decisions, new Set(positions.keys()));
+  return [...groups.values()].flatMap((all): QueueCard[] => {
+    const sources = all.filter(source => source.key === asking || !hidden.has(source.key));
+    if (sources.length === 0) return [];
     const first = sources.find(source => source.key === asking)
       ?? sources.find(source => 'notice' in source && !sourceFyi(source)) ?? sources[0];
-    return { ...first, sources };
+    const merged = decisions.find(({ lead }) => lead === first.key);
+    return [{ ...first, ...sources.length > 1 && { sources }, ...sources.length < all.length && { behind: all.filter(source => !sources.includes(source)) }, ...merged && { merged } }];
   }).sort((left, right) => (positions.get(left.key) ?? 0) - (positions.get(right.key) ?? 0));
 }
 
@@ -263,7 +278,7 @@ export function liveCard(card: QueueCard, hidden: ReadonlySet<string>, finished:
     && !(isAgendaCard(source) && ['review', 're_review'].includes(source.entry.item.action)
       && later.some(review => source.entry.item.at === null || source.at <= review.at)));
   if (sources.length === 0) return [];
-  if (sources.length === 1) return sources;
+  if (sources.length === 1) return [sources[0].key === card.key ? { ...card, sources: undefined } : sources[0]];
   const first = sources.find(source => source.key === card.key) ?? sources.find(source => !isFyi(source)) ?? sources[0];
   return [{ ...first, sources }];
 }
@@ -467,10 +482,12 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   // A card whose own action waits or runs stays on screen with its buttons off until the action ends.
   const busyOf = useCallback((key: string) => holds.find(each => each.key === key && (each.phase === 'held' || each.phase === 'running')) ?? null, [holds]);
   // Resolving the card being asked about ends the asking; a card whose action waits or runs takes no second action.
+  // The events of the requests each card stands for, which its own action settles too.
+  const covers = useRef<ReadonlyMap<string, string[]>>(new Map());
   const hold = useCallback<typeof holdAction>((key, words, subject, run) => {
     if (busyOf(key) !== null) return;
     moveAsk({ type: 'resolve', key });
-    holdAction(key, words, subject, run);
+    holdAction(key, words, { ...subject, covers: covers.current.get(key) }, run);
   }, [moveAsk, holdAction, busyOf]);
   // What the user asks about, or holds words for, stays on screen.
   const engaged = askId ?? writing;
@@ -506,17 +523,25 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const [openedHandoff, setOpenedHandoff] = useState<string | null>(null);
   const handedOff = slackCards.filter(card => handoffLive(card.handoff));
   const links = linkedPulls(cards, tasks, work);
-  const working = (target: AgendaTargetDto) => pullTask(tasks.filter(task => task.workspaceId === target.workspaceId), target) !== undefined;
-  const all = upFrontQueue(cards, waiting, working, engaged, slackCards, closing, links, today.agenda?.reads);
+  const { decisions, ready: decided, worked } = usePullDecisions(JSON.stringify([
+    (notices ?? NO_NOTICES).map(notice => notice.id), waiting.map(({ item }) => [item.ref, item.action, item.at, item.status]), today.agenda?.heldNotices,
+    tasks.filter(task => task.pullRequestNumber !== null).map(task => [task.id, task.status]),
+  ]));
+  const all = upFrontQueue(cards, waiting, decisions, engaged, slackCards, closing, links, today.agenda?.reads);
   // A newer turn or an active agent may already have displaced a result from the live controls.
   const observations = (notices ?? NO_NOTICES).flatMap(notice => noticeEvent(notice, links) ?? []);
-  const agendaEvents = all.flatMap(sourcesOf).flatMap(source => isAgendaCard(source) ? source.event ?? [] : []);
+  const agendaEvents = all.flatMap(requestsOf).flatMap(source => isAgendaCard(source) ? source.event ?? [] : []);
   const saveFailed = useSaveEvents([...observations, ...agendaEvents, ...holds.flatMap(receiptEvent)]);
+  // An answered request stays out until it changes, or until the agent that took it is done without settling it.
+  const again = (source: Source, held: Held) => held.doneAt !== null && (worked.get(source.key) ?? 0) > held.doneAt;
   const natural = all.flatMap(card => liveCard(card, heldNotices, source => {
+    if (source.event !== undefined && holds.some(held => (held.phase === 'running' || held.phase === 'done') && held.covers?.includes(source.event?.id ?? '') && !again(source, held))) return true;
     if (!ran(source.key) || busyOf(source.key) !== null) return false;
-    const previous = holds.find(held => held.key === source.key)?.event;
-    return previous === undefined || previous.id === source.event?.id;
+    const previous = holds.find(held => held.key === source.key);
+    return previous === undefined || !again(source, previous) && (previous.event === undefined || previous.event.id === source.event?.id);
   })).filter(card => !isSlackCard(card) || !handoffLive(card.slack.handoff) || card.key === onScreen.current || card.key === openedHandoff);
+  covers.current = new Map(natural.map(card => [card.key,
+    (card.behind ?? []).flatMap(source => card.merged?.covered.includes(source.key) === true && source.event !== undefined ? [source.event.id] : [])]));
   // A work counts once while any of its requests is still unanswered.
   const counted = (card: QueueCard | undefined) => card !== undefined && sourcesOf(card).some(source => !isFyi(source) && busyOf(source.key) === null);
   const count = natural.filter(counted).length;
@@ -580,7 +605,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   // Unknown until the first reads answer: what waits then is not news. People's asks and the user's own pull requests come with the
   // agenda, which answers after the notices, so the window waits for it too or the app's first open counts them down from Today.
   const previous = useRef<number | null>(null);
-  const loaded = ready && today.agenda !== null;
+  const loaded = ready && today.agenda !== null && decided;
   useEffect(() => {
     // Pin the work by default. Only an explicit choice or an alert pins a particular request within it.
     const head = tab === 'decide' ? queue[0] : undefined;
@@ -588,7 +613,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
     onScreen.work = head === undefined ? null : workKey(head);
     onScreen.current = head?.key === selected ? selected : onScreen.work;
     const requested = asked;
-    if (requested !== null && (queue[0]?.key === requested || loaded && !natural.some(card => contains(card, requested)))) asked = null;
+    if (requested !== null && (queue[0] !== undefined && contains(queue[0], requested) || loaded && !natural.some(card => contains(card, requested)))) asked = null;
   });
 
   // The countdown, the seen count and Decide's moment after the last answer all follow the decision count and the clock.
@@ -798,7 +823,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
       <div className={`upfront__body is-${tab}`} ref={head}>
         {tab === 'decide' && saveFailed && <div className="home-fold__note" role="status">Couldn’t save some timeline entries.</div>}
         {tab === 'decide' && <Decide queue={queue} now={now} settling={state.settling || decisionInProgress} failedOf={failedOf} acting={acting} onHold={holdCard} onPart={holdPart} onHoldItem={holdItem}
-          today={today} attention={attention} openPicks={picks.length - handled} onTab={pick} onRequest={key => { asked = key; pick('decide'); }} />}
+          today={today} attention={attention} openPicks={picks.length - handled} onTab={pick} />}
         {tab === 'today' && <>
           {state.back !== null && queue[0] !== undefined && (
             <BackBanner back={state.back} verdict={cardVerdict(queue[0])} now={now}
@@ -893,7 +918,7 @@ function CaughtUp({ openPicks, onTab }: { openPicks: number; onTab: (tab: UpFron
 }
 
 /** Decide: the open decision. */
-function Decide({ queue, now, settling, failedOf, acting, onHold, onPart, onHoldItem, today, attention, openPicks, onTab, onRequest }: {
+function Decide({ queue, now, settling, failedOf, acting, onHold, onPart, onHoldItem, today, attention, openPicks, onTab }: {
   queue: QueueCard[];
   now: number;
   settling: boolean;
@@ -908,8 +933,6 @@ function Decide({ queue, now, settling, failedOf, acting, onHold, onPart, onHold
   attention: readonly AttentionItem[];
   openPicks: number;
   onTab: (tab: UpFrontTab) => void;
-  /** Makes another live request on the card's work the one it answers. */
-  onRequest: (key: string) => void;
 }) {
   const [first] = queue;
   if (first === undefined) {
@@ -919,7 +942,7 @@ function Decide({ queue, now, settling, failedOf, acting, onHold, onPart, onHold
   if (isCloseCard(first)) return <CloseDecideCard key={first.key} work={first.close} />;
   if (isAgendaCard(first)) {
     return <QueueItemCard key={`${workKey(first)}:${first.key}`} card={first} today={today} now={now} hold={onHoldItem} onPart={onPart} failed={failedOf(first.key)} acting={acting(first.key)}
-      attention={attention} requests={otherRequests(first, onRequest)} />;
+      attention={attention} />;
   }
   if (isSlackCard(first)) {
     const link = first.slack.posts[0]?.permalink;
@@ -931,15 +954,7 @@ function Decide({ queue, now, settling, failedOf, acting, onHold, onPart, onHold
       more={own => own.length + opens.length === 0 ? null : <MoreMenu options={[...opens, ...own]} />} />;
   }
   return 'notice' in first ? <DecisionCard key={`${workKey(first)}:${first.key}`} card={first} today={today} onHold={onHold} onPart={onPart} failed={failedOf(first.key)}
-    acting={acting(first.key)} requests={otherRequests(first, onRequest)} /> : null;
-}
-
-/**
- * The other live requests on a card's work, by their event's id, each selecting itself as the card's own; history never supplies a button
- * that can act, so only these do.
- */
-function otherRequests(card: QueueCard, onRequest: (key: string) => void): ReadonlyMap<string, () => void> {
-  return new Map(sourcesOf(card).flatMap(source => source.key === card.key || source.event === undefined ? [] : [[source.event.id, () => onRequest(source.key)] as const]));
+    acting={acting(first.key)} /> : null;
 }
 
 /** The next decision, one bordered row above the card: what it is, its title, where it stands, and a click steps to it. */
@@ -975,14 +990,13 @@ function peekKind(card: NoticeItem | AgendaCard | SlackQueueCard | CloseQueueCar
 }
 
 /** The open decision: the Assistant's own card for it, inside the window's hold, with what it links to under its verdict. */
-function DecisionCard({ card, today, onHold, onPart, failed, acting, requests }: {
-  card: NoticeItem;
+function DecisionCard({ card, today, onHold, onPart, failed, acting }: {
+  card: NoticeItem & QueueCard;
   today: TodayAgenda;
   onHold: (card: NoticeItem, refs: RefItem[]) => HoldScope['hold'];
   onPart: OnPart;
   failed?: string;
   acting?: Acting;
-  requests: ReadonlyMap<string, () => void>;
 }) {
   const { notice } = card;
   const linked = card.event && pullTarget(card.event);
@@ -1012,14 +1026,14 @@ function DecisionCard({ card, today, onHold, onPart, failed, acting, requests }:
       buttonClass="assistant-button" />,
     ask,
     timeline: event === undefined ? undefined : (now, request) => <DecisionTimeline selected={event} events={eventsOf(card)} messages={ask.messages}
-      now={now} request={request} talking={ask.active} requests={requests} />,
-    point: { kind: 'card', ref: onScreen, label: notice.pullRequestTitle ?? notice.title },
+      now={now} request={request} talking={ask.active} />,
+    point: { kind: 'card', ref: onScreen, label: notice.pullRequestTitle ?? notice.title }, merged: card.merged,
   };
   return (
     <HoldContext.Provider value={scope}><PullParts target={pull?.target ?? null}>
       {card.lane !== undefined ? <ResultCard notice={notice} lane={card.lane} digest={card.digest} host={HOST} />
         : notice.id.startsWith(APPROVAL_NOTICE) ? <ApprovalCard notice={notice} conversation={null} onAnswered={() => {}} onOpen={open} />
-          : <NoticeCard notice={notice} digest={card.digest} onOpen={open} onClear={() => void window.bridge.removeAppNotice(notice.id)} />}
+          : <NoticeCard notice={notice} digest={card.digest} onOpen={open} onClear={() => void window.bridge.removeAppNotice(notice.id, true)} />}
     </PullParts></HoldContext.Provider>
   );
 }
@@ -1421,7 +1435,7 @@ function QueueHold({ itemRef, pullRef, canPush, checks, today, hold, buttonClass
   const holdFor = (choice: HoldChoice) => {
     setMenu(null);
     hold({ pending: `Setting aside until ${choice.until}`, done: `Set aside until ${choice.until}`, icon: AlarmClock, tone: 'muted', returns: true },
-      () => today.hold(itemRef, choice.id, choice.time, choice.id === 'push' ? pullRef : undefined));
+      () => today.hold(itemRef, choice.id, choice.time, pullRef));
   };
   return <>
     <Button variant="ghost" size="sm" type="button" className={buttonClass} aria-haspopup="menu" aria-expanded={menu !== null} title="Set it aside, and choose when it comes back"
@@ -1453,8 +1467,8 @@ const GOT_IT: HoldWords = { pending: 'Marking read', done: 'Got it', icon: Check
  * and the answer: a field for the words an agent's step takes, or the reply drafted for it, over the buttons. Each action waits five seconds
  * with Undo, as every action here does.
  */
-function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attention, requests }: {
-  card: AgendaCard;
+function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attention }: {
+  card: AgendaCard & QueueCard;
   today: TodayAgenda;
   now: number;
   hold: ReturnType<typeof useHolds>['hold'];
@@ -1464,8 +1478,6 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   /** Its own action while it waits or runs. */
   acting?: Acting;
   attention: readonly AttentionItem[];
-  /** The other live requests on its work, which its timeline offers to answer. */
-  requests: ReadonlyMap<string, () => void>;
 }) {
   const { item, checks, fixable } = card.entry;
   // The bar can point at the card, which is about its item.
@@ -1573,7 +1585,9 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
       run: sendReply }
       : answering !== null && replyTo !== null ? { label: 'Reply', icon: MessageSquareReply, title: 'Read the whole thread and write your reply here', run: openThread }
       : own === null ? null : { label: own.label, icon: own.icon, title: own.title, run: () => held(own.words, own.run) };
-  const fixing = fixStep(card.entry, today.reload, extra);
+  // The answer to the question its task had open, which the fix carries along.
+  const [picked, setPicked] = useKept<string | null>(card.key, 'picked', null);
+  const fixing = fixStep(card.entry, today.reload, extra, picked ?? undefined);
   const fix = () => held(fixing.words, fixing.run);
   // Failing checks keep Rerun first where the user may rerun them; changes asked for and a conflict make the fix the step.
   const fixFirst = fixable && item.action !== 'rerun';
@@ -1713,6 +1727,8 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
             <span>The Assistant read it {eventTime(read.at)} with <RuleSource history={history}>{history.rule}</RuleSource>.</span></p>}
           <div ref={answer.ref} className="decision-answer">
             {ask.thread}
+            <CoversLine decision={card.merged} />
+            {fixFirst && <OpenQuestion decision={card.merged} picked={picked} disabled={busy} onPick={setPicked} />}
             {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
             {/* What Send reply posts sits in the field, over the buttons. An open desk on the same thread holds these words already. */}
             {draft !== null && !editingReply && (
@@ -1759,7 +1775,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
         {item.target.kind === 'JIRA' && <TicketFolds item={item.ref} target={item.target} />}
         {ask.line}
         {card.event !== undefined
-          ? <DecisionTimeline selected={card.event} events={eventsOf(card)} messages={ask.messages} requests={requests} talking={ask.active}
+          ? <DecisionTimeline selected={card.event} events={eventsOf(card)} messages={ask.messages} talking={ask.active}
             request={{ own: ownEvent, shown, leaves, item: pinned, open: deskThread !== null }} />
           : <ActivitySection pinned={pinned(undefined)} />}
       </div>

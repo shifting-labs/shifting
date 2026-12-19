@@ -72,11 +72,12 @@ class AgendaDone
     private final AgentTaskStore tasks;
     private final PickSettingsService picks;
     private final EventReadStore reads;
+    private final OwnWords words;
     private final Clock clock;
 
     AgendaDone(PullRequestStore pullRequests, WorkItemStore workItems, EpicStore epics, RecentStore recent, ObjectProvider<JiraService> jira,
             WorkspaceStore workspaces, HostingIdentityStore identities, RepositoryIssueStore issues, IssueDevelopmentService issueDevelopment, AgentTaskStore tasks,
-            PickSettingsService picks, EventReadStore reads, Clock clock)
+            PickSettingsService picks, EventReadStore reads, OwnWords words, Clock clock)
     {
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.workItems = requireNonNull(workItems, "workItems is null");
@@ -90,6 +91,7 @@ class AgendaDone
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.picks = requireNonNull(picks, "picks is null");
         this.reads = requireNonNull(reads, "reads is null");
+        this.words = requireNonNull(words, "words is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -198,12 +200,18 @@ class AgendaDone
         return switch (item.action()) {
             case REVIEW, RE_REVIEW -> after(pr.reviewedAt(), after).map(at -> Status.done("Review submitted", Optional.of(at)));
             case REPLY -> mine
-                    ? after(pr.headPushedAt(), after).map(at -> Status.done("Pushed", Optional.of(at)))
+                    ? after(pr.headPushedAt(), after).filter(_ -> answers(pr, item, after)).map(at -> Status.done("Pushed", Optional.of(at)))
                     : after(pr.reviewedAt(), after).map(at -> Status.done("Review submitted", Optional.of(at))).or(() -> commented(pr, after));
             case RERUN -> Optional.of(pr).filter(ignored -> pr.ciStatus() == PullRequestDetail.CiStatus.PASSING).map(ignored -> Status.done("Checks passed", Optional.empty()));
             case MARK_READY -> Optional.of(pr).filter(ignored -> !pr.draft()).map(ignored -> Status.done("Marked ready", Optional.empty()));
             case START, MERGE, OPEN -> Optional.empty();
         };
+    }
+
+    /** Whether the last push answers what was asked then: one a task made answers only what came before the task was asked. */
+    private boolean answers(PullRequest pr, AgendaItem item, Instant asked)
+    {
+        return OwnWords.answeredUntil(pr, words.lastPush(pr, item.workspaceId(), words.recent())).isAfter(asked);
     }
 
     /** A comment the user wrote on someone else's pull request, as Recent recorded it. */

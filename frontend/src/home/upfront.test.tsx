@@ -23,7 +23,7 @@ import MyWorkCard from './MyWorkCard';
 import { preparedStep } from './ownSteps';
 import { handoffChip } from './SlackHandoffTalk';
 import { BACK_MS, HOLD_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, type Held } from './hold';
-import type { AgendaItemDto, AgentRuleRunDto, AssistantFinishedDto, EventReadDto, SlackCardDto, SlackHandoffDto, WaitingDto } from '../types';
+import type { AgendaItemDto, AgentRuleRunDto, AssistantFinishedDto, EventReadDto, PullDecisionDto, SlackCardDto, SlackHandoffDto, WaitingDto } from '../types';
 import { finishedHistory, minutesText } from '../assistant/AssistantRows';
 import { ruleRunHistory } from '../assistant/ResultCards';
 import { pickHistory } from './PickParts';
@@ -94,7 +94,7 @@ describe('The whole queue', () => {
       ask(35, 'people', 're_review', '2026-11-23T09:00:00Z'),
       ask(9, 'people', 'reply', '2026-11-24T06:00:00Z', 'fyi'),
     ];
-    const queue = upFrontQueue([result('fyi', 1, 'fyi'), decision('question', 2)], waiting, () => false);
+    const queue = upFrontQueue([result('fyi', 1, 'fyi'), decision('question', 2)], waiting);
     expect(keys(queue)).toEqual(['wait:pr:owner/repo#35', 'wait:pr:owner/repo#34', 'question', 'wait:pr:owner/repo#12', 'fyi', 'wait:pr:owner/repo#9']);
     expect(queue.filter(card => !isFyi(card)).length).toBe(4);
   });
@@ -104,7 +104,7 @@ describe('The whole queue', () => {
       group: null, handoff: null, posts: [{ ts: '1796720000.000100', authorId: 'U0PRIYA', authorName: 'Priya Shah', text: 'can you check?', permalink: 'https://example.slack.com/p',
         sentAt }] });
     const waiting = [ask(34, 'people', 'review', '2026-11-24T09:00:00Z'), ask(12, 'work', 'merge', '2026-11-24T07:00:00Z')];
-    const queue = upFrontQueue([decision('question', 2)], waiting, () => false, null,
+    const queue = upFrontQueue([decision('question', 2)], waiting, [], null,
       [slack('slack:C0REL:2', '2026-11-24T10:00:00Z'), slack('slack:C0REL:1', '2026-11-24T08:00:00Z')]);
     expect(keys(queue)).toEqual(['slack:C0REL:1', 'wait:pr:owner/repo#34', 'slack:C0REL:2', 'question', 'wait:pr:owner/repo#12']);
     expect(queue.filter(card => !isFyi(card)).length).toBe(5);
@@ -117,7 +117,7 @@ describe('The whole queue', () => {
       handoff: status === null ? null : { taskId: 't1', workspaceId: 'ws1', title: 'Hive 403 setting', agent: 'Claude Code', turnId: null, model: null, repository: 'acme/engine',
         branch: null, status, steps: [{ text: 'Reproduce it — fails', state: 'COMPLETED' }, { text: 'Time it', state: 'IN_PROGRESS' }], approvalId: null, answer: null,
         reason: null, questions: ['Is it a bug?'], plan: 'Reproduce it', letThemKnow: null, at: '2026-11-24T09:00:00Z', endedAt: null, replied: false, ticket: null } });
-    const queue = upFrontQueue([decision('question', 2)], [], () => false, null, [slack('slack:C0REL:1', null), slack('slack:C0REL:2', 'ANSWERED')]);
+    const queue = upFrontQueue([decision('question', 2)], [], [], null, [slack('slack:C0REL:1', null), slack('slack:C0REL:2', 'ANSWERED')]);
     expect(keys(queue)).toEqual(['slack:C0REL:2', 'slack:C0REL:1', 'question']);
     const running = slack('slack:C0REL:3', 'RUNNING').handoff;
     expect(running === null ? '' : handoffChip(running, Date.parse('2026-11-24T09:06:00Z'))).toBe('Hive 403 setting · 1 of 2 · 6m');
@@ -127,19 +127,31 @@ describe('The whole queue', () => {
     const close = { id: 'work-1', workspaceId: 'ws1', isEpic: false, title: 'Timestamp filter fails', kind: 'DEVELOP', acceptanceCriteria: '', completionRule: 'MERGED_DELIVERY',
       state: 'DONE', revision: 3, links: [], contextLinks: [], history: [], createdAt: '2026-12-10T08:00:00Z', updatedAt: '2026-12-10T09:00:00Z', priority: 'NORMAL',
       blockedBy: [], closing: { rule: { mode: 'ASK', status: null, comment: true, includeUnmerged: false }, source: 'DEMO-412', stage: 'READY', detail: 'All linked work is done.', dismissed: false } } as const;
-    const queue = upFrontQueue([decision('question', 2), result('fyi', 1, 'fyi')], [], () => false, null, [], [{ ...close, links: [], contextLinks: [], history: [], blockedBy: [] }]);
+    const queue = upFrontQueue([decision('question', 2), result('fyi', 1, 'fyi')], [], [], null, [], [{ ...close, links: [], contextLinks: [], history: [], blockedBy: [] }]);
     expect(keys(queue)).toEqual(['question', 'close:work-1', 'fyi']);
     expect(queue.filter(card => !isFyi(card))).toHaveLength(2);
   });
 
-  it('keeps a PR ask with the agent and leaves out a review while its agent works on it', () => {
+  const merged = (lead: string | null, rest: Partial<PullDecisionDto> = {}): PullDecisionDto => ({ pull: 'owner/repo#34', lead, covered: [], held: [], covers: [], fixing: null, also: null,
+    question: null, ...rest });
+
+  it('shows the one request the backend lets through and keeps the others behind it', () => {
     const waiting = [ask(34, 'people', 'review', null), ask(35, 'people', 'review', null)];
-    const queue = upFrontQueue([decision('findings', 1, { pullRequest: 'Owner/Repo#34' })], waiting, target => target.number === 35);
+    const findings = decision('findings', 1, { pullRequest: 'Owner/Repo#34' });
+    const settled = [merged('findings', { covered: ['wait:pr:owner/repo#34'] }), merged(null, { held: ['wait:pr:owner/repo#35'] })];
+    const queue = upFrontQueue([findings], waiting, settled);
     expect(keys(queue)).toEqual(['findings']);
-    expect(keys(sourcesOf(queue[0]))).toEqual(['wait:pr:owner/repo#34', 'findings']);
-    // Words sent from a card wait there for their answer, even once an agent works on it or its card speaks for it.
-    expect(keys(upFrontQueue([decision('findings', 1, { pullRequest: 'Owner/Repo#34' })], waiting, target => target.number === 35, 'wait:pr:owner/repo#35')))
-      .toEqual(['wait:pr:owner/repo#35', 'findings']);
+    expect(keys(sourcesOf(queue[0]))).toEqual(['findings']);
+    expect(queue[0].merged).toBe(settled[0]);
+    // An alert for a request behind it still leads to its pull request's card.
+    expect(keys(pinnedHead(queue, 'wait:pr:owner/repo#34'))).toEqual(['findings']);
+    // What the user asks about stays on screen, even once an agent works on it.
+    expect(keys(upFrontQueue([findings], waiting, settled, 'wait:pr:owner/repo#35'))).toEqual(['wait:pr:owner/repo#35', 'findings']);
+    // A lead this window does not show, such as an answered one, hides nothing.
+    expect(keys(upFrontQueue([], waiting, settled))).toEqual(['wait:pr:owner/repo#34']);
+    // A card keeps what it stands for while it is on screen, and takes it along once it is answered.
+    expect(liveCard(queue[0], new Set(), () => false)[0].merged).toBe(settled[0]);
+    expect(liveCard(queue[0], new Set(), source => source.key === 'findings')).toEqual([]);
   });
 
   it('keeps one place per PR through a new task, a reply, an alert, and an answer', () => {
@@ -150,7 +162,7 @@ describe('The whole queue', () => {
       result('review', 3, 'fyi', { reviewId: 'review', pullRequest }),
       decision('other', 4, { workspaceId: 'different', pullRequest }),
     ];
-    const queue = upFrontQueue(cards, [ask(34, 'people', 'reply', null)], () => true);
+    const queue = upFrontQueue(cards, [ask(34, 'people', 'reply', null)]);
     expect(keys(queue)).toEqual(['b', 'other']);
     const [work] = queue;
     expect(keys(sourcesOf(work))).toEqual(['wait:pr:owner/repo#34', 'b', 'a', 'review']);
@@ -167,16 +179,16 @@ describe('The whole queue', () => {
   it('snoozes a failed review with its original ask but keeps later pushes and unrelated requests', () => {
     const pullRequest = 'owner/repo#34';
     const review = result('failed', Date.parse('2026-11-24T10:00:00Z'), 'decide', { pullRequest, kind: 'FAILURE', reviewId: 'review' });
-    const held = (at: string) => liveCard(upFrontQueue([review], [ask(34, 'people', 're_review', at)], () => false)[0], new Set(['failed']), () => false);
+    const held = (at: string) => liveCard(upFrontQueue([review], [ask(34, 'people', 're_review', at)])[0], new Set(['failed']), () => false);
     expect(held('2026-11-24T09:00:00Z')).toEqual([]);
     expect(keys(held('2026-11-24T11:00:00Z'))).toEqual(['wait:pr:owner/repo#34']);
-    const [work] = upFrontQueue([decision('q', 1, { pullRequest })], [ask(34, 'people', 'review', null)], () => false);
+    const [work] = upFrontQueue([decision('q', 1, { pullRequest })], [ask(34, 'people', 'review', null)]);
     expect(keys(liveCard(work, new Set(['q']), () => false))).toEqual(['wait:pr:owner/repo#34']);
   });
 
   it('keeps questions on a standalone task together and separates reminders and unrelated work', () => {
     const queue = upFrontQueue([decision('q', 1, { taskId: 'same' }), decision('q2', 2, { taskId: 'same' }),
-      decision('bell', 3, { taskId: 'same', kind: 'REMINDER' }), decision('next', 4, { taskId: 'same', kind: 'NEXT_WORK' })], [], () => false);
+      decision('bell', 3, { taskId: 'same', kind: 'REMINDER' }), decision('next', 4, { taskId: 'same', kind: 'NEXT_WORK' })], []);
     expect(keys(queue)).toEqual(['q', 'bell', 'next']);
     expect(keys(sourcesOf(queue[0]))).toEqual(['q', 'q2']);
     expect(workKey(queue[0])).toBe('task:same');
@@ -186,7 +198,7 @@ describe('The whole queue', () => {
     const request = ask(34, 'people', 'reply', null);
     const task = { ...request, item: { ...request.item, ref: 'task:dev', target: { ...request.item.target, kind: 'TASK' as const, id: 'dev', repo: null, number: null } } };
     const queue = upFrontQueue([decision('first', 1, { taskId: 'dev', pullRequest: 'Owner/Repo#34' }),
-      decision('second', 2, { workspaceId: 'another', taskId: 'other', pullRequest: 'owner/repo#34' })], [request, task], () => false);
+      decision('second', 2, { workspaceId: 'another', taskId: 'other', pullRequest: 'owner/repo#34' })], [request, task]);
     expect(queue).toHaveLength(2);
     expect(keys(sourcesOf(queue[0]))).toEqual(['wait:pr:owner/repo#34', 'wait:task:dev', 'first']);
   });
@@ -237,7 +249,7 @@ describe('The whole queue', () => {
 
   it('records one answer after Undo expires, and keeps later asks on the same PR distinct', () => {
     const askAt = (time: string) => {
-      const { event } = upFrontQueue([], [ask(34, 'people', 'reply', time)], () => false)[0];
+      const { event } = upFrontQueue([], [ask(34, 'people', 'reply', time)])[0];
       if (event === undefined) throw new Error('Missing PR request');
       return event;
     };
@@ -261,16 +273,16 @@ describe('The whole queue', () => {
       notice: notice('review', { kind: 'TURN_FINISHED', reviewId: 'r1', pullRequest: 'Owner/Repo#34' }),
       digest: { review: { reviewedHead: 'a1', currentHead: 'b2', fixTask: null }, pull: { mine } } as ResultDigest });
     const waiting = [ask(34, 'people', 're_review', null)];
-    expect(keys(upFrontQueue([outdated(false)], waiting, () => false))).toEqual(['wait:pr:owner/repo#34']);
+    expect(keys(upFrontQueue([outdated(false)], waiting))).toEqual(['wait:pr:owner/repo#34']);
     // Gone from the agenda, by Later or Dismiss, it does not come back as the review's card.
-    expect(keys(upFrontQueue([outdated(false)], [], () => false))).toEqual([]);
+    expect(keys(upFrontQueue([outdated(false)], []))).toEqual([]);
     // On the user's own pull request, nobody else asks for it.
-    expect(keys(upFrontQueue([outdated(true)], waiting, () => false))).toEqual(['review']);
+    expect(keys(upFrontQueue([outdated(true)], waiting))).toEqual(['review']);
   });
 
   it('keeps the card on screen first while new items arrive', () => {
-    const before = upFrontQueue([decision('question', 2)], [], () => false);
-    const after = upFrontQueue([decision('question', 2)], [ask(34, 'people', 'review', null)], () => false);
+    const before = upFrontQueue([decision('question', 2)], []);
+    const after = upFrontQueue([decision('question', 2)], [ask(34, 'people', 'review', null)]);
     expect(keys(after)[0]).toBe('wait:pr:owner/repo#34');
     expect(keys(pinnedHead(after, before[0].key))).toEqual(['question', 'wait:pr:owner/repo#34']);
     // Once the shown card leaves, the queue's own order leads again.
@@ -278,7 +290,7 @@ describe('The whole queue', () => {
   });
 
   it('moves a card the user stepped past behind the rest, and starts over once every card was passed', () => {
-    const queue = upFrontQueue([decision('first', 1), decision('second', 2), decision('third', 3)], [], () => false);
+    const queue = upFrontQueue([decision('first', 1), decision('second', 2), decision('third', 3)], []);
     expect(keys(steppedQueue(queue, []))).toEqual(['first', 'second', 'third']);
     expect(keys(steppedQueue(queue, ['first']))).toEqual(['second', 'third', 'first']);
     expect(keys(steppedQueue(queue, ['first', 'second']))).toEqual(['third', 'first', 'second']);
@@ -304,7 +316,7 @@ describe('The whole queue', () => {
   });
 
   it('steps back to the last card passed, and from the first card to the last', () => {
-    const queue = upFrontQueue([decision('first', 1), decision('second', 2), decision('third', 3)], [], () => false);
+    const queue = upFrontQueue([decision('first', 1), decision('second', 2), decision('third', 3)], []);
     expect(passedBefore(queue, ['first', 'second'])).toEqual({ head: 'second', passed: ['first'] });
     // A passed card that left the queue cannot come back.
     expect(passedBefore(queue, ['first', 'gone'])).toEqual({ head: 'first', passed: [] });

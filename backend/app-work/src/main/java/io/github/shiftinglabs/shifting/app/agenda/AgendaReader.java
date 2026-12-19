@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.agenda;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTaskStore;
 import io.github.shiftinglabs.shifting.app.agenda.AgendaSnapshot.Ask;
@@ -61,6 +62,7 @@ import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
 import io.github.shiftinglabs.shifting.core.domain.IssueEpic;
 import io.github.shiftinglabs.shifting.core.domain.PrActivitySummary;
 import io.github.shiftinglabs.shifting.core.domain.PrCommitLine;
+import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
 import io.github.shiftinglabs.shifting.core.domain.StoredPrDetail;
@@ -143,6 +145,7 @@ public class AgendaReader
     private final TeamService teams;
     private final AttentionMarkService marks;
     private final AgendaDone done;
+    private final OwnWords words;
 
     AgendaReader(
             PullRequestService pullRequests,
@@ -163,7 +166,8 @@ public class AgendaReader
             JiraActivityReader jiraActivity,
             TeamService teams,
             AttentionMarkService marks,
-            AgendaDone done)
+            AgendaDone done,
+            OwnWords words)
     {
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.details = requireNonNull(details, "details is null");
@@ -185,6 +189,7 @@ public class AgendaReader
         this.teams = requireNonNull(teams, "teams is null");
         this.marks = requireNonNull(marks, "marks is null");
         this.done = requireNonNull(done, "done is null");
+        this.words = requireNonNull(words, "words is null");
     }
 
     /**
@@ -222,7 +227,7 @@ public class AgendaReader
         changes.addAll(read("Jira changes", () -> ticketChanges(tickets, since, refs), ImmutableList.of()));
         changes.sort(Comparator.comparing(Change::at).reversed());
 
-        List<Mine> mine = mine(involved, viewer, latest, pulls.failing(), pulls.queued(), taskByPull);
+        List<Mine> mine = mine(involved, viewer, latest, pulls.failing(), pulls.queued(), taskByPull, refs);
         List<Ask> asks = new ArrayList<>();
         asks.addAll(pullRequestAsks(involved, viewer, pulls.mentioned(), latest, pulls.afterReview(), circles));
         List<Other> issues = new ArrayList<>();
@@ -281,7 +286,7 @@ public class AgendaReader
             asks.addAll(issueAsks(workspace, open, login, ImmutableList.of(), refs, snoozed));
         }
         asks.addAll(ticketAsks(tickets(snoozed), refs));
-        return new Waiting(asks, mine(pulls.involved(), viewer, pulls.latest(), pulls.failing(), pulls.queued(), ImmutableMap.of()), refs, rows);
+        return new Waiting(asks, mine(pulls.involved(), viewer, pulls.latest(), pulls.failing(), pulls.queued(), ImmutableMap.of(), refs), refs, rows);
     }
 
     /** The Jira tickets assigned to the user, as the last read stored them, without the snoozed ones. */
@@ -425,24 +430,52 @@ public class AgendaReader
         return changes.build();
     }
 
-    private static List<Mine> mine(List<PullRequest> involved, Optional<String> viewer, Map<Long, PrActivitySummary> latest, Map<Long, List<String>> failing,
-            Set<Long> queued, Map<String, String> taskByPull)
+    private List<Mine> mine(List<PullRequest> involved, Optional<String> viewer, Map<Long, PrActivitySummary> latest, Map<Long, List<String>> failing,
+            Set<Long> queued, Map<String, String> taskByPull, Map<String, RefInfo> refs)
     {
+        List<AgentTask> recent = read("recent tasks", words::recent, ImmutableList.of());
         return involved.stream()
                 .filter(pr -> pr.mine(viewer) && open(pr))
                 .map(pr -> {
                     String ref = AgendaRefs.pull(pr.repo(), pr.number());
                     List<String> by = Optional.ofNullable(latest.get(pr.id())).filter(activity -> activity.event().equals("reviewed"))
                             .flatMap(PrActivitySummary::actor).map(ImmutableList::of).orElse(ImmutableList.of());
-                    Review review = new Review(Optional.ofNullable(pr.reviewDecision()).map(AgendaReader::lower), by, pr.requestedReviewers());
+                    Optional<String> decision = Optional.ofNullable(pr.reviewDecision()).map(AgendaReader::lower);
+                    Standing standing = standing(pr, decision, Optional.ofNullable(latest.get(pr.id())), viewer,
+                            Optional.ofNullable(refs.get(ref)).flatMap(RefInfo::workspaceId), recent);
+                    Review review = new Review(decision, by, pr.requestedReviewers(), standing.answered());
                     return new Mine(ref, clip(pr.title(), TITLE), pr.draft(), review,
                             Optional.ofNullable(pr.ciStatus()).map(status -> lower(status.name())),
                             failing.getOrDefault(pr.id(), ImmutableList.of()).stream().limit(CHECKS).collect(toImmutableList()),
                             Optional.ofNullable(pr.mergeable()), pr.mergeBlocked(), queued.contains(pr.id()), Optional.ofNullable(pr.activityAt()),
-                            Optional.ofNullable(taskByPull.get(ref)), pr.additions() + pr.deletions(), feedback(pr, Optional.ofNullable(latest.get(pr.id())), viewer));
+                            Optional.ofNullable(taskByPull.get(ref)), pr.additions() + pr.deletions(), standing.feedback());
                 })
                 .sorted(Comparator.comparingInt(AgendaReader::mineOrder))
                 .collect(toImmutableList());
+    }
+
+    private record Standing(Optional<Feedback> feedback, boolean answered) {}
+
+    /**
+     * What others said on the user's own pull request that still waits on them. The newest activity answers most of them at once; the stored
+     * timeline is read only for who else waits, for a formal request, and for what came while a task worked on its last push.
+     */
+    private Standing standing(PullRequest pr, Optional<String> decision, Optional<PrActivitySummary> latest, Optional<String> viewer, Optional<String> workspaceId,
+            List<AgentTask> recent)
+    {
+        Optional<Feedback> newest = feedback(pr, latest, viewer);
+        boolean formal = decision.filter("changes_requested"::equals).isPresent();
+        Optional<OwnWords.Run> push = read("last push of " + pr.id(), () -> words.lastPush(pr, workspaceId, recent), Optional.<OwnWords.Run>empty());
+        if (viewer.isEmpty() || newest.isEmpty() && !formal && push.isEmpty()) {
+            return new Standing(newest, false);
+        }
+        List<PrTimelineEvent> timeline = read("timeline of " + pr.id(), () -> details.find(pr.id()).map(StoredPrDetail::timeline), Optional.<List<PrTimelineEvent>>empty())
+                .orElse(ImmutableList.of());
+        List<OwnWords.Words> waiting = OwnWords.unanswered(timeline, pr, push, viewer.orElseThrow());
+        Optional<Feedback> found = newest.map(value -> new OwnWords.Words(value.from(), value.at())).or(() -> waiting.stream().findFirst())
+                .map(first -> new Feedback(first.from(), first.at(), waiting.stream().map(OwnWords.Words::from).filter(name -> !name.equalsIgnoreCase(first.from()))
+                        .collect(toImmutableList())));
+        return new Standing(found, formal && found.isEmpty() && OwnWords.askedForChanges(timeline));
     }
 
     /**
@@ -453,13 +486,14 @@ public class AgendaReader
     {
         return latest.filter(activity -> FEEDBACK.contains(activity.event()) && activity.state().filter("approved"::equalsIgnoreCase).isEmpty())
                 .filter(activity -> pr.headPushedAt() == null || activity.timestamp().isAfter(pr.headPushedAt()))
-                .flatMap(activity -> activity.actor().filter(actor -> !PrMovement.bot(actor) && !self(actor, viewer)).map(actor -> new Feedback(actor, activity.timestamp())));
+                .flatMap(activity -> activity.actor().filter(actor -> !PrMovement.bot(actor) && !self(actor, viewer))
+                        .map(actor -> new Feedback(actor, activity.timestamp(), ImmutableList.of())));
     }
 
     /** Changes asked for first, in a review's decision or its words, then red or in conflict, then ready to merge, then waiting. */
     private static int mineOrder(Mine pr)
     {
-        if (pr.review().decision().filter("changes_requested"::equals).isPresent() || pr.feedback().isPresent()) {
+        if (pr.review().decision().filter("changes_requested"::equals).isPresent() && !pr.review().answered() || pr.feedback().isPresent()) {
             return 0;
         }
         if (pr.ci().filter("failing"::equals).isPresent() || pr.mergeable().filter(mergeable -> !mergeable).isPresent()) {

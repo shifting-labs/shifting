@@ -193,7 +193,7 @@ public class AgendaService
         boolean notice = ref.startsWith(NOTICE_HOLD_PREFIX);
         boolean pullRequest = AgendaRefs.kind(ref) == AgendaRefs.Kind.PR;
         checkArgument(pullRequest || HELD_KINDS.contains(AgendaRefs.kind(ref)) || notice && !AgendaRefs.id(ref).isBlank(), "A hold needs a pull request, issue, ticket or notice");
-        checkArgument(pullRef.isEmpty() || notice && until.equals("push"), "Only a notice held until its next push takes a pullRef");
+        checkArgument(pullRef.isEmpty() || notice, "Only a notice takes a pullRef");
         switch (until) {
             case "tomorrow" -> picks.hold(ref, PickSettings.Hold.Kind.TIME, Optional.of(nextMorning()), pullRef);
             case "time" -> {
@@ -534,15 +534,40 @@ public class AgendaService
                 .map(entry -> new AgendaView.Waiting(entry.group(), item(entry.item(), entry.status(), running.getOrDefault(entry.item().ref(), PickLive.Live.NONE)),
                         entry.pull().map(PullRequest::ciStatus).map(status -> lower(status.name())),
                         entry.group().equals(WORK) && QueueFixes.words(entry.item().action()).isPresent(),
-                        entry.group().equals(WORK) && Picks.CHORES.contains(entry.item().action())))
+                        entry.group().equals(WORK) && Picks.CHORES.contains(entry.item().action()), entry.also().stream().map(action -> lower(action.name())).toList()))
+                .collect(toImmutableList());
+    }
+
+    /** The user's own pull request in the queue, with what else it needs beside its step. */
+    public record Yours(AgendaItem item, List<AgendaItem.Action> also)
+    {
+        public Yours
+        {
+            requireNonNull(item, "item is null");
+            also = ImmutableList.copyOf(also);
+        }
+    }
+
+    /** A pull request the user set aside, by its own card or by a card of its task or review, and when. */
+    public record AsidePull(Optional<String> workspaceId, String repo, int number, Instant at) {}
+
+    /** The pull requests set aside now: a hold on one of their requests is about the whole pull request. */
+    public List<AsidePull> setAsidePulls()
+    {
+        Instant now = clock.instant();
+        return picks.get().held().stream()
+                .flatMap(hold -> Optional.of(hold.ref()).filter(ref -> AgendaRefs.kind(ref) == AgendaRefs.Kind.PR).or(hold::pullRef).flatMap(AgendaRefs::numbered)
+                        .filter(pull -> held(hold, done.pullRequest(pull), now))
+                        .map(pull -> new AsidePull(pull.workspaceId(), pull.repo(), pull.number(), hold.at())).stream())
                 .collect(toImmutableList());
     }
 
     /** An open item of the queue about the user's own pull request. */
-    public Optional<AgendaItem> yours(String ref)
+    public Optional<Yours> yours(String ref)
     {
         requireNonNull(ref, "ref is null");
-        return queued().stream().filter(entry -> entry.group().equals(WORK) && entry.status().open() && entry.item().ref().equals(ref)).map(Queued::item).findFirst();
+        return queued().stream().filter(entry -> entry.group().equals(WORK) && entry.status().open() && entry.item().ref().equals(ref))
+                .map(entry -> new Yours(entry.item(), entry.also())).findFirst();
     }
 
     private List<Queued> queued()
@@ -561,13 +586,15 @@ public class AgendaService
         for (AgendaSnapshot.Ask ask : found.asks()) {
             if (!settings.dismissed(ask.ref())) {
                 Optional.ofNullable(found.refs().get(ask.ref())).filter(active).flatMap(info -> Picks.askItem(ask, info, settings, Optional.empty()))
-                        .ifPresent(item -> entries.add(new Queued(PEOPLE, item, Optional.ofNullable(found.pulls().get(item.ref())), AgendaDone.Status.OPEN)));
+                        .ifPresent(item -> entries.add(new Queued(PEOPLE, item, Optional.ofNullable(found.pulls().get(item.ref())), AgendaDone.Status.OPEN,
+                                ImmutableList.of())));
             }
         }
         for (AgendaSnapshot.Mine mine : found.mine()) {
             if (!settings.dismissed(mine.ref())) {
                 Optional.ofNullable(found.refs().get(mine.ref())).filter(active).flatMap(info -> Picks.yours(mine, info, settings))
-                        .ifPresent(item -> entries.add(new Queued(WORK, item, Optional.ofNullable(found.pulls().get(item.ref())), AgendaDone.Status.OPEN)));
+                        .ifPresent(item -> entries.add(new Queued(WORK, item, Optional.ofNullable(found.pulls().get(item.ref())), AgendaDone.Status.OPEN,
+                                Picks.also(mine, item.action()))));
             }
         }
         Map<String, EventRead> read = reads.find(entries.stream().map(entry -> entry.item().ref()).collect(toImmutableSet()));
@@ -593,12 +620,12 @@ public class AgendaService
         };
     }
 
-    /** One item of the queue, with its group, its stored pull request and its state. */
-    private record Queued(String group, AgendaItem item, Optional<PullRequest> pull, AgendaDone.Status status)
+    /** One item of the queue, with its group, its stored pull request, its state, and what else the same fix takes care of. */
+    private record Queued(String group, AgendaItem item, Optional<PullRequest> pull, AgendaDone.Status status, List<AgendaItem.Action> also)
     {
         Queued with(AgendaDone.Status next)
         {
-            return new Queued(group, item, pull, next);
+            return new Queued(group, item, pull, next, also);
         }
     }
 

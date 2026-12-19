@@ -237,11 +237,27 @@ tasks follow as pills beside the bar, and what waits on the user stays in
 Decide.
 
 A pull request and its linked tasks share a single place in Decide. A task
-without a pull request has its own place. The user can switch between open
-requests on the card. Each keeps its own actions and deadline. The timeline
-shows the requests, decisions, private exchanges and cached pull request
-activity together. Between requests the same history is under Updates until
-the work closes.
+without a pull request has its own place.
+
+People, the host and several agents can each ask something about one pull
+request, so Shifting settles those requests with each other before the user
+sees any. What an agent cannot go on without leads, the soonest deadline first.
+While an agent works on the pull request nothing else shows, except a question
+to the user. Otherwise the newest request leads and stands for the older ones
+its answer settles. Where the pull request itself stands, such as failing checks
+or a conflict, never takes the place of what someone asked; it goes with the
+same answer. A request the answer does not settle, such as findings beside a
+person's question, waits its turn instead of being dropped.
+
+One answer settles everything the card stands for, and the agent that takes it
+hears all of it. The pull request comes back only for something new: the agent
+stops, finishes or asks, or someone writes. Dismiss and Later are about the
+whole pull request. A push a task made never answers words that came while it
+worked, because the task did not see them.
+
+The timeline shows the requests, decisions, private exchanges and cached pull
+request activity together. Between requests the same history is under Updates
+until the work closes.
 
 Follow-up belongs to a durable relationship between a chat and its work. History
 provides evidence; explicit follow state determines what needs attention. The

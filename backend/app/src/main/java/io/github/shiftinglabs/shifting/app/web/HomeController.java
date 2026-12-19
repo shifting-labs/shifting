@@ -18,6 +18,7 @@ import io.github.shiftinglabs.shifting.app.home.CardThreads;
 import io.github.shiftinglabs.shifting.app.home.DecisionHistory;
 import io.github.shiftinglabs.shifting.app.home.DecisionTimelines;
 import io.github.shiftinglabs.shifting.app.home.HomeDecisions;
+import io.github.shiftinglabs.shifting.app.home.PullDecisions;
 import io.github.shiftinglabs.shifting.core.domain.DecisionEvent;
 import io.github.shiftinglabs.shifting.core.domain.HomeDecision;
 import org.springframework.http.HttpStatus;
@@ -45,14 +46,16 @@ public class HomeController
 {
     private final HomeDecisions decisions;
     private final DecisionTimelines timelines;
+    private final PullDecisions pulls;
     private final CardThreads threads;
     private final AssistantFinished finished;
     private final Clock clock;
 
-    public HomeController(HomeDecisions decisions, DecisionTimelines timelines, CardThreads threads, AssistantFinished finished, Clock clock)
+    public HomeController(HomeDecisions decisions, DecisionTimelines timelines, PullDecisions pulls, CardThreads threads, AssistantFinished finished, Clock clock)
     {
         this.decisions = requireNonNull(decisions, "decisions is null");
         this.timelines = requireNonNull(timelines, "timelines is null");
+        this.pulls = requireNonNull(pulls, "pulls is null");
         this.threads = requireNonNull(threads, "threads is null");
         this.finished = requireNonNull(finished, "finished is null");
         this.clock = requireNonNull(clock, "clock is null");
@@ -69,6 +72,13 @@ public class HomeController
     public List<HomeDecision> decisions()
     {
         return decisions.recent();
+    }
+
+    /** Which request of each pull request reaches the user, which it stands for, and which wait behind it. */
+    @GetMapping("/pull-decisions")
+    public List<PullDecisions.PullDecision> pullDecisions()
+    {
+        return pulls.current();
     }
 
     @PostMapping("/timeline")

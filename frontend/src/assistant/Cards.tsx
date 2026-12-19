@@ -22,6 +22,7 @@ import { ActivitySection, AnswerField, Answers, AskLine, DecisionHead, DecisionN
   type CardKind, type DecisionAsk } from '../home/HomeCard';
 import { actorOf } from '../home/DecisionTimeline';
 import { MoreMenu, type MoreChoice } from '../home/MoreMenu';
+import { CoversLine, withAlso } from '../home/PullCovers';
 import { HOLD_MS, useHoldScope, useKept, type Acting, type HoldSubject, type HoldWords, type Holding } from '../home/hold';
 import { clock, plural } from '@shifting/ui/displayText';
 import { ago, relativeTime } from '@shifting/ui/relativeTime';
@@ -270,7 +271,7 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
     const answered = decision.answered !== undefined && acting !== undefined ? { ...decision.answered, left: acting.left } : undefined;
     const now: DecisionNow = { who: decision.who, at: decision.at, question: plainLine(verdict), last: decision.last ?? null, answered,
       body: <div ref={answer.ref} className="decision-answer">
-        {ask?.line}{ask?.thread}{children}{actions}
+        {ask?.line}{ask?.thread}<CoversLine decision={scope.merged} />{children}{actions}
       </div> };
     return (
       <div ref={sheet} className={`assistant-card is-sheet is-decision${urgent ? ' is-urgent' : ''}${ask?.active === true ? ' is-asking' : ''}`}
@@ -299,7 +300,7 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
     const { ask, failed } = scope;
     const pinned = <RequestEvent event={request.event} waits={strip !== 'fyi'}>
       <div ref={answer.ref} className="decision-answer">
-        {ask?.line}{ask?.thread}{children}{actions ?? (scope.holdButton === undefined ? undefined : <ActionRow />)}
+        {ask?.line}{ask?.thread}<CoversLine decision={scope.merged} />{children}{actions ?? (scope.holdButton === undefined ? undefined : <ActionRow />)}
       </div>
     </RequestEvent>;
     return (
@@ -715,7 +716,7 @@ export function Settled({ notice, children }: { notice: AppNotice; children: Rea
 }
 
 /** Dismiss with ten seconds to take it back. */
-export const clearCard = (notice: AppNotice): void => clearLater(notice.id, heading(notice), id => window.bridge.removeAppNotice(id));
+export const clearCard = (notice: AppNotice): void => clearLater(notice.id, heading(notice), id => window.bridge.removeAppNotice(id, true));
 
 /** Keeps the card's receipt and lets its notice go. */
 export const settleCard = (receipt: Omit<Receipt, 'at'>): void => settle({ ...receipt, at: Date.now() }, id => window.bridge.removeAppNotice(id));
@@ -1229,7 +1230,7 @@ function TaskNoticeCard({ notice, digest, onOpen, onClear }: NoticeCardProps) {
     const picked = Math.min(choice ?? Math.max(suggested, 0), options.length - 1);
     const own = typed.trim();
     const answer = async (text: string, key: string) => {
-      await sendToTask(notice.taskId, text, key);
+      await sendToTask(notice.taskId, withAlso(text, scope?.merged?.also), key);
       settleCard({ noticeId: notice.id, icon: MessageSquareReply, lead: `Answered “${firstSentence(text, 60)}”`, rest: notice.title,
         link: { label: 'Open task', open: onOpen } });
     };

@@ -21,6 +21,7 @@ import io.github.shiftinglabs.shifting.app.agenda.AgendaView;
 import io.github.shiftinglabs.shifting.app.agenda.ItemTaskStarter;
 import io.github.shiftinglabs.shifting.app.agenda.Lessons;
 import io.github.shiftinglabs.shifting.app.agenda.QueueFixes;
+import io.github.shiftinglabs.shifting.app.home.PullDecisions;
 import io.github.shiftinglabs.shifting.core.domain.AgendaDay;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -54,14 +55,16 @@ public class AgendaController
     private final AgendaSettings settings;
     private final Lessons lessons;
     private final QueueFixes fixes;
+    private final PullDecisions pulls;
 
-    public AgendaController(AgendaService agenda, AgendaRecaps recaps, AgendaSettings settings, Lessons lessons, QueueFixes fixes)
+    public AgendaController(AgendaService agenda, AgendaRecaps recaps, AgendaSettings settings, Lessons lessons, QueueFixes fixes, PullDecisions pulls)
     {
         this.agenda = requireNonNull(agenda, "agenda is null");
         this.recaps = requireNonNull(recaps, "recaps is null");
         this.settings = requireNonNull(settings, "settings is null");
         this.lessons = requireNonNull(lessons, "lessons is null");
         this.fixes = requireNonNull(fixes, "fixes is null");
+        this.pulls = requireNonNull(pulls, "pulls is null");
     }
 
     @GetMapping("/agenda/today")
@@ -114,11 +117,12 @@ public class AgendaController
         agenda.opened(request.ref());
     }
 
-    /** Clears a pick with Got it, until something newer happens on it. */
+    /** Clears a pick with Got it, and what it stood for on its pull request, until something newer happens on it. */
     @PostMapping("/agenda/today/got-it")
     public AgendaView gotIt(@RequestBody PickRequest request)
     {
         checkText(request.ref(), "ref");
+        pulls.dismissRest(PullDecisions.WAIT + request.ref(), PullDecisions.WAIT + request.ref());
         return agenda.gotIt(request.ref());
     }
 
@@ -127,15 +131,16 @@ public class AgendaController
     public AgendaView fix(@RequestBody FixRequest request)
     {
         checkText(request.ref(), "ref");
-        return fixes.fix(request.ref(), request.words());
+        return fixes.fix(request.ref(), request.words(), pulls.questionNote(request.ref(), request.answer()));
     }
 
-    /** {@code words} are the user's own, added to what the task is asked to fix. */
-    public record FixRequest(String ref, Optional<String> words)
+    /** {@code words} are the user's own, added to what the task is asked to fix; {@code answer} answers the question its task had open. */
+    public record FixRequest(String ref, Optional<String> words, Optional<String> answer)
     {
         public FixRequest
         {
             checkOptionalText(words, "words", MAX_WORDS);
+            checkOptionalText(answer, "answer", MAX_WORDS);
         }
     }
 

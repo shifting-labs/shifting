@@ -104,17 +104,22 @@ public record AgendaSnapshot(
      * @param mergeable whether the provider can merge it without a conflict
      * @param mergeBlocked whether the provider blocks merging it for now, such as for a missing approval or a failing required check
      * @param queued whether it waits in the merge queue, which merges it without the user
-     * @param feedback someone else's newest review or comment, when the user has neither replied nor pushed since
+     * @param feedback someone else's newest review or comment that neither the user's words nor a push answered
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     record Mine(String ref, String title, boolean draft, Review review, Optional<String> ci, List<String> failingChecks, Optional<Boolean> mergeable,
             boolean mergeBlocked, boolean queued, Optional<Instant> quietSince, Optional<String> task, int lines, Optional<Feedback> feedback) {}
 
-    /** A review or comment on the user's own pull request that waits on them: who left it and when. */
-    record Feedback(String from, Instant at) {}
+    /** The newest review or comment on the user's own pull request that waits on them: who left it, when, and who else waits for an answer. */
+    record Feedback(String from, Instant at, List<String> others) {}
 
+    /**
+     * The reviewers' say on the user's own pull request.
+     *
+     * @param answered the user, or their task, replied to or pushed after every review that asked for changes, so the reviewers are next
+     */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    record Review(Optional<String> decision, List<String> by, List<String> pending) {}
+    record Review(Optional<String> decision, List<String> by, List<String> pending, boolean answered) {}
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     record Task(String ref, String kind, String title, String state, Optional<String> waitingFor, Optional<String> question, Optional<String> lastTurn,

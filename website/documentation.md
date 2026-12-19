@@ -237,10 +237,23 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   A pull request, issue or ticket nobody has touched for 60 days doesn't come up
   at all. The activity list in **Updates** skips items already in Decide.
 - Each pull request shares one **Decide** card with its linked tasks. A task
-  without a pull request has its own card. If several requests are waiting,
-  **Answer this request** on one's event in the activity makes it the card's. Answering one leaves
-  the others open. Answering a question in the task also clears it from
-  Decide.
+  without a pull request has its own card. However many requests a pull request
+  has, it asks you once:
+  - What an agent can't go on without comes first: an approval, a question with
+    a deadline, replies about to post, or a task that is stuck.
+  - While an agent works on the pull request, the rest waits until it is done.
+    Only a question to you still shows.
+  - Otherwise the newest request has the card, and the older ones your answer
+    settles go with it. **Also covers** names them, such as failed checks or a
+    conflict. A question the task had open shows under the review; pick an
+    answer, or leave it for the agent to ask again.
+
+  One click settles all of it: **Fix it** and **Retry** tell the task everything
+  the card covers. The pull request comes back when the agent stops, finishes or
+  asks, or when someone writes. **Dismiss** and **Later** are about the whole
+  pull request too. If someone comments while a task works, that comment stays
+  yours to answer after the task pushes. Answering a question in the task also
+  clears it from Decide.
 - Between requests, go to **Updates → Decision history** and select an open
   pull request or task for its activity. For a task you can also see its plans,
   commands and file changes.

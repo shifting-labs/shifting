@@ -47,13 +47,13 @@ export function preparedStep(entry: WaitingDto, key: string, reload: () => void)
 }
 
 /**
- * Has the pull request's task make the fix the changes asked for, the failing checks or a conflict need, then push; `extra` is the user's
- * own words for the task, after what it is asked to fix.
+ * Has the pull request's task make the fix the changes asked for, the failing checks and a conflict need, then push; `extra` is the user's
+ * own words for the task, after what it is asked to fix, and `answer` answers the question it had open.
  */
-export function fixStep(entry: WaitingDto, reload: () => void, extra?: string): OwnStep {
+export function fixStep(entry: WaitingDto, reload: () => void, extra?: string, answer?: string): OwnStep {
   return { label: 'Fix it', icon: Wrench, title: 'Have the pull request’s task make the fix, then push', words: { pending: 'Starting the fix', done: 'Fix started', icon: Wrench, tone: 'link' },
     run: async () => {
-      await (extra === undefined ? window.bridge.fixAgendaItem(entry.item.ref) : window.bridge.fixAgendaItem(entry.item.ref, extra));
+      await window.bridge.fixAgendaItem(entry.item.ref, ...answer !== undefined ? [extra, answer] as const : extra !== undefined ? [extra] as const : []);
       reload();
     } };
 }

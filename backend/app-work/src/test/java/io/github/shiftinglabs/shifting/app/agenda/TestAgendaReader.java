@@ -41,6 +41,7 @@ import io.github.shiftinglabs.shifting.core.domain.PrCommitLine;
 import io.github.shiftinglabs.shifting.core.domain.PrRawDetail;
 import io.github.shiftinglabs.shifting.core.domain.PrStateSummary;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
+import io.github.shiftinglabs.shifting.core.domain.PrTimelinePayload;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
@@ -98,6 +99,7 @@ class TestAgendaReader
     private final LocalReviewService localReviews = mock(LocalReviewService.class);
     private final WorkspaceHostingService hosting = mock(WorkspaceHostingService.class);
     private final IssueDevelopmentService issueDevelopment = mock(IssueDevelopmentService.class);
+    private final OwnWords words = mock(OwnWords.class);
     private final ObjectMapper mapper = AgendaFixtures.mapper();
 
     @Test
@@ -108,12 +110,36 @@ class TestAgendaReader
         when(pullRequests.listAttentionCandidates()).thenReturn(ImmutableList.of(own));
 
         // The last push was 3400 seconds ago.
-        assertThat(feedback(own, activity("reviewed", "reviewer-1", 600, Optional.of("COMMENTED")))).contains(new AgendaSnapshot.Feedback("reviewer-1", NOW.minusSeconds(600)));
+        assertThat(feedback(own, activity("reviewed", "reviewer-1", 600, Optional.of("COMMENTED"))))
+                .contains(new AgendaSnapshot.Feedback("reviewer-1", NOW.minusSeconds(600), ImmutableList.of()));
         assertThat(feedback(own, activity("review_thread", "reviewer-1", 600, Optional.empty()))).isPresent();
         assertThat(feedback(own, activity("reviewed", "reviewer-1", 600, Optional.of("APPROVED")))).isEmpty();
         assertThat(feedback(own, activity("commented", "me", 600, Optional.empty()))).isEmpty();
         assertThat(feedback(own, activity("commented", "codecov[bot]", 600, Optional.empty()))).isEmpty();
         assertThat(feedback(own, activity("commented", "reviewer-1", 3600, Optional.empty()))).isEmpty();
+    }
+
+    @Test
+    void wordsThatCameWhileATaskWorkedOutliveItsPushAndAFormalRequestItAnsweredDoesNot()
+    {
+        PullRequest own = pullRequest(31402, "me", PullRequest.Origin.AUTHORED, ImmutableList.of(), "CHANGES_REQUESTED", 30, 4);
+        when(credentials.cachedLogin()).thenReturn(Optional.of("me"));
+        when(pullRequests.listAttentionCandidates()).thenReturn(ImmutableList.of(own));
+        PrTimelineEvent requested = new PrTimelineEvent(1L, "reviewed", "riley", NOW.minusSeconds(9000), "Split this",
+                PrTimelinePayload.empty().toBuilder().state("CHANGES_REQUESTED").build(), Optional.empty());
+        PrTimelineEvent during = new PrTimelineEvent(2L, "commented", "sam", NOW.minusSeconds(4000), "This breaks too", Optional.empty());
+        // The task was asked 7200 seconds ago and pushed 3400 seconds ago.
+        when(words.lastPush(any(), any(), any())).thenReturn(Optional.of(new OwnWords.Run(NOW.minusSeconds(7200), Optional.of(NOW.minusSeconds(3300)))));
+
+        when(details.find(own.id())).thenReturn(Optional.of(detail(ImmutableList.of(requested, during))));
+        AgendaSnapshot.Mine waits = reader().waiting().mine().getFirst();
+        assertThat(waits.feedback()).contains(new AgendaSnapshot.Feedback("sam", during.timestamp(), ImmutableList.of()));
+        assertThat(waits.review().answered()).isFalse();
+
+        when(details.find(own.id())).thenReturn(Optional.of(detail(ImmutableList.of(requested))));
+        AgendaSnapshot.Mine answered = reader().waiting().mine().getFirst();
+        assertThat(answered.feedback()).isEmpty();
+        assertThat(answered.review().answered()).isTrue();
     }
 
     private Optional<AgendaSnapshot.Feedback> feedback(PullRequest own, PrActivitySummary latest)
@@ -292,7 +318,7 @@ class TestAgendaReader
         return new AgendaReader(pullRequests, details, credentials, hosting, workspaces, notices, mock(AgentTaskStore.class),
                 mock(TaskPullRequestOwnership.class), localReviews, items, work, epics,
                 markers, mock(RepositoryIssueStore.class), issueDevelopment, jira, mock(JiraActivityReader.class),
-                mock(TeamService.class), marks, mock(AgendaDone.class));
+                mock(TeamService.class), marks, mock(AgendaDone.class), words);
     }
 
     private static RepositoryIssue issue(int number, String author, List<String> assignees, List<String> labels)

@@ -109,7 +109,7 @@ export type PinnedRequest = {
   open?: boolean;
 };
 
-export function DecisionTimeline({ selected, events, messages, now, request, talking = false, requests }: {
+export function DecisionTimeline({ selected, events, messages, now, request, talking = false }: {
   selected: DecisionEventDto; events: DecisionEventDto[]; messages: ThreadMessage[];
   /** On a decision card, the item that waits on the user, which its history ends in. */
   now?: DecisionNow;
@@ -117,14 +117,12 @@ export function DecisionTimeline({ selected, events, messages, now, request, tal
   request?: PinnedRequest;
   /** The card's conversation shows in the card itself, so its messages stay out of the history while it does. */
   talking?: boolean;
-  /** The other live requests on the same work, by their event's id: the link on that event selects one, as the card's own. */
-  requests?: ReadonlyMap<string, () => void>;
 }) {
   const talk = conversation(selected, messages);
   const failed = useSaveEvents(talk);
   const history = useHistory(selected);
   return <>
-    <Timeline key={selected.id} event={selected} current={[...events, ...(talking ? [] : talk)]} now={now} request={request} talking={talking} requests={requests}
+    <Timeline key={selected.id} event={selected} current={[...events, ...(talking ? [] : talk)]} now={now} request={request} talking={talking}
       {...history} />
     {failed && <p role="status" className="home-fold__note">Couldn’t save the conversation to this timeline.</p>}
   </>;
@@ -182,12 +180,8 @@ function Attachment({ value, icon, repo }: { value: EventAttachment; icon: Event
   }
 }
 
-/** The way to another live request on the work, from its own event. */
-const answerLink = (onAnswer: (() => void) | undefined): ReactNode =>
-  onAnswer !== undefined && <button type="button" className="slate-tl-link" onClick={onAnswer}>Answer this request</button>;
-
 /** One of Shifting's own events on the rail; a run of steps, or a review's comments, folds behind its link. `mixed` with the pull request's, what only the user sees has a lock. */
-function EventRow({ row, repo, current, mixed, onAnswer }: { row: TimelineEntry; repo?: string; current: boolean; mixed: boolean; onAnswer?: () => void }) {
+function EventRow({ row, repo, current, mixed }: { row: TimelineEntry; repo?: string; current: boolean; mixed: boolean }) {
   const [open, setOpen] = useState(false);
   const view = timelineEvent(row);
   const { attachment } = view;
@@ -204,7 +198,6 @@ function EventRow({ row, repo, current, mixed, onAnswer }: { row: TimelineEntry;
         {review !== null && <button type="button" className="slate-tl-link" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? 'Hide its comments' : 'Show its comments'}<Chevron aria-hidden="true" />
         </button>}
-        {answerLink(onAnswer)}
       </>}>
       {attachment !== undefined && (steps === null || open) && <Attachment value={attachment} icon={view.icon} repo={repo} />}
       {review !== null && open && <div className="activity-review"><ReviewComments reviewId={review} /></div>}
@@ -226,24 +219,22 @@ export const isReview = (event: PullEvent, state: 'APPROVED' | 'CHANGES_REQUESTE
   event.kind === 'group' && event.activities[0].eventType === 'reviewed' && event.activities[0].payload.state?.toUpperCase() === state;
 
 /**
- * Where each other live request is answered from: its own event, or, for changes a reviewer asked for, the newest review that asked them,
- * which reads as the reviewer's words; that request's own row then goes.
+ * The history without what it says twice: a request Decide queued for something on the pull request reads there as the person's own words,
+ * and a Retry's receipt repeats the words it sent the task.
  */
-export function requestRows(rows: TimelineRow[], requests: ReadonlyMap<string, () => void>): { rows: TimelineRow[]; links: Map<string, () => void> } {
-  const links = new Map(requests);
-  const review = rows.find(row => row.kind === 'pull' && isReview(row.event, 'CHANGES_REQUESTED'));
-  const asked = rows.filter(row => row.kind === 'own' && row.id.startsWith('agenda:') && row.entry.label === 'Changes requested' && links.has(row.id));
-  if (review === undefined || asked.length === 0) return { rows, links };
-  for (const row of asked) {
-    links.set(review.id, links.get(row.id) ?? (() => {}));
-    links.delete(row.id);
-  }
-  return { rows: rows.filter(row => !asked.includes(row)), links };
+export function withoutEchoes(rows: TimelineRow[]): TimelineRow[] {
+  const pulled = new Set(rows.flatMap(row => row.kind === 'pull' ? [Date.parse(row.at)] : []));
+  const sent = rows.flatMap(row => row.kind === 'own' && row.id.startsWith('request:') && row.entry.text.startsWith('Try again.') ? [Date.parse(row.at)] : []);
+  return rows.filter(row => row.kind === 'pull' || !(row.id.startsWith('agenda:') && pulled.has(Date.parse(row.at)))
+    && !(row.entry.label === 'Retried' && sent.some(at => Math.abs(Date.parse(row.at) - at) < RETRY_MS)));
 }
+
+/** A Retry is sent, then its receipt is written, within this long. */
+const RETRY_MS = 60_000;
 
 type TimelineProps = {
   event: DecisionEventDto; current: TimelineEntry[]; saved: TimelineEntry[] | null; stored: StoredPull; error: boolean; now?: DecisionNow; request?: PinnedRequest;
-  talking?: boolean; requests?: ReadonlyMap<string, () => void>;
+  talking?: boolean;
 };
 
 /** A card's history, with the pull request's parts drawn as on its page. */
@@ -256,7 +247,7 @@ function Timeline(props: TimelineProps) {
  * Slate's ActivityTimeline under its heading, ending in the item that waits on the user, which stands for the request the card shows;
  * that item carries the task's latest log and what others did on the pull request since it asked, read live and never saved.
  */
-function Activity({ event, current, saved, stored, error, now, request, talking = false, requests = NO_REQUESTS }: TimelineProps) {
+function Activity({ event, current, saved, stored, error, now, request, talking = false }: TimelineProps) {
   const [limit, setLimit] = useState(8);
   const viewer = useAsk().viewer?.login;
   const { server } = useHostingPresentation();
@@ -272,15 +263,15 @@ function Activity({ event, current, saved, stored, error, now, request, talking 
   const events = pull === null ? [] : pullEvents({ pull, activity: pullActivity }, entries.map(row => Date.parse(row.at)), request?.shown);
   // A request stands for its own event, which the rail leaves out. What others did after a question shows in the question's own context instead.
   const own = request?.own?.(events.toReversed());
-  const { rows, links } = requestRows(joined(entries, events.filter(each => each !== own && request?.leaves?.(each) !== true && !(Date.parse(each.at) > asked))), requests);
+  const rows = withoutEchoes(joined(entries, events.filter(each => each !== own && request?.leaves?.(each) !== true && !(Date.parse(each.at) > asked))));
   const active = new Set(now !== undefined ? [] : current.filter(row => !row.id.startsWith('talk:')).map(row => row.id));
   const notes = <>
     {((saved === null && !error) || activity.loading) && <p role="status" className="home-fold__note">Loading history…</p>}
     {(error || activity.error) && <p role="status" className="home-fold__note">Some history couldn’t be loaded.</p>}
   </>;
   const item = (row: TimelineRow, last: boolean) => row.kind === 'own'
-    ? <EventRow key={row.id} row={row.entry} repo={repo} current={active.has(row.id) && last} mixed={pull !== null} onAnswer={links.get(row.id)} />
-    : drawing !== null && <PullEventItem key={row.id} event={row.event} link={answerLink(links.get(row.id))} {...drawing} />;
+    ? <EventRow key={row.id} row={row.entry} repo={repo} current={active.has(row.id) && last} mixed={pull !== null} />
+    : drawing !== null && <PullEventItem key={row.id} event={row.event} {...drawing} />;
   if (pinned) {
     const oldest = rows.toReversed();
     // The count is only whole once every page of the task's history is in.
@@ -289,9 +280,11 @@ function Activity({ event, current, saved, stored, error, now, request, talking 
     const waited = now === undefined || drawing === null ? [] : waitedEvents(events, now.at, drawing);
     const since: DecisionSince = waited.length === 0 || now === undefined ? undefined
       : { icon: <GitPullRequest />, title: `On ${target === null ? 'the pull request' : `#${target.number}`} while it waited`, meta: `others, not ${now.who}`, events: waited };
+    // The request always ends the history. One older than the event above it says why it stands there.
+    const older = now === undefined && event.label !== 'FYI' && Date.parse(event.at) < Math.max(...rows.map(row => Date.parse(row.at)));
     return <ActivitySection meta={meta} notes={notes} refit={now?.answered !== undefined} hold={request?.open}
       pinned={now !== undefined ? <DecisionNowItem now={now} log={activity.lines.map(contextLine)} since={since} />
-        : request?.item(own === undefined || drawing === null ? undefined : { event: own, drawing })}>
+        : <>{older && <TimelineGroup label="Waiting on you" />}{request?.item(own === undefined || drawing === null ? undefined : { event: own, drawing })}</>}>
       {oldest.map((row, index) => item(row, index === oldest.length - 1))}
     </ActivitySection>;
   }
@@ -311,8 +304,6 @@ function Activity({ event, current, saved, stored, error, now, request, talking 
     <FoldEnd item={event.work} name="timeline" label="Hide timeline" />
   </>;
 }
-
-const NO_REQUESTS: ReadonlyMap<string, () => void> = new Map();
 
 /** A reply may have arrived after the last request left Decide. Reading an existing thread does not start one. */
 function SavedTimeline({ event }: { event: DecisionEventDto }) {

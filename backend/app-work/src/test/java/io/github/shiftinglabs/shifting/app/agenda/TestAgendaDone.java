@@ -73,8 +73,9 @@ class TestAgendaDone
     private final AgentTaskStore tasks = mock(AgentTaskStore.class);
     private final PickSettingsService picks = mock(PickSettingsService.class);
     private final EventReadStore reads = mock(EventReadStore.class);
+    private final OwnWords words = mock(OwnWords.class);
     private final AgendaDone done = new AgendaDone(pullRequests, workItems, mock(EpicStore.class), mock(RecentStore.class), jira, workspaces, mock(HostingIdentityStore.class),
-            issues, issueDevelopment, tasks, picks, reads, Clock.fixed(MADE.plusSeconds(3600), ZoneOffset.UTC));
+            issues, issueDevelopment, tasks, picks, reads, words, Clock.fixed(MADE.plusSeconds(3600), ZoneOffset.UTC));
 
     {
         when(picks.get()).thenReturn(PickSettings.DEFAULT);
@@ -207,6 +208,24 @@ class TestAgendaDone
             assertThat(status.text()).contains("Closed");
             assertThat(status.at()).isEmpty();
         });
+    }
+
+    @Test
+    void aTasksPushAnswersOnlyWhatWasSaidBeforeTheTaskWasAsked()
+    {
+        PullRequest own = new PullRequest(9, "owner/repository", 9, "PR 9", "me", "https://github.com/owner/repository/pull/9", MADE.minusSeconds(86400), MADE,
+                PullRequest.Origin.AUTHORED, ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of(), PullRequestDetail.CiStatus.PASSING, 10, 2, 0,
+                "open", null, null, null, null, MADE.plusSeconds(600), "branch", null, null, null, null);
+        stored(own);
+        AgendaItem review = pull(9, AgendaItem.Action.REPLY);
+        assertThat(done.waiting(review, PickSettings.DEFAULT, Optional.empty()).text()).contains("Pushed");
+
+        // The review came after the task that pushed was asked, so the push never saw it.
+        Instant left = review.at().orElse(Instant.EPOCH);
+        when(words.lastPush(any(), any(), any())).thenReturn(Optional.of(new OwnWords.Run(left.minusSeconds(60), Optional.empty())));
+        assertThat(done.waiting(review, PickSettings.DEFAULT, Optional.empty()).open()).isTrue();
+        when(words.lastPush(any(), any(), any())).thenReturn(Optional.of(new OwnWords.Run(left.plusSeconds(60), Optional.empty())));
+        assertThat(done.waiting(review, PickSettings.DEFAULT, Optional.empty()).open()).isFalse();
     }
 
     private AgendaDone.Status status(AgendaDay day, AgendaItem item)

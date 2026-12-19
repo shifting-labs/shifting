@@ -345,7 +345,7 @@ class TestPicks
     void reviewFeedbackOnTheUsersOwnPullRequestIsTheirAskUntilGotIt()
     {
         Instant left = NOW.minus(Duration.ofHours(5));
-        Mine commented = own(Optional.of(new AgendaSnapshot.Feedback("riley", left)), Optional.of(true), false);
+        Mine commented = own(Optional.of(new AgendaSnapshot.Feedback("riley", left, ImmutableList.of())), Optional.of(true), false);
         // A plain comment review asks for changes as often as a formal request does; the pick says who and waits from when they wrote.
         AgendaItem item = ownItem(commented, PickSettings.DEFAULT).orElseThrow();
         assertThat(item.reason()).isEqualTo(Reason.ASKED);
@@ -357,7 +357,44 @@ class TestPicks
         PickSettings cleared = new PickSettings(ImmutableList.of(), ImmutableList.of(), true, ImmutableList.of(), Optional.empty(),
                 ImmutableList.of(new PickSettings.Seen(commented.ref(), NOW.minus(Duration.ofHours(1)))), ImmutableList.of(), ImmutableList.of());
         assertThat(ownItem(commented, cleared)).isEmpty();
-        assertThat(ownItem(own(Optional.of(new AgendaSnapshot.Feedback("riley", NOW.minus(Duration.ofMinutes(30)))), Optional.of(true), false), cleared)).isPresent();
+        AgendaSnapshot.Feedback newer = new AgendaSnapshot.Feedback("riley", NOW.minus(Duration.ofMinutes(30)), ImmutableList.of());
+        assertThat(ownItem(own(Optional.of(newer), Optional.of(true), false), cleared)).isPresent();
+    }
+
+    @Test
+    void everyoneWhoWaitsIsNamedTogetherAndAnAnsweredRequestLeavesTheReviewersNext()
+    {
+        Instant left = NOW.minus(Duration.ofHours(5));
+        assertThat(ownItem(own(Optional.of(new AgendaSnapshot.Feedback("riley", left, ImmutableList.of("sam"))), Optional.of(true), false), PickSettings.DEFAULT)
+                .orElseThrow().why()).isEqualTo("riley and sam left review feedback");
+        assertThat(ownItem(own(Optional.of(new AgendaSnapshot.Feedback("riley", left, ImmutableList.of("sam", "alex"))), Optional.of(true), false), PickSettings.DEFAULT)
+                .orElseThrow().why()).isEqualTo("riley and 2 others left review feedback");
+
+        // A formal request waits from when it was made, not from the pull request's last update.
+        AgendaItem requested = ownItem(formal(Optional.of(new AgendaSnapshot.Feedback("riley", left, ImmutableList.of())), false), PickSettings.DEFAULT).orElseThrow();
+        assertThat(requested.why()).isEqualTo("riley requested changes");
+        assertThat(requested.at()).contains(left);
+        assertThat(ownItem(formal(Optional.empty(), false), PickSettings.DEFAULT).orElseThrow().why()).isEqualTo("Changes requested on your change");
+        assertThat(ownItem(formal(Optional.empty(), true), PickSettings.DEFAULT)).isEmpty();
+    }
+
+    @Test
+    void oneFixAlsoTakesTheFailingChecksAndTheConflict()
+    {
+        Mine own = own(Optional.empty(), Optional.of(false), false);
+        Mine red = new Mine(own.ref(), own.title(), false, own.review(), Optional.of("failing"), ImmutableList.of("ci"), Optional.of(false), false, false, Optional.empty(),
+                Optional.empty(), 30, Optional.empty());
+        assertThat(Picks.also(red, Action.REPLY)).containsExactly(Action.RERUN, Action.OPEN);
+        assertThat(Picks.also(red, Action.RERUN)).containsExactly(Action.OPEN);
+        assertThat(Picks.also(red, Action.OPEN)).isEmpty();
+        assertThat(Picks.also(own(Optional.empty(), Optional.of(true), false), Action.REPLY)).isEmpty();
+    }
+
+    private static Mine formal(Optional<AgendaSnapshot.Feedback> feedback, boolean answered)
+    {
+        return new Mine("pr:owner/gateway#612", "Route reads by client tags", false,
+                new AgendaSnapshot.Review(Optional.of("changes_requested"), ImmutableList.of(), ImmutableList.of(), answered), Optional.of("passing"), ImmutableList.of(),
+                Optional.of(true), false, false, Optional.empty(), Optional.empty(), 30, feedback);
     }
 
     @Test
@@ -374,8 +411,9 @@ class TestPicks
     /** The user's own open pull request with passing checks, no review decision and one reviewer still asked. */
     private static Mine own(Optional<AgendaSnapshot.Feedback> feedback, Optional<Boolean> mergeable, boolean draft)
     {
-        return new Mine("pr:owner/gateway#612", "Route reads by client tags", draft, new AgendaSnapshot.Review(Optional.empty(), ImmutableList.of(), ImmutableList.of("sam")),
-                Optional.of("passing"), ImmutableList.of(), mergeable, false, false, Optional.empty(), Optional.empty(), 30, feedback);
+        return new Mine("pr:owner/gateway#612", "Route reads by client tags", draft,
+                new AgendaSnapshot.Review(Optional.empty(), ImmutableList.of(), ImmutableList.of("sam"), false), Optional.of("passing"), ImmutableList.of(),
+                mergeable, false, false, Optional.empty(), Optional.empty(), 30, feedback);
     }
 
     private Optional<AgendaItem> ownItem(Mine own, PickSettings settings)
@@ -448,7 +486,7 @@ class TestPicks
 
     private static Mine approved(String ref, boolean queued)
     {
-        return new Mine(ref, "Route reads by client tags", false, new AgendaSnapshot.Review(Optional.of("approved"), ImmutableList.of("sam"), ImmutableList.of()),
+        return new Mine(ref, "Route reads by client tags", false, new AgendaSnapshot.Review(Optional.of("approved"), ImmutableList.of("sam"), ImmutableList.of(), false),
                 Optional.of("passing"), ImmutableList.of(), Optional.of(true), false, queued, Optional.empty(), Optional.empty(), 30, Optional.empty());
     }
 

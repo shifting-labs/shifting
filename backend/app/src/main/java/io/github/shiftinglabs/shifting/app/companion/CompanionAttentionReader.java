@@ -27,6 +27,7 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionAttentionContract.
 import io.github.shiftinglabs.shifting.app.companion.CompanionAttentionContract.Index;
 import io.github.shiftinglabs.shifting.app.companion.CompanionAttentionContract.Question;
 import io.github.shiftinglabs.shifting.app.companion.CompanionTaskContract.Scope;
+import io.github.shiftinglabs.shifting.app.home.PullDecisions;
 import io.github.shiftinglabs.shifting.app.notices.AppNotice;
 import io.github.shiftinglabs.shifting.app.notices.AppNoticeService;
 import io.github.shiftinglabs.shifting.app.notices.HomeNotices;
@@ -68,11 +69,12 @@ public class CompanionAttentionReader
     private final AppNoticeService notices;
     private final HomeNotices homeNotices;
     private final CompanionHomeReader home;
+    private final PullDecisions pullDecisions;
     private final ObjectMapper mapper;
     private final Clock clock;
 
     public CompanionAttentionReader(AgentAttentionStore source, AgentApprovalStore approvals, WorkspaceStore workspaces, AppNoticeService notices, HomeNotices homeNotices,
-            CompanionHomeReader home, ObjectMapper mapper, Clock clock)
+            CompanionHomeReader home, PullDecisions pullDecisions, ObjectMapper mapper, Clock clock)
     {
         this.source = requireNonNull(source, "source is null");
         this.approvals = requireNonNull(approvals, "approvals is null");
@@ -80,6 +82,7 @@ public class CompanionAttentionReader
         this.notices = requireNonNull(notices, "notices is null");
         this.homeNotices = requireNonNull(homeNotices, "homeNotices is null");
         this.home = requireNonNull(home, "home is null");
+        this.pullDecisions = requireNonNull(pullDecisions, "pullDecisions is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -92,8 +95,9 @@ public class CompanionAttentionReader
         List<AgentAttention> results = source.results(scope, now.minus(RETENTION), MAX_ENTRIES + 1);
         // A result reaches the phone as it reaches the Mac: delivered work, or a finish the Assistant found needs the user. Others stay quiet.
         // ponytail: reads these tasks' notices on every snapshot; key the set by WriteVersion if snapshots are read often.
-        Map<String, AppNotice> reaching = results.isEmpty() ? ImmutableMap.of() : notices.taskAlerts(results.stream().map(AgentAttention::taskId).distinct().toList())
-                .stream().filter(AppNoticeService::reaches).collect(toImmutableMap(AppNotice::taskId, notice -> notice, (first, second) -> first));
+        Map<String, AppNotice> reaching = results.isEmpty() ? ImmutableMap.of()
+                : pullDecisions.quiet(notices.taskAlerts(results.stream().map(AgentAttention::taskId).distinct().toList())).stream()
+                        .filter(AppNoticeService::reaches).collect(toImmutableMap(AppNotice::taskId, notice -> notice, (first, second) -> first));
         Map<String, Instant> cleared = homeNotices.clearedAt(reaching.values());
         Map<String, ProviderApprovalRequest> cards = decisions.isEmpty() ? ImmutableMap.of() : approvals.listPending().stream()
                 .collect(toImmutableMap(approval -> approval.request().id().toString(), approval -> approval.request().providerRequest()));

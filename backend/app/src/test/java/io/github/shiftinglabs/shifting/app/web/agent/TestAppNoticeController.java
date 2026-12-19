@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.web.agent;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.config.WriteVersion;
 import io.github.shiftinglabs.shifting.app.discussion.ReviewFixService;
+import io.github.shiftinglabs.shifting.app.home.PullDecisions;
 import io.github.shiftinglabs.shifting.app.notices.AppNoticeService;
 import io.github.shiftinglabs.shifting.app.notices.HomeNotices;
 import io.github.shiftinglabs.shifting.app.service.InMemoryAppSettingsStore;
@@ -29,7 +30,9 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -53,7 +56,9 @@ class TestAppNoticeController
         AgentRuleService rules = mock(AgentRuleService.class);
         ReviewFixService reviewFixes = mock(ReviewFixService.class);
         HomeNotices home = new HomeNotices(notices, new InMemoryAppSettingsStore(), Clock.fixed(Instant.parse("2026-11-10T15:00:00Z"), ZoneOffset.UTC));
-        var mvc = standaloneSetup(new AppNoticeController(home, writes, next, rules, reviewFixes)).build();
+        PullDecisions pulls = mock(PullDecisions.class);
+        when(pulls.quiet(any())).thenAnswer(call -> call.getArgument(0));
+        var mvc = standaloneSetup(new AppNoticeController(home, pulls, writes, next, rules, reviewFixes)).build();
 
         String etag = mvc.perform(get("/agent/notices")).andExpect(status().isOk()).andExpect(content().json("[]"))
                 .andReturn().getResponse().getHeader("ETag");
@@ -75,7 +80,11 @@ class TestAppNoticeController
         mvc.perform(post("/agent/notices/cleared").contentType(MediaType.APPLICATION_JSON).content("{\"id\":\"finished:1\"}")).andExpect(status().isOk());
         mvc.perform(get("/agent/notices").header("If-None-Match", counted)).andExpect(status().isOk());
         assertThat(home.cleared()).containsExactly("finished:1");
+        verify(pulls, never()).dismissRest(any(), any());
+        // A dismissed card also clears what it stood for on its pull request; an answered one leaves that to its answer.
+        mvc.perform(post("/agent/notices/cleared").contentType(MediaType.APPLICATION_JSON).content("{\"id\":\"failed:1\",\"whole\":true}")).andExpect(status().isOk());
+        verify(pulls).dismissRest("failed:1", "failed:1");
 
-        verify(notices, times(7)).alerts();
+        verify(notices, times(8)).alerts();
     }
 }

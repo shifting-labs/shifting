@@ -416,10 +416,10 @@ const appNotices = new NoticeHost(() => mainWindow,
     mainWindow?.webContents.send('notices:open-task', { taskId: notice.taskId, workspaceId: notice.workspaceId, turnId: notice.turnId, reviewId: notice.reviewId,
       workItemId: notice.workItemId ?? null, artifact });
     mainWindow?.webContents.focus();
-  }, async id => {
+  }, async (id, whole) => {
     // A reminder leaves once it is done or snoozed; the backend's list never had it.
     if (id.startsWith(REMINDER_NOTICE)) return;
-    await backendJson(`${backendBase()}/agent/notices/cleared`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
+    await backendJson(`${backendBase()}/agent/notices/cleared`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, whole }) });
   }, revealWindow, (id, action) => backendJson(reminderUrl(id, action), jsonInit('POST', {})).then(() => undefined));
 const ideViews = new IdeViews(() => mainWindow, sender => codeTerminals.hasLive(sender), () => appNotices.raise());
 const appUpdater = new AppUpdater(() => mainWindow, async () => {
@@ -2172,6 +2172,7 @@ function registerIpc(): void {
   ipcMain.handle('home:timeline', (_event, work: string) =>
     backendJson(`${backendBase()}/api/home/timeline?work=${encodeURIComponent(work)}`, { headers: agentHeaders() }));
   ipcMain.handle('home:timelines', () => backendJson(`${backendBase()}/api/home/timelines`, { headers: agentHeaders() }));
+  ipcMain.handle('home:pull-decisions', () => backendJson(`${backendBase()}/api/home/pull-decisions`, { headers: agentHeaders() }));
   ipcMain.handle('home:assistant-finished', () => backendJson(`${backendBase()}/api/home/assistant-finished`, { headers: agentHeaders() }));
   ipcMain.handle('home:decided', (_event, decision: unknown) => backendJson(`${backendBase()}/api/home/decisions`, jsonInit('POST', decision, agentHeaders())));
   ipcMain.handle('home:card-thread', async (_event, card: unknown, create: unknown) => {
@@ -2185,8 +2186,9 @@ function registerIpc(): void {
   ipcMain.handle('agenda:got-it', (_event, ref: unknown) => backendJson(`${backendBase()}/api/agenda/today/got-it`, jsonInit('POST', { ref }, agentHeaders())));
   ipcMain.handle('agenda:hold', (_event, ref: unknown, until: unknown, time: unknown, pullRef: unknown) => backendJson(`${backendBase()}/api/agenda/today/hold`,
     jsonInit('POST', { ref, until, time: typeof time === 'string' ? time : null, pullRef: typeof pullRef === 'string' ? pullRef : null }, agentHeaders())));
-  ipcMain.handle('agenda:fix', (_event, ref: unknown, words?: unknown) =>
-    backendJson(`${backendBase()}/api/agenda/today/fix`, jsonInit('POST', { ref, words: typeof words === 'string' ? words : undefined }, agentHeaders())));
+  ipcMain.handle('agenda:fix', (_event, ref: unknown, words?: unknown, answer?: unknown) =>
+    backendJson(`${backendBase()}/api/agenda/today/fix`, jsonInit('POST', { ref, words: typeof words === 'string' ? words : undefined,
+      answer: typeof answer === 'string' ? answer : undefined }, agentHeaders())));
   ipcMain.handle('agenda:picks', () => backendJson(`${backendBase()}/api/agenda/picks`, { headers: agentHeaders() }));
   ipcMain.handle('assistant:lately', sharedRead(() => backendJson(`${backendBase()}/api/assistant/lately`, { headers: agentHeaders() })));
   ipcMain.handle('agenda:recap', sharedRead(() => backendJson(`${backendBase()}/api/agenda/recap`, { headers: agentHeaders() })));

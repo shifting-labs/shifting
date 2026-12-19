@@ -82,6 +82,7 @@ import io.github.shiftinglabs.shifting.app.discussion.HeldReply;
 import io.github.shiftinglabs.shifting.app.discussion.ReviewFixService;
 import io.github.shiftinglabs.shifting.app.home.CardThreads;
 import io.github.shiftinglabs.shifting.app.home.HomeDecisions;
+import io.github.shiftinglabs.shifting.app.home.PullDecisions;
 import io.github.shiftinglabs.shifting.app.notices.AppNotice;
 import io.github.shiftinglabs.shifting.app.notices.AppNoticeService;
 import io.github.shiftinglabs.shifting.app.notices.HomeNotices;
@@ -229,6 +230,7 @@ public class CompanionHomeReader
     private final HostingIdentityStore identities;
     private final CredentialService credentials;
     private final WorkItemCloser closer;
+    private final PullDecisions pullDecisions;
     private final ObjectMapper mapper;
     private final Clock clock;
 
@@ -236,7 +238,8 @@ public class CompanionHomeReader
             ReviewFixService reviewFixes, AgentApprovalStore approvals, DelegatedPickStore delegated, AgentTaskStore tasks, AgentTurnStore turns, RunningTaskReader running,
             IssueDevelopmentStore issueTasks, JiraIssueTaskStore jiraTasks, AgentReviewStore reviewStore, WorkItemStore workItems, TaskWatchdog watchdog,
             CompanionTaskReader taskReader, PullRequestService pullService, PullRequestStore pullRequests, PrDetailStore details, WorkspaceStore workspaces,
-            HostingIdentityStore identities, CredentialService credentials, WorkItemCloser closer, ObjectMapper mapper, Clock clock)
+            HostingIdentityStore identities, CredentialService credentials, WorkItemCloser closer, PullDecisions pullDecisions, ObjectMapper mapper,
+            Clock clock)
     {
         this.agenda = requireNonNull(agenda, "agenda is null");
         this.recaps = requireNonNull(recaps, "recaps is null");
@@ -263,6 +266,7 @@ public class CompanionHomeReader
         this.identities = requireNonNull(identities, "identities is null");
         this.credentials = requireNonNull(credentials, "credentials is null");
         this.closer = requireNonNull(closer, "closer is null");
+        this.pullDecisions = requireNonNull(pullDecisions, "pullDecisions is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -319,11 +323,30 @@ public class CompanionHomeReader
     {
         if (hidden) {
             String key = derive().keys().getOrDefault(id, id);
+            pullDecisions.dismissRest(key, id);
             notices.clear(key, Optional.of(id).filter(card -> !card.equals(key)));
         }
         else {
             notices.restore(id);
         }
+    }
+
+    /** Got it on a pick or a queue item, or its Undo, with what it stood for on its pull request. */
+    AgendaView seen(String ref, boolean seen)
+    {
+        String key = PullDecisions.WAIT + ref;
+        if (seen) {
+            pullDecisions.dismissRest(key, key);
+            return agenda.gotIt(ref);
+        }
+        notices.restore(key);
+        return agenda.undoGotIt(ref);
+    }
+
+    /** What a fix says of the open question its task had. */
+    Optional<String> questionNote(String ref)
+    {
+        return pullDecisions.questionNote(ref, Optional.empty());
     }
 
     /** Whether the approval this decision card asks about was cleared, here or on the Mac. */
@@ -356,8 +379,11 @@ public class CompanionHomeReader
         Map<String, String> keys = new LinkedHashMap<>();
         Set<String> carded = new HashSet<>();
         Set<String> stuckShown = new HashSet<>();
+        List<RunningTask> working = running.current();
+        List<PullDecisions.PullDecision> pulls = pullDecisions.decide(view, current, working);
         for (AppNotice notice : current) {
-            card(notice).filter(card -> !hidden.contains(card.id())).ifPresent(card -> {
+            Optional<PullDecisions.PullDecision> leads = pulls.stream().filter(decision -> decision.lead().filter(notice.id()::equals).isPresent()).findFirst();
+            card(notice, leads.flatMap(PullDecisions.PullDecision::also)).filter(card -> !hidden.contains(card.id())).ifPresent(card -> {
                 keys.put(card.id(), notice.id());
                 cards.add(linked(card, links(Optional.of(notice.taskId()), notice.pullRequest(), notice.workItemId(), Optional.of(notice.workspaceId()), card.subject())));
                 if (card.kind().equals("stuck")) {
@@ -365,18 +391,20 @@ public class CompanionHomeReader
                 }
             });
         }
-        List<RunningTask> working = running.current();
-        // Decide holds the Mac's waiting queue as its own Decide does. An item an agent's card already speaks for, or one whose offer an agent is
-        // already at work on, stays out until that card or work is done with it.
-        Set<String> spoken = current.stream().filter(notice -> keys.containsValue(notice.id())).flatMap(notice -> notice.pullRequest().stream())
-                .map(ref -> ref.toLowerCase(Locale.ROOT)).collect(toImmutableSet());
+        // One card per pull request, as on the Mac. A request that shows no card here speaks for none of the others.
+        Set<String> behind = pulls.stream()
+                .filter(decision -> decision.lead().filter(lead -> !lead.startsWith(PullDecisions.WAIT) && !keys.containsValue(lead)).isEmpty())
+                .flatMap(decision -> Stream.concat(decision.covered().stream(), decision.held().stream())).collect(toImmutableSet());
+        cards.removeIf(card -> behind.contains(keys.get(card.id())));
+        // Decide holds the Mac's waiting queue as its own Decide does. An item whose offer an agent is already at work on stays out until that
+        // work is done.
         Map<String, AttentionPullRequest> attention = view.waiting().isEmpty() ? ImmutableMap.of() : attention();
         List<Card> queue = new ArrayList<>();
         for (AgendaView.Waiting waiting : queueOrder(view.waiting())) {
             AgendaView.Item item = waiting.item();
             Optional<EventRead> read = Optional.ofNullable(view.reads().get(item.ref()));
             Optional<String> pull = pullKey(item.target());
-            if (!item.status().equals("open") && !item.status().equals("fyi") || pull.filter(spoken::contains).isPresent()
+            if (!item.status().equals("open") && !item.status().equals("fyi") || behind.contains(PullDecisions.WAIT + item.ref())
                     || read.filter(found -> underWay(item, found, working)).isPresent()) {
                 continue;
             }
@@ -387,8 +415,17 @@ public class CompanionHomeReader
                 queue.add(card);
             }
         }
+        // Where the branch stands waits behind what anyone asks of the pull request, and behind an agent at work on it.
+        Set<String> asked = Stream.concat(
+                pulls.stream().filter(decision -> decision.lead().filter(lead -> Stream.concat(cards.stream(), queue.stream())
+                        .anyMatch(card -> keys.getOrDefault(card.id(), "").equals(lead) && card.kind().equals("fyi"))).isEmpty()).map(PullDecisions.PullDecision::pull),
+                working.stream().filter(CompanionHomeReader::busy).flatMap(task -> task.pullRequestNumber().stream()
+                        .mapToObj(number -> task.repository().toLowerCase(Locale.ROOT) + "#" + number))).collect(toImmutableSet());
         for (Card card : needs(now)) {
             Optional<String> pull = numbered(card.id().substring("needs:".length())).map(ref -> AgendaRefs.pull(ref.repo(), ref.number()));
+            if (asked.contains(card.id().substring("needs:".length()).toLowerCase(Locale.ROOT))) {
+                continue;
+            }
             // A conflict's card offers only the pull request; its queue card already leads with Fix, so a second card would only repeat it.
             if (card.options().isEmpty() && pull.filter(carded::contains).isPresent()) {
                 continue;
@@ -562,7 +599,12 @@ public class CompanionHomeReader
 
     // ---- Cards from the task notices -------------------------------------------------------------------------------------------------
 
-    private Optional<Card> card(AppNotice notice)
+    /**
+     * The card of a notice, when it shows one.
+     *
+     * @param also what the notice's pull request needs that its task was not asked yet, which goes with a Retry
+     */
+    private Optional<Card> card(AppNotice notice, Optional<String> also)
     {
         if (taskId(notice.taskId()).isEmpty()) {
             return Optional.of(untasked(notice));
@@ -576,7 +618,7 @@ public class CompanionHomeReader
         return switch (notice.kind()) {
             case QUESTION -> notice.id().startsWith("question:") ? Optional.of(asked(notice)) : Optional.empty();
             case STUCK -> notice.turnId().map(turn -> stuck(notice, turn));
-            case FAILURE, RECOVERY, CI_ATTENTION -> Optional.of(failed(notice));
+            case FAILURE, RECOVERY, CI_ATTENTION -> Optional.of(failed(notice, also));
             case QUEUE_PAUSED -> Optional.of(card("notice:" + notice.id(), "failed", noticeSubject(notice, "waiting"), notice.taskId(), Optional.empty(), notice.occurredAt(),
                     "Queued messages are paused.", Optional.empty(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(notice.message()), Optional.empty()));
             case TURN_FINISHED -> AppNoticeService.reaches(notice) || notice.reviewId().isPresent() ? result(notice) : Optional.empty();
@@ -804,7 +846,7 @@ public class CompanionHomeReader
     }
 
     /** Failed work, and the way forward the Mac's own card offers: retry a turn, re-review, or fix or rerun failing checks. */
-    private Card failed(AppNotice notice)
+    private Card failed(AppNotice notice, Optional<String> also)
     {
         Optional<ResultDigest.Pull> pull = digest(notice).flatMap(ResultDigest::pull);
         List<Option> options = new ArrayList<>();
@@ -829,7 +871,7 @@ public class CompanionHomeReader
         else {
             verdict = "The last turn failed: " + notice.message();
             options.add(new Option("retry", "Retry", "Retried", Optional.empty(), false,
-                    Optional.of(new Words(notice.workspaceId(), notice.taskId(), Optional.of("Try again.")))));
+                    Optional.of(new Words(notice.workspaceId(), notice.taskId(), Optional.of("Try again." + also.map(words -> "\n\n" + words).orElse(""))))));
         }
         return card("notice:" + notice.id(), "failed", noticeSubject(notice, "failed"), notice.taskId(), Optional.empty(), notice.occurredAt(), verdict, Optional.empty(),
                 pull.map(CompanionHomeReader::pullFacts).orElse(ImmutableList.of()), options, context, Optional.empty());

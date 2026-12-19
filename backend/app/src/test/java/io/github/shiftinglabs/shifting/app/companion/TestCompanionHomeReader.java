@@ -69,6 +69,7 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Words
 import io.github.shiftinglabs.shifting.app.discussion.ReviewFixService;
 import io.github.shiftinglabs.shifting.app.home.CardThreads;
 import io.github.shiftinglabs.shifting.app.home.HomeDecisions;
+import io.github.shiftinglabs.shifting.app.home.PullDecisions;
 import io.github.shiftinglabs.shifting.app.notices.AppNotice;
 import io.github.shiftinglabs.shifting.app.notices.AppNoticeService;
 import io.github.shiftinglabs.shifting.app.notices.HomeNotices;
@@ -83,6 +84,7 @@ import io.github.shiftinglabs.shifting.app.workitem.GoalItemView;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemCloser;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemClosing;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemView;
+import io.github.shiftinglabs.shifting.app.workspace.TaskPullRequestOwnership;
 import io.github.shiftinglabs.shifting.core.domain.AgendaDay;
 import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReport;
@@ -156,6 +158,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
@@ -197,9 +200,10 @@ class TestCompanionHomeReader
     private final Settings settings = new Settings();
     private final HomeNotices home = new HomeNotices(notices, settings, Clock.fixed(NOW, ZoneOffset.UTC));
     private final WorkItemCloser closer = mock(WorkItemCloser.class);
+    private final TaskPullRequestOwnership ownership = mock(TaskPullRequestOwnership.class);
     private final CompanionHomeReader reader = new CompanionHomeReader(agenda, recaps, log, threads, home, digests, reviewFixes, approvals, delegated, tasks, turns, running,
             issueTasks, jiraTasks, reviewStore, workItems, watchdog, taskReader, pullService, pullRequests, details, workspaces, identities, credentials, closer,
-            MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
+            new PullDecisions(agenda, home, running, digests, tasks, turns, ownership), MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
     private final AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
 
     @BeforeEach
@@ -685,7 +689,7 @@ class TestCompanionHomeReader
                 ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REVIEW, Optional.empty())), 1, Optional.empty()));
         // The Mac may list a queued item among the day's picks too; it is answered in Decide.
         when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(ask, done, issue, next, aside),
-                ImmutableList.of(new AgendaView.Waiting("work", failing, Optional.of("failing"), false, false), people(ask), people(mentioned)), reads));
+                ImmutableList.of(new AgendaView.Waiting("work", failing, Optional.of("failing"), false, false, ImmutableList.of()), people(ask), people(mentioned)), reads));
         PullRequest stored = stored(47, false, "clean");
         when(pullRequests.findIdByRepoAndNumber("owner/repo", 47)).thenReturn(Optional.of(stored.id()));
         when(pullRequests.findById(stored.id())).thenReturn(Optional.of(stored));
@@ -731,7 +735,8 @@ class TestCompanionHomeReader
         AgendaView.Item ask = item("pr:owner/repo#47", "asked", "re_review", AgendaTarget.pull(47, "owner/repo", 47, Optional.of("workspace")), "open", Optional.empty());
         EventRead read = new EventRead(ask.ref(), NOW, NOW, true, "Retries reads that fail with a transient error.", "riley pushed 2 commits since your review",
                 ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REVIEW, Optional.empty())), 1, Optional.empty());
-        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(), ImmutableList.of(new AgendaView.Waiting("people", ask, Optional.of("pending"), false, false)),
+        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(),
+                ImmutableList.of(new AgendaView.Waiting("people", ask, Optional.of("pending"), false, false, ImmutableList.of())),
                 ImmutableMap.of(ask.ref(), read)));
         when(credentials.cachedLogin()).thenReturn(Optional.of("sample-user"));
         PullRequest pr = new PullRequest(47, "owner/repo", 47, "Retry reads", "riley", "https://github.com/owner/repo/pull/47", NOW.minusSeconds(86400), NOW,
@@ -860,7 +865,8 @@ class TestCompanionHomeReader
                 new EventRead.Action(EventRead.Action.Kind.OPEN, Optional.empty()));
         EventRead read = new EventRead(yours.ref(), NOW.minusSeconds(3600), NOW, true, "Adds retries to failed deletes; approved, merge conflict to resolve.",
                 "riley approved but asked you to resolve the merge conflict.", actions, 1, Optional.empty());
-        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(), ImmutableList.of(new AgendaView.Waiting("work", yours, Optional.of("passing"), true, false)),
+        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(), ImmutableList.of(
+                new AgendaView.Waiting("work", yours, Optional.of("passing"), true, false, ImmutableList.of())),
                 ImmutableMap.of(yours.ref(), read)));
 
         Card card = reader.home().cards().getFirst();
@@ -877,6 +883,42 @@ class TestCompanionHomeReader
         when(workspace.id()).thenReturn("workspace");
         when(pullService.findWorkspace(conflicting.id())).thenReturn(Optional.of(workspace));
         assertThat(reader.home().cards()).extracting(Card::id).containsExactly("pick:" + yours.ref());
+    }
+
+    /** One card per pull request, as on the Mac: its stopped task speaks for the review it was fixing, and nothing shows while it works again. */
+    @Test
+    void aStoppedTaskSpeaksForTheReviewItWasFixing()
+    {
+        AgendaTarget pr = AgendaTarget.pull(41, "owner/repo", 41, Optional.of("workspace"));
+        AgendaView.Item review = item("pr:owner/repo#41", "asked", "reply", pr, "open", Optional.empty());
+        AgendaView.Waiting waiting = new AgendaView.Waiting("work", review, Optional.of("failing"), true, false, ImmutableList.of("rerun"));
+        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(), ImmutableList.of(waiting), ImmutableMap.of()));
+        PullRequest own = stored(41, false, "clean");
+        when(ownership.linkedPullRequest(any())).thenReturn(Optional.of(own));
+        when(turn.createdAt()).thenReturn(NOW.minusSeconds(60));
+        when(turn.developmentOrigin()).thenReturn(Optional.empty());
+        when(turns.findLatest(any())).thenReturn(ImmutableMap.of(TaskId.valueOf(TASK), turn));
+        AppNotice failed = new AppNotice("failed:" + TURN, AppNotice.Kind.FAILURE, TASK, "workspace", Optional.of(TURN), Optional.empty(), "Fix the review", Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), "The agent stopped", "owner/repo", "codex", Optional.empty(), NOW, Optional.empty());
+        when(notices.alerts()).thenReturn(ImmutableList.of(failed));
+
+        Card card = reader.home().cards().stream().filter(each -> !each.kind().equals("fyi")).reduce((first, second) -> {
+            throw new AssertionError("One card per pull request: " + first.id() + ", " + second.id());
+        }).orElseThrow();
+        assertThat(card.id()).isEqualTo("notice:failed:" + TURN);
+        assertThat(card.options().getFirst().act()).hasValueSatisfying(act -> assertThat(((Words) act).text()).hasValueSatisfying(words -> assertThat(words)
+                .startsWith("Try again.\n\nThe checks failed on this pull request's last push.")));
+
+        // Dismissed there, the review goes with it.
+        reader.setHidden(card.id(), true);
+        verify(agenda).gotIt(review.ref());
+
+        RunningTask again = new RunningTask(TASK, "workspace", "Fix the review", "owner/repo", RunningTask.Kind.TASK, TASK, RunningTask.Status.RUNNING, NOW, Optional.empty(),
+                OptionalInt.of(41), Optional.empty(), "Codex", Optional.empty(), Optional.empty(), Optional.empty(), OptionalInt.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), false, Optional.empty(), Optional.empty());
+        when(notices.alerts()).thenReturn(ImmutableList.of());
+        when(running.current()).thenReturn(ImmutableList.of(again));
+        assertThat(reader.home().cards()).isEmpty();
     }
 
     @Test
@@ -1263,7 +1305,7 @@ class TestCompanionHomeReader
 
     private static AgendaView.Waiting people(AgendaView.Item item)
     {
-        return new AgendaView.Waiting("people", item, Optional.empty(), false, false);
+        return new AgendaView.Waiting("people", item, Optional.empty(), false, false, ImmutableList.of());
     }
 
     private static AgendaView.Item item(String ref, String reason, String action, AgendaTarget target, String status, Optional<String> upNextOf)

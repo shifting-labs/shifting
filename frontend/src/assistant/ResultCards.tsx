@@ -52,6 +52,7 @@ import {
 } from './results';
 import { settledToday, useSettled } from './settled';
 import { useHoldScope, useKept } from '../home/hold';
+import { withAlso } from '../home/PullCovers';
 import { PrivateComments, useFullReview } from '../home/PrivateComments';
 import { useAsk } from '../home/askInCard';
 
@@ -625,6 +626,7 @@ function TaskResultCard({ notice, lane, digest, host, children }: CardProps) {
   const scope = useHoldScope();
   const home = scope !== null;
   const quote = scope?.ask?.quote;
+  const send = (text: string, key: string) => sendToTask(notice.taskId, withAlso(text, scope?.merged?.also), key);
   const [replying, setReplying] = useState(false);
   const pull = digest?.pull ?? null;
   const recommended = recommend(notice, digest);
@@ -641,7 +643,7 @@ function TaskResultCard({ notice, lane, digest, host, children }: CardProps) {
   const openChecks: CardAction = { ...openPull, id: 'open-checks', label: 'Open checks' };
   const continueWork: CardAction = { id: 'continue', label: 'Continue this work', icon: MessageSquareReply, run: async () => setReplying(value => !value) };
   const words = (text: string, lead: string) => async () => {
-    await sendToTask(notice.taskId, text, crypto.randomUUID());
+    await send(text, crypto.randomUUID());
     settleCard({ noticeId: notice.id, icon: lead === 'Fixing CI' ? Wrench : MessageSquareReply, lead, rest: `${notice.title} · now in Running`, link: { label: 'Open task', open: () => host.openNotice(notice.id) } });
   };
   const failing = pull === null ? [] : pull.checks.filter(check => check.state === 'failing' || check.state === 'cancelled');
@@ -661,7 +663,7 @@ function TaskResultCard({ notice, lane, digest, host, children }: CardProps) {
       case 'close': {
         const offer = OFFERED[recommended === 'push' ? 'PUSH' : 'CLOSE'];
         return { id: recommended, label: offer.label, icon: offer.icon, run: async () => {
-          await sendToTask(notice.taskId, offer.words, crypto.randomUUID());
+          await send(offer.words, crypto.randomUUID());
           settleCard({ noticeId: notice.id, icon: offer.icon, lead: recommended === 'push' ? `Asked to push ${notice.branch ?? 'its branch'}` : 'Asked to close the pull request',
             rest: notice.title, link: { label: 'Open task', open: () => host.openNotice(notice.id) } });
         } };
@@ -718,7 +720,7 @@ function TaskResultCard({ notice, lane, digest, host, children }: CardProps) {
       {!home && <RuleReceipt notice={notice} />}
       <Options options={notice.report?.options ?? []} label="Next steps" busy={picking.busy}
         onPick={(option, index) => void picking.run(async () => {
-          await sendToTask(notice.taskId, option, `${notice.id}:next:${index}`);
+          await send(option, `${notice.id}:next:${index}`);
           settleCard({ noticeId: notice.id, icon: MessageSquareReply, lead: `Sent “${firstSentence(option, 60)}”`, rest: notice.title,
             link: { label: 'Open task', open: () => host.openNotice(notice.id) } });
         })} />
@@ -729,7 +731,7 @@ function TaskResultCard({ notice, lane, digest, host, children }: CardProps) {
       </div>}
       {replying && <ReplyBox onCancel={() => setReplying(false)}
         onSend={async (text, key) => {
-          const { queued } = await sendToTask(notice.taskId, text, key);
+          const { queued } = await send(text, key);
           settleCard({ noticeId: notice.id, icon: MessageSquareReply, lead: queued ? 'Queued your words' : 'Sent your words', rest: notice.title,
             link: { label: 'Open task', open: () => host.openNotice(notice.id) } });
         }} />}
@@ -739,6 +741,7 @@ function TaskResultCard({ notice, lane, digest, host, children }: CardProps) {
 
 /** Failed work: what failed, in the failure's own words, and the way forward; a failed task takes no new turns, so it has no Retry. */
 function FailureCard({ notice, lane, host, children }: CardProps) {
+  const scope = useHoldScope();
   const review = notice.reviewId !== null;
   const ended = taskEnded(notice);
   const rule = notice.taskId.startsWith('rule:');
@@ -750,11 +753,11 @@ function FailureCard({ notice, lane, host, children }: CardProps) {
     await window.bridge.resumeAgentReview(notice.reviewId);
     settleCard({ noticeId: notice.id, icon: RotateCw, lead: 'Re-review started', rest: pullName(notice, null), link: { label: 'Open review', open: () => host.openNotice(notice.id) } });
   } } : ended ? openTask : { id: 'retry', label: 'Retry', icon: RotateCw, run: async () => {
-    await sendToTask(notice.taskId, 'Try again.', crypto.randomUUID());
+    await sendToTask(notice.taskId, withAlso('Try again.', scope?.merged?.also), crypto.randomUUID());
     settleCard({ noticeId: notice.id, icon: RotateCw, lead: 'Retried', rest: `${notice.title} · now in Running`, link: { label: 'Open task', open: () => host.openNotice(notice.id) } });
   } };
   const secondary = rule ? [{ id: 'open-pr', label: 'Open PR', run: async () => { if (target !== null) host.show(target); } }] : primary?.id === 'open' ? [] : [openTask];
-  const home = useHoldScope() !== null;
+  const home = scope !== null;
   const who = review ? 'Reviewer' : agentOf(notice);
   // The Assistant's read says why it stopped; without one, how it stopped does.
   const why = firstSentence(notice.report?.assessment ?? '') || (review ? 'the review didn’t finish.' : ended ? 'the task failed and has ended.' : 'the last turn failed.');
@@ -762,7 +765,7 @@ function FailureCard({ notice, lane, host, children }: CardProps) {
   const request: AgentRequest = { mark: review ? FileSearch : ListChecks, kind: review ? 'Review' : 'Task', title: review ? notice.pullRequestTitle ?? notice.title : notice.title,
     open: { label: review ? 'Open review' : 'Open task', run: () => host.openNotice(notice.id) },
     facts: <TaskFacts notice={notice} who={who} when={`stopped ${ago(notice.occurredAt)}`} />,
-    ask: { icon: TriangleAlert, tone: 'bad', text: rule ? verdict : `${who} stopped: ${/^[A-Z][a-z]/.test(why) ? why.charAt(0).toLowerCase() + why.slice(1) : why}` },
+    ask: { icon: TriangleAlert, tone: 'bad', text: rule ? verdict : `${who} stopped${scope?.merged?.fixing == null ? '' : ` while working on ${scope.merged.fixing}`}: ${/^[A-Z][a-z]/.test(why) ? why.charAt(0).toLowerCase() + why.slice(1) : why}` },
     needs: rule ? undefined : review ? 'Start a re-review, or open the review.' : ended ? 'Open the task to see why; it takes no new turns.' : 'Retry it, or open the task to see why.',
     event: { icon: TriangleAlert, actor: rule ? undefined : who, action: rule ? 'Your rule stopped' : 'stopped', at: notice.occurredAt, body: <>{error}<RuleReceipt notice={notice} /></> } };
   return (

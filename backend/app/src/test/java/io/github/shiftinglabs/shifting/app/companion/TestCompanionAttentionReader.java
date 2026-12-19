@@ -32,6 +32,7 @@ import io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalScope;
 import io.github.shiftinglabs.shifting.app.companion.CompanionAttentionContract.Approval;
 import io.github.shiftinglabs.shifting.app.companion.CompanionAttentionContract.Entry;
 import io.github.shiftinglabs.shifting.app.companion.CompanionAttentionContract.Index;
+import io.github.shiftinglabs.shifting.app.home.PullDecisions;
 import io.github.shiftinglabs.shifting.app.notices.AppNotice;
 import io.github.shiftinglabs.shifting.app.notices.AppNoticeService;
 import io.github.shiftinglabs.shifting.app.notices.HomeNotices;
@@ -73,6 +74,7 @@ class TestCompanionAttentionReader
     private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
     private final AgentApprovalStore approvals = mock(AgentApprovalStore.class);
     private final AppNoticeService notices = mock(AppNoticeService.class);
+    private final PullDecisions pullDecisions = mock(PullDecisions.class);
     private final CompanionHomeReader home = mock(CompanionHomeReader.class);
     private final InMemoryAppSettingsStore settings = new InMemoryAppSettingsStore();
 
@@ -279,7 +281,9 @@ class TestCompanionAttentionReader
                 Optional.empty(), "Done", "owner/repo", "claude", Optional.empty(), NOW, Optional.empty())
                 .delivered(deliveries.getOrDefault(task, AssistantReport.Delivery.ANNOUNCE), "The turn delivered its work.")).collect(toImmutableList()))
                 .when(notices).taskAlerts(any());
-        return new CompanionAttentionReader(source, approvals, workspaces, notices, new HomeNotices(notices, settings, Clock.fixed(NOW, ZoneOffset.UTC)), home, MAPPER,
+        when(pullDecisions.quiet(any())).thenAnswer(call -> call.getArgument(0));
+        return new CompanionAttentionReader(source, approvals, workspaces, notices, new HomeNotices(notices, settings, Clock.fixed(NOW, ZoneOffset.UTC)), home,
+                pullDecisions, MAPPER,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 

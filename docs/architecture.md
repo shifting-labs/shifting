@@ -130,6 +130,12 @@ announcing a block. While another app is in front, Electron also shows a new
 alert as a macOS notification whose click takes the alert's own path, and the
 Dock badge counts the notices that need the user.
 
+`PullDecisions` settles which live request of a pull request reaches the user,
+from the agenda's queue, the notices and the running tasks, and derives it on
+each read; nothing about it is stored. The Mac's Decide, the phone's Home and
+both alert paths read the same answer. Decide hides a request only while the one
+that leads is on screen, so a failed or late read shows more cards, never fewer.
+
 Home groups live requests by workspace, repository and pull request number,
 or by task ID until the task has a pull request. Outside a workspace the
 account and stored pull request row scope the history. The local

@@ -13,12 +13,14 @@
  */
 package io.github.shiftinglabs.shifting.app.agenda;
 
+import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnService;
 import io.github.shiftinglabs.shifting.agent.core.StartAgentTurnCommand;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TurnId;
+import io.github.shiftinglabs.shifting.agent.core.TurnState;
 import io.github.shiftinglabs.shifting.app.agent.PullRequestTaskService;
 import io.github.shiftinglabs.shifting.core.domain.AgendaItem;
 import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
@@ -52,7 +54,7 @@ class TestQueueFixes
     void sendsTheChangesAskedForToThePullRequestsTaskOnceADay()
     {
         AgendaService agenda = mock(AgendaService.class);
-        when(agenda.yours(REF)).thenReturn(Optional.of(own(AgendaItem.Action.REPLY)));
+        when(agenda.yours(REF)).thenReturn(Optional.of(new AgendaService.Yours(own(AgendaItem.Action.REPLY), ImmutableList.of())));
         when(agenda.yours("pr:owner/repo#34")).thenReturn(Optional.empty());
         PullRequestTaskService tasks = mock(PullRequestTaskService.class);
         AgentTask task = mock(AgentTask.class, withSettings().mockMaker(MockMakers.INLINE));
@@ -67,21 +69,27 @@ class TestQueueFixes
         when(turns.start(any(StartAgentTurnCommand.class))).thenReturn(turn);
         QueueFixes fixes = new QueueFixes(agenda, tasks, turns, Clock.fixed(NOW, ZoneId.systemDefault()));
 
-        fixes.fix(REF, Optional.empty());
+        fixes.fix(REF, Optional.empty(), Optional.empty());
 
         ArgumentCaptor<StartAgentTurnCommand> started = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
         verify(turns).start(started.capture());
         assertThat(started.getValue().taskId()).isEqualTo(taskId);
         assertThat(started.getValue().message()).startsWith("Address the newest review of this pull request").doesNotContain("The user adds");
-        assertThat(started.getValue().idempotencyKey()).isEqualTo("agenda-fix:" + LocalDate.ofInstant(NOW, ZoneId.systemDefault()) + ":" + REF);
+        assertThat(started.getValue().idempotencyKey()).isEqualTo("agenda-fix:" + LocalDate.ofInstant(NOW, ZoneId.systemDefault()) + ":" + REF + "@" + NOW.getEpochSecond());
 
         // A second click finds the turn the first one began and sends nothing again.
+        when(turn.state()).thenReturn(TurnState.RUNNING);
         when(turns.findTurnByIdempotencyKey(taskId, started.getValue().idempotencyKey())).thenReturn(Optional.of(turn));
-        fixes.fix(REF, Optional.empty());
+        fixes.fix(REF, Optional.empty(), Optional.empty());
         verify(turns, times(1)).start(any(StartAgentTurnCommand.class));
 
+        // Once that turn ended and the review still waits, a click asks again.
+        when(turn.state()).thenReturn(TurnState.COMPLETED);
+        fixes.fix(REF, Optional.empty(), Optional.empty());
+        verify(turns, times(2)).start(any(StartAgentTurnCommand.class));
+
         // Someone else's change in the queue is not the user's to fix.
-        assertThatThrownBy(() -> fixes.fix("pr:owner/repo#34", Optional.empty())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> fixes.fix("pr:owner/repo#34", Optional.empty(), Optional.empty())).isInstanceOf(IllegalArgumentException.class);
         verify(tasks, never()).assign("ws1", "owner/repo", 34);
     }
 
@@ -89,7 +97,7 @@ class TestQueueFixes
     void theUsersWordsFollowWhatTheTaskIsAskedToFix()
     {
         AgendaService agenda = mock(AgendaService.class);
-        when(agenda.yours(REF)).thenReturn(Optional.of(own(AgendaItem.Action.RERUN)));
+        when(agenda.yours(REF)).thenReturn(Optional.of(new AgendaService.Yours(own(AgendaItem.Action.RERUN), ImmutableList.of())));
         PullRequestTaskService tasks = mock(PullRequestTaskService.class);
         AgentTask task = mock(AgentTask.class, withSettings().mockMaker(MockMakers.INLINE));
         when(task.id()).thenReturn(new TaskId(UUID.randomUUID()));
@@ -100,12 +108,13 @@ class TestQueueFixes
         when(turn.id()).thenReturn(new TurnId(UUID.randomUUID()));
         when(turns.start(any(StartAgentTurnCommand.class))).thenReturn(turn);
 
-        new QueueFixes(agenda, tasks, turns, Clock.fixed(NOW, ZoneId.systemDefault())).fix(REF, Optional.of("  The linux build only; macOS is a known flake. "));
+        new QueueFixes(agenda, tasks, turns, Clock.fixed(NOW, ZoneId.systemDefault())).fix(REF, Optional.of("  The linux build only; macOS is a known flake. "),
+                Optional.of("Your question “Keep the old flag?” is still open."));
 
         ArgumentCaptor<StartAgentTurnCommand> started = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
         verify(turns).start(started.capture());
         assertThat(started.getValue().message()).startsWith("The checks failed on this pull request's last push.")
-                .endsWith("push.\n\nThe user adds: The linux build only; macOS is a known flake.");
+                .endsWith("push.\n\nYour question “Keep the old flag?” is still open.\n\nThe user adds: The linux build only; macOS is a known flake.");
     }
 
     @Test
@@ -116,6 +125,19 @@ class TestQueueFixes
         // A merge or a draft to mark ready is the user's own click, not a task's.
         assertThat(QueueFixes.words(AgendaItem.Action.MERGE)).isEmpty();
         assertThat(QueueFixes.words(AgendaItem.Action.MARK_READY)).isEmpty();
+    }
+
+    @Test
+    void oneFixCarriesEverythingThePullRequestNeeds()
+    {
+        assertThat(QueueFixes.words(AgendaItem.Action.REPLY, ImmutableList.of(AgendaItem.Action.RERUN, AgendaItem.Action.OPEN))).hasValueSatisfying(words -> assertThat(words)
+                .startsWith("Address the newest review of this pull request")
+                .endsWith("""
+                        Before you push, also:
+                        - The checks failed on the last push. Find out why and fix the cause.
+                        - It conflicts with its base branch. Rebase it onto the base branch and resolve the conflicts."""));
+        assertThat(QueueFixes.words(AgendaItem.Action.REPLY, ImmutableList.of())).isEqualTo(QueueFixes.words(AgendaItem.Action.REPLY));
+        assertThat(QueueFixes.words(AgendaItem.Action.MERGE, ImmutableList.of(AgendaItem.Action.OPEN))).isEmpty();
     }
 
     /** The user's own pull request #612 in the queue, waiting on this step. */

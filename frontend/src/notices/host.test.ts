@@ -217,7 +217,7 @@ it.each(['TURN_FINISHED', 'APPROVAL'] as const)('removes %s notices from Decide 
   expect(desktop.handlers.get('notices:read')?.(child)).toMatchObject({ notices: [], popupIds: [], viewedIds: [] });
   expect(open).not.toHaveBeenCalled();
   // The backend keeps the clear, for a restart and the phone alike.
-  expect(clear).toHaveBeenCalledWith(current.id);
+  expect(clear).toHaveBeenCalledWith(current.id, false);
   host.stop();
 });
 
@@ -234,7 +234,7 @@ it.each([null, 'review'])('clears an opened completion on the backend (review: %
   expect(view.setVisible).toHaveBeenLastCalledWith(false);
   await host.refresh();
   expect(desktop.handlers.get('notices:read')?.(child)).toMatchObject({ notices: [] });
-  expect(clear).toHaveBeenCalledWith(current.id);
+  expect(clear).toHaveBeenCalledWith(current.id, false);
   const next = { ...current, id: 'finished:next', turnId: 'next' };
   read.mockResolvedValue([next]); await host.refresh();
   expect(desktop.handlers.get('notices:read')?.(child)).toMatchObject({ notices: [next], popupIds: [next.id] });
@@ -268,7 +268,7 @@ it('keeps a completion available to retry when navigation fails', async () => {
   expect(desktop.handlers.get('notices:read')?.(child)).toMatchObject({ notices: [current], popupIds: [current.id] });
   expect(clear).not.toHaveBeenCalled();
   await desktop.handlers.get('notices:open')?.(child, current.id);
-  expect(clear).toHaveBeenCalledWith(current.id);
+  expect(clear).toHaveBeenCalledWith(current.id, false);
   expect(desktop.handlers.get('notices:read')?.(child)).toMatchObject({ notices: [], popupIds: [] });
   host.stop();
 });
@@ -279,7 +279,7 @@ it('clears a notice on the backend, for the phone too, and shows it again when t
   await host.refresh(); read.mockResolvedValue([current]); await host.refresh();
   const owner = { sender: window.webContents, senderFrame: window.webContents.mainFrame };
   await desktop.handlers.get('notices:remove')?.(owner, current.id);
-  expect(clear).toHaveBeenCalledWith(current.id);
+  expect(clear).toHaveBeenCalledWith(current.id, false);
   // The backend may list it once more before the clear lands.
   await host.refresh();
   expect(desktop.handlers.get('notices:read')?.(owner)).toMatchObject({ notices: [] });

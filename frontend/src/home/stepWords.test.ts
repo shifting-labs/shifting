@@ -45,7 +45,8 @@ describe('The words a card adds for the agent its step starts', () => {
     vi.stubGlobal('window', { bridge: { fixAgendaItem: async (...args: unknown[]) => { calls.push(args); return {}; } } });
     await fixStep(entry, reload, 'Keep the old tag order').run();
     await fixStep(entry, reload).run();
-    expect(calls).toEqual([['pr:owner/repo#7', 'Keep the old tag order'], ['pr:owner/repo#7']]);
-    expect(reload).toHaveBeenCalledTimes(2);
+    await fixStep(entry, reload, undefined, 'Keep the flag').run();
+    expect(calls).toEqual([['pr:owner/repo#7', 'Keep the old tag order'], ['pr:owner/repo#7'], ['pr:owner/repo#7', undefined, 'Keep the flag']]);
+    expect(reload).toHaveBeenCalledTimes(3);
   });
 });
