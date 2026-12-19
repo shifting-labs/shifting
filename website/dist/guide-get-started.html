@@ -169,13 +169,13 @@
                 <strong>FYI</strong> lines that ask nothing and send no alert.
                 Beside the tabs is where the open card stands, such as
                 <strong>1 of 3</strong>, with arrows to the previous and next
-                card. Each card shows the item’s state, where it lives, its key
-                and title, then its own facts; a pull request’s
-                <strong>Description</strong>, <strong>Comments</strong>,
-                <strong>Conversations</strong>, and <strong>Files</strong> fold
-                under them, a row each. On a review request,
+                card. Each card starts with the item’s title, its facts, and what
+                it asks of you. Its activity follows, oldest first, and ends in
+                the request itself with your answer. On a review request,
                 <strong>Review</strong> or <strong>Re-review</strong> starts
-                Shifting’s review. An issue or ticket assigned to you shows as
+                Shifting’s review. <strong>Review</strong>, <strong>Fix
+                it</strong>, and <strong>Start</strong> take optional words for
+                the agent. An issue or ticket assigned to you shows as
                 <strong>Assigned to you</strong>; <strong>Start</strong> starts
                 work on it. An agent’s card shows the agent’s logo. Every step
                 waits five seconds, with <strong>Undo</strong> beside the tabs.
@@ -191,18 +191,18 @@
               <li>
                 Each pull request shares one <strong>Decide</strong> card with
                 its linked tasks. A task without a pull request has its own
-                card. If several requests are waiting, click one at the top of
-                the card to see its actions. Answering one leaves the others
-                open.
+                card. However many requests a pull request has, it asks you
+                once: what an agent can’t go on without comes first, and while
+                an agent works on the pull request the rest waits. Otherwise
+                the newest request has the card, and <strong>Also
+                covers</strong> names the older ones your answer settles.
+                <strong>Dismiss</strong> and <strong>Later</strong> are about
+                the whole pull request.
               </li>
               <li>
-                Open <strong>Timeline</strong> to read saved requests, agent
-                results, private questions and answers alongside cached pull
-                request comments and commits, newest first. The timeline is
-                read-only. Choose <strong>Show earlier activity</strong> for
-                more. Between requests, go to <strong>Updates → Decision
-                history</strong> and select the open pull request or task to
-                see its timeline.
+                Between requests, go to <strong>Updates → Decision
+                history</strong> and select an open pull request or task to see
+                its activity.
               </li>
               <li>
                 On your own pull request, Decide offers its next step, such as
@@ -211,9 +211,9 @@
                 or <strong>Mark ready</strong>. A step that brings you no gain
                 carries a <strong>Chore</strong> mark; hover it to see how it
                 can leave your hands. A person’s question can come with a
-                drafted reply to edit, then <strong>Send reply</strong>. It says
-                <strong>AI draft</strong> until you change it, and nothing is
-                posted until you send it.
+                drafted reply to edit, then <strong>Send reply</strong>. It is
+                marked <strong>Drafted</strong> until you change it, and
+                nothing is posted until you send it.
               </li>
               <li>
                 <strong>Today</strong> suggests what to work on, as described
@@ -260,13 +260,15 @@
             </ul>
             <h3>Find a task in the work list</h3>
             <p>
-              Choose <strong>Settings → Appearance → Sidebar rows → Detailed</strong>
-              to see linked tasks under each pull request in <strong>Pinned</strong>,
-              <strong>Working</strong>, <strong>Focus</strong>, and <strong>Retiring</strong>.
-              Click the title to open the pull request or a task name to open its conversation.
-              Finished work moves from <strong>Working</strong> to <strong>Focus</strong>
-              after eight hours without a visit or an update to the task or pull request.
-              Pinned items stay in place.
+              The list’s view icon groups your work by <strong>Sections</strong>,
+              <strong>Repository</strong>, or <strong>Attention</strong>, at
+              <strong>Detailed</strong> or <strong>Compact</strong> density. In
+              <strong>Detailed</strong>, a pull request’s own tasks sit at the end of
+              its second line as small buttons, one for development and one for
+              review. Click the title to open the pull request, or a button to open
+              that task. Finished work moves from <strong>Working</strong> to
+              <strong>Focus</strong> eight hours after an agent last ran on it or you
+              last changed it. Pinned items stay in place.
             </p>
             <h3>Plan the day with Today</h3>
             <p>
