@@ -20,7 +20,7 @@ import { zoomReference } from '../githubReference';
 import { prDetail } from '../pulls/fixtures/pullRequest';
 import { JIRA_CHANGED, type JiraConnection } from '../jira/contracts';
 import type { Bridge, InAppBrowserState, PullRequestRoute, WorkspaceDto } from '../types';
-import { assert, settle, until, element, changeInput } from './harness';
+import { assert, settle, until, element, changeInput, workRow } from './harness';
 import '../index.css';
 
 const connected: JiraConnection = {
@@ -291,7 +291,7 @@ export async function run(): Promise<{ name: string }[]> {
     assert(Math.abs(overlay.left - workList.right) <= 1, 'The page opens beside the work list, not over it');
     assert(element<HTMLElement>('.app-sidebar').closest('[inert]') === null && element<HTMLElement>('.app-content').inert, 'The work list stays in reach while the page covers the app');
     const shown = browserHidden;
-    element<HTMLButtonElement>('.app-sidebar [aria-label="Tidy manifest writer"]').click();
+    workRow('Tidy manifest writer', element('.app-sidebar')).click();
     await settle();
     assert(browserHidden > shown, 'Picking something in the work list brings the app back');
     await until(() => window.location.hash === '#/workspaces/workspace/commits', 'The row opens its page');

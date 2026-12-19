@@ -13,7 +13,7 @@
  */
 import { shortSha } from '@shifting/ui/displayText';
 import type { AgendaTargetDto, TimelineEntry } from '../types';
-import { routeOf } from './RefChips';
+import { routeOf } from './storedThreads';
 
 // A diff can be missing while the discussion is already cached, or the other way around.
 async function cached<T>(read: () => Promise<T>): Promise<T | null> {

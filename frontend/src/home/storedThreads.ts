@@ -12,8 +12,10 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useState } from 'react';
-import type { AgendaTargetDto, PullRequestDetailDto, PullTimelineCommentDto } from '../types';
-import { routeOf } from './RefChips';
+import type { AgendaTargetDto, PullRequestDetailDto, PullRequestRoute, PullTimelineCommentDto } from '../types';
+
+/** Where a pull request's reads go: its account, or its workspace. */
+export const routeOf = (workspaceId?: string, accountId?: number): PullRequestRoute | undefined => accountId !== undefined ? { accountId } : workspaceId;
 
 export type StoredThread = PullRequestDetailDto['recentActivity'][number];
 

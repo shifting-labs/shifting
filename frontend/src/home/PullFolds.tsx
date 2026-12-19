@@ -21,8 +21,8 @@ import { useStoredPullRequest } from '../pulls/PullRequestStateIcon';
 import { AccountPullRequestScope, WorkspacePullRequestScope } from '../pulls/PullRequestWorkspace';
 import type { AgendaTargetDto, DiffFileDto, PullRequestDetailDto } from '../types';
 import { Fold, FoldEnd, Folds } from './Folds';
-import { routeOf, useStoredBrief } from './RefChips';
-import type { StoredThread } from './storedThreads';
+import { useStoredBrief } from './RefChips';
+import { routeOf, type StoredThread } from './storedThreads';
 import { DeskSlot } from './CommentDesk';
 import { useFold } from './foldState';
 

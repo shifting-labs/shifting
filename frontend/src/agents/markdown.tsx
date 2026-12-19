@@ -69,3 +69,8 @@ const AgentMarkdown = memo(function AgentMarkdown({ text, repository }: {
 export function renderMarkdown(text: string, repository?: string | null): React.ReactNode {
   return <AgentMarkdown text={text} repository={repository} />;
 }
+
+/** Agents write Markdown, but a card's headline is plain text: code keeps its characters, bold marks and link targets go, even where a clip cut a pair. */
+export function plainLine(text: string): string {
+  return text.split(/`([^`\n]+)`/).map((part, index) => index % 2 === 1 ? part : part.replace(/\*\*|\[([^\]\n]+)\]\([^)\s]+\)/g, (_, label?: string) => label ?? '')).join('');
+}

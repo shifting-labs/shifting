@@ -16,8 +16,8 @@ import { Check, ChevronDown, ChevronRight, FileSearch, Hourglass, Lightbulb, Loa
 import { plural } from '@shifting/ui/displayText';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { followAgentReview } from '../agents/agentConversations';
+import { plainLine } from '../agents/markdown';
 import { projectTranscript, type TranscriptTurn } from '../agents/transcript';
-import { plainLine } from '../assistant/Cards';
 import { IconButton } from '../cards/Card';
 import { zoomReference } from '../githubReference';
 import { pollVisible } from '../ide/pollVisible';

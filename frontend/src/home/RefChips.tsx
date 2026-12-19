@@ -27,7 +27,8 @@ import { ItemKey, ItemState } from './ItemKey';
 import { AccountPullRequestScope, WorkspacePullRequestScope } from '../pulls/PullRequestWorkspace';
 import ReferenceCard, { previewMarkdown, stateChip, useHoverCard } from '../ReferenceCard';
 import RepoAvatar from '../RepoAvatar';
-import type { AgendaItemDto, AgendaTargetDto, PullRequestDto, PullRequestRoute } from '../types';
+import type { AgendaItemDto, AgendaTargetDto, PullRequestDto } from '../types';
+import { routeOf } from './storedThreads';
 import { openTarget } from './TodayList';
 
 /** An item a card links to, kept as data so a finished row can draw it again after the card is gone. */
@@ -124,8 +125,6 @@ function RefChip({ item, onOpen }: { item: RefItem; onOpen: (ref: RefItem) => vo
 
 /** What a stored pull request's last detail read kept beyond its row; undefined while reading, null when no detail read stored it. */
 export type Brief = { body: string; changedFiles: number | null; commits: number | null };
-
-export const routeOf = (workspaceId?: string, accountId?: number): PullRequestRoute | undefined => accountId !== undefined ? { accountId } : workspaceId;
 
 /** Reads the brief from what is stored, so a card never reaches the host or marks the pull request viewed; a newer row reads it again. */
 export function useStoredBrief(repo: string, number: number, workspaceId: string | undefined, accountId: number | undefined, updatedAt: string | undefined) {

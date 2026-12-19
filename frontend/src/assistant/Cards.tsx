@@ -35,7 +35,7 @@ import { currentPlan, projectTranscript, type PlanStep, type TranscriptTurn } fr
 import { SourceIcon } from '../cards/Card';
 import { RuleSource, type RuleHistory } from '../cards/RuleSource';
 import { ConfirmDialog } from '../ConfirmDialog';
-import { renderMarkdown } from '../agents/markdown';
+import { plainLine, renderMarkdown } from '../agents/markdown';
 import { pollVisible } from '../ide/pollVisible';
 import { APPROVAL_NOTICE, ARTIFACT_NOTICE, DECIDE_NOTICE, NOTICE_ACTIONS, REPLIES_NOTICE, RULE_NOTICE, noticeLabel, type AppNotice } from '../notices/contracts';
 import { errorMessage } from '../errorMessage';
@@ -683,11 +683,6 @@ export function Choices({ options, label, value, recommended = 0, disabled, who 
       </button>;
     })}
   </div>;
-}
-
-/** Agents write Markdown, but a card's headline is plain text: code keeps its characters, bold marks and link targets go, even where a clip cut a pair. */
-export function plainLine(text: string): string {
-  return text.split(/`([^`\n]+)`/).map((part, index) => index % 2 === 1 ? part : part.replace(/\*\*|\[([^\]\n]+)\]\([^)\s]+\)/g, (_, label?: string) => label ?? '')).join('');
 }
 
 /**

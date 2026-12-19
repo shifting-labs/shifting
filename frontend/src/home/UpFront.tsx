@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { useRunningTasks } from '../agents/RunningTasks';
 import type { RunningTask } from '../agents/runningTaskModel';
-import { AnswerButtons, ApprovalCard, DeadlineTimer, HoldStatus, NoticeCard, StatePill, plainLine, useAnswer } from '../assistant/Cards';
+import { AnswerButtons, ApprovalCard, DeadlineTimer, HoldStatus, NoticeCard, StatePill, useAnswer } from '../assistant/Cards';
 import { ResultCard, type CardHost } from '../assistant/ResultCards';
 import { decisionOrder, waitingCards, type WaitingCard } from '../assistant/model';
 import { headMoved } from '../assistant/results';
@@ -42,7 +42,7 @@ import { isOwnWork, type WorkItem } from './work';
 import type { AttentionItem } from './attention';
 import { useAsk, useCardAsk } from './askInCard';
 import { focusComposer, useOpenComment } from './askTarget';
-import { renderMarkdown } from '../agents/markdown';
+import { plainLine, renderMarkdown } from '../agents/markdown';
 import { answeredIn, requireThreadSeen, saysSomething, threadOfComment, threadOfWords, threadSeen, threadStart, useStoredComments, useStoredThreads, type StoredThread } from './storedThreads';
 import { AI_DRAFT, YOU, dropWords, keepWords, useCommentWords, whoseWords, withWording } from './commentWords';
 import { ThreadDesk } from './ThreadDesk';
