@@ -625,7 +625,7 @@
   width: 100%;
   max-width: 1120px;
   margin: 0 auto;
-  padding: var(--space-7) var(--space-3-5) var(--space-16);
+  padding: var(--space-4) var(--space-3-5) var(--space-16);
   color: var(--foreground);
 }
 .pull-request-overview { max-width: 900px; padding: var(--space-6) var(--space-4) var(--space-16); }
@@ -712,7 +712,8 @@
 .pr-overview__head-branch button { width: 30px; height: auto; border-left: 1px solid var(--border); border-radius: 0 var(--radius-md) var(--radius-md) 0; }
 /* An issue's state, the size and shape of Slate's StateBadge. */
 .pr-state { display: inline-flex; height: 32px; flex: none; align-items: center; gap: var(--space-1); border-radius: var(--radius-full); background: var(--success); color: var(--success-foreground); padding: 0 var(--space-3); font-size: var(--ui-font-size); font-weight: 500; line-height: 1; white-space: nowrap; }
-.pr-overview__rule { height: 1px; margin: var(--space-3) 0; background: var(--border); }
+/* The chips under the rule are taller than their words, so the gaps beside them are smaller to look the same as the one above it. */
+.pr-overview__rule { height: 1px; margin: var(--space-3) 0 var(--space-1); background: var(--border); }
 
 .pr-meta { position: relative; z-index: 4; display: flex; min-height: 34px; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-4); }
 .pull-request-overview .pr-meta { margin-bottom: var(--space-5); }
@@ -1346,7 +1347,7 @@
 }
 
 @media (max-width: 760px) {
-  .pr-overview { padding: var(--space-5) var(--space-3-5) var(--space-12); }
+  .pr-overview { padding: var(--space-4) var(--space-3-5) var(--space-12); }
   .pr-overview__title h2,
   .pr-overview__title h1 { font-size: var(--font-size-xl); }
   .pr-overview__number { font-size: var(--font-size-xl); }
@@ -1368,19 +1369,18 @@
 
 :root :has(> .pull-request-overview) { background: var(--background); }
 /* 896px of content. Beside the comment index, an inner area scrolls and carries the padding instead. */
-:root .pull-request-overview:not(.review-comment-layout) { max-width: 936px; padding: var(--space-6) var(--space-5) var(--space-16); }
+:root .pull-request-overview:not(.review-comment-layout) { max-width: 936px; padding: var(--space-4) var(--space-5) var(--space-16); }
 :root .pull-request-overview > .review-comment-scroll > .review-comment-content { max-width: 964px; }
 
 /* ── Header ───────────────────────────────────────────────────────────────── */
 
 :root .pr-overview__title { align-items: flex-start; gap: var(--space-1) var(--space-3); }
-:root .pr-overview__title h1 { font-size: var(--font-size-h3); line-height: 32px; font-weight: var(--font-weight-semibold); overflow-wrap: anywhere; }
+:root .pr-overview__title h1 { padding-block: var(--space-0-5); font-size: var(--font-size-h4); line-height: 28px; font-weight: var(--font-weight-semibold); letter-spacing: -0.025em; overflow-wrap: anywhere; text-wrap: balance; }
 :root .pr-overview__number { gap: var(--space-1); font-size: var(--font-size-xl); font-weight: var(--font-weight-regular); }
-/* A pull request's page as Slate's PullRequestPage: a 28px title, balanced, its number after it in muted regular weight; its actions on the
+/* A pull request's page as Slate's PullRequestPage: the title, its number after it in muted regular weight; its actions on the
    same row; then the state line, which names who merges what into where, and where the work came from. */
-:root .pull-request-overview .pr-overview__title h1 { font-size: var(--font-size-pr-title); line-height: 36px; letter-spacing: -0.025em; text-wrap: balance; }
 .pr-title__number { color: var(--muted-foreground); font-weight: var(--font-weight-regular); }
-.pr-overview__actions { display: flex; flex: none; align-items: center; gap: var(--space-2); padding-top: var(--space-0-5); }
+.pr-overview__actions { display: flex; min-height: var(--control-height); flex: none; align-items: center; gap: var(--space-2); }
 .pr-overview__state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-3); color: var(--muted-foreground); font-size: var(--ui-font-size); }
 .pr-overview__state code { max-width: 440px; overflow: hidden; border-radius: var(--radius-md); background: var(--muted); color: var(--foreground); padding: var(--space-0-5) var(--space-1-5);
   font-family: var(--font-mono); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
@@ -1397,8 +1397,6 @@
 }
 .pr-overview__state .pr-overview__repo { height: 26px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--foreground); font: inherit; }
 @container pr-header (max-width: 640px) {
-  :root .pr-overview__title h1 { font-size: var(--font-size-h4); line-height: 28px; }
-  :root .pull-request-overview .pr-overview__title h1 { font-size: var(--font-size-h3); line-height: 32px; }
   .pr-overview__title { flex-wrap: wrap; }
   :is(.pr-overview__branches, .pr-overview__state) .pr-overview__repo > span:last-child {
     max-width: 25cqi;
@@ -1416,7 +1414,7 @@
 }
 /* The pencil hangs in space kept beside the title, so it never starts a line by itself. */
 :root .pr-title h1:has(.pr-title__edit) { padding-right: var(--space-10); }
-:root .pr-overview__title .pr-title__edit { margin: 0 calc(-1 * var(--space-10)) 0 var(--space-2); vertical-align: top; }
+:root .pr-overview__title .pr-title__edit { height: var(--control-height-sm); margin: 0 calc(-1 * var(--space-10)) 0 var(--space-2); vertical-align: top; }
 :root .pr-overview__title .pr-title-editor button { width: auto; }
 :root :is(.pr-overview__title, .pr-overview__number, .pr-overview__branches, .pr-overview__actions) button:not([data-slot], .is-primary):hover:not(:disabled) { background: var(--accent); }
 :root .pr-overview__branches { gap: var(--space-2); margin-top: var(--space-3); color: var(--muted-foreground); }
@@ -1439,7 +1437,7 @@
 /* ── Reviewers, assignees and labels ──────────────────────────────────────── */
 
 /* Each divider sits left of its group, so the clip hides it where the group starts a line. The open sides leave room for the pickers. */
-:root .pr-meta { gap: var(--space-1) var(--space-6); margin-bottom: var(--space-3); clip-path: inset(-8px -100vw -100vh -8px); }
+:root .pr-meta { gap: var(--space-1) var(--space-6); margin-bottom: var(--space-1); clip-path: inset(-8px -100vw -100vh -8px); }
 :root .pr-meta__picker + .pr-meta__picker::before {
   position: absolute;
   top: 50%;
@@ -1665,7 +1663,6 @@
 /* An issue form's sections are h3s, so they get h2's look. */
 :root .slate-prose .markdown-body :is(h1, h2),
 :root .issue-overview .pr-description .markdown-body h3 { margin: var(--space-5) 0 var(--space-3); border-bottom: 1px solid var(--border); padding-bottom: var(--space-2); font-size: var(--font-size-h4); font-weight: var(--font-weight-semibold); line-height: 28px; }
-:root .slate-prose .markdown-body h1 { border: 0; padding: 0; font-size: var(--font-size-h3); line-height: 32px; }
 :root .slate-prose .markdown-body h3 { margin: var(--space-4) 0 var(--space-2); font-size: var(--font-size-title); font-weight: var(--font-weight-semibold); line-height: 24px; }
 :root .slate-prose .markdown-body :is(h4, h5, h6) { margin: var(--space-4) 0 var(--space-2); font-size: var(--ui-font-size); font-weight: 600; line-height: 20px; }
 :root .slate-prose .markdown-body p { margin: 0 0 var(--space-3); }

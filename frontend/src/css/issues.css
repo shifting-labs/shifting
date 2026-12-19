@@ -23,7 +23,7 @@
 
 .issues-detail .pull-detail__toolbar { justify-content: flex-end; }
 .issues-page--pane > .issues-detail { flex: 1; }
-.pr-overview.issue-overview { max-width: 1120px; padding: var(--space-6) var(--space-6) var(--space-14); }
+.pr-overview.issue-overview { max-width: 1120px; padding: var(--space-4) var(--space-6) var(--space-14); }
 .issue-overview .pr-overview__branches strong { color: var(--foreground); font-weight: 500; }
 .issue-overview .pr-state svg { width: 16px; height: 16px; }
 .issue-overview .pr-state.is-closed { background: var(--merged); }

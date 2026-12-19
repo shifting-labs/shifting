@@ -427,7 +427,7 @@
 
 .setw-pair-code {
   font-family: var(--font-mono);
-  font-size: var(--font-size-pr-title);
+  font-size: var(--font-size-pair-code);
   font-weight: 600;
   letter-spacing: 0.18em;
   font-variant-numeric: tabular-nums;

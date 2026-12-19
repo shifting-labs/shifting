@@ -193,8 +193,8 @@
   --space-24: 96px;
   --space-32: 128px;
   --radius-full: 9999px;
-  /* Slate's h4 and h3; the pull request title is 28px. */
+  /* Slate's h4 and h3; a pairing code is 28px. */
   --font-size-h4: 20px;
   --font-size-h3: 24px;
-  --font-size-pr-title: 28px;
+  --font-size-pair-code: 28px;
 }

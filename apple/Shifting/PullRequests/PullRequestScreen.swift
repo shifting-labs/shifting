@@ -336,16 +336,16 @@ struct PullRequestScreen: View {
   private func header(_ detail: ReadPullRequestDetail, mac: MacBadge) -> some View {
     let pull = current(detail)
     let facts = detail.facts
-    // The repository, a large title with its number, the state, the branches, then who opened it. Nothing slides sideways: long
+    // The repository, the title with its number, the state, the branches, then who opened it. Nothing slides sideways: long
     // branch names shorten in the middle, and when both are long the head takes its own line.
     return VStack(alignment: .leading, spacing: 12) {
       HStack(spacing: 8) {
         Avatar(repository: request.repository, size: 24)
         Text(request.repository).slateText(.muted).foregroundStyle(Slate.mutedForeground).lineLimit(1)
       }
-      (Text(MarkdownView.slate(MarkdownView.title(detail.title), .h3))
-        + Text(verbatim: " #\(request.number)").font(SlateText.h3.weight(.light).font).foregroundColor(Slate.mutedForeground))
-        .slateText(.h3).foregroundStyle(Slate.foreground)
+      (Text(MarkdownView.slate(MarkdownView.title(detail.title), .h4))
+        + Text(verbatim: " #\(request.number)").font(SlateText.h4.weight(.light).font).foregroundColor(Slate.mutedForeground))
+        .slateText(.h4).foregroundStyle(Slate.foreground)
       FlowRow(spacing: 8, lineSpacing: 8) {
         StateBadge(pull: pull)
         if detail.baseRef != nil || detail.headRef != nil {

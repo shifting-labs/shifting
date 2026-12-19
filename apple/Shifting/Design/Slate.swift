@@ -119,7 +119,6 @@ struct SlateText {
   let relativeTo: Font.TextStyle
 
   static let h2 = SlateText(size: 30, line: 36, weight: .semibold, tracking: -25, relativeTo: .title)
-  static let h3 = SlateText(size: 24, line: 32, weight: .semibold, tracking: -25, relativeTo: .title2)
   static let h4 = SlateText(size: 20, line: 28, weight: .semibold, tracking: -25, relativeTo: .title3)
   static let p = SlateText(size: 16, line: 28, relativeTo: .body)
   static let ui = SlateText(size: 14, line: 20, weight: .medium, relativeTo: .subheadline)

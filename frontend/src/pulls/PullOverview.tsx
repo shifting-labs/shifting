@@ -203,7 +203,7 @@ export default function PullOverview({ pr, detail, numberInHeader = false, contr
         <PullSplitMarks workspaceId={workspaceId} repo={detail.repo} number={detail.number} />
       </section>
 
-      <Separator className="my-6" />
+      <Separator className="pr-overview__rule" />
       <PullMetadata detail={detail} contributorsWorkspaceId={contributorsWorkspaceId} onDetailUpdate={onDetailUpdate} />
       {detail.unavailableSections.length > 0 && (
         <div className="pr-unavailable" role="status">

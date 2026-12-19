@@ -144,13 +144,11 @@ struct MarkdownView: View {
     style == .conversation ? .muted : .p
   }
 
-  /// Slate's Prose headings; a conversation's stay as small as its words.
+  /// Slate's Prose headings, none larger than a page's title; a conversation's stay as small as its words.
   private func heading(_ level: Int) -> SlateText {
     guard style != .conversation else { return .ui }
     return switch level {
-    case 1: .h2
-    case 2: .h3
-    case 3: .h4
+    case 1, 2: .h4
     default: SlateText(size: 16, line: 24, weight: .semibold, relativeTo: .headline)
     }
   }
