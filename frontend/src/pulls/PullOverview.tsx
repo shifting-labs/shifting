@@ -24,7 +24,7 @@ import type { TaskDiscussionDto } from '../agents/discussions/contracts';
 import { PullSplitMarks } from '../agents/LinkedWorkspaceWork';
 import CopyLinkButton from '@shifting/ui/CopyLinkButton';
 import { parseUnifiedDiff, type DiffRow } from '../diffParse';
-import { openActivityLink, openWebLink, zoomReference } from '../githubReference';
+import { openActivityLink, openWebLink, parseGitHubReference, zoomReference } from '../githubReference';
 import { taskInputs, useAgentTask } from '../agents/lineage';
 import { pullRequestAttentionKey } from '../home/attention';
 import { recordAttentionAction } from '../home/useAttentionVisit';
@@ -51,7 +51,8 @@ import CodeExcerpt, { type ReviewCommentLine } from './CodeExcerpt';
 import LocalReviewThreadCard from './local-review/LocalReviewThreadCard';
 import type { LocalReviewThreadDto, LocalReviewThreads } from './local-review/types';
 import MergeQueueRemoval from './MergeQueueRemoval';
-import MarkdownBody, { GitHubReferenceLink, linkIssueNumbers, toggleMarkdownTask, type SuggestionBase } from './MarkdownBody';
+import MarkdownBody, { GitHubReferenceLink, linkIssueNumbers, loadPreview, referenceCardItem, toggleMarkdownTask, type SuggestionBase } from './MarkdownBody';
+import type { ReferenceCardItem } from '../ReferenceCard';
 import MarkdownEditor, { MarkdownTabs } from './MarkdownEditor';
 import { displayActor } from './model';
 import type { ConflictFixTarget } from './ConflictFix';
@@ -302,6 +303,24 @@ export function useDraftToggle(detail: PullRequestDetailDto, onDetailUpdate: Pul
 /** Fixes #12, Closes #3: the issues a description says it closes, as GitHub reads them. */
 const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b/gi;
 
+/** What each linked issue is called and whether it is open, by its link. The description's own links to them share the same reads. */
+function useLinkedIssues(hrefs: string[]): Partial<Record<string, ReferenceCardItem>> {
+  const [issues, setIssues] = useState<Partial<Record<string, ReferenceCardItem>>>({});
+  const key = hrefs.join(' ');
+  useEffect(() => {
+    let live = true;
+    for (const href of key.split(' ')) {
+      const reference = parseGitHubReference(href);
+      if (reference === null) continue;
+      void loadPreview(reference).then(preview => {
+        if (live && preview !== null) setIssues(current => ({ ...current, [href]: referenceCardItem(reference, preview) }));
+      });
+    }
+    return () => { live = false; };
+  }, [key]);
+  return issues;
+}
+
 /**
  * Where the pull request came from and what made it, as Slate's lineage strip: the issues it closes and what started its task, then the
  * task, or the author for a person's own pull request, then this pull request.
@@ -312,10 +331,16 @@ function PullLineage({ pr, detail, developer, state }: { pr: PullRequestDto; det
   const url = detail.htmlUrl ?? pr.htmlUrl;
   const started = task === null ? [] : taskInputs(task);
   const closes = [...new Set([...(detail.body ?? '').matchAll(CLOSES)].map(match => Number(match[1])))]
-    .filter(number => !started.some(input => input.label === `#${number}`));
+    .filter(number => !started.some(input => input.label === `#${number}`))
+    .map(number => ({ number, href: url.replace(/\/pull\/\d+.*$/, `/issues/${number}`) }));
+  const issues = useLinkedIssues(closes.map(({ href }) => href));
   const inputs: WorkLineageNode[] = [
-    ...closes.map(number => ({ kind: 'issue' as const, label: `#${number}`, preview: { opens: 'Opens the issue' },
-      onOpen: () => { void openActivityLink(url.replace(/\/pull\/\d+.*$/, `/issues/${number}`)); } })),
+    ...closes.map(({ number, href }) => {
+      const issue = issues[href];
+      return { kind: 'issue' as const, label: `#${number}`, title: issue?.title,
+        preview: { status: issue?.chip?.label, title: issue?.title, meta: detail.repo, opens: 'Opens the issue' },
+        onOpen: () => { void openActivityLink(href); } };
+    }),
     ...started,
   ];
   if (inputs.length === 0 && task === null) return null;

@@ -28,6 +28,7 @@ it.each([
   ['loads each picker and sends only the edited metadata field', 'runPickerLoading'],
   ['retains successful reviewer changes when a later request fails', 'runPartialFailure'],
   ['guards pending saves and isolates completion after navigating to another PR', 'runPendingSave'],
+  ['names the issue a description closes in the lineage strip and its hover card', 'runLinkedIssue'],
 ])('%s in Chromium', async (_name, scenario) => {
   const result = await fixture.run<string>({
     body: `const results = await window.webContents.executeJavaScript('MetadataPickerTests.${scenario}()');`,

@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { flushSync } from 'react-dom';
-import { assert, button, changeInput, element, settle } from '../../fixtures/harness';
+import { assert, button, changeInput, element, settle, until } from '../../fixtures/harness';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import type { Bridge, PullRequestDetailDto } from '../../types';
 import PullOverview from '../PullOverview';
@@ -226,6 +226,31 @@ export async function runPendingSave(): Promise<string> {
     await f.open('reviewers');
     assert(f.option('carol').getAttribute('aria-selected') === 'false' && button('Save changes', f.host).disabled,
       'Another pull request must open with its own saved selection');
+    return 'Passed';
+  }
+  finally { f.dispose(); }
+}
+
+export async function runLinkedIssue(): Promise<string> {
+  let reads = 0;
+  const f = mount(0, false, {
+    listWorkspaces: async () => [],
+    fetchGitHubIssuePreview: async (_owner, _repo, number) => {
+      reads++;
+      return { title: `Wrong rows from issue ${number}`, body: 'Steps', author: 'carol', labels: [], updatedAt: '2026-09-21T00:00:00Z', state: 'closed', pullRequest: false,
+        htmlUrl: `https://github.com/owner/repo/issues/${number}`, authorAvatarUrl: '' };
+    },
+  });
+  try {
+    f.refresh(value => ({ ...value, body: 'Fixes #7' }));
+    const chip = element<HTMLElement>('.pr-overview__lineage .slate-lin-chip', f.host);
+    assert(chip.textContent === '#7', 'The issue must show by its number until its title is read');
+    await until(() => chip.textContent === '#7Wrong rows from issue 7', 'The linked issue must show its title');
+    assert(reads === 1, `The strip and the description must share one read, not ${reads}`);
+    chip.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    await until(() => f.host.querySelector('.slate-lin-card') !== null, 'The hover card must open');
+    const card = element('.slate-lin-card', f.host).textContent ?? '';
+    assert(['Closed', 'Wrong rows from issue 7', f.detail().repo].every(part => card.includes(part)), `The hover card must say what the issue is: ${card}`);
     return 'Passed';
   }
   finally { f.dispose(); }

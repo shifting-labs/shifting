@@ -828,7 +828,7 @@ function referenceKey(reference: GitHubReference): string {
 }
 
 /** Share concurrent reads, but let the next hover see changes made since the last one. */
-function loadPreview(reference: GitHubReference): Promise<ReferencePreview | null> {
+export function loadPreview(reference: GitHubReference): Promise<ReferencePreview | null> {
   const key = referenceKey(reference);
   const request = once(previewRequests, key, () => resolveGitHubReference(reference));
   void request.then(() => { if (previewRequests.get(key) === request) previewRequests.delete(key); });
