@@ -141,8 +141,9 @@ describe('Working sidebar', () => {
     const review: RunningTask = { ...task, id: 'review', targetId: 'review', kind: 'REVIEW', title: 'Review: Retry stale snapshot reads', pullRequestNumber: 812 };
     const marked = (html: string) => ids(html).filter(id => /data-selected=""|aria-current="page"/.test(row(html, id)));
     expect(marked(nav([opened, review]))).toEqual([]);
-    expect(marked(nav([opened, review], 'task:one'))).toEqual(['task:one']);
-    expect(marked(nav([opened, review], 'review:review'))).toEqual(['task:review']);
+    // An open task marks its pull request's row too, and its own chip says which task it is.
+    expect(marked(nav([opened, review], 'task:one'))).toEqual(['working:pr:ws-1:owner/repo#812', 'task:one']);
+    expect(marked(nav([opened, review], 'review:review'))).toEqual(['working:pr:ws-1:owner/repo#812', 'task:review']);
     expect(marked(nav([opened, review], 'pr:owner/repo#812'))).toEqual(['working:pr:ws-1:owner/repo#812']);
     expect(row(nav([opened, review], 'task:one'), 'task:one')).toContain('aria-current="page"');
   });

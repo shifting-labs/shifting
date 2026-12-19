@@ -567,7 +567,7 @@ and the Slate design system:
 
 - `frontend/src/css/tokens.css` holds its tokens. Use them for every color,
   font, corner, and shadow instead of writing values. Accent green is only for
-  links, the AI mark, and keyboard focus.
+  links, the AI mark, keyboard focus, and the open task's chip in the work list.
 - `@shifting/ui/slate` holds its components: shadcn/ui's, styled with Tailwind,
   and Slate's own. Use one before styling an element of your own, and write
   page layout in plain CSS.

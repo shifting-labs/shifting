@@ -140,7 +140,9 @@ export function WorkItem({ item, density = 'detailed', showRepo = true, nested =
   if (item.note) meta.push(<span key="o">{item.note}</span>);
   const chips = compact ? [] : item.tasks ?? [];
   const children = compact ? [] : item.children ?? [];
-  return <li className="slate-witem" data-id={item.id} data-density={compact ? 'compact' : 'detailed'} data-selected={item.selected ? '' : undefined}>
+  // An open task marks its whole row, and its chip says which task it is.
+  const marked = item.selected || item.tasks?.some(task => task.selected);
+  return <li className="slate-witem" data-id={item.id} data-density={compact ? 'compact' : 'detailed'} data-selected={marked ? '' : undefined}>
     <div className="slate-witem-row" data-chips={chips.length > 0 ? '' : undefined} style={chips.length > 0 ? { '--chips': chips.length } as CSSProperties : undefined}>
       <RowLink href={item.href} onSelect={onSelect && (() => onSelect(item))} className="slate-witem-main" current={item.selected}>
         <span className="slate-witem-icon" data-tone={tone} role="img" aria-label={item.kind === 'pr' ? `${item.state ?? 'open'} pull request` : OTHER[item.kind][1]}><Icon /></span>
