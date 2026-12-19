@@ -119,7 +119,9 @@ describe('Working sidebar', () => {
     expect(ids(html)).toEqual(['working:pr:ws-1:owner/repo#812', 'task:one', 'task:review']);
     const pull = row(html, 'working:pr:ws-1:owner/repo#812');
     expect(pull).toContain('aria-label="open pull request"');
-    expect(pull).toContain('<span class="slate-witem-text">Retry stale snapshot reads</span>');
+    // The light runs through its title while any of its tasks does.
+    expect(pull).toContain('<span class="slate-witem-text slate-shimmer">Retry stale snapshot reads</span>');
+    expect(nav([{ ...opened, status: 'COMPLETED' }, review])).not.toContain('slate-shimmer');
     // Your own pull request names what started the work.
     expect(pull).toMatch(/repo<\/span><span>#812<\/span><span class="slate-witem-input" title="Started from #31">/);
     expect(row(html, 'task:one')).toMatch(/^data-id="task:one" class="slate-wchip" title="Dev · Fix the connector · Running"/);
