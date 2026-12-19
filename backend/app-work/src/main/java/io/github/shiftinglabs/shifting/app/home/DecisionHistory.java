@@ -77,7 +77,14 @@ public class DecisionHistory
         this.reviews = requireNonNull(reviews, "reviews is null");
     }
 
-    public record Entry(String id, Instant at, String label, String text, Optional<String> taskId) {}
+    /** `reviewId` is the private review the entry is the result of, whose comments a card can open. */
+    public record Entry(String id, Instant at, String label, String text, Optional<String> taskId, Optional<String> reviewId)
+    {
+        public Entry(String id, Instant at, String label, String text, Optional<String> taskId)
+        {
+            this(id, at, label, text, taskId, Optional.empty());
+        }
+    }
 
     /** A PR may have had several tasks. A task may already have a private review when it opens its first PR. */
     public List<Entry> read(String work, Optional<String> workspaceId, Set<String> taskIds, Set<String> reviewIds)
@@ -240,7 +247,7 @@ public class DecisionHistory
             String text = findings.stream().filter(finding -> finding.runId().equals(run.id())).map(ReviewFinding::title).collect(joining("\n"));
             String verdict = text.isEmpty() ? "No new findings." : text;
             String coverage = run.coverage().filter(found -> !found.complete()).map(_ -> " Coverage is incomplete.").orElse("");
-            entries.add(new Entry(id, run.endedAt().orElseThrow(), "Review finished", run.outcome().orElse(verdict) + coverage, task));
+            entries.add(new Entry(id, run.endedAt().orElseThrow(), "Review finished", run.outcome().orElse(verdict) + coverage, task, Optional.of(review.id())));
         }
         for (ReviewMessage message : reviews.listMessages(review.id())) {
             String label = message.author() == ReviewMessage.Author.USER ? "You asked privately" : message.developerTaskId().isPresent() ? "Dev agent" : "Reviewer";

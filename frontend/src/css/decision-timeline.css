@@ -12,29 +12,43 @@
  * limitations under the License.
  */
 .decision-history__list .home-fold__label { display: block; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.decision-context {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: 0;
-  padding-left: var(--space-3);
-  border-left: 2px solid var(--border);
-  font: var(--control-font);
-  overflow-wrap: anywhere;
-}
-.decision-context dt { color: var(--muted-foreground); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
-.decision-context dd { margin: 0; }
-/* Slate's Timeline draws the rail; long words and links still wrap inside it. */
+/* Slate's Timeline draws the rail; long words and links still wrap inside it. What happened is read in full, so all of it is in the text color. */
 .decision-timeline { overflow-wrap: anywhere; }
+.decision-timeline :is(.slate-tl-text, .slate-tl-time, .slate-tl-sha, .lrc-message__head, .lrc__title code, .slate-qctx-what, .slate-qctx-time) { color: var(--foreground); }
 /* Who did it leads the sentence with their picture, or an agent's robot. */
-.decision-timeline .slate-tl-actor > .avatar, .decision-timeline__bot { margin-right: var(--space-1-5); vertical-align: top; }
+.decision-timeline .slate-tl-actor > .avatar, .decision-timeline__bot { margin-right: var(--space-2); }
+.decision-timeline .slate-tl-actor > :is(.avatar, .user-avatar-trigger), .decision-timeline__bot { vertical-align: top; }
 .decision-timeline__bot { display: inline-flex; width: 20px; height: 20px; align-items: center; justify-content: center; border-radius: var(--radius-full); background: var(--muted);
   color: var(--foreground); }
 .decision-timeline__bot > svg { width: 14px; height: 14px; }
 .decision-timeline__steps { display: grid; justify-items: start; gap: var(--space-1); }
-.decision-context p { margin: 0; white-space: pre-wrap; }
-.decision-context summary { min-height: var(--control-height-sm); color: var(--muted-foreground); line-height: var(--control-height-sm); cursor: pointer; }
-.decision-context summary:hover { color: var(--foreground); }
-.decision-context summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
-.decision-context details[open] summary { font-size: 0; }
-.decision-context details[open] summary::after { content: 'Show less'; font-size: var(--font-size-sm); }
+
+/* The pull request's events look as on its page, beside the rail: a comment or a thread starts where the words do. */
+.activity-cards::before { top: 0; }
+.activity-cards > .slate-tl-body { grid-column: 2; }
+.activity-cards > .slate-tl-body, .activity-cards__list { display: flex; min-width: 0; flex-direction: column; gap: var(--space-2-5); }
+.decision-timeline .lrc { margin-left: 0; }
+.activity-review { margin-top: var(--space-2-5); }
+.activity-cards__list .slate-tl-quote-text > .markdown-body { padding: 0; }
+/* A description's headings are its sections here, not a page's. */
+.activity-cards__list .slate-tl-quote-text > .markdown-body :is(h1, h2, h3, h4) { margin: var(--space-2) 0 var(--space-1); padding: 0; border: 0; font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); line-height: 20px; }
+.activity-cards__list .slate-tl-quote-text > .markdown-body > :first-child { margin-top: 0; }
+.activity-thread { min-width: 0; outline: none; }
+/* A name in a card's head is green and opens the person's profile; the user's own reads as You. Its activity writes names as a timeline does. */
+.person-login { font-weight: inherit; }
+.person-login:not(.is-you) { color: var(--brand-text); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+:is(.user-name-trigger, .user-avatar-trigger):hover > .person-login { text-decoration-thickness: 2px; }
+/* What the pull request holds, after who opened it; the count of files lists them. */
+.opened-size > button { padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; cursor: pointer; }
+.opened-size > button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.opened-size > button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+/* What only the user sees, among what everyone does. */
+.only-you { display: inline-flex; height: 20px; align-items: center; color: var(--muted-foreground); }
+
+/* A thread that shows at a later reply, or in the request, leaves this line at its place. */
+.moved-thread { display: flex; width: 100%; min-height: 32px; align-items: center; gap: var(--space-2-5); padding: var(--space-1) var(--space-3-5); border: 1px dashed var(--border);
+  border-radius: var(--radius-xl); background: transparent; color: var(--foreground); font: inherit; font-size: var(--font-size-sm); text-align: left; cursor: pointer; }
+.moved-thread:hover { background: var(--accent); }
+.moved-thread:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.moved-thread > code { min-width: 0; flex: 1; overflow: hidden; font-family: var(--font-mono); font-size: var(--code-font-size); text-overflow: ellipsis; white-space: nowrap; }
+.moved-thread > span { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); }

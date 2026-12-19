@@ -135,7 +135,7 @@ class TestDecisionTimelines
                 new Entry("comment", comment.at(), "Comment", "Another case?", Optional.empty()),
                 answer,
                 request,
-                new Entry("verdict", NOW, "Review", "One finding", Optional.of(reviewer)));
+                new Entry("verdict", NOW, "Review", "One finding", Optional.of(reviewer), Optional.of("review")));
     }
 
     @Test

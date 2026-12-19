@@ -44,7 +44,6 @@ import io.github.shiftinglabs.shifting.core.domain.PrCommitLine;
 import io.github.shiftinglabs.shifting.core.domain.PrDetailFreshness;
 import io.github.shiftinglabs.shifting.core.domain.PrRawDetail;
 import io.github.shiftinglabs.shifting.core.domain.PrReviewState;
-import io.github.shiftinglabs.shifting.core.domain.PrTimelineComment;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
 import io.github.shiftinglabs.shifting.core.domain.PrViewState;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
@@ -321,36 +320,10 @@ public class PullRequestService
         return findStoredDetail(route).map(PullRequestBrief::of);
     }
 
-    /** The review threads a detail read stored, each with the code it was left on, without contacting the provider. */
-    public List<PullRequestDetail.ActivityItem> findStoredReviewThreads(PullRequestRead route)
+    /** The pull request's activity as a detail read stored it, as on the pull request's page, without contacting the provider. */
+    public List<PullRequestDetail.ActivityItem> findStoredActivity(PullRequestRead route)
     {
-        return findStoredDetail(route)
-                .map(detail -> PullRequestDetailMapper.toActivityItems(detail.timeline().stream()
-                        .filter(event -> "review_thread".equals(event.event()))
-                        .collect(toImmutableList())))
-                .orElse(ImmutableList.of());
-    }
-
-    /**
-     * The words left on the pull request itself, comments and the reviews that say something or started a review thread, as a detail read
-     * stored them, without contacting the provider. A review that only started threads heads them, as on the pull request's page.
-     */
-    public List<PullRequestDetail.ActivityItem> findStoredComments(PullRequestRead route)
-    {
-        return findStoredDetail(route)
-                .map(detail -> {
-                    Set<Long> startedThreads = detail.timeline().stream()
-                            .filter(event -> "review_thread".equals(event.event()))
-                            .flatMap(event -> event.payload().comments().stream().findFirst().stream())
-                            .map(PrTimelineComment::reviewId)
-                            .filter(Objects::nonNull)
-                            .collect(toImmutableSet());
-                    return PullRequestDetailMapper.toActivityItems(detail.timeline().stream()
-                            .filter(event -> "commented".equals(event.event()) || "reviewed".equals(event.event())
-                                    && (event.body() != null && !event.body().isBlank() || startedThreads.contains(event.remoteId())))
-                            .collect(toImmutableList()));
-                })
-                .orElse(ImmutableList.of());
+        return findStoredDetail(route).map(detail -> PullRequestDetailMapper.toActivityItems(detail.timeline())).orElse(ImmutableList.of());
     }
 
     /** Reads cached avatar URLs without loading full details or contacting the provider. */

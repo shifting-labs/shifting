@@ -18,8 +18,11 @@ import { CircleQuestionMark, FileDiff, GitPullRequest, ListChecks } from 'lucide
 import { NoticeCard } from '../assistant/Cards';
 import type { ResultDigest } from '../assistant/results';
 import type { AppNotice } from '../notices/contracts';
-import { requestRows, waitedEvents } from './DecisionTimeline';
-import { AnswerField, DecisionHead, withPeople } from './HomeCard';
+import { pr, timelineActivity, timelineComment } from '../pulls/fixtures/pullRequest';
+import { requestRows, type TimelineRow } from './DecisionTimeline';
+import { waitedEvents } from './PullActivity';
+import { pullEvents } from './pullTimeline';
+import { AnswerField, DecisionHead, beyondAsk, firstWords, withPeople } from './HomeCard';
 import { HoldContext } from './hold';
 import { toolWords } from './taskActivity';
 import { stepTime } from './today';
@@ -60,7 +63,7 @@ describe('The decision card', () => {
 
   it('says what it needs from the Assistant’s read, and keeps the agent’s words for the end of its context', () => {
     const html = words(onHome(['Bring in the commits']));
-    expect(html).toContain('Needs you To agree it brings those commits in first.');
+    expect(html).toContain('To agree it brings those commits in first.');
     expect(html).toMatch(/Its last message .* Publication was refused: the branch moved\./);
     expect(html).not.toContain('Why it’s asking');
   });
@@ -69,16 +72,56 @@ describe('The decision card', () => {
 describe('A decision card’s shared parts', () => {
   it('marks the user’s own pull request with a you-mark on its icon, and names no kind in words', () => {
     const head = (yours: boolean) => renderToStaticMarkup(<DecisionHead mark={GitPullRequest} kind="Pull request" yours={yours} title="Keep the review draft"
-      ask={{ icon: FileDiff, tone: 'needs', text: 'riley requested changes' }} needs="A fix, or a reply that says why not." />);
+      ask={{ icon: FileDiff, tone: 'needs', text: 'riley requested changes' }} needs="Fix it, or reply with why not." />);
     const own = head(true);
     expect(own).toContain('role="img" aria-label="Your pull request" title="Your pull request"');
     expect(own).toContain('decision-card__yours');
-    expect(words(own)).toBe('Keep the review draft riley requested changes Needs you A fix, or a reply that says why not.');
+    expect(words(own)).toMatch(/^Keep the review draft riley requested changes \. Fix it, or reply with why not\./);
     const theirs = head(false);
     expect(theirs).toContain('aria-label="Pull request"');
     expect(theirs).not.toContain('decision-card__yours');
     expect(renderToStaticMarkup(<DecisionHead mark={ListChecks} kind="Task" title="Cache manifests" ask={{ icon: CircleQuestionMark, tone: 'needs', text: 'Which key?' }} />))
-      .not.toContain('Needs you');
+      .not.toContain('decision-card__rest');
+  });
+
+  it('says what the ask already said only once', () => {
+    const ask = 'Shifting refused to publish a1b2c3d to #58.';
+    expect(beyondAsk(ask, 'Shifting refused to publish `a1b2c3d` to #58. Its branch showed `e0d6b5f` just before. Nobody knows why.'))
+      .toBe('Its branch showed `e0d6b5f` just before. Nobody knows why.');
+    expect(beyondAsk(ask, 'Shifting refused to publish `a1b2c3d` to #58')).toBe('');
+    expect(beyondAsk(ask, 'Agree that it brings the commits in first.')).toBe('Agree that it brings the commits in first.');
+    const html = renderToStaticMarkup(<DecisionHead mark={ListChecks} kind="Task" title="Cache manifests" needs="Which key? The branch showed `e0d6b5f`; sam saw it."
+      people={['sam']} ask={{ icon: CircleQuestionMark, tone: 'needs', text: 'Which key?' }} />);
+    expect(html).toContain('<span class="decision-card__question">Which key?</span> <span class="decision-card__rest">The branch showed <code>e0d6b5f</code>; <span class="person-name">sam</span> saw it.</span>');
+  });
+
+  it('keeps the title with its arrow, and the ask under it, for the top of the window', () => {
+    const html = renderToStaticMarkup(<DecisionHead mark={ListChecks} kind="Task" title="Cache manifests" facts="asked 2h ago" needs="Both work." open={{ label: 'Open task', run: () => {} }}
+      ask={{ icon: CircleQuestionMark, tone: 'needs', text: 'Which key?' }} />);
+    const bar = html.slice(html.indexOf('decision-card__bar'));
+    expect(words(`<div class="${bar}`)).toBe('Cache manifests Which key? Both work.');
+    expect(bar).toContain('aria-label="Open task"');
+  });
+
+  it('cuts a long ask there at about 100 words, with the rest a click away', () => {
+    const bar = (ask: number, needs: number) => {
+      const html = renderToStaticMarkup(<DecisionHead mark={ListChecks} kind="Task" title="Cache manifests" needs={needs === 0 ? undefined : `${'more '.repeat(needs - 1)}end.`}
+        ask={{ icon: CircleQuestionMark, tone: 'needs', text: `${'word '.repeat(ask - 1)}last.` }} />);
+      const shown = words(`<div class="${html.slice(html.indexOf('decision-card__bar'))}`);
+      return { count: shown.replace('Cache manifests', '').replace('Show all', '').trim().split(/\s+/).length, link: shown.endsWith('Show all'), shown };
+    };
+    expect(bar(40, 30)).toMatchObject({ count: 70, link: false });
+    // A few words over are shown rather than a link for them.
+    expect(bar(60, 48)).toMatchObject({ count: 108, link: false });
+    expect(bar(60, 90)).toMatchObject({ count: 100, link: true });
+    expect(bar(150, 20)).toMatchObject({ count: 100, link: true });
+    expect(bar(150, 20).shown).toContain('word… Show all');
+  });
+
+  it('cuts words without leaving half a code span', () => {
+    expect(firstWords('Keep `a b c` whole', 4)).toBe('Keep `a b c`…');
+    expect(firstWords('Keep `a b c` whole', 3)).toBe('Keep a b…');
+    expect(firstWords('Short enough', 2)).toBe('Short enough');
   });
 
   it('draws the people the words name as people, never the user', () => {
@@ -109,34 +152,35 @@ describe('The question’s context', () => {
     expect(stepTime('2026-12-18T18:37:00', now)).toBe('Dec 18 · 18:37');
   });
 
-  it('lists what others did while it waited, oldest first, with their words and commits under each', () => {
-    const rows = [
-      { id: 'pull:commented:1', at: '2026-12-18T18:00:00Z', label: 'sam · Comment', text: 'Before it asked.' },
-      { id: 'pull:commented:2', at: '2026-12-18T20:05:00Z', label: 'sam · Comment', text: 'Could the retry **wait** for my test?' },
-      { id: 'pull:commit:c9d0e1f', at: '2026-12-19T18:16:00Z', label: 'riley · Commit c9d0e1f', text: 'Test a delete and reinsert\n\nbody' },
-    ];
-    const events = waitedEvents(rows, question.occurredAt, 'owner/repository');
-    // People are named as people: green and underlined.
-    expect(events.map(event => [renderToStaticMarkup(<>{event.actor}</>), event.action]))
-      .toEqual([['<span class="person-name">sam</span>', 'commented'], ['<span class="person-name">riley</span>', 'committed']]);
-    const html = words(renderToStaticMarkup(<QuestionContext since={{ title: 'On #1663 while it waited', events }} />));
-    expect(html).toMatch(/sam commented Could the retry wait for my test\? .*riley committed c9d0e1f Test a delete and reinsert$/);
-    expect(renderToStaticMarkup(<QuestionContext since={{ title: 'On #1663 while it waited', events }} />)).toContain('<strong>wait</strong>');
+  it('lists what others did while it waited, oldest first, with their words, commits and threads under each', () => {
+    const comment = (remoteId: number, at: string, body: string) => timelineActivity({ actor: 'sam', eventType: 'commented', timestamp: at, remoteId, body });
+    const thread = timelineActivity({ actor: 'riley', timestamp: '2026-12-18T17:00:00Z', remoteId: 60 }, { path: 'src/key.ts', line: 4, comments: [
+      timelineComment({ remoteId: 60, actor: 'riley', timestamp: '2026-12-18T17:00:00Z', body: 'Which key?' }),
+      timelineComment({ remoteId: 61, actor: 'sam', timestamp: '2026-12-19T19:00:00Z', inReplyToId: 60, body: 'The content hash.' })] });
+    const activity = [thread, comment(1, '2026-12-18T18:00:00Z', 'Before it asked.'), comment(2, '2026-12-18T20:05:00Z', 'Could the retry **wait** for my test?'),
+      timelineActivity({ actor: 'riley', eventType: 'committed', timestamp: '2026-12-19T18:16:00Z', remoteId: null },
+        { commitSha: 'c9d0e1f2a3b4', commitMessage: 'Test a delete and reinsert\n\nbody', actorAvatarUrl: 'https://example.test/riley.png' })];
+    const drawing = { pull: pr({}), viewer: 'you', webBaseUrl: undefined, onUpdate: () => {} };
+    const events = waitedEvents(pullEvents({ pull: null, activity }), question.occurredAt, drawing);
+    const html = renderToStaticMarkup(<QuestionContext since={{ title: 'On #1663 while it waited', events }} />);
+    expect(words(html)).toMatch(/sam commented Could the retry wait for my test\? .*riley committed c9d0e1f Test a delete and reinsert.*sam replied to riley .*src\/key\.ts.*Which key\?.*The content hash\./);
+    expect(words(html)).not.toContain('Before it asked.');
+    expect(html).toContain('<strong>wait</strong>');
   });
 });
 
 describe('Another live request on the same work', () => {
   it('is answered from the review that asked for changes, which stands for its own row', () => {
     const select = () => {};
-    const rows = [
-      { id: 'agenda:pr:owner/repository#1663:fix:2026', at: '2026-12-17T11:21:00Z', label: 'Changes requested', text: 'sam asked for changes' },
-      { id: 'pull:reviewed:9', at: '2026-12-17T11:20:00Z', label: 'sam · Changes requested', text: 'Please add a test.' },
-      { id: 'agenda:pr:owner/repository#1663:reply:2026', at: '2026-12-16T09:00:00Z', label: 'Mention', text: 'sam asks which key to use' },
-    ];
+    const own = (id: string, at: string, label: string, text: string): TimelineRow => ({ kind: 'own', id, at, place: Date.parse(at), entry: { id, at, label, text } });
+    const [review] = pullEvents({ pull: null, activity: [timelineActivity({ actor: 'sam', eventType: 'reviewed', timestamp: '2026-12-17T11:20:00Z', remoteId: 9,
+      body: 'Please add a test.' }, { state: 'CHANGES_REQUESTED' })] });
+    const rows: TimelineRow[] = [own('agenda:pr:owner/repository#1663:fix:2026', '2026-12-17T11:21:00Z', 'Changes requested', 'sam asked for changes'),
+      { kind: 'pull', id: review.id, at: review.at, place: review.place, event: review }, own('agenda:pr:owner/repository#1663:reply:2026', '2026-12-16T09:00:00Z', 'Mention', 'sam asks which key to use')];
     const asks = new Map([[rows[0].id, select], [rows[2].id, select]]);
     const { rows: shown, links } = requestRows(rows, asks);
-    expect(shown.map(row => row.id)).toEqual(['pull:reviewed:9', rows[2].id]);
-    expect([...links.keys()].sort()).toEqual(['pull:reviewed:9', rows[2].id].sort());
+    expect(shown.map(row => row.id)).toEqual([review.id, rows[2].id]);
+    expect([...links.keys()].sort()).toEqual([review.id, rows[2].id].sort());
     expect(requestRows(rows.slice(2), asks).links.get(rows[2].id)).toBe(select);
   });
 });

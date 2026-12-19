@@ -12,10 +12,10 @@
  * limitations under the License.
  */
 import { readPullRequestViewer, usePullRequestBridge, useHostingPresentation, useProviderName } from './PullRequestWorkspace';
-import { Button, Prose, Separator, StateBadge, Timeline as EventRail, TimelineCode, TimelineCommits, TimelineItem as EventItem, WorkLineage, type TimelineTone,
+import { Button, Prose, Separator, StateBadge, Timeline as EventRail, TimelineCode, TimelineCommits, TimelineItem as EventItem, TimelineQuote, WorkLineage, type TimelineTone,
   type WorkLineageNode } from '@shifting/ui/slate';
 import { Bot, Check, CircleCheck, CircleDot, Copy, Ellipsis, ExternalLink, Eye, FileDiff, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed,
-  GitPullRequestDraft, Link, LoaderCircle, Milestone, Pencil, Quote, Sparkle, Tag, UserRound } from 'lucide-react';
+  GitPullRequestDraft, Link, LoaderCircle, MessageSquare, Milestone, Pencil, Quote, Sparkle, Tag, UserRound } from 'lucide-react';
 import Toast from '../Toast';
 import { errorMessage } from '../errorMessage';
 import { useAsyncAction } from '../useAsyncAction';
@@ -45,7 +45,7 @@ import type {
 } from '../types';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import RepoCrumb from '../RepoCrumb';
-import UserAvatar from '../UserAvatar';
+import UserAvatar, { PersonLogin } from '../UserAvatar';
 import BetterWordsButton from './BetterWordsButton';
 import CodeExcerpt, { type ReviewCommentLine } from './CodeExcerpt';
 import LocalReviewThreadCard from './local-review/LocalReviewThreadCard';
@@ -73,10 +73,22 @@ import { pullRef, usePointTarget } from '../assistant/pointTargets';
 
 type Activity = PullRequestDetailDto['recentActivity'][number];
 
-/** Home's cards: Reply and Ask privately on a thread open its desk, which posts and resolves with Undo and shows at the thread's end. */
+/**
+ * Home's cards: long comments are cut until asked for, and Reply and Ask privately on a thread open its desk, which posts and resolves with
+ * Undo and shows at the thread's end. A thread the card's own answer is for needs no such buttons, so it has no `onOpen`.
+ */
 export const HomeCardActions = createContext<{
-  desk?: (thread: Activity) => { onOpen: (how: 'reply' | 'ask') => void; slot: ReactNode };
+  desk?: (thread: Activity) => { onOpen?: (how: 'reply' | 'ask') => void; slot: ReactNode };
 } | null>(null);
+
+/** How many lines of a comment a card shows until the rest is asked for. */
+const CARD_LINES = 6;
+
+/** A comment's words: whole on the page, and cut on a card. */
+function Words({ children }: { children: ReactNode }) {
+  return useContext(HomeCardActions) === null ? <Prose>{children}</Prose>
+    : <TimelineQuote boxed={false} lines={CARD_LINES} more="Show the whole comment"><Prose>{children}</Prose></TimelineQuote>;
+}
 const STATE_BADGES = { Open: 'open', Draft: 'draft', Merged: 'merged', Closed: 'closed' } as const;
 const LABEL_EVENT_TYPES = new Set(['labeled', 'unlabeled']);
 const TIMELINE_EVENT_GROUP_WINDOW_MS = 5 * 60 * 1000;
@@ -612,12 +624,12 @@ export function TimelineItem({ activities, viewerLogin, privateThreads, pr, work
 const hasThreads = (activities: Activity[]) => activities[0].eventType === 'reviewed' && activities.some(item => item.eventType === 'review_thread');
 
 /** Words stay cards. A review without words is its verdict, a line on the rail like every other event; one with inline threads heads them with its line. */
-function hasLine(activities: Activity[]) {
+export function hasLine(activities: Activity[]) {
   const [first] = activities;
   return first.eventType === 'reviewed' ? hasThreads(activities) || !first.body?.trim() : first.eventType !== 'commented' && first.eventType !== 'review_thread';
 }
 
-function hasCards(activities: Activity[]) {
+export function hasCards(activities: Activity[]) {
   const [first] = activities;
   return first.eventType === 'commented' || first.eventType === 'review_thread' || (first.eventType === 'reviewed' && (hasThreads(activities) || Boolean(first.body?.trim())));
 }
@@ -704,12 +716,9 @@ function isVisibleTimelineActivity(activity: Activity, threadsByReview: Map<numb
     && (activity.remoteId === null || !threadsByReview.has(activity.remoteId)));
 }
 
-/**
- * One of the small events as Slate's timeline draws it: the event's icon on the rail, who did what to which with the person's avatar
- * before their name, the time, and at most one attachment under it.
- */
-function ActivityLine({ id, activities, headRef, pr }: { id?: string; activities: Activity[]; headRef: string | null; pr: PullRequestDto }) {
-  const { server } = useHostingPresentation();
+/** What an event's line says: its icon on the rail, who did what to which with the person's avatar before their name, and at most one attachment. */
+export function activityLine(activities: Activity[], pr: Pick<PullRequestDto, 'repo' | 'number'>, headRef: string | null, webBaseUrl = 'https://github.com'):
+  { icon: ReactNode; tone: TimelineTone; actor: ReactNode; action: ReactNode; attachment: ReactNode } {
   const activity = activities[0];
   const { payload } = activity;
   const commits = activity.eventType === 'committed';
@@ -729,10 +738,18 @@ function ActivityLine({ id, activities, headRef, pr }: { id?: string; activities
   }
   else if (activity.eventType === 'reviewed') action = <>reviewed {reviewBadge(payload)}</>;
   else {
-    action = eventText(activity, activities, headRef, server?.webBaseUrl ?? 'https://github.com');
+    action = eventText(activity, activities, headRef, webBaseUrl);
     if (activity.eventType === 'removed_from_merge_queue') attachment = <MergeQueueRemoval activity={activity} repo={pr.repo} number={pr.number} />;
   }
   const [icon, tone] = eventIcon(activity);
+  return { icon, tone, actor, action, attachment };
+}
+
+/** One of the small events as Slate's timeline draws it, with its time. */
+function ActivityLine({ id, activities, headRef, pr }: { id?: string; activities: Activity[]; headRef: string | null; pr: PullRequestDto }) {
+  const { server } = useHostingPresentation();
+  const activity = activities[0];
+  const { icon, tone, actor, action, attachment } = activityLine(activities, pr, headRef, server?.webBaseUrl);
   return (
     <EventItem id={id} icon={icon} tone={tone} actor={actor} action={action}
       time={activity.timestamp ? relativeTime(activity.timestamp) : undefined} dateTime={activity.timestamp ?? undefined}>
@@ -759,6 +776,8 @@ function eventIcon({ eventType, payload }: Activity): [ReactNode, TimelineTone] 
     case 'cross-referenced': return [<Link />, 'neutral'];
     case 'assigned':
     case 'unassigned': return [<UserRound />, 'neutral'];
+    case 'commented':
+    case 'review_thread': return [<MessageSquare />, 'neutral'];
     case 'milestoned':
     case 'demilestoned': return [<Milestone />, 'neutral'];
     case 'head_ref_force_pushed':
@@ -839,7 +858,7 @@ function CommentCard({ activity, viewerLogin, privateThreads, pr, onDetailUpdate
         {editDraft !== null && commentId !== null
           ? <CommentEditor pr={pr} target={activity.eventType === 'reviewed' ? 'review' : 'issue_comment'} commentId={commentId}
             body={body} draft={editDraft} onDraftChange={setEditDraft} onDetailUpdate={onDetailUpdate} onClose={() => setEditDraft(null)} />
-          : <Prose><MarkdownBody body={body} repository={pr.repo} /></Prose>}
+          : <Words><MarkdownBody body={body} repository={pr.repo} /></Words>}
         {privateThreads !== undefined && threadKey !== null && <PrivateThreadTab threads={privateThreads} threadKey={threadKey} />}
       </ReviewThreadMessage>
     </ReviewThreadCard>
@@ -1030,11 +1049,12 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
     discard();
   };
   const discard = () => { setReplying(false); setBody(''); setPreview(false); setError(''); setDrafted(false); };
+  const openDesk = desk?.onOpen;
   const controls = desk !== undefined ? <>
-    <footer className="lrc__foot">
-      <button className="lrc__action" type="button" disabled={!rootCommentId} onClick={() => desk.onOpen('reply')}>Reply</button>
-      <button className="lrc__action" type="button" disabled={!rootCommentId} onClick={() => desk.onOpen('ask')}>Ask privately</button>
-    </footer>
+    {openDesk !== undefined && <footer className="lrc__foot">
+      <button className="lrc__action" type="button" disabled={!rootCommentId} onClick={() => openDesk('reply')}>Reply</button>
+      <button className="lrc__action" type="button" disabled={!rootCommentId} onClick={() => openDesk('ask')}>Ask privately</button>
+    </footer>}
     {desk.slot}
   </> : drafting ? (
     <footer className="lrc__foot pr-thread-draft" role="status">
@@ -1159,7 +1179,7 @@ function ThreadComment({ comment, fallbackUrl, suggestion, viewerLogin, pr, onDe
         ? <CommentEditor pr={pr} target="review_comment" commentId={commentId} body={comment.body} suggestion={suggestion}
           draft={editDraft} onDraftChange={draft => onEditChange({ commentId, draft })}
           onDetailUpdate={onDetailUpdate} onClose={() => onEditChange(null)} />
-        : <Prose><MarkdownBody body={comment.body} repository={pr.repo} suggestion={suggestion} /></Prose>)}
+        : <Words><MarkdownBody body={comment.body} repository={pr.repo} suggestion={suggestion} /></Words>)}
       {privateThreads !== undefined && threadKey !== null && <PrivateThreadTab threads={privateThreads} threadKey={threadKey} />}
     </ReviewThreadMessage>
   );
@@ -1291,7 +1311,7 @@ function eventText(activity: Activity, activities: Activity[], headRef: string |
         const href = team ? `${webBaseUrl}/orgs/${encodeURIComponent(owner)}/teams/${encodeURIComponent(team)}`
           : `${webBaseUrl}/${encodeURIComponent(reviewer)}`;
         return <span key={reviewer}>{index === 0 ? '' : index === reviewers.length - 1 ? ' and ' : ', '}
-          <a href={href} onClick={event => { event.preventDefault(); void openWebLink(href); }}><strong>{reviewer}</strong></a>
+          <a href={href} onClick={event => { event.preventDefault(); void openWebLink(href); }}><PersonLogin login={reviewer} within /></a>
         </span>;
       })}{reviewers.length > 3 && ` and ${reviewers.length - 3} other ${reviewers.length === 4 ? 'reviewer' : 'reviewers'}`}</>;
     }
@@ -1313,6 +1333,7 @@ function eventText(activity: Activity, activities: Activity[], headRef: string |
     case 'closed': return <>closed this</>;
     case 'merged': return <>merged</>;
     case 'reopened': return <>reopened this</>;
+    case 'review_thread': return <>commented</>;
     case 'system_note':
     case 'ci_autofix': return <>{activity.body ?? 'updated this pull request'}</>;
     default: return <>{activity.eventType.replaceAll('_', ' ')}</>;

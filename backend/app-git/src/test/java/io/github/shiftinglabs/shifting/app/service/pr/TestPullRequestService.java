@@ -705,45 +705,20 @@ class TestPullRequestService
     }
 
     @Test
-    void readsOnlyStoredReviewThreadsWithoutFetchingOrMarkingThePullRequestViewed()
+    void readsTheStoredActivityWithoutFetchingOrMarkingThePullRequestViewed()
     {
         PrTimelineEvent thread = new PrTimelineEvent(40L, "review_thread", "sam", REVIEWED_AT, null,
                 PrTimelinePayload.builder().path("Cache.java").side("RIGHT").startSide("LEFT").build(), Optional.empty());
         PrTimelineEvent comment = new PrTimelineEvent(41L, "commented", "sam", REVIEWED_AT, "hi", Optional.empty());
+        PrTimelineEvent push = new PrTimelineEvent(44L, "head_ref_force_pushed", "maya", REVIEWED_AT, null, Optional.empty());
         hostedRows.put(hostedKey(20, 7), attentionPullRequest(12L, null, null, null, null));
         when(detailStore.find(12L)).thenReturn(Optional.of(new StoredPrDetail(
-                rawAt(REVIEWED_AT), ImmutableList.of(), ImmutableList.of(comment, thread), ImmutableList.of(), ImmutableList.of(), false)));
+                rawAt(REVIEWED_AT), ImmutableList.of(), ImmutableList.of(comment, thread, push), ImmutableList.of(), ImmutableList.of(), false)));
 
-        assertThat(service.findStoredReviewThreads(service.prepareRead("owner/repo", 7))).singleElement().satisfies(found -> {
-            assertThat(found.remoteId()).isEqualTo(40L);
-            assertThat(found.payload()).isEqualTo(thread.payload());
-        });
-        assertThat(service.findStoredReviewThreads(service.prepareRead("owner/repo", 8))).isEmpty();
-
-        verifyNoInteractions(gitHub, summaries, writes, actions, accounts, viewStateStore, diffStore);
-    }
-
-    @Test
-    void readsOnlyStoredCommentsAndReviewsWithWordsOrThreadsWithoutFetchingOrMarkingThePullRequestViewed()
-    {
-        PrTimelineComment started = new PrTimelineComment(46L, "sam", null, false, REVIEWED_AT, "Why here?", null, 45L, null, ImmutableList.of());
-        PrTimelineComment reply = new PrTimelineComment(47L, "maya", null, false, REVIEWED_AT, "Because", null, 43L, 46L, ImmutableList.of());
-        PrTimelineEvent thread = new PrTimelineEvent(40L, "review_thread", "sam", REVIEWED_AT, null,
-                PrTimelinePayload.builder().path("Cache.java").comments(ImmutableList.of(started, reply)).build(), Optional.empty());
-        PrTimelineEvent comment = new PrTimelineEvent(41L, "commented", "sam", REVIEWED_AT, "hi", Optional.empty());
-        PrTimelineEvent review = new PrTimelineEvent(42L, "reviewed", "riley", REVIEWED_AT, "Looks right to me", Optional.empty());
-        PrTimelineEvent silentReview = new PrTimelineEvent(43L, "reviewed", "maya", REVIEWED_AT, " ", Optional.empty());
-        PrTimelineEvent push = new PrTimelineEvent(44L, "committed", "maya", REVIEWED_AT, "Skip smaller limits", Optional.empty());
-        PrTimelineEvent threadReview = new PrTimelineEvent(45L, "reviewed", "sam", REVIEWED_AT, null, Optional.empty());
-        hostedRows.put(hostedKey(20, 7), attentionPullRequest(12L, null, null, null, null));
-        List<PrTimelineEvent> timeline = ImmutableList.of(comment, thread, review, silentReview, push, threadReview);
-        when(detailStore.find(12L)).thenReturn(Optional.of(new StoredPrDetail(rawAt(REVIEWED_AT), ImmutableList.of(), timeline, ImmutableList.of(), ImmutableList.of(), false)));
-
-        // A review that only replied in a thread has nothing of its own to show.
-        assertThat(service.findStoredComments(service.prepareRead("owner/repo", 7)))
-                .extracting(PullRequestDetail.ActivityItem::remoteId)
-                .containsExactly(41L, 42L, 45L);
-        assertThat(service.findStoredComments(service.prepareRead("owner/repo", 8))).isEmpty();
+        List<PullRequestDetail.ActivityItem> activity = service.findStoredActivity(service.prepareRead("owner/repo", 7));
+        assertThat(activity).extracting(PullRequestDetail.ActivityItem::remoteId).containsExactly(40L, 41L, 44L);
+        assertThat(activity.getFirst().payload()).isEqualTo(thread.payload());
+        assertThat(service.findStoredActivity(service.prepareRead("owner/repo", 8))).isEmpty();
 
         verifyNoInteractions(gitHub, summaries, writes, actions, accounts, viewStateStore, diffStore);
     }

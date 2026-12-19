@@ -34,7 +34,7 @@ import { useDigests } from '../assistant/useDigests';
 import { GrowthPage } from '../assistant/Growth';
 import { APPROVAL_NOTICE, noticeLabel, type AppNotice } from '../notices/contracts';
 import type {
-  AgendaCalendarDto, AgendaItemDto, AgendaTargetDto, AssistantFinishedDto, EventReadDto, HoldUntil, HomeDecisionDto, MedalKind, RecapDto, SlackCardDto, TimelineEntry, WaitingDto,
+  AgendaCalendarDto, AgendaItemDto, AgendaTargetDto, AssistantFinishedDto, EventReadDto, HoldUntil, HomeDecisionDto, MedalKind, RecapDto, SlackCardDto, WaitingDto,
 } from '../types';
 import { pollVisible } from '../ide/pollVisible';
 import { useNow } from '../useNow';
@@ -43,14 +43,14 @@ import type { AttentionItem } from './attention';
 import { useAsk, useCardAsk } from './askInCard';
 import { focusComposer, useOpenComment } from './askTarget';
 import { plainLine, renderMarkdown } from '../agents/markdown';
-import { answeredIn, requireThreadSeen, saysSomething, threadOfComment, threadOfWords, threadSeen, threadStart, useStoredComments, useStoredThreads, type StoredThread } from './storedThreads';
+import { answeredIn, requireThreadSeen, saysSomething, threadOfComment, threadOfWords, threadSeen, threadStart, useStoredActivity, type StoredThread } from './storedThreads';
 import { AI_DRAFT, YOU, dropWords, keepWords, useCommentWords, whoseWords, withWording } from './commentWords';
 import { ThreadDesk } from './ThreadDesk';
 import { cardAgents } from './cardAgents';
 import { agendaEvent, linkedPulls, noticeEvent, pullTarget, workKey, type Trigger } from './decisionWork';
-import { DecisionTimeline, TimelineList, actorOf, useSaveEvents, receiptEvent } from './DecisionTimeline';
+import { DecisionTimeline, TimelineList, isReview, useSaveEvents, receiptEvent, type PinnedRequest } from './DecisionTimeline';
 import { ActivitySection, AiSummary, AnswerField, CardHead, DecisionHead, FailedChecks, FailTile, eventTime, waited, withPeople, type CardKind, type DecisionAsk } from './HomeCard';
-import { ChangesAsked, CodeComment, DraftFacts, SinceReview, TicketFolds, changesAsked } from './KindFacts';
+import { CodeComment, DraftFacts, SinceReview, TicketFolds, changesAsked } from './KindFacts';
 import { BACK_MS, HOLD_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, useHolds, useKept, type Acting, type Held, type HoldScope, type HoldSubject, type HoldWords,
   type Holding, type PartHold } from './hold';
 import MyWorkCard from './MyWorkCard';
@@ -64,9 +64,11 @@ import { StartItemDialog } from '../agents/StartItemDialog';
 import { DayRecap } from './Recaps';
 import { ItemFacts, PullFacts, RefChips, StoredMergeFacts, noticeRefs, openRef, pickRefs, repoKey, type RefItem } from './RefChips';
 import { Fold } from './Folds';
-import { DeskThread, PullFolds } from './PullFolds';
+import { PullFolds } from './PullFolds';
+import { DeskSlot } from './CommentDesk';
+import { EventBody, PullParts, RequestEvent, RequestThreads, type ThreadDesks } from './PullActivity';
+import type { PullEvent } from './pullTimeline';
 import { ItemKey, ItemLine, ItemState } from './ItemKey';
-import { timelineEvent } from './timelineEvent';
 import { dayText, pickKey } from './today';
 import { SlackDecideCard, slackKind, slackVerdict } from './SlackDecideCard';
 import { handoffBack, handoffChip, handoffLive } from './SlackHandoffTalk';
@@ -990,6 +992,7 @@ function DecisionCard({ card, today, onHold, onPart, failed, acting, requests }:
   const onScreen = pullKey === undefined ? `task:${notice.taskId}` : `pr:${pullKey.toLowerCase()}`;
   const pullRef = pullKey === undefined ? undefined : `pr:${notice.workspaceId ? `${notice.workspaceId}:` : ''}${pullKey}`;
   const reviewId = card.lane !== undefined ? notice.reviewId : null;
+  const { viewer } = useAsk();
   const ask = useCardAsk({ id: card.key, itemRef: onScreen, visible: notice.id,
     // A task's pull request is the user's own; a review's may be anyone's, as its digest says.
     agents: cardAgents(onScreen, notice.reviewId === null || card.digest?.pull?.mine === true),
@@ -1003,23 +1006,21 @@ function DecisionCard({ card, today, onHold, onPart, failed, acting, requests }:
   const { event } = card;
   const scope: HoldScope = {
     hold, part: onPart(card.key, holdSubject(card, refs)), fyi: card.lane === 'fyi', failed, acting,
-    // A rule's own card links to nothing.
-    brief: { open: pull !== undefined ? () => openRef(pull) : refs.length === 0 ? undefined : open,
-      line: pull === undefined || pull.target.repo === null || pull.target.number === null ? undefined
-        : <ItemLine target={pull.target} text={`${pull.target.repo}#${pull.target.number}`} onOpen={() => openRef(pull)} /> },
+    pullFacts: pull === undefined || pullKey === undefined ? undefined
+      : <ItemFacts target={pull.target} text={pullKey} viewer={viewer?.login} onOpen={() => openRef(pull)} />,
     holdButton: <QueueHold itemRef={`notice:${notice.id}`} pullRef={pullRef} canPush={pullRef !== undefined} checks={null} today={today} hold={hold}
       buttonClass="assistant-button" />,
     ask,
     timeline: event === undefined ? undefined : (now, request) => <DecisionTimeline selected={event} events={eventsOf(card)} messages={ask.messages}
-      shown={[notice.message, card.digest?.asked, card.digest?.answer, card.digest?.report]} now={now} request={request} talking={ask.active} requests={requests} />,
+      now={now} request={request} talking={ask.active} requests={requests} />,
     point: { kind: 'card', ref: onScreen, label: notice.pullRequestTitle ?? notice.title },
   };
   return (
-    <HoldContext.Provider value={scope}>
+    <HoldContext.Provider value={scope}><PullParts target={pull?.target ?? null}>
       {card.lane !== undefined ? <ResultCard notice={notice} lane={card.lane} digest={card.digest} host={HOST} />
         : notice.id.startsWith(APPROVAL_NOTICE) ? <ApprovalCard notice={notice} conversation={null} onAnswered={() => {}} onOpen={open} />
           : <NoticeCard notice={notice} digest={card.digest} onOpen={open} onClear={() => void window.bridge.removeAppNotice(notice.id)} />}
-    </HoldContext.Provider>
+    </PullParts></HoldContext.Provider>
   );
 }
 
@@ -1280,8 +1281,7 @@ function PickHead({ item, number, today, hold, holding, cardHead, heldRow, day, 
   };
   const state = step.working ? <StatePill text={step.state} spinning /> : running !== null && <span title={running}><StatePill text="Running" tone="accent" spinning /></span>;
   const pull = item.target.kind === 'PULL';
-  const { threads } = useStoredThreads(item.target, pull, undefined);
-  const comments = useStoredComments(item.target, pull, undefined);
+  const { activity } = useStoredActivity(item.target, pull, undefined);
   return (
     <article className={`home-today${ask.active ? ' is-asking' : ''}`} aria-label="Today">
       {step.dialog}
@@ -1295,7 +1295,7 @@ function PickHead({ item, number, today, hold, holding, cardHead, heldRow, day, 
           <ItemLine target={item.target} text={key} onOpen={() => openTarget(item.target)} />
         </div>
         <h2 className="home-today__title"><button type="button" className="pick-open" title={`${key} · Open it here`} onClick={() => openTarget(item.target)}>{item.title}</button></h2>
-        {pull && <PullFacts target={item.target} comments={threads.length + comments.filter(saysSomething).length} />}
+        {pull && <PullFacts target={item.target} comments={activity.filter(saysSomething).length} />}
         {why !== '' && <p className="home-today__why">{why}</p>}
         {(state !== false || item.note != null) && <div className="home-today__state">{state}{item.note != null && <PickNote note={item.note} />}</div>}
       </div>
@@ -1509,7 +1509,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   // A reply in a review thread answers that thread, wherever the newest words are, so it quotes only that thread, over its code. Until
   // the thread is found, the card says why it is here instead: other words over this reply would be answered by mistake.
   // Its facts count the threads too, so a pull request's card always reads them; they are stored, never read from the host.
-  const { threads, head, reread } = useStoredThreads(item.target, item.target.kind === 'PULL' || replyIn !== null || newest?.where != null, read?.newest ?? row?.updatedAt);
+  const { threads, head, reread } = useStoredActivity(item.target, item.target.kind === 'PULL' || replyIn !== null || newest?.where != null, read?.newest ?? row?.updatedAt);
   const thread = replyIn !== null ? threadOfComment(threads, replyIn) : said !== null && newest !== null ? threadOfWords(threads, said) : null;
   // A thread that waits for the user's answer opens in full: the one a reply was drafted for, or the one a person asks them in.
   const answering = thread !== null && (draft !== null ? replyIn !== null : card.group === 'people' && item.action !== 'review' && item.action !== 're_review') ? thread : null;
@@ -1588,10 +1588,8 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   const people = [item.author, row?.author, said?.actor, ...threads.flatMap(each => each.payload.comments.map(comment => comment.actor))]
     .filter((name): name is string => name != null && name !== '' && name.toLowerCase() !== viewer?.login.toLowerCase());
   const named = (text: string) => withPeople(text, people);
-  // What they said, over the lines it is about when it is on the code.
-  const quote = saidThere === null ? null : thread !== null && thread.payload.path !== null
-    ? <CodeComment path={thread.payload.path} line={thread.payload.line ?? thread.payload.originalLine} thread={thread} login={saidThere.login} avatarUrl={saidThere.avatarUrl}
-      text={saidThere.text} repo={repo ?? undefined} onAsk={ask.quote} />
+  // What they said: their thread as the pull request's page draws it, or their words alone.
+  const quote = saidThere === null ? null : thread !== null ? <RequestThreads target={item.target} threads={[thread]} />
     // Words on the code whose thread is not stored yet still name their file and line.
     : replyIn === null && said?.path != null ? <CodeComment path={said.path} line={said.line} login={saidThere.login} avatarUrl={saidThere.avatarUrl} text={saidThere.text}
       repo={repo ?? undefined} onAsk={ask.quote} />
@@ -1603,38 +1601,52 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   const about = aboutOf(read);
   const asked = changesAsked(threads, viewer?.login);
   // The request itself, by its kind: what was asked, on the code where it was, or what the step needs, as stored.
-  const content = (own: TimelineEntry | undefined): ReactNode => {
-    if (card.fyi) return null;
+  const content: PinnedRequest['item'] = own => {
+    if (card.fyi) return own === undefined ? null : <EventBody event={own.event} {...own.drawing} />;
     if (draft !== null) return quote;
     if (card.group === 'people') {
       return item.action === 're_review' ? <SinceReview commits={row?.commitsSinceReview ?? []} threads={threads} viewer={viewer?.login} />
         : item.action === 'review' ? null : quote;
     }
     if (item.action === 'rerun') return <FailedChecks checks={row?.failingChecks ?? []} onAsk={ask.quote} onLog={open} />;
-    if (item.action === 'merge') return <StoredMergeFacts target={item.target} checks={checks} />;
+    if (item.action === 'merge') return <>{own !== undefined && <EventBody event={own.event} {...own.drawing} />}<StoredMergeFacts target={item.target} checks={checks} /></>;
     if (item.action === 'mark_ready') return <DraftFacts target={item.target} now={now} />;
     if (item.reason === 'asked') {
+      const [review, ...its] = own?.event.kind === 'group' ? own.event.activities : [];
+      const said = review?.body?.trim() ?? '';
       return <>
-        {own !== undefined && own.text.trim() !== '' && <TimelineQuote more="Show the whole review">{renderMarkdown(own.text, repo)}</TimelineQuote>}
-        {asked.length > 0 ? <ChangesAsked asked={asked} viewer={viewer?.login} repo={repo ?? undefined} onReply={each => openDesk(each, 'reply')} /> : own === undefined && quote}
+        {said !== '' && <TimelineQuote more="Show the whole review">{renderMarkdown(said, repo)}</TimelineQuote>}
+        {asked.length > 0 ? <RequestThreads target={item.target} threads={asked} limit={1} /> : own === undefined && quote}
+        {/* The review leaves the rail, so its other threads, such as a resolved one, follow the open ones here. */}
+        <RequestThreads target={item.target} threads={its.filter(each => !asked.some(other => other.remoteId === each.remoteId))} />
       </>;
     }
     return quote;
   };
-  // The row of the pull request's history the request stands for, which leaves the rail: the review that asked for changes, the review
-  // request, the approval a merge waits on, the comment a person asks in, or what an FYI tells, its newest.
-  const ownRow = (rows: TimelineEntry[]): TimelineEntry | undefined => {
-    const pull = rows.filter(each => each.id.startsWith('pull:'));
-    if (card.fyi) return pull[0];
-    if (card.group === 'work' && item.reason === 'asked') return pull.find(each => each.label.endsWith(' · Changes requested'));
-    if (item.action === 'review') return pull.find(each => each.id === 'pull:request');
-    if (item.action === 'merge') return pull.find(each => each.label.endsWith(' · Approved'));
-    const author = saidThere?.login;
-    return card.group === 'people' && author !== undefined ? pull.find(each => each.label.startsWith(`${author} · `) && /· (Comment|Reply)/.test(each.label)) : undefined;
+  // The pull request's event the request stands for, which leaves the rail: the review that asked for changes, the review request, the
+  // approval a merge waits on, the comment a person asks in, or what an FYI tells, its newest.
+  const ownEvent = (events: PullEvent[]): PullEvent | undefined => {
+    if (card.fyi) return events.find(each => each.kind !== 'opened');
+    if (card.group === 'work' && item.reason === 'asked') return events.find(each => isReview(each, 'CHANGES_REQUESTED'));
+    if (item.action === 'review') {
+      return events.find(each => each.kind === 'group' && each.activities.some(({ payload }) => payload.requestedReviewer != null
+        && payload.requestedReviewer.toLowerCase() === viewer?.login.toLowerCase()));
+    }
+    if (item.action === 'merge') return events.find(each => isReview(each, 'APPROVED') && each.kind === 'group' && each.activities.length === 1);
+    // In a thread, the thread leaves a line at its place instead.
+    const author = saidThere?.login.toLowerCase();
+    return card.group === 'people' && thread === null && author !== undefined
+      ? events.find(each => each.kind === 'group' && each.activities[0].eventType === 'commented' && each.actor.toLowerCase() === author) : undefined;
   };
-  // The comments the request shows itself, on their code, which leave the rail.
-  const shown = new Set((item.reason === 'asked' && card.group === 'work' ? asked : thread === null ? [] : [thread])
-    .flatMap(each => each.payload.comments.map(comment => `pull:inline:${comment.remoteId}`)));
+  // The threads the request shows itself, on their code, which leave only a line on the rail.
+  const shown = new Set((item.reason === 'asked' && card.group === 'work' ? asked : thread === null ? [] : [thread]).map(each => each.remoteId));
+  // The commits since the user's review show in the request to review again.
+  const since = new Set(item.action === 're_review' ? row?.commitsSinceReview?.map(commit => commit.sha) : []);
+  const leaves = (event: PullEvent) => event.kind === 'group' && event.activities[0].eventType === 'committed'
+    && event.activities.every(({ payload }) => payload.commitSha !== null && since.has(payload.commitSha));
+  // A thread's Reply opens its desk at its end. The one the card's own answer is for needs no buttons of its own.
+  const desk: ThreadDesks = to => ({ onOpen: to.remoteId === answering?.remoteId ? undefined : how => openDesk(to, how),
+    slot: deskStart !== null && threadStart(to) === deskStart ? <DeskSlot /> : null });
   const field = card.fyi || editingReply || prepared !== null ? null
     : fixFirst ? `Anything ${number === null ? 'its' : `#${number}’s`} task should know? (optional)`
       : step.reviews && !step.opensReview ? item.action === 're_review' ? 'Anything to check this time? (optional)' : 'What should the review look at? (optional)'
@@ -1690,15 +1702,11 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
         run: () => held(NOT_INTERESTED, async () => today.mark(item.ref, 'LESS')) }]} />
     </AnswerButtons>
   );
-  const pinned = (own: TimelineEntry | undefined) => {
-    const view = own === undefined ? undefined : timelineEvent(own);
-    const at = view?.person !== undefined ? own?.at : item.at ?? card.event?.at;
+  const pinned: PinnedRequest['item'] = own => {
     const wait = card.fyi || item.at === null ? undefined : waited(item.at, now);
+    const aside = wait !== undefined && <span className="decision-waiting">{wait}</span>;
     const Icon = kind.icon;
-    return (
-      <TimelineItem current={!card.fyi} tone={card.fyi ? 'neutral' : 'needs'} icon={<Icon />} actor={view?.person === undefined ? undefined : actorOf(view, viewer?.login)}
-        action={view?.person === undefined ? named(item.why || kind.label) : view.action} time={at == null ? undefined : eventTime(at)} dateTime={at ?? undefined}
-        aside={wait !== undefined && <span className="decision-waiting">{wait}</span>}>
+    const body = (
         <div className="request-body">
           {content(own)}
           {read !== undefined && history !== null && <p className="request-read"><Sparkle size={14} aria-hidden="true" />
@@ -1717,10 +1725,15 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
             {buttons}
           </div>
         </div>
-      </TimelineItem>
     );
+    const at = item.at ?? card.event?.at;
+    const place = { current: !card.fyi, tone: card.fyi ? 'neutral' as const : 'needs' as const, icon: <Icon />, aside };
+    return own === undefined
+      ? <TimelineItem {...place} action={named(item.why || kind.label)} time={at == null ? undefined : eventTime(at)} dateTime={at ?? undefined}>{body}</TimelineItem>
+      : <RequestEvent {...place} {...own.drawing} event={own.event}
+        action={isReview(own.event, 'CHANGES_REQUESTED') ? 'requested changes' : isReview(own.event, 'APPROVED') ? 'approved' : undefined}>{body}</RequestEvent>;
   };
-  return (
+  const sheetCard = (
     <div ref={sheet} className={`upfront-pick is-sheet is-request${step.working ? ' is-working' : ''}${ask.active ? ' is-asking' : ''}`} role="group" aria-label={item.title}>
       {step.dialog}
       {deskThread !== null && deskStart !== null && (
@@ -1739,20 +1752,21 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
       <DecisionHead mark={mark.icon} kind={mark.label} yours={card.group === 'work' && item.target.kind === 'PULL'} title={item.title} tip={key}
         open={{ label: number === null ? 'Open it here' : `Open #${number}`, run: open }} side={ask.back}
         facts={<><ItemFacts target={item.target} text={key} author={item.author} viewer={viewer?.login} />{card.entry.chore && <ChoreMark action={item.action} />}</>}
-        ask={{ icon: kind.icon, tone: kind.tone, text: named(happening) }} needs={card.fyi || !read?.why ? undefined : named(read.why)} />
+        ask={{ icon: kind.icon, tone: kind.tone, text: happening }} needs={card.fyi || !read?.why ? undefined : read.why} people={people} />
       {failed !== undefined && <FailTile why={failed} onRetry={prepared?.run ?? (fixFirst ? fix : primary)} />}
       <div className="upfront-pick__main">
         {about !== '' && about !== happening && <AiSummary>{named(about)}</AiSummary>}
-        {item.target.kind === 'PULL' ? <PullFolds buttons item={item.ref} target={item.target} talk={ask.talk} />
-          : <>{item.target.kind === 'JIRA' && <TicketFolds item={item.ref} target={item.target} />}{ask.line}</>}
-        {deskThread !== null && <DeskThread target={item.target} thread={deskThread} onDesk={how => openDesk(deskThread, how)} />}
+        {item.target.kind === 'JIRA' && <TicketFolds item={item.ref} target={item.target} />}
+        {ask.line}
         {card.event !== undefined
-          ? <DecisionTimeline selected={card.event} events={eventsOf(card)} messages={ask.messages} requests={requests} talking={ask.active} request={{ own: ownRow, shown, item: pinned }} />
+          ? <DecisionTimeline selected={card.event} events={eventsOf(card)} messages={ask.messages} requests={requests} talking={ask.active}
+            request={{ own: ownEvent, shown, leaves, item: pinned, open: deskThread !== null }} />
           : <ActivitySection pinned={pinned(undefined)} />}
       </div>
       {answer.jump}
     </div>
   );
+  return <PullParts target={item.target} desk={desk}>{sheetCard}</PullParts>;
 }
 
 const SHOWN_WORK = 3;

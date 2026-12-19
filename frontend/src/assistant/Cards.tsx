@@ -11,15 +11,15 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { AgentLabel, Button, PullRequestSummary, RepoMark, TimelineItem, WorkLineage } from '@shifting/ui/slate';
+import { Button, TimelineItem, WorkLineage } from '@shifting/ui/slate';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
-  Activity, AlarmClock, ArrowUpRight, Check, ChevronDown, ChevronRight, Circle, CircleArrowUp, CircleCheck, CircleDot, CirclePause, CircleQuestionMark, Clock, Eye, EyeOff, FolderPen, GitCommitHorizontal, Globe, ListChecks, ListTodo, LoaderCircle, MessageCircle,
+  Activity, AlarmClock, ArrowUpRight, Bot, Check, ChevronDown, ChevronRight, Circle, CircleArrowUp, CircleCheck, CircleDot, CirclePause, CircleQuestionMark, Clock, Eye, EyeOff, FolderPen, GitCommitHorizontal, Globe, ListChecks, ListTodo, LoaderCircle, MessageCircle,
   MessageCircleQuestion, MessageSquareReply, Search, Send, ShieldAlert, ShieldCheck, ShieldOff, Sparkle, Square, SquareTerminal, Terminal, TriangleAlert, Undo2, Upload, X, XCircle,
   type LucideIcon,
 } from 'lucide-react';
-import { ActivitySection, AnswerField, Answers, AskLine, DecisionHead, DecisionNowItem, type DecisionNow, FailTile, MoveUp, eventTime, waited,
-  withPeople, type CardKind, type DecisionAsk } from '../home/HomeCard';
+import { ActivitySection, AnswerField, Answers, AskLine, DecisionHead, DecisionNowItem, type DecisionNow, FailTile, MoveUp, RepoName, eventTime, waited,
+  type CardKind, type DecisionAsk } from '../home/HomeCard';
 import { actorOf } from '../home/DecisionTimeline';
 import { MoreMenu, type MoreChoice } from '../home/MoreMenu';
 import { HOLD_MS, useHoldScope, useKept, type Acting, type HoldSubject, type HoldWords, type Holding } from '../home/hold';
@@ -48,7 +48,7 @@ import type { AgentEventEnvelope } from '../agents/events';
 import type { AgendaTargetDto, AgentPendingApprovalDto, AssistantDecisionLevel, AssistantRuleActionDto, HeldReviewReplyDto } from '../types';
 import { useAsyncAction } from '../useAsyncAction';
 import { useNow, useTimeLeft } from '../useNow';
-import { checkCounts, firstSentence, type DigestPull, type ResultDigest } from './results';
+import { firstSentence, type ResultDigest } from './results';
 import { clearLater, clearingTitle, receiptOf, settle, undoClear, useSettled, type Receipt } from './settled';
 import { usePointTarget } from './pointTargets';
 
@@ -102,17 +102,6 @@ export function SubjectIcon({ subject }: { subject: Subject }) {
   return <span className={`assistant-card__subject${kind === 'ISSUE' ? ' is-open' : ''}`} role="img" aria-label={title} title={title}>{icon}</span>;
 }
 
-/** The pull request a decision is about, at a glance, from its result's digest. */
-function pullSummary(notice: AppNotice, pull: DigestPull | null, onOpen: (() => void) | undefined): ReactNode {
-  if (pull === null || pull.head === null || pull.base === null) return undefined;
-  const checks = checkCounts(pull.checks);
-  return <PullRequestSummary state={pull.state === 'open' && pull.draft ? 'draft' : pull.state} title={pull.title} number={pull.number}
-    repo={pullOf(notice)?.repo ?? notice.repository} author={pull.author} base={pull.base} head={pull.head} additions={pull.additions} deletions={pull.deletions}
-    // Checks still running have neither passed nor failed.
-    files={pull.files} checks={checks.total === 0 || checks.running > 0 ? undefined : { passed: checks.passed, total: checks.total }}
-    reviews={pull.approvers.length === 0 ? undefined : `Approved by ${pull.approvers.join(', ')}`} onOpen={onOpen} />;
-}
-
 /** A notice's subject: the pull request it names, else its task. */
 export function NoticeSubject({ notice }: { notice: AppNotice }) {
   const pull = pullOf(notice);
@@ -123,25 +112,29 @@ export function NoticeSubject({ notice }: { notice: AppNotice }) {
 /** The agent a task's card names: the reviewer of a review, else the dev agent. */
 export const agentOf = (notice: Pick<AppNotice, 'reviewId'>): string => notice.reviewId === null ? 'Dev agent' : 'Reviewer';
 
+/** The agent on a card's facts line; its provider, model and effort are its tooltip. */
+function AgentFact({ who, notice, model, effort }: { who: string; notice: AppNotice; model: string | null | undefined; effort: string | null }) {
+  return <span className="decision-card__who" title={[laneLabel(notice.laneId), model, effort === null ? null : `${effortLabel(effort)} effort`].filter(Boolean).join(' · ')}>
+    <Bot size={14} aria-hidden="true" />{who}</span>;
+}
+
 /** A task's facts on a Home card: its repository, the agent that works on it, and when it last did. */
 export function TaskFacts({ notice, who, when }: { notice: AppNotice; who: string; when: string }) {
   const { task, model } = useAgentTask(notice.taskId.startsWith('rule:') ? null : notice.taskId, notice.workspaceId);
-  const effort = task?.defaults.effort ?? null;
   const repo = pullOf(notice)?.repo ?? notice.repository;
   return <>
-    <span className="decision-card__repo"><RepoMark repo={repo} size={16} decorative />{repo}</span>
-    <AgentLabel name={who} provider={laneLabel(notice.laneId)} model={model ?? undefined} effort={effort === null ? undefined : effortLabel(effort)}
-      providerMark={providerBrand(notice.laneId) === null ? null : <ProviderIcon id={notice.laneId} size={14} />} />
+    <RepoName repo={repo} />
+    <AgentFact who={who} notice={notice} model={model} effort={task?.defaults.effort ?? null} />
     <span>{when}</span>
   </>;
 }
 
-/** What Slate's decision card adds to a card: its kind and what opens it, where and who asks and when, what it needs, and what it is about. */
+/** What Slate's decision card adds to a card: its kind and what opens it, where and who asks and when, and what it needs. */
 export type Decision = {
-  kind: CardKind; open: () => void; who: string; agent: ReactNode; at: string; subject?: ReactNode;
+  kind: CardKind; open: () => void; who: string; agent: ReactNode; at: string;
   /** The repository the work is in, as "owner/repo". */
   repo: string;
-  /** Where the work came from, in one line under who asks. */
+  /** Where the work came from, after who asks. */
   lineage?: ReactNode;
   /** What the decision needs from the user, as the Assistant read it. */
   needs?: string;
@@ -166,7 +159,7 @@ export type AgentRequest = {
   open?: { label: string; run: () => void };
   facts?: ReactNode;
   ask: DecisionAsk;
-  needs?: ReactNode;
+  needs?: string;
   /** An agent's name as `actor` is drawn with the agent's mark. */
   event: { icon: LucideIcon; actor?: string; action: ReactNode; at: string; body?: ReactNode };
 };
@@ -213,7 +206,7 @@ export function useAnswer(): { ref: (element: HTMLDivElement | null) => void; ju
   }, [shownAt]);
   const below = useBelow(answer);
   return { ref, jump: below && answer !== null && <div className="decision-jump">
-    <Button variant="outline" size="sm" type="button" onClick={() => {
+    <Button size="sm" type="button" onClick={() => {
       answer.scrollIntoView({ block: 'center' });
       answer.querySelector<HTMLTextAreaElement>('textarea')?.focus({ preventScroll: true });
     }}><ChevronDown aria-hidden="true" />Jump to your answer</Button>
@@ -275,7 +268,6 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
   if (scope !== null && decision !== undefined) {
     const { ask, failed, acting } = scope;
     const answered = decision.answered !== undefined && acting !== undefined ? { ...decision.answered, left: acting.left } : undefined;
-    const people = decision.people ?? [];
     const now: DecisionNow = { who: decision.who, at: decision.at, question: plainLine(verdict), last: decision.last ?? null, answered,
       body: <div ref={answer.ref} className="decision-answer">
         {ask?.line}{ask?.thread}{children}{actions}
@@ -287,17 +279,14 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
           open={{ label: `Open ${decision.kind.label.toLowerCase()}`, run: decision.open }}
           side={<>{rule !== undefined && <RuleSource history={rule} />}{aside}{ask?.back}</>}
           facts={<>
-            <span className="decision-card__repo"><RepoMark repo={decision.repo} size={16} decorative />{decision.repo}</span>
+            {scope.pullFacts ?? <RepoName repo={decision.repo} />}
             {decision.agent}
             <span>{answered === undefined ? `asked ${ago(decision.at)}` : 'you answered just now'}</span>
+            {answered === undefined && decision.lineage}
             {answered !== undefined && acting?.left != null && <button type="button" className="slate-tl-link decision-card__undo"
               title="Take it back before anything happens" onClick={acting.onUndo}>Undo · {acting.left}s</button>}
-            {decision.lineage}
           </>}
-          ask={{ icon: CircleQuestionMark, tone: 'needs', text: withPeople(plainLine(verdict), people) }}
-          needs={decision.needs === undefined ? undefined : withPeople(decision.needs, people)}>
-          {decision.subject !== undefined && <div className="decision-card__subject">{decision.subject}</div>}
-        </DecisionHead>
+          ask={{ icon: CircleQuestionMark, tone: 'needs', text: plainLine(verdict) }} needs={decision.needs} people={decision.people} />
         {failed !== undefined && <FailTile why={failed} />}
         <div className="assistant-card__main">
           {scope.timeline?.(now) ?? <ActivitySection pinned={<DecisionNowItem now={now} />} />}
@@ -1013,7 +1002,7 @@ export function ApprovalCard({ notice, conversation, onAnswered, onOpen }: {
     facts: <TaskFacts notice={notice} who={who} when={`asked ${ago(notice.occurredAt)}`} />,
     ask: { icon: ShieldAlert, tone: 'needs', text: approval === undefined || lines === null ? heading(notice) : approvalVerdict(who, approval, lines, 'wants') },
     // Only what no rule allows comes to the user.
-    needs: approval === undefined ? undefined : 'Your OK: no allow rule covers it.',
+    needs: approval === undefined ? undefined : 'No allow rule covers it.',
     event: { icon: ShieldAlert, actor: who, action: wants === null ? 'asked for your approval' : `asked to ${wants}`, at: notice.occurredAt, body: lines === null ? undefined : <>
       {(lines.runs !== null || why !== null || lines.needs.length > 0) && <div className="home-approval__what">
         {lines.runs !== null && <code title="The exact command it asks to run">{lines.runs}</code>}
@@ -1266,16 +1255,12 @@ function TaskNoticeCard({ notice, digest, onOpen, onClear }: NoticeCardProps) {
     const words = details.replace(verdict.replace(/…$/, ''), '').trim();
     const pull = digest?.pull ?? null;
     const inputs = task === null ? [] : taskInputs(task);
-    const effort = task?.defaults.effort ?? null;
     const decision: Decision = { kind: notice.reviewId === null ? TASK : REVIEW, open: onOpen, who, at: notice.occurredAt, repo: pullOf(notice)?.repo ?? notice.repository,
       needs: assessment === '' ? undefined : assessment, last: words === '' ? undefined : renderMarkdown(words, notice.repository),
       answered: sent ?? undefined,
-      agent: <AgentLabel name={who} provider={laneLabel(notice.laneId)} model={model ?? undefined}
-        effort={effort === null ? undefined : effortLabel(effort)}
-        providerMark={providerBrand(notice.laneId) === null ? null : <ProviderIcon id={notice.laneId} size={14} />} />,
-      // Where the work came from; what it made is the pull request under the question.
-      lineage: inputs.length === 0 ? undefined : <WorkLineage variant="inline" className="decision-card__lineage" inputs={inputs} outputs={[]} />,
-      subject: pullSummary(notice, pull, scope?.brief?.open) ?? scope?.brief?.line,
+      agent: <AgentFact who={who} notice={notice} model={model} effort={task?.defaults.effort ?? null} />,
+      // Where the work came from, by its key alone, so the facts keep to one line; what it made is the pull request among them.
+      lineage: inputs.length === 0 ? undefined : <WorkLineage variant="inline" inputs={inputs.map(input => ({ ...input, title: undefined }))} />,
       people: pull === null || pull.mine ? [] : [pull.author] };
     return (
       <CardRow strip="decide" id={notice.id} urgent={left?.urgent === true} verdict={verdict} source={scope === null ? decisionSource(notice) : notice.title}

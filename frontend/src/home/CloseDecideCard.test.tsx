@@ -34,7 +34,7 @@ const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' 
 describe('CloseDecideCard', () => {
   it('names the work, its repository and the merge that finished it, asks to close the issue, and offers Close or Not now', () => {
     const html = renderToStaticMarkup(<CloseDecideCard work={READY} />);
-    expect(words(html)).toContain('Cache parsed manifests between builds P owner/project #479 merged 1 hour ago Close issue #6311? Needs you All linked work is done.');
+    expect(words(html)).toContain('Cache parsed manifests between builds O owner/project #479 merged 1 hour ago Close issue #6311? All linked work is done.');
     expect(html).toContain('aria-label="Open the work"');
     expect(html).toMatch(/is-primary[^>]*>.*?Close #6311<\/button>/);
     expect(words(html)).toMatch(/Close #6311 Not now Open$/);
@@ -54,6 +54,6 @@ describe('CloseDecideCard', () => {
     const jira = { ...READY, links: [{ ...READY.links[0], kind: 'JIRA' as const, key: 'c:cloud:1', label: 'ENG-412' }],
       closing: { ...CLOSING, source: 'ENG-412', rule: { ...CLOSING.rule, status: 'Closed' } } };
     expect(closeVerb(jira)).toBe('Move ENG-412 to Closed');
-    expect(words(renderToStaticMarkup(<CloseDecideCard work={jira} />))).toContain('Move ENG-412 to Closed? Needs you All linked work is done.');
+    expect(words(renderToStaticMarkup(<CloseDecideCard work={jira} />))).toContain('Move ENG-412 to Closed? All linked work is done.');
   });
 });

@@ -165,8 +165,8 @@ function isGroup(node: ReactNode) {
  * A task's history above an open question, like GitHub's: keep the first `head` events, fold the middle, and show as many of the latest
  * as fit with the whole `pinned` question on screen (at least `minTail`). Show N more events reveals the rest and moves focus to the first of them.
  */
-export function ActivityTimeline({ children, pinned, head = 2, minTail = 2, refitKey, fitRoot, bottomGap = 24, defaultExpanded = false, 'aria-label': label, className }: {
-  children: ReactNode; pinned?: ReactNode | ((fit: ActivityFit) => ReactNode); head?: number; minTail?: number; refitKey?: unknown; fitRoot?: string; bottomGap?: number;
+export function ActivityTimeline({ children, pinned, head = 2, minTail = 2, refitKey, hold = false, fitRoot, bottomGap = 24, defaultExpanded = false, 'aria-label': label, className }: {
+  children: ReactNode; pinned?: ReactNode | ((fit: ActivityFit) => ReactNode); head?: number; minTail?: number; refitKey?: unknown; /** Folds nothing that shows while something in it is open, such as a reply being written. */ hold?: boolean; fitRoot?: string; bottomGap?: number;
   defaultExpanded?: boolean; 'aria-label'?: string; className?: string }) {
   const items = Children.toArray(children);
   const events = items.filter(item => !isGroup(item)).length;
@@ -179,8 +179,8 @@ export function ActivityTimeline({ children, pinned, head = 2, minTail = 2, refi
 
   useLayoutEffect(() => {
     if (first.current) { first.current = false; return; }
-    if (!expanded) setFit(MEASURE);
-  }, [signature, expanded]);
+    if (!expanded && !hold) setFit(MEASURE);
+  }, [signature, expanded, hold]);
 
   useLayoutEffect(() => {
     const at = focusAt.current;
@@ -243,7 +243,7 @@ export function ActivityTimeline({ children, pinned, head = 2, minTail = 2, refi
     let frame = 0;
     const refit = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => setFit(current => current.mode === 'fit' ? MEASURE : current));
+      frame = requestAnimationFrame(() => setFit(current => current.mode === 'fit' && !hold ? MEASURE : current));
     };
     window.addEventListener('resize', refit);
     const scroller = scrollParent(ref.current);
@@ -251,7 +251,7 @@ export function ActivityTimeline({ children, pinned, head = 2, minTail = 2, refi
     const observer = scroller === null ? null : new ResizeObserver(() => { if (scroller.clientHeight !== lastHeight) { lastHeight = scroller.clientHeight; refit(); } });
     if (scroller !== null) observer?.observe(scroller);
     return () => { window.removeEventListener('resize', refit); observer?.disconnect(); cancelAnimationFrame(frame); };
-  }, []);
+  }, [hold]);
 
   const measuring = !expanded && fit.mode !== 'fit';
   let shown: ReactNode[] = items; let hidden = 0; let latest = events;

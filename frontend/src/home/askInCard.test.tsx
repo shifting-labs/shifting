@@ -206,9 +206,8 @@ describe('An agent’s card on Home', () => {
     const html = row({ hold: () => {} });
     expect(html).toContain('class="assistant-card is-sheet is-request"');
     expect(html).toContain('role="img" aria-label="Task" title="Task"');
-    expect(html).toContain('<h2 class="decision-card__name" title="Task">Cache parsed manifests</h2>');
-    expect(html).toContain('<p class="decision-card__question">Dev agent wants to run a command.</p>');
-    expect(html).toContain('<dt>Needs you</dt><dd>Your OK: no allow rule covers it.</dd>');
+    expect(html).toMatch(/<h2 class="decision-card__name" title="Task"><button type="button" class="decision-card__open"[^>]*>Cache parsed manifests<\/button><\/h2>/);
+    expect(html).toContain('<span class="decision-card__question">Dev agent wants to run a command.</span> <span class="decision-card__rest">Your OK: no allow rule covers it.</span>');
     expect(html).toMatch(/aria-current="step" class="slate-tl-item slate-tl-current".*Dev agent.*asked to run a command.*class="decision-waiting">waiting/);
     expect(html).toMatch(/<div class="request-body"><code>npm run build<\/code><div class="decision-answer"><span>Its answer<\/span><button type="button">Allow once<\/button><\/div><\/div>/);
     expect(html).not.toContain('assistant-evidence');

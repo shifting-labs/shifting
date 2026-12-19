@@ -15,21 +15,20 @@ import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { Chevron } from '../Chevron';
 import { useFold } from './foldState';
 
-/** The long parts of a card, one row each, under what the card says first; as `buttons`, one outline button each in a row, opening under it. */
-export function Folds({ buttons = false, children }: { buttons?: boolean; children: ReactNode }) {
-  return <div className={`home-folds${buttons ? ' is-buttons' : ''}`} role="group" aria-label="More about it">{children}</div>;
+/** The long parts of a card, one row each, under what the card says first. */
+export function Folds({ children }: { children: ReactNode }) {
+  return <div className="home-folds" role="group" aria-label="More about it">{children}</div>;
 }
 
 /**
  * One long part of a card as a row: open, it shows the part in place and the card grows; Home scrolls, never the card. Each item keeps
  * which of its folds are open. A count of zero hides the row.
  */
-export function Fold({ item, name, label, icon, count, hint, children }: {
+export function Fold({ item, name, label, count, hint, children }: {
   /** What the card is about, so every card about it opens the same folds. */
   item: string;
   name: string;
   label: string;
-  icon?: ReactNode;
   count?: number;
   hint?: ReactNode;
   /** Drawn only while open, so a closed fold reads nothing. */
@@ -41,7 +40,6 @@ export function Fold({ item, name, label, icon, count, hint, children }: {
   // Only a click reveals: a fold that was open when the card came back stays where Home is.
   const reveal = useRef(false);
   useEffect(() => {
-    // The part itself, which is the fold's last child once open: a fold drawn as a button has no box of its own.
     if (open && reveal.current) box.current?.lastElementChild?.scrollIntoView({ block: 'nearest' });
     reveal.current = false;
   }, [open]);
@@ -50,7 +48,6 @@ export function Fold({ item, name, label, icon, count, hint, children }: {
     <div ref={box} className={`home-fold${open ? ' is-open' : ''}`}>
       <button type="button" className="home-fold__row" aria-expanded={open} aria-controls={id} onClick={() => { reveal.current = !open; setOpen(!open); }}>
         <Chevron open={open} size={14} />
-        {icon}
         <span className="home-fold__label">{label}{count !== undefined && <span className="home-fold__count">{count}</span>}</span>
         {hint !== undefined && hint !== null && hint !== '' && <span className="home-fold__hint">{hint}</span>}
       </button>

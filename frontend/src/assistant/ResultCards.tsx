@@ -11,12 +11,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Button, RepoMark, TimelineQuote } from '@shifting/ui/slate';
+import { Button, TimelineQuote } from '@shifting/ui/slate';
 import { useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, ChevronRight, ChevronUp, CircleCheck, CircleX, EyeOff, FileSearch, FlaskConical, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestArrow, GitPullRequestClosed, GitPullRequestDraft, ListChecks, ListTodo, LoaderCircle, MessageCircleQuestion, MessageSquare, MessageSquareReply, PackageCheck, RotateCw, ShieldCheck, ShieldX, Terminal, TriangleAlert, Wrench, X, type LucideIcon } from 'lucide-react';
 import { renderMarkdown } from '../agents/markdown';
-import { AnswerField, Delivered, FailedChecks, MergeFacts, type DecisionAsk } from '../home/HomeCard';
+import { AnswerField, Delivered, FailedChecks, MergeFacts, RepoName, type DecisionAsk } from '../home/HomeCard';
 import { ItemFacts } from '../home/RefChips';
 import { requestTaskFix } from '../agents/taskFix';
 import { RULE_RESULT_NOTICE, noticeLabel, type AppNotice } from '../notices/contracts';
@@ -80,7 +80,7 @@ function NoticeFacts({ notice, author }: { notice: AppNotice; author?: string })
   const { viewer } = useAsk();
   const target = pullTarget(notice);
   return target?.repo != null && target.number !== null ? <ItemFacts target={target} text={`${target.repo}#${target.number}`} author={author} viewer={viewer?.login} />
-    : <span className="decision-card__repo"><RepoMark repo={notice.repository} size={16} decorative />{notice.repository}</span>;
+    : <RepoName repo={notice.repository} />;
 }
 const sentence = (text: string): string => /[.!?…]$/.test(text) ? text : `${text}.`;
 
@@ -282,9 +282,9 @@ async function fixFindings(reviewId: string, findings: DigestFinding[]): Promise
 
 const FIX_WORDS = 'Fix this finding.';
 
-/** What a finished task's one step does for the user, as its card's Needs you says it on Home. */
+/** What a finished task's one step does for the user, as its card on Home says it after the ask. */
 const NEXT_STEPS: Partial<Record<ActionId, string>> = { 'mark-ready': 'Mark it ready, so reviewers see it.', merge: 'Merge it; it has what a merge needs.',
-  'fix-ci': 'A fix for its failing checks.', push: 'Push its branch; its commits are not pushed yet.', close: 'Close its pull request; it is still open.' };
+  'fix-ci': 'Its failing checks need a fix.', push: 'Push its branch; its commits are not pushed yet.', close: 'Close its pull request; it is still open.' };
 
 /**
  * What a finished review asks on Home: how many comments it left, and how many are of the most severe kind when that is high or worse.
@@ -430,7 +430,7 @@ function ReviewResultCard({ notice, lane, digest, host, children }: CardProps) {
       {moved ? <div className="assistant-evidence">{outdated}</div> : open.length === 0 && <div className="assistant-evidence"><ReviewChips review={review} pull={pull} /></div>}
       {comments}{manualComments}<RuleReceipt notice={notice} />
     </> },
-  moved || open.length === 0 ? undefined : `Your review: submit its comments${own ? ', or have them fixed first' : ''}.`);
+  moved || open.length === 0 ? undefined : `Submit ${open.length === 1 ? 'it' : 'them'} as your review${own ? `, or have ${open.length === 1 ? 'it' : 'them'} fixed first` : ''}.`);
   return (
     <CardRow strip={STRIPS[lane]} request={request}
       verdict={reviewVerdict(review, own || pull?.mine === true, recommended === 'merge')}
@@ -763,7 +763,7 @@ function FailureCard({ notice, lane, host, children }: CardProps) {
     open: { label: review ? 'Open review' : 'Open task', run: () => host.openNotice(notice.id) },
     facts: <TaskFacts notice={notice} who={who} when={`stopped ${ago(notice.occurredAt)}`} />,
     ask: { icon: TriangleAlert, tone: 'bad', text: rule ? verdict : `${who} stopped: ${/^[A-Z][a-z]/.test(why) ? why.charAt(0).toLowerCase() + why.slice(1) : why}` },
-    needs: rule ? undefined : review ? 'A re-review, or a look at the review.' : ended ? 'A look at the task; it takes no new turns.' : 'A retry, or a look at the task.',
+    needs: rule ? undefined : review ? 'Start a re-review, or open the review.' : ended ? 'Open the task to see why; it takes no new turns.' : 'Retry it, or open the task to see why.',
     event: { icon: TriangleAlert, actor: rule ? undefined : who, action: rule ? 'Your rule stopped' : 'stopped', at: notice.occurredAt, body: <>{error}<RuleReceipt notice={notice} /></> } };
   return (
     <CardRow strip={lane === 'next' ? 'failed' : STRIPS[lane]} verdict={verdict} request={request}

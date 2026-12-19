@@ -2099,7 +2099,9 @@ export type HomeDecisionDto = {
 export type HomeDecisionRecord = Pick<HomeDecisionDto, 'card' | 'outcome' | 'tone' | 'verdict' | 'key' | 'options' | 'chosen' | 'failed' | 'detail'>;
 
 /** A fact in a work timeline. Only live notices and agenda items can offer actions. */
-export type TimelineEntry = { id: string; at: string; label: string; text: string; taskId?: string | null };
+export type TimelineEntry = { id: string; at: string; label: string; text: string; taskId?: string | null;
+  /** The private review it is the result of, or that asked. */
+  reviewId?: string | null };
 export type DecisionEventDto = TimelineEntry & {
   work: string;
   workspaceId: string | null;
@@ -2763,10 +2765,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
     => Promise<{ body: string | null; changedFiles?: number | null; commits?: number | null }>;
   /** What the change does and why, as Home's read of the pull request stored it, with when it was read; null until a read has an intent. */
   findStoredPullRequestIntent: (repo: string, number: number) => Promise<{ intent: string; at: string } | null>;
-  /** The review threads a detail read stored, without reaching the host or marking the PR viewed; empty until one did. */
-  findStoredReviewThreads: (repo: string, number: number, route?: PullRequestRoute) => Promise<PullRequestDetailDto['recentActivity']>;
-  /** The comments and worded reviews on the pull request itself that a detail read stored, without reaching the host or marking it viewed. */
-  findStoredComments: (repo: string, number: number, route?: PullRequestRoute) => Promise<PullRequestDetailDto['recentActivity']>;
+  /** The pull request's activity, as on its page, that a detail read stored, without reaching the host or marking the PR viewed; empty until one did. */
+  findStoredActivity: (repo: string, number: number, route?: PullRequestRoute) => Promise<PullRequestDetailDto['recentActivity']>;
   setPrMonitored: (prId: number, monitored: boolean, route?: PullRequestRoute) => Promise<PullRequestDto>;
   setPrAttentionHandled: (handled: import('./home/attention').Handled) => Promise<void>;
   /** The Needs attention marks every build and the assistant share. */

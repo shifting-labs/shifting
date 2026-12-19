@@ -929,7 +929,10 @@
 /* Each run of small events is Slate's rail between the cards. Its nodes sit on the page's spine, which draws the line the rail would. */
 .pr-events { --tl-surface: var(--background); padding-left: 18.5px; }
 .pr-events > .slate-tl-item::before { content: none; }
-.pr-events .slate-tl-actor strong { font-weight: inherit; }
+/* Who did it, as GitHub writes a name in a timeline: bold and black, underlined under the pointer. */
+:is(.pr-events, .decision-timeline) :is(.slate-tl-actor, .slate-tl-actor strong, .slate-qctx-actor, .user-name-trigger > strong, .lrc-message__head strong) { color: var(--foreground);
+  font-weight: var(--font-weight-semibold); text-decoration: none; }
+:is(.pr-events, .decision-timeline) :is(.user-name-trigger, .user-avatar-trigger):hover > strong { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .pr-events .slate-tl-actor > :is(.avatar, .user-avatar-trigger) { vertical-align: top; }
 .pr-events .slate-tl-actor > .avatar { margin-right: var(--space-2); }
 

@@ -11,28 +11,24 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@shifting/ui/slate';
-import { FileText, Files as FilesIcon, MessagesSquare, type LucideIcon } from 'lucide-react';
 import MarkdownBody, { markdownBlocks } from '../pulls/MarkdownBody';
-import { CardHeader, HomeCardActions, TimelineItem, useViewer } from '../pulls/PullOverview';
-import type { PullDetailUpdater } from '../pulls/pullDetail';
+import { CardHeader } from '../pulls/PullOverview';
 import { useStoredPullRequest } from '../pulls/PullRequestStateIcon';
 import { AccountPullRequestScope, WorkspacePullRequestScope } from '../pulls/PullRequestWorkspace';
-import type { AgendaTargetDto, DiffFileDto, PullRequestDetailDto } from '../types';
+import type { AgendaTargetDto, DiffFileDto } from '../types';
 import { Fold, FoldEnd, Folds } from './Folds';
-import { useStoredBrief } from './RefChips';
-import { routeOf, type StoredThread } from './storedThreads';
-import { DeskSlot } from './CommentDesk';
+import { routeOf, useStoredBrief } from './storedThreads';
 import { useFold } from './foldState';
 
 /** How many changed files show before the rest fold. */
 const SHOWN_FILES = 3;
 
-type Where = { repo: string; number: number; workspaceId?: string; accountId?: number };
+export type Where = { repo: string; number: number; workspaceId?: string; accountId?: number };
 
 /** The scope a pull request's Markdown reads its host from. */
-function Scoped({ where, children }: { where: Where; children: ReactNode }) {
+export function Scoped({ where, children }: { where: Pick<Where, 'workspaceId' | 'accountId'>; children: ReactNode }) {
   return where.workspaceId !== undefined ? <WorkspacePullRequestScope workspaceId={where.workspaceId}>{children}</WorkspacePullRequestScope>
     : <AccountPullRequestScope accountId={where.accountId}>{children}</AccountPullRequestScope>;
 }
@@ -45,30 +41,29 @@ const whereOf = (target: AgendaTargetDto): Where | null => target.kind !== 'PULL
 
 /**
  * A pull request's long parts on its card, each a fold that opens in place: its description, the user's private conversations about it,
- * and its changed files. All of it is what a detail read stored; nothing here reaches the host. A decision card shows them as `buttons`.
+ * and its changed files. All of it is what a detail read stored; nothing here reaches the host.
  */
-export function PullFolds({ item, target, talk, buttons = false }: { item: string; target: AgendaTargetDto; talk: Talk | null; buttons?: boolean }) {
+export function PullFolds({ item, target, talk }: { item: string; target: AgendaTargetDto; talk: Talk | null }) {
   const where = whereOf(target);
-  return where === null ? null : <StoredFolds item={item} where={where} talk={talk} buttons={buttons} />;
+  return where === null ? null : <StoredFolds item={item} where={where} talk={talk} />;
 }
 
-function StoredFolds({ item, where, talk, buttons }: { item: string; where: Where; talk: Talk | null; buttons: boolean }) {
+function StoredFolds({ item, where, talk }: { item: string; where: Where; talk: Talk | null }) {
   const pull = useStoredPullRequest(where.repo, where.number, where.workspaceId, where.accountId);
   const brief = useStoredBrief(where.repo, where.number, where.workspaceId, where.accountId, pull?.updatedAt);
   const body = brief?.body.trim() ?? '';
   const files = brief?.changedFiles ?? null;
   const lines = pull !== null && pull.additions + pull.deletions > 0 ? pull : null;
   if (body === '' && (talk?.count ?? 0) === 0 && (files ?? 0) === 0) return null;
-  const icon = (Icon: LucideIcon) => buttons ? <Icon size={16} className="home-fold__icon" aria-hidden="true" /> : undefined;
   return (
-    <Folds buttons={buttons}>
+    <Folds>
       {body !== '' && (
-        <Fold item={item} name="description" label="Description" icon={icon(FileText)} hint={describe(body)}>
+        <Fold item={item} name="description" label="Description" hint={describe(body)}>
           {() => <Description item={item} where={where} body={body} author={pull?.author ?? null} avatarUrl={pull?.authorAvatarUrl ?? null} createdAt={pull?.createdAt ?? null} />}
         </Fold>
       )}
       {talk !== null && (
-        <Fold item={item} name="talk" label="Conversations" icon={icon(MessagesSquare)} count={talk.count} hint={buttons ? undefined : talk.last ?? undefined}>
+        <Fold item={item} name="talk" label="Conversations" count={talk.count} hint={talk.last ?? undefined}>
           {() => <div className="home-fold__talk">
             {talk.messages}
             <Button variant="ghost" size="sm" type="button" className="upfront-button home-fold__more" onClick={talk.open}>Continue</Button>
@@ -76,8 +71,8 @@ function StoredFolds({ item, where, talk, buttons }: { item: string; where: Wher
         </Fold>
       )}
       {files !== null && files > 0 && (
-        <Fold item={item} name="files" label="Files" icon={icon(FilesIcon)} count={files}
-          hint={lines === null || buttons ? undefined : <><span className="is-add">+{lines.additions}</span> <span className="is-del">−{lines.deletions}</span></>}>
+        <Fold item={item} name="files" label="Files" count={files}
+          hint={lines === null ? undefined : <><span className="is-add">+{lines.additions}</span> <span className="is-del">−{lines.deletions}</span></>}>
           {() => <Files item={item} where={where} />}
         </Fold>
       )}
@@ -128,48 +123,8 @@ function Description({ item, where, body, author, avatarUrl, createdAt }: {
   );
 }
 
-/**
- * The PR page patches its whole detail after a write; a card holds only the stored threads, so a write patches those until they are read
- * again.
- */
-function usePatchedThreads(threads: readonly StoredThread[]): [readonly StoredThread[], PullDetailUpdater] {
-  const [patched, setPatched] = useState<{ from: readonly StoredThread[]; threads: StoredThread[] } | null>(null);
-  const update: PullDetailUpdater = (_repo, _number, change) => setPatched(current => {
-    const recentActivity = current?.from === threads ? current.threads : [...threads];
-    // ponytail: the thread updaters read and write only a detail's activity, so the rest of it is never kept here.
-    const next = change({ recentActivity } as PullRequestDetailDto).recentActivity;
-    return { from: threads, threads: next.filter(each => each.eventType === 'review_thread') };
-  });
-  return [patched?.from === threads ? patched.threads : threads, update];
-}
-
-/**
- * The review thread whose desk is open, as the pull request's page draws it, with everything written in it and the desk at its end, where
- * Reply and Ask privately open it again.
- */
-export function DeskThread({ target, thread, onDesk }: { target: AgendaTargetDto; thread: StoredThread; onDesk: (how: 'reply' | 'ask') => void }) {
-  const where = whereOf(target);
-  return where === null ? null : <StoredDeskThread where={where} thread={thread} onDesk={onDesk} />;
-}
-
-function StoredDeskThread({ where, thread, onDesk }: { where: Where; thread: StoredThread; onDesk: (how: 'reply' | 'ask') => void }) {
-  const pull = useStoredPullRequest(where.repo, where.number, where.workspaceId, where.accountId);
-  const [threads, onDetailUpdate] = usePatchedThreads(useMemo(() => [thread], [thread]));
-  const viewer = useViewer(true);
-  if (pull === null) return null;
-  return (
-    <HomeCardActions.Provider value={{ desk: () => ({ onOpen: onDesk, slot: <DeskSlot /> }) }}>
-      <Scoped where={where}>
-        <div className="home-thread">
-          <TimelineItem activities={[...threads]} pr={pull} viewerLogin={viewer?.login} workspaceId={where.workspaceId} onDetailUpdate={onDetailUpdate} />
-        </div>
-      </Scoped>
-    </HomeCardActions.Provider>
-  );
-}
-
 /** The changed files as the last diff read stored them, read only once the fold opens. */
-function Files({ item, where }: { item: string; where: Where }) {
+export function Files({ item, where }: { item: string; where: Where }) {
   const [files, setFiles] = useState<DiffFileDto[] | null>();
   const [all, setAll] = useFold(item, 'files:all');
   useEffect(() => {

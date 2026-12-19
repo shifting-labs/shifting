@@ -22,7 +22,7 @@ import { errorMessage } from '../errorMessage';
 import { FixWithAgent, privateThreadKey } from '../pulls/PrivateThread';
 import { findCodeTask, loadAgentReviewContext } from '../pulls/PullsScreen';
 import type { AgentReviewDto } from '../pulls/agent-review/contracts';
-import { threadDiff } from '../pulls/commentDiff';
+import { threadRange } from '../pulls/commentDiff';
 import { usePullCommentThreads } from '../pulls/usePullCommentThreads';
 import type { AgendaTargetDto, AgentTaskDto, PullTimelineCommentDto } from '../types';
 import { DEV, REVIEWER, TALK_AGENTS, namedFirst, useAsk, withoutName, type Answerer, type CardAgent, type ThreadMessage } from './askInCard';
@@ -167,7 +167,7 @@ export function ThreadDesk({ id, target, source, tip, onOpen, thread, head, answ
   const place = useShownPlace('comment');
   const { repo, number } = target;
   const { payload } = thread;
-  const diff = threadDiff(payload);
+  const range = threadRange(payload);
   const talk = useThreadTalk(target, thread, answered ?? payload.comments.at(-1) ?? null, mine);
   const [refused, setRefused] = useState<string | null>(null);
   const [opened] = useState(() => ({ comments: payload.comments.map(each => each.remoteId), head }));
@@ -186,7 +186,7 @@ export function ThreadDesk({ id, target, source, tip, onOpen, thread, head, answ
   const picked = !talk.both || draft.to === null ? talk.first : MENTIONED[draft.to];
   const agent = TALK_AGENTS[picked];
   const blocked = talk.blocked(picked);
-  useAskTarget({ id, about: label, comment: { label: diff?.range ?? 'Whole file' }, answerer: TALK_AGENTS[talk.first], agents: talk.both ? COMMENT_AGENTS : [], busy: false,
+  useAskTarget({ id, about: label, comment: { label: range ?? 'Whole file' }, answerer: TALK_AGENTS[talk.first], agents: talk.both ? COMMENT_AGENTS : [], busy: false,
     error: refused, sharing: talk.both ? { offers: talk.offers, startsReview: false } : undefined,
     onSend: (asked, shared) => {
       // With one agent, a name typed first is the user's own words.
@@ -239,7 +239,7 @@ export function ThreadDesk({ id, target, source, tip, onOpen, thread, head, answ
         <Button size="sm" type="button" disabled={text.trim() === ''} title={send.title} onClick={send.run}><Send size={14} aria-hidden="true" />Send reply</Button>
         {talk.fix !== undefined && answered?.actor != null && (
           <FixWithAgent fix={talk.fix} workspaceId={talk.workspaceId} disabledReason={talk.fixDisabledReason} comment={{ author: answered.actor, body: answered.body ?? '',
-            url: answered.htmlUrl ?? tip, location: payload.path === null ? null : diff === null ? payload.path : `${payload.path}, ${diff.range.toLowerCase()}` }} />
+            url: answered.htmlUrl ?? tip, location: payload.path === null ? null : range === null ? payload.path : `${payload.path}, ${range.toLowerCase()}` }} />
         )}
         {held ? <Button variant="outline" size="sm" type="button" onClick={resolving.undo}><Undo2 size={14} aria-hidden="true" />Undo</Button>
           : <Button variant="ghost" size="sm" type="button" disabled={resolving.phase === 'running'} title={`${resolveWord}s the thread for everyone, after 5 seconds with Undo`}

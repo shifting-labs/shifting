@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { jiraIssueLocation } from '../jira/contracts';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import HomeComposer from '../assistant/HomeComposer';
 import { useMedalMoment } from '../assistant/Growth';
 import { useGrowth } from '../assistant/useGrowth';
@@ -51,6 +51,15 @@ function HomePage({
   const moment = useMedalMoment(growth, see, showGrowth);
   // UpFront, or All my work, draws its tabs into the top row, which stays put while the page scrolls.
   const [tabsSlot, setTabsSlot] = useState<HTMLDivElement | null>(null);
+  // What stays at the top of a card stops right under that row, which wraps to two lines in a narrow window.
+  useEffect(() => {
+    const top = tabsSlot?.parentElement;
+    const column = top?.parentElement;
+    if (top == null || column == null) return;
+    const sized = new ResizeObserver(() => column.style.setProperty('--home-top', `${top.offsetHeight}px`));
+    sized.observe(top);
+    return () => sized.disconnect();
+  }, [tabsSlot]);
 
   if (allWork) {
     return (

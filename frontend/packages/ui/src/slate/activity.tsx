@@ -77,8 +77,9 @@ export function TimelineMore({ count: hidden, onClick, children, className }: { 
   </li>;
 }
 
-/** Words in a box, clamped to a few lines with a link that shows them whole (`more`) when they run longer. */
-export function TimelineQuote({ lines = 2, more = 'Show more', children, className }: { lines?: number; more?: ReactNode; children: ReactNode; className?: string }) {
+/** Words in a box, clamped to a few lines with a link that shows them whole (`more`) when they run longer; not `boxed`, only the words. */
+export function TimelineQuote({ lines = 2, more = 'Show more', boxed = true, children, className }:
+  { lines?: number; more?: ReactNode; boxed?: boolean; children: ReactNode; className?: string }) {
   const [open, setOpen] = useState(false);
   const [clamped, setClamped] = useState(false);
   const text = useRef<HTMLDivElement>(null);
@@ -89,7 +90,7 @@ export function TimelineQuote({ lines = 2, more = 'Show more', children, classNa
   const Chevron = open ? ChevronUp : ChevronDown;
   return <div data-slot="timeline-quote" className={cn('slate-tl-quote', className)}>
     {/* The box pads the clamped words, so a clipped line never shows in its padding. */}
-    <div className="slate-tl-quote-box">
+    <div className={boxed ? 'slate-tl-quote-box' : 'slate-tl-quote-bare'}>
       <div ref={text} className="slate-tl-quote-text" data-clamped={open ? undefined : ''} style={open ? undefined : { WebkitLineClamp: lines }}>{children}</div>
     </div>
     {(clamped || open) && <button type="button" className="slate-tl-link" aria-expanded={open} onClick={() => setOpen(!open)}>

@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import Avatar from './Avatar';
 import { useHostingPresentation } from './pulls/PullRequestWorkspace';
@@ -29,7 +29,20 @@ type Props = {
   avatarUrl?: string | null;
   size?: number;
   showLogin?: boolean;
+  /** Only the name, inside a sentence. */
+  inline?: boolean;
 };
+
+/** On Home's cards, the signed-in user's login, who reads as You there; empty when it is not known. Null on every other page. */
+export const ReadsAsYou = createContext<string | null>(null);
+
+/** A person's login, or on a card, You; `within` a sentence, "you". */
+export function PersonLogin({ login, within = false }: { login: string; within?: boolean }) {
+  const you = useContext(ReadsAsYou);
+  if (you === null) return <strong>{login}</strong>;
+  return you.toLowerCase() === login.toLowerCase() ? <strong className="person-login is-you">{within ? 'you' : 'You'}</strong>
+    : <strong className="person-login">{login}</strong>;
+}
 
 function loadProfile(login: string): Promise<UserProfileDto | null> {
   return once(profileRequests, login.toLowerCase(), () => window.bridge.getGitHubUserProfile(login));
@@ -42,7 +55,7 @@ export function userCardPosition(rect: Pick<DOMRect, 'left' | 'top' | 'bottom'>)
     : { left, bottom: window.innerHeight - rect.top + 8 };
 }
 
-export default function UserAvatar({ login, avatarUrl, size = 20, showLogin = false }: Props) {
+export default function UserAvatar({ login, avatarUrl, size = 20, showLogin = false, inline = false }: Props) {
   const { server } = useHostingPresentation();
   const github = server?.provider !== 'GITLAB';
   const profileUrl = `${server?.webBaseUrl ?? 'https://github.com'}/${encodeURIComponent(login)}`;
@@ -93,7 +106,7 @@ export default function UserAvatar({ login, avatarUrl, size = 20, showLogin = fa
     <button
       ref={trigger}
       type="button"
-      className={`user-avatar-trigger${showLogin ? ' user-avatar-trigger--with-login' : ''}`}
+      className={inline ? 'user-name-trigger' : `user-avatar-trigger${showLogin ? ' user-avatar-trigger--with-login' : ''}`}
       aria-label={`Open ${login}'s ${github ? 'GitHub' : 'GitLab'} profile`}
       aria-describedby={open ? cardId : undefined}
       onMouseEnter={() => show(HOVER_DELAY_MS)}
@@ -105,8 +118,8 @@ export default function UserAvatar({ login, avatarUrl, size = 20, showLogin = fa
         void window.bridge.openInAppBrowser(profile?.htmlUrl ?? profileUrl);
       }}
     >
-      <Avatar login={login} avatarUrl={avatarUrl} size={size} />
-      {showLogin && <strong>{login}</strong>}
+      {!inline && <Avatar login={login} avatarUrl={avatarUrl} size={size} />}
+      {(showLogin || inline) && <PersonLogin login={login} within={inline} />}
     </button>
     {open && createPortal(
       <aside

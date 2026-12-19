@@ -41,7 +41,7 @@
  * row's line across the whole column. It stays put while the column scrolls under it, so nothing passes behind the window's buttons;
  * its line shows only while something is under it.
  */
-.home-main.is-window { padding-top: 0; scroll-padding-top: calc(var(--window-row-height) + var(--space-4)); }
+.home-main.is-window { padding-top: 0; scroll-padding-top: calc(var(--home-top, var(--window-row-height)) + var(--card-bar, 0px) + var(--space-4)); }
 .home-main.is-window > .home-top {
   position: sticky;
   top: 0;

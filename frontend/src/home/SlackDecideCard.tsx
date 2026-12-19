@@ -23,7 +23,7 @@ import { slackPieces } from '../slack/slackText';
 import { SHOW_GROUP_PAGE } from '../browserGroups';
 import { useCardThread } from './askInCard';
 import { SourceIcon } from '../cards/Card';
-import { AiSummary, DecisionHead, FailTile, PersonName, waited, withPeople, type CardKind } from './HomeCard';
+import { AiSummary, DecisionHead, FailTile, PersonName, waited, type CardKind } from './HomeCard';
 import { AnswerButtons, useAnswer } from '../assistant/Cards';
 import { SnoozeMenu } from './AttentionList';
 import { loadHandled, saveHandled, snoozeUntil, type HandledEntry } from './attention';
@@ -435,7 +435,7 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
             {wait !== undefined && <span className="decision-waiting">{wait}</span>}
           </div>
         </>}
-        ask={{ icon: kind.icon, tone: 'needs', text: withPeople(slackVerdict(card), people.map(person => person.name)) }} />
+        ask={{ icon: kind.icon, tone: 'needs', text: slackVerdict(card) }} people={people.map(person => person.name)} />
       {failed !== undefined && <FailTile why={failed} onRetry={send} />}
       <div className="upfront-pick__main">
         {catchUp && (summary !== null && 'text' in summary ? <AiSummary>{summary.text}</AiSummary>

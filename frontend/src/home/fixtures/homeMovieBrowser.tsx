@@ -317,27 +317,11 @@ async function* scenes(act: (label: string, after: () => boolean, what: string) 
     'The head marks what the card is about, someone else’s pull request, and its facts lead with its state');
   yield 2800;
 
-  // The Description fold under the reply opens in place to the pull request's description, as the last detail read stored it.
-  const descriptionRow = () => [...host.querySelectorAll<HTMLButtonElement>('.upfront-pick .home-fold__row')].find(row => row.textContent?.startsWith('Description'));
-  await until(() => descriptionRow() !== undefined, 'The card folds its pull request’s description under the reply');
-  const fold = descriptionRow()?.closest<HTMLElement>('.home-fold');
-  assert(fold != null && fold.querySelector('.home-fold__description') === null, 'A closed description draws nothing, so its links reach no host');
-  descriptionRow()?.click();
-  await until(() => fold.querySelector('.home-fold__description') !== null, 'It is drawn once it is opened');
-  const described = fold.querySelector<HTMLElement>('.home-fold__description > .pr-card');
-  assert(described?.textContent?.includes('caches them') === true, 'The opened fold shows the description');
-  // Opening the fold brings the description's start into view, under the card's sticky head.
-  await until(() => {
-    const head = host.querySelector('.upfront-pick .decision-card__head')?.getBoundingClientRect();
-    const bounds = described.getBoundingClientRect();
-    return head !== undefined && bounds.top >= head.bottom - 1 && bounds.top < window.innerHeight;
-  }, 'The opened description must start in view');
-  const [card, body] = [described.getBoundingClientRect(), fold.querySelector<HTMLElement>('.home-fold__body')?.getBoundingClientRect()];
-  assert(described.matches('article.pr-card.pr-description') && described.querySelector('.pr-card__header') !== null && body !== undefined
-    && Math.abs(card.left - body.left) < 40 && card.width > body.width - 40,
-    `The description is the card its own page draws, across the fold's width: ${card.left} ${card.width} in ${body?.left} ${body?.width}`);
+  // The first event holds the pull request's description, as the last detail read stored it, with how much it changes.
+  const opened = () => host.querySelector('.upfront-pick .opened-size')?.closest<HTMLElement>('.slate-tl-item');
+  await until(() => opened()?.textContent?.includes('caches them') === true, 'The first event shows the description');
+  assert(opened()?.textContent?.includes('opened the pull request') === true, `It is the pull request being opened: ${opened()?.textContent}`);
   yield 2600;
-  descriptionRow()?.click();
 
   yield* act('Send reply', () => upNext() === MERGE.item.title, 'The agent’s question comes next, the user’s own change after it');
   assert(sent[0] === MENTION_READ.actions[0].text, `The drafted reply is what was sent: ${sent[0]}`);

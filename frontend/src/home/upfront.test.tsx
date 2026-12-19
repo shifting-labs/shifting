@@ -30,7 +30,7 @@ import { pickHistory } from './PickParts';
 import { areaFolder } from './today';
 import { INITIAL_WINDOW, deadlineNext, decideGroup, decideQueue, holdChoices, isFyi, nextWindow, passedAfter, passedBefore, pinnedHead, queueHistory, shownTab, steppedQueue, targetKey,
   liveCard, sourcesOf, todayHead, todayProgress, upFrontQueue, updateKey, type WindowState } from './UpFront';
-import { receiptEvent, taskContext, timelineRows } from './DecisionTimeline';
+import { receiptEvent, timelineRows } from './DecisionTimeline';
 import { taskActivity, taskLog } from './taskActivity';
 import { workKey } from './decisionWork';
 import type { AttentionItem } from './attention';
@@ -233,24 +233,6 @@ describe('The whole queue', () => {
       ['search', '“lockfileHash”', 'failed', 'exit 1'],
       ['command', 'npm test', 'failed', 'exit 1'],
     ]);
-  });
-
-  it('previews the original and follow-up messages and the decision for the selected task only', () => {
-    const [card] = upFrontQueue([decision('current', 1, { pullRequest: 'owner/repo#42' })], [], () => false);
-    const { event } = card;
-    if (!event) throw new Error('Missing current event');
-    const rows = [
-      { ...event, taskId: 'other', id: 'resolved:other', text: 'Different task' },
-      { ...event, id: 'request:second:1', text: 'Check the rollout too.' },
-      { ...event, id: 'resolved:command', label: 'Allowed once', text: 'npm test' },
-      { ...event, id: 'finished:second', text: 'Two clients still use it.' },
-      { ...event, id: 'finished:first', text: 'The new name works.' },
-      { ...event, id: 'resolved:answer', label: 'You answered', text: 'Keep the alias? Yes' },
-      { ...event, id: 'request:first:1', text: 'Rename the setting.' },
-    ];
-    expect(taskContext(rows, event, []).map(row => row.text)).toEqual(['Rename the setting.', 'Check the rollout too.', 'Keep the alias? Yes', 'Two clients still use it.']);
-    expect(taskContext(rows, event, ['Rename the setting.', 'Two clients still use it.']).map(row => row.id))
-      .toEqual(['request:second:1', 'resolved:answer', 'finished:first']);
   });
 
   it('records one answer after Undo expires, and keeps later asks on the same PR distinct', () => {

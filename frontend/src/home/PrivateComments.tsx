@@ -24,7 +24,7 @@ import { pollVisible } from '../ide/pollVisible';
 import { useNow } from '../useNow';
 import { requestPullChanges } from '../pulls/changesRequest';
 import { findingLines, type AgentReviewDto, type ReviewFindingDto, type ReviewMessageDto } from '../pulls/agent-review/contracts';
-import { findingPublication, mergeReviewFindings, messagesFor } from '../pulls/agent-review/model';
+import { findingPublication, mergeReviewFindings, messagesFor, openFindings } from '../pulls/agent-review/model';
 import ReviewFindingCard from '../pulls/agent-review/ReviewFindingCard';
 import { useFindingActions } from '../pulls/agent-review/useFindingActions';
 import { CardThread, REVIEWER, useAsk, type ThreadMessage } from './askInCard';
@@ -134,6 +134,14 @@ export function PrivateComments({ review, findings, onReview, limit }: {
       <ReviewTalk review={review} />
     </section>
   );
+}
+
+/** A review's open private comments, read once its event in a card's activity opens them. */
+export function ReviewComments({ reviewId }: { reviewId: string }) {
+  const [review, setReview] = useFullReview(reviewId);
+  if (review === null) return <p role="status" className="home-fold__note">Loading its comments…</p>;
+  const open = openFindings(review);
+  return open.length === 0 ? <p className="home-fold__note">It has no open comments.</p> : <PrivateComments review={review} findings={open} onReview={setReview} />;
 }
 
 /** The private talk about the whole review, under its comments: what the composer at the bottom asks the reviewer lands here. */

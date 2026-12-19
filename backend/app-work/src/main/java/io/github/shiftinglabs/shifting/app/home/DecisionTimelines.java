@@ -93,7 +93,7 @@ public class DecisionTimelines
         Set<String> taskIds = saved.stream().flatMap(event -> event.taskId().stream()).collect(toImmutableSet());
         Set<String> reviewIds = saved.stream().flatMap(event -> event.reviewId().stream()).collect(toImmutableSet());
         Map<String, Entry> entries = new LinkedHashMap<>();
-        saved.forEach(event -> entries.put(event.id(), new Entry(event.id(), event.at(), event.label(), event.text(), event.taskId())));
+        saved.forEach(event -> entries.put(event.id(), new Entry(event.id(), event.at(), event.label(), event.text(), event.taskId(), event.reviewId())));
         // A source answer or resolved approval carries more detail than the short notification that announced it.
         history.read(latest.work(), latest.workspaceId(), taskIds, reviewIds).forEach(entry -> entries.put(entry.id(), entry));
         return entries.values().stream().sorted(comparing(Entry::at).reversed().thenComparing(Entry::id)).collect(toImmutableList());

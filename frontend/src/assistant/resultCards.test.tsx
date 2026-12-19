@@ -64,8 +64,9 @@ describe('A finished task on Home', () => {
     const html = onHome(notice(), digest({ pull: pull(), report: 'Opened #479 as a draft. Manifests are now cached by a hash of their contents.' }));
     expect(html).toContain('class="assistant-card is-sheet is-request"');
     expect(html).toContain('role="img" aria-label="Task" title="Task"');
-    expect(html).toContain('<h2 class="decision-card__name" title="Cache parsed manifests between builds · owner/repo · PR #479">Cache parsed manifests between builds</h2>');
-    expect(words(html)).toContain('Opened #479 as a draft. Needs you Mark it ready, so reviewers see it.');
+    expect(html).toContain('<h2 class="decision-card__name" title="Cache parsed manifests between builds · owner/repo · PR #479"><button type="button" class="decision-card__open"');
+    expect(html).toContain('>Cache parsed manifests between builds</button></h2>');
+    expect(words(html)).toContain('Opened #479 as a draft. Mark it ready, so reviewers see it.');
     expect(words(html)).toMatch(/Dev agent finished .* waiting/);
     expect(html).toContain('Manifests are now cached by a hash of their contents.');
     // The step leads, then going on with the work, Later and Dismiss, ⋯ with the pull request, and Open task at the row's end.
@@ -80,7 +81,7 @@ describe('A finished task on Home', () => {
   it('says which checks failed, and asks to let Shifting fix them', () => {
     const failing = pull({ draft: false, checks: [{ name: 'lint', state: 'failing', url: null }, { name: 'test', state: 'successful', url: null }] });
     const html = onHome(notice(), digest({ pull: failing }));
-    expect(words(html)).toContain('1 check failed on #479. Needs you A fix for its failing checks.');
+    expect(words(html)).toContain('1 check failed on #479. Its failing checks need a fix.');
     expect(html).toContain('aria-label="Failed checks"');
     expect(html).toMatch(primary('Let Shifting fix CI'));
   });
@@ -91,7 +92,7 @@ describe('Stopped work on Home', () => {
     const html = onHome(notice({ id: 'failed:turn', kind: 'FAILURE', message: 'No space left on device while writing target/debug/deps.',
       report: { delivery: 'INTERRUPT', deliveryReason: '', state: 'FAILED', noticeId: 'failed:turn', target: null, sourceTurnId: 'turn', outcome: null, evidence: [],
         ruleActions: [], assessment: 'The build ran out of disk space. A retry needs room first.' } as unknown as AppNotice['report'] }), digest());
-    expect(words(html)).toContain('Dev agent stopped: the build ran out of disk space. Needs you A retry, or a look at the task.');
+    expect(words(html)).toContain('Dev agent stopped: the build ran out of disk space. Retry it, or open the task to see why.');
     expect(html).toContain('<div class="request-alert" role="alert">');
     expect(words(html)).toContain('No space left on device while writing target/debug/deps.');
     expect(html).toMatch(primary('Retry'));
@@ -106,8 +107,8 @@ describe('A finished review on Home', () => {
       review: { reviewedHead: 'head', currentHead: 'head', filesRead: 7, filesChanged: 7, complete: true, omissions: [], warnings: [], commands: [],
         findings: [finding('1', 'high'), finding('2', 'low')], handled: 0, fixTask: null } }), 'decide');
     expect(html).toContain('role="img" aria-label="Review" title="Review"');
-    expect(html).toContain('>Speed up the file tree</h2>');
-    expect(words(html)).toContain('Reviewer left 2 comments on #468; one is high. Needs you Your review: submit its comments.');
+    expect(html).toContain('>Speed up the file tree</button></h2>');
+    expect(words(html)).toContain('Reviewer left 2 comments on #468; one is high. Submit them as your review.');
     expect(words(html)).toMatch(/Reviewer reviewed it, 2 comments only you can see .* waiting/);
     expect(html).toContain('aria-label="Add a note to your review (optional)"');
     expect(html).toMatch(primary('Submit review'));

@@ -330,43 +330,23 @@ class TestPullRequestRefreshControllers
     }
 
     @Test
-    void readsStoredReviewThreadsWithoutOpeningOrRefreshingThePullRequest()
+    void readsStoredActivityWithoutOpeningOrRefreshingThePullRequest()
             throws Exception
     {
         PullRequestService pullRequests = pullRequests();
         PullRequestRefreshService refresh = mock(PullRequestRefreshService.class);
-        when(pullRequests.findStoredReviewThreads(read("owner/repository", 12))).thenReturn(ImmutableList.of(new PullRequestDetail.ActivityItem(
+        when(pullRequests.findStoredActivity(read("owner/repository", 12))).thenReturn(ImmutableList.of(new PullRequestDetail.ActivityItem(
                 "sam", "review_thread", Instant.parse("2026-08-20T10:00:00Z"), null, 40L,
                 PrTimelinePayload.builder().path("Cache.java").diffHunk("@@ -86 +86,5 @@").originalStartLine(86).originalLine(90).side("RIGHT").startSide("LEFT").build())));
         var mvc = routed(new PullRequestController(pullRequests, refresh)).build();
 
-        mvc.perform(get("/prs/stored/threads").queryParam("repo", "owner/repository").queryParam("number", "12"))
+        mvc.perform(get("/prs/stored/activity").queryParam("repo", "owner/repository").queryParam("number", "12"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].remoteId").value(40))
                 .andExpect(jsonPath("$[0].payload.diffHunk").value("@@ -86 +86,5 @@"))
                 .andExpect(jsonPath("$[0].payload.startSide").value("LEFT"));
 
-        verify(pullRequests).findStoredReviewThreads(read("owner/repository", 12));
-        verifyNoMoreInteractions(ignoreStubs(pullRequests));
-        verifyNoInteractions(refresh);
-    }
-
-    @Test
-    void readsStoredCommentsWithoutOpeningOrRefreshingThePullRequest()
-            throws Exception
-    {
-        PullRequestService pullRequests = pullRequests();
-        PullRequestRefreshService refresh = mock(PullRequestRefreshService.class);
-        when(pullRequests.findStoredComments(read("owner/repository", 12))).thenReturn(ImmutableList.of(new PullRequestDetail.ActivityItem(
-                "riley", "commented", Instant.parse("2026-08-20T10:00:00Z"), "Ran it locally", 41L, PrTimelinePayload.builder().build())));
-        var mvc = routed(new PullRequestController(pullRequests, refresh)).build();
-
-        mvc.perform(get("/prs/stored/comments").queryParam("repo", "owner/repository").queryParam("number", "12"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].remoteId").value(41))
-                .andExpect(jsonPath("$[0].body").value("Ran it locally"));
-
-        verify(pullRequests).findStoredComments(read("owner/repository", 12));
+        verify(pullRequests).findStoredActivity(read("owner/repository", 12));
         verifyNoMoreInteractions(ignoreStubs(pullRequests));
         verifyNoInteractions(refresh);
     }

@@ -11,11 +11,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import type { ComponentProps, ReactNode } from 'react';
+import { Fragment, useContext, useState, type ComponentProps, type ReactNode } from 'react';
 import { ArrowUpRight, Check, ChevronRight, CircleAlert, CircleCheck, CircleQuestionMark, CircleX, CornerDownRight, FolderPen, Loader, MessageCircleQuestion,
   MessageSquareText, RotateCcw, Sparkle, TriangleAlert, UserRound, type LucideIcon } from 'lucide-react';
 import { ActivityTimeline, Button, Choice, ChoiceGroup, DecisionRequest, QuestionContext, TimelineDecision, TimelineItem, type ContextLogLine } from '@shifting/ui/slate';
 import { relativeTime } from '@shifting/ui/relativeTime';
+import RepoAvatar from '../RepoAvatar';
+import UserAvatar, { ReadsAsYou } from '../UserAvatar';
 import { stepTime } from './today';
 import { useNow } from '../useNow';
 import '../css/home-cards.css';
@@ -77,9 +79,9 @@ export function waited(at: string, now: number): string | undefined {
   return `waiting ${minutes < 60 ? `${Math.max(minutes, 1)} min` : `${Math.floor(minutes / 60)} h`}`;
 }
 
-/** When an event happened, as its sentence says it: "3 days ago", "yesterday", "just now". */
+/** When an event happened, as its sentence says it, in the pull request page's short form: "3d ago", "yesterday", "just now". */
 export function eventTime(at: string): string {
-  const text = relativeTime(at, { style: 'long' });
+  const text = relativeTime(at);
   return text === 'now' ? 'just now' : text;
 }
 
@@ -117,12 +119,12 @@ export function DecisionNowItem({ now, log = [], since }: { now: DecisionNow; lo
  * A decision's activity under its heading, as Slate's ActivityTimeline: the first events, the middle folded, as many of the latest as
  * fit with the question on screen, then what it waits on.
  */
-export function ActivitySection({ meta, notes, pinned, refit, children }: { meta?: string; notes?: ReactNode; pinned: ReactNode; refit?: unknown; children?: ReactNode }) {
+export function ActivitySection({ meta, notes, pinned, refit, hold, children }: { meta?: string; notes?: ReactNode; pinned: ReactNode; refit?: unknown; hold?: boolean; children?: ReactNode }) {
   return (
     <section className="decision-activity" aria-label="Activity">
       <div className="decision-activity__head"><h3>Activity</h3>{meta !== undefined && <span>{meta}</span>}</div>
       {notes}
-      <ActivityTimeline className="decision-timeline" aria-label="Activity, oldest first" fitRoot=".assistant-card, .upfront-pick" refitKey={refit} pinned={pinned}>
+      <ActivityTimeline className="decision-timeline" aria-label="Activity, oldest first" fitRoot=".assistant-card, .upfront-pick" refitKey={refit} hold={hold} pinned={pinned}>
         {children}
       </ActivityTimeline>
     </section>
@@ -134,9 +136,20 @@ export function AiSummary({ children }: { children: ReactNode }) {
   return <div className="home-summary"><span className="home-summary__label"><Sparkle size={14} aria-hidden="true" />AI summary</span><p>{children}</p></div>;
 }
 
-/** A person, wherever a card names one: their login in the brand's green, underlined. The user and agents are never drawn so. */
+/**
+ * A person, wherever a card names one: their name in the brand's green, underlined, which opens their profile where the card is about
+ * something on their host. A Slack or Jira name opens nothing. The user and agents are never drawn so.
+ */
 export function PersonName({ login }: { login: string }) {
-  return <span className="person-name">{login}</span>;
+  return useContext(ReadsAsYou) === null ? <span className="person-name">{login}</span> : <UserAvatar login={login} inline />;
+}
+
+/** Where an item lives: its repository's avatar, then its name or its key there, which `onOpen` opens. */
+export function RepoName({ repo, children = repo, title, onOpen }: { repo: string; children?: ReactNode; title?: string; onOpen?: () => void }) {
+  const [owner, name = ''] = repo.split('/');
+  const body = <><RepoAvatar owner={owner} repo={name} size={16} radius={4} />{children}</>;
+  return onOpen === undefined ? <span className="decision-card__repo">{body}</span>
+    : <button type="button" className="decision-card__repo" title={title} onClick={onOpen}>{body}</button>;
 }
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -151,14 +164,54 @@ export function withPeople(text: string, people: readonly (string | null | undef
 }
 
 /** What a decision card's ask says and how it is marked: amber while it waits on the user, red for a failure, green for good news. */
-export type DecisionAsk = { icon: LucideIcon; tone: 'needs' | 'bad' | 'good' | 'muted'; text: ReactNode };
+export type DecisionAsk = { icon: LucideIcon; tone: 'needs' | 'bad' | 'good' | 'muted'; text: string };
+
+const bare = (text: string) => text.replace(/[`*]/g, '').replace(/\s+/g, ' ').trim().replace(/[.!?…]+$/, '').toLowerCase();
+
+/** What `needs` says beyond the ask: the Assistant's read often opens with the ask's own words, which a card says once. */
+export function beyondAsk(ask: string, needs: string): string {
+  const said = bare(ask);
+  if (said.includes(bare(needs))) return '';
+  const end = [...needs.matchAll(/[.!?](?=\s|$)/g)].map(match => match.index + 1).find(at => bare(needs.slice(0, at)) === said);
+  return end === undefined ? needs : needs.slice(end).trim();
+}
+
+/** Words in a card's head: the people they name as people, and what stands between backticks as code. */
+const headWords = (text: string, people: readonly (string | null | undefined)[]): ReactNode =>
+  text.split(/`([^`\n]+)`/).map((part, index) => index % 2 === 1 ? <code key={index}>{part}</code> : <Fragment key={index}>{withPeople(part, people)}</Fragment>);
+
+const wordCount = (text: string): number => text.match(/\S+/g)?.length ?? 0;
+
+/** The text's first `limit` words. A code span cut in two reads as plain words. */
+export function firstWords(text: string, limit: number): string {
+  const next = [...text.matchAll(/\S+/g)].at(limit);
+  if (next === undefined) return text;
+  const cut = text.slice(0, next.index).trimEnd();
+  return `${(cut.match(/`/g)?.length ?? 0) % 2 === 0 ? cut : cut.replace(/`(?=[^`]*$)/, '')}…`;
+}
+
+/** About how many words of the ask the pinned bar shows until the rest is asked for; a few more show rather than a link for them. */
+const BAR_WORDS = 100;
+const BAR_SLACK = 10;
+
+/** Tells Home's column how tall the pinned bar is, so nothing it scrolls to ends up under it. */
+function keepClear(bar: HTMLDivElement | null) {
+  const column = bar?.closest<HTMLElement>('.home-main');
+  if (bar === null || column == null) return;
+  const sized = new ResizeObserver(() => column.style.setProperty('--card-bar', `${bar.offsetHeight}px`));
+  sized.observe(bar);
+  return () => {
+    sized.disconnect();
+    column.style.removeProperty('--card-bar');
+  };
+}
 
 /**
- * A decision card's head, which stays at the top of the window while its activity scrolls: what it is about (an icon for its kind, with
- * a you-mark on the user's own pull request, its title and the arrow that opens it), one muted line of facts, then the ask and what it
- * needs from the user.
+ * A decision card's head: what it is about (an icon for its kind, with a you-mark on the user's own pull request, its title and the arrow
+ * that opens it), one line of facts, then the ask and what it did not say itself. It scrolls away with the card; from then
+ * on its title, and under it the ask, stay at the top of the window.
  */
-export function DecisionHead({ mark: Mark, kind, yours = false, title, tip, open, facts, ask, needs, side, children }: {
+export function DecisionHead({ mark: Mark, kind, yours = false, title, tip, open, facts, ask, needs, people = [], side }: {
   mark: LucideIcon;
   /** What the icon stands for, as its tooltip says it, such as Pull request or Task. */
   kind: string;
@@ -169,39 +222,61 @@ export function DecisionHead({ mark: Mark, kind, yours = false, title, tip, open
   /** Led by the item's state and who made it. */
   facts?: ReactNode;
   ask: DecisionAsk;
-  needs?: ReactNode;
+  /** What it needs from the user, in whole sentences. */
+  needs?: string;
+  /** The people its words may name; never the user. */
+  people?: readonly (string | null | undefined)[];
   /** Before the arrow, such as Back while the user asks about it. */
   side?: ReactNode;
-  /** Under the ask, such as the pull request a task works on. */
-  children?: ReactNode;
 }) {
   const named = yours ? 'Your pull request' : kind;
   const Ask = ask.icon;
-  return (
+  const mark = <span className="decision-card__mark" role="img" aria-label={named} title={named}>
+    <Mark size={16} aria-hidden="true" />{yours && <span className="decision-card__yours" aria-hidden="true"><UserRound /></span>}
+  </span>;
+  const arrow = open !== undefined && <Button variant="ghost" size="icon-sm" type="button" aria-label={open.label} title={open.label} onClick={open.run}>
+    <ArrowUpRight aria-hidden="true" />
+  </Button>;
+  const name = open === undefined ? title : <button type="button" className="decision-card__open" aria-description={open.label} onClick={open.run}>{title}</button>;
+  const asks = <Ask size={16} className={`decision-card__ask-icon is-${ask.tone}`} aria-hidden="true" />;
+  const rest = needs === undefined ? '' : beyondAsk(ask.text, needs);
+  const words = (text: string, more: string) => <>
+    <span className="decision-card__question">{headWords(text, people)}</span>
+    {more !== '' && <>{/[.!?…:]$/.test(text) ? ' ' : '. '}<span className="decision-card__rest">{headWords(more, people)}</span></>}
+  </>;
+  const [all, setAll] = useState(false);
+  const asked = wordCount(ask.text);
+  const long = asked + wordCount(rest) > BAR_WORDS + BAR_SLACK;
+  const cut = long && !all;
+  return <>
     <div className="decision-card__head">
       <header className="decision-card__about">
         <div className="decision-card__title">
-          <span className="decision-card__mark" role="img" aria-label={named} title={named}>
-            <Mark size={16} aria-hidden="true" />{yours && <span className="decision-card__yours" aria-hidden="true"><UserRound /></span>}
-          </span>
-          <h2 className="decision-card__name" title={tip}>{title}</h2>
+          {mark}
+          <h2 className="decision-card__name" title={tip}>{name}</h2>
           {side}
-          {open !== undefined && <Button variant="ghost" size="icon-sm" type="button" aria-label={open.label} title={open.label} onClick={open.run}>
-            <ArrowUpRight aria-hidden="true" />
-          </Button>}
+          {arrow}
         </div>
         {facts !== undefined && facts !== null && facts !== false && <div className="decision-card__facts">{facts}</div>}
       </header>
       <div className="decision-card__ask">
-        <Ask size={16} className={`decision-card__ask-icon is-${ask.tone}`} aria-hidden="true" />
-        <div className="decision-card__ask-words">
-          <p className="decision-card__question">{ask.text}</p>
-          {needs !== undefined && needs !== null && needs !== '' && <dl className="decision-card__why"><div><dt>Needs you</dt><dd>{needs}</dd></div></dl>}
+        {asks}
+        <p className="decision-card__ask-words">{words(ask.text, rest)}</p>
+      </div>
+    </div>
+    <div className="decision-card__bar">
+      <div ref={keepClear}>
+        <div className="decision-card__bar-line">{mark}<span className="decision-card__bar-title">{name}</span>{arrow}</div>
+        <div className="decision-card__bar-ask">
+          {asks}
+          <p className="decision-card__ask-words">
+            {cut ? words(firstWords(ask.text, BAR_WORDS), asked < BAR_WORDS ? firstWords(rest, BAR_WORDS - asked) : '') : words(ask.text, rest)}
+            {long && <>{' '}<button type="button" className="slate-tl-link" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show less' : 'Show all'}</button></>}
+          </p>
         </div>
       </div>
-      {children}
     </div>
-  );
+  </>;
 }
 
 /**

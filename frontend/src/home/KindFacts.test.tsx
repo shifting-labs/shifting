@@ -15,7 +15,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { EMPTY_TIMELINE_PAYLOAD } from '../pulls/model';
 import type { PullTimelineCommentDto } from '../types';
-import { ChangesAsked, SinceReview, changesAsked } from './KindFacts';
+import { SinceReview, changesAsked } from './KindFacts';
 import type { StoredThread } from './storedThreads';
 
 const comment = (remoteId: number, actor: string, body: string): PullTimelineCommentDto =>
@@ -33,16 +33,8 @@ const mine = thread(7, 'C.java', [comment(7, 'You', 'My own note.'), comment(8, 
 const commit = (sha: string, message: string) => ({ sha, message });
 
 describe('A card’s kind facts', () => {
-  it('shows each open change someone else asked for on its code, the first in full and the rest behind a link', () => {
-    const asked = changesAsked([spill, tests, done, old, mine], 'you');
-    expect(asked).toEqual([spill, tests]);
-    const html = renderToStaticMarkup(<ChangesAsked asked={asked} viewer="you" onReply={() => {}} />);
-    expect(text(html)).toContain('src/SortBuffer.javaline 120Reply');
-    // What riley says there now, past what they quote, rendered as Markdown.
-    expect(html).toContain('So the last page fits.');
-    expect(text(html)).toContain('1 more comment on the code');
-    expect(text(html)).not.toContain('Cover the spill path.');
-    expect(renderToStaticMarkup(<ChangesAsked asked={[]} viewer="you" />)).toBe('');
+  it('asks for a change with each open thread someone else began', () => {
+    expect(changesAsked([spill, tests, done, old, mine], 'you')).toEqual([spill, tests]);
   });
 
   it('says what happened since the review, a line each, leaving out what did not', () => {

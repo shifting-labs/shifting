@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AgendaTargetDto, PullRequestDetailDto, PullRequestRoute, PullTimelineCommentDto } from '../types';
 
 /** Where a pull request's reads go: its account, or its workspace. */
@@ -19,7 +19,7 @@ export const routeOf = (workspaceId?: string, accountId?: number): PullRequestRo
 
 export type StoredThread = PullRequestDetailDto['recentActivity'][number];
 
-const NO_THREADS: StoredThread[] = [];
+const NO_ACTIVITY: StoredThread[] = [];
 
 /** The thread a comment is in, by its own id or its first comment's. */
 export const threadOfComment = (threads: readonly StoredThread[], comment: number): StoredThread | null =>
@@ -40,8 +40,9 @@ export const answeredIn = (thread: StoredThread, viewer: string | undefined): Pu
   thread.payload.comments.findLast(each => each.actor !== null && each.body !== null && each.body.trim() !== ''
     && each.actor.toLowerCase() !== viewer?.toLowerCase()) ?? null;
 
-/** Whether a comment says something: a review that only started threads heads them and says nothing of its own. */
-export const saysSomething = (comment: StoredThread): boolean => comment.eventType !== 'reviewed' || (comment.body?.trim() ?? '') !== '';
+/** Whether an activity is a comment: a review that only started threads heads them and says nothing of its own. */
+export const saysSomething = ({ eventType, body }: StoredThread): boolean =>
+  eventType === 'review_thread' || eventType === 'commented' || (eventType === 'reviewed' && (body?.trim() ?? '') !== '');
 
 /** The comment a thread started with: replying there and resolving it both name it. */
 export const threadStart = (thread: StoredThread): number | null => thread.payload.comments[0]?.remoteId ?? thread.remoteId;
@@ -58,54 +59,42 @@ export const stillSeen = (seen: ThreadSeen, now: ThreadSeen): boolean =>
 
 type PullTarget = Pick<AgendaTargetDto, 'repo' | 'number' | 'workspaceId' | 'accountId'>;
 
-/** The stored threads and the newest stored commit. */
-async function readThreads({ repo, number, workspaceId, accountId }: PullTarget): Promise<{ threads: StoredThread[]; head: string | null }> {
-  if (repo === null || number === null) return { threads: NO_THREADS, head: null };
+const threadsOf = (activity: readonly StoredThread[]): StoredThread[] => activity.filter(each => each.eventType === 'review_thread');
+
+/** The stored activity and the newest stored commit. */
+async function readActivity({ repo, number, workspaceId, accountId }: PullTarget): Promise<{ activity: StoredThread[]; head: string | null }> {
+  if (repo === null || number === null) return { activity: NO_ACTIVITY, head: null };
   const route = routeOf(workspaceId ?? undefined, accountId ?? undefined);
-  const [threads, pull] = await Promise.all([window.bridge.findStoredReviewThreads(repo, number, route),
+  const [activity, pull] = await Promise.all([window.bridge.findStoredActivity(repo, number, route),
     Promise.resolve().then(() => window.bridge.findStoredPullRequest(repo, number, route)).catch((): null => null)]);
-  return { threads: threads ?? NO_THREADS, head: pull?.headSha ?? null };
+  return { activity: activity ?? NO_ACTIVITY, head: pull?.headSha ?? null };
 }
 
 /**
- * A pull request's stored review threads while a card needs them, read again when `version` changes. It never reaches the host or marks
- * the pull request viewed. What was read stays until it is read again.
+ * A pull request's stored activity, and its review threads, while a card needs them, read again when `version` changes. It never reaches
+ * the host or marks the pull request viewed. What was read stays until it is read again.
  */
-export function useStoredThreads({ repo, number, workspaceId, accountId }: PullTarget, needed: boolean, version: string | undefined): {
+export function useStoredActivity({ repo, number, workspaceId, accountId }: PullTarget, needed: boolean, version: string | undefined): {
+  activity: StoredThread[];
   threads: StoredThread[];
   /** The pull request's newest commit, as stored. */
   head: string | null;
   reread: () => void;
 } {
   const key = needed ? JSON.stringify([repo, number, workspaceId, accountId]) : null;
-  const [read, setRead] = useState<{ key: string | null; threads: StoredThread[]; head: string | null }>({ key: null, threads: NO_THREADS, head: null });
+  const [read, setRead] = useState<{ key: string | null; activity: StoredThread[]; head: string | null }>({ key: null, activity: NO_ACTIVITY, head: null });
   const [again, setAgain] = useState(0);
   useEffect(() => {
     if (key === null) return;
     let current = true;
-    void Promise.resolve().then(() => readThreads({ repo, number, workspaceId, accountId }))
+    void Promise.resolve().then(() => readActivity({ repo, number, workspaceId, accountId }))
       .then(found => { if (current) setRead({ key, ...found }); }, () => { /* The card shows the words without their code. */ });
     return () => { current = false; };
   }, [key, repo, number, workspaceId, accountId, version, again]);
   const reread = useCallback(() => setAgain(value => value + 1), []);
-  return key !== null && read.key === key ? { threads: read.threads, head: read.head, reread } : { threads: NO_THREADS, head: null, reread };
-}
-
-/**
- * The comments and worded reviews on the pull request itself, as stored, while a card needs them; read again when `version` changes, never
- * from the host.
- */
-export function useStoredComments({ repo, number, workspaceId, accountId }: PullTarget, needed: boolean, version: string | undefined): StoredThread[] {
-  const key = !needed || repo === null || number === null ? null : JSON.stringify([repo, number, workspaceId, accountId]);
-  const [read, setRead] = useState<{ key: string | null; comments: StoredThread[] }>({ key: null, comments: NO_THREADS });
-  useEffect(() => {
-    if (key === null || repo === null || number === null) return;
-    let current = true;
-    void Promise.resolve().then(() => window.bridge.findStoredComments(repo, number, routeOf(workspaceId ?? undefined, accountId ?? undefined)))
-      .then(comments => { if (current) setRead({ key, comments: comments ?? NO_THREADS }); }, () => { /* A card without its comments still shows the rest. */ });
-    return () => { current = false; };
-  }, [key, repo, number, workspaceId, accountId, version]);
-  return read.key === key ? read.comments : NO_THREADS;
+  const { activity, head } = key !== null && read.key === key ? read : { activity: NO_ACTIVITY, head: null };
+  const threads = useMemo(() => threadsOf(activity), [activity]);
+  return { activity, threads, head, reread };
 }
 
 /**
@@ -116,9 +105,27 @@ export async function requireThreadSeen(target: PullTarget, comment: number, see
   const { repo, number, workspaceId, accountId } = target;
   if (repo === null || number === null) return;
   await window.bridge.refreshAllPullRequestDetailByRef(repo, number, routeOf(workspaceId ?? undefined, accountId ?? undefined));
-  const { threads, head } = await readThreads(target);
-  const now = threadOfComment(threads, comment);
+  const { activity, head } = await readActivity(target);
+  const now = threadOfComment(threadsOf(activity), comment);
   if (now === null || !stillSeen(seen, threadSeen(now, head))) {
     throw new Error('This thread or its code changed after you read it. Nothing was sent, and your reply is kept. Read what changed, then send it again.');
   }
+}
+
+/** What a stored pull request's last detail read kept beyond its row; undefined while reading, null when no detail read stored it. */
+export type Brief = { body: string; changedFiles: number | null; commits: number | null };
+
+/** Reads the brief from what is stored, so a card never reaches the host or marks the pull request viewed; a newer row reads it again. */
+export function useStoredBrief(repo: string, number: number, workspaceId: string | undefined, accountId: number | undefined, updatedAt: string | undefined) {
+  const [brief, setBrief] = useState<Brief | null>();
+  useEffect(() => {
+    let current = true;
+    Promise.resolve().then(() => window.bridge.findStoredPullRequestDescription(repo, number, routeOf(workspaceId, accountId)))
+      .then(stored => {
+        if (current) setBrief(stored?.body == null ? null : { body: stored.body, changedFiles: stored.changedFiles ?? null, commits: stored.commits ?? null });
+      })
+      .catch(() => { if (current) setBrief(null); });
+    return () => { current = false; };
+  }, [repo, number, workspaceId, accountId, updatedAt]);
+  return brief;
 }

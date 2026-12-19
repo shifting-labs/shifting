@@ -2347,10 +2347,8 @@ function registerIpc(): void {
     backendJson(prUrl('/prs/stored/description', repo, number, {}, route)));
   ipcMain.handle('prs:stored:intent', (_event, repo: string, number: number) =>
     backendJson(prUrl('/prs/stored/intent', repo, number)));
-  ipcMain.handle('prs:stored:threads', (_event, repo: string, number: number, route?: PullRequestRoute) =>
-    backendJson(prUrl('/prs/stored/threads', repo, number, {}, route)));
-  ipcMain.handle('prs:stored:comments', (_event, repo: string, number: number, route?: PullRequestRoute) =>
-    backendJson(prUrl('/prs/stored/comments', repo, number, {}, route)));
+  ipcMain.handle('prs:stored:activity', (_event, repo: string, number: number, route?: PullRequestRoute) =>
+    backendJson(prUrl('/prs/stored/activity', repo, number, {}, route)));
   ipcMain.handle('prs:monitor', async (_event, prId: number, monitored: boolean, route?: PullRequestRoute) => {
     if (!Number.isSafeInteger(prId) || prId <= 0 || typeof monitored !== 'boolean') throw new Error('Invalid PR monitor request');
     prNotificationGeneration++;

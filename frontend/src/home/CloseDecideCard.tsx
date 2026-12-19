@@ -13,7 +13,7 @@
  */
 
 import { relativeTime } from '@shifting/ui/relativeTime';
-import { Button, RepoMark } from '@shifting/ui/slate';
+import { Button } from '@shifting/ui/slate';
 import { useEffect, useState } from 'react';
 import { ArrowUpRight, Check, CircleCheck, CircleX, ListChecks, RotateCcw } from 'lucide-react';
 import { AnswerButtons, useAnswer } from '../assistant/Cards';
@@ -21,7 +21,7 @@ import { zoomReference } from '../githubReference';
 import { useAsyncAction } from '../useAsyncAction';
 import { GOALS_CHANGED } from '../workitems/changes';
 import type { WorkItemDto } from '../workitems/contracts';
-import { DecisionHead } from './HomeCard';
+import { DecisionHead, RepoName } from './HomeCard';
 import '../css/close-decide.css';
 
 /** Work whose issue or ticket waits on the user, as Decide lists it: ready while its rule asks first, or a close that failed. */
@@ -72,7 +72,7 @@ export function CloseDecideCard({ work }: { work: WorkItemDto }) {
   return <article className="upfront-pick is-sheet is-request close-decide" aria-label={`${closeVerb(work)}?`}>
     <DecisionHead mark={ListChecks} kind="Work" title={work.title} open={{ label: 'Open the work', run: open }}
       facts={(repo !== undefined || merge !== undefined) && <>
-        {repo !== undefined && <span className="decision-card__repo"><RepoMark repo={repo} size={16} decorative />{repo}</span>}
+        {repo !== undefined && <RepoName repo={repo} />}
         {merge !== undefined && <span title={new Date(merge.at).toLocaleString()}>{merge.text} {relativeTime(merge.at, { style: 'long' })}</span>}
       </>}
       ask={failed ? { icon: CircleX, tone: 'bad', text: jira ? `Moving ${closing.source} to ${closing.rule.status ?? 'Done'} failed.` : `Closing issue ${closing.source} failed.` }

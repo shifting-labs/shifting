@@ -11,9 +11,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Button, RepoMark } from '@shifting/ui/slate';
+import { Button } from '@shifting/ui/slate';
 import { plural } from '@shifting/ui/displayText';
-import { useEffect, useState } from 'react';
+import { useContext } from 'react';
 import { ArrowUpRight, Bot, Check, CircleCheck, CircleDot, CircleX, FileCode2, GitBranch, GitCommitHorizontal, GitPullRequest, LoaderCircle, Maximize2, MessageSquare, NotebookPen, X,
   type LucideIcon } from 'lucide-react';
 import Avatar from '../Avatar';
@@ -22,13 +22,14 @@ import { zoomReference } from '../githubReference';
 import type { AppNotice } from '../notices/contracts';
 import MarkdownBody from '../pulls/MarkdownBody';
 import { useStoredPullRequest } from '../pulls/PullRequestStateIcon';
-import { MergeFacts, PersonName } from './HomeCard';
+import { MergeFacts, PersonName, RepoName } from './HomeCard';
 import { ItemKey, ItemState } from './ItemKey';
 import { AccountPullRequestScope, WorkspacePullRequestScope } from '../pulls/PullRequestWorkspace';
 import ReferenceCard, { previewMarkdown, stateChip, useHoverCard } from '../ReferenceCard';
 import RepoAvatar from '../RepoAvatar';
+import UserAvatar, { ReadsAsYou } from '../UserAvatar';
 import type { AgendaItemDto, AgendaTargetDto, PullRequestDto } from '../types';
-import { routeOf } from './storedThreads';
+import { useStoredBrief, type Brief } from './storedThreads';
 import { openTarget } from './TodayList';
 
 /** An item a card links to, kept as data so a finished row can draw it again after the card is gone. */
@@ -123,24 +124,6 @@ function RefChip({ item, onOpen }: { item: RefItem; onOpen: (ref: RefItem) => vo
   );
 }
 
-/** What a stored pull request's last detail read kept beyond its row; undefined while reading, null when no detail read stored it. */
-export type Brief = { body: string; changedFiles: number | null; commits: number | null };
-
-/** Reads the brief from what is stored, so a card never reaches the host or marks the pull request viewed; a newer row reads it again. */
-export function useStoredBrief(repo: string, number: number, workspaceId: string | undefined, accountId: number | undefined, updatedAt: string | undefined) {
-  const [brief, setBrief] = useState<Brief | null>();
-  useEffect(() => {
-    let current = true;
-    Promise.resolve().then(() => window.bridge.findStoredPullRequestDescription(repo, number, routeOf(workspaceId, accountId)))
-      .then(stored => {
-        if (current) setBrief(stored?.body == null ? null : { body: stored.body, changedFiles: stored.changedFiles ?? null, commits: stored.commits ?? null });
-      })
-      .catch(() => { if (current) setBrief(null); });
-    return () => { current = false; };
-  }, [repo, number, workspaceId, accountId, updatedAt]);
-  return brief;
-}
-
 /** A pull request's chip: its repository's and author's avatars, key, title and size; hovering it shows its description. */
 function PullChip({ item, repo, number, onOpen }: { item: RefItem; repo: string; number: number; onOpen: (ref: RefItem) => void }) {
   const workspaceId = item.target.workspaceId ?? undefined;
@@ -222,34 +205,34 @@ const FACT_CHECKS = {
 
 const isViewer = (login: string | null | undefined, viewer: string | undefined) => login != null && viewer !== undefined && login.toLowerCase() === viewer.toLowerCase();
 
-/** Who opened an item, by name; never the user. */
+/** Who opened an item, by name, which opens their profile; never the user. */
 function Author({ login, avatarUrl, viewer }: { login: string | null | undefined; avatarUrl?: string | null; viewer: string | undefined }) {
+  const hosted = useContext(ReadsAsYou) !== null;
   if (login == null || login === '' || isViewer(login, viewer)) return null;
-  return <span className="decision-card__who"><Avatar login={login} avatarUrl={avatarUrl ?? null} size={20} /><PersonName login={login} /></span>;
+  return <span className="decision-card__who">{hosted ? <UserAvatar login={login} avatarUrl={avatarUrl} size={20} showLogin />
+    : <><Avatar login={login} avatarUrl={avatarUrl ?? null} size={20} /><PersonName login={login} /></>}</span>;
 }
 
 /**
- * A decision card's line of facts: the item's state and who opened it, where it lives, then a pull request's size and checks, all as
- * stored; nothing reaches the host.
+ * A decision card's line of facts: the item's state and who opened it, where it lives, then the lines a pull request changes and its checks, all as
+ * stored; nothing reaches the host. A pull request the card's own arrow does not open is opened from its number by `onOpen`.
  */
-export function ItemFacts({ target, text, author, viewer }: { target: AgendaTargetDto; text: string; author?: string | null; viewer?: string }) {
+export function ItemFacts({ target, text, author, viewer, onOpen }: { target: AgendaTargetDto; text: string; author?: string | null; viewer?: string; onOpen?: () => void }) {
   const { kind, repo, number } = target;
   if (kind === 'PULL' && repo !== null && number !== null) {
-    return <PullFactsLine repo={repo} number={number} workspaceId={target.workspaceId ?? undefined} accountId={target.accountId ?? undefined} target={target} viewer={viewer} />;
+    return <PullFactsLine repo={repo} number={number} workspaceId={target.workspaceId ?? undefined} accountId={target.accountId ?? undefined} target={target} viewer={viewer} onOpen={onOpen} />;
   }
   return <>
     <ItemState target={target} />
     <Author login={author} viewer={viewer} />
-    <span className="decision-card__repo">{repo !== null ? <><RepoMark repo={repo} size={16} decorative />{text}</> : <ItemKey target={target} text={text} />}</span>
+    {repo !== null ? <RepoName repo={repo}>{text}</RepoName> : <span className="decision-card__repo"><ItemKey target={target} text={text} /></span>}
   </>;
 }
 
-function PullFactsLine({ repo, number, workspaceId, accountId, target, viewer }: {
-  repo: string; number: number; workspaceId?: string; accountId?: number; target: AgendaTargetDto; viewer: string | undefined;
+function PullFactsLine({ repo, number, workspaceId, accountId, target, viewer, onOpen }: {
+  repo: string; number: number; workspaceId?: string; accountId?: number; target: AgendaTargetDto; viewer: string | undefined; onOpen?: () => void;
 }) {
   const pull = useStoredPullRequest(repo, number, workspaceId, accountId);
-  const brief = useStoredBrief(repo, number, workspaceId, accountId, pull?.updatedAt);
-  const files = brief?.changedFiles ?? null;
   // A row not yet filled from its detail counts no lines.
   const lines = pull !== null && pull.additions + pull.deletions > 0 ? pull : null;
   const checks = pull?.ciStatus != null && pull.ciStatus !== 'NONE' ? FACT_CHECKS[pull.ciStatus] : null;
@@ -257,12 +240,9 @@ function PullFactsLine({ repo, number, workspaceId, accountId, target, viewer }:
   return <>
     {pull !== null && <ItemState target={target} pull={pull} />}
     <Author login={pull?.author} avatarUrl={pull?.authorAvatarUrl} viewer={viewer} />
-    <span className="decision-card__repo"><RepoMark repo={repo} size={16} decorative />{repo} #{number}</span>
-    {(lines !== null || (files !== null && files > 0)) && <span title={lines === null ? undefined : `${lines.additions} lines added, ${lines.deletions} removed`}>
-      {lines !== null && <><span className="is-add">+{lines.additions}</span> <span className="is-del">−{lines.deletions}</span></>}
-      {lines !== null && files !== null && files > 0 && ' · '}
-      {files !== null && files > 0 && plural(files, 'file')}
-    </span>}
+    <RepoName repo={repo} title={`${pull === null ? `#${number}` : pull.title} · Open it here`} onOpen={onOpen}>{repo} #{number}</RepoName>
+    {lines !== null && <span title={`${lines.additions} lines added, ${lines.deletions} removed`}>
+      <span className="is-add">+{lines.additions}</span> <span className="is-del">−{lines.deletions}</span></span>}
     {checks !== null && CheckIcon !== undefined && <span className={`decision-card__checks ${checks.tone}`}><CheckIcon size={14} aria-hidden="true" />{checks.words}</span>}
   </>;
 }

@@ -133,7 +133,7 @@ class TestDecisionHistory
                 new Entry("resolved:" + followUp, NOW.plusMillis(1500), "Denied", choices, dev),
                 new Entry("request:" + id + ":2", NOW.plusSeconds(2), "You asked the dev agent", "Limit to three.", dev),
                 new Entry("finished:" + id, NOW.plusSeconds(3), "Dev agent", "Done.", dev),
-                new Entry("finished:verdict", NOW.plusSeconds(4), "Review finished", "No new findings.", reviewer),
+                new Entry("finished:verdict", NOW.plusSeconds(4), "Review finished", "No new findings.", reviewer, Optional.of(review.id())),
                 new Entry("review-message:q", NOW.plusSeconds(5), "You asked privately", "Safe?", reviewer),
                 new Entry("review-message:a", NOW.plusSeconds(6), "Reviewer", "Yes.", reviewer));
     }

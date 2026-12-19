@@ -169,36 +169,40 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   when the pull request is yours, its title, and an arrow that opens it here.
   Under the title is one line of facts: its state, such as **Open** or
   **Draft**, who opened it, where it lives, such as `owner/repo #123`, and a
-  pull request's size and checks. Then what it asks of you and, under
-  **Needs you**, what it needs from you; the people it names are underlined in
-  green. This head stays at the top of the window while the card scrolls.
-  Under it come the AI summary and a pull request's long parts as buttons:
-  **Description**, **Conversations** (your private talks with agents about it)
-  and **Files**, each opening in place. Then the activity, oldest first, with
-  the middle folded behind **Show N earlier events**. It ends in the request
-  itself, in amber with how long it has waited: a review's words and each change
-  asked for on its code, with **Reply**; what changed since your review; the
+  pull request's lines changed and checks. Click the title to open the item, or
+  a name to open the person's profile. On a task's card they are its pull request's,
+  whose number opens it, then the agent; point at the agent for its provider,
+  model and effort. Then what it asks of you and what else you need to
+  know; the people it names are underlined in green. Once you scroll past
+  this head, its title stays at the top, with what it asks under it. If that
+  is longer than about 100 words, **Show all** opens the rest.
+  Under it come the AI summary and, once you have talked about the card, a line
+  that opens the conversation. Then the activity, oldest first, with
+  the middle folded behind **Show N more events**. It starts with the pull request being
+  opened, with its commits, its description, and **N files changed**, which
+  lists them. A pull request's events look
+  as on its page: pushes, labels, comments, and each review with its threads on
+  their code, where a resolved thread folds to one line. What you asked agents,
+  their questions and answers, and private reviews sit between them, with a lock
+  on what only you see. A thread with a later reply moves to that reply and
+  leaves a line at its old place; click the line to go to it. The activity ends
+  in the request itself, in amber with how long it has waited: a review's words
+  and its threads, with **Reply**; what changed since your review; the
   checks that failed, with **Show the log**; what a merge has; or a draft's
   checks and checklist. A line under it says when the Assistant read it, and
   with which rule. A Jira ticket shows when it is due and what it blocks, with
   **Description** and **Linked** rows from the copy Shifting keeps. A card
   keeps which of its parts you left open. While its answer is below the window,
-  **Jump to your answer** takes you there. Comments show newest first, in the
-  pull request page's own cards: a review heads the threads it started, each
-  with its file, code and replies, and a line sets each review or comment
-  apart; resolved and outdated threads fold apart. Everything shown is what Shifting stored; opening a row
-  never asks GitHub or GitLab. A
-  comment on code shows its diff as it was when the comment was made, with the
-  line numbers it covers marked. If Shifting can't tell where a comment's lines
-  start, it marks only the last one; if no diff is stored, it says so. A fact
-  Shifting hasn't stored is left out. The answer ends the activity: a one-line
+  **Jump to your answer** takes you there. A long comment is cut until you
+  choose **Show the whole comment**. Everything shown is what Shifting stored;
+  opening a row never asks GitHub or GitLab. A fact Shifting hasn't stored is
+  left out. The answer ends the activity: a one-line
   field, then the buttons, the main one first and **Open** last. **Review**,
   **Re-review**, **Fix it** and **Start** take optional words in the field for
   the agent they start, such as what the review should look at. On a review
   request, **Review** or **Re-review** starts Shifting's review. On a question,
   click an answer or type your own, then **Send answer** or press **⌘↵**. An
-  **FYI** asks nothing: **Got it** clears it until something new happens. An
-  agent's card shows the agent's logo.
+  **FYI** asks nothing: **Got it** clears it until something new happens.
   A finished review's card ends in the review, with its first two private
   comments and the rest behind **more comments**. Words in **Add a note to
   your review** become your review's words: **Submit review** opens the review
@@ -236,14 +240,10 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   without a pull request has its own card. If several requests are waiting,
   **Answer this request** on one's event in the activity makes it the card's. Answering one leaves
   the others open. Answering a question in the task also clears it from
-  Decide. The next decision shows context from that task, including your
-  original request, recent messages and your last answer when available.
-- A card that folds its history opens it under **Timeline**: earlier questions, choices, answers, private
-  discussions and agent reports alongside pull request comments and
-  commits, newest first. For the selected task you can also see plans,
-  commands and file changes. The timeline is read-only. Choose **Show
-  earlier activity** for older entries. Between requests, go to **Updates
-  → Decision history** and select the open pull request or task.
+  Decide.
+- Between requests, go to **Updates → Decision history** and select an open
+  pull request or task for its activity. For a task you can also see its plans,
+  commands and file changes.
 - On your own pull request, Decide offers its next step, such as **Rerun
   checks**, **Fix it**, which hands the work to the pull request's task,
   **Merge**, or **Mark ready**. A step that brings you no gain carries a **Chore** mark;
@@ -601,15 +601,14 @@ it again** asks the reviewer to look at the current code.
 
 ### Reply in a review thread
 
-When someone asks you something in a review thread, its card shows the code and
-their words. If Shifting drafted a reply, edit it and click **Send reply**, or
-click **Talk it over** to open the whole thread. Without a draft, **Reply**
-opens the thread with an empty reply.
+When someone asks you something in a review thread, its card shows the thread:
+its code, the first comment and every reply. If Shifting drafted a reply, edit
+it and click **Send reply**, or click **Talk it over** to talk about it first.
+Without a draft, **Reply** opens an empty reply.
 
-The thread opens in place, in the card's **Comments**: its code, its first
-comment, and every reply, with your reply and the private talk at its end.
-Every thread there has **Reply** and **Ask privately** too. **Close** or
-**Esc** closes it.
+Your reply and the private talk open at the end of the thread. Every other
+thread in the card's activity has **Reply** and **Ask privately** too.
+**Close** or **Esc** closes it.
 
 - **The left side** is your reply. It is the same reply as on the small card,
   with its earlier versions and **Better words**.

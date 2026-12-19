@@ -12,21 +12,18 @@
  * limitations under the License.
  */
 import { useEffect, useState } from 'react';
-import { Check, ChevronDown, ChevronUp, CircleCheck, FileText, ListChecks, LoaderCircle, MessageSquare, MessageSquareReply, X } from 'lucide-react';
+import { Check, CircleCheck, FileText, ListChecks, LoaderCircle, MessageSquare, X } from 'lucide-react';
 import type { JiraIssueDetail } from '@shifting/jira/contracts';
 import { TimelineCommits, TimelineQuote } from '@shifting/ui/slate';
 import { plural } from '@shifting/ui/displayText';
 import Avatar from '../Avatar';
 import { renderMarkdown } from '../agents/markdown';
-import { CommentExcerpt } from '../pulls/CodeExcerpt';
-import { threadDiff } from '../pulls/commentDiff';
 import MarkdownBody from '../pulls/MarkdownBody';
 import { useStoredPullRequest } from '../pulls/PullRequestStateIcon';
 import type { AgendaTargetDto } from '../types';
 import { Fold, FoldEnd, Folds } from './Folds';
 import { AskLine } from './HomeCard';
-import { useStoredBrief } from './RefChips';
-import type { StoredThread } from './storedThreads';
+import { useStoredBrief, type StoredThread } from './storedThreads';
 
 const same = (one: string | null | undefined, other: string | undefined) => one != null && other !== undefined && one.toLowerCase() === other.toLowerCase();
 const startedBy = (thread: StoredThread) => thread.payload.comments[0]?.actor ?? thread.actor;
@@ -35,62 +32,27 @@ const startedBy = (thread: StoredThread) => thread.payload.comments[0]?.actor ??
 export const changesAsked = (threads: readonly StoredThread[], viewer: string | undefined): StoredThread[] =>
   threads.filter(thread => thread.payload.resolved !== true && thread.payload.outdated !== true && !same(startedBy(thread), viewer));
 
-/**
- * What someone said on the code, as a review shows it: the file and line with Reply at its end, the lines it is about, then their words in
- * Markdown, a long comment clamped.
- */
-export function CodeComment({ path, line, thread, login, avatarUrl, text, repo, onReply, onAsk }: {
+/** What someone said on the code while its thread is not stored yet: the file and line, then their words in Markdown, a long comment clamped. */
+export function CodeComment({ path, line, login, avatarUrl, text, repo, onAsk }: {
   path: string;
   line?: number | string | null;
-  /** The thread it is in, for the lines it is about. */
-  thread?: StoredThread | null;
   login: string;
   avatarUrl?: string | null;
   text: string;
   repo?: string;
-  onReply?: () => void;
   /** Asks about these words. */
   onAsk?: (line: string) => void;
 }) {
-  const diff = thread == null ? null : threadDiff(thread.payload);
-  // The lines as its diff names them, such as "removed line 86 to line 90", else the line it is on.
-  const lines = diff !== null ? `${diff.range.charAt(0).toLowerCase()}${diff.range.slice(1)}` : line == null ? null : `line ${line}`;
   return (
     <div className="code-comment">
       <div className="code-comment__file">
-        <FileText size={14} aria-hidden="true" /><code title={path}>{path}</code>{lines !== null && <span className="code-comment__line">{lines}</span>}
-        <span className="upfront__spacer" />
-        {onReply !== undefined && <button type="button" className="slate-tl-link" onClick={onReply}><MessageSquareReply aria-hidden="true" />Reply</button>}
+        <FileText size={14} aria-hidden="true" /><code title={path}>{path}</code>{line != null && <span className="code-comment__line">line {line}</span>}
       </div>
-      {diff !== null && <CommentExcerpt diff={diff} />}
       <div className="code-comment__say">
         <Avatar login={login} avatarUrl={avatarUrl ?? null} size={20} />
         <TimelineQuote lines={4} more="Show the whole comment" className="code-comment__words">{renderMarkdown(text, repo)}</TimelineQuote>
         {onAsk !== undefined && <AskLine label="Ask about this comment" onAsk={() => onAsk(`${login}: ${text}`)} />}
       </div>
-    </div>
-  );
-}
-
-/** Each change asked for on the code, the first in full and the rest behind a link, each with Reply. */
-export function ChangesAsked({ asked, viewer, repo, onReply }: {
-  asked: readonly StoredThread[]; viewer: string | undefined; repo?: string; onReply?: (thread: StoredThread) => void;
-}) {
-  const [all, setAll] = useState(false);
-  if (asked.length === 0) return null;
-  const rest = asked.length - 1;
-  const Chevron = all ? ChevronUp : ChevronDown;
-  return (
-    <div className="home-asked">
-      {(all ? asked : asked.slice(0, 1)).map((thread, index) => {
-        const said = thread.payload.comments.findLast(each => !same(each.actor, viewer)) ?? thread.payload.comments[0];
-        return <CodeComment key={thread.remoteId ?? index} path={thread.payload.path ?? 'The pull request'} line={thread.payload.line ?? thread.payload.originalLine}
-          thread={thread.payload.path === null ? null : thread} login={said?.actor ?? startedBy(thread) ?? ''} avatarUrl={said?.actorAvatarUrl}
-          text={said?.body ?? thread.body ?? ''} repo={repo} onReply={onReply === undefined ? undefined : () => onReply(thread)} />;
-      })}
-      {rest > 0 && <button type="button" className="slate-tl-link" aria-expanded={all} onClick={() => setAll(!all)}>
-        <Chevron aria-hidden="true" />{all ? 'Show fewer comments' : `${plural(rest, 'more comment')} on the code`}
-      </button>}
     </div>
   );
 }

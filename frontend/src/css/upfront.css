@@ -682,28 +682,40 @@
 
 /*
  * Home's decision cards: an agent's question, and a person's ask or the user's own pull request. The head (what it is about, its facts, the
- * ask and what it needs) stays at the top of the window while the activity under it scrolls; the activity ends in the request and its
+ * ask and what it did not say itself) scrolls away with the card, and one line of it stays; the activity ends in the request and its
  * answer, a one-line field over the buttons with no box around them. Nothing in a card is bold: a title is medium at most, names and
  * buttons regular, and only the words people wrote in their own comments keep theirs.
  */
 .upfront__body.is-decide:has(> :is(.is-decision, .is-request)) { padding: var(--card-pad-y) var(--space-6); border-radius: var(--radius-xl); box-shadow: var(--shadow-sm); }
-/* Home scrolls as one page, so nothing inside the card may scroll on its own or the head would stick to it instead. */
+/* Home scrolls as one page, so nothing inside the card may scroll on its own. */
 .upfront__body.is-decide > :is(.is-decision, .is-request) > :is(.assistant-card__main, .upfront-pick__main) { overflow: visible; }
 .decision-card__head {
-  position: sticky;
-  top: 0;
-  z-index: 2;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  /* It reaches over the card's top padding and sides, so stuck it keeps the same room above the title, and what comes first is as close under it. */
-  margin: calc(-1 * var(--card-pad-y)) calc(-1 * var(--space-6)) calc(var(--card-pad-y) - var(--space-3));
-  padding: var(--card-pad-y) var(--space-6);
+  margin: 0 calc(-1 * var(--space-6));
+  padding: 0 var(--space-6) var(--card-pad-y);
   border-bottom: 1px solid var(--border);
-  background: var(--card);
 }
-/* Under Home's tab row, which stays at the top of the column. */
-.home-main.is-window .decision-card__head { top: var(--window-row-height); }
+/*
+ * What stays at the top of the window once the head has scrolled away: the title and the start of the ask on one line. It takes no room of
+ * its own, so nothing under it moves when it shows: the negative margin takes back the card's two gaps but for --card-pad-y, so what comes
+ * first is as close under the head's line as the title is to the card's top.
+ */
+.decision-card__bar { position: sticky; top: 0; z-index: 2; height: 0; margin: 0 calc(-1 * var(--space-6)) calc(var(--card-pad-y) - 2 * var(--space-3)); container-type: scroll-state; }
+/* Under Home's tab row, which stays at the top of the column, however tall it is. */
+.home-main.is-window .decision-card__bar { top: var(--home-top, var(--window-row-height)); }
+.decision-card__bar > div { position: absolute; inset: 0 0 auto; display: flex; flex-direction: column; padding: var(--space-1) var(--space-6) var(--space-2);
+  border-bottom: 1px solid var(--border); background: var(--card); visibility: hidden; }
+@container scroll-state(stuck: top) {
+  .decision-card__bar > div { visibility: visible; }
+}
+.decision-card__bar-line { display: flex; min-height: var(--space-8); align-items: center; gap: var(--space-2-5); }
+.decision-card__bar-line > :not(.decision-card__bar-title) { flex: none; margin-top: 0; }
+.decision-card__bar-title { min-width: 0; flex: 1; overflow: hidden; font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); text-overflow: ellipsis; white-space: nowrap; }
+/* Asked for whole, long words scroll in place rather than cover the card. */
+.decision-card__bar-ask { display: flex; min-width: 0; max-height: 40vh; align-items: flex-start; gap: var(--space-2-5); overflow-y: auto; }
+.decision-card__bar-ask > .decision-card__ask-words { font-size: 13px; line-height: 20px; }
 .decision-card__about { display: flex; flex-direction: column; gap: var(--space-1); }
 .decision-card__title { display: flex; min-width: 0; align-items: flex-start; gap: var(--space-2-5); }
 .decision-card__title > :not(.decision-card__name) { flex: none; }
@@ -714,15 +726,21 @@
 .decision-card__yours > svg { width: 9px; height: 9px; }
 .decision-card__name { min-width: 0; flex: 1; margin: 0; font-size: var(--font-size-title); font-weight: var(--font-weight-medium); line-height: 24px; overflow-wrap: anywhere;
   text-wrap: pretty; }
+/* A title opens what it names, as its arrow does. */
+.decision-card__open { max-width: 100%; overflow: hidden; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; text-align: left; text-overflow: ellipsis; cursor: pointer; }
+:is(.is-decision, .is-request, .is-sheet) .decision-card__open { font-weight: inherit; }
+.decision-card__open:hover { text-decoration: underline; text-underline-offset: 3px; }
+.decision-card__open:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .decision-card__facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5) var(--space-3); padding-left: calc(16px + var(--space-2-5));
   color: var(--muted-foreground); font-size: 13px; line-height: 20px; }
 .decision-card__facts .is-add { color: var(--success-text); }
 .decision-card__facts .is-del { color: var(--destructive); }
+button.decision-card__repo { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+button.decision-card__repo:hover { text-decoration: underline; text-underline-offset: 3px; }
 :is(.decision-card__repo, .decision-card__who, .decision-card__checks) { display: inline-flex; min-width: 0; align-items: center; gap: var(--space-1-5); color: var(--foreground); }
 .decision-card__checks.is-good { color: var(--success-text); }
 .decision-card__checks.is-bad { color: var(--destructive); }
 .decision-card__facts > .decision-card__undo { margin-left: auto; }
-.decision-card__facts > .decision-card__lineage { flex-basis: 100%; }
 .decision-card__ask { display: flex; align-items: flex-start; gap: var(--space-2-5); }
 /* Centred on the ask's first line. */
 .decision-card__ask-icon { flex: none; margin-top: 3px; }
@@ -730,21 +748,16 @@
 .decision-card__ask-icon.is-bad { color: var(--destructive); }
 .decision-card__ask-icon.is-good { color: var(--success-text); }
 .decision-card__ask-icon.is-muted { color: var(--muted-foreground); }
-.decision-card__ask-words { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: var(--space-1); }
-.decision-card__question { margin: 0; font-size: var(--ui-font-size); font-weight: var(--font-weight-regular); line-height: 22px; overflow-wrap: anywhere; text-wrap: pretty; }
-.decision-card__why { display: grid; gap: var(--space-1); margin: 0; }
-.decision-card__why > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); column-gap: var(--space-3); font-size: var(--ui-font-size); line-height: 22px; }
-.decision-card__why dt { color: var(--muted-foreground); }
-.decision-card__why dd { margin: 0; color: var(--foreground); text-wrap: pretty; }
-.decision-card__subject { padding-top: var(--space-3); border-top: 1px solid var(--border); }
-:is(.is-decision, .is-request) .slate-prs-title { font-weight: var(--font-weight-medium); }
+.decision-card__ask-words { min-width: 0; flex: 1; margin: 0; font-size: var(--ui-font-size); line-height: 22px; overflow-wrap: anywhere; text-wrap: pretty; }
+.decision-card__ask-words code { padding: 1px var(--space-1-5); border-radius: var(--radius-sm); background: var(--muted); font-family: var(--font-mono);
+  font-size: var(--font-size-sm); }
 .decision-activity__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3-5); }
 .decision-activity__head > h3 { margin: 0; font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); line-height: 20px; }
 .decision-activity__head > span { color: var(--muted-foreground); font-size: 13px; }
 /* What waits on the user: its line says so in amber, at its end. */
-.decision-waiting { color: var(--warning-text); font-weight: var(--font-weight-medium); }
-:is(.is-decision, .is-request) .slate-tl-current .slate-tl-text { color: var(--muted-foreground); }
-:is(.is-decision, .is-request) :is(.slate-tl-actor, .slate-tl-link, .slate-tl-action :is(strong, b), .slate-qctx-actor, button) { font-weight: var(--font-weight-regular); }
+.decision-waiting { color: var(--warning-text); }
+:is(.is-decision, .is-request) .slate-tl-link { font-weight: var(--font-weight-regular); }
+:is(.is-decision, .is-request) button { font-weight: var(--font-weight-regular); }
 
 /* A card's AI summary and its long parts, right under the head. */
 .is-request .home-summary__label { display: inline-flex; align-items: center; gap: var(--space-1-5); font-size: 13px; line-height: 20px; }
@@ -754,7 +767,7 @@
 /* A request's own content in its event, the Assistant's read under it, then the answer. */
 .request-body { display: flex; min-width: 0; flex-direction: column; gap: var(--space-3); }
 .request-body .home-merge { flex-direction: column; }
-.request-read { display: flex; align-items: center; gap: var(--space-1-5); margin: 0; color: var(--muted-foreground); font-size: 13px; line-height: 20px; }
+.request-read { display: flex; align-items: center; gap: var(--space-1-5); margin: 0; font-size: 13px; line-height: 20px; }
 .request-read > svg { flex: none; color: var(--brand-text); }
 
 /*

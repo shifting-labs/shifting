@@ -23,7 +23,6 @@
 /* A comment in its diff: both numbers, marked where the comment covers the line. Long lines wrap, and it scrolls in place. */
 .comment-excerpt { min-height: 60px; max-height: 148px; box-sizing: border-box; overflow-x: hidden; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-md); position: relative; }
 .comment-excerpt:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.comment-excerpt.is-missing { min-height: 0; margin: 0; padding: var(--space-2) var(--space-3); color: var(--muted-foreground); line-height: 20px; }
 .comment-excerpt > .pull-diff-code { margin: 0; border: 0; font-size: var(--font-size-sm); line-height: 18px; }
 .comment-excerpt .pull-diff-code__line-column { width: 38px; }
 .comment-excerpt .pull-diff-code > tbody > tr > td { height: 18px; padding: 0 var(--space-3) 0 0; }
@@ -34,8 +33,6 @@
 /* The commented lines in the yellow of lines picked in Changes; their + and − still say what was added or removed. */
 .comment-excerpt .pull-diff-code > tbody > tr.is-covered > td { background: var(--diff-selected); color: var(--card-foreground); }
 .comment-excerpt .pull-diff-code > tbody > tr.is-covered > .is-line { background: color-mix(in oklab, var(--warning) 25%, transparent); }
-.comment-excerpt .pull-diff-code > tbody > tr.is-gap > td { padding: var(--space-0-5) var(--space-3) var(--space-0-5) var(--space-24); background: transparent; color: var(--muted-foreground); font-family: var(--font-sans); font-size: var(--font-size-sm); }
-.comment-excerpt .pull-diff-code tr.is-gap:hover > td { background: var(--accent); color: var(--accent-foreground); }
 .home-approval__what { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: var(--space-3); }
 
 .home-approval__what > code {
@@ -230,10 +227,7 @@
  * :where() keeps these equally strong, so the last one that fits decides.
  */
 .comment-desk__words { --words-room: calc(var(--desk-height) - 283px); }
-.comment-desk__words:where(:has(> .comment-excerpt:not(.is-missing))) { --words-room: clamp(88px, var(--desk-height) - 333px, 176px); }
 .comment-desk__words:where(:has(> .comment-choices)) { --words-room: 88px; }
-.comment-desk .comment-excerpt { max-height: none; }
-.comment-desk__words > .comment-excerpt:not(.is-missing) { flex: 0 1 auto; }
 
 .comment-words { display: flex; position: sticky; bottom: 0; box-sizing: border-box; flex-direction: column; gap: var(--space-1-5); padding: var(--space-1-5) var(--space-3); border: 1px solid var(--input); border-radius: var(--radius-lg); background: var(--card); }
 .comment-words:focus-within { border-color: var(--ring); box-shadow: 0 0 0 var(--field-focus-halo) color-mix(in oklab, var(--ring) 50%, transparent); }
@@ -552,15 +546,6 @@
 .home-fold__body .home-fold { margin-left: calc(-1 * var(--space-2)); }
 .home-fold__end, .home-fold__more { align-self: flex-start; }
 .home-fold__end { margin-left: calc(-1 * var(--space-2)); }
-/* A decision card's long parts as outline buttons in one row; what one opens shows under the row, the card's whole width. */
-.home-folds.is-buttons { flex-flow: row wrap; gap: var(--space-2); margin: 0; padding-top: 0; border-top: 0; }
-.home-folds.is-buttons > .home-fold { display: contents; }
-.home-folds.is-buttons .home-fold__row { min-height: var(--control-height-sm); gap: var(--space-1-5); padding: 0 var(--space-2-5); border: 1px solid var(--border);
-  background: var(--card); box-shadow: var(--shadow-xs); color: var(--foreground); font-weight: var(--font-weight-regular); }
-.home-folds.is-buttons .home-fold__row > .chev { order: 1; transform: rotate(90deg); }
-.home-folds.is-buttons .home-fold__row > .chev.is-open { transform: rotate(-90deg); }
-.home-folds.is-buttons :is(.home-fold__count, .home-fold__hint) { color: var(--muted-foreground); font-size: var(--ui-font-size); line-height: 20px; }
-.home-folds.is-buttons .home-fold__body { order: 1; flex-basis: 100%; padding: var(--space-1) 0 0; }
 .home-fold__end > .chev { transform: rotate(-90deg); }
 .home-fold__note { margin: 0; color: var(--muted-foreground); }
 .home-fold__description { display: flex; min-width: 0; flex-direction: column; gap: var(--space-2); }
@@ -571,12 +556,6 @@
 .home-fold__sections > button { padding: 0; border: 0; background: transparent; color: var(--brand-text); font: inherit; cursor: pointer; }
 .home-fold__sections > button:hover { text-decoration: underline; }
 .home-fold__talk { display: flex; min-width: 0; flex-direction: column; gap: var(--space-2); }
-/* Opened in a card, a comment's code shows whole; the card grows instead of the box scrolling. */
-.home-fold .comment-excerpt { max-height: none; }
-
-/* The thread a reply answers, in the pull request page's own card. No timeline runs down a card, so it starts at the edge, not beside one. */
-.home-thread { display: flex; min-width: 0; flex-direction: column; }
-.home-thread .lrc { margin-left: 0; }
 
 /* The changed files, a line each: the path wraps rather than scroll sideways. */
 .home-files { display: flex; min-width: 0; flex-direction: column; gap: var(--space-1-5); margin: 0; padding: 0; list-style: none; }
@@ -650,19 +629,13 @@
 .home-fail__body > p { margin: 0; overflow-wrap: anywhere; }
 .home-fail__actions { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-left: calc(-1 * var(--space-2-5)); }
 
-/* Each change asked for on the code, the first in full; the rest behind a link. */
-.home-asked { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
-.home-asked > .code-comment { align-self: stretch; }
-
-/* What someone said on the code, as a review shows it: the file and line, the lines it is about, then their words. */
+/* What someone said on the code while its thread is not stored yet: the file and line, then their words. */
 .code-comment { min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-md); }
 .code-comment__file { display: flex; min-width: 0; align-items: center; gap: var(--space-2); padding: var(--space-1-5) var(--space-3); border-bottom: 1px solid var(--border);
   background: var(--muted); color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 20px; }
 .code-comment__file > svg { flex: none; }
 .code-comment__file > code { min-width: 0; overflow: hidden; color: var(--foreground); font-family: var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
 .code-comment__line { flex: none; }
-.code-comment__file > .slate-tl-link { flex: none; }
-.code-comment > .comment-excerpt { border: 0; border-bottom: 1px solid var(--border); border-radius: 0; }
 .code-comment__say { display: flex; min-width: 0; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) var(--space-3); }
 .code-comment__say > .avatar { flex: none; margin-top: var(--space-0-5); }
 .code-comment__words { min-width: 0; flex: 1; }

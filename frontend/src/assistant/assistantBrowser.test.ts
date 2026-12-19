@@ -62,5 +62,5 @@ it('asks from the bar at the top right, picks items and repositories, queues and
     `,
   });
   expect(results.filter(result => result.error !== undefined)).toEqual([]);
-  expect(results).toHaveLength(63);
+  expect(results).toHaveLength(64);
 }, deadline(SCREENSHOTS ? 180_000 : 80_000));

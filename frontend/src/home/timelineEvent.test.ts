@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { describe, expect, it } from 'vitest';
-import { timelineEvent } from './timelineEvent';
+import { isPrivate, timelineEvent } from './timelineEvent';
 
 const row = (id: string, label: string, text = '') => ({ id, at: '2026-12-18T09:00:00Z', label, text });
 
@@ -21,7 +21,7 @@ describe('timelineEvent', () => {
     expect(timelineEvent(row('request:t1:1', 'You asked the dev agent', 'Retry the 503s'))).toEqual(
       { icon: 'ask', tone: 'neutral', actor: 'You', action: 'asked Dev agent', attachment: { kind: 'quote', text: 'Retry the 503s' } });
     expect(timelineEvent(row('finished:t1', 'Dev agent', 'Done.'))).toMatchObject({ actor: 'Dev agent', action: 'answered' });
-    expect(timelineEvent(row('finished:t1', 'Review finished', 'One finding'))).toMatchObject({ actor: 'Reviewer', action: 'finished a review' });
+    expect(timelineEvent(row('finished:t1', 'Review finished', 'One finding'))).toMatchObject({ actor: 'Reviewer', action: 'finished a private review' });
   });
 
   it('records decisions with their outcome and the command as code', () => {
@@ -34,12 +34,18 @@ describe('timelineEvent', () => {
     expect(timelineEvent(row('resolved:a1', 'Denied', 'rm -rf build'))).toMatchObject({ icon: 'denied', action: 'denied a command' });
   });
 
-  it('reads the person and the verb from a pull request row', () => {
-    expect(timelineEvent(row('pull:reviewed:9', 'sam · Changes requested', 'Keep abort'))).toMatchObject(
-      { person: 'sam', actor: 'sam', action: 'requested changes', tone: 'destructive' });
-    expect(timelineEvent(row('pull:commit:abc', 'riley · Commit abc1234', 'Retry mirrors\nbody'))).toMatchObject(
-      { action: 'committed', attachment: { kind: 'commits', commits: [{ sha: 'abc1234', message: 'Retry mirrors' }] } });
-    expect(timelineEvent(row('pull:inline:7', 'alex · Reply on src/a.ts:12', 'Agreed'))).toMatchObject({ action: 'replied on src/a.ts:12' });
+  it('names whom a private question went to', () => {
+    const asked = (id: string, text: string) => timelineEvent(row(id, 'You asked privately', text));
+    expect(asked('talk:m1', 'Is this safe?')).toMatchObject({ actor: 'You', action: 'asked Assistant', attachment: { text: 'Is this safe?' } });
+    expect(asked('talk:m1', '@dev Is this safe?')).toMatchObject({ action: 'asked Dev agent', attachment: { text: 'Is this safe?' } });
+    expect(asked('discussion:d1:m1', 'Is this safe?')).toMatchObject({ action: 'asked Dev agent' });
+    expect(asked('review-message:m1', 'Is this safe?')).toMatchObject({ action: 'asked Reviewer' });
+  });
+
+  it('tells what only the user sees from what they did on the pull request', () => {
+    const shown = (id: string, label: string) => isPrivate(row(id, label, 'words'));
+    expect([shown('request:t1:1', 'You asked the dev agent'), shown('talk:m1', 'Assistant · Private reply'), shown('decision:1', 'You answered')]).toEqual([true, true, true]);
+    expect([shown('decision:1', 'Reply sent'), shown('agenda:1', 'Mention')]).toEqual([false, false]);
   });
 
   it('folds a task step into its commands and keeps unknown rows readable', () => {

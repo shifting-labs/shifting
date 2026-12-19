@@ -1524,18 +1524,12 @@ const MENTION_READ: EventReadDto = { subject: QUEUE_MENTION.item.ref, newest: '2
 const QUEUE_CHANGES: WaitingDto = { group: 'work', checks: 'passing', fixable: true, chore: false, item: { ...QUEUE_MERGE.item, ref: 'pr:owner/repository#4023', reason: 'asked',
   action: 'reply', title: 'Route reads by client tags', why: 'sam requested changes', target: target('PULL', { repo: 'owner/repository', number: 4023 }) } };
 
-/** A pull request card's Conversations fold, whose row says how many messages its talk has. */
-const talkRow = (host: HTMLElement) => [...host.querySelectorAll<HTMLButtonElement>('.home-fold__row')].find(row => row.textContent?.startsWith('Conversations'));
+/** The line a card keeps of its conversation, which says how many messages it has and opens it. */
+const talkRow = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('.card-thread__fold') ?? undefined;
 
-/** Goes into a card's conversation from its Conversations fold, as its Continue does. */
+/** Goes into a card's conversation from its line. */
 async function enterTalk(host: HTMLElement): Promise<void> {
-  const row = talkRow(host);
-  if (row === undefined) return;
-  if (row.getAttribute('aria-expanded') !== 'true') {
-    row.click();
-    await settle();
-  }
-  buttonIn(host, 'Continue')?.click();
+  talkRow(host)?.click();
   await settle();
 }
 
@@ -1916,7 +1910,7 @@ async function preparesTheStepOfEachQueueItem(): Promise<void> {
     const card = element<HTMLElement>('.upfront-pick[aria-label="Cache tag lookups per connection"]', mention.host, 'Decide shows sam’s question');
     const box = element<HTMLTextAreaElement>('.answer-field textarea', card, 'The card holds the drafted reply in its field');
     assert(box.value === 'Per connection: a shared cache would leak tags across tenants.', `The field holds the drafted reply: ${box.value}`);
-    assert(card.querySelector('.decision-card__why dd')?.textContent === 'sam asks you which way the cache should go.', `The card says why it needs the user: ${card.textContent}`);
+    assert(card.querySelector('.decision-card__rest')?.textContent === 'sam asks you which way the cache should go.', `The card says why it needs the user: ${card.textContent}`);
     const ask = card.querySelector('.decision-card__question')?.textContent;
     assert(ask === MENTION_READ.happening && card.querySelector('.home-summary') === null, `A read with no intent says what is happening as the ask, once: ${ask}`);
     assert(card.querySelector('.decision-card__yours') === null && card.querySelector('.decision-card__mark')?.getAttribute('aria-label') === 'Pull request',
@@ -2297,11 +2291,11 @@ async function asksAboutOneLine(): Promise<void> {
       && asked.querySelector('.card-thread__bubble')?.textContent === 'You, to the Reviewer: Is it flaky?', `It shows the line over the question: ${asked.textContent}`);
     press(askInput(view.host), 'Escape');
     await settle();
-    await until(() => talkRow(view.host)?.textContent?.includes('Conversations2') === true, 'Back on the card, its Conversations fold holds the talk');
+    await until(() => talkRow(view.host)?.textContent?.startsWith('2 messages') === true, 'Back on the card, one line holds the talk');
     assert(view.host.querySelector('.upfront-pick.is-asking') === null && view.host.querySelector('.home-ci__check') !== null,
       `Esc goes back to the card: ${talkRow(view.host)?.textContent}`);
     await enterTalk(view.host);
-    assert(view.host.querySelector('.upfront-pick.is-asking') !== null, 'Continue goes back into the conversation');
+    assert(view.host.querySelector('.upfront-pick.is-asking') !== null, 'The line goes back into the conversation');
     buttonIn(view.host, 'Back to the card')?.click();
     await settle();
     assert(view.host.querySelector('.upfront-pick.is-asking') === null && talkRow(view.host) !== undefined, 'So does its button');
@@ -2459,7 +2453,7 @@ function commentedCards(first = 5701, second = first + 1) {
   const at = '2026-10-15T08:00:00Z';
   const row = (number: number, excerpt: string, path: string) => ({ type: 'pr', repo: 'owner/repository', number, pr: { author: 'you', updatedAt: at, failingChecks: [],
     latestActivity: { event: 'review_thread', actor: 'sam', timestamp: at, excerpt, path, line: 12 } } }) as unknown as AttentionItem;
-  const asked = 'And what happens if that first read fails? '.repeat(12).trim();
+  const asked = 'And what happens if that first read fails? '.repeat(30).trim();
   const threads: Record<number, StoredThread[]> = {
     [first]: [commentedThread(40, asked, '2026-10-15T07:00:00Z'), commentedThread(60, 'Newer words in another thread', at, { path: 'Other.java' })],
     [second]: [commentedThread(80, 'Please round both to a whole second.', at, { startSide: null })],
@@ -2469,7 +2463,8 @@ function commentedCards(first = 5701, second = first + 1) {
     reads: { [reply.item.ref]: { ...MENTION_READ, subject: reply.item.ref, actions: [{ kind: 'REPLY', text: 'Everyone waiting gets the error.', thread: 40 }] } },
     attention: [row(first, 'Newer words in another thread', 'Other.java'), row(second, 'Please round both to a whole second.', THREAD_PATH)] });
   const base = window.bridge;
-  window.bridge = { ...base, findStoredReviewThreads: async (...args: unknown[]) => { reads.push(args); return threads[args[1] as number]; },
+  window.bridge = { ...base, findStoredActivity: async (...args: unknown[]) => { reads.push(args); return threads[args[1] as number]; },
+    findStoredPullRequest: async (_repo: string, number: number) => pr({ id: number, repo: 'owner/repository', number }),
     fetchPullRequestDetailByRef: async () => { throw new Error('A card never opens its pull request'); } } as unknown as Bridge;
   view.queue([reply, changes]);
   return { view, at, asked, changes, threads, reads, dispose: () => { view.dispose(); window.bridge = base; } };
@@ -2478,35 +2473,35 @@ function commentedCards(first = 5701, second = first + 1) {
 async function showsACommentsCode(): Promise<void> {
   const { view, at, asked, changes, threads, reads, dispose } = commentedCards();
   const card = () => element<HTMLElement>('.upfront-pick', view.host, 'A card shows');
-  const code = () => element<HTMLElement>('.comment-excerpt', card(), 'The comment shows its code');
+  const request = () => element<HTMLElement>('.slate-tl-current .request-body', card(), 'The card ends in its request');
+  const threadCards = () => [...request().querySelectorAll<HTMLElement>('.lrc')];
+  const titles = () => threadCards().map(each => `${each.querySelector('.lrc__title')?.getAttribute('title')}: ${[...each.querySelectorAll('.lrc-message__body')].at(-1)?.textContent}`);
   try {
-    await until(() => view.host.querySelector('.comment-excerpt') !== null, 'The reply shows its thread’s code');
+    await until(() => view.host.querySelector('.request-body .lrc .pull-diff-code') !== null, 'The reply shows its thread on its code');
     await settle();
-    const said = () => card().querySelector('.code-comment__words .slate-tl-quote-text')?.textContent;
-    const request = () => card().querySelector('.slate-tl-current .request-body')?.textContent ?? '';
-    assert(said() === asked && !request().includes('Newer words in another thread'), `The reply quotes only the thread it answers: ${said()?.slice(0, 80)} ${request().slice(0, 200)}`);
-    const where = () => card().querySelector<HTMLElement>('.code-comment__file > code');
-    const range = () => card().querySelector<HTMLElement>('.code-comment__line');
-    assert(where()?.textContent === THREAD_PATH && where()?.getAttribute('title') === THREAD_PATH && range()?.textContent === 'removed line 86 to line 90',
-      `It says where the words are, the whole path on hover: ${where()?.textContent} ${range()?.textContent}`);
-    assert((where()?.getBoundingClientRect().right ?? Infinity) <= (range()?.getBoundingClientRect().left ?? 0) + 1,
-      `The long file name is cut short before its lines: ${where()?.getBoundingClientRect().right} ${range()?.getBoundingClientRect().left}`);
-    const marked = [...code().querySelectorAll('tr.is-covered')].map(line => [...line.querySelectorAll('.is-line')].map(cell => cell.textContent).join('|')).join();
-    assert(marked === '86|,|86,|87,|88,|89,|90', `The covered lines are marked on both sides: ${marked}`);
-    const number = element<HTMLElement>('tr.is-add.is-covered > .is-line', code(), 'A covered added line has its number');
-    const source = element<HTMLElement>('tr.is-add.is-covered > .is-source', code(), 'and its code');
-    assert(getComputedStyle(number).backgroundColor !== getComputedStyle(source).backgroundColor && getComputedStyle(source).backgroundColor !== 'rgba(0, 0, 0, 0)'
-      && getComputedStyle(number).fontSize === '12px' && getComputedStyle(source).fontSize === '12px', 'Only the numbers are marked, so the added lines keep their color, at 12px');
-    const first = element<HTMLElement>('tr.is-covered', code(), 'The range starts in view').getBoundingClientRect();
-    assert(first.top >= code().getBoundingClientRect().top - 1 && first.bottom <= code().getBoundingClientRect().bottom + 1, `The box starts at the comment's first line: ${first.top}`);
+    // The pull request page's own card: the file, its code, and everything said there. Its words are the newest, so the card's answer is under them.
+    assert(threadCards().length === 1 && request().textContent?.includes('Does this hold when the cache is empty?') === true && request().textContent?.includes(asked) === true
+      && !request().textContent?.includes('Newer words in another thread'), `The request holds only the thread it answers: ${request().textContent?.slice(0, 300)}`);
+    assert(threadCards()[0].querySelector('.lrc__title')?.getAttribute('title') === THREAD_PATH && threadCards()[0].querySelectorAll('.pull-diff-code tr').length > 1,
+      `Over its file and code: ${threadCards()[0].querySelector('.lrc__title')?.textContent}`);
+    // The other thread stays on the rail, and the one in the request leaves a line at its place only where something else is in between.
+    assert(card().querySelector('.decision-activity')?.textContent?.includes('Newer words in another thread') === true, 'The other thread is in the activity');
+    // The card's own answer is for this thread, so it has no Reply of its own.
+    assert(buttonIn(threadCards()[0], 'Reply') === undefined && buttonIn(card(), 'Send reply') !== undefined, 'One place to answer it');
+    const long = () => [...request().querySelectorAll<HTMLElement>('.slate-tl-quote-text')].at(-1);
+    const whole = buttonIn(request(), 'Show the whole comment');
+    assert(whole !== undefined && (long()?.clientHeight ?? 0) < (long()?.scrollHeight ?? 0), 'A long comment is cut until asked for');
+    whole?.click();
+    await settle();
+    assert((long()?.clientHeight ?? 0) >= (long()?.scrollHeight ?? 1) - 1, 'Then it shows whole');
 
     const check = (what: string) => {
       const frame = element<HTMLElement>('.upfront__body', view.host, 'The window has its frame');
       const edge = frame.getBoundingClientRect().right;
       const past = [...frame.querySelectorAll<HTMLElement>('*')].filter(node => node.getClientRects().length > 0 && node.getBoundingClientRect().right > edge + 1
         && !hasClippedParent(node, frame)).slice(0, 3).map(node => `${node.tagName}.${node.className}`);
-      assert(past.length === 0 && code().scrollWidth <= code().clientWidth + 1 && frame.scrollWidth <= frame.clientWidth + 1,
-        `${what}: long paths and code wrap or are cut short inside the frame: ${past.join(' | ')} ${code().scrollWidth}/${code().clientWidth}`);
+      assert(past.length === 0 && frame.scrollWidth <= frame.clientWidth + 1,
+        `${what}: long paths and code wrap or are cut short inside the frame: ${past.join(' | ')}`);
     };
     check('Wide');
     view.host.style.maxWidth = '440px';
@@ -2520,30 +2515,85 @@ async function showsACommentsCode(): Promise<void> {
       changeInput(writing, text);
       await settle();
       const box = element<HTMLElement>('.answer-field', card(), 'The reply has its field').getBoundingClientRect();
-      const code = element<HTMLElement>('.code-comment', card(), 'The comment shows').getBoundingClientRect();
+      const thread = threadCards()[0].getBoundingClientRect();
       const foot = element<HTMLElement>('.decision-answer .assistant-actions', card(), 'The card has its actions').getBoundingClientRect();
       heights.push(Math.round(box.height));
-      assert(box.top >= code.bottom && box.bottom <= foot.top && box.height <= 134, `The reply's field sits between the comment and its actions, at most six lines tall: `
-        + `${Math.round(code.bottom)} ${Math.round(box.top)}–${Math.round(box.bottom)} ${Math.round(foot.top)}`);
+      assert(box.top >= thread.bottom && box.bottom <= foot.top && box.height <= 134, `The reply's field sits between the thread and its actions, at most six lines tall: `
+        + `${Math.round(thread.bottom)} ${Math.round(box.top)}–${Math.round(box.bottom)} ${Math.round(foot.top)}`);
     }
     assert(heights[0] >= 40 && heights[1] > heights[0], `The field is one line, and grows with the words: ${heights.join(' → ')}`);
 
     element<HTMLButtonElement>('[aria-label="Next card"]', view.host, 'The window has a next card').click();
-    const asks = () => [...card().querySelectorAll('.home-asked > .code-comment')].map(each =>
-      `${each.querySelector('.code-comment__file > code')?.textContent} ${each.querySelector('.code-comment__line')?.textContent}: ${each.querySelector('.code-comment__words .slate-tl-quote-text')?.textContent}`);
-    const more = () => [...card().querySelectorAll<HTMLButtonElement>('.home-asked > .slate-tl-link')].find(each => each.textContent?.endsWith('on the code'));
-    await until(() => card().getAttribute('aria-label') === 'Changes one place' && asks().length === 1, 'The changes asked for show on their code');
-    assert(asks()[0] === `${THREAD_PATH} ends on line 90: Please round both to a whole second.` && more() === undefined,
-      `Each over its file and line, with what is asked there now: ${JSON.stringify(asks())}`);
+    const more = () => [...card().querySelectorAll<HTMLButtonElement>('.request-body > .slate-tl-link')].find(each => /more threads?$/.test(each.textContent ?? ''));
+    await until(() => card().getAttribute('aria-label') === 'Changes one place' && threadCards().length === 1, 'The changes asked for show on their code');
+    assert(titles()[0] === `${THREAD_PATH}: Please round both to a whole second.` && more() === undefined && buttonIn(threadCards()[0], 'Reply') !== undefined,
+      `Each in its own thread, with what is asked there now and its Reply: ${JSON.stringify(titles())}`);
     // A submitted review asks in several threads at once: each is a change of its own.
     threads[5702] = [...threads[5702], commentedThread(90, 'Another comment of the same review', at)];
     view.queue([{ ...changes, item: { ...changes.item, target: { ...changes.item.target, workspaceId: 'again' } } }]);
-    await until(() => more()?.textContent === '1 more comment on the code', 'The second change waits behind a link');
+    await until(() => more()?.textContent === '1 more thread', 'The second change waits behind a link');
     more()?.click();
-    await until(() => asks().length === 2, 'Both changes show');
+    await until(() => threadCards().length === 2, 'Both changes show');
     assert(reads.every(args => args[0] === 'owner/repository') && reads.length >= 2, `The threads come from what is stored: ${JSON.stringify(reads)}`);
   }
   finally { dispose(); }
+}
+
+/**
+ * GitHub's events show as on the pull request's page, with Shifting's between them. A reply that came after other things moves its thread to
+ * that reply; its review keeps a line there, which leads to it past the fold. Reply opens the desk in the thread, which then never folds away.
+ */
+async function movesAThreadToItsLatestReply(): Promise<void> {
+  const number = 5721;
+  const pull = target('PULL', { repo: 'owner/repository', number, workspaceId: 'ws1' });
+  const asks: WaitingDto = { ...QUEUE_REVIEW, item: { ...QUEUE_REVIEW.item, ref: `pr:ws1:owner/repository#${number}`, title: 'Reads a tag', target: pull } };
+  const day = (count: number) => new Date(Date.now() - count * 86_400_000).toISOString();
+  const event = (remoteId: number, eventType: string, days: number, payload: Partial<PullTimelinePayloadDto> = {}, body: string | null = null, actor = 'sam'): StoredThread =>
+    ({ actor, eventType, timestamp: day(days), body, remoteId, payload: { ...EMPTY_TIMELINE_PAYLOAD, ...payload } });
+  const late = commentedThread(300, 'It reads the tag’s own file now.', day(2));
+  late.payload.comments = late.payload.comments.map((each, index) => ({ ...each, timestamp: day([30, 29, 2][index]), reviewId: index === 0 ? 290 : null, actor: index === 2 ? 'alex' : 'sam' }));
+  late.timestamp = day(30);
+  const others = Array.from({ length: 12 }, (_, index) => event(400 + index, 'commented', 20 - index, {}, `Comment ${index} about the tag.`, 'riley'));
+  const activity = [event(290, 'reviewed', 30, { state: 'CHANGES_REQUESTED' }), late, event(310, 'head_ref_force_pushed', 25, {}, null, 'alex'), ...others];
+  const base = window.bridge;
+  const view = upFrontFixture({ question: false, waiting: [asks] });
+  view.host.className = 'home-main is-window';
+  // A window's height, so a long history folds.
+  Object.assign(view.host.style, { height: '800px', overflowY: 'auto' });
+  const layered = window.bridge;
+  window.bridge = { ...layered, findStoredPullRequest: async () => pr({ id: number, repo: 'owner/repository', number, author: 'alex', createdAt: day(31) }),
+    findStoredActivity: async () => activity, decisionTimeline: async () => [], saveDecisionEvents: async () => {} } as unknown as Bridge;
+  view.queue([asks]);
+  const rail = () => element<HTMLElement>('.decision-timeline', view.host, 'The card has its activity');
+  const items = () => [...rail().querySelectorAll<HTMLElement>(':scope > li')];
+  const thread = () => rail().querySelector<HTMLElement>('[data-activity-thread="300"]');
+  try {
+    await until(() => thread() !== null && rail().querySelector('.slate-tl-more') !== null, 'The latest reply shows, past a fold');
+    const line = element<HTMLButtonElement>('.moved-thread', rail(), 'The review keeps a line for its thread');
+    assert(line.closest('li')?.textContent?.includes('sam reviewed Changes requested') === true && line.textContent?.endsWith('alex replied 2d ago') === true,
+      `It says where, and who replied: ${line.closest('li')?.textContent}`);
+    line.click();
+    await until(() => document.activeElement === thread(), 'The line leads to the thread');
+    buttonIn(thread(), 'Reply')?.click();
+    await until(() => thread()?.querySelector('.comment-desk') != null, 'Reply opens the desk in the thread');
+    // Enough to push the thread into the fold.
+    activity.push(...Array.from({ length: 6 }, (_, index) => event(500 + index, 'commented', 0.5 - index / 100, {}, `Later comment ${index}.`, 'riley')));
+    window.dispatchEvent(new CustomEvent('shifting:decision-history', { detail: new Set([asks.item.ref]) }));
+    await until(() => rail().textContent?.includes('Later comment 5.') === true, 'What happens meanwhile arrives');
+    await settle();
+    assert(thread()?.querySelector('.comment-desk') != null, 'A reply being written stays on screen');
+    buttonIn(thread(), 'Close')?.click();
+    await until(() => view.host.querySelector('.comment-desk') === null, 'The desk closes');
+    rail().querySelector<HTMLButtonElement>('.slate-tl-more button')?.click();
+    await settle();
+    const said = items().map(item => item.textContent ?? '');
+    const reply = said.findIndex(text => text.includes('alex replied to sam'));
+    assert(said[0].includes('alex opened the pull request') && said[1].includes('sam reviewed') && said[2].includes('alex force-pushed the head branch') && reply === 3 + others.length,
+      `The page's events are in order, with the reply at its own time: ${JSON.stringify(said.map(text => text.slice(0, 50)))}`);
+    assert(rail().querySelectorAll('.lrc.pr-inline-thread').length === 1 && items()[reply].contains(thread()), 'The thread itself is drawn once, at the reply');
+
+  }
+  finally { view.dispose(); window.bridge = base; }
 }
 
 /** A private comment with words as long as real ones. */
@@ -2817,7 +2867,7 @@ function threadOnHome(number: number, { drafted = true, own = false } = {}) {
   const row = { type: 'pr', repo: 'owner/repository', number, pr: { author: own ? 'alex' : 'riley', updatedAt: at, failingChecks: [],
     latestActivity: { event: 'review_thread', actor: 'sam', timestamp: at, excerpt: asked, path: THREAD_PATH, line: 12 } } } as unknown as AttentionItem;
   // The card reads its stored pull request as it first draws.
-  window.bridge = { ...base, findStoredPullRequest: async () => ({ repo: 'owner/repository', number, headSha: stored.head }) } as unknown as Bridge;
+  window.bridge = { ...base, findStoredPullRequest: async () => pr({ id: number, repo: 'owner/repository', number, author: own ? 'alex' : 'riley', headSha: stored.head }) } as unknown as Bridge;
   const view = upFrontFixture({ question: false, waiting: [reply], attention: [row], login: own ? 'alex' : null,
     ...drafted ? { reads: { [reply.item.ref]: { ...MENTION_READ, subject: reply.item.ref, actions: [{ kind: 'REPLY' as const, text: 'Everyone waiting gets the error.', thread: threadId }] } } } : {} });
   view.host.className = 'home-main is-window';
@@ -2825,7 +2875,7 @@ function threadOnHome(number: number, { drafted = true, own = false } = {}) {
   const forbid = (name: string) => async () => { calls.forbidden.push(name); throw new Error(`${name} must not be used`); };
   const layered = window.bridge;
   window.bridge = { ...layered,
-    findStoredReviewThreads: async () => [stored.thread],
+    findStoredActivity: async () => [stored.thread],
     refreshAllPullRequestDetailByRef: async (...args: unknown[]) => { calls.refreshed.push(args); stored = { ...host }; return {}; },
     // A usual refresh trusts what it read a moment ago, so it can miss what was just written.
     refreshPullRequestDetailByRef: async () => ({}),
@@ -3307,7 +3357,7 @@ async function sharesACardsTalk(): Promise<void> {
   try {
     await settle();
     await step('Next card');
-    await until(() => talkRow(view.host)?.textContent?.includes('Conversations2') === true, 'The card has its talk with the dev agent');
+    await until(() => talkRow(view.host)?.textContent?.startsWith('2 messages') === true, 'The card has its talk with the dev agent');
     assert(askWho(view.host) === 'Assistant' && note() === null, `The Assistant is given nothing of it: ${note()}`);
     pickAgent(view.host, 'Dev agent');
     await settle();
@@ -3565,43 +3615,45 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
 async function growsForAnOpenFold(): Promise<void> {
   const base = window.bridge;
   const { reads } = storedQueue();
-  const body = Array.from({ length: 40 }, (_, at) => `Step ${at + 1}: the scan reads one split, keeps the tags it found, and moves on to the next split.`).join('\n\n');
+  const body = Array.from({ length: 40 }, (_, at) => `Step ${at + 1}: the scan reads one split, keeps the tags it found, and moves on to the next split.`).join('\n\n')
+    + `\n\n\`\`\`\n${'* Fix reading a tag whose schema changed after it was made. '.repeat(8)}\n\`\`\``;
   const read: string[] = [];
-  const opened = { files: 0 };
+  const files = { read: 0 };
   const never = (name: string) => async () => { read.push(name); throw new Error(`${name} must not fill a card`); };
-  window.localStorage.removeItem('shifting.home-folds');
-  resetFolds();
   window.bridge = { ...base, ...reads, findStoredPullRequestDescription: async () => ({ body, changedFiles: 14, commits: 2 }),
-    fetchPrDiffFiles: async () => { opened.files += 1; return [{ filename: 'core/src/main/java/org/example/cache/TagCache.java', status: 'modified', additions: 40, deletions: 2, patch: null }]; },
+    fetchPrDiffFiles: async () => { files.read += 1; return [{ filename: 'core/src/main/java/org/example/cache/TagCache.java', status: 'modified', additions: 40, deletions: 2, patch: null }]; },
     fetchPullRequestDetailByRef: never('fetchPullRequestDetailByRef'), refreshPullRequestDetailByRef: never('refreshPullRequestDetailByRef') } as unknown as Bridge;
-  const view = upFrontFixture({ question: false, waiting: [QUEUE_REVIEW, QUEUE_MENTION] });
+  const view = upFrontFixture({ question: false, waiting: [{ ...QUEUE_REVIEW, item: { ...QUEUE_REVIEW.item, author: 'riley' } }, QUEUE_MENTION] });
   const frame = () => element<HTMLElement>('.upfront__body', view.host, 'The window has its frame').getBoundingClientRect();
-  const row = (label: string) => [...view.host.querySelectorAll<HTMLButtonElement>('.upfront-pick .home-fold__row')].find(each => each.textContent?.startsWith(label));
+  const frameNode = () => element<HTMLElement>('.upfront__body', view.host, 'The window has its frame');
+  const opened = () => element<HTMLElement>('.upfront-pick .opened-size', view.host, 'The first event has its size').closest<HTMLElement>('.slate-tl-item') as HTMLElement;
+  const more = (label: string) => [...opened().querySelectorAll<HTMLButtonElement>('.slate-tl-link')].find(each => each.textContent === label);
   try {
     await settle();
-    await until(() => row('Description') !== undefined && row('Files') !== undefined, 'The card folds its description and its files');
+    await until(() => view.host.querySelector('.upfront-pick .opened-size') !== null && more('Show the whole description') !== undefined, 'The first event holds a long description, cut');
+    assert(opened().textContent?.includes('opened the pull request') === true && opened().querySelector('.opened-size')?.textContent === '· 2 commits, 14 files changed',
+      `It says what the pull request holds: ${opened().textContent?.slice(0, 120)}`);
     const folded = Math.round(frame().height);
-    assert(row('Description')?.getAttribute('aria-expanded') === 'false', `Folded, the card is as tall as what it says first: ${folded}`);
-    row('Description')?.click();
-    await until(() => view.host.querySelector('.home-fold__description .markdown-body') !== null, 'The opened fold draws the description');
+    more('Show the whole description')?.click();
     await settle();
-    const text = element<HTMLElement>('.home-fold__description .markdown-body', view.host, 'The description has its text');
-    const sheet = element<HTMLElement>('.home-fold__description > .pr-card', view.host, 'The description is drawn as its own page').getBoundingClientRect();
-    const folds = element<HTMLElement>('.upfront-pick .home-folds', view.host, 'The card has its folds').getBoundingClientRect();
-    assert(Math.abs(sheet.left - folds.left) <= 1 && Math.abs(sheet.right - folds.right) <= 1,
-      `The description opens under the fold buttons, across the card's whole width: ${Math.round(sheet.left)}-${Math.round(sheet.right)} in ${Math.round(folds.left)}-${Math.round(folds.right)}`);
+    const text = element<HTMLElement>('.slate-tl-quote-text', opened(), 'The description has its text');
     const main = element<HTMLElement>('.upfront-pick__main', view.host, 'The card has its middle');
-    const end = element<HTMLButtonElement>('.home-fold__end', view.host, 'The description folds from its end');
-    const files = row('Files');
-    assert(files !== undefined, 'The next fold shows the file count');
-    // Nothing in a decision card is bold: its folds and its secondary buttons share one regular label.
-    const label = (node: Element) => {
-      const style = getComputedStyle(node);
-      return [style.fontFamily, style.fontWeight, style.fontSize].join(' ');
-    };
-    for (const control of [end, ...view.host.querySelectorAll('.upfront-pick .decision-answer .upfront-button:not(.is-primary, .is-icon)')]) {
-      assert(label(control) === label(files) && getComputedStyle(control).fontWeight === '400', `${control.textContent} matches Files: ${label(control)} / ${label(files)}`);
+    // All a decision card says of what happened is regular and in the text color, unlike the composer's suggestion.
+    const style = (node: Element, part?: string) => getComputedStyle(node, part);
+    const words = ['.slate-tl-action', '.slate-tl-time', '.opened-size', '.slate-tl-quote-text'].map(part => element(part, opened(), `The first event has its ${part}`));
+    const { color } = style(frameNode());
+    for (const each of [...words, ...view.host.querySelectorAll('.upfront-pick .decision-answer .upfront-button:not(.is-primary, .is-icon)')]) {
+      assert(style(each).fontWeight === '400', `${each.textContent?.slice(0, 30)} is regular: ${style(each).fontWeight}`);
     }
+    assert(words.every(each => style(each).color === color) && style(askInput(view.host), '::placeholder').color !== color,
+      `The activity is as black as the card's other text: ${words.map(each => style(each).color).join()} / ${color}`);
+    // Who did it is bold and black, as GitHub writes a name in a timeline; in the card's head a name is green.
+    const actor = style(element('.slate-tl-actor strong', opened(), 'The event names who did it'));
+    assert(actor.fontWeight === '600' && actor.color === color && actor.textDecorationLine === 'none',
+      `The event's name reads as on GitHub: ${actor.fontWeight} ${actor.color} ${actor.textDecorationLine}`);
+    // A long line of code scrolls in its own box; the description never runs past the card.
+    const box = element<HTMLElement>('.slate-tl-quote-box', opened(), 'The description has its box').getBoundingClientRect();
+    assert(box.right <= main.getBoundingClientRect().right + 1, `The description stays inside the card: ${Math.round(box.right)} of ${Math.round(main.getBoundingClientRect().right)}`);
     const input = askInput(view.host);
     const about = element<HTMLElement>('.home-ask__about', view.host, 'The composer names its subject');
     const draftStyle = getComputedStyle(input);
@@ -3623,6 +3675,28 @@ async function growsForAnOpenFold(): Promise<void> {
     await settle();
     assert(composer().bottom <= innerHeight + 1 && actions().top > innerHeight, `The answer waits at the card's end: ${Math.round(actions().top)} of ${innerHeight}`);
     await until(() => view.host.querySelector('.upfront-pick .decision-jump button') !== null, 'A button jumps to the answer below the window');
+    const jump = element<HTMLElement>('.upfront-pick .decision-jump button', view.host, 'The jump shows');
+    assert(jump.dataset.variant === 'default', `It is filled, so it stands out over the card: ${jump.dataset.variant}`);
+    // The card's head scrolls away with it; only then do its title and its ask stay at the top, over the card, so nothing moves when they show.
+    const bar = element<HTMLElement>('.upfront-pick .decision-card__bar > div', view.host, 'The card keeps its title and ask');
+    const head = () => element<HTMLElement>('.upfront-pick .decision-card__head', view.host, 'The card has its head').getBoundingClientRect();
+    const main0 = main.getBoundingClientRect().top;
+    assert(getComputedStyle(bar).visibility === 'hidden' && head().bottom <= main0, 'While the head is on screen its bar is not');
+    const length = page.scrollHeight;
+    // What sticks stops at the page's padding.
+    const top = page.getBoundingClientRect().top + parseFloat(getComputedStyle(page).paddingTop);
+    const past = Math.ceil(head().bottom - top) + 40;
+    page.scrollTop = past;
+    await until(() => getComputedStyle(bar).visibility === 'visible', 'The bar shows once the head has scrolled away');
+    const line = bar.getBoundingClientRect();
+    const title = element<HTMLElement>('.decision-card__bar-title', bar, 'The bar has the title').getBoundingClientRect();
+    const asked = element<HTMLElement>('.decision-card__bar-ask', bar, 'The bar has the ask').getBoundingClientRect();
+    const wholeAsk = element<HTMLElement>('.decision-card__ask .decision-card__ask-words', view.host, 'The head has the ask').textContent;
+    assert(asked.top >= title.bottom - 1 && bar.querySelector('.decision-card__ask-words')?.textContent === wholeAsk && page.style.getPropertyValue('--card-bar') === `${line.height}px`,
+      `The ask is whole on a line of its own, and Home keeps what it scrolls to clear of the bar: ${bar.textContent} ${page.style.getPropertyValue('--card-bar')}/${line.height}`);
+    assert(head().bottom <= line.top && Math.round(line.top) === Math.round(top) && line.height < 120
+      && page.scrollHeight === length && Math.round(main0 - main.getBoundingClientRect().top) === past,
+      `The bar stays at the top, and the card keeps its place: ${Math.round(line.top)} ${line.height} ${page.scrollHeight}/${length} ${Math.round(main0 - main.getBoundingClientRect().top)}/${past}`);
     page.scrollTop = page.scrollHeight;
     await settle();
     // In place, the buttons keep the frame's 8px padding and 1px border under them.
@@ -3631,22 +3705,28 @@ async function growsForAnOpenFold(): Promise<void> {
     await until(() => view.host.querySelector('.upfront-pick .decision-jump button') === null, 'The jump goes once the answer is on screen');
     page.scrollTop = 0;
     page.style.height = '';
-    // Stepping to the next card and back: the description is still open there.
-    element<HTMLButtonElement>('[aria-label="Next card"]', view.host, 'The window steps on').click();
-    await until(() => view.host.querySelector('.home-fold__description') === null, 'The next card shows');
-    element<HTMLButtonElement>('[aria-label="Previous card"]', view.host, 'The window steps back').click();
-    await until(() => view.host.querySelector('.home-fold__description .markdown-body') !== null, 'The description is still open when the card comes back');
-    element<HTMLButtonElement>('.home-fold__end', view.host, 'The description folds from its end').click();
+    more('Show less')?.click();
     await settle();
-    assert(Math.round(frame().height) === folded, `Folded again, the card is its folded size: ${frame().height}, was ${folded}`);
-    assert(opened.files === 0, `The files are read only once their fold opens: ${opened.files}`);
-    row('Files')?.click();
-    await until(() => view.host.querySelector('.home-files code')?.textContent === 'core/src/main/java/org/example/cache/TagCache.java', 'The Files fold lists the stored files');
-    const after = Number(opened.files);
-    assert(after === 1 && read.length === 0, `Opening the files read them once, and nothing read the pull request's detail: ${after} ${read.join(', ')}`);
-    row('Files')?.click();
+    assert(Math.round(frame().height) === folded, `Cut again, the card is its first size: ${frame().height}, was ${folded}`);
+    assert(files.read === 0, `The files are read only once they are asked for: ${files.read}`);
+    const count = element<HTMLButtonElement>('.opened-size > button', opened(), 'The count of files lists them');
+    count.click();
+    await until(() => view.host.querySelector('.home-files code')?.textContent === 'core/src/main/java/org/example/cache/TagCache.java', 'It lists the stored files');
+    const after = Number(files.read);
+    assert(after === 1 && read.length === 0 && count.getAttribute('aria-expanded') === 'true', `That read them once, and nothing read the pull request's detail: ${after} ${read.join(', ')}`);
+    count.click();
+    await until(() => view.host.querySelector('.home-files') === null, 'and folds them');
+    // The title opens the pull request, and a name opens its person's profile on their host.
+    const pages: string[] = [];
+    window.bridge = { ...window.bridge, openInAppBrowser: async (url: string) => { pages.push(url); } } as unknown as Bridge;
+    for (const name of [element<HTMLButtonElement>('.decision-card__ask .user-name-trigger', view.host, 'The ask names a person'),
+      element<HTMLButtonElement>('.slate-tl-actor .user-avatar-trigger', opened(), 'So does the event')]) name.click();
+    assert(pages.length === 2 && pages[0] === 'https://github.com/riley' && pages[1].startsWith('https://github.com/'), `Names open profiles: ${pages.join()}`);
+    const opens = element<HTMLButtonElement>('.decision-card__name > button', view.host, 'The title can be clicked');
+    const arrow = element<HTMLButtonElement>('.decision-card__title > button', view.host, 'So can its arrow');
+    assert(opens.getAttribute('aria-description') === arrow.getAttribute('aria-label') && opens.textContent === QUEUE_REVIEW.item.title, 'They open the same thing');
   }
-  finally { view.dispose(); window.bridge = base; window.localStorage.removeItem('shifting.home-folds'); resetFolds(); }
+  finally { view.dispose(); window.bridge = base; }
 }
 
 /**
@@ -4191,7 +4271,7 @@ function storedQueue(): { fixture: Parameters<typeof upFrontFixture>[0] & { wait
   const own = (number: number, title: string, extra: Partial<WaitingDto['item']>, rest: Partial<WaitingDto>): WaitingDto => ({ ...QUEUE_MERGE, ...rest,
     item: { ...QUEUE_MERGE.item, ref: `pr:owner/repository#${number}`, title, target: { ...QUEUE_MERGE.item.target, number }, ...extra } });
   const pull = (number: number, extra: Partial<PullRequestDto>) => ({ id: number, repo: 'owner/repository', number, title: '', author: 'you', state: 'open', draft: false, additions: 612,
-    deletions: 88, mergeable: true, reviewDecision: 'APPROVED', ciStatus: 'PASSING', updatedAt: '2026-10-16T07:00:00Z', labels: [], ...extra }) as unknown as PullRequestDto;
+    deletions: 88, mergeable: true, reviewDecision: 'APPROVED', ciStatus: 'PASSING', createdAt: '2026-10-12T07:00:00Z', updatedAt: '2026-10-16T07:00:00Z', labels: [], ...extra }) as unknown as PullRequestDto;
   const row = (number: number, extra: Partial<PullRequestDto>): AttentionItem => ({ key: `pr:${number}`, type: 'pr', kind: 'updated', repo: 'Owner/Repository', number, title: '', author: 'you',
     authorAvatarUrl: null, createdAt: null, updatedAt: '2026-10-16T07:00:00Z', labels: [], pr: pull(number, extra) }) as unknown as AttentionItem;
   const { number: mentioned } = QUEUE_MENTION.item.target;
@@ -4224,7 +4304,7 @@ async function fillsItsCardsFromStoredFacts(): Promise<void> {
     { actor: 'riley', eventType: 'commented', timestamp: '2026-10-15T09:00:00Z', body: 'Rebased on main.', remoteId: 1, payload: EMPTY_TIMELINE_PAYLOAD },
     { actor: 'sam', eventType: 'reviewed', timestamp: '2026-10-14T08:00:00Z', body: null, remoteId: 2, payload: { ...EMPTY_TIMELINE_PAYLOAD, state: 'COMMENTED' } },
   ];
-  window.bridge = { ...base, ...reads, findStoredComments: async () => comments,
+  window.bridge = { ...base, ...reads, findStoredActivity: async () => comments,
     fetchPullRequestDetailByRef: never('fetchPullRequestDetailByRef'), refreshPullRequestDetailByRef: never('refreshPullRequestDetailByRef') } as unknown as Bridge;
   const facts = (card: HTMLElement) => [...card.querySelectorAll('.home-facts > [role="listitem"]')].map(each => each.getAttribute('title') ?? each.textContent).join(' | ');
   const counted = '14 files changed | 612 lines added, 88 removed | 2 commits | Checks pass | 1 comment';
@@ -4243,9 +4323,10 @@ async function fillsItsCardsFromStoredFacts(): Promise<void> {
       const card = element<HTMLElement>('.upfront-pick', view.host, 'Decide shows a card');
       const kind = kinds.get(card.getAttribute('aria-label') ?? '') ?? '';
       if (kind === 'Review request') {
-        await until(() => card.textContent?.includes('Files14') === true && line(card).includes('14 files'), `The stored facts arrive: ${line(card)}`);
-        assert(line(card).includes('+612 −88 · 14 files') && line(card).includes('Checks pass') && !commentsFold(card),
-          `Its facts line says its size and how the checks went, with no Comments fold: ${line(card)}`);
+        const opened = () => card.querySelector('.opened-size')?.closest('.slate-tl-item')?.textContent ?? '';
+        await until(() => opened().includes('2 commits, 14 files changed') && opened().includes('Why this change is needed.'), `The first event holds the size and the description: ${opened()}`);
+        assert(line(card).includes('+612 −88') && !line(card).includes('files') && line(card).includes('Checks pass') && !commentsFold(card),
+          `Its facts line says its lines and how the checks went, with no Comments fold: ${line(card)}`);
       }
       if (kind === 'Ready to merge') await until(() => card.textContent?.includes('No conflicts') === true, 'The stored merge facts arrive');
       seen.set(kind, card.textContent ?? '');
@@ -4259,7 +4340,7 @@ async function fillsItsCardsFromStoredFacts(): Promise<void> {
       const text = seen.get(kind);
       assert(text !== undefined && parts.every(part => text.includes(part)), `${kind} shows ${parts.join(', ')}: ${text ?? [...seen.keys()].join(', ')}`);
     };
-    has('Review request', '+612', '−88', 'Description', 'Files14', 'riley asked for your review');
+    has('Review request', '+612', '−88', '14 files changed', 'Why this change is needed.', 'riley asked for your review');
     has('Reply', 'core/cache/TagCache.javaline 88', 'Should the cache be shared?', 'Drafted');
     has('Changes requested', 'riley', 'Please add a test for an empty tag list.');
     has('Check failed', 'catalog-testsShow the log', 'catalog-tests-slowShow the log');
@@ -4495,7 +4576,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['comes back on the card it showed', comesBackOnTheCardItShowed], ['never moves words to another card', neverMovesWordsToAnotherCard], ['offers only a card’s own agents', offersOnlyACardsOwnAgents],
     ['asks about one line', asksAboutOneLine], ['keeps what the buttons send in view', keepsWhatTheButtonsSendInView], ['keeps an open report whole while asking', keepsAnOpenReportWholeWhileAsking],
     ['shows what a question is about', showsWhatAQuestionIsAbout],
-    ['keeps dictation with its card', keepsDictationWithItsCard], ['shows a comment’s code', showsACommentsCode],
+    ['keeps dictation with its card', keepsDictationWithItsCard], ['shows a comment’s code', showsACommentsCode], ['moves a thread to its latest reply', movesAThreadToItsLatestReply],
     ['keeps a private talk private', keepsAPrivateTalkPrivate], ['submits the review with its note', submitsTheReviewWithItsNote],
     ['answers an approval on Home', answersAnApprovalOnHome],
     ['talks a thread over', talksAThreadOver], ['asks either agent about a thread', asksEitherAgentAboutAThread], ['sends a reply only over what was seen', sendsAReplyOnlyOverWhatWasSeen],
@@ -4756,7 +4837,7 @@ export async function showViewPreview(name: 'landing' | 'medal' | 'running' | 'u
     const at = '2026-10-15T08:00:00Z';
     const asked = [commentedThread(80, 'Spill at 80% of the limit, so the last page still fits.', at, { path: 'core/src/main/java/SortBuffer.java', originalLine: 120 }),
       commentedThread(90, 'Cover the spill path with a tiny memory limit in the tests.', at, { path: 'core/src/test/java/TestSortBuffer.java', originalLine: 12 })];
-    window.bridge = { ...base, findStoredReviewThreads: async () => asked } as unknown as Bridge;
+    window.bridge = { ...base, findStoredActivity: async () => asked, findStoredPullRequest: async (_repo: string, number: number) => pr({ id: number, repo: 'owner/repository', number }) } as unknown as Bridge;
     const view = upFrontFixture({ question: false, waiting: name === 'upfront-changes' ? [QUEUE_CHANGES] : [] });
     preview = { dispose: () => { view.dispose(); window.bridge = base; } };
     await new Promise(resolve => setTimeout(resolve, 400));

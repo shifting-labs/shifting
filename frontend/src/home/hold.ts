@@ -166,8 +166,8 @@ export type Acting = { label: string; left: number | null; onUndo: () => void };
  */
 export type HoldScope = {
   hold: (words: HoldWords, run: () => Promise<void>, subject?: Partial<HoldSubject>) => void;
-  /** The pull request a question's card is about: `open` shows it, and `line` names it where no summary of it is stored. */
-  brief?: { open?: () => void; line?: ReactNode };
+  /** The facts of the pull request a question's card is about, whose number opens it. */
+  pullFacts?: ReactNode;
   /** An FYI card uses Mark read instead of Dismiss. */
   fyi?: boolean;
   holdButton?: ReactNode;

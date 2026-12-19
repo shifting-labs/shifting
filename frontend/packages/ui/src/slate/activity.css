@@ -57,9 +57,10 @@
 .slate-tl-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .slate-tl-link:focus-visible { box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); }
 .slate-tl-link > svg { width: 14px; height: 14px; flex-shrink: 0; }
-.slate-tl-quote { display: grid; justify-items: start; gap: var(--space-1-5); }
+.slate-tl-quote { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--space-1-5); }
 .slate-tl-quote-box { justify-self: stretch; padding: var(--space-1-5) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--foreground);
   font-size: var(--ui-font-size); line-height: 22px; }
+.slate-tl-quote-bare { justify-self: stretch; min-width: 0; }
 .slate-tl-quote-text { text-wrap: pretty; }
 .slate-tl-quote-text[data-clamped] { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; }
 .slate-tl-commits ul { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }

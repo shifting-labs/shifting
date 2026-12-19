@@ -110,17 +110,10 @@ public class PullRequestController
     public record StoredIntent(String intent, Instant at) {}
 
     /** For a card on Home, which must neither reach the provider nor mark the pull request viewed. */
-    @GetMapping("/prs/stored/threads")
-    public List<PullRequestDetail.ActivityItem> storedReviewThreads(@RequestParam("repo") String repo, @RequestParam("number") int number, PullRequestRoute route)
+    @GetMapping("/prs/stored/activity")
+    public List<PullRequestDetail.ActivityItem> storedActivity(@RequestParam("repo") String repo, @RequestParam("number") int number, PullRequestRoute route)
     {
-        return pullRequests.findStoredReviewThreads(pullRequests.prepareRead(route, repo, number));
-    }
-
-    /** For a card on Home, which must neither reach the provider nor mark the pull request viewed. */
-    @GetMapping("/prs/stored/comments")
-    public List<PullRequestDetail.ActivityItem> storedComments(@RequestParam("repo") String repo, @RequestParam("number") int number, PullRequestRoute route)
-    {
-        return pullRequests.findStoredComments(pullRequests.prepareRead(route, repo, number));
+        return pullRequests.findStoredActivity(pullRequests.prepareRead(route, repo, number));
     }
 
     @PatchMapping("/prs/{prId}/monitor")
