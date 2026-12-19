@@ -2406,7 +2406,7 @@ async function keepsAnOpenReportWholeWhileAsking(): Promise<void> {
     const bottom = middle.getBoundingClientRect().bottom;
     const opened = element<HTMLElement>('.slate-qctx-part[data-part="last"]', view.host, 'The report shows').getBoundingClientRect();
     const picked = element<HTMLElement>('.slate-choice[data-checked]', view.host, 'The picked answer shows').getBoundingClientRect();
-    // The answer's arrival tint reaches 12px past it, into the card's padding, which is not a scroll of the middle's own.
+    // The answer's arrival tint reaches past it, into the card's padding, which is not a scroll of the middle's own.
     assert(middle.scrollHeight <= middle.clientHeight + 13 && getComputedStyle(middle).overflowY === 'visible' && opened.bottom <= bottom + 1 && picked.bottom <= bottom + 1,
       `The report and the picked answer show whole: ${middle.scrollHeight}/${middle.clientHeight} ${Math.round(opened.bottom)} ${Math.round(picked.bottom)}/${Math.round(bottom)}`);
     const talk = element<HTMLElement>('.card-thread', view.host, 'The conversation shows');
@@ -3489,7 +3489,7 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
     const next = element<HTMLButtonElement>('button.upfront-next', view.host, 'The next decision has a preview');
     const preview = next.getBoundingClientRect();
     const bounds = frame().getBoundingClientRect();
-    assert(preview.height === 40 && preview.bottom <= bounds.top && preview.left === bounds.left && preview.width === bounds.width,
+    assert(preview.height === 32 && preview.bottom <= bounds.top && preview.left === bounds.left && preview.width === bounds.width,
       `The next one's row sits entirely above the current decision, aligned to the frame: ${preview.height}`);
     assert(next.contains(document.elementFromPoint(preview.left + 60, preview.bottom - 2)), 'The entire preview is clickable');
 
@@ -3609,7 +3609,7 @@ async function growsForAnOpenFold(): Promise<void> {
       'The subject uses the same regular text as the draft');
     const actions = () => element<HTMLElement>('.upfront-pick .decision-answer .assistant-actions', view.host, 'The card has its actions').getBoundingClientRect();
     const composer = () => element<HTMLElement>('.assistant-home__box', view.host, 'Home has its composer').getBoundingClientRect();
-    // The answer's arrival tint reaches 12px past it, into the card's padding, which is not a scroll of the middle's own.
+    // The answer's arrival tint reaches past it, into the card's padding, which is not a scroll of the middle's own.
     assert(frame().height > innerHeight && text.scrollHeight <= text.clientHeight + 1 && main.scrollHeight <= main.clientHeight + 13 && getComputedStyle(main).overflowY === 'visible',
       `Open, the card grows to the whole description, with no scroll of its own: ${Math.round(frame().height)} of ${innerHeight}, `
         + `${text.scrollHeight}/${text.clientHeight} ${main.scrollHeight}/${main.clientHeight}`);
@@ -3623,8 +3623,8 @@ async function growsForAnOpenFold(): Promise<void> {
     await until(() => view.host.querySelector('.upfront-pick .decision-jump button') !== null, 'A button jumps to the answer below the window');
     page.scrollTop = page.scrollHeight;
     await settle();
-    // In place, the buttons keep the frame's 12px padding and 1px border under them.
-    assert(Math.abs(frame().bottom - actions().bottom - 13) <= 2 && composer().top >= frame().bottom,
+    // In place, the buttons keep the frame's 8px padding and 1px border under them.
+    assert(Math.abs(frame().bottom - actions().bottom - 9) <= 2 && composer().top >= frame().bottom,
       `At the card's end its buttons are in place, and the composer follows the card: ${Math.round(actions().bottom)}/${Math.round(frame().bottom)} ${Math.round(composer().top)}`);
     await until(() => view.host.querySelector('.upfront-pick .decision-jump button') === null, 'The jump goes once the answer is on screen');
     page.scrollTop = 0;

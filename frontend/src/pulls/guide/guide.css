@@ -115,7 +115,7 @@
 .pg-narration {
   position: fixed; position-anchor: --pg-language; margin: 0; inset: auto; bottom: anchor(--pg-controls top);
   left: clamp(var(--space-2), calc(anchor(right) - 280px), calc(100vw - 288px));
-  width: min(280px, 95vw); max-height: calc(100vh - 96px); padding: var(--space-4);
+  width: min(280px, 95vw); max-height: calc(100vh - 96px); padding: var(--card-pad-y) var(--space-4);
   color: var(--popover-foreground); background: var(--popover); border: 1px solid var(--border);
   border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); font: var(--control-font);
 }

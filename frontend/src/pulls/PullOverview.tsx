@@ -569,7 +569,7 @@ function DescriptionCard({ pr, detail, onDetailUpdate, onQuote }: {
             onClick={() => { void saveEdit(); }}>Save</button>
         </MarkdownEditor>
       ) : (
-        <Prose className="p-4">
+        <Prose className="px-4 py-(--card-pad-y)">
           <MarkdownBody body={displayBody} repository={detail.repo} tasksDisabled={saving}
             onTaskToggle={canEdit ? (taskIndex, checked) => {
               const nextBody = toggleMarkdownTask(body, taskIndex, checked);

@@ -3,7 +3,7 @@
 .jira-settings__intro { color: var(--muted-foreground); font-size: var(--ui-font-size); line-height: 20px; margin: 0 0 var(--space-4); }
 .jira-settings__toolbar { flex-wrap: wrap; }
 .jira-settings .setw-btn-primary { display: inline-flex; align-items: center; gap: var(--space-1-5); }
-.jira-token-form { display: grid; gap: var(--space-2); padding: var(--space-4); }
+.jira-token-form { display: grid; gap: var(--space-2); padding: var(--card-pad-y) var(--space-4); }
 .jira-token-form h2 { margin: 0 0 var(--space-1-5); font-size: var(--ui-font-size); font-weight: 600; }
 .jira-token-form label { font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); }
 .jira-token-form .setw-input { width: 100%; min-width: 0; }
@@ -21,17 +21,17 @@
 .jira-account .setw-row-title { flex-wrap: wrap; }
 .jira-account__avatar { display: inline-flex; width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; align-items: center; justify-content: center; background: var(--muted); color: var(--foreground); font-size: var(--font-size-sm); font-weight: 600; }
 .jira-account__status { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--font-size-sm); font-weight: 400; color: var(--muted-foreground); }
-.jira-account__sites { padding: 0 var(--space-4) var(--space-3-5) var(--space-14); display: grid; gap: var(--space-2); }
+.jira-account__sites { padding: 0 var(--space-4) var(--card-pad-y) var(--space-14); display: grid; gap: var(--space-2); }
 .jira-account__sites > div { display: flex; flex-wrap: wrap; gap: var(--space-1-5) var(--space-2-5); font-size: var(--font-size-sm); }
 .jira-account__sites strong { font-weight: 500; }
 .jira-account__sites span { color: var(--muted-foreground); }
-.jira-account__pending, .jira-account__remove { border-top: 1px solid var(--border); padding: var(--space-3) var(--space-4); }
+.jira-account__pending, .jira-account__remove { border-top: 1px solid var(--border); padding: var(--card-pad-y) var(--space-4); }
 .jira-account__pending p, .jira-account__remove p { display: flex; align-items: center; gap: var(--space-1-5); margin: 0 0 var(--space-3); color: var(--foreground); font-size: var(--font-size-sm); line-height: 1.5; }
 .jira-account__pairing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--font-size-sm); color: var(--muted-foreground); margin-bottom: var(--space-3); }
 .jira-account__pairing strong { font: 600 var(--font-size-xl) var(--font-mono); letter-spacing: 2px; color: var(--foreground); padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--fill); user-select: all; }
 .jira-account__pairing .pr-copy-button { border: 0; background: transparent; color: var(--muted-foreground); cursor: pointer; }
 .jira-account__actions, .jira-account__remove > div { display: flex; gap: var(--space-2); }
-.jira-account__notice, .jira-account__error { font-size: var(--font-size-sm); line-height: 1.5; padding: 0 var(--space-4) var(--space-3-5); }
+.jira-account__notice, .jira-account__error { font-size: var(--font-size-sm); line-height: 1.5; padding: 0 var(--space-4) var(--card-pad-y); }
 .jira-account__notice .setw-badge { margin-right: var(--space-1-5); }
 .jira-account__error { color: var(--destructive); }
 @media (max-width: 800px) { .jira-account .setw-row { flex-wrap: wrap; } .jira-account .setw-row-controls { margin-left: var(--space-9); } }

@@ -171,6 +171,8 @@
   --menu-font: var(--control-font);
 
   /* Slate's 4px scale, with the half steps shadcn's components use. */
+  /* The room over and under what a card or its row holds; the sides keep their own. Small boxes inside a card take --space-1-5. */
+  --card-pad-y: var(--space-2);
   --space-0-5: 2px;
   --space-1: 4px;
   --space-1-5: 6px;

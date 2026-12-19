@@ -98,13 +98,13 @@ textarea.wi-input { padding: var(--space-2-5) var(--space-3); line-height: 22px;
 .wi-section__head h3 { margin: 0; font-size: var(--ui-font-size); font-weight: 600; }
 .wi-section__action { margin-left: auto; }
 .wi-card { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); }
-.wi-row { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); }
+.wi-row { display: flex; align-items: center; gap: var(--space-3); padding: var(--card-pad-y) var(--space-4); border-bottom: 1px solid var(--border); }
 .wi-row:last-child { border-bottom: 0; }
 .wi-row__text { display: flex; flex: 1; flex-direction: column; gap: var(--space-0-5); min-width: 0; }
 .wi-row__text small { color: var(--muted-foreground); font-size: var(--font-size-sm); }
 .wi-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .wi-link:hover { text-decoration: underline; }
-.wi-picker { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border); }
+.wi-picker { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--card-pad-y) var(--space-4); border-top: 1px solid var(--border); }
 
 .wi-close { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) var(--space-5); }
 .wi-close__rule { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
@@ -133,7 +133,7 @@ textarea.wi-input { padding: var(--space-2-5) var(--space-3); line-height: 22px;
 .wi-form__foot > .wi-muted { flex: 1 1 240px; overflow-wrap: anywhere; }
 
 .wi-talk { display: flex; flex-direction: column; gap: var(--space-3); padding-bottom: var(--space-4); border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
-.wi-talk__you { align-self: flex-end; max-width: 80%; margin: 0; padding: var(--space-2-5) var(--space-3-5); border-radius: var(--radius-xl); background: var(--muted); white-space: pre-wrap; }
+.wi-talk__you { align-self: flex-end; max-width: 80%; margin: 0; padding: var(--card-pad-y) var(--space-3-5); border-radius: var(--radius-xl); background: var(--muted); white-space: pre-wrap; }
 .wi-talk__agent p { margin: var(--space-1-5) 0 0; white-space: pre-wrap; }
 .wi-talk__agent .wi-ai { display: inline-flex; align-items: center; gap: var(--space-1-5); font-size: var(--font-size-sm); }
 .wi-talk__reply { display: flex; gap: var(--space-2); }

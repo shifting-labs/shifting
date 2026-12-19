@@ -41,7 +41,7 @@
 .home-approval__what > code {
   display: block;
   max-height: 132px;
-  padding: var(--space-3-5) var(--space-4);
+  padding: var(--card-pad-y) var(--space-4);
   overflow-y: auto;
   border-radius: var(--radius-lg);
   background: var(--muted);
@@ -72,7 +72,7 @@
 .home-merge__name { color: var(--muted-foreground); }
 
 .home-delivered { display: flex; flex-direction: column; margin: 0; border-bottom: 1px solid var(--border); }
-.home-delivered__row { display: flex; min-width: 0; gap: var(--space-4); padding: var(--space-3) 0; border-top: 1px solid var(--border); line-height: 20px; }
+.home-delivered__row { display: flex; min-width: 0; gap: var(--space-4); padding: var(--card-pad-y) 0; border-top: 1px solid var(--border); line-height: 20px; }
 .home-delivered dt { display: flex; width: 112px; height: 20px; flex: none; align-items: center; gap: var(--space-2); color: var(--muted-foreground); }
 .home-delivered .is-checked > dt { color: var(--success-text); }
 .home-delivered .is-unchecked > dt { color: var(--warning-text); }
@@ -84,7 +84,7 @@
 .home-levels__record { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2-5); color: var(--muted-foreground); }
 .home-levels__count { color: var(--foreground); font-size: var(--font-size-h3); font-variant-numeric: tabular-nums; line-height: 32px; }
 .home-levels__steps { display: grid; gap: var(--space-2); grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.home-levels__steps > div { display: flex; min-width: 0; flex-direction: column; gap: var(--space-0-5); padding: var(--space-3) var(--space-3-5); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.home-levels__steps > div { display: flex; min-width: 0; flex-direction: column; gap: var(--space-0-5); padding: var(--card-pad-y) var(--space-3-5); border: 1px solid var(--border); border-radius: var(--radius-lg); }
 .home-levels__steps > .is-next { border-color: var(--foreground); }
 .home-levels__name { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .home-levels__name > small { color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; }
@@ -199,7 +199,7 @@
 .private-comment__fold-name { flex: none; }
 .private-comment__last { min-width: 0; flex: 1; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
 
-.private-comment__talk { display: flex; min-width: 0; flex-direction: column; gap: var(--space-2-5); padding: var(--space-3); border-radius: var(--radius-lg);
+.private-comment__talk { display: flex; min-width: 0; flex-direction: column; gap: var(--space-2-5); padding: var(--card-pad-y) var(--space-3); border-radius: var(--radius-lg);
   background: color-mix(in oklab, var(--muted) 55%, transparent); }
 .private-comment__talk-head { display: flex; min-height: 24px; align-items: center; gap: var(--space-2); }
 .private-comment__talk-head > .card-iconbtn { margin-left: calc(-1 * var(--space-1)); }
@@ -235,7 +235,7 @@
 .comment-desk .comment-excerpt { max-height: none; }
 .comment-desk__words > .comment-excerpt:not(.is-missing) { flex: 0 1 auto; }
 
-.comment-words { display: flex; position: sticky; bottom: 0; box-sizing: border-box; flex-direction: column; gap: var(--space-1-5); padding: var(--space-2-5) var(--space-3); border: 1px solid var(--input); border-radius: var(--radius-lg); background: var(--card); }
+.comment-words { display: flex; position: sticky; bottom: 0; box-sizing: border-box; flex-direction: column; gap: var(--space-1-5); padding: var(--space-1-5) var(--space-3); border: 1px solid var(--input); border-radius: var(--radius-lg); background: var(--card); }
 .comment-words:focus-within { border-color: var(--ring); box-shadow: 0 0 0 var(--field-focus-halo) color-mix(in oklab, var(--ring) 50%, transparent); }
 .comment-words:has(textarea:disabled) { background: color-mix(in oklab, var(--muted) 50%, var(--card)); }
 .comment-words > label { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: var(--space-3); color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; }
@@ -351,7 +351,7 @@
   .comment-desk__words { flex: 0 1 auto; }
   .comment-desk__words { --words-room: clamp(44px, var(--desk-height) - 512px, 88px); }
   .comment-desk__words:where(:has(> .comment-thread)) { --words-room: 44px; }
-  .comment-desk__talk { min-height: 96px; padding: var(--space-2-5) 0 0; border-top: 1px solid var(--border); border-left: 0; }
+  .comment-desk__talk { min-height: 96px; padding: var(--card-pad-y) 0 0; border-top: 1px solid var(--border); border-left: 0; }
 }
 
 @container upfront (max-width: 460px) {
@@ -367,7 +367,7 @@
  * Populated cards keep Decide’s 416px minimum. Home scrolls as one page with actions in view (upfront.css).
  * Once Today loads with no picks, fit its message and next action.
  */
-.upfront__body:is(.is-today, .is-updates, .is-work, .is-week) { overflow: clip; padding: var(--space-6); }
+.upfront__body:is(.is-today, .is-updates, .is-work, .is-week) { overflow: clip; padding: var(--card-pad-y) var(--space-6); }
 .upfront__body:is(.is-today, .is-updates, .is-work, .is-week) { height: auto; min-height: 416px; }
 .upfront__body.is-today.is-empty { min-height: 0; }
 .upfront__body > :is(.home-today, .home-updates, .home-work, .home-week),
@@ -629,10 +629,10 @@
  * An open comment shows right under it in its card, which grows to hold it: the words to post beside the private talk, or above it where
  * the card is narrow. Nothing in it scrolls on its own.
  */
-.home-desk { display: flex; min-width: 0; flex-direction: column; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-lg);
+.home-desk { display: flex; min-width: 0; flex-direction: column; padding: var(--card-pad-y) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-lg);
   background: var(--background); container: home-desk / inline-size; }
 .home-desk:empty { display: none; }
-.lrc > .home-desk { margin: 0 var(--space-3) var(--space-3); }
+.lrc > .home-desk { margin: 0 var(--space-3) var(--card-pad-y); }
 .home-desk .comment-desk { flex: none; }
 .home-desk .comment-desk__sides { flex: none; flex-direction: row; flex-wrap: wrap; row-gap: var(--space-3); }
 .home-desk :is(.comment-desk__words, .comment-desk__talk) { flex: 1 1 280px; overflow: visible; }
@@ -643,12 +643,12 @@
 /* A finding's code needs the desk's whole width, so its talk goes under it. */
 .home-desk .comment-desk:not(.is-inline) .comment-desk__words { flex-basis: 100%; }
 @container home-desk (max-width: 600px) {
-  .home-desk .comment-desk__talk { padding: var(--space-3) 0 0; border-top: 1px solid var(--border); border-left: 0; }
+  .home-desk .comment-desk__talk { padding: var(--card-pad-y) 0 0; border-top: 1px solid var(--border); border-left: 0; }
 }
-.home-desk .comment-desk:not(.is-inline) .comment-desk__talk { padding: var(--space-3) 0 0; border-top: 1px solid var(--border); border-left: 0; }
+.home-desk .comment-desk:not(.is-inline) .comment-desk__talk { padding: var(--card-pad-y) 0 0; border-top: 1px solid var(--border); border-left: 0; }
 
 /* Why the card came back: a tinted tile, the reason, and what can be done next. */
-.home-fail { display: flex; min-width: 0; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.home-fail { display: flex; min-width: 0; gap: var(--space-3); padding: var(--card-pad-y) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-lg); }
 .home-fail__body { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: var(--space-2); }
 .home-fail__body > p { margin: 0; overflow-wrap: anywhere; }
 .home-fail__actions { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-left: calc(-1 * var(--space-2-5)); }

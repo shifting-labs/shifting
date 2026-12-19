@@ -85,7 +85,7 @@
   align-items: center;
   gap: var(--space-1) var(--space-4);
   min-width: 0;
-  padding: var(--space-3-5) var(--space-2);
+  padding: var(--card-pad-y) var(--space-2);
   border-bottom: var(--divider-width) solid var(--border);
 }
 
@@ -292,7 +292,7 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "title" "path" "activity" "commits" "status" "actions";
     gap: 0;
-    padding: var(--space-3) 0;
+    padding: var(--card-pad-y) 0;
   }
   .ws-card-title, .ws-card-path, .ws-stats, .ws-card-spark, .ws-card-foot, .ws-retired-note { margin-bottom: var(--space-1); }
 }

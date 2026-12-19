@@ -282,7 +282,7 @@
 .cir-metric:hover { color: var(--foreground); }
 .cir-metric__value { flex: none; color: var(--foreground); font-size: var(--ui-font-size); font-weight: 600; font-variant-numeric: tabular-nums; }
 .cir-metric.is-empty .cir-metric__value { color: var(--muted-foreground); }
-.cir-with { display: flex; align-items: flex-start; gap: var(--space-3); width: 100%; padding: var(--space-2-5) var(--space-3); border: 0; background: var(--background); color: var(--foreground); font: inherit;
+.cir-with { display: flex; align-items: flex-start; gap: var(--space-3); width: 100%; padding: var(--card-pad-y) var(--space-3); border: 0; background: var(--background); color: var(--foreground); font: inherit;
   font-size: var(--ui-font-size); text-align: left; cursor: pointer; }
 .cir-with + .cir-with, .cir-need + .cir-need { border-top: 1px solid var(--border); }
 .cir-with:hover { background: var(--fill); }
@@ -344,13 +344,13 @@
 .cir-option .pr-bot { margin-left: var(--space-1-5); }
 .cir-picker__empty { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3-5) var(--space-3); color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 18px; }
 .cir-picker__empty strong { color: var(--foreground); font-size: var(--ui-font-size); font-weight: 600; }
-.cir-people-note { display: flex; align-items: center; gap: var(--space-2-5); padding: var(--space-2-5) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--foreground); font-size: var(--ui-font-size); }
+.cir-people-note { display: flex; align-items: center; gap: var(--space-2-5); padding: var(--space-1-5) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--foreground); font-size: var(--ui-font-size); }
 .cir-people-note > span { flex: 1; }
 .cir-suggestions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .cir-suggestion { max-width: 100%; overflow: hidden; text-overflow: ellipsis; height: var(--control-height-sm); padding: 0 var(--space-2); border: 1px solid var(--border); border-radius: var(--control-radius); background: var(--background);
   color: var(--foreground); font: var(--control-font); white-space: nowrap; cursor: pointer; }
 .cir-suggestion:hover { background: var(--fill); }
-.cir-alert { display: flex; gap: var(--space-2-5); padding: var(--space-2-5) var(--space-3); border: 1px solid color-mix(in oklab, var(--destructive) 40%, transparent); border-radius: var(--radius-md); background: var(--destructive-subtle); font-size: var(--font-size-sm);
+.cir-alert { display: flex; gap: var(--space-2-5); padding: var(--space-1-5) var(--space-3); border: 1px solid color-mix(in oklab, var(--destructive) 40%, transparent); border-radius: var(--radius-md); background: var(--destructive-subtle); font-size: var(--font-size-sm);
   line-height: 18px; overflow-wrap: anywhere; }
 .cir-alert > svg { flex: none; margin-top: var(--space-0-5); color: var(--destructive); }
 .cir-alert .sh-button { height: 26px; margin-top: var(--space-2); }

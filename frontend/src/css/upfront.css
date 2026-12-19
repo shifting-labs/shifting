@@ -57,7 +57,7 @@
 
 /* Keep Decide steady as the next preview comes and goes. The other tabs have no preview. */
 .upfront__stack { position: relative; min-width: 0; margin-top: var(--space-3); container: upfront-stack / inline-size; }
-.upfront__stack:has(> .is-decide) { padding-top: calc(var(--space-10) + var(--space-3)); }
+.upfront__stack:has(> .is-decide) { padding-top: calc(var(--space-8) + var(--space-3)); }
 /* On Home the tabs sit in the top row, so the stack leads the section. */
 .upfront__stack:first-child { margin-top: 0; }
 
@@ -69,7 +69,7 @@
   box-sizing: border-box;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-4);
+  padding: var(--card-pad-y) var(--space-4);
   overflow-x: hidden;
   overflow-y: auto;
   border: 1px solid var(--border);
@@ -85,7 +85,7 @@
  * A Decide card is as tall as what it says, at least 416px, with no scroll of its own: past the window, Home scrolls as one page, and the
  * card's actions stay at the window's bottom edge until its end comes into view. Clip, unlike hidden, lets them stick to Home's scroll.
  */
-.upfront__body.is-decide { overflow: clip; padding: var(--space-6); }
+.upfront__body.is-decide { overflow: clip; padding: var(--card-pad-y) var(--space-6); }
 .upfront__body.is-decide { height: auto; min-height: 416px; }
 .upfront__body.is-decide > .is-sheet { min-height: 0; flex: 1 1 auto; gap: var(--space-3); }
 .upfront__body.is-decide > .is-sheet > * { flex: none; }
@@ -101,7 +101,7 @@
 }
 
 .upfront__body.is-decide > .is-sheet > :is(.assistant-card__main, .upfront-pick__main) > * { flex: none; }
-/* No pull into the frame's padding as the sticky rule below has: at the card's end the buttons keep the frame's 24px under them. */
+/* No pull into the frame's padding as the sticky rule below has: at the card's end the buttons keep the frame's own room under them. */
 .upfront__body.is-decide > .is-sheet > :is(.assistant-actions, .upfront-pick__foot) { margin-bottom: 0; padding: 0; }
 /* Every card's buttons, here and on Today, My work, Updates and Week, stay in sight while the rest of a long card is still below the window. */
 .upfront__body > .is-sheet > :is(.assistant-actions, .upfront-pick__foot),
@@ -110,8 +110,8 @@
   container-type: scroll-state;
   bottom: var(--home-composer, 0px);
   z-index: 1;
-  margin-bottom: calc(-1 * var(--space-6));
-  padding-bottom: var(--space-6);
+  margin-bottom: calc(-1 * var(--card-pad-y));
+  padding-bottom: var(--card-pad-y);
   background: var(--card);
   /* Home's column keeps room under its scroll that the buttons stop above: the first shadow fills it, so nothing shows under them, and
      at the card's end the frame cuts it off. Both reach 4px past the sides, over the edges of a bordered block passing under them. */
@@ -122,7 +122,7 @@
  * stop as high above the composer as everywhere else.
  */
 .upfront__body > .home-today > footer:not(:last-child) {
-  bottom: calc(var(--home-composer, 0px) + var(--space-6));
+  bottom: calc(var(--home-composer, 0px) + var(--card-pad-y));
   margin-bottom: 0;
   padding-bottom: 0;
   box-shadow: 0 0 0 4px var(--card);
@@ -132,7 +132,7 @@
   top: 100%;
   right: calc(-1 * var(--space-1));
   left: calc(-1 * var(--space-1));
-  height: calc(24px + var(--space-5));
+  height: calc(var(--card-pad-y) + var(--space-5));
   background: var(--card);
 }
 @container scroll-state(stuck: bottom) {
@@ -236,7 +236,7 @@
 .upfront-held__row {
   display: flex;
   min-width: 0;
-  min-height: 40px;
+  min-height: 36px;
   box-sizing: border-box;
   align-items: center;
   gap: var(--space-2);
@@ -266,13 +266,13 @@
   position: relative;
   display: flex;
   min-width: 0;
-  min-height: 44px;
+  min-height: 36px;
   box-sizing: border-box;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1-5) var(--space-2-5);
-  margin: 0 var(--space-3-5) var(--space-3-5);
-  padding: var(--space-1-5) var(--space-2) var(--space-1-5) var(--space-3);
+  margin: 0 var(--space-3-5) var(--card-pad-y);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -317,7 +317,7 @@
 .upfront .card-acting__buttons:disabled { display: none; }
 
 /* An opened row: the question, the options with the choice, who asked, and the linked items. */
-.upfront-detail { display: flex; min-width: 0; flex-direction: column; gap: var(--space-2); padding: 0 var(--space-3) var(--space-3) var(--space-9); }
+.upfront-detail { display: flex; min-width: 0; flex-direction: column; gap: var(--space-2); padding: 0 var(--space-3) var(--card-pad-y) var(--space-9); }
 .upfront-detail__question { color: var(--foreground); font-size: var(--ui-font-size); line-height: 20px; overflow-wrap: anywhere; text-wrap: pretty; }
 .upfront-detail__options { display: flex; min-width: 0; flex-direction: column; gap: var(--space-1); }
 
@@ -341,7 +341,7 @@
 .upfront-detail__tag { flex: none; color: var(--muted-foreground); font-size: var(--font-size-sm); white-space: nowrap; }
 .upfront-detail__by { color: var(--muted-foreground); font-size: var(--font-size-sm); }
 /* Under a card Decide for me answered: Wrong, or that the user marked it so. */
-.upfront-detail__wrong { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-3) var(--space-3) var(--space-9); color: var(--muted-foreground); font-size: var(--font-size-sm); }
+.upfront-detail__wrong { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-3) var(--card-pad-y) var(--space-9); color: var(--muted-foreground); font-size: var(--font-size-sm); }
 
 /* The next decision, one bordered row above the frame: what it is, its title, where it stands; a click steps to it. */
 .upfront-next {
@@ -349,7 +349,7 @@
   inset: 0 0 auto;
   display: flex;
   width: 100%;
-  height: var(--space-10);
+  height: var(--space-8);
   box-sizing: border-box;
   align-items: center;
   gap: var(--space-2-5);
@@ -377,12 +377,12 @@
   position: relative;
   display: flex;
   min-width: 0;
-  min-height: 44px;
+  min-height: 36px;
   box-sizing: border-box;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1-5) var(--space-2-5);
-  padding: var(--space-1-5) var(--space-2) var(--space-1-5) var(--space-3);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
   overflow: hidden;
   border: 1px solid color-mix(in oklab, var(--warning) 45%, var(--border));
   border-radius: var(--radius-lg);
@@ -446,13 +446,13 @@
   background: var(--card);
 }
 
-.upfront-pick__main { display: flex; min-width: 0; flex-direction: column; gap: var(--space-2-5); padding: var(--space-3) var(--space-3-5) var(--space-3-5); }
+.upfront-pick__main { display: flex; min-width: 0; flex-direction: column; gap: var(--space-2-5); padding: var(--card-pad-y) var(--space-3-5); }
 .upfront-pick__wait { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); color: var(--muted-foreground); font-size: var(--font-size-sm); white-space: nowrap; }
 /* A chore says so quietly beside the step's tag; why is on hover. */
 .upfront-chore { flex: none; font-size: var(--font-size-sm); color: var(--muted-foreground); background: var(--fill); border-radius: var(--radius-sm); padding: 1px var(--space-1-5);
   white-space: nowrap; cursor: default; }
 .upfront-pick__refusal { color: var(--destructive); font-size: var(--font-size-sm); }
-.upfront-pick__foot { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: var(--space-1-5); padding: 0 var(--space-3-5) var(--space-3-5); }
+.upfront-pick__foot { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: var(--space-1-5); padding: 0 var(--space-3-5) var(--card-pad-y); }
 
 .upfront-caught {
   display: flex;
@@ -516,7 +516,7 @@
 .upfront-list__row {
   display: grid;
   min-width: 0;
-  min-height: 40px;
+  min-height: 36px;
   box-sizing: border-box;
   align-items: center;
   grid-template-columns: 16px minmax(0, 1fr) auto 14px;
@@ -562,7 +562,7 @@
   background: var(--card);
 }
 
-.your-day__main { display: flex; min-width: 0; flex-direction: column; gap: var(--space-2-5); padding: var(--space-3) var(--space-3-5) var(--space-3-5); }
+.your-day__main { display: flex; min-width: 0; flex-direction: column; gap: var(--space-2-5); padding: var(--card-pad-y) var(--space-3-5); }
 .your-day__head { display: flex; min-width: 0; align-items: center; gap: var(--space-2); font-size: var(--font-size-sm); line-height: 18px; }
 
 .your-day__pill {
@@ -690,7 +690,7 @@
  * answer, a one-line field over the buttons with no box around them. Nothing in a card is bold: a title is medium at most, names and
  * buttons regular, and only the words people wrote in their own comments keep theirs.
  */
-.upfront__body.is-decide:has(> :is(.is-decision, .is-request)) { padding: var(--space-4) var(--space-6) var(--space-3); border-radius: var(--radius-xl); box-shadow: var(--shadow-sm); }
+.upfront__body.is-decide:has(> :is(.is-decision, .is-request)) { padding: var(--card-pad-y) var(--space-6); border-radius: var(--radius-xl); box-shadow: var(--shadow-sm); }
 /* Home scrolls as one page, so nothing inside the card may scroll on its own or the head would stick to it instead. */
 .upfront__body.is-decide > :is(.is-decision, .is-request) > :is(.assistant-card__main, .upfront-pick__main) { overflow: visible; }
 .decision-card__head {
@@ -700,9 +700,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  /* It reaches over the card's top padding and sides, so stuck it keeps the same room above the title. */
-  margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-6)) 0;
-  padding: var(--space-4) var(--space-6) var(--space-3);
+  /* It reaches over the card's top padding and sides, so stuck it keeps the same room above the title, and what comes first is as close under it. */
+  margin: calc(-1 * var(--card-pad-y)) calc(-1 * var(--space-6)) calc(var(--card-pad-y) - var(--space-3));
+  padding: var(--card-pad-y) var(--space-6);
   border-bottom: 1px solid var(--border);
   background: var(--card);
 }
@@ -742,7 +742,6 @@
 .decision-card__why dd { margin: 0; color: var(--foreground); text-wrap: pretty; }
 .decision-card__subject { padding-top: var(--space-3); border-top: 1px solid var(--border); }
 :is(.is-decision, .is-request) .slate-prs-title { font-weight: var(--font-weight-medium); }
-:is(.is-decision, .is-request) .decision-activity { padding-top: var(--space-1); }
 .decision-activity__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3-5); }
 .decision-activity__head > h3 { margin: 0; font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); line-height: 20px; }
 .decision-activity__head > span { color: var(--muted-foreground); font-size: 13px; }
@@ -766,7 +765,7 @@
  * The answer: what the agent offers, the one-line field and the buttons, with no box. It arrives tinted amber once, as GitHub highlights a
  * linked comment, then settles; the tint reaches past it on every side, so its words keep their place.
  */
-.decision-answer { display: flex; flex-direction: column; gap: var(--space-2-5); margin: calc(-1 * var(--space-3)); padding: var(--space-3); border-radius: var(--radius-lg);
+.decision-answer { display: flex; flex-direction: column; gap: var(--space-2-5); margin: calc(-1 * var(--card-pad-y)) calc(-1 * var(--space-3)); padding: var(--card-pad-y) var(--space-3); border-radius: var(--radius-lg);
   animation: decision-arrive 1.5s ease-out both; }
 @keyframes decision-arrive {
   from { background: var(--warning-subtle); }
@@ -779,7 +778,7 @@
 /* The field sits right over the buttons. */
 .decision-answer > .answer-field + .assistant-actions { margin-top: calc(var(--space-1-5) - var(--space-2-5)); }
 /* One answer is the way forward the agent proposes: a filled row to agree to, not a choice. */
-.decision-proposal { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-2-5) var(--space-3-5); border-radius: var(--radius-md);
+.decision-proposal { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-1-5) var(--space-3-5); border-radius: var(--radius-md);
   background: var(--muted); }
 .decision-proposal__icon { flex: none; margin-top: var(--space-1); color: var(--foreground); }
 .decision-proposal__words { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: var(--space-0-5); font-size: var(--ui-font-size); line-height: 22px;

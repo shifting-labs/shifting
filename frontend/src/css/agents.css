@@ -1261,7 +1261,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--fill);
-  padding: var(--space-2-5) var(--space-3);
+  padding: var(--card-pad-y) var(--space-3);
   font-size: var(--font-size-sm);
 }
 
@@ -1458,14 +1458,14 @@
 .agt-notes__fold { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-0-5) var(--space-1-5); border: 0; border-radius: var(--radius-sm);
   background: transparent; color: var(--muted-foreground); font: inherit; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); cursor: pointer; }
 .agt-notes__fold:hover { background: var(--accent); color: var(--foreground); }
-.agt-notes__text { max-width: 76%; margin: 0; padding: var(--space-2-5) var(--space-3-5); border: 1px solid var(--border); border-radius: var(--radius-xl);
+.agt-notes__text { max-width: 76%; margin: 0; padding: var(--card-pad-y) var(--space-3-5); border: 1px solid var(--border); border-radius: var(--radius-xl);
   color: var(--muted-foreground); font-size: var(--ui-font-size); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .agt-user__bubble {
   max-width: 76%;
   background: var(--muted);
   border-radius: var(--radius-xl);
-  padding: var(--space-2-5) var(--space-3-5);
+  padding: var(--card-pad-y) var(--space-3-5);
   font-size: var(--ui-font-size);
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -3158,7 +3158,7 @@
 /* A task card's layout; the box, selection and focus come from .card. */
 .agt-item-card {
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-3);
+  padding: var(--card-pad-y) var(--space-3);
 }
 
 .agt-item-card__head {
@@ -3626,7 +3626,7 @@ button.agt-item-source:focus-visible { outline: 2px solid var(--ring); outline-o
    compact .card; the head is as tall as the actions that appear in it, so hovering never shifts it. */
 .agt-open-card {
   gap: var(--space-1);
-  padding: var(--space-2-5) var(--space-3);
+  padding: var(--card-pad-y) var(--space-3);
 }
 
 .agt-open-card__head {
@@ -3836,7 +3836,7 @@ button.agt-item-source:focus-visible { outline: 2px solid var(--ring); outline-o
   white-space: nowrap;
 }
 
-.agt-work-request { display: block; width: min(100%, max(76%, 360px)); max-width: 100%; padding: var(--space-3-5) var(--space-4); white-space: normal; overflow-wrap: anywhere; }
+.agt-work-request { display: block; width: min(100%, max(76%, 360px)); max-width: 100%; padding: var(--card-pad-y) var(--space-4); white-space: normal; overflow-wrap: anywhere; }
 .agt-work-request__label { display: flex; align-items: center; gap: var(--space-1-5); margin-bottom: var(--space-1-5); color: var(--muted-foreground); font-size: var(--font-size-sm); }
 .agt-work-request__title { display: block; color: var(--foreground); font-weight: 600; text-decoration: none; }
 .agt-work-request__epic { display: flex; align-items: baseline; gap: var(--space-1-5); margin-top: var(--space-2); color: var(--muted-foreground); font-size: var(--font-size-sm); }
@@ -3890,14 +3890,14 @@ button.agt-item-source:focus-visible { outline: 2px solid var(--ring); outline-o
 .agt-instruction__link > svg { flex: none; width: 14px; height: 14px; }
 .agt-instruction__link:hover > span { text-decoration: underline; }
 .agt-instruction__link:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
-.agt-instruction__meta { padding: var(--space-2-5) var(--space-3) 0; color: var(--muted-foreground); font-size: var(--font-size-sm); overflow-wrap: anywhere; }
+.agt-instruction__meta { padding: var(--card-pad-y) var(--space-3) 0; color: var(--muted-foreground); font-size: var(--font-size-sm); overflow-wrap: anywhere; }
 .agt-instruction__meta code { font: var(--code-font-size) var(--font-mono); color: var(--foreground); }
 
 .agt-instruction__content { border-top: 1px solid var(--border); background: var(--fill); }
-.agt-instruction__extra { padding: var(--space-2-5) var(--space-3) 0; font-size: var(--ui-font-size); overflow-wrap: anywhere; }
+.agt-instruction__extra { padding: var(--card-pad-y) var(--space-3) 0; font-size: var(--ui-font-size); overflow-wrap: anywhere; }
 .agt-instruction__extra > .agt-user__files { margin-bottom: 0; }
 .agt-instruction__prompt { position: relative; }
-.agt-instruction__prompt > pre { max-height: 180px; overflow: auto; margin: 0; padding: var(--space-2-5) var(--space-9) var(--space-3) var(--space-3); color: var(--foreground); font: var(--code-font-size)/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.agt-instruction__prompt > pre { max-height: 180px; overflow: auto; margin: 0; padding: var(--card-pad-y) var(--space-9) var(--card-pad-y) var(--space-3); color: var(--foreground); font: var(--code-font-size)/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .agt-instruction__prompt > .pr-copy-button { position: absolute; top: var(--space-1-5); right: var(--space-1-5); display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-sm); background: var(--muted); color: var(--foreground); cursor: pointer; }
 .agt-instruction__prompt > .pr-copy-button:hover { background: var(--accent); color: var(--foreground); }
 .agt-instruction__prompt > .pr-copy-button.is-copied { color: var(--success-text); }
@@ -4287,14 +4287,14 @@ button.agt-disc-mark:hover {
   color: var(--disc-fg3); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
 }
 .agt-disc-group__jump:hover { background: var(--disc-bg3); color: var(--disc-fg); }
-.agt-disc-group__cards { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2-5) var(--space-3) var(--space-3); }
+.agt-disc-group__cards { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--card-pad-y) var(--space-3); }
 
 .agt-disc-card { border: 1px solid var(--disc-bd); border-radius: var(--radius-lg); background: var(--disc-bg); overflow: hidden; }
 .agt-disc-card.is-open { border-color: var(--disc-bl); }
 .agt-disc-card.is-done:not(.is-open) { background: var(--disc-bg2); }
 .agt-disc-card__head {
   display: flex; gap: var(--space-2); width: 100%; box-sizing: border-box; text-align: left; border: none;
-  background: none; padding: var(--space-2-5) var(--space-3) var(--space-2); cursor: pointer; align-items: flex-start;
+  background: none; padding: var(--card-pad-y) var(--space-3); cursor: pointer; align-items: flex-start;
   white-space: normal; font: inherit;
 }
 .agt-disc-card__rail {
@@ -4334,7 +4334,7 @@ button.agt-disc-mark:hover {
 .agt-disc-pill-tag.is-done { color: var(--disc-fg2); background: var(--disc-bg2); border-color: var(--disc-bd); }
 .agt-disc-pill-tag__dot { width: 5px; height: 5px; border-radius: 50%; background: currentcolor; }
 
-.agt-disc-card__body { padding: 0 var(--space-3) var(--space-3); }
+.agt-disc-card__body { padding: 0 var(--space-3) var(--card-pad-y); }
 .agt-disc-card__source { margin: 0 var(--space-3-5) var(--space-3); color: var(--disc-fg2); font-size: var(--font-size-sm); }
 .agt-disc-card__source > summary { width: fit-content; cursor: pointer; }
 .agt-disc-card__source > summary:focus-visible { outline: 2px solid var(--disc-bl); outline-offset: 3px; border-radius: var(--radius-sm); }

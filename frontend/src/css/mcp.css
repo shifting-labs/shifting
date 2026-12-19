@@ -29,7 +29,7 @@
 .mcp-card > * + * { border-top: 1px solid var(--border); }
 .mcp-card > :first-child { border-top-left-radius: calc(var(--radius-xl) - 1px); border-top-right-radius: calc(var(--radius-xl) - 1px); }
 .mcp-card > :last-child { border-bottom-left-radius: calc(var(--radius-xl) - 1px); border-bottom-right-radius: calc(var(--radius-xl) - 1px); }
-.mcp-row { display: flex; align-items: center; gap: var(--space-3); min-width: 0; padding: var(--space-3) var(--space-4); }
+.mcp-row { display: flex; align-items: center; gap: var(--space-3); min-width: 0; padding: var(--card-pad-y) var(--space-4); }
 :where(button.mcp-row) { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .mcp-row.is-link:hover { background: color-mix(in oklab, var(--muted) 50%, transparent); }
 .mcp-tile { display: grid; width: 32px; height: 32px; flex: none; place-items: center; border-radius: var(--radius-md); background: var(--fill); color: var(--muted-foreground); }
@@ -44,12 +44,12 @@
 .mcp-chips { display: flex; flex: none; align-items: center; gap: var(--space-1-5); }
 .mcp-chip { display: inline-flex; align-items: center; gap: var(--space-1); height: 22px; padding: 0 var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-full); font-size: var(--font-size-sm); font-weight: 500; line-height: 16px; white-space: nowrap; }
 
-.mcp-kv { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: var(--space-3); padding: var(--space-3) var(--space-4); }
+.mcp-kv { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: var(--space-3); padding: var(--card-pad-y) var(--space-4); }
 .mcp-kv > :first-child { color: var(--muted-foreground); }
 
 .mcp-twist { display: inline-flex; flex: none; align-items: center; gap: var(--space-0-5); padding: 0; border: 0; background: none; color: var(--muted-foreground); font: inherit; cursor: pointer; }
 .mcp-twist.is-strong { align-self: flex-start; color: var(--foreground); font-weight: 500; }
-.mcp-fold { display: flex; flex-wrap: wrap; gap: var(--space-1-5); padding: 0 var(--space-4) var(--space-4) var(--space-14); }
+.mcp-fold { display: flex; flex-wrap: wrap; gap: var(--space-1-5); padding: 0 var(--space-4) var(--card-pad-y) var(--space-14); }
 .mcp-tool { padding: var(--space-0-5) var(--space-1-5); border-radius: var(--radius-sm); background: var(--fill); font-family: var(--font-mono); font-size: var(--font-size-sm); line-height: 16px; }
 .mcp-link { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); color: var(--primary); font-weight: 500; text-decoration: none; text-underline-offset: 4px; white-space: nowrap; }
 .mcp-link:hover { text-decoration: underline; }

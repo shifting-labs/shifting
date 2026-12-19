@@ -16,7 +16,7 @@
 .merge-box > * + * { border-top: 1px solid var(--border); }
 .merge-box > [hidden] { display: none; }
 .merge-box__checks-head { display: flex; min-width: 0; align-items: center; }
-.merge-box__row { display: flex; flex: 1 1 auto; min-width: 0; min-height: 40px; align-items: center; gap: var(--space-2); padding: 0 var(--space-2-5) 0 var(--space-3); border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.merge-box__row { display: flex; flex: 1 1 auto; min-width: 0; min-height: 36px; align-items: center; gap: var(--space-2); padding: 0 var(--space-2-5) 0 var(--space-3); border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .merge-box__row:hover:not(:disabled) { background: var(--fill); }
 .merge-box__row:disabled, .merge-box__row.is-static { cursor: default; }
 .merge-box__row:focus-visible { outline: none; box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--ring) 50%, transparent); }
@@ -69,7 +69,7 @@
 .merge-box__file-dir { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--muted-foreground); white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; }
 .merge-box__file-error { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3) 0 var(--space-9); color: var(--muted-foreground); font-size: var(--font-size-sm); }
 /* Asking the developer agent to fix the conflicts: one line and a button, unfolding to the agent choice when no task exists yet. */
-.merge-box__fix { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2-5) var(--space-3); border-top: 1px solid var(--border); }
+.merge-box__fix { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--card-pad-y) var(--space-3); border-top: 1px solid var(--border); }
 .merge-box__fix-row { display: flex; min-width: 0; align-items: center; gap: var(--space-2); }
 .merge-box__fix-row > .merge-box__mark { align-self: flex-start; margin-top: 1px; }
 .merge-box__fix-text { display: flex; flex: 1 1 auto; flex-direction: column; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
@@ -82,10 +82,10 @@
 .merge-box__launch-actions { display: flex; flex: 1 1 100%; justify-content: flex-end; gap: var(--space-2); }
 .merge-box__launch-actions > .sh-btn { height: 28px; padding: 0 var(--space-3); font-size: var(--ui-font-size); }
 
-.merge-box__removed { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-2-5) var(--space-3); }
+.merge-box__removed { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--card-pad-y) var(--space-3); }
 .merge-box__removed > div, .merge-box__local { display: flex; flex: 1 1 auto; flex-direction: column; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
 
-.merge-box__action { display: flex; flex-wrap: wrap; min-width: 0; align-items: center; gap: var(--space-2) var(--space-2-5); padding: var(--space-2-5) var(--space-3); background: var(--fill); }
+.merge-box__action { display: flex; flex-wrap: wrap; min-width: 0; align-items: center; gap: var(--space-2) var(--space-2-5); padding: var(--card-pad-y) var(--space-3); background: var(--fill); }
 .merge-box__action .sh-btn { height: 28px; padding: 0 var(--space-3-5); font-size: var(--ui-font-size); }
 .merge-box__confirm { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
 .merge-box__icon { display: grid; width: var(--control-height-sm); height: var(--control-height-sm); place-items: center; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted-foreground); cursor: pointer; }

@@ -1955,8 +1955,8 @@ export async function runReactionSpacing(): Promise<string> {
       return { above: chips[0].top - text.bottom, below: message.getBoundingClientRect().bottom - chips[0].bottom };
     });
     assert(measured.length === 2, `A comment card and a review thread must both show reactions, not ${measured.length}`);
-    assert(measured.every(({ above, below }) => Math.abs(above - 12) < 1 && below >= 12 && below <= 20),
-      `Reactions must sit 12px under their comment, with no extra space below: ${JSON.stringify(measured)}`);
+    assert(measured.every(({ above, below }) => Math.abs(above - 8) < 1 && below >= 8 && below <= 16),
+      `Reactions must sit 8px under their comment, with no extra space below: ${JSON.stringify(measured)}`);
     return 'Reactions keep an even gap above and below';
   }
   finally {

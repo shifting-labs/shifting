@@ -113,7 +113,7 @@
 .slate-repomark[data-tint='gray'] { background: color-mix(in oklch, var(--label-gray) 30%, var(--background)); }
 
 /* Work lineage: input → work → output. */
-.slate-lineage { padding: var(--space-3) var(--space-3-5); border-radius: var(--radius-lg); background: color-mix(in oklch, var(--muted) 55%, transparent); container-type: inline-size; }
+.slate-lineage { padding: var(--card-pad-y) var(--space-3-5); border-radius: var(--radius-lg); background: color-mix(in oklch, var(--muted) 55%, transparent); container-type: inline-size; }
 .slate-lin-grid { display: grid; grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr) 16px minmax(0, 1fr); align-items: start; column-gap: var(--space-3); }
 .slate-lin-cell { display: grid; min-width: 0; gap: var(--space-1); }
 .slate-lin-label { color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; }
@@ -144,7 +144,7 @@
 /* Lineage hover card: one open at a time; the pointer passes through it. */
 .slate-lin-wrap { position: relative; display: flex; min-width: 0; }
 .slate-lineage-inline .slate-lin-wrap { display: inline-flex; }
-.slate-lin-card { position: absolute; top: calc(100% + var(--space-1-5)); left: calc(-1 * var(--space-1-5)); z-index: 50; display: grid; width: 300px; gap: var(--space-1-5); padding: var(--space-3) var(--space-3-5);
+.slate-lin-card { position: absolute; top: calc(100% + var(--space-1-5)); left: calc(-1 * var(--space-1-5)); z-index: 50; display: grid; width: 300px; gap: var(--space-1-5); padding: var(--card-pad-y) var(--space-3-5);
   border-radius: var(--radius-lg); background: var(--popover); color: var(--popover-foreground); box-shadow: 0 0 0 1px var(--border), var(--shadow-lg); pointer-events: none; text-align: left;
   white-space: normal; }
 .slate-lin-card[data-side='end'] { right: 0; left: auto; }

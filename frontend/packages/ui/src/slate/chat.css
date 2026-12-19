@@ -31,7 +31,7 @@
 .slate-msg-body a { color: var(--brand-text); text-decoration: underline; text-decoration-color: color-mix(in oklch, var(--brand-text) 40%, transparent); text-underline-offset: 3px; }
 .slate-msg-body a:hover { text-decoration-color: currentColor; }
 .slate-msg-body code { padding: 1px 5px; border-radius: var(--radius-sm); background: var(--muted); font-family: var(--font-mono); font-size: 12.5px; }
-.slate-msg-body pre { max-width: 640px; margin: var(--space-1-5) 0 0; padding: var(--space-2-5) var(--space-3); overflow-x: auto; border-radius: var(--radius-md); background: var(--muted);
+.slate-msg-body pre { max-width: 640px; margin: var(--space-1-5) 0 0; padding: var(--card-pad-y) var(--space-3); overflow-x: auto; border-radius: var(--radius-md); background: var(--muted);
   font-family: var(--font-mono); font-size: var(--font-size-sm); line-height: 20px; }
 .slate-msg-body pre code { padding: 0; background: none; font-size: inherit; }
 .slate-msg-body ul { margin: var(--space-1) 0 0; padding-left: var(--space-5); list-style: disc; }

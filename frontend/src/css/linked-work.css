@@ -19,7 +19,7 @@
 .linked-work-entry a { color: var(--brand-text); text-decoration: none; }
 .linked-work-entry a:hover { text-decoration: underline; }
 /* The starting task's card for linked work: the pull request first, the request folded away. Box and chips come from the shared card base. */
-.linked-card { position: relative; gap: var(--space-2); padding: var(--space-2-5) var(--space-3) var(--space-2-5) var(--space-3-5); overflow: hidden; font-size: var(--ui-font-size); cursor: default; }
+.linked-card { position: relative; gap: var(--space-2); padding: var(--card-pad-y) var(--space-3) var(--card-pad-y) var(--space-3-5); overflow: hidden; font-size: var(--ui-font-size); cursor: default; }
 .linked-card::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 3px; }
 .linked-card.is-live::before { background: var(--info); }
 .linked-card.is-warn::before { background: var(--warning); }
@@ -56,7 +56,7 @@
 .linked-card__note { margin: 0; color: var(--warning-text); font-size: var(--font-size-sm); }
 .linked-card__reason { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--muted-foreground); white-space: nowrap; text-overflow: ellipsis; }
 .linked-card__gap { flex: 1 1 0; }
-.linked-card__request { margin: var(--space-0-5) calc(-1 * var(--space-3)) calc(-1 * var(--space-2-5)) calc(-1 * var(--space-3-5)); border-top: 1px solid var(--border); background: var(--fill); padding-bottom: var(--space-2-5); }
+.linked-card__request { margin: var(--space-0-5) calc(-1 * var(--space-3)) calc(-1 * var(--card-pad-y)) calc(-1 * var(--space-3-5)); border-top: 1px solid var(--border); background: var(--fill); padding-bottom: var(--card-pad-y); }
 /* A split the agent suggested: its request, the agent and whether this task waits, then Not now or Start task. */
 .linked-card.is-offer { cursor: default; }
 .linked-card__state > svg.lucide-git-branch-plus { width: 14px; height: 14px; }

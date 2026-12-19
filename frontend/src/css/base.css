@@ -93,7 +93,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--popover);
-  padding: var(--space-4);
+  padding: var(--space-3) var(--space-4);
   color: var(--foreground);
   box-shadow: var(--shadow-xl);
   font-size: var(--ui-font-size);

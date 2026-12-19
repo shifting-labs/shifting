@@ -42,7 +42,7 @@
 .ask-starter > svg { flex: none; color: var(--muted-foreground); }
 .ask-starter:hover:not(:disabled) { background: var(--accent); }
 .ask-starter:disabled { color: var(--muted-foreground); }
-.ask-intro { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card);
+.ask-intro { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--card-pad-y) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card);
   box-shadow: var(--shadow-xs); }
 .ask-intro__row { display: flex; gap: var(--space-2-5); }
 .ask-intro__row > svg { flex: none; margin-top: var(--space-0-5); color: var(--muted-foreground); }

@@ -189,7 +189,7 @@
 .cert-warning p { margin: 0; color: var(--muted-foreground); line-height: 1.6; }
 .cert-warning__tile { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-lg); color: var(--destructive); background: var(--destructive-subtle); }
 .cert-warning__actions { display: flex; gap: var(--space-2); }
-.cert-warning__details { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2-5); width: 100%; padding: var(--space-3-5); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.cert-warning__details { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2-5); width: 100%; padding: var(--card-pad-y) var(--space-3-5); border: 1px solid var(--border); border-radius: var(--radius-lg); }
 .cert-warning__details dl { display: grid; grid-template-columns: 110px 1fr; gap: var(--space-1-5) var(--space-3); margin: 0; font-size: var(--ui-font-size); }
 .cert-warning__details dt { color: var(--muted-foreground); }
 .cert-warning__details dd { margin: 0; }

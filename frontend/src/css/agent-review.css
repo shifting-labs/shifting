@@ -188,8 +188,8 @@
 .agr-run__item-body > .agr-evidence__excerpt { max-height: 220px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .agr-run__item-body > .agr-evidence__why { border-top: 0; padding: 0; }
 .agr-review-details { margin-bottom: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--muted-foreground); font-size: var(--ui-font-size); }
-.agr-review-details > summary { padding: var(--space-2-5) var(--space-3); cursor: pointer; }
-.agr-review-details__body { padding: 0 var(--space-3) var(--space-3); overflow-wrap: anywhere; }
+.agr-review-details > summary { padding: var(--card-pad-y) var(--space-3); cursor: pointer; }
+.agr-review-details__body { padding: 0 var(--space-3) var(--card-pad-y); overflow-wrap: anywhere; }
 .agr-review-details__body h3 { margin: var(--space-3) 0 var(--space-1-5); color: var(--foreground); font-size: var(--ui-font-size); }
 .agr-review-details__body > details { margin-top: var(--space-3); }
 .agr-review-details__body summary { cursor: pointer; }
@@ -212,7 +212,7 @@
   margin: 0;
   background: var(--background);
   color: var(--foreground);
-  padding: var(--space-2-5) var(--space-3);
+  padding: var(--space-1-5) var(--space-3);
   font-family: var(--font-mono);
   font-size: var(--font-size-sm);
   line-height: 1.55;

@@ -116,7 +116,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  padding: var(--card-pad-y) var(--space-4);
 }
 
 .setw-row + .setw-row,
@@ -195,7 +195,7 @@
   align-items: center;
   gap: var(--space-2);
   width: 100%;
-  padding: var(--space-3) var(--space-4);
+  padding: var(--card-pad-y) var(--space-4);
   border: none;
   background: transparent;
   font-size: var(--ui-font-size);
@@ -218,7 +218,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2-5);
-  padding: var(--space-2-5) var(--space-4);
+  padding: var(--card-pad-y) var(--space-4);
 }
 
 .setw-foot-row > span {
@@ -844,18 +844,18 @@
 :root .setw-card-foot > button { border-radius: inherit; }
 
 :root .setw-card-foot button {
-  padding: var(--space-3) var(--space-4);
+  padding: var(--card-pad-y) var(--space-4);
   color: var(--foreground);
   font-size: var(--ui-font-size);
 }
 
 :root .setw-card-foot button:hover { background: var(--accent); color: var(--accent-foreground); }
-:root .setw-foot-row { gap: var(--space-2); padding: var(--space-3) var(--space-4); }
+:root .setw-foot-row { gap: var(--space-2); padding: var(--card-pad-y) var(--space-4); }
 :root .setw-foot-row button { padding: 0 var(--space-3); }
 
 :root .setw-error {
   margin-bottom: var(--space-4);
-  padding: var(--space-3) var(--space-4);
+  padding: var(--card-pad-y) var(--space-4);
   border-color: var(--border);
   border-radius: var(--radius-lg);
   background: var(--card);
@@ -874,7 +874,7 @@
 .setw-error > .setw-btn { margin-left: auto; }
 
 :root .related-card-heading {
-  padding: var(--space-3) var(--space-4);
+  padding: var(--card-pad-y) var(--space-4);
   border-radius: calc(var(--radius-xl) - 1px) calc(var(--radius-xl) - 1px) 0 0;
   background: none;
   font-size: var(--ui-font-size);
@@ -1258,7 +1258,7 @@
 .pwimp-sources { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); }
 .pwimp-group { padding: var(--space-2) var(--space-3-5) var(--space-1); border-top: 1px solid var(--border); background: var(--fill); color: var(--muted-foreground); font-size: var(--font-size-sm); font-weight: 500; }
 .pwimp-group:first-child { border-top: 0; }
-.pwimp-source { display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: var(--space-2-5) var(--space-3-5); border: 0; border-top: 1px solid var(--border); background: none; color: inherit;
+.pwimp-source { display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: var(--card-pad-y) var(--space-3-5); border: 0; border-top: 1px solid var(--border); background: none; color: inherit;
   font: inherit; text-align: left; cursor: pointer; }
 .pwimp-source.is-on { background: color-mix(in oklab, var(--brand) 8%, var(--card)); }
 .pwimp-radio { width: 16px; height: 16px; flex: none; box-sizing: border-box; border: 1.5px solid var(--input); border-radius: 50%; }
@@ -1267,7 +1267,7 @@
   font-size: var(--font-size-sm); font-weight: 600; }
 .pwimp-text { display: flex; flex: 1; min-width: 0; flex-direction: column; }
 .pwimp-detail { color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 17px; }
-.pwimp-os { display: flex; gap: var(--space-3-5); margin-bottom: var(--space-3-5); padding: var(--space-4); border: 1px dashed var(--input); border-radius: var(--radius-lg); background: var(--fill); }
+.pwimp-os { display: flex; gap: var(--space-3-5); margin-bottom: var(--space-3-5); padding: var(--card-pad-y) var(--space-4); border: 1px dashed var(--input); border-radius: var(--radius-lg); background: var(--fill); }
 .pwimp-lock { display: grid; width: 40px; height: 40px; flex: none; place-items: center; border-radius: var(--radius-lg); background: var(--card); color: var(--muted-foreground); box-shadow: var(--shadow-sm); }
 .pwimp-os-body { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: var(--space-2); font-size: var(--font-size-sm); line-height: 18px; }
 .pwimp-tag { align-self: flex-start; padding: 1px var(--space-2); border-radius: var(--radius-full); background: var(--card); color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 18px; }
@@ -1283,7 +1283,7 @@
 .pwimp-lines { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-3); }
 .pwimp-line { display: flex; align-items: flex-start; gap: var(--space-2-5); }
 .pwimp-line > span:first-child { display: inline-flex; margin-top: var(--space-0-5); color: var(--muted-foreground); }
-.pwimp-notice { display: flex; align-items: flex-start; gap: var(--space-2-5); padding: var(--space-3) var(--space-3-5); border-radius: var(--radius-lg); background: color-mix(in oklab, var(--warning) 16%, var(--card)); }
+.pwimp-notice { display: flex; align-items: flex-start; gap: var(--space-2-5); padding: var(--card-pad-y) var(--space-3-5); border-radius: var(--radius-lg); background: color-mix(in oklab, var(--warning) 16%, var(--card)); }
 .pwimp-notice-icon { display: grid; width: 26px; height: 26px; flex: none; place-items: center; border-radius: var(--radius-sm); background: color-mix(in oklab, var(--warning) 35%, var(--card));
   color: var(--warning-text); }
 .password-allowed { display: flex; align-items: center; gap: var(--space-2-5); }

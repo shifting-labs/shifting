@@ -58,7 +58,7 @@
 .slate-tl-link:focus-visible { box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); }
 .slate-tl-link > svg { width: 14px; height: 14px; flex-shrink: 0; }
 .slate-tl-quote { display: grid; justify-items: start; gap: var(--space-1-5); }
-.slate-tl-quote-box { justify-self: stretch; padding: var(--space-2-5) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--foreground);
+.slate-tl-quote-box { justify-self: stretch; padding: var(--space-1-5) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--foreground);
   font-size: var(--ui-font-size); line-height: 22px; }
 .slate-tl-quote-text { text-wrap: pretty; }
 .slate-tl-quote-text[data-clamped] { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; }
@@ -130,7 +130,7 @@
 .slate-prs-dim { font-variant-numeric: tabular-nums; }
 
 .slate-choices { display: grid; gap: var(--space-0-5); }
-.slate-choice { display: flex; align-items: flex-start; gap: var(--space-3); margin: 0 0 0 calc(-1 * var(--space-3)); padding: var(--space-2-5) var(--space-3); border: 0; border-radius: var(--radius-md);
+.slate-choice { display: flex; align-items: flex-start; gap: var(--space-3); margin: 0 0 0 calc(-1 * var(--space-3)); padding: var(--card-pad-y) var(--space-3); border: 0; border-radius: var(--radius-md);
   background: transparent; color: inherit; font: inherit; text-align: left; outline: none; cursor: pointer; transition: background-color .15s ease-out; }
 .slate-choice:disabled { cursor: default; }
 .slate-choice:disabled:not([data-checked]) { opacity: .6; }

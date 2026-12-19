@@ -129,7 +129,7 @@
   min-width: 0;
   flex-direction: column;
   gap: var(--space-2-5);
-  padding: var(--space-3) var(--space-3-5) var(--space-3-5);
+  padding: var(--card-pad-y) var(--space-3-5);
 }
 
 .assistant-card__verdict {
@@ -198,7 +198,7 @@
 .rule-history {
   position: fixed;
   width: 300px;
-  padding: var(--space-2-5) var(--space-3);
+  padding: var(--space-1-5) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--popover);
@@ -278,7 +278,7 @@
 
 /* The footer: what to look at on the left; Dismiss and the recommended action on the right, the primary last. */
 .assistant-card > .assistant-actions {
-  padding: 0 var(--space-3-5) var(--space-3-5);
+  padding: 0 var(--space-3-5) var(--card-pad-y);
 }
 
 .assistant-card > .assistant-actions:not(.is-sheet) { justify-content: flex-end; }
@@ -338,7 +338,7 @@
 .assistant-drawer__body {
   max-height: 240px;
   overflow-y: auto;
-  padding: 0 var(--space-3) var(--space-3) var(--space-9);
+  padding: 0 var(--space-3) var(--card-pad-y) var(--space-9);
   color: var(--muted-foreground);
   font-size: var(--ui-font-size);
   line-height: 20px;
@@ -775,7 +775,7 @@
 }
 
 /* After .assistant-walkthrough's own padding, which it would otherwise lose to. */
-.assistant-walk__card > .assistant-walk__body { padding: var(--space-2) var(--space-2-5) var(--space-2-5); }
+.assistant-walk__card > .assistant-walk__body { padding: var(--card-pad-y) var(--space-2-5); }
 
 .assistant-walkthrough {
   display: flex;
@@ -1120,9 +1120,9 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2-5);
-  min-height: 40px;
+  min-height: 36px;
   box-sizing: border-box;
-  padding: var(--space-1-5) var(--space-2) var(--space-1-5) var(--space-3-5);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--popover);
@@ -1338,7 +1338,7 @@
   flex: 1;
   flex-direction: column;
   gap: var(--space-1);
-  padding: var(--space-2-5) var(--space-3) 0;
+  padding: var(--card-pad-y) var(--space-3) 0;
 }
 
 .assistant-item-card__title {
@@ -1450,7 +1450,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-3);
+  padding: var(--card-pad-y) var(--space-3);
 }
 
 .assistant-standards { gap: var(--space-1-5); }
@@ -1579,7 +1579,7 @@
 .assistant-rule-receipt summary svg { display: inline; vertical-align: -2px; margin-right: var(--space-1); }
 .assistant-rule-receipt summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; border-radius: var(--radius-sm); }
 .assistant-rule-receipt ul { margin: var(--space-1-5) 0 0; padding-left: var(--space-5); }
-.assistant-draft > .assistant-card__state { padding: var(--space-2-5) var(--space-3) var(--space-1-5); margin-bottom: 0; }
+.assistant-draft > .assistant-card__state { padding: var(--card-pad-y) var(--space-3) var(--space-1-5); margin-bottom: 0; }
 
 .assistant-ask .agt-disc { margin-top: var(--space-0-5); }
 
@@ -1730,7 +1730,7 @@
 .assistant-cal-chip { display: inline-flex; align-items: center; gap: var(--space-1-5); height: 28px; padding: 0 var(--space-2-5); border: 1px solid var(--border); border-radius: var(--radius-full);
   background: var(--background); color: var(--foreground); font: inherit; font-size: var(--font-size-sm); line-height: 16px; cursor: pointer; }
 .assistant-cal-chip.is-on { border-color: var(--foreground); }
-.assistant-cal-offer { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3-5); border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card);
+.assistant-cal-offer { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--card-pad-y) var(--space-3-5); border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card);
   box-shadow: var(--shadow-sm); font-size: var(--ui-font-size); line-height: 20px; }
 .assistant-cal-offer__head { display: flex; align-items: center; gap: var(--space-2-5); }
 .assistant-cal-offer__tile { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-md);
@@ -1751,7 +1751,7 @@
 .assistant-cal-grow { flex: 1; min-width: 0; }
 .assistant-cal-quiet { color: var(--muted-foreground); }
 .assistant-cal-rule { height: 1px; flex: none; background: var(--border); }
-.assistant-cal-note { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2-5) var(--space-3); border-radius: var(--radius-lg); background: var(--muted); }
+.assistant-cal-note { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-1-5) var(--space-3); border-radius: var(--radius-lg); background: var(--muted); }
 .assistant-cal-note p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .assistant-cal-link { display: flex; align-items: center; gap: var(--space-1-5); min-width: 0; padding: 0; border: 0; background: transparent; color: var(--brand-text); font: inherit;
   text-align: left; cursor: pointer; }
@@ -2197,7 +2197,7 @@
   flex-direction: column;
   gap: var(--space-3);
   overflow-y: auto;
-  padding: var(--space-3-5) var(--space-3-5) var(--space-3) var(--space-4);
+  padding: var(--card-pad-y) var(--space-3-5) var(--card-pad-y) var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--popover);
@@ -2263,7 +2263,7 @@
 }
 
 /* An agent's card on Home ends in its event: a stop shows its error as a tinted alert, and a review's comments past the first two fold. */
-.request-alert { display: flex; min-width: 0; align-items: flex-start; gap: var(--space-2); padding: var(--space-2-5) var(--space-3); border-radius: var(--radius-md);
+.request-alert { display: flex; min-width: 0; align-items: flex-start; gap: var(--space-2); padding: var(--space-1-5) var(--space-3); border-radius: var(--radius-md);
   background: var(--destructive-subtle); color: var(--destructive-text); font-size: var(--ui-font-size); line-height: 20px; overflow-wrap: anywhere; }
 .request-alert > svg { flex: none; margin-top: var(--space-0-5); }
 .private-comments__more { align-self: flex-start; }

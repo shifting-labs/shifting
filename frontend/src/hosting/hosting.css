@@ -9,7 +9,7 @@
 .hosting-form input, .hosting-accounts select { width: 100%; box-sizing: border-box; padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--muted); color: var(--foreground); }
 .hosting-form p, .hosting-panel > p { color: var(--muted-foreground); font-size: var(--ui-font-size); line-height: 1.5; margin: 0; }
 .hosting-form button { justify-self: start; }
-.hosting-cli-setup { display: grid; gap: var(--space-3-5); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.hosting-cli-setup { display: grid; gap: var(--space-3-5); padding: var(--card-pad-y) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .hosting-cli-setup h2 { margin: 0; font-size: var(--font-size-title); }
 
 .hosting-watch-accounts { padding: 0 var(--space-5) var(--space-4); }

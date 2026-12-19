@@ -7,7 +7,7 @@
  */
 
 /* Shared by review comments, private questions and outgoing drafts. */
-.pull-diff-review { display: grid; width: 100%; max-width: 780px; min-width: 0; gap: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--background); padding: var(--space-2-5) var(--space-3) var(--space-3); font-family: var(--font-sans); }
+.pull-diff-review { display: grid; width: 100%; max-width: 780px; min-width: 0; gap: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--background); padding: var(--card-pad-y) var(--space-3); font-family: var(--font-sans); }
 .pull-diff-review strong { font-size: var(--ui-font-size); font-weight: 600; }
 .pull-diff-review__header { display: flex; align-items: center; gap: var(--space-2); }
 .pull-diff-review__bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-2); border-bottom: 1px solid var(--border); margin: 0 calc(-1 * var(--space-3)); padding: 0 var(--space-3); }

@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-.backport-intro { background: var(--fill); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-3-5) var(--space-4); font-size: var(--font-size-sm); line-height: 1.5; }
+.backport-intro { background: var(--fill); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--card-pad-y) var(--space-4); font-size: var(--font-size-sm); line-height: 1.5; }
 .backport-intro p { margin: var(--space-1) 0 0; color: var(--foreground); }
 
 .backport-chain { border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); }
@@ -25,7 +25,7 @@
 .backport-chain > .cmt-error { margin: 0 var(--space-3) var(--space-3); }
 
 /* Each repository is a node on one rail; dashed while the chain waits or is stopped. */
-.backport-rail { display: flex; flex-direction: column; gap: var(--space-2-5); margin: 0; padding: var(--space-1) var(--space-3) var(--space-3); list-style: none; }
+.backport-rail { display: flex; flex-direction: column; gap: var(--space-2-5); margin: 0; padding: var(--space-1) var(--space-3) var(--card-pad-y); list-style: none; }
 .backport-node { position: relative; display: flex; align-items: flex-start; gap: var(--space-2-5); }
 .backport-node:not(:last-child)::before { content: ""; position: absolute; left: 9.25px; top: var(--space-5); bottom: calc(-1 * var(--space-2-5)); border-left: 1.5px solid var(--border); }
 .backport-rail.is-dashed > .backport-node::before { border-left-style: dashed; }
@@ -39,4 +39,4 @@
 .backport-node__note.is-blocked { color: var(--destructive); }
 .backport-node__note.is-stopped { color: var(--warning-text); }
 
-.agt-backport-hint { padding: var(--space-2-5) var(--space-3-5) 0; font-size: var(--font-size-sm); color: var(--foreground); }
+.agt-backport-hint { padding: var(--card-pad-y) var(--space-3-5) 0; font-size: var(--font-size-sm); color: var(--foreground); }
