@@ -138,11 +138,11 @@ export function focusRows({ rows, opens, tasks, moved, facts = new Map(), remove
   for (const row of rows) add(row, Date.parse(row.actedAt ?? row.touchedAt), Date.parse(row.touchedAt), row.reason === 'READ');
   // A click before the first dwell still holds the temporary key after Recent gives the pull request its own row.
   for (const { row, at } of opens) if (at > now - days * DAY) add(pulls.get(row.itemKey) ?? row, at, at, true);
-  // Recent records prompts and reads. A later reply or pull request change can keep a group in Working past its last Recent row.
+  // Recent records prompts and reads. A later reply or pull request change can keep a group listed past its last Recent row.
   for (const task of tasks) {
     if (task.expiresAt === null || removedFromRunning(task, removed)) continue;
     const deadline = Date.parse(task.expiresAt);
-    const last = deadline - WORKING_MS;
+    const last = Date.parse(task.activeAt ?? '') || deadline - WORKING_MS;
     if (deadline > now || last <= now - days * DAY) continue;
     const development = task.kind === 'TASK';
     const number = development ? null : task.pullRequestNumber;

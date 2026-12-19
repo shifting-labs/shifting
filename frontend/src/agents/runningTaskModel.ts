@@ -22,7 +22,10 @@ export type RunningTask = {
   targetId: string;
   status: 'RUNNING' | 'WAITING' | 'COMPLETED' | 'FAILED' | 'STOPPED' | 'BLOCKED';
   startedAt: string;
+  /** When its chain leaves Working: eight hours after the user last changed it or its agents last ran. */
   expiresAt: string | null;
+  /** The chain's last activity of any kind, an open or someone else's update included; Focus keeps it by this. */
+  activeAt?: string | null;
   pullRequestNumber: number | null;
   pullRequestTitle?: string | null;
   branch: string | null;
@@ -78,6 +81,7 @@ export function parseRunningTasks(value: unknown): RunningTask[] {
       || !Object.hasOwn(RUNNING_TASK_LABELS, String(item.status))
       || item.kind === 'CI_FIX' && (!Number.isSafeInteger(Number(item.targetId)) || Number(item.targetId) < 1)
       || !Number.isFinite(Date.parse(item.startedAt as string))
+      || !optionalText(item.activeAt ?? null) || typeof item.activeAt === 'string' && !Number.isFinite(Date.parse(item.activeAt))
       || item.expiresAt !== null && (typeof item.expiresAt !== 'string' || !Number.isFinite(Date.parse(item.expiresAt)))
       || item.pullRequestNumber !== null && (!Number.isSafeInteger(item.pullRequestNumber) || Number(item.pullRequestNumber) < 1)
       || item.pullRequestTitle !== undefined && !optionalText(item.pullRequestTitle)
@@ -90,9 +94,9 @@ export function parseRunningTasks(value: unknown): RunningTask[] {
       || typeof item.waiting !== 'boolean') {
       throw new Error('Invalid running task state');
     }
-    const { id, workspaceId, title, repository, kind, targetId, status, startedAt, expiresAt, pullRequestNumber, pullRequestTitle, branch, parentId, endedAt, model, issueNumber,
+    const { id, workspaceId, title, repository, kind, targetId, status, startedAt, expiresAt, activeAt, pullRequestNumber, pullRequestTitle, branch, parentId, endedAt, model, issueNumber,
       jiraKey, slack, home, waiting } = item;
-    return { id, workspaceId, title, repository, kind, targetId, status, startedAt, expiresAt, pullRequestNumber, pullRequestTitle, branch, parentId, endedAt, model, issueNumber,
+    return { id, workspaceId, title, repository, kind, targetId, status, startedAt, expiresAt, activeAt, pullRequestNumber, pullRequestTitle, branch, parentId, endedAt, model, issueNumber,
       jiraKey, slack, home, waiting } as RunningTask;
   });
 }

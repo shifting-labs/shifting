@@ -14,7 +14,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowUpRight, Check, ChevronDown, ChevronRight, ChevronUp, CircleHelp, LoaderCircle, TriangleAlert, X } from 'lucide-react';
 import AssistantNotes from '../agents/AssistantNotes';
-import { runningTaskRoute, useRunningTasks } from '../agents/RunningTasks';
+import { taskTarget, useRunningTasks } from '../agents/RunningTasks';
 import { IconButton } from '../cards/Card';
 import { zoomReference } from '../githubReference';
 import { openTarget } from '../home/TodayList';
@@ -149,9 +149,7 @@ function TaskPopover({ pill, onClose }: { pill: TaskPill; onClose: () => void })
   // A review's own task is not interactive, so the task layer refuses it: a review opens its conversation instead.
   const openTask = () => {
     onClose();
-    if (task.kind === 'TASK') zoomReference({ kind: 'task', taskId: task.id, workspaceId: task.workspaceId });
-    else if (task.kind === 'REVIEW') zoomReference({ kind: 'review', reviewId: task.targetId, workspaceId: task.workspaceId });
-    else window.location.hash = runningTaskRoute(task);
+    zoomReference(taskTarget(task));
   };
   const host: CardHost = {
     show: target => { onClose(); openTarget(target); },

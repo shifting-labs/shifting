@@ -13,6 +13,7 @@
  */
 import { useEffect, useState } from 'react';
 import AgentTaskScreen from '../agents/AgentTaskScreen';
+import CherryPickTaskScreen from '../commits/CherryPickTaskScreen';
 import TaskHeader from '../agents/TaskHeader';
 import { zoomReference, type ZoomedReference } from '../githubReference';
 import { PullRequestWorkspaceProvider } from '../pulls/PullRequestWorkspace';
@@ -23,7 +24,9 @@ import ReviewTaskScreen from '../agents/ReviewTaskScreen';
 import { useZoom, ZoomActions, ZoomScrim } from '../Zoom';
 import { errorMessage } from '../errorMessage';
 
-type Target = Extract<ZoomedReference, { kind: 'work' | 'task' | 'review' }>;
+type Target = Extract<ZoomedReference, { kind: 'work' | 'task' | 'review' | 'cherry-pick' }>;
+
+const NAMES: Record<Target['kind'], string> = { work: 'Local work item', task: 'Task', review: 'Review', 'cherry-pick': 'Cherry-pick' };
 
 /** Workspace-owned details share the reference stack, leaving the Epic and any work item underneath intact. */
 export default function WorkspaceItemLayer({ target, onClose }: { target: Target; onClose: () => void }) {
@@ -36,11 +39,14 @@ export default function WorkspaceItemLayer({ target, onClose }: { target: Target
       .catch(cause => { if (active) setError(errorMessage(cause)); });
     return () => { active = false; };
   }, [target.workspaceId]);
-  const actions = <ZoomActions {...zoom} label={target.kind === 'work' ? 'work item' : target.kind === 'review' ? 'review' : 'task'} className={target.kind === 'work' ? 'pull-detail__icon-action' : 'agt-headbtn'} />;
+  const actions = <ZoomActions {...zoom} label={target.kind === 'work' ? 'work item' : NAMES[target.kind].toLowerCase()} className={target.kind === 'work' ? 'pull-detail__icon-action' : 'agt-headbtn'} />;
+  const openPullRequest = (number: number) => {
+    if (workspace !== null) zoomReference({ kind: 'pull', workspaceId: workspace.id, repo: `${workspace.monitoredOwner}/${workspace.monitoredRepo}`, number });
+  };
   return <PullRequestWorkspaceProvider workspaceId={target.workspaceId} server={workspace?.hostingServer}
     repository={workspace === null ? undefined : `${workspace.monitoredOwner}/${workspace.monitoredRepo}`}>
     {!zoom.full && <ZoomScrim onClose={zoom.close} />}
-    <section className={zoom.cardClass} role="dialog" data-navigation-layer aria-label={target.kind === 'work' ? 'Local work item' : target.kind === 'review' ? 'Review' : 'Task'}>
+    <section className={zoom.cardClass} role="dialog" data-navigation-layer aria-label={NAMES[target.kind]}>
       {workspace === null ? <>
         {target.kind !== 'work' ? <TaskHeader topbar={target.kind === 'task'} actions={actions} />
           : <header className="pull-detail__header"><div className="pull-detail__toolbar"><div className="pull-detail__header-actions">{actions}</div></div></header>}
@@ -49,8 +55,10 @@ export default function WorkspaceItemLayer({ target, onClose }: { target: Target
         ? <LocalWorkItems workspace={workspace} zoomedItemId={target.itemId} headerAction={actions} />
         : target.kind === 'review'
         ? <ReviewTaskScreen workspaceId={workspace.id} reviewId={target.reviewId} onBack={zoom.close} headerAction={actions} browserOpen={false} />
+        : target.kind === 'cherry-pick'
+        ? <CherryPickTaskScreen executionId={target.executionId} onBack={zoom.close} headerAction={actions} onOpenPullRequest={openPullRequest} />
         : <AgentTaskScreen workspaceId={workspace.id} taskId={target.taskId} workspace={workspace} onBack={zoom.close} backLabel={target.from} headerAction={actions}
-          onOpenPullRequest={number => zoomReference({ kind: 'pull', workspaceId: workspace.id, repo: `${workspace.monitoredOwner}/${workspace.monitoredRepo}`, number })}
+          onOpenPullRequest={openPullRequest}
           onOpenSettings={() => { window.location.hash = settingsRoute('ws-agents', workspace.id); }} />}
     </section>
   </PullRequestWorkspaceProvider>;

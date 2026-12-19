@@ -176,7 +176,7 @@ export function WorkListOpeningCard({ noteClass }: { noteClass: string }) {
   const [opening, setOpening] = useState(readWorkListOpening);
   return <>
     <SettingsCard>
-      <SettingsRow title="Open from the work list" subtitle="Pull requests, issues, and work items">
+      <SettingsRow title="Open from the work list" subtitle="Pull requests, issues, work items, and tasks">
         <Segmented<WorkListOpening>
           label="Open from the work list"
           value={opening}

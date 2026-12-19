@@ -15,10 +15,10 @@ import { useEffect, useState } from 'react';
 import { Archive, CheckCircle2, Pencil, Pin, PinOff, SquareCheck, Trash2, X } from 'lucide-react';
 import { loadPinned, PINNED_CHANGED, setPinned, type PinnedItem } from '../home/pinned';
 import type { ZoomedReference } from '../githubReference';
-import { workspaceAgentTaskRoute, workspaceCherryPickRoute, workspacePullRequestRoute, workspaceReviewTaskRoute } from '../workspaces/model';
+import { openFromWorkList, taskPageRoute, type PageTarget } from '../workListOpening';
+import { workspacePullRequestRoute } from '../workspaces/model';
 import { descendants, isLive, runningRowKey, OPENED_KEPT_MS, OPENED_SINCE, settledBranch, unreadResult, visibleRunningTasks, type RunningTask,
   type TaskNode } from './runningTaskModel';
-import { noteWorkingAccess, rememberWorkingTasks, requestedPullKeys, requestedTaskIds, useWorkingDeadlines } from './workingAccess';
 import { pullKey } from '../recent/focus';
 import { archiveTask } from '../recent/taskFacts';
 import { removeFromList, timedKeys } from '../recent/removedRows';
@@ -69,11 +69,10 @@ function startReading(): () => void {
     pending = true;
     try {
       const pins = loadPinned();
-      const ids = requestedTaskIds(pins.flatMap(({ target }) => target.kind === 'task' ? [target.taskId] : []));
-      const pulls = requestedPullKeys(pins.flatMap(({ target }) => target.kind === 'pull' ? [pullKey(target.repo, target.number)] : []));
+      const ids = pins.flatMap(({ target }) => target.kind === 'task' ? [target.taskId] : []);
+      const pulls = pins.flatMap(({ target }) => target.kind === 'pull' ? [pullKey(target.repo, target.number)] : []);
       const found = await window.bridge.listRunningTasks(ids, pulls);
       if (active) {
-        rememberWorkingTasks(found);
         latest = found;
         listeners.forEach(listener => listener(found));
       }
@@ -116,24 +115,27 @@ export function useRunningTasks(): RunningTask[] {
 export function useAllRunningTasks(): RunningTask[] {
   const [tasks, setTasks] = useState<RunningTask[]>([]);
   useEffect(() => subscribeRunningTasks(setTasks), []);
-  return useWorkingDeadlines(tasks);
+  return tasks;
+}
+
+/** What opening a running task shows: its own page, or for a CI fix the pull request it repairs. */
+export function taskTarget({ id, kind, targetId, workspaceId, repository }: RunningTask): PageTarget {
+  switch (kind) {
+    case 'TASK': return { kind: 'task', taskId: id, workspaceId };
+    case 'REVIEW': return { kind: 'review', reviewId: targetId, workspaceId };
+    case 'CHERRY_PICK': return { kind: 'cherry-pick', executionId: targetId, workspaceId };
+    case 'CI_FIX': return { kind: 'pull', repo: repository, number: Number(targetId), workspaceId };
+  }
 }
 
 export function runningTaskRoute(task: RunningTask): string {
-  switch (task.kind) {
-    case 'TASK': return workspaceAgentTaskRoute(task.workspaceId, task.targetId);
-    case 'REVIEW': return workspaceReviewTaskRoute(task.workspaceId, task.targetId);
-    case 'CHERRY_PICK': return workspaceCherryPickRoute(task.workspaceId, task.targetId);
-    case 'CI_FIX': return workspacePullRequestRoute(task.workspaceId, Number(task.targetId));
-  }
+  return taskPageRoute(taskTarget(task)) ?? workspacePullRequestRoute(task.workspaceId, Number(task.targetId));
 }
 
 /** A task can be visible with its row folded away, or covered by a page that leaves its route unchanged. */
 export function TaskResultReader({ layer }: { layer?: ZoomedReference }) {
   const hash = useHash();
-  const route = layer === undefined ? hash
-    : layer.kind === 'task' ? workspaceAgentTaskRoute(layer.workspaceId, layer.taskId)
-    : layer.kind === 'review' ? workspaceReviewTaskRoute(layer.workspaceId, layer.reviewId) : null;
+  const route = layer === undefined ? hash : taskPageRoute(layer);
   const tasks = useAllRunningTasks();
   const opened = openedTasks.useValue();
   useEffect(() => {
@@ -202,7 +204,7 @@ export function taskMenuItems(node: TaskNode, { pin, pinned, removable, onRename
     return [
       ...pinItems(pin, pinned),
       ...linkItems(pull.host, pull.url),
-      { label: 'Open its task', icon: <SquareCheck aria-hidden="true" />, run: () => { noteWorkingAccess(task); window.location.hash = runningTaskRoute(task); } },
+      { label: 'Open its task', icon: <SquareCheck aria-hidden="true" />, run: () => openFromWorkList(taskTarget(task)) },
       ...task.kind === 'TASK' ? ['separator' as const, { label: under.length > 0 ? `Archive the task with the ${under.length} under it` : 'Archive the task',
         icon: <Archive aria-hidden="true" />, disabled: archiveReason, run: () => act(() => archiveTasks([task, ...under.filter(each => each.kind === 'TASK')])) }] : remove,
     ];

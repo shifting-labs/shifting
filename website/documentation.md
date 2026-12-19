@@ -1627,10 +1627,11 @@ work lists the fix under the pull request it unblocks, and Recent names the
 link on each line.
 
 The work list's **Working** section keeps tasks visible while they run or need
-your attention. Finished work moves to **Focus** after eight hours of inactivity.
-Opening a task or its pull request restarts the eight hours, as does an update
-to either one. Tasks linked to the same pull request and tasks split from one
-another move together. Pinned items stay in **Pinned**.
+your attention. Finished work moves to **Focus** eight hours after an agent last
+ran on it or you last changed it: a prompt, a comment, a review, an edit or a
+merge. Only those bring it back to **Working**; opening it leaves it where it is,
+and so does someone else's update. Tasks linked to the same pull request and
+tasks split from one another move together. Pinned items stay in **Pinned**.
 
 **Detailed** shows each row's repository and number, then the author of
 someone else's pull request or what started your work: an issue, a Jira ticket
@@ -1648,11 +1649,12 @@ sits indented under the row it came from, at the same size: as itself until it
 opens a pull request, then as that pull request, with its own buttons. Finished
 tasks remain available in **Tasks**.
 
-A pull request or issue picked in the work list opens as the page beside it,
-like a task, with the list still in view; **Back** returns to the page you were
-on. **Settings → Appearance → Open from the work list → Card** opens them over
-that page instead; the setup guide offers the same choice. A link or a comment
-always opens a card.
+A pull request, issue or task picked in the work list opens as the page beside
+it, with the list still in view; **Back** returns to the page you were on, such
+as Home. Inside a task's own workspace, the task opens in **Tasks**. **Settings
+→ Appearance → Open from the work list → Card** opens a card over the page
+instead; the setup guide offers the same choice. A link or a comment always
+opens a card.
 
 A row's **…** menu, also on right-click, pins, renames, marks complete,
 archives or deletes the task, and right-clicking a task's button opens that

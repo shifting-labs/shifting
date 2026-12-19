@@ -42,6 +42,7 @@ import io.github.shiftinglabs.shifting.core.ci.CiAutofixRun;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixStore;
 import io.github.shiftinglabs.shifting.core.domain.HomeTaskStart;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
+import io.github.shiftinglabs.shifting.core.domain.RecentReason;
 import io.github.shiftinglabs.shifting.core.domain.RecentTouch;
 import io.github.shiftinglabs.shifting.core.domain.SlackHandoff;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
@@ -134,9 +135,13 @@ public class RunningTaskReader
         this.clock = requireNonNull(clock, "clock is null");
     }
 
+    /** The work in Working: live, or finished or changed by the user within the inactivity window. */
     public List<RunningTask> current()
     {
-        return current(ImmutableSet.of(), ImmutableSet.of(), INACTIVITY_WINDOW);
+        Instant now = clock.instant();
+        return current(ImmutableSet.of(), ImmutableSet.of(), INACTIVITY_WINDOW).stream()
+                .filter(task -> task.expiresAt().map(now::isBefore).orElse(true))
+                .collect(toImmutableList());
     }
 
     /** Pinned items and Focus need the same task facts beyond the Working deadline. They never extend that deadline. */
@@ -167,12 +172,14 @@ public class RunningTaskReader
             for (Candidate candidate : group.members().values()) {
                 read(candidate, waitingTurns, Optional.ofNullable(latest.get(candidate.task().id()))).ifPresent(row -> rows.put(row.id(), row));
             }
-            Instant last = rows.values().stream().flatMap(row -> row.endedAt().stream()).reduce(group.activeAt(), maxBy(naturalOrder()));
+            Optional<Instant> ended = rows.values().stream().flatMap(row -> row.endedAt().stream()).max(naturalOrder());
+            Instant activeAt = ended.stream().reduce(group.activeAt(), maxBy(naturalOrder()));
+            Instant changedAt = ended.stream().reduce(group.changedAt(), maxBy(naturalOrder()));
             boolean live = rows.values().stream().anyMatch(row -> row.endedAt().isEmpty());
-            if (!live && !group.requested() && !last.isAfter(since)) {
+            if (!live && !group.requested() && !activeAt.isAfter(since)) {
                 continue;
             }
-            Optional<Instant> expiresAt = live ? Optional.empty() : Optional.of(last.plus(INACTIVITY_WINDOW));
+            Optional<Instant> expiresAt = live ? Optional.empty() : Optional.of(changedAt.plus(INACTIVITY_WINDOW));
             for (RunningTask row : rows.values()) {
                 Candidate candidate = group.members().get(row.id());
                 AgentTask task = candidate.task();
@@ -183,7 +190,7 @@ public class RunningTaskReader
                         task.interactive() ? jiraIssues.findByTaskId(row.id()).map(source -> source.source().key()) : Optional.empty(),
                         task.interactive() ? Optional.ofNullable(slack.get(row.id())) : Optional.empty(),
                         task.interactive() ? Optional.ofNullable(home.get(row.id())) : Optional.empty(),
-                        waitingForMerge.contains(row.id()), candidate.pull().map(PullRequest::title)));
+                        waitingForMerge.contains(row.id()), candidate.pull().map(PullRequest::title), activeAt));
             }
         }
         return result.build().stream()
@@ -192,16 +199,21 @@ public class RunningTaskReader
                 .collect(toImmutableList());
     }
 
-    private record Candidate(AgentTask task, String repository, Optional<PullRequest> pull, Instant activeAt) {}
+    /** {@code changedAt} is the last thing the user or the agent did; {@code activeAt} also counts opens and other people's updates. */
+    private record Candidate(AgentTask task, String repository, Optional<PullRequest> pull, Instant changedAt, Instant activeAt) {}
 
-    private record Group(Map<String, Candidate> members, Instant activeAt, boolean requested) {}
+    private record Group(Map<String, Candidate> members, Instant changedAt, Instant activeAt, boolean requested) {}
 
-    /** A split can link two different PRs. The group stays while any member is live or recently used. */
+    /** A split can link two different PRs. The group stays listed while any member is live or recently used, and in Working while it changes. */
     private List<Group> groups(List<Workspace> retained, Map<String, String> parents, Set<String> pinned, Set<String> pulls, Instant since, Instant now)
     {
         Map<String, Instant> touched = new HashMap<>();
+        Map<String, Instant> changed = new HashMap<>();
         for (RecentTouch touch : recent.findTouches(LocalDate.ofInstant(since, clock.getZone()), LocalDate.ofInstant(now, clock.getZone()))) {
             touched.merge(touch.itemKey(), touch.touchedAt(), maxBy(naturalOrder()));
+            if (touch.reason() != RecentReason.READ) {
+                changed.merge(touch.itemKey(), touch.actedAt(), maxBy(naturalOrder()));
+            }
         }
         Map<String, Candidate> candidates = new LinkedHashMap<>();
         Set<String> requested = new HashSet<>(pinned);
@@ -224,10 +236,13 @@ public class RunningTaskReader
                 links.addNode(id);
                 Optional<PullRequest> pr = Optional.ofNullable(linked.get(id));
                 Optional<WorkflowPull> workflow = Optional.ofNullable(workflows.get(id));
-                Instant activeAt = Stream.of(Optional.ofNullable(touched.get("task:" + id)), workflow.map(WorkflowPull::updatedAt),
-                                pr.map(PullRequest::updatedAt), pr.map(PullRequest::activityAt), pr.map(PullRequest::viewedAt), pr.map(pull -> touched.get("pr:" + pull.id())))
+                Instant changedAt = Stream.of(Optional.ofNullable(changed.get("task:" + id)), workflow.map(WorkflowPull::updatedAt),
+                                pr.map(PullRequest::reviewedAt), pr.map(pull -> changed.get("pr:" + pull.id())))
                         .flatMap(Optional::stream).reduce(taskActivity(task), maxBy(naturalOrder()));
-                candidates.put(id, new Candidate(task, repository, pr, activeAt));
+                Instant activeAt = Stream.of(Optional.ofNullable(touched.get("task:" + id)),
+                                pr.map(PullRequest::updatedAt), pr.map(PullRequest::activityAt), pr.map(PullRequest::viewedAt), pr.map(pull -> touched.get("pr:" + pull.id())))
+                        .flatMap(Optional::stream).reduce(changedAt, maxBy(naturalOrder()));
+                candidates.put(id, new Candidate(task, repository, pr, changedAt, activeAt));
                 pr.map(PullRequest::number).or(() -> workflow.map(WorkflowPull::number)).ifPresent(number -> {
                     Optional.ofNullable(first.putIfAbsent(number, id)).ifPresent(other -> links.putEdge(id, other));
                     if (pulls.contains(repository.toLowerCase(Locale.ROOT) + "#" + number)) {
@@ -249,10 +264,11 @@ public class RunningTaskReader
             }
             Set<String> ids = Graphs.reachableNodes(links, id);
             seen.addAll(ids);
+            Instant changedAt = ids.stream().map(candidates::get).map(Candidate::changedAt).max(naturalOrder()).orElseThrow();
             Instant activeAt = ids.stream().map(candidates::get).map(Candidate::activeAt).max(naturalOrder()).orElseThrow();
             boolean keep = ids.stream().anyMatch(requested::contains);
             if (keep || activeAt.isAfter(since) || ids.stream().anyMatch(key -> !candidates.get(key).task().state().terminal())) {
-                groups.add(new Group(ids.stream().collect(toImmutableMap(key -> key, candidates::get)), activeAt, keep));
+                groups.add(new Group(ids.stream().collect(toImmutableMap(key -> key, candidates::get)), changedAt, activeAt, keep));
             }
         }
         return groups.build();
@@ -424,6 +440,6 @@ public class RunningTaskReader
     {
         return new RunningTask(task.id().toString(), task.workspaceId().orElseThrow(), title, repository, kind, targetId,
                 status, startedAt, Optional.empty(), number, branch, RunningTask.agent(task.laneId()),
-                Optional.empty(), endedAt, Optional.empty(), OptionalInt.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, Optional.empty());
+                Optional.empty(), endedAt, Optional.empty(), OptionalInt.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, Optional.empty(), Optional.empty());
     }
 }

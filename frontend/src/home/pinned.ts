@@ -14,13 +14,12 @@
 import { useEffect, useState } from 'react';
 import type { ZoomedReference } from '../githubReference';
 import { openFromWorkList } from '../workListOpening';
-import { workspaceReviewTaskRoute } from '../workspaces/model';
 
 export type PinnedItem = {
   key: string;
   title: string;
   reference?: string;
-  target: ZoomedReference | { kind: 'review'; workspaceId: string; reviewId: string };
+  target: ZoomedReference;
 };
 
 const STORAGE_KEY = 'shifting.attention.pinned.v1';
@@ -81,6 +80,5 @@ export function usePinnedItems(): PinnedItem[] {
 }
 
 export function openPinned({ target }: PinnedItem): void {
-  if (target.kind === 'review') window.location.hash = workspaceReviewTaskRoute(target.workspaceId, target.reviewId);
-  else openFromWorkList(target.kind === 'jira' ? { ...target, start: false } : target);
+  openFromWorkList(target.kind === 'jira' ? { ...target, start: false } : target);
 }

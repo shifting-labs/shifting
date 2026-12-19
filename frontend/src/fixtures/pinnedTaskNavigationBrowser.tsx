@@ -19,6 +19,7 @@ import { refreshRunningTasks } from '../agents/RunningTasks';
 import type { RunningTask } from '../agents/runningTaskModel';
 import { setPinned } from '../home/pinned';
 import type { Bridge, WindowState, WorkspaceDto } from '../types';
+import { saveWorkListOpening } from '../workListOpening';
 import { workspaceFixture } from '../workspaces/fixtures/workspace';
 import { assert, until, element, settle, workRow } from './harness';
 import '../css/base.css';
@@ -28,6 +29,7 @@ const recent = () => window.location.hash === '#/recent' ? document.querySelecto
 
 export async function run(): Promise<{ name: string }[]> {
   window.localStorage.clear();
+  saveWorkListOpening('card');
   const workspace = workspaceFixture();
   const preview = createPreviewBridge(workspace.id);
   const taskId = preview.events[0].taskId;

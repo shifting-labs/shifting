@@ -14,7 +14,7 @@
 import { expect, it } from 'vitest';
 import { runBrowserFixture, deadline } from './fixtures/browserFixture';
 
-it('opens work-list pull requests and issues as the page beside the list, and as cards when chosen', async () => {
+it('opens work-list pull requests, issues and tasks as the page beside the list, and as cards when chosen', async () => {
   const results = await runBrowserFixture<{ name: string }[]>({
     prefix: 'shifting-work-list-page-',
     entry: 'src/fixtures/workListPageBrowser.tsx',

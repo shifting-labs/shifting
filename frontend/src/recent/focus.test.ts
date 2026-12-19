@@ -144,6 +144,14 @@ describe('the work list\'s Focus', () => {
     expect(run([], { tasks: [settled], facts: new Map([['t1', { gone: true, pullRequest: null }]]) })).toEqual([]);
   });
 
+  it('keeps a settled task listed while it is opened or updated by others, without changing its time', () => {
+    const old = task('t1', 80);
+    expect(run([], { tasks: [old] })).toEqual([]);
+    const [kept] = focusRows({ rows: [], opens: [], tasks: [{ ...old, activeAt: ago(1) }], moved: new Map(), days: 2, now, hide: () => false });
+    expect(kept.leavesAt).toBe(now + 47 * HOUR);
+    expect(kept.activeAt).toBe(now - 80 * HOUR);
+  });
+
   it('hands a pull request and its settled tasks to Focus together and prefers its own Recent row', () => {
     const pull = { pullRequestNumber: 42, pullRequestTitle: 'Fix the parser' };
     const dev = task('t1', 10, pull);

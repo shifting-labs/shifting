@@ -62,6 +62,14 @@ export async function run() {
   const menu = () => document.querySelector<HTMLElement>('.work-menu:popover-open');
   const choices = () => [...menu()?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []];
   const names = () => choices().map(each => each.textContent).join('|');
+  // What the list asked to open over the page; App is not here to show it.
+  const pages: unknown[] = [];
+  const asPage = (event: Event) => pages.push((event as CustomEvent).detail);
+  window.addEventListener(OPEN_AS_PAGE, asPage);
+  const lastPage = () => JSON.stringify(pages.at(-1));
+  const taskPage = (taskId: string) => JSON.stringify({ kind: 'task', taskId, workspaceId: 'ws-2' });
+  const hash = (): string => window.location.hash;
+  window.location.hash = '#/home';
   const root = createRoot(host);
   root.render(<RunningTasks />);
   await settle();
@@ -74,7 +82,14 @@ export async function run() {
   assert(spinner.getAttribute('aria-label') === 'Running' && spinner.checkVisibility(), 'A running task shows its spinner in either motion preference');
   assert(row()?.querySelector('.slate-shimmer')?.textContent === task.title, 'A running light sweeps across a running name');
   row()?.click();
-  assert(window.location.hash === '#/workspaces/ws-2/tasks/agent/one', 'Click should navigate to the owning workspace');
+  assert(lastPage() === taskPage('one') && hash() === '#/home', `Click opens the task over the page you are on (${lastPage()}, ${hash()})`);
+  window.location.hash = '#/workspaces/ws-2/prs';
+  pages.length = 0;
+  row()?.click();
+  assert(hash() === '#/workspaces/ws-2/tasks/agent/one' && lastPage() === undefined, `In its own workspace it opens in Tasks (${hash()})`);
+  window.location.hash = '#/workspaces/ws-1';
+  row()?.click();
+  assert(hash() === '#/workspaces/ws-1' && lastPage() === taskPage('one'), `From another workspace it leaves you there (${hash()})`);
   const heading = element<HTMLButtonElement>('.slate-wnav-ghead', working() ?? host);
   assert(heading.textContent === 'Working1', `Sidebar heading should say Working and count its items (${heading.textContent})`);
   heading.click(); await settle(); assert(row() === null, 'Section should collapse');
@@ -194,8 +209,7 @@ export async function run() {
     `A sub-task's own menu comes from right-click on its chip, under the chip (${names()})`);
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await settle();
   rowOf('task:child')?.click();
-  const opensAt = String(window.location.hash);
-  assert(opensAt === '#/workspaces/ws-2/tasks/agent/child', `Its chip opens the sub-task (${opensAt})`);
+  assert(lastPage() === taskPage('child'), `Its chip opens the sub-task (${lastPage()})`);
   choicesFrom(element('.slate-wnav-ghead', working() ?? host), 'contextmenu'); await settle();
   assert(names() === 'Archive finished (2)', `The Working heading keeps its menu (${names()})`);
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await settle();
@@ -249,8 +263,6 @@ export async function run() {
       origin: 'AUTHORED', author: 'me', htmlUrl: 'https://github.com/owner/repo/pull/3152' }),
     onPullRequestsSynced: () => () => {},
   } });
-  // Read fresh: an earlier assert narrowed location.hash to the route it checked.
-  const hash = (): string => window.location.hash;
   const pull = 'working:pr:ws-2:owner/repo#3152';
   const pulls = createRoot(host);
   pulls.render(<RunningTasks />);
@@ -258,33 +270,29 @@ export async function run() {
   assert(rowOf(pull)?.querySelector('.slate-witem-text')?.textContent === 'Retry stale snapshot reads in the scanner'
     && rowOf(pull)?.querySelector('[aria-label="open pull request"]') !== null && dotOf('task:snapshot') === 'running',
   `The row is the pull request, with its task under it (${rowOf(pull)?.textContent})`);
-  const pages: unknown[] = [];
-  const asPage = (event: Event) => pages.push((event as CustomEvent).detail);
-  window.addEventListener(OPEN_AS_PAGE, asPage);
-  const before = hash();
   rowOf(pull)?.click();
-  window.removeEventListener(OPEN_AS_PAGE, asPage);
-  assert(JSON.stringify(pages) === JSON.stringify([{ kind: 'pull', repo: 'owner/repo', number: 3152, workspaceId: 'ws-2' }]) && hash() === before,
-    `It opens the pull request as the page beside the list (${JSON.stringify(pages)}, ${hash()})`);
+  assert(lastPage() === JSON.stringify({ kind: 'pull', repo: 'owner/repo', number: 3152, workspaceId: 'ws-2' }),
+    `It opens the pull request as the page beside the list (${lastPage()})`);
   button('More actions for Retry stale snapshot reads in the scanner', host).click(); await settle();
   assert(names() === 'Pin|Open on GitHub|Copy link|Open its task|Archive the task' && choices().at(-1)?.getAttribute('aria-disabled') === 'true',
     `Its menu reaches the pull request and the task (${names()})`);
   textButton('Open its task', menu() ?? host).click(); await settle();
-  assert(hash() === '#/workspaces/ws-2/tasks/agent/snapshot', `Open its task goes to the task (${hash()})`);
+  assert(lastPage() === taskPage('snapshot'), `Open its task opens the task (${lastPage()})`);
+  pages.length = 0;
   snapshot = [{ ...opened, status: 'COMPLETED', endedAt: new Date(now).toISOString(), expiresAt: new Date(now + eightHours).toISOString() }]; await refresh();
   assert(rowOf(pull) !== null && dotOf('task:snapshot') === null, 'A finished pull request stays in Working');
   const linked = rowOf('task:snapshot');
   assert(linked?.getAttribute('aria-label') === `Dev · ${opened.title}`, `The pull request's Dev chip names its differently named task (${linked?.getAttribute('aria-label')})`);
   now += 7 * 3_600_000;
   linked?.click(); await settle();
-  assert(hash() === '#/workspaces/ws-2/tasks/agent/snapshot', 'The linked task name opens its task directly');
-  now += eightHours - 1;
+  assert(lastPage() === taskPage('snapshot'), 'The linked task name opens its task directly');
+  now += 3_600_000 - 1;
   await refresh();
-  assert(rowOf(pull) !== null, 'A repeated click renews the clock even if the route is unchanged');
+  assert(rowOf(pull) !== null, 'The pull request stays in Working for the full eight hours');
   now += 1;
   for (const callback of [...timers.values()]) callback();
   await settle();
-  assert(rowOf(pull) === null, 'The pull request leaves Working eight hours after its last access');
+  assert(rowOf(pull) === null, 'Opening its task does not keep it there longer');
   pulls.unmount();
 
   // Results from before the list first kept opened times count as opened, so this part runs after the real clock.
@@ -292,6 +300,7 @@ export async function run() {
   const watched: RunningTask = { ...task, id: 'watched', targetId: 'watched', title: 'Cache warmup on start', startedAt: new Date(now).toISOString() };
   const elsewhere: RunningTask = { ...watched, id: 'elsewhere', targetId: 'elsewhere', title: 'Drop the old cache key' };
   snapshot = [watched, elsewhere];
+  window.location.hash = '#/workspaces/ws-2/tasks';
   const dots = createRoot(host);
   dots.render(<><TaskResultReader /><RunningTasks /></>);
   await settle();

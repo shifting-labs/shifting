@@ -19,6 +19,7 @@ import type { RunningTask } from '../../agents/runningTaskModel';
 import { setPinned } from '../../home/pinned';
 import { refreshRunningTasks } from '../../agents/RunningTasks';
 import { WorkList } from '../../WorkList';
+import { OPEN_AS_PAGE } from '../../workListOpening';
 import { workspaceFixture } from '../../workspaces/fixtures/workspace';
 import { assert, button, changeInput, element, runScenarios, settle, textButton, until, workChipName, workRow } from '../../fixtures/harness';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
@@ -328,7 +329,11 @@ async function viewAndHandoff() {
       'At exactly eight hours the entire PR moves into Focus with both task names');
     assert(titles('Focus').filter(title => title === 'Filter reports by date').length === 1, 'The PR still appears just once');
     workRow('Filter reports by date').click(); await settle();
-    assert(links('Working').includes(working.title) && !links('Focus').includes(working.title), 'Opening the PR returns its whole group to Working');
+    refreshRunningTasks(); await settle();
+    assert(group('Working') === null && links('Focus').includes(working.title), 'Opening the PR leaves it in Focus');
+    for (const each of [working, review]) each.expiresAt = new Date(now + 8 * HOUR).toISOString();
+    refreshRunningTasks();
+    await until(() => links('Working').includes(working.title) && !links('Focus').includes(working.title), 'A change to the PR returns its whole group to Working');
     const split = { ...task(813, 'Export archived reports', 'Support archived reports', 0), parentId: working.id };
     tasks.push(split);
     setPinned({ key: 'acme/lakehouse#812', title: 'Old report title', reference: '#812',
@@ -342,9 +347,13 @@ async function viewAndHandoff() {
     tasks.push(standalone);
     refreshRunningTasks();
     await until(() => titles('Focus').includes(standalone.title), 'A review without a PR also reaches Focus');
+    const pages: unknown[] = [];
+    const asPage = (event: Event) => { pages.push((event as CustomEvent).detail); };
+    window.addEventListener(OPEN_AS_PAGE, asPage);
     workRow(standalone.title, group('Focus') ?? document).click(); await settle();
-    assert(window.location.hash === '#/workspaces/a/tasks/review/early-review' && !titles('Focus').includes(standalone.title),
-      'The review opens its own conversation and returns to Working');
+    window.removeEventListener(OPEN_AS_PAGE, asPage);
+    assert(JSON.stringify(pages) === '[{"kind":"review","reviewId":"early-review","workspaceId":"a"}]' && titles('Focus').includes(standalone.title),
+      'The review opens its own conversation and stays in Focus');
   }
   finally {
     fixture.dispose();

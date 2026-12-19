@@ -195,7 +195,7 @@ class TestRunningTaskReader
     }
 
     @Test
-    void keepsTheActualFinishTimeWhenAnEditOrReadExtendsTheDeadline()
+    void aChangeExtendsTheDeadlineButOpeningTheTaskOnlyKeepsItListed()
     {
         AgentTask task = task(true).withUpdatedAt(NOW);
         Instant ended = NOW.minus(Duration.ofDays(1));
@@ -205,11 +205,24 @@ class TestRunningTaskReader
             assertThat(row.expiresAt()).contains(NOW.plus(Duration.ofHours(8)));
         });
 
+        // The day's first read also sets actedAt, so only the reason tells a read from a change.
         Instant opened = NOW.plusSeconds(60);
         LocalDate today = LocalDate.ofInstant(opened, ZoneOffset.UTC);
-        when(recent.findTouches(any(), any())).thenReturn(ImmutableList.of(new RecentTouch("read", RecentItemType.TASK, "task:" + task.id(), today, opened, ended,
-                RecentReason.READ, 1, null, task.title(), "owner/repo", "workspace", null, true, null, null)));
-        Instant deadline = opened.plus(Duration.ofHours(8));
+        RecentTouch read = new RecentTouch("touch", RecentItemType.TASK, "task:" + task.id(), today, opened, opened,
+                RecentReason.READ, 1, null, task.title(), "owner/repo", "workspace", null, true, null, null);
+        when(recent.findTouches(any(), any())).thenReturn(ImmutableList.of(read));
+        when(clock.instant()).thenReturn(NOW.plus(Duration.ofHours(8)));
+        assertThat(reader.current()).isEmpty();
+        assertThat(reader.current(ImmutableSet.of(), ImmutableSet.of(), Duration.ofDays(2))).singleElement().satisfies(row -> {
+            assertThat(row.expiresAt()).contains(NOW.plus(Duration.ofHours(8)));
+            assertThat(row.activeAt()).contains(opened);
+        });
+
+        // Reading it again after the prompt moves only touchedAt.
+        Instant prompted = NOW.plusSeconds(120);
+        when(recent.findTouches(any(), any())).thenReturn(ImmutableList.of(new RecentTouch("touch", RecentItemType.TASK, "task:" + task.id(), today,
+                NOW.plusSeconds(600), prompted, RecentReason.PROMPTED, 0, null, task.title(), "owner/repo", "workspace", null, true, null, null)));
+        Instant deadline = prompted.plus(Duration.ofHours(8));
         when(clock.instant()).thenReturn(deadline.minusMillis(1));
         assertThat(reader.current()).singleElement().satisfies(row -> assertThat(row.expiresAt()).contains(deadline));
         when(clock.instant()).thenReturn(deadline);
@@ -230,26 +243,29 @@ class TestRunningTaskReader
     }
 
     @Test
-    void aPullRequestChangeOrOpenBringsBackItsSettledTasksUntilEightHoursOfInactivity()
+    void onlyTheUsersChangeToAPullRequestBringsItsSettledTasksBack()
     {
         Instant ended = NOW.minus(Duration.ofDays(2));
         AgentTask task = task(true).fail("Stopped", ended, NOW.plus(Duration.ofDays(7)));
         show(task, finished(task, ended));
-        link(task, developmentPullRequest("open"));
-        assertThat(reader.current()).singleElement().satisfies(row -> {
-            assertThat(row.pullRequestTitle()).contains("Fix the connector");
-            assertThat(row.expiresAt()).contains(NOW.plus(Duration.ofHours(8)));
-            assertThat(row.endedAt()).contains(ended);
-        });
-        when(clock.instant()).thenReturn(NOW.plus(Duration.ofHours(8)));
-        assertThat(reader.current()).isEmpty();
-
-        Instant opened = NOW.plus(Duration.ofHours(7));
+        Instant opened = NOW.minus(Duration.ofHours(1));
         PullRequest viewed = new PullRequest(7, "upstream/repo", 42, "Fix the connector", "author", "https://github.com/upstream/repo/pull/42", NOW, NOW,
                 PullRequest.Origin.AUTHORED, ImmutableList.of(), ImmutableMap.of(), false, opened, null, null, ImmutableList.of(), PullRequestDetail.CiStatus.PASSING,
                 1, 1, 1, "open", null, null, true, "clean", NOW, "feature", null, NOW, null, null);
         link(task, viewed);
-        assertThat(reader.current()).singleElement().satisfies(row -> assertThat(row.expiresAt()).contains(opened.plus(Duration.ofHours(8))));
+        assertThat(reader.current()).isEmpty();
+        assertThat(reader.current(ImmutableSet.of(), ImmutableSet.of(), Duration.ofDays(1))).singleElement().satisfies(row -> {
+            assertThat(row.pullRequestTitle()).contains("Fix the connector");
+            assertThat(row.expiresAt()).contains(ended.plus(Duration.ofHours(8)));
+            assertThat(row.activeAt()).contains(NOW);
+        });
+
+        when(recent.findTouches(any(), any())).thenReturn(ImmutableList.of(new RecentTouch("touch", RecentItemType.PULL_REQUEST, "pr:7",
+                LocalDate.ofInstant(opened, ZoneOffset.UTC), NOW, opened, RecentReason.COMMENTED, 0, 42, "Fix the connector", "upstream/repo", "workspace", null, true, 7L, null)));
+        assertThat(reader.current()).singleElement().satisfies(row -> {
+            assertThat(row.expiresAt()).contains(opened.plus(Duration.ofHours(8)));
+            assertThat(row.endedAt()).contains(ended);
+        });
         when(clock.instant()).thenReturn(opened.plus(Duration.ofHours(8)));
         assertThat(reader.current()).isEmpty();
     }
@@ -513,7 +529,7 @@ class TestRunningTaskReader
             assertThat(item.pullRequestNumber()).hasValue(42);
             assertThat(item.status()).isEqualTo(Status.COMPLETED);
             assertThat(item.endedAt()).contains(ended);
-            assertThat(item.expiresAt()).contains(NOW.plus(Duration.ofHours(8)));
+            assertThat(item.expiresAt()).contains(ended.plus(Duration.ofHours(8)));
         });
         when(ciFixes.listByParentTaskId(task.id().toString())).thenReturn(ImmutableList.of(run));
         assertThat(reader.current()).singleElement().extracting(RunningTask::status).isEqualTo(Status.COMPLETED);

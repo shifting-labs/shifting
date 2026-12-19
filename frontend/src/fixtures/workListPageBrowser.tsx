@@ -15,12 +15,14 @@ import { flushSync } from 'react-dom';
 import { createFixtureRoot } from './reactFixture';
 import App from '../App';
 import { createPreviewBridge } from '../agents/fixtures/previewBridge';
+import type { RunningTask } from '../agents/runningTaskModel';
 import { zoomReference } from '../githubReference';
 import { setPinned } from '../home/pinned';
 import { prDetail } from '../pulls/fixtures/pullRequest';
 import type { Bridge, InAppBrowserState, InAppBrowserTab } from '../types';
 import { saveWorkListOpening } from '../workListOpening';
 import { workspaceFixture } from '../workspaces/fixtures/workspace';
+import { workspaceAgentTaskRoute } from '../workspaces/model';
 import { assert, button, changeInput, element, settle, until, workRow } from './harness';
 import '../index.css';
 
@@ -30,7 +32,7 @@ const floating = () => cards().filter(card => !card.classList.contains('is-page'
 const recent = () => window.location.hash === '#/recent' && document.querySelector('.rc-page h1') !== null;
 const escape = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
 
-/** The work list opens pull requests as the page beside it, links still open cards, and Card brings back the card for the list too. */
+/** The work list opens pull requests and tasks as the page beside it, links still open cards, and Card brings back the card for the list too. */
 export async function run(): Promise<{ name: string }[]> {
   window.localStorage.clear();
   const workspace = workspaceFixture();
@@ -42,8 +44,14 @@ export async function run(): Promise<{ name: string }[]> {
     canGoForward: false, loading: false, error: null, audible: false, muted: false, spaceId: 'default', type: 'plain', history: false, zoom: 1 };
   const browserState = (activeTabId: string | null) => ({ tabs: [web], activeTabId, spaces: [{ id: 'default', name: 'Work' }], linksSpace: null });
   let browserChanged: (state: InAppBrowserState) => void = () => {};
+  const taskId = preview.events[0].taskId;
+  const running = (id: string, title: string, kind: RunningTask['kind'], pullRequestNumber: number | null): RunningTask => ({ id, targetId: id, title, kind, pullRequestNumber,
+    workspaceId: workspace.id, repository: repo, status: 'RUNNING', startedAt: new Date().toISOString(), endedAt: null, expiresAt: null, branch: null, parentId: null,
+    model: null, issueNumber: null, jiraKey: null, waiting: false });
   const stubs = {
     ...preview,
+    listRunningTasks: async () => [running(taskId, 'Explain the overflow check', 'TASK', null), running('review-1', 'Check the retry limits', 'REVIEW', 12),
+      running('pick-1', 'Backport the retry fix', 'CHERRY_PICK', null)],
     listHostingAccounts: async () => [],
     hasPat: async () => true,
     getSetupPreferences: async () => ({ step: 'COMPLETE' as const, assistantEnabled: false }),
@@ -156,6 +164,23 @@ export async function run(): Promise<{ name: string }[]> {
     element<HTMLButtonElement>('.window-bar [aria-label="Back"]').click();
     await until(() => pages().length === 0 && recent(), 'Back returns to the page under it');
 
+    // Tasks in Working open over the page as pull requests do, with the list still holding every workspace's work.
+    for (const [title, label] of [['Explain the overflow check', 'Task'], ['Check the retry limits', 'Review'], ['Backport the retry fix', 'Cherry-pick']]) {
+      workRow(title).click();
+      await until(() => pages().length === 1 && pages()[0].ariaLabel === label, `${title} opens as the page beside the list`);
+      besideList();
+      assert(recent(), `${title} leaves the route as it was: ${window.location.hash}`);
+      assert(workRow(title).ariaCurrent !== null, `${title} is marked while it shows`);
+    }
+    workRow('Explain the overflow check').click();
+    await until(() => pages()[0]?.ariaLabel === 'Task' && pages()[0].querySelector('.agt-compose__input') !== null, 'The task is ready for its next turn');
+    zoomReference({ kind: 'pull', repo, number: 7, workspaceId: workspace.id });
+    await until(() => floating().length === 1, 'A card opens over the task');
+    zoomReference({ kind: 'task', workspaceId: workspace.id, taskId });
+    await until(() => floating().length === 0 && pages()[0]?.ariaLabel === 'Task', 'A link back to the task returns to its page instead of stacking a second copy');
+    button('Close task', pages()[0]).click();
+    await until(() => pages().length === 0 && recent(), 'Closing the task returns to the page under it');
+
     saveWorkListOpening('card');
     openPin(7);
     await until(() => floating().length === 1 && pages().length === 0 && document.querySelector('.zoom-scrim') !== null, 'With Card, the row opens a card');
@@ -234,7 +259,13 @@ export async function run(): Promise<{ name: string }[]> {
     openPin(9);
     await until(() => !card.isConnected && floating().length === 1, 'Selecting an issue replaces the previous card');
     assert(reachable(input) && element('.inapp-browser-overlay').getBoundingClientRect().left === edge, 'The list and browser stay in place');
-    return [{ name: 'work-list rows open pull requests and issues as pages, or cards when chosen' }];
+    // In its own workspace, a task belongs to the Tasks tab.
+    window.location.hash = `#/workspaces/${workspace.id}`;
+    await until(() => cards().length === 0 && document.querySelector('[aria-label="Workspace navigation"]') !== null, 'The workspace opens');
+    changeInput(element<HTMLInputElement>('[aria-label="Filter work"]'), ''); await settle();
+    workRow('Explain the overflow check').click();
+    await until(() => window.location.hash === workspaceAgentTaskRoute(workspace.id, taskId) && cards().length === 0, 'Inside its workspace the task opens in Tasks');
+    return [{ name: 'work-list rows open pull requests, issues and tasks as pages, or cards when chosen' }];
   }
   finally { dispose(); }
 }

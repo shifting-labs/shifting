@@ -48,7 +48,6 @@ import { OPEN_SETUP, SETUP_CHANGED } from './onboarding/setup';
 import { AgentAvailabilityProvider, useAgentAvailability } from './agents/availability';
 import { useTaskAttention } from './agents/attention';
 import { TaskResultReader } from './agents/RunningTasks';
-import { useWorkingAccess } from './agents/workingAccess';
 import TaskOverview from './agents/TaskOverview';
 import PullsScreen from './pulls/PullsScreen';
 import CalendarPage from './calendar/CalendarPage';
@@ -62,7 +61,7 @@ import StarredBox from './starred/StarredBox';
 import { starKey } from './starred/model';
 import { useStarredPages } from './starred/useStarredPages';
 import { recentItemTarget } from './recent/routes';
-import { noteOpened } from './recent/focus';
+import { noteOpened, taskIdOf } from './recent/focus';
 import SettingsWindow from './settings/SettingsWindow';
 import {
   isWorkspaceSection,
@@ -103,6 +102,7 @@ function layerKey(layer: ZoomedReference): string {
   if (layer.kind === 'work') return `work:${layer.workspaceId}:${layer.itemId}`;
   if (layer.kind === 'task') return `task:${layer.workspaceId}:${layer.taskId}`;
   if (layer.kind === 'review') return `review:${layer.workspaceId}:${layer.reviewId}`;
+  if (layer.kind === 'cherry-pick') return `cherry:${layer.workspaceId}:${layer.executionId}`;
   return layer.kind === 'jira'
     ? `jira:${layer.connectionId}/${layer.cloudId}/${layer.issueId}`
     : `${layer.kind}:${layer.workspaceId ?? (layer.kind === 'pull' && layer.accountId !== undefined ? `account:${layer.accountId}` : '')}:${layer.repo}#${layer.number}`;
@@ -249,7 +249,7 @@ function AppContent() {
   }, [browserAction, tabGroup]);
   /** Issues, pull requests and Jira tickets shown over the page, the one opened last on top. */
   const [layers, setLayers] = useState<ZoomedReference[]>([]);
-  // A pull request, issue or work item the work list opened as the page beside it, over the route's page; navigating leaves it as it leaves layers.
+  // What the work list opened as the page beside it, over the route's page; navigating leaves it as it leaves layers.
   const [pageLayer, setPageLayer] = useState<PageTarget | null>(null);
   // Back first returns to the page under it, which is still the route's.
   const goBack = useCallback(() => {
@@ -490,6 +490,10 @@ function AppContent() {
       setPaletteOpen(false);
       const target = (event as CustomEvent<ZoomedReference>).detail;
       // A link back to the task under the layers returns to it instead of stacking a second copy on top.
+      if (target.kind === 'task' && pageLayer !== null && layerKey(pageLayer) === layerKey(target)) {
+        setLayers([]);
+        return;
+      }
       if (target.kind === 'task' && window.location.hash === workspaceAgentTaskRoute(target.workspaceId, target.taskId)) {
         setLayers([]);
         setPageLayer(null);
@@ -515,7 +519,7 @@ function AppContent() {
       window.removeEventListener(ZOOM_REFERENCE, open);
       window.removeEventListener(OPEN_AS_PAGE, openAsPage);
     };
-  }, [backToApp]);
+  }, [backToApp, pageLayer]);
 
   useEffect(() => {
     if (status !== 'ready') return;
@@ -651,7 +655,9 @@ function AppContent() {
       if (item.type === 'JIRA' && item.htmlUrl) await window.bridge.openInAppBrowser(item.htmlUrl);
       return;
     }
-    if (typeof target === 'string') window.location.hash = target;
+    const taskId = fromWorkList ? taskIdOf(item) : undefined;
+    if (taskId !== undefined && item.workspaceId !== null) openFromWorkList({ kind: 'task', workspaceId: item.workspaceId, taskId });
+    else if (typeof target === 'string') window.location.hash = target;
     else if (fromWorkList) openFromWorkList(target);
     else zoomReference(target);
     if (item.type === 'PULL_REQUEST') scrollToWrittenText(textId);
@@ -766,10 +772,11 @@ function AppContent() {
     setComposerFocus({ route, workspaceId });
   }, [navigateTo]);
 
-  // A web page attaches to the task you can see: the top layer's, or the one the route opened; with none, to a new task in the
+  // A web page attaches to the task you can see: the top layer's, the page's, or the one the route opened; with none, to a new task in the
   // workspace used last. The page menu names it before anything is taken.
   const topLayer = layers.at(-1);
-  const shownTask = topLayer?.kind === 'task' ? { workspaceId: topLayer.workspaceId, taskId: topLayer.taskId }
+  const taskLayer = topLayer?.kind === 'task' ? topLayer : pageLayer;
+  const shownTask = taskLayer?.kind === 'task' ? { workspaceId: taskLayer.workspaceId, taskId: taskLayer.taskId }
     : page === 'workspaces' && workspace !== null && workspaceTab === 'tasks' && initialAgentTaskId !== null ? { workspaceId: workspace.id, taskId: initialAgentTaskId }
       : null;
   const shownTaskKey = shownTask === null ? '' : `${shownTask.workspaceId}/${shownTask.taskId}`;
@@ -948,8 +955,8 @@ function AppContent() {
   const onScreen = page === 'calendar' && visibleLayer === undefined ? calendarScreen
     : screenRef(visibleLayer, window.location.hash, inWorkspace ? `${workspace.monitoredOwner}/${workspace.monitoredRepo}` : null);
   const workScreen = visibleLayer?.kind === 'review' ? `review:${visibleLayer.reviewId}`
+    : visibleLayer?.kind === 'cherry-pick' ? `cherry:${visibleLayer.executionId}`
     : visibleLayer === undefined && initialCherryPickId !== null ? `cherry:${initialCherryPickId}` : onScreen;
-  useWorkingAccess(status !== 'ready' ? null : workScreen);
 
   if (status !== 'ready') {
     if (status === 'needs-setup' && setup !== null) return <SetupFlow initial={setup} connected={hostingConnected} revisit={revisitSetup}
@@ -1035,7 +1042,7 @@ function AppContent() {
       />
       </PullRequestWorkspaceProvider>
     )}
-    {(layer.kind === 'work' || layer.kind === 'task' || layer.kind === 'review') && <WorkspaceItemLayer target={layer} onClose={onClose} />}
+    {(layer.kind === 'work' || layer.kind === 'task' || layer.kind === 'review' || layer.kind === 'cherry-pick') && <WorkspaceItemLayer target={layer} onClose={onClose} />}
     {layer.kind === 'jira' && <JiraTicketLayer key={layer.browserNotes?.replyId} location={layer} start={layer.start} draft={layer.draft} replaces={layer.replaces} send={layer.send}
       browserNotes={layer.browserNotes} onClose={onClose} />}
   </>;

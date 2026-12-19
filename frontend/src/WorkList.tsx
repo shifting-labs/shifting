@@ -15,10 +15,9 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Mous
 import { X } from 'lucide-react';
 import { WorkNav, type WorkInput, type WorkItemData, type WorkStatusValue, type WorkTask } from '@shifting/ui/slate';
 import { useDeleteTask } from './agents/DeleteTasksDialog';
-import { markOpened, pinItems, pinOf, pullPin, refreshRunningTasks, renameTask, runningTaskRoute, taskMenuItems, useAllRunningTasks, useOpenedTasks,
+import { markOpened, pinItems, pinOf, pullPin, refreshRunningTasks, renameTask, taskMenuItems, taskTarget, useAllRunningTasks, useOpenedTasks,
   useRunningTasks, workingMenuItems } from './agents/RunningTasks';
 import { removedFromRunning, standsForPullRequest, taskTree, tasksOnPull, unreadResult, type RunningTask, type TaskNode } from './agents/runningTaskModel';
-import { noteWorkingAccess } from './agents/workingAccess';
 import { errorMessage } from './errorMessage';
 import { openPinned, usePinnedItems, type PinnedItem } from './home/pinned';
 import { pullRequestState, useStoredPullRequest } from './pulls/PullRequestStateIcon';
@@ -30,7 +29,6 @@ import type { PullRequestDto, RecentItemType, RecentRowDto, WorkspaceDto } from 
 import { hostOf, linkItems, RenameField, RowMenu, storedPullUrl, type RowMenuItem } from './WorkRowMenu';
 import { useRepositoryAvatar } from './RepoAvatar';
 import { openFromWorkList } from './workListOpening';
-import { workspaceAgentTaskRoute } from './workspaces/model';
 
 type Mode = 'sections' | 'repo' | 'attention';
 type Density = 'detailed' | 'compact';
@@ -177,9 +175,8 @@ export function WorkList({ workspace, shown = null, onOpenRecent }: {
   const onScreen = (key: string | null) => key !== null && key === shown;
   const pullShown = (repo: string, number: number) => onScreen(`pr:${pullKey(repo, number)}`);
   const openTask = (task: RunningTask) => {
-    noteWorkingAccess(task);
     if (unreadResult(task, opened, Date.now())) markOpened(task);
-    window.location.hash = runningTaskRoute(task);
+    openFromWorkList(taskTarget(task));
   };
   const taskMenu = (node: TaskNode, removable: boolean, pin: PinnedItem | null, pull: Parameters<typeof taskMenuItems>[1]['pull'] = null) =>
     taskMenuItems(node, { pin, pinned: pin !== null && pinnedKeys.has(pin.key), removable,
@@ -223,7 +220,6 @@ export function WorkList({ workspace, shown = null, onOpenRecent }: {
     rows.set(id, {
       label: title,
       open: () => {
-        noteWorkingAccess(lead.task);
         if (mine && unreadResult(lead.task, opened, Date.now())) markOpened(lead.task);
         openFromWorkList({ kind: 'pull', repo, number, workspaceId });
       },
@@ -264,8 +260,6 @@ export function WorkList({ workspace, shown = null, onOpenRecent }: {
     rows.set(id, {
       label: name,
       open: () => {
-        const first = task ?? linked[0];
-        if (first) noteWorkingAccess(first);
         if (task !== undefined && unreadResult(task, opened, Date.now())) markOpened(task);
         openPinned(item);
       },
@@ -309,18 +303,11 @@ export function WorkList({ workspace, shown = null, onOpenRecent }: {
     const title = linked.find(each => each.pullRequestTitle)?.pullRequestTitle ?? row.title;
     rows.set(id, {
       label: title,
-      open: () => {
-        const first = linked[0]?.id ?? linkedTasks[0]?.id ?? taskId;
-        if (first) noteWorkingAccess({ id: first });
-        onOpenRecent(row);
-      },
+      open: () => onOpenRecent(row),
       menu: focusMenu(item, (each, workspaceId) => act(() => archiveTask(each, workspaceId)), deletion.request),
     });
     const others = extra.map((link): WorkTask => {
-      rows.set(`task:${link.id}`, { label: link.title, menu: [], open: () => {
-        noteWorkingAccess(link);
-        window.location.hash = workspaceAgentTaskRoute(link.workspaceId, link.id);
-      } });
+      rows.set(`task:${link.id}`, { label: link.title, menu: [], open: () => openFromWorkList({ kind: 'task', workspaceId: link.workspaceId, taskId: link.id }) });
       return { id: `task:${link.id}`, kind: 'code', title: link.title, selected: onScreen(`task:${link.id}`) };
     });
     const trees = taskTree(linked);
