@@ -55,9 +55,7 @@
 
 .upfront__spacer { flex: 1; }
 
-/* Keep Decide steady as the next preview comes and goes. The other tabs have no preview. */
-.upfront__stack { position: relative; min-width: 0; margin-top: var(--space-3); container: upfront-stack / inline-size; }
-.upfront__stack:has(> .is-decide) { padding-top: calc(var(--space-8) + var(--space-3)); }
+.upfront__stack { min-width: 0; margin-top: var(--space-3); container: upfront-stack / inline-size; }
 /* On Home the tabs sit in the top row, so the stack leads the section. */
 .upfront__stack:first-child { margin-top: 0; }
 
@@ -339,13 +337,12 @@
 /* Under a card Decide for me answered: Wrong, or that the user marked it so. */
 .upfront-detail__wrong { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-3) var(--card-pad-y) var(--space-9); color: var(--muted-foreground); font-size: var(--font-size-sm); }
 
-/* The next decision, one bordered row above the frame: what it is, its title, where it stands; a click steps to it. */
+/* The next decision, one bordered row above the frame: what it is, its title, where it stands; a click steps to it. With no next one, the frame starts here. */
 .upfront-next {
-  position: absolute;
-  inset: 0 0 auto;
   display: flex;
   width: 100%;
   height: var(--space-8);
+  margin: 0 0 var(--space-3);
   box-sizing: border-box;
   align-items: center;
   gap: var(--space-2-5);

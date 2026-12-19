@@ -3513,8 +3513,9 @@ function realLengthViews(): { work: WorkItem[]; recap: RecapDto; lately: LatelyD
 }
 
 /**
- * Decide keeps its place with several cards, one or none. Other tabs start where its preview was. Each card is as tall as what it
- * holds. A card's actions end at the frame's bottom, and the buttons beside the tabs step through the cards both ways.
+ * Decide keeps its place as its cards change. With one card or none there is no preview, so the frame starts where the preview was, as on
+ * the other tabs. Each card is as tall as what it holds. A card's actions end at the frame's bottom, and the buttons beside the tabs step
+ * through the cards both ways.
  */
 async function keepsTheCardFrameInPlace(): Promise<void> {
   const view = upFrontFixture({ question: false, waiting: [QUEUE_REVIEW, QUEUE_MERGE, QUEUE_CHANGES], ...realLengthViews() });
@@ -3598,11 +3599,12 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
 
     view.queue([QUEUE_REVIEW]);
     await settle();
-    assert(box() === first && view.host.querySelector('.upfront-next') === null && view.host.querySelector('[aria-label="Next card"]') === null,
-      `With one card the preview goes away and nothing moves: ${box()}`);
+    const alone = JSON.stringify([preview.top, bounds.left, bounds.width].map(Math.round));
+    assert(box() === alone && view.host.querySelector('.upfront-next') === null && view.host.querySelector('[aria-label="Next card"]') === null,
+      `With one card the preview goes away and the frame takes its place: ${box()}, expected ${alone}`);
     view.queue([]);
     await settle();
-    assert(box() === first, `With nothing to decide the frame stays: ${box()}, was ${first}`);
+    assert(box() === alone, `With nothing to decide the frame stays: ${box()}, was ${alone}`);
   }
   finally { view.dispose(); forgetCached('seed:lately'); }
 }
