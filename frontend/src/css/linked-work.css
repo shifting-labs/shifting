@@ -11,8 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-.linked-work-list { width: 100%; box-sizing: border-box; max-width: 960px; margin: var(--space-5) auto; padding: 0 var(--space-6); font-size: var(--ui-font-size); }
-.linked-work-list h3 { text-transform: none; letter-spacing: normal; font-size: var(--font-size-sm); font-weight: 600; margin: var(--space-6) 0 var(--space-2-5); }
+.linked-work-list { width: 100%; box-sizing: border-box; max-width: 960px; margin: var(--space-4) auto; padding: 0 var(--space-6); font-size: var(--ui-font-size); }
+.linked-work-list h3 { text-transform: none; letter-spacing: normal; font-size: var(--font-size-sm); font-weight: 600; margin: var(--space-4) 0 var(--space-2); }
 .linked-work-list h3 span { color: var(--muted-foreground); font-weight: 400; margin-left: var(--space-1); }
 .linked-work-entry { margin-bottom: var(--space-4); }
 .linked-work-source { font-size: var(--font-size-sm); color: var(--muted-foreground); margin-bottom: var(--space-1-5); }

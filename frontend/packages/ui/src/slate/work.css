@@ -27,7 +27,7 @@
 .slate-wnav-filter svg { width: 14px; height: 14px; flex-shrink: 0; }
 .slate-wnav-filter input { min-width: 0; flex: 1; border: 0; outline: none; background: none; color: var(--foreground); font: inherit; font-size: 13px; }
 .slate-wnav-filter input::placeholder { color: var(--muted-foreground); }
-.slate-wnav-body { display: grid; align-content: start; gap: var(--space-3-5); padding: var(--space-0-5) var(--space-2) var(--space-4); overflow: auto; }
+.slate-wnav-body { display: grid; align-content: start; gap: var(--space-2-5); padding: var(--space-0-5) var(--space-2) var(--space-4); overflow: auto; }
 .slate-wnav-ghead { display: flex; width: 100%; height: 26px; align-items: center; gap: var(--space-1-5); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-sm); outline: none;
   background: none; color: var(--muted-foreground); font: inherit; font-size: var(--font-size-sm); font-weight: var(--font-weight-regular); text-align: left; cursor: pointer; }
 .slate-wnav-ghead:hover { color: var(--foreground); }
@@ -35,7 +35,7 @@
 .slate-wnav-gcount { font-variant-numeric: tabular-nums; }
 .slate-wnav-gchev { width: 14px; height: 14px; flex-shrink: 0; transition: transform .15s ease-out; }
 .slate-wnav-ghead[aria-expanded='false'] .slate-wnav-gchev { transform: rotate(-90deg); }
-.slate-wnav-list { display: grid; gap: var(--space-1-5); margin: var(--space-0-5) 0 0; padding: 0; list-style: none; }
+.slate-wnav-list { display: grid; gap: var(--space-0-5); margin: var(--space-0-5) 0 0; padding: 0; list-style: none; }
 .slate-wnav[data-density='compact'] .slate-wnav-list { gap: 0; }
 .slate-wnav-empty { margin: var(--space-1-5) var(--space-2); color: var(--muted-foreground); font-size: 13px; }
 

@@ -128,7 +128,7 @@
   justify-content: center; }
 .rcp-close:hover { background: var(--control-hover); color: var(--foreground); }
 
-.rcp-drawer-label { margin-top: var(--space-5); }
+.rcp-drawer-label { margin-top: var(--space-4); }
 .rcp-drawer-label:first-child { margin-top: 0; }
 
 .rcp-drawer-error { margin-bottom: var(--space-2-5); font-size: var(--font-size-sm); color: var(--destructive); overflow-wrap: anywhere; }

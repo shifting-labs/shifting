@@ -78,7 +78,7 @@
 .group-row > [popover] { position: fixed; inset: auto; margin: 0; position-anchor: --group-row; top: anchor(top); left: calc(anchor(right) + var(--space-1-5)); position-try-fallbacks: flip-block; }
 
 /* The web home's groups: a card each, then New group. */
-.web-groups { margin-bottom: var(--space-7); }
+.web-groups { margin-bottom: var(--space-4); }
 .web-groups__count { margin-right: auto; color: var(--muted-foreground); font-size: var(--font-size-sm); }
 .web-groups__cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-3); margin-top: var(--space-3); }
 .web-groups__slot { position: relative; display: flex; }

@@ -1,11 +1,11 @@
 /* Settings → Slack: the workspaces by where their Slack page is, then the picked workspace's DMs, team mentions and channels. */
 
-.sgs { container-type: inline-size; margin-bottom: var(--space-6); }
+.sgs { container-type: inline-size; margin-bottom: var(--space-4); }
 .sgs :is(h2, h3) { margin: 0; font-size: var(--ui-font-size); font-weight: var(--font-weight-semibold); }
 .sgs p { margin: 0; }
 .sgs .setw-section-note { flex-basis: 100%; }
 .sgs .setw-error { margin-bottom: var(--space-3); }
-.sgs-body { display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+.sgs-body { display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: var(--space-4) var(--space-6); align-items: start; }
 /* In the Settings column the channels need the width, so the workspaces go above them. */
 @container (max-width: 1000px) { .sgs-body { grid-template-columns: minmax(0, 1fr); } }
 .sgs-workspaces, .sgs-detail { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }

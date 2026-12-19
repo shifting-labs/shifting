@@ -266,7 +266,7 @@
   font-size: var(--font-size-sm); line-height: 18px; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .cir-tag:hover { background: var(--accent); }
 .cir-person__circles > .cir-menu { z-index: 5; top: calc(100% + var(--space-1)); left: 0; width: min(300px, 100%); }
-.cir-label { display: flex; align-items: baseline; gap: var(--space-2); margin-top: var(--space-5); color: var(--foreground); font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); }
+.cir-label { display: flex; align-items: baseline; gap: var(--space-2); margin-top: var(--space-4); color: var(--foreground); font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); }
 .cir-label__note { color: var(--muted-foreground); font-size: var(--font-size-sm); font-weight: var(--font-weight-regular); }
 .cir-label--row { align-items: center; }
 .cir-label--row .cir-link { letter-spacing: normal; text-transform: none; }

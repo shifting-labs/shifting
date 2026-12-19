@@ -30,7 +30,7 @@
 
 /* Newest at the bottom: column-reverse keeps the last answer in view. */
 .ask-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column-reverse; }
-.ask-in { width: 100%; max-width: 760px; margin: 0 auto auto; display: flex; flex-direction: column; gap: var(--space-5); padding: var(--space-4); }
+.ask-in { width: 100%; max-width: 760px; margin: 0 auto auto; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); }
 .ask-history { gap: var(--space-2-5); }
 .ask-history > .web-choices { align-self: flex-start; }
 .ask-hello { display: flex; flex-direction: column; gap: var(--space-1); padding-top: var(--space-1); }
@@ -47,7 +47,7 @@
 .ask-intro__row { display: flex; gap: var(--space-2-5); }
 .ask-intro__row > svg { flex: none; margin-top: var(--space-0-5); color: var(--muted-foreground); }
 
-.ask-talk { display: flex; flex-direction: column; gap: var(--space-5); }
+.ask-talk { display: flex; flex-direction: column; gap: var(--space-3); }
 .ask-question { align-self: flex-end; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-1-5); max-width: 90%; }
 .ask-qchips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); }
 .ask-mini { display: inline-flex; align-items: center; gap: var(--space-1); max-width: 180px; height: 22px; padding: 0 var(--space-2) 0 var(--space-1); border: 1px solid var(--border); border-radius: var(--radius-full);

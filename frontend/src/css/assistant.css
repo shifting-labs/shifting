@@ -1700,7 +1700,7 @@
 .agt-send > svg { display: block; margin: auto; }
 
 /* In Home's window or card the conversation reads as the design's: the user's words in a bubble on the right, each turn of the Assistant's
-   beside a sparkle tile, 20px between them, and no times. */
+   beside a sparkle tile, 12px between them, and no times. */
 :is(.ask-bar, .home-chat, .assistant-page) .assistant-talk { display: contents; }
 :is(.ask-bar, .home-chat, .assistant-page) .assistant-time { display: none; }
 
@@ -1797,7 +1797,7 @@
 .assistant-page__body { display: flex; min-height: 0; flex: 1; }
 .assistant-page__main { display: flex; min-width: 0; flex: 1; flex-direction: column; }
 .assistant-page__scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; }
-.assistant-page__log { display: flex; max-width: calc(760px + 2 * var(--space-6)); flex-direction: column; gap: var(--space-5); margin: 0 auto; padding: var(--space-6) var(--space-6) var(--space-4); }
+.assistant-page__log { display: flex; max-width: calc(760px + 2 * var(--space-6)); flex-direction: column; gap: var(--space-3); margin: 0 auto; padding: var(--space-4) var(--space-6); }
 .assistant-page__foot { flex: none; padding: var(--space-2) var(--space-6) var(--space-4); }
 .assistant-page__foot .agt-compose { max-width: 760px; margin: 0 auto; }
 .assistant-page__first { display: grid; justify-items: center; gap: var(--space-3); padding: var(--space-6) 0; }

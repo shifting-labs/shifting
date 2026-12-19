@@ -96,7 +96,7 @@
 /* ── Needs attention ─────────────────────────────────────────────
    A header with the source tabs over one box of rows (the shared rows in cards.css). */
 .atn-section.is-workspace {
-  margin-top: var(--space-5);
+  margin-top: var(--space-4);
 }
 
 /* How an approved pull request's checks stand, in their colour. */

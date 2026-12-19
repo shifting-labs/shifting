@@ -1123,7 +1123,7 @@
 
 .agt-skeleton__bar.is-1 {
   width: 46%;
-  margin: var(--space-5) 0 0 auto;
+  margin: var(--space-3) 0 0 auto;
 }
 
 .agt-skeleton__bar.is-2 {
@@ -1514,7 +1514,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin-top: var(--space-5);
+  margin-top: var(--space-3);
   width: 100%;
   text-align: left;
   border: 0;
@@ -1558,7 +1558,7 @@
   align-items: center;
   gap: var(--space-2);
   min-height: 28px;
-  margin-top: var(--space-5);
+  margin-top: var(--space-3);
   color: var(--muted-foreground);
   font-size: var(--ui-font-size);
   line-height: 1.6;
@@ -3117,11 +3117,6 @@
   display: none;
 }
 
-/* Today's cards stand further apart from the older rows than the row groups do from each other. */
-.agt-day.is-today {
-  margin-bottom: var(--space-2);
-}
-
 .agt-day__head {
   display: flex;
   align-items: baseline;
@@ -3544,11 +3539,11 @@ button.agt-item-source:focus-visible { outline: 2px solid var(--ring); outline-o
   box-sizing: border-box;
   width: var(--agt-today-width);
   /* Match the page's top gutter, heading and section gap. */
-  padding: calc(var(--space-6) + var(--space-8) + var(--space-5)) var(--space-4) var(--space-5) 0;
+  padding: calc(var(--space-6) + var(--space-8) + var(--space-4)) var(--space-4) var(--space-5) 0;
 }
 
 .agt-page > .today--card {
-  margin-top: var(--space-5);
+  margin-top: var(--space-4);
 }
 
 /* Folded, Today is one icon level with the heading, still in view while the page scrolls. */
@@ -3611,7 +3606,7 @@ button.agt-item-source:focus-visible { outline: 2px solid var(--ring); outline-o
 }
 
 .agt-open-tasks {
-  margin-top: var(--space-5);
+  margin-top: var(--space-4);
   text-align: left;
 }
 

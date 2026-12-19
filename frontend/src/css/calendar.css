@@ -135,7 +135,7 @@ button.cal-plan__title:hover { text-decoration: underline; }
 .cal-report__drafted { position: absolute; left: -18px; top: 3px; display: flex; color: var(--cal-text3); }
 .cal-report__p > p + p { margin-top: var(--space-2); }
 .cal-report__bullets { display: flex; flex-direction: column; gap: var(--space-1); padding-left: var(--space-4); list-style: disc; }
-.cal-report__h2 { display: flex; align-items: baseline; gap: var(--space-2); margin: var(--space-5) 0 var(--space-1); }
+.cal-report__h2 { display: flex; align-items: baseline; gap: var(--space-2); margin: var(--space-4) 0 var(--space-1); }
 .cal-report__h2 > span:first-child { font-size: var(--ui-font-size); line-height: 20px; font-weight: 500; color: var(--foreground); }
 .cal-report__count { font-size: var(--font-size-sm); color: var(--cal-text3); }
 .cal-report__li { display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: var(--space-1); padding: var(--space-1) 0; font-size: var(--ui-font-size); line-height: 19px; color: var(--foreground); overflow-wrap: anywhere; }
@@ -165,7 +165,7 @@ button.cal-plan__title:hover { text-decoration: underline; }
 .cal-small { font-size: var(--font-size-sm); line-height: 16px; }
 
 /* Calendars: the month by what each day finished, then each calendar with its box to show or hide it. */
-.cal-sources { width: 216px; flex: none; display: flex; flex-direction: column; gap: var(--space-5); padding: var(--space-3-5) var(--space-2-5); box-sizing: border-box; overflow-y: auto;
+.cal-sources { width: 216px; flex: none; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-3-5) var(--space-2-5); box-sizing: border-box; overflow-y: auto;
   border-right: 1px solid var(--cal-border); }
 .cal-mini__head { display: flex; align-items: center; justify-content: space-between; padding: 0 0 var(--space-1-5) var(--space-1-5); font-weight: 500; }
 .cal-mini__steps { display: flex; }

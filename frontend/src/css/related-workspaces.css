@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-.related-settings { margin-bottom: var(--space-7); }
+.related-settings { margin-bottom: var(--space-4); }
 .related-card-heading { display: flex; align-items: center; gap: var(--space-2); padding: var(--card-pad-y) var(--space-3-5); background: var(--fill); border-radius: var(--radius-xl) var(--radius-xl) 0 0; border-bottom: 1px solid var(--border); font-size: var(--ui-font-size); }
 .related-card-heading > button { margin-left: auto; }
 .related-settings .setw-card-foot { border-top: 1px solid var(--border); }

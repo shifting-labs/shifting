@@ -107,7 +107,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--card);
-  margin-bottom: var(--space-6);
+  margin-bottom: var(--space-4);
 }
 
 .setw-card:last-child { margin-bottom: 0; }
@@ -824,7 +824,7 @@
 
 /* A note sits close to what it explains; whatever follows starts a new section. */
 :root .setw-page > h1 + .setw-footnote { margin-top: 0; }
-:root .setw-page > :is(.setw-footnote, section) + :is(section, .setw-section) { margin-top: var(--space-6); }
+:root .setw-page > :is(.setw-footnote, section) + :is(section, .setw-section) { margin-top: var(--space-4); }
 
 /* ── Card and rows ────────────────────────────────────────────────────────── */
 
@@ -1241,7 +1241,7 @@
 :root .setw-menu-divider { margin: var(--space-1) calc(-1 * var(--space-1)); background: var(--border); }
 
 /* Profile: who you are, a card of what Shifting is signed in to as you, then your devices. Each row opens its settings page. */
-.profile-me { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); margin-bottom: var(--space-6); }
+.profile-me { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); margin-bottom: var(--space-4); }
 .profile-me__blank { display: grid; width: 64px; height: 64px; flex: none; place-items: center; border-radius: var(--radius-full); background: var(--muted); color: var(--muted-foreground); }
 .profile-me__text { flex: 1 1 200px; min-width: 0; }
 .profile-me__name { font-size: var(--font-size-xl); font-weight: var(--font-weight-semibold); line-height: 24px; overflow-wrap: anywhere; }

@@ -337,7 +337,7 @@
 .cpt-ci {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--space-4);
 }
 
 /* The stage rail: a ring per stage, filled once done, joined by a line. */

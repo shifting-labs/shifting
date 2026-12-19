@@ -713,10 +713,9 @@
 /* An issue's state, the size and shape of Slate's StateBadge. */
 .pr-state { display: inline-flex; height: 32px; flex: none; align-items: center; gap: var(--space-1); border-radius: var(--radius-full); background: var(--success); color: var(--success-foreground); padding: 0 var(--space-3); font-size: var(--ui-font-size); font-weight: 500; line-height: 1; white-space: nowrap; }
 /* The chips under the rule are taller than their words, so the gaps beside them are smaller to look the same as the one above it. */
-.pr-overview__rule { height: 1px; margin: var(--space-3) 0 var(--space-1); background: var(--border); }
+.pr-overview__rule { height: 1px; margin: var(--space-2-5) 0 var(--space-0-5); background: var(--border); }
 
-.pr-meta { position: relative; z-index: 4; display: flex; min-height: 34px; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-4); }
-.pull-request-overview .pr-meta { margin-bottom: var(--space-5); }
+.pr-meta { position: relative; z-index: 4; display: flex; min-height: 34px; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-1); }
 .pr-meta__picker { position: relative; }
 .pr-meta__chip,
 .pr-meta > span { display: inline-flex; min-height: 31px; align-items: center; gap: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-full); background: var(--muted); color: var(--foreground); padding: var(--space-1) var(--space-3); font-family: inherit; font-size: var(--font-size-sm); line-height: inherit; box-shadow: var(--shadow-xs); }
@@ -754,15 +753,15 @@
 .pr-people-picker__error { padding: var(--space-2) var(--space-3); color: var(--destructive); font-size: var(--ui-font-size); }
 .pr-meta__error { flex: 1 0 100%; border: 1px solid color-mix(in oklab, var(--destructive) 40%, transparent); border-radius: var(--radius-md); background: var(--destructive-subtle); color: var(--destructive); padding: var(--space-2) var(--space-3); font-size: var(--ui-font-size); }
 .pr-unavailable { margin: calc(-1 * var(--space-2)) 0 var(--space-4); background: var(--warning-subtle); color: var(--warning-text); padding: var(--space-2) var(--space-3); font-size: var(--ui-font-size); }
-/* Slate's AI summary Card, 24px from the reviewers row above and the description below. */
-.pr-ai-summary { margin: var(--space-6) 0; padding: var(--card-pad-y) var(--space-6); border: 1px solid var(--border); border-radius: var(--radius-xl);
+/* Slate's AI summary Card, as close to the reviewers row and the description as the timeline's cards are to each other. */
+.pr-ai-summary { margin: 0 0 var(--space-3); padding: var(--card-pad-y) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-xl);
   background: var(--card); box-shadow: var(--shadow-sm); }
 .pr-ai-summary header { display: flex; align-items: center; gap: var(--space-2); color: var(--foreground); font-size: var(--ui-font-size); font-weight: var(--font-weight-semibold); line-height: 20px; }
 .pr-ai-summary header svg { width: 16px; height: 16px; flex: none; color: var(--brand-text); }
 .pr-ai-summary time { margin-left: auto; color: var(--muted-foreground); font-size: var(--font-size-sm); font-weight: var(--font-weight-regular); }
-.pr-ai-summary p { margin: var(--space-3) 0 0; color: var(--foreground); font-size: var(--ui-font-size); line-height: 24px; text-wrap: pretty; }
+.pr-ai-summary p { margin: var(--space-1-5) 0 0; color: var(--foreground); font-size: var(--ui-font-size); line-height: 22px; text-wrap: pretty; }
 
-.pr-timeline { position: relative; display: flex; flex-direction: column; gap: var(--space-2-5); }
+.pr-timeline { position: relative; display: flex; flex-direction: column; gap: var(--space-3); }
 .pr-timeline::before { position: absolute; z-index: 0; top: 26px; bottom: var(--space-5); left: 30px; width: 1px; background: var(--border); content: ''; }
 .pr-timeline > * { position: relative; z-index: 1; }
 .pr-card,
@@ -1111,7 +1110,7 @@
   .pr-skeleton__button { animation: none; }
 }
 
-.pr-composer { margin-top: var(--space-5); }
+.pr-composer { margin-top: var(--space-3); }
 .pr-composer > header { display: flex; min-height: 36px; align-items: center; border-bottom: 1px solid var(--border); background: var(--fill); padding: var(--space-1) var(--space-2); }
 .pr-composer__input { position: relative; }
 .pr-composer textarea { width: 100%; min-height: 150px; max-height: 60vh; field-sizing: content; resize: vertical; border: 0; outline: 0; color: var(--foreground); padding: var(--space-3-5) var(--space-4); font: inherit; font-size: var(--ui-font-size); }
@@ -1385,7 +1384,7 @@
    same row; then the state line, which names who merges what into where, and where the work came from. */
 .pr-title__number { color: var(--muted-foreground); font-weight: var(--font-weight-regular); }
 .pr-overview__actions { display: flex; min-height: var(--control-height); flex: none; align-items: center; gap: var(--space-2); }
-.pr-overview__state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-3); color: var(--muted-foreground); font-size: var(--ui-font-size); }
+.pr-overview__state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5) var(--space-2); margin-top: var(--space-2); color: var(--muted-foreground); font-size: var(--ui-font-size); }
 .pr-overview__state code { max-width: 440px; overflow: hidden; border-radius: var(--radius-md); background: var(--muted); color: var(--foreground); padding: var(--space-0-5) var(--space-1-5);
   font-family: var(--font-mono); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 /* The head branch keeps its copy button beside it; a long name clips at its start, so its distinctive end stays in view. */
@@ -1393,7 +1392,7 @@
 .pr-overview__head code { min-width: 0; direction: rtl; }
 .pr-overview__head > button { display: grid; width: 26px; height: 26px; flex: none; place-items: center; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); }
 .pr-overview__head > button:hover { background: var(--accent); }
-.pr-overview__lineage { margin-top: var(--space-5); }
+.pr-overview__lineage { margin-top: var(--space-3); }
 /* Where the title would be squeezed beside its actions, the actions take their own line under it. */
 @container pr-header (max-width: 760px) {
   .pull-request-overview .pr-overview__title { flex-wrap: wrap; }
@@ -1441,7 +1440,7 @@
 /* ── Reviewers, assignees and labels ──────────────────────────────────────── */
 
 /* Each divider sits left of its group, so the clip hides it where the group starts a line. The open sides leave room for the pickers. */
-:root .pr-meta { gap: var(--space-1) var(--space-6); margin-bottom: var(--space-1); clip-path: inset(-8px -100vw -100vh -8px); }
+:root .pr-meta { gap: var(--space-1) var(--space-6); clip-path: inset(-8px -100vw -100vh -8px); }
 :root .pr-meta__picker + .pr-meta__picker::before {
   position: absolute;
   top: 50%;
@@ -1481,7 +1480,6 @@
 
 /* ── Cards and their menus ────────────────────────────────────────────────── */
 
-:root .pr-timeline { gap: var(--space-4); }
 :root .pr-timeline::before { background: var(--border); }
 :root :is(.pr-card, .pr-composer, .lrc, .merge-box) {
   border-color: var(--border);
@@ -1584,7 +1582,6 @@
 :root .pr-composer > footer button:last-child:hover:not(:disabled) { background: color-mix(in oklab, var(--secondary) 80%, transparent); }
 :root :is(.pr-composer > footer button, .pr-description-editor__actions button, .pr-people-picker__actions button, .sh-btn):disabled { opacity: 0.5; }
 
-:root .pr-composer { margin-top: var(--space-4); }
 :root .pr-composer > header { gap: var(--space-1); border-color: var(--border); background: var(--card-band); padding: var(--space-0-5) var(--space-3); }
 :root .pr-composer textarea { background: transparent; padding: var(--space-4); font-size: var(--ui-font-size); line-height: 20px; }
 :root .pr-composer textarea:focus-visible { outline: 0; }

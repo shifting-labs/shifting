@@ -199,7 +199,7 @@ button.jira-detail__crumb:hover { color: var(--foreground); text-decoration: und
 .jira-transition-form .jira-notice { margin: 0; }
 .jira-form-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
 .jira-detail__body { flex: 1; min-height: 0; display: flex; }
-.jira-detail__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-5); padding: var(--space-4) var(--space-6) var(--space-6); overflow: auto; overscroll-behavior: contain; }
+.jira-detail__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4) var(--space-6) var(--space-6); overflow: auto; overscroll-behavior: contain; }
 .jira-detail__main > * { flex: none; min-width: 0; }
 .jira-detail__main > .jira-notice { margin: 0; }
 .jira-detail h3 { margin: 0 0 var(--space-2-5); font-size: var(--ui-font-size); font-weight: 600; }
@@ -274,7 +274,7 @@ textarea.jira-field { width: 100%; height: auto; min-height: calc(4lh + 14px); m
 .jira-reply-form__foot .jira-btn { height: 26px; }
 
 /* The fields rail. */
-.jira-side { flex: none; display: flex; flex-direction: column; gap: var(--space-5); width: 320px; padding: var(--space-5); border-left: 1px solid var(--border); box-sizing: border-box; background: var(--fill); overflow: auto; overscroll-behavior: contain; }
+.jira-side { flex: none; display: flex; flex-direction: column; gap: var(--space-4); width: 320px; padding: var(--space-4) var(--space-5); border-left: 1px solid var(--border); box-sizing: border-box; background: var(--fill); overflow: auto; overscroll-behavior: contain; }
 .jira-side__head { display: flex; align-items: center; margin-bottom: var(--space-3); }
 .jira-detail .jira-side__head h3 { margin: 0; color: var(--muted-foreground); font-size: var(--font-size-sm); font-weight: 600; letter-spacing: normal; text-transform: none; }
 .jira-side__head .jira-add { height: 24px; margin-right: calc(-1 * var(--space-1-5)); padding: 0 var(--space-1-5); }
