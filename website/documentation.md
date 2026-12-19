@@ -529,18 +529,21 @@ uses your model allowance.
    of the window; drag the grip on its top edge to move it off what you want to
    see, and double-click the grip to put it back. What the page shows goes
    along as a chip; click its **×** to leave it out.
-2. Type, and the bar offers what **Enter** will do: **Just answer**, **New
-   task**, or on a task's page **This task**, which sends your words straight
-   into that task. **↑↓** picks another, and **⌘Enter** always just answers.
-   **Tab** shows the task before it starts: your words and the Assistant's
-   notes, both yours to edit, then **Start task**.
-3. To be exact, point instead of describing: press **⌘J** again, and a letter
-   shows on each thing you can pick, such as the pull request, a file or lines
-   you picked in its changes, a failing check, a comment, a finding, a Decide
-   card, or the task. Type the letter or click the thing, then choose what to do
-   with it, or type your own words after its choice. Text you select before
-   ⌘J is picked at once. The Assistant reads what you pick as information,
-   never as your request.
+2. Type, and one of the buttons in the box lights up: that is what **Enter**
+   does. **New task** starts one on your words, **Just answer** starts nothing,
+   and on a task's page **This task** sends your words straight into that task.
+   Click another button to do that instead, or press **⌘Enter** to just get an
+   answer. **Draft first**, or **Tab**, shows the task before it starts: your
+   words and the Assistant's notes, both yours to edit, then **Start task**.
+   **+** adds a pull request, issue, ticket or work item to your words. Under
+   the box, choose the repository a task starts in, and the model.
+3. To be exact, point instead of describing: press **⌘J** again or click **Point
+   at the page**, and a letter shows on each thing you can pick, such as the
+   pull request, a file or lines you picked in its changes, a failing check, a
+   comment, a finding, a Decide card, or the task. Type the letter or click the
+   thing, then choose what to do with it, or type your own words after its
+   choice. Text you select before ⌘J is picked at once. The Assistant reads what
+   you pick as information, never as your request.
 
 With [Google Workspace connected](#gmail-and-google-calendar), ask “Do I have
 meetings today?” from any app page. The Assistant checks the calendars you
@@ -548,11 +551,12 @@ keep shown in **Calendar**. You can follow up with “What about tomorrow?”
 To arrange or move a meeting, start your message with `@Calendar` or ask from
 the Calendar page.
 
-The answer opens under the bar, with a box for a follow-up and **Open
-conversation**. **Esc** puts it away and keeps the conversation. An empty bar
-lists your three newest conversations and **All conversations**, and words you
-type also match past conversations, so you can go on in one. Keep typing while
-it answers: your messages wait in order, and **Stop this reply** stops the
+The answer opens in the bar, with a line for a follow-up and **Open
+conversation**. **New question**, or **Esc** in that line, brings the box back;
+**Esc** again puts the bar away. The conversation is kept. An empty box lists
+your three newest conversations and **All conversations**, and words you type
+also match past conversations, so **↓** and **Enter** go on in one. Keep typing
+while it answers: your messages wait in order, and **Stop this reply** stops the
 reply and the messages waiting behind it.
 
 Tasks at work show as pills beside the bar: **Working**, **Waiting on you**, or
@@ -639,6 +643,9 @@ shows what changed.
 ### Ask about a card
 
 Home's message box asks about the card above it, as its **About** tag says.
+**+** adds a pull request, issue, ticket or work item to your words. Under the
+box are how far a new task goes on its own and the model that answers; both
+change the same choices in **Settings → Agents**.
 
 1. Choose who answers: the **Assistant**, or the card's **Reviewer** or
    **Dev agent** where it has one.
@@ -979,6 +986,10 @@ provider, model and effort that start one on your own pull request.
 
 **Post now** and **Reply** publish at once; **Add to review** keeps comments
 pending until you submit.
+
+A comment or reply starts as one line and grows as you type. Its right end has
+**Formatting**, for buttons such as bold and code, and **Preview**; click
+**Preview** again to go on writing.
 
 To update **Reviewers** or **Assignees**, search and select each person (or
 reviewer team), then choose **Save changes** to apply the selection together.
@@ -1333,20 +1344,22 @@ read your signed-in pages.
 
 **Ask** in the toolbar, or **⇧⌘A**, opens a column beside the page; the page
 stays live and narrows. Ask about the page you are on: **This page** sends its
-address, title and text when you send the question. Remove that chip and only the
-address goes. Text you selected, or picked with **Ask about this** on the
-right-click menu, goes as a quote. Type **@** or choose **Add pages** to ask about
-up to five open pages at once. Sign-in pages are never read, and a PDF or a page
-that didn't load sends only its address; a very long page sends its first part.
-Answers come from the Assistant, in the same conversations as **⌘J**, and say
-what they read. Each page keeps its own conversation: Ask stays open as you move
-to another page and shows that page's conversation instead. Under an answer,
-**Open owner/repo#123** opens a pull request it names, **Start a task with this**
-drafts a task, and **Copy** copies it. Because a
-page's words could ask for things, the Assistant only reads and answers in a
-conversation about pages; acting is your click. Ask answers with the **Browser**
-model in **Settings → Models**, which follows Development until you choose
-another. In a narrow window Ask takes the page area, with **Back to page**.
+address, title and text when you send the question. Remove that chip and only
+the address goes. Text you selected, or picked with **Ask about this** on the
+right-click menu, goes as a quote. Type **@** or choose **Add pages** to ask
+about up to five open pages at once. Sign-in pages are never read, and a PDF or
+a page that didn't load sends only its address; a very long page sends its first
+part. Answers come from the Assistant, in the same conversations as **⌘J**, and
+say what they read. Each page keeps its own conversation: Ask stays open as you
+move to another page and shows that page's conversation instead. Under an
+answer, **Open owner/repo#123** opens a pull request it names, **Start a task
+with this** drafts a task, and **Copy** copies it. Because a page's words could
+ask for things, the Assistant only reads and answers in a conversation about
+pages; acting is your click. **Start a task** under the box starts one from your
+question and the page's address instead of asking. The model beside it is the
+**Browser** model in **Settings → Models**, which follows Development until you
+choose another. In a narrow window Ask takes the page area, with **Back to
+page**.
 
 On a Jira ticket, **Jira DEMO-7** shows which connected account Ask can use.
 Remove that chip to use just the page. The chip appears for a ticket link
@@ -1550,18 +1563,18 @@ is unavailable through gateway accounts.
 
 ## Start an agent task
 
-1. Open **Tasks → + New task** and check the selected agent and model.
-2. Describe the outcome and how to check it.
-3. Check **Automation**, then **Send**. The task gets its own branch and
-   working copy.
+1. Open **Tasks → + New task** and describe the outcome and how to check it.
+2. Under the box, check the repository, the automation, the agent and the model.
+   Another repository takes your words to its own new task.
+3. Press **Send**. The task gets its own branch and working copy.
 
 Tasks and Home share the agent, model, effort and automation level from
 your last successful start in this workspace on this device. The composer
 also restores **Fast mode** when the selected model still offers it.
-**Reset to default** in **Automation** returns to the level in Settings.
+**Reset to default** in the automation list returns to the level in Settings.
 Select MCP servers and attach files separately for each task.
 
-Choose **Backport** above the composer, or type **@backport** followed by a
+Choose **Backport** in the composer, or type **@backport** followed by a
 space. The picker lists 20 items at a time; scroll down for more. It lists
 recently merged PRs of this repository's upstream in its repo line, or of this
 repository at the top of the line. Type a word of a title, or a number, to
@@ -1599,9 +1612,9 @@ automation setting decides how far it goes. Leave **Auto-merge** off for these
 tasks: review and confirm the change yourself before it merges, so the
 contribution is your work, not only the agent's.
 
-**Steer** adds guidance, **Run next** queues a message, and **Stop this turn**
-interrupts. Check **Changes** and the tests before **Mark complete** in the
-title menu.
+While a task works, **Steer** adds guidance to the turn, **Run next** lines up
+your words for the one after, and **Stop** interrupts. Check **Changes** and the
+tests before **Mark complete** in the title menu.
 
 Idle tasks with no local changes move to **Tasks → Archived** automatically.
 The wait is 7 idle days with no pull request, 14 idle days with an open pull
@@ -1688,8 +1701,9 @@ To keep an older task in the work list, pin it from its menu, its title menu or
 
 ## Deliver changes and repair CI
 
-The composer’s automation chip sets how far Shifting takes a new task on its own,
-between your messages. Each step includes the ones before it:
+The icons under the composer show how far Shifting takes a new task on its own,
+between your messages. Click them for the list of steps and pick the last one it
+should do. Each step includes the ones before it:
 
 - **Auto-Draft PR:** commits on the task’s branch, pushes and opens a draft PR.
   Every task goes at least this far.
