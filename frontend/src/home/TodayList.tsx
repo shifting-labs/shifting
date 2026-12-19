@@ -64,9 +64,12 @@ const STARTS: readonly AgendaTargetDto['kind'][] = ['WORK', 'ISSUE', 'JIRA'];
  * Starts the agent review of a pick's pull request, as the pull request's own Review does: a new review, or the open one, which runs again
  * on commits pushed since its last run.
  */
-async function reviewPull(workspaceId: string, repo: string, number: number): Promise<AgentReviewDto> {
-  const review = await window.bridge.startAgentReview(workspaceId, repo, number);
-  return !reviewRunning(review) && reviewStatus(review).status === 'newcommits' ? window.bridge.updateAgentReview(review.id) : review;
+export async function reviewPull(workspaceId: string, repo: string, number: number, focus?: string): Promise<AgentReviewDto> {
+  // Without the user's words both calls are exactly what Review sends anywhere else.
+  const review = await (focus === undefined ? window.bridge.startAgentReview(workspaceId, repo, number)
+    : window.bridge.startAgentReview(workspaceId, repo, number, undefined, undefined, focus));
+  if (reviewRunning(review) || reviewStatus(review).status !== 'newcommits') return review;
+  return focus === undefined ? window.bridge.updateAgentReview(review.id) : window.bridge.updateAgentReview(review.id, focus);
 }
 
 const reviewTarget = (workspaceId: string, id: string): AgendaTargetDto => ({ kind: 'REVIEW', workspaceId, repo: null, number: null, id, connectionId: null, cloudId: null });
@@ -276,12 +279,12 @@ export function usePickStep(item: AgendaItemDto, key: string, onOpen: (target: A
     void window.bridge.openedPick(item.ref).catch(() => undefined);
     onOpen(item.target);
   };
-  const perform = async (): Promise<void> => {
+  const perform = async (words?: string): Promise<void> => {
     setRefusal(null);
     if (reviews && repo !== null && number !== null && workspaceId !== null) {
       if (reviewId !== null) { onOpen(reviewTarget(workspaceId, reviewId)); return; }
       // A review with nothing new to run opens instead, showing where it stands.
-      const review = await reviewPull(workspaceId, repo, number);
+      const review = await reviewPull(workspaceId, repo, number, words);
       if (reviewRunning(review)) setStarted(review.id);
       else onOpen(reviewTarget(workspaceId, review.id));
       return;
@@ -298,15 +301,20 @@ export function usePickStep(item: AgendaItemDto, key: string, onOpen: (target: A
     setStarting(true);
     void action().catch((cause: unknown) => setRefusal(errorMessage(cause))).finally(() => setStarting(false));
   };
-  const begin = (when: Schedule) => {
+  const [brief, setBrief] = useState<string | undefined>();
+  /** `words` are the user's own for the agent the step starts: the review reads them, and a started task has them after its brief. */
+  const begin = (when: Schedule, words?: string) => {
     setRefusal(null);
-    if (starts) setSchedule(() => when);
-    else when(perform);
+    if (starts) {
+      setBrief(words);
+      setSchedule(() => when);
+    }
+    else when(() => perform(words));
   };
   const dialog = schedule !== null && <StartItemDialog key={item.ref} itemRef={item.ref} title={item.title} onCancel={() => setSchedule(null)}
     onStart={choice => {
       setSchedule(null);
-      schedule(() => onStart(item.ref, choice));
+      schedule(() => brief === undefined ? onStart(item.ref, choice) : onStart(item.ref, choice, undefined, brief));
     }} />;
   return {
     action, opensReview, reviews, reruns, working, state, starting, rerunning, refusal, open, dialog, begin, run: () => begin(immediate),

@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static com.google.common.base.Preconditions.checkArgument;
+import static io.github.shiftinglabs.shifting.core.domain.Checks.checkOptionalText;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
@@ -45,6 +46,9 @@ import static java.util.Objects.requireNonNull;
 @RequestMapping("/api")
 public class AgendaController
 {
+    /** As much as an answer to an agent's question takes. */
+    private static final int MAX_WORDS = 4000;
+
     private final AgendaService agenda;
     private final AgendaRecaps recaps;
     private final AgendaSettings settings;
@@ -79,14 +83,16 @@ public class AgendaController
     @PostMapping("/agenda/today/start")
     public AgendaView start(@RequestBody StartRequest request)
     {
-        return agenda.start(checkText(request.ref(), "ref"), Optional.of(request.choice().toDomain()), request.update());
+        return agenda.start(checkText(request.ref(), "ref"), Optional.of(request.choice().toDomain()), request.update(), request.words());
     }
 
-    public record StartRequest(String ref, Choice choice, boolean update)
+    /** {@code words} are the user's own, added to the task's brief. */
+    public record StartRequest(String ref, Choice choice, boolean update, Optional<String> words)
     {
         public StartRequest
         {
             requireNonNull(choice, "Choose a workspace and agent first");
+            checkOptionalText(words, "words", MAX_WORDS);
         }
     }
 
@@ -118,10 +124,19 @@ public class AgendaController
 
     /** Sends the fix of the user's own pull request in the queue to its development task, on the user's click. */
     @PostMapping("/agenda/today/fix")
-    public AgendaView fix(@RequestBody PickRequest request)
+    public AgendaView fix(@RequestBody FixRequest request)
     {
         checkText(request.ref(), "ref");
-        return fixes.fix(request.ref());
+        return fixes.fix(request.ref(), request.words());
+    }
+
+    /** {@code words} are the user's own, added to what the task is asked to fix. */
+    public record FixRequest(String ref, Optional<String> words)
+    {
+        public FixRequest
+        {
+            checkOptionalText(words, "words", MAX_WORDS);
+        }
     }
 
     /** Holds an item of the queue until tomorrow, a time, the next push to its pull request, or its checks passing. */

@@ -55,6 +55,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
@@ -89,15 +90,15 @@ class TestItemTaskStarter
         ItemTaskStarter.Choice choice = new ItemTaskStarter.Choice("ws", "claude", "opus", Optional.of("medium"), DevelopmentAutomation.DEFAULT,
                 new ItemTaskStarter.ItemSettings(options.sourceId(), options.revision(), options.completionRule(),
                         Optional.of(new PullRequestUpdates(false, true)), Optional.empty()));
-        assertThatThrownBy(() -> starts.startConfigured(ref, choice, id, "start")).hasMessageContaining("no longer watched");
+        assertThatThrownBy(() -> starts.startConfigured(ref, choice, id, "start", Optional.empty())).hasMessageContaining("no longer watched");
         when(workspaces.findById("ws")).thenReturn(Optional.of(mock(Workspace.class, withSettings().mockMaker(MockMakers.INLINE))));
         when(models.get(Optional.of("ws"))).thenReturn(new ModelSettingsService.ModelSettings(ImmutableList.of(), ImmutableList.of(),
                 ImmutableList.of(), ImmutableList.of(), Optional.empty()));
-        assertThatThrownBy(() -> starts.startConfigured(ref, choice, id, "start")).hasMessageContaining("available development agent");
+        assertThatThrownBy(() -> starts.startConfigured(ref, choice, id, "start", Optional.empty())).hasMessageContaining("available development agent");
         verify(jira, never()).assignWorkspace(any(), any(), any(), any());
 
         when(models.get(Optional.of("ws"))).thenReturn(claude());
-        starts.startConfigured(ref, choice, id, "start");
+        starts.startConfigured(ref, choice, id, "start", Optional.empty());
         verify(jira).assignWorkspace("site", "cloud", "7", "ws");
         ArgumentCaptor<InteractiveTaskStart> sent = ArgumentCaptor.forClass(InteractiveTaskStart.class);
         verify(starter).start(sent.capture(), any(), any(), any());
@@ -107,6 +108,12 @@ class TestItemTaskStarter
         assertThat(sent.getValue().defaults().effort()).contains("medium");
         assertThat(sent.getValue().laneId().value()).isEqualTo("claude");
         assertThat(sent.getValue().initialAutomation()).contains(DevelopmentAutomation.DEFAULT);
+        assertThat(sent.getValue().message()).isEqualTo("Implement DEMO-7: Remember filters");
+        // The user's own words from the card follow the item's first message.
+        starts.startConfigured(ref, choice, TaskId.random(), "start with words", Optional.of(" Keep the saved filters "));
+        ArgumentCaptor<InteractiveTaskStart> briefed = ArgumentCaptor.forClass(InteractiveTaskStart.class);
+        verify(starter, times(2)).start(briefed.capture(), any(), any(), any());
+        assertThat(briefed.getValue().message()).isEqualTo("Implement DEMO-7: Remember filters\n\nThe user adds: Keep the saved filters");
 
         InteractiveTaskStart original = sent.getValue();
         InteractiveTaskStart edited = new InteractiveTaskStart(TaskId.random(), "ws", "Keep the existing filters", original.laneId(), original.defaults(), "custom",

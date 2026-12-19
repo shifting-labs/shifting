@@ -12,19 +12,18 @@
  * limitations under the License.
  */
 import { moveTab } from '../tabNavigation';
-import { Button } from '@shifting/ui/slate';
-import Avatar from '../Avatar';
+import { Button, TimelineItem, TimelineQuote } from '@shifting/ui/slate';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlarmClock, ArrowRight, ArrowUpRight, AtSign, Bot, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleArrowRight, CircleCheck, CircleDot, CircleMinus,
-  CirclePause, CircleX, Clock, Eye, EyeOff, FileDiff, FileSearch, FileText, GitMerge, GitPullRequest, GitPullRequestDraft, Hourglass, Info, Link, LoaderCircle,
-  MessageCircleQuestion, MessageSquareReply, MessagesSquare, PackageCheck, RefreshCw, Scale, Send, ShieldAlert, Sparkle, SquareKanban, Sun, TriangleAlert, Undo2, Wrench,
+  CirclePause, CircleX, Clock, Eye, EyeOff, FileDiff, FileSearch, FileText, GitMerge, GitPullRequest, GitPullRequestDraft, Info, Link, ListChecks, ListTodo, LoaderCircle,
+  MessageCircleQuestion, MessageSquareReply, MessagesSquare, PackageCheck, RotateCcw, Scale, Send, ShieldAlert, Sparkle, SquareKanban, Sun, TriangleAlert, Undo2, Wrench,
   type LucideIcon,
 } from 'lucide-react';
 import { useRunningTasks } from '../agents/RunningTasks';
 import type { RunningTask } from '../agents/runningTaskModel';
-import { ActingButtons, ApprovalCard, DeadlineTimer, HoldStatus, NoticeCard, SheetTitle, StatePill, plainLine } from '../assistant/Cards';
+import { AnswerButtons, ApprovalCard, DeadlineTimer, HoldStatus, NoticeCard, StatePill, plainLine, useAnswer } from '../assistant/Cards';
 import { ResultCard, type CardHost } from '../assistant/ResultCards';
 import { decisionOrder, waitingCards, type WaitingCard } from '../assistant/model';
 import { headMoved } from '../assistant/results';
@@ -35,7 +34,7 @@ import { useDigests } from '../assistant/useDigests';
 import { GrowthPage } from '../assistant/Growth';
 import { APPROVAL_NOTICE, noticeLabel, type AppNotice } from '../notices/contracts';
 import type {
-  AgendaCalendarDto, AgendaItemDto, AgendaTargetDto, AssistantFinishedDto, EventReadDto, HoldUntil, HomeDecisionDto, MedalKind, RecapDto, SlackCardDto, WaitingDto,
+  AgendaCalendarDto, AgendaItemDto, AgendaTargetDto, AssistantFinishedDto, EventReadDto, HoldUntil, HomeDecisionDto, MedalKind, RecapDto, SlackCardDto, TimelineEntry, WaitingDto,
 } from '../types';
 import { pollVisible } from '../ide/pollVisible';
 import { useNow } from '../useNow';
@@ -43,17 +42,17 @@ import { isOwnWork, type WorkItem } from './work';
 import type { AttentionItem } from './attention';
 import { useAsk, useCardAsk } from './askInCard';
 import { focusComposer, useOpenComment } from './askTarget';
-import { CommentExcerpt } from '../pulls/CodeExcerpt';
-import { threadDiff } from '../pulls/commentDiff';
+import { renderMarkdown } from '../agents/markdown';
 import { answeredIn, requireThreadSeen, saysSomething, threadOfComment, threadOfWords, threadSeen, threadStart, useStoredComments, useStoredThreads, type StoredThread } from './storedThreads';
 import { AI_DRAFT, YOU, dropWords, keepWords, useCommentWords, whoseWords, withWording } from './commentWords';
 import { ThreadDesk } from './ThreadDesk';
 import { cardAgents } from './cardAgents';
 import { agendaEvent, linkedPulls, noticeEvent, pullTarget, workKey, type Trigger } from './decisionWork';
-import { DecisionTimeline, TimelineList, useSaveEvents, receiptEvent } from './DecisionTimeline';
-import { AiSummary, CardHead, CommitsAndChecks, FailTile, Quote, type CardKind } from './HomeCard';
-import { ChangesAsked, DraftFacts, SinceReview, TicketFolds, changesAsked } from './KindFacts';
-import { BACK_MS, HOLD_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, useHolds, type Acting, type Held, type HoldScope, type HoldSubject, type HoldWords, type Holding, type PartHold } from './hold';
+import { DecisionTimeline, TimelineList, actorOf, useSaveEvents, receiptEvent } from './DecisionTimeline';
+import { ActivitySection, AiSummary, AnswerField, CardHead, DecisionHead, FailedChecks, FailTile, eventTime, waited, withPeople, type CardKind, type DecisionAsk } from './HomeCard';
+import { ChangesAsked, CodeComment, DraftFacts, SinceReview, TicketFolds, changesAsked } from './KindFacts';
+import { BACK_MS, HOLD_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, useHolds, useKept, type Acting, type Held, type HoldScope, type HoldSubject, type HoldWords,
+  type Holding, type PartHold } from './hold';
 import MyWorkCard from './MyWorkCard';
 import WeekCard from './WeekCard';
 import DayLine from './DayLine';
@@ -63,11 +62,12 @@ import { PickNote, REASONS, pickHistory } from './PickParts';
 import PicksSheet from './PicksSheet';
 import { StartItemDialog } from '../agents/StartItemDialog';
 import { DayRecap } from './Recaps';
-import { PullFacts, RefChips, StoredMergeFacts, noticeRefs, openRef, pickRefs, repoKey, type RefItem } from './RefChips';
+import { ItemFacts, PullFacts, RefChips, StoredMergeFacts, noticeRefs, openRef, pickRefs, repoKey, type RefItem } from './RefChips';
 import { Fold } from './Folds';
 import { DeskThread, PullFolds } from './PullFolds';
 import { ItemKey, ItemLine, ItemState } from './ItemKey';
-import { dayText, pickKey, waitedText } from './today';
+import { timelineEvent } from './timelineEvent';
+import { dayText, pickKey } from './today';
 import { SlackDecideCard, slackKind, slackVerdict } from './SlackDecideCard';
 import { handoffBack, handoffChip, handoffLive } from './SlackHandoffTalk';
 import { useSlackCards } from './useSlackCards';
@@ -927,7 +927,7 @@ function Decide({ queue, now, settling, failedOf, acting, onHold, onPart, onHold
       { id: 'copy', label: 'Copy link', icon: <Link size={14} aria-hidden="true" />, hint: '', run: () => { void navigator.clipboard.writeText(link); } },
     ];
     return <SlackDecideCard key={first.key} card={first.slack} now={now} hold={onHoldItem} failed={failedOf(first.key)} acting={acting(first.key)}
-      more={own => own.length + opens.length === 0 ? null : <MoreMenu options={[...own, ...opens]} />} />;
+      more={own => own.length + opens.length === 0 ? null : <MoreMenu options={[...opens, ...own]} />} />;
   }
   return 'notice' in first ? <DecisionCard key={`${workKey(first)}:${first.key}`} card={first} today={today} onHold={onHold} onPart={onPart} failed={failedOf(first.key)}
     acting={acting(first.key)} requests={otherRequests(first, onRequest)} /> : null;
@@ -960,7 +960,10 @@ function UpNext({ card, position, onClick }: { card: NoticeItem | AgendaCard | S
 /** The next decision's kind, as its card names it. */
 function peekKind(card: NoticeItem | AgendaCard | SlackQueueCard | CloseQueueCard): CardKind {
   if (isCloseCard(card)) return card.close.closing?.stage === 'FAILED' ? { label: 'Close failed', icon: CircleX } : { label: 'Ready to close', icon: CircleCheck };
-  if (isAgendaCard(card)) return queueKind(card);
+  if (isAgendaCard(card)) {
+    const { label, icon } = queueKind(card);
+    return { label, icon };
+  }
   if (isSlackCard(card)) return slackKind(card.slack);
   const { notice } = card;
   const group = decideGroup(card);
@@ -1001,17 +1004,15 @@ function DecisionCard({ card, today, onHold, onPart, failed, acting, requests }:
   const { event } = card;
   const scope: HoldScope = {
     hold, part: onPart(card.key, holdSubject(card, refs)), fyi: card.lane === 'fyi', failed, acting,
-    // The header names the pull request, else the task; a rule's own card links to nothing. A review's card leads with the pull request
-    // it read, and its verdict follows.
-    brief: { source: pull?.key ?? (refs.length === 0 ? undefined : notice.title), open: pull !== undefined ? () => openRef(pull) : refs.length === 0 ? undefined : open,
+    // A rule's own card links to nothing.
+    brief: { open: pull !== undefined ? () => openRef(pull) : refs.length === 0 ? undefined : open,
       line: pull === undefined || pull.target.repo === null || pull.target.number === null ? undefined
-        : <ItemLine target={pull.target} text={`${pull.target.repo}#${pull.target.number}`} onOpen={() => openRef(pull)} />,
-      title: notice.reviewId !== null && card.lane !== undefined ? notice.pullRequestTitle ?? undefined : undefined },
+        : <ItemLine target={pull.target} text={`${pull.target.repo}#${pull.target.number}`} onOpen={() => openRef(pull)} /> },
     holdButton: <QueueHold itemRef={`notice:${notice.id}`} pullRef={pullRef} canPush={pullRef !== undefined} checks={null} today={today} hold={hold}
       buttonClass="assistant-button" />,
     ask,
-    timeline: event === undefined ? undefined : now => <DecisionTimeline selected={event} events={eventsOf(card)} messages={ask.messages}
-      shown={[notice.message, card.digest?.asked, card.digest?.answer, card.digest?.report]} now={now} talking={ask.active} requests={requests} />,
+    timeline: event === undefined ? undefined : (now, request) => <DecisionTimeline selected={event} events={eventsOf(card)} messages={ask.messages}
+      shown={[notice.message, card.digest?.asked, card.digest?.answer, card.digest?.report]} now={now} request={request} talking={ask.active} requests={requests} />,
     point: { kind: 'card', ref: onScreen, label: notice.pullRequestTitle ?? notice.title },
   };
   return (
@@ -1342,18 +1343,21 @@ function PickRow({ item, number, state, onHead }: { item: AgendaItemDto; number:
   );
 }
 
-/** An agenda item's kind: what a person waits for, an issue or ticket assigned to the user, or the step the user's own pull request needs. */
-function queueKind(card: AgendaCard, drafted = false): CardKind {
+/**
+ * An agenda item's kind: what a person waits for, an issue or ticket assigned to the user, or the step the user's own pull request needs;
+ * its icon and tone mark the card's ask, amber while it waits on the user.
+ */
+function queueKind(card: AgendaCard, drafted = false): { label: string; icon: LucideIcon; tone: DecisionAsk['tone'] } {
   const { item } = card.entry;
-  if (card.fyi) return { label: 'FYI', icon: Info };
-  if (item.action === 'start') return { label: 'Assigned to you', icon: item.target.kind === 'JIRA' ? SquareKanban : CircleDot };
+  if (card.fyi) return { label: 'FYI', icon: Info, tone: 'muted' };
+  if (item.action === 'start') return { label: 'Assigned to you', icon: item.target.kind === 'JIRA' ? SquareKanban : CircleDot, tone: 'needs' };
   if (card.group === 'people') {
-    return item.action === 'review' ? { label: 'Review request', icon: Eye } : item.action === 're_review' ? { label: 'Review again', icon: RefreshCw }
-      : drafted ? { label: 'Reply', icon: MessageSquareReply } : { label: 'Mention', icon: AtSign };
+    return item.action === 'review' ? { label: 'Review request', icon: Eye, tone: 'needs' } : item.action === 're_review' ? { label: 'Review again', icon: RotateCcw, tone: 'needs' }
+      : { label: drafted ? 'Reply' : 'Mention', icon: AtSign, tone: 'needs' };
   }
   return item.action === 'rerun' ? { label: 'Check failed', icon: CircleX, tone: 'bad' } : item.action === 'merge' ? { label: 'Ready to merge', icon: GitMerge, tone: 'good' }
-    : item.action === 'mark_ready' ? { label: 'Draft ready', icon: GitPullRequestDraft }
-      : item.reason === 'asked' ? { label: 'Changes requested', icon: FileDiff, tone: 'warning' } : { label: 'Your PR', icon: GitPullRequest };
+    : item.action === 'mark_ready' ? { label: 'Draft ready', icon: GitPullRequestDraft, tone: 'muted' }
+      : item.reason === 'asked' ? { label: 'Changes requested', icon: FileDiff, tone: 'needs' } : { label: 'Your PR', icon: GitPullRequest, tone: 'needs' };
 }
 
 /** Why a step of the user's own pull request is a chore, and how it can leave their hands. */
@@ -1430,10 +1434,25 @@ function QueueHold({ itemRef, pullRef, canPush, checks, today, hold, buttonClass
   </>;
 }
 
-/** One thing a card can do behind its "…". */
+/** What an agenda card is about, as its icon and its name: a pull request or its draft, an issue, a ticket, a work item or a task. */
+function markOf(target: AgendaTargetDto, action: AgendaItemDto['action']): { icon: LucideIcon; label: string } {
+  switch (target.kind) {
+    case 'PULL': return action === 'mark_ready' ? { icon: GitPullRequestDraft, label: 'Draft pull request' } : { icon: GitPullRequest, label: 'Pull request' };
+    case 'ISSUE': return { icon: CircleDot, label: 'Issue' };
+    case 'JIRA': return { icon: SquareKanban, label: 'Jira ticket' };
+    case 'WORK': return { icon: ListTodo, label: 'Work item' };
+    default: return { icon: ListChecks, label: 'Task' };
+  }
+}
+
+/** Got it on an FYI card: out until something newer happens on it. */
+const GOT_IT: HoldWords = { pending: 'Marking read', done: 'Got it', icon: Check, tone: 'muted' };
+
 /**
- * A person's ask, or the user's own pull request, at the head of Decide: each kind shows its own facts, all of them already stored, over its
- * step, Later and, for an ask, Dismiss. Each action waits five seconds with Undo, as every action here does.
+ * A person's ask, or the user's own pull request, at the head of Decide, as a decision card: what it is about and the ask in its head, the
+ * AI summary and its long parts, then its activity, which ends in the request itself, amber while it waits, with the request's own content
+ * and the answer: a field for the words an agent's step takes, or the reply drafted for it, over the buttons. Each action waits five seconds
+ * with Undo, as every action here does.
  */
 function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attention, requests }: {
   card: AgendaCard;
@@ -1453,6 +1472,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   // The bar can point at the card, which is about its item.
   const sheet = useRef<HTMLDivElement>(null);
   usePointTarget(sheet, { kind: 'card', ref: item.ref, label: item.title });
+  const answer = useAnswer();
   const key = pickKey(item.target, 'global', item.where);
   const step = usePickStep(item, key, openTarget, today.start);
   const read = today.agenda?.reads[item.ref];
@@ -1463,18 +1483,18 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   const draft = card.group === 'people' && repo !== null && number !== null ? replyAction?.text ?? null : null;
   // Words in a review thread are answered in that thread.
   const replyIn = replyAction?.thread ?? null;
-  const why = read?.why ?? item.why;
-  const history = queueHistory(read, item.why, draft !== null);
-  const waited = item.at !== null ? waitedText(item.at, now) : null;
   const refs = pickRefs(item, key);
   const subject = { event: card.event, verdict: item.title, itemKey: pickShort(item, key), by: [card.group === 'people' ? 'Waiting on you' : 'Your pull request', key].join(' · '), refs };
   const held: HoldScope['hold'] = (words, run, extra) => hold(card.key, words, { ...subject, ...extra }, run);
   const { viewer, id: askId, enter } = useAsk();
   const ask = useCardAsk({ id: card.key, itemRef: item.ref, visible: card.key, quick: true, agents: cardAgents(item.ref, card.group === 'work'), about: aboutItem(item, key) });
+  // The user's own words for the agent its step starts: the review, the fix or the task.
+  const [typed, setTyped] = useKept(card.key, 'words', '');
+  const extra = typed.trim() === '' ? undefined : typed.trim();
   const primary = () => {
     if (step.opens) { step.run(); return; }
     step.begin(run => held({ pending: step.reviews ? 'Starting review' : step.reruns ? 'Rerunning checks' : 'Starting', done: step.reviews ? 'Review started' : step.reruns ? 'Checks rerun' : 'Started',
-      icon: step.icon, tone: 'link' }, run));
+      icon: step.icon, tone: 'link' }, run), extra);
   };
   // Got it: out until the item is read again after newer activity.
   const gotIt = (words: HoldWords) => held(words, async () => {
@@ -1491,7 +1511,6 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   // the thread is found, the card says why it is here instead: other words over this reply would be answered by mistake.
   // Its facts count the threads too, so a pull request's card always reads them; they are stored, never read from the host.
   const { threads, head, reread } = useStoredThreads(item.target, item.target.kind === 'PULL' || replyIn !== null || newest?.where != null, read?.newest ?? row?.updatedAt);
-  const comments = useStoredComments(item.target, item.target.kind === 'PULL' && card.group === 'people', read?.newest ?? row?.updatedAt);
   const thread = replyIn !== null ? threadOfComment(threads, replyIn) : said !== null && newest !== null ? threadOfWords(threads, said) : null;
   // A thread that waits for the user's answer opens in full: the one a reply was drafted for, or the one a person asks them in.
   const answering = thread !== null && (draft !== null ? replyIn !== null : card.group === 'people' && item.action !== 'review' && item.action !== 're_review') ? thread : null;
@@ -1555,7 +1574,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
       run: sendReply }
       : answering !== null && replyTo !== null ? { label: 'Reply', icon: MessageSquareReply, title: 'Read the whole thread and write your reply here', run: openThread }
       : own === null ? null : { label: own.label, icon: own.icon, title: own.title, run: () => held(own.words, own.run) };
-  const fixing = fixStep(card.entry, today.reload);
+  const fixing = fixStep(card.entry, today.reload, extra);
   const fix = () => held(fixing.words, fixing.run);
   // Failing checks keep Rerun first where the user may rerun them; changes asked for and a conflict make the fix the step.
   const fixFirst = fixable && item.action !== 'rerun';
@@ -1566,31 +1585,144 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   const answered = thread !== null ? answeredIn(thread, viewer?.login) : null;
   const saidThere = replyIn === null ? newest
     : answered?.actor == null ? null : { login: answered.actor, text: answered.body ?? '', avatarUrl: answered.actorAvatarUrl, where: null };
-  const diff = thread === null ? null : threadDiff(thread.payload);
-  const quoted = saidThere === null || thread === null ? saidThere : { ...saidThere, where: thread.payload.path,
-    range: `${diff === null ? 'the whole file' : `${diff.range[0].toLowerCase()}${diff.range.slice(1)}`}${thread.payload.outdated ? ' · outdated' : ''}` };
-  const quote = quoted !== null && <>{diff !== null && <CommentExcerpt diff={diff} />}<Quote {...quoted} onAsk={ask.quote} /></>;
-  const about = aboutOf(read);
-  const summary = about !== '' && <AiSummary>{about}</AiSummary>;
+  // Everyone the card's words may name, drawn as people; never the user.
+  const people = [item.author, row?.author, said?.actor, ...threads.flatMap(each => each.payload.comments.map(comment => comment.actor))]
+    .filter((name): name is string => name != null && name !== '' && name.toLowerCase() !== viewer?.login.toLowerCase());
+  const named = (text: string) => withPeople(text, people);
+  // What they said, over the lines it is about when it is on the code.
+  const quote = saidThere === null ? null : thread !== null && thread.payload.path !== null
+    ? <CodeComment path={thread.payload.path} line={thread.payload.line ?? thread.payload.originalLine} thread={thread} login={saidThere.login} avatarUrl={saidThere.avatarUrl}
+      text={saidThere.text} repo={repo ?? undefined} onAsk={ask.quote} />
+    // Words on the code whose thread is not stored yet still name their file and line.
+    : replyIn === null && said?.path != null ? <CodeComment path={said.path} line={said.line} login={saidThere.login} avatarUrl={saidThere.avatarUrl} text={saidThere.text}
+      repo={repo ?? undefined} onAsk={ask.quote} />
+      : <TimelineQuote more="Show the whole comment">{renderMarkdown(saidThere.text, repo)}</TimelineQuote>;
   const kind = queueKind(card, draft !== null);
+  const mark = markOf(item.target, item.action);
+  const happening = read?.happening || item.why;
+  const history = queueHistory(read, item.why, draft !== null);
+  const about = aboutOf(read);
   const asked = changesAsked(threads, viewer?.login);
-  const reason = why !== '' && why !== kind.label && <p className="home-why">{withAuthor(why, row?.author ?? null, row?.authorAvatarUrl ?? null)}</p>;
-  const fixNote = fixFirst && <p className="home-why is-dim">“Fix it” asks the agent to update and push this PR.</p>;
-  const body = card.fyi ? <>{summary}{reason}</>
-    : draft !== null ? <>{quote || reason}{summary}</>
-      : card.group === 'people' ? <>
-        {item.action === 'review' || item.action === 're_review' ? summary : quote || summary}
-        {item.action === 're_review' && <SinceReview commits={row?.commitsSinceReview?.length ?? 0} threads={threads} viewer={viewer?.login} />}
-        <PullFacts target={item.target} comments={threads.length + comments.filter(saysSomething).length} />{reason}
-      </>
-        : item.action === 'rerun' ? <><CommitsAndChecks commits={row?.commitsSinceReview ?? []} checks={row?.failingChecks ?? []} onAsk={ask.quote} />{reason}</>
-          : item.action === 'merge' ? <><StoredMergeFacts target={item.target} checks={checks} />{reason}</>
-            : item.action === 'mark_ready' ? <><DraftFacts target={item.target} now={now} />{reason}</>
-              : item.reason === 'asked' ? <>{summary}{asked.length > 0 ? <ChangesAsked asked={asked} viewer={viewer?.login} /> : <>{quote}{reason}</>}
-                {fixNote}</>
-                : <>{quote || summary}{reason}{fixNote}</>;
+  // The request itself, by its kind: what was asked, on the code where it was, or what the step needs, as stored.
+  const content = (own: TimelineEntry | undefined): ReactNode => {
+    if (card.fyi) return null;
+    if (draft !== null) return quote;
+    if (card.group === 'people') {
+      return item.action === 're_review' ? <SinceReview commits={row?.commitsSinceReview ?? []} threads={threads} viewer={viewer?.login} />
+        : item.action === 'review' ? null : quote;
+    }
+    if (item.action === 'rerun') return <FailedChecks checks={row?.failingChecks ?? []} onAsk={ask.quote} onLog={open} />;
+    if (item.action === 'merge') return <StoredMergeFacts target={item.target} checks={checks} />;
+    if (item.action === 'mark_ready') return <DraftFacts target={item.target} now={now} />;
+    if (item.reason === 'asked') {
+      return <>
+        {own !== undefined && own.text.trim() !== '' && <TimelineQuote more="Show the whole review">{renderMarkdown(own.text, repo)}</TimelineQuote>}
+        {asked.length > 0 ? <ChangesAsked asked={asked} viewer={viewer?.login} repo={repo ?? undefined} onReply={each => openDesk(each, 'reply')} /> : own === undefined && quote}
+      </>;
+    }
+    return quote;
+  };
+  // The row of the pull request's history the request stands for, which leaves the rail: the review that asked for changes, the review
+  // request, the approval a merge waits on, the comment a person asks in, or what an FYI tells, its newest.
+  const ownRow = (rows: TimelineEntry[]): TimelineEntry | undefined => {
+    const pull = rows.filter(each => each.id.startsWith('pull:'));
+    if (card.fyi) return pull[0];
+    if (card.group === 'work' && item.reason === 'asked') return pull.find(each => each.label.endsWith(' · Changes requested'));
+    if (item.action === 'review') return pull.find(each => each.id === 'pull:request');
+    if (item.action === 'merge') return pull.find(each => each.label.endsWith(' · Approved'));
+    const author = saidThere?.login;
+    return card.group === 'people' && author !== undefined ? pull.find(each => each.label.startsWith(`${author} · `) && /· (Comment|Reply)/.test(each.label)) : undefined;
+  };
+  // The comments the request shows itself, on their code, which leave the rail.
+  const shown = new Set((item.reason === 'asked' && card.group === 'work' ? asked : thread === null ? [] : [thread])
+    .flatMap(each => each.payload.comments.map(comment => `pull:inline:${comment.remoteId}`)));
+  const field = card.fyi || editingReply || prepared !== null ? null
+    : fixFirst ? `Anything ${number === null ? 'its' : `#${number}’s`} task should know? (optional)`
+      : step.reviews && !step.opensReview ? item.action === 're_review' ? 'Anything to check this time? (optional)' : 'What should the review look at? (optional)'
+        : item.action === 'start' && !step.opens ? 'Add to the brief (optional)' : null;
+  const busy = acting !== undefined;
+  const buttons = (
+    <AnswerButtons acting={acting}
+      end={<Button variant="ghost" size="sm" type="button" className="upfront-button" title="Open it here" onClick={open}>
+        {number === null ? 'Open' : `Open #${number}`}<ArrowUpRight size={14} aria-hidden="true" />
+      </Button>}>
+      {card.fyi ? (
+        <Button size="sm" type="button" className="upfront-button is-primary" title="Nothing for you to do; it comes back if someone writes again" onClick={() => gotIt(GOT_IT)}>
+          <Check size={14} aria-hidden="true" />Got it
+        </Button>
+      ) : prepared !== null ? !editingReply && (
+        <Button size="sm" type="button" className="upfront-button is-primary" disabled={draft !== null && reply.trim() === ''} title={prepared.title} onClick={prepared.run}>
+          <Primary size={14} aria-hidden="true" />{prepared.label}
+        </Button>
+      ) : fixFirst ? (
+        <Button size="sm" type="button" className="upfront-button is-primary" title="Have the pull request's task make the fix, then push" onClick={fix}>
+          <Primary size={14} aria-hidden="true" />Fix it
+        </Button>
+      ) : (
+        <Button size="sm" type="button" className="upfront-button is-primary" disabled={step.starting || step.rerunning} title={step.title} onClick={primary}>
+          <Primary size={14} aria-hidden="true" />{step.label}
+        </Button>
+      )}
+      {!editingReply && draft !== null && answering !== null && replyTo !== null && (
+        <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Read the whole thread, change your reply, and talk about it privately"
+          onClick={openThread}>
+          <MessagesSquare size={14} aria-hidden="true" />Talk it over
+        </Button>
+      )}
+      {!card.fyi && fixable && !fixFirst && (
+        <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Have the pull request's task find the cause and fix it" onClick={fix}>
+          <Wrench size={14} aria-hidden="true" />Fix it
+        </Button>
+      )}
+      <QueueHold itemRef={item.ref} canPush={item.target.kind === 'PULL'} checks={checks} today={today} hold={held} />
+      {/* Only an ask or the user's own pull request is read again, so only there can Dismiss or Done promise the card comes back. */}
+      {card.fyi ? null : item.reason === 'asked' ? (
+        <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Nothing for you to do; it comes back if someone writes again"
+          onClick={() => gotIt({ pending: 'Dismissing', done: 'Dismissed', icon: EyeOff, tone: 'muted' })}>
+          <EyeOff size={14} aria-hidden="true" />Dismiss
+        </Button>
+      ) : card.group === 'work' && (
+        <Button variant="ghost" size="sm" type="button" className="upfront-button" title="You did this; it comes back if someone writes again"
+          onClick={() => gotIt(PICK_WORDS.done)}>
+          <Check size={14} aria-hidden="true" />Done
+        </Button>
+      )}
+      <MoreMenu options={[{ id: 'less', label: 'Not interested', icon: <CircleMinus size={14} aria-hidden="true" />, hint: 'out for a year',
+        run: () => held(NOT_INTERESTED, async () => today.mark(item.ref, 'LESS')) }]} />
+    </AnswerButtons>
+  );
+  const pinned = (own: TimelineEntry | undefined) => {
+    const view = own === undefined ? undefined : timelineEvent(own);
+    const at = view?.person !== undefined ? own?.at : item.at ?? card.event?.at;
+    const wait = card.fyi || item.at === null ? undefined : waited(item.at, now);
+    const Icon = kind.icon;
+    return (
+      <TimelineItem current={!card.fyi} tone={card.fyi ? 'neutral' : 'needs'} icon={<Icon />} actor={view?.person === undefined ? undefined : actorOf(view, viewer?.login)}
+        action={view?.person === undefined ? named(item.why || kind.label) : view.action} time={at == null ? undefined : eventTime(at)} dateTime={at ?? undefined}
+        aside={wait !== undefined && <span className="decision-waiting">{wait}</span>}>
+        <div className="request-body">
+          {content(own)}
+          {read !== undefined && history !== null && <p className="request-read"><Sparkle size={14} aria-hidden="true" />
+            <span>The Assistant read it {eventTime(read.at)} with <RuleSource history={history}>{history.rule}</RuleSource>.</span></p>}
+          <div ref={answer.ref} className="decision-answer">
+            {ask.thread}
+            {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
+            {/* What Send reply posts sits in the field, over the buttons. An open desk on the same thread holds these words already. */}
+            {draft !== null && !editingReply && (
+              <AnswerField value={reply} label="Your reply; it posts only when you send it" disabled={busy}
+                drafted={by === YOU ? undefined : by === AI_DRAFT ? 'Drafted' : whoseWords(by)}
+                onChange={text => keepWords(replyKey, withWording(words, { by: YOU, text }, null))} />
+            )}
+            {field !== null && <AnswerField value={typed} label={field} placeholder={field} maxLength={4000} disabled={busy} onChange={setTyped}
+              onEnter={fixFirst ? fix : primary} />}
+            {buttons}
+          </div>
+        </div>
+      </TimelineItem>
+    );
+  };
   return (
-    <div ref={sheet} className={`upfront-pick is-sheet${step.working ? ' is-working' : ''}${ask.active ? ' is-asking' : ''}`} role="group" aria-label={item.title}>
+    <div ref={sheet} className={`upfront-pick is-sheet is-request${step.working ? ' is-working' : ''}${ask.active ? ' is-asking' : ''}`} role="group" aria-label={item.title}>
       {step.dialog}
       {deskThread !== null && deskStart !== null && (
         <ThreadDesk key={askId} id={askId ?? ''} target={item.target} source={aboutItem(item, key).label} tip={key} onOpen={open} thread={deskThread} head={head}
@@ -1605,90 +1737,23 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
             reread();
           }} />
       )}
-      <CardHead kind={kind} tip={key}
-        meta={<>
-          {waited !== null && <span className="upfront-pick__wait" title={`Waited ${waited} for you`}><Hourglass size={14} aria-hidden="true" />{waited}</span>}
-          {ask.back}
-        </>}>
-        {card.entry.chore && <ChoreMark action={item.action} />}
-        {history !== null && <RuleSource history={history} />}
-      </CardHead>
-      <ItemLine target={item.target} text={key} onOpen={open} />
-      <SheetTitle title={item.title} onOpen={open} />
+      <DecisionHead mark={mark.icon} kind={mark.label} yours={card.group === 'work' && item.target.kind === 'PULL'} title={item.title} tip={key}
+        open={{ label: number === null ? 'Open it here' : `Open #${number}`, run: open }} side={ask.back}
+        facts={<><ItemFacts target={item.target} text={key} author={item.author} viewer={viewer?.login} />{card.entry.chore && <ChoreMark action={item.action} />}</>}
+        ask={{ icon: kind.icon, tone: kind.tone, text: named(happening) }} needs={card.fyi || !read?.why ? undefined : named(read.why)} />
       {failed !== undefined && <FailTile why={failed} onRetry={prepared?.run ?? (fixFirst ? fix : primary)} />}
-      <div className="upfront-pick__main" hidden={ask.active}>
-        {body}
-        {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
-        {deskThread !== null && <DeskThread target={item.target} thread={deskThread} onDesk={how => openDesk(deskThread, how)} />}
-        {card.event && <DecisionTimeline selected={card.event} events={eventsOf(card)} messages={ask.messages} requests={requests} />}
-        {!card.fyi && item.target.kind === 'PULL' ? <PullFolds item={item.ref} target={item.target} talk={ask.talk} />
+      <div className="upfront-pick__main">
+        {about !== '' && about !== happening && <AiSummary>{named(about)}</AiSummary>}
+        {item.target.kind === 'PULL' ? <PullFolds buttons item={item.ref} target={item.target} talk={ask.talk} />
           : <>{item.target.kind === 'JIRA' && <TicketFolds item={item.ref} target={item.target} />}{ask.line}</>}
+        {deskThread !== null && <DeskThread target={item.target} thread={deskThread} onDesk={how => openDesk(deskThread, how)} />}
+        {card.event !== undefined
+          ? <DecisionTimeline selected={card.event} events={eventsOf(card)} messages={ask.messages} requests={requests} talking={ask.active} request={{ own: ownRow, shown, item: pinned }} />
+          : <ActivitySection pinned={pinned(undefined)} />}
       </div>
-      {/* What Send reply posts sits over the buttons, which stay in view; the conversation goes under it. An open desk on the same thread
-          holds these words already. */}
-      {draft !== null && !editingReply && (
-        <div className="home-reply">
-          <label htmlFor={`reply:${card.key}`} className={by === YOU ? undefined : 'is-ai'}>
-            {by !== YOU && <Sparkle size={14} aria-hidden="true" />}{by === YOU ? 'Your reply' : whoseWords(by)} · not posted
-          </label>
-          <textarea id={`reply:${card.key}`} value={reply} rows={1} title="Edit it before you send" disabled={acting !== undefined}
-            onChange={event => keepWords(replyKey, withWording(words, { by: YOU, text: event.target.value }, null))} />
-        </div>
-      )}
-      {ask.thread}
-      <div className="upfront-pick__foot"><ActingButtons acting={acting}>
-        {prepared !== null ? !editingReply && (
-          <Button size="sm" type="button" className="upfront-button is-primary" disabled={draft !== null && reply.trim() === ''} title={prepared.title} onClick={prepared.run}>
-            <Primary size={14} aria-hidden="true" />{prepared.label}
-          </Button>
-        ) : fixFirst ? (
-          <Button size="sm" type="button" className="upfront-button is-primary" title="Have the pull request's task make the fix, then push" onClick={fix}>
-            <Primary size={14} aria-hidden="true" />Fix it
-          </Button>
-        ) : (
-          <Button size="sm" type="button" className="upfront-button is-primary" disabled={step.starting || step.rerunning} title={step.title} onClick={primary}>
-            <Primary size={14} aria-hidden="true" />{step.label}
-          </Button>
-        )}
-        {!editingReply && draft !== null && answering !== null && replyTo !== null && (
-          <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Read the whole thread, change your reply, and talk about it privately"
-            onClick={openThread}>
-            <MessagesSquare size={14} aria-hidden="true" />Talk it over
-          </Button>
-        )}
-        {fixable && !fixFirst && (
-          <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Have the pull request's task find the cause and fix it" onClick={fix}>
-            <Wrench size={14} aria-hidden="true" />Fix it
-          </Button>
-        )}
-        <QueueHold itemRef={item.ref} canPush={item.target.kind === 'PULL'} checks={checks} today={today} hold={held} />
-        {/* Only an ask or the user's own pull request is read again, so only there can Dismiss or Done promise the card comes back. */}
-        {item.reason === 'asked' ? (
-          <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Nothing for you to do; it comes back if someone writes again"
-            onClick={() => gotIt({ pending: 'Dismissing', done: 'Dismissed', icon: EyeOff, tone: 'muted' })}>
-            <EyeOff size={14} aria-hidden="true" />Dismiss
-          </Button>
-        ) : card.group === 'work' && (
-          <Button variant="ghost" size="sm" type="button" className="upfront-button" title="You did this; it comes back if someone writes again"
-            onClick={() => gotIt(PICK_WORDS.done)}>
-            <Check size={14} aria-hidden="true" />Done
-          </Button>
-        )}
-        <MoreMenu options={[{ id: 'less', label: 'Not interested', icon: <CircleMinus size={14} aria-hidden="true" />, hint: 'out for a year',
-          run: () => held(NOT_INTERESTED, async () => today.mark(item.ref, 'LESS')) }]} />
-        <span className="upfront__spacer" />
-        <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Open it here" onClick={open}>Open<ArrowUpRight size={14} aria-hidden="true" /></Button>
-      </ActingButtons></div>
+      {answer.jump}
     </div>
   );
-}
-
-/** The words with the pull request's author's picture before the first place they name the author. */
-function withAuthor(text: string, author: string | null, avatarUrl: string | null): ReactNode {
-  if (author === null || author === '') return text;
-  const at = text.search(new RegExp(`(?<![\\w-])${author.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i'));
-  if (at < 0) return text;
-  return <>{text.slice(0, at)}<Avatar login={author} avatarUrl={avatarUrl} size={16} className="home-why__avatar" />{text.slice(at)}</>;
 }
 
 const SHOWN_WORK = 3;

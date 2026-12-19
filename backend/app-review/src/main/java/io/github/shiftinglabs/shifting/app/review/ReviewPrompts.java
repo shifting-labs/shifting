@@ -122,7 +122,7 @@ final class ReviewPrompts
     }
 
     /**
-     * @param focus the user's own words on what to look for, from a rule. ponytail: only this first request carries them, so a review whose
+     * @param focus the user's own words on what to look for, from a rule or the user's Review click. ponytail: only this first request carries them, so a review whose
      *         provider session is lost forgets them; keep them on the review if that shows.
      */
     static String reviewRequest(AgentReview review, ReviewRun run, Optional<String> focus)

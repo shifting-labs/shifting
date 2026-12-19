@@ -45,6 +45,7 @@ import java.util.OptionalLong;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static io.github.shiftinglabs.shifting.core.domain.Checks.checkOptionalText;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
@@ -53,6 +54,8 @@ final class ReviewHttpModels
 {
     /** Enough rows for the app to choose three unchanged lines on each side, past a few changed ones. */
     private static final int ROWS_AROUND = 8;
+    /** As much as an answer to an agent's question takes. */
+    private static final int MAX_FOCUS = 4000;
 
     private ReviewHttpModels() {}
 
@@ -391,13 +394,25 @@ final class ReviewHttpModels
     record PublishResponse(DraftResponse draft, List<String> publishedItemIds, Optional<String> uncertainReason) {}
 
     /** A review start; {@code commits} are the consecutive commits, oldest first, its first run covers, and absent or empty means the whole pull request. */
-    record StartRequest(String workspaceId, String repo, Integer number, Optional<List<String>> commits, Optional<ConfigurationRequest> configuration)
+    /** {@code focus} is the user's own words on what the review should look at. */
+    record StartRequest(String workspaceId, String repo, Integer number, Optional<List<String>> commits, Optional<ConfigurationRequest> configuration,
+            Optional<String> focus)
     {
         StartRequest
         {
             checkText(workspaceId, "workspaceId");
             checkText(repo, "repo");
             checkArgument(number != null, "number is required");
+            checkOptionalText(focus, "focus", MAX_FOCUS);
+        }
+    }
+
+    /** {@code focus} is the user's own words on what the next run should check. */
+    record UpdateRequest(Optional<String> focus)
+    {
+        UpdateRequest
+        {
+            checkOptionalText(focus, "focus", MAX_FOCUS);
         }
     }
 

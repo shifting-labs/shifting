@@ -191,6 +191,10 @@
   color: var(--foreground);
 }
 
+/* Named within a sentence, it reads as the sentence's words, underlined on hover. */
+.rule-source.is-inline { display: inline; padding: 0; font-size: inherit; text-underline-offset: 3px; }
+.rule-source.is-inline:is(:hover, [aria-expanded="true"]) { background: none; text-decoration: underline; }
+
 .rule-history {
   position: fixed;
   width: 300px;
@@ -2257,3 +2261,11 @@
     .ask-bar:not(.is-focused) .ask-bar__mark { animation: agt-icon-pop 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
   }
 }
+
+/* An agent's card on Home ends in its event: a stop shows its error as a tinted alert, and a review's comments past the first two fold. */
+.request-alert { display: flex; min-width: 0; align-items: flex-start; gap: var(--space-2); padding: var(--space-2-5) var(--space-3); border-radius: var(--radius-md);
+  background: var(--destructive-subtle); color: var(--destructive-text); font-size: var(--ui-font-size); line-height: 20px; overflow-wrap: anywhere; }
+.request-alert > svg { flex: none; margin-top: var(--space-0-5); }
+.private-comments__more { align-self: flex-start; }
+/* What a merge needs counts in the card's regular weight, as nothing in a Decide card is bold. */
+.is-request .home-merge__value { font-weight: var(--font-weight-regular); }

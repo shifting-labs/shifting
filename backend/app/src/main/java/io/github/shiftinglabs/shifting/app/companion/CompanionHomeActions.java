@@ -274,7 +274,7 @@ public class CompanionHomeActions
             }
             case Fix value -> {
                 authorize.run();
-                checked(() -> fixes.fix(value.ref()), "The fix could not start; check the pull request and the development model on the Mac");
+                checked(() -> fixes.fix(value.ref(), Optional.empty()), "The fix could not start; check the pull request and the development model on the Mac");
                 yield Optional.empty();
             }
             case Review value -> {

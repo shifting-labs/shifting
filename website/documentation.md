@@ -164,25 +164,26 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   pull requests, then **FYI** lines that ask nothing and send no alert. Beside the tabs is where the open card stands, such
   as **1 of 3**, with arrows to the previous and next card. The next card shows
   behind the open one; click it to go there. When a card has a deadline, the
-  one that runs out first comes next. Each card starts with what it is; under
-  that, the item's state, such as **Open** or **Draft**, and where it lives: the
-  GitHub, GitLab or Jira mark, or a laptop for an item only on this Mac, before
-  its key, such as `owner/repo#123`, `group/project!45` or `DEMO-7`. Then its
-  title; click the title or the key to open it here. Below that, each kind shows its own facts. A review request shows the
-  files and lines it changes, whether its checks pass, and its branch; hover one
-  for its words. **Review again** also says how many commits came since your
-  review and what became of your comments. **Changes requested** lists each
-  change asked for, numbered, with its file and line. **Draft ready** shows its
-  checks, its description's checklist, how long it has been a draft, and what is
-  left on the list. A failed check shows the newest commits and the checks that
-  failed; an approval shows the command and a ring with the time left. A Jira
-  ticket shows when it is due and what it blocks, with **Description** and
-  **Linked** rows from the copy Shifting keeps. A pull
-  request's long parts are folded under its facts, a row each: **Description**,
-  **Comments**, **Conversations** (your private talks with agents about it) and
-  **Files**. Click a row to open it in place; the card grows and Home scrolls,
-  and the buttons and the message box stay at the bottom of the window. A card
-  keeps which of its rows you left open. Comments show newest first, in the
+  one that runs out first comes next. A card about a pull request, an issue, a
+  ticket or a task starts with an icon for what it is about, a small mark on it
+  when the pull request is yours, its title, and an arrow that opens it here.
+  Under the title is one line of facts: its state, such as **Open** or
+  **Draft**, who opened it, where it lives, such as `owner/repo #123`, and a
+  pull request's size and checks. Then what it asks of you and, under
+  **Needs you**, what it needs from you; the people it names are underlined in
+  green. This head stays at the top of the window while the card scrolls.
+  Under it come the AI summary and a pull request's long parts as buttons:
+  **Description**, **Conversations** (your private talks with agents about it)
+  and **Files**, each opening in place. Then the activity, oldest first, with
+  the middle folded behind **Show N earlier events**. It ends in the request
+  itself, in amber with how long it has waited: a review's words and each change
+  asked for on its code, with **Reply**; what changed since your review; the
+  checks that failed, with **Show the log**; what a merge has; or a draft's
+  checks and checklist. A line under it says when the Assistant read it, and
+  with which rule. A Jira ticket shows when it is due and what it blocks, with
+  **Description** and **Linked** rows from the copy Shifting keeps. A card
+  keeps which of its parts you left open. While its answer is below the window,
+  **Jump to your answer** takes you there. Comments show newest first, in the
   pull request page's own cards: a review heads the threads it started, each
   with its file, code and replies, and a line sets each review or comment
   apart; resolved and outdated threads fold apart. Everything shown is what Shifting stored; opening a row
@@ -190,12 +191,19 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   comment on code shows its diff as it was when the comment was made, with the
   line numbers it covers marked. If Shifting can't tell where a comment's lines
   start, it marks only the last one; if no diff is stored, it says so. A fact
-  Shifting hasn't stored is left out. The main button comes first, and **Open**
-  comes last. On a review request, **Review** or **Re-review** starts
-  Shifting's review. On a question, click an answer, then **Send answer** or
-  press **⌘↵**. An agent's card shows the agent's logo.
-  A finished review's card lists its private comments, a box each. **Reply**
-  on one moves the message box under it to talk about it. See
+  Shifting hasn't stored is left out. The answer ends the activity: a one-line
+  field, then the buttons, the main one first and **Open** last. **Review**,
+  **Re-review**, **Fix it** and **Start** take optional words in the field for
+  the agent they start, such as what the review should look at. On a review
+  request, **Review** or **Re-review** starts Shifting's review. On a question,
+  click an answer or type your own, then **Send answer** or press **⌘↵**. An
+  **FYI** asks nothing: **Got it** clears it until something new happens. An
+  agent's card shows the agent's logo.
+  A finished review's card ends in the review, with its first two private
+  comments and the rest behind **more comments**. Words in **Add a note to
+  your review** become your review's words: **Submit review** opens the review
+  with them, and nothing posts until you submit it there. **Reply** on a
+  comment moves the message box under it to talk about it. See
   [Work on a review comment](#work-on-a-review-comment).
   To ask about a card, type in the box under it. See
   [Ask about a card](#ask-about-a-card).
@@ -226,11 +234,11 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   at all. The activity list in **Updates** skips items already in Decide.
 - Each pull request shares one **Decide** card with its linked tasks. A task
   without a pull request has its own card. If several requests are waiting,
-  click one at the top of the card to see its actions. Answering one leaves
+  **Answer this request** on one's event in the activity makes it the card's. Answering one leaves
   the others open. Answering a question in the task also clears it from
   Decide. The next decision shows context from that task, including your
   original request, recent messages and your last answer when available.
-- Open **Timeline** to read earlier questions, choices, answers, private
+- A card that folds its history opens it under **Timeline**: earlier questions, choices, answers, private
   discussions and agent reports alongside pull request comments and
   commits, newest first. For the selected task you can also see plans,
   commands and file changes. The timeline is read-only. Choose **Show
@@ -240,8 +248,8 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   checks**, **Fix it**, which hands the work to the pull request's task,
   **Merge**, or **Mark ready**. A step that brings you no gain carries a **Chore** mark;
   hover it to see how it can leave your hands. A person's question can come
-  with a drafted reply to edit, then **Send reply**. It says **AI draft** until
-  you change it, and nothing is posted until you send it. See
+  with a drafted reply in the field to edit, then **Send reply**. It is marked
+  **Drafted** until you change it, and nothing is posted until you send it. See
   [Reply in a review thread](#reply-in-a-review-thread).
 - **Today** suggests what to work on. See
   [Plan the day with Today](#plan-the-day-with-today). **Updates → Finished**

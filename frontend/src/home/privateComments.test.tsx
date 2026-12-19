@@ -37,6 +37,15 @@ describe('A finished review’s private comments on Home', () => {
     expect(html).not.toContain('In my review');
   });
 
+  it('shows as many as its card asks for, each the same finding card, and the rest behind one link', () => {
+    const html = renderToStaticMarkup(<AskContext.Provider value={{ ...NO_ASK, viewer: { login: 'riley', avatarUrl: null } }}>
+      <PrivateComments review={review} findings={lined} onReview={() => {}} limit={2} />
+    </AskContext.Provider>);
+    expect(html.match(/<article class="fc" id="agent-review-finding-/g)).toHaveLength(2);
+    expect(html).toContain(`<span class="private-comments__dim">${lined.length}</span>`);
+    expect(html).toMatch(new RegExp(`class="slate-tl-link private-comments__more"><svg.*?</svg>${lined.length - 2} more comment</button>`));
+  });
+
   it('counts and marks the ones in the user’s review', () => {
     const finding = lined[0];
     const lines = findingLines(finding);

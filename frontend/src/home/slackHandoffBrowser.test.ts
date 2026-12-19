@@ -17,7 +17,7 @@ import { testBrowserScenarios } from '../fixtures/browserScenarios';
 testBrowserScenarios([
   {
     name: 'hands a Slack card\'s question to the Assistant, mentions people as Slack does, and shows where the hand-off stands in Chromium',
-    expected: 5, timeout: 30_000,
+    expected: 6, timeout: 30_000,
     fixture: { prefix: 'shifting-slack-handoff-', entry: 'src/home/fixtures/slackHandoffBrowser.tsx', global: 'SlackHandoffTests', styles: true, width: 960, height: 900,
       body: `
         window.webContents.debugger.attach('1.3');

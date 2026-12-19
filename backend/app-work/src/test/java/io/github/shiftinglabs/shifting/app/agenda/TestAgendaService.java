@@ -669,11 +669,11 @@ class TestAgendaService
 
         agenda.start(ISSUE);
         ItemTaskStarter.Choice choice = mock(ItemTaskStarter.Choice.class, withSettings().mockMaker(MockMakers.INLINE));
-        agenda.start(ISSUE, Optional.of(choice), false);
+        agenda.start(ISSUE, Optional.of(choice), false, Optional.of("Keep the old cache keys working"));
 
         ArgumentCaptor<TaskId> id = ArgumentCaptor.forClass(TaskId.class);
         verify(starts).start(eq(start), eq(Optional.empty()), id.capture(), anyString());
-        verify(starts).startConfigured(ISSUE, choice, id.getValue(), "agenda:" + id.getValue().value());
+        verify(starts).startConfigured(ISSUE, choice, id.getValue(), "agenda:" + id.getValue().value(), Optional.of("Keep the old cache keys working"));
     }
 
     @Test
@@ -681,10 +681,10 @@ class TestAgendaService
     {
         agenda.today(Optional.empty());
         ItemTaskStarter.Choice choice = mock(ItemTaskStarter.Choice.class, withSettings().mockMaker(MockMakers.INLINE));
-        assertThatThrownBy(() -> agenda.start("work:w22", Optional.of(choice), true)).hasMessageContaining("Only an issue or ticket");
-        assertThatThrownBy(() -> agenda.start("jira:cloud:1", Optional.of(choice), false)).hasMessageContaining("not on today's list");
-        agenda.start("jira:cloud:1", Optional.of(choice), true);
-        verify(starts).startConfigured(eq("jira:cloud:1"), eq(choice), any(), anyString());
+        assertThatThrownBy(() -> agenda.start("work:w22", Optional.of(choice), true, Optional.empty())).hasMessageContaining("Only an issue or ticket");
+        assertThatThrownBy(() -> agenda.start("jira:cloud:1", Optional.of(choice), false, Optional.empty())).hasMessageContaining("not on today's list");
+        agenda.start("jira:cloud:1", Optional.of(choice), true, Optional.empty());
+        verify(starts).startConfigured(eq("jira:cloud:1"), eq(choice), any(), anyString(), eq(Optional.empty()));
     }
 
     /** riley's re-review, the user's approved change in another repository, and three pull requests in plugin/storage nobody asked about. */

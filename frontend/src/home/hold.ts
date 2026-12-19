@@ -14,6 +14,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import type { CardAsk } from './askInCard';
+import type { PinnedRequest } from './DecisionTimeline';
 import type { DecisionNow } from './HomeCard';
 import type { RefItem } from './RefChips';
 import type { PointTarget } from '../assistant/pointTargets';
@@ -165,18 +166,15 @@ export type Acting = { label: string; left: number | null; onUndo: () => void };
  */
 export type HoldScope = {
   hold: (words: HoldWords, run: () => Promise<void>, subject?: Partial<HoldSubject>) => void;
-  /**
-   * What the card is about: `source` names it in the header, and `open` shows it from there. A review's card leads with its pull
-   * request's `title`, which opens it too, and its verdict follows.
-   */
-  brief?: { source?: string; title?: string; open?: () => void; line?: ReactNode };
+  /** The pull request a question's card is about: `open` shows it, and `line` names it where no summary of it is stored. */
+  brief?: { open?: () => void; line?: ReactNode };
   /** An FYI card uses Mark read instead of Dismiss. */
   fyi?: boolean;
   holdButton?: ReactNode;
   /** Its conversation with Home's composer. */
   ask?: CardAsk;
-  /** The card's history; a decision card hands it the item that waits on the user, which the history ends in. */
-  timeline?: (now?: DecisionNow) => ReactNode;
+  /** The card's history; a decision card hands it the item that waits on the user, and a request card its request, which the history ends in. */
+  timeline?: (now?: DecisionNow, request?: PinnedRequest) => ReactNode;
   part?: (name: string) => PartHold;
   /** Why the card's last action failed, which brought the card back. */
   failed?: string;

@@ -335,17 +335,18 @@ public class AgendaService
      */
     public AgendaView start(String ref)
     {
-        return start(ref, Optional.empty(), false);
+        return start(ref, Optional.empty(), false, Optional.empty());
     }
 
-    public AgendaView start(String ref, Optional<ItemTaskStarter.Choice> choice, boolean update)
+    /** {@code words} are the user's own, added to the task's brief. */
+    public AgendaView start(String ref, Optional<ItemTaskStarter.Choice> choice, boolean update, Optional<String> words)
     {
         LocalDate day = today();
         requireStart(day, ref, update);
         TaskId taskId = new TaskId(UUID.nameUUIDFromBytes(("agenda\n" + day + "\n" + ref).getBytes(StandardCharsets.UTF_8)));
         String key = "agenda:" + taskId.value();
         if (choice.isPresent()) {
-            starts.startConfigured(ref, choice.orElseThrow(), taskId, key);
+            starts.startConfigured(ref, choice.orElseThrow(), taskId, key, words);
         }
         else {
             checkArgument(!update, "Choose an agent for the update");

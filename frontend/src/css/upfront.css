@@ -154,7 +154,7 @@
 .upfront__body.is-decide > .is-sheet > .card-thread { flex: 1 0 auto; }
 .upfront__body.is-decide > .is-sheet > :is(.assistant-card__main, .upfront-pick__main)[hidden] { display: none; }
 .upfront__body.is-decide > .is-sheet.is-asking > :is(.assistant-card__main, .upfront-pick__main) { flex: none; }
-.is-sheet.is-asking :is(.home-ring, .slate-choice:not([data-checked])) { display: none; }
+.is-sheet.is-asking .slate-choice:not([data-checked]) { display: none; }
 .upfront-pick__main > .card-thread { max-height: 200px; }
 /* The newest action still waiting, with its Undo, or the one that just ran; it takes the place of where the open card stands. */
 .upfront__bar:has(.upfront__note) > .upfront__spacer { display: none; }
@@ -685,66 +685,99 @@
 .sheet__verdict { margin: 0; line-height: 20px; overflow-wrap: anywhere; text-wrap: pretty; }
 
 /*
- * An agent's question as Slate's decision card. Its head (the task, where and who, the question and what it needs, the pull request) stays
- * at the top of the window while the activity under it scrolls; the activity ends in the answer, one bordered block with the card's actions.
+ * Home's decision cards: an agent's question, and a person's ask or the user's own pull request. The head (what it is about, its facts, the
+ * ask and what it needs) stays at the top of the window while the activity under it scrolls; the activity ends in the request and its
+ * answer, a one-line field over the buttons with no box around them. Nothing in a card is bold: a title is medium at most, names and
+ * buttons regular, and only the words people wrote in their own comments keep theirs.
  */
-.upfront__body.is-decide:has(> .is-decision) { padding: var(--space-4) var(--space-6) var(--space-5); border-radius: var(--radius-xl); box-shadow: var(--shadow-sm); }
+.upfront__body.is-decide:has(> :is(.is-decision, .is-request)) { padding: var(--space-4) var(--space-6) var(--space-3); border-radius: var(--radius-xl); box-shadow: var(--shadow-sm); }
 /* Home scrolls as one page, so nothing inside the card may scroll on its own or the head would stick to it instead. */
-.upfront__body.is-decide > .is-decision > .assistant-card__main { overflow: visible; }
+.upfront__body.is-decide > :is(.is-decision, .is-request) > :is(.assistant-card__main, .upfront-pick__main) { overflow: visible; }
 .decision-card__head {
   position: sticky;
   top: 0;
   z-index: 2;
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  /* It reaches over the card's top padding and sides, so stuck it keeps the same room above the task. */
+  gap: var(--space-2);
+  /* It reaches over the card's top padding and sides, so stuck it keeps the same room above the title. */
   margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-6)) 0;
-  padding: var(--space-4) var(--space-6) var(--space-3-5);
+  padding: var(--space-4) var(--space-6) var(--space-3);
   border-bottom: 1px solid var(--border);
   background: var(--card);
 }
 /* Under Home's tab row, which stays at the top of the column. */
 .home-main.is-window .decision-card__head { top: var(--window-row-height); }
-.decision-card__task { display: flex; flex-direction: column; gap: var(--space-1); }
-.decision-card__title { display: flex; min-width: 0; align-items: center; gap: var(--space-2-5); }
-.decision-card__kind-icon { flex: none; color: var(--muted-foreground); }
-.decision-card__kind { flex: none; color: var(--muted-foreground); }
-.decision-card__name { min-width: 0; flex: 1; margin: 0; font-size: var(--font-size-xl); font-weight: var(--font-weight-semibold); letter-spacing: -0.01em; line-height: 26px;
-  overflow-wrap: anywhere; }
-.decision-card__by { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: 0; padding-left: calc(16px + var(--space-2-5));
+.decision-card__about { display: flex; flex-direction: column; gap: var(--space-1); }
+.decision-card__title { display: flex; min-width: 0; align-items: flex-start; gap: var(--space-2-5); }
+.decision-card__title > :not(.decision-card__name) { flex: none; }
+.decision-card__mark { position: relative; display: inline-flex; margin-top: var(--space-1); color: var(--muted-foreground); }
+/* The user's own pull request: a small round mark on the icon's corner. */
+.decision-card__yours { position: absolute; right: -5px; bottom: -5px; display: inline-flex; width: 12px; height: 12px; align-items: center; justify-content: center;
+  border-radius: var(--radius-full); background: var(--brand); color: var(--brand-foreground); box-shadow: 0 0 0 2px var(--card); }
+.decision-card__yours > svg { width: 9px; height: 9px; }
+.decision-card__name { min-width: 0; flex: 1; margin: 0; font-size: var(--font-size-title); font-weight: var(--font-weight-medium); line-height: 24px; overflow-wrap: anywhere;
+  text-wrap: pretty; }
+.decision-card__facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5) var(--space-3); padding-left: calc(16px + var(--space-2-5));
   color: var(--muted-foreground); font-size: 13px; line-height: 20px; }
-.decision-card__repo { display: inline-flex; min-width: 0; align-items: center; gap: var(--space-1-5); color: var(--foreground); }
-.decision-card__by > .decision-card__undo { margin-left: auto; }
-.decision-card__lineage { padding-left: calc(16px + var(--space-2-5)); }
+.decision-card__facts .is-add { color: var(--success-text); }
+.decision-card__facts .is-del { color: var(--destructive); }
+:is(.decision-card__repo, .decision-card__who, .decision-card__checks) { display: inline-flex; min-width: 0; align-items: center; gap: var(--space-1-5); color: var(--foreground); }
+.decision-card__checks.is-good { color: var(--success-text); }
+.decision-card__checks.is-bad { color: var(--destructive); }
+.decision-card__facts > .decision-card__undo { margin-left: auto; }
+.decision-card__facts > .decision-card__lineage { flex-basis: 100%; }
 .decision-card__ask { display: flex; align-items: flex-start; gap: var(--space-2-5); }
-.decision-card__ask-icon { flex: none; margin-top: var(--space-1); color: var(--warning-text); }
+/* Centred on the ask's first line. */
+.decision-card__ask-icon { flex: none; margin-top: 3px; }
+.decision-card__ask-icon.is-needs { color: var(--warning-text); }
+.decision-card__ask-icon.is-bad { color: var(--destructive); }
+.decision-card__ask-icon.is-good { color: var(--success-text); }
+.decision-card__ask-icon.is-muted { color: var(--muted-foreground); }
 .decision-card__ask-words { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: var(--space-1); }
-.decision-card__question { margin: 0; font-size: 15px; font-weight: var(--font-weight-medium); line-height: 24px; overflow-wrap: anywhere; text-wrap: pretty; }
+.decision-card__question { margin: 0; font-size: var(--ui-font-size); font-weight: var(--font-weight-regular); line-height: 22px; overflow-wrap: anywhere; text-wrap: pretty; }
 .decision-card__why { display: grid; gap: var(--space-1); margin: 0; }
 .decision-card__why > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); column-gap: var(--space-3); font-size: var(--ui-font-size); line-height: 22px; }
 .decision-card__why dt { color: var(--muted-foreground); }
 .decision-card__why dd { margin: 0; color: var(--foreground); text-wrap: pretty; }
 .decision-card__subject { padding-top: var(--space-3); border-top: 1px solid var(--border); }
-.is-decision .decision-activity { padding-top: var(--space-1); }
+:is(.is-decision, .is-request) .slate-prs-title { font-weight: var(--font-weight-medium); }
+:is(.is-decision, .is-request) .decision-activity { padding-top: var(--space-1); }
 .decision-activity__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3-5); }
-.decision-activity__head > h3 { margin: 0; font-size: var(--ui-font-size); font-weight: var(--font-weight-semibold); line-height: 20px; }
+.decision-activity__head > h3 { margin: 0; font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); line-height: 20px; }
 .decision-activity__head > span { color: var(--muted-foreground); font-size: 13px; }
-/* The question waits on the user: its line says so in amber, at its end. */
+/* What waits on the user: its line says so in amber, at its end. */
 .decision-waiting { color: var(--warning-text); font-weight: var(--font-weight-medium); }
-.is-decision .slate-tl-current .slate-tl-text { color: var(--muted-foreground); }
+:is(.is-decision, .is-request) .slate-tl-current .slate-tl-text { color: var(--muted-foreground); }
+:is(.is-decision, .is-request) :is(.slate-tl-actor, .slate-tl-link, .slate-tl-action :is(strong, b), .slate-qctx-actor, button) { font-weight: var(--font-weight-regular); }
 
-/* The answer: one bordered block that arrives tinted amber once, as GitHub highlights a linked comment, then settles. */
-.decision-answer { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) var(--space-5); border: 1px solid var(--border);
-  border-radius: var(--radius-lg); background: var(--card); animation: decision-arrive 1.5s ease-out both; }
+/* A card's AI summary and its long parts, right under the head. */
+.is-request .home-summary__label { display: inline-flex; align-items: center; gap: var(--space-1-5); font-size: 13px; line-height: 20px; }
+.home-summary__label > svg { color: var(--brand-text); }
+.is-request .home-summary > p { font-size: var(--ui-font-size); line-height: 22px; }
+
+/* A request's own content in its event, the Assistant's read under it, then the answer. */
+.request-body { display: flex; min-width: 0; flex-direction: column; gap: var(--space-3); }
+.request-body .home-merge { flex-direction: column; }
+.request-read { display: flex; align-items: center; gap: var(--space-1-5); margin: 0; color: var(--muted-foreground); font-size: 13px; line-height: 20px; }
+.request-read > svg { flex: none; color: var(--brand-text); }
+
+/*
+ * The answer: what the agent offers, the one-line field and the buttons, with no box. It arrives tinted amber once, as GitHub highlights a
+ * linked comment, then settles; the tint reaches past it on every side, so its words keep their place.
+ */
+.decision-answer { display: flex; flex-direction: column; gap: var(--space-2-5); margin: calc(-1 * var(--space-3)); padding: var(--space-3); border-radius: var(--radius-lg);
+  animation: decision-arrive 1.5s ease-out both; }
 @keyframes decision-arrive {
-  from { border-color: color-mix(in oklch, var(--warning) 40%, transparent); background: var(--warning-subtle); }
+  from { background: var(--warning-subtle); }
 }
 @media (prefers-reduced-motion: reduce) {
   .decision-answer { animation: none; }
 }
 .decision-answer .slate-choice-title { font-weight: var(--font-weight-regular); }
-.decision-answer > .assistant-actions { margin: 0; }
+.decision-answer > .assistant-actions { margin: 0; gap: var(--space-2); }
+/* The field sits right over the buttons. */
+.decision-answer > .answer-field + .assistant-actions { margin-top: calc(var(--space-1-5) - var(--space-2-5)); }
 /* One answer is the way forward the agent proposes: a filled row to agree to, not a choice. */
 .decision-proposal { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-2-5) var(--space-3-5); border-radius: var(--radius-md);
   background: var(--muted); }
@@ -762,9 +795,9 @@
 
 /* A sheet's actions: the answer first, Later and Dismiss after it as plain words, and what to open last. */
 .assistant-actions.is-sheet, .upfront-pick.is-sheet > .upfront-pick__foot { gap: var(--space-1); }
-.assistant-actions.is-sheet :is(.assistant-button:not(.is-primary), .assistant-text-button),
+.assistant-actions.is-sheet :is(.assistant-button:not(.is-primary), .upfront-button:not(.is-primary), .assistant-text-button),
 .upfront-pick.is-sheet > .upfront-pick__foot .upfront-button:not(.is-primary) { border-color: transparent; color: var(--action-foreground); }
-.assistant-actions.is-sheet :is(.assistant-button:not(.is-primary, .is-boxed), .assistant-text-button):hover:not(:disabled),
+.assistant-actions.is-sheet :is(.assistant-button:not(.is-primary, .is-boxed), .upfront-button:not(.is-primary), .assistant-text-button):hover:not(:disabled),
 .upfront-pick.is-sheet > .upfront-pick__foot .upfront-button:not(.is-primary):hover:not(:disabled) { border-color: transparent; background: var(--accent); color: var(--foreground); }
 
 /* Preserve the action labels as the pane narrows. Icon-only menus keep their glyph. */

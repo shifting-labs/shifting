@@ -54,7 +54,7 @@ const ANSWER = `All three confirmed on 4.12.
 - S3RetryPolicy.java:88 and S3FileSystem.java:412
 - 10 timed scans, 5 with the setting and 5 without`;
 
-type Calls = { asked: unknown[][]; sent: SlackSendInput[]; opened?: string[]; tickets?: unknown[][] };
+type Calls = { asked: unknown[][]; sent: SlackSendInput[]; opened?: string[]; tickets?: unknown[][]; checked?: number };
 
 function stub(calls: Calls): void {
   const view = (): AssistantViewDto => ({ assessing: 0, id: 'conv-1', model: null, running: false, waiting: [], rows: {}, items: [] });
@@ -66,7 +66,10 @@ function stub(calls: Calls): void {
       { ts: '1796720150.000100', authorId: 'U0SAM', authorName: 'Sam Rivera', text: 'Looking.' },
     ] }),
     getSlackGroupSettings: async () => [{ team: 'T0DEMO', name: 'Demo', url: 'https://demo.slack.com/', userId: 'U0SAM', live: true, mentions: [],
-      everyMinutes: 15, dms: 'EVERY_MESSAGE', mpims: 'MENTIONS', channels: {}, checkedAt: null }],
+      everyMinutes: 15, dms: 'EVERY_MESSAGE', mpims: 'MENTIONS', channels: {}, checkedAt: new Date(NOW - 3 * 60_000).toISOString() }],
+    checkSlack: async () => { calls.checked = (calls.checked ?? 0) + 1; return []; },
+    // An empty composer drafts from the thread; words in it come back polished.
+    polishSlackReply: async (reply: { text: string }) => reply.text.trim() === '' ? 'Checking the retry path now.' : `${reply.text.trim()}, polished`,
     cardThread: async (_key: string, create: boolean) => create ? 'conv-1' : null,
     cardTalk: async () => ({ answers: [], shares: [], offers: [], startsReview: false }),
     getAssistantConversation: async () => view(),
@@ -125,7 +128,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         assert(fixture.host.querySelector('.slack-token') !== null && text(fixture.host).includes('To the Assistant · stays in Shifting, not posted to Slack')
           && text(fixture.host).includes('Stays in Shifting') && button('Ask Assistant', fixture.host) !== null && box.value === '',
           'Picking the Assistant turns the box into a question for it');
-        assert(![...fixture.host.querySelectorAll('button')].some(each => each.textContent === 'Send' || each.textContent === 'Polish'), 'Send and Polish hide');
+        assert(fixture.host.querySelector('button[aria-label="Send"]') === null && ![...fixture.host.querySelectorAll('button')].some(each => /Polish|Draft reply/.test(each.textContent ?? '')),
+          'Send and Polish hide');
         changeInput(box, 'could you work with a dev agent to confirm both questions?'); await settle();
         button('Ask Assistant', fixture.host).click();
         await until(() => calls.asked.length === 1, 'Ask Assistant sends the words');
@@ -203,7 +207,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         await settle();
         button('Use as reply', fixture.host).click();
         await until(() => element<HTMLTextAreaElement>('textarea', fixture.host).value.startsWith('1. It ends the hang'), 'Use as reply drafts the reply in the box');
-        assert(text(fixture.host).includes('Reply drafted from the dev agent’s answer') && button('Send', fixture.host) !== null, 'The draft is a Slack reply');
+        assert(element('.slate-composer-dest', fixture.host).querySelector('.slack-drafted')?.textContent === 'Drafted' && button('Send', fixture.host) !== null,
+          'The draft is a Slack reply, marked Drafted at the end of the line that says where it goes');
         fixture.dispose();
 
         fixture = show({ ...CARD, handoff: { ...HANDOFF, status: 'FAILED', reason: 'Claude is not signed in', steps: [] } });
@@ -212,21 +217,20 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       }
       finally { fixture.dispose(); }
     }],
-    ['suggests a short reply while the agent works, sends it, and keeps the card on the hand-off', async () => {
+    ['suggests a short reply while the agent works, in the composer, sends it, and keeps the card on the hand-off', async () => {
       const calls: Calls = { asked: [], sent: [], opened: [] };
       stub(calls);
-      let fixture = show({ ...CARD, handoff: HANDOFF });
+      const suggested = 'slack:C0ESC:1796720007.000100';
+      let fixture = show({ ...CARD, key: suggested, handoff: HANDOFF });
       try {
-        await settle();
-        assert(text(fixture.host).includes('Let Morgan know'), `The suggestion shows while the agent works: ${text(fixture.host)}`);
-        button('Looking into it. I’ll reply here before Thursday’s change window.', fixture.host).click(); await settle();
         const box = element<HTMLTextAreaElement>('textarea', fixture.host);
-        assert(box.value === 'Looking into it. I’ll reply here before Thursday’s change window.', `One click fills the box: ${box.value}`);
+        await until(() => box.value === 'Looking into it. I’ll reply here before Thursday’s change window.', 'The suggestion waits in the composer while the agent works');
+        assert(fixture.host.querySelector('.slack-drafted') !== null && !text(fixture.host).includes('Let Morgan know'), 'It is marked Drafted, with no row of its own');
         button('Send', fixture.host).click();
         await until(() => text(fixture.host).includes('Sent in thread'), 'The receipt shows under the box');
-        assert(calls.sent[0]?.text === 'Looking into it. I’ll reply here before Thursday’s change window.' && !text(fixture.host).includes('Let Morgan know'),
-          'Send posts it and the suggestion goes');
-        assert(heldKeys.at(-1) === `${KEY}:reply`, `While the agent works, the reply is a part of the card, which stays: ${heldKeys.at(-1)}`);
+        assert(calls.sent[0]?.text === 'Looking into it. I’ll reply here before Thursday’s change window.' && fixture.host.querySelector('.slack-drafted') === null,
+          'Send posts it and the marker goes');
+        assert(heldKeys.at(-1) === `${suggested}:reply`, `While the agent works, the reply is a part of the card, which stays: ${heldKeys.at(-1)}`);
         button('Open in Slack', fixture.host).click();
         await until(() => calls.opened?.length === 1, 'Open in Slack opens the conversation');
         assert(calls.opened?.[0] === 'T0DEMO C0ESC 1796720000.000100', `Open in Slack opens the thread in the group's page: ${calls.opened?.[0]}`);
@@ -234,13 +238,45 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
 
         fixture = show({ ...CARD, key: 'slack:C0ESC:1796720009.000100', handoff: { ...HANDOFF, replied: true } });
         await settle();
-        assert(!text(fixture.host).includes('Let Morgan know'), 'No suggestion once the user replied');
+        assert(element<HTMLTextAreaElement>('textarea', fixture.host).value === '', 'No suggestion once the user replied');
         fixture.dispose();
 
-        fixture = show({ ...CARD, key: 'slack:C0ESC:1796720008.000100', handoff: HANDOFF });
+        const declined = { ...CARD, key: 'slack:C0ESC:1796720008.000100', handoff: HANDOFF };
+        fixture = show(declined);
+        await until(() => element<HTMLTextAreaElement>('textarea', fixture.host).value !== '', 'The suggestion fills the composer');
+        changeInput(element<HTMLTextAreaElement>('textarea', fixture.host), ''); await settle();
+        fixture.dispose();
+        fixture = show(declined);
         await settle();
-        button('Hide this suggestion', fixture.host).click(); await settle();
-        assert(!text(fixture.host).includes('Let Morgan know'), '✕ hides the suggestion');
+        assert(element<HTMLTextAreaElement>('textarea', fixture.host).value === '' && fixture.host.querySelector('.slack-drafted') === null,
+          'Clearing the suggestion declines it: it is not offered again');
+      }
+      finally { fixture.dispose(); }
+    }],
+    ['names the workspace and channel with when they were read, marks the reader\'s mention, and drafts or polishes in the composer', async () => {
+      const calls: Calls = { asked: [], sent: [] };
+      stub(calls);
+      const fixture = show({ ...CARD, key: 'slack:C0ESC:1796720006.000100' });
+      try {
+        await until(() => text(element('.decision-card__name', fixture.host)) === 'Demo/#customer-escalations', 'The head names the workspace and the channel');
+        assert(!text(element('.decision-card__name', fixture.host)).includes('customer hit a hang'), 'The first message is no title');
+        assert(text(element('.slate-sync', fixture.host)) === 'MonitoringSynced 3 minutes ago', `When the workspace was read: ${text(element('.slate-sync', fixture.host))}`);
+        button('Refresh now', fixture.host).click();
+        await until(() => calls.checked === 1 && text(element('.slate-sync', fixture.host)).endsWith('Synced just now'), 'Refresh reads Slack now');
+        await until(() => fixture.host.querySelector('article[data-highlighted] .slate-mention[data-self]')?.textContent === '@Sam Rivera',
+          'The message naming the user is highlighted, its mention of them drawn as theirs');
+        assert(text(fixture.host).includes('Replies in #customer-escalations on Slack as Sam Rivera'), `Where a reply goes: ${text(element('.slate-composer-dest', fixture.host))}`);
+
+        const box = element<HTMLTextAreaElement>('textarea', fixture.host);
+        button('Draft reply', fixture.host).click();
+        await until(() => box.value === 'Checking the retry path now.', 'An empty composer drafts a reply from the thread');
+        assert(fixture.host.querySelector('.slack-drafted') !== null && button('Polish', fixture.host) !== null, 'The draft is marked, and with words in it Polish replaces Draft reply');
+        changeInput(box, 'on it'); await settle();
+        assert(fixture.host.querySelector('.slack-drafted') === null, 'The user\'s own words are not marked');
+        button('Polish', fixture.host).click();
+        await until(() => box.value === 'on it, polished' && fixture.host.querySelector('.slack-drafted') !== null, 'Polish puts better words in the composer, marked');
+        changeInput(box, ''); await settle();
+        assert(button('Draft reply', fixture.host) !== null, 'An empty composer offers Draft reply again');
       }
       finally { fixture.dispose(); }
     }],

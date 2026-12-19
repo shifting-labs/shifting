@@ -164,6 +164,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
@@ -274,6 +275,26 @@ class TestAgentReviewService
         assertThat(whole.state()).isEqualTo(ReviewRun.State.RUNNING);
         assertThat(whole.scope()).isEqualTo(ReviewRun.Scope.FULL);
         assertThat(whole.commits()).extracting(ReviewCommit::sha).containsExactly(FIRST_COMMIT, SECOND_COMMIT, HEAD);
+    }
+
+    @Test
+    void theUsersWordsReachTheRunTheirStartOrUpdateBegins()
+    {
+        threeCommits(fixture);
+
+        String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(FIRST_COMMIT, SECOND_COMMIT), Optional.empty(),
+                Optional.of("Check the retry path")).review().id();
+
+        verify(fixture.turns).start(argThat(command -> command.message().endsWith(" The user's own focus for this review: Check the retry path")));
+        ReviewRun chosen = fixture.store.listRuns(reviewId).getLast();
+        completeCleanReview(fixture, beginValidation(fixture, chosen));
+        fixture.service.reconcile(reviewId);
+        fixture.service.update(reviewId, Optional.of("Only what changed since"));
+
+        ArgumentCaptor<StartAgentTurnCommand> started = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
+        verify(fixture.turns, atLeast(2)).start(started.capture());
+        assertThat(started.getAllValues().getLast().message()).endsWith(" The user's own focus for this review: Only what changed since")
+                .doesNotContain("Check the retry path");
     }
 
     @Test

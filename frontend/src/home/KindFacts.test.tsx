@@ -30,24 +30,30 @@ const done = thread(5, 'A.java', [comment(5, 'riley', 'Done one.')], { resolved:
 const old = thread(6, 'B.java', [comment(6, 'riley', 'Old one.')], { outdated: true });
 const mine = thread(7, 'C.java', [comment(7, 'You', 'My own note.'), comment(8, 'sam', 'agreed')]);
 
+const commit = (sha: string, message: string) => ({ sha, message });
+
 describe('A card’s kind facts', () => {
-  it('lists each open change someone else asked for, with where it is and what they ask there now', () => {
+  it('shows each open change someone else asked for on its code, the first in full and the rest behind a link', () => {
     const asked = changesAsked([spill, tests, done, old, mine], 'you');
     expect(asked).toEqual([spill, tests]);
-    expect(text(renderToStaticMarkup(<ChangesAsked asked={asked} viewer="you" />)))
-      .toBe('riley asked for 2 changes:1SortBuffer.java · 120So the last page fits.2Cover the spill path.');
+    const html = renderToStaticMarkup(<ChangesAsked asked={asked} viewer="you" onReply={() => {}} />);
+    expect(text(html)).toContain('src/SortBuffer.javaline 120Reply');
+    // What riley says there now, past what they quote, rendered as Markdown.
+    expect(html).toContain('So the last page fits.');
+    expect(text(html)).toContain('1 more comment on the code');
+    expect(text(html)).not.toContain('Cover the spill path.');
     expect(renderToStaticMarkup(<ChangesAsked asked={[]} viewer="you" />)).toBe('');
   });
 
-  it('says what happened since the review, leaving out what did not', () => {
+  it('says what happened since the review, a line each, leaving out what did not', () => {
     const answered = thread(9, 'D.java', [comment(9, 'you', 'Why here?'), comment(10, 'sam', 'Because.')]);
     const waiting = thread(11, 'E.java', [comment(11, 'you', 'And here?')]);
     const solved = thread(12, 'F.java', [comment(12, 'you', 'Typo.')], { resolved: true });
-    expect(text(renderToStaticMarkup(<SinceReview commits={3} threads={[answered, solved, spill]} viewer="you" />)))
-      .toBe('3 commits were pushed since your review. 1 of your 2 comments was resolved, and 1 was answered.');
-    expect(text(renderToStaticMarkup(<SinceReview commits={0} threads={[waiting]} viewer="you" />))).toBe('Your comment waits for an answer.');
-    expect(text(renderToStaticMarkup(<SinceReview commits={1} threads={[solved]} viewer="you" />)))
-      .toBe('1 commit was pushed since your review. Your comment was resolved.');
-    expect(renderToStaticMarkup(<SinceReview commits={0} threads={[spill]} viewer="you" />)).toBe('');
+    const pushed = [commit('a1b2c3d4e5', 'Keep resets inside sequence groups\n\nbody'), commit('e5f6a7b8c9', 'Read first_value from the newest run')];
+    expect(text(renderToStaticMarkup(<SinceReview commits={pushed} threads={[answered, solved, spill]} viewer="you" />)))
+      .toBe('a1b2c3dKeep resets inside sequence groupse5f6a7bRead first_value from the newest run1 of your 2 comments resolved1 of your 2 comments answered, still open');
+    expect(text(renderToStaticMarkup(<SinceReview commits={[]} threads={[waiting]} viewer="you" />))).toBe('Your comment still waiting for an answer');
+    expect(text(renderToStaticMarkup(<SinceReview commits={[]} threads={[solved]} viewer="you" />))).toBe('Your comment resolved');
+    expect(renderToStaticMarkup(<SinceReview commits={[]} threads={[spill]} viewer="you" />)).toBe('');
   });
 });

@@ -13,6 +13,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@shifting/ui/slate';
+import { FileText, Files as FilesIcon, MessagesSquare, type LucideIcon } from 'lucide-react';
 import MarkdownBody, { markdownBlocks } from '../pulls/MarkdownBody';
 import { CardHeader, HomeCardActions, TimelineItem, useViewer } from '../pulls/PullOverview';
 import type { PullDetailUpdater } from '../pulls/pullDetail';
@@ -44,29 +45,30 @@ const whereOf = (target: AgendaTargetDto): Where | null => target.kind !== 'PULL
 
 /**
  * A pull request's long parts on its card, each a fold that opens in place: its description, the user's private conversations about it,
- * and its changed files. All of it is what a detail read stored; nothing here reaches the host.
+ * and its changed files. All of it is what a detail read stored; nothing here reaches the host. A decision card shows them as `buttons`.
  */
-export function PullFolds({ item, target, talk }: { item: string; target: AgendaTargetDto; talk: Talk | null }) {
+export function PullFolds({ item, target, talk, buttons = false }: { item: string; target: AgendaTargetDto; talk: Talk | null; buttons?: boolean }) {
   const where = whereOf(target);
-  return where === null ? null : <StoredFolds item={item} where={where} talk={talk} />;
+  return where === null ? null : <StoredFolds item={item} where={where} talk={talk} buttons={buttons} />;
 }
 
-function StoredFolds({ item, where, talk }: { item: string; where: Where; talk: Talk | null }) {
+function StoredFolds({ item, where, talk, buttons }: { item: string; where: Where; talk: Talk | null; buttons: boolean }) {
   const pull = useStoredPullRequest(where.repo, where.number, where.workspaceId, where.accountId);
   const brief = useStoredBrief(where.repo, where.number, where.workspaceId, where.accountId, pull?.updatedAt);
   const body = brief?.body.trim() ?? '';
   const files = brief?.changedFiles ?? null;
   const lines = pull !== null && pull.additions + pull.deletions > 0 ? pull : null;
   if (body === '' && (talk?.count ?? 0) === 0 && (files ?? 0) === 0) return null;
+  const icon = (Icon: LucideIcon) => buttons ? <Icon size={16} className="home-fold__icon" aria-hidden="true" /> : undefined;
   return (
-    <Folds>
+    <Folds buttons={buttons}>
       {body !== '' && (
-        <Fold item={item} name="description" label="Description" hint={describe(body)}>
+        <Fold item={item} name="description" label="Description" icon={icon(FileText)} hint={describe(body)}>
           {() => <Description item={item} where={where} body={body} author={pull?.author ?? null} avatarUrl={pull?.authorAvatarUrl ?? null} createdAt={pull?.createdAt ?? null} />}
         </Fold>
       )}
       {talk !== null && (
-        <Fold item={item} name="talk" label="Conversations" count={talk.count} hint={talk.last ?? undefined}>
+        <Fold item={item} name="talk" label="Conversations" icon={icon(MessagesSquare)} count={talk.count} hint={buttons ? undefined : talk.last ?? undefined}>
           {() => <div className="home-fold__talk">
             {talk.messages}
             <Button variant="ghost" size="sm" type="button" className="upfront-button home-fold__more" onClick={talk.open}>Continue</Button>
@@ -74,8 +76,8 @@ function StoredFolds({ item, where, talk }: { item: string; where: Where; talk: 
         </Fold>
       )}
       {files !== null && files > 0 && (
-        <Fold item={item} name="files" label="Files" count={files}
-          hint={lines === null ? undefined : <><span className="is-add">+{lines.additions}</span> <span className="is-del">−{lines.deletions}</span></>}>
+        <Fold item={item} name="files" label="Files" icon={icon(FilesIcon)} count={files}
+          hint={lines === null || buttons ? undefined : <><span className="is-add">+{lines.additions}</span> <span className="is-del">−{lines.deletions}</span></>}>
           {() => <Files item={item} where={where} />}
         </Fold>
       )}

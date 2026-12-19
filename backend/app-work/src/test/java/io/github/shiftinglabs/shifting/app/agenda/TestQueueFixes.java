@@ -67,22 +67,45 @@ class TestQueueFixes
         when(turns.start(any(StartAgentTurnCommand.class))).thenReturn(turn);
         QueueFixes fixes = new QueueFixes(agenda, tasks, turns, Clock.fixed(NOW, ZoneId.systemDefault()));
 
-        fixes.fix(REF);
+        fixes.fix(REF, Optional.empty());
 
         ArgumentCaptor<StartAgentTurnCommand> started = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
         verify(turns).start(started.capture());
         assertThat(started.getValue().taskId()).isEqualTo(taskId);
-        assertThat(started.getValue().message()).startsWith("Address the newest review of this pull request");
+        assertThat(started.getValue().message()).startsWith("Address the newest review of this pull request").doesNotContain("The user adds");
         assertThat(started.getValue().idempotencyKey()).isEqualTo("agenda-fix:" + LocalDate.ofInstant(NOW, ZoneId.systemDefault()) + ":" + REF);
 
         // A second click finds the turn the first one began and sends nothing again.
         when(turns.findTurnByIdempotencyKey(taskId, started.getValue().idempotencyKey())).thenReturn(Optional.of(turn));
-        fixes.fix(REF);
+        fixes.fix(REF, Optional.empty());
         verify(turns, times(1)).start(any(StartAgentTurnCommand.class));
 
         // Someone else's change in the queue is not the user's to fix.
-        assertThatThrownBy(() -> fixes.fix("pr:owner/repo#34")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> fixes.fix("pr:owner/repo#34", Optional.empty())).isInstanceOf(IllegalArgumentException.class);
         verify(tasks, never()).assign("ws1", "owner/repo", 34);
+    }
+
+    @Test
+    void theUsersWordsFollowWhatTheTaskIsAskedToFix()
+    {
+        AgendaService agenda = mock(AgendaService.class);
+        when(agenda.yours(REF)).thenReturn(Optional.of(own(AgendaItem.Action.RERUN)));
+        PullRequestTaskService tasks = mock(PullRequestTaskService.class);
+        AgentTask task = mock(AgentTask.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(task.id()).thenReturn(new TaskId(UUID.randomUUID()));
+        when(task.worktreeMutationClaim()).thenReturn(Optional.empty());
+        when(tasks.assign("ws2", "owner/gateway", 612)).thenReturn(task);
+        AgentTurnService turns = mock(AgentTurnService.class);
+        AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(turn.id()).thenReturn(new TurnId(UUID.randomUUID()));
+        when(turns.start(any(StartAgentTurnCommand.class))).thenReturn(turn);
+
+        new QueueFixes(agenda, tasks, turns, Clock.fixed(NOW, ZoneId.systemDefault())).fix(REF, Optional.of("  The linux build only; macOS is a known flake. "));
+
+        ArgumentCaptor<StartAgentTurnCommand> started = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
+        verify(turns).start(started.capture());
+        assertThat(started.getValue().message()).startsWith("The checks failed on this pull request's last push.")
+                .endsWith("push.\n\nThe user adds: The linux build only; macOS is a known flake.");
     }
 
     @Test

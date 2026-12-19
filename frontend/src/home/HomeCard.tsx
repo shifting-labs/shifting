@@ -11,13 +11,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import type { ComponentProps, CSSProperties, ReactNode } from 'react';
-import { Check, CircleAlert, CircleCheck, CircleQuestionMark, CircleX, CornerDownRight, FolderPen, GitCommitHorizontal, Loader, MessageCircleQuestion, MessageSquareText,
-  RotateCcw, Sparkle, TriangleAlert, type LucideIcon } from 'lucide-react';
+import type { ComponentProps, ReactNode } from 'react';
+import { ArrowUpRight, Check, ChevronRight, CircleAlert, CircleCheck, CircleQuestionMark, CircleX, CornerDownRight, FolderPen, Loader, MessageCircleQuestion,
+  MessageSquareText, RotateCcw, Sparkle, TriangleAlert, UserRound, type LucideIcon } from 'lucide-react';
 import { ActivityTimeline, Button, Choice, ChoiceGroup, DecisionRequest, QuestionContext, TimelineDecision, TimelineItem, type ContextLogLine } from '@shifting/ui/slate';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { stepTime } from './today';
-import Avatar from '../Avatar';
 import { useNow } from '../useNow';
 import '../css/home-cards.css';
 
@@ -123,7 +122,7 @@ export function ActivitySection({ meta, notes, pinned, refit, children }: { meta
     <section className="decision-activity" aria-label="Activity">
       <div className="decision-activity__head"><h3>Activity</h3>{meta !== undefined && <span>{meta}</span>}</div>
       {notes}
-      <ActivityTimeline className="decision-timeline" aria-label="Activity, oldest first" fitRoot=".assistant-card" refitKey={refit} pinned={pinned}>
+      <ActivityTimeline className="decision-timeline" aria-label="Activity, oldest first" fitRoot=".assistant-card, .upfront-pick" refitKey={refit} pinned={pinned}>
         {children}
       </ActivityTimeline>
     </section>
@@ -132,7 +131,107 @@ export function ActivitySection({ meta, notes, pinned, refit, children }: { meta
 
 /** Words an agent wrote about the change, named as such. */
 export function AiSummary({ children }: { children: ReactNode }) {
-  return <div className="home-summary"><span className="home-summary__label">AI summary</span><p>{children}</p></div>;
+  return <div className="home-summary"><span className="home-summary__label"><Sparkle size={14} aria-hidden="true" />AI summary</span><p>{children}</p></div>;
+}
+
+/** A person, wherever a card names one: their login in the brand's green, underlined. The user and agents are never drawn so. */
+export function PersonName({ login }: { login: string }) {
+  return <span className="person-name">{login}</span>;
+}
+
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Words with every one of `people` they name drawn as a PersonName; leave the user out of `people`. */
+export function withPeople(text: string, people: readonly (string | null | undefined)[]): ReactNode {
+  const names = [...new Set(people.filter((name): name is string => name != null && name !== ''))];
+  if (names.length === 0 || text === '') return text;
+  // A capture group keeps each name between the words around it, at the odd places.
+  return text.split(new RegExp(`(?<![\\w-])(${names.map(escaped).join('|')})(?![\\w-])`, 'i'))
+    .map((part, index) => index % 2 === 1 ? <PersonName key={index} login={part} /> : part);
+}
+
+/** What a decision card's ask says and how it is marked: amber while it waits on the user, red for a failure, green for good news. */
+export type DecisionAsk = { icon: LucideIcon; tone: 'needs' | 'bad' | 'good' | 'muted'; text: ReactNode };
+
+/**
+ * A decision card's head, which stays at the top of the window while its activity scrolls: what it is about (an icon for its kind, with
+ * a you-mark on the user's own pull request, its title and the arrow that opens it), one muted line of facts, then the ask and what it
+ * needs from the user.
+ */
+export function DecisionHead({ mark: Mark, kind, yours = false, title, tip, open, facts, ask, needs, side, children }: {
+  mark: LucideIcon;
+  /** What the icon stands for, as its tooltip says it, such as Pull request or Task. */
+  kind: string;
+  yours?: boolean;
+  title: ReactNode;
+  tip?: string;
+  open?: { label: string; run: () => void };
+  /** Led by the item's state and who made it. */
+  facts?: ReactNode;
+  ask: DecisionAsk;
+  needs?: ReactNode;
+  /** Before the arrow, such as Back while the user asks about it. */
+  side?: ReactNode;
+  /** Under the ask, such as the pull request a task works on. */
+  children?: ReactNode;
+}) {
+  const named = yours ? 'Your pull request' : kind;
+  const Ask = ask.icon;
+  return (
+    <div className="decision-card__head">
+      <header className="decision-card__about">
+        <div className="decision-card__title">
+          <span className="decision-card__mark" role="img" aria-label={named} title={named}>
+            <Mark size={16} aria-hidden="true" />{yours && <span className="decision-card__yours" aria-hidden="true"><UserRound /></span>}
+          </span>
+          <h2 className="decision-card__name" title={tip}>{title}</h2>
+          {side}
+          {open !== undefined && <Button variant="ghost" size="icon-sm" type="button" aria-label={open.label} title={open.label} onClick={open.run}>
+            <ArrowUpRight aria-hidden="true" />
+          </Button>}
+        </div>
+        {facts !== undefined && facts !== null && facts !== false && <div className="decision-card__facts">{facts}</div>}
+      </header>
+      <div className="decision-card__ask">
+        <Ask size={16} className={`decision-card__ask-icon is-${ask.tone}`} aria-hidden="true" />
+        <div className="decision-card__ask-words">
+          <p className="decision-card__question">{ask.text}</p>
+          {needs !== undefined && needs !== null && needs !== '' && <dl className="decision-card__why"><div><dt>Needs you</dt><dd>{needs}</dd></div></dl>}
+        </div>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The one-line field of a card's answer, which grows with its words: optional words for an action that starts an agent, or a reply an
+ * agent drafted, marked as such at its top right until the user changes it. Enter does what the card's main button does.
+ */
+export function AnswerField({ value, label, placeholder, drafted, disabled = false, maxLength, className, onChange, onEnter }: {
+  value: string;
+  label: string;
+  placeholder?: string;
+  /** Who drafted the words in it, such as Drafted for the Assistant; none once they are the user's own. */
+  drafted?: string;
+  disabled?: boolean;
+  maxLength?: number;
+  className?: string;
+  onChange: (text: string) => void;
+  onEnter?: () => void;
+}) {
+  return (
+    <div className={`answer-field${drafted === undefined ? '' : ' is-drafted'}`}>
+      <textarea className={className} rows={1} aria-label={label} placeholder={placeholder} value={value} disabled={disabled} maxLength={maxLength}
+        onChange={event => onChange(event.target.value)}
+        onKeyDown={event => {
+          if (onEnter === undefined || event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          onEnter();
+        }} />
+      {drafted !== undefined && <span className="answer-field__drafted" title="Not posted until you send it"><Sparkle size={14} aria-hidden="true" />{drafted}</span>}
+    </div>
+  );
 }
 
 /** Asks about one line of a card: the composer shows the line over the words. */
@@ -141,58 +240,6 @@ export function AskLine({ label, onAsk }: { label: string; onAsk: () => void }) 
     <Button variant="ghost" size="icon-sm" type="button" className="ask-line" aria-label={label} title={label} onClick={onAsk}>
       <MessageCircleQuestion size={16} aria-hidden="true" />
     </Button>
-  );
-}
-
-/** What a person said, as a bubble beside their picture, under who said it and where. */
-export function Quote({ login, avatarUrl, where, range = null, text, onAsk }: {
-  login: string;
-  avatarUrl?: string | null;
-  where: string | null;
-  /** The lines they are about, when their diff says. */
-  range?: string | null;
-  text: string;
-  /** Asks about these words. */
-  onAsk?: (line: string) => void;
-}) {
-  return (
-    <div className="home-quote">
-      <Avatar login={login} avatarUrl={avatarUrl ?? null} size={24} />
-      <div className="home-quote__said">
-        <span className="home-quote__who" title={where === null ? login : `${login} on ${where}${range === null ? '' : `, ${range}`}`}>
-          {where === null ? login : <>
-            <span>{`${login} on `}</span><code>{where.slice(where.lastIndexOf('/') + 1)}</code>{range !== null && <span>{`, ${range}`}</span>}
-          </>}
-        </span>
-        <p className="home-quote__text">{text}</p>
-      </div>
-      {onAsk !== undefined && <AskLine label="Ask about this comment" onAsk={() => onAsk(`${login}: ${text}`)} />}
-    </div>
-  );
-}
-
-const leftText = (left: number): string => {
-  const seconds = Math.ceil(left / 1000);
-  return left <= 0 ? '0:00' : seconds >= 3600 ? `${Math.ceil(seconds / 60)}m` : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-};
-
-/** How much of the wait for an answer is left, 0 to 1; null when the times do not make a wait. */
-export function waitLeft(since: string, expiresAt: string, now: number): number | null {
-  const whole = Date.parse(expiresAt) - Date.parse(since);
-  return Number.isFinite(whole) && whole > 0 ? Math.max(0, Math.min(1, (Date.parse(expiresAt) - now) / whole)) : null;
-}
-
-/** The time left to answer, as a ring that empties from when the agent asked. */
-export function DeadlineRing({ since, expiresAt }: { since: string; expiresAt: string }) {
-  const now = useNow(true);
-  const share = waitLeft(since, expiresAt, now);
-  if (share === null) return null;
-  const left = Date.parse(expiresAt) - now;
-  return (
-    <div className={`home-ring${left < 120_000 ? ' is-urgent' : ''}`} role="timer" title="The agent stops waiting when the time is up" style={{ '--left': share } as CSSProperties}>
-      <svg viewBox="0 0 136 136" aria-hidden="true"><circle cx="68" cy="68" r="62" pathLength="1" /><circle className="home-ring__left" cx="68" cy="68" r="62" pathLength="1" /></svg>
-      <span className="home-ring__text"><span className="home-ring__time">{leftText(left)}</span><span>{left <= 0 ? 'expired' : 'left'}</span></span>
-    </div>
   );
 }
 
@@ -211,33 +258,21 @@ export function FailTile({ why, onRetry }: { why: string; onRetry?: () => void }
   );
 }
 
-/** The newest commits, then the checks that fail on them; either side alone takes the whole row. */
-export function CommitsAndChecks({ commits, checks, onAsk }: {
-  commits: readonly { sha: string; message: string }[];
+/** The checks that fail, a line each, with a link to where its log is. */
+export function FailedChecks({ checks, onAsk, onLog }: {
   checks: readonly string[];
   /** Asks about a failed check. */
   onAsk?: (line: string) => void;
+  /** Opens where a failed check's log is: its own page, or the pull request. */
+  onLog?: (check: string) => void;
 }) {
-  if (commits.length === 0 && checks.length === 0) return null;
+  if (checks.length === 0) return null;
   return (
-    <div className="home-ci">
-      {commits.length > 0 && (
-        <div className="home-ci__box">
-          <span className="home-ci__label">Newest commits</span>
-          {commits.slice(0, 3).map(commit => (
-            <span key={commit.sha} className="home-ci__commit" title={`${commit.sha.slice(0, 7)} ${commit.message}`}><GitCommitHorizontal size={14} aria-hidden="true" />
-              <code>{commit.sha.slice(0, 7)}</code><span>{commit.message}</span></span>
-          ))}
-        </div>
-      )}
-      {checks.length > 0 && (
-        <div className="home-ci__box is-failed">
-          <span className="home-ci__label">Failed checks</span>
-          {checks.map(check => <span key={check} className="home-ci__check" title={check}><CircleX size={16} aria-hidden="true" /><span>{check}</span>
-            {onAsk !== undefined && <AskLine label={`Ask about ${check}`} onAsk={() => onAsk(`Failed check: ${check}`)} />}</span>)}
-        </div>
-      )}
-    </div>
+    <ul className="home-checklist" aria-label="Failed checks">
+      {checks.map(check => <li key={check} className="home-ci__check" title={check}><CircleX size={14} className="is-bad" aria-hidden="true" /><span>{check}</span>
+        {onLog !== undefined && <button type="button" className="slate-tl-link" onClick={() => onLog(check)}>Show the log<ChevronRight aria-hidden="true" /></button>}
+        {onAsk !== undefined && <AskLine label={`Ask about ${check}`} onAsk={() => onAsk(`Failed check: ${check}`)} />}</li>)}
+    </ul>
   );
 }
 

@@ -147,7 +147,7 @@ public class ReviewController
         int number = request.number();
         pullRequests.prepareRead(request.workspaceId(), request.repo(), number);
         return ReviewHttpModels.review(reviews.start(request.workspaceId(), request.repo(), number, request.commits().orElse(ImmutableList.of()),
-                request.configuration().map(ReviewHttpModels.ConfigurationRequest::selection)));
+                request.configuration().map(ReviewHttpModels.ConfigurationRequest::selection), request.focus()));
     }
 
     @PostMapping("/worktree")
@@ -215,10 +215,11 @@ public class ReviewController
                 new AgentLaneId(request.laneId()), request.model(), request.effort(), request.serviceTier()));
     }
 
+    /** A body is optional: its focus words reach the run this update starts. */
     @PostMapping("/{reviewId}/update")
-    public ReviewHttpModels.ReviewResponse update(@PathVariable String reviewId)
+    public ReviewHttpModels.ReviewResponse update(@PathVariable String reviewId, @RequestBody Optional<ReviewHttpModels.UpdateRequest> request)
     {
-        return ReviewHttpModels.review(reviews.update(reviewId));
+        return ReviewHttpModels.review(reviews.update(reviewId, request.flatMap(ReviewHttpModels.UpdateRequest::focus)));
     }
 
     @PostMapping("/{reviewId}/catch-up")

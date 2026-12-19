@@ -144,8 +144,8 @@ class TestReviewRuntimeRecovery
             throws Exception
     {
         ReviewConfiguration configuration = new ReviewConfiguration(new AgentLaneId("codex"), "gpt-5-codex", Optional.of("high"), Optional.of("fast"));
-        when(reviews.start("workspace-1", "owner/repo", 7, ImmutableList.of("head"), Optional.of(configuration))).thenReturn(projection());
-        when(reviews.start("workspace-1", "owner/repo", 7, ImmutableList.of(), Optional.empty())).thenReturn(projection());
+        when(reviews.start("workspace-1", "owner/repo", 7, ImmutableList.of("head"), Optional.of(configuration), Optional.empty())).thenReturn(projection());
+        when(reviews.start("workspace-1", "owner/repo", 7, ImmutableList.of(), Optional.empty(), Optional.empty())).thenReturn(projection());
         MockMvc mvc = standaloneSetup(controller).build();
 
         mvc.perform(post("/api/agent-review").contentType("application/json").content("""
@@ -158,8 +158,36 @@ class TestReviewRuntimeRecovery
                 """))
                 .andExpect(status().isOk());
 
-        verify(reviews).start("workspace-1", "owner/repo", 7, ImmutableList.of("head"), Optional.of(configuration));
-        verify(reviews).start("workspace-1", "owner/repo", 7, ImmutableList.of(), Optional.empty());
+        verify(reviews).start("workspace-1", "owner/repo", 7, ImmutableList.of("head"), Optional.of(configuration), Optional.empty());
+        verify(reviews).start("workspace-1", "owner/repo", 7, ImmutableList.of(), Optional.empty(), Optional.empty());
+    }
+
+    @Test
+    void theUsersWordsOnWhatToLookForReachTheReviewItStartsOrUpdates()
+            throws Exception
+    {
+        when(reviews.start("workspace-1", "owner/repo", 7, ImmutableList.of(), Optional.empty(), Optional.of("Check the retry path"))).thenReturn(projection());
+        when(reviews.update(REVIEW_ID, Optional.of("Only the new commits"))).thenReturn(projection());
+        when(reviews.update(REVIEW_ID, Optional.empty())).thenReturn(projection());
+        MockMvc mvc = standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
+
+        mvc.perform(post("/api/agent-review").contentType("application/json").content("""
+                {"workspaceId":"workspace-1","repo":"owner/repo","number":7,"focus":"Check the retry path"}
+                """))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/agent-review/{reviewId}/update", REVIEW_ID).contentType("application/json").content("{\"focus\":\"Only the new commits\"}"))
+                .andExpect(status().isOk());
+        // Without words the update reads no body, as before.
+        mvc.perform(post("/api/agent-review/{reviewId}/update", REVIEW_ID))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/agent-review").contentType("application/json").content("""
+                {"workspaceId":"workspace-1","repo":"owner/repo","number":7,"focus":"  "}
+                """))
+                .andExpect(status().isBadRequest());
+
+        verify(reviews).start("workspace-1", "owner/repo", 7, ImmutableList.of(), Optional.empty(), Optional.of("Check the retry path"));
+        verify(reviews).update(REVIEW_ID, Optional.of("Only the new commits"));
+        verify(reviews).update(REVIEW_ID, Optional.empty());
     }
 
     @Test

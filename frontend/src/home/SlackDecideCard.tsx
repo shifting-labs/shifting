@@ -11,10 +11,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { plural } from '@shifting/ui/displayText';
 import { relativeTime } from '@shifting/ui/relativeTime';
-import { Button } from '@shifting/ui/slate';
-import { ArrowUpRight, AtSign, CalendarClock, Check, ChevronDown, Clock, FilePen, Hash, LoaderCircle, Lock, MessageSquare, Reply, Send, Sparkle, Users, X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Button, Composer, Message, MessageList, MessageMore, SyncStatus } from '@shifting/ui/slate';
+import { AlarmClock, ArrowUpRight, AtSign, CalendarClock, Check, Clock, FilePen, Hash, LoaderCircle, Lock, MessageSquare, Reply, Send, Sparkle, Users } from 'lucide-react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { SlackCardDto, SlackReplyInput, SlackThreadDto, SlackTicketCreatedDto, SlackTicketDraftDto } from '../types';
 import { errorMessage } from '../errorMessage';
 import { SlackMessage, slackStructure } from '../slack/SlackMessage';
@@ -22,18 +23,19 @@ import { slackPieces } from '../slack/slackText';
 import { SHOW_GROUP_PAGE } from '../browserGroups';
 import { useCardThread } from './askInCard';
 import { SourceIcon } from '../cards/Card';
-import { CardHead, FailTile, type CardKind } from './HomeCard';
-import { ActingButtons } from '../assistant/Cards';
-import { Fold, FoldEnd, Folds } from './Folds';
+import { AiSummary, DecisionHead, FailTile, PersonName, waited, withPeople, type CardKind } from './HomeCard';
+import { AnswerButtons, useAnswer } from '../assistant/Cards';
 import { SnoozeMenu } from './AttentionList';
 import { loadHandled, saveHandled, snoozeUntil, type HandledEntry } from './attention';
+import { useFold } from './foldState';
 import type { Acting, HoldSubject, HoldWords } from './hold';
 import { handoffLive, SlackHandoffTalk } from './SlackHandoffTalk';
 import { SlackTicketForm, SlackTicketRow } from './SlackTicket';
 import { mentionAt, mentionPeople, offersAssistant, peopleIn, withMentions, type SlackPerson } from './slackMention';
+import { clockTime, stepTime } from './today';
 import { SLACK_CARDS_CHANGED } from './useSlackCards';
 import type { MoreChoice } from './MoreMenu';
-import { useSlackMe, useSlackWorkspaceNames } from '../slack/slackWorkspaces';
+import { useSlackGroupWorkspaces, useSlackView } from '../slack/slackWorkspaces';
 import '../css/slack-card.css';
 import { SlackFace } from '../slack/SlackFace';
 import { SlackMark } from '../slack/SlackMark';
@@ -62,7 +64,8 @@ export function slackVerdict(card: SlackCardDto): string {
   const team = /<!subteam\^([A-Z0-9]+)/.exec(line)?.[1];
   const names = { ...slackStructure(first.blocks)?.names, ...(team !== undefined && card.group ? { [team]: card.group.replace(/^@/, '') } : {}) };
   const words = slackPieces(line, names).map(piece => piece.kind === 'code' ? `\`${piece.text}\`` : piece.text).join('');
-  return `${first.authorName}: ${words}`.slice(0, 160);
+  const verdict = `${first.authorName}: ${words}`;
+  return verdict.length > 160 ? `${verdict.slice(0, 159).trimEnd()}…` : verdict;
 }
 
 type ThreadPost = SlackThreadDto['posts'][number] & { sentAt?: string };
@@ -86,43 +89,32 @@ export function slackReplyRuns(card: SlackCardDto, replies: ThreadPost[]): { sho
   return runs;
 }
 
-/** When a message was sent, as Slack says it beside the name: the clock time, with the day when it was not today. */
-export function slackSent(at: number, now: number): string {
-  const today = new Date(at).toDateString() === new Date(now).toDateString();
-  return new Date(at).toLocaleString([], today ? { hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+/** When something was said, as the card's facts say it: "today at 08:12", "yesterday at 17:40", "Dec 17 at 09:05". */
+export function slackWhen(at: number, now: number): string {
+  const day = new Date(at).toDateString();
+  const today = new Date(now);
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1).toDateString();
+  return `${day === today.toDateString() ? 'today' : day === yesterday ? 'yesterday' : new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} at ${clockTime(at)}`;
 }
 
-function SlackPost({ serverId, userId, name, text, blocks, at, now, names }: {
-  serverId: string; userId: string; name: string; text: string; blocks?: string | null; at: number; now: number; names: Record<string, string>;
-}) {
-  return (
-    <div className="slack-post">
-      <SlackFace serverId={serverId} userId={userId} name={name} className="slack-ava" />
-      <div className="slack-post__body">
-        <div className="slack-who"><span>{name}</span><span className="slack-cap" title={new Date(at).toLocaleString()}>{slackSent(at, now)}</span></div>
-        <SlackMessage text={text} blocks={blocks} names={names} />
-      </div>
-    </div>
-  );
-}
+const sentAt = (post: ThreadPost): number => post.sentAt === undefined ? Number(post.ts) * 1000 : Date.parse(post.sentAt);
 
-/** Messages under one head while one person writes, as Slack groups them, until five minutes pass. */
-function SlackPosts({ posts, serverId, now, names }: { posts: ThreadPost[]; serverId: string; now: number; names: Record<string, string> }) {
-  return posts.map((post, index) => {
-    const before = posts[index - 1];
-    if (before !== undefined && before.authorId === post.authorId && Number(post.ts) - Number(before.ts) < 300) {
-      return <div key={post.ts} className="slack-post is-more"><SlackMessage text={post.text} blocks={post.blocks} names={names} /></div>;
-    }
-    const at = post.sentAt === undefined ? Number(post.ts) * 1000 : Date.parse(post.sentAt);
-    return <SlackPost key={post.ts} serverId={serverId} userId={post.authorId} name={post.authorName} text={post.text} blocks={post.blocks} at={at} now={now} names={names} />;
-  });
+/** Replies the thread folds where they fall, behind Slate's link; open or not is kept for the card's item, as every fold is. */
+function FoldedMessages({ item, name, label, hide, hint, children }: { item: string; name: string; label: string; hide: string; hint?: string; children: ReactNode }) {
+  const [open, setOpen] = useFold(item, name);
+  return <>
+    <MessageMore aria-expanded={open} title={hint} onClick={() => setOpen(!open)}>{open ? hide : label}</MessageMore>
+    {open && children}
+  </>;
 }
 
 // What the user typed for each conversation, and whether it was to the Assistant, stays while they step to other cards and back.
 const replies = new Map<string, string>();
 const toAssistant = new Set<string>();
-// Cards whose short reply suggestion the user hid.
-const hiddenSuggestions = new Set<string>();
+// Conversations whose words an agent drafted and the user has not changed since.
+const drafts = new Set<string>();
+// Cards whose short reply suggestion was offered once.
+const offered = new Set<string>();
 
 /** The draft's last line, when it reads as a word about the polish, such as "more formal", named back while it runs. */
 export function polishAsk(draft: string): string | null {
@@ -132,15 +124,16 @@ export function polishAsk(draft: string): string | null {
 }
 
 /**
- * A Slack thread or DM conversation in Decide: the thread in Slack's order, its first message on top and the messages for the user in
- * their senders' words, the other replies folded where they fall, a reply box, then Send, Polish, Done and Later. The thread is read when the card comes up, since Slack's search returns no replies. Send posts
- * as the user after the usual five seconds with Undo; Polish only suggests words.
+ * A Slack thread or DM conversation in Decide, as Slate's SlackThreadCard draws it: where it lives and what happened in it, the ask, then
+ * the thread as Slate's message list, its first message on top, the messages for the user highlighted and the other replies folded where
+ * they fall, then the composer and Later, Done and more. The thread is read when the card comes up, since Slack's search returns no
+ * replies. A draft an agent wrote waits in the composer, marked Drafted. Send posts as the user after the usual five seconds with Undo.
  */
 export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
   card: SlackCardDto;
   now: number;
   hold: (key: string, words: HoldWords, subject: HoldSubject, run: () => Promise<void>) => void;
-  /** Draws the card's More menu with its own choices first, as Decide draws it for every card. */
+  /** Draws the card's More menu with its own choices, as Decide draws it for every card. */
   more: (choices: MoreChoice[]) => ReactNode;
   /** Why the last Send failed, which brought the card back. */
   failed?: string;
@@ -151,7 +144,7 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
   const [later, setLater] = useState<DOMRect | null>(null);
   const [text, setText] = useState(() => replies.get(card.key) ?? '');
   // A polish of an empty box drafts a reply from the thread.
-  const [polish, setPolish] = useState<{ phase: 'polishing'; ask: string | null; blank: boolean } | { phase: 'polished'; ask: string | null; blank: boolean; text: string } | null>(null);
+  const [polishing, setPolishing] = useState<{ ask: string | null; blank: boolean } | null>(null);
   // A catch-up's summary: while it is made, then its words, or why there are none.
   const [summary, setSummary] = useState<{ text: string } | { failed: string } | null>(null);
   const [note, setNote] = useState<{ error: boolean; words: string } | null>(null);
@@ -159,23 +152,30 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
   const [caret, setCaret] = useState<number | null>(null);
   const [chosen, setChosen] = useState(0);
   const [picked, setPicked] = useState<SlackPerson[]>([]);
-  const [drafted, setDrafted] = useState(false);
+  const [drafted, setDrafted] = useState(() => drafts.has(card.key));
   const [drafting, setDrafting] = useState(false);
-  const [hidden, setHidden] = useState(() => hiddenSuggestions.has(card.key));
   const [sentReply, setSentReply] = useState<{ words: string; permalink: string } | null>(null);
   const [ticketDraft, setTicketDraft] = useState<SlackTicketDraftDto | null>(null);
   const [draftingTicket, setDraftingTicket] = useState(false);
   const [created, setCreated] = useState<SlackTicketCreatedDto | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [synced, setSynced] = useState<number | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const token = useRef<HTMLSpanElement>(null);
+  const answer = useAnswer();
   const talk = useCardThread(card.key, false);
-  const me = useSlackMe(card.serverId);
-  const workspace = useSlackWorkspaceNames().get(card.serverId);
+  const group = useSlackGroupWorkspaces().find(workspace => workspace.team === card.serverId);
+  const me = group?.userId ?? null;
+  const view = useSlackView();
+  // A Slack page's workspace is named by the page; one an MCP server reads, by the profile read through it.
+  const workspace = group?.name || view?.workspaces.find(each => each.serverId === card.serverId)?.profile?.workspace || undefined;
   const dm = card.kind === 'DM' && card.channelName === 'DM';
   // A catch-up is a channel's messages, not a thread: a reply goes to the channel.
   const catchUp = card.kind === 'CATCHUP';
   const flat = dm || catchUp;
   const lastTs = card.posts.at(-1)?.ts;
+  const handoff = card.handoff;
+  const suggestion = handoff !== null && handoffLive(handoff) && !handoff.replied ? handoff.letThemKnow : null;
   useEffect(() => {
     if (!catchUp) return;
     let live = true;
@@ -199,14 +199,23 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
     window.bridge.getSlackThread(card.channelId, card.threadTs, card.serverId).then(read => { if (live) setThread(read); }, () => {});
     return () => { live = false; };
   }, [card.channelId, card.threadTs, card.serverId, flat]);
+  // While an agent works on the question, the short reply it suggests waits in an empty composer, once; clearing it is how it is declined.
+  useEffect(() => {
+    if (suggestion === null || offered.has(card.key)) return;
+    offered.add(card.key);
+    if (assistant || text.trim() !== '') return;
+    replies.set(card.key, suggestion);
+    drafts.add(card.key);
+    setText(suggestion);
+    setDrafted(true);
+  }, [suggestion, card.key, assistant, text]);
 
   const kind = slackKind(card);
   const where = slackWhere(card);
-  const last = card.posts[card.posts.length - 1];
   const names = Object.fromEntries([...card.posts, ...(thread?.posts ?? [])].map(post => [post.authorId, post.authorName]));
   const ordered = slackThread(card, thread);
   // Until the thread is read, a card about its replies has no first message to show.
-  const root = ordered[0]?.ts === card.threadTs ? ordered[0] : undefined;
+  const root = flat || ordered[0]?.ts !== card.threadTs ? undefined : ordered[0];
   const runs = slackReplyRuns(card, root === undefined ? ordered : ordered.slice(1));
   const subject: HoldSubject = { verdict: slackVerdict(card), itemKey: where, by: `Slack · ${kind.label}` };
   const mark = (entry: HandledEntry) => async () => { saveHandled({ ...loadHandled(), [card.key]: entry }); };
@@ -217,19 +226,24 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
   // A card is named by its Slack group workspace's team id: its words post through that workspace's page.
   const reply = (body: string): SlackReplyInput => ({ serverId: card.serverId, channelId: card.channelId, threadTs: flat ? null : card.threadTs,
     conversationTs: card.threadTs, text: body });
-  const type = (next: string) => {
+  /** The composer's words: the user's own, or an agent's draft, marked so until the user changes it. */
+  const put = (next: string, draft: boolean) => {
     setText(next);
     replies.set(card.key, next);
     setNote(null);
     setSentReply(null);
-    if (next.trim() === '') setDrafted(false);
+    if (draft) drafts.add(card.key);
+    else drafts.delete(card.key);
+    setDrafted(draft);
   };
+  const type = (next: string) => put(next, false);
   const addressAssistant = (on: boolean) => {
     setAssistant(on);
     if (on) toAssistant.add(card.key);
     else toAssistant.delete(card.key);
   };
   // The user is in the thread too, but never mentions themself.
+  const everyone = peopleIn(ordered);
   const people = peopleIn([...card.posts, ...(thread?.posts ?? [])]).filter(person => person.id !== me);
   const mention = caret === null ? null : mentionAt(text, caret);
   // Words to the Assistant stay in Shifting, so they mention no one in Slack.
@@ -285,8 +299,7 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
     try {
       const words = await window.bridge.draftSlackReplyFromAnswer(card.key);
       addressAssistant(false);
-      type(words);
-      setDrafted(true);
+      put(words, true);
       requestAnimationFrame(() => box.current?.focus());
     }
     catch (failure) {
@@ -301,10 +314,6 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
     catch (failure) { setNote({ error: true, words: errorMessage(failure) }); }
     finally { setDraftingTicket(false); }
   };
-  const hideSuggestion = () => {
-    hiddenSuggestions.add(card.key);
-    setHidden(true);
-  };
   const followUp = () => {
     addressAssistant(true);
     requestAnimationFrame(() => box.current?.focus());
@@ -317,24 +326,20 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
     hold(working ? `${card.key}:reply` : card.key, { pending: 'Sending reply', done: 'Reply sent', icon: Send, tone: 'link' }, subject, async () => {
       const sent = await window.bridge.sendSlack({ team: card.serverId, channelId: card.channelId, threadTs: flat ? null : card.threadTs, text: body });
       replies.delete(card.key);
+      drafts.delete(card.key);
       setPicked([]);
       setDrafted(false);
       setSentReply({ words: body, permalink: sent.permalink });
     });
   };
+  // Polish puts its words in the composer, marked Drafted; with nothing typed it drafts a reply from the thread.
   const polishNow = async () => {
-    if (polish?.phase === 'polishing') return;
-    const ask = polishAsk(text);
-    const blank = words === '';
-    setPolish({ phase: 'polishing', ask, blank });
+    if (polishing !== null) return;
+    setPolishing({ ask: polishAsk(text), blank: words === '' });
     setNote(null);
-    try {
-      setPolish({ phase: 'polished', ask, blank, text: await window.bridge.polishSlackReply(reply(text)) });
-    }
-    catch (failure) {
-      setPolish(null);
-      setNote({ error: true, words: errorMessage(failure) });
-    }
+    try { put(await window.bridge.polishSlackReply(reply(text)), true); }
+    catch (failure) { setNote({ error: true, words: errorMessage(failure) }); }
+    finally { setPolishing(null); }
   };
   /** The conversation in the Slack group's page, beside the app. */
   const openInSlack = async () => {
@@ -342,6 +347,7 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
     window.dispatchEvent(new CustomEvent(SHOW_GROUP_PAGE, { detail: tabId }));
     return tabId;
   };
+  const openHere = () => { void openInSlack().catch(failure => setNote({ error: true, words: errorMessage(failure) })); };
   const putInSlack = async () => {
     if (words === '') return;
     setNote(null);
@@ -353,68 +359,92 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
       setNote({ error: true, words: errorMessage(failure) });
     }
   };
-  const polishing = polish?.phase === 'polishing';
-  const handoff = card.handoff;
+  // Reads every signed-in workspace now; the cards are read again after it.
+  const refresh = () => {
+    setRefreshing(true);
+    window.bridge.checkSlack().then(() => {
+      setSynced(Date.now());
+      window.dispatchEvent(new Event(SLACK_CARDS_CHANGED));
+    }, failure => setNote({ error: true, words: errorMessage(failure) })).finally(() => setRefreshing(false));
+  };
   const lastAsk = talk.messages.filter(message => message.mine).at(-1);
   const hasTalk = handoff !== null || talk.messages.length > 0 || talk.running;
   const listId = `slack-mention:${card.key}`;
-  const posts = (list: ThreadPost[]) => <SlackPosts posts={list} serverId={card.serverId} now={now} names={names} />;
-  const replyCount = ordered.length - (root === undefined ? 0 : 1);
-  const conversation = <div className="slack-posts">
-    {root !== undefined && posts([root])}
-    {/* Slack's rule under the first message; a fold right under it says the count itself. */}
-    {root !== undefined && runs[0]?.shown === true && <div className="slack-thread-count">{replyCount === 1 ? '1 reply' : `${replyCount} replies`}</div>}
-    {runs.map((run, index) => {
-      if (run.shown) return <div key={run.posts[0].ts} className="slack-posts">{posts(run.posts)}</div>;
-      const name = `replies:${run.posts[0].ts}`;
-      const who = [...new Set(run.posts.map(post => post.authorName.split(' ')[0]))].slice(0, 4).join(', ');
-      const latest = relativeTime(Number(run.posts[run.posts.length - 1].ts) * 1000, { suffix: false, now });
-      return <Folds key={name}>
-        <Fold item={card.key} name={name} label={index < runs.length - 1 ? 'Earlier replies' : 'Replies'} count={run.posts.length} hint={`${who} · latest ${latest}`}>
-          {() => <div className="slack-posts">{posts(run.posts)}<FoldEnd item={card.key} name={name} label="Fold replies" /></div>}
-        </Fold>
-      </Folds>;
-    })}
-  </div>;
-  const source = workspace === undefined ? where : `${where} · ${workspace}`;
+
+  // The messages for the user: a mention's own, or any that names them.
+  const own = new Set(card.posts.map(post => post.ts));
+  const forYou = (post: ThreadPost) => own.has(post.ts) && (card.kind === 'MENTION' || card.kind === 'GROUP')
+    || me !== null && (post.text.includes(`<@${me}`) || (post.blocks ?? '').includes(`"user_id":"${me}"`));
+  /** Messages under one head while one person writes, as Slack groups them, until five minutes pass. */
+  const messages = (list: ThreadPost[]) => list.map((post, index) => {
+    const before = list[index - 1];
+    const at = new Date(sentAt(post)).toISOString();
+    return <Message key={post.ts} author={post.authorName} time={stepTime(at, now)} dateTime={at} highlighted={forYou(post)}
+      continued={before !== undefined && before.authorId === post.authorId && Number(post.ts) - Number(before.ts) < 300}
+      avatar={<SlackFace serverId={card.serverId} userId={post.authorId} name={post.authorName} className="slack-ava" />}>
+      <SlackMessage text={post.text} blocks={post.blocks} names={names} me={me} />
+    </Message>;
+  });
+  const firstNames = (list: ThreadPost[]) => [...new Set(list.map(post => post.authorName.split(' ')[0]))].slice(0, 4).join(', ');
+  const conversation = catchUp
+    ? <FoldedMessages item={card.key} name="messages" label={`Show ${plural(card.posts.length, 'message')}`} hide={`Hide ${plural(card.posts.length, 'message')}`}
+      hint={firstNames(card.posts)}>{messages(card.posts)}</FoldedMessages>
+    : flat ? messages(card.posts) : <>
+      {root !== undefined && messages([root])}
+      {runs.map((run, index) => {
+        if (run.shown) return <Fragment key={run.posts[0].ts}>{messages(run.posts)}</Fragment>;
+        const count = run.posts.length;
+        const latest = relativeTime(sentAt(run.posts[count - 1]), { suffix: false, now });
+        return <FoldedMessages key={run.posts[0].ts} item={card.key} name={`replies:${run.posts[0].ts}`}
+          label={`Show ${count} ${index < runs.length - 1 ? 'earlier' : 'more'} ${count === 1 ? 'reply' : 'replies'}`} hide={`Hide ${plural(count, 'reply', 'replies')}`}
+          hint={`${firstNames(run.posts)} · latest ${latest}`}>{messages(run.posts)}</FoldedMessages>;
+      })}
+    </>;
+
+  // The head's facts, from what the card and its thread hold: who started it and when, who wrote to the user and when, then the crowd.
+  const latest = card.posts.at(-1);
+  const last = ordered.at(-1);
+  const said = card.kind === 'MENTION' ? 'mentioned you' : card.kind === 'GROUP' ? `mentioned ${card.group ?? 'your group'}` : card.kind === 'THREAD' ? 'replied' : 'wrote';
+  // The user is "you", never drawn as a person.
+  const who = (post: ThreadPost) => post.authorId === me ? 'you' : <PersonName login={post.authorName} />;
+  const story = [
+    root !== undefined && root.ts !== latest?.ts && <>Thread by {who(root)} {slackWhen(sentAt(root), now)}</>,
+    latest !== undefined && !catchUp && <>{who(latest)} {said} {slackWhen(sentAt(latest), now).replace(/^today /, '')}</>,
+    root !== undefined && plural(ordered.length - 1, 'reply', 'replies'),
+  ].filter(Boolean);
+  const crowd = [plural(everyone.length, 'person', 'people'), plural(ordered.length, 'message'),
+    last === undefined ? null : `last ${last.ts === card.threadTs || flat ? 'message' : 'reply'} ${relativeTime(sentAt(last), { style: 'long', now }).replace(/^now$/, 'just now')}`];
+  const wait = latest === undefined ? undefined : waited(latest.sentAt, now);
+  const syncedAt = synced ?? group?.checkedAt ?? null;
+  const myName = [...card.posts, ...(thread?.posts ?? [])].find(post => post.authorId === me)?.authorName ?? 'you';
 
   return (
-    <div className="upfront-pick is-sheet slack-card" role="group" aria-label={`Slack, ${where}, ${kind.label}`}>
-      <CardHead kind={kind} source={<><SlackMark size={14} />{source}</>} tip={source}
-        meta={last !== undefined && <span className="upfront-pick__wait" title={`Sent ${new Date(last.sentAt).toLocaleString()}`}>
-          <Clock size={14} aria-hidden="true" />{relativeTime(last.sentAt, { suffix: false, now })}
-        </span>} />
+    <div className="upfront-pick is-sheet is-request slack-card" role="group" aria-label={`Slack, ${where}, ${kind.label}`}>
+      <DecisionHead mark={SlackMark} kind="Slack" tip={workspace === undefined ? where : `${workspace} / ${where}`}
+        title={<>{workspace !== undefined && <><span className="slack-card__workspace">{workspace}</span><span className="slack-card__slash">/</span></>}{where}</>}
+        side={group !== undefined && syncedAt !== null && <SyncStatus monitoring={group.live || group.everyMinutes > 0}
+          synced={relativeTime(syncedAt, { style: 'long', now }).replace(/^now$/, 'just now')} onRefresh={refresh} refreshing={refreshing} />}
+        open={{ label: 'Open in Slack', run: openHere }}
+        facts={<>
+          {story.length > 0 && <div className="slack-card__story">{story.map((piece, index) => <Fragment key={index}>{index > 0 && ' · '}{piece}</Fragment>)}</div>}
+          <div className="slack-card__crowd">
+            <span className="slack-card__faces" aria-hidden="true">
+              {everyone.slice(0, 4).map(person => <SlackFace key={person.id} serverId={card.serverId} userId={person.id} name={person.name} className="slack-ava" />)}
+            </span>
+            <span>{crowd.filter(piece => piece !== null).join(' · ')}</span>
+            {wait !== undefined && <span className="decision-waiting">{wait}</span>}
+          </div>
+        </>}
+        ask={{ icon: kind.icon, tone: 'needs', text: withPeople(slackVerdict(card), people.map(person => person.name)) }} />
       {failed !== undefined && <FailTile why={failed} onRetry={send} />}
       <div className="upfront-pick__main">
-        {catchUp && <div className="slack-polish slack-summary" role="status" aria-live="polite">
-          <div className="slack-polish__head">
-            {summary === null ? <span className="sh-spinner is-spinning"><LoaderCircle size={14} aria-hidden="true" /></span> : <Sparkle size={14} aria-hidden="true" />}
-            <span className="slack-polish__label">{summary === null ? 'Summarizing' : 'text' in summary ? 'Summary' : 'No summary'}</span>
-          </div>
-          {summary === null ? <><div className="slack-skel" /><div className="slack-skel is-short" /></>
-            : 'text' in summary ? <p className="slack-polish__text">{summary.text}</p> : <p className="slack-polish__text slack-cap">{summary.failed}</p>}
-        </div>}
-        {catchUp ? <Folds>
-          <Fold item={card.key} name="messages" label="Messages" count={card.posts.length}
-            hint={[...new Set(card.posts.map(post => post.authorName.split(' ')[0]))].slice(0, 4).join(', ')}>
-            {() => <div className="slack-posts">{posts(card.posts)}<FoldEnd item={card.key} name="messages" label="Fold messages" /></div>}
-          </Fold>
-        </Folds> : flat ? <div className="slack-posts">{posts(card.posts)}</div> : conversation}
-        {polish !== null && (
-          <div className="slack-polish" role="status" aria-live="polite">
-            <div className="slack-polish__head">
-              {polish.phase === 'polishing' ? <span className="sh-spinner is-spinning"><LoaderCircle size={14} aria-hidden="true" /></span> : <Sparkle size={14} aria-hidden="true" />}
-              <span className="slack-polish__label">{polish.phase === 'polishing' ? polish.blank ? 'Drafting a reply' : 'Polishing' : polish.blank ? 'Drafted' : 'Polished'}</span>
-              {polish.ask !== null && <span className="slack-cap">{polish.ask}</span>}
-              <span className="upfront__spacer" />
-              {polish.phase === 'polished' && <>
-                <Button variant="outline" size="sm" type="button" className="upfront-button" onClick={() => { type(polish.text); setPolish(null); }}>Use</Button>
-                <Button variant="ghost" size="sm" type="button" className="upfront-button" onClick={() => setPolish(null)}>Dismiss</Button>
-              </>}
-            </div>
-            {polish.phase === 'polished' ? <p className="slack-polish__text">{polish.text}</p> : <><div className="slack-skel" /><div className="slack-skel is-short" /></>}
-          </div>
-        )}
+        {catchUp && (summary !== null && 'text' in summary ? <AiSummary>{summary.text}</AiSummary>
+          : <div className="home-summary" role="status">
+            <span className="home-summary__label">{summary === null ? <LoaderCircle size={14} className="slate-spin" aria-hidden="true" /> : <Sparkle size={14} aria-hidden="true" />}
+              {summary === null ? 'Summarizing' : 'No summary'}</span>
+            {summary !== null && <p className="slack-cap">{summary.failed}</p>}
+          </div>)}
+        <MessageList className="slack-card__messages" aria-label={flat ? 'Messages' : 'Thread messages'}>{conversation}</MessageList>
         {hasTalk && (
           <SlackHandoffTalk card={card.key} asker={card.posts[0]?.authorName.split(' ')[0] ?? where} handoff={talk.running ? null : handoff} messages={talk.messages}
             handingOff={talk.running} now={now} onChanged={() => window.dispatchEvent(new Event(SLACK_CARDS_CHANGED))}
@@ -442,32 +472,32 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
               }} /> : null} />
         )}
       </div>
-      {handoff !== null && handoffLive(handoff) && handoff.letThemKnow !== null && !handoff.replied && !hidden && !assistant && sentReply === null && (
-        <div className="slack-suggest">
-          <span className="slack-suggest__label"><Sparkle size={14} aria-hidden="true" />Let {card.posts[0]?.authorName.split(' ')[0] ?? 'them'} know</span>
-          <Button variant="outline" size="sm" type="button" className="upfront-button slack-suggest__words" title="Puts this in the reply box; Send posts it"
-            onClick={() => { type(handoff.letThemKnow ?? ''); requestAnimationFrame(() => box.current?.focus()); }}>
-            <Reply size={14} aria-hidden="true" /><span>{handoff.letThemKnow}</span>
-          </Button>
-          <Button variant="ghost" size="icon-sm" type="button" className="upfront-button" aria-label="Hide this suggestion" title="Hide this suggestion" onClick={hideSuggestion}>
-            <X size={14} aria-hidden="true" />
-          </Button>
-        </div>
-      )}
-      <div className={`home-reply slack-box${assistant ? ' is-assistant' : ''}`}>
-        {assistant
-          ? <label htmlFor={`slack-reply:${card.key}`} className="is-ai"><Sparkle size={14} aria-hidden="true" />To the Assistant · stays in Shifting, not posted to Slack</label>
-          : drafted
-            ? <label htmlFor={`slack-reply:${card.key}`} className="is-ai"><Sparkle size={14} aria-hidden="true" />Reply drafted from the dev agent’s answer</label>
-            : <label htmlFor={`slack-reply:${card.key}`} className="sr-only">{place}</label>}
-        <div className="slack-box__field">
+      <div ref={answer.ref} className="decision-answer slack-answer">
+        <Composer ref={box} id={`slack-reply:${card.key}`} value={text} disabled={acting !== undefined || polishing !== null}
+          aria-label={assistant ? 'Ask the Assistant' : place} placeholder={assistant ? '' : handoff === null ? `${place}, or type @Assistant to hand it off` : place}
+          destination={assistant
+            ? <span className="slack-dest is-ai"><Sparkle aria-hidden="true" />To the Assistant · stays in Shifting, not posted to Slack</span>
+            : <>
+              <SlackMark size={14} />
+              <span className="slack-dest">{dm ? 'Replies to' : catchUp ? 'Posts in' : 'Replies in'} <span>{where}</span> on Slack as <span>{myName}</span></span>
+              {drafted && <span className="slack-drafted" title="Not posted until you send it"><Sparkle aria-hidden="true" />Drafted</span>}
+            </>}
+          secondary={assistant ? <span className="slack-cap slack-stays"><Lock size={12} aria-hidden="true" />Stays in Shifting</span> : <>
+            {polishing?.ask != null && <span className="slack-cap">{polishing.ask}</span>}
+            <Button variant="ghost" size="sm" type="button" className="slack-polish-button" disabled={polishing !== null || acting !== undefined}
+              title={words === '' ? 'Drafts a reply from the thread for you to change; Send posts it'
+                : 'Better words for your reply; the last line can say how, such as “more formal”'} onClick={() => void polishNow()}>
+              {polishing !== null ? <LoaderCircle className="slate-spin" aria-hidden="true" /> : <Sparkle aria-hidden="true" />}
+              {polishing !== null ? polishing.blank ? 'Drafting' : 'Polishing' : words === '' ? 'Draft reply' : 'Polish'}
+            </Button>
+          </>}
+          sendLabel={assistant ? 'Ask Assistant' : 'Send'} sendDisabled={assistant && talk.running}
+          onSend={() => { if (assistant) void ask(words); else send(); }}
+          onChange={value => { type(value); setCaret(box.current?.selectionStart ?? value.length); setChosen(0); }}
+          onSelect={event => setCaret(event.currentTarget.selectionStart)} onBlur={() => setCaret(null)} onKeyDown={keyDown}
+          role={options.length > 0 ? 'combobox' : undefined} aria-expanded={options.length > 0 ? true : undefined} aria-controls={options.length > 0 ? listId : undefined}
+          aria-autocomplete={options.length > 0 ? 'list' : undefined} aria-activedescendant={options.length > 0 ? `${listId}:${active}` : undefined}>
           {assistant && <span ref={token} className="slack-token"><Sparkle size={14} aria-hidden="true" />Assistant</span>}
-          <textarea id={`slack-reply:${card.key}`} ref={box} value={text} rows={2} aria-label={assistant ? 'Ask the Assistant' : undefined} disabled={acting !== undefined}
-            placeholder={assistant ? '' : handoff === null ? `${place}, or type @Assistant to hand it off` : place}
-            role={options.length > 0 ? 'combobox' : undefined} aria-expanded={options.length > 0 ? true : undefined} aria-controls={options.length > 0 ? listId : undefined}
-            aria-autocomplete={options.length > 0 ? 'list' : undefined} aria-activedescendant={options.length > 0 ? `${listId}:${active}` : undefined}
-            onChange={event => { type(event.target.value); setCaret(event.target.selectionStart); setChosen(0); }}
-            onSelect={event => setCaret(event.currentTarget.selectionStart)} onBlur={() => setCaret(null)} onKeyDown={keyDown} />
           {options.length > 0 && (
             <div className="slack-mentions" id={listId} role="listbox" aria-label="Mention">
               {options[0] === 'assistant' && <span className="slack-cap slack-mentions__group"><Lock size={12} aria-hidden="true" />In Shifting, not posted</span>}
@@ -492,52 +522,27 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
               })}
             </div>
           )}
-        </div>
+        </Composer>
+        {note !== null && <p className={`slack-reply-note${note.error ? ' is-error' : ''}`} role={note.error ? 'alert' : 'status'}>{note.words}</p>}
+        {talk.error !== null && <p className="slack-reply-note is-error" role="alert">{talk.error}</p>}
+        {sentReply !== null && (
+          <div className="slack-sent" role="status">
+            <Check size={14} className="is-good" aria-hidden="true" /><span>Sent in thread</span><span className="slack-cap slack-sent__words">{sentReply.words}</span>
+            <Button variant="ghost" size="sm" type="button" className="upfront-button" onClick={openHere}>Open in Slack<ArrowUpRight size={14} aria-hidden="true" /></Button>
+          </div>
+        )}
+        <AnswerButtons acting={acting}>
+          <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Brings it back later"
+            onClick={event => setLater(event.currentTarget.getBoundingClientRect())}>
+            <AlarmClock size={14} aria-hidden="true" />Later
+          </Button>
+          <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Clears it until someone writes again" onClick={done}>
+            <Check size={14} aria-hidden="true" />Done
+          </Button>
+          {more(words === '' || assistant ? [] : [{ id: 'put', label: 'Put in Slack', icon: <FilePen size={14} aria-hidden="true" />, hint: 'send it from Slack', run: () => void putInSlack() }])}
+        </AnswerButtons>
       </div>
-      {note !== null && <p className={`slack-reply-note${note.error ? ' is-error' : ''}`} role={note.error ? 'alert' : 'status'}>{note.words}</p>}
-      {talk.error !== null && <p className="slack-reply-note is-error" role="alert">{talk.error}</p>}
-      {sentReply !== null && (
-        <div className="slack-sent" role="status">
-          <Check size={14} className="is-good" aria-hidden="true" /><span>Sent in thread</span><span className="slack-cap slack-sent__words">{sentReply.words}</span>
-          <Button variant="ghost" size="sm" type="button" className="upfront-button"
-            onClick={() => { void openInSlack().catch(failure => setNote({ error: true, words: errorMessage(failure) })); }}>
-            Open in Slack<ArrowUpRight size={14} aria-hidden="true" />
-          </Button>
-        </div>
-      )}
-      <div className="upfront-pick__foot"><ActingButtons acting={acting}>
-        {assistant ? (
-          <Button size="sm" type="button" className="upfront-button is-primary" disabled={words === '' || talk.running}
-            title={handoff !== null && handoff.status !== 'FAILED' ? 'Sends your words to the agent that has the question' : 'Hands the question to an agent'}
-            onClick={() => void ask(words)}>
-            <Sparkle size={14} aria-hidden="true" />Ask Assistant
-          </Button>
-        ) : <>
-          <Button size="sm" type="button" className="upfront-button is-primary" disabled={words === ''} title="Posts it in Slack as you, after 5 seconds with Undo" onClick={send}>
-            <Send size={14} aria-hidden="true" />Send
-          </Button>
-          <Button variant="ghost" size="sm" type="button" className="upfront-button" disabled={polishing}
-            title={words === '' ? 'Drafts a reply from the thread for you to change; Send posts it'
-              : 'Better words for your reply; the last line can say how, such as “more formal”'} onClick={() => void polishNow()}>
-            {polishing ? <span className="sh-spinner is-spinning"><LoaderCircle size={14} aria-hidden="true" /></span> : <Sparkle size={14} aria-hidden="true" />}
-            {polishing ? polish?.blank ? 'Drafting' : 'Polishing' : words === '' ? 'Draft a reply' : 'Polish'}
-          </Button>
-        </>}
-        <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Clears it until someone writes again" onClick={done}>
-          <Check size={14} aria-hidden="true" />Done
-        </Button>
-        <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Brings it back later"
-          onClick={event => setLater(event.currentTarget.getBoundingClientRect())}>
-          Later<ChevronDown size={14} aria-hidden="true" />
-        </Button>
-        {more([
-          { id: 'open', label: 'Open in Slack', icon: <ArrowUpRight size={14} aria-hidden="true" />, hint: 'beside Home',
-            run: () => void openInSlack().catch(failure => setNote({ error: true, words: errorMessage(failure) })) },
-          ...words === '' || assistant ? [] : [{ id: 'put', label: 'Put in Slack', icon: <FilePen size={14} aria-hidden="true" />, hint: 'send it from Slack', run: () => void putInSlack() }],
-        ])}
-        <span className="upfront__spacer" />
-        {assistant && <span className="slack-cap slack-stays"><Lock size={12} aria-hidden="true" />Stays in Shifting</span>}
-      </ActingButtons></div>
+      {answer.jump}
       {later !== null && <SnoozeMenu anchor={later} onClose={() => setLater(null)} onPick={option => {
         setLater(null);
         const label = option.label.toLowerCase();

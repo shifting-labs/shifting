@@ -1,0 +1,78 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/* Slate's chat, as the design system draws it. --msg-px sets a row's side padding to match its container; 11px and 13px are its own sizes. */
+.slate-msgs { --msg-px: var(--space-5); display: flex; flex-direction: column; padding: var(--space-2) 0; }
+.slate-msg { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: var(--space-3); padding: var(--space-2) var(--msg-px, var(--space-5)) var(--space-1-5); }
+.slate-msg[data-continued] { padding-top: 0; }
+.slate-msg:hover, .slate-msg:focus-within { background: color-mix(in oklch, var(--muted) 75%, transparent); }
+.slate-msg[data-highlighted] { background: var(--muted); }
+.slate-msg-gutter { display: flex; justify-content: center; padding-top: var(--space-0-5); }
+.slate-msg-gutter-time { visibility: hidden; color: var(--muted-foreground); font-size: 11px; font-variant-numeric: tabular-nums; line-height: 22px; white-space: nowrap; }
+.slate-msg:hover .slate-msg-gutter-time, .slate-msg:focus-within .slate-msg-gutter-time { visibility: visible; }
+.slate-msg-main { min-width: 0; }
+.slate-msg-head { display: flex; min-width: 0; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
+.slate-msg-author { color: var(--foreground); font-size: var(--ui-font-size); font-weight: var(--font-weight-semibold); line-height: 22px; }
+.slate-msg-time { color: var(--muted-foreground); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; line-height: 22px; }
+.slate-msg-body { color: var(--foreground); font-size: var(--ui-font-size); line-height: 22px; overflow-wrap: anywhere; }
+.slate-msg-body > p { max-width: 72ch; margin: 0; text-wrap: pretty; }
+.slate-msg-body > p + p { margin-top: var(--space-1-5); }
+.slate-msg-body a { color: var(--brand-text); text-decoration: underline; text-decoration-color: color-mix(in oklch, var(--brand-text) 40%, transparent); text-underline-offset: 3px; }
+.slate-msg-body a:hover { text-decoration-color: currentColor; }
+.slate-msg-body code { padding: 1px 5px; border-radius: var(--radius-sm); background: var(--muted); font-family: var(--font-mono); font-size: 12.5px; }
+.slate-msg-body pre { max-width: 640px; margin: var(--space-1-5) 0 0; padding: var(--space-2-5) var(--space-3); overflow-x: auto; border-radius: var(--radius-md); background: var(--muted);
+  font-family: var(--font-mono); font-size: var(--font-size-sm); line-height: 20px; }
+.slate-msg-body pre code { padding: 0; background: none; font-size: inherit; }
+.slate-msg-body ul { margin: var(--space-1) 0 0; padding-left: var(--space-5); list-style: disc; }
+.slate-msg-body li { margin: var(--space-0-5) 0; }
+
+.slate-msg-link { display: inline-flex; align-items: center; gap: var(--space-1-5); margin: 0; padding: 0; border: 0; border-radius: var(--radius-sm); outline: none; background: none;
+  color: var(--muted-foreground); font: inherit; font-size: 13px; font-weight: var(--font-weight-medium); line-height: 20px; cursor: pointer; }
+.slate-msg-link:hover { color: var(--foreground); }
+.slate-msg-link:focus-visible { box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); }
+.slate-msg-link svg { width: 16px; height: 16px; }
+.slate-msg-more { padding: var(--space-1) var(--msg-px, var(--space-5)) var(--space-1) calc(var(--msg-px, var(--space-5)) + var(--space-11)); }
+
+.slate-msg-action { display: inline-flex; height: 28px; min-width: 28px; align-items: center; justify-content: center; gap: var(--space-1-5); padding: 0 var(--space-1-5); border: 0;
+  border-radius: var(--radius-sm); outline: none; background: none; color: var(--muted-foreground); font: inherit; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium);
+  line-height: 16px; white-space: nowrap; cursor: pointer; }
+.slate-msg-action:hover:not(:disabled) { background: var(--accent); color: var(--foreground); }
+.slate-msg-action:focus-visible { box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); }
+.slate-msg-action svg { width: 16px; height: 16px; flex-shrink: 0; }
+
+.slate-mention { padding: 0 3px; border-radius: var(--radius-sm); background: var(--muted); color: var(--foreground); font-weight: var(--font-weight-medium); white-space: nowrap; }
+.slate-mention[data-self] { background: var(--foreground); color: var(--background); }
+
+.slate-composer { display: grid; gap: var(--space-1-5); }
+.slate-composer-dest { display: flex; align-items: center; gap: var(--space-1-5); color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; }
+.slate-composer-dest svg { width: 14px; height: 14px; flex: none; }
+.slate-composer-dest strong { color: var(--foreground); font-weight: var(--font-weight-medium); }
+.slate-composer-box { position: relative; padding: var(--space-2) var(--space-2) var(--space-1-5) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  background: var(--background); box-shadow: var(--shadow-xs); transition: border-color 0.15s ease-out, box-shadow 0.15s ease-out; }
+.slate-composer-box:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); }
+.slate-composer-input { display: block; width: 100%; max-height: 200px; margin: 0; padding: 3px 0; border: 0; outline: none; resize: none; background: transparent; color: var(--foreground);
+  font: inherit; font-size: var(--ui-font-size); line-height: 22px; }
+/* The box draws the only ring, over the app's ring for every focused field. */
+.slate-composer-box > .slate-composer-input:focus-visible { outline: none; }
+.slate-composer-input::placeholder { color: var(--muted-foreground); }
+.slate-composer-input:disabled { opacity: 0.5; }
+.slate-composer-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-1); }
+.slate-composer-tools, .slate-composer-right { display: flex; align-items: center; gap: var(--space-0-5); }
+.slate-composer-right { gap: var(--space-1-5); }
+.slate-composer-foot { color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; }
+
+.slate-sync { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; }
+.slate-sync-item { display: inline-flex; align-items: center; gap: var(--space-1-5); white-space: nowrap; }
+.slate-sync-item svg { width: 14px; height: 14px; }
+.slate-sync .slate-msg-action { margin-left: calc(-1 * var(--space-2)); }

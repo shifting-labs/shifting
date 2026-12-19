@@ -14,7 +14,9 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { SlackCardDto, SlackThreadDto } from '../types';
-import { SlackDecideCard, polishAsk, slackKind, slackReplyRuns, slackSent, slackThread, slackVerdict, slackWhere } from './SlackDecideCard';
+import { publishSlackView } from '../slack/slackWorkspaces';
+import { SlackDecideCard, polishAsk, slackKind, slackReplyRuns, slackThread, slackVerdict, slackWhen, slackWhere } from './SlackDecideCard';
+import { clockTime } from './today';
 
 const NOW = Date.parse('2026-12-08T10:42:00Z');
 const post = (ts: string, authorId: string, authorName: string, text: string, sentAt: string) =>
@@ -59,9 +61,10 @@ describe('Slack card words', () => {
     expect(ordered[2].sentAt).toBe('2026-12-08T10:05:00Z');
     expect(slackReplyRuns(card, ordered.slice(1)).map(run => `${run.shown ? 'shown' : 'folded'} ${run.posts.map(each => each.authorName).join(',')}`))
       .toEqual(['folded Alex', 'shown Raunaq', 'folded Sam', 'shown Michael', 'folded Jo']);
-    // Beside a name, Slack's clock time, with the day once it is not today.
-    expect(slackSent(NOW, NOW)).toBe(new Date(NOW).toLocaleString([], { hour: 'numeric', minute: '2-digit' }));
-    expect(slackSent(NOW - 3 * 86_400_000, NOW)).toContain(new Date(NOW - 3 * 86_400_000).toLocaleString([], { month: 'short' }));
+    // The facts say when as a day and a clock time.
+    expect(slackWhen(NOW, NOW)).toBe(`today at ${clockTime(NOW)}`);
+    expect(slackWhen(NOW - 86_400_000, NOW)).toBe(`yesterday at ${clockTime(NOW - 86_400_000)}`);
+    expect(slackWhen(NOW - 3 * 86_400_000, NOW)).toBe(`${new Date(NOW - 3 * 86_400_000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} at ${clockTime(NOW - 3 * 86_400_000)}`);
     // Unread, the thread is the card's own posts.
     expect(slackThread(card, null).map(each => each.ts)).toEqual(card.posts.map(each => each.ts));
   });
@@ -76,46 +79,63 @@ describe('polishAsk', () => {
 });
 
 describe('SlackDecideCard', () => {
-  it('shows the messages in their senders words with Done and Later, and no bold', () => {
-    const html = renderToStaticMarkup(<SlackDecideCard card={MENTION} now={NOW} hold={() => {}} more={() => null} />);
-    expect(html).toContain('Mentioned you');
-    expect(html).toContain('#release');
-    expect(html).toContain('<span class="slack-men">@sam</span>');
+  const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const card = (value: SlackCardDto, failed?: string) => renderToStaticMarkup(<SlackDecideCard card={value} now={NOW} hold={() => {}} more={() => null} failed={failed} />);
+
+  it('names the workspace and channel in the head, never the first message, then what happened and who is in it', () => {
+    publishSlackView({ laneId: 'lane', laneLabel: 'Messages', claude: true, workspaces: [{ serverId: 'T0ACME', codex: false,
+      profile: { userId: 'U0SAM', name: 'Sam', workspace: 'Acme' }, agent: { laneId: 'lane', label: 'Messages', model: 'm', modelLabel: 'M', explicit: false, claude: true } }] });
+    const html = card(MENTION);
+    const title = /<h2 class="decision-card__name"[^>]*>(.*?)<\/h2>/.exec(html)?.[1] ?? '';
+    expect(words(title)).toBe('Acme / #release');
+    expect(title).not.toContain('confirm');
+    expect(html).toContain('aria-label="Slack"');
+    expect(words(html)).toContain(`Priya Natarajan-Whitfield mentioned you at ${clockTime('2026-12-08T10:00:00Z')}`);
+    expect(words(html)).toContain('1 person · 1 message · last message 42 minutes ago waiting 42 min');
+    // The ask is the message the card is about, its sender drawn as a person.
+    expect(html).toMatch(/decision-card__question"><span class="person-name">Priya Natarajan-Whitfield<\/span>: @sam can you confirm/);
+  });
+
+  it('shows the messages in Slate\'s list in their senders\' words, the one for the user highlighted, with Done and Later, and no bold', () => {
+    const html = card(MENTION);
+    expect(html).toContain('<article data-slot="message" data-highlighted="" class="slate-msg">');
+    expect(html).toContain('<span data-slot="mention" class="slate-mention">@sam</span>');
     expect(html).toContain('<code>4.12</code>');
-    expect(html).toContain('>42m<');
     expect(html).toContain('Done');
     expect(html).toContain('Later');
     expect(html).not.toMatch(/<(b|strong)>/);
     expect(html).toContain('placeholder="Reply in thread, or type @Assistant to hand it off"');
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*?Send<\/button>/);
-    // With nothing typed, Polish drafts a reply from the thread.
-    expect(html).toMatch(/<button(?![^>]*disabled="")[^>]*title="Drafts a reply from the thread[^"]*"[^>]*>.*?Draft a reply<\/button>/);
+    expect(words(html)).toContain('Replies in #release on Slack as you');
+    expect(html).toMatch(/<button[^>]*aria-label="Send"[^>]*disabled=""/);
+    // With nothing typed, the composer offers to draft a reply from the thread; nothing is marked Drafted yet.
+    expect(html).toMatch(/<button(?![^>]*disabled="")[^>]*title="Drafts a reply from the thread[^"]*"[^>]*>.*?Draft reply<\/button>/);
+    expect(html).not.toContain('slack-drafted');
   });
 
   it('says nothing of "Sent using": a card posts as the user through the Slack group\'s page', () => {
-    const html = renderToStaticMarkup(<SlackDecideCard card={MENTION} now={NOW} hold={() => {}} more={() => null} />);
-    expect(html).not.toContain('Sent using');
+    expect(card(MENTION)).not.toContain('Sent using');
   });
 
   it('folds a catch-up\'s messages under its summary and messages the channel', () => {
-    const catchUp: SlackCardDto = { ...MENTION, key: 'slack:C0REL:catchup', kind: 'CATCHUP' };
-    const html = renderToStaticMarkup(<SlackDecideCard card={catchUp} now={NOW} hold={() => {}} more={() => null} />);
+    const html = card({ ...MENTION, key: 'slack:C0REL:catchup', kind: 'CATCHUP' });
     expect(html).toContain('Catch-up');
     expect(html).toContain('Summarizing');
+    expect(words(html)).toContain('Show 1 message');
     expect(html).toContain('placeholder="Message #release, or type @Assistant to hand it off"');
-    expect(html).not.toContain('<span class="slack-men">@sam</span>');
+    expect(html).not.toContain('data-slot="mention"');
   });
 
   it('names the reply box after the people in a DM and shows why a send failed', () => {
-    const html = renderToStaticMarkup(<SlackDecideCard card={DM} now={NOW} hold={() => {}} more={() => null} failed="Slack did not confirm the reply." />);
+    const html = card(DM, 'Slack did not confirm the reply.');
     expect(html).toContain('placeholder="Reply to Priya Shah, or type @Assistant to hand it off"');
+    expect(words(html)).toContain('Replies to Priya Shah on Slack as you');
     expect(html).toContain('Slack did not confirm the reply.');
   });
 
   it('keeps one sender\'s DM lines together and times each', () => {
-    const html = renderToStaticMarkup(<SlackDecideCard card={DM} now={NOW} hold={() => {}} more={() => null} />);
-    expect(html.match(/class="slack-ava"/g)).toHaveLength(1);
-    expect(html).toContain('slack-post is-more');
-    expect(html).toContain(`>${new Date('2026-12-08T10:38:00Z').toLocaleString([], { hour: 'numeric', minute: '2-digit' })}<`);
+    const html = card(DM);
+    expect(html.match(/data-continued=""/g)).toHaveLength(1);
+    expect(html).toContain(`>${clockTime('2026-12-08T10:38:00Z')}</time>`);
+    expect(html).toContain(`>${clockTime('2026-12-08T10:40:00Z')}</time>`);
   });
 });

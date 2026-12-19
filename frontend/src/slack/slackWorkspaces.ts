@@ -64,11 +64,6 @@ export function useSlackGroupWorkspaces(): SlackGroupWorkspaceDto[] {
   return workspaces;
 }
 
-/** The user's own Slack user ID in one Slack group workspace. */
-export function useSlackMe(team: string): string | null {
-  return useSlackGroupWorkspaces().find(workspace => workspace.team === team)?.userId ?? null;
-}
-
 /** Each Slack workspace's name by its server, once two or more are signed in; none while one is, since one needs no name. */
 export function useSlackWorkspaceNames(): Map<string, string> {
   const view = useSlackView();

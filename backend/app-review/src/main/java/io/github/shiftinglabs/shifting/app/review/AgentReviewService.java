@@ -309,7 +309,14 @@ public class AgentReviewService
      */
     public AgentReviewProjection start(String workspaceId, String repo, int number, List<String> commits, Optional<ReviewConfiguration> configuration)
     {
-        return prepare(workspaceId, repo, number, true, commits, configuration, Optional.empty(), Optional.empty(), () -> {});
+        return start(workspaceId, repo, number, commits, configuration, Optional.empty());
+    }
+
+    /** {@link #start}, with the user's own words on what to look for, which the run it starts reads. */
+    public AgentReviewProjection start(String workspaceId, String repo, int number, List<String> commits, Optional<ReviewConfiguration> configuration,
+            Optional<String> focus)
+    {
+        return prepare(workspaceId, repo, number, true, commits, configuration, focus, Optional.empty(), () -> {});
     }
 
     /** A rule may create a review, but cannot claim or resume one the user opened concurrently. */
@@ -364,7 +371,7 @@ public class AgentReviewService
                     }
                     checkArgument(expectedHead.orElseThrow().equalsIgnoreCase(runs.getLast().headSha()), "The open review is at another revision; refresh the pull request");
                     authorize.run();
-                    return resume(reviewId, commits);
+                    return resume(reviewId, commits, Optional.empty());
                 }
                 return withLock(locks.lock(reviewId), () -> {
                     if (!startReview || !store.listRuns(reviewId).isEmpty()) {
@@ -372,7 +379,7 @@ public class AgentReviewService
                     }
                     configuration.ifPresent(value -> configure(reviewId, tasks.get(TaskId.valueOf(existing.orElseThrow().taskId())).version(),
                             value.laneId(), value.model(), value.effort(), value.serviceTier()));
-                    return resume(reviewId, commits);
+                    return resume(reviewId, commits, focus);
                 });
             }
             ModelSelection selection = configuration.map(value -> {
@@ -513,7 +520,7 @@ public class AgentReviewService
             checkArgument(expectedHead.equalsIgnoreCase(snapshot.headSha()), "The pull request changed; refresh it before starting a review");
             authorize.run();
             AgentReview resumed = store.updateReview(review.withFollowUpPaused(false, Instant.now(clock)));
-            followHead(resumed, true, commits, Optional.of(snapshot));
+            followHead(resumed, true, commits, Optional.of(snapshot), Optional.empty());
             return projection(reviewId);
         });
     }
@@ -521,10 +528,10 @@ public class AgentReviewService
     /** Lifts the pause and starts a run for the newest observed head when nothing is running. */
     public AgentReviewProjection resume(String reviewId)
     {
-        return resume(reviewId, ImmutableList.of());
+        return resume(reviewId, ImmutableList.of(), Optional.empty());
     }
 
-    private AgentReviewProjection resume(String reviewId, List<String> commits)
+    private AgentReviewProjection resume(String reviewId, List<String> commits, Optional<String> focus)
     {
         return withLock(locks.lock(reviewId), () -> {
             AgentReview review = requireOpen(reviewId);
@@ -540,7 +547,7 @@ public class AgentReviewService
             }
             Optional<ReviewRun> latest = latestFindingsRun(store.listRuns(reviewId));
             boolean retry = latest.map(run -> run.state() != ReviewRun.State.ACCEPTED && !run.active()).orElse(true);
-            followHead(review, retry, commits);
+            followHead(review, retry, commits, Optional.empty(), focus);
             return projection(reviewId);
         });
     }
@@ -548,9 +555,15 @@ public class AgentReviewService
     /** Refreshes the pull request now and follows its head; a replay keeps its head and only resumes. */
     public AgentReviewProjection update(String reviewId)
     {
+        return update(reviewId, Optional.empty());
+    }
+
+    /** {@link #update(String)}, with the user's own words on what the run it starts should check. */
+    public AgentReviewProjection update(String reviewId, Optional<String> focus)
+    {
         AgentReview review = requireOpen(reviewId);
         if (review.replay().isPresent()) {
-            return resume(reviewId);
+            return resume(reviewId, ImmutableList.of(), focus);
         }
         requireNoLocalRun(tasks.get(TaskId.valueOf(review.taskId())));
         String head;
@@ -583,7 +596,7 @@ public class AgentReviewService
                 current = current.withPullRequest(number.getAsInt(), pullRequestId, Instant.now(clock));
             }
             store.updateReview(current.withObservedHead(head, Instant.now(clock)));
-            return resume(reviewId);
+            return resume(reviewId, ImmutableList.of(), focus);
         });
     }
 
@@ -1142,10 +1155,10 @@ public class AgentReviewService
      */
     private void followHead(AgentReview review, boolean retry, List<String> commits)
     {
-        followHead(review, retry, commits, Optional.empty());
+        followHead(review, retry, commits, Optional.empty(), Optional.empty());
     }
 
-    private void followHead(AgentReview review, boolean retry, List<String> commits, Optional<Snapshot> authorizedSnapshot)
+    private void followHead(AgentReview review, boolean retry, List<String> commits, Optional<Snapshot> authorizedSnapshot, Optional<String> focus)
     {
         List<ReviewRun> runs = store.listRuns(review.id());
         Optional<ReviewRun> latest = latestFindingsRun(runs);
@@ -1207,7 +1220,7 @@ public class AgentReviewService
             carry(store.findReview(review.id()).orElseThrow(), snapshot, runs.size() + 1, previous.orElseThrow(), carried.orElseThrow());
             return;
         }
-        startRun(store.findReview(review.id()).orElseThrow(), snapshot, workspace, runs.size() + 1, previous, findings, selected, Optional.empty());
+        startRun(store.findReview(review.id()).orElseThrow(), snapshot, workspace, runs.size() + 1, previous, findings, selected, focus);
     }
 
     /**

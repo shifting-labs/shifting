@@ -18,7 +18,7 @@ import { Choices, HoldStatus } from '../assistant/Cards';
 import type { WaitingCard } from '../assistant/model';
 import type { ResultDigest } from '../assistant/results';
 import type { AppNotice } from '../notices/contracts';
-import { CommitsAndChecks, Delivered, MergeFacts, MoveUp, waitLeft } from './HomeCard';
+import { Delivered, FailedChecks, MergeFacts, MoveUp } from './HomeCard';
 import MyWorkCard from './MyWorkCard';
 import { preparedStep } from './ownSteps';
 import { handoffChip } from './SlackHandoffTalk';
@@ -500,15 +500,6 @@ describe('A question’s options', () => {
 });
 
 describe('A card’s own facts on Home', () => {
-  it('empties the ring from when the agent asked, and has none when the times make no wait', () => {
-    const at = (minutes: number) => new Date(Date.UTC(2026, 10, 24, 9, minutes)).toISOString();
-    expect(waitLeft(at(0), at(15), Date.parse(at(0)))).toBe(1);
-    expect(waitLeft(at(0), at(15), Date.parse(at(12)))).toBeCloseTo(0.2);
-    expect(waitLeft(at(0), at(15), Date.parse(at(20)))).toBe(0);
-    expect(waitLeft(at(15), at(15), Date.parse(at(15)))).toBeNull();
-    expect(waitLeft('unknown', at(15), Date.parse(at(0)))).toBeNull();
-  });
-
   it('shows a record as a number only when it counts, between where the rule is and where it would go', () => {
     const html = renderToStaticMarkup(<MoveUp record="Agreed 12 of 12 times." from="Watch" to="Suggest" about={{ Act: 'Only after you activate it' }} />);
     expect(html).toContain('<span class="home-levels__count">12/12</span>');
@@ -519,10 +510,10 @@ describe('A card’s own facts on Home', () => {
   });
 
   it('leaves out what is not stored', () => {
-    expect(renderToStaticMarkup(<><MergeFacts facts={[]} /><CommitsAndChecks commits={[]} checks={[]} /><Delivered checked={[]} /></>)).toBe('');
-    const checks = renderToStaticMarkup(<CommitsAndChecks commits={[]} checks={['catalog-tests']} onAsk={() => {}} />);
+    expect(renderToStaticMarkup(<><MergeFacts facts={[]} /><FailedChecks checks={[]} /><Delivered checked={[]} /></>)).toBe('');
+    const checks = renderToStaticMarkup(<FailedChecks checks={['catalog-tests']} onAsk={() => {}} onLog={() => {}} />);
     expect(checks).toContain('aria-label="Ask about catalog-tests"');
-    expect(checks).not.toContain('Newest commits');
+    expect(checks).toContain('Show the log');
     expect(renderToStaticMarkup(<Delivered checked={['All 212 client tests']} />)).not.toContain('Changed');
     // What was not checked has its own row, with an ask about it.
     const unchecked = renderToStaticMarkup(<Delivered checked={[]} notChecked={['A live connection that drops halfway']} onAsk={() => {}} />);

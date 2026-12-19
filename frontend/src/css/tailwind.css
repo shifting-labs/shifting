@@ -164,6 +164,8 @@
   /* Card metadata stays regular. Actions use the same medium label as buttons outside cards. */
   :is(.card, .card-row, .item-row, .assistant-card, .upfront, .lrc, .merge-box, .jira-detail) [data-slot]:not([data-slot='button']),
   .assistant-items [data-slot] { font-weight: var(--font-weight-regular) !important; }
+  /* A Decide card has no bold at all, so its buttons are regular too. */
+  :is(.is-decision, .is-request) [data-slot='button'] { font-weight: var(--font-weight-regular) !important; }
 
   [data-slot] { font-family: var(--font-sans); }
   /* A component's own icon, never one inside running text, where a block would break the line. */

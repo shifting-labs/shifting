@@ -282,17 +282,17 @@ const press = (node: Element, key: string, shiftKey = false) =>
 const enter = (input: HTMLElement) => press(input, 'Enter');
 const buttonIn = (node: ParentNode | null | undefined, text: string) => [...(node?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(button => button.textContent === text);
 
-/** Clicks a sheet's number, then its title, and says what each opened; only the title's words take the click, not the whole row. */
+/** Clicks a decision card's arrow at its head's end, then the Open at its buttons' end, and says what each opened. */
 function opensFromSheet(card: HTMLElement): string {
-  const title = element<HTMLElement>('.sheet__title > .pick-open', card, 'The title is a button');
-  const row = title.parentElement?.getBoundingClientRect().width ?? 0;
-  assert(title.getBoundingClientRect().width < row, `The title takes a click on its words alone: ${title.getBoundingClientRect().width} of ${row}`);
+  const arrow = element<HTMLButtonElement>('.decision-card__title > button[aria-label^="Open"]', card, 'The head ends in an arrow that opens it');
+  const open = [...card.querySelectorAll<HTMLButtonElement>('.decision-answer .assistant-actions button')].find(each => each.textContent?.startsWith('Open'));
+  assert(open !== undefined && arrow.textContent === '' && arrow.getAttribute('aria-label') === open.textContent, `Both name what they open: ${arrow.getAttribute('aria-label')} ${open?.textContent}`);
   const opened: unknown[] = [];
   const listener = (event: Event) => { opened.push((event as CustomEvent).detail); };
   window.addEventListener('shifting:zoom-reference', listener);
   try {
-    element<HTMLElement>('.item-line__open, .pick-number', card, 'The number is a button').click();
-    title.click();
+    arrow.click();
+    open.click();
   }
   finally { window.removeEventListener('shifting:zoom-reference', listener); }
   return JSON.stringify(opened);
@@ -1665,11 +1665,9 @@ async function unifiesDecisionRequests(): Promise<void> {
       `History joins the review, question and mention: ${timeline()}`);
     answerLinks()[0].click();
     await settle();
-    [...view.host.querySelectorAll<HTMLButtonElement>('.upfront-pick .home-fold__row')].find(row => row.textContent?.startsWith('Timeline'))?.click();
-    await settle();
     await settle();
     assert(view.host.querySelector('.upfront-pick') !== null && view.host.querySelector('.is-decision') === null && timeline().includes('The old setting'),
-      'The mention offers the same timeline');
+      'The mention opens on the same timeline');
     assert(answerLinks().length === 1 && answerLinks()[0].closest('.slate-tl-item')?.textContent?.includes('Keep max_retries') === true,
       `The mention's timeline answers the question from its event: ${timeline()}`);
     answerLinks()[0].click();
@@ -1692,6 +1690,8 @@ async function unifiesDecisionRequests(): Promise<void> {
     element<HTMLButtonElement>('.decision-history', view.host, 'Updates keeps open work').click();
     await settle();
     await settle();
+    const work = element<HTMLButtonElement>('.decision-history__list .home-fold__row', view.host, 'Updates lists the open work');
+    if (work.getAttribute('aria-expanded') !== 'true') work.click();
     await until(() => saved.includes('The compatibility test passed.'), 'Updates picks up a reply that arrived after leaving Decide');
     assert(timeline().includes('The compatibility test passed.') && timeline().includes('Can we support both spellings?') && answerLinks().length === 0,
       'An open timeline in Updates has no live controls');
@@ -1914,17 +1914,19 @@ async function preparesTheStepOfEachQueueItem(): Promise<void> {
     await settle();
     await settle();
     const card = element<HTMLElement>('.upfront-pick[aria-label="Cache tag lookups per connection"]', mention.host, 'Decide shows sam’s question');
-    const box = element<HTMLTextAreaElement>('.home-reply textarea', card, 'The card holds the drafted reply');
-    assert(box.value === 'Per connection: a shared cache would leak tags across tenants.', `The box holds the drafted reply: ${box.value}`);
-    assert(card.textContent?.includes('sam asks you which way the cache should go.') === true, `The card says why it needs the user: ${card.textContent}`);
-    const about = card.querySelector('.home-summary p')?.textContent;
-    assert(about === MENTION_READ.happening, `A read with no intent says what is happening under the title: ${about}`);
+    const box = element<HTMLTextAreaElement>('.answer-field textarea', card, 'The card holds the drafted reply in its field');
+    assert(box.value === 'Per connection: a shared cache would leak tags across tenants.', `The field holds the drafted reply: ${box.value}`);
+    assert(card.querySelector('.decision-card__why dd')?.textContent === 'sam asks you which way the cache should go.', `The card says why it needs the user: ${card.textContent}`);
+    const ask = card.querySelector('.decision-card__question')?.textContent;
+    assert(ask === MENTION_READ.happening && card.querySelector('.home-summary') === null, `A read with no intent says what is happening as the ask, once: ${ask}`);
+    assert(card.querySelector('.decision-card__yours') === null && card.querySelector('.decision-card__mark')?.getAttribute('aria-label') === 'Pull request',
+      'Someone else’s pull request has no you-mark');
     assert(buttonIn(card, 'Send reply')?.disabled === false, 'The drafted reply can be sent');
-    const label = () => card.querySelector('.home-reply label')?.textContent;
-    assert(label() === 'AI draft · not posted', `The box says whose words these are and that nothing is posted: ${label()}`);
+    const label = () => card.querySelector('.answer-field__drafted')?.textContent ?? null;
+    assert(label() === 'Drafted', `The field says the Assistant drafted these words: ${label()}`);
     changeInput(box, `${box.value} Each tenant has its own.`);
     await settle();
-    assert(label() === 'Your reply · not posted', `Edited, the words are the user's: ${label()}`);
+    assert(label() === null, `Edited, the words are the user's: ${label()}`);
     changeInput(box, 'One more line of a long reply.\n'.repeat(40));
     await settle();
     assert(box.getBoundingClientRect().height <= 133 && box.scrollHeight > box.clientHeight, `A long reply scrolls in its own box: ${box.getBoundingClientRect().height}`);
@@ -1939,7 +1941,11 @@ async function preparesTheStepOfEachQueueItem(): Promise<void> {
     await settle();
     await settle();
     const card = element<HTMLElement>('.upfront-pick[aria-label="Route reads by client tags"]', own.host, 'Decide shows the user’s change with changes asked for');
-    assert(card.textContent?.includes('Changes requested') === true && buttonIn(card, 'Fix it') !== undefined, `Changes asked for make the fix the step: ${card.textContent}`);
+    assert(card.querySelector('.decision-card__question')?.textContent === 'sam requested changes' && buttonIn(card, 'Fix it')?.classList.contains('is-primary') === true,
+      `Changes asked for make the fix the step: ${card.textContent}`);
+    const mark = card.querySelector('.decision-card__mark');
+    assert(mark?.getAttribute('aria-label') === 'Your pull request' && mark.querySelector('.decision-card__yours') !== null && card.textContent?.includes('Your pull request') === false,
+      'The user’s own pull request has the you-mark on its icon, and no kind word');
     assert(card.querySelector('.upfront-chore') === null, 'Answering changes asked for is the user’s own work, not a chore');
     const next = element<HTMLElement>('.upfront-next', own.host, 'Decide names what comes next');
     assert(next.textContent?.includes('Retry the commit on conflict') === true, `The approved change waits next: ${next.textContent}`);
@@ -1969,8 +1975,9 @@ async function namesTheRuleBehindEachCard(): Promise<void> {
     await settle();
     await settle();
     const card = element<HTMLElement>('.upfront-pick[aria-label="Cache tag lookups per connection"]', read.host, 'Decide shows sam’s question');
-    const source = element<HTMLButtonElement>('.rule-source', card, 'The card names the rule that read it');
-    assert(source.textContent === 'Read what people ask · Suggest', `The rule is named with its level: ${source.textContent}`);
+    const source = element<HTMLButtonElement>('.request-read .rule-source', card, 'The card names the rule that read it');
+    assert(source.closest('.request-read')?.textContent?.startsWith('The Assistant read it') === true && source.textContent === 'Read what people ask'
+      && card.querySelector('.decision-card__head .rule-source') === null, `The rule is named in a muted line under the request, not in the head: ${source.closest('p')?.textContent}`);
     source.click();
     await settle();
     const history = element<HTMLElement>('.rule-history[aria-label="What Read what people ask did"]', document.body, 'Its history opens');
@@ -2144,8 +2151,8 @@ async function keepsEachCardsWords(): Promise<void> {
     await until(() => sent.length === 1, 'The words are sent');
     await settle();
     const left: string = askInput(view.host).value;
-    assert(left === '' && element('.card-thread', view.host, 'The conversation shows').textContent?.includes('This one fails') === true
-      && view.host.querySelector<HTMLElement>('.upfront-pick__main')?.offsetHeight === 0, `Sent, the words are in the card's conversation, in its middle's place: "${left}"`);
+    assert(left === '' && element('.upfront-pick .decision-answer > .card-thread', view.host, 'The conversation shows').textContent?.includes('This one fails') === true,
+      `Sent, the words are in the card's conversation, over its answer: "${left}"`);
     await step('Next card');
     assert(shown() === 'Words two' && askInput(view.host).value === 'Words for two', `The second card keeps its words during the send: "${askInput(view.host).value}"`);
     fail('The reviewer is busy');
@@ -2302,7 +2309,7 @@ async function asksAboutOneLine(): Promise<void> {
     press(askInput(view.host), 'Escape');
     await settle();
     await until(() => talkRow(view.host)?.textContent?.includes('Conversations2') === true, 'Back on the card, its Conversations fold holds the talk');
-    assert(view.host.querySelector('.upfront-pick.is-asking') === null && view.host.querySelector('.home-ci') !== null,
+    assert(view.host.querySelector('.upfront-pick.is-asking') === null && view.host.querySelector('.home-ci__check') !== null,
       `Esc goes back to the card: ${talkRow(view.host)?.textContent}`);
     await enterTalk(view.host);
     assert(view.host.querySelector('.upfront-pick.is-asking') !== null, 'Continue goes back into the conversation');
@@ -2334,16 +2341,15 @@ async function keepsWhatTheButtonsSendInView(): Promise<void> {
   try {
     await settle();
     await settle();
-    const foot = () => element<HTMLElement>('.upfront-pick__foot, .assistant-actions', view.host, 'The card has its actions').getBoundingClientRect();
-    const composer = () => Math.round(element('.assistant-home__box', view.host, 'Home has its composer').getBoundingClientRect().top);
-    const [reading, below] = [Math.round(foot().bottom), composer()];
+    const foot = () => element<HTMLElement>('.assistant-actions', view.host, 'The card has its actions').getBoundingClientRect();
     await ask('Is it right?');
-    const reply = element<HTMLTextAreaElement>('.home-reply textarea', view.host, 'The card holds the drafted reply');
+    const reply = element<HTMLTextAreaElement>('.upfront-pick .answer-field textarea', view.host, 'The card holds the drafted reply');
     assert(visible(reply) && buttonIn(view.host, 'Send reply') !== undefined,
-      `The reply that Send reply posts stays above the conversation: ${reply.getBoundingClientRect().top}`);
+      `The reply that Send reply posts stays in the card with the conversation: ${reply.getBoundingClientRect().top}`);
     const thread = element<HTMLElement>('.card-thread', view.host, 'The conversation shows');
-    assert(thread.clientHeight >= 60 && Math.round(foot().bottom) === reading && composer() === below,
-      `The conversation has room, and neither the actions nor the composer moved: ${thread.clientHeight} ${Math.round(foot().bottom)}/${reading} ${composer()}/${below}`);
+    // The conversation sits in the answer, right over the words Send reply posts and the buttons.
+    assert(thread.clientHeight >= 60 && thread.getBoundingClientRect().bottom <= reply.getBoundingClientRect().top + 1 && reply.getBoundingClientRect().bottom <= foot().top + 1,
+      `The conversation has room over the reply and its buttons: ${thread.clientHeight}`);
     element<HTMLButtonElement>('[aria-label="Next card"]', view.host, 'The window has a next card').click();
     await settle();
     const answers = () => [...view.host.querySelectorAll<HTMLElement>('.slate-choice')];
@@ -2400,7 +2406,8 @@ async function keepsAnOpenReportWholeWhileAsking(): Promise<void> {
     const bottom = middle.getBoundingClientRect().bottom;
     const opened = element<HTMLElement>('.slate-qctx-part[data-part="last"]', view.host, 'The report shows').getBoundingClientRect();
     const picked = element<HTMLElement>('.slate-choice[data-checked]', view.host, 'The picked answer shows').getBoundingClientRect();
-    assert(middle.scrollHeight <= middle.clientHeight + 1 && opened.bottom <= bottom + 1 && picked.bottom <= bottom + 1,
+    // The answer's arrival tint reaches 12px past it, into the card's padding, which is not a scroll of the middle's own.
+    assert(middle.scrollHeight <= middle.clientHeight + 13 && getComputedStyle(middle).overflowY === 'visible' && opened.bottom <= bottom + 1 && picked.bottom <= bottom + 1,
       `The report and the picked answer show whole: ${middle.scrollHeight}/${middle.clientHeight} ${Math.round(opened.bottom)} ${Math.round(picked.bottom)}/${Math.round(bottom)}`);
     const talk = element<HTMLElement>('.card-thread', view.host, 'The conversation shows');
     const answer = element<HTMLElement>('.card-thread__answer', talk, 'The answer shows').getBoundingClientRect();
@@ -2476,14 +2483,15 @@ async function showsACommentsCode(): Promise<void> {
   try {
     await until(() => view.host.querySelector('.comment-excerpt') !== null, 'The reply shows its thread’s code');
     await settle();
-    const who = () => card().querySelector('.home-quote__who');
-    assert(card().querySelector('.home-quote__text')?.textContent === asked && !card().textContent?.includes('Newer words in another thread'),
-      `The reply quotes only the thread it answers: ${card().querySelector('.home-quote__text')?.textContent?.slice(0, 80)}`);
-    assert(who()?.textContent === 'sam on ConcurrentPartitionedFooterCacheLoader.java, removed line 86 to line 90' && who()?.getAttribute('title')?.includes(THREAD_PATH) === true,
-      `It says where the words are, the whole path on hover: ${who()?.textContent}`);
-    const range = who()?.lastElementChild;
-    assert(range?.textContent === ', removed line 86 to line 90' && range.getBoundingClientRect().right <= (who()?.getBoundingClientRect().right ?? 0) + 1,
-      `The long file name is cut short before its lines: ${range?.getBoundingClientRect().right} ${who()?.getBoundingClientRect().right}`);
+    const said = () => card().querySelector('.code-comment__words .slate-tl-quote-text')?.textContent;
+    const request = () => card().querySelector('.slate-tl-current .request-body')?.textContent ?? '';
+    assert(said() === asked && !request().includes('Newer words in another thread'), `The reply quotes only the thread it answers: ${said()?.slice(0, 80)} ${request().slice(0, 200)}`);
+    const where = () => card().querySelector<HTMLElement>('.code-comment__file > code');
+    const range = () => card().querySelector<HTMLElement>('.code-comment__line');
+    assert(where()?.textContent === THREAD_PATH && where()?.getAttribute('title') === THREAD_PATH && range()?.textContent === 'removed line 86 to line 90',
+      `It says where the words are, the whole path on hover: ${where()?.textContent} ${range()?.textContent}`);
+    assert((where()?.getBoundingClientRect().right ?? Infinity) <= (range()?.getBoundingClientRect().left ?? 0) + 1,
+      `The long file name is cut short before its lines: ${where()?.getBoundingClientRect().right} ${range()?.getBoundingClientRect().left}`);
     const marked = [...code().querySelectorAll('tr.is-covered')].map(line => [...line.querySelectorAll('.is-line')].map(cell => cell.textContent).join('|')).join();
     assert(marked === '86|,|86,|87,|88,|89,|90', `The covered lines are marked on both sides: ${marked}`);
     const number = element<HTMLElement>('tr.is-add.is-covered > .is-line', code(), 'A covered added line has its number');
@@ -2507,29 +2515,34 @@ async function showsACommentsCode(): Promise<void> {
     check('Narrow');
     view.host.style.maxWidth = '760px';
     await settle();
-    const writing = element<HTMLTextAreaElement>('.home-reply textarea', card(), 'The reply can be edited');
+    const writing = element<HTMLTextAreaElement>('.answer-field textarea', card(), 'The reply can be edited');
+    const heights: number[] = [];
     for (const text of ['Everyone waiting gets the error.', 'Everyone waiting gets the same error, nothing is kept, and the next read tries again. '.repeat(9)]) {
       changeInput(writing, text);
       await settle();
-      const box = element<HTMLElement>('.home-reply', card(), 'The reply has its box').getBoundingClientRect();
-      const main = element<HTMLElement>('.upfront-pick__main', card(), 'The card has its middle').getBoundingClientRect();
-      const foot = element<HTMLElement>('.upfront-pick__foot', card(), 'The card has its actions').getBoundingClientRect();
-      assert(box.top >= main.bottom && box.bottom <= foot.top && main.height >= 80, `The whole reply box stays between what scrolls and its actions, and leaves room to read: `
-        + `${Math.round(main.bottom)} ${Math.round(box.top)}–${Math.round(box.bottom)} ${Math.round(foot.top)}, ${Math.round(main.height)} to read`);
+      const box = element<HTMLElement>('.answer-field', card(), 'The reply has its field').getBoundingClientRect();
+      const code = element<HTMLElement>('.code-comment', card(), 'The comment shows').getBoundingClientRect();
+      const foot = element<HTMLElement>('.decision-answer .assistant-actions', card(), 'The card has its actions').getBoundingClientRect();
+      heights.push(Math.round(box.height));
+      assert(box.top >= code.bottom && box.bottom <= foot.top && box.height <= 134, `The reply's field sits between the comment and its actions, at most six lines tall: `
+        + `${Math.round(code.bottom)} ${Math.round(box.top)}–${Math.round(box.bottom)} ${Math.round(foot.top)}`);
     }
+    assert(heights[0] >= 40 && heights[1] > heights[0], `The field is one line, and grows with the words: ${heights.join(' → ')}`);
 
     element<HTMLButtonElement>('[aria-label="Next card"]', view.host, 'The window has a next card').click();
-    const asks = () => [...card().querySelectorAll('.home-asked li')].map(each => each.textContent);
-    await until(() => card().getAttribute('aria-label') === 'Changes one place' && asks().length === 1, 'The changes asked for show, one line each');
-    assert(card().querySelector('.home-asked > p')?.textContent === 'sam asked for 1 change:'
-      && asks()[0] === '1ConcurrentPartitionedFooterCacheLoader.java · 90Please round both to a whole second.' && card().querySelector('.home-quote__text') === null,
-      `Each with its file and line, over what is asked there now: ${JSON.stringify(asks())}`);
+    const asks = () => [...card().querySelectorAll('.home-asked > .code-comment')].map(each =>
+      `${each.querySelector('.code-comment__file > code')?.textContent} ${each.querySelector('.code-comment__line')?.textContent}: ${each.querySelector('.code-comment__words .slate-tl-quote-text')?.textContent}`);
+    const more = () => [...card().querySelectorAll<HTMLButtonElement>('.home-asked > .slate-tl-link')].find(each => each.textContent?.endsWith('on the code'));
+    await until(() => card().getAttribute('aria-label') === 'Changes one place' && asks().length === 1, 'The changes asked for show on their code');
+    assert(asks()[0] === `${THREAD_PATH} ends on line 90: Please round both to a whole second.` && more() === undefined,
+      `Each over its file and line, with what is asked there now: ${JSON.stringify(asks())}`);
     // A submitted review asks in several threads at once: each is a change of its own.
     threads[5702] = [...threads[5702], commentedThread(90, 'Another comment of the same review', at)];
     view.queue([{ ...changes, item: { ...changes.item, target: { ...changes.item.target, workspaceId: 'again' } } }]);
+    await until(() => more()?.textContent === '1 more comment on the code', 'The second change waits behind a link');
+    more()?.click();
     await until(() => asks().length === 2, 'Both changes show');
-    assert(card().querySelector('.home-asked > p')?.textContent === 'sam asked for 2 changes:' && reads.every(args => args[0] === 'owner/repository') && reads.length >= 2,
-      `The threads come from what is stored: ${JSON.stringify(reads)}`);
+    assert(reads.every(args => args[0] === 'owner/repository') && reads.length >= 2, `The threads come from what is stored: ${JSON.stringify(reads)}`);
   }
   finally { dispose(); }
 }
@@ -2646,7 +2659,15 @@ async function keepsAPrivateTalkPrivate(): Promise<void> {
   const words = (index: number) => comment(index).querySelector('.fc__comment')?.textContent ?? '';
   const head = () => view.host.querySelector('.private-comments__mine')?.textContent;
   try {
-    await until(() => view.cards().length === 5, 'The comments show, a finding card each');
+    // The review is the event the card's activity ends in, and its first two comments sit in it, as GitHub shows a review's comments.
+    await until(() => view.cards().length === 2, 'The first two comments show, a finding card each');
+    const event = element<HTMLElement>('.is-request .decision-activity .slate-tl-current', view.host, 'The card’s activity ends in the review');
+    assert(event.textContent?.includes('Reviewer reviewed it, 5 comments only you can see') === true && event.querySelectorAll('.private-comments .fc').length === 2,
+      `The review holds its comments: ${event.textContent?.slice(0, 80)}`);
+    const more = element<HTMLButtonElement>('.private-comments__more', event, 'The rest fold behind one link');
+    assert(more.textContent === '3 more comments', `It counts the rest: ${more.textContent}`);
+    more.click();
+    await until(() => view.cards().length === 5, 'The rest show, a finding card each');
     const places = view.cards().slice(0, 2).map(card => `${card.querySelector('.fc__path b')?.textContent}${card.querySelector('.fc__range')?.textContent}`);
     assert(places.join() === 'cache.ts:141–143,TableStatisticsCacheInvalidation.java:88–101', `Each says where it is: ${places.join()}`);
     assert(words(1).startsWith('When two writes') && comment(1).querySelector('.fc__comment code')?.textContent === 'commit()', `Its words show as they post: ${words(1).slice(0, 40)}`);
@@ -2693,6 +2714,85 @@ async function keepsAPrivateTalkPrivate(): Promise<void> {
     }
   }
   finally { view.dispose(); }
+}
+
+/**
+ * A note added on a finished review's card goes out as that review's words: Submit review keeps it in the review's draft and opens the review
+ * with it, and nothing posts until the review's own Submit.
+ */
+async function submitsTheReviewWithItsNote(): Promise<void> {
+  const view = reviewComments('review-note');
+  const saved: string[] = [];
+  const submitted: unknown[][] = [];
+  let current = await window.bridge.getReviewDraft('owner/repository', 0);
+  window.bridge = { ...window.bridge,
+    getReviewDraft: async () => current,
+    saveReviewDraft: async (_repo: string, _number: number, version: number, body: string, event: ReviewDraftDto['event']) => {
+      if (version !== current.version) throw new Error('The review draft changed');
+      saved.push(body);
+      return (current = { ...current, version: current.version + 1, body, event });
+    },
+    submitReviewDraft: async (...args: unknown[]) => { submitted.push(args); throw new Error('Only the review’s own Submit posts it'); },
+    fetchPullRequestDetailByRef: async (repo: string, number: number) => prDetail({ repo, number }),
+  } as unknown as Bridge;
+  const note = 'Fine once the cache drops its entry after the commit.';
+  try {
+    await until(() => view.cards().length === 2, 'The review’s comments show');
+    const card = element<HTMLElement>('.assistant-card.is-request', view.host, 'Decide shows the review as a request');
+    const field = element<HTMLTextAreaElement>('textarea[aria-label="Add a note to your review (optional)"]', card, 'The review takes a note over its buttons');
+    const submit = buttonIn(card, 'Submit review');
+    assert(submit?.classList.contains('is-primary') === true && (field.compareDocumentPosition(submit) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+      'Submit review is the main button, under the note');
+    changeInput(field, note);
+    await settle();
+    assert(saved.length === 0, 'Typing keeps nothing yet');
+    buttonIn(card, 'Submit review')?.click();
+    await until(() => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Review comment"]')?.value === note, 'The review opens with the note as its words');
+    assert(JSON.stringify(saved) === JSON.stringify([note]) && submitted.length === 0 && view.calls.posted.length === 0
+      && element<HTMLTextAreaElement>('textarea[aria-label="Add a note to your review (optional)"]', card).value === '',
+      `The note waits in the review's draft, and nothing is posted: ${JSON.stringify({ saved, submitted: submitted.length, posted: view.calls.posted })}`);
+  }
+  finally { view.dispose(); }
+}
+
+/** An approval on Home is a request: its command in its event, Allow the one filled button and Deny beside it, each held with Undo before it answers. */
+async function answersAnApprovalOnHome(): Promise<void> {
+  const clock = Date.now;
+  let now = clock();
+  Date.now = () => now;
+  const timers = controlTimers(HOLD_MS);
+  const resolved: unknown[][] = [];
+  const base = window.bridge;
+  window.bridge = { ...base, readAgentPendingApprovals: async () => [APPROVAL], resolveAgentApproval: async (...args: unknown[]) => { resolved.push(args); return {}; } } as unknown as Bridge;
+  const view = upFrontFixture({ question: false, notices: [NOTICES[0]] });
+  try {
+    const card = () => element<HTMLElement>('.assistant-card.is-request[data-card="approval:a1"]', view.host, 'Decide shows the approval as a request');
+    await until(() => card().querySelector('.slate-tl-current .home-approval__what code')?.textContent === APPROVAL.detail, 'The command sits in the event the card ends in');
+    assert(card().querySelector('.decision-card__question')?.textContent === 'Dev agent wants to run a command.', `It asks: ${card().querySelector('.decision-card__question')?.textContent}`);
+    const allow = () => element<HTMLButtonElement>(`button[aria-label="Allow once: ${APPROVAL.title}"]`, card(), 'It offers Allow once');
+    const deny = () => element<HTMLButtonElement>(`button[aria-label="Deny: ${APPROVAL.title}"]`, card(), 'It offers Deny');
+    assert(allow().classList.contains('is-primary') && deny().getAttribute('data-variant') === 'ghost' && buttonIn(card(), 'Later') !== undefined,
+      'Allow is the one filled button, Deny a plain one beside it, then Later');
+    deny().click();
+    await settle();
+    assert(acting(card())?.startsWith('Denying') === true && resolved.length === 0, `Deny waits with Undo: ${acting(card())}`);
+    barUndo(view.host)?.click();
+    await settle();
+    timers.tick();
+    assert(acting(card()) === null && resolved.length === 0, 'Undo answers nothing');
+    allow().click();
+    await settle();
+    now += HOLD_MS;
+    assert(timers.tick() > 0, 'Allow runs after its Undo window');
+    await until(() => resolved.length === 1, 'Allow answers the approval');
+    assert(JSON.stringify(resolved[0]?.slice(0, 2)) === JSON.stringify(['a1', 'ALLOW']), `Allow allows it once: ${JSON.stringify(resolved)}`);
+  }
+  finally {
+    view.dispose();
+    window.bridge = base;
+    timers.restore();
+    Date.now = clock;
+  }
 }
 
 /**
@@ -2804,15 +2904,15 @@ async function talksAThreadOver(): Promise<void> {
   const { calls, box, card, desk } = view;
   try {
     await until(() => buttonIn(view.host, 'Talk it over') !== undefined, 'The reply’s thread can be talked over');
-    const small = element<HTMLTextAreaElement>('.home-reply textarea', card(), 'The small card has the reply');
+    const small = element<HTMLTextAreaElement>('.answer-field textarea', card(), 'The small card has the reply');
     changeInput(small, 'Everyone gets the error.');
     await settle();
     buttonIn(card(), 'Talk it over')?.click();
     await until(() => threadPosts(desk()).length === 3, 'The thread opens with all it says, its replies too');
-    const actions = [...card().querySelectorAll('.comment-desk__foot button, .upfront-pick__foot button')].map(button => button.textContent);
+    const actions = [...card().querySelectorAll('.comment-desk__foot button, .decision-answer .assistant-actions button')].map(button => button.textContent);
     assert(actions.filter(label => label === 'Send reply').length === 1 && buttonIn(desk(), 'Send reply') !== undefined
       && !actions.includes('Talk it over'), 'The open thread owns the reply actions');
-    assert(actions.filter(label => label === 'Open').length === 1, 'The card keeps one Open action');
+    assert(actions.filter(label => label?.startsWith('Open') === true).length === 1, `The card keeps one Open action: ${actions.join(', ')}`);
     const posts = threadPosts(desk());
     const thread = desk()?.closest('.lrc');
     const code = () => thread?.querySelectorAll('.pull-diff-code tr').length;
@@ -2842,8 +2942,8 @@ async function talksAThreadOver(): Promise<void> {
     buttonIn(desk(), 'Close')?.click();
     await until(() => desk() === null, 'The thread closes');
     assert(buttonIn(card(), 'Talk it over') !== undefined && buttonIn(card(), 'Send reply') !== undefined, 'Closing restores the card actions');
-    assert(element<HTMLTextAreaElement>('.home-reply textarea', card(), 'It has the reply').value === 'they get the same error and the next read tries again'
-      && card().querySelector('.home-reply > label')?.textContent === 'Reviewer’s words · not posted', `With the words that would be sent: ${card().querySelector('.home-reply')?.textContent}`);
+    assert(element<HTMLTextAreaElement>('.answer-field textarea', card(), 'It has the reply').value === 'they get the same error and the next read tries again'
+      && card().querySelector('.answer-field__drafted')?.textContent === 'Reviewer’s words', `With the words that would be sent: ${card().querySelector('.answer-field')?.textContent}`);
     assert(calls.sent.length === 0 && calls.forbidden.length === 0, `Nothing was sent, and no task was used: ${JSON.stringify(calls.forbidden)}`);
 
     // Wide, beside the panel and short: all of it is in reach, and nothing runs past the frame.
@@ -2979,7 +3079,7 @@ async function sendsAReplyOnlyOverWhatWasSeen(): Promise<void> {
     await until(() => view.host.querySelector('.upfront-pick .home-fail p')?.textContent?.includes('changed after you read it. Nothing was sent') === true, 'The card comes back and says why');
     assert(sent() === 0 && calls.refreshed.length === 1 && JSON.stringify(calls.refreshed[0].slice(0, 2)) === JSON.stringify(['owner/repository', 5911]),
       `It read everything from the host first, and sent nothing: ${JSON.stringify(calls)}`);
-    assert(element<HTMLTextAreaElement>('.home-reply textarea', card(), 'The card has the reply').value === 'My own answer', 'The reply is as it was left');
+    assert(element<HTMLTextAreaElement>('.answer-field textarea', card(), 'The card has the reply').value === 'My own answer', 'The reply is as it was left');
     await open();
     await until(() => threadPosts(desk()).length === 4, 'It shows what was written');
     assert(box().value === 'My own answer', 'The reply is still there');
@@ -3010,8 +3110,8 @@ async function sendsAReplyOnlyOverWhatWasSeen(): Promise<void> {
   const plain = threadOnHome(5921, { drafted: false });
   try {
     await until(() => buttonIn(plain.host, 'Reply')?.title === 'Read the whole thread and write your reply here', 'The thread can be answered');
-    assert(plain.host.querySelector('.home-reply') === null && buttonIn(plain.host, 'Send reply') === undefined
-      && [...plain.host.querySelectorAll('.upfront-pick__foot button')].filter(each => each.textContent === 'Reply').length === 1,
+    assert(plain.host.querySelector('.upfront-pick .answer-field') === null && buttonIn(plain.host, 'Send reply') === undefined
+      && [...plain.host.querySelectorAll('.decision-answer .assistant-actions button')].filter(each => each.textContent === 'Reply').length === 1,
       'The small card has no reply to send, and one Reply');
     buttonIn(plain.host, 'Reply')?.click();
     await until(() => plain.desk() !== null, 'It opens here, in place of the card');
@@ -3370,9 +3470,9 @@ function realLengthViews(): { work: WorkItem[]; recap: RecapDto; lately: LatelyD
 async function keepsTheCardFrameInPlace(): Promise<void> {
   const view = upFrontFixture({ question: false, waiting: [QUEUE_REVIEW, QUEUE_MERGE, QUEUE_CHANGES], ...realLengthViews() });
   const frame = () => element<HTMLElement>('.upfront__body', view.host, 'The window has its frame');
-  const box = () => { const { top, left, width, height } = frame().getBoundingClientRect(); return JSON.stringify([top, left, width, height].map(Math.round)); };
+  // A decision card is as tall as what it says, so only where the frame starts and how wide it is stay put.
+  const box = () => { const { top, left, width } = frame().getBoundingClientRect(); return JSON.stringify([top, left, width].map(Math.round)); };
   const shown = () => view.host.querySelector('.upfront-pick')?.getAttribute('aria-label') ?? null;
-  const foot = () => Math.round(frame().getBoundingClientRect().bottom - element<HTMLElement>('.upfront-pick__foot', view.host, 'The card has its actions').getBoundingClientRect().bottom);
   /** What runs past the frame's inner edge and is not cut off by something smaller first. */
   const pastFrame = () => {
     const edge = frame().getBoundingClientRect().left + frame().clientLeft + frame().clientWidth;
@@ -3384,8 +3484,7 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
     await settle();
     await settle();
     const first = box();
-    const firstFoot = foot();
-    assert(Math.round(frame().getBoundingClientRect().height) === 416, `The frame is 416px tall: ${first}`);
+    assert(Math.round(frame().getBoundingClientRect().height) >= 416, `The frame is at least 416px tall: ${first}`);
     assert(frame().scrollWidth <= frame().clientWidth, `Nothing in the frame scrolls sideways: ${frame().scrollWidth}/${frame().clientWidth}`);
     const next = element<HTMLButtonElement>('button.upfront-next', view.host, 'The next decision has a preview');
     const preview = next.getBoundingClientRect();
@@ -3398,7 +3497,7 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
     for (let at = 0; at < 2; at += 1) {
       await step('Next card');
       order.push(shown());
-      assert(box() === first && foot() === firstFoot, `The frame and the actions stay where they are on ${shown()}: ${box()} ${foot()}, were ${first} ${firstFoot}`);
+      assert(box() === first, `The frame stays where it is on ${shown()}: ${box()}, was ${first}`);
     }
     assert(new Set(order).size === 3, `Next goes through every card: ${order.join(', ')}`);
     await step('Previous card');
@@ -3434,10 +3533,10 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
       element<HTMLButtonElement>(`.upfront__tab.is-${tab}`, view.host, `The narrow window has the ${tab} tab`).click();
       await settle();
       const window = element<HTMLElement>('.upfront', view.host, 'The narrow window shows');
-      assert(window.scrollWidth <= window.clientWidth && frame().scrollWidth <= frame().clientWidth && tall() >= 416 && (tab !== 'decide' || tall() === 416),
+      assert(window.scrollWidth <= window.clientWidth && frame().scrollWidth <= frame().clientWidth && tall() >= 416,
         `Nothing scrolls sideways on ${tab} in a narrow window: ${window.scrollWidth}/${window.clientWidth} ${frame().scrollWidth}/${frame().clientWidth} ${pastFrame()}`);
     }
-    const actions = element<HTMLElement>('.upfront-pick__foot', view.host, 'The narrow card has its actions').getBoundingClientRect();
+    const actions = element<HTMLElement>('.upfront-pick .decision-answer .assistant-actions', view.host, 'The narrow card has its actions').getBoundingClientRect();
     const main = element<HTMLElement>('.upfront-pick__main', view.host, 'The narrow card has its text').getBoundingClientRect();
     assert(actions.bottom <= frame().getBoundingClientRect().bottom && main.height >= 120,
       `The wrapped actions stay in the frame and leave room to read: ${Math.round(actions.bottom)}/${Math.round(frame().getBoundingClientRect().bottom)} ${Math.round(main.height)}`);
@@ -3447,8 +3546,8 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
 
     view.queue([QUEUE_REVIEW]);
     await settle();
-    assert(box() === first && foot() === firstFoot && view.host.querySelector('.upfront-next') === null && view.host.querySelector('[aria-label="Next card"]') === null,
-      `With one card the preview goes away and nothing moves: ${box()} ${foot()}`);
+    assert(box() === first && view.host.querySelector('.upfront-next') === null && view.host.querySelector('[aria-label="Next card"]') === null,
+      `With one card the preview goes away and nothing moves: ${box()}`);
     view.queue([]);
     await settle();
     assert(box() === first, `With nothing to decide the frame stays: ${box()}, was ${first}`);
@@ -3486,23 +3585,21 @@ async function growsForAnOpenFold(): Promise<void> {
     await settle();
     const text = element<HTMLElement>('.home-fold__description .markdown-body', view.host, 'The description has its text');
     const sheet = element<HTMLElement>('.home-fold__description > .pr-card', view.host, 'The description is drawn as its own page').getBoundingClientRect();
-    const edge = (row('Description')?.getBoundingClientRect().left ?? 0) + 8;
-    assert(Math.abs(sheet.left - edge) <= 1 && Math.abs(sheet.right - (frame().right - (edge - frame().left))) <= 1,
-      `The description takes the card's whole width, not the fold's indent: ${Math.round(sheet.left)}-${Math.round(sheet.right)} in ${Math.round(frame().left)}-${Math.round(frame().right)}`);
+    const folds = element<HTMLElement>('.upfront-pick .home-folds', view.host, 'The card has its folds').getBoundingClientRect();
+    assert(Math.abs(sheet.left - folds.left) <= 1 && Math.abs(sheet.right - folds.right) <= 1,
+      `The description opens under the fold buttons, across the card's whole width: ${Math.round(sheet.left)}-${Math.round(sheet.right)} in ${Math.round(folds.left)}-${Math.round(folds.right)}`);
     const main = element<HTMLElement>('.upfront-pick__main', view.host, 'The card has its middle');
     const end = element<HTMLButtonElement>('.home-fold__end', view.host, 'The description folds from its end');
     const files = row('Files');
     assert(files !== undefined, 'The next fold shows the file count');
+    // Nothing in a decision card is bold: its folds and its secondary buttons share one regular label.
     const label = (node: Element) => {
       const style = getComputedStyle(node);
-      return [style.fontFamily, style.fontWeight, style.fontSize, style.lineHeight, style.color].join(' ');
+      return [style.fontFamily, style.fontWeight, style.fontSize].join(' ');
     };
-    for (const control of [end, ...view.host.querySelectorAll('.upfront-pick__foot .upfront-button:not(.is-primary, .is-icon)')]) {
-      assert(label(control) === label(files), `${control.textContent} matches Files: ${label(control)} / ${label(files)}`);
+    for (const control of [end, ...view.host.querySelectorAll('.upfront-pick .decision-answer .upfront-button:not(.is-primary, .is-icon)')]) {
+      assert(label(control) === label(files) && getComputedStyle(control).fontWeight === '400', `${control.textContent} matches Files: ${label(control)} / ${label(files)}`);
     }
-    const close = end.getBoundingClientRect();
-    const next = files.getBoundingClientRect();
-    assert(close.left === next.left && close.height === next.height && Math.abs(close.bottom - next.top) <= 1, 'Fold description and Files are consecutive, aligned rows');
     const input = askInput(view.host);
     const about = element<HTMLElement>('.home-ask__about', view.host, 'The composer names its subject');
     const draftStyle = getComputedStyle(input);
@@ -3510,23 +3607,26 @@ async function growsForAnOpenFold(): Promise<void> {
     assert(Number(getComputedStyle(input, '::placeholder').fontWeight) < Number(draftStyle.fontWeight), 'The prompt is lighter than a draft');
     assert(aboutStyle.fontSize === draftStyle.fontSize && aboutStyle.fontWeight === draftStyle.fontWeight,
       'The subject uses the same regular text as the draft');
-    const actions = () => element<HTMLElement>('.upfront-pick__foot', view.host, 'The card has its actions').getBoundingClientRect();
+    const actions = () => element<HTMLElement>('.upfront-pick .decision-answer .assistant-actions', view.host, 'The card has its actions').getBoundingClientRect();
     const composer = () => element<HTMLElement>('.assistant-home__box', view.host, 'Home has its composer').getBoundingClientRect();
-    assert(frame().height > innerHeight && text.scrollHeight <= text.clientHeight + 1 && main.scrollHeight <= main.clientHeight + 1,
+    // The answer's arrival tint reaches 12px past it, into the card's padding, which is not a scroll of the middle's own.
+    assert(frame().height > innerHeight && text.scrollHeight <= text.clientHeight + 1 && main.scrollHeight <= main.clientHeight + 13 && getComputedStyle(main).overflowY === 'visible',
       `Open, the card grows to the whole description, with no scroll of its own: ${Math.round(frame().height)} of ${innerHeight}, `
         + `${text.scrollHeight}/${text.clientHeight} ${main.scrollHeight}/${main.clientHeight}`);
-    // Home's column is as tall as the window and scrolls as one; the composer stays at its bottom and the buttons just above it.
+    // Home's column is as tall as the window and scrolls as one; the answer ends the card's activity, and while it is below the window a
+    // button jumps to it.
     const page = view.host;
     page.style.height = `${innerHeight}px`;
     page.style.boxSizing = 'border-box';
     await settle();
-    assert(composer().bottom <= innerHeight + 1 && actions().bottom <= composer().top + 1 && actions().top >= frame().top,
-      `The buttons stay in sight above the composer: ${Math.round(actions().bottom)} ${Math.round(composer().top)} of ${innerHeight}`);
+    assert(composer().bottom <= innerHeight + 1 && actions().top > innerHeight, `The answer waits at the card's end: ${Math.round(actions().top)} of ${innerHeight}`);
+    await until(() => view.host.querySelector('.upfront-pick .decision-jump button') !== null, 'A button jumps to the answer below the window');
     page.scrollTop = page.scrollHeight;
     await settle();
-    // In place, the buttons keep the frame's 24px padding and 1px border under them.
-    assert(Math.abs(frame().bottom - actions().bottom - 25) <= 2 && composer().top >= frame().bottom,
-      `At the card's end its buttons are back in place, and the composer follows the card: ${Math.round(actions().bottom)}/${Math.round(frame().bottom)} ${Math.round(composer().top)}`);
+    // In place, the buttons keep the frame's 12px padding and 1px border under them.
+    assert(Math.abs(frame().bottom - actions().bottom - 13) <= 2 && composer().top >= frame().bottom,
+      `At the card's end its buttons are in place, and the composer follows the card: ${Math.round(actions().bottom)}/${Math.round(frame().bottom)} ${Math.round(composer().top)}`);
+    await until(() => view.host.querySelector('.upfront-pick .decision-jump button') === null, 'The jump goes once the answer is on screen');
     page.scrollTop = 0;
     page.style.height = '';
     // Stepping to the next card and back: the description is still open there.
@@ -3570,7 +3670,7 @@ async function sendsThePickedAnswerAfterItsUndo(): Promise<void> {
     await settle();
     // As Slate's decision card: the question becomes what the user decided and what the agent does next, with Undo in its header.
     assert(shown().querySelector('.slate-tl-decision')?.textContent === 'Keep max_retries working for one more release?Remove it' && answers().length === 0
-      && shown().querySelector('.decision-card__by')?.textContent?.includes('you answered just now') === true && buttonIn(shown(), 'Undo · 5s') !== undefined
+      && shown().querySelector('.decision-card__facts')?.textContent?.includes('you answered just now') === true && buttonIn(shown(), 'Undo · 5s') !== undefined
       && barNote(view.host) === 'Sending: Remove it' && barUndo(view.host)?.textContent === 'Undo' && view.host.querySelector('.upfront__note-left')?.textContent === '5s'
       && view.words.length === 0,
       `The card stays with the decision in place of its answers, nothing is sent, and Undo waits in it and beside the tabs: ${view.host.textContent}`);
@@ -3683,7 +3783,7 @@ async function takesActionsBackNewestFirst(): Promise<void> {
   askBridge();
   const shown = () => view.host.querySelector('.upfront-pick')?.getAttribute('aria-label') ?? null;
   const card = (title: string) => element<HTMLElement>(`.upfront-pick[aria-label="${title}"]`, view.host, `Decide shows ${title}`);
-  const reply = () => element<HTMLTextAreaElement>('.home-reply textarea', view.host, 'The card holds the drafted reply');
+  const reply = () => element<HTMLTextAreaElement>('.upfront-pick .answer-field textarea', view.host, 'The card holds the drafted reply');
   const REVIEW = 'Add metadata cache';
   const MENTION = 'Cache tag lookups per connection';
   const WORDS = 'Per connection, please: tags differ between tenants.';
@@ -3693,12 +3793,12 @@ async function takesActionsBackNewestFirst(): Promise<void> {
     const review = card(REVIEW);
     const pull = { kind: 'pull', repo: 'owner/repository', number: 31377, workspaceId: 'ws1' };
     const atRest = opensFromSheet(review);
-    assert(atRest === JSON.stringify([pull, pull]), `The number and the title each open the pull request: ${atRest}`);
+    assert(atRest === JSON.stringify([pull, pull]), `The head's arrow and Open each open the pull request: ${atRest}`);
     changeInput(askInput(view.host), 'Is it safe?');
     enter(askInput(view.host));
     await until(() => review.querySelector('.card-thread__answer') !== null, 'The question is answered in the card');
     const asking = opensFromSheet(review);
-    assert(buttonIn(review, 'Open') !== undefined && asking === atRest, `They still do while its conversation shows, and so do its actions: ${review.textContent} ${asking}`);
+    assert(buttonIn(review, 'Open #31377') !== undefined && asking === atRest, `They still do while its conversation shows: ${review.textContent} ${asking}`);
     press(askInput(view.host), 'Escape');
     await settle();
 
@@ -3898,6 +3998,63 @@ async function runsMyWorkSteps(): Promise<void> {
   }
 }
 
+/**
+ * A step that starts an agent takes the user's words in the card's one-line field: the review reads them, and the fix's task gets them
+ * after what it is asked to fix. An FYI asks nothing, so it has no field and its main button is Got it.
+ */
+async function sendsWordsWithAStep(): Promise<void> {
+  const clock = Date.now;
+  let now = clock();
+  Date.now = () => now;
+  const timers = controlTimers(HOLD_MS);
+  const fyi: WaitingDto = { ...QUEUE_REVIEW, item: { ...QUEUE_MERGE.item, ref: 'pr:owner/repository#4024', reason: 'asked', status: 'fyi', title: 'Bump the driver',
+    why: 'riley merged the driver bump', target: target('PULL', { repo: 'owner/repository', number: 4024 }) } };
+  const view = upFrontFixture({ question: false, waiting: [QUEUE_REVIEW, QUEUE_CHANGES, fyi] });
+  const [reviewed, fixed, cleared]: unknown[][][] = [[], [], []];
+  window.bridge = { ...window.bridge, startAgentReview: async (...args: unknown[]) => { reviewed.push(args); return runningReviewFixture(); },
+    fixAgendaItem: async (...args: unknown[]) => { fixed.push(args); return AGENDA; }, gotItPick: async (...args: unknown[]) => { cleared.push(args); return AGENDA; } } as unknown as Bridge;
+  const card = () => element<HTMLElement>('.upfront-pick', view.host, 'Decide shows a card');
+  const field = () => element<HTMLTextAreaElement>('.decision-answer .answer-field textarea', card(), 'The card takes words for its step');
+  const run = async (label: string) => {
+    buttonIn(card(), label)?.click();
+    await settle();
+    now += HOLD_MS;
+    assert(timers.tick() > 0, `${label} runs after its hold`);
+  };
+  try {
+    await settle();
+    await settle();
+    assert(card().getAttribute('aria-label') === QUEUE_REVIEW.item.title && field().placeholder === 'What should the review look at? (optional)',
+      `A review request takes words for the review: ${field().placeholder}`);
+    changeInput(field(), 'Mostly the cache eviction');
+    await run('Review');
+    await until(() => reviewed.length === 1, 'The review starts');
+    assert(reviewed[0].length === 6 && reviewed[0][5] === 'Mostly the cache eviction' && reviewed[0][1] === 'owner/repository',
+      `The review gets the words: ${JSON.stringify(reviewed[0])}`);
+
+    await until(() => card().getAttribute('aria-label') === QUEUE_CHANGES.item.title, 'The user’s own change comes next');
+    assert(card().querySelector('.decision-card__yours') !== null && field().placeholder === 'Anything #4023’s task should know? (optional)',
+      `The user’s own pull request has its you-mark, and Fix it takes words for its task: ${field().placeholder}`);
+    changeInput(field(), 'Keep the old tag order');
+    await run('Fix it');
+    await until(() => fixed.length === 1, 'The fix starts');
+    assert(JSON.stringify(fixed[0]) === JSON.stringify([QUEUE_CHANGES.item.ref, 'Keep the old tag order']), `The fix's task gets the words: ${JSON.stringify(fixed[0])}`);
+
+    await until(() => card().getAttribute('aria-label') === 'Bump the driver', 'The FYI comes last');
+    assert(buttonIn(card(), 'Got it')?.classList.contains('is-primary') === true && buttonIn(card(), 'Dismiss') === undefined
+      && card().querySelector('.answer-field') === null && card().querySelector('.decision-card__ask-icon.is-muted') !== null
+      && card().querySelector('.slate-tl-node[data-tone="needs"], .decision-waiting') === null, `Nothing on an FYI is amber, and Got it is its main button: ${card().textContent}`);
+    await run('Got it');
+    await until(() => cleared.length === 1, 'Got it clears it');
+    assert(cleared[0][0] === fyi.item.ref, `It clears the FYI until something newer happens: ${JSON.stringify(cleared)}`);
+  }
+  finally {
+    view.dispose();
+    timers.restore();
+    Date.now = clock;
+  }
+}
+
 /** Updates as long as real ones: an approval, a review comment that asks for the user, and older comments. */
 function updateRows(now: number): AttentionItem[] {
   const at = (ago: number) => new Date(now - ago).toISOString();
@@ -4075,16 +4232,21 @@ async function fillsItsCardsFromStoredFacts(): Promise<void> {
   try {
     await settle();
     await settle();
+    // A card names its kind by its icon alone, so its title says which it is.
+    const kinds = new Map([[QUEUE_REVIEW.item.title, 'Review request'], [QUEUE_MENTION.item.title, 'Reply'], [QUEUE_CHANGES.item.title, 'Changes requested'],
+      [QUEUE_MERGE.item.title, 'Ready to merge'], ['Expire catalog entries after their last read', 'Check failed']]);
+    const line = (card: HTMLElement) => card.querySelector('.decision-card__facts')?.textContent ?? '';
     for (let at = 0; at < 5; at += 1) {
       await settle();
       const card = element<HTMLElement>('.upfront-pick', view.host, 'Decide shows a card');
-      const kind = card.querySelector('.home-head__kind')?.textContent ?? '';
+      const kind = kinds.get(card.getAttribute('aria-label') ?? '') ?? '';
       if (kind === 'Review request') {
-        await until(() => card.textContent?.includes('Files14') === true && facts(card).includes('1 comment'), `The stored facts arrive: ${facts(card)}`);
-        assert(facts(card) === counted && !commentsFold(card), `It counts the commits and comments and says how the checks went, with no Comments fold: ${facts(card)}`);
+        await until(() => card.textContent?.includes('Files14') === true && line(card).includes('14 files'), `The stored facts arrive: ${line(card)}`);
+        assert(line(card).includes('+612 −88 · 14 files') && line(card).includes('Checks pass') && !commentsFold(card),
+          `Its facts line says its size and how the checks went, with no Comments fold: ${line(card)}`);
       }
       if (kind === 'Ready to merge') await until(() => card.textContent?.includes('No conflicts') === true, 'The stored merge facts arrive');
-      seen.set(kind, [...card.querySelectorAll('.upfront-pick__main, .home-reply')].map(part => part.textContent).join(' '));
+      seen.set(kind, card.textContent ?? '');
       const dismiss = buttonIn(card, 'Dismiss');
       const { reason } = [QUEUE_REVIEW, QUEUE_MENTION, QUEUE_CHANGES].find(each => each.item.title === card.getAttribute('aria-label'))?.item ?? { reason: null };
       assert((dismiss !== undefined) === (reason === 'asked'), `Only a card that can come back offers Dismiss: ${kind} ${reason} ${dismiss?.title}`);
@@ -4096,9 +4258,9 @@ async function fillsItsCardsFromStoredFacts(): Promise<void> {
       assert(text !== undefined && parts.every(part => text.includes(part)), `${kind} shows ${parts.join(', ')}: ${text ?? [...seen.keys()].join(', ')}`);
     };
     has('Review request', '+612', '−88', 'Description', 'Files14', 'riley asked for your review');
-    has('Reply', 'sam on TagCache.java:88', 'Should the cache be shared?', 'AI draft');
+    has('Reply', 'core/cache/TagCache.javaline 88', 'Should the cache be shared?', 'Drafted');
     has('Changes requested', 'riley', 'Please add a test for an empty tag list.');
-    has('Check failed', '3f9c2e1', 'Count from the last read', 'catalog-tests', 'catalog-tests-slow');
+    has('Check failed', 'catalog-testsShow the log', 'catalog-tests-slowShow the log');
     has('Ready to merge', 'Approved', 'No conflicts');
     assert(read.length === 0, `Going through the cards reads no pull request's detail: ${read.join(', ')}`);
     view.dispose();
@@ -4324,7 +4486,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['reports what its tasks raised', reportsWhatItsTasksRaised], ['keeps the Assistant’s reading in the card', keepsTheAssistantsReadingInTheCard],
     ['shows what a task reports while open', showsWhatATaskReportsWhileOpen],
     ['keeps rule receipts separate from completion', keepsRuleReceiptsSeparateFromCompletion], ['sends @rules to the Assistant', sendsRulesToTheAssistant], ['opens the medal moment and acknowledges it', showsGrowthAndLandsNewMedals], ['opens Growth inside Home’s Week', opensGrowthInsideWeek], ['folds Finished into Updates', foldsFinishedIntoUpdates],
-    ['lists updates', listsUpdates], ['runs my work steps', runsMyWorkSteps],
+    ['lists updates', listsUpdates], ['runs my work steps', runsMyWorkSteps], ['sends words with a step', sendsWordsWithAStep],
     ['sends the picked answer after its Undo', sendsThePickedAnswerAfterItsUndo],
     ['goes ahead with the one answer', goesAheadWithTheOneAnswer], ['sends the user’s own words', sendsTheUsersOwnWords], ['keeps the card frame in place', keepsTheCardFrameInPlace], ['grows for an open fold', growsForAnOpenFold], ['centers the send arrow', centersTheSendArrow],
     ['shares a card’s talk between two agents', sharesACardsTalk], ['fits what is shared', fitsWhatIsShared], ['sends straight to a card’s agent', sendsStraightToACardsAgent], ['keeps each card’s words', keepsEachCardsWords],
@@ -4332,7 +4494,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['asks about one line', asksAboutOneLine], ['keeps what the buttons send in view', keepsWhatTheButtonsSendInView], ['keeps an open report whole while asking', keepsAnOpenReportWholeWhileAsking],
     ['shows what a question is about', showsWhatAQuestionIsAbout],
     ['keeps dictation with its card', keepsDictationWithItsCard], ['shows a comment’s code', showsACommentsCode],
-    ['keeps a private talk private', keepsAPrivateTalkPrivate],
+    ['keeps a private talk private', keepsAPrivateTalkPrivate], ['submits the review with its note', submitsTheReviewWithItsNote],
+    ['answers an approval on Home', answersAnApprovalOnHome],
     ['talks a thread over', talksAThreadOver], ['asks either agent about a thread', asksEitherAgentAboutAThread], ['sends a reply only over what was seen', sendsAReplyOnlyOverWhatWasSeen],
     ['takes actions back newest first', takesActionsBackNewestFirst], ['fills its cards from stored facts', fillsItsCardsFromStoredFacts], ['puts people first in Decide', putsPeopleFirstInDecide], ['opens Decide at an alert’s card', opensDecideAtAnAlertsCard],
     ['unifies requests and their timeline', unifiesDecisionRequests], ['holds agent cards in Decide', holdsAgentCardsInDecide],
@@ -4525,7 +4688,7 @@ export async function showViewPreview(name: 'landing' | 'medal' | 'running' | 'u
     const comments = reviewComments(`preview-${name}`);
     preview = comments;
     if (name === 'comment-narrow') comments.host.style.maxWidth = '440px';
-    await until(() => comments.cards().length === 5, 'The comments show');
+    await until(() => comments.cards().length === 2, 'The first comments show');
     if (name === 'comment-open') changeInput(await comments.open(1), 'Are you sure this can happen when both writes go through the same coordinator?');
     if (name === 'comment-evidence') element<HTMLButtonElement>('[title^="Evidence"]', comments.comment(1), 'The comment has evidence').click();
     if (name === 'comment-talk' || name === 'comment-narrow') await comments.ask(1, 'Are you sure this can happen when both writes go through the same coordinator?');

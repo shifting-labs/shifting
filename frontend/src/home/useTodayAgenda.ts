@@ -37,7 +37,8 @@ export type TodayAgenda = {
   /** Closes a pick as seen, with no reward and no penalty, until something newer happens on it. */
   gotIt: (ref: string) => void;
   /** Starts the task a pick suggests; rejects with why it could not, which the pick says. */
-  start: (ref: string, choice: ItemStartChoice, update?: boolean) => Promise<void>;
+  /** `words` are the user's own, added to the task's brief. */
+  start: (ref: string, choice: ItemStartChoice, update?: boolean, words?: string) => Promise<void>;
   hold: (ref: string, until: HoldUntil, time?: string, pullRef?: string) => Promise<void>;
   /** Reads the list again, as after a change in "How picks are chosen". */
   reload: () => void;
@@ -121,9 +122,9 @@ export function useTodayAgenda(workspaceId?: string): TodayAgenda {
   }, [load, request]);
   const mark = useCallback((ref: string, value: PickMark | null) => send(() => window.bridge.markAgendaItem(ref, value)), [send]);
   const gotIt = useCallback((ref: string) => send(() => window.bridge.gotItPick(ref)), [send]);
-  const start = useCallback<TodayAgenda['start']>(async (ref, choice, update) => {
+  const start = useCallback<TodayAgenda['start']>(async (ref, choice, update, words) => {
     const { kind, ...request } = choice;
-    await window.bridge.startAgendaItem(ref, request, update);
+    await (words === undefined ? window.bridge.startAgendaItem(ref, request, update) : window.bridge.startAgendaItem(ref, request, update, words));
     rememberTaskStart({ kind, ...request });
     await load();
   }, [load]);

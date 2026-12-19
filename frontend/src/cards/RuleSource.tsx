@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight, Workflow } from 'lucide-react';
 import { anchorPanel } from '../ReferenceCard';
@@ -30,8 +30,11 @@ const HEAD = 40;
 // A step's heading over about two lines of its text, so the panel opens where it fits.
 const STEP = 52;
 
-/** The rule behind a card, named small; a click opens what the rule did, and where to switch it off. */
-export function RuleSource({ history }: { history: RuleHistory }) {
+/**
+ * The rule behind a card, named small; a click opens what the rule did, and where to switch it off. `children` name it within a sentence
+ * instead, in the sentence's own words.
+ */
+export function RuleSource({ history, children }: { history: RuleHistory; children?: ReactNode }) {
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const name = `${history.rule} · ${history.level}`;
   useEffect(() => {
@@ -41,9 +44,9 @@ export function RuleSource({ history }: { history: RuleHistory }) {
     return () => window.removeEventListener('keydown', close);
   }, [anchor]);
   return <>
-    <button type="button" className="rule-source" aria-haspopup="dialog" aria-expanded={anchor !== null} title={`What ${history.rule} did here`}
-      onClick={event => { event.stopPropagation(); setAnchor(anchor === null ? event.currentTarget.getBoundingClientRect() : null); }}>
-      <Workflow size={12} aria-hidden="true" /><span className="rule-source__name">{name}</span>
+    <button type="button" className={`rule-source${children === undefined ? '' : ' is-inline'}`} aria-haspopup="dialog" aria-expanded={anchor !== null}
+      title={`What ${history.rule} did here`} onClick={event => { event.stopPropagation(); setAnchor(anchor === null ? event.currentTarget.getBoundingClientRect() : null); }}>
+      {children ?? <><Workflow size={12} aria-hidden="true" /><span className="rule-source__name">{name}</span></>}
     </button>
     {anchor !== null && createPortal(
       // A portal's clicks still reach the label's React parents, such as a row that opens on click.

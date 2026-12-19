@@ -12,9 +12,9 @@
  * limitations under the License.
  */
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ShieldAlert } from 'lucide-react';
+import { ListChecks, ShieldAlert } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
-import { ActionBar, CardRow } from '../assistant/Cards';
+import { ActionBar, CardRow, type AgentRequest } from '../assistant/Cards';
 import type { AssistantItemDto } from '../types';
 import { HoldContext, type HoldScope } from './hold';
 import {
@@ -199,71 +199,41 @@ describe('A card’s footer', () => {
   });
 });
 
-describe('A card as a sheet in Up front', () => {
+describe('An agent’s card on Home', () => {
+  const request: AgentRequest = { mark: ListChecks, kind: 'Task', title: 'Cache parsed manifests', open: { label: 'Open task', run: () => {} },
+    facts: <span>owner/repo</span>, ask: { icon: ShieldAlert, tone: 'needs', text: 'Dev agent wants to run a command.' }, needs: 'Your OK: no allow rule covers it.',
+    event: { icon: ShieldAlert, actor: 'Dev agent', action: 'asked to run a command', at: '2026-12-18T18:38:00Z', body: <code>npm run build</code> } };
   const row = (scope: HoldScope | null) => renderToStaticMarkup(<HoldContext.Provider value={scope}>
-    <CardRow verdict="Submit your review. 1 finding." source="PR #42 Add rate limits per API key · owner/repo" evidence={<span>6/6 files</span>} />
+    <CardRow strip="decide" verdict="Codex asks to run a command." source="Task" evidence={<span>npm run build</span>} request={request}
+      actions={<button type="button">Allow once</button>}><span>Its answer</span></CardRow>
   </HoldContext.Provider>);
 
-  it('says what it is and what it is about, then its title, its verdict and its evidence', () => {
-    const html = row({ hold: () => {}, brief: { source: 'repo#42', title: 'Add rate limits per API key' } });
-    expect(html).toContain('class="assistant-card is-sheet"');
-    expect(html).toContain('<span class="home-head__kind">Result</span>');
-    // The header names the pull request by its key; everything else about it stays on hover.
-    expect(html).toContain('<span class="home-head__source" title="PR #42 Add rate limits per API key · owner/repo">repo#42</span>');
-    expect(html).toContain('<h3 class="sheet__title">Add rate limits per API key</h3>');
-    expect(html).toContain('<p class="sheet__verdict assistant-card__verdict">Submit your review. 1 finding.</p><div class="assistant-evidence"><span>6/6 files</span></div>');
-  });
-
-  it('shows its own kind and middle on Home, and its usual look elsewhere', () => {
-    const card = <CardRow verdict="Codex asks to run a command." source="Task" evidence={<span>mvn test</span>} state={<span>Approval</span>}
-      home={{ kind: { label: 'Approval', icon: ShieldAlert, tone: 'warning' }, body: <code>mvn test</code> }} />;
-    const home = renderToStaticMarkup(<HoldContext.Provider value={{ hold: () => {} }}>{card}</HoldContext.Provider>);
-    expect(home).toContain('class="home-head__tile is-warning"');
-    expect(home).toContain('<span class="home-head__kind">Approval</span>');
-    expect(home).toContain('<code>mvn test</code>');
-    expect(home).not.toContain('assistant-evidence');
-    const panel = renderToStaticMarkup(card);
-    expect(panel).toContain('<div class="assistant-evidence"><span>mvn test</span></div>');
-    expect(panel).not.toContain('home-head');
-  });
-
-  it('opens its pull request from the title and the number, also while asking and after an action failed', () => {
-    const open = () => {};
-    const brief = { source: 'repo#42', title: 'Add rate limits per API key', open };
-    const buttons = ['<button type="button" class="home-head__source pick-number" title="PR #42 Add rate limits per API key · owner/repo · Open it here">repo#42</button>',
-      '<h3 class="sheet__title"><button type="button" class="pick-open" title="Open it here">Add rate limits per API key</button></h3>'];
-    const asked: HoldScope = { hold: () => {}, brief, ask: asking(true) };
-    const failed: HoldScope = { hold: () => {}, brief, failed: 'Couldn’t finish “Submitting”: no connection' };
-    for (const scope of [{ hold: () => {}, brief }, asked, failed]) {
-      const html = row(scope);
-      for (const button of buttons) expect(html).toContain(button);
-    }
-    expect(row(failed)).toMatch(/<div class="home-fail" role="alert">.*<p>Couldn’t finish “Submitting”: no connection<\/p>/);
-    // With no title to lead with, the header still opens what the card is about.
-    expect(row({ hold: () => {}, brief: { source: 'Rename the retry setting', open } })).toContain('>Rename the retry setting</button>');
-  });
-
-  it('shows its conversation in its middle’s place, and beside one whose buttons act on what it shows', () => {
-    const card = (keep: boolean, active: boolean) => renderToStaticMarkup(<HoldContext.Provider value={{ hold: () => {}, ask: asking(active) }}>
-      <CardRow verdict="Codex asks to run a command." source="Task" actions={<button type="button">Allow once</button>}
-        home={{ kind: { label: 'Approval', icon: ShieldAlert }, keep, body: <code>mvn test</code> }} /></HoldContext.Provider>);
-    const reading = card(false, false);
-    expect(reading).toContain('<div class="assistant-card__main"><code>mvn test</code><span>2 messages</span></div>');
-    expect(reading).not.toContain('Back to the card');
-    for (const keep of [false, true]) {
-      const html = card(keep, true);
-      expect(html).toContain(`<div class="assistant-card__main"${keep ? '' : ' hidden=""'}><code>mvn test</code></div><div>The conversation</div>`);
-      expect(html).toContain('Back to the card');
-      expect(html).toContain('>Allow once</button>');
-    }
-  });
-
-  it('takes the verdict as its title when the card names no pull request, and stays a plain card outside Home', () => {
+  it('heads with what it is about and its ask, and ends its activity in its event, which holds what it shows over the answer', () => {
     const html = row({ hold: () => {} });
-    expect(html).toContain('<h3 class="sheet__title assistant-card__verdict">Submit your review. 1 finding.</h3>');
-    expect(html).not.toContain('sheet__verdict');
-    expect(row(null)).toContain('class="assistant-card__verdict"');
-    expect(row(null)).not.toContain('sheet__');
+    expect(html).toContain('class="assistant-card is-sheet is-request"');
+    expect(html).toContain('role="img" aria-label="Task" title="Task"');
+    expect(html).toContain('<h2 class="decision-card__name" title="Task">Cache parsed manifests</h2>');
+    expect(html).toContain('<p class="decision-card__question">Dev agent wants to run a command.</p>');
+    expect(html).toContain('<dt>Needs you</dt><dd>Your OK: no allow rule covers it.</dd>');
+    expect(html).toMatch(/aria-current="step" class="slate-tl-item slate-tl-current".*Dev agent.*asked to run a command.*class="decision-waiting">waiting/);
+    expect(html).toMatch(/<div class="request-body"><code>npm run build<\/code><div class="decision-answer"><span>Its answer<\/span><button type="button">Allow once<\/button><\/div><\/div>/);
+    expect(html).not.toContain('assistant-evidence');
+    // Elsewhere it keeps its usual look.
+    const panel = row(null);
+    expect(panel).toContain('<div class="assistant-evidence"><span>npm run build</span></div>');
+    expect(panel).not.toContain('decision-card__');
+  });
+
+  it('opens what it is about from its head, also while asking and after an action failed', () => {
+    const failed = row({ hold: () => {}, ask: asking(true), failed: 'Couldn’t finish “Approving”: no connection' });
+    expect(failed).toContain('aria-label="Open task" title="Open task"');
+    expect(failed).toContain('Back to the card');
+    expect(failed).toMatch(/<div class="home-fail" role="alert">.*<p>Couldn’t finish “Approving”: no connection<\/p>/);
+  });
+
+  it('shows its conversation in its answer, over the buttons', () => {
+    expect(row({ hold: () => {}, ask: asking(false) })).toContain('<div class="decision-answer"><span>2 messages</span><span>Its answer</span>');
+    expect(row({ hold: () => {}, ask: asking(true) })).toContain('<div class="decision-answer"><div>The conversation</div><span>Its answer</span><button type="button">Allow once</button>');
   });
 });
 

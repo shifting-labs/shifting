@@ -14,10 +14,12 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { QuestionContext } from '@shifting/ui/slate';
+import { CircleQuestionMark, FileDiff, GitPullRequest, ListChecks } from 'lucide-react';
 import { NoticeCard } from '../assistant/Cards';
 import type { ResultDigest } from '../assistant/results';
 import type { AppNotice } from '../notices/contracts';
 import { requestRows, waitedEvents } from './DecisionTimeline';
+import { AnswerField, DecisionHead, withPeople } from './HomeCard';
 import { HoldContext } from './hold';
 import { toolWords } from './taskActivity';
 import { stepTime } from './today';
@@ -64,6 +66,35 @@ describe('The decision card', () => {
   });
 });
 
+describe('A decision card’s shared parts', () => {
+  it('marks the user’s own pull request with a you-mark on its icon, and names no kind in words', () => {
+    const head = (yours: boolean) => renderToStaticMarkup(<DecisionHead mark={GitPullRequest} kind="Pull request" yours={yours} title="Keep the review draft"
+      ask={{ icon: FileDiff, tone: 'needs', text: 'riley requested changes' }} needs="A fix, or a reply that says why not." />);
+    const own = head(true);
+    expect(own).toContain('role="img" aria-label="Your pull request" title="Your pull request"');
+    expect(own).toContain('decision-card__yours');
+    expect(words(own)).toBe('Keep the review draft riley requested changes Needs you A fix, or a reply that says why not.');
+    const theirs = head(false);
+    expect(theirs).toContain('aria-label="Pull request"');
+    expect(theirs).not.toContain('decision-card__yours');
+    expect(renderToStaticMarkup(<DecisionHead mark={ListChecks} kind="Task" title="Cache manifests" ask={{ icon: CircleQuestionMark, tone: 'needs', text: 'Which key?' }} />))
+      .not.toContain('Needs you');
+  });
+
+  it('draws the people the words name as people, never the user', () => {
+    const html = renderToStaticMarkup(<p>{withPeople('sam asks whether riley’s key is right; ask Sam again', ['sam', 'riley'])}</p>);
+    expect(html).toBe('<p><span class="person-name">sam</span> asks whether <span class="person-name">riley</span>’s key is right; ask <span class="person-name">Sam</span> again</p>');
+    expect(renderToStaticMarkup(<p>{withPeople('samantha asked', ['sam'])}</p>)).toBe('<p>samantha asked</p>');
+  });
+
+  it('marks a drafted reply in its field until the words are the user’s own', () => {
+    const field = (drafted?: string) => renderToStaticMarkup(<AnswerField value="Keyed by content now." label="Your reply" drafted={drafted} onChange={() => {}} />);
+    expect(field('Drafted')).toContain('class="answer-field is-drafted"');
+    expect(words(field('Drafted'))).toBe('Keyed by content now. Drafted');
+    expect(field()).not.toContain('Drafted');
+  });
+});
+
 describe('The question’s context', () => {
   it('names a tool by words, not its raw name', () => {
     expect(toolWords('read_pull_request_ci')).toBe('Read pull request CI');
@@ -85,7 +116,9 @@ describe('The question’s context', () => {
       { id: 'pull:commit:c9d0e1f', at: '2026-12-19T18:16:00Z', label: 'riley · Commit c9d0e1f', text: 'Test a delete and reinsert\n\nbody' },
     ];
     const events = waitedEvents(rows, question.occurredAt, 'owner/repository');
-    expect(events.map(event => [event.actor, event.action])).toEqual([['sam', 'commented'], ['riley', 'committed']]);
+    // People are named as people: green and underlined.
+    expect(events.map(event => [renderToStaticMarkup(<>{event.actor}</>), event.action]))
+      .toEqual([['<span class="person-name">sam</span>', 'commented'], ['<span class="person-name">riley</span>', 'committed']]);
     const html = words(renderToStaticMarkup(<QuestionContext since={{ title: 'On #1663 while it waited', events }} />));
     expect(html).toMatch(/sam commented Could the retry wait for my test\? .*riley committed c9d0e1f Test a delete and reinsert$/);
     expect(renderToStaticMarkup(<QuestionContext since={{ title: 'On #1663 while it waited', events }} />)).toContain('<strong>wait</strong>');

@@ -13,6 +13,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, FileSearch, Hourglass, Lightbulb, LoaderCircle, Lock, PenLine, SquareTerminal, type LucideIcon } from 'lucide-react';
+import { plural } from '@shifting/ui/displayText';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { followAgentReview } from '../agents/agentConversations';
 import { projectTranscript, type TranscriptTurn } from '../agents/transcript';
@@ -101,16 +102,20 @@ const talkOf = (messages: readonly ReviewMessageDto[]): ThreadMessage[] => messa
  * A finished review's private comments in its Decide card, each the same finding card Summary and Changes draw, with its own private
  * talk and actions. Nothing here is posted until the user's review is.
  */
-export function PrivateComments({ review, findings, onReview }: {
+export function PrivateComments({ review, findings, onReview, limit }: {
   review: AgentReviewDto;
   /** The open findings the card shows, the most severe first. */
   findings: { id: string }[];
   onReview: (review: AgentReviewDto) => void;
+  /** How many show until the user asks for the rest. */
+  limit?: number;
 }) {
   const { viewer } = useAsk();
+  const [all, setAll] = useState(false);
   const { busy, actions, error } = useFindingActions({ review, onReviewChange: onReview, onNavigate: finding => openInChanges(review, finding) });
   const shown = findings.flatMap(each => review.findings.find(finding => finding.id === each.id) ?? []);
   const mine = shown.filter(finding => ['draft', 'inReviewText'].includes(findingPublication(review, finding).kind)).length;
+  const hidden = all || limit === undefined ? 0 : Math.max(0, shown.length - limit);
   return (
     <section className="private-comments" aria-label="Private comments">
       <div className="private-comments__head">
@@ -120,8 +125,11 @@ export function PrivateComments({ review, findings, onReview }: {
         <span className="private-comments__note">Only you see them until you submit your review</span>
         <span className="private-comments__mine" title="How many go out when you submit your review"><Check size={12} aria-hidden="true" />{mine} in your review</span>
       </div>
-      {shown.map(finding => <ReviewFindingCard key={finding.id} review={review} finding={finding} viewerLogin={viewer?.login ?? ''}
+      {shown.slice(0, shown.length - hidden).map(finding => <ReviewFindingCard key={finding.id} review={review} finding={finding} viewerLogin={viewer?.login ?? ''}
         viewerAvatarUrl={viewer?.avatarUrl ?? null} actions={actions} busy={busy} />)}
+      {hidden > 0 && <button type="button" className="slate-tl-link private-comments__more" onClick={() => setAll(true)}>
+        <ChevronDown aria-hidden="true" />{plural(hidden, 'more comment')}
+      </button>}
       {error !== null && <div className="agr-error" role="alert">{error}</div>}
       <ReviewTalk review={review} />
     </section>

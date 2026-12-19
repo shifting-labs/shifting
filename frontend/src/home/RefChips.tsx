@@ -11,17 +11,19 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Button } from '@shifting/ui/slate';
+import { Button, RepoMark } from '@shifting/ui/slate';
 import { plural } from '@shifting/ui/displayText';
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Bot, Check, CircleDot, FileCode2, GitBranch, GitCommitHorizontal, GitPullRequest, LoaderCircle, Maximize2, MessageSquare, NotebookPen, X, type LucideIcon } from 'lucide-react';
+import { ArrowUpRight, Bot, Check, CircleCheck, CircleDot, CircleX, FileCode2, GitBranch, GitCommitHorizontal, GitPullRequest, LoaderCircle, Maximize2, MessageSquare, NotebookPen, X,
+  type LucideIcon } from 'lucide-react';
 import Avatar from '../Avatar';
 import { SourceIcon } from '../cards/Card';
 import { zoomReference } from '../githubReference';
 import type { AppNotice } from '../notices/contracts';
 import MarkdownBody from '../pulls/MarkdownBody';
 import { useStoredPullRequest } from '../pulls/PullRequestStateIcon';
-import { MergeFacts } from './HomeCard';
+import { MergeFacts, PersonName } from './HomeCard';
+import { ItemKey, ItemState } from './ItemKey';
 import { AccountPullRequestScope, WorkspacePullRequestScope } from '../pulls/PullRequestWorkspace';
 import ReferenceCard, { previewMarkdown, stateChip, useHoverCard } from '../ReferenceCard';
 import RepoAvatar from '../RepoAvatar';
@@ -211,6 +213,59 @@ function StoredFacts({ repo, number, workspaceId, accountId, comments }: { repo:
         <GitBranch size={16} aria-hidden="true" /><code>{branch}</code></span>}
     </div>
   );
+}
+
+const FACT_CHECKS = {
+  PASSING: { icon: CircleCheck, words: 'Checks pass', tone: 'is-good' },
+  FAILING: { icon: CircleX, words: 'Checks fail', tone: 'is-bad' },
+  PENDING: { icon: LoaderCircle, words: 'Checks running', tone: '' },
+} as const;
+
+const isViewer = (login: string | null | undefined, viewer: string | undefined) => login != null && viewer !== undefined && login.toLowerCase() === viewer.toLowerCase();
+
+/** Who opened an item, by name; never the user. */
+function Author({ login, avatarUrl, viewer }: { login: string | null | undefined; avatarUrl?: string | null; viewer: string | undefined }) {
+  if (login == null || login === '' || isViewer(login, viewer)) return null;
+  return <span className="decision-card__who"><Avatar login={login} avatarUrl={avatarUrl ?? null} size={20} /><PersonName login={login} /></span>;
+}
+
+/**
+ * A decision card's line of facts: the item's state and who opened it, where it lives, then a pull request's size and checks, all as
+ * stored; nothing reaches the host.
+ */
+export function ItemFacts({ target, text, author, viewer }: { target: AgendaTargetDto; text: string; author?: string | null; viewer?: string }) {
+  const { kind, repo, number } = target;
+  if (kind === 'PULL' && repo !== null && number !== null) {
+    return <PullFactsLine repo={repo} number={number} workspaceId={target.workspaceId ?? undefined} accountId={target.accountId ?? undefined} target={target} viewer={viewer} />;
+  }
+  return <>
+    <ItemState target={target} />
+    <Author login={author} viewer={viewer} />
+    <span className="decision-card__repo">{repo !== null ? <><RepoMark repo={repo} size={16} decorative />{text}</> : <ItemKey target={target} text={text} />}</span>
+  </>;
+}
+
+function PullFactsLine({ repo, number, workspaceId, accountId, target, viewer }: {
+  repo: string; number: number; workspaceId?: string; accountId?: number; target: AgendaTargetDto; viewer: string | undefined;
+}) {
+  const pull = useStoredPullRequest(repo, number, workspaceId, accountId);
+  const brief = useStoredBrief(repo, number, workspaceId, accountId, pull?.updatedAt);
+  const files = brief?.changedFiles ?? null;
+  // A row not yet filled from its detail counts no lines.
+  const lines = pull !== null && pull.additions + pull.deletions > 0 ? pull : null;
+  const checks = pull?.ciStatus != null && pull.ciStatus !== 'NONE' ? FACT_CHECKS[pull.ciStatus] : null;
+  const CheckIcon = checks?.icon;
+  return <>
+    {pull !== null && <ItemState target={target} pull={pull} />}
+    <Author login={pull?.author} avatarUrl={pull?.authorAvatarUrl} viewer={viewer} />
+    <span className="decision-card__repo"><RepoMark repo={repo} size={16} decorative />{repo} #{number}</span>
+    {(lines !== null || (files !== null && files > 0)) && <span title={lines === null ? undefined : `${lines.additions} lines added, ${lines.deletions} removed`}>
+      {lines !== null && <><span className="is-add">+{lines.additions}</span> <span className="is-del">−{lines.deletions}</span></>}
+      {lines !== null && files !== null && files > 0 && ' · '}
+      {files !== null && files > 0 && plural(files, 'file')}
+    </span>}
+    {checks !== null && CheckIcon !== undefined && <span className={`decision-card__checks ${checks.tone}`}><CheckIcon size={14} aria-hidden="true" />{checks.words}</span>}
+  </>;
 }
 
 /** What the stored row of a pull request says a merge has: its review decision, its checks and no conflicts. */

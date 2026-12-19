@@ -12,69 +12,109 @@
  * limitations under the License.
  */
 import { useEffect, useState } from 'react';
-import { Check, ListChecks, LoaderCircle, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, CircleCheck, FileText, ListChecks, LoaderCircle, MessageSquare, MessageSquareReply, X } from 'lucide-react';
 import type { JiraIssueDetail } from '@shifting/jira/contracts';
+import { TimelineCommits, TimelineQuote } from '@shifting/ui/slate';
 import { plural } from '@shifting/ui/displayText';
+import Avatar from '../Avatar';
+import { renderMarkdown } from '../agents/markdown';
+import { CommentExcerpt } from '../pulls/CodeExcerpt';
+import { threadDiff } from '../pulls/commentDiff';
 import MarkdownBody from '../pulls/MarkdownBody';
 import { useStoredPullRequest } from '../pulls/PullRequestStateIcon';
 import type { AgendaTargetDto } from '../types';
 import { Fold, FoldEnd, Folds } from './Folds';
+import { AskLine } from './HomeCard';
 import { useStoredBrief } from './RefChips';
 import type { StoredThread } from './storedThreads';
 
 const same = (one: string | null | undefined, other: string | undefined) => one != null && other !== undefined && one.toLowerCase() === other.toLowerCase();
 const startedBy = (thread: StoredThread) => thread.payload.comments[0]?.actor ?? thread.actor;
-/** The first line of someone's own words, past what they quote. */
-const firstLine = (text: string | null | undefined) => (text ?? '').split('\n').filter(line => !line.trimStart().startsWith('>'))
-  .map(line => line.replace(/^[#\s]+/, '').trim()).find(line => line !== '') ?? '';
 
 /** The threads that ask the user for a change: someone else began them, and they are neither resolved nor outdated. */
 export const changesAsked = (threads: readonly StoredThread[], viewer: string | undefined): StoredThread[] =>
   threads.filter(thread => thread.payload.resolved !== true && thread.payload.outdated !== true && !same(startedBy(thread), viewer));
 
-/** Each change asked for, one line each: its file and line, and what they ask there now. */
-export function ChangesAsked({ asked, viewer }: { asked: readonly StoredThread[]; viewer: string | undefined }) {
-  if (asked.length === 0) return null;
-  const people = [...new Set(asked.map(startedBy).filter((name): name is string => name !== null))];
+/**
+ * What someone said on the code, as a review shows it: the file and line with Reply at its end, the lines it is about, then their words in
+ * Markdown, a long comment clamped.
+ */
+export function CodeComment({ path, line, thread, login, avatarUrl, text, repo, onReply, onAsk }: {
+  path: string;
+  line?: number | string | null;
+  /** The thread it is in, for the lines it is about. */
+  thread?: StoredThread | null;
+  login: string;
+  avatarUrl?: string | null;
+  text: string;
+  repo?: string;
+  onReply?: () => void;
+  /** Asks about these words. */
+  onAsk?: (line: string) => void;
+}) {
+  const diff = thread == null ? null : threadDiff(thread.payload);
+  // The lines as its diff names them, such as "removed line 86 to line 90", else the line it is on.
+  const lines = diff !== null ? `${diff.range.charAt(0).toLowerCase()}${diff.range.slice(1)}` : line == null ? null : `line ${line}`;
   return (
-    <div className="home-asked">
-      <p className="home-why">{people.length === 1 ? `${people[0]} asked for ${plural(asked.length, 'change')}:` : `${plural(asked.length, 'change')} asked for:`}</p>
-      <ol>
-        {asked.map((thread, index) => {
-          const { path } = thread.payload;
-          const line = thread.payload.line ?? thread.payload.originalLine;
-          return (
-            <li key={thread.remoteId ?? index}>
-              <span className="home-asked__number">{index + 1}</span>
-              <span className="home-asked__text">
-                {path !== null && <span className="home-asked__where" title={path}>{[path.slice(path.lastIndexOf('/') + 1), line].filter(each => each != null).join(' · ')}</span>}
-                {firstLine(thread.payload.comments.findLast(each => !same(each.actor, viewer))?.body ?? thread.body)}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
+    <div className="code-comment">
+      <div className="code-comment__file">
+        <FileText size={14} aria-hidden="true" /><code title={path}>{path}</code>{lines !== null && <span className="code-comment__line">{lines}</span>}
+        <span className="upfront__spacer" />
+        {onReply !== undefined && <button type="button" className="slate-tl-link" onClick={onReply}><MessageSquareReply aria-hidden="true" />Reply</button>}
+      </div>
+      {diff !== null && <CommentExcerpt diff={diff} />}
+      <div className="code-comment__say">
+        <Avatar login={login} avatarUrl={avatarUrl ?? null} size={20} />
+        <TimelineQuote lines={4} more="Show the whole comment" className="code-comment__words">{renderMarkdown(text, repo)}</TimelineQuote>
+        {onAsk !== undefined && <AskLine label="Ask about this comment" onAsk={() => onAsk(`${login}: ${text}`)} />}
+      </div>
     </div>
   );
 }
 
-const was = (count: number) => count === 1 ? 'was' : 'were';
+/** Each change asked for on the code, the first in full and the rest behind a link, each with Reply. */
+export function ChangesAsked({ asked, viewer, repo, onReply }: {
+  asked: readonly StoredThread[]; viewer: string | undefined; repo?: string; onReply?: (thread: StoredThread) => void;
+}) {
+  const [all, setAll] = useState(false);
+  if (asked.length === 0) return null;
+  const rest = asked.length - 1;
+  const Chevron = all ? ChevronUp : ChevronDown;
+  return (
+    <div className="home-asked">
+      {(all ? asked : asked.slice(0, 1)).map((thread, index) => {
+        const said = thread.payload.comments.findLast(each => !same(each.actor, viewer)) ?? thread.payload.comments[0];
+        return <CodeComment key={thread.remoteId ?? index} path={thread.payload.path ?? 'The pull request'} line={thread.payload.line ?? thread.payload.originalLine}
+          thread={thread.payload.path === null ? null : thread} login={said?.actor ?? startedBy(thread) ?? ''} avatarUrl={said?.actorAvatarUrl}
+          text={said?.body ?? thread.body ?? ''} repo={repo} onReply={onReply === undefined ? undefined : () => onReply(thread)} />;
+      })}
+      {rest > 0 && <button type="button" className="slate-tl-link" aria-expanded={all} onClick={() => setAll(!all)}>
+        <Chevron aria-hidden="true" />{all ? 'Show fewer comments' : `${plural(rest, 'more comment')} on the code`}
+      </button>}
+    </div>
+  );
+}
 
-/** What happened since the user's review, in whole sentences: the commits pushed, and what became of their own comments. Zeros are left out. */
-export function SinceReview({ commits, threads, viewer }: { commits: number; threads: readonly StoredThread[]; viewer: string | undefined }) {
+/** "Your comment", "All 3 of your comments" or "2 of your 3 comments". */
+const ofMine = (count: number, of: number) => count < of ? `${count} of your ${of} comments` : of === 1 ? 'Your comment' : `All ${of} of your comments`;
+
+/**
+ * What happened since the user's review: the commits pushed, then what became of their own comments, a line each. Zeros are left out.
+ */
+export function SinceReview({ commits, threads, viewer }: { commits: readonly { sha: string; message: string }[]; threads: readonly StoredThread[]; viewer: string | undefined }) {
   const mine = threads.filter(thread => same(startedBy(thread), viewer));
   const resolved = mine.filter(thread => thread.payload.resolved === true).length;
   const answered = mine.filter(thread => thread.payload.resolved !== true && !same(thread.payload.comments.at(-1)?.actor, viewer)).length;
-  // "Your comment", "All 3 of your comments" or "2 of your 3 comments".
-  const ofMine = (count: number) => count < mine.length ? `${count} of your ${mine.length} comments`
-    : mine.length === 1 ? 'Your comment' : `All ${mine.length} of your comments`;
-  const first = resolved > 0 ? { count: resolved, words: 'resolved' } : { count: answered, words: 'answered' };
-  const parts = [
-    commits > 0 ? `${plural(commits, 'commit')} ${was(commits)} pushed since your review.` : '',
-    mine.length === 0 ? '' : first.count === 0 ? `Your ${mine.length === 1 ? 'comment waits for an answer' : `${mine.length} comments wait for answers`}.`
-      : `${ofMine(first.count)} ${was(first.count)} ${first.words}${resolved > 0 && answered > 0 ? `, and ${answered} ${was(answered)} answered` : ''}.`,
-  ].filter(Boolean);
-  return parts.length === 0 ? null : <p className="home-why">{parts.join(' ')}</p>;
+  const waiting = mine.length - resolved - answered;
+  if (commits.length === 0 && mine.length === 0) return null;
+  return <>
+    {commits.length > 0 && <TimelineCommits commits={commits.map(commit => ({ sha: commit.sha, message: commit.message.split('\n')[0] }))} />}
+    {mine.length > 0 && <ul className="home-checklist">
+      {resolved > 0 && <li><CircleCheck size={14} className="is-good" aria-hidden="true" />{ofMine(resolved, mine.length)} resolved</li>}
+      {answered > 0 && <li><MessageSquare size={14} aria-hidden="true" />{ofMine(answered, mine.length)} answered, still open</li>}
+      {waiting > 0 && <li><MessageSquare size={14} aria-hidden="true" />{ofMine(waiting, mine.length)} still waiting for an answer</li>}
+    </ul>}
+  </>;
 }
 
 const CHECKS = { PASSING: { icon: Check, words: 'Checks pass' }, FAILING: { icon: X, words: 'Checks fail' }, PENDING: { icon: LoaderCircle, words: 'Checks are running' } } as const;

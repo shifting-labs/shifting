@@ -46,11 +46,14 @@ export function preparedStep(entry: WaitingDto, key: string, reload: () => void)
   return null;
 }
 
-/** Has the pull request's task make the fix the changes asked for, the failing checks or a conflict need, then push. */
-export function fixStep(entry: WaitingDto, reload: () => void): OwnStep {
+/**
+ * Has the pull request's task make the fix the changes asked for, the failing checks or a conflict need, then push; `extra` is the user's
+ * own words for the task, after what it is asked to fix.
+ */
+export function fixStep(entry: WaitingDto, reload: () => void, extra?: string): OwnStep {
   return { label: 'Fix it', icon: Wrench, title: 'Have the pull request’s task make the fix, then push', words: { pending: 'Starting the fix', done: 'Fix started', icon: Wrench, tone: 'link' },
     run: async () => {
-      await window.bridge.fixAgendaItem(entry.item.ref);
+      await (extra === undefined ? window.bridge.fixAgendaItem(entry.item.ref) : window.bridge.fixAgendaItem(entry.item.ref, extra));
       reload();
     } };
 }

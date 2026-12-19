@@ -3415,10 +3415,11 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** Holds an item of the queue until tomorrow, a time (an ISO instant), the next push to its pull request, or its checks passing. */
   holdAgendaItem: (ref: string, until: HoldUntil, time?: string, pullRef?: string) => Promise<AgendaDto>;
   /** Sends the fix of the user's own pull request in the queue to its development task: the changes asked for, failing checks or a conflict. */
-  fixAgendaItem: (ref: string) => Promise<AgendaDto>;
+  fixAgendaItem: (ref: string, words?: string) => Promise<AgendaDto>;
   /** Starts the task a row suggests, as its item's own Start button does. */
   itemStartOptions: (ref: string) => Promise<ItemStartOptions>;
-  startAgendaItem: (ref: string, choice: Omit<ItemStartChoice, 'kind'>, update?: boolean) => Promise<AgendaDto>;
+  /** `words` are the user's own, added to the task's brief. */
+  startAgendaItem: (ref: string, choice: Omit<ItemStartChoice, 'kind'>, update?: boolean, words?: string) => Promise<AgendaDto>;
   getPicks: () => Promise<PicksDto>;
   getLately: () => Promise<LatelyDto>;
   getRecap: () => Promise<RecapDto>;
@@ -3617,9 +3618,9 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   findAgentReview: (workspaceId: string, repo: string, number: number) => Promise<AgentReviewDto | null>;
   /**
    * Starts a private review, or returns the open one: one review per workspace and pull request. `commits` are the
-   * consecutive commits, oldest first, the first run covers; omitted for the whole pull request.
+   * consecutive commits, oldest first, the first run covers; omitted for the whole pull request. `focus` is the user's own words on what to look at.
    */
-  startAgentReview: (workspaceId: string, repo: string, number: number, commits?: string[], configuration?: ReviewModelSelection) => Promise<AgentReviewDto>;
+  startAgentReview: (workspaceId: string, repo: string, number: number, commits?: string[], configuration?: ReviewModelSelection, focus?: string) => Promise<AgentReviewDto>;
   prepareReviewWorktree: (workspaceId: string, repo: string, number: number) => Promise<AgentReviewDto>;
   findTaskAgentReview: (workspaceId: string, taskId: string) => Promise<AgentReviewDto | null>;
   startTaskAgentReview: (workspaceId: string, taskId: string) => Promise<AgentReviewDto>;
@@ -3629,8 +3630,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** Verifies only this review's retained runtime, keeping its conversation and worktree. */
   stopAgentReviewRuntime: (reviewId: string, generation: string) => Promise<AgentReviewDto>;
   resumeAgentReview: (reviewId: string) => Promise<AgentReviewDto>;
-  /** Refreshes the pull request now and follows its head. */
-  updateAgentReview: (reviewId: string) => Promise<AgentReviewDto>;
+  /** Refreshes the pull request now and follows its head; `focus` is the user's own words on what the next run should check. */
+  updateAgentReview: (reviewId: string, focus?: string) => Promise<AgentReviewDto>;
   configureAgentReview: (reviewId: string, expectedVersion: number, laneId: string, model: string, effort: string | null, serviceTier: string | null) => Promise<AgentReviewDto>;
   /** Regenerates the change intention and commit explanations at the latest committed head. */
   /** Completes the task, closes the review, then cleans the worktree. */

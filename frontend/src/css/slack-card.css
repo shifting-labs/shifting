@@ -1,10 +1,29 @@
-/* Home's Slack card: messages as their senders wrote them, one weight, mentions in the link color. */
-/* Inline, not flex, so a long channel and workspace still end in an ellipsis. */
-.slack-card .home-head__source > svg { margin-right: var(--space-1-5); vertical-align: -2px; }
-.slack-posts { display: flex; min-width: 0; flex-direction: column; gap: var(--space-2-5); }
-.slack-post { display: flex; min-width: 0; gap: var(--space-3); }
-.slack-post.is-more { margin-top: calc(-1 * var(--space-1-5)); padding-left: var(--space-11); }
-.slack-post__body { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: var(--space-0-5); }
+/*
+ * Home's Slack card, Slate's SlackThreadCard: the head names the workspace and channel, the thread is Slate's message list across the
+ * card's width, and the composer under a rule. Nothing is bold but the authors' names: mentions, the destination and links are regular.
+ */
+.slack-card .decision-card__title { align-items: center; }
+.slack-card .decision-card__mark { margin-top: 0; }
+.slack-card__workspace, .slack-card__slash { color: var(--muted-foreground); font-size: var(--ui-font-size); font-weight: var(--font-weight-regular); }
+.slack-card__slash { margin: 0 var(--space-1-5); }
+/* The facts' two lines: what happened, then who is in it, with how long it has waited at the end. */
+.slack-card__story { min-width: 0; flex-basis: 100%; }
+.slack-card__crowd { display: flex; min-width: 0; flex-basis: 100%; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); }
+.slack-card__crowd > .decision-waiting { margin-left: auto; }
+.slack-card__faces { display: inline-flex; gap: var(--space-0-5); }
+.slack-card__faces > .slack-ava { width: 20px; height: 20px; border-radius: var(--radius-sm); box-shadow: 0 0 0 2px var(--card); font-size: var(--font-size-sm); }
+.slack-card__messages { --msg-px: var(--space-6); margin: 0 calc(-1 * var(--space-6)); border-top: 1px solid var(--border); }
+.upfront-pick__main > .slack-card__messages:first-child { border-top: 0; }
+.slack-card :is(.slate-mention, .slate-msg-link) { font-weight: var(--font-weight-regular); }
+.slate-msg-body > .slack-text { line-height: 22px; }
+.slate-msg-body > .slack-text > p { max-width: 72ch; }
+.slack-card > .slack-answer { margin: 0 calc(-1 * var(--space-6)); padding: var(--space-2-5) var(--space-6) 0; border-top: 1px solid var(--border); border-radius: 0; }
+.slack-dest { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Where it goes and as whom, in the text color, at the line's one weight. */
+.slack-dest > span { color: var(--foreground); }
+.slack-dest.is-ai { display: inline-flex; align-items: center; gap: var(--space-1-5); color: var(--brand-text); }
+.slack-drafted { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); margin-left: auto; }
+.slack-drafted > svg, .slack-polish-button > svg { color: var(--brand-text); }
 .slack-ava {
   display: inline-flex;
   flex: none;
@@ -18,12 +37,7 @@
   color: var(--muted-foreground);
   font-size: var(--font-size-sm);
 }
-.slack-who { display: flex; align-items: baseline; gap: var(--space-2); color: var(--foreground); font-size: var(--ui-font-size); }
 .slack-cap { color: var(--muted-foreground); font-size: var(--font-size-sm); }
-/* A thread: its first message, Slack's count of replies on a rule, then the replies, those not for the user folded where they fall. */
-.slack-thread-count { display: flex; align-items: center; gap: var(--space-3); color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; }
-.slack-thread-count::after { content: ''; height: 1px; flex: 1; background: var(--border); }
-.slack-posts > .home-folds { padding-top: 0; border-top: 0; }
 
 .slack-text { display: flex; min-width: 0; flex-direction: column; gap: var(--space-1-5); font-size: var(--ui-font-size); line-height: 20px; overflow-wrap: anywhere; }
 .slack-text.is-jumbo { font-size: 32px; line-height: 40px; }
@@ -60,29 +74,16 @@
   color: var(--foreground); font-size: var(--ui-font-size); text-decoration: none; }
 .slack-file:hover { background: var(--fill); }
 .slack-file__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.slack-men { color: var(--brand-text); }
 
-/* The reply: Polish's suggestion over the box, and what Save as draft or a failure says under it. */
-.slack-polish { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2-5) var(--space-3); border-radius: var(--radius-lg); background: var(--brand-subtle); }
-.slack-polish__head { display: flex; min-height: 28px; align-items: center; gap: var(--space-1-5); color: var(--brand-text); font-size: var(--ui-font-size); }
-.slack-polish__label { flex: none; }
-.slack-polish__text { margin: 0; padding-left: var(--space-5); font-size: var(--ui-font-size); line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.slack-skel { height: 10px; width: 94%; margin-left: var(--space-5); border-radius: var(--radius-full); background: color-mix(in oklab, var(--brand-text) 18%, transparent); }
-.slack-skel.is-short { width: 58%; }
+/* What Put in Slack or a failure says under the composer. */
 .slack-reply-note { margin: 0 var(--space-3-5); color: var(--muted-foreground); font-size: var(--font-size-sm); }
 .slack-reply-note.is-error { color: var(--destructive); }
 
-/* A Slack reply spans the card, unlike a pull request reply drawn as the user's own bubble. */
-.slack-card > .home-reply { width: auto; max-width: none; align-self: stretch; }
-
-/* The reply box: to Slack, or, with the Assistant token, to the Assistant, which stays in Shifting. */
-.slack-box > label.is-ai { color: var(--brand-text); }
-.slack-box.is-assistant { background: color-mix(in oklab, var(--muted) 55%, transparent); }
-.slack-box__field { position: relative; display: flex; min-width: 0; flex-direction: column; }
-.slack-token { position: absolute; top: 0; left: 0; display: inline-flex; height: 22px; align-items: center; gap: var(--space-1); padding: 0 var(--space-1-5); border-radius: var(--radius-md);
+/* With the Assistant token at the start of the field, the words go to the Assistant and stay in Shifting. */
+.slack-token { position: absolute; top: calc(var(--space-2) + 3px); left: var(--space-3); display: inline-flex; height: 22px; align-items: center; gap: var(--space-1); padding: 0 var(--space-1-5); border-radius: var(--radius-md);
   background: var(--brand-subtle); color: var(--brand-text); font-size: var(--font-size-sm); pointer-events: none; }
 .slack-stays { display: inline-flex; align-items: center; gap: var(--space-1); }
-.slack-mentions { position: absolute; bottom: calc(100% + var(--space-4)); left: calc(-1 * var(--space-3-5)); z-index: 3; display: flex; width: 380px; max-width: calc(100vw - 48px); flex-direction: column;
+.slack-mentions { position: absolute; bottom: calc(100% + var(--space-2)); left: 0; z-index: 3; display: flex; width: 380px; max-width: calc(100vw - 48px); flex-direction: column;
   padding: var(--space-1); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--popover); color: var(--popover-foreground);
   box-shadow: var(--shadow-md); }
 .slack-mentions__group { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1-5) var(--space-2) var(--space-1); }
@@ -138,12 +139,8 @@
 .slack-private .is-good, .slack-talk-line.is-good { color: var(--success-text); }
 .slack-talk-line.is-error { color: var(--destructive); }
 
-/* A short reply the Assistant suggests while the agent works, and the receipt of a reply sent from the card. */
-.slack-suggest { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: var(--space-1-5) var(--space-2-5); margin-bottom: calc(-1 * var(--space-1-5)); }
-.slack-suggest__label { display: inline-flex; flex: none; align-items: center; gap: var(--space-1-5); color: var(--brand-text); font-size: var(--font-size-sm); }
-.slack-suggest__words { min-width: 0; max-width: 100%; }
-.slack-suggest__words > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.slack-sent { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: 0 var(--space-3-5); }
+/* The receipt of a reply sent from the card. */
+.slack-sent { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
 .slack-sent > .is-good { color: var(--success-text); }
 .slack-sent > span:not(.slack-cap) { flex: none; }
 .slack-sent__words { min-width: 160px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

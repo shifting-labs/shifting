@@ -266,11 +266,12 @@ public class ItemTaskStarter
         settings.validateDevelopmentAutomation(choice.automation());
     }
 
-    public void startConfigured(String ref, Choice choice, TaskId taskId, String key)
+    /** {@code words} are the user's own, after the item's first message. */
+    public void startConfigured(String ref, Choice choice, TaskId taskId, String key, Optional<String> words)
     {
         validate(ref, choice);
         String workspace = choice.workspaceId();
-        Start start = switch (AgendaRefs.kind(ref)) {
+        Start item = switch (AgendaRefs.kind(ref)) {
             case WORK -> workItem(workspace, AgendaRefs.id(ref));
             case JIRA -> {
                 JiraIssue ticket = ticket(ref);
@@ -278,7 +279,8 @@ public class ItemTaskStarter
             }
             default -> item(ref);
         };
-        checkArgument(start.workspaceId().equals(workspace), "This item belongs to another workspace");
+        checkArgument(item.workspaceId().equals(workspace), "This item belongs to another workspace");
+        Start start = words.map(text -> item.followedBy("\n\nThe user adds: " + text.strip())).orElse(item);
         Optional<DevelopmentAutomation> automation = Optional.of(choice.automation());
         AgentTaskDefaults defaults = new AgentTaskDefaults(Optional.of(choice.model()), choice.effort(), AgentPermissionPolicy.AUTO, Optional.empty(), automation);
         InteractiveTaskStart request = new InteractiveTaskStart(taskId, workspace, start.message(), new AgentLaneId(choice.laneId()), defaults, key, automation,

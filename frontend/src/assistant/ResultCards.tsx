@@ -11,12 +11,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Button } from '@shifting/ui/slate';
+import { Button, RepoMark, TimelineQuote } from '@shifting/ui/slate';
 import { useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, ChevronRight, ChevronUp, CircleCheck, CircleX, EyeOff, FileSearch, FlaskConical, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestArrow, GitPullRequestClosed, GitPullRequestDraft, ListTodo, LoaderCircle, MessageCircleQuestion, MessageSquare, MessageSquareReply, PackageCheck, RotateCw, ShieldCheck, ShieldX, Terminal, TriangleAlert, Wrench, X, type LucideIcon } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, ChevronUp, CircleCheck, CircleX, EyeOff, FileSearch, FlaskConical, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestArrow, GitPullRequestClosed, GitPullRequestDraft, ListChecks, ListTodo, LoaderCircle, MessageCircleQuestion, MessageSquare, MessageSquareReply, PackageCheck, RotateCw, ShieldCheck, ShieldX, Terminal, TriangleAlert, Wrench, X, type LucideIcon } from 'lucide-react';
 import { renderMarkdown } from '../agents/markdown';
-import { Delivered, MergeFacts, type CardKind } from '../home/HomeCard';
+import { AnswerField, Delivered, FailedChecks, MergeFacts, type DecisionAsk } from '../home/HomeCard';
+import { ItemFacts } from '../home/RefChips';
 import { requestTaskFix } from '../agents/taskFix';
 import { RULE_RESULT_NOTICE, noticeLabel, type AppNotice } from '../notices/contracts';
 import { PullRequestWorkspaceProvider, routedPullRequestBridge } from '../pulls/PullRequestWorkspace';
@@ -29,7 +30,7 @@ import { findingInResults, findingPublication, findingReviewText, latestRun, pen
 import ReviewComposer from '../pulls/agent-review/ReviewComposer';
 import { recordReviewAttentionAction, useFindingActions } from '../pulls/agent-review/useFindingActions';
 import { findingFixPrompt } from '../pulls/local-review/conversation';
-import { relativeTime } from '@shifting/ui/relativeTime';
+import { ago, relativeTime } from '@shifting/ui/relativeTime';
 import { plural, shortDate, shortSha } from '@shifting/ui/displayText';
 import type { RuleHistory } from '../cards/RuleSource';
 import { laneLabel } from '../settings/model';
@@ -38,9 +39,9 @@ import { errorMessage } from '../errorMessage';
 import { useAsyncAction } from '../useAsyncAction';
 import {
   ActionBar, Age, CardRow, Chip, ContextDrawer, EvidenceLine, NoticeSubject, OFFERED, Options, ReceiptRow, ReplyBox, ReportEvidence, Settled, StatePill, clearCard, heading, pullOf, sendToTask,
-  settleCard, taskSource, laneWord,
+  settleCard, taskSource, laneWord, agentOf, TaskFacts,
   useTaskCommits,
-  type CardAction, type Strip,
+  type AgentRequest, type CardAction, type Strip,
 } from './Cards';
 import { localDay, type WaitingCard } from './model';
 import { approvePull, mergePull } from './pullActions';
@@ -50,7 +51,7 @@ import {
   type ActionId, type DigestCommand, type DigestFinding, type DigestPull, type DigestReview, type Lane, type ResultDigest,
 } from './results';
 import { settledToday, useSettled } from './settled';
-import { useHoldScope } from '../home/hold';
+import { useHoldScope, useKept } from '../home/hold';
 import { PrivateComments, useFullReview } from '../home/PrivateComments';
 import { useAsk } from '../home/askInCard';
 
@@ -73,6 +74,14 @@ function ResultPill({ lane, recommended }: { lane: Lane; recommended: ActionId |
   return call === undefined ? <StatePill text="Result" tone="success" /> : <StatePill text={call} />;
 }
 const sha = (value: string | null): string => value === null ? 'unknown' : shortSha(value);
+
+/** A card's facts on Home: its pull request's, as stored, else its repository. */
+function NoticeFacts({ notice, author }: { notice: AppNotice; author?: string }) {
+  const { viewer } = useAsk();
+  const target = pullTarget(notice);
+  return target?.repo != null && target.number !== null ? <ItemFacts target={target} text={`${target.repo}#${target.number}`} author={author} viewer={viewer?.login} />
+    : <span className="decision-card__repo"><RepoMark repo={notice.repository} size={16} decorative />{notice.repository}</span>;
+}
 const sentence = (text: string): string => /[.!?…]$/.test(text) ? text : `${text}.`;
 
 const pullTarget = (notice: AppNotice): AgendaTargetDto | null => {
@@ -114,8 +123,6 @@ export function ResultCard({ notice, lane, digest, host, children }: { notice: A
   return <Settled notice={notice}>{card}</Settled>;
 }
 
-const REVIEWED: CardKind = { label: 'Review finished', icon: FileSearch };
-const DELIVERED: CardKind = { label: 'Work delivered', icon: PackageCheck };
 
 /** What a merge needs, from the digest's own counts. */
 function mergeFacts(pull: DigestPull): { value?: string; name: string }[] {
@@ -275,13 +282,29 @@ async function fixFindings(reviewId: string, findings: DigestFinding[]): Promise
 
 const FIX_WORDS = 'Fix this finding.';
 
-/** What a review card's one click would do, said before its verdict where the card names it as what is suggested. */
-const SUGGESTS: Partial<Record<ActionId, string>> = { approve: 'Approve it.', merge: 'Merge it.', 'post-findings': 'Submit your review.', 'fix-findings': 'Have its task fix them.',
-  'open-review': 'Read the review.', 're-review': 'Review it again.' };
+/** What a finished task's one step does for the user, as its card's Needs you says it on Home. */
+const NEXT_STEPS: Partial<Record<ActionId, string>> = { 'mark-ready': 'Mark it ready, so reviewers see it.', merge: 'Merge it; it has what a merge needs.',
+  'fix-ci': 'A fix for its failing checks.', push: 'Push its branch; its commits are not pushed yet.', close: 'Close its pull request; it is still open.' };
+
+/**
+ * What a finished review asks on Home: how many comments it left, and how many are of the most severe kind when that is high or worse.
+ */
+export function commentsAsk(findings: DigestFinding[], number: number | undefined): string {
+  const [top] = severityCounts(findings);
+  const count = top?.count ?? 0;
+  const severe = top === undefined || (top.severity !== 'critical' && top.severity !== 'high') ? ''
+    : `; ${count === findings.length ? count === 1 ? 'it is' : 'all are' : count === 1 ? 'one is' : `${count} are`} ${top.severity}`;
+  return `Reviewer left ${plural(findings.length, 'comment')}${number === undefined ? '' : ` on #${number}`}${severe}.`;
+}
+
+/** The note the user adds on Home's card, after the words the review's draft already holds. */
+export const withNote = (body: string, note: string): string => body.trim() === '' ? note : `${body.trimEnd()}\n\n${note}`;
 
 /**
  * A private review's result: the verdict, what the reviewer read and ran, and the most severe finding with its walkthrough folded away;
- * then the one click the state allows, such as Approve, Merge, Post the comments, or Fix them on the user's own pull request.
+ * then the one click the state allows, such as Approve, Merge, Post the comments, or Fix them on the user's own pull request. On Home it
+ * is a request: the review is the event its activity ends in, holding its private comments, and a note the user adds goes out as the
+ * submitted review's words.
  */
 function ReviewResultCard({ notice, lane, digest, host, children }: CardProps) {
   const [asking, setAsking] = useState<string[] | null>(null);
@@ -290,6 +313,7 @@ function ReviewResultCard({ notice, lane, digest, host, children }: CardProps) {
   const pull = digest?.pull ?? null;
   const scope = useHoldScope();
   const { viewer } = useAsk();
+  const [note, setNote] = useKept(notice.id, 'note', '');
   const [full, setFull] = useFullReview(summary !== null && !headMoved(summary) && openFindings(summary).length > 0 ? notice.reviewId : null);
   const liveFindings = scope !== null;
   const review = useMemo(() => summary === null || full === null || !liveFindings ? summary : currentReviewResult(summary, full),
@@ -310,6 +334,13 @@ function ReviewResultCard({ notice, lane, digest, host, children }: CardProps) {
     run: async () => {
       if (pullRef === null) return;
       const bridge = routedPullRequestBridge(window.bridge, workspaceId);
+      // The note goes into the draft's words, which the review sheet opens with; only its Submit posts them.
+      const words = note.trim();
+      if (words !== '') {
+        const saved = await bridge.getReviewDraft(pullRef.repo, pullRef.number);
+        await bridge.saveReviewDraft(pullRef.repo, pullRef.number, saved.version, withNote(saved.body, words), saved.event);
+        setNote('');
+      }
       const [detail, workspace] = await Promise.all([bridge.fetchPullRequestDetailByRef(pullRef.repo, pullRef.number), bridge.getWorkspace(workspaceId)]);
       setReviewSheet({ detail, workspace, workspaceId });
     } };
@@ -327,18 +358,34 @@ function ReviewResultCard({ notice, lane, digest, host, children }: CardProps) {
           onReviewChange={setFull} onReviewSubmitted={() => {}} onClose={() => setReviewSheet(null)} />
       </PullRequestWorkspaceProvider>
     </div>, document.body);
+  const number = pull?.number ?? pullOf(notice)?.number;
+  const name = pullName(notice, pull);
+  // On Home: what the review is about, as a pull request's card says it.
+  const about = (ask: DecisionAsk, event: Pick<AgentRequest['event'], 'action' | 'body'>, needs?: string): AgentRequest => ({ mark: FileSearch, kind: 'Review',
+    yours: pull?.mine === true, title: pull?.title ?? notice.pullRequestTitle ?? notice.title, open: { label: 'Open review', run: () => host.openNotice(notice.id) },
+    facts: <NoticeFacts notice={notice} author={pull?.author} />, ask, needs, event: { icon: FileSearch, actor: 'Reviewer', at: notice.occurredAt, ...event } });
+  // The note goes with Submit review wherever the card offers it.
+  const noteField = (offered: (CardAction | null)[]) => liveFindings && offered.some(action => action?.id === 'draft')
+    && <AnswerField value={note} label="Add a note to your review (optional)" placeholder="Add a note to your review (optional)" maxLength={4000}
+      disabled={scope?.acting !== undefined} onChange={setNote} />;
   if (review === null) {
-    return <CardRow strip={STRIPS[lane]} verdict={sentence(notice.message)} source={reviewSource(notice, pull, null)} agent={notice.laneId} home={{ kind: REVIEWED }}
+    const primary = hasDraft && canOpenDraft ? reviewDraft : null;
+    return <CardRow strip={STRIPS[lane]} verdict={sentence(notice.message)} source={reviewSource(notice, pull, null)} agent={notice.laneId}
+      request={about({ icon: FileSearch, tone: 'muted', text: sentence(notice.message) }, { action: 'finished a review', body: <><RuleReceipt notice={notice} />{manualComments}</> })}
       subject={<NoticeSubject notice={notice} />} state={<StatePill text="Result" tone="success" />} side={<Age at={notice.occurredAt} />}
-      actions={<ActionBar primary={hasDraft && canOpenDraft ? reviewDraft : null} secondary={[openReview]} onClear={() => clearCard(notice)} />}>
-      {children}<RuleReceipt notice={notice} />{manualComments}{sheet}
+      actions={<ActionBar primary={primary} secondary={[openReview]} more={target === null ? [] : [openPull]} onClear={() => clearCard(notice)} />}>
+      {children}{!liveFindings && <><RuleReceipt notice={notice} />{manualComments}</>}{noteField([primary])}{sheet}
     </CardRow>;
   }
   const moved = headMoved(review);
   const open = openFindings(review);
   const own = review.fixTask !== null;
-  const name = pullName(notice, pull);
-  const number = pull?.number ?? pullOf(notice)?.number;
+  const fix: CardAction = { id: 'fix', label: `Fix ${plural(open.length, liveFindings ? 'comment' : 'finding')}`, icon: Wrench, run: async () => {
+    if (notice.reviewId === null) return;
+    const taskId = await fixFindings(notice.reviewId, open);
+    settleCard({ noticeId: notice.id, icon: Wrench, lead: `Fix requested · ${open.map(finding => finding.label).join(', ')}`, rest: `${name} · now in Running`,
+      link: { label: 'Open task', open: () => host.show({ kind: 'TASK', id: taskId, workspaceId: notice.workspaceId, repo: null, number: null, connectionId: null, cloudId: null }) } });
+  } };
   const primary = ((): CardAction | null => {
     switch (recommended) {
       case 'approve': return hasDraft ? reviewDraft
@@ -351,12 +398,7 @@ function ReviewResultCard({ notice, lane, digest, host, children }: CardProps) {
         } };
       case 'merge': return mergeAction(notice, pull, name, digest, host);
       case 'post-findings': return reviewDraft;
-      case 'fix-findings': return { id: 'fix', label: `Fix ${plural(open.length, 'finding')}`, icon: Wrench, run: async () => {
-        if (notice.reviewId === null) return;
-        const taskId = await fixFindings(notice.reviewId, open);
-        settleCard({ noticeId: notice.id, icon: Wrench, lead: `Fix requested · ${open.map(finding => finding.label).join(', ')}`, rest: `${name} · now in Running`,
-          link: { label: 'Open task', open: () => host.show({ kind: 'TASK', id: taskId, workspaceId: notice.workspaceId, repo: null, number: null, connectionId: null, cloudId: null }) } });
-      } };
+      case 'fix-findings': return fix;
       case 'open-review': return openReview;
       case 're-review': return { id: 're-review', label: `Re-review PR #${number}`, icon: RotateCw, run: async () => {
         if (notice.reviewId === null) return;
@@ -368,31 +410,48 @@ function ReviewResultCard({ notice, lane, digest, host, children }: CardProps) {
   })();
   const secondary = [open.length > 0 && !moved ? openReview : openPull, ...(hasDraft && canOpenDraft ? [reviewDraft] : [])]
     .filter(action => action.id !== primary?.id);
+  // On Home the other ways forward follow the main one, Open review ends the row, and the pull request opens from ⋯.
+  const ghosts = [...own && open.length > 0 && !moved ? [fix] : [], ...hasDraft && canOpenDraft ? [reviewDraft] : []].filter(action => action.id !== primary?.id);
+  const away = primary?.id === 'open-review' ? openPull : openReview;
   const was = severityCounts(review.findings).map(({ severity, count }) => `${count} ${severity}`).join(' ');
+  const outdated = <>
+    <Chip icon={<TriangleAlert size={12} aria-hidden="true" />} tone="warn" title={`Reviewed ${sha(review.reviewedHead)} · now ${sha(review.currentHead)}`}>New commits</Chip>
+    {was !== '' && <span className="assistant-dim">Was {was}</span>}
+  </>;
+  const comments = !moved && open.length > 0 && notice.reviewId !== null && (liveFindings && shownReview !== null
+    ? <PrivateComments review={shownReview} findings={open} onReview={setFull} limit={SHOWN_COMMENTS} />
+    : <Findings notice={notice} review={shownReview} onReview={setFull} findings={open} own={own} host={host}
+      onAsk={askAbout === null ? undefined : suggestions => setAsking(suggestions)} />);
+  const request = about(moved ? { icon: RotateCw, tone: 'needs', text: reviewVerdict(review, false, false) }
+    : open.length > 0 ? { icon: FileSearch, tone: 'needs', text: commentsAsk(open, number) }
+      : { icon: CircleCheck, tone: recommended === null ? 'muted' : 'good', text: reviewVerdict(review, own || pull?.mine === true, recommended === 'merge') },
+  { action: moved ? 'reviewed an earlier commit' : open.length > 0 ? `reviewed it, ${plural(open.length, 'comment')} only you can see` : 'finished a review',
+    body: <>
+      {moved ? <div className="assistant-evidence">{outdated}</div> : open.length === 0 && <div className="assistant-evidence"><ReviewChips review={review} pull={pull} /></div>}
+      {comments}{manualComments}<RuleReceipt notice={notice} />
+    </> },
+  moved || open.length === 0 ? undefined : `Your review: submit its comments${own ? ', or have them fixed first' : ''}.`);
   return (
-    <CardRow strip={STRIPS[lane]} home={{ kind: moved ? { label: 'Review out of date', icon: RotateCw, tone: 'warning' } : REVIEWED, keep: true }}
-      verdict={[liveFindings && recommended !== null ? SUGGESTS[recommended] : undefined, reviewVerdict(review, own || pull?.mine === true, recommended === 'merge')].filter(Boolean).join(' ')}
+    <CardRow strip={STRIPS[lane]} request={request}
+      verdict={reviewVerdict(review, own || pull?.mine === true, recommended === 'merge')}
       source={reviewSource(notice, pull, review)} agent={notice.laneId} subject={<NoticeSubject notice={notice} />}
       state={moved ? <StatePill text="Out of date" /> : <ResultPill lane={lane} recommended={recommended} />} side={<Age at={notice.occurredAt} />}
-      evidence={moved ? <>
-        <Chip icon={<TriangleAlert size={12} aria-hidden="true" />} tone="warn" title={`Reviewed ${sha(review.reviewedHead)} · now ${sha(review.currentHead)}`}>New commits</Chip>
-        {was !== '' && <span className="assistant-dim">Was {was}</span>}
-      </> : <ReviewChips review={review} pull={pull} listed={liveFindings && shownReview !== null && open.length > 0} />}
-      actions={<ActionBar primary={primary} secondary={secondary} asking={asking !== null} onClear={() => clearCard(notice)}
+      evidence={moved ? outdated : <ReviewChips review={review} pull={pull} listed={liveFindings && shownReview !== null && open.length > 0} />}
+      actions={<ActionBar primary={primary} secondary={liveFindings ? [...ghosts, away] : secondary} more={target === null || away === openPull ? [] : [openPull]} asking={asking !== null}
+        onClear={() => clearCard(notice)}
         onAsk={askAbout === null || liveFindings ? undefined : () => setAsking(current => current === null ? askSuggestions(digest) : null)} />}>
       {children}
-      <RuleReceipt notice={notice} />
-      {!moved && open.length > 0 && notice.reviewId !== null && (liveFindings && shownReview !== null
-        ? <PrivateComments review={shownReview} findings={open} onReview={setFull} />
-        : <Findings notice={notice} review={shownReview} onReview={setFull} findings={open} own={own} host={host}
-          onAsk={askAbout === null ? undefined : suggestions => setAsking(suggestions)} />)}
-      {manualComments}
+      {!liveFindings && <><RuleReceipt notice={notice} />{comments}{manualComments}</>}
+      {noteField([primary, ...ghosts])}
       {sheet}
       {asking !== null && askAbout !== null && <ResultDiscussion report={askAbout} suggestions={asking} scope="Ask about this review"
         placeholder={open.length > 0 ? `Ask about ${open.map(finding => finding.label).join(', ')} or the diff` : 'Ask about this review or the diff'} onClose={() => setAsking(null)} />}
     </CardRow>
   );
 }
+
+/** As many of a finished review's comments as its card on Home shows before the user asks for the rest. */
+const SHOWN_COMMENTS = 2;
 
 function reviewSource(notice: AppNotice, pull: DigestPull | null, review: DigestReview | null): string {
   const whose = review?.fixTask != null ? 'your task' : pull?.mine === true ? 'your PR' : pull !== null ? `@${pull.author}` : null;
@@ -563,7 +622,9 @@ function FindingBox({ finding, full, acts, onOpenAt, repository, workspaceId }: 
  * one click the state recommends, such as Mark ready, Merge, Let Shifting fix CI or push it.
  */
 function TaskResultCard({ notice, lane, digest, host, children }: CardProps) {
-  const quote = useHoldScope()?.ask?.quote;
+  const scope = useHoldScope();
+  const home = scope !== null;
+  const quote = scope?.ask?.quote;
   const [replying, setReplying] = useState(false);
   const pull = digest?.pull ?? null;
   const recommended = recommend(notice, digest);
@@ -612,6 +673,8 @@ function TaskResultCard({ notice, lane, digest, host, children }: CardProps) {
   const ended = taskEnded(notice);
   const secondary = recommended === 'merge' ? [openPull, ended ? openTask : continueWork] : recommended === 'fix-ci' ? [openChecks, continueWork] : ended ? [openTask]
     : [continueWork, openTask];
+  // On Home a result with no step of its own goes on with the work, or opens its pull request once the task ended; Open task ends the row.
+  const main = primary ?? (!ended ? continueWork : pull !== null ? openPull : null);
   const facts = pull !== null ? <>
     <Chip icon={pull.draft ? <GitPullRequestDraft size={12} aria-hidden="true" /> : <GitPullRequest size={12} aria-hidden="true" />} title={pull.draft ? 'Draft pull request' : 'Ready for review'}>
       {pull.draft ? 'Draft' : 'Ready'}
@@ -623,17 +686,36 @@ function TaskResultCard({ notice, lane, digest, host, children }: CardProps) {
     {commits !== null && commits > 0 ? `${plural(commits, 'commit')} not pushed` : 'Not pushed'}
   </Chip> : undefined;
   const delivered = <Delivered changed={facts} checked={notice.report?.checked ?? []} notChecked={notice.report?.notChecked ?? []} onAsk={quote} />;
+  const who = agentOf(notice);
+  const Mark = recommended === 'fix-ci' ? CircleX : recommended === 'merge' ? GitMerge : PackageCheck;
+  const request: AgentRequest = { mark: ListChecks, kind: 'Task', title: notice.title, open: { label: 'Open task', run: () => host.openNotice(notice.id) },
+    facts: <TaskFacts notice={notice} who={who} when={`finished ${ago(notice.occurredAt)}`} />,
+    ask: recommended === 'fix-ci' && pull !== null ? { icon: CircleX, tone: 'bad', text: `${plural(failing.length, 'check')} failed on #${pull.number}.` }
+      : { icon: Mark, tone: recommended === null ? 'muted' : 'good', text: verdict },
+    needs: recommended === null ? undefined : NEXT_STEPS[recommended],
+    event: { icon: Mark, actor: who, action: 'finished', at: notice.occurredAt, body: <>
+      <FailedChecks checks={failing.map(check => check.name)} onAsk={quote} onLog={check => {
+        const url = failing.find(each => each.name === check)?.url ?? null;
+        if (url !== null) host.openUrl(url);
+        else if (target !== null) host.show(target);
+      }} />
+      {recommended === 'merge' && pull !== null && <MergeFacts facts={mergeFacts(pull)} />}
+      {delivered}
+      {report !== null && report.trim() !== verdict && <TimelineQuote more="Show the whole message">{renderMarkdown(report, notice.repository)}</TimelineQuote>}
+      <RuleReceipt notice={notice} />
+    </> } };
   return (
-    <CardRow strip={STRIPS[lane]} verdict={verdict}
-      home={recommended === 'merge' && pull !== null ? { kind: { label: 'Ready to merge', icon: GitMerge, tone: 'good' }, body: <><MergeFacts facts={mergeFacts(pull)} />{delivered}</> }
-        : recommended === 'fix-ci' ? { kind: { label: 'Check failed', icon: CircleX, tone: 'bad' }, body: delivered } : { kind: DELIVERED, body: delivered }}
+    <CardRow strip={STRIPS[lane]} verdict={verdict} request={request}
       source={taskSource(notice, pull === null ? notice.branch === undefined ? null : `branch ${notice.branch}` : `PR #${pull.number}`)} agent={notice.laneId}
       subject={<NoticeSubject notice={notice} />} state={<ResultPill lane={lane} recommended={recommended} />} side={<Age at={notice.occurredAt} />}
       evidence={facts}
-      actions={<ActionBar primary={primary} secondary={secondary} onClear={() => clearCard(notice)} />}>
-      {report !== null && report.trim() !== verdict && <ContextDrawer label="Report" text={report} headline={verdict} repository={notice.repository} />}
+      actions={home
+        ? <ActionBar primary={main} secondary={[...!ended && main !== continueWork ? [continueWork] : [], openTask]}
+          more={pull === null || main?.id === 'open-pr' ? [] : [recommended === 'fix-ci' ? openChecks : openPull]} onClear={() => clearCard(notice)} />
+        : <ActionBar primary={primary} secondary={secondary} onClear={() => clearCard(notice)} />}>
+      {!home && report !== null && report.trim() !== verdict && <ContextDrawer label="Report" text={report} headline={verdict} repository={notice.repository} />}
       {children}
-      <RuleReceipt notice={notice} />
+      {!home && <RuleReceipt notice={notice} />}
       <Options options={notice.report?.options ?? []} label="Next steps" busy={picking.busy}
         onPick={(option, index) => void picking.run(async () => {
           await sendToTask(notice.taskId, option, `${notice.id}:next:${index}`);
@@ -641,7 +723,7 @@ function TaskResultCard({ notice, lane, digest, host, children }: CardProps) {
             link: { label: 'Open task', open: () => host.openNotice(notice.id) } });
         })} />
       {picking.error !== null && <p className="assistant-card__fail" role="alert">{picking.error}</p>}
-      {failing.length > 0 && <div className="assistant-checks">
+      {!home && failing.length > 0 && <div className="assistant-checks">
         {failing.map(check => <button key={check.name} type="button" className="assistant-check" title="Open this check"
           onClick={() => check.url === null ? target !== null && host.show(target) : host.openUrl(check.url)}><X size={12} aria-hidden="true" />{check.name}</button>)}
       </div>}
@@ -672,14 +754,25 @@ function FailureCard({ notice, lane, host, children }: CardProps) {
     settleCard({ noticeId: notice.id, icon: RotateCw, lead: 'Retried', rest: `${notice.title} · now in Running`, link: { label: 'Open task', open: () => host.openNotice(notice.id) } });
   } };
   const secondary = rule ? [{ id: 'open-pr', label: 'Open PR', run: async () => { if (target !== null) host.show(target); } }] : primary?.id === 'open' ? [] : [openTask];
+  const home = useHoldScope() !== null;
+  const who = review ? 'Reviewer' : agentOf(notice);
+  // The Assistant's read says why it stopped; without one, how it stopped does.
+  const why = firstSentence(notice.report?.assessment ?? '') || (review ? 'the review didn’t finish.' : ended ? 'the task failed and has ended.' : 'the last turn failed.');
+  const error = !rule && notice.message !== '' && <div className="request-alert" role="alert"><CircleX size={16} aria-hidden="true" /><span>{notice.message}</span></div>;
+  const request: AgentRequest = { mark: review ? FileSearch : ListChecks, kind: review ? 'Review' : 'Task', title: review ? notice.pullRequestTitle ?? notice.title : notice.title,
+    open: { label: review ? 'Open review' : 'Open task', run: () => host.openNotice(notice.id) },
+    facts: <TaskFacts notice={notice} who={who} when={`stopped ${ago(notice.occurredAt)}`} />,
+    ask: { icon: TriangleAlert, tone: 'bad', text: rule ? verdict : `${who} stopped: ${/^[A-Z][a-z]/.test(why) ? why.charAt(0).toLowerCase() + why.slice(1) : why}` },
+    needs: rule ? undefined : review ? 'A re-review, or a look at the review.' : ended ? 'A look at the task; it takes no new turns.' : 'A retry, or a look at the task.',
+    event: { icon: TriangleAlert, actor: rule ? undefined : who, action: rule ? 'Your rule stopped' : 'stopped', at: notice.occurredAt, body: <>{error}<RuleReceipt notice={notice} /></> } };
   return (
-    <CardRow strip={lane === 'next' ? 'failed' : STRIPS[lane]} verdict={verdict} home={{ kind: { label: review ? 'Review failed' : 'Failed', icon: CircleX, tone: 'bad' } }}
+    <CardRow strip={lane === 'next' ? 'failed' : STRIPS[lane]} verdict={verdict} request={request}
       source={review ? reviewSource(notice, null, null) : taskSource(notice)} agent={notice.laneId} subject={<NoticeSubject notice={notice} />}
       state={<StatePill text="Failed" tone="danger" />} side={<Age at={notice.occurredAt} />}
       actions={<ActionBar primary={primary} secondary={secondary} onClear={() => clearCard(notice)} />}>
       {children}
-      {!rule && notice.message !== '' && <EvidenceLine icon={Terminal}>{notice.message}</EvidenceLine>}
-      <RuleReceipt notice={notice} />
+      {!home && !rule && notice.message !== '' && <EvidenceLine icon={Terminal}>{notice.message}</EvidenceLine>}
+      {!home && <RuleReceipt notice={notice} />}
     </CardRow>
   );
 }
@@ -716,12 +809,19 @@ function RuleResultCard({ notice, lane, digest, host, children }: CardProps) {
   const review = digest?.review ?? null;
   const pull = digest?.pull ?? null;
   const verdict = review === null ? sentence(notice.message) : reviewVerdict(review, false, false);
+  const home = useHoldScope() !== null;
+  const Mark = review === null ? PackageCheck : FileSearch;
   return (
-    <CardRow strip={STRIPS[lane]} verdict={verdict} home={{ kind: review === null ? DELIVERED : REVIEWED }}
+    <CardRow strip={STRIPS[lane]} verdict={verdict}
+      request={{ mark: Mark, kind: review === null ? 'Task' : 'Review', title: pull?.title ?? notice.pullRequestTitle ?? notice.title,
+        open: { label: 'Open', run: () => host.openNotice(notice.id) }, facts: <NoticeFacts notice={notice} author={pull?.author} />,
+        ask: { icon: Mark, tone: 'needs', text: verdict },
+        event: { icon: Mark, action: `Your rule ${name} finished its work`, at: notice.occurredAt,
+          body: review !== null && <div className="assistant-evidence"><ReviewChips review={review} pull={null} /></div> } }}
       source={[pullName(notice, pull), notice.repository, ...notice.ruleRun == null ? [`rule ${name}`] : []].join(' · ')}
       rule={notice.ruleRun == null ? undefined : ruleRunHistory(notice.ruleRun, name)} subject={<NoticeSubject notice={notice} />} state={<StatePill text={noticeLabel(notice)} />}
       side={<Age at={notice.occurredAt} />}
-      evidence={review === null ? undefined : <ReviewChips review={review} pull={null} />}
+      evidence={review === null || home ? undefined : <ReviewChips review={review} pull={null} />}
       actions={<ActionBar secondary={[{ id: 'open', label: 'Open', run: async () => host.openNotice(notice.id) },
         { id: 'dismiss', label: 'Dismiss', run: async () => { await window.bridge.dismissAgentRuleRun(rule, key); await window.bridge.removeAppNotice(notice.id); } }]} />}>
       {children}
@@ -734,8 +834,13 @@ function RuleActionCard({ notice, lane, host, children }: CardProps) {
   const run = notice.ruleRun;
   const target = pullTarget(notice);
   const failed = notice.kind === 'FAILURE';
+  const home = useHoldScope() !== null;
+  const Mark = failed ? CircleX : run?.outcome === 'QUEUED' ? GitMerge : PackageCheck;
   return (
-    <CardRow strip={failed ? 'failed' : STRIPS[lane]} verdict={sentence(notice.message)} home={{ kind: failed ? { label: 'Failed', icon: CircleX, tone: 'bad' } : DELIVERED }}
+    <CardRow strip={failed ? 'failed' : STRIPS[lane]} verdict={sentence(notice.message)}
+      request={{ mark: GitPullRequest, kind: 'Pull request', title: heading(notice), facts: <NoticeFacts notice={notice} />,
+        ask: { icon: Mark, tone: failed ? 'bad' : run?.outcome === 'QUEUED' ? 'muted' : 'good', text: sentence(notice.message) },
+        event: { icon: Mark, action: `${run?.authorization?.ruleName ?? 'Your rule'} acted on it`, at: notice.occurredAt, body: <RuleReceipt notice={notice} /> } }}
       source={[heading(notice), notice.repository].join(' · ')}
       rule={run == null ? undefined : ruleRunHistory(run, run.authorization?.ruleName ?? 'Rule')}
       subject={<NoticeSubject notice={notice} />} side={<Age at={notice.occurredAt} />}
@@ -743,7 +848,7 @@ function RuleActionCard({ notice, lane, host, children }: CardProps) {
       actions={<ActionBar secondary={[{ id: 'open-pr', label: 'Open PR', run: async () => { if (target !== null) host.show(target); else host.openNotice(notice.id); } }]}
         onClear={() => clearCard(notice)} />}>
       {children}
-      <RuleReceipt notice={notice} />
+      {!home && <RuleReceipt notice={notice} />}
     </CardRow>
   );
 }
@@ -753,11 +858,13 @@ function NextWorkCard({ notice, lane, host, children }: CardProps) {
   const home = useHoldScope() !== null;
   return (
     <CardRow strip={STRIPS[lane]} verdict={home ? notice.title : `Next in Epic: ${sentence(notice.title)}`} source={notice.repository}
-      home={{ kind: { label: 'Next in Epic', icon: ListTodo } }}
+      request={{ mark: ListTodo, kind: 'Work item', title: notice.title, open: { label: 'Open work', run: () => host.openNotice(notice.id) },
+        facts: <NoticeFacts notice={notice} />, ask: { icon: ListTodo, tone: 'muted', text: 'Next in its Epic.' },
+        event: { icon: GitMerge, action: notice.message === '' ? 'A pull request of its Epic merged' : notice.message, at: notice.occurredAt } }}
       state={<StatePill text="Next" tone="accent" />} side={<Age at={notice.occurredAt} />}
       actions={<ActionBar secondary={[{ id: 'open', label: 'Open work', run: async () => host.openNotice(notice.id) }]} onClear={() => clearCard(notice)} />}>
       {children}
-      {notice.message !== '' && <EvidenceLine icon={GitMerge}>{notice.message}</EvidenceLine>}
+      {!home && notice.message !== '' && <EvidenceLine icon={GitMerge}>{notice.message}</EvidenceLine>}
     </CardRow>
   );
 }

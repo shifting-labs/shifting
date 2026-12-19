@@ -104,6 +104,8 @@ const storedRow = (number: number): PullRequestDto | null => {
   };
 };
 const sent: string[] = [];
+/** The words each start added to its task's brief, in the order the starts ran. */
+const briefs: (string | undefined)[] = [];
 
 window.bridge = new Proxy({
   getUserProfile: async () => null,
@@ -141,8 +143,9 @@ window.bridge = new Proxy({
   fetchPullRequestDetailByRef: async () => DETAIL,
   fetchMergeMode: async () => ({ mergeQueue: false }),
   mergePr: async () => { sent.push('merge'); without(MERGE.item.ref); },
-  startAgendaItem: async (ref: string) => {
+  startAgendaItem: async (ref: string, _choice: unknown, _update?: boolean, words?: string) => {
     sent.push(ref);
+    briefs.push(words);
     agenda = { ...agenda, items: agenda.items.map(each => each.ref === ref ? { ...each, running: 'task-audit' } : each) };
     running = [task('task-audit', START.title, 'RUNNING', 0), ...running];
     // The running list reads again on focus, as when the window comes back.
@@ -236,6 +239,18 @@ async function* home(): AsyncGenerator<number> {
     clock.tick(HOLD_MS);
     holds.tick();
     assert(sent.length === 4, 'Undo prevents both ticket assignment and task creation');
+    // Started again, the ticket's task gets the words the user added to its brief; Today's pick, with none, sent none.
+    click('Start');
+    await until(() => host.querySelector('dialog[open] select') !== null, 'The ticket starts once more');
+    choose('Workspace', WS);
+    await until(() => host.querySelector('dialog .sh-button--primary:enabled') !== null, 'The start is ready');
+    await confirmStart(host);
+    await until(() => waits(5), 'The start waits with Undo');
+    clock.tick(HOLD_MS);
+    assert(holds.tick() > 0, 'The start runs after its hold');
+    await until(() => sent.length === 5, 'The ticket starts');
+    assert(sent[4] === 'jira:cloud:7' && JSON.stringify(briefs) === JSON.stringify([undefined, 'Keep the filters per tab']) && briefs[0] === undefined,
+      `Only the words typed for the brief go with a start: ${JSON.stringify(briefs)}`);
   } finally {
     holds.restore();
     clock.restore();
@@ -256,6 +271,11 @@ async function undoTicketStart() {
   await until(() => host.querySelector('.upfront__tab.is-decide')?.textContent?.includes('1') === true, 'The assigned ticket is in Decide');
   host.querySelector<HTMLButtonElement>('.upfront__tab.is-decide')?.click();
   await until(() => shown().includes(ticket.title), 'Decide shows the ticket');
+  // Start takes words for the task's brief, kept through an Undo.
+  const brief = host.querySelector<HTMLTextAreaElement>('.upfront-pick .answer-field textarea');
+  assert(brief?.placeholder === 'Add to the brief (optional)', `Start takes words for the brief: ${brief?.placeholder}`);
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(brief, 'Keep the filters per tab');
+  brief.dispatchEvent(new Event('input', { bubbles: true }));
   click('Start');
   await until(() => host.querySelector('dialog[open] select') !== null, 'Start asks for a workspace before waiting');
   const picker = host.querySelector<HTMLSelectElement>('dialog select');
@@ -292,8 +312,9 @@ async function* scenes(act: (label: string, after: () => boolean, what: string) 
   notices = [QUESTION];
   render();
   await until(() => upNext() === QUESTION.message, 'The agent’s question waits behind the person');
-  assert(host.querySelector('.home-head__kind')?.textContent === 'Reply' && host.querySelector('.upfront-pick .item-line .item-key .host-mark') !== null,
-    'The header says what the card is, and under it the host’s mark leads its key');
+  assert(host.querySelector('.upfront-pick .decision-card__mark')?.getAttribute('aria-label') === 'Pull request'
+    && host.querySelector('.upfront-pick .decision-card__facts > .item-state') !== null && host.querySelector('.upfront-pick .decision-card__mark .decision-card__yours') === null,
+    'The head marks what the card is about, someone else’s pull request, and its facts lead with its state');
   yield 2800;
 
   // The Description fold under the reply opens in place to the pull request's description, as the last detail read stored it.
@@ -305,12 +326,12 @@ async function* scenes(act: (label: string, after: () => boolean, what: string) 
   await until(() => fold.querySelector('.home-fold__description') !== null, 'It is drawn once it is opened');
   const described = fold.querySelector<HTMLElement>('.home-fold__description > .pr-card');
   assert(described?.textContent?.includes('caches them') === true, 'The opened fold shows the description');
-  // Opening the fold scrolls the whole description above the pinned buttons.
+  // Opening the fold brings the description's start into view, under the card's sticky head.
   await until(() => {
-    const buttons = host.querySelector('.upfront-pick__foot')?.getBoundingClientRect();
+    const head = host.querySelector('.upfront-pick .decision-card__head')?.getBoundingClientRect();
     const bounds = described.getBoundingClientRect();
-    return buttons !== undefined && bounds.bottom <= buttons.top + 1 && bounds.top >= 0;
-  }, 'The opened description must be fully visible above the buttons');
+    return head !== undefined && bounds.top >= head.bottom - 1 && bounds.top < window.innerHeight;
+  }, 'The opened description must start in view');
   const [card, body] = [described.getBoundingClientRect(), fold.querySelector<HTMLElement>('.home-fold__body')?.getBoundingClientRect()];
   assert(described.matches('article.pr-card.pr-description') && described.querySelector('.pr-card__header') !== null && body !== undefined
     && Math.abs(card.left - body.left) < 40 && card.width > body.width - 40,

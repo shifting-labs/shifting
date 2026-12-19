@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { useEffect, useState, type ReactNode } from 'react';
+import { Mention } from '@shifting/ui/slate';
 import { FileText } from 'lucide-react';
 import { ImageAttachment } from '../agents/ImageAttachment';
 import { SlackCode, SlackText } from './slackText';
@@ -46,17 +47,17 @@ export function emoji(name: string | undefined, unicode: string | undefined): st
   return `:${name ?? ''}:`;
 }
 
-function inline(element: Inline, index: number, names: Record<string, string>): ReactNode {
+function inline(element: Inline, index: number, names: Record<string, string>, me: string | null): ReactNode {
   const style = element.style ?? {};
   let node: ReactNode;
   switch (element.type) {
     case 'text': node = element.text ?? ''; break;
     case 'link': node = <a href={element.url} target="_blank" rel="noreferrer">{element.text || element.url}</a>; break;
     case 'emoji': node = emoji(element.name, element.unicode); break;
-    case 'user': node = <span className="slack-men">@{names[element.user_id ?? ''] ?? 'someone'}</span>; break;
-    case 'usergroup': node = <span className="slack-men">@{names[element.usergroup_id ?? ''] ?? 'group'}</span>; break;
-    case 'channel': node = <span className="slack-men">#{names[element.channel_id ?? ''] ?? 'channel'}</span>; break;
-    case 'broadcast': node = <span className="slack-men">@{element.range ?? 'here'}</span>; break;
+    case 'user': node = <Mention self={me !== null && element.user_id === me}>{names[element.user_id ?? ''] ?? 'someone'}</Mention>; break;
+    case 'usergroup': node = <Mention>{names[element.usergroup_id ?? '']?.replace(/^@/, '') ?? 'group'}</Mention>; break;
+    case 'channel': node = <Mention channel>{names[element.channel_id ?? ''] ?? 'channel'}</Mention>; break;
+    case 'broadcast': node = <Mention>{element.range ?? 'here'}</Mention>; break;
     case 'date': node = element.fallback ?? ''; break;
     default: node = element.text ?? '';
   }
@@ -67,7 +68,7 @@ function inline(element: Inline, index: number, names: Record<string, string>): 
   return <span key={index}>{node}</span>;
 }
 
-const inlines = (element: Element, names: Record<string, string>) => (element.elements ?? []).map((child, index) => inline(child as Inline, index, names));
+const inlines = (element: Element, names: Record<string, string>, me: string | null) => (element.elements ?? []).map((child, index) => inline(child as Inline, index, names, me));
 
 /**
  * A section's words in paragraphs: Slack draws a blank line as a small gap, not an empty line, and shows no line break at a
@@ -94,14 +95,14 @@ export function sectionParagraphs(elements: Inline[]): Inline[][] {
   })).filter(paragraph => paragraph.some(element => element.type !== 'text' || element.text !== ''));
 }
 
-function richElement(element: Element, index: number, names: Record<string, string>): ReactNode {
+function richElement(element: Element, index: number, names: Record<string, string>, me: string | null): ReactNode {
   switch (element.type) {
     case 'rich_text_section': return sectionParagraphs((element.elements ?? []) as Inline[])
-      .map((paragraph, at) => <p key={`${index}.${at}`}>{paragraph.map((child, place) => inline(child, place, names))}</p>);
-    case 'rich_text_quote': return <blockquote key={index}>{inlines(element, names)}</blockquote>;
+      .map((paragraph, at) => <p key={`${index}.${at}`}>{paragraph.map((child, place) => inline(child, place, names, me))}</p>);
+    case 'rich_text_quote': return <blockquote key={index}>{inlines(element, names, me)}</blockquote>;
     case 'rich_text_preformatted': return <SlackCode key={index} text={(element.elements ?? []).map(child => (child as Inline).text ?? (child as Inline).url ?? '').join('')} />;
     case 'rich_text_list': {
-      const items = (element.elements ?? []).map((item, at) => <li key={at}>{inlines(item as Element, names)}</li>);
+      const items = (element.elements ?? []).map((item, at) => <li key={at}>{inlines(item as Element, names, me)}</li>);
       const indent = { marginLeft: `${(element.indent ?? 0) * 16}px` };
       return element.style === 'ordered'
         ? <ol key={index} start={(element.offset ?? 0) + 1} style={indent}>{items}</ol> : <ul key={index} style={indent}>{items}</ul>;
@@ -119,9 +120,9 @@ function emojiOnly(elements: Element[]): boolean {
 }
 
 /** Slack's rich text; a bot's message may have none, and shows its words instead. */
-function RichText({ blocks, names }: { blocks: Structure['blocks']; names: Record<string, string> }) {
+function RichText({ blocks, names, me }: { blocks: Structure['blocks']; names: Record<string, string>; me: string | null }) {
   const elements = (blocks ?? []).filter(block => block.type === 'rich_text').flatMap(block => block.elements ?? []);
-  return <div className={`slack-text${emojiOnly(elements) ? ' is-jumbo' : ''}`}>{elements.map((element, index) => richElement(element, index, names))}</div>;
+  return <div className={`slack-text${emojiOnly(elements) ? ' is-jumbo' : ''}`}>{elements.map((element, index) => richElement(element, index, names, me))}</div>;
 }
 
 /** The site a link's preview is from, as Slack names it under the title. */
@@ -176,7 +177,7 @@ function Files({ files }: { files: SlackFile[] | undefined }) {
 }
 
 /** A forwarded message or a link's preview, under the message that carries it. */
-function Attached({ attachment, names }: { attachment: Attachment; names: Record<string, string> }) {
+function Attached({ attachment, names, me }: { attachment: Attachment; names: Record<string, string>; me: string | null }) {
   const blocks = attachment.message_blocks?.flatMap(entry => entry.message?.blocks ?? []);
   const head = attachment.author_name ?? attachment.title;
   // A link's preview is a box, as Slack draws it; a forwarded message keeps the rule on its left.
@@ -189,7 +190,7 @@ function Attached({ attachment, names }: { attachment: Attachment; names: Record
       {attachment.is_share === true && <span className="slack-cap">Forwarded</span>}
     </div>}
     {from !== undefined && from !== head && <span className="slack-cap">{from}</span>}
-    {hasRich(blocks) ? <RichText blocks={blocks} names={names} /> : attachment.text && <SlackText text={attachment.text} names={names} />}
+    {hasRich(blocks) ? <RichText blocks={blocks} names={names} me={me} /> : attachment.text && <SlackText text={attachment.text} names={names} me={me} />}
     <Files files={attachment.files} />
     {attachment.footer !== undefined && <span className="slack-cap">{attachment.footer}</span>}
   </div>;
@@ -197,17 +198,17 @@ function Attached({ attachment, names }: { attachment: Attachment; names: Record
 
 /**
  * A message as Slack laid it out: its rich text, forwards and link previews, pictures and files, from Slack's own structure when a
- * Slack group read it, else its words.
+ * Slack group read it, else its words. A mention of `me`, the reader, is drawn as theirs.
  */
-export function SlackMessage({ text, blocks, names: people }: { text: string; blocks?: string | null; names: Record<string, string> }) {
+export function SlackMessage({ text, blocks, names: people, me = null }: { text: string; blocks?: string | null; names: Record<string, string>; me?: string | null }) {
   // The user's groups are named by the handles Slack gave the Slack group.
   const groups = useSlackGroupWorkspaces();
   const structure = slackStructure(blocks);
   const names = { ...Object.fromEntries(groups.flatMap(workspace => workspace.mentions.map(mention => [mention.id, mention.handle]))), ...structure?.names, ...people };
-  if (structure === null) return <SlackText text={text} names={names} />;
+  if (structure === null) return <SlackText text={text} names={names} me={me} />;
   return <>
-    {hasRich(structure.blocks) ? <RichText blocks={structure.blocks} names={names} /> : text.trim() !== '' && <SlackText text={text} names={names} />}
-    {(structure.attachments ?? []).map((attachment, index) => <Attached key={index} attachment={attachment} names={names} />)}
+    {hasRich(structure.blocks) ? <RichText blocks={structure.blocks} names={names} me={me} /> : text.trim() !== '' && <SlackText text={text} names={names} me={me} />}
+    {(structure.attachments ?? []).map((attachment, index) => <Attached key={index} attachment={attachment} names={names} me={me} />)}
     <Files files={structure.files} />
   </>;
 }

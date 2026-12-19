@@ -49,14 +49,15 @@ public class QueueFixes
     }
 
     /**
-     * Sends the fix to the pull request's development task: the changes asked for, the failing checks, or the conflict with its base. The same
-     * click again on the same day sends nothing twice.
+     * Sends the fix to the pull request's development task: the changes asked for, the failing checks, or the conflict with its base, then the
+     * user's own {@code extra} words. The same click again on the same day sends nothing twice.
      */
-    public AgendaView fix(String ref)
+    public AgendaView fix(String ref, Optional<String> extra)
     {
         requireNonNull(ref, "ref is null");
         AgendaItem item = agenda.yours(ref).orElseThrow(() -> new IllegalArgumentException("That is not your own pull request in the queue"));
-        String words = words(item.action()).orElseThrow(() -> new IllegalArgumentException("That pull request needs no fix"));
+        String words = words(item.action()).orElseThrow(() -> new IllegalArgumentException("That pull request needs no fix"))
+                + extra.map(text -> "\n\nThe user adds: " + text.strip()).orElse("");
         AgendaTarget target = item.target();
         String workspaceId = target.workspaceId().orElseThrow(() -> new IllegalArgumentException("The Mac no longer watches that pull request's repository"));
         send(pullRequestTasks, turns, workspaceId, target.repo().orElseThrow(), target.number().orElseThrow(), words,

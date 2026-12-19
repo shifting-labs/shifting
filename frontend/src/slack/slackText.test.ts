@@ -25,6 +25,10 @@ describe('slackPieces', () => {
       { kind: 'text', text: 'see ' }, { kind: 'link', url: 'https://example.com/doc', text: 'the doc' }, { kind: 'text', text: ' or ' },
       { kind: 'link', url: 'https://example.com/a?b=1&c=2', text: 'https://example.com/a?b=1&c=2' },
     ]);
+    // The reader's own mention is marked, so it can be drawn as theirs.
+    expect(slackPieces('<@U0SAM> and <@U0PRIYA>', { U0SAM: 'sam' }, 'U0SAM')).toEqual([
+      { kind: 'mention', text: '@sam', self: true }, { kind: 'text', text: ' and ' }, { kind: 'mention', text: '@U0PRIYA' },
+    ]);
   });
 
   it('keeps one weight and decodes what Slack escaped', () => {

@@ -1397,8 +1397,9 @@ function registerIpc(): void {
     return value === null ? null : parseAgentReview(value);
   }));
   // Starting or updating a review fetches remote refs and waits for provider startup before responding.
-  ipcMain.handle('review:start', (_event, workspaceId: string, repo: string, number: number, commits?: string[], configuration?: ReviewModelSelection) =>
-    review('', {}, { method: 'POST', body: JSON.stringify({ workspaceId, repo, number, commits, configuration }), signal: AbortSignal.timeout(15 * 60_000) }));
+  ipcMain.handle('review:start', (_event, workspaceId: string, repo: string, number: number, commits?: string[], configuration?: ReviewModelSelection, focus?: unknown) =>
+    review('', {}, { method: 'POST', body: JSON.stringify({ workspaceId, repo, number, commits, configuration, focus: typeof focus === 'string' ? focus : undefined }),
+      signal: AbortSignal.timeout(15 * 60_000) }));
   ipcMain.handle('review:worktree:prepare', (_event, workspaceId: string, repo: string, number: number) =>
     review('/worktree', {}, { method: 'POST', body: JSON.stringify({ workspaceId, repo, number }), signal: AbortSignal.timeout(15 * 60_000) }));
   ipcMain.handle('review:task:find', async (_event, workspaceId: string, taskId: string) => {
@@ -1420,8 +1421,10 @@ function registerIpc(): void {
     review(`/${encodeURIComponent(reviewId)}/resume`, {}, { method: 'POST', signal: AbortSignal.timeout(15 * 60_000) }));
   ipcMain.handle('review:settings', (_event, reviewId: string, expectedVersion: number, laneId: string, model: string, effort: string | null, serviceTier: string | null) =>
     review(`/${encodeURIComponent(reviewId)}/settings`, {}, jsonInit('POST', { expectedVersion, laneId, model, effort, serviceTier })));
-  ipcMain.handle('review:update', (_event, reviewId: string) =>
-    review(`/${encodeURIComponent(reviewId)}/update`, {}, { method: 'POST', signal: AbortSignal.timeout(15 * 60_000) }));
+  // Without the user's words the update sends no body, as it always did.
+  ipcMain.handle('review:update', (_event, reviewId: string, focus?: unknown) =>
+    review(`/${encodeURIComponent(reviewId)}/update`, {}, { method: 'POST', body: typeof focus === 'string' ? JSON.stringify({ focus }) : undefined,
+      signal: AbortSignal.timeout(15 * 60_000) }));
   // Ending removes the shells' working directory, so they go first.
   ipcMain.handle('review:end', (_event, reviewId: string) => {
     codeTerminals.close(`review:${reviewId}`);
@@ -2150,8 +2153,9 @@ function registerIpc(): void {
       { headers: agentHeaders() })));
   ipcMain.handle('agenda:mark', (_event, ref: unknown, mark: unknown) =>
     backendJson(`${backendBase()}/api/agenda/today/marks`, jsonInit('PUT', { ref, mark: mark === 'DONE' || mark === 'TOMORROW' || mark === 'LESS' ? mark : null }, agentHeaders())));
-  ipcMain.handle('agenda:start', (_event, ref: string, choice: unknown, update: boolean) =>
-    backendJson(`${backendBase()}/api/agenda/today/start`, jsonInit('POST', { ref, choice, update: update === true }, agentHeaders())));
+  ipcMain.handle('agenda:start', (_event, ref: string, choice: unknown, update: boolean, words?: unknown) =>
+    backendJson(`${backendBase()}/api/agenda/today/start`, jsonInit('POST', { ref, choice, update: update === true, words: typeof words === 'string' ? words : undefined },
+      agentHeaders())));
   ipcMain.handle('agenda:opened', (_event, ref: unknown) => backendJson(`${backendBase()}/api/agenda/today/opened`, jsonInit('POST', { ref }, agentHeaders())));
   ipcMain.handle('home:decisions', () => backendJson(`${backendBase()}/api/home/decisions`, { headers: agentHeaders() }));
   ipcMain.handle('home:timeline:save', (_event, events: unknown) =>
@@ -2172,7 +2176,8 @@ function registerIpc(): void {
   ipcMain.handle('agenda:got-it', (_event, ref: unknown) => backendJson(`${backendBase()}/api/agenda/today/got-it`, jsonInit('POST', { ref }, agentHeaders())));
   ipcMain.handle('agenda:hold', (_event, ref: unknown, until: unknown, time: unknown, pullRef: unknown) => backendJson(`${backendBase()}/api/agenda/today/hold`,
     jsonInit('POST', { ref, until, time: typeof time === 'string' ? time : null, pullRef: typeof pullRef === 'string' ? pullRef : null }, agentHeaders())));
-  ipcMain.handle('agenda:fix', (_event, ref: unknown) => backendJson(`${backendBase()}/api/agenda/today/fix`, jsonInit('POST', { ref }, agentHeaders())));
+  ipcMain.handle('agenda:fix', (_event, ref: unknown, words?: unknown) =>
+    backendJson(`${backendBase()}/api/agenda/today/fix`, jsonInit('POST', { ref, words: typeof words === 'string' ? words : undefined }, agentHeaders())));
   ipcMain.handle('agenda:picks', () => backendJson(`${backendBase()}/api/agenda/picks`, { headers: agentHeaders() }));
   ipcMain.handle('assistant:lately', sharedRead(() => backendJson(`${backendBase()}/api/assistant/lately`, { headers: agentHeaders() })));
   ipcMain.handle('agenda:recap', sharedRead(() => backendJson(`${backendBase()}/api/agenda/recap`, { headers: agentHeaders() })));

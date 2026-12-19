@@ -11,12 +11,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Mention } from '@shifting/ui/slate';
 import { useState, type ReactNode } from 'react';
 
 /** One piece of a Slack message, as Slack's mrkdwn marks it up. */
 export type SlackPiece =
   | { kind: 'text'; text: string }
-  | { kind: 'mention'; text: string }
+  /** `self` names the reader. */
+  | { kind: 'mention'; text: string; self?: boolean }
   | { kind: 'link'; text: string; url: string }
   | { kind: 'code'; text: string };
 
@@ -30,9 +32,9 @@ const decode = (text: string) => text.replace(/&(lt|gt|amp);/g, entity => ENTITI
 
 /**
  * Reads a message's mrkdwn into blocks: fenced code, quoted lines and paragraphs. Bold, italics and strikes show as plain words,
- * since cards keep one weight. `names` names users a mention gives only by id.
+ * since cards keep one weight. `names` names users a mention gives only by id; `me` is the reader's id.
  */
-export function slackBlocks(text: string, names: Record<string, string> = {}): SlackBlock[] {
+export function slackBlocks(text: string, names: Record<string, string> = {}, me: string | null = null): SlackBlock[] {
   const blocks: SlackBlock[] = [];
   const parts = text.split('```');
   parts.forEach((part, index) => {
@@ -43,8 +45,8 @@ export function slackBlocks(text: string, names: Record<string, string> = {}): S
     let paragraph: string[] = [];
     let quote: string[] = [];
     const flush = () => {
-      if (paragraph.length > 0) blocks.push({ kind: 'paragraph', pieces: slackPieces(paragraph.join('\n'), names) });
-      if (quote.length > 0) blocks.push({ kind: 'quote', pieces: slackPieces(quote.join('\n'), names) });
+      if (paragraph.length > 0) blocks.push({ kind: 'paragraph', pieces: slackPieces(paragraph.join('\n'), names, me) });
+      if (quote.length > 0) blocks.push({ kind: 'quote', pieces: slackPieces(quote.join('\n'), names, me) });
       paragraph = [];
       quote = [];
     };
@@ -66,13 +68,13 @@ export function slackBlocks(text: string, names: Record<string, string> = {}): S
 }
 
 /** Splits inline mrkdwn: mentions, channel and group references, links and code. */
-export function slackPieces(text: string, names: Record<string, string> = {}): SlackPiece[] {
+export function slackPieces(text: string, names: Record<string, string> = {}, me: string | null = null): SlackPiece[] {
   const pieces: SlackPiece[] = [];
   const pattern = /<([^<>]+)>|`([^`\n]+)`/g;
   let at = 0;
   for (let match = pattern.exec(text); match !== null; match = pattern.exec(text)) {
     if (match.index > at) pieces.push(plain(text.slice(at, match.index)));
-    pieces.push(match[2] !== undefined ? { kind: 'code', text: decode(match[2]) } : reference(match[1], names));
+    pieces.push(match[2] !== undefined ? { kind: 'code', text: decode(match[2]) } : reference(match[1], names, me));
     at = pattern.lastIndex;
   }
   if (at < text.length) pieces.push(plain(text.slice(at)));
@@ -84,9 +86,12 @@ function plain(text: string): SlackPiece {
   return { kind: 'text', text: decode(text.replace(/(^|[\s(])[*_~]([^*_~\n]+)[*_~](?=$|[\s.,;:!?)])/g, '$1$2')) };
 }
 
-function reference(inner: string, names: Record<string, string>): SlackPiece {
+function reference(inner: string, names: Record<string, string>, me: string | null): SlackPiece {
   const [target, label] = inner.split('|', 2);
-  if (target.startsWith('@')) return { kind: 'mention', text: `@${label ?? names[target.slice(1)] ?? target.slice(1)}` };
+  if (target.startsWith('@')) {
+    const id = target.slice(1);
+    return { kind: 'mention', text: `@${label ?? names[id] ?? id}`, ...(id === me ? { self: true } : {}) };
+  }
   if (target.startsWith('#')) return { kind: 'mention', text: `#${label ?? target.slice(1)}` };
   if (target.startsWith('!subteam^')) {
     const name = label ?? names[target.slice('!subteam^'.length)];
@@ -101,7 +106,7 @@ function pieceNodes(pieces: SlackPiece[]): ReactNode[] {
   return pieces.map((piece, index) => {
     switch (piece.kind) {
       case 'text': return piece.text;
-      case 'mention': return <span key={index} className="slack-men">{piece.text}</span>;
+      case 'mention': return <Mention key={index} self={piece.self} channel={piece.text.startsWith('#')}>{piece.text.slice(1)}</Mention>;
       case 'code': return <code key={index}>{piece.text}</code>;
       case 'link': return <a key={index} href={piece.url} target="_blank" rel="noreferrer">{piece.text}</a>;
     }
@@ -122,11 +127,11 @@ export function SlackCode({ text }: { text: string }) {
   </>;
 }
 
-/** A Slack message in its sender's words, laid out as the card shows text. */
-export function SlackText({ text, names }: { text: string; names?: Record<string, string> }) {
+/** A Slack message in its sender's words, laid out as the card shows text; `me` names the reader. */
+export function SlackText({ text, names, me = null }: { text: string; names?: Record<string, string>; me?: string | null }) {
   return (
     <div className="slack-text">
-      {slackBlocks(text, names).map((block, index) => block.kind === 'pre'
+      {slackBlocks(text, names, me).map((block, index) => block.kind === 'pre'
         ? <SlackCode key={index} text={block.text} />
         : block.kind === 'quote' ? <blockquote key={index}>{pieceNodes(block.pieces)}</blockquote> : <p key={index}>{pieceNodes(block.pieces)}</p>)}
     </div>

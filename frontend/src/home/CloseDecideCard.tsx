@@ -12,13 +12,16 @@
  * limitations under the License.
  */
 
-import { Button } from '@shifting/ui/slate';
+import { relativeTime } from '@shifting/ui/relativeTime';
+import { Button, RepoMark } from '@shifting/ui/slate';
 import { useEffect, useState } from 'react';
-import { CircleCheck } from 'lucide-react';
+import { ArrowUpRight, Check, CircleCheck, CircleX, ListChecks, RotateCcw } from 'lucide-react';
+import { AnswerButtons, useAnswer } from '../assistant/Cards';
 import { zoomReference } from '../githubReference';
 import { useAsyncAction } from '../useAsyncAction';
 import { GOALS_CHANGED } from '../workitems/changes';
 import type { WorkItemDto } from '../workitems/contracts';
+import { DecisionHead } from './HomeCard';
 import '../css/close-decide.css';
 
 /** Work whose issue or ticket waits on the user, as Decide lists it: ready while its rule asks first, or a close that failed. */
@@ -41,29 +44,52 @@ export function closeVerb(work: WorkItemDto): string {
   const closing = work.closing;
   if (!closing) return work.title;
   const jira = work.links.some(link => link.kind === 'JIRA');
-  return jira ? `Move ${closing.source} to ${closing.rule.status ?? 'Done'}` : `Close ${closing.source}`;
+  return jira ? `Move ${closing.source} to ${closing.rule.status ?? 'Done'}` : `Close issue ${closing.source}`;
 }
 
-/** One close in Decide: what is done, and the click that closes it or puts it off. */
+/**
+ * One close in Decide, with no activity to show: the work, its repository and the merge that finished it, the close it asks for and
+ * why, then Close or Not now. A close that failed says why and offers Try again.
+ */
 export function CloseDecideCard({ work }: { work: WorkItemDto }) {
   const closing = work.closing;
   const { busy, error, run } = useAsyncAction();
+  const answer = useAnswer();
   if (!closing) return null;
+  const failed = closing.stage === 'FAILED';
+  const jira = work.links.some(link => link.kind === 'JIRA');
+  const open = () => zoomReference({ kind: 'work', workspaceId: work.workspaceId, itemId: work.id });
   const act = (dismiss: boolean) => run(async () => {
     if (dismiss) await window.bridge.dismissWorkItemClose(work.workspaceId, work.id);
     else await window.bridge.closeWorkItemSource(work.workspaceId, work.id);
     window.dispatchEvent(new CustomEvent(GOALS_CHANGED, { detail: work.workspaceId }));
   });
-  return <article className="card close-decide" aria-label={`${closeVerb(work)}?`}>
-    <header className="close-decide__kind"><CircleCheck size={14} aria-hidden="true" />{closing.stage === 'FAILED' ? 'Close failed' : 'Ready to close'}</header>
-    <h2>{closeVerb(work)}?</h2>
-    <p className="close-decide__title">{work.title}</p>
-    <p className="close-decide__detail">{closing.detail}</p>
-    {error && <p className="close-decide__error" role="alert">{error}</p>}
-    <footer className="close-decide__actions">
-      <Button size="sm" type="button" disabled={busy} onClick={() => void act(false)}>{closing.stage === 'FAILED' ? 'Try again' : closeVerb(work)}</Button>
-      <Button variant="ghost" size="sm" type="button" disabled={busy} onClick={() => void act(true)}>Not now</Button>
-      <Button variant="ghost" size="sm" type="button" onClick={() => zoomReference({ kind: 'work', workspaceId: work.workspaceId, itemId: work.id })}>Open</Button>
-    </footer>
+  // Only what the work's links hold: the repository of its issue or pull requests, and the newest merge among them.
+  const repo = work.links.map(link => /^([^#\s]+\/[^#\s]+)#\d+$/.exec(link.key)?.[1]).find(found => found !== undefined);
+  const merge = work.links.flatMap(link => link.kind === 'PULL_REQUEST' && link.state === 'MERGED' && link.activity !== null ? [link.activity] : [])
+    .sort((one, other) => Date.parse(other.at) - Date.parse(one.at))[0];
+  const why = error ?? (failed ? closing.detail : null);
+  return <article className="upfront-pick is-sheet is-request close-decide" aria-label={`${closeVerb(work)}?`}>
+    <DecisionHead mark={ListChecks} kind="Work" title={work.title} open={{ label: 'Open the work', run: open }}
+      facts={(repo !== undefined || merge !== undefined) && <>
+        {repo !== undefined && <span className="decision-card__repo"><RepoMark repo={repo} size={16} decorative />{repo}</span>}
+        {merge !== undefined && <span title={new Date(merge.at).toLocaleString()}>{merge.text} {relativeTime(merge.at, { style: 'long' })}</span>}
+      </>}
+      ask={failed ? { icon: CircleX, tone: 'bad', text: jira ? `Moving ${closing.source} to ${closing.rule.status ?? 'Done'} failed.` : `Closing issue ${closing.source} failed.` }
+        : { icon: CircleCheck, tone: 'good', text: `${closeVerb(work)}?` }}
+      needs={failed ? undefined : closing.detail} />
+    <div ref={answer.ref} className="decision-answer">
+      {why !== null && <div className="close-decide__why" role="alert"><CircleX size={16} aria-hidden="true" /><span>{why}</span></div>}
+      <AnswerButtons end={<Button variant="ghost" size="sm" type="button" className="upfront-button" title="Open the work here" onClick={open}>
+        Open<ArrowUpRight size={14} aria-hidden="true" />
+      </Button>}>
+        <Button size="sm" type="button" className="upfront-button is-primary" disabled={busy} onClick={() => void act(false)}>
+          {failed ? <RotateCcw size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
+          {failed ? 'Try again' : jira ? closeVerb(work) : `Close ${closing.source}`}
+        </Button>
+        <Button variant="ghost" size="sm" type="button" className="upfront-button" disabled={busy} onClick={() => void act(true)}>Not now</Button>
+      </AnswerButtons>
+    </div>
+    {answer.jump}
   </article>;
 }
