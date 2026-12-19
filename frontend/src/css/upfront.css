@@ -1,4 +1,4 @@
-/* Home's card window: its tabs, then one card frame at least 416px tall that grows with its card; its cards are the Assistant's own (assistant.css). */
+/* Home's card window: its tabs, then one card frame as tall as its card; its cards are the Assistant's own (assistant.css). */
 .upfront {
   display: flex;
   min-width: 0;
@@ -65,7 +65,6 @@
   position: relative;
   display: flex;
   min-width: 0;
-  height: 416px;
   box-sizing: border-box;
   flex-direction: column;
   gap: var(--space-2);
@@ -79,14 +78,11 @@
 }
 
 .upfront__body > :is(.upfront-note, .upfront-quiet):only-child { margin: auto; }
-/* A conversation fills the frame and scrolls inside it. */
-.upfront__body.is-chat { overflow: hidden; padding: var(--space-6); }
 /*
- * A Decide card is as tall as what it says, at least 416px, with no scroll of its own: past the window, Home scrolls as one page, and the
+ * A Decide card is as tall as what it says, with no scroll of its own: past the window, Home scrolls as one page, and the
  * card's actions stay at the window's bottom edge until its end comes into view. Clip, unlike hidden, lets them stick to Home's scroll.
  */
 .upfront__body.is-decide { overflow: clip; padding: var(--card-pad-y) var(--space-6); }
-.upfront__body.is-decide { height: auto; min-height: 416px; }
 .upfront__body.is-decide > .is-sheet { min-height: 0; flex: 1 1 auto; gap: var(--space-3); }
 .upfront__body.is-decide > .is-sheet > * { flex: none; }
 /* The 3px on each side keep a focus ring in the middle from being cut off. */

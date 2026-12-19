@@ -2367,8 +2367,18 @@ async function keepsWhatTheButtonsSendInView(): Promise<void> {
     }
     const frame = element<HTMLElement>('.upfront__body', view.host, 'The window has its frame').getBoundingClientRect();
     const talk = element<HTMLElement>('.card-thread', view.host, 'The conversation shows');
-    assert(Math.round(frame.height) > 416 && talk.scrollHeight <= talk.clientHeight + 1 && foot().bottom <= frame.bottom && visible(answers()[1]),
+    assert(talk.scrollHeight <= talk.clientHeight + 1 && foot().bottom <= frame.bottom && visible(answers()[1]),
       `The card grows to hold the whole conversation, and the picked answer stays: ${frame.height} ${talk.scrollHeight}/${talk.clientHeight} ${Math.round(foot().bottom)}/${Math.round(frame.bottom)}`);
+    // The other tabs' cards hold a whole conversation as well, and end where it does.
+    for (const tab of ['today', 'work', 'updates', 'week']) {
+      element<HTMLButtonElement>(`.upfront__tab.is-${tab}`, view.host, `The window has ${tab}`).click();
+      await settle();
+      await ask(`What is in ${tab}?\n\n${Array(40).fill('It passed on the commit before this one.').join(' ')}`);
+      const said = element<HTMLElement>(`.home-${tab}__talk`, view.host, `${tab} shows its conversation`);
+      const log = element<HTMLElement>('.card-thread', said, `${tab} has its thread`);
+      assert(log.clientHeight > 120 && log.scrollHeight <= log.clientHeight + 1 && said.scrollHeight <= said.clientHeight + 1,
+        `${tab} holds its whole conversation: ${log.scrollHeight}/${log.clientHeight} ${said.scrollHeight}/${said.clientHeight}`);
+    }
     keepDraft('question:keeps-answer', { text: '', line: '' });
   }
   finally { view.dispose(); }
@@ -2495,7 +2505,7 @@ async function showsACommentsCode(): Promise<void> {
       const edge = frame.getBoundingClientRect().right;
       const past = [...frame.querySelectorAll<HTMLElement>('*')].filter(node => node.getClientRects().length > 0 && node.getBoundingClientRect().right > edge + 1
         && !hasClippedParent(node, frame)).slice(0, 3).map(node => `${node.tagName}.${node.className}`);
-      assert(past.length === 0 && code().scrollWidth <= code().clientWidth + 1 && frame.scrollWidth <= frame.clientWidth + 1 && frame.getBoundingClientRect().height >= 416,
+      assert(past.length === 0 && code().scrollWidth <= code().clientWidth + 1 && frame.scrollWidth <= frame.clientWidth + 1,
         `${what}: long paths and code wrap or are cut short inside the frame: ${past.join(' | ')} ${code().scrollWidth}/${code().clientWidth}`);
     };
     check('Wide');
@@ -3453,8 +3463,8 @@ function realLengthViews(): { work: WorkItem[]; recap: RecapDto; lately: LatelyD
 }
 
 /**
- * Decide keeps its place with several cards, one or none. Other tabs start where its preview was. Each card is at least 416px and grows
- * with what it holds. A card's actions end at the frame's bottom, and the buttons beside the tabs step through the cards both ways.
+ * Decide keeps its place with several cards, one or none. Other tabs start where its preview was. Each card is as tall as what it
+ * holds. A card's actions end at the frame's bottom, and the buttons beside the tabs step through the cards both ways.
  */
 async function keepsTheCardFrameInPlace(): Promise<void> {
   const view = upFrontFixture({ question: false, waiting: [QUEUE_REVIEW, QUEUE_MERGE, QUEUE_CHANGES], ...realLengthViews() });
@@ -3473,7 +3483,6 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
     await settle();
     await settle();
     const first = box();
-    assert(Math.round(frame().getBoundingClientRect().height) >= 416, `The frame is at least 416px tall: ${first}`);
     assert(frame().scrollWidth <= frame().clientWidth, `Nothing in the frame scrolls sideways: ${frame().scrollWidth}/${frame().clientWidth}`);
     const next = element<HTMLButtonElement>('button.upfront-next', view.host, 'The next decision has a preview');
     const preview = next.getBoundingClientRect();
@@ -3495,17 +3504,18 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
     await step('Previous card');
     assert(shown() === order[2], `Before the first card comes the last: ${shown()}, expected ${order[2]}`);
 
-    const tall = () => Math.round(frame().getBoundingClientRect().height);
+    /** The empty space from the last thing shown to the frame's bottom edge. */
+    const spare = () => Math.round(frame().getBoundingClientRect().bottom - Math.max(...[...frame().querySelectorAll('*')]
+      .filter(node => node.childElementCount === 0 && node.getClientRects().length > 0).map(node => node.getBoundingClientRect().bottom)));
     for (const tab of ['today', 'work', 'updates', 'week', 'decide']) {
       element<HTMLButtonElement>(`.upfront__tab.is-${tab}`, view.host, `The window has the ${tab} tab`).click();
       await settle();
-      // Decide's cards here fit its usual size; the other cards grow with what they hold.
       const current = frame().getBoundingClientRect();
-      assert(tab === 'decide' ? box() === first : current.top === preview.top && current.left === bounds.left && current.width === bounds.width && tall() >= 416,
+      assert(tab === 'decide' ? box() === first : current.top === preview.top && current.left === bounds.left && current.width === bounds.width,
         `The frame uses the preview space on ${tab}: ${box()}, was ${first}`);
       assert(frame().scrollWidth <= frame().clientWidth, `Nothing scrolls sideways on ${tab}: ${frame().scrollWidth}/${frame().clientWidth}`);
       if (tab !== 'decide') {
-        // Each is one card in the frame: its long parts scroll inside it, and its buttons stay at its foot.
+        // Each is one card, shown whole with nothing scrolling inside it, and it ends where its content does.
         const card = element<HTMLElement>(`.home-${tab}`, view.host, `${tab} shows its card`).getBoundingClientRect();
         const foot = view.host.querySelector(`.home-${tab} > footer`)?.getBoundingClientRect();
         const bottom = frame().getBoundingClientRect().bottom;
@@ -3513,6 +3523,9 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
           `${tab} fits the frame with its buttons: ${Math.round(card.bottom)} ${Math.round(foot?.bottom ?? 0)} ${Math.round(bottom)}`);
         assert(tab !== 'work' || frame().textContent?.includes('1 needs you, and 1 is ready to merge.') === true, `My work says what its steps wait on: ${frame().textContent?.slice(0, 120)}`);
         assert(pastFrame() === '', `Nothing on ${tab} runs past the frame: ${pastFrame()}`);
+        const body = element<HTMLElement>(`.home-${tab}__body`, view.host, `${tab} has its middle`);
+        assert(body.scrollHeight <= body.clientHeight + 1, `${tab} shows all it holds: ${body.scrollHeight}/${body.clientHeight}`);
+        assert(spare() <= 24, `${tab} ends where its content does: ${spare()}px left under it`);
       }
     }
     // Beside the open panel the window is narrow: the tabs wrap, and still nothing runs past the frame.
@@ -3522,7 +3535,7 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
       element<HTMLButtonElement>(`.upfront__tab.is-${tab}`, view.host, `The narrow window has the ${tab} tab`).click();
       await settle();
       const window = element<HTMLElement>('.upfront', view.host, 'The narrow window shows');
-      assert(window.scrollWidth <= window.clientWidth && frame().scrollWidth <= frame().clientWidth && tall() >= 416,
+      assert(window.scrollWidth <= window.clientWidth && frame().scrollWidth <= frame().clientWidth,
         `Nothing scrolls sideways on ${tab} in a narrow window: ${window.scrollWidth}/${window.clientWidth} ${frame().scrollWidth}/${frame().clientWidth} ${pastFrame()}`);
     }
     const actions = element<HTMLElement>('.upfront-pick .decision-answer .assistant-actions', view.host, 'The narrow card has its actions').getBoundingClientRect();
@@ -3568,7 +3581,7 @@ async function growsForAnOpenFold(): Promise<void> {
     await settle();
     await until(() => row('Description') !== undefined && row('Files') !== undefined, 'The card folds its description and its files');
     const folded = Math.round(frame().height);
-    assert(folded >= 416 && row('Description')?.getAttribute('aria-expanded') === 'false', `Folded, the card is as tall as what it says first: ${folded}`);
+    assert(row('Description')?.getAttribute('aria-expanded') === 'false', `Folded, the card is as tall as what it says first: ${folded}`);
     row('Description')?.click();
     await until(() => view.host.querySelector('.home-fold__description .markdown-body') !== null, 'The opened fold draws the description');
     await settle();

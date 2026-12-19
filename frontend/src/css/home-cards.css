@@ -363,15 +363,12 @@
   .card-thread__spin { animation: none; }
 }
 
-/*
- * Populated cards keep Decide’s 416px minimum. Home scrolls as one page with actions in view (upfront.css).
- * Once Today loads with no picks, fit its message and next action.
- */
+/* Each is as tall as what it holds, a conversation too. Home scrolls as one page with actions in view (upfront.css). */
 .upfront__body:is(.is-today, .is-updates, .is-work, .is-week) { overflow: clip; padding: var(--card-pad-y) var(--space-6); }
-.upfront__body:is(.is-today, .is-updates, .is-work, .is-week) { height: auto; min-height: 416px; }
-.upfront__body.is-today.is-empty { min-height: 0; }
 .upfront__body > :is(.home-today, .home-updates, .home-work, .home-week),
-.upfront__body > * > :is(.home-today__body, .home-updates__body, .home-work__body, .home-week__body) { flex: 1 1 auto; }
+.upfront__body > * > :is(.home-today__body, .home-today__talk, .home-updates__body, .home-updates__talk, .home-work__body, .home-work__talk, .home-week__body, .home-week__talk) {
+  flex: 1 1 auto;
+}
 
 /* Updates (Updates.tsx): the newest in full, then a line each. */
 .home-updates { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: var(--space-4); font-size: var(--ui-font-size); line-height: 20px; }

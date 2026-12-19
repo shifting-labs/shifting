@@ -438,7 +438,7 @@ const HOST: CardHost = {
 };
 
 /**
- * Home's card window: its tabs over one card frame, at least 416px tall, that grows with its card; Home scrolls as one page, never the card.
+ * Home's card window: its tabs over one card frame, as tall as its card; Home scrolls as one page, never the card.
  * Decide shows what waits on the user one item at a time, people first, then the agents' cards, then the user's own pull requests, with the
  * next one behind it, a pull request's long parts folded under its facts; Today the day's picks; My work and Week what they say. What the user handled lists in the panel's
  * Finished. Every action waits five seconds before it runs: its card leaves Decide at once, and Undo beside the tabs takes
@@ -670,7 +670,6 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const progressTip = [`${handled} of today’s ${picks.length} picks handled`, done > 0 && `${done} done`, tomorrow > 0 && `${tomorrow} tomorrow`,
     running > 0 && `${running} running`].filter(Boolean).join(' · ');
   const pickHolds = holds.filter(each => each.key.startsWith('pick:'));
-  const emptyToday = tab === 'today' && agenda !== null && picks.length === 0 && state.back === null && !pickHolds.some(each => holdState(each, now) !== 'gone');
   const date = agenda === null ? dayText(new Date().toISOString().slice(0, 10)) : dayText(agenda.day);
   const pick = (next: UpFrontTab) => {
     setState(current => ({ ...current, tab: next, back: null, settling: false }));
@@ -794,7 +793,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
       {tabsHost === null ? bar : createPortal(bar, tabsHost)}
       <div className="upfront__stack">
       {next !== undefined && <UpNext card={next} position={counted(next) ? `${Math.min(before + (counted(queue[0]) ? 2 : 1), count)} of ${count}` : null} onClick={stepNext} />}
-      <div className={`upfront__body is-${tab}${emptyToday ? ' is-empty' : ''}`} ref={head}>
+      <div className={`upfront__body is-${tab}`} ref={head}>
         {tab === 'decide' && saveFailed && <div className="home-fold__note" role="status">Couldn’t save some timeline entries.</div>}
         {tab === 'decide' && <Decide queue={queue} now={now} settling={state.settling || decisionInProgress} failedOf={failedOf} acting={acting} onHold={holdCard} onPart={holdPart} onHoldItem={holdItem}
           today={today} attention={attention} openPicks={picks.length - handled} onTab={pick} onRequest={key => { asked = key; pick('decide'); }} />}
