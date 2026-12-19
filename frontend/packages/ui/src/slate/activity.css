@@ -130,8 +130,8 @@
 .slate-prs-stats li[data-tone='destructive'] > svg { color: var(--destructive); }
 .slate-prs-dim { font-variant-numeric: tabular-nums; }
 
-.slate-choices { display: grid; gap: var(--space-0-5); }
-.slate-choice { display: flex; align-items: flex-start; gap: var(--space-3); margin: 0 0 0 calc(-1 * var(--space-3)); padding: var(--card-pad-y) var(--space-3); border: 0; border-radius: var(--radius-md);
+.slate-choices { display: grid; gap: var(--space-1-5); }
+.slate-choice { display: flex; align-items: flex-start; gap: var(--space-3); margin: 0; padding: var(--space-2-5) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md);
   background: transparent; color: inherit; font: inherit; text-align: left; outline: none; cursor: pointer; transition: background-color .15s ease-out; }
 .slate-choice:disabled { cursor: default; }
 .slate-choice:disabled:not([data-checked]) { opacity: .6; }
