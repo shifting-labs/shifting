@@ -46,8 +46,6 @@ function AskBox({ target, caret }: {
   const draft = useAskDraft(id);
   const [sharing, setSharing] = useState(false);
   const [dictating, setDictating] = useState(false);
-  // Home puts the caret here by itself, so only a click offers the quick questions.
-  const [clicked, setClicked] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   // A card's buttons on Home stop just above this box, however tall its words make it.
   const root = useRef<HTMLDivElement>(null);
@@ -96,7 +94,6 @@ function AskBox({ target, caret }: {
   const send = (text: string) => {
     const words = text.trim();
     if (words === '' || target.busy) return;
-    setClicked(false);
     // The card, the words and who they go to are settled here: nothing that changes meanwhile sends them elsewhere.
     const { line, alone } = draft;
     const shared = alone ? [] : sharedIds(offer);
@@ -106,8 +103,6 @@ function AskBox({ target, caret }: {
     void target.onSend(askText(words, picked?.mention ?? null, line), shared).then(sent => { if (!sent) returnWords(id, words, line, alone); });
   };
   const placeholder = `Ask the ${who === ASSISTANT ? who.name : who.name.toLowerCase()}${secret ? ', or say how to change the words' : ` about ${about.label}`}`;
-  // They are for the card's own answerer: with another agent picked they would go to it, and could even start a review.
-  const quick = clicked && picked === null && draft.text === '' && draft.line === '' ? target.quick : [];
   const stop = draft.text.trim() === '' ? target.onStop : undefined;
   return (
     <div ref={root} className="assistant-home" data-ask={id}
@@ -117,12 +112,9 @@ function AskBox({ target, caret }: {
         setSharing(false);
       }}>
       <div className="assistant-home__box"
-        onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setClicked(false); }}
         onMouseDown={event => {
-          if (!(event.target instanceof Element) || event.target.closest('button, a, input, [role="dialog"]') !== null) return;
-          setClicked(true);
           // Anywhere in the box but its own controls puts the caret in the draft.
-          if (event.target.closest('textarea') !== null) return;
+          if (!(event.target instanceof Element) || event.target.closest('button, a, input, textarea, [role="dialog"]') !== null) return;
           event.preventDefault();
           input.current?.focus();
         }}>
@@ -135,9 +127,6 @@ function AskBox({ target, caret }: {
             {target.header}
           </>}
           notice={<>
-            {quick.length > 0 && <div className="home-ask__quick">
-              {quick.map(question => <button key={question} type="button" onMouseDown={event => event.preventDefault()} onClick={() => send(question)}>{question}</button>)}
-            </div>}
             {startsReview && <p className="home-ask__fresh" role="status">Starts a new review. The talk is not included.</p>}
             {target.error !== null && <p className="assistant-error" role="alert">{target.error}</p>}
           </>}

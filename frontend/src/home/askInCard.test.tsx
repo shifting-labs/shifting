@@ -18,7 +18,7 @@ import { ActionBar, CardRow, type AgentRequest } from '../assistant/Cards';
 import type { AssistantItemDto } from '../types';
 import { HoldContext, type HoldScope } from './hold';
 import {
-  ASSISTANT, CardThread, DEV, PICK_QUESTIONS, REVIEWER, ThreadLine, askAfter, askText, askedWords, namedFirst, pickQuestions, threadMessages, type CardAsk, type ThreadMessage,
+  ASSISTANT, CardThread, DEV, REVIEWER, ThreadLine, askAfter, askText, askedWords, namedFirst, threadMessages, type CardAsk, type ThreadMessage,
 } from './askInCard';
 import { cardAgents } from './cardAgents';
 
@@ -161,12 +161,6 @@ describe('A card’s thread', () => {
     expect(html).toContain('<strong>four</strong>');
     expect(html).toContain('Working on it');
     expect(html).not.toContain('2 messages');
-  });
-
-  it('offers a pick’s questions only before the first question', () => {
-    expect(pickQuestions({ messages: [], running: false })).toBe(PICK_QUESTIONS);
-    expect(pickQuestions({ messages: [], running: true })).toEqual([]);
-    expect(pickQuestions({ messages, running: false })).toEqual([]);
   });
 
   it('draws nothing before the first question', () => {

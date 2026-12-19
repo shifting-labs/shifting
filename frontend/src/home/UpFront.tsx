@@ -1271,7 +1271,7 @@ function PickHead({ item, number, today, hold, holding, cardHead, heldRow, day, 
   const subject = { verdict: pickTitle(item), itemKey: pickShort(item, key), by: [REASONS[item.reason].label, item.size === null ? null : `size ${item.size}`, key].filter(Boolean).join(' · '), refs };
   const held = (words: HoldWords, run: () => Promise<void>) => hold(`pick:${item.ref}`, words, subject, run);
   const { viewer } = useAsk();
-  const ask = useCardAsk({ id: `pick:${item.ref}`, itemRef: item.ref, visible: `pick:${item.ref}`, quick: true,
+  const ask = useCardAsk({ id: `pick:${item.ref}`, itemRef: item.ref, visible: `pick:${item.ref}`,
     agents: cardAgents(item.ref, item.author != null && item.author.toLowerCase() === viewer?.login.toLowerCase()), about: aboutItem(item, key) });
   const primary = () => {
     if (step.opens) { step.run(); return; }
@@ -1487,7 +1487,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   const subject = { event: card.event, verdict: item.title, itemKey: pickShort(item, key), by: [card.group === 'people' ? 'Waiting on you' : 'Your pull request', key].join(' · '), refs };
   const held: HoldScope['hold'] = (words, run, extra) => hold(card.key, words, { ...subject, ...extra }, run);
   const { viewer, id: askId, enter } = useAsk();
-  const ask = useCardAsk({ id: card.key, itemRef: item.ref, visible: card.key, quick: true, agents: cardAgents(item.ref, card.group === 'work'), about: aboutItem(item, key) });
+  const ask = useCardAsk({ id: card.key, itemRef: item.ref, visible: card.key, agents: cardAgents(item.ref, card.group === 'work'), about: aboutItem(item, key) });
   // The user's own words for the agent its step starts: the review, the fix or the task.
   const [typed, setTyped] = useKept(card.key, 'words', '');
   const extra = typed.trim() === '' ? undefined : typed.trim();

@@ -26,8 +26,6 @@ export type AskTarget = {
   /** Who answers unless one of the agents is picked or named first. */
   answerer: Answerer;
   agents: CardAgent[];
-  /** What it offers to ask before anything is typed. */
-  quick: string[];
   busy: boolean;
   error: string | null;
   /** Lines over the words, such as how many wait for a reply. */

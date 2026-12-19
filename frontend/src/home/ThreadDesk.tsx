@@ -186,7 +186,7 @@ export function ThreadDesk({ id, target, source, tip, onOpen, thread, head, answ
   const picked = !talk.both || draft.to === null ? talk.first : MENTIONED[draft.to];
   const agent = TALK_AGENTS[picked];
   const blocked = talk.blocked(picked);
-  useAskTarget({ id, about: label, comment: { label: diff?.range ?? 'Whole file' }, answerer: TALK_AGENTS[talk.first], agents: talk.both ? COMMENT_AGENTS : [], quick: [], busy: false,
+  useAskTarget({ id, about: label, comment: { label: diff?.range ?? 'Whole file' }, answerer: TALK_AGENTS[talk.first], agents: talk.both ? COMMENT_AGENTS : [], busy: false,
     error: refused, sharing: talk.both ? { offers: talk.offers, startsReview: false } : undefined,
     onSend: (asked, shared) => {
       // With one agent, a name typed first is the user's own words.

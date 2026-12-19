@@ -1659,10 +1659,8 @@
 .home-ask__line > svg { flex: none; }
 .home-ask__line > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.home-ask__quick { display: flex; flex-wrap: wrap; gap: var(--space-1-5); padding: var(--space-1) var(--space-3) 0; }
 .home-ask__people { display: flex; min-width: 0; flex-wrap: wrap; gap: var(--space-0-5); }
 
-.home-ask__quick > button,
 .home-ask__person {
   display: inline-flex;
   height: 30px;
@@ -1681,7 +1679,6 @@
   white-space: nowrap;
 }
 
-.home-ask__quick > button { height: auto; min-height: 32px; flex: 0 1 auto; border-color: var(--border); color: var(--foreground); text-align: left; white-space: normal; }
 .home-ask__person.is-on { background: var(--muted); color: var(--foreground); }
 .home-ask__person.is-assistant > svg { color: var(--brand-text); }
 .home-ask__about {
@@ -1698,7 +1695,7 @@
 }
 .home-ask__fresh { margin: 0; padding: 0 var(--space-4) var(--space-1); color: var(--muted-foreground); font-size: var(--ui-font-size); line-height: 22px; text-align: right; }
 .home-ask__private { display: inline-flex; flex: none; align-items: center; gap: var(--space-1-5); padding: 0 var(--space-2); color: var(--muted-foreground); font-size: var(--font-size-sm); }
-.home-ask__person:hover, .home-ask__quick > button:hover { background: var(--fill); color: var(--foreground); }
+.home-ask__person:hover { background: var(--fill); color: var(--foreground); }
 
 .agt-send > svg { display: block; margin: auto; }
 

@@ -2234,18 +2234,7 @@ async function offersOnlyACardsOwnAgents(): Promise<void> {
     await settle();
     await settle();
     assert(names() === 'Assistant,Reviewer', `Someone else's pull request offers only its reviewer: ${names()}`);
-    // The quick questions wait for a click in the box, and are only the Assistant's: to the reviewer, one could start a review.
-    const quick = () => view.host.querySelectorAll('.home-ask__quick > button').length;
-    const click = () => askInput(view.host).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-    assert(quick() === 0 && document.activeElement === askInput(view.host), 'Home takes the caret without offering questions');
-    click();
-    await settle();
-    const offered = quick();
-    askPeople(view.host)[1].click();
-    await settle();
-    click();
-    await settle();
-    assert(offered === 3 && askWho(view.host) === 'Reviewer' && quick() === 0, `A click offers them, but not with the reviewer picked: ${offered} ${askWho(view.host)} ${quick()}`);
+    assert(document.activeElement === askInput(view.host), 'Home puts the caret in the composer');
     changeInput(askInput(view.host), '@dev fix it');
     await settle();
     enter(askInput(view.host));

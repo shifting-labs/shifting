@@ -151,9 +151,6 @@ function quotedFirst(text: string): { line: string; words: string } {
 /** Words as a conversation shows them: who they went to, the line they are about, and what was said. */
 export const askedWords = (text: string): { to: Answerer; line: string; words: string } => ({ to: addressee(text, ASSISTANT), ...quotedFirst(withoutName(text)) });
 
-/** The questions a pick offers before anything is typed. */
-export const PICK_QUESTIONS = ['What’s this item?', 'Why does it need me?', 'Why do you recommend it?'];
-
 /** The agents that share a talk, as a conversation shows them. */
 export const TALK_AGENTS: Record<TalkAgent, Answerer> = { DEVELOPER: DEV, REVIEWER };
 export const talkAgentOf = (who: Answerer): TalkAgent | null => who === DEV ? 'DEVELOPER' : who === REVIEWER ? 'REVIEWER' : null;
@@ -162,10 +159,6 @@ export const talkAgentOf = (who: Answerer): TalkAgent | null => who === DEV ? 'D
 export type ThreadMessage = { id: string; mine: boolean; text: string; at: string; failed: boolean; from?: Answerer;
   /** What the user's words shared of the talk with the other agent. */
   shared?: TalkShareDto };
-
-/** A pick's questions until its thread has its first question. */
-export const pickQuestions = (thread: { messages: ThreadMessage[]; running: boolean }): string[] =>
-  thread.messages.length === 0 && !thread.running ? PICK_QUESTIONS : [];
 
 /** The agent that words went straight to, where its answer takes their receipt's place. A review that they started answers as a card of its own. */
 function sentTo(item: AssistantItemDto): TalkAgent | null {
@@ -388,21 +381,20 @@ export type CardAsk = {
 };
 
 /** Makes a card on screen what Home's composer asks about. Every card about `itemRef` shows its one conversation. */
-export function useCardAsk({ id, itemRef, about, agents, visible, quick = false, reviewer }: {
+export function useCardAsk({ id, itemRef, about, agents, visible, reviewer }: {
   id: string;
   itemRef: string;
   about: { label: string; tip: string };
   agents: CardAgent[];
   /** The card as the Assistant knows it. */
   visible: string;
-  quick?: boolean;
   /** A review's card: words for the reviewer go to the review itself, and its answer lands in the card's talk about the review. */
   reviewer?: (words: string) => Promise<boolean>;
 }): CardAsk {
   const ask = useAsk();
   const active = ask.id === id;
   const thread = useCardThread(itemRef, active);
-  useAskTarget({ id, about, answerer: ASSISTANT, agents, quick: quick ? pickQuestions(thread) : [], busy: thread.running,
+  useAskTarget({ id, about, answerer: ASSISTANT, agents, busy: thread.running,
     sharing: agents.length > 1 ? thread.sharing : undefined,
     error: thread.error, onSend: (text, shared) => reviewer !== undefined && namedFirst(text) === 'reviewer' ? reviewer(withoutName(text).trim())
       : thread.send(text, [visible], itemRef, shared) });
