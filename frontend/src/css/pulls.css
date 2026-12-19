@@ -768,7 +768,7 @@
 .pr-composer { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); }
 .pull-request-overview .pr-card,
 .pull-request-overview .pr-composer { border-radius: var(--radius-xl); }
-.pr-card__header { display: flex; min-height: 36px; align-items: center; gap: var(--space-2); border-bottom: 1px solid var(--border); border-radius: var(--radius-lg) var(--radius-lg) 0 0; background: var(--fill); padding: var(--space-0-5) var(--space-4); color: var(--muted-foreground); font-size: var(--ui-font-size); }
+.pr-card__header { display: flex; min-height: 40px; align-items: center; gap: var(--space-2); border-bottom: 1px solid var(--border); border-radius: var(--radius-lg) var(--radius-lg) 0 0; background: var(--fill); padding: var(--card-pad-y) var(--space-4); color: var(--muted-foreground); font-size: var(--ui-font-size); }
 .pr-card__header strong { color: var(--foreground); font-size: var(--font-size-title); font-weight: 500; }
 .pr-card__header time { color: var(--muted-foreground); }
 .pr-card__menu { display: inline-flex; align-items: center; gap: var(--space-2); margin-left: auto; color: var(--muted-foreground); }
@@ -1497,7 +1497,6 @@
   border-color: var(--border);
   border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   background: var(--card-band);
-  padding: var(--space-0-5) var(--space-4);
   font-size: var(--ui-font-size);
 }
 :root .pr-card__header .user-avatar-trigger { min-width: 0; gap: var(--space-2); }
