@@ -286,7 +286,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         await until(() => metadataWaiting, 'Hold metadata after accepting the first Send');
         releaseSend();
         const control = () => button(delivery === 'STEER' ? 'Steer' : 'Run next');
-        await until(() => host.querySelector<HTMLButtonElement>('.agt-send.is-stop')?.disabled === false,
+        await until(() => host.querySelector<HTMLButtonElement>('.agt-compose__chip.is-stop')?.disabled === false,
           'The accepted Send must expose the running-turn controls');
         changeInput(input(), 'An unrelated instruction.');
         await until(() => control()?.disabled === false, 'Send acceptance must enable the running-turn action before metadata returns');

@@ -11,9 +11,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Button, Textarea } from '@shifting/ui/slate';
+import { Button } from '@shifting/ui/slate';
 import { BookMarked, Check, ChevronRight, FileCode2, LockKeyhole, Map, MessagesSquare, NotebookPen, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { ThinComposer } from '../../Composer';
 import { forgetCached, getCached, setCached } from '../../dataCache';
 import type { PendingReviewCommentChange } from '../ReviewDrafts';
 import type { GuideExchange, GuideLesson, GuideMoment } from './contracts';
@@ -134,17 +135,16 @@ function Composer(props: Props) {
       {suggestion && <><blockquote>{suggestion}</blockquote>
         <button className="pg-link" type="button" onClick={() => show('Recall')}>Review for Recall <ChevronRight /></button></>}
     </div>}
-    <Textarea aria-label={recall ? 'Recall' : note ? 'Private note' : 'Question'} value={value} disabled={session.sending || submitted}
-      placeholder={recall ? 'What changed? What should I check again?' : note ? 'Write a private thought…'
+    <ThinComposer field={<textarea className="agt-compose__input" aria-label={recall ? 'Recall' : note ? 'Private note' : 'Question'} value={value}
+      disabled={session.sending || submitted} placeholder={recall ? 'What changed? What should I check again?' : note ? 'Write a private thought…'
         : answer ? 'Ask a follow-up…' : 'What would you like me to explain?'}
-      rows={recall ? 7 : 3} maxLength={limit} onChange={event => change(event.target.value)}
-      onKeyDown={event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void submit(); } }} />
+      rows={1} maxLength={limit} onChange={event => change(event.target.value)}
+      onKeyDown={event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void submit(); } }} />}
+      end={<span className="pg-small">{saved ? 'Saved' : recall ? value.length + ' / ' + limit : note ? <><LockKeyhole />Only on this Mac</> : '⌘ Enter to send'}</span>}>
+      <Button type="button" size="sm" disabled={disabled} onClick={() => void submit()}>{label}</Button>
+    </ThinComposer>
     {recall && suggestion && !value.includes(suggestion) && <button type="button" className="pg-link" disabled={value.length + suggestion.length + 2 > limit}
       onClick={() => change([value, suggestion].filter(Boolean).join('\n\n'))}>Add takeaway from this answer</button>}
-    <div className="pg-inline">
-      <span className="pg-small">{saved ? 'Saved' : recall ? value.length + ' / ' + limit : note ? <><LockKeyhole />Only on this Mac</> : '⌘ Enter to send'}</span>
-      <Button type="button" size="sm" disabled={disabled} onClick={() => void submit()}>{label}</Button>
-    </div>
     {panel === 'Ask' && <>
       <div className="pg-chips">{[answer ? 'I still don’t get it' : 'Why this approach?', 'Show a smaller example', 'Replay this step'].map(text =>
         <button type="button" key={text} onClick={() => change(value ? value + ' ' + text : text)} disabled={session.working || value.length + text.length + 1 > limit}>{text}</button>)}</div>

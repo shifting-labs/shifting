@@ -222,7 +222,7 @@ describe('private thread surfaces', () => {
     expect(html).toContain('Does this address my concern?');
     expect(html).toContain('Watch o/r to ask about its code.');
     expect(html).toContain('>Watch repository</button>');
-    expect(html).toMatch(/<button type="button" class="is-primary" disabled=""/);
+    expect(html).toMatch(/data-variant="default"[^>]*disabled=""/);
     expect(html).toContain('Please <strong>rename</strong> this.');
   });
 
@@ -232,7 +232,7 @@ describe('private thread surfaces', () => {
     expect(html).toContain('on bob’s comment · only the agent sees this');
     expect(html).toContain('Back to comment');
     expect(html).toContain('placeholder="Ask about bob’s comment…"');
-    expect(html).toMatch(/<button type="button" class="is-primary"(?![^>]*disabled)[^>]*>Ask agent<\/button>/);
+    expect(html).toMatch(/data-variant="default"(?![^>]*disabled="")[^>]*>Ask agent<\/button>/);
     expect(html).toContain('>Cancel</button>');
     expect(html).not.toContain('Resolve locally');
   });
@@ -240,7 +240,7 @@ describe('private thread surfaces', () => {
   it('replies once the thread has messages, with Resolve locally in Cancel’s place', () => {
     const html = forward(threads({ forward: KEY }));
     expect(html).toContain('placeholder="Reply to the agent…"');
-    expect(html).toMatch(/<button type="button" class="is-primary" disabled=""[^>]*>Reply<\/button>/);
+    expect(html).toMatch(/data-variant="default"[^>]*disabled=""[^>]*>Reply<\/button>/);
     expect(html).toContain('>Resolve locally</button>');
     expect(html).not.toContain('>Cancel</button>');
     expect(html).not.toContain('Save lesson');

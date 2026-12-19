@@ -12,7 +12,8 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import { ArrowLeft, Ellipsis, LoaderCircle, Send, X, XCircle } from 'lucide-react';
+import { ThinComposer } from '@shifting/ui/Composer';
+import { ArrowLeft, Ellipsis, LoaderCircle, Mail, Send, Trash2, UsersRound, X, XCircle } from 'lucide-react';
 import { useState, type KeyboardEvent } from 'react';
 import { display, draftTitle, fullTime, type Draft } from './mailFormat';
 
@@ -43,6 +44,37 @@ export function People({ label, people, onChange }: { label: string; people: str
   </div>;
 }
 
+const readyToSend = (draft: Draft) => draft.to.length > 0 && [...draft.to, ...draft.cc].every(value => EMAIL.test(value)) && draft.body.trim().length > 0;
+
+/** A reply under the message it answers; reviewing it opens what will go out, and nothing is sent before that review's Send. */
+export function MailReply({ draft, from, onChange, onReview, onDiscard }: {
+  draft: Draft; from: string; onChange: (draft: Draft) => void; onReview: () => void; onDiscard: () => void;
+}) {
+  const [people, setPeople] = useState(false);
+  const to = draft.source !== null && draft.to.length === 1 && draft.to[0] === draft.source.from.email ? display(draft.source.from) : draft.to.join(', ');
+  const ready = readyToSend(draft);
+  return <form className="gw-under" aria-label={draftTitle[draft.kind]} onSubmit={event => { event.preventDefault(); if (ready) onReview(); }}>
+    <ThinComposer destination={<><Mail aria-hidden="true" /><span className="gw-cut">Replies to <b>{to}</b>{draft.cc.length > 0 && <> and <b>{draft.cc.join(', ')}</b></>} from <b>{from}</b></span></>}
+      field={<>
+        {people && <div className="gw-under__people">
+          <People label="To" people={draft.to} onChange={next => onChange({ ...draft, to: next })} />
+          <People label="Cc" people={draft.cc} onChange={next => onChange({ ...draft, cc: next })} />
+        </div>}
+        <textarea className="agt-compose__input" aria-label="Message" rows={1} autoFocus placeholder={`Reply to ${to}`} value={draft.body}
+          onChange={event => onChange({ ...draft, body: event.target.value })}
+          onKeyDown={event => {
+            if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
+            event.preventDefault();
+            event.currentTarget.form?.requestSubmit();
+          }} />
+      </>}>
+      <Button size="sm" type="submit" title="Shows what will go out; nothing is sent yet (⌘Enter)" disabled={!ready}><Send aria-hidden="true" />Review and send</Button>
+      <Button variant="ghost" size="sm" type="button" aria-expanded={people} onClick={() => setPeople(open => !open)}><UsersRound aria-hidden="true" />{people ? 'Hide people' : 'Add people'}</Button>
+      <Button variant="ghost" size="sm" type="button" onClick={onDiscard}><Trash2 aria-hidden="true" />Discard</Button>
+    </ThinComposer>
+  </form>;
+}
+
 /** Writing, then reviewing exactly what will go out, then sending. Nothing is sent before Send. */
 export default function MailComposer({ draft, from, send, onChange, onReview, onEdit, onSend, onDiscard }: {
   draft: Draft; from: string; send: SendState; onChange: (draft: Draft) => void;
@@ -50,7 +82,7 @@ export default function MailComposer({ draft, from, send, onChange, onReview, on
 }) {
   const [cc, setCc] = useState(draft.cc.length > 0);
   const recipients = [...draft.to, ...draft.cc];
-  const ready = draft.to.length > 0 && recipients.every(value => EMAIL.test(value)) && draft.body.trim().length > 0;
+  const ready = readyToSend(draft);
   const quotedLine = draft.source && (draft.kind === 'forward'
     ? `${display(draft.source.from)}'s message of ${fullTime(draft.source.date)}, forwarded below${draft.source.attachments.length ? ' with its attachments' : ''}`
     : `${display(draft.source.from)}'s message of ${fullTime(draft.source.date)}, quoted below`);

@@ -13,7 +13,8 @@
  */
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { ArrowUp, ChevronLeft, LoaderCircle, MessageSquare, Sparkle, SquarePen } from 'lucide-react';
+import { ChevronLeft, LoaderCircle, MessageSquare, Sparkle, SquarePen } from 'lucide-react';
+import RoleModel from '../agents/RoleModel';
 import Composer from '../Composer';
 import { AboutChip, type About } from '../ContextChip';
 import { conversationWhen, takesSuggestion } from '../assistant/model';
@@ -142,18 +143,17 @@ export function CalendarComposer({ draft, about, onLeaveOut, placeholder, sugges
   const text = draft.trim();
   return (
     <div className="cal-ask">
-      <Composer inputRef={inputRef} aria-label="Ask the Assistant" placeholder={placeholder} value={draft} rows={2} maxLength={16 * 1024} busy={busy}
+      <Composer variant="fat" inputRef={inputRef} aria-label="Ask the Assistant" placeholder={placeholder} value={draft} maxLength={16 * 1024} busy={busy}
         onChange={event => onDraft(event.target.value)} onKeyDown={event => {
           if (suggestion === null || event.defaultPrevented || !takesSuggestion(event, draft)) return;
           event.preventDefault();
           onDraft(suggestion);
         }} onSubmit={() => { if (text !== '') onSend(text); }} submitEnabled={text !== '' && !busy}
-        submitLabel="Send to the Assistant" submitTitle="Send (Enter)" submitContent={<ArrowUp size={14} aria-hidden="true" />}
+        submitLabel="Send to the Assistant" submitTitle="Send (Enter)"
         header={<AboutChip about={about} onRemove={onLeaveOut} />}
-        notice={error !== null && <p className="assistant-error" role="alert">{error}</p>}>
-        {reach && <span className="cal-small cal-muted cal-ask__reach"><Sparkle size={12} className="cal-ai" aria-hidden="true" />Assistant · {REACH}</span>}
-        <span className="cal-ask__grow" />
-      </Composer>
+        notice={error !== null && <p className="assistant-error" role="alert">{error}</p>}
+        under={reach && <span className="cal-small cal-muted cal-ask__reach"><Sparkle size={12} className="cal-ai" aria-hidden="true" />Assistant · {REACH}</span>}
+        end={<RoleModel type="DEVELOPMENT" />} />
     </div>
   );
 }

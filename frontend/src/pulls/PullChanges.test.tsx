@@ -622,7 +622,7 @@ describe('pending review comments', () => {
 
     expect(html).toContain('aria-label="Edit pending review comment"');
     expect(html).toContain('>Cancel</button>');
-    expect(html).toContain(`<button type="button" class="is-primary"${disabled ? ' disabled=""' : ''}>Save</button>`);
+    expect(/<button[^>]*>Save<\/button>/.exec(html)?.[0].includes('disabled=""')).toBe(disabled);
     expect(html).not.toContain('>Edit</button>');
     expect(html).not.toContain('>Discard</button>');
   });

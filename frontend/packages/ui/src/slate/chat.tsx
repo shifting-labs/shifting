@@ -14,10 +14,10 @@
 
 // Slate's chat pieces: MessageList, Message, MessageMore, Mention, Composer and SyncStatus, ported from the design system's bundle with
 // the same class names and markup.
-import { useImperativeHandle, useLayoutEffect, useRef, type ComponentProps, type ReactNode, type Ref } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { cn } from 'cn';
-import { MessagesSquare, Radar, RefreshCw, Send } from 'lucide-react';
-import { Button } from './button';
+import { MessagesSquare, Radar, RefreshCw } from 'lucide-react';
+import '../composer.css';
 import './chat.css';
 
 export function MessageList({ className, ...props }: ComponentProps<'div'>) {
@@ -59,56 +59,33 @@ export function Mention({ self = false, channel = false, className, children }: 
 }
 
 /**
- * A message field that grows with its words: where the words go over it (`destination`), then the field, its `tools` and, at the right,
- * `secondary` before the send button, which is off while the field is empty. Enter sends; Shift+Enter starts a new line; Enter that
- * ends an input method's composition does neither. `children` are drawn in the box over the field, such as a mention list.
+ * The thin composer's line for a message: where the words go over it (`destination`), then the field, which grows with them. Its host draws
+ * Send and the rest of the buttons under it. Enter sends; Shift+Enter starts a new line; Enter that ends an input method's composition does
+ * neither. `children` are drawn in the box under the words, such as a mention list.
  */
-export function Composer({ value, onChange, onSend, destination, tools, secondary, sendLabel = 'Send', sendDisabled = false, footer, ref, className, children,
-  onKeyDown, disabled, ...input }: Omit<ComponentProps<'textarea'>, 'value' | 'onChange' | 'children' | 'ref'> & {
+export function Composer({ value, onChange, onSend, destination, sendDisabled = false, className, children, onKeyDown, disabled,
+  ...input }: Omit<ComponentProps<'textarea'>, 'value' | 'onChange' | 'children'> & {
   value: string;
   onChange: (value: string) => void;
   onSend: (value: string) => void;
   destination?: ReactNode;
-  tools?: ReactNode;
-  secondary?: ReactNode;
-  sendLabel?: string;
   /** Holds the send back while the field has words, such as while the last words are still being answered. */
   sendDisabled?: boolean;
-  footer?: ReactNode;
-  ref?: Ref<HTMLTextAreaElement | null>;
   children?: ReactNode;
 }) {
-  const field = useRef<HTMLTextAreaElement>(null);
-  useImperativeHandle<HTMLTextAreaElement | null, HTMLTextAreaElement | null>(ref, () => field.current, []);
-  useLayoutEffect(() => {
-    const element = field.current;
-    if (element === null) return;
-    element.style.height = 'auto';
-    element.style.height = `${Math.min(element.scrollHeight, 200)}px`;
-  }, [value]);
-  const off = disabled === true || sendDisabled || value.trim() === '';
-  const send = () => { if (!off) onSend(value); };
-  return <div data-slot="composer" className={cn('slate-composer', className)}>
-    {destination !== undefined && destination !== null && destination !== false && <div className="slate-composer-dest">{destination}</div>}
-    <div className="slate-composer-box">
-      <textarea ref={field} rows={1} value={value} disabled={disabled} className="slate-composer-input" {...input}
+  return <div data-slot="composer" className={cn('agt-compose is-thin', className)}>
+    {destination !== undefined && destination !== null && destination !== false && <div className="agt-compose__to">{destination}</div>}
+    <div className="agt-compose__box">
+      <textarea rows={1} value={value} disabled={disabled} className="agt-compose__input" {...input}
         onChange={event => onChange(event.target.value)}
         onKeyDown={event => {
           onKeyDown?.(event);
           if (event.defaultPrevented || event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
           event.preventDefault();
-          send();
+          if (!disabled && !sendDisabled && value.trim() !== '') onSend(value);
         }} />
       {children}
-      <div className="slate-composer-bar">
-        <div className="slate-composer-tools">{tools}</div>
-        <div className="slate-composer-right">
-          {secondary}
-          <Button size="icon-sm" type="button" aria-label={sendLabel} title={sendLabel} disabled={off} onClick={send}><Send aria-hidden="true" /></Button>
-        </div>
-      </div>
     </div>
-    {footer !== undefined && footer !== null && <div className="slate-composer-foot">{footer}</div>}
   </div>;
 }
 

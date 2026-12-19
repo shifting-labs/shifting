@@ -30,7 +30,6 @@ import { useRenameDraft } from '../renameDraft';
 import { errorMessage } from '../errorMessage';
 import { openArtifact } from '../artifacts/ArtifactsPage';
 import { displayModelName, laneLabel } from '../settings/model';
-import { TaskShortcuts } from './TaskShortcuts';
 import type { AgentReviewDto } from '../pulls/agent-review/contracts';
 import {
   ComposerDock, StartingAgentTask, TaskComposer, useAgentTaskCreation, useTaskChanges, useWorkspaceWork, type TaskComposerProps,
@@ -251,7 +250,7 @@ export function AgentHomeView({
   /** Today's agenda for this workspace; without it the page draws no Today section or chips. */
   today?: TodayAgenda;
 }): React.JSX.Element {
-  const { draft, images = [], laneId, providers, models, selection, busy = false, attaching = false, onDraftChange } = composer;
+  const { draft, images = [], laneId, providers, models, selection, busy = false, attaching = false } = composer;
   const availability = useAgentAvailability(workspaceId);
   const wide = useWideWindow();
   const [todayFolded, foldToday] = useTodayFolded();
@@ -322,25 +321,20 @@ export function AgentHomeView({
             })}
           </div>
         </section>
-        <ComposerDock repository={repository} chips={availability.any ? <>
-          {startHere.length > 0 && <>
-            <span className="today-start-label"><Sun size={14} aria-hidden="true" />Today</span>
-            {startHere.map(item => {
-              const Icon = ACTION_ICONS[item.action];
-              return (
-                <button type="button" className="agt-start" key={item.ref} title={item.why} onClick={() => openTarget(item.target)}>
-                  <Icon size={14} aria-hidden="true" />
-                  <span className="agt-start__title">{item.title}</span>
-                </button>
-              );
-            })}
-            <span className="today-start-divider" aria-hidden="true" />
-          </>}
-          <TaskShortcuts draft={draft} onDraftChange={onDraftChange} disabled={busy} backports={backports}
-            reference={composer.reference} onReferenceChange={composer.onReferenceChange} />
-        </> : undefined}>
+        <ComposerDock above={availability.any && startHere.length > 0 && <div className="agt-dock__chips">
+          <span className="today-start-label"><Sun size={14} aria-hidden="true" />Today</span>
+          {startHere.map(item => {
+            const Icon = ACTION_ICONS[item.action];
+            return (
+              <button type="button" className="agt-start" key={item.ref} title={item.why} onClick={() => openTarget(item.target)}>
+                <Icon size={14} aria-hidden="true" />
+                <span className="agt-start__title">{item.title}</span>
+              </button>
+            );
+          })}
+        </div>}>
           {error !== null && <div className="cmt-error" role="alert">{error}</div>}
-          <TaskComposer {...composer} workspaceId={workspaceId} backport={backports} />
+          <TaskComposer {...composer} workspaceId={workspaceId} repository={repository} backport={backports} shortcuts />
         </ComposerDock>
       </div>
       {todayCard !== null && (wide || todayFolded) && (

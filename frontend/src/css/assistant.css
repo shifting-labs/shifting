@@ -36,11 +36,7 @@
   white-space: nowrap;
 }
 
-.assistant-home .agt-compose {
-  flex: none;
-  max-width: none;
-  margin: 0;
-}
+.assistant-home .agt-compose { max-width: none; }
 
 /* In Home's box the @ list sits in the composer above the words instead of floating over the card. */
 .assistant-home .agt-mentions {
@@ -67,7 +63,7 @@
 }
 
 .assistant-error {
-  margin: var(--space-1-5) var(--space-3-5) 0;
+  margin: 0;
   color: var(--destructive);
   font-size: var(--font-size-sm);
 }
@@ -705,7 +701,6 @@
 
 /* The review page's comment box, opened by Post as comment: the card's gap spaces it, and card text stays regular. */
 .assistant-finding > .agr-composer { margin: 0 0 var(--space-1); }
-.assistant-finding .agr-composer__outgoing { font-weight: 400; }
 
 /* The rest of the findings, until the user asks for them. */
 .assistant-more {
@@ -1147,37 +1142,6 @@
 
 /* A receipt's words for its task: a line of their own inside it, under its text. */
 .assistant-receipt > .assistant-reply-to { flex-basis: 100%; margin: var(--space-0-5) 0 1px var(--space-5); }
-
-/* A reply on a task's report, which goes to the task itself; a failure says why under it. */
-.assistant-reply-to {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-2);
-  margin-top: calc(-1 * var(--space-1));
-  font-size: var(--font-size-sm);
-}
-
-.assistant-reply-to__text {
-  box-sizing: border-box;
-  flex: 1;
-  min-width: 0;
-  min-height: 32px;
-  padding: var(--space-1-5) var(--space-2-5);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--background);
-  color: var(--foreground);
-  font: inherit;
-  font-size: var(--ui-font-size);
-  line-height: 19.5px;
-  resize: vertical;
-}
-
-.assistant-reply-to__text:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
 
 /* A list the assistant showed, drawn from the app's own data: its title and style switch, then rows, cards or days. */
 .assistant-items {
@@ -1625,79 +1589,16 @@
 
 .assistant-talk { line-height: 20px; }
 
-/* The Assistant's composers keep their grey border while typing, and send with a round arrow in the text colour. */
-:is(.assistant-home, .ask-bar, .assistant-page) .agt-compose:focus-within { border-color: var(--ring); }
-:is(.assistant-home, .ask-bar, .assistant-page) .agt-send:not(:disabled, .is-stop) { background: var(--foreground); color: var(--background); }
-:is(.assistant-home, .ask-bar, .assistant-page) .agt-compose__row .card-iconbtn { width: 26px; height: 26px; }
-/* The arrow comes as the button's content, which the shared composer sizes as a label; it stays the round send button. */
-:is(.assistant-home, .ask-bar, .assistant-page) .agt-send.is-label { width: var(--control-height); padding: 0; border-radius: 50%; }
-
-/* Home's composer stands two lines tall on the card colour so it reads as the place to start, and its border darkens under the pointer.
-   A click anywhere in its box puts the caret in the draft. */
-.assistant-home .agt-compose {
-  background: var(--card);
-  box-shadow: var(--shadow-xs);
-  cursor: text;
-  transition: border-color 120ms ease, box-shadow 120ms ease;
-}
-
-.assistant-home .agt-compose:hover { border-color: var(--border); }
-
-/* Home focuses its message box as it opens, so a ring here would always be showing. */
-.assistant-home .agt-compose:has(.agt-compose__input:focus) {
-  border-color: var(--muted-foreground);
-  box-shadow: var(--shadow-xs);
-}
-
-.assistant-home :is(.agt-compose__input, .agt-compose__highlights) { padding: var(--space-3) var(--space-4) 0; line-height: 20px; }
-.assistant-home .agt-compose__input { min-height: 52px; cursor: text; }
-/* Wrapped, what goes with Send stays beside it on the right. */
-.assistant-home .agt-compose__row { flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); padding: var(--space-1) var(--space-2) var(--space-2); }
-
 /* What the words are about within the card: a line of it, or one of its comments. */
 .home-ask__line { display: flex; min-width: 0; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-2-5) 0 var(--space-4); color: var(--muted-foreground); font-size: var(--ui-font-size); line-height: 20px; }
 .home-ask__line > svg { flex: none; }
 .home-ask__line > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.home-ask__people { display: flex; min-width: 0; flex-wrap: wrap; gap: var(--space-0-5); }
+.home-ask__people { display: flex; min-width: 0; flex-wrap: wrap; gap: var(--space-1); }
 
-.home-ask__person {
-  display: inline-flex;
-  height: 30px;
-  min-width: 0;
-  flex: none;
-  align-items: center;
-  gap: var(--space-1-5);
-  padding: 0 var(--space-2);
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--muted-foreground);
-  font: inherit;
-  font-size: var(--ui-font-size);
-  font-weight: var(--font-weight-medium);
-  white-space: nowrap;
-}
-
-.home-ask__person.is-on { background: var(--muted); color: var(--foreground); }
-.home-ask__person.is-assistant > svg { color: var(--brand-text); }
-.home-ask__about {
-  min-width: 0;
-  max-width: min(46%, 420px);
-  margin-inline: var(--space-2);
-  overflow: hidden;
-  color: var(--action-foreground);
-  font-size: var(--ui-font-size);
-  font-weight: var(--font-weight-regular);
-  line-height: 20px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.home-ask__fresh { margin: 0; padding: 0 var(--space-4) var(--space-1); color: var(--muted-foreground); font-size: var(--ui-font-size); line-height: 22px; text-align: right; }
+.agt-compose__chip.is-assistant > svg { color: var(--brand-text); }
+.home-ask__fresh { margin: 0; color: var(--muted-foreground); font-size: var(--ui-font-size); line-height: 22px; text-align: right; }
 .home-ask__private { display: inline-flex; flex: none; align-items: center; gap: var(--space-1-5); padding: 0 var(--space-2); color: var(--muted-foreground); font-size: var(--font-size-sm); }
-.home-ask__person:hover { background: var(--fill); color: var(--foreground); }
-
-.agt-send > svg { display: block; margin: auto; }
 
 /* In Home's window or card the conversation reads as the design's: the user's words in a bubble on the right, each turn of the Assistant's
    beside a sparkle tile, 12px between them, and no times. */
@@ -1799,7 +1700,6 @@
 .assistant-page__scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; }
 .assistant-page__log { display: flex; max-width: calc(760px + 2 * var(--space-6)); flex-direction: column; gap: var(--space-3); margin: 0 auto; padding: var(--space-4) var(--space-6); }
 .assistant-page__foot { flex: none; padding: var(--space-2) var(--space-6) var(--space-4); }
-.assistant-page__foot .agt-compose { max-width: 760px; margin: 0 auto; }
 .assistant-page__first { display: grid; justify-items: center; gap: var(--space-3); padding: var(--space-6) 0; }
 .assistant-page__first a { text-decoration: none; }
 .assistant-page__off a { color: var(--brand-text); text-underline-offset: 3px; }
@@ -1936,10 +1836,16 @@
   width: var(--island-open);
   height: auto;
   max-height: calc(100vh - var(--island-top) - 8px);
-  border-color: color-mix(in oklab, var(--ring) 40%, transparent);
-  border-radius: var(--radius-xl);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 12%, transparent), var(--shadow-xl);
+  padding: 0 var(--space-2) var(--space-2);
+  border-color: var(--border);
+  border-radius: var(--radius-2xl);
+  /* Grey under its white box, so where words go is the first thing seen. */
+  background: var(--muted);
+  box-shadow: var(--shadow-xl);
 }
+/* A button's card opens under it, past the island's edge. */
+.ask-bar__island:has(.agt-picker__card) { overflow: visible; }
+.ask-bar .agt-compose .agt-picker__card { top: calc(100% + var(--space-1-5)); bottom: auto; }
 /* Dropped by its grip, it floats there, kept inside the window. */
 .ask-bar.is-focused:not(.is-closing) > .ask-bar__island[data-moved] {
   --island-top: clamp(8px, var(--island-y), calc(100vh - 96px));
@@ -1968,22 +1874,21 @@
 .ask-bar__grip {
   position: relative;
   display: flex;
-  height: 18px;
+  height: 16px;
   flex: none;
   align-items: center;
   justify-content: center;
-  border-bottom: 1px solid color-mix(in oklab, var(--foreground) 6%, transparent);
   cursor: grab;
 }
 .ask-bar__grip:active { cursor: grabbing; }
 .ask-bar__handle { width: 36px; height: 4px; border-radius: 2px; background: color-mix(in oklab, var(--foreground) 28%, transparent); }
-.ask-bar__grip .card-iconbtn { position: absolute; top: 0; right: var(--space-1); display: none; width: 24px; height: 18px; cursor: pointer; }
+.ask-bar__grip .card-iconbtn { position: absolute; top: 0; right: 0; display: none; width: 24px; height: 16px; cursor: pointer; }
 .ask-bar__island[data-moved] .ask-bar__grip .card-iconbtn { display: inline-flex; }
-.ask-bar__field {
+.ask-bar__field { flex: none; }
+.ask-bar__field.is-resting {
   display: flex;
-  min-height: 30px;
-  flex: none;
-  box-sizing: border-box;
+  width: 100%;
+  height: 30px;
   align-items: center;
   gap: var(--space-2);
   padding: 0 var(--space-1) 0 var(--space-2-5);
@@ -1995,46 +1900,10 @@
   text-decoration: none;
   cursor: text;
 }
-.ask-bar__field.is-resting { width: 100%; height: 30px; }
 .ask-bar__field.is-resting:focus-visible { outline: none; }
-.ask-bar.is-focused .ask-bar__field { padding-block: var(--space-1); color: var(--foreground); }
 .ask-bar__mark { flex: none; color: var(--muted-foreground); }
 .ask-bar__hint { flex: 1; min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .ask-bar kbd { flex: none; margin-right: var(--space-1); padding: 0 var(--space-1); border-radius: var(--radius-sm); background: var(--fill); font: inherit; font-size: var(--font-size-sm); line-height: 20px; }
-.ask-bar__chip {
-  display: inline-flex;
-  max-width: 40%;
-  height: 22px;
-  flex: none;
-  align-items: center;
-  gap: var(--space-0-5);
-  padding: 0 var(--space-0-5) 0 var(--space-2);
-  border-radius: var(--radius-sm);
-  background: var(--muted);
-  color: var(--foreground);
-  font-size: var(--font-size-sm);
-  white-space: nowrap;
-}
-.ask-bar__chip > span { overflow: hidden; text-overflow: ellipsis; }
-.ask-bar__chip > button {
-  display: inline-flex;
-  width: 18px;
-  height: 18px;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--muted-foreground);
-  cursor: pointer;
-}
-.ask-bar__chip > button:hover { background: var(--accent); color: var(--foreground); }
-/* What the bar points at reads as picked, not as the page the words came from. */
-.ask-bar__chip.is-target { gap: var(--space-1); padding-left: var(--space-1-5); background: color-mix(in oklch, var(--primary) 14%, transparent); }
-.ask-bar__chip.is-target > svg { flex: none; color: var(--primary); }
-
 /* ⌘J again: a letter over each thing in view the bar can point at, just under the bar itself. */
 .point-overlay { position: fixed; inset: 0; z-index: 1101; pointer-events: none; }
 .point-hint {
@@ -2053,104 +1922,33 @@
   cursor: pointer;
 }
 /* While letters show, keys go to them: the field hides its caret, and a line under it says so. */
-.ask-bar.is-pointing .ask-bar__field textarea { caret-color: transparent; }
-.ask-bar__pointing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3-5); padding: var(--space-2-5) var(--space-3); border-top: 1px solid var(--border);
+:root .ask-bar.is-pointing .ask-bar__field textarea:focus { caret-color: transparent; background-image: none; }
+.ask-bar__pointing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3-5); padding: var(--space-2-5) var(--space-2-5) var(--space-0-5);
   color: var(--muted-foreground); font-size: var(--ui-font-size); }
 .ask-bar__pointing kbd { margin-inline: var(--space-0-5); }
-/* Under the field: an empty bar's newest conversations, or what to do with the words typed, the guess first. */
-.ask-bar__choices {
-  display: flex;
-  min-height: 0;
-  flex: 0 1 auto;
-  flex-direction: column;
-  padding: var(--space-1-5);
-  overflow-y: auto;
-  border-top: 1px solid var(--border);
-  color: var(--foreground);
-  font-size: var(--ui-font-size);
-}
-.ask-bar__section { padding: var(--space-2-5) var(--space-2-5) var(--space-1); color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; }
-.ask-bar__choice {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-2-5);
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-/* The row ↵ picks stands out from the island in either theme. */
-.ask-bar__choice.is-chosen { background: color-mix(in oklab, var(--foreground) 12%, transparent); }
-.ask-bar__tile { display: flex; width: 28px; height: 28px; flex: none; align-items: center; justify-content: center; border-radius: var(--radius-md); color: var(--muted-foreground); }
-.ask-bar__tile.is-intent { background: var(--muted); color: var(--foreground); }
-.ask-bar__choice-text { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: var(--space-0-5); }
-:is(.ask-bar__choice-title, .ask-bar__choice-meta) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ask-bar__choice-what, .ask-bar__choice-meta { color: var(--muted-foreground); }
-.ask-bar__choice-meta { font-size: var(--font-size-sm); line-height: 18px; }
-.ask-bar__keys { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5) var(--space-3-5); margin-top: var(--space-1-5); padding: var(--space-2) var(--space-2-5) var(--space-1); border-top: 1px solid var(--border);
-  color: var(--muted-foreground); font-size: var(--font-size-sm); }
+/* Under the field: an empty bar's newest conversations, those typed words match, or what to do with what it points at. No row looks picked
+   until ↓ goes to it. */
+.ask-bar__choices { display: flex; min-height: 0; flex: 0 1 auto; flex-direction: column; overflow-y: auto; color: var(--foreground); font-size: var(--ui-font-size); }
+.ask-bar__section { display: flex; flex: none; height: 32px; align-items: center; padding: 0 0 0 var(--space-2-5); color: var(--muted-foreground); font-size: var(--font-size-sm); }
+.ask-bar__section > button { height: 24px; margin-left: auto; padding: 0 var(--space-2-5); border: 0; border-radius: var(--radius-sm); background: none; color: var(--action-foreground); font: inherit; cursor: pointer; }
+.ask-bar__choice { display: flex; width: 100%; height: 36px; flex: none; align-items: center; gap: var(--space-2-5); padding: 0 var(--space-2-5); border: 0; border-radius: var(--radius-md); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ask-bar__choice > svg { flex: none; color: var(--muted-foreground); }
+.ask-bar__choice:is(:hover, .is-chosen), .ask-bar__section > button:hover { background: var(--selection-fill); color: var(--foreground); }
+.ask-bar__choice-title { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask-bar__choice-meta { flex: none; color: var(--muted-foreground); font-size: var(--font-size-sm); }
 .ask-bar .is-spinning { animation: sh-spin 1.6s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .ask-bar .is-spinning { animation: none; } }
 
 /* Under the field, the @ and / lists drop down instead of rising off the window's top. */
 .ask-bar .agt-mentions { position: static; width: 100%; max-width: none; box-sizing: border-box; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-.ask-bar__panel {
-  display: flex;
-  min-height: 0;
-  box-sizing: border-box;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-3-5) var(--space-3-5) var(--space-3) var(--space-4);
-  border-top: 1px solid var(--border);
-  color: var(--foreground);
-  font-size: var(--ui-font-size);
-}
-.ask-bar__suggestions { min-height: 0; flex: 0 1 auto; overflow-y: auto; border-top: 1px solid var(--border); }
-.ask-bar__head { display: flex; flex: none; align-items: center; gap: var(--space-2); color: var(--muted-foreground); font-size: var(--font-size-sm); }
+.ask-bar__panel { display: flex; min-height: 0; box-sizing: border-box; flex-direction: column; gap: var(--space-3); color: var(--foreground); font-size: var(--ui-font-size); }
+.ask-bar__suggestions { min-height: 0; flex: 0 1 auto; overflow-y: auto; }
+.ask-bar__head { display: flex; flex: none; align-items: center; gap: var(--space-2); margin-bottom: calc(-1 * var(--space-1)); padding: 0 var(--space-1) 0 var(--space-2-5); color: var(--muted-foreground); font-size: var(--font-size-sm); }
 .ask-bar__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ask-bar__head .card-iconbtn { width: 26px; height: 26px; margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) 0; }
-.ask-bar__scroll { min-height: 0; flex: 0 1 auto; overflow-y: auto; overscroll-behavior: contain; }
+.ask-bar__scroll { min-height: 0; flex: 0 1 auto; box-sizing: border-box; padding: var(--card-pad-y) var(--space-3-5); border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); overflow-y: auto; overscroll-behavior: contain; }
 .ask-bar__log { display: flex; flex-direction: column; gap: var(--space-4); }
-.ask-bar__actions { display: flex; flex: none; flex-wrap: wrap; gap: var(--space-2); }
-.ask-bar__open {
-  display: inline-flex;
-  height: 32px;
-  align-items: center;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--input);
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: var(--ui-font-size);
-  font-weight: var(--font-weight-medium);
-  cursor: pointer;
-}
-.ask-bar__open:hover { background: var(--accent); }
-/* The follow-up box is one line too: the words, then the mic and Send at its right end. */
-.ask-bar__reply { flex: none; }
-.ask-bar__reply .agt-compose { display: flex; align-items: center; max-width: none; border-radius: var(--radius-lg); background: var(--background); }
-.ask-bar__reply :is(.agt-compose__input, .agt-compose__highlights) { padding: var(--space-2) var(--space-3); }
-.ask-bar__reply .agt-compose__row { flex: none; padding: 0 var(--space-1-5) 0 0; }
-.ask-bar__reply .agt-send.is-label { width: 28px; height: 28px; }
-/* In the bar the shared composer is a row: the mark and chips, the words, then the mic and Ask. */
-.ask-bar__field { position: relative; anchor-name: --ask-field; }
-.ask-bar__field .agt-compose { display: flex; min-width: 0; flex: 1; align-items: center; gap: var(--space-2); max-width: none; margin: 0; border: 0; background: transparent; }
-/* Long words wrap, and the field grows with them up to six lines. */
-.ask-bar__field :is(.agt-compose__input, .agt-compose__highlights) { max-height: 120px; padding: 0; line-height: 20px; scrollbar-gutter: auto; }
-.ask-bar__field .agt-compose__row { padding: 0; gap: var(--space-0-5); }
-.ask-bar__field .card-iconbtn { width: 26px; height: 26px; flex: none; }
-.ask-bar__field .agt-send.is-label { width: 24px; height: 24px; }
-/* Words spoken into the bar show under its field, over the page; fixed, so the island's edge doesn't cut them off. */
-.ask-bar__field .agt-dictation { position: fixed; top: calc(anchor(--ask-field bottom) + var(--space-2)); right: anchor(--ask-field right); left: anchor(--ask-field left); margin: 0;
-  border: 1px solid var(--border); background: var(--popover); box-shadow: var(--shadow-lg); }
-.ask-bar__foot { flex: none; color: var(--muted-foreground); font-size: var(--font-size-sm); }
-.ask-bar .assistant-waiting-line, .ask-bar .assistant-error { flex: none; margin: 0; }
+.ask-bar .assistant-waiting-line, .ask-bar .assistant-error { flex: none; margin: 0; padding: 0 var(--space-2-5); }
 /* The tasks beside the bar: at work, waiting on the user in amber, or ended with a report not read yet, which a dot marks. */
 .task-pills { position: relative; display: flex; height: 32px; align-items: center; gap: var(--space-1-5); }
 /* With no pills, the dock's gap would come off the room the bar's row leaves it. */

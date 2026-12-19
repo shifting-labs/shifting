@@ -67,7 +67,7 @@
 
 /* ── Composer picker ── */
 /* Opens rightward from its chip, as the provider picker beside it does. */
-:root .agt-picker__card.agt-mcp-picker { right: auto; left: 0; width: 380px; max-width: calc(100vw - 48px); max-height: 360px; padding: var(--space-1); border-radius: var(--radius-md); box-shadow: var(--shadow-md); overflow: auto; }
+:root .agt-picker__card.agt-mcp-picker { --list-width: 380px; max-width: calc(100vw - 48px); max-height: 360px; padding: var(--space-1); border-radius: var(--radius-md); box-shadow: var(--shadow-md); overflow: auto; }
 .agt-mcp-group { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1-5) var(--space-2); color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; }
 .agt-mcp-account { color: var(--foreground); }
 .agt-mcp-grow { flex: 1; min-width: 0; }

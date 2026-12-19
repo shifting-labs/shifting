@@ -292,19 +292,19 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     assert(editor !== null && editor.value === 'Keep this pending review' && submit.disabled,
       'Editing must start with the saved body and block submission of the old text');
     changeInput(editor, 'Discard this edit'); await settle();
-    [...card.querySelectorAll<HTMLButtonElement>('.pull-diff-review footer button')].find(button => button.textContent === 'Cancel')?.click(); await settle();
+    [...card.querySelectorAll<HTMLButtonElement>('.pull-diff-review button')].find(button => button.textContent === 'Cancel')?.click(); await settle();
     assert(card.textContent?.includes('Keep this pending review') && !submit.disabled, 'Cancel must keep the original comment');
     edit.click(); await settle();
     editor = card.querySelector<HTMLTextAreaElement>('[aria-label="Edit pending review comment"]');
     assert(editor !== null, 'The comment editor must reopen');
     changeInput(editor, ' \n '); await settle();
-    assert(card.querySelector<HTMLButtonElement>('.is-primary')?.disabled, 'Blank comment edits cannot be saved');
+    assert(card.querySelector<HTMLButtonElement>('[data-variant="default"]')?.disabled, 'Blank comment edits cannot be saved');
     const editedBody = 'Updated pending review\n\n```suggestion\ntry (writer) { finish(); }\n```';
     changeInput(editor, editedBody); await settle();
-    card.querySelector<HTMLButtonElement>('[role="tab"]:last-child')?.click(); await settle();
+    card.querySelector<HTMLButtonElement>('[aria-label="Preview"]')?.click(); await settle();
     assert(card.querySelector('.pull-diff-review__preview')?.textContent?.includes('try (writer) { finish(); }'),
       'Preview must preserve suggestion blocks');
-    card.querySelector<HTMLButtonElement>('.is-primary')?.click(); await settle();
+    card.querySelector<HTMLButtonElement>('[data-variant="default"]')?.click(); await settle();
     assert(card.querySelector('textarea') === null && card.textContent?.includes('Updated pending review') && !submit.disabled,
       'Save must update the pending card without leaving the sheet');
     assert(submissions.length === 0, 'Opening and staging review comments must not publish them');
@@ -408,18 +408,18 @@ export async function runDraftCommentEdit(): Promise<string> {
     button('.pr-review-sheet__edit').click(); await settle();
     const input = host.querySelector<HTMLTextAreaElement>('[aria-label="Edit pending review comment"]');
     assert(input !== null && input.value === draft.items[0].body, 'Saved draft comments must open in the same editor');
-    button('.pull-diff-review .pr-better-words').click(); await settle();
+    button('.pr-review-sheet__pending .pr-better-words').click(); await settle();
     assert(input.value === 'Edited finding' && edits.length === 0, 'Better words must update only the editor until Save');
     button('[aria-label="Close review dialog"]').click(); await settle();
     assert(!closed && input.value === 'Edited finding', 'Closing must not silently discard an active comment edit');
-    button('.pull-diff-review .is-primary').click(); await settle();
+    button('.pr-review-sheet__pending .pull-diff-review [data-variant="default"]').click(); await settle();
     assert(input.disabled && button('.pr-review-sheet__footer .is-primary').disabled && Number(edits.length) === 1,
       'Saving must block duplicate edits and review submission');
     finishSave(); await settle();
     assert(!input.disabled && input.value === 'Edited finding' && host.querySelector('[role="alert"]')?.textContent === saveError,
       'A failed save must retain editable text and show the error');
     saveError = null;
-    button('.pull-diff-review .is-primary').click(); await settle();
+    button('.pr-review-sheet__pending .pull-diff-review [data-variant="default"]').click(); await settle();
     finishSave(); await settle();
     assert(host.querySelector('[aria-label="Edit pending review comment"]') === null
       && host.querySelector('.pr-review-sheet__pending')?.textContent?.includes('Edited finding') && published === 0,
@@ -732,12 +732,12 @@ export async function runReviewBodyPreview(): Promise<string> {
     const editor = fixtureElement<HTMLTextAreaElement>('textarea[aria-label="Review comment"]', host);
     changeInput(editor, '> quoted\n\nIs there a **real** use case?'); await settle();
     textButton('Preview', host).click(); await settle();
-    const preview = fixtureElement('.pr-review-sheet__preview', host);
+    const preview = fixtureElement('.pr-review-sheet .pull-diff-review__preview', host);
     assert(editor.hidden && preview.querySelector('blockquote')?.textContent?.trim() === 'quoted'
       && preview.querySelector('strong')?.textContent === 'real', 'Preview must render the review text as Markdown');
-    textButton('Write', host).click(); await settle();
-    assert(!editor.hidden && host.querySelector('.pr-review-sheet__preview') === null && editor.value.startsWith('> quoted'),
-      'Write must bring back the same text');
+    textButton('Preview', host).click(); await settle();
+    assert(!editor.hidden && host.querySelector('.pr-review-sheet .pull-diff-review__preview') === null && editor.value.startsWith('> quoted'),
+      'Preview again must bring back the same text');
     return 'Review text previews as Markdown';
   }
   finally {

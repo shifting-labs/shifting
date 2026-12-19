@@ -12,9 +12,10 @@
  * limitations under the License.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
-import { ArrowUp, CircleCheck, Globe, History, LoaderCircle, MessageCircleQuestion, Search, Sparkle, SquarePen, TriangleAlert } from 'lucide-react';
+import { CircleCheck, Globe, History, LoaderCircle, MessageCircleQuestion, Search, Sparkle, SquarePen, TriangleAlert } from 'lucide-react';
 import { relativeTime } from '@shifting/ui/relativeTime';
-import Composer from '../Composer';
+import RoleModel from '../agents/RoleModel';
+import Composer, { StopButton } from '../Composer';
 import { useRunningTasks } from '../agents/RunningTasks';
 import type { RunningTask } from '../agents/runningTaskModel';
 import { IconButton } from '../cards/Card';
@@ -63,6 +64,8 @@ function ConversationPage({ id, notices, chatEnabled }: { id: string; notices: A
   const waiting = notices.filter(notice => !answered.has(notice.id));
   const title = conversations.find(each => each.id === id)?.title ?? items.find(item => item.kind === 'USER')?.text ?? 'New conversation';
   const started = startedTasks(items);
+  // The first words start the conversation; the rest answer it.
+  const shape = items.length === 0 ? 'fat' : 'thin';
 
   useEffect(() => input.current?.focus(), []);
   useEffect(() => setAnswered(current => {
@@ -113,16 +116,13 @@ function ConversationPage({ id, notices, chatEnabled }: { id: string; notices: A
           </div>
           <div className="assistant-page__foot">
             {chatEnabled ? (
-              <Composer inputRef={input} aria-label="Reply to the Assistant" placeholder={items.length === 0 ? 'Ask or start a task' : 'Reply or ask a follow-up'} value={draft} maxLength={16 * 1024} busy={sending}
+              <Composer variant={shape} inputRef={input} aria-label="Reply to the Assistant" placeholder={items.length === 0 ? 'Ask a question, or say what needs doing' : 'Reply or ask a follow-up'}
+                value={draft} maxLength={16 * 1024} busy={sending}
                 onChange={event => setDraft(event.target.value)} onSubmit={submit} submitEnabled={draft.trim() !== '' && !sending} showSubmit={!running || draft.trim() !== ''}
                 submitLabel={busy ? 'Send after the current reply' : 'Send to the Assistant'} submitTitle={busy ? 'Answers after the current reply (Enter)' : 'Send (Enter)'}
-                submitContent={<ArrowUp size={16} aria-hidden="true" />}
                 notice={(error ?? failure) !== null && <p className="assistant-error" role="alert">{error ?? failure}</p>}
-                trailingActions={running && draft.trim() === '' && (
-                  <button type="button" className="agt-send is-stop" aria-label="Stop this reply" title="Stop this reply" onClick={stop}>
-                    <span className="agt-stop-square" aria-hidden="true" />
-                  </button>
-                )} />
+                trailingActions={running && draft.trim() === '' && <StopButton variant={shape} label="Stop this reply" onStop={stop} />}
+                end={<RoleModel type="DEVELOPMENT" />} />
             ) : <p className="assistant-page__off">Turn on the Assistant in <a href={settingsRoute('features')}>Settings</a> to reply here.</p>}
           </div>
         </section>

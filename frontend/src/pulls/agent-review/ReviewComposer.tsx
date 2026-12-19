@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useRef, useState, type ReactNode } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import type { SuggestionBase } from '../MarkdownBody';
@@ -59,7 +60,7 @@ export default function ReviewComposer({
   allowEmpty?: boolean;
   /** Takes the Cancel button's place; Escape still cancels. */
   secondary?: ReactNode;
-  /** Sits before the buttons, such as Resolve's Remember checkbox. */
+  /** Sits after the buttons, such as Resolve's Remember checkbox. */
   extra?: ReactNode;
   onChange: (value: string) => void;
   /** The host closes or clears on success and presents errors; keep its draft until this settles. */
@@ -101,22 +102,20 @@ export default function ReviewComposer({
       repository={repository}
       suggestion={suggestion}
       isPrivate={outgoing === null}
-      note={outgoing !== null && outgoing !== '' && <p className="pull-diff-review__nothing agr-composer__outgoing">{outgoing}</p>}
+      destination={outgoing || undefined}
       statusMessage={disabledReason}
       busy={busy}
       autoFocus={autoFocus}
       onSubmit={() => { void submit(); }}
       onCancel={() => { if (!inFlight.current) onCancel(); }}>
-      {outgoing !== null && <BetterWordsButton text={value} textareaRef={textareaRef} repository={repository} workspaceId={workspaceId}
-        disabled={busy || preview} onError={failure => setRewriteError(failure === null ? null : errorMessage(failure))} />}
-      {extra}
+      <Button size="sm" type="button" disabled={!ready} title={disabledReason ?? waitingReason ?? undefined} onClick={() => { void submit(); }}>{primaryLabel}</Button>
       {waitingReason !== null && <span className="agr-composer__waiting" role="status" aria-label={waitingReason} title={waitingReason}>
         <span className="sh-spinner is-spinning"><LoaderCircle className="pr-task-spinner" size={14} aria-hidden="true" /></span>
       </span>}
-      {secondary ?? <button type="button" disabled={busy} onClick={onCancel}>Cancel</button>}
-      <button type="button" className="is-primary" disabled={!ready} title={disabledReason ?? waitingReason ?? undefined} onClick={() => { void submit(); }}>
-        {primaryLabel}
-      </button>
+      {secondary ?? <Button variant="ghost" size="sm" type="button" disabled={busy} onClick={onCancel}>Cancel</Button>}
+      {extra}
+      {outgoing !== null && <BetterWordsButton text={value} textareaRef={textareaRef} repository={repository} workspaceId={workspaceId}
+        disabled={busy || preview} onError={failure => setRewriteError(failure === null ? null : errorMessage(failure))} />}
     </MarkdownEditor>
   );
 }

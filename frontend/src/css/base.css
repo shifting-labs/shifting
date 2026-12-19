@@ -1077,7 +1077,7 @@ input, textarea, select { accent-color: var(--primary); }
 dialog:not([open]) { display: none; }
 
 /* The app's shared fields, as Slate draws its Input, Textarea and Select. */
-:root :is(.sh-input, .setw-input, .jira-field, .sm-input, .modal__search, .onboarding__input, .mem-select, .mw-select) {
+:root :is(.sh-input, .setw-input, .jira-field, .modal__search, .onboarding__input, .mem-select, .mw-select) {
   border: 1px solid var(--input);
   border-radius: var(--control-radius);
   background-color: var(--control);
@@ -1085,7 +1085,7 @@ dialog:not([open]) { display: none; }
 }
 /* Slate's focused field: its border and a halo. A field inside a frame of its own turns this off. */
 :is(input:not([type='checkbox'], [type='radio'], [type='range']), textarea, select):focus-visible { border-color: var(--ring); outline: var(--field-focus-halo) solid color-mix(in oklab, var(--ring) 50%, transparent); outline-offset: 0; }
-:root :is(.jira-composer textarea, .jira-reply-form textarea, .jira-people__input input, .jira-labels-input input, .gw-people input, .ask-search input,
+:root :is(.jira-people__input input, .jira-labels-input input, .gw-people input, .ask-search input,
   .assistant-page__search > input, .find-bar__input, .cal-sheet__text, .cmt-search input, .epic-view__new > input, .goal-search__field input,
   .pr-people-picker input, .rc-search > input, .sgs-find input, .cir-search input, .cir-tokens > input):focus-visible { outline: none; }
 :root :is(input, textarea, select)[aria-invalid='true'] { border-color: var(--destructive); outline-color: color-mix(in oklab, var(--destructive) 20%, transparent); }

@@ -14,8 +14,8 @@
 import { readPullRequestViewer, usePullRequestBridge, useHostingPresentation, useProviderName } from './PullRequestWorkspace';
 import { Button, Prose, Separator, StateBadge, Timeline as EventRail, TimelineCode, TimelineCommits, TimelineItem as EventItem, TimelineQuote, WorkLineage, type TimelineTone,
   type WorkLineageNode } from '@shifting/ui/slate';
-import { Bot, Check, CircleCheck, CircleDot, Copy, Ellipsis, ExternalLink, Eye, FileDiff, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed,
-  GitPullRequestDraft, Link, LoaderCircle, MessageSquare, Milestone, Pencil, Quote, Sparkle, Tag, UserRound } from 'lucide-react';
+import { CircleX, MessageSquare, Reply, Bot, Check, CircleCheck, CircleDot, Copy, Ellipsis, ExternalLink, Eye, FileDiff, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed,
+  GitPullRequestDraft, Link, LoaderCircle, Milestone, Pencil, Quote, Sparkle, Tag, UserRound } from 'lucide-react';
 import Toast from '../Toast';
 import { errorMessage } from '../errorMessage';
 import { useAsyncAction } from '../useAsyncAction';
@@ -53,7 +53,7 @@ import type { LocalReviewThreadDto, LocalReviewThreads } from './local-review/ty
 import MergeQueueRemoval from './MergeQueueRemoval';
 import MarkdownBody, { GitHubReferenceLink, linkIssueNumbers, loadPreview, referenceCardItem, toggleMarkdownTask, type SuggestionBase } from './MarkdownBody';
 import type { ReferenceCardItem } from '../ReferenceCard';
-import MarkdownEditor, { MarkdownTabs } from './MarkdownEditor';
+import MarkdownEditor, { MarkdownComposer } from './MarkdownEditor';
 import { displayActor } from './model';
 import type { ConflictFixTarget } from './ConflictFix';
 import MergeBox, { isQueued } from './MergeBox';
@@ -578,12 +578,11 @@ function DescriptionCard({ pr, detail, onDetailUpdate, onQuote }: {
         <MarkdownEditor className="pr-description-editor" ariaLabel="Pull request description"
           value={draft} onChange={setDraft} repository={detail.repo} busy={saving} autoFocus
           onSubmit={() => { void saveEdit(); }}>
-          <button type="button" disabled={saving} onClick={() => {
+          <Button size="sm" type="button" disabled={saving || draft === body} onClick={() => { void saveEdit(); }}>Save</Button>
+          <Button variant="ghost" size="sm" type="button" disabled={saving} onClick={() => {
             setEditing(false);
             setError(null);
-          }}>Cancel</button>
-          <button className="is-primary" type="button" disabled={saving || draft === body}
-            onClick={() => { void saveEdit(); }}>Save</button>
+          }}>Cancel</Button>
         </MarkdownEditor>
       ) : (
         <Prose className="px-4 py-(--card-pad-y)">
@@ -1076,15 +1075,15 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
           <span className="pr-thread-draft__badge">Draft · not posted</span>
           <span>Written by the agent from your private thread. Edit it before you post.</span>
         </div>}
-        note={drafted && <span className="pr-thread-draft__note">Posts as you</span>}>
+        destination={drafted ? 'Posts as you' : undefined}>
+        <Button size="sm" type="button" disabled={busy || !body.trim()} onClick={() => { void submit(); }}>
+          <Reply aria-hidden="true" />{drafted ? posting ? 'Commenting…' : 'Comment' : posting ? 'Replying…' : 'Reply'}</Button>
+        {pending && pr.state?.toLowerCase() === 'open' && <Button variant="ghost" size="sm" type="button" disabled={busy || !body.trim()}
+          onClick={() => { void staging.run(addToReview); }}><FileDiff aria-hidden="true" />Add to review</Button>}
+        <Button variant="ghost" size="sm" type="button" disabled={busy} onClick={discard}>{drafted ? 'Discard' : 'Cancel'}</Button>
         <BetterWordsButton text={body} textareaRef={textareaRef} repository={pr.repo} workspaceId={workspaceId}
           disabled={preview || busy}
           onError={failure => setError(failure === null ? '' : errorMessage(failure))} />
-        <button type="button" disabled={busy} onClick={discard}>{drafted ? 'Discard' : 'Cancel'}</button>
-        {pending && pr.state?.toLowerCase() === 'open' && <button type="button" disabled={busy || !body.trim()}
-          onClick={() => { void staging.run(addToReview); }}>Add to review</button>}
-        <button className="is-primary" type="button" disabled={busy || !body.trim()}
-          onClick={() => { void submit(); }}>{drafted ? posting ? 'Commenting…' : 'Comment' : posting ? 'Replying…' : 'Reply'}</button>
       </MarkdownEditor>
     </footer>
   ) : (
@@ -1235,9 +1234,8 @@ export function CommentEditor({ pr, target, commentId, body, draft, suggestion, 
     <MarkdownEditor value={draft} onChange={onDraftChange} repository={pr.repo} suggestion={suggestion}
       textareaRef={textareaRef} autoFocus ariaLabel="Edit comment" preview={preview} onPreviewChange={setPreview}
       busy={saving} error={error} onSubmit={() => { void save(); }}>
-      <button type="button" disabled={saving} onClick={onClose}>Cancel</button>
-      <button className="is-primary" type="button" disabled={!canSave}
-        onClick={() => { void save(); }}>{saving ? 'Updating…' : 'Update comment'}</button>
+      <Button size="sm" type="button" disabled={!canSave} onClick={() => { void save(); }}>{saving ? 'Updating…' : 'Update comment'}</Button>
+      <Button variant="ghost" size="sm" type="button" disabled={saving} onClick={onClose}>Cancel</Button>
     </MarkdownEditor>
   );
 }
@@ -1496,15 +1494,13 @@ export function DiscussionComposer({
   };
   return (
     <section className="pr-composer">
-      <header>
-        <MarkdownTabs preview={preview} textarea={textareaRef} onChange={next => {
+      <MarkdownComposer value={body} repository={repository} preview={preview} textareaRef={textareaRef} onChange={setBody} busy={posting || closing}
+        onPreviewChange={next => {
           setPreview(next);
           if (next) { mentions.dismiss(); command.dismiss(); }
-        }} />
-      </header>
-      {preview && <MarkdownBody body={body || 'Nothing to preview.'} repository={repository} />}
-      <div className="pr-composer__input" hidden={preview}>
-          <textarea ref={textareaRef} value={body} placeholder="Add a comment" rows={7}
+        }}
+        field={<div className="pr-composer__input" hidden={preview}>
+          <textarea ref={textareaRef} className="agt-compose__input" value={body} aria-label="Add a comment" placeholder={pullRequestNumber === undefined ? 'Add a comment' : `Comment on #${pullRequestNumber}`} rows={1}
             disabled={posting || closing}
             {...command.inputProps}
             {...(mentions.open ? mentions.inputProps : {})}
@@ -1526,20 +1522,17 @@ export function DiscussionComposer({
             }} />
           {command.suggestion}
           {mentions.list}
-        </div>
-      {error && <span className="pr-composer__error" role="alert">{error}</span>}
-      <footer>
+        </div>}
+        notice={error && <span className="pr-composer__error" role="alert">{error}</span>}>
+        <Button size="sm" type="button" title="Comment (⌘Enter)" disabled={posting || closing || command.loading || !body.trim()} onClick={post}>
+          <MessageSquare aria-hidden="true" />{posting ? 'Posting…' : 'Comment'}</Button>
+        {onClose && <Button variant="ghost" size="sm" type="button" className="pr-composer__close" disabled={posting || closing || command.loading}
+          onClick={() => { void close(); }}><CircleX aria-hidden="true" />{closing ? 'Closing…' : body.trim() ? 'Close with comment' : closeLabel}</Button>}
         {betterWords && <BetterWordsButton key={draftRevision} text={body} textareaRef={textareaRef}
           repository={repository} workspaceId={workspaceId}
           disabled={preview || posting || closing || command.loading}
           onError={failure => setError(failure === null ? null : errorMessage(failure))} />}
-        {onClose && <button className="pr-composer__close" type="button" disabled={posting || closing || command.loading}
-          onClick={() => { void close(); }}>{closing ? 'Closing…' : body.trim() ? 'Close with comment' : closeLabel}</button>}
-        <button type="button" disabled={posting || closing || command.loading || !body.trim()}
-          onClick={post}>
-          {posting ? 'Posting…' : 'Comment'}
-        </button>
-      </footer>
+      </MarkdownComposer>
     </section>
   );
 }

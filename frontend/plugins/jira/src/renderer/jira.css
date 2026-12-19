@@ -240,17 +240,6 @@ textarea.jira-field { width: 100%; height: auto; min-height: calc(4lh + 14px); m
 
 /* Comments: the composer, then threads with replies on a rail under their root's text. */
 .jira-comments h3 { display: flex; align-items: center; }
-/* The box resizes, not the textarea, so the grip sits in its corner beside Send. */
-.jira-composer { display: flex; flex-direction: column; gap: var(--space-2-5); box-sizing: border-box; min-height: 122px; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; resize: vertical; }
-.jira-composer:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }
-.jira-composer textarea { flex: 1; align-self: stretch; min-width: 0; padding: var(--space-0-5) 0; border: 0; outline: none; background: transparent; color: var(--foreground); font: inherit; font-size: var(--ui-font-size); line-height: 1.5; resize: none; field-sizing: content; min-height: 5lh; max-height: 50vh; }
-.jira-composer .jira-btn { height: 26px; margin-right: var(--space-2-5); }
-.jira-composer__foot { display: flex; align-items: center; gap: var(--space-2); }
-.jira-comments .pr-better-words { flex: none; height: 26px; margin-right: auto; padding: 0 var(--space-2-5); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--fill); color: var(--merged-text); font: inherit; font-size: var(--font-size-sm); font-weight: 500; cursor: pointer; }
-.jira-comments .pr-better-words:hover:not(:disabled) { background: var(--fill); }
-.jira-comments .pr-better-words:disabled { opacity: 0.5; cursor: default; }
-.jira-comments .pr-better-words.is-discard { background: var(--destructive-subtle); color: var(--destructive); }
-.jira-kbd { flex: none; padding-bottom: var(--space-1); color: var(--muted-foreground); font-size: var(--font-size-sm); }
 .jira-threads { display: flex; flex-direction: column; gap: var(--space-4); margin-top: var(--space-4); }
 .jira-comments > .jira-notice, .jira-comments > .jira-muted { margin: var(--space-4) 0 0; }
 .jira-comment { display: flex; gap: var(--space-2-5); min-width: 0; }
@@ -266,12 +255,9 @@ textarea.jira-field { width: 100%; height: auto; min-height: calc(4lh + 14px); m
 /* A reply lines up with its root's text: the 28px avatar and the 10px gap after it. */
 .jira-comment-replies { padding-left: calc(var(--space-7) + var(--space-2-5)); }
 .jira-comment-replies > .jira-comment { margin-top: var(--space-3); padding-left: var(--space-3); border-left: 2px solid var(--border); }
-.jira-reply-form { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2-5) 0 0; padding: var(--space-2) var(--space-2-5); border: 1px solid var(--foreground); border-radius: var(--radius-md); background: var(--card); box-shadow: 0 0 0 3px var(--border); animation: jira-fade 0.15s; }
-.jira-reply-form textarea { min-height: 3lh; max-height: 50vh; padding: 0; border: 0; outline: none; background: transparent; color: var(--foreground); font: inherit; font-size: var(--ui-font-size); line-height: 1.5; resize: vertical; field-sizing: content; }
-.jira-reply-form__foot { display: flex; align-items: center; gap: var(--space-2); }
-/* In flow under the box: the composer clips anything that floats out of it. */
-.jira-mentions { max-height: 232px; padding-top: var(--space-1); border-top: 1px solid var(--border); overflow: auto; }
-.jira-reply-form__foot .jira-btn { height: 26px; }
+/* In flow under the words, inside their box. */
+.jira-reply-form { margin: var(--space-2-5) 0 0; animation: jira-fade 0.15s; }
+.jira-mentions { max-height: 232px; padding: var(--space-1); border-top: 1px solid var(--border); overflow: auto; }
 
 /* The fields rail. */
 .jira-side { flex: none; display: flex; flex-direction: column; gap: var(--space-4); width: 320px; padding: var(--space-4) var(--space-5); border-left: 1px solid var(--border); box-sizing: border-box; background: var(--fill); overflow: auto; overscroll-behavior: contain; }

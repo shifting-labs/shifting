@@ -13,11 +13,12 @@
  */
 import { Button } from '@shifting/ui/slate';
 import {
-  Check, ChevronDown, ChevronRight, ChevronUp, CircleAlert, CircleHelp, Clock, Eye, GitCommitHorizontal, MessageSquare, PanelLeft, Pause, Pencil, Play, RefreshCw, Search, Square, X,
+  ArrowUpRight, Check, ChevronDown, ChevronRight, ChevronUp, CircleAlert, CircleHelp, Clock, Eye, GitCommitHorizontal, MessageSquare, PanelLeft, Pause, Pencil, Play, RefreshCw, Search, Square, X,
   type LucideIcon,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
+import { ThinComposer } from '../../Composer';
 import AddRepoModal from '../../AddRepoModal';
 import { ConfirmDialog } from '../../ConfirmDialog';
 import { PendingApprovalCard } from '../../agents/AgentConversation';
@@ -966,22 +967,20 @@ export default function AgentReviewTab({
               <div className="sm-panel__head"><span className="sm-label">Ask the reviewer</span><span className="sm-dim sm-small">whole review</span><span className="sm-gap" />{closePanel}</div>
               <div className="sm-panel__body">
                 <ReviewThread review={review} messages={askMessages} viewerLogin={viewer?.login ?? ''} viewerAvatarUrl={viewer?.avatarUrl ?? null} />
-                <textarea className="sm-input" rows={askMessages.length === 0 ? 3 : 1} value={askText} disabled={!canAsk} placeholder="Ask about the whole review"
+                <ThinComposer field={<textarea className="agt-compose__input" rows={1} value={askText} disabled={!canAsk} placeholder="Ask about the whole review"
                   aria-label="Ask the reviewer about the whole review" onChange={event => setAskText(event.target.value)}
                   onKeyDown={event => {
                     if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
                     event.preventDefault();
                     // The key sends what the button would, and like the button not while another request is out.
                     if (canAsk && !busy) void askWhole();
-                  }} />
-                <div className="sm-panel__foot">
-                  <Button variant="outline" size="sm" type="button" className="sm-btn" disabled={!canAsk || busy || askText.trim() === ''}
+                  }} />}
+                  end={onOpenWorkspace !== undefined && <button type="button" className="agt-compose__chip" onClick={onOpenWorkspace}>Reviewer’s conversation
+                    <ArrowUpRight size={16} aria-hidden="true" /></button>}>
+                  <Button size="sm" type="button" disabled={!canAsk || busy || askText.trim() === ''}
                     title={review.state === 'CLOSED' ? 'This review has ended' : askQueues(review) ? 'The reviewer is busy. Your question queues.' : undefined}
-                    onClick={() => { void askWhole(); }}>{askQueues(review) ? 'Queue question' : 'Ask'}</Button>
-                  <span className="sm-gap" />
-                  {onOpenWorkspace !== undefined && <button type="button" className="sm-tl is-quiet" onClick={onOpenWorkspace}>
-                    <MessageSquare size={12} aria-hidden="true" />Reviewer’s conversation</button>}
-                </div>
+                    onClick={() => { void askWhole(); }}><MessageSquare aria-hidden="true" />{askQueues(review) ? 'Queue question' : 'Ask'}</Button>
+                </ThinComposer>
               </div>
             </section>}
 

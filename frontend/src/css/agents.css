@@ -62,33 +62,12 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1-5);
-  margin-bottom: var(--space-2-5);
-}
-
-.agt-repo-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  min-width: 0;
-  max-width: min(100%, 240px);
-  min-height: var(--control-height-sm);
-  margin-right: var(--space-2);
-  font: var(--action-font);
-}
-
-.agt-repo-chip__name {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
 }
 
 .agt-dock .agt-compose-dock {
   padding: 0;
-}
-
-.agt-dock .agt-compose {
-  box-shadow: var(--shadow-sm);
 }
 
 .agt-row-meta {
@@ -391,74 +370,6 @@
   color: var(--muted-foreground);
 }
 
-.agt-compose {
-  position: relative;
-  width: 100%;
-  box-sizing: border-box;
-  max-width: 760px;
-  margin: 0 auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--card);
-}
-
-.agt-compose__field {
-  position: relative;
-  display: grid;
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-}
-
-.agt-compose__highlights,
-.agt-compose__input {
-  display: block;
-  width: 100%;
-  box-sizing: border-box;
-  border: 0;
-  outline: none;
-  background: transparent;
-  font: inherit;
-  font-size: var(--ui-font-size);
-  color: var(--foreground);
-  padding: var(--space-3) var(--space-3-5) var(--space-1);
-  resize: none;
-  scrollbar-gutter: stable;
-  /* Wrap onto new lines and grow with the draft, up to a cap that keeps the transcript visible. */
-  field-sizing: content;
-  max-height: 40vh;
-}
-
-/* Keep native editing and selection while the mirror colors individual keywords. */
-.agt-compose__highlights {
-  position: absolute;
-  inset: 0;
-  max-height: none;
-  overflow: hidden;
-  white-space: pre-wrap;
-  overflow-wrap: break-word;
-  pointer-events: none;
-  visibility: hidden;
-}
-
-.agt-compose__field.has-keywords .agt-compose__highlights { visibility: visible; }
-.agt-compose__field.has-keywords .agt-compose__input { -webkit-text-fill-color: transparent; }
-.agt-compose__field.has-keywords .agt-compose__input::selection { -webkit-text-fill-color: var(--foreground); }
-.agt-compose__input { caret-color: var(--foreground); }
-.agt-compose__keyword { color: var(--merged-text); }
-
-.agt-compose__input::placeholder { color: var(--muted-foreground); }
-:root .agt-compose__input:focus-visible { outline: none; }
-
-.agt-compose__row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  padding: var(--space-2) var(--space-2-5) var(--space-2-5);
-}
-
-.agt-compose__row > .agt-send:only-child { margin-left: auto; }
-
 /* Dictation's live words sit above the draft; only the finished text enters it. */
 .agt-dictation {
   display: flex;
@@ -606,65 +517,6 @@
   font-size: var(--font-size-sm);
 }
 
-.agt-compose.is-new-task {
-  display: flex;
-  min-height: 112px;
-  flex-direction: column;
-  border-color: var(--border);
-  border-radius: var(--radius-xl);
-}
-
-.agt-compose:focus-within {
-  border-color: var(--ring);
-}
-
-.agt-compose.is-new-task .agt-compose__row {
-  margin-top: auto;
-  flex-wrap: wrap;
-  row-gap: var(--space-1);
-}
-
-.agt-compose.is-new-task .agt-picker,
-.agt-compose.is-new-task .agt-auto { position: static; }
-
-.agt-compose.is-new-task .agt-picker:has(.agt-picker__chip) { margin-left: auto; }
-
-.agt-compose.is-new-task .agt-compose__highlights,
-.agt-compose.is-new-task .agt-compose__input {
-  font-size: var(--ui-font-size);
-  font-weight: 400;
-}
-
-.agt-compose__chip,
-.agt-picker__chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-height: var(--control-height-sm);
-  border: 0;
-  border-radius: var(--control-radius);
-  background: none;
-  padding: 0 var(--space-1);
-  font: var(--control-font);
-  color: var(--action-foreground);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.agt-picker__chip { color: var(--foreground); }
-
-:is(.agt-compose__chip, .agt-picker__chip, .agt-attach, .agt-fast-mode):enabled:is(:hover, [aria-expanded="true"]) {
-  background: var(--control-hover);
-  color: var(--foreground);
-}
-
-.agt-compose__chip:disabled,
-.agt-picker__chip:disabled {
-  color: var(--muted-foreground);
-  cursor: default;
-}
-
-.agt-compose__row button:focus-visible,
 :is(.agt-type-new, .agt-tab, .agt-type-tab, .agt-type-chip, .agt-type-tile, .agt-start):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
@@ -682,35 +534,30 @@
   flex: none;
 }
 
-.agt-fast-mode,
-.agt-attach {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--control-height-sm);
-  height: var(--control-height-sm);
-  border: 0;
-  border-radius: var(--control-radius);
-  background: none;
-  padding: 0;
-  color: var(--action-foreground);
-  cursor: pointer;
-}
-
-.agt-fast-mode[aria-pressed="true"] {
+.agt-compose__chip.agt-fast-mode[aria-pressed="true"] {
   color: var(--warning-text);
   background: var(--warning-subtle);
 }
 
-.agt-attach:disabled,
-.agt-fast-mode:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
 .agt-picker__effort {
   color: var(--muted-foreground);
+}
+
+/*
+ * In a composer a card opens over the row its button is in, starting at that button but never past the composer's edges, so a
+ * wrapped row or a narrow column cannot push it out of the pane.
+ */
+.agt-compose :is(.agt-picker, .agt-auto) { position: static; min-width: 0; }
+.agt-compose :is(.agt-picker, .agt-auto) > button[aria-expanded="true"] { anchor-name: --composer-list; }
+.agt-compose :is(.agt-picker__card, .agt-auto-card) {
+  --list-width: 300px;
+  right: auto;
+  left: max(0px, min(anchor(--composer-list left), 100% - var(--list-width)));
+  width: var(--list-width);
+  max-width: 100%;
+  max-height: min(360px, 50vh);
+  box-sizing: border-box;
+  overflow-y: auto;
 }
 
 .agt-picker__card {
@@ -749,11 +596,16 @@
   cursor: not-allowed;
 }
 
+.agt-repo-button > span { min-width: 0; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+.agt-compose .agt-add-card { --list-width: 240px; }
+:is(.agt-repo-card, .agt-add-card) .agt-picker__row { gap: var(--space-2-5); }
+
 .agt-provider-picker__card {
   right: auto;
   left: 0;
   width: 340px;
 }
+.agt-compose .agt-provider-picker__card { --list-width: 340px; }
 
 /* The gap keeps the current row's fill off the divider. */
 .agt-provider-picker__row + .agt-provider-picker__row {
@@ -850,127 +702,9 @@
   color: var(--muted-foreground);
 }
 
-.agt-send {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--control-height);
-  height: var(--control-height);
-  padding: 0;
-  flex: none;
-  border: 0;
-  border-radius: var(--control-radius);
-  background: var(--primary);
-  color: var(--primary-foreground);
-  font: var(--action-font);
-  cursor: pointer;
-}
-
-.agt-send.is-label {
-  width: auto;
-  padding: 0 var(--space-3);
-}
-
-.agt-send:not(.is-stop):enabled:hover,
-.agt-steer:enabled:hover {
-  background: color-mix(in oklab, var(--primary) 88%, var(--background));
-}
-
-.agt-send:disabled {
-  background: var(--fill);
-  color: var(--muted-foreground);
-  cursor: default;
-}
-
-.agt-send.is-stop:enabled {
-  background: var(--fill);
-  color: var(--foreground);
-}
-
-.agt-send.is-stop:enabled:hover {
-  background: var(--destructive-subtle);
-  color: var(--destructive);
-}
-
-.agt-stop-square {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
-  background: currentColor;
-}
-
 /* Inside the task screen the dock inherits the screen's padding. */
 .agt-compose-dock.is-task {
   padding: 0;
-}
-
-.agt-compose-dock.is-task .agt-compose {
-  border-radius: var(--radius-xl);
-}
-
-/* Anchor the menu to the card so running-turn controls cannot push it outside the pane. */
-.agt-compose-dock.is-task .agt-picker {
-  position: static;
-  flex: 0 1 auto;
-  min-width: 0;
-}
-
-/*
- * An auto margin, not a flex spacer, pushes the model picker right, because a growing spacer would take
- * half of the summary's space.
- */
-.agt-compose-dock.is-task .agt-picker:not(.agt-provider-picker) {
-  margin-left: auto;
-}
-
-.agt-compose-dock.is-task .agt-picker__chip {
-  min-width: 0;
-}
-
-.agt-compose-dock.is-task .agt-picker__chip .agt-picker__effort {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* Position floating controls against the full composer, even if their triggers wrap. */
-.agt-compose.is-new-task :is(.agt-picker__card, .agt-auto-card),
-.agt-compose-dock.is-task .agt-picker__card {
-  right: var(--space-2-5);
-  max-width: calc(100% - 20px);
-  max-height: min(360px, 50vh);
-  box-sizing: border-box;
-  overflow-y: auto;
-}
-
-.agt-compose.is-new-task :is(.agt-provider-picker__card, .agt-auto-card),
-:is(.agt-compose.is-new-task, .agt-compose-dock.is-task) .agt-picker__card.agt-mcp-picker {
-  left: var(--space-2-5);
-  right: auto;
-  max-width: calc(100% - 20px);
-}
-
-.agt-steer {
-  height: var(--control-height-sm);
-  padding: 0 var(--space-2-5);
-  border: 0;
-  border-radius: var(--control-radius);
-  background: var(--primary);
-  color: var(--primary-foreground);
-  font: var(--action-font);
-  cursor: pointer;
-}
-
-.agt-steer + .agt-compose__chip {
-  padding-inline: var(--space-2);
-  border: 1px solid var(--input);
-}
-
-.agt-steer:disabled {
-  background: var(--fill);
-  color: var(--muted-foreground);
-  cursor: default;
 }
 
 /*
@@ -2243,7 +1977,7 @@
   margin: 0 auto;
 }
 
-.agt-compose > .agt-drafts {
+.agt-compose__box > .agt-drafts {
   box-sizing: border-box;
   padding: var(--space-2-5) var(--space-2-5) var(--space-2);
 }
@@ -4108,36 +3842,13 @@ button.agt-disc-mark:hover {
   overflow: hidden;
 }
 
-.agt-disc-pop__body {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  width: auto;
-  margin: var(--space-2-5) var(--space-3) var(--space-3);
-}
-
-.agt-disc-pop__body .agt-compose__input { flex: 1; min-height: 62px; }
+.agt-disc-pop__body { width: auto; margin: var(--space-2-5) var(--space-3) var(--space-3); }
 
 .agt-disc-pop__refusal {
   flex: 1;
   min-width: 0;
   color: var(--destructive);
   font-size: var(--font-size-sm);
-}
-
-.agt-disc-pop__cancel {
-  flex: none;
-  min-height: 30px;
-  border-radius: var(--radius-md);
-  font: inherit;
-  font-size: var(--ui-font-size);
-  font-weight: var(--font-weight-medium);
-  cursor: pointer;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--disc-bd);
-  background: var(--disc-bg);
-  color: var(--disc-fg);
 }
 
 /* No global focus ring, so every control here carries its own. */
@@ -4364,8 +4075,7 @@ button.agt-disc-mark:hover {
 .agt-disc-card__actions { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); padding-left: var(--space-2-5); }
 .agt-disc-fail button,
 .agt-disc-card__reply,
-.agt-disc-card__done,
-.agt-disc-reply__cancel {
+.agt-disc-card__done {
   flex: none; min-height: 30px; padding: 0 var(--space-2-5); border: 1px solid var(--disc-bd); border-radius: var(--radius-md);
   background: var(--disc-bg); color: var(--disc-fg); font: inherit;
   font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); cursor: pointer;

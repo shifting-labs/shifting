@@ -212,7 +212,7 @@ export async function runComposer() {
         input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options })); await settle();
       };
       const option = () => view.host.querySelector<HTMLButtonElement>('[role="option"]');
-      const pill = view.host.querySelector<HTMLButtonElement>('.agt-dock__chips .agt-start');
+      const pill = view.host.querySelector<HTMLButtonElement>('[title="Add @backport to the composer"]');
       await type('@backp');
       if (surface === 'Other') {
         assert(option() === null && pill === null, 'Other composers have no backport shortcut or suggestion');
@@ -268,7 +268,7 @@ export async function runComposer() {
       for (const text of ['Explain @backp', '@backend', '@backport #1234', 'user@example.com']) {
         await type(text); assert(option() === null, 'Unrelated or completed text has no suggestion');
       }
-      assert(pill?.textContent === 'Backport', `${surface}: Backport pill sits next to repository`);
+      assert(pill?.textContent === 'Backport', `${surface}: Backport is a button in the composer`);
       const contribute = element<HTMLButtonElement>('[title="Add /contribute to the composer"]', view.host, `${surface}: Contribute shortcut exists`);
       await type('Improve error messages'); contribute.click(); await settle();
       assert(value() === '/contribute Improve error messages' && document.activeElement === input && caret() === 12 && view.sends.length === 0,
@@ -341,7 +341,7 @@ export async function runProviderChoice() {
       try {
         await settle();
         const input = host.querySelector<HTMLTextAreaElement>('textarea');
-        const pill = host.querySelector<HTMLButtonElement>('.agt-dock__chips .agt-start');
+        const pill = host.querySelector<HTMLButtonElement>('[title="Add @backport to the composer"]');
         assert(input !== null && !input.disabled && pill !== null && !pill.disabled, `${surface}/${mode}: drafting and Backport stay enabled`);
         pill.click(); await settle();
         assert(input.value === '@backport ' && document.activeElement === input, 'Backport fills and focuses before provider setup');
@@ -463,10 +463,11 @@ export async function runComposerSuggestions() {
         await physical.click(Math.round(boxes[0].x + boxes[0].width / 2), Math.round(boxes[0].y + boxes[0].height / 2));
         await settle();
         assert(opened.length === beforeOpen + 1 && opened.at(-1) === item(19).url, 'Pointer activation opens the selected issue or PR');
-        const preceding = [...view.host.querySelectorAll<HTMLButtonElement>('.agt-dock__chips .agt-start')].at(-1);
-        assert(preceding !== undefined, 'A shortcut precedes the composer in keyboard order');
-        preceding.focus();
+        const before = document.createElement('button');
+        field.before(before);
+        before.focus();
         await physical.key('Tab'); await settle();
+        before.remove();
         assert(document.activeElement === selected, 'Tab reaches the inline reference');
         await physical.key('Enter'); await settle();
         assert(opened.length === beforeOpen + 2 && opened.at(-1) === item(19).url && view.draft() === unchanged && sendCount() === 0,

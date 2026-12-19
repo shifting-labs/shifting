@@ -3,7 +3,6 @@
 .wi-head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-1) var(--space-6); container: work-heading / inline-size; }
 .wi-head h1 { margin: 0; font: 600 var(--font-size-xl)/32px var(--font-sans); white-space: nowrap; }
 .wi-head__actions { display: flex; align-items: center; justify-content: flex-end; flex: 1; gap: var(--space-2); white-space: nowrap; container: work-actions / inline-size; }
-.wi-spacer { flex: 1; }
 .wi-muted { color: var(--muted-foreground); font-size: var(--font-size-sm); }
 .wi-mono { font-family: var(--font-mono); }
 .wi-ai { color: var(--brand-text); }
@@ -16,8 +15,6 @@ textarea.wi-input { padding: var(--space-2-5) var(--space-3); line-height: 22px;
 .wi-select { appearance: none; padding-right: var(--space-8); cursor: pointer;
   background: linear-gradient(45deg, transparent 50%, var(--muted-foreground) 50%) right 16px center / 5px 5px no-repeat,
     linear-gradient(135deg, var(--muted-foreground) 50%, transparent 50%) right 11px center / 5px 5px no-repeat; }
-.wi-select.is-quiet { min-height: var(--control-height-sm); max-width: 100%; padding-left: var(--space-1); border-color: transparent; color: var(--muted-foreground); text-overflow: ellipsis; }
-.wi-select.is-quiet:hover { background-color: var(--accent); color: var(--foreground); }
 .wi-input:focus-visible, .wi-select:focus-visible, .wi-search:focus-within { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); }
 .wi-search { display: flex; align-items: center; gap: var(--space-2); flex: 1; min-width: 120px; max-width: 360px; height: var(--control-height); padding: 0 var(--space-2-5); box-sizing: border-box; border: 1px solid var(--input);
   border-radius: var(--control-radius); color: var(--muted-foreground); }

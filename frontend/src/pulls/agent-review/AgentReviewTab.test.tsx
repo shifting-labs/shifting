@@ -405,11 +405,6 @@ describe('styles', () => {
     expect(html).toContain('<article class="fc"');
   });
 
-  it('fills only the action that posts to GitHub', () => {
-        expect(declarations('.fc-act')).toContain('background: transparent');
-    expect(declarations('.fc__compose.is-post .pull-diff-review footer > button.is-primary')).toContain('background: var(--primary)');
-  });
-
   it('marks a state with a tinted tile, never a coloured edge', () => {
     expect(css).not.toMatch(/border-(left|inline-start):\s*[2-9]px/);
     expect(declarations('.sm-tile.is-bad')).toEqual(['background: var(--destructive-subtle)', 'color: var(--destructive)']);

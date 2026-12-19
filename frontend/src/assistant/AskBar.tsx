@@ -12,10 +12,13 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, ArrowUpToLine, Clock, CornerDownRight, Crosshair, Globe, List, LoaderCircle, MessageSquare, MessageSquareText, Play, Sparkle, X } from 'lucide-react';
+import { ArrowUpRight, ArrowUpToLine, Clock, CornerDownRight, Crosshair, FileText, Globe, LoaderCircle, MessageSquare, MessageSquareText, PanelTop, Play, Sparkle, SquarePen, X } from 'lucide-react';
 import { IconButton } from '../cards/Card';
-import Composer from '../Composer';
-import { AboutChip, withAbout, type About } from '../ContextChip';
+import Composer, { StopButton } from '../Composer';
+import { AboutChip, ContextChip, withAbout, type About } from '../ContextChip';
+import AddWork from '../agents/AddWork';
+import RepositoryPicker from '../agents/RepositoryPicker';
+import RoleModel from '../agents/RoleModel';
 import { usePickedDraft } from '../agents/usePickedDraft';
 import { useTaskSuggestions } from '../agents/useTaskSuggestions';
 import { reloadHandled } from '../home/attention';
@@ -24,7 +27,7 @@ import type { AppNotice } from '../notices/contracts';
 import { settingsRoute } from '../settings/routes';
 import type { AgendaTargetDto, AssistantIntent, AssistantItemDto, AssistantReceiptDto, AssistantSummaryDto, AssistantTargetDto } from '../types';
 import { CONVERSATIONS_ROUTE, SUGGESTION, arrivedOpen, conversationRoute, conversationWhen, intentChoices, matchingConversations, onOpenAssistant, refLabel,
-  takesSuggestion, type IntentChoice } from './model';
+  takesSuggestion } from './model';
 import { openReceipt } from './openReceipt';
 import PointOverlay from './PointOverlay';
 import { MAXIMUM_EXCERPT, VERBS, pointable, pointableAt, verbText, type PointTarget, type Verb } from './pointTargets';
@@ -45,8 +48,8 @@ export const focusAskBar = (only = false): void => { window.dispatchEvent(new Cu
 
 type Outgoing = { conversation: string; text: string; screen: string | null; from: 'bar' | 'reply'; intent?: AssistantIntent; target?: AssistantTargetDto };
 
-/** A row under the bar: something to do with its words, a conversation to go on with, or the list of them all. */
-type Choice = { kind: 'intent'; intent: IntentChoice } | { kind: 'verb'; verb: Verb } | { kind: 'conversation'; summary: AssistantSummaryDto } | { kind: 'all' };
+/** A row under the bar: something to do with what it points at, or a conversation to go on with. */
+type Choice = { kind: 'verb'; verb: Verb } | { kind: 'conversation'; summary: AssistantSummaryDto };
 
 /** What a selection made on the page before ⌘J is about, when it is inside something the bar can point at; code keeps the words selected. */
 function selectedTarget(): PointTarget | null {
@@ -59,10 +62,12 @@ function selectedTarget(): PointTarget | null {
     ? { ...at.target, kind: 'lines', label: `${at.target.label} · selection`, excerpt: words.slice(0, MAXIMUM_EXCERPT) } : at.target;
 }
 
-const INTENTS: Record<IntentChoice, { name: string; icon: typeof Play; meta: (repository: string | null) => string }> = {
-  ANSWER: { name: 'Just answer', icon: MessageSquareText, meta: () => 'No task; the answer shows under the bar' },
-  TASK: { name: 'New task', icon: Play, meta: repository => repository === null ? 'Starts a task on your words' : `Starts a task in ${repository}` },
-  THIS_TASK: { name: 'This task', icon: CornerDownRight, meta: () => 'Your words go into its next turn' },
+/** What the bar's words can do, each a button in its box; the one Enter would press is lit. */
+const INTENTS: Record<AssistantIntent, { name: string; icon: typeof Play; title: string; key?: string }> = {
+  THIS_TASK: { name: 'This task', icon: CornerDownRight, title: 'Your words go into this task’s next turn' },
+  TASK: { name: 'New task', icon: Play, title: 'Starts a task on your words' },
+  BRIEF: { name: 'Draft first', icon: FileText, title: 'Drafts the task for you to check before it starts', key: 'Tab' },
+  ANSWER: { name: 'Just answer', icon: MessageSquareText, title: 'No task; the answer shows here', key: '⌘↵' },
 };
 
 /**
@@ -87,9 +92,12 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
   onActive: (active: boolean) => void;
 }) {
   const [focused, setFocused] = useState(false);
-  // Whether the bar's own field has the caret: its list shows only then, not while the follow-up box is used.
-  const [inField, setInField] = useState(false);
-  const [chosen, setChosen] = useState(0);
+  // The row ↑ and ↓ are on; none until one is pressed, so nothing under the field looks like where words go.
+  const [chosen, setChosen] = useState(-1);
+  // What the user picked for words still to come, in place of the guess.
+  const [picked, setPicked] = useState<AssistantIntent | null>(null);
+  // The repository a task starts in, when it isn't the one on screen.
+  const [runsIn, setRunsIn] = useState<string | null>(null);
   // Each ask for the caret, which the field takes once it is drawn.
   const [caret, setCaret] = useState(0);
   const [open, setOpen] = useState(false);
@@ -128,21 +136,21 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
   const waitingIds = chat?.waiting ?? [];
   const picks = usePickedDraft(draft, setDraft, input);
   const repository = screen === null ? null : /^(?:pr|issue):([^#]+)#/.exec(screen)?.[1] ?? (screen.startsWith('ws:') ? screen.slice(3) : null);
+  const onScreenRepo = repository?.includes('/') === true ? repository : null;
   // A task command's repository list leads with the repository on screen.
   const suggestions = useTaskSuggestions({ draft: picks.text, onDraftChange: picks.change, onPick: picks.pick, inputRef: input, disabled: !chatEnabled, backport: false,
     artifacts: false, repository: { preferred: repository } });
   const typed = picks.text.trim();
-  // An empty bar offers the newest conversations; typed words offer what to do with them, the guess first, then conversations they match.
-  // Commands and words for an agent go where they say, so they offer nothing.
-  // While letters show, the list gives way, so nothing on the page is under it.
-  // Unfolded with no answer, the list stays while the caret is elsewhere in the island, and while it folds.
-  const choices: Choice[] = pointing || !(inField || closing || (focused && !open)) || (suggestions.list !== null && suggestions.list !== false) || /^[@/]/.test(typed) ? []
+  // Commands and words for an agent go where they say, so there is nothing to guess or offer.
+  const commanded = (suggestions.list !== null && suggestions.list !== false) || /^[@/]/.test(typed);
+  const intents: AssistantIntent[] = [...screen?.startsWith('task:') === true ? ['THIS_TASK' as const] : [], 'TASK', 'BRIEF', 'ANSWER'];
+  const guess = commanded ? null : picked !== null && intents.includes(picked) ? picked : typed === '' ? null : intentChoices(typed, screen)[0];
+  // What to do with the thing pointed at, the newest conversations, or the ones typed words match. While letters show, the list gives way, so
+  // nothing on the page is under it. Unfolded with no answer, it stays while the caret is elsewhere in the island, and while it folds.
+  const choices: Choice[] = pointing || commanded || open || !(focused || closing) ? []
     : target !== null ? VERBS[target.kind].map(verb => ({ kind: 'verb' as const, verb }))
-    : typed === '' ? (open ? [] : [...conversations.slice(0, 3).map(summary => ({ kind: 'conversation' as const, summary })), { kind: 'all' as const }])
-      : [...intentChoices(typed, screen).map(intent => ({ kind: 'intent' as const, intent })),
-        ...matchingConversations(typed, conversations).slice(0, 3).map(summary => ({ kind: 'conversation' as const, summary }))];
-  const highlighted = Math.min(chosen, choices.length - 1);
-  useEffect(() => setChosen(0), [typed, open, target, focused]);
+      : (typed === '' ? conversations : matchingConversations(typed, conversations)).slice(0, 3).map(summary => ({ kind: 'conversation' as const, summary }));
+  useEffect(() => setChosen(-1), [typed, open, target, focused]);
   // Something pointed at on one page is not what words on the next are about.
   useEffect(() => setTarget(null), [onScreen]);
 
@@ -157,11 +165,10 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
   useEffect(() => {
     if (caret === 0) return;
     // A task later: over a modal the bar is inert until what is under it has given way.
-    const timer = window.setTimeout(() => input.current?.focus());
+    const timer = window.setTimeout(() => (input.current ?? replyInput.current)?.focus());
     return () => window.clearTimeout(timer);
   }, [caret]);
-  // An answer that opens takes the caret into its follow-up box; Esc there goes up to the bar to ask anew. After the effect above, so an
-  // open conversation asked for from elsewhere wins over the bar's field.
+  // An answer takes the field's place and the caret into its follow-up; New question, or Esc there, brings the field back to ask anew.
   useEffect(() => {
     if (!open) return;
     const timer = window.setTimeout(() => replyInput.current?.focus());
@@ -175,6 +182,7 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
       setClosing(false);
       setOpen(false);
       setFocused(false);
+      setPicked(null);
       // It opens at the top middle again next time.
       root.current?.removeAttribute('data-moved');
     };
@@ -202,6 +210,8 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
         setPointing(true);
         return;
       }
+      // From an answer's follow-up it goes back to the field, to ask anew.
+      if (!only && document.activeElement !== null && document.activeElement === replyInput.current) setOpen(false);
       // So do lines picked in a diff, which hold no page selection.
       const selected = only ? null : selectedTarget() ?? pointable().find(each => each.target.kind === 'lines')?.target ?? null;
       if (selected !== null) setTarget(selected);
@@ -237,13 +247,21 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
     if (outgoing === null || outgoing.conversation !== conversation) return;
     setOutgoing(null);
     void send(outgoing.text, [], outgoing.screen, undefined, outgoing.intent, outgoing.target).then(sent => {
-      if (!sent) return;
+      if (!sent) {
+        // The field comes back with the words, over the reason they did not go.
+        if (outgoing.from === 'bar') {
+          setOpen(false);
+          setCaret(count => count + 1);
+        }
+        return;
+      }
       if (outgoing.from === 'reply') setReply('');
       else {
         setDraft('');
         setAbout(null);
         setHiddenScreen(null);
         setTarget(null);
+        setPicked(null);
       }
     });
   }, [conversation, outgoing, send]);
@@ -251,7 +269,9 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
   // The bar asks anew unless a conversation is picked to go on with; a follow-up goes from the answer's own box.
   const ask = (intent?: AssistantIntent, into: string = crypto.randomUUID(), words?: string) => {
     // The stored words, which keep each pick's link; the field shows only their titles. A verb sends its own words, then the typed ones.
-    const text = (words ?? draft).trim();
+    const said = (words ?? draft).trim();
+    // The Assistant starts a task in the repository the words or the page name, so one picked here is said in front of them.
+    const text = said !== '' && runsIn !== null && runsIn !== onScreenRepo && (intent === 'TASK' || intent === 'BRIEF') ? `In ${runsIn}: ${said}` : said;
     if (!chatEnabled || text === '' || sending) return;
     setConversation(into);
     setOpen(true);
@@ -273,10 +293,12 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
     go();
     onOpened();
   }, [onOpened, putAway]);
+  const askNew = () => {
+    setOpen(false);
+    setCaret(count => count + 1);
+  };
   const choose = (choice: Choice) => {
-    if (choice.kind === 'intent') ask(choice.intent);
-    else if (choice.kind === 'verb') ask(choice.verb.intent, undefined, verbText(choice.verb, draft));
-    else if (choice.kind === 'all') leave(() => onPage(CONVERSATIONS_ROUTE));
+    if (choice.kind === 'verb') ask(choice.verb.intent, undefined, verbText(choice.verb, draft));
     else if (typed !== '') ask(undefined, choice.summary.id);
     else {
       setConversation(choice.summary.id);
@@ -348,13 +370,17 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
     ...chat?.readsPages === true ? [<><Globe size={12} aria-hidden="true" />A web page’s words are in this conversation, so the Assistant reads but doesn’t act here. Ask in the bar for one that can.</>] : [],
   ];
   const stopping = running && reply.trim() === '';
+  const screenChip = screen !== null && <ContextChip icon={<PanelTop size={14} aria-hidden="true" />} name={refLabel(screen)} removeLabel="Leave what's on screen out"
+    onRemove={() => setHiddenScreen(screen)} title="Sent with your words: what this page shows. Remove it to ask without it." />;
   return (
     // Its spot on the top bar, which the island leaves for the top middle while it is used.
     <div className={`ask-bar${active ? ' is-focused' : ''}${closing ? ' is-closing' : ''}${pointing ? ' is-pointing' : ''}`}>
       <div ref={root} className="ask-bar__island" onKeyDown={event => {
         if (event.defaultPrevented || event.key !== 'Escape') return;
+        // A list open from one of its buttons closes first; that list hears the key after this.
+        if (root.current?.querySelector('[aria-haspopup][aria-expanded="true"]') != null) return;
         event.preventDefault();
-        if (event.target === replyInput.current) input.current?.focus();
+        if (event.target === replyInput.current) askNew();
         else putAway(true);
       }}>
         {!active ? (
@@ -387,42 +413,32 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
               if (document.activeElement === event.currentTarget) input.current?.focus();
             }}><ArrowUpToLine size={14} aria-hidden="true" /></IconButton>
           </div>
-          <div className="ask-bar__field" onMouseDown={event => {
-            if (event.target instanceof Element && event.target.closest('button, textarea, a') === null) {
-              event.preventDefault();
-              input.current?.focus();
-            }
-          }}>
-            {/* The shared composer: picks show blue, long words wrap, and words spoken into it ask as typed ones do. */}
-            <Composer {...suggestions.inputProps} inputRef={input} aria-label="Ask the Assistant" placeholder="Ask or start a task"
-              value={picks.text} inlineHighlights={picks.highlights} maxLength={16 * 1024} rows={1}
+          {!open && <div className="ask-bar__field">
+            <Composer {...suggestions.inputProps} variant="fat" inputRef={input} aria-label="Ask the Assistant" placeholder="Ask a question, or say what needs doing"
+              value={picks.text} inlineHighlights={picks.highlights} maxLength={16 * 1024}
               onFocus={event => {
                 setFocused(true);
-                setInField(true);
                 suggestions.inputProps.onFocus?.(event);
               }}
-              onBlur={event => {
-                setInField(false);
-                suggestions.inputProps.onBlur?.(event);
-              }}
-              onSubmit={() => { if (choices.length > 0) choose(choices[highlighted]); else ask(); }} submitEnabled={typed !== '' && !sending} showSubmit={typed !== ''}
-              submitLabel="Ask the Assistant" submitTitle="Ask (Enter)" submitContent={<ArrowUp size={14} aria-hidden="true" />}
+              onSubmit={() => ask(guess ?? undefined)} submitEnabled={typed !== '' && !sending} submitLabel="Ask the Assistant" submitTitle="Send (Enter)"
               header={<>
-                <Sparkle size={16} className="ask-bar__mark" aria-hidden="true" />
-                {target !== null ? (
-                  <span className="ask-bar__chip is-target" title="What your words are about. The Assistant reads it as data; only your words ask for anything.">
-                    <Crosshair size={12} aria-hidden="true" />
-                    <span>{target.label}</span>
-                    <button type="button" aria-label="Leave what you pointed at out" title="Leave it out" onClick={() => setTarget(null)}><X size={12} aria-hidden="true" /></button>
-                  </span>
-                ) : screen !== null && about === null && (
-                  <span className="ask-bar__chip" title="Sent with your words: what this page shows. Remove it to ask without it.">
-                    <span>{refLabel(screen)}</span>
-                    <button type="button" aria-label="Leave what's on screen out" title="Leave it out" onClick={() => setHiddenScreen(screen)}><X size={12} aria-hidden="true" /></button>
-                  </span>
-                )}
+                {(target !== null || (screen !== null && about === null)) && <div className="ctx-chips">
+                  {target !== null
+                    ? <ContextChip icon={<Crosshair size={14} aria-hidden="true" />} name={target.label} removeLabel="Leave what you pointed at out" onRemove={() => setTarget(null)}
+                      title="What your words are about. The Assistant reads it as data; only your words ask for anything." />
+                    : screenChip}
+                </div>}
                 <AboutChip about={about} onRemove={() => setAbout(null)} />
               </>}
+              notice={(error ?? failure) !== null && <p className="assistant-error" role="alert">{error ?? failure}</p>}
+              under={<>
+                <button type="button" className="agt-compose__chip" title="Shows a letter over each thing on the page you can ask about" onClick={() => {
+                  input.current?.focus();
+                  setPointing(true);
+                }}><Crosshair size={16} aria-hidden="true" />Point at the page<span className="agt-compose__key">⌘J</span></button>
+                <RepositoryPicker selected={runsIn ?? onScreenRepo} none="Any repository" onSelect={choice => setRunsIn(choice?.name ?? null)} />
+              </>}
+              end={<RoleModel type="DEVELOPMENT" />}
               onKeyDown={event => {
                 if (picks.keyDown(event)) return;
                 suggestions.inputProps.onKeyDown?.(event);
@@ -448,64 +464,45 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
                   event.preventDefault();
                   ask('BRIEF');
                 }
+                // Up from the first row is back in the field, where Enter sends the words.
                 else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && choices.length > 0) {
                   event.preventDefault();
-                  setChosen((highlighted + (event.key === 'ArrowDown' ? 1 : choices.length - 1)) % choices.length);
+                  setChosen(at => event.key === 'ArrowDown' ? Math.min(at + 1, choices.length - 1) : Math.max(at - 1, -1));
                 }
-                else if (event.key === 'Enter' && !event.shiftKey && choices.length > 0) {
+                else if (event.key === 'Enter' && !event.shiftKey && choices[chosen] !== undefined) {
                   event.preventDefault();
-                  choose(choices[highlighted]);
+                  choose(choices[chosen]);
                 }
-              }} />
-          </div>
+              }}>
+              <AddWork draft={picks.text} inputRef={input} onDraftChange={picks.change} />
+              {intents.map(intent => {
+                const { name, icon: Icon, title: what, key } = INTENTS[intent];
+                return <button key={intent} type="button" className="agt-compose__chip" aria-pressed={guess === intent} title={what} disabled={sending || commanded} onClick={() => {
+                  if (typed !== '') { ask(intent); return; }
+                  setPicked(now => now === intent ? null : intent);
+                  input.current?.focus();
+                }}><Icon size={16} aria-hidden="true" />{name}{key !== undefined && <span className="agt-compose__key">{key}</span>}</button>;
+              })}
+            </Composer>
+          </div>}
         </>)}
         {suggestions.list !== null && suggestions.list !== false && <div className="ask-bar__suggestions">{suggestions.list}</div>}
-        {choices.length > 0 && (
+        {active && !open && !pointing && !commanded && (choices.length > 0 || typed === '') && (
           <section className="ask-bar__choices" aria-label="Suggestions">
-            {target !== null ? <div className="ask-bar__section">Do with {target.label}</div>
-              : typed === '' && <div className="ask-bar__section">Recent conversations</div>}
+            <div className="ask-bar__section"><span>{target !== null ? `Do with ${target.label}` : typed === '' ? 'Recent' : 'Continue a conversation'}</span>
+              {target === null && <button type="button" onClick={() => leave(() => onPage(CONVERSATIONS_ROUTE))}>All conversations</button>}</div>
             {choices.map((choice, index) => {
-              const first = choice.kind === 'conversation' && typed !== '' && choices[index - 1]?.kind !== 'conversation';
-              const Icon = choice.kind === 'intent' ? INTENTS[choice.intent].icon : choice.kind === 'verb' ? INTENTS[choice.verb.intent].icon
-                : choice.kind === 'all' ? List : choice.summary.running ? LoaderCircle : MessageSquare;
+              const Icon = choice.kind === 'verb' ? INTENTS[choice.verb.intent].icon : choice.summary.running ? LoaderCircle : MessageSquare;
               return (
-                <div key={choice.kind === 'intent' ? choice.intent : choice.kind === 'verb' ? choice.verb.words : choice.kind === 'all' ? 'all' : choice.summary.id}>
-                  {first && <div className="ask-bar__section">Continue a conversation</div>}
-                  <button type="button" className={`ask-bar__choice${index === highlighted ? ' is-chosen' : ''}`} aria-current={index === highlighted}
-                    onMouseDown={event => event.preventDefault()} onMouseEnter={() => setChosen(index)} onClick={() => choose(choice)}>
-                    <span className={`ask-bar__tile${choice.kind === 'intent' || choice.kind === 'verb' ? ' is-intent' : ''}`}>
-                      <Icon size={16} className={choice.kind === 'conversation' && choice.summary.running ? 'is-spinning' : undefined} aria-hidden="true" />
-                    </span>
-                    {choice.kind === 'intent' ? (
-                      <span className="ask-bar__choice-text">
-                        <span className="ask-bar__choice-title"><span className="ask-bar__choice-what">{INTENTS[choice.intent].name} ·</span> {typed}</span>
-                        <span className="ask-bar__choice-meta">{INTENTS[choice.intent].meta(repository)}</span>
-                      </span>
-                    ) : choice.kind === 'verb' ? (
-                      <span className="ask-bar__choice-text">
-                        <span className="ask-bar__choice-title">{verbText(choice.verb, typed)}</span>
-                        <span className="ask-bar__choice-meta">{INTENTS[choice.verb.intent].meta(repository)}</span>
-                      </span>
-                    ) : choice.kind === 'conversation' ? (
-                      <span className="ask-bar__choice-text">
-                        <span className="ask-bar__choice-title">{choice.summary.title}</span>
-                        <span className="ask-bar__choice-meta">{choice.summary.running ? 'Working · ' : ''}{conversationWhen(choice.summary.updatedAt)}</span>
-                      </span>
-                    ) : <span className="ask-bar__choice-text"><span className="ask-bar__choice-title">All conversations</span></span>}
-                    {index === highlighted ? <kbd>↵</kbd> : choice.kind === 'intent' && choice.intent === 'ANSWER' ? <kbd>⌘↵</kbd> : null}
-                  </button>
-                </div>
+                <button key={choice.kind === 'verb' ? choice.verb.words : choice.summary.id} type="button" className={`ask-bar__choice${index === chosen ? ' is-chosen' : ''}`}
+                  aria-current={index === chosen} onMouseDown={event => event.preventDefault()} onClick={() => choose(choice)}>
+                  <Icon size={16} className={choice.kind === 'conversation' && choice.summary.running ? 'is-spinning' : undefined} aria-hidden="true" />
+                  <span className="ask-bar__choice-title">{choice.kind === 'verb' ? verbText(choice.verb, typed) : choice.summary.title}</span>
+                  <span className="ask-bar__choice-meta">{choice.kind === 'verb' ? INTENTS[choice.verb.intent].name
+                    : `${choice.summary.running ? 'Working · ' : ''}${conversationWhen(choice.summary.updatedAt)}`}</span>
+                </button>
               );
             })}
-            <footer className="ask-bar__keys">
-              {typed === '' && target === null ? <span>Type to ask</span> : null}
-              <span><kbd>↑↓</kbd> choose</span>
-              {(typed !== '' || target !== null) && <span><kbd>↵</kbd> select</span>}
-              {typed !== '' && <span><kbd>Tab</kbd> draft task</span>}
-              {typed !== '' && <span><kbd>⌘↵</kbd> answer only</span>}
-              <span><kbd>⌘J</kbd> {target === null ? 'point' : 'point again'}</span>
-              <span><kbd>esc</kbd> close</span>
-            </footer>
           </section>
         )}
         {pointing && <PointOverlay onPick={pick} onLeave={stopPointing} />}
@@ -530,25 +527,19 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
                   : <Working label="Sending" />}
               </div>
             </div>
-            {items.length > 0 && (
-              <div className="ask-bar__actions">
-                <button type="button" className="ask-bar__open" onClick={() => leave(() => onPage(conversationRoute(conversation)))}>Open conversation</button>
-              </div>
-            )}
             {notes.map((note, index) => <div key={index} className="assistant-waiting-line">{note}</div>)}
             {(error ?? failure) !== null && <p className="assistant-error" role="alert">{error ?? failure}</p>}
-            <div className="ask-bar__reply">
-              <Composer inputRef={replyInput} aria-label="Ask a follow-up" placeholder="Ask a follow-up" value={reply} maxLength={16 * 1024} rows={1} busy={sending}
-                onChange={event => setReply(event.target.value)} onSubmit={followUp} submitEnabled={reply.trim() !== '' && !sending} showSubmit={!stopping}
-                submitLabel={busy ? 'Send after the current reply' : 'Send the follow-up'} submitTitle={busy ? 'Answers after the current reply (Enter)' : 'Send (Enter)'}
-                submitContent={<ArrowUp size={16} aria-hidden="true" />}
-                trailingActions={stopping && (
-                  <button type="button" className="agt-send is-stop" aria-label="Stop this reply" title="Stop this reply" onClick={stop}>
-                    <span className="agt-stop-square" aria-hidden="true" />
-                  </button>
-                )} />
-            </div>
-            <div className="ask-bar__foot">Kept in your conversations · esc to ask something new</div>
+            <Composer variant="thin" inputRef={replyInput} aria-label="Ask a follow-up" placeholder="Ask a follow-up" value={reply} maxLength={16 * 1024} busy={sending}
+              onChange={event => setReply(event.target.value)} onSubmit={followUp} submitEnabled={reply.trim() !== '' && !sending} showSubmit={!stopping}
+              submitLabel={busy ? 'Send after the current reply' : 'Send the follow-up'} submitTitle={busy ? 'Answers after the current reply (Enter)' : 'Send (Enter)'}
+              trailingActions={stopping && <StopButton variant="thin" label="Stop this reply" onStop={stop} />}
+              end={<>
+                {screenChip}
+                {items.length > 0 && <button type="button" className="agt-compose__chip" onClick={() => leave(() => onPage(conversationRoute(conversation)))}>
+                  Open conversation<ArrowUpRight size={16} aria-hidden="true" /></button>}
+              </>}>
+              <button type="button" className="agt-compose__chip" title="Ask something new (Esc); this one is kept" onClick={askNew}><SquarePen size={16} aria-hidden="true" />New question</button>
+            </Composer>
           </section>
         )}
       </div>

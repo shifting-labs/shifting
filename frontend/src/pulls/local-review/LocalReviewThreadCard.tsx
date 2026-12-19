@@ -11,6 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Reply } from 'lucide-react';
+import { Button } from '@shifting/ui/slate';
 import { useRef, useState, type ReactNode } from 'react';
 import { useReviewDraft } from '../ReviewDrafts';
 import Avatar from '../../Avatar';
@@ -76,11 +78,11 @@ export default function LocalReviewThreadCard({ thread, viewer, onReply, onResol
       error={error} busy={busy || waitingReason !== null} autoFocus onSubmit={reply}
       // Escape must not throw away a half-written reply.
       onCancel={() => { if (!body.trim()) close(); }}>
+      <Button size="sm" type="button" disabled={busy || !body.trim() || Boolean(disabledReason)} title={disabledReason ?? undefined} onClick={reply}>
+        <Reply aria-hidden="true" />{pending === 'reply' ? 'Replying…' : 'Reply to agent'}</Button>
+      <Button variant="ghost" size="sm" type="button" disabled={busy} onClick={close}>Cancel</Button>
       <BetterWordsButton text={body} textareaRef={textareaRef} repository={thread.repo} workspaceId={thread.workspaceId}
         disabled={preview || busy || waitingReason !== null} onError={cause => setError(cause === null ? null : cause instanceof Error ? cause.message : 'Could not improve the reply.')} />
-      <button type="button" disabled={busy} onClick={close}>Cancel</button>
-      <button className="is-primary" type="button" disabled={busy || !body.trim() || Boolean(disabledReason)} title={disabledReason ?? undefined}
-        onClick={reply}>{pending === 'reply' ? 'Replying…' : 'Reply to agent'}</button>
     </MarkdownEditor>
   </footer> : <footer className="lrc__foot">
     {progress}

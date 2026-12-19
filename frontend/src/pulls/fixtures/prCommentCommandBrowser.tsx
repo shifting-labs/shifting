@@ -121,7 +121,7 @@ export async function run(): Promise<string> {
     let finish: (commits: DiffCommitDto[]) => void = () => {};
     read = () => new Promise(resolve => { finish = resolve; });
     await type(''); await type(command);
-    assert(host.querySelector<HTMLButtonElement>('.pr-composer footer button')?.disabled === true, 'Posting waits for the SHA');
+    assert(host.querySelector<HTMLButtonElement>('.pr-composer .agt-compose__row button')?.disabled === true, 'Posting waits for the SHA');
     await type('Changed my mind');
     finish([commit(head)]); await settle();
     assert(editor().value === 'Changed my mind', 'A late read cannot overwrite a newer draft');
@@ -136,7 +136,7 @@ export async function run(): Promise<string> {
     assert(editor().value === '/t' && host.querySelector('[role="alert"]') !== null, 'An unavailable full SHA leaves the prefix intact');
     head = firstSha; option()?.click(); await settle();
     assert(posted.length === 0, 'Auto-completion never publishes');
-    host.querySelector<HTMLButtonElement>('.pr-composer footer button')?.click(); await settle();
+    host.querySelector<HTMLButtonElement>('.pr-composer .agt-compose__row button')?.click(); await settle();
     assert(posted[0] === `${command} sha=${head}`, 'Explicit Comment posts the completed draft');
     render(); await type('/tes');
     assert(option() === null, 'Issue composers must not offer PR commands');

@@ -11,9 +11,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { focusTab } from '../tabNavigation';
-import { Fragment, type ReactNode, type RefObject, useId, useRef, useState } from 'react';
-import { Lock } from 'lucide-react';
+import { Fragment, type MouseEvent, type ReactNode, type RefObject, useId, useRef, useState } from 'react';
+import { Eye, FileDiff, Lock, Type } from 'lucide-react';
+import { ThinComposer } from '../Composer';
 import MarkdownBody, { type SuggestionBase } from './MarkdownBody';
 import { useMentions } from './useMentions';
 
@@ -95,14 +95,6 @@ export function insertSuggestion(value: string, start: number, end: number, line
   };
 }
 
-const SUGGESTION_ICON = [
-  'M9.5 2H4.2A1.2 1.2 0 0 0 3 3.2v9.6A1.2 1.2 0 0 0 4.2 14h7.6a1.2 1.2 0 0 0 1.2-1.2V5.5z',
-  'M9.5 2v3.5H13',
-  'M8 6v3',
-  'M6.5 7.5h3',
-  'M6.5 11.3h3',
-];
-
 function ToolbarIcon({ paths }: { paths: string[] }) {
   return (
     <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor"
@@ -146,22 +138,9 @@ const MARKDOWN_GROUPS: Array<Array<{ command: MarkdownCommand; label: string }>>
   ],
 ];
 
-export function MarkdownToolbar({ onCommand, onSuggest, disabled = false }: {
-  onCommand: (command: MarkdownCommand) => void;
-  onSuggest?: () => void;
-  disabled?: boolean;
-}) {
+function MarkdownToolbar({ onCommand, disabled = false }: { onCommand: (command: MarkdownCommand) => void; disabled?: boolean }) {
   return (
-    <div className="pull-diff-review__toolbar">
-      {onSuggest && <>
-        <button type="button" title="Add a suggestion" aria-label="Add a suggestion"
-          disabled={disabled}
-          onMouseDown={event => event.preventDefault()}
-          onClick={onSuggest}>
-          <ToolbarIcon paths={SUGGESTION_ICON} />
-        </button>
-        <span className="pull-diff-review__divider" aria-hidden="true" />
-      </>}
+    <div className="pull-diff-review__toolbar" role="toolbar" aria-label="Formatting">
       {MARKDOWN_GROUPS.map((group, groupIndex) => (
         <Fragment key={groupIndex}>
           {groupIndex > 0 && <span className="pull-diff-review__divider" aria-hidden="true" />}
@@ -180,27 +159,73 @@ export function MarkdownToolbar({ onCommand, onSuggest, disabled = false }: {
   );
 }
 
-export function MarkdownTabs({ preview, onChange, textarea }: {
-  preview: boolean;
-  onChange: (preview: boolean) => void;
-  textarea: RefObject<HTMLTextAreaElement | null>;
-}) {
-  return <div className="markdown-tabs" role="tablist" aria-label="Markdown"
-    onKeyDown={event => { if (focusTab(event)) onChange(!preview); }}>
-    <button type="button" role="tab" aria-selected={!preview} tabIndex={preview ? -1 : 0}
-      onClick={() => {
-        onChange(false);
-        requestAnimationFrame(() => textarea.current?.focus());
-      }}>Write</button>
-    <button type="button" role="tab" aria-selected={preview} tabIndex={preview ? 0 : -1}
-      onClick={() => onChange(true)}>Preview</button>
-  </div>;
+/** Applies toolbar edits at the textarea's caret and puts the selection back. */
+export function markdownEdit(textareaRef: RefObject<HTMLTextAreaElement | null>, onChange: (value: string) => void,
+  change: (value: string, start: number, end: number) => { value: string; start: number; end: number }): void {
+  const textarea = textareaRef.current;
+  if (textarea === null || textarea.disabled) return;
+  const next = change(textarea.value, textarea.selectionStart, textarea.selectionEnd);
+  onChange(next.value);
+  requestAnimationFrame(() => {
+    textarea.focus();
+    textarea.setSelectionRange(next.start, next.end);
+  });
 }
 
 /**
- * The Write/Preview Markdown editor behind line comments and review questions. Hosts own the header,
- * the footer actions and when a keyboard submit or cancel may run; a disabled action carries its reason as a title
- * and as `statusMessage`.
+ * The thin composer for Markdown: the line for the words, then the host's buttons, the one that posts first, with formatting and preview at
+ * the right end. Hosts own the textarea, so each keeps its own keys and mentions.
+ */
+export function MarkdownComposer({ className = '', value, repository, suggestion, preview, onPreviewChange, textareaRef, onChange, onSuggest, busy = false,
+  isPrivate = false, destination, field, notice, children }: {
+  className?: string;
+  value: string;
+  repository?: string;
+  /** The base a suggestion previews against. */
+  suggestion?: SuggestionBase;
+  preview: boolean;
+  onPreviewChange: (preview: boolean) => void;
+  textareaRef: RefObject<HTMLTextAreaElement | null>;
+  onChange: (value: string) => void;
+  onSuggest?: () => void;
+  busy?: boolean;
+  isPrivate?: boolean;
+  destination?: ReactNode;
+  field: ReactNode;
+  notice?: ReactNode;
+  children: ReactNode;
+}) {
+  const [formatting, setFormatting] = useState(false);
+  const keepCaret = (event: MouseEvent) => event.preventDefault();
+  return <ThinComposer className={`pull-diff-review ${className}`.trim()} destination={destination} notice={notice}
+    field={<>
+      {formatting && !preview && <MarkdownToolbar disabled={busy}
+        onCommand={command => markdownEdit(textareaRef, onChange, (text, start, end) => applyMarkdownCommand(text, start, end, command))} />}
+      {preview && <div className="pull-diff-review__preview">
+        {value.trim()
+          ? <MarkdownBody body={value} repository={repository} suggestion={suggestion} />
+          : <p className="pull-diff-review__nothing">Nothing to preview</p>}
+      </div>}
+      {field}
+    </>}
+    end={<>
+      {isPrivate && <span className="pull-diff-review__private" title="Only you and the agent see this"><Lock size={12} aria-hidden="true" />Private</span>}
+      {onSuggest !== undefined && !preview && <button type="button" className="agt-compose__chip is-icon" aria-label="Add a suggestion" title="Add a suggestion"
+        disabled={busy} onMouseDown={keepCaret} onClick={onSuggest}><FileDiff size={16} aria-hidden="true" /></button>}
+      {!preview && <button type="button" className="agt-compose__chip is-icon" aria-label="Formatting" title="Formatting" aria-expanded={formatting} disabled={busy}
+        onMouseDown={keepCaret} onClick={() => setFormatting(now => !now)}><Type size={16} aria-hidden="true" /></button>}
+      <button type="button" className="agt-compose__chip" aria-label="Preview" title="Preview" aria-pressed={preview} onClick={() => {
+        onPreviewChange(!preview);
+        if (preview) requestAnimationFrame(() => textareaRef.current?.focus());
+      }}><Eye size={16} aria-hidden="true" /><span className="agt-compose__word">Preview</span></button>
+    </>}>
+    {children}
+  </ThinComposer>;
+}
+
+/**
+ * The Markdown composer behind line comments and review questions. Hosts own the header, the actions and when a keyboard submit or cancel
+ * may run; a disabled action carries its reason as a title and as `statusMessage`.
  */
 export default function MarkdownEditor({
   className,
@@ -216,7 +241,7 @@ export default function MarkdownEditor({
   textareaRef,
   header,
   isPrivate = false,
-  note,
+  destination,
   statusMessage = null,
   error = null,
   busy = false,
@@ -240,10 +265,10 @@ export default function MarkdownEditor({
   onPreviewChange?: (preview: boolean) => void;
   textareaRef?: RefObject<HTMLTextAreaElement | null>;
   header?: ReactNode;
-  /** Every action in the box keeps the text between the user and the agent. */
+  /** Every action here keeps the text between the user and the agent. */
   isPrivate?: boolean;
-  /** Destination or other help text below the action buttons. */
-  note?: ReactNode;
+  /** Where the words post, when the page around the editor doesn't say. */
+  destination?: ReactNode;
   /** Explains disabled actions; the live region stays mounted so a changed reason is announced. */
   statusMessage?: string | null;
   error?: string | null;
@@ -268,40 +293,16 @@ export default function MarkdownEditor({
   // A private note never reaches the provider, so nobody there could be mentioned.
   const mentions = useMentions({ repository: isPrivate ? undefined : repository, value, onChange, textareaRef: bodyRef });
 
-  const edit = (change: (value: string, start: number, end: number) => { value: string; start: number; end: number }) => {
-    const textarea = bodyRef.current;
-    if (busy || textarea === null) return;
-    const next = change(textarea.value, textarea.selectionStart, textarea.selectionEnd);
-    onChange(next.value);
-    requestAnimationFrame(() => {
-      textarea.focus();
-      textarea.setSelectionRange(next.start, next.end);
-    });
-  };
-
-  return (
-    <div className={className === undefined ? 'pull-diff-review' : `pull-diff-review ${className}`}>
-      {header}
-      <div className="pull-diff-review__bar">
-        <MarkdownTabs preview={preview} onChange={setPreview} textarea={bodyRef} />
-        {isPrivate && <button type="button" className="pull-diff-review__private" disabled>
-          <Lock size={12} aria-hidden="true" />Private
-        </button>}
-        {!preview && <MarkdownToolbar
-          disabled={busy}
-          onCommand={command => edit((text, start, end) => applyMarkdownCommand(text, start, end, command))}
-          onSuggest={suggestionLines === null
-            ? undefined
-            : () => edit((text, start, end) => insertSuggestion(text, start, end, suggestionLines))} />}
-      </div>
-      {preview && <div className="pull-diff-review__preview">
-        {value.trim()
-          ? <MarkdownBody body={value} repository={repository} suggestion={suggestion} />
-          : <p className="pull-diff-review__nothing">Nothing to preview</p>}
-      </div>}
+  const composer = <MarkdownComposer className={header === undefined ? className : undefined} value={value} repository={repository} suggestion={suggestion} preview={preview}
+    onPreviewChange={setPreview} textareaRef={bodyRef} onChange={onChange} busy={busy} isPrivate={isPrivate} destination={destination}
+    onSuggest={suggestionLines === null ? undefined
+      : () => markdownEdit(bodyRef, onChange, (text, start, end) => insertSuggestion(text, start, end, suggestionLines))}
+    field={<>
       <textarea
         ref={bodyRef}
+        className="agt-compose__input"
         value={value}
+        rows={1}
         hidden={preview}
         disabled={busy}
         autoFocus={autoFocus}
@@ -329,10 +330,12 @@ export default function MarkdownEditor({
           }
         }} />
       {mentions.list}
+    </>}
+    notice={<>
       <p id={statusId} className={statusMessage ? 'pull-diff-review__status' : 'sr-only'} role="status">{statusMessage}</p>
       {error && <span className="pull-diff-review__error" role="alert">{error}</span>}
-      <footer>{children}</footer>
-      {note}
-    </div>
-  );
+    </>}>
+    {children}
+  </MarkdownComposer>;
+  return header === undefined ? composer : <div className={`markdown-framed ${className ?? ''}`.trim()}>{header}{composer}</div>;
 }

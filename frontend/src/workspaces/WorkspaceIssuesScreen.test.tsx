@@ -122,7 +122,7 @@ describe('WorkspaceIssuesScreen', () => {
     expect(html).not.toContain('aria-label="Add reaction"');
     expect(html).toContain('class="pr-composer"');
     expect(html).toContain('>Close issue</button>');
-    expect(html).toContain('<footer><button class="pr-better-words" type="button" disabled="" aria-busy="false">Better words</button>');
+    expect(html).toMatch(/pr-better-words" type="button" disabled="" aria-busy="false" aria-label="Better words"/);
   });
 
   it('uses the pull-request heading treatment for issue-form sections', () => {

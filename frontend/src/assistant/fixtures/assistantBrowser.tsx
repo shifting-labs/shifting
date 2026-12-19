@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { composerReads } from '../../fixtures/composerReads';
 import { useRef, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { controlClock, createFixtureRoot } from '../../fixtures/reactFixture';
@@ -186,6 +187,7 @@ function mount(view: AssistantViewDto = VIEW, failSends = 0, notices = NOTICES, 
   const summaries: AssistantSummaryDto[] = [];
   let last: string | null = null;
   window.bridge = {
+    ...composerReads,
     listAssistantConversations: async () => summaries.map(each => ({ ...each, running: views.get(each.id)?.running ?? false })),
     getAssistantConversation: async (id: string) => views.get(id) ?? { id, assessing: 0, model: null, running: false, waiting: [], items: [], rows: {} },
     sendAssistantMessage: async (...args: unknown[]) => {
@@ -272,7 +274,7 @@ function mount(view: AssistantViewDto = VIEW, failSends = 0, notices = NOTICES, 
 
 /** Words in the answer's follow-up box while an answer shows, else in the bar, which asks anew. */
 function type(host: HTMLElement, text: string): HTMLTextAreaElement {
-  const input = host.querySelector<HTMLTextAreaElement>('.ask-bar__reply textarea') ?? element<HTMLTextAreaElement>('.ask-bar__field textarea', host, 'The bar must take words');
+  const input = host.querySelector<HTMLTextAreaElement>('.ask-bar__panel .agt-compose textarea') ?? element<HTMLTextAreaElement>('.ask-bar__field textarea', host, 'The bar must take words');
   changeInput(input, text);
   return input;
 }
@@ -366,7 +368,7 @@ async function asksFromTheBar(): Promise<void> {
     element<HTMLElement>('.ask-bar__grip', view.host, 'The island has a grip').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     await settle();
     assert(place(island()) === middle, `A double-click on the grip puts it back: ${place(island())}`);
-    assert(bar().querySelector('.ask-bar__chip')?.textContent === '#31377', `What the page shows is a chip: ${bar().querySelector('.ask-bar__chip')?.textContent}`);
+    assert(bar().querySelector('.ctx-chip')?.textContent === '#31377', `What the page shows is a chip: ${bar().querySelector('.ctx-chip')?.textContent}`);
     // ⌘J again points at the page; with nothing on it to point at, it says so, and Esc leaves the bar as it was.
     focusAskBar();
     await settle();
@@ -377,18 +379,18 @@ async function asksFromTheBar(): Promise<void> {
 
     enter(type(view.host, 'What should I look at first?'));
     await until(() => view.host.querySelector('.ask-bar__panel .assistant-talk') !== null, 'The answer opens under the bar');
-    await until(() => document.activeElement === view.host.querySelector('.ask-bar__reply textarea'), 'The answer takes the caret into its follow-up box');
+    await until(() => document.activeElement === view.host.querySelector('.ask-bar__panel .agt-compose textarea'), 'The answer takes the caret into its follow-up box');
     const [first, words, , onScreen] = view.calls.sent[0] as [string, string, string[], string | null];
     assert(words === 'What should I look at first?' && onScreen === 'pr:owner/repository#31377', `The words go with what is shown: ${JSON.stringify(view.calls.sent[0])}`);
     enter(type(view.host, 'And after that?'));
     await settle();
     assert(view.calls.sent[1]?.[0] === first && view.calls.sent[1]?.[1] === 'And after that?', 'The follow-up box goes on with the same conversation');
-    press(element<HTMLTextAreaElement>('.ask-bar__reply textarea', view.host, 'The answer has its follow-up box'), 'Escape');
+    press(element<HTMLTextAreaElement>('.ask-bar__panel .agt-compose textarea', view.host, 'The answer has its follow-up box'), 'Escape');
     await settle();
-    assert(document.activeElement === view.host.querySelector('.ask-bar__field textarea') && view.host.querySelector('.ask-bar__panel') !== null,
-      'Esc in the follow-up box goes up to the bar, and the answer stays');
+    await until(() => document.activeElement === view.host.querySelector('.ask-bar__field textarea'), 'Esc in the follow-up box brings the field back, to ask anew');
+    assert(view.host.querySelector('.ask-bar__panel') === null, 'The answer gives way to the field');
 
-    element<HTMLButtonElement>('.ask-bar__chip button', view.host, 'The chip can be removed').click();
+    element<HTMLButtonElement>('.ask-bar__field .ctx-chip button', view.host, 'The chip can be removed').click();
     changeInput(element<HTMLTextAreaElement>('.ask-bar__field textarea', view.host, 'The bar keeps its field'), 'Plan my afternoon');
     enter(element<HTMLTextAreaElement>('.ask-bar__field textarea', view.host, 'The bar keeps its field'));
     await settle();
@@ -419,7 +421,7 @@ async function asksFromTheBar(): Promise<void> {
   }
 }
 
-/** An empty bar offers the newest conversations; typed words offer what ↵ does, the guess first, then conversations they match. */
+/** The box's buttons say what Enter does, the guess lit; the list under it has the newest conversations, or the ones typed words match. */
 async function offersWhatEnterDoes(): Promise<void> {
   const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
   const past = [
@@ -428,60 +430,99 @@ async function offersWhatEnterDoes(): Promise<void> {
     { id: 'p3', title: 'Which pull requests can merge?', updatedAt: at(180), running: false },
     { id: 'p4', title: 'Old snapshot cleanup', updatedAt: at(240), running: false },
   ];
-  const view = mount(VIEW, 0, [], [], undefined, undefined, { listAssistantConversations: async () => past });
+  const view = mount(VIEW, 0, [], [], undefined, undefined, { listAssistantConversations: async () => past,
+    listWorkspaces: async () => [workspaceFixture({ id: 'ws2', monitoredOwner: 'acme', monitoredRepo: 'gateway' })] });
   const titles = () => [...view.host.querySelectorAll('.ask-bar__choice .ask-bar__choice-title')].map(each => each.textContent);
-  const chosen = () => view.host.querySelector('.ask-bar__choice.is-chosen .ask-bar__choice-title')?.textContent;
+  const intents = () => [...view.host.querySelectorAll<HTMLButtonElement>('.ask-bar__field button[aria-pressed]')];
+  const lit = () => intents().filter(each => each.getAttribute('aria-pressed') === 'true').map(each => each.firstElementChild?.nextSibling?.textContent).join();
+  const intent = (name: string) => {
+    const found = intents().find(each => each.textContent?.startsWith(name));
+    assert(found !== undefined, `The bar has ${name}: ${intents().map(each => each.textContent).join()}`);
+    return found;
+  };
   const field = () => element<HTMLTextAreaElement>('.ask-bar__field textarea', view.host, 'The bar has its field');
-  // An answer takes the caret into its follow-up box, so new words go back into the bar as a click on it does.
-  const write = (words: string) => {
+  // An answer takes the field's place, so new words start with New question.
+  const write = async (words: string) => {
+    buttonIn(view.host.querySelector('.ask-bar__panel'), 'New question')?.click();
+    await settle();
     field().focus();
     changeInput(field(), words);
+    await settle();
   };
   const sent = (index: number) => view.calls.sent[index] as [string, string, string[], string | null, string, unknown, unknown, string | undefined];
   try {
-    await until(() => titles().length === 4, `An empty bar lists the newest conversations: ${JSON.stringify(titles())}`);
-    assert(JSON.stringify(titles()) === JSON.stringify(['Home page loads slowly', 'Upload retries on client errors', 'Which pull requests can merge?', 'All conversations']),
-      `The three newest, then All conversations: ${JSON.stringify(titles())}`);
+    focusAskBar();
+    await until(() => titles().length === 3, `An empty bar lists the newest conversations: ${JSON.stringify(titles())}`);
+    assert(JSON.stringify(titles()) === JSON.stringify(['Home page loads slowly', 'Upload retries on client errors', 'Which pull requests can merge?'])
+      && buttonIn(view.host.querySelector('.ask-bar__choices'), 'All conversations') !== undefined, `The three newest, and the way to all: ${JSON.stringify(titles())}`);
+    assert(JSON.stringify(intents().map(each => each.textContent)) === '["New task","Draft firstTab","Just answer⌘↵"]' && lit() === '',
+      `What words can do is buttons in the box, none lit yet: ${JSON.stringify(intents().map(each => each.textContent))} ${lit()}`);
+    assert(view.host.querySelector('.ask-bar__choice.is-chosen') === null, 'No row under the field looks like where words go');
 
-    write('why does Home load slowly?');
-    await settle();
-    assert(chosen() === 'Just answer · why does Home load slowly?' && titles()[1] === 'New task · why does Home load slowly?'
-      && titles().includes('Home page loads slowly'), `A question is answered first, and a conversation it matches follows: ${JSON.stringify(titles())}`);
+    await write('why does Home load slowly?');
+    assert(lit() === 'Just answer' && JSON.stringify(titles()) === '["Home page loads slowly"]', `A question lights Just answer, and lists the conversation it matches: ${lit()} ${titles()}`);
     enter(field());
-    await until(() => view.calls.sent.length === 1, 'Enter does the first row');
-    assert(sent(0)[1] === 'why does Home load slowly?' && sent(0)[7] === 'ANSWER', `It sends what was picked: ${JSON.stringify(sent(0))}`);
+    await until(() => view.calls.sent.length === 1, 'Enter does what is lit');
+    assert(sent(0)[1] === 'why does Home load slowly?' && sent(0)[7] === 'ANSWER', `It sends what was lit: ${JSON.stringify(sent(0))}`);
+    await until(() => document.activeElement === view.host.querySelector('.ask-bar__panel textarea'), 'The answer takes the caret');
+    focusAskBar();
+    await until(() => document.activeElement === view.host.querySelector('.ask-bar__field textarea'), '⌘J from an answer goes back to asking anew');
 
-    write('make Home read its cards together');
-    await settle();
-    assert(chosen() === 'New task · make Home read its cards together', `Other words start a task: ${chosen()}`);
-    press(field(), 'ArrowDown');
-    await settle();
-    assert(chosen() === 'Just answer · make Home read its cards together', `↓ picks the next row: ${chosen()}`);
-    press(field(), 'ArrowUp');
-    await settle();
+    await write('make Home read its cards together');
+    assert(lit() === 'New task', `Other words light New task: ${lit()}`);
     enter(field());
-    await until(() => view.calls.sent.length === 2, 'Enter does the row picked');
+    await until(() => view.calls.sent.length === 2, 'Enter starts the task');
     assert(sent(1)[7] === 'TASK' && sent(1)[0] !== sent(0)[0], `A task asks in a conversation of its own: ${JSON.stringify(sent(1))}`);
 
-    write('slowly again');
+    await write('slowly again');
+    press(field(), 'ArrowDown');
     await settle();
-    [...view.host.querySelectorAll<HTMLButtonElement>('.ask-bar__choice')].find(each => each.textContent?.includes('Home page loads slowly'))?.click();
+    assert(view.host.querySelector('.ask-bar__choice.is-chosen')?.textContent?.includes('Home page loads slowly') === true, '↓ goes from the words to the conversations');
+    enter(field());
     await until(() => view.calls.sent.length === 3, 'A conversation the words match takes them');
     assert(sent(2)[0] === 'p1' && sent(2)[1] === 'slowly again' && sent(2)[7] === undefined, `They go on in that conversation: ${JSON.stringify(sent(2))}`);
 
-    write('start the docs fix');
-    await settle();
+    await write('start the docs fix');
     field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true }));
     await until(() => view.calls.sent.length === 4, '⌘↵ sends at once');
     assert(sent(3)[7] === 'ANSWER', `⌘↵ is always Just answer: ${JSON.stringify(sent(3))}`);
 
-    write('make Week load its lists together');
-    await settle();
-    assert(view.host.querySelector('.ask-bar__keys')?.textContent?.includes('Tab draft task') === true,
-      `The keys say what Tab does: ${view.host.querySelector('.ask-bar__keys')?.textContent}`);
+    await write('make Week load its lists together');
     press(field(), 'Tab');
     await until(() => view.calls.sent.length === 5, 'Tab asks at once');
     assert(sent(4)[1] === 'make Week load its lists together' && sent(4)[7] === 'BRIEF', `Tab asks for the task as a draft to look over: ${JSON.stringify(sent(4))}`);
+
+    // A button sends the words it is pressed with; pressed first, it stays lit for the words to come.
+    await write('make Month load its lists together');
+    intent('Just answer').click();
+    await until(() => view.calls.sent.length === 6, 'A button sends the words at once');
+    assert(sent(5)[7] === 'ANSWER', `It does what it says: ${JSON.stringify(sent(5))}`);
+    await write('');
+    intent('New task').click();
+    await settle();
+    assert(lit() === 'New task' && view.calls.sent.length === 6, 'Pressed with nothing typed, it waits lit');
+    await write('why does Home load slowly?');
+    assert(lit() === 'New task', `It stays over the guess: ${lit()}`);
+    enter(field());
+    await until(() => view.calls.sent.length === 7, 'Enter does what was picked');
+    assert(sent(6)[7] === 'TASK', `The pick wins: ${JSON.stringify(sent(6))}`);
+
+    // A repository picked under the box is said in front of a task's words.
+    await write('drop the old cache');
+    element<HTMLButtonElement>('.ask-bar__field .agt-compose__under [aria-label^="Repository"]', view.host, 'The repository is a button under the box').click();
+    const repositories = () => view.host.querySelector('.agt-repo-card');
+    const gateway = () => [...repositories()?.querySelectorAll('button') ?? []].find(each => each.textContent?.includes('acme/gateway'));
+    await until(() => gateway() !== undefined, 'It lists the watched repositories');
+    press(element('.agt-repo-card button', view.host, 'The list has its rows'), 'Escape');
+    await settle();
+    assert(repositories() === null && view.host.querySelector('.ask-bar__field textarea') !== null, 'Esc closes the list, and the bar stays');
+    element<HTMLButtonElement>('.ask-bar__field .agt-compose__under [aria-label^="Repository"]', view.host, 'The button stays').click();
+    await until(() => gateway() !== undefined, 'It opens again');
+    gateway()?.click();
+    await settle();
+    enter(field());
+    await until(() => view.calls.sent.length === 8, 'Enter starts the task');
+    assert(sent(7)[1] === 'In acme/gateway: drop the old cache' && sent(7)[7] === 'TASK', `The task is told its repository: ${JSON.stringify(sent(7))}`);
   }
   finally { view.dispose(); }
 }
@@ -612,7 +653,7 @@ async function pointsAtThingsOnThePage(): Promise<void> {
     </div>));
   const field = () => element<HTMLTextAreaElement>('.ask-bar__field textarea', view.host, 'The bar has its field');
   const hints = () => [...document.querySelectorAll('.point-hint')].map(hint => hint.textContent);
-  const chip = () => view.host.querySelector('.ask-bar__chip.is-target')?.textContent ?? null;
+  const chip = () => view.host.querySelector('[aria-label="Leave what you pointed at out"]')?.closest('.ctx-chip')?.textContent ?? null;
   const verbs = () => [...view.host.querySelectorAll('.ask-bar__choice .ask-bar__choice-title')].map(each => each.textContent);
   const pointables = () => [...page.host.querySelectorAll<HTMLElement>('div[style] > div')];
   const cover = document.createElement('div');
@@ -632,8 +673,10 @@ async function pointsAtThingsOnThePage(): Promise<void> {
     changeInput(field(), 'keep retrying 429');
     await settle();
     assert(verbs()[0] === 'Fix these lines: keep retrying 429', `Typed words follow the verb's: ${verbs()[0]}`);
+    press(field(), 'ArrowDown');
+    await settle();
     enter(field());
-    await until(() => view.calls.sent.length === 1, '↵ does the first verb');
+    await until(() => view.calls.sent.length === 1, '↓ then ↵ does the first verb');
     const [, text, , , , , , intent, target] = view.calls.sent[0];
     assert(text === 'Fix these lines: keep retrying 429' && intent === 'TASK'
       && JSON.stringify(target) === JSON.stringify({ ref: POINTED[2].ref, label: POINTED[2].label, excerpt: POINTED[2].excerpt }),
@@ -641,8 +684,8 @@ async function pointsAtThingsOnThePage(): Promise<void> {
     await until(() => chip() === null, 'Sent, the pick goes with the words');
 
     // Esc leaves the letters, and the bar keeps the caret; a click picks too.
-    focusAskBar(true);
-    await settle();
+    buttonIn(view.host.querySelector('.ask-bar__panel'), 'New question')?.click();
+    await until(() => document.activeElement === view.host.querySelector('.ask-bar__field textarea'), 'New question takes the caret to the field');
     focusAskBar();
     await until(() => hints().length === 3, 'The letters come back');
     press(field(), 'Escape');
@@ -704,7 +747,7 @@ async function sendsWordsToARepository(): Promise<void> {
   const options = () => [...view.host.querySelectorAll('.agt-mentions [role="option"]')].map(option => option.textContent ?? '');
   try {
     await settle();
-    const input = type(view.host, '@re');
+    let input = type(view.host, '@re');
     await settle();
     assert(JSON.stringify(options()) === '["@repo-Send this message to a watched repository"]', `@ offers only @repo-: ${options()}`);
     enter(input);
@@ -730,6 +773,10 @@ async function sendsWordsToARepository(): Promise<void> {
     enter(input);
     await settle();
     assert(view.calls.sent[0]?.[1] === '@repo-repository fix #7, keep it small', `Enter sends the words for the repository: ${view.calls.sent[0]}`);
+    buttonIn(view.host.querySelector('.ask-bar__panel'), 'New question')?.click();
+    await settle();
+    input = element<HTMLTextAreaElement>('.ask-bar__field textarea', view.host, 'New question brings the field back');
+    input.focus();
     changeInput(input, '@repo-repository /co');
     await settle();
     assert(JSON.stringify(options()) === '["/contributeFind one small, worthwhile improvement"]', `/ after the repository offers contribute: ${options()}`);
@@ -887,7 +934,7 @@ async function waitsInLineWhileItAnswers(): Promise<void> {
     enter(type(view.host, 'What should I look at first?'));
     await settle();
     assert(view.calls.sent.length === 1 && view.host.querySelector('.ask-bar__panel .assistant-typing') !== null, 'The first message is being answered');
-    view.host.querySelector<HTMLButtonElement>('.ask-bar__chip button')?.click();
+    element<HTMLButtonElement>('.ask-bar__panel .ctx-chip button', view.host, 'A follow-up says what goes with it').click();
     await settle();
     const input = type(view.host, queued.text);
     assert(view.host.querySelector('button[aria-label="Send after the current reply"]') !== null, 'Send stays while it answers');
@@ -1284,6 +1331,9 @@ async function actsOnAPullRequestFromItsCard(): Promise<void> {
     const reopen = async () => {
       view.render(true);
       await settle();
+      buttonIn(view.host.querySelector('.ask-bar__panel'), 'New question')?.click();
+      await settle();
+      view.calls.closed = 0;
       const bar = element<HTMLTextAreaElement>('.ask-bar__field textarea', view.host, 'The bar asks anew');
       changeInput(bar, 'and again');
       enter(bar);
@@ -1350,7 +1400,7 @@ async function actsOnAPullRequestFromItsCard(): Promise<void> {
     written = true;
     press('Approve #31377');
     await settle();
-    assert(steps.length === 0 && Number(view.calls.closed) === 2, `A written review draft opens the pull request instead of going out from the card: ${JSON.stringify(steps)}`);
+    assert(steps.length === 0 && Number(view.calls.closed) === 1, `A written review draft opens the pull request instead of going out from the card: ${JSON.stringify(steps)}`);
   }
   finally { view.dispose(); }
 }
@@ -1387,7 +1437,7 @@ async function stopsARunningReply(): Promise<void> {
     enter(type(view.host, 'What should I look at first?'));
     await settle();
     assert(view.host.querySelector('.ask-bar__panel .assistant-typing') !== null, 'A running reply shows the conversation with its typing dots');
-    assert(view.host.querySelector('.ask-bar__reply button[aria-label="Send the follow-up"]') === null, 'Stop replaces send');
+    assert(view.host.querySelector('.ask-bar__panel .agt-compose button[aria-label="Send the follow-up"]') === null, 'Stop replaces send');
     view.host.querySelector<HTMLButtonElement>('button[aria-label="Stop this reply"]')?.click();
     await settle();
     assert(view.calls.stopped === 1, 'Stop reaches the backend');
@@ -2117,7 +2167,7 @@ async function openFinished(host: HTMLElement): Promise<void> {
   await settle();
 }
 
-/** Home's composer sends with a round button, its arrow in the middle; the shared composer pads it as a label. */
+/** Home's composer sends with a square button, its arrow in the middle. */
 async function centersTheSendArrow(): Promise<void> {
   const view = upFrontFixture({ id: 'question:send-arrow' });
   try {
@@ -2129,9 +2179,8 @@ async function centersTheSendArrow(): Promise<void> {
     const box = send.getBoundingClientRect();
     const arrow = element<SVGElement>('svg', send, 'The send button draws its arrow').getBoundingClientRect();
     const off = Math.max(Math.abs(arrow.left + arrow.width / 2 - box.left - box.width / 2), Math.abs(arrow.top + arrow.height / 2 - box.top - box.height / 2));
-    const radius = getComputedStyle(send).borderRadius;
-    assert(!send.disabled && box.width === 32 && box.height === 32 && radius === '50%' && off <= 0.5,
-      `The send is a round 32px button with its arrow centered: ${box.width}×${box.height}, radius ${radius}, arrow off by ${off}px`);
+    assert(!send.disabled && box.width === 28 && box.height === 28 && off <= 0.5,
+      `The send is a 28px square with its arrow centered: ${box.width}×${box.height}, arrow off by ${off}px`);
     // A highlighted @word shows the keyword layer under the draft, which must take the draft's own box or the caret leaves the text.
     changeInput(input, '@dev sas');
     await settle();
@@ -2145,8 +2194,8 @@ async function centersTheSendArrow(): Promise<void> {
 
 /** Home's composer, what it asks about, and who it asks. */
 const askInput = (host: ParentNode) => element<HTMLTextAreaElement>('.assistant-home textarea', host, 'Home has its composer');
-const askAbout = (host: ParentNode) => host.querySelector('.home-ask__about')?.textContent ?? null;
-const askPeople = (host: ParentNode) => [...host.querySelectorAll<HTMLButtonElement>('.home-ask__person')];
+const askAbout = (host: ParentNode) => host.querySelector('.assistant-home .ctx-chip__name')?.textContent ?? null;
+const askPeople = (host: ParentNode) => [...host.querySelectorAll<HTMLButtonElement>('.home-ask__people > button')];
 const askWho = (host: ParentNode) => askPeople(host).filter(person => person.getAttribute('aria-pressed') === 'true').map(person => person.textContent).join();
 
 /**
@@ -3720,12 +3769,11 @@ async function growsForAnOpenFold(): Promise<void> {
     const box = element<HTMLElement>('.slate-tl-quote-box', opened(), 'The description has its box').getBoundingClientRect();
     assert(box.right <= main.getBoundingClientRect().right + 1, `The description stays inside the card: ${Math.round(box.right)} of ${Math.round(main.getBoundingClientRect().right)}`);
     const input = askInput(view.host);
-    const about = element<HTMLElement>('.home-ask__about', view.host, 'The composer names its subject');
+    const about = element<HTMLElement>('.assistant-home .ctx-chip__name', view.host, 'The composer names its subject');
     const draftStyle = getComputedStyle(input);
     const aboutStyle = getComputedStyle(about);
     assert(Number(getComputedStyle(input, '::placeholder').fontWeight) < Number(draftStyle.fontWeight), 'The prompt is lighter than a draft');
-    assert(aboutStyle.fontSize === draftStyle.fontSize && aboutStyle.fontWeight === draftStyle.fontWeight,
-      'The subject uses the same regular text as the draft');
+    assert(aboutStyle.fontWeight === draftStyle.fontWeight, 'The subject is as regular as the draft');
     const actions = () => element<HTMLElement>('.upfront-pick .decision-answer .assistant-actions', view.host, 'The card has its actions').getBoundingClientRect();
     const composer = () => element<HTMLElement>('.assistant-home__box', view.host, 'Home has its composer').getBoundingClientRect();
     // The answer's arrival tint reaches past it, into the card's padding, which is not a scroll of the middle's own.
@@ -3889,6 +3937,7 @@ async function sendsThePickedAnswerAfterItsUndo(): Promise<void> {
     // A short window, with the composer out of the way: the buttons stick to its bottom.
     const composer = element<HTMLElement>('.assistant-home', aside.host, 'Home has its composer');
     composer.style.display = 'none';
+    await until(() => composer.parentElement?.style.getPropertyValue('--home-composer') === '0px', 'The column gives its room back');
     aside.host.style.height = `${Math.round(foot.getBoundingClientRect().bottom - aside.host.getBoundingClientRect().top - 30)}px`;
     aside.host.style.boxSizing = 'border-box';
     await settle();
@@ -4456,7 +4505,7 @@ async function keepsRuleReceiptsSeparateFromCompletion(): Promise<void> {
     assert(view.host.querySelector('.assistant-waiting-line')?.textContent?.includes('Reviewing 2 results in the background'), 'Background assessment is visible');
     type(view.host, 'What else needs me?');
     await settle();
-    assert(view.host.querySelector('.ask-bar__reply button[aria-label="Send the follow-up"]') !== null, 'Background assessment does not queue the follow-up');
+    assert(view.host.querySelector('.ask-bar__panel .agt-compose button[aria-label="Send the follow-up"]') !== null, 'Background assessment does not queue the follow-up');
   }
   finally { view.dispose(); }
 }

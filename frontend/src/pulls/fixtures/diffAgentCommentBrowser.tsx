@@ -256,7 +256,7 @@ async function asynchronousSubmission(): Promise<void> {
     assert(textButton('Send to agent', host).disabled && textButton('Send to agent', host).title === 'The agent is reconnecting.'
       && host.querySelector('.pull-diff-review [role="status"]')?.textContent === 'The agent is reconnecting.',
     'Unavailable private submission must give its reason as the action title and to assistive technology');
-    assert(host.querySelector<HTMLButtonElement>('.pull-diff-review__bar .pull-diff-review__private')?.disabled === true
+    assert(host.querySelector('.pull-diff-review__private')?.textContent === 'Private'
       && host.textContent?.includes('Private — only you and the agent') === false,
     'Private submission must show the Private label instead of a help text');
     textButton('Send to agent', host).click();

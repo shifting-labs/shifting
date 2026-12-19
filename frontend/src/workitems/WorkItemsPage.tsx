@@ -411,16 +411,14 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
           {moreIn.length > 0 && <button type="button" className="issues-load-more" onClick={() => moreIn.forEach(loadMore)}>Load more issues</button>}
         </div>
         <div className="wi-composer">
-          <Composer inputRef={composer} rows={2} aria-label="Describe the work" placeholder="Describe the work…"
-            value={words} onChange={event => setWords(event.target.value)} submitEnabled={words.trim() !== ''} submitLabel="Draft work item" submitContent="Draft"
-            onSubmit={() => { create(destination, words.trim()); setWords(''); }}>
-            <select className="wi-select is-quiet" aria-label="Create in" value={destination} onChange={event => setDestination(event.target.value as Destination)}>
+          <Composer variant="fat" inputRef={composer} aria-label="Describe the work" placeholder="Describe the work…"
+            value={words} onChange={event => setWords(event.target.value)} submitEnabled={words.trim() !== ''} submitLabel="Draft work item" submitTitle="Draft work item (Enter)"
+            onSubmit={() => { create(destination, words.trim()); setWords(''); }}
+            under={<select className="agt-compose__chip" aria-label="Create in" value={destination} onChange={event => setDestination(event.target.value as Destination)}>
               <option value="LOCAL">Local work item</option>
               {providers.map(value => <option key={value} value={value}>{PROVIDER[value]} issue</option>)}
               {jiraConnected && <option value="JIRA">Jira ticket</option>}
-            </select>
-            <span className="wi-spacer" />
-          </Composer>
+            </select>} />
         </div>
       </section>
       {(pane !== null || visible.length > 0) && <section className="wi-detail" aria-label="Work item details">

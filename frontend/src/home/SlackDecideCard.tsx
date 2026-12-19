@@ -347,6 +347,7 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
     window.dispatchEvent(new CustomEvent(SHOW_GROUP_PAGE, { detail: tabId }));
     return tabId;
   };
+  const sendWords = () => { if (assistant) void ask(words); else send(); };
   const openHere = () => { void openInSlack().catch(failure => setNote({ error: true, words: errorMessage(failure) })); };
   const putInSlack = async () => {
     if (words === '') return;
@@ -482,17 +483,7 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
               <span className="slack-dest">{dm ? 'Replies to' : catchUp ? 'Posts in' : 'Replies in'} <span>{where}</span> on Slack as <span>{myName}</span></span>
               {drafted && <span className="slack-drafted" title="Not posted until you send it"><Sparkle aria-hidden="true" />Drafted</span>}
             </>}
-          secondary={assistant ? <span className="slack-cap slack-stays"><Lock size={12} aria-hidden="true" />Stays in Shifting</span> : <>
-            {polishing?.ask != null && <span className="slack-cap">{polishing.ask}</span>}
-            <Button variant="ghost" size="sm" type="button" className="slack-polish-button" disabled={polishing !== null || acting !== undefined}
-              title={words === '' ? 'Drafts a reply from the thread for you to change; Send posts it'
-                : 'Better words for your reply; the last line can say how, such as “more formal”'} onClick={() => void polishNow()}>
-              {polishing !== null ? <LoaderCircle className="slate-spin" aria-hidden="true" /> : <Sparkle aria-hidden="true" />}
-              {polishing !== null ? polishing.blank ? 'Drafting' : 'Polishing' : words === '' ? 'Draft reply' : 'Polish'}
-            </Button>
-          </>}
-          sendLabel={assistant ? 'Ask Assistant' : 'Send'} sendDisabled={assistant && talk.running}
-          onSend={() => { if (assistant) void ask(words); else send(); }}
+          sendDisabled={assistant && talk.running} onSend={sendWords}
           onChange={value => { type(value); setCaret(box.current?.selectionStart ?? value.length); setChosen(0); }}
           onSelect={event => setCaret(event.currentTarget.selectionStart)} onBlur={() => setCaret(null)} onKeyDown={keyDown}
           role={options.length > 0 ? 'combobox' : undefined} aria-expanded={options.length > 0 ? true : undefined} aria-controls={options.length > 0 ? listId : undefined}
@@ -528,10 +519,21 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
         {sentReply !== null && (
           <div className="slack-sent" role="status">
             <Check size={14} className="is-good" aria-hidden="true" /><span>Sent in thread</span><span className="slack-cap slack-sent__words">{sentReply.words}</span>
-            <Button variant="ghost" size="sm" type="button" className="upfront-button" onClick={openHere}>Open in Slack<ArrowUpRight size={14} aria-hidden="true" /></Button>
           </div>
         )}
-        <AnswerButtons acting={acting}>
+        <AnswerButtons acting={acting}
+          end={<Button variant="ghost" size="sm" type="button" className="upfront-button" onClick={openHere}>Open in Slack<ArrowUpRight size={14} aria-hidden="true" /></Button>}>
+          <Button size="sm" type="button" className="upfront-button is-primary" disabled={words === '' || polishing !== null || (assistant && talk.running)}
+            title={assistant ? 'Stays in Shifting; nothing is posted (Enter)' : `Posts your reply in ${where} (Enter)`} onClick={sendWords}>
+            {assistant ? <Sparkle size={14} aria-hidden="true" /> : <Send size={14} aria-hidden="true" />}{assistant ? 'Ask Assistant' : 'Send'}
+          </Button>
+          {!assistant && <Button variant="ghost" size="sm" type="button" className="upfront-button slack-polish-button" disabled={polishing !== null}
+            title={words === '' ? 'Drafts a reply from the thread for you to change; Send posts it'
+              : 'Better words for your reply; the last line can say how, such as “more formal”'} onClick={() => void polishNow()}>
+            {polishing !== null ? <LoaderCircle className="slate-spin" size={14} aria-hidden="true" /> : <Sparkle size={14} aria-hidden="true" />}
+            {polishing !== null ? polishing.blank ? 'Drafting' : 'Polishing' : words === '' ? 'Draft reply' : 'Polish'}
+          </Button>}
+          {polishing?.ask != null && <span className="slack-cap">{polishing.ask}</span>}
           <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Brings it back later"
             onClick={event => setLater(event.currentTarget.getBoundingClientRect())}>
             <AlarmClock size={14} aria-hidden="true" />Later

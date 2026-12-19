@@ -142,12 +142,10 @@ describe('agent home and overview', () => {
 
     expect(markup).toContain('aria-label="riley/repository"');
     expect(markup).toContain('<h1>Overview</h1>');
-    // The chip over the composer names where new tasks start.
-    expect(markup).toContain('title="riley/repository · tasks start in this repo"');
-    expect(markup).toContain('class="agt-repo-chip__name">riley/repository</span>');
+    // The button under the composer names where new tasks start, and moves the words to another repository's.
+    expect(markup).toContain('aria-label="Repository: riley/repository"');
     expect(markup).not.toContain('What should the agent do');
     expect(markup).not.toContain('❋');
-    expect(markup.match(/class="agt-start"/g)).toHaveLength(2);
     expect(markup).toContain('Add @backport to the composer');
     expect(markup).toContain('Add /contribute to the composer');
     expect(markup).toContain('lucide-git-pull-request');
@@ -159,10 +157,10 @@ describe('agent home and overview', () => {
     expect(markup.match(/aria-label="Rename task: /g)).toHaveLength(2);
     expect(markup.match(/aria-label="Hide task from Home: /g)).toHaveLength(2);
     expect(markup).not.toContain('agt-card__thumb');
-    // The composer docks at the foot of the page, with the starting points beside the repository chip.
+    // The composer docks at the foot of the page, with the task commands in its box and the repository under it.
     expect(markup.indexOf('agt-open-tasks')).toBeLessThan(markup.indexOf('class="agt-dock"'));
-    expect(markup.indexOf('class="agt-repo-chip"')).toBeLessThan(markup.indexOf('class="agt-start"'));
-    expect(markup.indexOf('class="agt-start"')).toBeLessThan(markup.indexOf('agt-compose'));
+    expect(markup.indexOf('agt-compose__box')).toBeLessThan(markup.indexOf('Add @backport to the composer'));
+    expect(markup.indexOf('Add @backport to the composer')).toBeLessThan(markup.indexOf('aria-label="Repository: '));
     // A quiet repository says nothing needs the user.
     expect(markup).toContain('Nothing needs you right now.');
     expect(markup).toContain('aria-label="Describe a task"');

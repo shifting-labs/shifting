@@ -389,9 +389,8 @@ describe('PullOverview', () => {
 
     expect(html).toContain('<dialog class="pr-sheet-overlay" aria-modal="true" aria-labelledby="pr-review-title"');
     expect(html).toContain('class="pr-review-sheet"');
-    expect(html).toContain('class="pr-better-words" type="button" disabled=""');
-    expect(html).toContain('>Better words</button>');
-    expect(html).toContain('</textarea><button class="pr-better-words"');
+    expect(html).toMatch(/pr-better-words" type="button" disabled="" aria-busy="false" aria-label="Better words"/);
+    expect(html).toMatch(/<\/textarea><\/div><div class="agt-compose__row"><button class="agt-compose__chip pr-better-words"/);
     expect(html.split('<footer class="pr-review-sheet__footer">')[1]).not.toContain('pr-better-words');
   });
 
@@ -404,7 +403,7 @@ describe('PullOverview', () => {
 
     expect(html).toContain('>Clarify the cancellation commit message.</textarea>');
     expect(html).toContain('<input type="radio" name="review-event" checked=""/><span><strong>Request changes</strong>');
-    expect(html).toContain('class="pr-better-words" type="button" aria-busy="false"');
+    expect(html).toContain('pr-better-words" type="button" aria-busy="false"');
     expect(html).toContain('class="is-primary" type="button">Request changes</button>');
   });
 
@@ -590,8 +589,8 @@ describe('PullOverview', () => {
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('aria-label="Add or remove thumbs up reaction"');
     expect(html).toContain('aria-label="More actions"');
-    expect(html).toContain('>Close pull request</button>');
-    expect(html).toContain('>Better words</button>');
+    expect(html).toContain('Close pull request</button>');
+    expect(html).toContain('aria-label="Better words"');
     expect(html).not.toContain('pr-composer__tools');
     expect(html).toContain('>Copy link</button>');
     expect(html).toContain('>Copy Markdown</button>');
@@ -1030,7 +1029,7 @@ describe('PullOverview', () => {
       body="First draft" draft="First draft" onDraftChange={() => {}} onDetailUpdate={() => {}} onClose={() => {}} />);
 
     expect(html).toMatch(/aria-label="Edit comment"[^>]*>First draft<\/textarea>/);
-    expect(html).toContain('<button class="is-primary" type="button" disabled="">Update comment</button>');
+    expect(html).toMatch(/data-variant="default"[^>]*disabled=""[^>]*>Update comment<\/button>/);
   });
 
   it('parses the markdown blocks used by GitHub descriptions', () => {

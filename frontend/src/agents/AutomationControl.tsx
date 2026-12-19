@@ -11,8 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { GitCommitHorizontal, GitMerge, GitPullRequest, LoaderCircle, Lock, MessageSquareCheck, RotateCcw, Wrench, type LucideIcon } from 'lucide-react';
-import { useId, useRef, useState, type CSSProperties } from 'react';
+import { Check, GitCommitHorizontal, GitMerge, GitPullRequest, LoaderCircle, Lock, MessageSquareCheck, RotateCcw, Wrench, type LucideIcon } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import '../css/development-automation.css';
 import { Chevron } from '../Chevron';
 import type { AutomationLevel, DevelopmentAutomationDto, ModelProviderDto } from '../types';
@@ -105,14 +105,13 @@ export function AutomationPill({ label, title, tone, stopLabel, stopTitle, stopD
 function StepTile({ level, status }: { level: AutomationLevel; status?: StepStatus }) {
   return <span className={`agt-auto-chip__step${status === undefined ? '' : ` is-${status.state}`}`}
     title={status === undefined ? undefined : `${levelTitle(level)} · ${status.note}`}>
-    <StepIcon level={level} />
+    <StepIcon level={level} size={status === undefined ? 16 : 14} />
   </span>;
 }
 
 /**
- * The composer's automation chip: one icon per step that is on. New tasks open a card with the slider;
- * a started task opens the same card locked, because its automation is fixed when it starts, and its
- * icons carry each step's status.
+ * A composer's automation: one icon per step that is on. A new task's opens the list of steps, where one brings every step before it along;
+ * a started task's automation is fixed, so its icons carry each step's status and its list says it in words.
  */
 export function AutomationControl({ value, defaultValue, disabled = false, status, onChange }: {
   value: DevelopmentAutomationDto;
@@ -131,32 +130,28 @@ export function AutomationControl({ value, defaultValue, disabled = false, statu
   const cardId = useId();
   const locked = onChange === undefined;
   const title = levelTitle(value.level);
-  const steps = AUTOMATION_STEPS.slice(0, levelIndex(value.level) + 1);
+  const last = levelIndex(value.level);
+  useEffect(() => { if (open) ref.current?.querySelector<HTMLInputElement>('input:checked')?.focus(); }, [open, ref]);
   return <div ref={ref} className="agt-auto" onMouseDown={event => event.stopPropagation()}>
     <button ref={triggerRef} type="button" className={`agt-compose__chip agt-auto-chip${locked ? ' is-locked' : ''}`}
       aria-label={`Automation: ${title}`} title={title} aria-expanded={open} aria-controls={open ? cardId : undefined}
       disabled={disabled} onClick={() => setOpen(current => !current)}>
-      {steps.map(step => <StepTile key={step.level} level={step.level} status={status?.[step.level]} />)}
+      {AUTOMATION_STEPS.slice(0, last + 1).map(step => <StepTile key={step.level} level={step.level} status={status?.[step.level]} />)}
       {!locked && <Chevron open size={12} />}
     </button>
-    {open && <div id={cardId} className={`agt-auto-card${locked ? ' is-locked' : ''}`} role="group" aria-label="Automation">
-      <div className="agt-auto-card__head">
-        <span />
-        <div className="agt-auto-card__name">
-          <span>{title}</span>
-          <span className={`agt-auto-card__trail${status === undefined ? '' : ' has-status'}`}>{steps.map(step => status === undefined
-            ? <StepIcon key={step.level} level={step.level} />
-            : <StepTile key={step.level} level={step.level} status={status[step.level]} />)}</span>
+    {open && <div id={cardId} className="agt-auto-card" role={locked ? 'group' : 'radiogroup'} aria-label="Automation">
+      {AUTOMATION_STEPS.map((step, index) => locked
+        ? index <= last && <div key={step.level} className="agt-auto-card__row is-on" title={step.description}>
+          <StepTile level={step.level} status={status?.[step.level]} /><span>{step.title}</span><span className="agt-auto-card__note">{status?.[step.level]?.note}</span>
         </div>
-        {locked
-          ? <span className="agt-auto-card__corner" title="Automation is fixed when a task starts"><Lock size={14} aria-hidden="true" /></span>
-          : <button type="button" className="agt-auto-card__corner" aria-label="Reset to default" title="Reset to default"
-            disabled={defaultValue === undefined || defaultValue.level === value.level}
-            onClick={() => { if (defaultValue !== undefined) onChange({ ...value, level: defaultValue.level }); }}>
-            <RotateCcw size={16} aria-hidden="true" />
-          </button>}
-      </div>
-      <AutomationSlider value={value.level} onChange={locked ? undefined : level => onChange({ ...value, level })} />
+        : <label key={step.level} className={`agt-auto-card__row${index <= last ? ' is-on' : ''}`} title={step.description}>
+          {/* Every task publishes at least a draft PR; only one that already stops at Commit, such as on someone else's PR, can go back to it. */}
+          <input type="radio" name={cardId} aria-label={step.title} checked={step.level === value.level} disabled={step.level === 'COMMIT' && value.level !== 'COMMIT'}
+            onChange={() => onChange({ ...value, level: step.level })} />
+          <StepIcon level={step.level} size={16} /><span>{step.title}</span>{index <= last && <Check size={16} className="agt-auto-card__check" aria-hidden="true" />}
+        </label>)}
+      {!locked && defaultValue !== undefined && defaultValue.level !== value.level && <button type="button" className="agt-auto-card__reset"
+        onClick={() => onChange({ ...value, level: defaultValue.level })}><RotateCcw size={16} aria-hidden="true" />Reset to default</button>}
     </div>}
   </div>;
 }

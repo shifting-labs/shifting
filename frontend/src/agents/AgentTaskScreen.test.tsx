@@ -235,47 +235,31 @@ describe('agent task layout', () => {
     expect(markup).not.toContain('Jump to latest');
   });
 
-  it('keeps the new-task controls low and aligned without branch or creation-hint rows', () => {
-    expect(declarations('.agt-compose.is-new-task')).toEqual(expect.arrayContaining([
-      'display: flex',
-      'min-height: 112px',
-      'flex-direction: column',
-      'border-color: var(--border)',
-      'border-radius: var(--radius-xl)',
-    ]));
-    expect(declarations('.agt-compose.is-new-task .agt-compose__row')).toEqual(expect.arrayContaining([
-      'margin-top: auto',
-      'row-gap: var(--space-1)',
-    ]));
-    expect(declarations('.agt-compose.is-new-task .agt-compose__input')).toEqual(expect.arrayContaining([
-      'font-size: var(--ui-font-size)',
-      'font-weight: 400',
-    ]));
-    expect(declarations('.agt-attach')).toEqual(expect.arrayContaining([
-      'width: var(--control-height-sm)',
-      'height: var(--control-height-sm)',
-      'align-items: center',
-      'justify-content: center',
-    ]));
-    expect(declarations('.agt-send')).toContain('height: var(--control-height)');
-    expect(declarations('.agt-compose__row')).toContain('align-items: center');
-    expect(declarations('.agt-attach')).not.toContain('align-self: flex-end');
-
+  it('puts what acts on a new task\'s message in its box, and where the task runs under it', () => {
     const markup = renderList([]);
+    expect(markup).toContain('class="agt-compose is-fat is-new-task"');
+    const box = markup.slice(markup.indexOf('class="agt-compose__box"'), markup.indexOf('class="agt-compose__under"'));
+    const under = markup.slice(markup.indexOf('class="agt-compose__under"'));
+    expect(box).toContain('aria-label="Attach an image"');
+    expect(box).toContain('Add /contribute to the composer');
+    expect(box).toContain('class="agt-send"');
+    expect(box).not.toContain('agt-picker__chip');
+    expect(under).toContain('aria-label="Provider: ');
+    expect(under).toContain('agt-picker__chip');
     expect(markup).not.toContain('Branch the task starts from');
     expect(markup).toContain('placeholder="Describe a task…"');
-    expect(markup).toContain('lucide-paperclip');
   });
 
-  it('keeps the composer controls on one line and truncates labels in a narrow pane', () => {
-    expect(css).not.toMatch(/\.agt-compose-dock\.is-task \.agt-compose__row \{[^}]*flex-wrap: wrap/);
-    expect(declarations('.agt-compose-dock.is-task .agt-picker__chip .agt-picker__effort')).toContain('text-overflow: ellipsis');
-    // A growing spacer would split the free space with the summary and truncate it while room remains.
-    expect(declarations('.agt-compose-dock.is-task .agt-picker:not(.agt-provider-picker)')).toContain('margin-left: auto');
+  it('puts every control of a task\'s conversation under its one line of words', () => {
     const markup = body({ connection: 'open' });
-    const row = markup.slice(markup.indexOf('class="agt-compose__row"'), markup.indexOf('aria-label="Send message"'));
-    expect(row).toContain('agt-picker');
-    expect(row).not.toContain('agt-spacer');
+    expect(markup).toContain('class="agt-compose is-thin"');
+    const box = markup.slice(markup.indexOf('class="agt-compose__box"'), markup.indexOf('class="agt-compose__row"'));
+    expect(box).toContain('<textarea');
+    expect(box).not.toContain('<button');
+    // What the agent runs on stands at the row's right end.
+    const row = markup.slice(markup.indexOf('class="agt-compose__row"'));
+    expect(row.indexOf('aria-label="Send message"')).toBeLessThan(row.indexOf('class="agt-compose__end"'));
+    expect(row.indexOf('class="agt-compose__end"')).toBeLessThan(row.indexOf('agt-picker__chip'));
   });
 
   it('reads a held checkout as loading, not recovery, until the history has arrived', () => {
@@ -360,7 +344,7 @@ describe('agent task list', () => {
     expect(markup).toContain('High');
     // The one real choice, the model, is live.
     expect(markup).not.toMatch(/class="agt-picker__chip"[^>]*disabled/);
-    expect(markup).not.toMatch(/class="agt-send"[^>]*disabled/);
+    expect(markup).not.toMatch(/class="agt-send is-label"[^>]*disabled/);
   });
 
   it('refuses to offer creation when the provider has no model to run', () => {
@@ -489,7 +473,7 @@ describe('one arrow', () => {
       .filter((block) => block.kind === 'activity').map((block) => [block.id, true])));
     expect(opened).toMatch(/class="agt-act__fold"[^>]*>\s*<svg[^>]*class="[^"]*chev is-open"/);
     // Menu carets are the same arrow, already turned down; nothing draws a text glyph.
-    expect(folded).toContain('<button type="button" class="agt-picker__chip"');
+    expect(folded).toContain('<button type="button" class="agt-compose__chip agt-picker__chip"');
     expect(folded).toMatch(/agt-picker__chip[^>]*>[^]*?<svg[^>]*class="[^"]*chev is-open"/);
     expect(folded).not.toMatch(/[›⌄]/);
     expect(renderList([task('t-1', 'OPEN', 'x')]))
@@ -1053,14 +1037,14 @@ describe('agent task detail', () => {
       .toMatch(/@media \(prefers-reduced-motion: reduce\)[^]*?\.sh-spinner\.is-spinning[^]*?animation: none/);
   });
 
-  it('anchors the composer card with one round button that sends, or stops while a turn runs', () => {
+  it('fills one button under the words, Send while idle and Steer beside Stop while a turn runs', () => {
     const vision = { ...task('t-1', 'OPEN', 'x'), defaults: { model: 'gpt-5.6-codex', effort: 'high', permissionPolicy: 'AUTO' } };
     const idle = body({ task: vision, connection: 'open', composer: 'go' });
 
     expect(idle).toContain('Message the agent');
-    expect(idle).toMatch(/<button[^>]*class="agt-send"[^>]*aria-label="Send message"/);
-    expect(idle).not.toMatch(/class="agt-send"[^>]*disabled/);
-    expect(idle).not.toContain('agt-send is-stop');
+    expect(idle).toMatch(/<button[^>]*class="agt-send is-label"[^>]*aria-label="Send message"/);
+    expect(idle).not.toMatch(/class="agt-send is-label"[^>]*disabled/);
+    expect(idle).not.toContain('is-stop');
     // Complete is live while idle, and the header names the state.
     expect(idle).toContain('role="menuitem" aria-disabled="false" title="Mark it complete">Mark complete</button>');
     expect(idle).toContain('>Idle<');
@@ -1074,9 +1058,9 @@ describe('agent task detail', () => {
     expect(body({ connection: 'open' })).toContain('Available when the task is idle');
 
     const running = body({ task: vision, turn: turn('RUNNING'), connection: 'open' });
-    expect(running).toMatch(/<button[^>]*class="agt-send is-stop"[^>]*aria-label="Stop this turn"/);
-    expect(running).not.toMatch(/class="agt-send is-stop"[^>]*disabled/);
-    expect(body({ task: vision, turn: turn('ACCEPTED'), connection: 'open', sending: true })).toMatch(/<button[^>]*class="agt-send is-stop"[^>]*disabled/);
+    expect(running).toMatch(/<button[^>]*class="agt-compose__chip is-stop"[^>]*aria-label="Stop this turn"/);
+    expect(running).not.toMatch(/class="agt-compose__chip is-stop"[^>]*disabled/);
+    expect(body({ task: vision, turn: turn('ACCEPTED'), connection: 'open', sending: true })).toMatch(/<button[^>]*class="agt-compose__chip is-stop"[^>]*disabled/);
     expect(running).not.toContain('aria-label="Send message"');
     expect(running).toContain('>Running<');
     // The last-resort server stop lives on the recovery card, not beside a running turn.
@@ -1085,8 +1069,8 @@ describe('agent task detail', () => {
 
     // CP10 has replaced both placeholders with real, capability-gated controls.
     const drafting = body({ task: vision, turn: turn('RUNNING'), connection: 'open', composer: 'also check the tests', capabilities: CAPABILITIES });
-    expect(drafting).toMatch(/<button[^>]*class="agt-steer"(?![^>]*disabled)[^>]*>Steer<\/button>/);
-    expect(drafting).toMatch(/<button[^>]*class="agt-compose__chip"(?![^>]*disabled)[^>]*>Run next<\/button>/);
+    expect(drafting).toMatch(/<button[^>]*class="agt-send is-label agt-steer"(?![^>]*disabled)[^>]*><svg[^]*?<\/svg>Steer<\/button>/);
+    expect(drafting).toMatch(/<button[^>]*class="agt-compose__chip"(?![^>]*disabled)[^>]*><svg[^]*?<\/svg>Run next<\/button>/);
     expect(drafting).not.toContain('CP10');
   });
 
@@ -1746,8 +1730,8 @@ describe('agent task detail', () => {
     const withImages = body({ task: vision, connection: 'open', attachments: [
       { id: 'att-1', name: 'stack-trace.png', mediaType: 'image/png', byteSize: 212 * 1024, width: 800, height: 600 },
     ] }, {}, {}, { 'att-1': { status: 'ready', url: 'blob:draft' } });
-    expect(withImages).toMatch(/<button[^>]*class="agt-attach"[^>]*title="5.6 Terra accepts images"[^>]*>/);
-    expect(withImages).not.toMatch(/<button[^>]*class="agt-attach"[^>]*disabled/);
+    expect(withImages).toMatch(/<button[^>]*class="agt-compose__chip is-icon agt-attach"[^>]*title="5.6 Terra accepts images"[^>]*>/);
+    expect(withImages).not.toMatch(/<button[^>]*class="agt-compose__chip is-icon agt-attach"[^>]*disabled/);
     expect(withImages).toMatch(/<button[^>]*aria-label="Preview image stack-trace.png"/);
     expect(withImages).toContain('<img class="agt-thumb" src="blob:draft" alt="stack-trace.png"');
     expect(withImages).not.toContain('agt-draft__name');
@@ -1757,14 +1741,14 @@ describe('agent task detail', () => {
 
     const textOnly = { ...vision, defaults: { ...vision.defaults, model: 'text-only' } };
     const noImages = body({ task: textOnly, connection: 'open' });
-    expect(noImages).toMatch(/<button[^>]*class="agt-attach"[^>]*title="Text only does not accept images"[^>]*disabled/);
+    expect(noImages).toMatch(/<button[^>]*class="agt-compose__chip is-icon agt-attach"[^>]*title="Text only does not accept images"[^>]*disabled/);
 
     const providerWithoutImages = body({
       task: vision,
       connection: 'open',
       capabilities: { ...CAPABILITIES, attachmentMediaTypes: ['text/plain'] },
     });
-    expect(providerWithoutImages).toMatch(/<button[^>]*class="agt-attach"[^>]*disabled/);
+    expect(providerWithoutImages).toMatch(/<button[^>]*class="agt-compose__chip is-icon agt-attach"[^>]*disabled/);
 
     const attachment = { id: 'att-1', name: 'stack-trace.png', mediaType: 'image/png', byteSize: 212 * 1024, width: 800, height: 600 };
     const loading = body({ task: vision, connection: 'open', attachments: [attachment] }, {}, {}, { 'att-1': { status: 'loading' } });
@@ -1786,8 +1770,8 @@ describe('agent task detail', () => {
       attachments: [attachment],
       capabilities: CAPABILITIES,
     });
-    expect(currentVision).not.toMatch(/<button[^>]*class="agt-attach"[^>]*disabled/);
-    expect(currentVision).toMatch(/<button[^>]*class="agt-steer"(?![^>]*disabled)/);
+    expect(currentVision).not.toMatch(/<button[^>]*class="agt-compose__chip is-icon agt-attach"[^>]*disabled/);
+    expect(currentVision).toMatch(/<button[^>]*class="agt-send is-label agt-steer"(?![^>]*disabled)/);
     expect(currentVision).toMatch(/<button[^>]*class="agt-compose__chip"[^>]*disabled[^>]*title="The next-turn model does not accept images"/);
 
     const nextVision = body({
@@ -1798,7 +1782,7 @@ describe('agent task detail', () => {
       attachments: [attachment],
       capabilities: CAPABILITIES,
     });
-    expect(nextVision).toMatch(/<button[^>]*class="agt-steer"[^>]*disabled[^>]*title="The running turn’s model does not accept images"/);
+    expect(nextVision).toMatch(/<button[^>]*class="agt-send is-label agt-steer"[^>]*disabled[^>]*title="The running turn’s model does not accept images"/);
     expect(nextVision).toMatch(/<button[^>]*class="agt-compose__chip"(?![^>]*disabled)[^>]*title="Runs after this turn finishes"/);
 
     // A sent message shows its image once the bytes arrived, and says so when they never will.

@@ -60,7 +60,7 @@ export function ModelPicker({ models, selectedModel, selectedEffort, selectedSer
       {fastTier !== undefined && (
         <button
           type="button"
-          className="agt-fast-mode"
+          className="agt-compose__chip is-icon agt-fast-mode"
           aria-label="Fast mode"
           aria-pressed={fast}
           title={`Fast mode ${fast ? 'on' : 'off'}${fastTier.description === '' ? '' : ` — ${fastTier.description}`}`}
@@ -73,7 +73,7 @@ export function ModelPicker({ models, selectedModel, selectedEffort, selectedSer
       <button
         ref={triggerRef}
         type="button"
-        className="agt-picker__chip"
+        className="agt-compose__chip agt-picker__chip"
         aria-label={ariaLabel}
         aria-haspopup={current === undefined ? 'listbox' : 'menu'}
         aria-expanded={open}

@@ -234,7 +234,7 @@ describe('the workspace composer', () => {
     expect(html).toContain('class="today-start-label"');
     expect(html).toContain('title="Next in Snapshot metadata"');
     expect(html).toContain('Expose snapshot id');
-    const chips = html.slice(html.indexOf('today-start-label'), html.indexOf('today-start-divider'));
+    const chips = html.slice(html.indexOf('today-start-label'), html.indexOf('agt-compose'));
     expect(chips).toContain('Expose snapshot id');
     expect(chips).not.toContain('Fix the checks');
   });

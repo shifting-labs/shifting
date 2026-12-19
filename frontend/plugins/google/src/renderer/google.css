@@ -203,6 +203,9 @@ button.gw-dots:hover { background: var(--control-hover); color: var(--foreground
 .gw-chip button:hover { background: var(--control-hover); color: var(--foreground); }
 .gw-chip button svg { width: 14px; height: 14px; }
 .gw-cc { align-self: flex-start; min-height: var(--control-height-sm); padding-inline: var(--space-1); }
+.gw-under { position: sticky; bottom: 0; box-sizing: border-box; width: 100%; flex: none; background: var(--background); padding: var(--space-3) var(--space-6) var(--space-4); border-top: 1px solid var(--border); }
+.gw-under > .agt-compose { max-width: none; }
+.gw-under__people { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2-5) 13px 0; cursor: default; }
 .gw-message { min-height: 160px; padding: var(--space-1-5) var(--space-2); margin-inline: calc(-1 * var(--space-2)); border: 0; border-radius: var(--control-radius); background: transparent; color: var(--foreground); box-shadow: none; font: inherit;
   line-height: 22px; resize: vertical; }
 .gw-page .gw-message:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }

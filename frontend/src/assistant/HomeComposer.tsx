@@ -12,9 +12,13 @@
  * limitations under the License.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { ArrowUp, CornerDownRight, Lock, X } from 'lucide-react';
+import { CornerDownRight, Lock, MessageSquareText, X } from 'lucide-react';
+import AddWork from '../agents/AddWork';
+import DefaultAutomation from '../agents/DefaultAutomation';
+import RoleModel from '../agents/RoleModel';
 import { SharePanel, ShareButton, sharedIds } from '../agents/SharedTalk';
-import Composer from '../Composer';
+import Composer, { StopButton } from '../Composer';
+import { ContextChip } from '../ContextChip';
 import { ASSISTANT, askText, namedFirst, talkAgentOf, useAsk, withoutName } from '../home/askInCard';
 import { askDraft, focusComposer, keepDraft, returnWords, useAskDraft, useShownTarget, type AskTarget } from '../home/askTarget';
 import { usePickedDraft } from '../agents/usePickedDraft';
@@ -111,22 +115,17 @@ function AskBox({ target, caret }: {
         event.preventDefault();
         setSharing(false);
       }}>
-      <div className="assistant-home__box"
-        onMouseDown={event => {
-          // Anywhere in the box but its own controls puts the caret in the draft.
-          if (!(event.target instanceof Element) || event.target.closest('button, a, input, textarea, [role="dialog"]') !== null) return;
-          event.preventDefault();
-          input.current?.focus();
-        }}>
-        <Composer {...suggestions.inputProps} inputRef={input} aria-label={placeholder} placeholder={placeholder}
-          value={picks.text} inlineHighlights={picks.highlights} maxLength={16 * 1024} rows={2} busy={target.busy} onDictating={setDictating}
+      <div className="assistant-home__box">
+        <Composer {...suggestions.inputProps} variant="fat" inputRef={input} aria-label={placeholder} placeholder={placeholder}
+          value={picks.text} inlineHighlights={picks.highlights} maxLength={16 * 1024} busy={target.busy} onDictating={setDictating}
           onSubmit={() => send(draft.text)} submitEnabled={draft.text.trim() !== '' && !target.busy} showSubmit={stop === undefined}
           header={<>
+            {!secret && <div className="ctx-chips"><ContextChip icon={<MessageSquareText size={14} aria-hidden="true" />} name={`About ${about.label}`} title={`About ${about.tip}`} /></div>}
             {draft.line !== '' && <AskedLine text={draft.line} label="Ask about the whole card" onRemove={() => { keepDraft(id, { line: '' }); focusComposer(); }} />}
             {suggestions.list}
             {target.header}
           </>}
-          notice={<>
+          notice={(startsReview || target.error !== null) && <>
             {startsReview && <p className="home-ask__fresh" role="status">Starts a new review. The talk is not included.</p>}
             {target.error !== null && <p className="assistant-error" role="alert">{target.error}</p>}
           </>}
@@ -134,23 +133,23 @@ function AskBox({ target, caret }: {
             if (picks.keyDown(event)) return;
             suggestions.inputProps.onKeyDown?.(event);
           }}
-          submitLabel={secret ? 'Send privately' : `Send to the ${who.name}`} submitTitle="Send (Enter) · Shift+Enter for a new line" submitContent={<ArrowUp size={16} aria-hidden="true" />}
-          trailingActions={stop !== undefined && <button type="button" className="agt-send is-stop" aria-label="Stop this reply" title="Stop this reply" onClick={stop}>
-            <span className="agt-stop-square" aria-hidden="true" />
-          </button>}>
+          submitLabel={secret ? 'Send privately' : `Send to the ${who.name}`} submitTitle="Send (Enter) · Shift+Enter for a new line"
+          trailingActions={stop !== undefined && <StopButton variant="fat" label="Stop this reply" onStop={stop} />}
+          // A comment's talk is private and starts nothing, so it has no automation to choose.
+          under={secret
+            ? <span className="home-ask__private" title="Only you and the agent you ask see this. Nothing here is posted."><Lock size={14} aria-hidden="true" />Private</span>
+            : <DefaultAutomation />}
+          end={<RoleModel key={asked} type={asked === 'REVIEWER' ? 'REVIEW' : 'DEVELOPMENT'} />}>
+          <AddWork draft={picks.text} inputRef={input} onDraftChange={picks.change} disabled={target.busy} />
           <div className="home-ask__people" role="group" aria-label="Who to ask">
             {people.map(({ mention, who: person, detail }) => (
-              <button key={person.name} type="button" className={`home-ask__person is-${person.tone}${person === who ? ' is-on' : ''}`} aria-pressed={person === who} title={detail}
+              <button key={person.name} type="button" className={`agt-compose__chip is-${person.tone}`} aria-pressed={person === who} title={detail}
                 onClick={() => { keepDraft(id, { to: mention, text: named === null ? draft.text : withoutName(draft.text) }); focusComposer(); }}>
                 <person.icon size={16} aria-hidden="true" />{person.name}
               </button>
             ))}
           </div>
-          <span className="assistant-spacer" />
           {offer !== null && <ShareButton offer={offer} off={draft.alone} open={sharing} onToggle={() => setSharing(now => !now)} />}
-          {secret
-            ? <span className="home-ask__private" title="Only you and the agent you ask see this. Nothing here is posted."><Lock size={14} aria-hidden="true" />Private</span>
-            : <span className="home-ask__about" title={`About ${about.tip}`}>About {about.label}</span>}
         </Composer>
         {sharing && offer !== null && offer.messages.length > 0
           && <SharePanel offer={offer} off={draft.alone} onOff={alone => keepDraft(id, { alone })} onClose={() => setSharing(false)} />}

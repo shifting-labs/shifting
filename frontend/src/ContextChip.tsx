@@ -32,7 +32,7 @@ export function ContextChip({ icon, name, detail, title, removeLabel, onRemove, 
   name: string;
   detail?: string;
   title?: string;
-  removeLabel: string;
+  removeLabel?: string;
   onRemove?: () => void;
   onOpen?: () => void;
   open?: boolean;

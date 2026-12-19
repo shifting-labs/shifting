@@ -14,11 +14,12 @@
 
 import { Button } from '@shifting/ui/slate';
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type TextareaHTMLAttributes } from 'react';
-import { Bookmark, Bug, Check, ChevronDown, ChevronUp, ChevronsDown, ChevronsUp, ClipboardList, Columns3, CornerDownRight, Equal, ExternalLink, FolderGit2, Link2, List, LoaderCircle, Minus, Pencil, Plus, RefreshCw, Reply, Search, UserRound, UsersRound, X, Zap } from 'lucide-react';
+import { ArrowUpRight, Bookmark, Bug, Check, ChevronDown, ChevronUp, ChevronsDown, ChevronsUp, ClipboardList, Columns3, CornerDownRight, Equal, ExternalLink, FolderGit2, Link2, List, LoaderCircle, MessageSquare, Minus, Pencil, Plus, RefreshCw, Reply, Search, UserRound, UsersRound, X, Zap } from 'lucide-react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { ago, relativeTime } from '@shifting/ui/relativeTime';
 import { Card, Clickable, Pill } from '@shifting/ui/cards';
 import CopyLinkButton from '@shifting/ui/CopyLinkButton';
+import { ThinComposer } from '@shifting/ui/Composer';
 import { JIRA_CHANGED, jiraAccountLabel, jiraSiteDomain, jiraIssueKey, jiraIssueLocation, notifyJiraChanged, type JiraBoard, type JiraComment, type JiraConnection, type JiraField, type JiraIssue, type JiraIssueDetail, type JiraIssuePage, type JiraLinkType, type JiraLocation, type JiraRelatedIssue, type JiraSite, type JiraSprint, type JiraStatus, type JiraUser } from '../contracts';
 import JiraIcon from './JiraIcon';
 import { completedGroups, JIRA_WORKFLOW_GROUPS, jiraCommentThreads, jiraMentionMatches, jiraMentionPeople, jiraMentionQuery, jiraMentions, jiraPriorityLevel, jiraWorkflowGroup } from './presentation';
@@ -494,7 +495,7 @@ function JiraMentionTextarea({ people, value, onValue, textareaRef, ...props }: 
     requestAnimationFrame(() => { textareaRef.current?.focus(); textareaRef.current?.setSelectionRange(caret, caret); });
   };
   return <>
-    <textarea ref={textareaRef} {...props} value={value} aria-autocomplete="list" aria-expanded={matches.length > 0} aria-controls={matches.length > 0 ? listId : undefined}
+    <textarea ref={textareaRef} rows={1} className="agt-compose__input" {...props} value={value} aria-autocomplete="list" aria-expanded={matches.length > 0} aria-controls={matches.length > 0 ? listId : undefined}
       aria-activedescendant={matches.length > 0 ? `${listId}-${active}` : undefined}
       onChange={event => { onValue(event.target.value); setMention(jiraMentionQuery(event.target.value, event.target.selectionStart)); setSelected(0); }}
       onBlur={() => setMention(null)}
@@ -740,9 +741,11 @@ function JiraDetail({ location, scope, sprints, boardId, onClose, onChanged, onS
   const commentRow = (value: JiraComment, threadId: string, parentId: string, nested = false) => <JiraCommentRow key={value.id} value={value} nested={nested}>
     {commentEdit?.id === value.id
       ? <form className="jira-comment-edit" onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); if (!busy) setCommentEdit(null); } }} onSubmit={event => { event.preventDefault(); const body = commentEdit.body.trim(); if (body) void mutate(() => host.bridge.editJiraComment(location, value.id, body, commentEdit.updated, jiraMentions(body, mentionPeople)), () => setCommentEdit(null)); }}>
-        <JiraMentionTextarea people={mentionPeople} textareaRef={commentEditRef} disabled={busy} className="jira-field" aria-label="Edit comment" rows={4} autoFocus value={commentEdit.body} onValue={body => setCommentEdit({ ...commentEdit, body })} />
-        <div className="jira-form-actions"><BetterWordsButton text={commentEdit.body} textareaRef={commentEditRef} workspaceId={issue?.workspace?.id} disabled={busy} onError={onRewriteError} />
-          <Button variant="outline" size="sm" type="button" className="jira-btn" disabled={busy} onClick={() => setCommentEdit(null)}>Cancel</Button><Button size="sm" type="submit" className="jira-btn is-primary" disabled={busy || !commentEdit.body.trim()}>Save</Button></div>
+        <ThinComposer field={<JiraMentionTextarea people={mentionPeople} textareaRef={commentEditRef} disabled={busy} aria-label="Edit comment" autoFocus value={commentEdit.body} onValue={body => setCommentEdit({ ...commentEdit, body })} />}>
+          <Button size="sm" type="submit" className="jira-btn is-primary" disabled={busy || !commentEdit.body.trim()}>Save</Button>
+          <Button variant="ghost" size="sm" type="button" className="jira-btn" disabled={busy} onClick={() => setCommentEdit(null)}>Cancel</Button>
+          <BetterWordsButton text={commentEdit.body} textareaRef={commentEditRef} workspaceId={issue?.workspace?.id} disabled={busy} onError={onRewriteError} />
+        </ThinComposer>
       </form>
       : <><MarkdownBody body={value.body} /><div className="jira-comment__actions">
         <Button variant="ghost" size="icon-sm" type="button" className="sh-iconbtn" disabled={busy} aria-label={`Reply to ${value.author.displayName}`} title="Reply" onClick={() => setReply(current => ({ threadId, parentId, to: value.author.displayName, body: current?.threadId === threadId ? current.body : '' }))}><Reply size={14} /></Button>
@@ -804,9 +807,12 @@ function JiraDetail({ location, scope, sprints, boardId, onClose, onChanged, onS
         <section className="jira-comments" aria-label="Comments">
           <h3>Comments<span className="jira-count">{detail.comments.length}</span></h3>
           <form className="jira-composer" onSubmit={event => { event.preventDefault(); sendComment(); }}>
-            <JiraMentionTextarea people={mentionPeople} textareaRef={commentRef} disabled={busy} aria-label="Add a comment" rows={5} placeholder="Write a comment…" value={comment} onValue={setComment} />
-            <div className="jira-composer__foot"><BetterWordsButton key={commentRevision} text={comment} textareaRef={commentRef} workspaceId={issue.workspace?.id} disabled={busy} onError={onRewriteError} />
-              <span className="jira-kbd" aria-hidden="true">⌘↵</span><Button variant="secondary" size="sm" type="submit" className="jira-btn" disabled={busy || !comment.trim()}>Send</Button></div>
+            <ThinComposer destination={<><JiraIcon size={14} /><span>Comments on <b>{issue.key}</b> in Jira as you</span></>}
+              field={<JiraMentionTextarea people={mentionPeople} textareaRef={commentRef} disabled={busy} aria-label="Add a comment" placeholder={`Comment on ${issue.key}`} value={comment} onValue={setComment} />}
+              end={<Button variant="ghost" size="sm" type="button" className="jira-btn" onClick={() => void host.openInAppBrowser(issue.url)}>Open in Jira<ArrowUpRight size={14} aria-hidden="true" /></Button>}>
+              <Button size="sm" type="submit" className="jira-btn is-primary" title="Comment (⌘Enter)" disabled={busy || !comment.trim()}><MessageSquare size={14} aria-hidden="true" />Comment</Button>
+              <BetterWordsButton key={commentRevision} text={comment} textareaRef={commentRef} workspaceId={issue.workspace?.id} disabled={busy} onError={onRewriteError} />
+            </ThinComposer>
           </form>
           {detail.comments.length > 0 && <div className="jira-threads">{jiraCommentThreads(detail.comments).map(({ comment: root, replies }) => {
             // A reply whose own parent is not loaded still answers that parent.
@@ -817,9 +823,11 @@ function JiraDetail({ location, scope, sprints, boardId, onClose, onChanged, onS
               {(replies.length > 0 || replying) && <div className="jira-comment-replies">
                 {replies.map(value => commentRow(value, root.id, parentId, true))}
                 {replying && <form className="jira-reply-form" onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); if (!busy) setReply(null); } }} onSubmit={event => { event.preventDefault(); const body = replying.body.trim(); if (!body) return; if (replyRequest.current?.body !== body || replyRequest.current.parentId !== replying.parentId) replyRequest.current = { body, parentId: replying.parentId, id: crypto.randomUUID() }; const request = replyRequest.current; void mutate(() => host.bridge.commentJiraIssue(location, request.body, request.id, request.parentId, jiraMentions(request.body, mentionPeople)), () => { setReply(null); replyRequest.current = null; }, 'comment'); }}>
-                  <JiraMentionTextarea people={mentionPeople} textareaRef={replyRef} disabled={busy} aria-label={`Reply to ${replying.to}`} rows={3} autoFocus placeholder={`Reply to ${replying.to}…`} value={replying.body} onValue={body => setReply({ ...replying, body })} />
-                  <div className="jira-reply-form__foot"><BetterWordsButton text={replying.body} textareaRef={replyRef} workspaceId={issue.workspace?.id} disabled={busy} onError={onRewriteError} />
-                    <Button variant="outline" size="sm" type="button" className="jira-btn" disabled={busy} onClick={() => setReply(null)}>Cancel</Button><Button size="sm" type="submit" className="jira-btn is-primary" disabled={busy || !replying.body.trim()}>Reply</Button></div>
+                  <ThinComposer field={<JiraMentionTextarea people={mentionPeople} textareaRef={replyRef} disabled={busy} aria-label={`Reply to ${replying.to}`} autoFocus placeholder={`Reply to ${replying.to}`} value={replying.body} onValue={body => setReply({ ...replying, body })} />}>
+                    <Button size="sm" type="submit" className="jira-btn is-primary" title="Reply (⌘Enter)" disabled={busy || !replying.body.trim()}><Reply size={14} aria-hidden="true" />Reply</Button>
+                    <Button variant="ghost" size="sm" type="button" className="jira-btn" disabled={busy} onClick={() => setReply(null)}>Cancel</Button>
+                    <BetterWordsButton text={replying.body} textareaRef={replyRef} workspaceId={issue.workspace?.id} disabled={busy} onError={onRewriteError} />
+                  </ThinComposer>
                 </form>}
               </div>}
             </div>;

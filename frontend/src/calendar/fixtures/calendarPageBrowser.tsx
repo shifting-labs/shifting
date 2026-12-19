@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { composerReads } from '../../fixtures/composerReads';
 import { flushSync } from 'react-dom';
 import { assert, button, changeInput, runScenarios, until } from '../../fixtures/harness';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
@@ -102,7 +103,7 @@ async function startsFromDay(): Promise<void> {
       return agenda;
     },
   };
-  window.bridge = { ...previous, ...bridge };
+  window.bridge = { ...previous, ...composerReads, ...bridge };
   const onZoom = (event: Event) => { opened.push((event as CustomEvent<ZoomedReference>).detail); };
   window.addEventListener(ZOOM_REFERENCE, onZoom);
   const { host, root, dispose } = createFixtureRoot();
@@ -188,7 +189,7 @@ async function summarizesASpan(): Promise<void> {
       return report(span, start, true);
     },
   };
-  window.bridge = { ...previous, ...bridge };
+  window.bridge = { ...previous, ...composerReads, ...bridge };
   const { host, root, dispose } = createFixtureRoot();
   const panel = () => host.querySelector('section[aria-label="Summary"]');
   const shows = (text: string) => panel()?.textContent?.includes(text) === true;
@@ -239,7 +240,7 @@ async function asksTheAssistantInTheRightColumn(): Promise<void> {
   const talks: Record<string, AssistantItemDto[]> = {};
   const onZoom = (event: Event) => { opened.push((event as CustomEvent<ZoomedReference>).detail); };
   window.addEventListener(ZOOM_REFERENCE, onZoom);
-  window.bridge = { ...previous, ...CALENDAR, getWeeklyReportMarks: async () => [],
+  window.bridge = { ...previous, ...composerReads, ...CALENDAR, getWeeklyReportMarks: async () => [],
     getCalendarDays: async () => ({ today, days: [{ day: today, old: false, finished, events: [], recap: null, commits: 0, tasksStarted: 0 }] }),
     listCalendarConversations: async () => [{ id: 'earlier-1', title: 'Move my 2 pm', updatedAt: new Date().toISOString(), running: false, page: null }],
     listAssistantConversations: async () => [],
@@ -261,7 +262,7 @@ async function asksTheAssistantInTheRightColumn(): Promise<void> {
     await until(() => composer() !== null && host.querySelector('.cal-summarize') !== null, 'The composer sits under the day, with Summarize');
     assert(composer()?.placeholder.startsWith('Ask about your days') === true, `The day's composer says what to ask: ${composer()?.placeholder}`);
     const send = button('Send to the Assistant', host).getBoundingClientRect();
-    const box = host.querySelector('.cal-ask')?.getBoundingClientRect();
+    const box = host.querySelector('.cal-ask .agt-compose__box')?.getBoundingClientRect();
     assert(box !== undefined && box.right - send.right < 24 && box.bottom - send.bottom < 24, `Send sits at the composer's bottom right: ${send.right} of ${box?.right}`);
     const [day, week] = [button('Day', host), button('Week', host)];
     assert(getComputedStyle(day).backgroundColor !== getComputedStyle(week).backgroundColor, 'The chosen view stands out from the others');
@@ -358,7 +359,7 @@ async function writesAndAnswersAReminder(): Promise<void> {
     },
     deleteReminder: async id => { deleted.push(id); reminders = reminders.filter(each => each.id !== id); },
   };
-  window.bridge = { ...previous, ...bridge };
+  window.bridge = { ...previous, ...composerReads, ...bridge };
   const { host, root, dispose } = createFixtureRoot();
   const pill = () => host.querySelector<HTMLButtonElement>('button.cal-rem');
   const field = (label: string) => [...host.querySelectorAll<HTMLLabelElement>('.cal-dialog label')].find(each => each.textContent?.startsWith(label))

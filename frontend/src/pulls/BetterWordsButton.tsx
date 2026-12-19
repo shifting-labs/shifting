@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { type RefObject, useEffect, useRef, useState } from 'react';
+import { Sparkle, Undo2 } from 'lucide-react';
 
 type BetterWordsButtonProps = {
   text: string;
@@ -147,12 +148,13 @@ export default function BetterWordsButton({
     setReplacement(null);
   };
 
+  const label = improving ? 'Improving…' : original === null ? 'Better words' : 'Discard';
   return (
-    <button className={`pr-better-words${original === null ? '' : ' is-discard'}`} type="button"
+    <button className={`agt-compose__chip pr-better-words${original === null ? '' : ' is-discard'}`} type="button"
       disabled={disabled || improving || (original === null && !text.trim())}
-      aria-busy={improving}
+      aria-busy={improving} aria-label={label} title={label}
       onClick={() => { if (original === null) void improve(); else discard(); }}>
-      {improving ? 'Improving…' : original === null ? 'Better words' : 'Discard'}
+      {original === null ? <Sparkle size={16} aria-hidden="true" /> : <Undo2 size={16} aria-hidden="true" />}<span className="agt-compose__word">{label}</span>
     </button>
   );
 }

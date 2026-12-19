@@ -1,0 +1,133 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ */
+
+/*
+ * The app's two composers. Thin answers something on the page: a line for the words, with every button under it. Fat starts
+ * something: a box that also holds what acts on the message, over the buttons for where it runs.
+ */
+.agt-compose { position: relative; display: grid; width: 100%; max-width: 760px; min-width: 0; box-sizing: border-box; margin: 0 auto; font-size: var(--ui-font-size); line-height: 20px; }
+.agt-compose.is-thin { --field-pad-y: 9px; --field-pad-x: 13px; gap: var(--space-1-5); container: thin / inline-size; }
+.agt-compose.is-fat { --field-pad-y: var(--space-3); --field-pad-x: 15px; gap: var(--space-2); }
+
+.agt-compose__box { position: relative; min-width: 0; box-sizing: border-box; border: 1px solid var(--input); background: var(--card); cursor: text; transition: border-color 120ms ease; }
+.is-thin > .agt-compose__box { border-radius: var(--radius-md); }
+.is-fat > .agt-compose__box { border-radius: var(--radius-xl); box-shadow: var(--shadow-sm); }
+.agt-compose__box:hover { border-color: color-mix(in oklab, var(--muted-foreground) 45%, var(--input)); }
+.agt-compose__box:has(textarea:focus) { border-color: var(--ring); outline: var(--field-focus-halo) solid color-mix(in oklab, var(--ring) 50%, transparent); }
+
+.agt-compose__field { position: relative; display: grid; min-width: 0; }
+.agt-compose__highlights,
+.agt-compose__input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  padding: var(--field-pad-y) var(--field-pad-x);
+  font: inherit;
+  resize: none;
+  scrollbar-gutter: stable;
+  /* Wrap onto new lines and grow with the draft, up to a cap that keeps what it answers in view. */
+  field-sizing: content;
+  max-height: calc(6 * 20px + 2 * var(--field-pad-y));
+}
+.is-fat .agt-compose__highlights,
+.is-fat .agt-compose__input { padding-bottom: var(--space-1); max-height: 40vh; }
+.is-fat .agt-compose__input { min-height: 56px; }
+:root .agt-compose__input:focus-visible { outline: none; }
+
+/* Keep native editing and selection while the mirror colors individual keywords. */
+.agt-compose__highlights { position: absolute; inset: 0; max-height: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: break-word; pointer-events: none; visibility: hidden; }
+.agt-compose__field.has-keywords .agt-compose__highlights { visibility: visible; }
+.agt-compose__field.has-keywords .agt-compose__input { -webkit-text-fill-color: transparent; }
+.agt-compose__field.has-keywords .agt-compose__input::selection { -webkit-text-fill-color: var(--foreground); }
+.agt-compose__keyword { color: var(--merged-text); }
+
+/* Buttons: under a thin field, in a fat box, and under the box. */
+.agt-compose__row,
+.agt-compose__under { position: relative; display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.is-fat > .agt-compose__box > .agt-compose__row { padding: var(--space-1) var(--space-2) var(--space-2); cursor: default; }
+.agt-compose__under { gap: var(--space-1-5); }
+.agt-compose__end { display: flex; min-width: 0; align-items: center; gap: var(--space-1); margin-left: auto; }
+.agt-compose__under > .agt-compose__end { gap: var(--space-1-5); }
+
+/* The line over a thin field that posts outside Shifting: where, and as whom. */
+.agt-compose__to { display: flex; min-width: 0; align-items: center; gap: var(--space-1-5); color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; }
+.agt-compose__to b { color: var(--foreground); font-weight: var(--font-weight-regular); }
+.agt-compose__to svg { width: 14px; height: 14px; flex: none; }
+
+.agt-compose__chip {
+  display: inline-flex;
+  min-width: 0;
+  height: var(--control-height-sm);
+  box-sizing: border-box;
+  align-items: center;
+  gap: var(--space-1-5);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: none;
+  padding: 0 var(--space-2);
+  color: var(--action-foreground);
+  font: var(--control-font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.agt-compose__chip > svg { flex: none; }
+.agt-compose__chip.is-icon { width: var(--control-height-sm); flex: none; justify-content: center; padding: 0; }
+.agt-compose__under .agt-compose__chip:not(.is-icon) { border-color: var(--input); background: var(--card); color: var(--foreground); padding: 0 var(--space-2-5); }
+.agt-compose__chip.agt-compose__chip:enabled:is(:hover, [aria-expanded="true"]) { background: var(--control-hover); color: var(--foreground); }
+/* Over the card it is drawn on, which in the dark is lighter than the page the selection fill is mixed for. */
+.agt-compose__chip[aria-pressed="true"] { background: color-mix(in oklab, var(--foreground) 10%, transparent); color: var(--foreground); }
+.agt-compose__chip:disabled { opacity: 0.5; cursor: default; }
+.agt-compose__chip:focus-visible,
+.agt-send:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+/* In a narrow column the quieter buttons keep only their icons, so the row stays one line. */
+@container thin (max-width: 600px) { .agt-compose__word { display: none; } }
+.agt-compose__key { color: var(--muted-foreground); font-size: var(--font-size-sm); }
+
+/* The one filled button: an arrow in a fat composer, what it does in a thin one. */
+.agt-send {
+  display: inline-flex;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1-5);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  padding: 0;
+  font: var(--action-font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.agt-send.is-label { width: auto; padding: 0 var(--space-2-5); }
+.agt-send:enabled:hover { background: color-mix(in oklab, var(--primary) 88%, var(--background)); }
+.agt-send:disabled { opacity: 0.5; cursor: default; }
+.agt-stop-square { display: inline-block; width: 10px; height: 10px; flex: none; border-radius: 2px; background: currentColor; }
+
+/*
+ * An empty field's caret is a 2px accent bar in front of its hint, since the thin native one sits on the hint's first letter.
+ * It holds still for a second, then stays lit for most of each blink; the native caret takes over with the first letter.
+ */
+textarea { caret-color: var(--brand); }
+:root textarea:placeholder-shown:focus {
+  caret-color: transparent;
+  background-image: linear-gradient(var(--brand), var(--brand));
+  background-origin: content-box;
+  background-position: 0 0;
+  background-repeat: no-repeat;
+  background-size: 2px 1lh;
+  animation: field-caret 1.2s steps(1) 1s infinite;
+}
+:root textarea:placeholder-shown:focus::placeholder { text-indent: 5px; }
+@keyframes field-caret { 65% { background-size: 0 0; } }
+@media (prefers-reduced-motion: reduce) { :root textarea:placeholder-shown:focus { animation: none; } }

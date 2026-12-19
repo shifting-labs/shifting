@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useRef, useState, type ReactNode } from 'react';
 import { getCached, setCached } from '../dataCache';
 import { ArrowUp, Check, ChevronRight, LoaderCircle, MessagesSquare } from 'lucide-react';
@@ -467,9 +468,9 @@ export function PrivateThreadForward({ threads, threadKey, author, avatarUrl, ti
           disabledReason={threads.sendDisabledReason}
           waitingReason={threads.busy ? (answering !== undefined ? 'Wait for the agent’s answer' : threads.busyReason) : null}
           extra={threads.setup}
-          secondary={started ? <button type="button" disabled={sending}
+          secondary={started ? <Button variant="ghost" size="sm" type="button" disabled={sending}
             onClick={() => { void run(() => settle(true)).then(done => { if (done) threads.setForward(null); }); }}>
-            Resolve locally</button> : undefined}
+            <Check aria-hidden="true" />Resolve locally</Button> : undefined}
           onChange={setDraft} onSubmit={send} onCancel={cancel} />
         {errorNote}
         {(error !== null || failure !== null) && threads.modelSettingsHref && <p className="pr-local-review__note">

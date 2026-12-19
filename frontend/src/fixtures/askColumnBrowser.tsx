@@ -118,12 +118,13 @@ async function opensBesideTheLivePage() {
     await until(() => browser.width() > 0 && browser.width() <= full - 400, 'The page narrows beside Ask and stays live');
     assert(browser.mounted() && document.querySelector('.inapp-browser__frozen') === null, 'No picture stands in for the page');
     await until(() => document.querySelector('.ask-quote')?.textContent?.includes(QUOTE) === true, 'The selected text waits above the question');
-    await until(() => document.querySelector('.ask-model')?.textContent === 'Sonnet · Claude', 'The header names the Browser model');
+    await until(() => document.querySelector('[aria-label="Model and effort for web pages"]') !== null, 'The model that answers is under the question');
     assert(document.body.textContent?.includes('What Ask sends') === true, 'The first use says what Ask sends');
     button('Got it').click();
     await settle();
     assert(window.localStorage.getItem('shifting.browser.askIntroduced') === '1' && !document.body.textContent?.includes('What Ask sends'), 'Got it is remembered');
     assert(!button('Explain the selected text').disabled, 'With text selected it can be explained');
+    assert(getComputedStyle(button('Explain the selected text')).borderTopWidth === '0px', 'The column’s own styles are read');
     // The handle's arrows size the column, which the page gives way to.
     const handle = element('[aria-label="Resize Ask"]');
     const before = browser.width();
@@ -167,7 +168,7 @@ async function asksAboutPages() {
     await until(() => document.querySelector('.ask-quote') === null && question().value === '', 'Sending clears the question and the quote');
     assert([...document.querySelectorAll('.ctx-chip')].length === 2, 'The chips stay for a follow-up');
     await until(() => document.body.textContent?.includes('Writing the answer') === true && document.body.textContent.includes('Read this page'), 'The reply shows what it reads');
-    button('Stop').click();
+    button('Stop this reply').click();
     await until(() => browser.actions.includes('stop'), 'Stop stops the reply');
     browser.answer(item('REPLY', 'Yes, after [#123](pr:owner/repo#123) merges.', { targets: { 'pr:owner/repo#123': PR }, read: 'Read 2 pages · Checked owner/repo#123' }));
     await until(() => document.querySelector('.ask-read')?.textContent === 'Read 2 pages · Checked owner/repo#123', 'The answer says what it read');
@@ -188,7 +189,7 @@ async function asksAboutJira() {
   try {
     button('Ask about this page').click();
     await until(() => document.querySelector('[aria-label="Remove Jira context"]') !== null, 'A ticket on the connected site adds Jira');
-    assert(document.querySelector('.ask-compose')?.textContent?.includes('alex@example.com'), 'The chip shows which connected account will read it');
+    assert(document.querySelector('.ask-foot')?.textContent?.includes('alex@example.com'), 'The chip shows which connected account will read it');
     button('Remove Jira context').click(); await settle();
     changeInput(question(), 'What does the page say?'); press(question(), 'Enter');
     await until(() => browser.sent.length === 1 && question().value === '', 'The ordinary page question goes');

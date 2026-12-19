@@ -54,23 +54,6 @@
 .slate-mention { padding: 0 3px; border-radius: var(--radius-sm); background: var(--muted); color: var(--foreground); font-weight: var(--font-weight-medium); white-space: nowrap; }
 .slate-mention[data-self] { background: var(--foreground); color: var(--background); }
 
-.slate-composer { display: grid; gap: var(--space-1-5); }
-.slate-composer-dest { display: flex; align-items: center; gap: var(--space-1-5); color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; }
-.slate-composer-dest svg { width: 14px; height: 14px; flex: none; }
-.slate-composer-dest strong { color: var(--foreground); font-weight: var(--font-weight-medium); }
-.slate-composer-box { position: relative; padding: var(--space-2) var(--space-2) var(--space-1-5) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-lg);
-  background: var(--background); box-shadow: var(--shadow-xs); transition: border-color 0.15s ease-out, box-shadow 0.15s ease-out; }
-.slate-composer-box:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); }
-.slate-composer-input { display: block; width: 100%; max-height: 200px; margin: 0; padding: 3px 0; border: 0; outline: none; resize: none; background: transparent; color: var(--foreground);
-  font: inherit; font-size: var(--ui-font-size); line-height: 22px; }
-/* The box draws the only ring, over the app's ring for every focused field. */
-.slate-composer-box > .slate-composer-input:focus-visible { outline: none; }
-.slate-composer-input::placeholder { color: var(--muted-foreground); }
-.slate-composer-input:disabled { opacity: 0.5; }
-.slate-composer-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-1); }
-.slate-composer-tools, .slate-composer-right { display: flex; align-items: center; gap: var(--space-0-5); }
-.slate-composer-right { gap: var(--space-1-5); }
-.slate-composer-foot { color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; }
 
 .slate-sync { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; }
 .slate-sync-item { display: inline-flex; align-items: center; gap: var(--space-1-5); white-space: nowrap; }

@@ -16,7 +16,7 @@ import { expect, it } from 'vitest';
 import Composer from './Composer';
 
 it('renders on the server, where there is no voice and so no mic', () => {
-  const html = renderToStaticMarkup(<Composer aria-label="Message" value="Keep my draft" onChange={() => {}} onSubmit={() => {}} submitEnabled />);
+  const html = renderToStaticMarkup(<Composer variant="thin" aria-label="Message" value="Keep my draft" onChange={() => {}} onSubmit={() => {}} submitEnabled />);
   expect(html).toContain('Keep my draft');
   expect(html).not.toContain('Dictate');
 });

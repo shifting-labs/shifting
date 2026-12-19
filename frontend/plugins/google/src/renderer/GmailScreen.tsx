@@ -21,7 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { OPENABLE_ATTACHMENT, type GoogleAccount, type GoogleAttachment, type GoogleMailPage, type GoogleMailSummary, type GoogleMessage } from '../contracts';
 import { errorText } from './EventLayer';
 import { useGoogleHost } from './host';
-import MailComposer, { type SendState } from './MailComposer';
+import MailComposer, { MailReply, type SendState } from './MailComposer';
 import MailHtml, { cleanMail } from './MailHtml';
 import { display, draftFor, FILTERS, fileSize, fullTime, gmailLink, listTime, searchQuery, sentBody, type Draft, type DraftKind, type MailFilter } from './mailFormat';
 import PersonMark, { SenderMark } from './PersonMark';
@@ -139,6 +139,8 @@ export default function GmailScreen() {
     void act(() => bridge.markGoogleMailUnread(account.profile, id), () => patch(id, { unread: false }));
   };
 
+  // A reply is written under its message; a new or forwarded one, and the review of any, takes the pane.
+  const replying = send.state === 'editing' && (draft?.kind === 'reply' || draft?.kind === 'replyAll') && draft.source?.id === message?.id;
   const compose = (kind: DraftKind) => {
     if (!account) return;
     setDraft(draftFor(kind, kind === 'new' ? null : message, account.email));
@@ -254,7 +256,7 @@ export default function GmailScreen() {
       </section>
 
       <section className="gw-reader" aria-label="Message">
-        {draft && account ? <MailComposer draft={draft} from={account.email} send={send} onChange={setDraft} onReview={() => setSend({ state: 'review' })}
+        {draft && account && !replying ? <MailComposer draft={draft} from={account.email} send={send} onChange={setDraft} onReview={() => setSend({ state: 'review' })}
           onEdit={() => setSend({ state: 'editing' })} onSend={() => { void submit(); }} onDiscard={() => { setDraft(null); setSend({ state: 'editing' }); }} />
           : selected === null ? <div className="gw-empty gw-center gw-muted">
             {lastSent && lastSent.threadId === '' ? <><Check aria-hidden="true" className="gw-good" /><p className="gw-sm">Sent to {lastSent.to}</p></>
@@ -310,6 +312,7 @@ export default function GmailScreen() {
                 <span className="gw-cap" title={`Sent to ${item.to}`}><Check aria-hidden="true" className="gw-good" />Just now</span>
               </div>)}
             </div>
+            {draft && account && <MailReply draft={draft} from={account.email} onChange={setDraft} onReview={() => setSend({ state: 'review' })} onDiscard={() => setDraft(null)} />}
           </>}
       </section>
     </div>

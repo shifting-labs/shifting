@@ -773,6 +773,7 @@ button.decision-card__repo:hover { text-decoration: underline; text-underline-of
  */
 .decision-answer { display: flex; flex-direction: column; gap: var(--space-2-5); margin: calc(-1 * var(--card-pad-y)) calc(-1 * var(--space-3)); padding: var(--card-pad-y) var(--space-3); border-radius: var(--radius-lg);
   animation: decision-arrive 1.5s ease-out both; }
+.decision-answer > .agt-compose { max-width: none; }
 @keyframes decision-arrive {
   from { background: var(--warning-subtle); }
 }

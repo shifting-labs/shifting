@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { composerReads } from '../../fixtures/composerReads';
 import { flushSync } from 'react-dom';
 import AssistantPage from '../AssistantPage';
 import type { RunningTask } from '../../agents/runningTaskModel';
@@ -78,8 +79,8 @@ function mount(hash: string, { items = { c1: homeSlow() } as Record<string, Assi
     openAppNotice: async () => {},
     removeAppNotice: async () => {},
   } satisfies Partial<Bridge>;
-  // The reply box's dictation reads the voice settings as it mounts.
-  window.bridge = { ...bridge, getVoiceSettings: async () => ({ enabled: false, spoken: null, written: null }), onVoiceChanged: () => () => {} } as unknown as Bridge;
+  // The reply box's dictation reads the voice settings as it mounts, and the button under it the model.
+  window.bridge = { ...composerReads, ...bridge, getVoiceSettings: async () => ({ enabled: false, spoken: null, written: null }), onVoiceChanged: () => () => {} } as unknown as Bridge;
   flushSync(() => fixture.root.render(<AssistantPage notices={[]} chatEnabled />));
   return { sent, dispose: fixture.dispose };
 }

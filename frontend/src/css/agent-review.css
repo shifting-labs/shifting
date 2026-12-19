@@ -224,7 +224,6 @@
 
 /* Review questions use the existing code-diff editor presentation. */
 .agr-composer { margin-top: var(--space-3); }
-.agr-composer__outgoing { color: var(--warning-text); font-weight: 600; }
 .agr-composer__waiting { display: inline-flex; align-items: center; color: var(--foreground); }
 
 .pull-diff-code tr:is(.is-review-target, .is-commented) .is-line,

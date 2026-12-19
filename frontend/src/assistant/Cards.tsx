@@ -35,6 +35,7 @@ import { TASK_TYPES, type TaskType } from '../agents/taskList';
 import { currentPlan, projectTranscript, type PlanStep, type TranscriptTurn } from '../agents/transcript';
 import { SourceIcon } from '../cards/Card';
 import { RuleSource, type RuleHistory } from '../cards/RuleSource';
+import { ThinComposer } from '../Composer';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { plainLine, renderMarkdown } from '../agents/markdown';
 import { pollVisible } from '../ide/pollVisible';
@@ -794,22 +795,22 @@ export function ReplyBox({ onSend, onCancel }: { onSend: (text: string, key: str
       setKey(crypto.randomUUID());
     });
   };
-  return <div className="assistant-reply-to">
-    <textarea ref={input} className="assistant-reply-to__text" aria-label="Continue this work" placeholder="Describe the next change" rows={1} maxLength={16 * 1024} value={text} disabled={busy}
-      onChange={event => setText(event.target.value)}
-      onKeyDown={event => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          onCancel();
-        }
-        else if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-          event.preventDefault();
-          send();
-        }
-      }} />
-    <Button variant="outline" size="sm" type="button" className="assistant-button" disabled={text.trim() === '' || busy} onClick={send}>Send</Button>
-    {error !== null && <div className="assistant-card__fail" role="alert">{error}</div>}
-  </div>;
+  return <ThinComposer className="assistant-reply-to" field={<textarea ref={input} className="agt-compose__input" aria-label="Continue this work" placeholder="Describe the next change" rows={1}
+    maxLength={16 * 1024} value={text} disabled={busy} onChange={event => setText(event.target.value)}
+    onKeyDown={event => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onCancel();
+      }
+      else if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+        event.preventDefault();
+        send();
+      }
+    }} />}
+    notice={error !== null && <div className="assistant-card__fail" role="alert">{error}</div>}>
+    <Button size="sm" type="button" className="assistant-button is-primary" disabled={text.trim() === '' || busy} onClick={send}><Send size={14} aria-hidden="true" />Send</Button>
+    <Button variant="ghost" size="sm" type="button" className="assistant-button" onClick={onCancel}>Cancel</Button>
+  </ThinComposer>;
 }
 
 /** The words an offer sends: the step the result left to the user, named so the task's own tool may do it at once. */

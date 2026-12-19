@@ -165,14 +165,14 @@ export function DiscussionCard({ discussion, repository, siblings, discussions, 
 
           {readOnly !== null ? <p className="agt-disc-card__closed">{readOnly}</p>
             : replying ? (
-              <Composer className="agt-disc-reply" rows={2} autoFocus aria-label="Reply" placeholder="Reply…"
+              <Composer variant="thin" className="agt-disc-reply" autoFocus aria-label="Reply" placeholder="Reply…"
                 value={draft} disabled={busy || discussion.pending} onChange={event => setDraft(event.target.value)}
                 onKeyDown={event => { if (event.key === 'Escape') { setDraft(''); setReplying(false); } }}
                 onSubmit={() => { void send(); }} submitShortcut="mod-enter" busy={busy}
                 submitEnabled={!busy && !discussion.pending && !discussions.busy && draft.trim() !== ''}
-                submitLabel="Ask" submitContent="Ask" submitTitle={blocked}>
-                <span className="agt-disc-reply__private">{LOCK}Private · reads code, never writes</span>
-                <button className="agt-disc-reply__cancel" type="button" onClick={() => { setDraft(''); setReplying(false); }}>Cancel</button>
+                submitLabel="Ask" submitContent="Ask" submitTitle={blocked}
+                end={<span className="agt-disc-reply__private">{LOCK}Private · reads code, never writes</span>}>
+                <button className="agt-compose__chip" type="button" onClick={() => { setDraft(''); setReplying(false); }}>Cancel</button>
               </Composer>
             ) : (
               <div className="agt-disc-card__actions">

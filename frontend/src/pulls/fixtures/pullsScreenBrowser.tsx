@@ -2203,7 +2203,7 @@ export async function runDescriptionEdit(mode: 'layout' | 'editing'): Promise<nu
       && !preview.textContent?.includes('Template note') && input().hidden,
     'Preview must render the unsaved Markdown and hide template comments');
     assert(writes.length === 0, 'Preview must not write the draft');
-    await click('Write');
+    await click('Preview');
     assert(input().value === draft && !input().hidden, 'Switching back to Write must preserve the exact Markdown draft');
     await click('Preview');
     await click('Save');
@@ -2600,7 +2600,7 @@ export async function runPreparePrivateThreads(mode: 'ready' | 'failure' | 'mode
   };
   const send = () => field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }));
   const sendWhenReady = async () => {
-    await until(() => host.querySelector('.pr-private-compose .agr-composer button.is-primary:enabled') !== null,
+    await until(() => host.querySelector('.pr-private-compose .agr-composer [data-variant="default"]:enabled') !== null,
       `The private question must be ready to send (${mode})`);
     send();
   };

@@ -458,7 +458,6 @@ button.cal-peekrow:hover { background: color-mix(in oklab, var(--cal-hover) 70%,
 .cal-summarize { display: flex; align-items: center; gap: var(--space-1-5); }
 .cal-summarize > .cal-muted { margin-right: var(--space-0-5); }
 .cal-ask__reach { display: inline-flex; align-items: center; gap: var(--space-1); }
-.cal-ask__grow { flex: 1; }
 
 /* The Assistant in the right column: its header, then the conversation the Assistant panel draws into the place. */
 .cal-talk .cal-sum__head h2.cal-talk__title { flex: none; }

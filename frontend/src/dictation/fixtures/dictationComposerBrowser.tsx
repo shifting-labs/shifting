@@ -54,7 +54,7 @@ let mounts = 0;
 
 function Host() {
   const [draft, setDraft] = useState(DRAFT);
-  return <Composer inputRef={field} aria-label="Message" value={draft} onChange={event => setDraft(event.target.value)}
+  return <Composer variant="thin" inputRef={field} aria-label="Message" value={draft} onChange={event => setDraft(event.target.value)}
     onSubmit={() => { sent++; submitted = draft; }} submitEnabled={canSend} />;
 }
 

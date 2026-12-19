@@ -13,8 +13,8 @@
  */
 import { useContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent,
   type ReactNode } from 'react';
-import { ArrowLeft, ArrowUp, AtSign, Bot, Check, Copy, FileText, GitPullRequest, Globe, History, ListChecks, Loader, Lock, MessageSquare, Plug, Power,
-  Quote, Search, Settings, Sparkle, Square, SquarePen, TriangleAlert, X } from 'lucide-react';
+import { ArrowLeft, AtSign, Bot, Check, Copy, FileText, GitPullRequest, Globe, History, ListChecks, Loader, Lock, MessageSquare, Play, Plug, Power,
+  Quote, Search, Settings, Sparkle, SquarePen, TriangleAlert, X } from 'lucide-react';
 import { renderMarkdown } from './agents/markdown';
 import { JiraIcon } from '@shifting/jira/renderer';
 import { AskTicket, ticketSite } from './jira/askTicket';
@@ -25,6 +25,8 @@ import { openTarget } from './home/TodayList';
 import { settingsRoute } from './settings/routes';
 import { host } from './webAddress';
 import { signInAddress } from './webPageRules';
+import RoleModel from './agents/RoleModel';
+import Composer, { StopButton } from './Composer';
 import { ContextChip } from './ContextChip';
 import { DragEdge } from './DragEdge';
 import type { AgendaTargetDto, AssistantAskDto, AssistantItemDto, AssistantPageDto, AssistantSummaryDto, BrowserSpace, InAppBrowserTab,
@@ -240,8 +242,6 @@ export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover,
           <ArrowLeft size={16} aria-hidden="true" /></button>}
         <span className="ask-title">{!history && <Sparkle size={16} aria-hidden="true" />}<span className="ask-cut">{title}</span></span>
         {!history && blocked === null && <>
-          {model !== null && <button type="button" className="ask-model" title={`Answers with ${model.label}. Change it in Settings → Models → Browser`}
-            onClick={() => settings('models')}>{model.label}</button>}
           <button type="button" className="ask-icon" aria-label="New conversation" title="New conversation (⌘N)" onClick={fresh}><SquarePen size={16} aria-hidden="true" /></button>
           <button type="button" className="ask-icon" aria-label="Earlier conversations" title="Earlier conversations" onClick={() => setHistory(true)}>
             <History size={16} aria-hidden="true" /></button>
@@ -291,33 +291,31 @@ export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover,
               {quote !== null && <div className="ask-quote"><Quote size={14} aria-hidden="true" /><span className="ask-grow ask-clamp">{quote}</span>
                 <button type="button" className="ask-x" aria-label="Remove the selected text" title="Remove the selected text" onClick={() => setQuote(null)}>
                   <X size={14} aria-hidden="true" /></button></div>}
-              <div className="ask-compose">
-                {(front !== null || added.length > 0) && <div className="ctx-chips">
-                  {front !== null && thisPage && <ContextChip icon={<PageIcon tab={front} />} name="This page" detail={host(front.url, true)} title={front.url}
-                    removeLabel="Remove this page" onRemove={() => setThisPage(false)} />}
-                  {ticket && !omitTicket && <ContextChip icon={<JiraIcon size={14} />} name={`Jira ${ticket.key}`} detail={ticket.account}
-                    title={`Read ${ticket.key}, including comments and attachments, through Jira as ${ticket.account}`}
-                    removeLabel="Remove Jira context" onRemove={() => setOmitTicket(true)} />}
-                  {ticket && omitTicket && <button type="button" className="ask-link" onClick={() => setOmitTicket(false)}>Add Jira {ticket.key}</button>}
-                  {added.map(each => <ContextChip key={each.id} icon={<PageIcon tab={each} />} name={pageName(each)} title={each.url} removeLabel={`Remove ${pageName(each)}`}
-                    onRemove={() => setExtras(current => current.filter(id => id !== each.id))} />)}
-                </div>}
-                {note !== null && <div className="ask-note" role="note">{thisPage ? <Lock size={14} aria-hidden="true" /> : <Globe size={14} aria-hidden="true" />}
-                  <span className="ask-grow">{note}</span>
-                  {!thisPage && <button type="button" className="ask-link" onClick={() => setThisPage(true)}>Add page text</button>}</div>}
-                <textarea ref={input} className="ask-input" rows={2} aria-label="Your question" autoFocus value={draft} disabled={!assistantOn}
-                  placeholder={front === null ? 'Ask, or type @ to add open pages' : 'Ask about this page, or type @ to add pages'}
-                  onChange={event => change(event.target.value)} onKeyDown={keyDown} />
-                <div className="ask-row">
-                  <button type="button" className={`ask-add${picker !== null ? ' is-open' : ''}`} aria-expanded={picker !== null} title="Add other open pages (@)"
-                    onClick={() => { setHighlight(0); setPicker(picker === null ? { byAt: false } : null); }}><AtSign size={14} aria-hidden="true" />Add pages</button>
-                  <span className="ask-grow" />
-                  {running
-                    ? <button type="button" className="sh-button ask-stop" onClick={stop}><Square size={12} aria-hidden="true" />Stop</button>
-                    : <button type="button" className="ask-send" aria-label="Send" title="Send (Enter)" disabled={draft.trim() === '' || sending}
-                      onClick={() => void submit(draft)}><ArrowUp size={16} aria-hidden="true" /></button>}
-                </div>
-              </div>
+              <Composer variant="fat" inputRef={input} aria-label="Your question" autoFocus value={draft} disabled={!assistantOn}
+                placeholder={front === null ? 'Ask, or type @ to add open pages' : 'Ask about this page, or type @ to add pages'}
+                onChange={event => change(event.target.value)} onKeyDown={keyDown} onSubmit={() => void submit(draft)} submitEnabled={draft.trim() !== '' && !sending}
+                showSubmit={!running} submitLabel="Send" submitTitle="Send (Enter)" trailingActions={running && <StopButton variant="fat" label="Stop this reply" onStop={stop} />}
+                header={<>
+                  {(front !== null || added.length > 0) && <div className="ctx-chips">
+                    {front !== null && thisPage && <ContextChip icon={<PageIcon tab={front} />} name="This page" detail={host(front.url, true)} title={front.url}
+                      removeLabel="Remove this page" onRemove={() => setThisPage(false)} />}
+                    {ticket && !omitTicket && <ContextChip icon={<JiraIcon size={14} />} name={`Jira ${ticket.key}`} detail={ticket.account}
+                      title={`Read ${ticket.key}, including comments and attachments, through Jira as ${ticket.account}`}
+                      removeLabel="Remove Jira context" onRemove={() => setOmitTicket(true)} />}
+                    {ticket && omitTicket && <button type="button" className="ask-link" onClick={() => setOmitTicket(false)}>Add Jira {ticket.key}</button>}
+                    {added.map(each => <ContextChip key={each.id} icon={<PageIcon tab={each} />} name={pageName(each)} title={each.url} removeLabel={`Remove ${pageName(each)}`}
+                      onRemove={() => setExtras(current => current.filter(id => id !== each.id))} />)}
+                  </div>}
+                  {note !== null && <div className="ask-note" role="note">{thisPage ? <Lock size={14} aria-hidden="true" /> : <Globe size={14} aria-hidden="true" />}
+                    <span className="ask-grow">{note}</span>
+                    {!thisPage && <button type="button" className="ask-link" onClick={() => setThisPage(true)}>Add page text</button>}</div>}
+                </>}
+                under={<button type="button" className="agt-compose__chip" disabled={draft.trim() === ''} title="Starts a task on your words" onClick={() => onStartTask([draft.trim(), front !== null && thisPage ? `Page: ${front.url}` : null].filter(Boolean).join('\n\n'))}>
+                  <Play size={16} aria-hidden="true" />Start a task</button>}
+                end={<RoleModel type="BROWSER" />}>
+                <button type="button" className="agt-compose__chip" aria-expanded={picker !== null} title="Add other open pages (@)"
+                  onClick={() => { setHighlight(0); setPicker(picker === null ? { byAt: false } : null); }}><AtSign size={16} aria-hidden="true" />Add pages</button>
+              </Composer>
             </div>
           </>}
     </aside>

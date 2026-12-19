@@ -31,7 +31,7 @@ describe('BetterWordsButton', () => {
     );
 
     expect(blank).toContain('disabled=""');
-    expect(blank).toContain('>Better words</button>');
+    expect(blank).toContain('aria-label="Better words"');
     expect(draft).not.toContain('disabled=""');
   });
 

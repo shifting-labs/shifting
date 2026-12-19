@@ -63,7 +63,7 @@ import DetailSkeleton from './DetailSkeleton';
 import type { LocalReviewThreads } from './local-review/types';
 import { useLocalReviewThreads } from './local-review/useLocalReviewThreads';
 import MarkdownBody from './MarkdownBody';
-import MarkdownEditor, { MarkdownTabs } from './MarkdownEditor';
+import MarkdownEditor, { MarkdownComposer } from './MarkdownEditor';
 import {
   canSubmitReview,
   exactPullNumber,
@@ -1859,27 +1859,30 @@ export function ReviewDialog({
           {submitting ? 'Submitting…' : submitLabel}
         </button>
     </>}>
-        <MarkdownTabs preview={bodyPreview} textarea={bodyRef} onChange={next => {
-          setBodyPreview(next);
-          if (next) command.dismiss();
-        }} />
-        {bodyPreview && <div className="pr-review-sheet__preview">
-          {body.trim()
-            ? <MarkdownBody body={body} repository={detail.repo} />
-            : <p className="pull-diff-review__nothing">Nothing to preview</p>}
-        </div>}
-        <textarea
-          ref={bodyRef}
-          hidden={bodyPreview}
-          disabled={submitting || saving || reviewSend !== null}
-          value={body}
-          placeholder="Leave a comment on this pull request…"
-          aria-label="Review comment"
-          {...command.inputProps}
-          onBlur={command.dismiss}
-          onKeyDown={command.keyDown}
-          onChange={command.change} />
-        {command.suggestion}
+        <MarkdownComposer value={body} repository={detail.repo} preview={bodyPreview} textareaRef={bodyRef} busy={submitting || saving || reviewSend !== null}
+          onChange={text => { edited.current = true; setBody(text); }} onPreviewChange={next => {
+            setBodyPreview(next);
+            if (next) command.dismiss();
+          }}
+          field={<>
+            <textarea
+              ref={bodyRef}
+              className="agt-compose__input"
+              rows={1}
+              hidden={bodyPreview}
+              disabled={submitting || saving || reviewSend !== null}
+              value={body}
+              placeholder="Leave a comment on this pull request…"
+              aria-label="Review comment"
+              {...command.inputProps}
+              onBlur={command.dismiss}
+              onKeyDown={command.keyDown}
+              onChange={command.change} />
+            {command.suggestion}
+          </>}>
+          <BetterWordsButton text={body} textareaRef={bodyRef} repository={detail.repo} workspaceId={review?.workspaceId}
+            disabled={busy || reviewSend !== null || bodyPreview} onError={value => setError(value === null ? null : errorMessage(value))} />
+        </MarkdownComposer>
         {earlierCommentsNeedText && !body.trim() && <p>Add review text to request changes when your comments are on earlier commits.</p>}
         {reviewSend !== null && <div className="pr-review-sheet__review-delivery">
           <span className="pull-diff-pending__badge">{reviewSend === 'UNCERTAIN' ? 'Delivery unconfirmed' : 'Sending…'}</span>
@@ -1892,8 +1895,6 @@ export function ReviewDialog({
               onClick={() => { void confirmReview(false); }}>Confirmed not posted</button>
           </>}
         </div>}
-        <BetterWordsButton text={body} textareaRef={bodyRef} repository={detail.repo} workspaceId={review?.workspaceId}
-          disabled={busy || reviewSend !== null || bodyPreview} onError={value => setError(value === null ? null : errorMessage(value))} />
         <div className="pr-review-sheet__verdict" role="radiogroup" aria-label="Review decision">
           <ReviewChoice
             disabled={busy || reviewSend !== null}
@@ -1954,11 +1955,10 @@ export function ReviewDialog({
                     value={commentEdit.body} onChange={text => setCommentEdit({ ...commentEdit, body: text })}
                     ariaLabel="Edit pending review comment" repository={detail.repo} busy={busy} autoFocus
                     onSubmit={() => { void saveComment(save); }} onCancel={cancelCommentEdit}>
+                    <Button size="sm" type="button" disabled={busy || !commentEdit.body.trim()} onClick={() => { void saveComment(save); }}>{saving ? 'Saving…' : 'Save'}</Button>
+                    <Button variant="ghost" size="sm" type="button" disabled={busy} onClick={cancelCommentEdit}>Cancel</Button>
                     <BetterWordsButton text={commentEdit.body} textareaRef={commentRef} repository={detail.repo} workspaceId={review?.workspaceId}
                       disabled={busy || commentPreview} onError={value => setError(value === null ? null : errorMessage(value))} />
-                    <button type="button" disabled={busy} onClick={cancelCommentEdit}>Cancel</button>
-                    <button type="button" className="is-primary" disabled={busy || !commentEdit.body.trim()}
-                      onClick={() => { void saveComment(save); }}>{saving ? 'Saving…' : 'Save'}</button>
                   </MarkdownEditor> : <MarkdownBody body={comment.body} repository={detail.repo} />}
                 </ReviewThreadMessage>
               </ReviewThreadCard>;

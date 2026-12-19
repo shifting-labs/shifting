@@ -19,7 +19,7 @@ import { stopwatch } from '@shifting/ui/displayText';
 import { useDictation } from './dictation/useDictation';
 import './css/agents.css';
 
-export { ComposerAttachments } from '@shifting/ui/Composer';
+export { ComposerAttachments, StopButton, ThinComposer } from '@shifting/ui/Composer';
 
 type Dictation = ReturnType<typeof useDictation>;
 
@@ -66,7 +66,7 @@ function strip(dictation: Dictation): ReactNode {
 }
 
 /** The shared composer plus dictation; hosts still own the draft, and dictated words reach it as if typed. */
-export default function Composer({ inputRef, header, children, onKeyDown, onKeyUp, onChange, onPointerDown, onSubmit, submitEnabled, disabled, onDictating, ...props }: ComposerProps & {
+export default function Composer({ inputRef, header, onKeyDown, onKeyUp, onChange, onPointerDown, onSubmit, submitEnabled, disabled, onDictating, ...props }: ComposerProps & {
   /** Whether words are being spoken that this composer is still to show; they are lost if it leaves the screen. */
   onDictating?: (dictating: boolean) => void;
 }) {
@@ -90,6 +90,7 @@ export default function Composer({ inputRef, header, children, onKeyDown, onKeyU
     : null;
   return <SharedComposer {...props} disabled={disabled} inputRef={ref} submitEnabled={submitEnabled}
     header={line === null ? header : <>{header}{line}</>}
+    mic={mic}
     onSubmit={() => {
       dictation.stepIn();
       onSubmit();
@@ -109,7 +110,5 @@ export default function Composer({ inputRef, header, children, onKeyDown, onKeyU
     onKeyUp={event => {
       dictation.keyUp(event);
       onKeyUp?.(event);
-    }}>
-    {mic === null ? children : <>{children}{mic}</>}
-  </SharedComposer>;
+    }} />;
 }

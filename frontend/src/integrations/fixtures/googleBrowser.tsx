@@ -346,12 +346,15 @@ export async function run() {
       button('Show quoted text').click(); await settle();
       assert(text().includes('Can we keep paging rules'), 'It opens in place');
       button('Reply all').click(); await settle();
+      assert(text().includes('Replies to Alexandra') && text().includes('and riley@example.com') && text().includes('from jamie@example.com') && text().includes('Can we keep paging rules'),
+        `The reply is written under its message and says who gets it: ${element('.gw-under').textContent}`);
+      button('Add people').click(); await settle();
       const chips = [...document.querySelectorAll('.gw-chip')].map(item => item.textContent);
       assert(chips.includes('alexandra@example.com') && chips.includes('riley@example.com') && !chips.some(item => item?.includes('jamie@example.com')),
         'Reply all adds everyone but me');
-      assert(button('Review').disabled, 'An empty reply cannot be reviewed');
+      assert(button('Review and send').disabled, 'An empty reply cannot be reviewed');
       changeInput(element<HTMLTextAreaElement>('textarea[aria-label="Message"]'), 'Thanks, I’ll take the upgrade test.'); await settle();
-      button('Review').click(); await settle();
+      button('Review and send').click(); await settle();
       assert(text().includes('Review before sending') && text().includes('Sends from jamie@example.com to 2 people'), 'Review shows the final mail');
       assert(sent.length === 0, 'Nothing is sent before Send');
       sendFailure = 'Google: Daily user sending limit exceeded.';

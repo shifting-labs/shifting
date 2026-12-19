@@ -16,7 +16,7 @@ import { resolve } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import MarkdownBody from './MarkdownBody';
-import { applyMarkdownCommand, insertSuggestion, MarkdownToolbar } from './MarkdownEditor';
+import MarkdownEditor, { applyMarkdownCommand, insertSuggestion } from './MarkdownEditor';
 import { ReviewLineComposer } from './PullChanges';
 import ReviewComposer from './agent-review/ReviewComposer';
 
@@ -49,14 +49,12 @@ describe('applyMarkdownCommand', () => {
 });
 
 describe('suggestions', () => {
-  it('offers a leading suggestion button only when a suggestion is possible', () => {
-    const plain = renderToStaticMarkup(<MarkdownToolbar onCommand={() => {}} />);
-    const suggesting = renderToStaticMarkup(<MarkdownToolbar onCommand={() => {}} onSuggest={() => {}} />);
+  it('offers a suggestion button only when a suggestion is possible', () => {
+    const editor = (canSuggest: boolean) => renderToStaticMarkup(<MarkdownEditor value="" onChange={() => {}} ariaLabel="Comment" canSuggest={canSuggest}
+      suggestion={{ startLine: 4, lines: ['int a = 1;'] }}>{null}</MarkdownEditor>);
 
-    expect(plain).not.toContain('Add a suggestion');
-    expect(suggesting).toContain('<div class="pull-diff-review__toolbar"><button type="button" title="Add a suggestion" aria-label="Add a suggestion">');
-    expect(suggesting.replace(/<button type="button" title="Add a suggestion"[^]*?<\/button><span class="pull-diff-review__divider" aria-hidden="true"><\/span>/, ''))
-      .toBe(plain);
+    expect(editor(false)).not.toContain('Add a suggestion');
+    expect(editor(true)).toContain('aria-label="Add a suggestion"');
   });
 
   it('fences the lines into an empty draft and parks the caret after the last one', () => {
@@ -85,7 +83,7 @@ describe('suggestions', () => {
 });
 
 describe('the Private label', () => {
-  const PILL = '<button type="button" class="pull-diff-review__private" disabled="">';
+  const PILL = '<span class="pull-diff-review__private"';
   const lineComposer = (canReview: boolean, askAgent: boolean) => renderToStaticMarkup(<ReviewLineComposer heading="Add a comment on line R1"
     canReview={canReview} reviewDisabledReason="Outside this diff" body="" onBodyChange={() => {}} preview={false} onPreviewChange={() => {}}
     error={null} onError={() => {}} bodyRef={{ current: null }} submitting={false} posting={false}
@@ -102,10 +100,9 @@ describe('the Private label', () => {
     expect(reviewComposer('Posts to GitHub')).not.toContain('pull-diff-review__private');
   });
 
-  it('places the outgoing notice below the action buttons', () => {
-    const notice = 'Your outgoing text; the agent never sees these edits';
-    const markup = reviewComposer(notice);
-    expect(markup).toContain(`</footer><p class="pull-diff-review__nothing agr-composer__outgoing">${notice}</p></div>`);
+  it('says where the words post over the field', () => {
+    const markup = reviewComposer('Posts a review comment on Example.java');
+    expect(markup).toMatch(/agt-compose__to">Posts a review comment on Example\.java<.*<textarea/);
   });
 
   it('shows disabled reasons beside the actions and announces them to assistive technology', () => {
@@ -115,9 +112,9 @@ describe('the Private label', () => {
     const statusId = markup.match(/<p id="([^"]+)" class="pull-diff-review__status" role="status">The agent is reconnecting\. Outside this diff<\/p>/)?.[1];
     expect(statusId).toBeDefined();
     expect(markup.match(/role="status"/g)).toHaveLength(1);
-    expect(markup).toContain('title="The agent is reconnecting.">Send to agent</button>');
-    expect(markup).toContain('title="Outside this diff">Add to review</button>');
-    expect(markup).toContain(`<textarea autofocus="" aria-label="Add a comment on line R1" aria-describedby="${statusId}"`);
+    expect(markup).toMatch(/title="The agent is reconnecting\."[^>]*><svg[^]*?<\/svg>Send to agent<\/button>/);
+    expect(markup).toMatch(/title="Outside this diff"[^>]*><svg[^]*?<\/svg>Add to review<\/button>/);
+    expect(markup).toMatch(new RegExp(`<textarea[^>]* aria-label="Add a comment on line R1" aria-describedby="${statusId}"`));
     expect(reviewComposer(null)).toMatch(/<p id="[^"]+" class="sr-only" role="status"><\/p>/);
   });
 

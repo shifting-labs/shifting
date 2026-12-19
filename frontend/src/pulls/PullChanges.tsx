@@ -11,9 +11,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useHostingPresentation, usePullRequestBridge } from './PullRequestWorkspace';
 import { shortSha } from '@shifting/ui/displayText';
-import { Check, ChevronDown, ChevronRight, FileDiff, Folder, GitCommitHorizontal, PanelLeft } from 'lucide-react';
+import { Bot, MessageSquare, Check, ChevronDown, ChevronRight, FileDiff, Folder, GitCommitHorizontal, PanelLeft } from 'lucide-react';
 import { Fragment, useEffect, useId, useMemo, useReducer, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import Avatar from '../Avatar';
@@ -783,22 +784,20 @@ export function ReviewLineComposer({
       }}
       // Escape must not throw away a half-written comment.
       onCancel={() => { if (!body.trim()) onCancel(); }}>
+      {canReview
+        ? <Button size="sm" type="button" disabled={!body.trim() || submitting || reviewDisabledReason !== null} aria-keyshortcuts="Meta+Enter Control+Enter"
+          title={reviewDisabledReason ?? 'Publish this comment immediately (⌘Enter)'} onClick={onPostNow}><MessageSquare aria-hidden="true" />{posting ? 'Posting…' : 'Post now'}</Button>
+        : askAgent && <Button size="sm" type="button" disabled={!body.trim() || submitting || Boolean(askAgent.disabledReason)} aria-keyshortcuts="Meta+Enter Control+Enter"
+          title={askAgent.disabledReason ?? 'Ask the agent privately (⌘Enter)'} onClick={askAgent.onSend}><Bot aria-hidden="true" />Send to agent</Button>}
+      {canReview && <Button variant="ghost" size="sm" type="button" disabled={!body.trim() || submitting || reviewDisabledReason !== null} title={reviewDisabledReason ?? undefined}
+        onClick={() => { void staging.run(async () => { await onAddPending(); }); }}><FileDiff aria-hidden="true" />Add to review</Button>}
+      {canReview && askAgent && <Button variant="ghost" size="sm" type="button" disabled={!body.trim() || submitting || Boolean(askAgent.disabledReason)}
+        title={askAgent.disabledReason ?? 'Ask the agent privately'} onClick={askAgent.onSend}><Bot aria-hidden="true" />Send to agent</Button>}
+      <Button variant="ghost" size="sm" type="button" disabled={submitting} onClick={onCancel}>Cancel</Button>
       {review && <BetterWordsButton text={body} textareaRef={bodyRef} repository={review.repo}
         workspaceId={review.workspaceId}
         disabled={preview || submitting}
         onError={failure => onError(failure === null ? null : errorMessage(failure))} />}
-      <button type="button" disabled={submitting} onClick={onCancel}>Cancel</button>
-      {askAgent && <button type="button" className={canReview ? '' : 'is-primary'}
-        disabled={!body.trim() || submitting || Boolean(askAgent.disabledReason)}
-        aria-keyshortcuts={canReview ? undefined : 'Meta+Enter Control+Enter'}
-        title={askAgent.disabledReason ?? (canReview ? 'Ask the agent privately' : 'Ask the agent privately (⌘Enter)')}
-        onClick={askAgent.onSend}>Send to agent</button>}
-      {canReview && <>
-        <button type="button" className="is-stage" disabled={!body.trim() || submitting || reviewDisabledReason !== null} title={reviewDisabledReason ?? undefined}
-          onClick={() => { void staging.run(async () => { await onAddPending(); }); }}>Add to review</button>
-        <button className="is-primary" type="button" disabled={!body.trim() || submitting || reviewDisabledReason !== null}
-          aria-keyshortcuts="Meta+Enter Control+Enter" title={reviewDisabledReason ?? 'Publish this comment immediately (⌘Enter)'} onClick={onPostNow}>{posting ? 'Posting…' : 'Post now'}</button>
-      </>}
     </MarkdownEditor>
   );
 }
@@ -1450,8 +1449,8 @@ export function PendingReviewCard({ comment, viewer, repository, suggestion, sho
           : <MarkdownEditor value={editBody} onChange={onEdit} repository={repository} suggestion={suggestionBase}
             autoFocus ariaLabel="Edit pending review comment" busy={busy} error={error}
             onSubmit={() => { if (editBody.trim()) save(); }}>
-            <button type="button" disabled={busy} onClick={() => onEdit(null)}>Cancel</button>
-            <button type="button" className="is-primary" disabled={busy || !editBody.trim()} onClick={save}>Save</button>
+            <Button size="sm" type="button" disabled={busy || !editBody.trim()} onClick={save}>Save</Button>
+            <Button variant="ghost" size="sm" type="button" disabled={busy} onClick={() => onEdit(null)}>Cancel</Button>
           </MarkdownEditor>}
       </ReviewThreadMessage>
     </ReviewThreadCard>

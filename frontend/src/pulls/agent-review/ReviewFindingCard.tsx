@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { Button } from '@shifting/ui/slate';
 import { useReviewDraft } from '../ReviewDrafts';
 import { useProviderName } from '../PullRequestWorkspace';
 import { useRef, useState, type ReactNode } from 'react';
@@ -226,8 +227,8 @@ export default function ReviewFindingCard({
       allowEmpty={(composer === 'resolve' && !remember) || (composer === 'draft' && reviewText !== null)}
       extra={composer === 'resolve' && lines !== null ? <label className="sm-check" title={`Saves your reason as a rule agents get for ${lines.path}`}>
         <input type="checkbox" checked={remember} disabled={busy} onChange={event => setRemember(event.target.checked)} />Remember this as a rule</label>
-        : composer === 'post' ? <button type="button" className="fc__add" disabled={actionsDisabled || text.trim() === ''}
-          title="Add to your draft review on GitHub. Nothing posts until you submit it." onClick={() => add(text.trim())}>Add to my review</button>
+        : composer === 'post' ? <Button variant="ghost" size="sm" type="button" disabled={actionsDisabled || text.trim() === ''}
+          title="Add to your draft review on GitHub. Nothing posts until you submit it." onClick={() => add(text.trim())}>Add to my review</Button>
           : composer === 'ask' && <span className="sm-local"><Lock size={12} aria-hidden="true" />Stays local</span>}
       placeholder={composer === 'fix' ? 'Tell the developer what to fix…' : composer === 'resolve' ? 'Why is it resolved? (optional)'
         : composer === 'ask' ? 'Ask the reviewer about this finding…' : reviewText !== null ? 'Your review summary…' : 'The text as it will post (edits here never change the finding)'}
@@ -330,7 +331,7 @@ export default function ReviewFindingCard({
         {messages.length > 0 && <div className="fc__sub">
           <ReviewThread review={review} messages={messages} viewerLogin={viewerLogin} viewerAvatarUrl={viewerAvatarUrl} />
         </div>}
-        {composer !== null ? <div className={`fc__sub fc__compose${composer === 'post' ? ' is-post' : composer === 'draft' ? '' : ' is-private'}`}>
+        {composer !== null ? <div className="fc__sub fc__compose">
           {composer === 'resolve' && <span className="sm-label">Why it’s resolved</span>}
           {(composer === 'post' || composer === 'draft') && lines !== null && <div className="fc__posts">
             <span className="sm-avatar"><Avatar login={viewerLogin || 'You'} avatarUrl={viewerAvatarUrl} size={16} allowGitHubFallback={false} /></span>

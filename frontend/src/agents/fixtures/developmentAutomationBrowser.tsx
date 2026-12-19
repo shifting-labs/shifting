@@ -91,18 +91,17 @@ async function createLocalTask(): Promise<{ name: string; error?: string }[]> {
     assert(chip.querySelectorAll('.agt-auto-chip__step').length === 4, 'The chip must draw one icon per step that is on');
     chip.click();
     await settle();
-    const slider = element<HTMLInputElement>('.agt-auto-card input[type="range"]', host, 'A new task must offer the automation slider');
-    assert(!slider.disabled, 'A new task must be able to move the automation slider');
-    changeInput(slider, '0');
+    const draftPr = () => element<HTMLInputElement>('.agt-auto-card input[aria-label="Auto-Draft PR"]', host, 'A new task must list its automation steps');
+    assert(element<HTMLInputElement>('.agt-auto-card input[aria-label="Auto-Review fix"]', host, 'Every step is listed').checked, 'The list marks the chosen step');
+    assert(element<HTMLInputElement>('.agt-auto-card input[aria-label="Auto-Commit"]', host, 'Every step is listed').disabled, 'A new task cannot stop before its draft PR');
+    draftPr().click();
     await settle();
     assert(chip.getAttribute('aria-label') === 'Automation: Auto-Draft PR' && chip.querySelectorAll('.agt-auto-chip__step').length === 2,
-      'The first stop must be Auto-Draft PR, which includes Auto-Commit');
-    const reset = element<HTMLButtonElement>('.agt-auto-card button[aria-label="Reset to default"]', host, 'A changed step must offer reset');
-    assert(!reset.disabled, 'A changed step must enable reset');
-    reset.click();
+      'The first step must be Auto-Draft PR, which includes Auto-Commit');
+    element<HTMLButtonElement>('.agt-auto-card__reset', host, 'A changed step must offer reset').click();
     await settle();
-    assert(chip.getAttribute('aria-label') === 'Automation: Auto-CI fix' && reset.disabled, 'Reset must return to the saved default');
-    changeInput(slider, '0');
+    assert(chip.getAttribute('aria-label') === 'Automation: Auto-CI fix' && host.querySelector('.agt-auto-card__reset') === null, 'Reset must return to the saved default');
+    draftPr().click();
     await settle();
     const input = element<HTMLTextAreaElement>('textarea[aria-label="Describe a task"]', host, 'Task composer must exist');
     changeInput(input, 'Inspect the change locally');
@@ -391,8 +390,8 @@ async function stopPreservesTask(): Promise<{ name: string; error?: string }[]> 
     assert(send !== null && !send.disabled, 'The user must be able to continue in the same task');
     host.querySelector<HTMLButtonElement>('.agt-auto-chip.is-locked')?.click();
     await settle();
-    const slider = host.querySelector<HTMLInputElement>('.agt-auto-card input[type="range"]');
-    assert(slider !== null && slider.disabled, 'A started task must show its publication automation read-only');
+    assert(host.querySelector('.agt-auto-card')?.textContent?.includes('Auto-Commit') === true && host.querySelector('.agt-auto-card input') === null,
+      'A started task must show its publication automation read-only');
     host.querySelector<HTMLButtonElement>('.agt-auto-chip.is-locked')?.click();
     await settle();
     send.click();

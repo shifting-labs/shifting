@@ -496,23 +496,6 @@
   overflow-y: auto;
   padding: 0 var(--space-5) var(--space-5);
 }
-.pr-review-sheet__content > textarea {
-  width: 100%;
-  min-height: 144px;
-  flex: 0 0 auto;
-  resize: vertical;
-  border: 1px solid var(--border);
-  border-radius: var(--control-radius);
-  outline: none;
-  color: var(--foreground);
-  padding: var(--space-3);
-  font: inherit;
-  font-size: var(--ui-font-size);
-  line-height: 1.5;
-}
-.pr-review-sheet__content > textarea:focus { border-color: var(--ring); box-shadow: 0 0 0 1px color-mix(in oklab, var(--ring) 50%, transparent); }
-.pr-review-sheet__preview { min-height: 144px; flex: 0 0 auto; border: 1px solid var(--border); border-radius: var(--control-radius); padding: var(--space-3); font-size: var(--ui-font-size); }
-.pr-review-sheet__preview .markdown-body { padding: 0; }
 .pr-review-sheet__verdict {
   display: grid;
   flex: none;
@@ -573,7 +556,6 @@
 .pr-review-sheet__delivery span { flex: 1 0 100%; }
 .pr-review-sheet__delivery a { color: var(--brand-text); }
 .pr-review-sheet__footer .pr-review-sheet__delivery button { border: 1px solid var(--border); color: var(--foreground); }
-.pr-review-sheet__content > button.pr-better-words,
 .pr-review-sheet__footer button {
   display: inline-flex;
   min-height: var(--control-height);
@@ -590,7 +572,6 @@
 .pr-review-sheet__footer button:hover:not(:disabled) { background: var(--control-hover); }
 .pr-review-sheet__footer button.is-primary { background: var(--primary); color: var(--primary-foreground); }
 .pr-review-sheet__footer button.is-primary:hover:not(:disabled) { background: color-mix(in oklab, var(--primary) 90%, transparent); }
-.pr-review-sheet__content > button.pr-better-words:disabled,
 .pr-review-sheet__footer button:disabled { opacity: 0.6; }
 
 .pull-detail__tabs { display: flex; min-width: 0; flex: 1 0 auto; align-items: center; flex-wrap: wrap; gap: var(--space-1-5); }
@@ -764,10 +745,7 @@
 .pr-timeline { position: relative; display: flex; flex-direction: column; gap: var(--space-3); }
 .pr-timeline::before { position: absolute; z-index: 0; top: 26px; bottom: var(--space-5); left: 30px; width: 1px; background: var(--border); content: ''; }
 .pr-timeline > * { position: relative; z-index: 1; }
-.pr-card,
-.pr-composer { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); }
-.pull-request-overview .pr-card,
-.pull-request-overview .pr-composer { border-radius: var(--radius-xl); }
+.pr-card { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); }
 .pr-card__header { display: flex; min-height: 40px; align-items: center; gap: var(--space-2); border-bottom: 1px solid var(--border); border-radius: var(--radius-lg) var(--radius-lg) 0 0; background: var(--fill); padding: var(--card-pad-y) var(--space-4); color: var(--muted-foreground); font-size: var(--ui-font-size); }
 .pr-card__header strong { color: var(--foreground); font-size: var(--font-size-title); font-weight: 500; }
 .pr-card__header time { color: var(--muted-foreground); }
@@ -794,11 +772,10 @@
 .pr-bot { border: 1px solid var(--border); border-radius: var(--radius-full); background: var(--card); color: var(--muted-foreground); padding: 1px var(--space-1-5); font-size: var(--font-size-sm); font-weight: 500; }
 
 .markdown-body { padding: var(--card-pad-y) var(--space-4); color: var(--foreground); font-size: var(--ui-font-size); line-height: 22px; overflow-wrap: anywhere; }
-.pr-description-editor { max-width: none; gap: var(--space-2-5); border: 0; border-radius: 0; padding: var(--card-pad-y) var(--space-4); }
-.pr-description-editor .pull-diff-review__bar { margin: 0; padding: 0; }
-.pr-description-editor textarea,
-.pr-description-editor .pull-diff-review__preview { min-height: min(360px, 50vh); max-height: 70vh; }
-.pr-description-editor textarea { color: var(--foreground); padding: var(--space-3) var(--space-3); font-family: var(--font-mono); line-height: 1.5; }
+.pr-description-editor { max-width: none; box-sizing: border-box; padding: var(--card-pad-y) var(--space-4); }
+/* A document to edit, not a reply: it starts tall and can be pulled taller. */
+.pr-description-editor :is(.agt-compose__input, .pull-diff-review__preview) { min-height: min(360px, 50vh); max-height: 70vh; }
+.pr-description-editor textarea { font-family: var(--font-mono); line-height: 1.5; resize: vertical; }
 .pr-description-editor .pull-diff-review__preview { overflow: auto; }
 .pr-description-editor__actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
 .pr-description-editor__actions button { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--muted); color: var(--foreground); padding: var(--space-1-5) var(--space-3); font: inherit; }
@@ -1063,17 +1040,7 @@
 .pr-thread-draft { gap: var(--space-2); border-top: 1px solid var(--border); background: var(--fill); color: var(--muted-foreground); font-size: var(--ui-font-size); }
 .pr-thread-draft__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--muted-foreground); font-size: var(--font-size-sm); }
 .pr-thread-draft__badge { border: 1px solid color-mix(in oklab, var(--warning) 40%, transparent); border-radius: var(--radius-lg); color: var(--warning-text); padding: 0 var(--space-2); font-weight: 600; line-height: 18px; white-space: nowrap; }
-.pr-thread-draft__note { align-self: center; color: var(--muted-foreground); font-size: var(--font-size-sm); }
 .pr-thread-reply__error { color: var(--destructive); font-size: var(--ui-font-size); }
-.pr-review-sheet__content > button.pr-better-words,
-.pr-composer > footer button.pr-better-words {
-  margin-right: auto;
-  color: var(--action-foreground);
-  font-weight: var(--font-weight-medium);
-}
-.pr-review-sheet__content > button.pr-better-words:not(:disabled):hover { background: var(--control-hover); color: var(--foreground); }
-.pr-review-sheet__content > button.pr-better-words.is-discard,
-.pr-composer > footer button.pr-better-words.is-discard { background: var(--destructive-subtle); color: var(--destructive); }
 
 
 /* Loading: the detail pane wears the shape of the page it is about to show, in the
@@ -1113,10 +1080,8 @@
 }
 
 .pr-composer { margin-top: var(--space-3); }
-.pr-composer > header { display: flex; min-height: 36px; align-items: center; border-bottom: 1px solid var(--border); background: var(--fill); padding: var(--space-1) var(--space-2); }
 .pr-composer__input { position: relative; }
-.pr-composer textarea { width: 100%; min-height: 150px; max-height: 60vh; field-sizing: content; resize: vertical; border: 0; outline: 0; color: var(--foreground); padding: var(--space-3-5) var(--space-4); font: inherit; font-size: var(--ui-font-size); }
-.pr-composer__error { display: block; border-top: 1px solid color-mix(in oklab, var(--destructive) 40%, transparent); background: var(--destructive-subtle); color: var(--destructive); padding: var(--space-2) var(--space-3); font-size: var(--ui-font-size); }
+.pr-composer__error { color: var(--destructive); font-size: var(--ui-font-size); }
 .pr-mention-list { position: absolute; z-index: 3; top: 42px; left: var(--space-3-5); display: flex; width: min(300px, calc(100% - 28px)); max-height: 250px; flex-direction: column; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--popover); padding: var(--space-1); box-shadow: var(--shadow-lg); animation: pr-mention-in 120ms ease-out; }
 .pr-mention-list button { display: flex; min-height: 38px; align-items: center; gap: var(--space-2); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--foreground); padding: var(--space-1-5) var(--space-2); text-align: left; }
 .pr-mention-list button:hover,
@@ -1129,10 +1094,6 @@
 .pr-command-suggestion button span { color: var(--muted-foreground); }
 .pr-command-suggestion [role="alert"] { display: block; padding: var(--space-2); color: var(--destructive); font-size: var(--ui-font-size); }
 @keyframes pr-mention-in { from { opacity: 0; transform: translateY(-4px); } }
-.pr-composer > footer { display: flex; justify-content: flex-end; gap: var(--space-2); border-top: 1px solid var(--border); padding: var(--card-pad-y) var(--space-3); }
-.pr-composer > footer button { border: 1px solid var(--primary); border-radius: var(--radius-md); background: var(--primary); color: var(--primary-foreground); padding: var(--space-2) var(--space-3-5); font-size: var(--ui-font-size); font-weight: 500; }
-.pr-composer > footer button.pr-composer__close { border-color: var(--border); background: var(--background); color: var(--destructive); }
-.pr-composer > footer button:disabled { opacity: 0.45; }
 .pull-changes { display: flex; min-width: 0; min-height: 0; flex: 1; flex-direction: column; }
 .pull-changes__toolbar { position: relative; display: flex; min-width: 0; min-height: 43px; flex: 0 0 auto; align-items: center; flex-wrap: wrap; gap: var(--space-1-5) var(--space-2); border-bottom: 1px solid var(--border); padding: var(--space-2) var(--space-3); background: var(--background); color: var(--muted-foreground); font-size: var(--ui-font-size); }
 .pull-changes__toolbar button { display: inline-flex; width: var(--control-height-sm); height: var(--control-height-sm); align-items: center; justify-content: center; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--action-foreground); }
@@ -1251,19 +1212,6 @@
 .pull-diff-code tr:is(.is-review-composer, .is-pending-review, .is-review-thread) > td { background: linear-gradient(to right, var(--muted) 96px, var(--background) 96px); padding: var(--space-2-5) var(--space-3) var(--space-2-5) var(--space-24); }
 .pull-diff-code tr:is(.is-review-composer, .is-pending-review, .is-review-thread).is-add > td { background: linear-gradient(to right, var(--diff-add-num) 96px, var(--diff-add) 96px); }
 .pull-diff-code tr:is(.is-review-composer, .is-pending-review, .is-review-thread).is-del > td { background: linear-gradient(to right, var(--diff-del-num) 96px, var(--diff-del) 96px); }
-.is-review-composer .pull-diff-review footer button {
-  min-height: var(--control-height-sm);
-  border-radius: var(--control-radius);
-  padding: 0 var(--space-2);
-  font: var(--action-font);
-}
-.is-review-composer .pull-diff-review footer button:not(.is-primary, .is-discard, .is-stage) {
-  border-color: transparent;
-  background: transparent;
-  color: var(--action-foreground);
-}
-.is-review-composer .pull-diff-review footer button:not(.is-primary, .is-discard, :disabled):hover { background: var(--control-hover); color: var(--foreground); }
-.is-review-composer .pull-diff-review footer button.is-primary:not(:disabled):hover { background: color-mix(in oklab, var(--primary) 90%, transparent); }
 .pull-diff-pending { width: 100%; max-width: 780px; margin-left: 0; }
 .pending-review-cards { display: grid; gap: var(--space-2); min-width: 0; }
 .pull-diff-pending__badge { border: 1px solid color-mix(in oklab, var(--warning) 40%, transparent); border-radius: var(--radius-full); color: var(--warning-text); padding: var(--space-0-5) var(--space-2); font-size: var(--font-size-sm); font-weight: 600; }
@@ -1483,14 +1431,14 @@
 /* ── Cards and their menus ────────────────────────────────────────────────── */
 
 :root .pr-timeline::before { background: var(--border); }
-:root :is(.pr-card, .pr-composer, .lrc, .merge-box) {
+:root :is(.pr-card, .lrc, .merge-box) {
   border-color: var(--border);
   border-radius: var(--radius-xl);
   background: var(--card);
   color: var(--foreground);
   box-shadow: none;
 }
-:root :is(.pr-card, .pr-composer, .merge-box) { font-size: var(--ui-font-size); }
+:root :is(.pr-card, .merge-box) { font-size: var(--ui-font-size); }
 :root .lrc.is-github { --lrc-bar: var(--card-band); --lrc-rule: var(--border); --lrc-hover: var(--accent); }
 :root .pr-card__header {
   gap: var(--space-2);
@@ -1558,7 +1506,7 @@
 
 /* ── Buttons and fields in the shared parts ───────────────────────────────── */
 
-:root :is(.pr-composer > footer button, .pr-description-editor__actions button, .pr-people-picker__actions button, .sh-btn) {
+:root :is(.pr-description-editor__actions button, .pr-people-picker__actions button, .sh-btn) {
   height: var(--control-height);
   border: 1px solid var(--border);
   border-radius: var(--control-radius);
@@ -1569,7 +1517,7 @@
   font-weight: 500;
   box-shadow: var(--shadow-xs);
 }
-:root :is(.pr-composer > footer button, .pr-description-editor__actions button, .pr-people-picker__actions button, .sh-btn):hover:not(:disabled) { background: var(--control-hover); }
+:root :is(.pr-description-editor__actions button, .pr-people-picker__actions button, .sh-btn):hover:not(:disabled) { background: var(--control-hover); }
 :root :is(.pr-description-editor__actions button.is-primary, .pr-people-picker__actions button.is-primary, .sh-btn.is-primary) {
   border-color: transparent;
   background: var(--primary);
@@ -1578,18 +1526,10 @@
 :root :is(.pr-description-editor__actions button.is-primary, .pr-people-picker__actions button.is-primary, .sh-btn.is-primary):hover:not(:disabled) {
   background: color-mix(in oklab, var(--primary) 90%, transparent);
 }
-/* Comment is secondary: the page's one filled action is in its header. */
-:root .pr-composer > footer button:last-child { border-color: transparent; background: var(--secondary); color: var(--secondary-foreground); }
-:root .pr-composer > footer button:last-child:hover:not(:disabled) { background: color-mix(in oklab, var(--secondary) 80%, transparent); }
-:root :is(.pr-composer > footer button, .pr-description-editor__actions button, .pr-people-picker__actions button, .sh-btn):disabled { opacity: 0.5; }
+:root :is(.pr-description-editor__actions button, .pr-people-picker__actions button, .sh-btn):disabled { opacity: 0.5; }
 
-:root .pr-composer > header { gap: var(--space-1); border-color: var(--border); background: var(--card-band); padding: var(--space-0-5) var(--space-3); }
-:root .pr-composer textarea { background: transparent; padding: var(--space-4); font-size: var(--ui-font-size); line-height: 20px; }
-:root .pr-composer textarea:focus-visible { outline: 0; }
-:root .pr-composer:has(textarea:focus-visible) { border-color: var(--ring); outline: var(--field-focus-halo) solid color-mix(in oklab, var(--ring) 50%, transparent); }
-:root .pr-composer > footer { flex-wrap: wrap; gap: var(--space-2); border-color: var(--border); padding: var(--card-pad-y) var(--space-4); }
 :root .pr-title-editor textarea { border-color: var(--input); border-radius: var(--radius-md); background: var(--control); padding: var(--space-2) var(--space-3); }
-:root :is(.pr-composer__error, .pr-meta__error) {
+:root .pr-meta__error {
   border-color: color-mix(in oklab, var(--destructive) 40%, transparent);
   background: var(--card);
   color: var(--destructive);

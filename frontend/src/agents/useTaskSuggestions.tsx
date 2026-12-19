@@ -39,7 +39,7 @@ const FOCUSES = [
 ];
 const BACKPORTS = 'Merged pull requests';
 /** The words that open a list of stored items to pick from, anywhere in the draft. */
-const PICKS: Record<string, { kind: ComposerItemKind; label: string; icon: ReactNode }> = {
+export const PICKS: Record<string, { kind: ComposerItemKind; label: string; icon: ReactNode }> = {
   pr: { kind: 'PR', label: 'Pull requests', icon: <GitPullRequest size={16} aria-hidden="true" /> },
   issue: { kind: 'ISSUE', label: 'Issues', icon: <CircleDot size={16} aria-hidden="true" /> },
   jira: { kind: 'JIRA', label: 'Jira tickets', icon: <SourceIcon source="jira" size={16} /> },

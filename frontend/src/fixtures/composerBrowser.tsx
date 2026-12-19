@@ -26,7 +26,7 @@ export function run(): { name: string; error?: string }[] {
   const field = createRef<HTMLTextAreaElement>();
   let sent = 0;
   const mount = (props: Partial<ComponentProps<typeof Composer>> = {}) => {
-    flushSync(() => root.render(<Composer inputRef={field} aria-label="Message" value="Keep my draft" onChange={() => {}}
+    flushSync(() => root.render(<Composer variant="thin" inputRef={field} aria-label="Message" value="Keep my draft" onChange={() => {}}
       onSubmit={() => { sent++; }} submitEnabled {...props} />));
     const input = field.current;
     assert(input !== null, 'Shared composer forwards the textarea ref');

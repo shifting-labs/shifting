@@ -225,7 +225,7 @@ describe('the queue behind a running turn', () => {
     expect(body({ ...state, sending: true })).toMatch(/class="agt-queue__link"[^>]*disabled[^>]*>Steer<\/button>/);
     expect(body({ ...state, capabilities: NO_AGENT_CAPABILITIES })).toMatch(/class="agt-queue__link"[^>]*disabled[^>]*>Steer<\/button>/);
     for (const inputState of ['PAUSED', 'UNCERTAIN', 'STARTING']) {
-      expect(body({ ...state, queue: [queued('q-1', inputState, 'Previously claimed', { turnId: 'turn-old' })] })).not.toContain('>Steer</button>');
+      expect(body({ ...state, queue: [queued('q-1', inputState, 'Previously claimed', { turnId: 'turn-old' })] })).not.toMatch(/agt-queue__link[^>]*>Steer<\/button>/);
     }
   });
 
@@ -237,22 +237,27 @@ describe('the queue behind a running turn', () => {
 
   it('gates Steer on the lane and Run next on a draft while a turn runs', () => {
     const running = body({ turn: turn('RUNNING'), composer: 'also check the tests', capabilities: { ...NO_AGENT_CAPABILITIES, steering: true } });
-    expect(running).toMatch(/<button[^>]*class="agt-steer"(?![^>]*disabled)[^>]*title="Sends into the running turn now"/);
+    expect(running).toMatch(/<button[^>]*class="agt-send is-label agt-steer"(?![^>]*disabled)[^>]*title="Sends into the running turn now"/);
     expect(running).toMatch(/<button[^>]*class="agt-compose__chip"(?![^>]*disabled)[^>]*title="Runs after this turn finishes"/);
 
     const noSteering = body({ turn: turn('RUNNING'), composer: 'also check the tests', capabilities: { ...NO_AGENT_CAPABILITIES, steering: false } });
-    expect(noSteering).toMatch(/<button[^>]*class="agt-steer"[^>]*disabled[^>]*title="This provider cannot take input into a running turn"/);
-    expect(noSteering).toMatch(/<button[^>]*class="agt-compose__chip"(?![^>]*disabled)[^>]*>Run next</);
+    expect(noSteering).toMatch(/<button[^>]*class="agt-send is-label agt-steer"[^>]*disabled[^>]*title="This provider cannot take input into a running turn"/);
+    expect(noSteering).toMatch(/<button[^>]*class="agt-compose__chip"(?![^>]*disabled)[^>]*>(?:<svg[^]*?<\/svg>)Run next</);
+
+    // With nothing typed both stay in place, off, so no button moves as the words come.
+    const empty = body({ turn: turn('RUNNING'), composer: '', capabilities: { ...NO_AGENT_CAPABILITIES, steering: true } });
+    expect(empty).toMatch(/agt-steer" disabled/);
+    expect(empty).toMatch(/disabled="" title="Runs after this turn finishes"/);
 
     // Neither control appears while idle, where Send is the only way to speak.
     const idle = body({ turn: turn('COMPLETED'), composer: 'next', capabilities: { ...NO_AGENT_CAPABILITIES, steering: true } });
-    expect(idle).not.toContain('>Steer<');
-    expect(idle).not.toContain('>Run next<');
+    expect(idle).not.toContain('agt-steer');
+    expect(idle).not.toContain('Run next<');
   });
 
   it('marks the composer busy and freezes its draft while a submission is pending', () => {
     const markup = body({ turn: turn('RUNNING'), composer: 'also check the tests', sending: true });
-    expect(markup).toContain('class="agt-compose" aria-busy="true"');
+    expect(markup).toContain('class="agt-compose is-thin" aria-busy="true"');
     expect(markup).toMatch(/<textarea[^>]*disabled/);
     expect(markup).toMatch(/aria-label="Attach an image"[^>]*disabled/);
   });

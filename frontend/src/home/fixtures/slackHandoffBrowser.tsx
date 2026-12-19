@@ -126,7 +126,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
           `@ alone lists the Assistant first, then the thread's people but not the user: ${text(list)}`);
         key(box, 'Enter'); await settle();
         assert(fixture.host.querySelector('.slack-token') !== null && text(fixture.host).includes('To the Assistant · stays in Shifting, not posted to Slack')
-          && text(fixture.host).includes('Stays in Shifting') && button('Ask Assistant', fixture.host) !== null && box.value === '',
+          && button('Ask Assistant', fixture.host) !== null && box.value === '',
           'Picking the Assistant turns the box into a question for it');
         assert(fixture.host.querySelector('button[aria-label="Send"]') === null && ![...fixture.host.querySelectorAll('button')].some(each => /Polish|Draft reply/.test(each.textContent ?? '')),
           'Send and Polish hide');
@@ -207,7 +207,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         await settle();
         button('Use as reply', fixture.host).click();
         await until(() => element<HTMLTextAreaElement>('textarea', fixture.host).value.startsWith('1. It ends the hang'), 'Use as reply drafts the reply in the box');
-        assert(element('.slate-composer-dest', fixture.host).querySelector('.slack-drafted')?.textContent === 'Drafted' && button('Send', fixture.host) !== null,
+        assert(element('.agt-compose__to', fixture.host).querySelector('.slack-drafted')?.textContent === 'Drafted' && button('Send', fixture.host) !== null,
           'The draft is a Slack reply, marked Drafted at the end of the line that says where it goes');
         fixture.dispose();
 
@@ -265,7 +265,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         await until(() => calls.checked === 1 && text(element('.slate-sync', fixture.host)).endsWith('Synced just now'), 'Refresh reads Slack now');
         await until(() => fixture.host.querySelector('article[data-highlighted] .slate-mention[data-self]')?.textContent === '@Sam Rivera',
           'The message naming the user is highlighted, its mention of them drawn as theirs');
-        assert(text(fixture.host).includes('Replies in #customer-escalations on Slack as Sam Rivera'), `Where a reply goes: ${text(element('.slate-composer-dest', fixture.host))}`);
+        assert(text(fixture.host).includes('Replies in #customer-escalations on Slack as Sam Rivera'), `Where a reply goes: ${text(element('.agt-compose__to', fixture.host))}`);
 
         const box = element<HTMLTextAreaElement>('textarea', fixture.host);
         button('Draft reply', fixture.host).click();

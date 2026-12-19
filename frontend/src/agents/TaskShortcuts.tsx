@@ -42,12 +42,12 @@ export function TaskShortcuts({ draft, onDraftChange, disabled, backports, refer
   onReferenceChange?: (reference: ComposerReference | null) => void;
 }) {
   return <>{SHORTCUTS.filter(shortcut => shortcut.command !== '@backport' || backports).map(shortcut =>
-    <button key={shortcut.command} type="button" className="agt-start" disabled={disabled} title={`Add ${shortcut.command} to the composer`}
+    <button key={shortcut.command} type="button" className="agt-compose__chip" disabled={disabled} title={`Add ${shortcut.command} to the composer`}
       onClick={event => {
         const text = removeReferenceDraft(draft, reference);
         onReferenceChange?.(null);
         startTaskRequest(event.currentTarget, shortcut.command, text, onDraftChange);
       }}>
-      <shortcut.icon size={14} aria-hidden="true" />{shortcut.label}
+      <shortcut.icon size={16} aria-hidden="true" />{shortcut.label}
     </button>)}</>;
 }

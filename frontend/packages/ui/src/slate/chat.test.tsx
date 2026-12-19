@@ -31,13 +31,11 @@ it('draws a message under its author and time, the reader named inverted on a hi
   expect(words(renderToStaticMarkup(<MessageMore count={1} />))).toBe('Show 1 earlier reply');
 });
 
-it('says where the words go over the field, and keeps Send off while the field is empty', () => {
-  const html = (value: string) => renderToStaticMarkup(<Composer value={value} onChange={() => {}} onSend={() => {}} placeholder="Reply in thread"
-    destination={<>Replies in <strong>#ops</strong></>} secondary={<button type="button">Polish</button>} />);
-  expect(words(html(''))).toBe('Replies in #ops Polish');
-  expect(html('')).toMatch(/<button[^>]*aria-label="Send"[^>]*disabled=""/);
-  expect(html('on it')).not.toMatch(/<button[^>]*aria-label="Send"[^>]*disabled=""/);
-  expect(renderToStaticMarkup(<Composer value="on it" sendDisabled onChange={() => {}} onSend={() => {}} />)).toMatch(/aria-label="Send"[^>]*disabled=""/);
+it('says where the words go over the line for them', () => {
+  const html = renderToStaticMarkup(<Composer value="" onChange={() => {}} onSend={() => {}} placeholder="Reply in thread" destination={<>Replies in <b>#ops</b></>} />);
+  expect(words(html)).toBe('Replies in #ops');
+  expect(html.indexOf('agt-compose__to')).toBeLessThan(html.indexOf('<textarea'));
+  expect(renderToStaticMarkup(<Composer value="on it" onChange={() => {}} onSend={() => {}} />)).not.toContain('agt-compose__to');
 });
 
 it('says when mirrored messages were read, with a refresh only when one is given', () => {

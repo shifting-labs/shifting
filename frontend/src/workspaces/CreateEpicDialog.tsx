@@ -226,11 +226,11 @@ function Talk({ workspaceId, busy, onCreate, onEdit }: {
         )}
         <div ref={end} />
       </div>
-      <Composer aria-label="Message the agent about the Epic" placeholder={messages.length === 0 ? 'What should this Epic achieve?' : 'Reply to the agent'}
+      <Composer variant="thin" aria-label="Message the agent about the Epic" placeholder={messages.length === 0 ? 'What should this Epic achieve?' : 'Reply to the agent'}
         autoFocus value={text} maxLength={MAX_MESSAGE} onChange={(event) => setText(event.target.value)} busy={waiting} onSubmit={send}
         submitEnabled={text.trim() !== '' && !waiting && !busy} submitLabel="Send to the agent" submitTitle="Send (Enter)">
         {messages.length > 0 && (
-          <button type="button" className="create-epic__quiet" disabled={waiting || busy} onClick={() => { update([]); setFailure(null); }}>Start over</button>
+          <button type="button" className="agt-compose__chip" disabled={waiting || busy} onClick={() => { update([]); setFailure(null); }}>Start over</button>
         )}
       </Composer>
     </div>

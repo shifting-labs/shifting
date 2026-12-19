@@ -220,7 +220,7 @@ async function retainedComposer() {
     await until(() => host.querySelector('textarea[aria-label="Describe a task"]') !== null, 'The retained composer loads');
     await until(() => host.querySelector('.agt-auto-chip') !== null, 'The workspace automation loads');
     element<HTMLButtonElement>('.agt-auto-chip', host).click(); await settle();
-    changeInput(element<HTMLInputElement>('.agt-auto-card input[type="range"]', host), '0'); await settle();
+    element<HTMLInputElement>('.agt-auto-card input[aria-label="Auto-Draft PR"]', host).click(); await settle();
     await send('Finish after opening an existing task');
     await until(() => requests.length === 1, 'Creation is pending before the user opens another task');
     assert(!lastTaskStart(workspaceId), 'Pending sends do not change the last successful choice');
@@ -238,7 +238,7 @@ async function retainedComposer() {
     await until(() => host.querySelector('.agt-auto-chip') !== null, 'The Tasks page is ready for another draft');
     bridge.createAgentTask = async () => { throw new Error('Cannot create task'); };
     element<HTMLButtonElement>('.agt-auto-chip', host).click(); await settle();
-    changeInput(element<HTMLInputElement>('.agt-auto-card input[type="range"]', host), '2'); await settle();
+    element<HTMLInputElement>('.agt-auto-card input[aria-label="Auto-Review fix"]', host).click(); await settle();
     await send('Try another step');
     await until(() => host.textContent?.includes('Cannot create task') === true, 'The rejected send returns to the composer');
     assert(lastTaskStart(workspaceId)?.level === 'DRAFT_PR', 'A failed start keeps the last successful choice');

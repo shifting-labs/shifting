@@ -1,27 +1,11 @@
 .agt-auto { position: relative; display: inline-flex; flex: none; }
 
-/* The chip sits 2px lower than the composer's other controls, like the design's. */
-.agt-auto-chip,
-.agt-compose.is-new-task .agt-auto-chip {
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-md);
-  background: var(--muted);
-  color: var(--foreground);
-  transform: translateY(2px);
-}
-.agt-auto-chip.is-locked,
-.agt-compose.is-new-task .agt-auto-chip.is-locked {
-  gap: var(--space-1);
-  padding: var(--space-0-5) var(--space-1-5) var(--space-0-5) var(--space-2);
-  background: var(--muted);
-}
+/* Icons only: their names are on hover and in the list. */
+.agt-auto-chip { gap: var(--space-2); }
+.agt-auto-chip.is-locked { gap: var(--space-1); padding: 0 var(--space-1); }
+.agt-auto-chip.is-locked .agt-auto-chip__step, .agt-auto-card .agt-auto-chip__step { width: 22px; height: 22px; flex: none; border-radius: var(--radius-sm); }
 .agt-auto-chip .chev { color: var(--muted-foreground); }
 .agt-auto-chip__step { display: flex; align-items: center; justify-content: center; }
-.agt-auto-chip.is-locked .agt-auto-chip__step,
-.agt-auto-card__trail.has-status .agt-auto-chip__step { width: 22px; height: 22px; border-radius: var(--radius-sm); }
-.agt-auto-card__trail.has-status { gap: var(--space-1); height: 22px; }
-
 /* Done is a green tile, running a yellow one with a passing shine, not started a grey icon. */
 .agt-auto-chip__step.is-done { background: var(--success-subtle); color: var(--success-text); }
 .agt-auto-chip__step.is-pending { color: var(--muted-foreground); }
@@ -82,36 +66,30 @@
 
 .agt-auto-card {
   position: absolute;
-  bottom: calc(100% + var(--space-2-5));
+  bottom: calc(100% + var(--space-1-5));
   left: 0;
-  z-index: 15;
+  z-index: 30;
+  width: 260px;
   box-sizing: border-box;
-  width: 310px;
-  padding: var(--card-pad-y) var(--space-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3-5);
-  border-radius: var(--radius-2xl);
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
   background: var(--popover);
-  box-shadow: var(--shadow-lg), 0 0 0 0.5px var(--border);
+  box-shadow: var(--shadow-md);
   color: var(--foreground);
+  font: var(--menu-font);
 }
-.agt-auto-card.is-locked { cursor: not-allowed; }
-.agt-auto-card__head { display: grid; grid-template-columns: 24px 1fr 24px; align-items: start; }
-.agt-auto-card__name { display: flex; flex-direction: column; align-items: center; gap: var(--space-1-5); }
-.agt-auto-card__name > span:first-child { font-size: var(--ui-font-size); font-weight: 500; color: var(--foreground); }
-.agt-auto-card.is-locked .agt-auto-card__name > span:first-child { color: var(--muted-foreground); }
-.agt-auto-card__trail { display: flex; align-items: center; gap: var(--space-2); height: 16px; color: var(--muted-foreground); }
-.agt-auto-card__corner {
-  justify-self: end;
-  display: flex;
-  padding: var(--space-1) 0 0;
-  border: 0;
-  background: none;
-  color: var(--muted-foreground);
-}
-button.agt-auto-card__corner { cursor: pointer; }
-button.agt-auto-card__corner:disabled { cursor: default; opacity: 0.4; }
+.agt-compose .agt-auto-card { --list-width: 260px; }
+.agt-auto-card__row, .agt-auto-card__reset { position: relative; display: flex; width: 100%; min-height: 32px; box-sizing: border-box; align-items: center; gap: var(--space-2); border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted-foreground); padding: 0 var(--space-2); font: inherit; text-align: left; }
+.agt-auto-card__row.is-on { color: var(--foreground); }
+label.agt-auto-card__row:has(:enabled), .agt-auto-card__reset { cursor: pointer; }
+label.agt-auto-card__row:has(:enabled):hover, .agt-auto-card__reset:hover { background: var(--accent); color: var(--foreground); }
+label.agt-auto-card__row:has(:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; }
+/* The row is the button; its radio gives it the arrow keys. */
+.agt-auto-card__row input { position: absolute; opacity: 0; pointer-events: none; }
+.agt-auto-card__check { margin-left: auto; }
+.agt-auto-card__note { min-width: 0; margin-left: auto; overflow: hidden; color: var(--muted-foreground); font-size: var(--font-size-sm); text-overflow: ellipsis; white-space: nowrap; }
+.agt-auto-card__reset { margin-top: var(--space-1); border-top: 1px solid var(--border); border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
 
 /* Stops sit 18px in from each end; stop i is at 18px + i/stops of the remaining width. */
 .agt-auto-slider {

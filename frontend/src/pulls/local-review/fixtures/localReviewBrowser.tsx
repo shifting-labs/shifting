@@ -34,7 +34,7 @@ import LocalReviewThreadCard from '../LocalReviewThreadCard';
 import { findingConversation, localReviewConversation } from '../conversation';
 import type { LocalReviewThreadDto, LocalReviewThreads } from '../types';
 import { useLocalReviewThreads, type LocalReviewBridgePort } from '../useLocalReviewThreads';
-import { runScenarios, textButton, element as fixtureElement, assert, changeInput, settle } from '../../../fixtures/harness';
+import { runScenarios, textButton, until, element as fixtureElement, assert, changeInput, settle } from '../../../fixtures/harness';
 
 function initialThread(): LocalReviewThreadDto {
   return { id: 'local-1', taskId: 'task-1', taskVersion: 1, laneId: 'codex', workspaceId: 'workspace-1', repo: 'owner/repo', number: 17,
@@ -97,16 +97,17 @@ async function replyAndResolve(): Promise<void> {
     await settle();
     let input = fixtureElement<HTMLTextAreaElement>('textarea[aria-label="Reply to local review"]', host, 'Reply must open the normal inline editor');
     input.focus();
-    assert(getComputedStyle(input).borderTopColor === 'oklch(0.52 0.14 160)', 'A focused reply must draw the ring color on its border');
+    const border = () => getComputedStyle(fixtureElement('.agt-compose__box', host)).borderTopColor;
+    await until(() => border() === 'oklch(0.52 0.14 160)', 'A focused reply must draw the ring color on its border');
     const cancel = textButton('Cancel', host);
     cancel.focus();
     assert(cancel.matches(':focus-visible') && getComputedStyle(cancel).outlineStyle === 'solid' && getComputedStyle(cancel).outlineWidth === '2px',
       'A keyboard-focused footer button must show the editor’s focus ring');
     host.className = 'agr-pane';
     input.focus();
-    assert(getComputedStyle(input).borderTopColor === 'oklch(0.52 0.14 160)' && getComputedStyle(input).outlineStyle === 'none',
+    await until(() => border() === 'oklch(0.52 0.14 160)' && getComputedStyle(input).outlineStyle === 'none',
       'The review pane’s focus ring must not draw over the reply editor');
-    assert(host.querySelector<HTMLButtonElement>('.pull-diff-review__bar .pull-diff-review__private')?.disabled === true
+    assert(host.querySelector('.pull-diff-review__private')?.textContent === 'Private'
       && host.textContent?.includes('Private — only you and the agent') === false, 'A private reply must show the Private label instead of a help text');
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     await settle();
@@ -454,61 +455,47 @@ async function sharedReviewEditor(): Promise<void> {
       const referenceInput = host.querySelector<HTMLTextAreaElement>('.reference-editor .pull-diff-review textarea');
       assert(editor !== null && input !== null && input !== undefined && referenceInput !== null, 'Both review surfaces must mount their editor');
       const properties = ['borderTopColor', 'borderTopWidth', 'borderRadius', 'padding', 'fontSize', 'backgroundColor', 'boxShadow', 'outlineStyle'] as const;
-      referenceInput.focus();
-      const referenceStyle = getComputedStyle(referenceInput);
-      const expectedStyle = properties.map(property => referenceStyle[property]);
+      const look = (field: HTMLElement) => {
+        field.focus();
+        const box = field.closest<HTMLElement>('.agt-compose__box');
+        assert(box !== null, 'A field sits in its box');
+        return [box, field].flatMap(each => { const style = getComputedStyle(each); return properties.map(property => style[property]); }).join();
+      };
+      look(referenceInput);
+      await new Promise(resolve => setTimeout(resolve, 150));
+      const expected = look(referenceInput);
       input.focus();
-      const reviewStyle = getComputedStyle(input);
-      assert(properties.every((property, index) => reviewStyle[property] === expectedStyle[index]),
-        'The review textarea must use the code-diff editor’s actual focused appearance');
+      await new Promise(resolve => setTimeout(resolve, 150));
+      assert(look(input) === expected, `The review field must look like the code-diff editor’s when focused: ${look(input)} / ${expected}`);
       assert(editor.scrollWidth <= editor.clientWidth + 1, 'The editor and wrapped toolbar must fit a narrow card');
-      assert(editor.querySelector<HTMLButtonElement>('.pull-diff-review__bar .pull-diff-review__private')?.disabled === true
-        && editor.textContent?.includes('Private — only you and the agent') === false, 'Private questions must show a disabled Private label in the editor bar');
-      const previewTab = textButton('Preview', editor);
-      previewTab.scrollIntoView({ block: 'center' });
-      const previewBounds = previewTab.getBoundingClientRect();
+      assert(editor.querySelector('.pull-diff-review__private')?.textContent === 'Private'
+        && editor.textContent?.includes('Private — only you and the agent') === false, 'Private questions must say Private under the field');
+      const previewButton = textButton('Preview', editor);
+      previewButton.scrollIntoView({ block: 'center' });
+      const previewBounds = previewButton.getBoundingClientRect();
       assert([previewBounds.left + 2, previewBounds.left + previewBounds.width / 2, previewBounds.right - 2]
-        .every(x => document.elementFromPoint(x, previewBounds.top + previewBounds.height / 2) === previewTab),
-      `The private label must not cover the Preview tab at ${width}px`);
-      const privateBounds = textButton('Private', editor).getBoundingClientRect();
+        .every(x => document.elementFromPoint(x, previewBounds.top + previewBounds.height / 2)?.closest('button') === previewButton),
+      `The private label must not cover Preview at ${width}px`);
+      const privateBounds = fixtureElement('.pull-diff-review__private', editor).getBoundingClientRect();
       const editorBounds = editor.getBoundingClientRect();
       assert(privateBounds.left >= editorBounds.left && privateBounds.right <= editorBounds.right,
         'The private label must remain inside a narrow editor');
-      for (const candidate of host.querySelectorAll<HTMLElement>('.pull-diff-review')) {
-        const tab = textButton('Preview', candidate);
-        const tabStyle = getComputedStyle(tab);
-        assert(tabStyle.fontSize === reviewStyle.fontSize && parseFloat(tabStyle.paddingInlineStart) >= 10,
-          `Editor tabs must retain readable text and padding at ${width}px`);
-        if (width >= (candidate === editor ? 580 : 760)) {
-          const tabBounds = tab.getBoundingClientRect();
-          const controls = [...candidate.querySelectorAll<HTMLButtonElement>('.pull-diff-review__toolbar button')];
-          assert(controls.length >= 9 && controls.every(control => {
-            const bounds = control.getBoundingClientRect();
-            return bounds.top >= tabBounds.top && bounds.bottom <= tabBounds.bottom;
-          }), `Tabs and formatting controls must share one row when they fit at ${width}px`);
-        }
-      }
       assert(host.querySelector('.reference-editor [aria-label="Add a suggestion"]') !== null,
         'The reference editor must cover the wider suggestion toolbar');
       changeInput(input, 'Review this snapshot');
       input.setSelectionRange(12, 20);
+      await settle();
+      assert(editor.querySelector('[aria-label="Bold"]') === null, 'The formatting buttons wait behind Formatting');
+      editor.querySelector<HTMLButtonElement>('[aria-label="Formatting"]')?.click();
       await settle();
       editor.querySelector<HTMLButtonElement>('[aria-label="Bold"]')?.click();
       await settle();
       assert(input.value === 'Review this **snapshot**', 'The shared toolbar must format the selected text');
       textButton('Preview', editor).click(); await settle();
       assert(input.hidden && editor.querySelector('.markdown-body strong')?.textContent === 'snapshot', 'Preview must render Markdown while retaining the editor');
-      textButton('Write', editor).click(); await settle();
-      assert(!input.hidden && document.activeElement === input && input.value === 'Review this **snapshot**', 'Write must restore the same focused text input');
-      const write = textButton('Write', editor);
-      write.focus();
-      write.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
-      await settle();
-      assert(input.hidden && document.activeElement === previewTab, 'ArrowRight must select and focus Preview');
-      previewTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
-      await settle();
-      assert(!input.hidden && document.activeElement === write, 'ArrowLeft must leave focus on Write for further tab navigation');
-      write.click(); await settle();
+      previewButton.click(); await settle();
+      await until(() => !input.hidden && document.activeElement === input, 'Preview again must return to the field');
+      assert(input.value === 'Review this **snapshot**', 'Preview must keep the words');
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }));
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       assert(submissions.length === 1 && !submissions[0].outgoing && cancellations === 1, 'Keyboard submit and cancel must retain their private callbacks');
@@ -531,11 +518,9 @@ async function sharedReviewEditor(): Promise<void> {
       assert(preview.scrollWidth <= preview.clientWidth, `Suggested code must wrap inside the preview at ${width}px`);
       assert(editor.textContent?.includes('Posts to GitHub on Example.java R9999–R10000') === true && submissions.length === 1,
         'Opening an outgoing preview must retain its target without publishing');
-      const notice = editor.querySelector<HTMLElement>('.agr-composer__outgoing');
-      const actions = editor.querySelector('footer');
-      assert(notice !== null && actions !== null && editor.lastElementChild === notice
-        && notice.getBoundingClientRect().top >= actions.getBoundingClientRect().bottom,
-      'The outgoing notice must be at the bottom below the buttons at every card width');
+      const target = editor.querySelector<HTMLElement>('.agt-compose__to');
+      assert(target !== null && target.getBoundingClientRect().bottom <= fixtureElement('.agt-compose__box', editor).getBoundingClientRect().top,
+        'Where it posts is said over the field at every card width');
       textButton('Post now', editor).click();
       assert(Number(submissions.length) === 2 && submissions[1].outgoing && submissions[1].body === suggestion,
         'Only an explicit outgoing action may pass the original suggestion fence to its callback');

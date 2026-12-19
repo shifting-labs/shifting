@@ -304,7 +304,7 @@ async function scenario(mode: 'idle' | 'queued' | 'unsent' | 'published'): Promi
     if (mode === 'idle') {
       button(localCard, 'Reply').click(); await settle();
       const input = fixtureElement<HTMLTextAreaElement>('[aria-label="Reply to local review"]', localCard, 'Local card must allow a follow-up');
-      assert(localCard.querySelector<HTMLButtonElement>('.pull-diff-review__bar .pull-diff-review__private')?.disabled === true
+      assert(localCard.querySelector('.pull-diff-review__private')?.textContent === 'Private'
         && localCard.textContent?.includes('Private — only you and the agent') === false,
       'A task reply must show the Private label instead of a help text');
       changeInput(input, 'Please explain the simpler version'); await settle();

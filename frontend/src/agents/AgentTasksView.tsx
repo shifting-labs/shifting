@@ -18,7 +18,7 @@ import { AgentSetupNotice, useAgentAvailability } from './availability';
 import { TaskShortcuts } from './TaskShortcuts';
 import PickedText from './PickedText';
 import { usePickedDraft } from './usePickedDraft';
-import { usePreparedNewTaskInput } from './preparedInput';
+import { prepareNewTaskInput, usePreparedNewTaskInput } from './preparedInput';
 import PageChips from './PageChips';
 import { joinPages, splitPages, type PageBlock } from './pageBlocks';
 import { useTaskSuggestions } from './useTaskSuggestions';
@@ -28,7 +28,6 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { Archive, ArchiveRestore, Check, Circle, Link2, LoaderCircle, Plus, Trash2 } from 'lucide-react';
 import { DeleteTasksDialog } from './DeleteTasksDialog';
 import { Chevron } from '../Chevron';
-import RepoAvatar from '../RepoAvatar';
 import { INTERACTIVE_LANE_ID, displayModelName, isDeepSeekKeyLane, laneDefaults, laneLabel, providerAvailable } from '../settings/model';
 import { settingsRoute } from '../settings/routes';
 import { getCached, setCached } from '../dataCache';
@@ -37,7 +36,7 @@ import Toast from '../Toast';
 import { GOALS_CHANGED } from '../workitems/changes';
 import { recordAttentionAction } from '../home/useAttentionVisit';
 import { notifyIssueDevelopmentChanged, type DevelopmentIssue } from '../workspaces/issueDevelopment';
-import { workspaceAgentTaskRoute } from '../workspaces/model';
+import { workspaceAgentTaskRoute, workspaceRoute } from '../workspaces/model';
 import { LinkedWorkList, useLinkedWorkspaceWork } from './LinkedWorkspaceWork';
 import { TaskSourceAttachment } from './TaskSourceAttachment';
 import { useTaskWorkItem, WorkItemPrompt, type TaskWorkItem } from './WorkItemPrompt';
@@ -48,7 +47,8 @@ import { lastTaskStart, rememberTaskStart } from './taskStartPreferences';
 import { AutomationControl } from './AutomationControl';
 import Composer, { ComposerAttachments } from '../Composer';
 import McpServerPicker from './McpServerPicker';
-import ComposerModelControls from './ComposerModelControls';
+import ComposerModelControls, { AttachButton } from './ComposerModelControls';
+import RepositoryPicker from './RepositoryPicker';
 import '../css/agents.css';
 import type {
   AgentTaskActivityDto, AgentTaskChangesDto, AgentTaskDto, AgentTaskStartupPhase, CherryPickExecution, CiAutofixRunDto, DevelopmentAutomationDto,
@@ -704,8 +704,8 @@ export function StartingAgentTask({ draft, images, laneId, providers, models, se
       <div className="agt-bottom">
         {sourceAttachment}
         <div className="agt-compose-dock is-task">
-          <Composer aria-label="Message agent" placeholder="Waiting for task to start…" rows={2} disabled busy
-            onSubmit={() => {}} submitEnabled={false} showSubmit={false} />
+          <Composer variant="thin" aria-label="Message agent" placeholder="Waiting for task to start…" disabled busy
+            onSubmit={() => {}} submitEnabled={false} />
         </div>
       </div>
     </div>
@@ -878,29 +878,10 @@ export default function AgentTasksView({
  * repository new tasks start in. It sticks to the bottom of the page's own scroller, so the last row
  * always scrolls clear of it however tall the draft grows.
  */
-export function ComposerDock({ repository, chips, children }: {
-  /** "owner/repo"; without one the chip row holds only the chips. */
-  repository?: string;
-  chips?: React.ReactNode;
-  children: React.ReactNode;
-}): React.JSX.Element {
-  const [owner, repo = ''] = (repository ?? '').split('/');
+export function ComposerDock({ above, children }: { above?: React.ReactNode; children: React.ReactNode }): React.JSX.Element {
   return (
     <div className="agt-dock">
-      <div className="agt-dock__inner">
-        {(repository !== undefined || chips !== undefined) && (
-          <div className="agt-dock__chips">
-            {repository !== undefined && (
-              <span className="agt-repo-chip" title={`${repository} · tasks start in this repo`}>
-                <RepoAvatar owner={owner} repo={repo} size={18} />
-                <span className="agt-repo-chip__name">{repository}</span>
-              </span>
-            )}
-            {chips}
-          </div>
-        )}
-        {children}
-      </div>
+      <div className="agt-dock__inner">{above}{children}</div>
     </div>
   );
 }
@@ -909,6 +890,8 @@ export type TaskComposerProps = {
   mcpServerIds?: string[];
   onSelectMcpServers?: (ids: string[]) => void;
   workspaceId?: string;
+  /** "owner/repo" the task starts in; given where the words can move to another repository's composer instead. */
+  repository?: string;
   /** The first message; sending it creates the task and names it until the agent answers. */
   draft: string;
   reference?: ComposerReference | null;
@@ -947,10 +930,10 @@ export function artifactsQuestion(draft: string): string | null {
 
 /** The card that creates a task: the first message above its provider, automation and model controls. */
 export function TaskComposer({
-  draft, blocker, laneId, providers, models, selection, onDraftChange, onSelectProvider, onSelectModel, onCreate, onOpenSettings, workspaceId,
+  draft, blocker, laneId, providers, models, selection, onDraftChange, onSelectProvider, onSelectModel, onCreate, onOpenSettings, workspaceId, repository,
   mcpServerIds = [], onSelectMcpServers, images = [], busy = false, attaching = false, onAttach, onPasteImages, onRemoveImage, automation, sourceAttachment, onAskArtifacts,
-  backport = false, reference = null, onReferenceChange, about = null, onAboutChange,
-}: TaskComposerProps & { backport?: boolean }): React.JSX.Element {
+  backport = false, shortcuts = false, reference = null, onReferenceChange, about = null, onAboutChange,
+}: TaskComposerProps & { backport?: boolean; /** Offers the task commands as buttons. */ shortcuts?: boolean }): React.JSX.Element {
   const availability = useAgentAvailability(workspaceId);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [asking, setAsking] = useState(false);
@@ -1030,7 +1013,7 @@ export function TaskComposer({
         </div>
       )}
       {sourceAttachment}
-      <Composer {...suggestions.inputProps} className="is-new-task" inputRef={inputRef} aria-label="Describe a task" placeholder="Describe a task…"
+      <Composer {...suggestions.inputProps} variant="fat" className="is-new-task" inputRef={inputRef} aria-label="Describe a task" placeholder="Describe a task…"
         value={visibleDraft} disabled={disabled} busy={busy || asking} onSubmit={submit}
         inlineHighlights={[...(selected === null || reference === null ? [] : [{
           start: selected.start, end: selected.end, className: 'agt-compose__reference',
@@ -1065,15 +1048,25 @@ export function TaskComposer({
             removeReference();
           }
           else if (!picks.keyDown(event)) suggestions.inputProps.onKeyDown?.(event);
-        }}>
-        <ComposerModelControls models={models} model={selection?.model ?? null} effort={selection?.effort} serviceTier={selection?.serviceTier}
+        }}
+        under={<>
+          {repository !== undefined && <RepositoryPicker selected={repository} disabled={busy || images.length > 0 || pages.length > 0} onSelect={choice => {
+            if (choice === null || choice.name === repository) return;
+            if (draft.trim() !== '') prepareNewTaskInput(choice.id, { text: draft, images: [], pageIds: [] });
+            onReferenceChange?.(null);
+            onDraftChange('');
+            window.location.hash = workspaceRoute(choice.id, 'tasks');
+          }} />}
+          {automation}
+          {workspaceId && onSelectMcpServers && question === null && <McpServerPicker workspaceId={workspaceId} laneId={laneId} selected={mcpServerIds} onChange={onSelectMcpServers}
+            disabled={busy} open={mcpOpen} onOpenChange={setMcpOpen} />}
+        </>}
+        end={<ComposerModelControls models={models} model={selection?.model ?? null} effort={selection?.effort} serviceTier={selection?.serviceTier}
           providers={providers} laneId={laneId} onSelectProvider={onSelectProvider} onSelectModel={onSelectModel}
           onOpenSettings={onOpenSettings !== undefined || providers.some(provider => isDeepSeekKeyLane(provider.id)) ? openProviderSettings : undefined}
-          disabled={busy} modelLabel="Model and effort for the new task" automation={automation}
-          mcp={workspaceId && onSelectMcpServers && question === null && <McpServerPicker workspaceId={workspaceId} laneId={laneId} selected={mcpServerIds} onChange={onSelectMcpServers} disabled={busy}
-            open={mcpOpen} onOpenChange={setMcpOpen} />}
-          onAttach={onAttach} attachEnabled={imagesAccepted}
-          attachTitle={imagesAccepted ? 'Attach images or paste with ⌘V' : 'This model does not accept images'} />
+          disabled={busy} modelLabel="Model and effort for the new task" />}>
+        <AttachButton title={imagesAccepted ? 'Attach images or paste with ⌘V' : 'This model does not accept images'} enabled={imagesAccepted && !busy} onAttach={onAttach} />
+        {shortcuts && <TaskShortcuts draft={draft} onDraftChange={onDraftChange} disabled={busy} backports={backport} reference={reference} onReferenceChange={onReferenceChange} />}
       </Composer>
     </div>
   );
@@ -1149,7 +1142,7 @@ export function AgentTaskList({
   /** What each task's checkout holds, by task id, for tasks without a pull request to name. */
   changes?: Record<string, AgentTaskChangesDto>;
 }): React.JSX.Element {
-  const { workspaceId, draft, images = [], laneId, providers, models, selection, busy = false, attaching = false, onDraftChange } = composer;
+  const { workspaceId, draft, images = [], laneId, providers, models, selection, busy = false, attaching = false } = composer;
   const availability = useAgentAvailability(workspaceId);
   const linked = useLinkedWorkspaceWork(workspaceId);
   const [tab, setTab] = useState<TaskTab>(initialTab);
@@ -1373,9 +1366,8 @@ export function AgentTaskList({
 
         {/* Anchored under the list: sending this first message is what creates a task. */}
         {active && (
-          <ComposerDock repository={repository} chips={availability.any ? <TaskShortcuts draft={draft} onDraftChange={onDraftChange} disabled={busy} backports={backports}
-            reference={composer.reference} onReferenceChange={composer.onReferenceChange} /> : undefined}>
-            <TaskComposer {...composer} backport={backports} />
+          <ComposerDock>
+            <TaskComposer {...composer} repository={repository} backport={backports} shortcuts />
           </ComposerDock>
         )}
       </div>

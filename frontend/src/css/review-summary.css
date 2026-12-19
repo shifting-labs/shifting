@@ -85,8 +85,6 @@
 .sm-menu__meta { flex: none; margin-left: auto; color: var(--muted-foreground); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
 .sm-menu__sep { height: 1px; margin: var(--space-1) 0; background: var(--border); }
 .sm-menu > .sm-label { display: block; padding: var(--space-1-5) var(--space-2) var(--space-1); }
-.sm-input { width: 100%; resize: none; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--background); color: var(--foreground); padding: var(--space-2) var(--space-2-5); font: inherit; font-size: var(--ui-font-size); line-height: 1.45; }
-.sm-input:focus { border-color: var(--ring); outline: 2px solid var(--ring); outline-offset: -1px; }
 .sm-error { color: var(--destructive); font-size: var(--font-size-sm); overflow-wrap: anywhere; }
 
 /* Review head: two rows that stay above the review column's scroll. */
@@ -236,17 +234,7 @@
 .fc__ref > details > summary::-webkit-details-marker { display: none; }
 .fc__ref pre { max-height: 180px; overflow-y: auto; margin: var(--space-1-5) 0 0; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--background); padding: var(--space-2) var(--space-2-5); font: var(--code-font-size)/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .fc__compose { gap: var(--space-2); }
-/* The shared editor inside a card: no frame of its own, its actions read left to right, and only Post now is filled. */
-.fc__compose > .pull-diff-review { max-width: none; margin: 0; border: 0; background: transparent; padding: 0; }
-.fc__compose.is-private .pull-diff-review__bar { display: none; }
-.fc__compose .pull-diff-review textarea { min-height: 58px; border-color: var(--border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-2-5); font-size: var(--ui-font-size); line-height: 1.45; }
-.fc__compose .pull-diff-review footer { align-items: center; flex-direction: row-reverse; justify-content: flex-end; gap: var(--space-1-5); }
-.fc__compose .pull-diff-review footer > button { min-height: 28px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--foreground); padding: var(--space-0-5) var(--space-2); font: var(--action-font); }
-.fc__compose .pull-diff-review footer > button:hover:not(:disabled) { background: var(--accent); color: var(--foreground); }
-.fc__compose .pull-diff-review footer > button.is-primary { order: 2; border: 1px solid var(--border); background: var(--background); color: var(--foreground); padding: var(--space-0-5) var(--space-2-5); }
-.fc__compose.is-post .pull-diff-review footer > button.is-primary { border-color: var(--input); background: var(--primary); color: var(--primary-foreground); }
-.fc__compose .pull-diff-review footer > .fc__add { order: 1; border: 1px solid var(--border); background: var(--background); color: var(--foreground); padding: var(--space-0-5) var(--space-2-5); }
-.fc__compose .pull-diff-review footer > :is(.sm-check, .sm-local, .pr-better-words) { margin-right: 0; margin-left: auto; }
+.fc__compose > .pull-diff-review { max-width: none; }
 .fc__posts { display: flex; align-items: center; gap: var(--space-1-5); color: var(--muted-foreground); font-size: var(--font-size-sm); }
 .fc__posts > .sm-avatar, .fc__posts > .sm-avatar > :is(img, .avatar) { width: 16px; height: 16px; }
 .fc__foot { display: flex; min-height: 36px; align-items: center; flex-wrap: wrap; gap: var(--space-0-5); padding: var(--space-0-5) var(--space-1-5) var(--space-1-5) var(--space-8); }
@@ -286,7 +274,6 @@
 
 /* The app rings focus per component rather than globally. */
 :is(.sm-review, .sm-brief, .sm-center, .sm-rail, .fc) :is(a, button, summary, textarea, input):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-:is(.sm-review, .sm-brief, .fc) .sm-input:focus-visible { outline: 2px solid var(--ring); outline-offset: -1px; }
 
 /* The review's cards under its head: the head stays, the cards scroll. */
 .agr-summary.sm-cards { padding: 0; }

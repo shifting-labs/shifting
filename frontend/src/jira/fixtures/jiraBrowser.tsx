@@ -253,11 +253,11 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       const key = `jira:${issue.cloudId}:${issue.id}`;
       assert(document.querySelector('.attention-visit-status') === null && loadHandled()[key] === undefined, 'Opening a ticket names no visit state and keeps its notification');
       button('Refresh ticket').click(); await until(() => !button('Refresh ticket').disabled);
-      const composer = element<HTMLTextAreaElement>('textarea[placeholder="Write a comment…"]', document, 'Comment composer exists');
-      changeInput(composer, 'First reply'); await settle(); button('Send').click();
+      const composer = element<HTMLTextAreaElement>('textarea[aria-label="Add a comment"]', document, 'Comment composer exists');
+      changeInput(composer, 'First reply'); await settle(); button('Comment').click();
       await until(() => document.body.textContent?.includes('Connection lost') ?? false);
       issue = { ...issue, updatedAt: '2026-09-26T09:00:00Z' };
-      button('Send').click(); await until(() => composer.value === '');
+      button('Comment').click(); await until(() => composer.value === '');
       assert(loadHandled()[key] === undefined, 'Successful comments keep the notification during the visit');
       changeInput(composer, 'Second reply'); await settle(); press(composer, 'Enter'); await settle();
       assert(composer.value === 'Second reply', 'Enter alone keeps typing');
@@ -337,7 +337,7 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       assert(own !== null && other !== null && other.querySelector('[aria-label^="Edit comment"]') === null, 'Only your own comments offer an edit action');
       button('Reply to Alex Chen', own).click(); await settle();
       const thread = document.querySelector<HTMLElement>('.jira-comment-replies'); const replyBox = thread?.querySelector<HTMLTextAreaElement>('textarea');
-      assert(thread !== null && replyBox != null && replyBox.placeholder === 'Reply to Alex Chen…' && document.activeElement === replyBox, 'Reply opens focused at the end of its thread');
+      assert(thread !== null && replyBox != null && replyBox.placeholder === 'Reply to Alex Chen' && document.activeElement === replyBox, 'Reply opens focused at the end of its thread');
       changeInput(replyBox, 'Thanks @riv'); await settle();
       const mentions = element('[aria-label="Mention someone"]', thread, 'Typing after @ suggests people');
       const suggested = [...mentions.querySelectorAll('.jira-people__name')].map(name => name.textContent).join('|');
@@ -431,7 +431,7 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       let rejectComment: (error: Error) => void = () => { throw new Error('Comment was not started'); };
       window.bridge.commentJiraIssue = () => new Promise((_resolve, reject) => { rejectComment = reject; });
       const input = element<HTMLTextAreaElement>('textarea[aria-label="Add a comment"]');
-      changeInput(input, 'Keep this draft if sending fails.'); await settle(); button('Send').click(); await settle();
+      changeInput(input, 'Keep this draft if sending fails.'); await settle(); button('Comment').click(); await settle();
       assert(input.disabled, 'Typing cannot race a pending comment');
       assert([...document.querySelectorAll<HTMLButtonElement>('[aria-label^="Reply to "]')].every(value => value.disabled), 'A pending write cannot replace the reply editor');
       rejectComment(new Error('Comment failed')); await settle(); await settle();
@@ -449,8 +449,8 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       await until(() => document.querySelector('.jira-status-menu') === null && status().textContent === 'Done', 'The ticket takes its new status');
       status().click(); await settle(); menuItem('Start progress').click(); await until(() => calls.filter(call => call.name === 'transition').length === 2);
       const direct = calls.filter(call => call.name === 'transition')[1]; assert(direct.args[0] === 'start' && JSON.stringify(direct.args[1]) === '{}', 'A transition without a screen moves the ticket at once');
-      const composer = element<HTMLTextAreaElement>('textarea[placeholder="Write a comment…"]', document, 'Comment composer exists'); changeInput(composer, 'The fix is ready for review.'); await settle(); button('Send').click(); await until(() => document.body.textContent?.includes('Connection lost') ?? false);
-      assert(composer.value === 'The fix is ready for review.', 'Failed comment retains draft'); button('Send').click(); await until(() => composer.value === '');
+      const composer = element<HTMLTextAreaElement>('textarea[aria-label="Add a comment"]', document, 'Comment composer exists'); changeInput(composer, 'The fix is ready for review.'); await settle(); button('Comment').click(); await until(() => document.body.textContent?.includes('Connection lost') ?? false);
+      assert(composer.value === 'The fix is ready for review.', 'Failed comment retains draft'); button('Comment').click(); await until(() => composer.value === '');
       assert(document.querySelector('.jira-comments article')?.textContent?.includes('The fix is ready for review.') ?? false, 'Newest comment reads first');
       const attempts = calls.filter(call => call.name === 'comment'); assert(attempts.length === 2 && attempts[0].args[1] === attempts[1].args[1], 'Retry retains operation identity');
     },
@@ -460,7 +460,7 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       button('Refresh ticket').click(); await until(() => button('Edit fields').disabled && !button('Refresh ticket').disabled);
       const pane = element('.jira-detail', document, 'Ticket detail exists');
       const assignment = () => document.querySelector<HTMLDialogElement>('dialog.jira-assignment[open]');
-      const reply = element<HTMLTextAreaElement>('textarea[placeholder="Write a comment…"]', pane, 'Comment composer exists'); changeInput(reply, 'Keep my unsent reply.'); await settle();
+      const reply = element<HTMLTextAreaElement>('textarea[aria-label="Add a comment"]', pane, 'Comment composer exists'); changeInput(reply, 'Keep my unsent reply.'); await settle();
       calls.length = 0;
       assert(!button('Assign workspace', pane).disabled, 'Completed parent tickets allow local assignment even without editable Jira fields');
       button('Assign workspace', pane).click(); await until(() => assignment() !== null && !select('Workspace').disabled);
@@ -610,10 +610,10 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       try {
         flushSync(() => zoomRoot.render(<JiraTicketLayer key="open" location={location} start onClose={() => {}} />));
         await until(() => window.location.hash.includes('ended-task'));
-        assert(document.querySelector('.agt-compose') === null, 'Without another attempt the ticket opens its task');
+        assert(document.querySelector('.agt-compose.is-fat') === null, 'Without another attempt the ticket opens its task');
         flushSync(() => zoomRoot.render(<JiraTicketLayer key="another" location={location} start draft="Try the other approach." replaces="ended-task" onClose={() => {}} />));
-        await until(() => document.querySelector<HTMLTextAreaElement>('.agt-compose textarea')?.value === 'Try the other approach.');
-        const send = document.querySelector<HTMLButtonElement>('.agt-compose button[aria-label="Start task"]') ?? document.querySelector<HTMLButtonElement>('.agt-send'); assert(send !== null, 'Task send exists');
+        await until(() => document.querySelector<HTMLTextAreaElement>('.agt-compose.is-fat textarea')?.value === 'Try the other approach.');
+        const send = document.querySelector<HTMLButtonElement>('.agt-compose.is-fat button[aria-label="Start task"]') ?? document.querySelector<HTMLButtonElement>('.agt-compose.is-fat .agt-send'); assert(send !== null, 'Task send exists');
         await until(() => !send.disabled); send.click(); await until(() => taskRequest !== null);
         const created = taskRequest as unknown as CreateAgentTaskRequest;
         assert(created.jiraSource?.replaces === 'ended-task' && created.jiraSource.issueId === issue.id, 'The request names the ended task the attempt replaces');
@@ -655,7 +655,7 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       // App always renders the screen under this provider; adding it later would remount the screen.
       await browserOpen(false); await until(() => document.querySelector('.jira-detail h2') !== null);
       const pane = element<HTMLDialogElement>('dialog.jira-detail', document, 'Ticket detail exists');
-      const reply = element<HTMLTextAreaElement>('textarea[placeholder="Write a comment…"]', pane, 'Comment draft exists');
+      const reply = element<HTMLTextAreaElement>('textarea[aria-label="Add a comment"]', pane, 'Comment draft exists');
       changeInput(reply, 'Keep this reply while I check Jira.'); await settle();
       button('Open ENG-1007 in Jira', pane).click(); await until(() => calls.some(call => call.name === 'browser' && call.args[0] === jiraIssue.url));
       await browserOpen(true);
@@ -1008,7 +1008,7 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       button('Better words', composer).click(); await until(() => input.value === improved && composer.querySelector('.pr-better-words')?.textContent === 'Discard');
       button('Discard', composer).click(); await until(() => input.value === 'not available in Harbor' && composer.querySelector('.pr-better-words')?.textContent === 'Better words');
       button('Better words', composer).click(); await until(() => input.value === improved && composer.querySelector('.pr-better-words')?.textContent === 'Discard');
-      button('Send', composer).click(); await until(() => input.value === '');
+      button('Comment', composer).click(); await until(() => input.value === '');
       assert(button('Better words', composer).disabled && composer.querySelector('.is-discard') === null, 'A sent draft resets the rewrite action');
       assert(calls.find(call => call.name === 'comment')?.args[0] === improved, 'Send publishes the rewritten draft');
 

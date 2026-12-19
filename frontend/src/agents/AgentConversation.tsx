@@ -15,7 +15,7 @@
 import { clock, plural } from '@shifting/ui/displayText';
 import type { JiraTaskSource } from '../jira/contracts';
 import { JiraIcon } from '@shifting/jira/renderer';
-import { BookMarked,BookOpen,Check,ChevronsDownUp,CircleAlert,CircleDot,CircleCheck,CircleDashed,CircleEllipsis,CircleX,CornerDownRight,FilePenLine,FolderOpen,GitPullRequest,Globe,Hand,Image,ListChecks,ListPlus,LoaderCircle,MessageSquare,Pencil,Search,ShieldCheck,ShieldX,Sparkle,SquareTerminal,Trash2,TriangleAlert,Wrench,type LucideIcon } from 'lucide-react';
+import { BookMarked,BookOpen,Check,ChevronsDownUp,CircleAlert,CircleDot,CircleCheck,CircleDashed,CircleEllipsis,CircleX,CornerDownRight,FilePenLine,FolderOpen,GitPullRequest,Globe,Hand,Image,ListChecks,ListEnd,ListPlus,LoaderCircle,MessageSquare,Pencil,Search,ShieldCheck,ShieldX,Sparkle,SquareTerminal,Trash2,TriangleAlert,Wrench,type LucideIcon } from 'lucide-react';
 import hljs from 'highlight.js/lib/common';
 import React,{ useCallback,useEffect,useId,useLayoutEffect,useMemo,useRef,useState } from 'react';
 import { Chevron } from '../Chevron';
@@ -48,10 +48,10 @@ import type { TaskDiscussionDto } from './discussions/contracts';
 import { DECIDE_FOR_ME } from './contracts';
 import { useAssistantSuggestion } from './assistantSuggestion';
 import { approvalDecisions, approvalQuestions, questionAnswers, type ApprovalQuestion, type PendingMessage } from './model';
-import Composer, { ComposerAttachments } from '../Composer';
+import Composer, { ComposerAttachments, StopButton } from '../Composer';
 import PageChips from './PageChips';
 import { joinPages, splitPages, type PageBlock } from './pageBlocks';
-import ComposerModelControls from './ComposerModelControls';
+import ComposerModelControls, { AttachButton } from './ComposerModelControls';
 import { WorkItemPrompt, type TaskWorkItem } from './WorkItemPrompt';
 import { WorkingLabel } from '../NavRow';
 import { InstructionCard, type Instruction, type ReviewRequest, type ReviewRequestTarget } from './InstructionCard';
@@ -633,7 +633,7 @@ function QuestionView({ block, questions, allow, deny, suggestion, onDecide }: {
           : <ChoiceGroup key={cleared[question.question] ?? 0} aria-label={question.question} value={picked[0]} onValueChange={(label) => pick(question, label)}>
             {question.options.map((option) => <Choice key={option.label} value={option.label} {...shown(option)} />)}
           </ChoiceGroup>}
-        <Textarea className={`own-answer${own.trim() === '' ? '' : ' is-picked'}`} rows={2} aria-label={`Your own answer: ${question.question}`}
+        <Textarea className={`own-answer${own.trim() === '' ? '' : ' is-picked'}`} rows={1} aria-label={`Your own answer: ${question.question}`}
           // Words typed on a question that takes several answers go with the picks, not instead of them.
           placeholder={who === undefined || question.multiSelect ? 'Or type your own answer' : `Or tell ${who} what to do instead`}
           // The backend drops an answer over 8 KiB, which would send the question back unanswered.
@@ -1502,7 +1502,7 @@ export function ConversationComposer({
   onSelectModel, providers, laneId, onSelectProvider, onAttach, attachEnabled = false,
   attachTitle = 'Image attachments are unavailable', attachments = [], previews = {}, onRemoveAttachment, footer, automation, mcp,
   composerRef, onPaste, connection, closing = false, mentions = false, onOpenMcp, routedToCi = false, ciMessageHint,
-  placeholder = 'Send a follow-up…',
+  placeholder,
   steerTitle = 'Sends into the running turn now', queueTitle = 'Runs after this turn finishes',
   stopLabel = 'Stop this turn', stopTitle = 'Interrupts the running turn and waits for its work to stop', turnControls = true,
 }: {
@@ -1617,8 +1617,9 @@ export function ConversationComposer({
   });
   return (
     <div className="agt-compose-dock is-task">
-      <Composer inputRef={setComposerRef} value={field} busy={sending} disabled={disabled}
-        aria-label="Message the agent" placeholder={connection === 'connecting' ? 'Connecting…' : closing ? 'Closing…' : placeholder}
+      <Composer variant="thin" inputRef={setComposerRef} value={field} busy={sending} disabled={disabled}
+        aria-label="Message the agent" placeholder={connection === 'connecting' ? 'Connecting…' : closing ? 'Closing…'
+          : placeholder ?? (running && turnControls && !routedToCi ? 'Add to this turn, or line up the next one' : 'Send a follow-up…')}
         onSubmit={onSend} submitEnabled={sendEnabled} showSubmit={!running || routedToCi}
         submitLabel={routedToCi ? 'Send to CI agent' : 'Send message'} submitTitle={routedToCi ? 'Send to CI agent' : 'Send'}
         header={<>
@@ -1670,18 +1671,23 @@ export function ConversationComposer({
             onEditQueued();
           }
         }}
-        trailingActions={running &&
-          // A development turn reads as running during its baseline capture, before it can be stopped cleanly.
-          <button type="button" className="agt-send is-stop" aria-label={stopLabel}
-            title={stopTitle} onClick={onStop} disabled={sending}><span className="agt-stop-square" aria-hidden="true" /></button>}>
-        {/* Without the controls the row still keeps send and stop at its end, where they are with them. */}
-        {turnControls ? <ComposerModelControls models={models} model={model} effort={effort} serviceTier={serviceTier} provider={provider}
+        trailingActions={running && <>
+          {turnControls && !routedToCi && <>
+            <button type="button" className="agt-send is-label agt-steer" disabled={!steerEnabled || value.trim() === ''} title={steerTitle} onClick={onSteer}>
+              <CornerDownRight size={16} aria-hidden="true" />Steer</button>
+            <button type="button" className="agt-compose__chip" disabled={!queueEnabled || value.trim() === ''} title={queueTitle} onClick={onQueue}>
+              <ListEnd size={16} aria-hidden="true" />Run next</button>
+          </>}
+          {/* A development turn reads as running during its baseline capture, before it can be stopped cleanly. */}
+          <StopButton variant="thin" label={stopLabel} title={stopTitle} disabled={sending} onStop={onStop} />
+        </>}
+        end={turnControls && <ComposerModelControls models={models} model={model} effort={effort} serviceTier={serviceTier} provider={provider}
           providers={providers} laneId={laneId} onSelectProvider={onSelectProvider} onSelectModel={onSelectModel}
-          disabled={sending || disabled || closing} modelLabel="Model and effort for the next message" automation={automation} mcp={mcp}
-          onAttach={onAttach} attachEnabled={attachEnabled} attachTitle={attachTitle} /> : <span className="agt-spacer" />}
-        {turnControls && running && !routedToCi && value.trim() !== '' && <>
-          <button type="button" className="agt-steer" disabled={!steerEnabled} title={steerTitle} onClick={onSteer}>Steer</button>
-          <button type="button" className="agt-compose__chip" disabled={!queueEnabled} title={queueTitle} onClick={onQueue}>Run next</button>
+          disabled={sending || disabled || closing} modelLabel="Model and effort for the next message" />}>
+        {turnControls && <>
+          <AttachButton title={attachTitle} enabled={attachEnabled && !sending && !disabled && !closing} onAttach={onAttach} />
+          {automation}
+          {mcp}
         </>}
       </Composer>
       {footer}

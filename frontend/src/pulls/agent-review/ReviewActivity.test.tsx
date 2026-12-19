@@ -64,8 +64,8 @@ describe('the unified review conversation', () => {
   it('enables steering for a Claude review whose provider supports it', () => {
     const review = { ...props.review, task: { ...props.review.task, laneId: 'claude-cli', laneLabel: 'Claude', steering: true } };
     const html = render({ review, composer: 'Docker started now' });
-    expect(html).toMatch(/class="agt-steer"(?![^>]*disabled)[^>]*>Steer<\/button>/);
-    expect(html).toContain('>Run next</button>');
+    expect(html).toMatch(/class="agt-send is-label agt-steer"(?![^>]*disabled)/);
+    expect(html).toContain('Run next</button>');
   });
 
   it('offers queued steering without requiring a composer draft', () => {
@@ -121,16 +121,16 @@ describe('the unified review conversation', () => {
     const html = render({ review: claude, composer: 'Check the edge case' });
     expect(html).toContain('<textarea');
     expect(html).toContain('class="agt-compose__input"');
-    expect(html).toContain('placeholder="Send a follow-up…"');
+    expect(html).toContain('placeholder="Add to this turn, or line up the next one"');
     expect(html).toMatch(/aria-label="Attach an image"[^>]*disabled=""/);
     expect(html).toMatch(/aria-label="Model and effort for the next message"[^>]*disabled=""/);
-    expect(html).toContain('class="agt-steer" disabled=""');
-    expect(html).toContain('>Run next</button>');
+    expect(html).toContain('agt-steer" disabled=""');
+    expect(html).toContain('Run next</button>');
     expect(html).toContain('aria-label="Stop this turn"');
     expect(html).not.toContain('agr-compose');
     expect(html).not.toContain('no subagents');
     expect(html).not.toContain('Private — never published');
-    expect(render()).not.toContain('>Run next</button>');
+    expect(render()).toMatch(/disabled="" title="Runs after this turn finishes"/);
   });
 
   it('keeps history but removes execution input during recovery or after closure', () => {
