@@ -348,7 +348,6 @@
   color: var(--foreground);
   font: inherit;
   font-size: var(--ui-font-size);
-  font-weight: 500;
   cursor: pointer;
   max-width: 100%;
 }
@@ -356,7 +355,7 @@
 .agt-pr-chip:hover { background: var(--accent); }
 .agt-pr-chip[aria-pressed="true"] { background: var(--accent); }
 .agt-pr-chip > svg, .agt-pr-chip__number { flex-shrink: 0; }
-.agt-pr-chip__number { color: var(--muted-foreground); font-weight: 400; }
+.agt-pr-chip__number { color: var(--muted-foreground); }
 
 .agt-pr-chip:focus-visible {
   outline: 2px solid var(--ring);
@@ -3873,7 +3872,7 @@ button.agt-item-source:focus-visible { outline: 2px solid var(--ring); outline-o
 .agt-instruction__toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: -3px; border-radius: var(--radius-sm); }
 .agt-instruction__icon { flex: none; width: 14px; height: 14px; color: var(--muted-foreground); }
 .agt-instruction__icon.lucide-git-pull-request { width: 16px; height: 16px; color: var(--success-text); }
-.agt-instruction__action { flex: none; max-width: 70%; font-size: var(--ui-font-size); font-weight: 600; }
+.agt-instruction__action { flex: none; max-width: 70%; font-size: var(--ui-font-size); }
 .agt-instruction__action,
 .agt-instruction__topic,
 .agt-instruction__text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
