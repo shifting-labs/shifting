@@ -25,6 +25,8 @@ import io.github.shiftinglabs.shifting.agent.core.WorktreeService;
 import io.github.shiftinglabs.shifting.agent.spi.CodeQuery;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner.Result;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -57,6 +59,7 @@ public class IdeCodeQueries
     private final ObjectMapper mapper;
     private final Map<String, Pending> pending = new LinkedHashMap<>();
     private long version;
+    private boolean closed;
 
     public IdeCodeQueries(IdeRuntimeService runtime, WorktreeService worktrees, GitCommandRunner git, ObjectMapper mapper)
     {
@@ -131,10 +134,18 @@ public class IdeCodeQueries
     public synchronized Snapshot poll(long after)
             throws InterruptedException
     {
-        if (after == version) {
+        if (after == version && !closed) {
             wait(25_000);
         }
         return new Snapshot(version, pending.values().stream().map(Pending::request).collect(ImmutableList.toImmutableList()));
+    }
+
+    /** Ends the desktop's open poll before graceful shutdown starts waiting for it; otherwise quitting takes the whole shutdown timeout. */
+    @EventListener(ContextClosedEvent.class)
+    synchronized void close()
+    {
+        closed = true;
+        notifyAll();
     }
 
     public synchronized void complete(String id, String taskId, CodeQueryResult result)

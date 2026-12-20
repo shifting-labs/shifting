@@ -28,6 +28,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -164,6 +165,21 @@ class TestIdeCodeQueries
                 .isInstanceOf(IOException.class);
         assertThatThrownBy(() -> new CodeQuery(query.operation(), ".git/config", Optional.empty(), OptionalInt.empty(), OptionalInt.empty(), 20))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shutdownEndsAnIdlePoll()
+            throws Exception
+    {
+        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+            context.registerBean(IdeCodeQueries.class, () -> queries);
+            context.refresh();
+            long version = queries.poll(-1).version();
+            Future<IdeCodeQueries.Snapshot> poll = executor.submit(() -> queries.poll(version));
+            submitted.add(poll);
+            context.close();
+            assertThat(poll.get(5, TimeUnit.SECONDS).requests()).isEmpty();
+        }
     }
 
     private Future<IdeCodeQueries.Answer> submit()
