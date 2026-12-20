@@ -43,7 +43,7 @@ import type {
   WorkspaceDto
 } from '../types';
 import { useNow } from '../useNow';
-import { LayerCovered } from '../Zoom';
+import { LayerCovered, useLeavePage } from '../Zoom';
 import type { AttachmentPreview } from './AgentConversation';
 import { AgentTaskBody } from './AgentTaskBody';
 import type { ReviewCardFocus } from './InstructionCard';
@@ -88,11 +88,6 @@ interface AgentTaskScreenProps {
   taskId: string;
   /** Electron's bridge unless a test supplies its own. */
   bridge?: AgentBridgePort;
-  onBack: () => void;
-  /** Names what Back returns to when the task was opened over another one. */
-  backLabel?: string;
-  /** Opens the pull request found on the task's branch full width over the task. */
-  onOpenPullRequest?: (number: number) => void;
   /** The workspace the task runs in; names the repository a draft pull request targets. */
   workspace?: WorkspaceDto;
   /** Opens the provider settings used by authentication recovery. */
@@ -145,9 +140,6 @@ export default function AgentTaskScreen({
   workspaceId,
   taskId,
   bridge: explicitBridge,
-  onBack,
-  backLabel,
-  onOpenPullRequest,
   workspace,
   onOpenSettings,
   headerAction,
@@ -189,6 +181,7 @@ export default function AgentTaskScreen({
       act,
     });
   };
+  useLeavePage(withCodeDrafts);
   const [ciPollingError, setCiPollingError] = useState<string | null>(null);
   const [openAgent, setOpenAgent] = useState<string | null>(null);
   // Null until the person picks a view; until then the panel opens on the task's pull request, or on Changes without one.
@@ -1365,8 +1358,7 @@ export default function AgentTaskScreen({
       providerStatusFresh={authenticationTurnId !== null && providerStatusTurnId === authenticationTurnId}
       providerChecking={providerChecking}
       composerRef={composerRef}
-      onBack={() => withCodeDrafts(onBack)}
-      backLabel={backLabel}
+      onLeave={withCodeDrafts}
       onSend={() => { void send(); }}
       onCancel={() => { void cancel(); }}
       onComplete={complete}
@@ -1453,7 +1445,6 @@ export default function AgentTaskScreen({
       }}
       logChoice={logChoice}
       onToggleLog={setLogChoice}
-      onOpenPullRequest={onOpenPullRequest}
       onSteer={() => { void steer(); }}
       onQueue={() => { void queueNext(); }}
       onRemoveQueued={(queuedInputId) => { void removeQueued(queuedInputId); }}

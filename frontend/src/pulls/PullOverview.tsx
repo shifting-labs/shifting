@@ -11,26 +11,19 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { readPullRequestViewer, usePullRequestBridge, useHostingPresentation, useProviderName } from './PullRequestWorkspace';
-import { Button, Prose, Separator, StateBadge, Timeline as EventRail, TimelineCode, TimelineCommits, TimelineItem as EventItem, TimelineQuote, WorkLineage, type TimelineTone,
-  type WorkLineageNode } from '@shifting/ui/slate';
-import { CircleX, MessageSquare, Reply, Bot, Check, CircleCheck, CircleDot, Copy, Ellipsis, ExternalLink, Eye, FileDiff, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed,
-  GitPullRequestDraft, Link, LoaderCircle, Milestone, Pencil, Quote, Sparkle, Tag, UserRound } from 'lucide-react';
-import Toast from '../Toast';
+import { usePullRequestBridge, useHostingPresentation } from './PullRequestWorkspace';
+import { Button, Prose, Timeline as EventRail, TimelineCode, TimelineCommits, TimelineItem as EventItem, TimelineQuote, type TimelineTone } from '@shifting/ui/slate';
+import { CircleX, MessageSquare, Reply, Bot, Check, CircleCheck, CircleDot, Copy, Ellipsis, Eye, FileDiff, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed,
+  Link, LoaderCircle, Milestone, Pencil, Quote, Sparkle, Tag, UserRound } from 'lucide-react';
 import { errorMessage } from '../errorMessage';
 import { useAsyncAction } from '../useAsyncAction';
 import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react';
 import type { TaskDiscussionDto } from '../agents/discussions/contracts';
 import { PullSplitMarks } from '../agents/LinkedWorkspaceWork';
-import CopyLinkButton from '@shifting/ui/CopyLinkButton';
 import { parseUnifiedDiff, type DiffRow } from '../diffParse';
-import { openActivityLink, openWebLink, parseGitHubReference, zoomReference } from '../githubReference';
-import { taskInputs, useAgentTask } from '../agents/lineage';
+import { openWebLink } from '../githubReference';
 import { pullRequestAttentionKey } from '../home/attention';
 import { recordAttentionAction } from '../home/useAttentionVisit';
-import { MoreMenu, type MoreChoice } from '../home/MoreMenu';
-import { useLearnFromPull } from '../memory/useLearnFromPull';
-import { useReplayReview } from '../memory/useReplayReview';
 import { ago, relativeTime } from '@shifting/ui/relativeTime';
 import Avatar from '../Avatar';
 import type {
@@ -38,39 +31,36 @@ import type {
   PullCommentTarget,
   PullRequestDetailDto,
   PullRequestDto,
-  PullRequestTaskLink,
   PullTimelineCommentDto,
   PullTimelinePayloadDto,
-  PullRequestViewer,
 } from '../types';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
-import RepoCrumb from '../RepoCrumb';
 import UserAvatar, { PersonLogin } from '../UserAvatar';
 import BetterWordsButton from './BetterWordsButton';
 import CodeExcerpt, { type ReviewCommentLine } from './CodeExcerpt';
 import LocalReviewThreadCard from './local-review/LocalReviewThreadCard';
 import type { LocalReviewThreadDto, LocalReviewThreads } from './local-review/types';
 import MergeQueueRemoval from './MergeQueueRemoval';
-import MarkdownBody, { GitHubReferenceLink, linkIssueNumbers, loadPreview, referenceCardItem, toggleMarkdownTask, type SuggestionBase } from './MarkdownBody';
-import type { ReferenceCardItem } from '../ReferenceCard';
+import MarkdownBody, { GitHubReferenceLink, toggleMarkdownTask, type SuggestionBase } from './MarkdownBody';
 import MarkdownEditor, { MarkdownComposer } from './MarkdownEditor';
 import { displayActor } from './model';
 import type { ConflictFixTarget } from './ConflictFix';
-import MergeBox, { isQueued } from './MergeBox';
+import MergeBox from './MergeBox';
 import MergeVerdict from './agent-review/MergeVerdict';
 import type { MergeVerdictDto } from './agent-review/contracts';
 import PullMetadata, { LabelBadge } from './PullMetadata';
 import { ReactionPicker, Reactions, useReactionAction, type ReactionAction } from './PullReactions';
 import { mergePullRequestWriteDetail, updatePullReactionDetail, type PullDetailUpdater } from './pullDetail';
-import { PrivateThreadControls, PrivateThreadForward, privateThreadKey, PrivateThreadsToggle, PrivateThreadTab, withMention, type PrivateThreads } from './PrivateThread';
+import { hiddenThreadCount, PrivateThreadControls, PrivateThreadForward, privateThreadKey, PrivateThreadTab, withMention, type PrivateThreads } from './PrivateThread';
+import type { PrivateThreadsChoice } from './PullRequestHeader';
 import { PullRequestEpicCard, PullRequestEpicLink, usePullRequestEpic } from './PullRequestEpic';
-import { PullRequestIcon } from './PullRowItem';
 import ReviewCommentIndex, { commentIndexTarget } from './ReviewCommentIndex';
 import { changeSavedComment } from './pendingReviewComment';
 import { PendingReviewComments, useReviewDraft } from './ReviewDrafts';
 import { ReviewThreadCard, ReviewThreadCodeTitle, ReviewThreadMessage, threadLocation } from './ReviewThreadCard';
 import { mentionCandidates, useMentions, type MentionCandidate } from './useMentions';
 import { usePrCommentCommand } from './usePrCommentCommand';
+import { useViewer } from './useViewer';
 import { pullRef, usePointTarget } from '../assistant/pointTargets';
 
 type Activity = PullRequestDetailDto['recentActivity'][number];
@@ -91,7 +81,6 @@ function Words({ children }: { children: ReactNode }) {
   return useContext(HomeCardActions) === null ? <Prose>{children}</Prose>
     : <TimelineQuote boxed={false} lines={CARD_LINES} more="Show the whole comment"><Prose>{children}</Prose></TimelineQuote>;
 }
-const STATE_BADGES = { Open: 'open', Draft: 'draft', Merged: 'merged', Closed: 'closed' } as const;
 const LABEL_EVENT_TYPES = new Set(['labeled', 'unlabeled']);
 const TIMELINE_EVENT_GROUP_WINDOW_MS = 5 * 60 * 1000;
 const HIDDEN_TIMELINE_EVENTS = new Set([
@@ -104,41 +93,24 @@ const HIDDEN_TIMELINE_EVENTS = new Set([
   'unsubscribed',
 ]);
 
-/** The signed-in account, for review composers, local pending comments, and editing your own comments. */
-export function useViewer(enabled: boolean): PullRequestViewer | null {
-  const bridge = usePullRequestBridge();
-  const { workspaceId, accountId, repository } = useHostingPresentation();
-  const [viewer, setViewer] = useState<PullRequestViewer | null>(null);
-  useEffect(() => {
-    if (!enabled) return;
-    let live = true;
-    readPullRequestViewer(bridge, { workspaceId, accountId, repository })
-      .then(profile => { if (live) setViewer(profile); })
-      .catch(() => { /* the composer just falls back to an initial */ });
-    return () => { live = false; };
-  }, [accountId, bridge, enabled, repository, workspaceId]);
-  return viewer;
-}
-
 export function isViewerComment(actor: string | null | undefined, viewerLogin: string | null | undefined) {
   return Boolean(actor && viewerLogin && actor.toLowerCase() === viewerLogin.toLowerCase());
 }
 
-export default function PullOverview({ pr, detail, numberInHeader = false, contributorsWorkspaceId, workspaceId, localReview, privateThreads, taskActions, conflictFix,
+export default function PullOverview({ pr, detail, contributorsWorkspaceId, workspaceId, localReview, privateThreads, onPrivateThreads, conflictFix,
   mergeVerdict, onRefresh, onDetailUpdate = () => {}, onDetailChange = () => { void onRefresh(); } }: {
   pr: PullRequestDto;
   detail: PullRequestDetailDto;
-  numberInHeader?: boolean;
   contributorsWorkspaceId?: string;
   /** The workspace watching the pull request's repository, whose work may name it. */
   workspaceId?: string;
-  /** The task actions, given the header's other actions to show behind their own ⋯. */
-  taskActions?: (more: MoreChoice[]) => ReactNode;
   /** Where the merge box sends a request to fix conflicts; whether the PR is the viewer's own is read here. */
   conflictFix?: Omit<ConflictFixTarget, 'authored'>;
   localReview?: LocalReviewThreads;
   /** The host task's private threads on this pull request's comments, when available. */
   privateThreads?: PrivateThreads;
+  /** Tells the header's menu whether private threads show, while this view is open. */
+  onPrivateThreads?: (choice: PrivateThreadsChoice | null) => void;
   /** What the agent review says about merging, shown above the merge box while the pull request is open. */
   mergeVerdict?: MergeVerdictDto | null;
   onRefresh: () => Promise<void>;
@@ -146,23 +118,12 @@ export default function PullOverview({ pr, detail, numberInHeader = false, contr
   onDetailChange?: (detail: PullRequestDetailDto) => void;
 }) {
   const bridge = usePullRequestBridge();
-  const provider = useProviderName();
   const [quotedReply, setQuotedReply] = useState<QuoteRequest>();
   const viewerLogin = useViewer(true)?.login;
   // Only the user's own pull requests come from their development tasks, so only those can deliver an Epic's work.
   const authored = pr.origin === 'AUTHORED' || (viewerLogin !== undefined && detail.author?.toLowerCase() === viewerLogin.toLowerCase());
   const epic = usePullRequestEpic(authored ? workspaceId : undefined, detail.repo, detail.number);
   const state = detail.state ?? pr.state;
-  const displayState = state === 'merged'
-    ? 'Merged'
-    : state === 'closed'
-      ? 'Closed'
-      : detail.draft
-        ? 'Draft'
-        : isQueued(detail.recentActivity)
-          ? 'Queued'
-          : 'Open';
-
   const timeline: ({ kind: 'remote'; activities: Activity[]; key: string; at: string }
     | { kind: 'local'; thread: LocalReviewThreadDto; key: string; at: string })[] = [
     ...groupTimelineActivities(detail.recentActivity).map((activities, index) => ({
@@ -174,52 +135,20 @@ export default function PullOverview({ pr, detail, numberInHeader = false, contr
   ];
   timeline.sort((left, right) => left.at.localeCompare(right.at));
 
-  const draftToggle = useDraftToggle(detail, onDetailUpdate, onRefresh);
-  const learn = useLearnFromPull(contributorsWorkspaceId, detail.repo, detail.number);
-  const replay = useReplayReview(contributorsWorkspaceId, detail.repo, detail.number);
-  const choices: Record<OverviewAction, MoreChoice | null> = {
-    draft: draftToggle.choice,
-    copy: { id: 'copy', label: 'Copy link', icon: <Copy aria-hidden="true" />, hint: '',
-      run: () => { void navigator.clipboard.writeText(detail.htmlUrl ?? pr.htmlUrl); } },
-    learn: learn.choice,
-    replay: replay.choice,
-  };
-  const more = overviewActions(displayState, detail.viewerCanWrite || authored, contributorsWorkspaceId !== undefined)
-    .map(id => choices[id]).filter(choice => choice !== null);
+  const showThreads = privateThreads?.show;
+  const hiddenThreads = privateThreads === undefined ? 0 : hiddenThreadCount(privateThreads);
+  const latestThreads = useRef(privateThreads);
+  latestThreads.current = privateThreads;
+  useEffect(() => {
+    if (onPrivateThreads === undefined || showThreads === undefined) return;
+    onPrivateThreads({ show: showThreads, hidden: hiddenThreads, toggle: () => latestThreads.current?.setShow(!showThreads) });
+    return () => onPrivateThreads(null);
+  }, [hiddenThreads, onPrivateThreads, showThreads]);
   const quote = (body: string) => setQuotedReply(current => ({ id: (current?.id ?? 0) + 1, body }));
   return (
     <ReviewCommentIndex className="pr-overview pull-request-overview">
-      <section className="pr-overview__summary @container/pr-header">
-        <div className="pr-overview__title">
-          <PullTitle key={`${detail.repo.toLowerCase()}#${detail.number}`} pr={pr} detail={detail} number={numberInHeader ? undefined : detail.number}
-            onDetailUpdate={onDetailUpdate} />
-          <div className="pr-overview__actions">
-            {privateThreads !== undefined && <PrivateThreadsToggle threads={privateThreads} />}
-            {epic !== null && <PullRequestEpicLink value={epic} />}
-            <Button variant="outline" size="sm" type="button" title={`Open on ${provider}`}
-              onClick={() => { void bridge.openInAppBrowser(detail.htmlUrl ?? pr.htmlUrl, undefined, true); }}><ExternalLink aria-hidden="true" />{provider}</Button>
-            {taskActions === undefined ? more.length > 0 && <MoreMenu options={more} /> : taskActions(more)}
-            {draftToggle.toast}{learn.toast}{replay.toast}
-          </div>
-        </div>
-        <div className="pr-overview__state">
-          {displayState === 'Queued' ? <StateBadge className="bg-warning text-warning-foreground">Queued</StateBadge>
-            : <StateBadge state={STATE_BADGES[displayState]} />}
-          <span>{detail.author ?? pr.author} {displayState === 'Merged' ? 'merged into' : 'wants to merge into'}</span>
-          <code>{detail.baseRef ?? 'base unavailable'}</code>
-          <span>from</span>
-          <span className="pr-overview__head">
-            <code title={detail.headRef ?? pr.headRef ?? undefined}><bdi>{detail.headRef ?? pr.headRef ?? 'branch unavailable'}</bdi></code>
-            <CopyLinkButton value={detail.headRef ?? pr.headRef ?? ''} label="head branch" />
-          </span>
-          <span>in</span>
-          <RepoCrumb repo={detail.repo} size={16} className="pr-overview__repo" />
-        </div>
-        <PullLineage pr={pr} detail={detail} developer={conflictFix?.developerTask ?? null} state={displayState === 'Queued' ? 'open' : STATE_BADGES[displayState]} />
-        <PullSplitMarks workspaceId={workspaceId} repo={detail.repo} number={detail.number} />
-      </section>
-
-      <Separator className="pr-overview__rule" />
+      {epic !== null && <div className="pr-overview__actions"><PullRequestEpicLink value={epic} /></div>}
+      <PullSplitMarks workspaceId={workspaceId} repo={detail.repo} number={detail.number} />
       <PullMetadata detail={detail} contributorsWorkspaceId={contributorsWorkspaceId} onDetailUpdate={onDetailUpdate} />
       {detail.unavailableSections.length > 0 && (
         <div className="pr-unavailable" role="status">
@@ -274,171 +203,6 @@ export default function PullOverview({ pr, detail, numberInHeader = false, contr
       />
     </ReviewCommentIndex>
   );
-}
-
-export type OverviewAction = 'copy' | 'draft' | 'learn' | 'replay';
-
-/** The header's secondary actions, in their menu order. */
-export function overviewActions(displayState: string, canChange: boolean, contributors: boolean): OverviewAction[] {
-  return [
-    'copy' as const,
-    ...(displayState === 'Draft' || displayState === 'Open') && canChange ? ['draft' as const] : [],
-    ...contributors && (displayState === 'Merged' || displayState === 'Closed') ? ['learn' as const] : [],
-    ...contributors && displayState === 'Merged' ? ['replay' as const] : [],
-  ];
-}
-
-/** Marks a draft ready for review, or converts an open pull request back to a draft. */
-export function useDraftToggle(detail: PullRequestDetailDto, onDetailUpdate: PullDetailUpdater, onRefresh: () => Promise<void>): { choice: MoreChoice; toast: ReactNode } {
-  const bridge = usePullRequestBridge();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ id: number; text: string } | null>(null);
-  const draft = detail.draft;
-  const toggle = async () => {
-    setBusy(true);
-    try {
-      if (draft) await bridge.markPrReadyForReview(detail.repo, detail.number);
-      else await bridge.convertPrToDraft(detail.repo, detail.number);
-      onDetailUpdate(detail.repo, detail.number, current => ({ ...current, draft: !draft }));
-      recordAttentionAction(pullRequestAttentionKey(detail), 'update');
-      await onRefresh();
-    }
-    catch (failure) {
-      setError({ id: Date.now(), text: errorMessage(failure) });
-    }
-    finally {
-      setBusy(false);
-    }
-  };
-  return {
-    choice: { id: 'draft', label: draft ? 'Ready for review' : 'Convert to draft', icon: draft ? <PullRequestIcon /> : <GitPullRequestDraft aria-hidden="true" />,
-      hint: '', disabled: busy, run: () => { void toggle(); } },
-    toast: error !== null && <Toast key={error.id} text={error.text} onDismiss={() => setError(null)} />,
-  };
-}
-
-/** Fixes #12, Closes #3: the issues a description says it closes, as GitHub reads them. */
-const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b/gi;
-
-/** What each linked issue is called and whether it is open, by its link. The description's own links to them share the same reads. */
-function useLinkedIssues(hrefs: string[]): Partial<Record<string, ReferenceCardItem>> {
-  const [issues, setIssues] = useState<Partial<Record<string, ReferenceCardItem>>>({});
-  const key = hrefs.join(' ');
-  useEffect(() => {
-    let live = true;
-    for (const href of key.split(' ')) {
-      const reference = parseGitHubReference(href);
-      if (reference === null) continue;
-      void loadPreview(reference).then(preview => {
-        if (live && preview !== null) setIssues(current => ({ ...current, [href]: referenceCardItem(reference, preview) }));
-      });
-    }
-    return () => { live = false; };
-  }, [key]);
-  return issues;
-}
-
-/**
- * Where the pull request came from and what made it, as Slate's lineage strip: the issues it closes and what started its task, then the
- * task, or the author for a person's own pull request, then this pull request.
- */
-function PullLineage({ pr, detail, developer, state }: { pr: PullRequestDto; detail: PullRequestDetailDto; developer: PullRequestTaskLink | null;
-  state: 'open' | 'draft' | 'merged' | 'closed' }) {
-  const { task } = useAgentTask(developer?.taskId ?? null, developer?.workspaceId ?? '');
-  const url = detail.htmlUrl ?? pr.htmlUrl;
-  const started = task === null ? [] : taskInputs(task);
-  const closes = [...new Set([...(detail.body ?? '').matchAll(CLOSES)].map(match => Number(match[1])))]
-    .filter(number => !started.some(input => input.label === `#${number}`))
-    .map(number => ({ number, href: url.replace(/\/pull\/\d+.*$/, `/issues/${number}`) }));
-  const issues = useLinkedIssues(closes.map(({ href }) => href));
-  const inputs: WorkLineageNode[] = [
-    ...closes.map(({ number, href }) => {
-      const issue = issues[href];
-      return { kind: 'issue' as const, label: `#${number}`, title: issue?.title,
-        preview: { status: issue?.chip?.label, title: issue?.title, meta: detail.repo, opens: 'Opens the issue' },
-        onOpen: () => { void openActivityLink(href); } };
-    }),
-    ...started,
-  ];
-  if (inputs.length === 0 && task === null) return null;
-  const author = detail.author ?? pr.author ?? '';
-  const work: WorkLineageNode = developer !== null && task !== null
-    ? { kind: 'task', label: task.title, preview: { title: task.title, opens: 'Opens the task' },
-      onOpen: () => zoomReference({ kind: 'task', workspaceId: developer.workspaceId, taskId: developer.taskId }) }
-    : { kind: 'person', label: author, initials: author.slice(0, 2).toUpperCase(), preview: { status: 'Author' } };
-  return <WorkLineage className="pr-overview__lineage" inputs={inputs} work={work} hereLabel="this PR"
-    outputs={[{ kind: 'pr', state, label: `#${detail.number}`, title: detail.title ?? pr.title, current: true }]} />;
-}
-
-function PullTitle({ pr, detail, number, onDetailUpdate }: {
-  pr: PullRequestDto;
-  detail: PullRequestDetailDto;
-  /** Inline after the title, as Slate sets it; left out where the page's bar already names it. */
-  number?: number;
-  onDetailUpdate: PullDetailUpdater;
-}) {
-  const bridge = usePullRequestBridge();
-  const title = detail.title ?? pr.title;
-  const canEdit = detail.viewerCanWrite || pr.origin === 'AUTHORED';
-  const [edit, setEdit] = useState<{ base: string; draft: string } | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const writeInFlight = useRef(false);
-  const nextTitle = edit?.draft.trim() ?? '';
-
-  const cancel = () => {
-    if (writeInFlight.current) return;
-    setEdit(null);
-    setError(null);
-  };
-  const save = async () => {
-    if (!canEdit || edit === null || !nextTitle || nextTitle === title || writeInFlight.current) return;
-    if (title !== edit.base) {
-      setError('The title changed while you were editing. Reopen the editor to use the latest version.');
-      return;
-    }
-    writeInFlight.current = true;
-    setSaving(true);
-    setError(null);
-    try {
-      await bridge.updatePrTitle(detail.repo, detail.number, nextTitle);
-      onDetailUpdate(detail.repo, detail.number, current => ({ ...current, title: nextTitle }));
-      recordAttentionAction(pullRequestAttentionKey(detail), 'update');
-      setEdit(null);
-    }
-    catch (failure) {
-      setError(`Could not update title. ${errorMessage(failure)}`);
-    }
-    finally {
-      writeInFlight.current = false;
-      setSaving(false);
-    }
-  };
-
-  return <div className="pr-title">
-    {edit === null ? <h1>
-      <span className="pr-title__text">{linkIssueNumbers(title, detail.repo, true)}</span>
-      {number !== undefined && <span className="pr-title__number">{` #${number}`}</span>}
-      {canEdit && <button className="pr-title__edit" type="button" aria-label="Edit pull request title" title="Edit title" onClick={() => {
-        setEdit({ base: title, draft: title });
-        setError(null);
-      }}><Pencil size={16} /></button>}
-    </h1> : <form className="pr-title-editor" onSubmit={event => { event.preventDefault(); void save(); }}>
-      <textarea aria-label="Pull request title" value={edit.draft} disabled={saving} autoFocus required rows={3}
-        onChange={event => setEdit({ ...edit, draft: event.target.value.replace(/[\r\n]+/g, ' ') })}
-        onKeyDown={event => {
-          if (event.key === 'Escape') { event.preventDefault(); cancel(); }
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); void save(); }
-        }} />
-      <div className="pr-description-editor__actions">
-        <button type="button" disabled={saving} onClick={cancel}>Cancel</button>
-        <button className="is-primary" type="submit" disabled={saving || !canEdit || !nextTitle || nextTitle === title}>
-          {saving ? 'Saving…' : 'Save'}
-        </button>
-      </div>
-      {error && <div className="pr-title-editor__error" role="alert">{error}</div>}
-    </form>}
-  </div>;
 }
 
 /** What the change does, from the read Home already made of the pull request; reaches neither the host nor a model. */

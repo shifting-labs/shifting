@@ -1769,17 +1769,10 @@
 /* Split views leave space only in the pane at the window's right edge. */
 .browser-workspace:not(.is-beside) :is(
   .app-content > .pulls-page:not(:has(> .pull-detail:not(.is-zoomed))) > .pulls-list > .pulls-toolbar,
-  .app-content > .pulls-page > .pull-detail:not(.is-zoomed) .pull-detail__bar,
-  .zoom-card.is-full .pull-detail__bar,
-  .zoom-card.is-full:not(:has(.agt-panel)) :is(.agt-screen-head, .pull-detail__header:not(.pull-detail__header--bar))
+  .app-content > .pulls-page > .pull-detail:not(.is-zoomed) .work-head__row,
+  .zoom-card.is-full .work-head__row,
+  .zoom-card.is-full:not(:has(.agt-panel)) :is(.agt-screen-head, .pull-detail__header)
 ) { padding-right: var(--ask-bar-room); }
-/* Let the task controls wrap below the dock when its task pills need the whole pane. */
-.browser-workspace:not(.is-beside) .zoom-card.is-full .tb-task::before {
-  content: "";
-  flex: none;
-  width: min(100%, var(--ask-bar-room));
-  height: calc(var(--window-row-height) - var(--divider-width));
-}
 .ask-dock {
   position: fixed;
   top: var(--space-1);
@@ -2032,14 +2025,18 @@
   .browser-workspace:not(.is-beside) { --ask-bar-room: calc(56px + var(--ask-pills-width, 0px)); }
   .ask-bar { --ask-rest: 32px; }
 }
-/* So it does while task pills beside it take its room, and over a narrow pull request pane, which holds the window's top right alone. The
-   pane says when it is narrow, since its width is the user's and not the window's. */
+/* So it does while task pills beside it take its room, and over the header of a pull request or a task, whose title needs it. */
 .browser-workspace:is(:has(> .ask-dock > .task-pills:not(:empty)),
-  :has(.app-content > .pulls-page > .pull-detail:not(.is-zoomed) .pull-detail__header.is-narrow),
-  :has(.zoom-card.is-full .tb-task.is-narrow),
-  :has(.zoom-card.is-full .pull-detail__header.is-narrow)) {
+  :has(.app-content > .pulls-page > .pull-detail:not(.is-zoomed) .work-head),
+  :has(.zoom-card.is-full .work-head)) {
   --ask-bar-room: calc(56px + var(--ask-pills-width, 0px));
   & .ask-bar { --ask-rest: 32px; }
+}
+/* Beside the mark, the count of tasks reads as part of it: one pill, whose halves open the Assistant and the tasks. */
+.browser-workspace:not(:has(> .ask-dock > .ask-bar.is-focused)) > .ask-dock:has(> .task-pills > .task-pill.is-count:first-child) {
+  gap: 0;
+  & .ask-bar__island { border-right: 0; border-radius: var(--radius-full) 0 0 var(--radius-full); border-color: var(--border); }
+  & .task-pill.is-count { height: 32px; padding: 0 var(--space-3) 0 var(--space-1-5); border-left: 0; border-radius: 0 var(--radius-full) var(--radius-full) 0; }
 }
 /* Resting as its mark, the bar shows the mark alone, in the AI's green so it still reads as the Assistant. */
 @container style(--ask-rest: 32px) {
@@ -2050,8 +2047,6 @@
 @media (prefers-reduced-motion: no-preference) {
   /* It narrows to its mark and widens back as tasks come and go, and the mark pops in as it lands. */
   .ask-bar, .ask-bar:not(.is-focused) > .ask-bar__island { transition: width 300ms var(--island-spring); }
-  /* Shrink with the divider so the previous width cannot intercept clicks during the drag. */
-  .browser-workspace:has(.zoom-card.is-full .tb-task.is-narrow) :is(.ask-bar, .ask-bar:not(.is-focused) > .ask-bar__island) { transition: none; }
   @container style(--ask-rest: 32px) {
     .ask-bar:not(.is-focused) .ask-bar__mark { animation: agt-icon-pop 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
   }

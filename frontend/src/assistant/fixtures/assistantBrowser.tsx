@@ -559,7 +559,7 @@ async function followsTasksFromPills(): Promise<void> {
   try {
     // The fixture window is under 1800 px, so the tasks fold into one count.
     draw();
-    await until(() => pills()[0]?.textContent === '3 tasks', `The tasks fold into one count: ${pills().map(pill => pill.textContent).join(' | ')}`);
+    await until(() => pills()[0]?.textContent === '3' && pills()[0].ariaLabel === '3 tasks', `The tasks fold into one count: ${pills().map(pill => pill.textContent).join(' | ')}`);
     assert(pills().length === 1 && pills()[0].classList.contains('is-waiting'), 'The count turns amber while one waits on the user');
     pills()[0].click();
     await settle();

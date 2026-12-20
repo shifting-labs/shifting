@@ -363,7 +363,7 @@ function WorkspaceContent({ mcpServerId, mcpDraft, mcpAbout, onMcpLaunchTaken, w
     if (page.kind === 'cherry-pick') return <CherryPickTaskScreen executionId={page.id} onBack={onBack} onOpenPullRequest={zoomPullRequest} />;
     if (page.kind === 'review') return <ReviewTaskScreen workspaceId={workspace.id} reviewId={page.id} onBack={onBack} browserOpen={browserOpen} />;
     // Not wrapped in ws-tab-page: the screen scrolls its transcript, not the whole page.
-    return <AgentTaskScreen workspaceId={workspace.id} taskId={page.id} onBack={onBack} onOpenPullRequest={zoomPullRequest}
+    return <AgentTaskScreen workspaceId={workspace.id} taskId={page.id}
       workspace={workspace} onOpenSettings={() => { window.location.hash = settingsRoute('ws-agents', workspace.id); }} />;
   }
 }

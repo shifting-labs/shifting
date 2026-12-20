@@ -16,7 +16,7 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import type { Bridge } from '../../../types';
 import { element as fixtureElement, assert, changeInput, settle } from '../../../fixtures/harness';
-import { PullDetailHeader } from '../../PullsScreen';
+import { PullDetailViews } from '../../PullsScreen';
 import { pr } from '../../fixtures/pullRequest';
 import AgentReviewTab from '../AgentReviewTab';
 import type { AgentReviewDto, ReviewRunDto } from '../contracts';
@@ -51,9 +51,7 @@ export function preview(host: HTMLElement) {
   function Surface() {
     const [tab, setTab] = useState<'review' | 'files'>('review');
     return <>
-      <PullDetailHeader pr={pr({ number: 30304, repo: value.repo })} detail={null} tab={tab} review={value}
-        onTab={next => setTab(next === 'review' ? 'review' : 'files')}
-        onRefresh={async () => {}} onReviewSubmitted={() => {}} refreshing={false} pendingComments={[]} />
+      <PullDetailViews pr={pr({ number: 30304, repo: value.repo })} tab={tab} onTab={next => setTab(next === 'review' ? 'review' : 'files')} />
       <div className="pull-detail__body pull-detail__review" hidden={tab !== 'review'}>
         <AgentReviewTab review={value} workspaceId={value.workspaceId} viewer={null} ownStream={false}
           onReviewChange={() => {}} focusFindingId={null} onNavigateToChanges={() => {}} />

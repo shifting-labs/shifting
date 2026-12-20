@@ -17,7 +17,7 @@ import { useThreadSnapshot } from '../../useThreadSnapshot';
 import { recordAttentionAction } from '../../home/useAttentionVisit';
 import type { Bridge } from '../../types';
 import type { DiffAgentComment } from '../PullChanges';
-import { useViewer } from '../PullOverview';
+import { useViewer } from '../useViewer';
 import type { LocalReviewQuery } from './contracts';
 import type { LocalReviewThreadDto, LocalReviewThreads } from './types';
 

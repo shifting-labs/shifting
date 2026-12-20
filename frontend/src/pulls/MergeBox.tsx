@@ -347,7 +347,7 @@ function mergeQueueLabel(mergeQueue: boolean | null | undefined): string {
   return mergeQueue === false ? 'Merge' : 'Merge when ready';
 }
 
-function checkTotals(checks: CheckRun[]) {
+export function checkTotals(checks: CheckRun[]) {
   return checks.reduce((totals, check) => {
     if (check.category === 'successful') totals.passed++;
     else if (check.category === 'failing') totals.failed++;

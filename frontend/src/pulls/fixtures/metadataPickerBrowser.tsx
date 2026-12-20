@@ -15,7 +15,9 @@ import { flushSync } from 'react-dom';
 import { assert, button, changeInput, element, settle, until } from '../../fixtures/harness';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import type { Bridge, PullRequestDetailDto } from '../../types';
+import type { PullDetailUpdater } from '../pullDetail';
 import PullOverview from '../PullOverview';
+import PullRequestHeader from '../PullRequestHeader';
 import { pr, prDetail } from './pullRequest';
 import '../../css/base.css';
 
@@ -50,10 +52,13 @@ function mount(failReviewerCall = 0, holdWrites = false, stubs: Partial<Bridge> 
     updatePrMetadata: async (...args) => { assigneeWrites.push(args); },
     ...stubs,
   };
-  const render = () => flushSync(() => root.render(<PullOverview pr={pr({})} detail={detail} onRefresh={async () => {}}
-    onDetailUpdate={(repo, number, update) => {
-      if (repo === detail.repo && number === detail.number) { detail = update(detail); render(); }
-    }} />));
+  const apply: PullDetailUpdater = (repo, number, update) => {
+    if (repo === detail.repo && number === detail.number) { detail = update(detail); render(); }
+  };
+  const render = () => flushSync(() => root.render(<>
+    <PullRequestHeader pr={pr({})} detail={detail} compact={false} task={null} related={{ items: [] }} onPickRelated={() => {}} refreshing={false} onRefresh={async () => {}} onDetailUpdate={apply} />
+    <PullOverview pr={pr({})} detail={detail} onRefresh={async () => {}} onDetailUpdate={apply} />
+  </>));
   render();
   const search = (kind: Kind) => element<HTMLInputElement>(`[aria-label="Search ${kind}"]`, host);
   const option = (login: string) => element<HTMLButtonElement>(`[role="option"][aria-label="${login}"]`, host);
@@ -243,14 +248,11 @@ export async function runLinkedIssue(): Promise<string> {
   });
   try {
     f.refresh(value => ({ ...value, body: 'Fixes #7' }));
-    const chip = element<HTMLElement>('.pr-overview__lineage .slate-lin-chip', f.host);
-    assert(chip.textContent === '#7', 'The issue must show by its number until its title is read');
-    await until(() => chip.textContent === '#7Wrong rows from issue 7', 'The linked issue must show its title');
-    assert(reads === 1, `The strip and the description must share one read, not ${reads}`);
-    chip.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-    await until(() => f.host.querySelector('.slate-lin-card') !== null, 'The hover card must open');
-    const card = element('.slate-lin-card', f.host).textContent ?? '';
-    assert(['Closed', 'Wrong rows from issue 7', f.detail().repo].every(part => card.includes(part)), `The hover card must say what the issue is: ${card}`);
+    const chip = element<HTMLButtonElement>('.work-head .rel-chip', f.host);
+    assert(chip.textContent === '#7', 'The header says which issue the description closes');
+    chip.click();
+    await until(() => f.host.querySelector('[aria-label="Started from"] .rel-row')?.textContent === '#7Wrong rows from issue 7', 'The list must show its title once it is read');
+    assert(reads === 1, `The header and the description must share one read, not ${reads}`);
     return 'Passed';
   }
   finally { f.dispose(); }

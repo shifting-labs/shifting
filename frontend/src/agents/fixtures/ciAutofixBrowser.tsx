@@ -63,7 +63,7 @@ async function ciReplyAndOwnership(steering = false): Promise<{ name: string; er
   };
   const timers = controlTimers(5000);
   const { host, root, dispose } = createFixtureRoot();
-  flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} onBack={() => {}} />));
+  flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} />));
   try {
     await settle();
     const sourceInput = element<HTMLTextAreaElement>('textarea[aria-label="Message the agent"]', host, 'Source composer must remain visible during CI');
@@ -159,7 +159,7 @@ async function sourcePolling(): Promise<{ name: string; error?: string }> {
   bridge.getCiAutofixRun = async () => ({ ...CI_RUN, status: 'ACTIVE', activity: 'WATCHING_CI', currentTurnId: null, parentTaskId: task.id });
   const timers = controlTimers(5000);
   const { host, root, dispose } = createFixtureRoot();
-  flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} onBack={() => {}} />));
+  flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} />));
   try {
     await settle();
     // The screen looks up its pull request when the task loads and again when the turn does; a slow runner spreads those over
@@ -225,7 +225,7 @@ async function ciApprovalCard(): Promise<{ name: string; error?: string }> {
   };
   const timers = controlTimers(5000);
   const { host, root, dispose } = createFixtureRoot();
-  flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} onBack={() => {}} />));
+  flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} />));
   try {
     await settle();
     timers.tick();
@@ -264,7 +264,7 @@ async function finishedCiRouting(): Promise<{ name: string; error?: string }> {
   const replies: string[] = [];
   bridge.sendCiAutofixMessage = async runId => { replies.push(runId); return CI_RUN; };
   const { host, root, dispose } = createFixtureRoot();
-  flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} onBack={() => {}} />));
+  flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} />));
   try {
     await settle();
     assert(host.querySelector('.agt-ci-panel, .agt-ci-history, .agt-ci-checks, .agt-ci-recovery') === null, 'The task must not render a CI log or recovery panel');
@@ -322,7 +322,7 @@ async function laterRunAndRecovery(): Promise<{ name: string; error?: string }> 
   };
   const timers = controlTimers(5000);
   const { host, root, dispose } = createFixtureRoot();
-  flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} onBack={() => {}} />));
+  flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} />));
   try {
     await settle();
     const input = element<HTMLTextAreaElement>('textarea[aria-label="Message the agent"]', host, 'Source composer must remain available for drafting');

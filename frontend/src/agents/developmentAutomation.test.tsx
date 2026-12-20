@@ -231,7 +231,6 @@ it('blocks competing actions during a continuation without inventing a running p
   expect(html).toMatch(/<button[^>]*aria-label="Send message"[^>]*disabled/);
   expect(html).toContain('Keep this draft</textarea>');
   expect(html).not.toMatch(/<textarea[^>]*disabled/);
-  expect(html).toMatch(/role="menuitem" aria-disabled="true"[^>]*>Mark complete</);
   expect(html).not.toContain('Waiting for your response');
 });
 

@@ -21,7 +21,8 @@ import { draftPullRequestRequest } from './DevelopmentFacts';
 import { ciActivity, ciAutofixRequest, ciMessage, ciMessageUnavailable } from './ciAutofix';
 import { parseAgentDevelopmentCi, parseAgentTask, parseAgentTurn, parseCiAutofixRun } from './contracts';
 import { taskStatePill } from './taskStatus';
-import { initialAgentTaskState } from './model';
+import { initialAgentTaskState, type AgentTaskState } from './model';
+import { taskMenu } from './AgentTaskBody';
 import { parseAgentEventSequence, type AgentEventEnvelope } from './events';
 import { agentTurn, previewTask } from './fixtures/previewBridge';
 import { renderTaskBody, type TaskBodyState } from './fixtures/taskBody';
@@ -198,14 +199,15 @@ describe('the queue behind a running turn', () => {
   });
 
   it('blocks Complete for live queue work but lets an uncertain row reach confirmation', () => {
+    const complete = (state: Partial<AgentTaskState>) => taskMenu({ ...initialAgentTaskState(), task: { ...previewTask('workspace-1', 't-1'), state: 'OPEN' }, connection: 'open', ...state },
+      { pinned: false, onComplete: () => {} }).find(choice => choice.id === 'complete');
     for (const state of ['QUEUED', 'PAUSED', 'STARTING']) {
-      const waiting = body({ turn: turn('COMPLETED'), queue: [queued('q-1', state, 'Still waiting')] });
-      expect(waiting).toMatch(/role="menuitem" aria-disabled="true"[^>]*>Mark complete</);
-      expect(waiting).toContain('Run or remove every waiting queued message first');
+      const waiting = { turn: turn('COMPLETED'), queue: [queued('q-1', state, 'Still waiting')] };
+      expect(complete(waiting)).toMatchObject({ disabled: true, title: 'Run or remove every waiting queued message first' });
     }
 
-    const uncertain = body({ turn: turn('COMPLETED'), queue: [queued('q-1', 'UNCERTAIN', 'Maybe sent')] });
-    expect(uncertain).toMatch(/role="menuitem" aria-disabled="false"[^>]*>Mark complete</);
+    const uncertain = { turn: turn('COMPLETED'), queue: [queued('q-1', 'UNCERTAIN', 'Maybe sent')] };
+    expect(complete(uncertain)).toMatchObject({ disabled: false });
   });
 
   it('shows a starting row with a spinner and nothing to press', () => {
@@ -398,7 +400,7 @@ describe('generated development request presentation', () => {
       const html = taskHtml(turn);
       expect(html).toContain(shown);
       expect(html).toContain(activity);
-      expect(taskHtml(turn, true)).toContain('>Needs approval<');
+      expect(taskHtml(turn, true)).toContain('Needs your decision</button>');
     }
     expect(() => parseAgentTurn({ ...contracts.turn, developmentOrigin: { kind: 'USER', parentUserTurnId: 'source' } })).toThrow();
     expect(taskHtml({ ...baseTurn, state: 'COMPLETED' })).not.toContain('>Auto commit<');
@@ -591,7 +593,7 @@ describe('generated development request presentation', () => {
   });
 
   it('uses Idle for settled runtime and preserves live automation and recovery precedence in task cards', () => {
-    expect(taskHtml({ ...baseTurn, state: 'COMPLETED' })).toContain('>Idle<');
+    expect(taskHtml({ ...baseTurn, state: 'COMPLETED' })).not.toContain('work-live');
     const task = previewTask('workspace-1', baseTurn.taskId);
     expect(taskStatePill({ ...task, mutationClaim: null }).label).toBe('Idle');
     expect(taskStatePill({ ...task, mutationClaim: null, developmentContinuationUnfinished: true }).label).toBe('Automation running');
@@ -677,7 +679,8 @@ describe('CI automation presentation', () => {
       developmentCi: { ...CI_PROJECTION, status: 'ACTIVE', activity: 'WATCHING_CI', attemptsUsed: 0, canMessage: false } } };
     const html = renderTaskBody(state);
     expect(html).toContain('Waiting for CI</span>');
-    expect(html).toContain('<span class="tb-state is-idle" title="Idle"><i aria-hidden="true"></i><span>Idle</span></span>');
+    // At rest the header shows no run.
+    expect(html).not.toContain('work-live');
     expect(html).not.toContain('agt-spin');
     expect(html).not.toContain('agt-stop-square');
     expect(html).not.toContain('>Steer<');

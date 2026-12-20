@@ -14,7 +14,7 @@
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import { useState } from 'react';
 import { flushSync } from 'react-dom';
-import { assert, changeInput, settle, until, element } from '../../fixtures/harness';
+import { assert, changeInput, element, headerChoice, settle, until } from '../../fixtures/harness';
 import { LayerCovered } from '../../Zoom';
 import ReviewActivity from '../../pulls/agent-review/ReviewActivity';
 import { reviewDraftFixture, reviewFixture } from '../../pulls/agent-review/fixtures/review';
@@ -219,7 +219,7 @@ export async function sendProgress(renameWhileSending = false): Promise<string> 
   const { host, root, dispose } = createFixtureRoot();
   host.style.cssText = 'height: 640px; width: 840px';
   try {
-    flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={TASK_ID} bridge={bridge} onBack={() => {}} />));
+    flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={TASK_ID} bridge={bridge} />));
     await until(() => host.textContent?.includes('Earlier answer') === true, 'The real task wrapper must load its history');
     await until(() => host.querySelector('.agt-panel .pr-timeline')?.textContent?.includes('Earlier pull request comment') === true,
       'The task must show its pull request alongside the conversation');
@@ -241,13 +241,14 @@ export async function sendProgress(renameWhileSending = false): Promise<string> 
     assert(input.value === '' && host.querySelector('.agt-turn.is-latest .agt-user__bubble')?.textContent === 'Check send progress',
       'The pending message must appear and the draft clear before the bridge responds');
     if (renameWhileSending) {
-      element<HTMLButtonElement>('button.tb-title', host).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      (await headerChoice('Rename', host)).click();
       await settle();
       const title = element<HTMLInputElement>('input[aria-label="Task name"]', host);
       changeInput(title, 'Renamed during send');
       await settle();
       title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-      await until(() => host.querySelector('button.tb-title')?.textContent === 'Renamed during send', 'Rename must finish while Send waits');
+      // The pull request names the page; its task's name is in the relation chip.
+      await until(() => host.querySelector('.rel-chip')?.getAttribute('aria-label')?.includes('task Renamed during send') === true, 'Rename must finish while Send waits');
       assert(input.disabled && !answered, 'Rename must not unlock or replace the pending send');
     }
 
@@ -291,7 +292,7 @@ export async function stackedTasks(): Promise<string[]> {
   const show = async (count: number) => {
     flushSync(() => root.render(ids.slice(0, count).map((id, index) =>
       <LayerCovered.Provider key={id} value={index < count - 1}>
-        <AgentTaskScreen workspaceId="workspace-1" taskId={id} bridge={bridge} onBack={() => {}} />
+        <AgentTaskScreen workspaceId="workspace-1" taskId={id} bridge={bridge} />
       </LayerCovered.Provider>)));
     const top = ids[count - 1];
     await until(() => streams.size === 1 && streams.has(top) && host.textContent?.includes(`Request for ${top}`) === true,
@@ -355,7 +356,7 @@ export async function sendFailures(): Promise<{ name: string; error?: string }[]
     const { host, root, dispose } = createFixtureRoot();
     host.style.cssText = 'height: 640px; width: 840px';
     try {
-      flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={TASK_ID} bridge={bridge} onBack={() => {}} />));
+      flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={TASK_ID} bridge={bridge} />));
       await until(() => host.textContent?.includes('Earlier answer') === true, 'Load the task before testing submission failures');
       const input = element<HTMLTextAreaElement>('textarea[aria-label="Message the agent"]', host, 'The task composer must be mounted');
       changeInput(input, 'Check send failure');
@@ -536,7 +537,7 @@ export async function sendAfterNavigation(): Promise<{ name: string; error?: str
     };
     window.bridge = { ...bridge, ...workspaceBridge } as unknown as Bridge;
     const { host, root, dispose } = createFixtureRoot();
-    const screen = () => <AgentTaskScreen workspaceId="workspace-1" taskId={TASK_ID} bridge={bridge} onBack={() => {}} />;
+    const screen = () => <AgentTaskScreen workspaceId="workspace-1" taskId={TASK_ID} bridge={bridge} />;
     try {
       flushSync(() => root.render(screen()));
       await until(() => host.textContent?.includes('Earlier answer') === true, 'Load the first task mount');

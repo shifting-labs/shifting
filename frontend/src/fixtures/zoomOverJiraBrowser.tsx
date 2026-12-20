@@ -192,7 +192,7 @@ async function pageHeaders(): Promise<void> {
       ['jira', '.jira-header h1', '.jira-tabs button', '[aria-label="Refresh tickets"]'],
       ['recent', '.rc-head h1'],
       ['workspaces', '.ws-head h1'],
-      ['pulls', '.pulls-toolbar [role="tab"]', '[aria-label="Sync pull requests"]', '[aria-label="Toggle pull request details"]', '[aria-label="Refresh pull request"]'],
+      ['pulls', '.pulls-toolbar [role="tab"]', '[aria-label="Sync pull requests"]', '[aria-label="Toggle pull request details"]', '.work-head__tools [aria-label="More"]'],
     ];
     const browserEdge = () => element('.inapp-browser-overlay.is-beside').getBoundingClientRect().left;
     const check = async ([page, selector, ...actions]: string[], edge?: number) => {
@@ -202,7 +202,7 @@ async function pageHeaders(): Promise<void> {
       for (const action of ['open', 'fold', 'unfold']) {
         if (action !== 'open') toggle().click();
         await settle();
-        // A narrow pull request pane rests the Ask bar as its mark over 300 ms (assistant.css); what's checked is where it comes to rest.
+        // A pull request's header rests the Ask bar as its mark over 300 ms (assistant.css); what's checked is where it comes to rest.
         await Promise.all(document.getAnimations().filter(animation => animation instanceof CSSTransition).map(animation => animation.finished.catch(() => undefined)));
         const state = `${page}${beside ? ' beside browser' : ''}, ${action}`;
         const folded = action === 'fold';

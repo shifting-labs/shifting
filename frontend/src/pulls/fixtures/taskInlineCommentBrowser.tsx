@@ -207,7 +207,7 @@ async function scenario(mode: 'idle' | 'queued' | 'unsent' | 'published'): Promi
   const host = document.createElement('div');
   document.body.append(host);
   let root = createRoot(host);
-  const render = () => flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} onBack={() => {}} />));
+  const render = () => flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} />));
   try {
     render(); await settle();
     const composer = fixtureElement<HTMLTextAreaElement>('[aria-label="Message the agent"]', host, 'Live task must load its normal composer');
@@ -341,7 +341,7 @@ async function scenario(mode: 'idle' | 'queued' | 'unsent' | 'published'): Promi
       const earlierRequest = [...host.querySelectorAll<HTMLButtonElement>('.agt-instruction__open')]
         .find(candidate => candidate.textContent?.includes('Earlier limitations'));
       assert(earlierRequest !== undefined, 'Questions once asked on a summary card must retain their transcript navigation');
-      host.querySelector<HTMLButtonElement>('[aria-label="Hide side panel"]')?.click(); await settle();
+      host.querySelector<HTMLButtonElement>('[aria-label="Hide the pull request"]')?.click(); await settle();
       assert(host.querySelector('.agt-panel') === null, 'Fixture must exercise navigation from a hidden panel');
       earlierRequest.click(); await settle();
       const earlierCard = host.querySelector<HTMLDetailsElement>('.agt-panel .agr-local-comments [data-local-review-thread="earlier-learning-thread"]');

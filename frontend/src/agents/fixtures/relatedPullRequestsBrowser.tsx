@@ -13,7 +13,7 @@
  */
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import { parsePullRequestRef, RelatedPrSwitcher } from '../RelatedPullRequests';
+import { parsePullRequestRef, WorkRelation } from '../RelatedPullRequests';
 import type { RelatedPullRequestDto } from '../../types';
 import { assert, changeInput, settle } from '../../fixtures/harness';
 import { pr as storedPr } from '../../pulls/fixtures/pullRequest';
@@ -48,18 +48,18 @@ export async function run() {
   const linked: string[] = [];
   const unlinked: number[] = [];
   try {
-    flushSync(() => root.render(<RelatedPrSwitcher items={items} current={{ repo: 'acme/query-engine-internal', number: 912 }}
+    flushSync(() => root.render(<WorkRelation inputs={[{ kind: 'jira', label: 'LAKE-412', title: 'Wrong results with an empty probe side' }]} task={{ title: 'Backport the pruning fix' }} items={items} current={{ repo: 'acme/query-engine-internal', number: 912 }}
       ownRepo="acme/query-engine-internal" onPick={item => picked.push(item)}
       onLink={async (repo, number) => { linked.push(`${repo}#${number}`); }} onUnlink={item => unlinked.push(item.pullRequest?.number ?? 0)} />));
     await settle();
-    const switcher = host.querySelector<HTMLButtonElement>('.rel-switcher');
-    assert(switcher?.textContent === '#912+6', `The switcher names the PR on screen and counts the others (${switcher?.textContent})`);
-    switcher.click(); await settle();
-    const heads = [...host.querySelectorAll('.rel-group__head > span:first-child')].map(head => head.textContent);
-    assert(heads.join(',') === 'This task,Started from here,Mentioned,Linked by you', `Groups in order, empty ones hidden (${heads.join(',')})`);
-    assert(host.querySelectorAll('.rel-group:nth-child(3) .rel-row').length === 2 && host.textContent?.includes('Show 2 more') === true, 'Long Mentioned folds to two rows');
+    const chip = host.querySelector<HTMLButtonElement>('.rel-chip');
+    assert(chip?.textContent === 'LAKE-4127', `The chip names what started the work and counts its pull requests (${chip?.textContent})`);
+    chip.click(); await settle();
+    const heads = [...host.querySelectorAll('.rel-group__head')].map(head => head.textContent);
+    assert(heads.join(',') === 'Started from,Task,Pull requests,Started from here,Mentioned,Linked by you', `From what started it to what it made, empty steps hidden (${heads.join(',')})`);
+    assert(host.querySelectorAll('[aria-label="Mentioned"] [role="option"]').length === 2 && host.textContent?.includes('Show 2 more') === true, 'Long Mentioned folds to two rows');
     const linkedRow = [...host.querySelectorAll('.rel-row')].find(row => row.textContent?.includes('#905'));
-    assert(linkedRow !== undefined && linkedRow.querySelector('.pill') === null, 'A linked PR not read yet shows no state');
+    assert(linkedRow !== undefined, 'A linked PR not read yet is listed');
     linkedRow.querySelector<HTMLButtonElement>('.rel-unlink')?.click(); await settle();
     assert(unlinked.join() === '905' && picked.length === 0, 'Unlink removes the link without opening the PR');
     [...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Link pull request')?.click(); await settle();
@@ -90,15 +90,15 @@ export async function run() {
     assert(host.querySelector('.rel-row.is-current')?.textContent?.includes('#912') === true, 'The PR on screen is marked');
     const running = [...host.querySelectorAll('.rel-row')].find(row => row.textContent?.includes('analytics'));
     assert(running?.textContent?.includes('Running') === true && running.querySelector('.rel-row__title.is-task') !== null, 'A linked task without a PR shows as running');
-    const rows = [...host.querySelectorAll<HTMLElement>('.rel-row')];
+    const rows = [...host.querySelectorAll<HTMLElement>('.rel-row[role="option"]')];
     const wide = rows.filter(row => row.scrollWidth > row.clientWidth + 1);
-    assert(wide.length === 0, `Rows never scroll sideways in a 360px panel (${wide.length})`);
+    assert(wide.length === 0, `Rows never scroll sideways in the list (${wide.length})`);
     rows[0].focus();
     rows[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     assert(document.activeElement === rows[1], 'Arrow keys move between rows');
     rows[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await settle();
     assert(picked.at(-1)?.pullRequest?.number === 48210 && host.querySelector('.rel-popover') === null, 'Enter picks the row and closes the list');
-    return [{ name: 'related pull requests switcher and list' }];
+    return [{ name: 'related work chip and list' }];
   }
   finally { flushSync(() => root.unmount()); host.remove(); Object.assign(window, { bridge: originalBridge }); }
 }

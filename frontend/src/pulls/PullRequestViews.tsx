@@ -17,13 +17,15 @@ import { moveTab } from '../tabNavigation';
 export type HeaderTab = 'overview' | 'files' | 'changes' | 'review' | 'code';
 
 /** A linked pull request can be on screen while Changes still belongs to the task's worktree. */
-export default function PullRequestViews({ tab, number, changes, onTab, codeDisabled, children, label = 'Pull request views' }: {
+export default function PullRequestViews({ tab, number, changes, onTab, codeDisabled, action, children, label = 'Pull request views' }: {
   tab: HeaderTab | null;
   number?: number;
   changes: 'changes' | 'files';
   onTab: (tab: HeaderTab) => void;
   codeDisabled?: string;
   children?: ReactNode;
+  /** The one thing to do next, at the row's end on every view. */
+  action?: ReactNode;
   label?: string;
 }) {
   const views: { key: HeaderTab; label: string; name?: string; title?: string; disabled?: string }[] = [
@@ -33,7 +35,8 @@ export default function PullRequestViews({ tab, number, changes, onTab, codeDisa
     { key: 'code', label: 'Code', title: 'Explore code in Tears of time', disabled: codeDisabled },
   ];
   const active = tab === 'files' || tab === 'changes' ? changes : tab;
-  return <div className="pull-detail__views" role="tablist" aria-label={label} onKeyDown={moveTab}>
+  return <div className="pull-detail__views">
+    <div className="pull-detail__tablist" role="tablist" aria-label={label} onKeyDown={moveTab}>
     {views.map(view => (
       <button key={view.key} type="button" role="tab" className="pull-detail__view"
         aria-selected={active === view.key} aria-label={view.name ?? view.label}
@@ -44,5 +47,7 @@ export default function PullRequestViews({ tab, number, changes, onTab, codeDisa
       </button>
     ))}
     {children}
+    </div>
+    {action && <div className="pull-detail__next">{action}</div>}
   </div>;
 }

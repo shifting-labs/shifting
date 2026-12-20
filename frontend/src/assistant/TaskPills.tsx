@@ -115,8 +115,8 @@ export default function TaskPills({ notices, onActive }: {
       ))}
       {rest.length > 0 && (
         <button type="button" className={`task-pill is-count${rest.some(pill => pill.state === 'waiting') ? ' is-waiting' : ''}`} aria-expanded={openId === 'more'}
-          title={rest.map(pill => `${pill.task.title}: ${STATE_WORDS[pill.state]}`).join('\n')} onClick={() => toggle('more')}>
-          {wide ? `+${rest.length}` : `${rest.length} ${rest.length === 1 ? 'task' : 'tasks'}`}
+          aria-label={`${rest.length} ${shown.length > 0 ? 'more ' : ''}${rest.length === 1 ? 'task' : 'tasks'}`} title={rest.map(pill => `${pill.task.title}: ${STATE_WORDS[pill.state]}`).join('\n')} onClick={() => toggle('more')}>
+          {wide ? `+${rest.length}` : rest.length}
         </button>
       )}
       {openId === 'more' && rest.length > 0 && (

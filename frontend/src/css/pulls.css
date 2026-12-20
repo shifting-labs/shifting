@@ -621,7 +621,6 @@
 /* In a narrow pane the number and its copy button go under the title, which keeps the whole width. */
 @container pr-header (max-width: 520px) {
   .pr-overview__title { flex-wrap: wrap; }
-  .pr-overview__title:has(.pr-overview__number > span) .pr-title { flex-basis: 100%; }
 }
 .pr-overview__title :where(button:not(.pr-overview__actions *)),
 .pr-overview__number button,
@@ -630,10 +629,12 @@
 .pr-overview__number button:hover,
 :is(.pr-overview__branches, .pr-overview__actions) button:not(:where(dialog button, [data-slot])):hover:not(:disabled) { background: var(--accent); }
 :is(.pr-overview__branches, .pr-overview__actions) button:not(:where(dialog button, [data-slot])):disabled { opacity: .4; cursor: not-allowed; }
-.pr-task-message { flex-basis: 100%; font-size: var(--font-size-sm); }
+.pr-task-message { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--font-size-sm); }
+.pr-task-message > button { display: grid; width: 28px; height: 28px; place-items: center; border: 0; border-radius: var(--control-radius); background: none; color: inherit; cursor: pointer; }
+.pr-task-message > button:hover { background: var(--accent); }
 :is(.pr-overview__branches, .pr-overview__actions) .pr-epic-link { display: inline-flex; width: auto; min-width: 0; max-width: 260px; gap: var(--space-1); padding: 0 var(--space-2); font-size: var(--font-size-sm); white-space: nowrap; }
 /* As a button it opens its workspace; the negative margin keeps the avatar on the title's edge under the hover tint. */
-:is(.pr-overview__branches, .pr-overview__state) .pr-overview__repo { display: inline-flex; width: auto; height: 32px; min-width: 0; align-items: center; gap: var(--space-2); margin: 0 calc(-1 * var(--space-1-5)); padding: 0 var(--space-1-5); color: inherit; }
+.pr-overview__branches .pr-overview__repo { display: inline-flex; width: auto; height: 32px; min-width: 0; align-items: center; gap: var(--space-2); margin: 0 calc(-1 * var(--space-1-5)); padding: 0 var(--space-1-5); color: inherit; }
 .pr-epic-link svg { flex: none; }
 .pr-epic-link span, .pr-epic-card__next li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pull-detail__body--overview { container: pr-body / inline-size; }
@@ -643,7 +644,7 @@
 @container pr-body (min-width: 1480px) {
   :is(.pr-overview__branches, .pr-overview__actions) .pr-epic-link { display: none; }
   .pr-timeline > .pr-epic-card {
-    position: absolute; top: 0; left: calc(100% + var(--space-8)); display: grid; box-sizing: border-box; width: min(364px, (100cqi - 100%) / 2 - 48px); gap: var(--space-0-5);
+    position: absolute; top: 0; left: calc(100% + var(--space-8)); display: grid; box-sizing: border-box; width: min(364px, 100cqi - 100% - 80px); gap: var(--space-0-5);
     padding: var(--card-pad-y) var(--space-2-5); border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card);
   }
 }
@@ -672,12 +673,8 @@
 .lrc__head .pr-copy-button:hover { background: var(--lrc-hover); }
 .lrc__head .pr-copy-button__message { top: 50%; left: auto; right: calc(100% + 7px); transform: translateY(-50%); animation-name: pr-copy-message-beside; }
 .pr-overview__title .pr-copy-button.is-copied { background: var(--muted); }
-.pr-title { flex: 1; min-width: 0; }
-.pr-overview__title .pr-title__edit { display: inline-flex; align-items: center; justify-content: center; margin-left: var(--space-2); vertical-align: middle; }
 .pr-title-editor { display: grid; width: 100%; min-width: 0; gap: var(--space-2-5); }
 .pr-title-editor textarea { width: 100%; min-width: 0; min-height: 84px; field-sizing: content; resize: vertical; border: 1px solid var(--foreground); border-radius: var(--radius-md); background: var(--background); color: var(--foreground); padding: var(--space-2-5); font: inherit; font-size: var(--font-size-title); font-weight: 500; line-height: 1.5; }
-.pr-overview__title .pr-title-editor button { display: block; width: auto; height: auto; }
-.pr-overview__title .pr-title-editor button:hover:not(:disabled) { opacity: .9; }
 .pr-title-editor__error { color: var(--destructive); font-size: var(--ui-font-size); }
 .pr-overview__number .pr-copy-button.is-copied { background: var(--muted); }
 /* Below the button: every surface hosting it clips its overflow within a few pixels above. */
@@ -996,9 +993,6 @@
 .pr-local-review__retry button { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-1) var(--space-2); color: var(--foreground); background: var(--background); }
 
 /* Private threads: a task's own notes with the agent on a GitHub comment, never posted. */
-:is(.pr-overview__branches, .pr-overview__actions) .pr-private-toggle[aria-pressed="true"] { background: var(--accent); color: var(--success-text); }
-:is(.pr-overview__branches, .pr-overview__actions) .pr-private-toggle[aria-pressed="true"]:hover { background: var(--accent); }
-.pr-private-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .pr-ask-agent { flex: none; height: 24px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--fill); color: var(--foreground); padding: 0 var(--space-2); font: var(--control-font); cursor: pointer; white-space: nowrap; }
 .pr-ask-agent:disabled { opacity: 0.5; cursor: default; }
 .pr-private-chip { display: inline-flex; height: 28px; flex: none; align-items: center; gap: var(--space-1-5); border: 1px solid color-mix(in oklab, var(--success) 40%, transparent); border-radius: var(--radius-full); background: var(--success-subtle); color: var(--success-text); padding: 0 var(--space-2-5); font: var(--action-font); cursor: pointer; white-space: nowrap; }
@@ -1323,52 +1317,31 @@
 :root :has(> .pull-request-overview) { background: var(--background); }
 /* 896px of content. Beside the comment index, an inner area scrolls and carries the padding instead. */
 :root .pull-request-overview:not(.review-comment-layout) { max-width: 936px; padding: var(--space-4) var(--space-5) var(--space-16); }
-:root .pull-request-overview > .review-comment-scroll > .review-comment-content { max-width: 964px; }
+/* Under its header, from the same edge. */
+:root .pull-request-overview > .review-comment-scroll > .review-comment-content { max-width: 1048px; margin: 0; padding-inline: var(--space-6); }
 
 /* ── Header ───────────────────────────────────────────────────────────────── */
 
 :root .pr-overview__title { align-items: flex-start; gap: var(--space-1) var(--space-3); }
 :root .pr-overview__title h1 { padding-block: var(--space-0-5); font-size: var(--font-size-h4); line-height: 28px; font-weight: var(--font-weight-semibold); letter-spacing: -0.025em; overflow-wrap: anywhere; text-wrap: balance; }
 :root .pr-overview__number { gap: var(--space-1); font-size: var(--font-size-xl); font-weight: var(--font-weight-regular); }
-/* A pull request's page as Slate's PullRequestPage: the title, its number after it in muted regular weight; its actions on the
-   same row; then the state line, which names who merges what into where, and where the work came from. */
-.pr-title__number { color: var(--muted-foreground); font-weight: var(--font-weight-regular); }
 .pr-overview__actions { display: flex; min-height: var(--control-height); flex: none; align-items: center; gap: var(--space-2); }
-.pr-overview__state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5) var(--space-2); margin-top: var(--space-2); color: var(--muted-foreground); font-size: var(--ui-font-size); }
-.pr-overview__state code { max-width: 440px; overflow: hidden; border-radius: var(--radius-md); background: var(--muted); color: var(--foreground); padding: var(--space-0-5) var(--space-1-5);
-  font-family: var(--font-mono); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
-/* The head branch keeps its copy button beside it; a long name clips at its start, so its distinctive end stays in view. */
-.pr-overview__head { display: inline-flex; min-width: 0; max-width: 100%; align-items: center; gap: var(--space-1); }
-.pr-overview__head code { min-width: 0; direction: rtl; }
-.pr-overview__head > button { display: grid; width: 26px; height: 26px; flex: none; place-items: center; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); }
-.pr-overview__head > button:hover { background: var(--accent); }
-.pr-overview__lineage { margin-top: var(--space-3); }
-/* Where the title would be squeezed beside its actions, the actions take their own line under it. */
-@container pr-header (max-width: 760px) {
-  .pull-request-overview .pr-overview__title { flex-wrap: wrap; }
-  .pull-request-overview .pr-overview__title .pr-title { flex-basis: 100%; }
-}
-.pr-overview__state .pr-overview__repo { height: 26px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--foreground); font: inherit; }
 @container pr-header (max-width: 640px) {
   .pr-overview__title { flex-wrap: wrap; }
-  :is(.pr-overview__branches, .pr-overview__state) .pr-overview__repo > span:last-child {
+  .pr-overview__branches .pr-overview__repo > span:last-child {
     max-width: 25cqi;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
 }
-:root :is(.pr-overview__title, .pr-overview__number, .pr-overview__branches, .pr-overview__actions) > button:not([data-slot]),
-:root .pr-overview__title .pr-title__edit {
+:root :is(.pr-overview__title, .pr-overview__number, .pr-overview__branches, .pr-overview__actions) > button:not([data-slot]) {
   width: 32px;
   height: 32px;
   border-radius: var(--control-radius);
   color: var(--action-foreground);
 }
 /* The pencil hangs in space kept beside the title, so it never starts a line by itself. */
-:root .pr-title h1:has(.pr-title__edit) { padding-right: var(--space-10); }
-:root .pr-overview__title .pr-title__edit { height: var(--control-height-sm); margin: 0 calc(-1 * var(--space-10)) 0 var(--space-2); vertical-align: top; }
-:root .pr-overview__title .pr-title-editor button { width: auto; }
 :root :is(.pr-overview__title, .pr-overview__number, .pr-overview__branches, .pr-overview__actions) button:not([data-slot], .is-primary):hover:not(:disabled) { background: var(--accent); }
 :root .pr-overview__branches { gap: var(--space-2); margin-top: var(--space-3); color: var(--muted-foreground); }
 :root .pr-overview__branches + .pr-overview__branches { margin-top: var(--space-2); }
@@ -1376,7 +1349,6 @@
 :root .pr-overview__branches > button[data-variant='default'] { color: var(--primary-foreground); }
 /* As specific as the 32px icon-button rule above, and later, so these labelled buttons keep their words on one line. */
 :root .pr-overview__branches > button:is(.pr-epic-link, .pr-learn) { width: auto; padding: 0 var(--space-2-5); font-size: var(--ui-font-size); }
-:root :is(.pr-overview__branches, .pr-overview__actions) .pr-private-toggle[aria-pressed='true'] { background: var(--accent); color: var(--foreground); }
 :root .pr-overview__branches code { max-width: 440px; border-radius: var(--radius-md); color: var(--foreground); }
 :root .pr-overview__head-branch { align-items: center; border-radius: var(--radius-md); background: none; }
 :root .pr-overview__head-branch button { width: 28px; height: 28px; border: 0; border-radius: var(--control-radius); }
@@ -1546,15 +1518,17 @@
 
 /* ── Top bar ──────────────────────────────────────────────────────────────── */
 
-.pull-detail__header--bar .pull-detail__bar { min-height: var(--window-row-height, 40px); }
 .pull-detail__views {
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
   align-items: center;
-  gap: var(--space-0-5);
-  padding-inline: var(--space-2);
+  gap: var(--space-2);
+  padding-inline: var(--space-3) var(--space-4);
   border-bottom: var(--divider-width) solid var(--border);
 }
+.pull-detail__tablist { display: flex; min-width: 0; flex: 1; flex-wrap: wrap; align-items: center; gap: var(--space-0-5); }
+/* The one thing to do next. */
+.pull-detail__next { display: flex; flex: none; align-items: center; gap: var(--space-2); }
 .pull-detail__view {
   position: relative;
   min-height: 36px;
@@ -1586,18 +1560,10 @@
   .pull-detail__views, .pull-detail__view { padding-inline: var(--space-1); }
   .pull-detail__view[aria-selected="true"]::after { inset-inline: var(--space-1); }
 }
-:root .pull-detail__bar { border-color: var(--border); background: var(--background); }
-:root .pull-detail__bar :is(.tb-icon, .tb-view, .tb-link) { height: var(--control-height); border-radius: var(--control-radius); }
-:root .pull-detail__bar :is(.tb-icon, .tb-view) { min-width: var(--control-height); }
-:root .pull-detail__bar .tb-link { padding: 0 var(--space-2); }
-:root .pull-detail__bar :is(.tb-icon, .tb-view, .tb-link) svg { width: 16px; height: 16px; }
-:root .pull-detail__bar :is(.tb-icon:not(:disabled), .tb-view:not([aria-disabled='true']), .tb-link, button.tb-title):hover,
-:root .pull-detail__bar :is(.tb-view[aria-selected='true'], button.tb-title[aria-expanded='true']) { background: var(--accent); }
 /* A tab the conversation opened fills as one pill, its view and × together, at the height of the views beside it. */
 :root .pull-detail__views .tb-extra { height: 32px; }
 :root .pull-detail__views .tb-extra:is(.is-active, :hover) { background: var(--accent); }
 :root .pull-detail__views .tb-extra > .tb-view:is(:hover, [aria-selected='true']) { background: none; }
-:root .pull-detail__bar :is(.tb-sep, .tb-menu > hr) { background: var(--border); }
 
 /* ── Rendered Markdown ────────────────────────────────────────────────────── */
 :root .slate-prose .markdown-body { padding: 0; }

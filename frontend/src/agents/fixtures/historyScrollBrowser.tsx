@@ -354,7 +354,7 @@ async function sentMessageGlidesToTop(): Promise<void> {
     return <AgentTaskBody
       state={state} models={[]} historyLoading={false} turnChoice={{ earlier: true }} onLoadHistory={() => {}}
       composer={composer} onSend={() => { dispatch({ type: 'message/sent', text: composer.read() }); composer.write(''); }}
-      onSelectModel={() => {}} onBack={() => {}} onCancel={() => {}} onComplete={() => {}}
+      onSelectModel={() => {}} onCancel={() => {}} onComplete={() => {}}
       onDecide={() => {}} onCompose={() => {}} onStopServer={() => {}} onMarkFailed={() => {}}
     />;
   }
@@ -422,7 +422,7 @@ async function sendsWhileOlderHistoryLoads(): Promise<void> {
   host.style.cssText = 'height: 560px; width: 760px; font: 14px -apple-system, sans-serif';
   const render = (covered: boolean) => flushSync(() => root.render(
     <LayerCovered.Provider value={covered}>
-      <AgentTaskScreen workspaceId="workspace" taskId={task.id} bridge={bridge} onBack={() => {}} />
+      <AgentTaskScreen workspaceId="workspace" taskId={task.id} bridge={bridge} />
     </LayerCovered.Provider>));
   try {
     render(false);
@@ -495,7 +495,7 @@ async function keepsFoldWithOlderHistoryUnloaded(): Promise<void> {
   const { host, root, dispose } = createFixtureRoot();
   host.style.cssText = 'height: 560px; width: 760px; font: 14px -apple-system, sans-serif';
   try {
-    flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace" taskId={task.id} bridge={bridge} onBack={() => {}} />));
+    flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace" taskId={task.id} bridge={bridge} />));
     await until(() => host.textContent?.includes('Recovered the session.') === true, 'The task should load its latest history');
     const head = (): HTMLButtonElement => element<HTMLButtonElement>('.agt-turn__head', host.querySelector('.agt-turn') ?? host, 'The turn should offer its fold');
     assert(head().getAttribute('aria-expanded') === 'true', 'An unfinished turn starts open');

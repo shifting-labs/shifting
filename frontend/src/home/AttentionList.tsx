@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { moveTab } from '../tabNavigation';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { plural } from '@shifting/ui/displayText';
 import { AlarmClock, CalendarDays, Check, ChevronDown, ChevronUp, Clock, EyeOff, LoaderCircle, Sun, Undo2, X, type LucideIcon } from 'lucide-react';
@@ -403,7 +403,8 @@ export function SnoozeMenu({ anchor, onPick, onClose }: { anchor: DOMRect; onPic
 }
 
 /** A few labelled choices under the button that asked for them, such as when to snooze; a click anywhere else closes them. */
-export function ChoiceMenu<T extends { id: string; label: string; icon: ReactNode; disabled?: boolean }>({ anchor, label, options, hint, onPick, onClose }: {
+/** `section` heads the choices under it; `title` says more on hover, such as why one is off. */
+export function ChoiceMenu<T extends { id: string; label: string; icon: ReactNode; disabled?: boolean; section?: string; title?: string }>({ anchor, label, options, hint, onPick, onClose }: {
   anchor: DOMRect;
   label: string;
   options: readonly T[];
@@ -424,13 +425,14 @@ export function ChoiceMenu<T extends { id: string; label: string; icon: ReactNod
   return createPortal(
     <div className="atn-menu-catcher" onClick={onClose}>
       <div ref={menu} className="atn-menu" role="group" aria-label={label} onClick={event => event.stopPropagation()}>
-        {options.map(option => (
-          <button className="atn-menu__item" key={option.id} type="button" disabled={option.disabled} onClick={() => onPick(option)}>
+        {options.map((option, index) => <Fragment key={option.id}>
+          {option.section !== undefined && option.section !== options[index - 1]?.section && <div className="atn-menu__section">{option.section}</div>}
+          <button className="atn-menu__item" type="button" title={option.title} disabled={option.disabled} onClick={() => onPick(option)}>
             <span className="atn-menu__icon" aria-hidden="true">{option.icon}</span>
             <span className="atn-menu__text">{option.label}</span>
             {hint !== undefined && <span className="atn-menu__hint">{hint(option)}</span>}
           </button>
-        ))}
+        </Fragment>)}
       </div>
     </div>,
     document.body,

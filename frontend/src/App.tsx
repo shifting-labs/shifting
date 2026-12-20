@@ -79,7 +79,7 @@ import WorkspacesPage from './workspaces/WorkspacesPage';
 import WorkspaceShell from './workspaces/WorkspaceShell';
 import WorkspaceBar from './workspaces/WorkspaceBar';
 import WorkspaceItemLayer from './workspaces/WorkspaceItemLayer';
-import { LayerCovered, ZoomAsPage } from './Zoom';
+import { LayerCovered, LEAVE_PAGE, ZoomAsPage } from './Zoom';
 import { OPEN_AS_PAGE, openFromWorkList, type PageTarget } from './workListOpening';
 import { AGENDA_CHANGED } from './home/useTodayAgenda';
 import type { AppNotice, NoticeSnapshot } from './notices/contracts';
@@ -253,7 +253,10 @@ function AppContent() {
   const [pageLayer, setPageLayer] = useState<PageTarget | null>(null);
   // Back first returns to the page under it, which is still the route's.
   const goBack = useCallback(() => {
-    if (pageLayer !== null) setPageLayer(null);
+    if (pageLayer !== null) {
+      const close = () => setPageLayer(null);
+      if (window.dispatchEvent(new CustomEvent(LEAVE_PAGE, { cancelable: true, detail: close }))) close();
+    }
     else if (window.navigation.canGoBack) window.history.back();
   }, [pageLayer]);
   // Coming back from an item or a web page is when a pick may have finished: Today, Lately and Growth read again.

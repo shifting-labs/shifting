@@ -25,7 +25,8 @@ import { runCiAutofixScenarios } from './ciAutofixBrowser';
 import { CI_PROJECTION, CI_RUN } from './ciAutofix';
 import { runDevelopmentDeliveryScenarios } from './developmentDeliveryBrowser';
 import { LOCAL_COMMITS_ONLY } from '../developmentAutomation';
-import { assert, changeInput, settle, element } from '../../fixtures/harness';
+import { assert, changeInput, closeMenu, element, headerChoice, settle } from '../../fixtures/harness';
+import type { WorktreeChangesDto, WorktreeChangesRequest } from '../../pulls/code-tests/contracts';
 import { errorMessage } from '../../errorMessage';
 import '../../css/base.css';
 import '../../css/agents.css';
@@ -40,6 +41,9 @@ function installPullRequestBridge(bridge: ReturnType<typeof createPreviewBridge>
     refreshAllPullRequestDetailByRef: async () => { throw new Error('PR detail unavailable in this fixture'); },
     fetchPrDiffFiles: async (): Promise<[]> => [],
     fetchPrDiffCommits: async (): Promise<[]> => [],
+    // Without a pull request the panel shows the task's own changes.
+    readWorktreeChanges: async (_host: unknown, request: WorktreeChangesRequest): Promise<WorktreeChangesDto> => ({ branch: 'task', headSha: 'head', baseSha: 'base', baseLabel: 'main',
+      scope: request.scope, selectedCommit: null, sourceFingerprint: null, commits: [], files: [], staged: [], unstaged: [], untracked: [], truncated: false }),
     getWorkspaceHostingViewer: async () => (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null,
     fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: await window.bridge.fetchAttentionPrs?.().catch(() => []) ?? [] }),
     getUserProfile: async (): Promise<null> => null,
@@ -197,7 +201,7 @@ async function retryLocalTurn(): Promise<{ name: string; error?: string }[]> {
   const { host, root, dispose } = createFixtureRoot();
   const confirm = window.confirm;
   window.confirm = () => { throw new Error('The task screen must ask through its own dialog'); };
-  flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} onBack={() => {}} />));
+  flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} />));
   try {
     await settle();
     // The failed turn and provider readiness can arrive after the first paint.
@@ -296,12 +300,12 @@ async function developerFeedback(): Promise<{ name: string; error?: string }[]> 
     return result;
   };
   const { host, root, dispose } = createFixtureRoot();
-  flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} onBack={() => {}} />));
+  flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} />));
   try {
     await settle();
     assert(host.querySelector('.agt-auto-chip.is-locked') !== null, 'Developer feedback must retain publication controls');
-    const completeButton = [...host.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')].find(item => item.textContent === 'Mark complete');
-    assert(completeButton !== undefined && completeButton.getAttribute('aria-disabled') === 'false', 'Development keeps the normal completion action');
+    assert(!(await headerChoice('Mark complete', host)).disabled, 'Development keeps the normal completion action');
+    closeMenu(); await settle();
     const input = host.querySelector<HTMLTextAreaElement>('textarea');
     assert(input !== null && !input.disabled, 'Development keeps its composer available after feedback');
     const message = 'Push the reviewed changes and update the PR description';
@@ -358,7 +362,7 @@ async function stopPreservesTask(): Promise<{ name: string; error?: string }[]> 
     return task;
   };
   const { host, root, dispose } = createFixtureRoot();
-  flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} onBack={() => {}} />));
+  flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} />));
   try {
     await settle();
     const input = element<HTMLTextAreaElement>('textarea', host, 'An active task must allow drafting the next message');
@@ -379,7 +383,7 @@ async function stopPreservesTask(): Promise<{ name: string; error?: string }[]> 
       if (attempt === 0) {
         assert(host.textContent?.includes('Could not verify shutdown') === true, 'An unresolved shutdown must remain blocked');
         assert(host.textContent?.includes('Follow the process diagnostic') === true, 'The backend diagnostic must remain visible');
-        assert(host.querySelector('.agt-recovery .agt-spin') === null && host.querySelector('.tb-state__spin') === null, 'Blocked shutdown must not claim background progress');
+        assert(host.querySelector('.agt-recovery .agt-spin') === null && host.querySelector('.work-live') === null, 'Blocked shutdown must not claim background progress');
         assert(host.querySelector('textarea') === null, 'Unverified writers must block new work');
       }
     }
@@ -426,11 +430,10 @@ async function stopWaitingCi(): Promise<{ name: string; error?: string }[]> {
   let stops = 0;
   bridge.stopAgentRuntime = async () => { stops++; return stopped; };
   const { host, root, dispose } = createFixtureRoot();
-  flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} onBack={() => {}} />));
+  flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} />));
   try {
     await settle();
-    assert(host.querySelector('.tb-state')?.textContent === 'Idle', 'CI waiting must leave the agent idle');
-    assert(host.querySelector('.tb-state .tb-state__spin') === null && host.querySelector('.agt-stop-square') === null,
+    assert(host.querySelector('.work-live') === null && host.querySelector('.agt-stop-square') === null,
       'CI waiting must not show a running agent spinner or square Stop');
     assert(host.querySelector('.agt-auto-pill__label')?.textContent === 'Waiting for CI', 'Waiting CI needs its own automation pill');
     const input = element<HTMLTextAreaElement>('textarea[aria-label="Message the agent"]', host, 'Waiting CI must allow drafting');
@@ -489,7 +492,7 @@ async function continuationAdmission(): Promise<{ name: string; error?: string }
     return () => {};
   };
   const { host, root, dispose } = createFixtureRoot();
-  flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} onBack={() => {}} />));
+  flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} />));
   try {
     await settle();
     const input = host.querySelector<HTMLTextAreaElement>('textarea');
@@ -499,7 +502,8 @@ async function continuationAdmission(): Promise<{ name: string; error?: string }
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await settle();
     assert(!bridge.commands.some(command => command.name === 'startAgentTurn'), 'Reload and Enter must not start competing work');
-    assert([...host.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')].find(item => item.textContent === 'Mark complete')?.getAttribute('aria-disabled') === 'true', 'Complete must wait for automation');
+    assert((await headerChoice('Mark complete', host)).disabled, 'Complete must wait for automation');
+    closeMenu(); await settle();
     const stop = element<HTMLButtonElement>('button[aria-label="Stop automation"]', host, 'Owned task must offer Stop automation through the existing stop flow');
     stop.click();
     await settle();
@@ -566,13 +570,13 @@ async function pullRequestLookupPolicy(initiallyRunning = false): Promise<{ name
       type: 'lifecycle', payload: { phase, message: 'Task changed' } }] });
   };
   const { host, root, dispose } = createFixtureRoot();
-  flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} onBack={() => {}} />));
+  flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} />));
   try {
     await settle();
     if (initiallyRunning) {
-      for (let frame = 0; frame < 30 && host.querySelector('.agt-pr-chip') === null; frame++) await settle();
-      assert(host.querySelector('.agt-pr-chip')?.textContent?.includes('#7') === true, 'The PR pill must appear before the active turn stops');
-      assert(host.querySelector('[aria-label="Hide side panel"]') !== null && host.querySelector('[aria-label="Show or hide the side panel"]') === null,
+      for (let frame = 0; frame < 30 && host.querySelector('.work-head__number') === null; frame++) await settle();
+      assert(host.querySelector('.work-head__number')?.textContent?.includes('#7') === true, 'The PR must appear in the header before the active turn stops');
+      assert(host.querySelector('[aria-label="Hide the pull request"]') !== null && host.querySelector('.agt-panel') !== null,
         'Opening an active PR task must automatically show its linked PR panel');
       assert(!host.textContent?.includes('Create a pull request'), 'An existing PR must never be presented as new work');
       assert(lookups() === 0, 'An active turn must load the saved link without remote branch discovery');
@@ -610,10 +614,9 @@ async function pullRequestLookupPolicy(initiallyRunning = false): Promise<{ name
     assert(lookups() > afterTurn, 'Final automation settlement without another turn must refresh the task PR list');
     assert(input.value === 'Keep this draft', 'Lookups must preserve the composer draft');
 
-    const panel = element<HTMLButtonElement>('[aria-label="Show or hide the side panel"]', host, 'The side panel toggle must exist');
     const afterAutomation = lookups();
     for (let click = 0; click < 3; click++) {
-      panel.click();
+      element<HTMLButtonElement>('[aria-label$=" the changes"], [aria-label$=" the pull request"]', host, 'The side panel toggle must exist').click();
       await settle();
     }
     assert(lookups() === afterAutomation, 'Showing and hiding the side panel must not re-read GitHub');
@@ -661,12 +664,12 @@ async function pausedPullRequestLookup(): Promise<{ name: string; error?: string
     return [pr];
   };
   const { host, root, dispose } = createFixtureRoot();
-  flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} onBack={() => {}} />));
+  flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} />));
   try {
     for (let frame = 0; frame < 30 && remoteLookups === 0; frame++) await settle();
     assert(remoteLookups === 1, 'A settled task must check GitHub for its pull request');
     await settle();
-    assert(host.querySelector('.agt-pr-chip')?.textContent?.includes('#7') === true, 'The saved pull request must stay on screen');
+    assert(host.querySelector('.work-head__number')?.textContent?.includes('#7') === true, 'The saved pull request must stay on screen');
     assert(!host.textContent?.includes('Could not refresh'), 'A paused background check must not show an error under its pull request');
     const lookups = (): number => remoteLookups;
     for (let wait = 0; wait < 40 && lookups() === 1; wait++) await new Promise(resolve => setTimeout(resolve, 50));
@@ -720,7 +723,7 @@ async function worktreeVersionRefresh(conflictAfterRefresh = false): Promise<{ n
   const { host, root, dispose } = createFixtureRoot();
   const name = conflictAfterRefresh ? 'A racing worktree update preserves the input and requires an explicit retry'
     : 'Worktree save and run lifecycle updates refresh the version before Send without changing the draft';
-  flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} onBack={() => {}} />));
+  flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} />));
   try {
     await settle();
     const input = element<HTMLTextAreaElement>('textarea', host, 'The idle task must expose its composer');

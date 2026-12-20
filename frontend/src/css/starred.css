@@ -236,20 +236,6 @@
 .starred-box__replaced { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
 .starred-box__spacer { flex: 1; }
 
-/* The pull request bar needs its whole width in a narrow pane, so its star and dividers step out there, and the repository shows its
-   picture alone; ⌘L still lists the page. */
-.pull-detail__header--bar { container-type: inline-size; }
-.tb-star { display: contents; }
-@container (max-width: 600px) {
-  .pull-detail__bar { gap: var(--space-0-5); }
-  .pull-detail__bar :is(.tb-sep, .tb-slash, .tb-repo > span:last-child) { display: none; }
-  .pull-detail__bar .tb-repo { flex: none; justify-content: center; min-width: 28px; margin-left: 0; }
-  .pull-detail__bar .tb-title-host { margin-left: 0; }
-}
-@container (max-width: 520px) {
-  .pull-detail__bar .tb-star { display: none; }
-}
-
 /* The page star: filled and gold once the page is in ⌘L. */
 .star-button { color: var(--muted-foreground); }
 .star-button.is-starred { color: var(--warning); }

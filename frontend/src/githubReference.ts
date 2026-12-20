@@ -117,8 +117,7 @@ export const ZOOM_REFERENCE = 'shifting:zoom-reference';
 
 export type ZoomedReference =
   | { kind: 'work'; workspaceId: string; itemId: string }
-  /** `from` names the task the layer was opened from, so its back button can say where it returns. */
-  | { kind: 'task'; workspaceId: string; taskId: string; from?: string }
+  | { kind: 'task'; workspaceId: string; taskId: string }
   /** An agent review's own conversation, opened over the task that shows its status. */
   | { kind: 'review'; workspaceId: string; reviewId: string }
   | { kind: 'cherry-pick'; workspaceId: string; executionId: string }

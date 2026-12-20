@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import AgentTaskScreen from '../agents/AgentTaskScreen';
 import CherryPickTaskScreen from '../commits/CherryPickTaskScreen';
 import TaskHeader from '../agents/TaskHeader';
@@ -21,7 +21,7 @@ import { settingsRoute } from '../settings/routes';
 import type { WorkspaceDto } from '../types';
 import { LocalWorkItems } from '../workitems/WorkItemsScreen';
 import ReviewTaskScreen from '../agents/ReviewTaskScreen';
-import { useZoom, ZoomActions, ZoomScrim } from '../Zoom';
+import { useZoom, ZoomActions, ZoomAsPage, ZoomScrim } from '../Zoom';
 import { errorMessage } from '../errorMessage';
 
 type Target = Extract<ZoomedReference, { kind: 'work' | 'task' | 'review' | 'cherry-pick' }>;
@@ -39,7 +39,9 @@ export default function WorkspaceItemLayer({ target, onClose }: { target: Target
       .catch(cause => { if (active) setError(errorMessage(cause)); });
     return () => { active = false; };
   }, [target.workspaceId]);
-  const actions = <ZoomActions {...zoom} label={target.kind === 'work' ? 'work item' : NAMES[target.kind].toLowerCase()} className={target.kind === 'work' ? 'pull-detail__icon-action' : 'agt-headbtn'} />;
+  const page = useContext(ZoomAsPage);
+  // A task or review opened as the page shares its header with the pull request's page, which the window's Back leaves.
+  const actions = page && (target.kind === 'task' || target.kind === 'review') ? undefined : <ZoomActions {...zoom} label={target.kind === 'work' ? 'work item' : NAMES[target.kind].toLowerCase()} className={target.kind === 'work' ? 'pull-detail__icon-action' : 'agt-headbtn'} />;
   const openPullRequest = (number: number) => {
     if (workspace !== null) zoomReference({ kind: 'pull', workspaceId: workspace.id, repo: `${workspace.monitoredOwner}/${workspace.monitoredRepo}`, number });
   };
@@ -57,8 +59,7 @@ export default function WorkspaceItemLayer({ target, onClose }: { target: Target
         ? <ReviewTaskScreen workspaceId={workspace.id} reviewId={target.reviewId} onBack={zoom.close} headerAction={actions} browserOpen={false} />
         : target.kind === 'cherry-pick'
         ? <CherryPickTaskScreen executionId={target.executionId} onBack={zoom.close} headerAction={actions} onOpenPullRequest={openPullRequest} />
-        : <AgentTaskScreen workspaceId={workspace.id} taskId={target.taskId} workspace={workspace} onBack={zoom.close} backLabel={target.from} headerAction={actions}
-          onOpenPullRequest={openPullRequest}
+        : <AgentTaskScreen workspaceId={workspace.id} taskId={target.taskId} workspace={workspace} headerAction={actions}
           onOpenSettings={() => { window.location.hash = settingsRoute('ws-agents', workspace.id); }} />}
     </section>
   </PullRequestWorkspaceProvider>;

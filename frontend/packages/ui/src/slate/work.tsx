@@ -98,7 +98,8 @@ const TASK: Record<WorkTask['kind'], LucideIcon> = { code: CodeXml, review: Eye,
 const OTHER: Record<Exclude<WorkItemData['kind'], 'pr'>, [LucideIcon, string]> = {
   task: [ListChecks, 'Task'], issue: [CircleDot, 'Issue'], jira: [Ticket, 'Jira issue'], commit: [GitCommitHorizontal, 'Commit'],
 };
-const INPUT: Partial<Record<WorkLineageNode['kind'], LucideIcon>> = {
+/** The icon of each kind of thing that starts work. */
+export const WORK_INPUT_ICONS: Partial<Record<WorkLineageNode['kind'], LucideIcon>> = {
   issue: CircleDot, jira: Ticket, slack: Hash, assistant: Sparkle, workitem: SquareKanban, pr: GitPullRequest, person: User,
 };
 
@@ -134,7 +135,7 @@ export function WorkItem({ item, density = 'detailed', showRepo = true, nested =
   if (item.number !== undefined) meta.push(<span key="n">#{item.number}</span>);
   if (item.author) meta.push(<span key="a">{item.author}</span>);
   if (item.input) {
-    const InputIcon = INPUT[item.input.kind] ?? LinkIcon;
+    const InputIcon = WORK_INPUT_ICONS[item.input.kind] ?? LinkIcon;
     meta.push(<span key="i" className="slate-witem-input" title={`Started from ${item.input.title || item.input.label}`}><InputIcon /><span>{item.input.label}</span></span>);
   }
   if (item.note) meta.push(<span key="o">{item.note}</span>);
@@ -303,7 +304,7 @@ function LineageChip({ node, hereLabel }: { node: WorkLineageNode; hereLabel?: s
   const closeMe = useRef(() => { clearTimeout(timer.current); setOpen(false); });
   const id = useId();
   useEffect(() => () => clearTimeout(timer.current), []);
-  const [Icon, tone]: [LucideIcon, string?] = node.kind === 'pr' ? PR[node.state ?? 'open'] : [node.kind === 'task' ? ListChecks : INPUT[node.kind] ?? LinkIcon];
+  const [Icon, tone]: [LucideIcon, string?] = node.kind === 'pr' ? PR[node.state ?? 'open'] : [node.kind === 'task' ? ListChecks : WORK_INPUT_ICONS[node.kind] ?? LinkIcon];
   const lead = node.kind === 'person' ? <span className="slate-lin-avatar">{node.initials || (node.label || '?').slice(0, 2)}</span>
     : <span className="slate-lin-icon" data-tone={tone}><Icon /></span>;
   const preview = node.preview;

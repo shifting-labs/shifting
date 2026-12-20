@@ -21,7 +21,7 @@ import { LOCAL_COMMITS_ONLY } from '../developmentAutomation';
 import type { AgentEventEnvelope } from '../events';
 import { CI_PROJECTION } from './ciAutofix';
 import { createPreviewBridge } from './previewBridge';
-import { assert, changeInput, settle, until } from '../../fixtures/harness';
+import { assert, changeInput, closeMenu, headerChoice, settle, until } from '../../fixtures/harness';
 import { errorMessage } from '../../errorMessage';
 
 
@@ -36,11 +36,11 @@ function publishedDetail(draft: boolean): PullRequestDetailDto {
   });
 }
 
-/** The published pull request as the task's own list reports it, which is all the chip reads. */
+/** The published pull request as the task's own list reports it. */
 function publishedPullRequest(draft: boolean): PullRequestDto {
   return pullRequest({
     id: CI_PROJECTION.pullRequestNumber, repo: 'acme/demo', number: CI_PROJECTION.pullRequestNumber, title: 'Preserve the public API',
-    author: 'alice', htmlUrl: CI_PROJECTION.pullRequestUrl, createdAt: '2026-01-01T12:10:00Z', updatedAt: '2026-01-01T12:10:00Z',
+    author: 'alice', htmlUrl: CI_PROJECTION.pullRequestUrl, createdAt: '2026-01-01T12:10:00Z', updatedAt: draft ? '2026-01-01T12:10:00Z' : '2026-01-01T12:20:00Z',
     draft, ciStatus: null, additions: 3, deletions: 1,
     mergeable: null, mergeableState: null, headPushedAt: '2026-01-01T12:10:00Z', headRef: CI_PROJECTION.headRef,
   });
@@ -117,14 +117,14 @@ async function deliveryResult(outcome: 'ready' | 'draft' | 'sync failure', publi
   const host = document.createElement('div');
   document.body.append(host);
   let root = createRoot(host);
-  const render = () => flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} onBack={() => {}} />));
+  const render = () => flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={task.id} bridge={bridge} />));
   render();
   try {
     const composer = () => host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message the agent"]');
     await until(() => composer()?.placeholder === 'Waiting for your response…', 'A durable question must ask for its answer before any delivery');
     let input = composer();
     assert(input !== null, 'Normal answer composer must exist');
-    assert(host.querySelector('.agt-pr-chip') === null, 'A branch without a pull request must offer no chip');
+    assert(host.querySelector('.work-head__number') === null, 'A branch without a pull request must name none in the header');
     assert(submitted === 0, 'Opening a questioning task must not launch delivery');
     changeInput(input, 'Preserve the public API');
     await settle();
@@ -144,13 +144,13 @@ async function deliveryResult(outcome: 'ready' | 'draft' | 'sync failure', publi
       task = { ...task, version: task.version + 1, developmentContinuationUnfinished: false };
       emit('DEVELOPMENT_AUTOMATION_UPDATED', 'Development automation settled');
       await until(() => host.querySelector<HTMLButtonElement>('button[aria-label="Send message"]')?.disabled === false, 'Publication must release the source when CI is disabled');
-      assert(host.querySelector('.agt-pr-chip')?.textContent?.includes('#17') === true, 'The published pull request must reach the composer chip');
-      assert(host.querySelector('.agt-pr-chip .agt-pr-icon.is-draft') !== null, 'Stopping at Auto-Draft PR must leave the published PR draft');
+      assert(host.querySelector('.work-head__number')?.textContent?.includes('#17') === true, 'The published pull request must reach the header');
+      assert(host.querySelector('.work-head [data-slot="state-badge"][data-state="draft"]') !== null, 'Stopping at Auto-Draft PR must leave the published PR draft');
       assert(!host.textContent?.includes('Fixing CI') && !host.textContent?.includes('CI passed'), 'Draft-only delivery must not claim CI work');
       flushSync(() => root.unmount());
       root = createRoot(host);
       render();
-      await until(() => host.querySelector('.agt-pr-chip .agt-pr-icon.is-draft') !== null, 'Reopening draft-only delivery must retain the result without starting work');
+      await until(() => host.querySelector('.work-head [data-slot="state-badge"][data-state="draft"]') !== null, 'Reopening draft-only delivery must retain the result without starting work');
       assert(Number(submitted) === 1, 'Reopening draft-only delivery must retain the result without starting work');
       return { name };
     }
@@ -195,16 +195,17 @@ async function deliveryResult(outcome: 'ready' | 'draft' | 'sync failure', publi
     await until(() => prReads > beforeReleasePrReads, 'Final release/reconnect must refresh the task PR list');
     await until(() => !host.querySelector('.agt-barrier')?.textContent?.includes('Synchronizing source worktree'), 'Marker release must hide stale coordinator progress');
     await until(() => host.querySelector<HTMLButtonElement>('button[aria-label="Send message"]')?.disabled === false, 'Settled delivery must keep the source task open');
-    await until(() => host.querySelector(`.agt-pr-chip ${outcome === 'ready' ? '.agt-pr-icon.is-open' : '.agt-pr-icon.is-draft'}`) !== null,
-      'The observed draft state must determine the chip mark');
-    assert(host.querySelector('.agt-pr-chip')?.textContent?.includes('#17') === true, 'Settled delivery must name its pull request on the composer');
+    await until(() => host.querySelector(`.work-head [data-state="${outcome === 'ready' ? 'open' : 'draft'}"]`) !== null,
+      'The observed draft state must determine the header\'s state');
+    assert(host.querySelector('.work-head__number')?.textContent?.includes('#17') === true, 'Settled delivery must name its pull request in the header');
     assert(host.querySelector('.agt-panel') !== null, 'A task that published a pull request must open on it');
     if (outcome === 'sync failure') {
       assert(!host.textContent?.includes('Resume delivery'), 'Failed delivery must not offer a recovery continuation');
       assert(!host.textContent?.includes('Delete task'), 'A stopped continuation must not require deleting the task');
     }
     assert(input.value === 'Keep my next development request', 'Settling the continuation must preserve the source draft');
-    assert([...host.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')].find(item => item.textContent === 'Mark complete')?.getAttribute('aria-disabled') === 'false', 'Delivery must leave task closure explicit');
+    assert(!(await headerChoice('Mark complete', host)).disabled, 'Delivery must leave task closure explicit');
+    closeMenu();
     flushSync(() => root.unmount());
     root = createRoot(host);
     render();

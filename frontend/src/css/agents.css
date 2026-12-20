@@ -1048,15 +1048,6 @@
  * Transcript, as the design draws it: the user's message in a bubble on the right, each turn's
  * log under a collapsible header, and the agent's text flush left without boxes.
  */
-.agt-title-edit {
-  font: inherit;
-  width: 100%;
-  min-width: 0;
-  padding: 1px var(--space-1-5);
-  border: 1px solid var(--foreground);
-  border-radius: var(--radius-sm);
-}
-
 .agt-meta {
   font-size: var(--font-size-sm);
   color: var(--muted-foreground);
@@ -2208,6 +2199,10 @@
   min-height: 0;
   font-size: var(--font-size-sm);
 }
+
+/* With the conversation folded, the panel has the page. */
+.agt-panel.is-alone { flex: 1; max-width: none; border-left: 0; }
+.agt-task-column[hidden] { display: none; }
 
 .agt-panel-resize {
   position: relative;

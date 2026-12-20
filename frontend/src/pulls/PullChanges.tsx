@@ -50,7 +50,8 @@ import LocalReviewThreadCard, { localReviewMatchesRevision } from './local-revie
 import type { LocalReviewThreadDto, LocalReviewThreads } from './local-review/types';
 import MarkdownBody, { type SuggestionBase } from './MarkdownBody';
 import MarkdownEditor from './MarkdownEditor';
-import { ReviewThread, threadCommentedLines, useViewer } from './PullOverview';
+import { ReviewThread, threadCommentedLines } from './PullOverview';
+import { useViewer } from './useViewer';
 import type { PullDetailUpdater } from './pullDetail';
 import { errorMessage } from '../errorMessage';
 import { ReviewThreadCard, ReviewThreadCodeTitle, ReviewThreadMessage } from './ReviewThreadCard';

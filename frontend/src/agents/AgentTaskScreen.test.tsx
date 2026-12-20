@@ -28,6 +28,7 @@ import { PlanSteps, type AttachmentPreview } from './AgentConversation';
 import fixture from './fixtures/agent-events-v2.json';
 import { parseAgentEventSequence, type AgentEventEnvelope } from './events';
 import { initialAgentTaskState, type AgentTaskState } from './model';
+import { taskMenu } from './AgentTaskBody';
 import { samePullRequest, taskPullRequest, type TaskPullRequestChanges } from './TaskPullRequestPanel';
 import { displayModelName } from '../settings/model';
 import { projectTranscript, turnKey } from './transcript';
@@ -584,24 +585,23 @@ describe('agent task side panel', () => {
       .not.toContain('Discussions');
   });
 
-  it('switches the panel from the top bar and keeps the PR view its own row', () => {
+  it('shares one header over the conversation and its pull request', () => {
     const markup = renderBody(state, {
       panelOpen: true,
       pullRequests: [{ ...pullRequest(482, 'Fix preview output limit'), additions: 12, deletions: 3 }],
-      onOpenPullRequest: () => {},
     });
-    expect(markup).toContain('aria-label="Hide side panel"');
-    // Four labeled views; WorkBench and Developer are gone from the task screen.
+    // The pull request names the work once, and an icon for each side folds it away.
+    expect(markup.match(/<h1/g)).toHaveLength(1);
+    expect(markup).toContain('Fix preview output limit</span><span class="work-head__number"> #482</span>');
+    expect(markup).toContain('aria-label="Hide the task"');
+    expect(markup).toContain('aria-label="Hide the pull request"');
+    expect(markup.indexOf('work-head')).toBeLessThan(markup.indexOf('class="agt-task-column"'));
     expect(markup).toContain('aria-selected="true" aria-label="Pull request #482"');
     for (const view of ['Changes', 'Summary', 'Code']) expect(markup).toContain(`aria-selected="false" aria-label="${view}"`);
     expect(markup).not.toContain('WorkBench');
     expect(markup).not.toContain('Developer');
     expect(markup).not.toContain('Files changed');
     expect(markup).not.toContain('Subagents');
-    // The PR view's own row names the PR and keeps Refresh and Open larger.
-    expect(markup).toContain('<span class="tb-pr is-open" title="Fix preview output limit">');
-    expect(markup).toContain('aria-label="Open the pull request larger"');
-    expect(markup).toContain('aria-label="Refresh pull request"');
     expect(markup).not.toContain('Agent review');
     expect(markup).toContain('title="Drag to resize the panel"');
     expect(markup).toContain('style="width:960px"');
@@ -613,34 +613,11 @@ describe('agent task side panel', () => {
     // The diff fills the frame instead of nesting inside a second scroller with its own padding.
     expect(declarations('.agt-panel__flush')).toContain('min-height: 0');
     const column = markup.match(/<section class="agt-task-column"[^>]*>([^]*?)<\/section>/)?.[1];
-    expect(column).toContain('class="agt-screen-head is-topbar"');
-    // The open panel's half of the bar holds the toggle; the task's half shows it only while the panel is hidden.
-    expect(column).not.toContain('aria-label="Show or hide the side panel"');
-    expect(renderBody(state, { panelOpen: false })).toContain('aria-label="Show or hide the side panel"');
+    expect(column).not.toContain('agt-screen-head');
+    // Before there is a pull request, that side holds the changes.
+    expect(renderBody(state, { panelOpen: false })).toContain('aria-label="Show the changes"');
     expect(column).not.toContain('class="agt-panel"');
     expect(declarations('.agt-task-column')).toContain('min-width: 0');
-  });
-
-  it('opens the task pull request from one chip above the composer', () => {
-    const draft = [pullRequest(42, 'Clean up sample code', 'open', true)];
-    const chip = (extra: object = {}) => renderBody(state, { pullRequests: draft, ...extra });
-    // Both task composers show the state mark and number, with the title only on hover.
-    const closed = chip();
-    expect(closed).toMatch(/<button type="button" class="agt-pr-chip" aria-pressed="false" title="#42 Clean up sample code">/);
-    expect(closed).toContain('agt-pr-icon is-draft');
-    expect(closed).toContain('class="agt-pr-chip__number">#42<');
-    expect(closed).toMatch(/class="agt-pr-chip__number">#42<\/span><\/button>/);
-    expect(closed.indexOf('agt-pr-chip')).toBeLessThan(closed.indexOf('agt-compose__input'));
-    expect(closed).not.toContain('Last checked');
-    // It reads as pressed only where clicking it folds the panel away again.
-    expect(chip({ panelOpen: true })).toContain('class="agt-pr-chip" aria-pressed="true"');
-    expect(chip({ panelOpen: true, panelTab: 'changes' })).toContain('class="agt-pr-chip" aria-pressed="false"');
-    // A branch without a pull request has nothing to open.
-    expect(renderBody(state)).not.toContain('agt-pr-chip');
-    // The tag keeps its own width and ring; the dock's flex column would otherwise stretch it.
-    expect(declarations('.agt-pr-chip')).toContain('align-self: flex-start');
-    expect(declarations('.agt-pr-chip')).toContain('border-radius: var(--radius-sm)');
-    expect(declarations('.agt-pr-chip:focus-visible')).toContain('outline: 2px solid var(--ring)');
   });
 
   it('draws no frame on a review card a link jumped to', () => {
@@ -729,10 +706,10 @@ describe('agent task side panel', () => {
     const markup = renderBody(state, {
       panelOpen: true,
       pullRequests: [pullRequest(482, 'Fix preview output limit'), pullRequest(480, 'Earlier attempt', 'merged')],
-      onOpenPullRequest: () => {},
     });
     // One pull request, the one the branch still has open, and no row that leaves the task.
-    expect(markup).toContain('#482 Fix preview output limit');
+    expect(markup).toContain('#482');
+    expect(markup).toContain('Fix preview output limit');
     expect(markup).not.toContain('Earlier attempt');
     expect(markup).not.toContain('title="Open this pull request"');
     expect(markup).not.toContain('on this task&#x27;s branch');
@@ -895,17 +872,10 @@ describe('agent task side panel', () => {
 });
 
 describe('agent task detail', () => {
-  it('offers the header title as the rename control while a short name is generated', () => {
-    const provisional = { ...task('t-1', 'OPEN', 'Investigate the flaky preview'), titleSource: 'PROVISIONAL' };
-    const renamable = renderBody({ task: provisional }, { onRename: () => {} });
-    expect(renamable).toMatch(/<button[^>]*class="tb-title is-provisional"[^>]*><span>Investigate the flaky preview</);
-    expect(renamable).toContain('title="Double-click the title to rename too">Rename</button>');
-    expect(renamable).toContain('while a short name is generated');
-
-    // Without a rename handler the menu has no Rename; an agent-named task is not provisional.
-    const named = body({ task: { ...task('t-1', 'OPEN', 'Trim the preview to the selection'), titleSource: 'AGENT' } });
-    expect(named).toMatch(/class="tb-title"[^>]*><span>Trim the preview to the selection</);
-    expect(named).not.toContain('>Rename</button>');
+  it('titles a task without a pull request by its name, greyed while a short one is generated', () => {
+    const heading = (titleSource: string) => renderBody({ task: { ...task('t-1', 'OPEN', 'Investigate the flaky preview'), titleSource } }, { onRename: () => {} });
+    expect(heading('PROVISIONAL')).toMatch(/<h1 class="work-head__title is-provisional"><span[^>]*>Investigate the flaky preview</);
+    expect(heading('AGENT')).toMatch(/<h1 class="work-head__title"><span[^>]*>Investigate the flaky preview</);
   });
 
   it('never leaks a raw escape sequence into rendered text', () => {
@@ -1060,24 +1030,19 @@ describe('agent task detail', () => {
     expect(idle).toMatch(/<button[^>]*class="agt-send is-label"[^>]*aria-label="Send message"/);
     expect(idle).not.toMatch(/class="agt-send is-label"[^>]*disabled/);
     expect(idle).not.toContain('is-stop');
-    // Complete is live while idle, and the header names the state.
-    expect(idle).toContain('role="menuitem" aria-disabled="false" title="Mark it complete">Mark complete</button>');
-    expect(idle).toContain('>Idle<');
     // The bounded status line is what assistive technology hears; it names the state, not tokens.
     expect(idle).toContain('aria-live="polite"');
     expect(idle.match(/role="status"/g)).toHaveLength(1);
     // The settings the next turn runs with are the chips, in prose rather than enum names.
     expect(idle).toContain('5.6 Terra');
     expect(idle).not.toContain('AUTO');
-    // A disabled Complete has to say why it is disabled.
-    expect(body({ connection: 'open' })).toContain('Available when the task is idle');
 
     const running = body({ task: vision, turn: turn('RUNNING'), connection: 'open' });
     expect(running).toMatch(/<button[^>]*class="agt-compose__chip is-stop"[^>]*aria-label="Stop this turn"/);
     expect(running).not.toMatch(/class="agt-compose__chip is-stop"[^>]*disabled/);
     expect(body({ task: vision, turn: turn('ACCEPTED'), connection: 'open', sending: true })).toMatch(/<button[^>]*class="agt-compose__chip is-stop"[^>]*disabled/);
     expect(running).not.toContain('aria-label="Send message"');
-    expect(running).toContain('>Running<');
+    expect(running).toContain('class="work-live');
     // The last-resort server stop lives on the recovery card, not beside a running turn.
     expect(running).not.toContain('Stop server');
     expect(running).not.toContain('CP10');
@@ -1259,9 +1224,7 @@ describe('agent task detail', () => {
     // Nothing may send, retry or complete until the process is verified gone: the card replaces the composer.
     expect(markup).not.toContain('agt-compose');
     expect(markup).not.toContain('Retry last message');
-    expect(markup).toMatch(/role="menuitem" aria-disabled="true"[^>]*>Mark complete</);
-    expect(markup).toContain('Available after agent shutdown is verified');
-    expect(markup).toContain('>Shutdown blocked<');
+    expect(markup).toContain('Shutdown blocked');
     expect(markup).not.toContain('agt-spin');
     expect(markup).not.toContain('agt-state__dot');
   });
@@ -1734,7 +1697,6 @@ describe('agent task detail', () => {
     expect(loadingImage).not.toMatch(/<textarea[^>]*disabled/);
     expect(loadingImage).toMatch(/aria-label="Send message"[^>]*disabled/);
     expect(loadingImage).toMatch(/aria-label="Attach an image"[^>]*disabled/);
-    expect(loadingImage).toMatch(/role="menuitem" aria-disabled="true"[^>]*>Mark complete</);
     expect(render(false)).toMatch(/<textarea[^>]*disabled/);
   });
 
@@ -1844,7 +1806,6 @@ describe('agent task detail', () => {
     expect(closed).toContain('History tests');
     expect(closed).toContain('started working');
     expect(closed).not.toContain('3 tests failed');
-    expect(closed).toContain('PR, changes and subagents (2)');
     // Two agents are still working, so the barrier says what Send and Complete are waiting for.
     expect(closed).toContain('2 subagents are still working — Send, queued messages, and Complete unlock when every agent and command finishes.');
 
@@ -1953,7 +1914,7 @@ describe('agent task detail', () => {
   it('says Connecting in the composer until the stream is open', () => {
     const connecting = body({ task: task('t-1', 'OPEN', 'x'), connection: 'connecting' });
     expect(connecting).toContain('placeholder="Connecting\u2026"');
-    expect(connecting).not.toContain('aria-label="Show or hide the side panel"');
+    expect(connecting).not.toContain('work-head__panes');
     expect(body({ connection: 'open' })).toContain('placeholder="Send a follow-up…"');
   });
 
@@ -2149,23 +2110,24 @@ describe('task list tabs, today cards, older rows and row actions', () => {
     expect(cherryPicks).toContain('>New cherry-pick</button>');
   });
 
-  it('offers Archive or Restore in the title menu beside Mark complete', () => {
-    const render = (open: AgentTaskDto) => renderBody({ capabilities: CAPABILITIES, task: open, connection: 'open' }, { onArchive: () => {} });
-
-    const active = render(task('t-1', 'OPEN', 'x'));
-    expect(active).toContain('role="menuitem" aria-disabled="false">Archive</button>');
-    const shelved = render({ ...task('t-1', 'COMPLETED', 'x'), terminalAt: '2026-08-20T10:05:00Z', archivedAt: '2026-08-21T10:05:00Z' });
-    expect(shelved).toContain('role="menuitem" aria-disabled="false">Restore</button>');
-    // Without a handler the menu offers neither, as the static states are rendered.
-    expect(body({ task: task('t-1', 'OPEN', 'x'), connection: 'open' })).not.toContain('>Archive</button>');
+  it('keeps the task\'s own actions in the header\'s menu', () => {
+    const menu = (state: Partial<AgentTaskState>, handlers: Partial<Parameters<typeof taskMenu>[1]> = {}) => taskMenu({ ...initialAgentTaskState(), capabilities: CAPABILITIES, connection: 'open', ...state },
+      { pinned: false, onPin: () => {}, onRename: () => {}, onComplete: () => {}, onArchive: () => {}, ...handlers });
+    const open = task('t-1', 'OPEN', 'x');
+    expect(menu({ task: open }).map(choice => choice.label)).toEqual(['Rename', 'Pin the task', 'Mark complete', 'Archive']);
+    // Complete is live while idle, and says why when it is not.
+    const complete = (state: Partial<AgentTaskState>) => menu({ task: open, ...state }).find(choice => choice.id === 'complete');
+    expect(complete({})).toMatchObject({ disabled: false, title: 'Mark it complete' });
+    expect(complete({ sending: true })).toMatchObject({ disabled: true });
+    const shelved = { ...task('t-1', 'COMPLETED', 'x'), terminalAt: '2026-08-20T10:05:00Z', archivedAt: '2026-08-21T10:05:00Z' };
+    expect(menu({ task: shelved }, { pinned: true }).map(choice => choice.label)).toEqual(['Rename', 'Unpin the task', 'Restore']);
+    // Without a handler the menu offers none of them, and there is nothing to act on before the task loads.
+    expect(menu({ task: open }, { onPin: undefined, onRename: undefined, onArchive: undefined }).map(choice => choice.id)).toEqual(['complete']);
+    expect(menu({ task: null })).toEqual([]);
   });
 
-  it('offers a global pin on open and completed task details and displays the current visit action', () => {
-    for (const state of ['OPEN', 'COMPLETED']) {
-      const markup = renderBody({ task: task('t-1', state, 'Fix upload timeout'), connection: 'open' }, { attentionStatus: 'Prompted' });
-      expect(markup).toContain('role="menuitem">Pin</button>');
-      expect(markup).toContain('class="attention-visit-status" role="status">Prompted</span>');
-    }
-    expect(body({ connection: 'connecting' })).not.toContain('>Pin</button>');
+  it('displays the current visit action beside the task\'s facts', () => {
+    expect(renderBody({ task: task('t-1', 'OPEN', 'Fix upload timeout'), connection: 'open' }, { attentionStatus: 'Prompted' }))
+      .toContain('class="attention-visit-status" role="status">Prompted</span>');
   });
 });

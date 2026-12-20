@@ -115,3 +115,17 @@ export async function runScenarios(
   }
   return results;
 }
+
+/** Opens the page header's menu and finds a choice in it. */
+export async function headerChoice(label: string, root: ParentNode = document): Promise<HTMLButtonElement> {
+  const head = [...root.querySelectorAll<HTMLElement>('.work-head')].find(candidate => candidate.offsetHeight > 0);
+  assert(head !== undefined, 'The page has no header');
+  const choice = () => [...document.querySelectorAll<HTMLButtonElement>('.atn-menu__item')].find(item => item.querySelector('.atn-menu__text')?.textContent === label);
+  if (document.querySelector('.atn-menu') === null) { button('More', head).click(); await settle(); }
+  const found = choice();
+  assert(found !== undefined, `The header's menu offers ${label}`);
+  return found;
+}
+
+/** Closes a menu by pressing outside it. */
+export const closeMenu = (): void => element<HTMLElement>('.atn-menu-catcher').click();

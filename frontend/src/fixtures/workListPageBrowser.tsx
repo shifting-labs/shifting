@@ -23,7 +23,7 @@ import type { Bridge, InAppBrowserState, InAppBrowserTab } from '../types';
 import { saveWorkListOpening } from '../workListOpening';
 import { workspaceFixture } from '../workspaces/fixtures/workspace';
 import { workspaceAgentTaskRoute } from '../workspaces/model';
-import { assert, button, changeInput, element, settle, until, workRow } from './harness';
+import { assert, button, changeInput, element, headerChoice, settle, until, workRow } from './harness';
 import '../index.css';
 
 const cards = () => [...document.querySelectorAll<HTMLElement>('.zoom-card')];
@@ -178,8 +178,10 @@ export async function run(): Promise<{ name: string }[]> {
     await until(() => floating().length === 1, 'A card opens over the task');
     zoomReference({ kind: 'task', workspaceId: workspace.id, taskId });
     await until(() => floating().length === 0 && pages()[0]?.ariaLabel === 'Task', 'A link back to the task returns to its page instead of stacking a second copy');
-    button('Close task', pages()[0]).click();
-    await until(() => pages().length === 0 && recent(), 'Closing the task returns to the page under it');
+    // The page has no Close of its own: the window's Back leaves it.
+    assert(pages()[0].querySelector('[aria-label="Close task"]') === null, 'A task shown as the page has no second way out');
+    button('Back', element('.window-bar')).click();
+    await until(() => pages().length === 0 && recent(), 'Back returns to the page under it');
 
     saveWorkListOpening('card');
     openPin(7);
@@ -202,25 +204,21 @@ export async function run(): Promise<{ name: string }[]> {
         assert(Math.abs(bounds.left - left) <= 1 && Math.abs(bounds.right - right) <= 1, 'The backdrop and dialog stop at both dividers');
       }
       if (list) assert(reachable(button('Filter work (/)', list)), 'The list takes clicks alongside the card');
-      const title = element('.tb-title', card);
-      const titleText = element('span:first-child', title);
-      assert(titleText.textContent === titles[7] && reachable(titleText), 'The Pull request tab shows the title in the top bar');
-      assert(title.scrollWidth <= title.clientWidth + 1 && reachable(title), 'The pull request number and menu arrow fit');
-      // Copy link lives in the title's ⋯ menu, and the title does not repeat the number the bar shows.
-      assert(reachable(button('More', element('.pr-overview__actions', card))) && card.querySelector('.pr-title__number') === null,
-        'The title\'s actions stay in reach without repeating the number');
+      const head = element('.work-head', card);
+      assert(card.querySelectorAll('h1').length === 1 && element('.work-head__title > span', head).textContent === titles[7], 'The card names the pull request once, in its header');
+      assert(head.scrollWidth <= head.clientWidth + 1 && reachable(button('More', head)), 'The header fits, with its menu in reach');
       const views = element('.pull-detail__views', card);
-      assert(views.getBoundingClientRect().top >= element('.pull-detail__bar', card).getBoundingClientRect().bottom, 'Views sit below the title actions');
+      assert(views.getBoundingClientRect().top >= head.getBoundingClientRect().bottom, 'Views sit below the header');
       for (const label of ['Pull request', 'Changes', 'Summary', 'Code']) {
         const control = element(`[role="tab"][aria-label^="${label}"]`, views);
         assert(reachable(control) && control.textContent === label && control.clientHeight >= 32, label + ' is visible and in reach');
       }
-      for (const label of ['Refresh pull request', 'Submit review', 'Enter full screen', 'Close pull request details']) {
+      for (const label of ['Enter full screen', 'Close pull request details']) {
         const control = button(label, card);
-        assert(reachable(control) && (label === 'Submit review' || control.querySelector('svg')?.checkVisibility()), label + ' is in reach');
+        assert(reachable(control) && control.querySelector('svg')?.checkVisibility(), label + ' is in reach');
       }
     };
-    await until(() => card.querySelector('[aria-label="Submit review"]') !== null, 'The pull request toolbar loads');
+    await until(() => card.querySelector('.work-head .work-fact--branches') !== null, 'The pull request loads');
     checkCard(false, window.innerWidth);
     browserChanged(browserState(web.id));
     await until(() => document.querySelector('.inapp-browser') !== null, 'The web page opens');
@@ -231,12 +229,9 @@ export async function run(): Promise<{ name: string }[]> {
     checkCard(true, edge);
     toggle.click(); await settle();
     checkCard(false, edge);
-    const title = element<HTMLButtonElement>('button.tb-title', card);
-    title.click(); await settle();
-    assert(title.ariaExpanded === 'true' && reachable(element('.tb-menu [role="menuitem"]', card)), 'The title opens its menu');
-    title.click(); await settle();
-    assert(title.getAttribute('aria-expanded') === 'false', 'The title menu closes');
-    button('Submit review', card).click();
+    const submit = await headerChoice('Submit review', card);
+    assert(reachable(submit), 'The header opens its menu over the card');
+    submit.click();
     await until(() => document.querySelector('.pr-review-sheet') !== null, 'The review sheet opens');
     const sheet = element('.pr-review-sheet');
     const close = button('Close review dialog', sheet);

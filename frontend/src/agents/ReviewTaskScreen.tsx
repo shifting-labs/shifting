@@ -12,8 +12,10 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
+import { Pin, PinOff } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import PullsScreen, { PullDetailHeader } from '../pulls/PullsScreen';
+import PullsScreen, { PullDetailViews } from '../pulls/PullsScreen';
+import PullRequestHeader from '../pulls/PullRequestHeader';
 import type { HeaderTab } from '../pulls/PullRequestViews';
 import AgentReviewTab, { type ReviewNavigationTarget } from '../pulls/agent-review/AgentReviewTab';
 import CodeTestsTab from '../pulls/code-tests/CodeTestsTab';
@@ -30,6 +32,7 @@ import { mergeReviewFindings } from '../pulls/agent-review/model';
 import { errorMessage } from '../errorMessage';
 import { rememberReviewTask } from '../resources/useScreenTimeFocus';
 import PinButton from '../home/PinButton';
+import { setPinned, usePinnedItems } from '../home/pinned';
 import '../css/review-tasks.css';
 
 export default function ReviewTaskScreen({ workspaceId, reviewId, onBack, headerAction, browserOpen }: {
@@ -43,6 +46,7 @@ export default function ReviewTaskScreen({ workspaceId, reviewId, onBack, header
   const updateReview = useCallback((value: AgentReviewDto) => setReview(current => mergeReviewFindings(current, value)), []);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
+  const pins = usePinnedItems();
   useEffect(() => {
     let active = true;
     setError(null);
@@ -62,17 +66,20 @@ export default function ReviewTaskScreen({ workspaceId, reviewId, onBack, header
       {error !== null && <Button variant="outline" size="sm" type="button" className="agt-action" onClick={() => setRetry(value => value + 1)}>Retry</Button>}
     </div>
   </section>;
-  const reviewActions = <><PinButton className="agt-headbtn" item={{
+  const pin = {
     key: `review:${review.id}`,
     title: review.pullRequest?.title ?? `${review.repo} ${review.replay !== undefined ? `replay of #${review.replay.number}`
       : review.number === null ? 'local review' : `#${review.number} review`}`,
     reference: 'Review',
-    target: { kind: 'review', workspaceId, reviewId: review.id },
-  }} />{headerAction}</>;
-  if (review.number === null) return <LocalReviewWorkspace key={review.id} review={review} onReviewChange={updateReview} onBack={onBack} headerAction={reviewActions} />;
+    target: { kind: 'review' as const, workspaceId, reviewId: review.id },
+  };
+  if (review.number === null) return <LocalReviewWorkspace key={review.id} review={review} onReviewChange={updateReview} onBack={onBack}
+    headerAction={<><PinButton className="agt-headbtn" item={pin} />{headerAction}</>} />;
+  const pinned = pins.some(item => item.key === pin.key);
   return <PullsScreen initialPr={{ repo: review.repo, number: review.number }} initialReviewId={review.id} initialReview={review}
     repositoryScope={{ workspaceId, repository: review.repo }} browserOpen={browserOpen}
-    reviewWorkspace={{ onBack, headerAction: reviewActions }} />;
+    reviewWorkspace={{ actions: headerAction, choices: [{ id: 'pin-review', label: pinned ? 'Unpin this review' : 'Pin this review',
+      icon: pinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />, hint: '', run: () => setPinned(pin, !pinned) }] }} />;
 }
 
 
@@ -121,12 +128,8 @@ function LocalReviewWorkspace({ review, onReviewChange, onBack, headerAction }: 
     </section>
     <TaskPaneDivider pane={pane} />
     <section className="pull-detail agt-panel" style={{ width: pane.width }} aria-label="WorkBench">
-      <PullDetailHeader pr={null} detail={null} tab={tab === 'agents' || tab === 'discussions' ? null : tab} onTab={setTab} review={review} onReviewChange={onReviewChange}
-        agentTab={<span className="tb-slot" ref={setAgentTabTarget} />}
-        onChangesToolbar={setChangesToolbar}
-        onRefresh={async () => onReviewChange(await window.bridge.getAgentReview(review.id))} refreshing={false}
-        onReviewSubmitted={() => {}} pendingComments={[]}
-        agent="reviewer" />
+      <PullDetailViews pr={null} tab={tab === 'agents' || tab === 'discussions' ? null : tab} onTab={setTab}
+        agentTab={<span className="tb-slot" ref={setAgentTabTarget} />} onChangesToolbar={setChangesToolbar} />
       <div className="agt-panel__scroll" ref={setAgentBodyTarget} hidden={tab !== 'agents' && tab !== 'discussions'} />
       <div className="pull-detail__body pull-detail__review" hidden={tab !== 'review'}>
         <AgentReviewTab workspaceId={review.workspaceId} viewer={null} review={review} onReviewChange={onReviewChange}
@@ -141,7 +144,9 @@ function LocalReviewWorkspace({ review, onReviewChange, onBack, headerAction }: 
         <CodeTestsTab workspaceId={review.workspaceId} review={review} onReviewChange={onReviewChange}
           active={tab === 'code'} ownReviewStream={false} onUnsavedChange={changes => { unsaved.current = changes; }} />
       </div>}
-      {tab === 'overview' && taskPr !== undefined ? <div className="pull-detail__body"><RelatedPrView key={`${taskPr.repo}#${taskPr.pullRequest?.number}`} shown={taskPr} /></div>
+      {tab === 'overview' && taskPr !== undefined ? <div className="pull-detail__body"><RelatedPrView key={`${taskPr.repo}#${taskPr.pullRequest?.number}`} shown={taskPr}
+          renderHeader={({ pr, detail, workspaceId, loading, refresh, update }) => <PullRequestHeader pr={pr} detail={detail} workspaceId={workspaceId} compact task={null}
+            related={related} onPickRelated={() => {}} refreshing={loading} onRefresh={refresh} onDetailUpdate={update} />} /></div>
         : (tab === 'overview' || tab === 'files') && <div className="agt-panel__empty">No pull request is linked to this local review.</div>}
     </section>
     {discard !== null && <ConfirmDialog title="Discard unsaved changes?" confirmLabel="Discard"

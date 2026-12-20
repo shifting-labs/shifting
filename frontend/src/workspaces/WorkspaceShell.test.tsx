@@ -360,34 +360,6 @@ describe('watched repository workspace UI', () => {
     ...overrides,
   });
 
-  it('opens a task PR full width over the task instead of the PR tab', () => {
-    const zoomed = captureZoom();
-    const onSelectPullRequest = vi.fn();
-    let task: ReactElement<{ onOpenPullRequest: (number: number) => void }> | undefined;
-    function CaptureTask() {
-      const view = workspaceView({
-        taskAttention,
-        workspace: workspace('FORK'),
-        tab: 'tasks',
-        onSelectTab: () => {},
-        onWorkspaceChanged: () => {},
-        initialPullRequestNumber: null,
-        initialIssueNumber: null,
-        initialAgentTaskId: 'task-1',
-        onSelectAgentTask: () => {},
-        onSelectPullRequest,
-        onSelectIssue: () => {},
-      });
-      task = find(view, props => typeof props.taskId === 'string');
-      return view;
-    }
-    renderToStaticMarkup(<CaptureTask />);
-
-    task?.props.onOpenPullRequest(42);
-    expect(zoomed()).toEqual([{ kind: 'pull', repo: 'upstream/project', number: 42, workspaceId: 'workspace-id' }]);
-    expect(onSelectPullRequest).not.toHaveBeenCalled();
-  });
-
   it('gives an open agent task the whole page, not a card over the list', () => {
     function OpenTask() { return tasksTab({ initialAgentTaskId: 'task-1' }); }
     const html = renderToStaticMarkup(<OpenTask />);

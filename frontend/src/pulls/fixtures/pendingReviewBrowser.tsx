@@ -162,7 +162,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     assert(polls.length > 0, 'The detail refresh must finish and schedule the next poll');
   };
   const render = () => flushSync(() => root.render(<PullsScreen initialPr={{ repo: review.repo, number: review.number }} initialReviewId={review.id}
-    repositoryScope={{ workspaceId: review.workspaceId, repository: review.repo }} reviewWorkspace={{ onBack: () => {} }} />));
+    repositoryScope={{ workspaceId: review.workspaceId, repository: review.repo }} reviewWorkspace={{}} />));
   try {
     render();
     for (let attempt = 0; attempt < 60 && !named('Changes'); attempt++) await settle();

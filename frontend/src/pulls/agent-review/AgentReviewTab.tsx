@@ -114,7 +114,6 @@ export default function AgentReviewTab({
   localReview,
   headSha,
   conversationPanel,
-  composerContext,
   brief,
   pending,
 }: {
@@ -132,7 +131,6 @@ export default function AgentReviewTab({
   /** The working copy's head where the page tracks it, so a review behind it offers to review the latest. */
   headSha?: string;
   conversationPanel?: ReviewConversationPanel;
-  composerContext?: ReactNode;
   mode?: 'cards' | 'conversation';
   /** The work's brief, where the Summary has one. */
   brief?: SummaryBrief;
@@ -860,7 +858,6 @@ export default function AgentReviewTab({
         <ReviewActivity
           key={review.id}
           conversationPanel={conversationPanel}
-          composerContext={composerContext}
           review={review}
           onOpenReview={onOpenReview}
           localReview={localReview === undefined ? undefined : { ...localReview, threads: localReview.threads.filter(thread => thread.taskId === review.task.id) }}

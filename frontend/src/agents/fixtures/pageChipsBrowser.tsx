@@ -50,7 +50,7 @@ async function taskComposer(): Promise<string> {
   const { host, root, dispose } = createFixtureRoot();
   host.style.cssText = 'height:760px;width:720px';
   try {
-    flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={taskId} bridge={bridge} onBack={() => {}} />));
+    flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={taskId} bridge={bridge} />));
     const input = await (async () => {
       for (let frame = 0; frame < 60 && host.querySelector('.agt-compose__input:not(:disabled)') === null; frame++) await settle();
       return element<HTMLTextAreaElement>('.agt-compose__input', host, 'The composer must render');
@@ -117,7 +117,7 @@ async function noPictures(): Promise<string> {
   const { host, root, dispose } = createFixtureRoot();
   host.style.cssText = 'height:600px;width:600px';
   try {
-    flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={taskId} bridge={bridge} onBack={() => {}} />));
+    flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={taskId} bridge={bridge} />));
     for (let frame = 0; frame < 60 && host.querySelector('.agt-compose__input:not(:disabled)') === null; frame++) await settle();
     for (let frame = 0; frame < 10; frame++) await settle();
     prepareAgentInput(taskId, PICTURE, [image('page-picture', 'release-yml-run-42.png')]);

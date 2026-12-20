@@ -11,18 +11,15 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import StarButton, { pullCard } from '../starred/StarButton';
-import { Button, WorkStatus } from '@shifting/ui/slate';
-import { PullRequestWorkspaceProvider, readPullRequestViewer, useHostingPresentation, usePullRequestBridge, usePullRequestWorkspace } from './PullRequestWorkspace';
+import { Button } from '@shifting/ui/slate';
+import { PullRequestWorkspaceProvider, readPullRequestViewer, useHostingPresentation, usePullRequestBridge } from './PullRequestWorkspace';
 import { shortSha } from '@shifting/ui/displayText';
 import type { LucideIcon } from 'lucide-react';
-import { Bell, Bot, Check, CircleSlash, Ellipsis, Eye, GitPullRequest, Maximize2, MessageCircle, PanelRight, RefreshCw, SearchCheck, UserRound, X } from 'lucide-react';
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { Bell, Check, CircleSlash, Ellipsis, Eye, GitPullRequest, Maximize2, MessageCircle, MessageSquareCheck, PanelRight, RefreshCw, UserRound, X } from 'lucide-react';
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { findConversationReview, followAgentReview } from '../agents/agentConversations';
-import { useTaskCardState } from '../agents/attention';
 import type { ReviewCardFocus } from '../agents/InstructionCard';
 import TaskPaneDivider, { useTaskPane } from '../agents/TaskPaneDivider';
-import TaskHeader from '../agents/TaskHeader';
 import { ConfirmDialog } from '../ConfirmDialog';
 import type { IdeUnsavedChanges } from '../ide/contracts';
 import UnsavedChanges from '../ide/UnsavedChanges';
@@ -30,10 +27,8 @@ import '../css/pulls.css';
 import '../css/review-tasks.css';
 import { isFindShortcut } from '../FindBar';
 import { getCached } from '../dataCache';
-import { ATTENTION_SEED, pullRequestAttentionKey, pullRequestItem } from '../home/attention';
-import RepoCrumb from '../RepoCrumb';
-import { zoomReference } from '../githubReference';
-import { completeAttentionVisit, recordAttentionAction, useAttentionVisit } from '../home/useAttentionVisit';
+import { ATTENTION_SEED, pullRequestAttentionKey } from '../home/attention';
+import { completeAttentionVisit, recordAttentionAction } from '../home/useAttentionVisit';
 import type { MoreChoice } from '../home/MoreMenu';
 import type { NavigationMode } from '../navigationHistory';
 import { useRecentTouch } from '../recent/useRecentTouch';
@@ -44,17 +39,18 @@ import UserAvatar from '../UserAvatar';
 import { useModalDialog } from '../useModalDialog';
 import { useResizablePane } from '../useResizablePane';
 import { workspaceReviewTaskRoute } from '../workspaces/model';
-import { useZoom, ZoomActions, ZoomScrim, type ZoomControls } from '../Zoom';
+import { useLeavePage, useZoom, ZoomActions, ZoomAsPage, ZoomScrim } from '../Zoom';
+import { useScrolled } from '../WorkHeader';
+import { openInPlace } from '../workListOpening';
 import AgentReviewTab, { type ReviewNavigationTarget } from './agent-review/AgentReviewTab';
 import { TaskReviewColumn } from './agent-review/TaskReviewSummary';
 import PullBrief from './PullBrief';
 import { takePullChanges } from './changesRequest';
 import type { AgentReviewDto, ReviewDraftDto, ReviewEvent } from './agent-review/contracts';
-import { draftCommentCommit, latestReviewDraft, mergeReviewFindings, openFindings, pendingDraftCount, reviewStatus, reviewWithDraft } from './agent-review/model';
+import { draftCommentCommit, latestReviewDraft, mergeReviewFindings, pendingDraftCount, reviewWithDraft } from './agent-review/model';
 import { tabKeyTarget } from '../tabNavigation';
 import PullRequestViews, { type HeaderTab } from './PullRequestViews';
-import { TaskTitleMenu } from '../agents/TaskTopBar';
-import { RelatedPrSwitcher, sameRelated, useRelatedPullRequests } from '../agents/RelatedPullRequests';
+import { reviewerOf, TaskRoles } from '../agents/TaskTopBar';
 import PullSearchBar from './PullSearchBar';
 import BetterWordsButton from './BetterWordsButton';
 import CodeExcerpt from './CodeExcerpt';
@@ -82,13 +78,15 @@ import {
 } from './model';
 import { usePrivateThreads, type PrivateThreadSource } from './PrivateThread';
 import PullChanges, { PendingReviewCards, pendingManualComments, pullReviewThreads, type CommitRange, type DiffAgentComment } from './PullChanges';
-import PullOverview, { commentedCodeLines, useViewer } from './PullOverview';
+import PullOverview, { commentedCodeLines } from './PullOverview';
+import { useViewer } from './useViewer';
 import { reviewCommentDiffLines, useReviewCommentDiff } from './reviewCommentDiff';
 import { mergePullRequestWriteDetail, type PullDetailUpdater } from './pullDetail';
 import { errorMessage } from '../errorMessage';
 import ErrorDetails from '../ErrorDetails';
-import { PullRequestChip } from './PullRequestChip';
-import PullRequestTaskActions from './PullRequestTaskActions';
+import PullPageHeader from './PullPageHeader';
+import type { PrivateThreadsChoice } from './PullRequestHeader';
+import { usePullRequestTaskActions } from './PullRequestTaskActions';
 import PullRowItem from './PullRowItem';
 import { PendingReviewComments, type PendingReviewCommentChange } from './ReviewDrafts';
 import { usePendingReviewComments, useReviewDraft } from './usePendingReviewComments';
@@ -97,7 +95,6 @@ import { usePrCommentCommand } from './usePrCommentCommand';
 import { usePullCommentThreads } from './usePullCommentThreads';
 import { pullRequestDiffRevision, usePullRequestChanges } from './usePullRequestChanges';
 import { mergePullRequestDetailStatus, usePullRequestDetail } from './usePullRequestDetail';
-import { pullRef, usePointTarget } from '../assistant/pointTargets';
 
 type AgentReviewContext = {
   workspaceId: string | undefined;
@@ -166,10 +163,6 @@ export async function findCodeTask(bridge: Pick<Bridge, 'findPullRequestTask' | 
 const DETAIL_MIN = 460;
 const DETAIL_MAX = 1600;
 const DETAIL_DEFAULT = 'min(1120px, calc(100% - 400px))';
-/** The room assistant.css leaves the Assistant's bar at rest over a page's top bar, besides its task pills. */
-const ASK_BAR_ROOM = 324;
-/** The width the details bar needs from its start to its title's end beside the whole Assistant bar; less, and that bar rests as its mark. */
-const TITLE_FITS = 250;
 const PAGE_SIZE = 50;
 
 export function returnedFromInAppBrowser(wasOpen: boolean, isOpen: boolean) {
@@ -350,7 +343,7 @@ function PullsContent({
   onSelectPullRequest?: (reference: { repo: string; number: number }, mode: NavigationMode) => void;
   /** Opens only initialPr over the current page, without list reads or navigation. */
   onClose?: () => void;
-  reviewWorkspace?: { onBack: () => void; headerAction?: ReactNode };
+  reviewWorkspace?: { actions?: ReactNode; choices?: MoreChoice[] };
 }) {
   const bridge = usePullRequestBridge();
   const singlePullRequest = onClose !== undefined || reviewWorkspace !== undefined;
@@ -412,7 +405,14 @@ function PullsContent({
     onClose?.();
     window.location.hash = route;
   });
+  const asPage = useContext(ZoomAsPage);
+  useLeavePage(closePane ?? withCodeDrafts);
   const [paneOpen, setPaneOpen] = useState(true);
+  // A review's conversation folds away too; one of the two sides always shows.
+  const [talkOpen, setTalkOpen] = useState(true);
+  const { scrolled, onScrollCapture } = useScrolled(`${detailTab}:${selected ?? ''}`);
+  const [privateThreadsChoice, setPrivateThreadsChoice] = useState<PrivateThreadsChoice | null>(null);
+  const [reviewSheet, setReviewSheet] = useState(false);
   const [detailZoomed, setDetailZoomed] = useState(false);
   // One layer for both hosts: the list zooms its own pane, a preview opens already zoomed.
   const zoomLayer = detailZoomed || overlay;
@@ -932,6 +932,13 @@ function PullsContent({
     active: detailTab === 'overview', onReviewChange: updateReview, onReload: retryReviewContext,
   });
 
+  const authoredByViewer = viewerLogin ? detail?.author?.toLowerCase() === viewerLogin.toLowerCase() : selectedPr?.origin === 'AUTHORED';
+  const taskActions = usePullRequestTaskActions({
+    repo: selectedPr?.repo, number: selectedPr?.number, authored: authoredByViewer, open: detail?.state?.toLowerCase() === 'open',
+    workspaceId, loading: reviewLoading, contextError: reviewError, review, existingTask: currentReviewContext?.developerTask != null,
+    onRetryContext: retryReviewContext, onOpen: target => withCodeDrafts(() => openInPlace(target, asPage)),
+  });
+
   const openFindingInReview = (findingId: string) => {
     setFocusFindingId(findingId);
     setReviewCardFocus(null);
@@ -1026,6 +1033,24 @@ function PullsContent({
   });
 
   const paneShown = paneOpen && (selectedPr !== null || awaitingInitialPr);
+  const talkShown = talkOpen || !paneShown;
+  const developerTask = review?.sourceTaskId == null ? currentReviewContext?.developerTask ?? null : { workspaceId: review.workspaceId, taskId: review.sourceTaskId };
+  const reviewable = selectedPr !== null && detail?.state?.toLowerCase() === 'open';
+  const reviewProps = { pr: selectedPr, detail, review, onReviewChange: updateReview, pendingComments: pendingReviewComments, onReviewSubmitted: applySubmittedReview };
+  const reviewReady = reviewWaits(pendingReviewComments, review);
+  const submitReview = reviewable && <SubmitReviewButton {...reviewProps} pr={selectedPr} detail={detail} />;
+  const header = selectedPr === null ? null : <PullPageHeader pr={selectedPr} detail={detail} workspaceId={scopedWorkspaceId} leave={withCodeDrafts}
+    compact={scrolled || detailTab !== 'overview' || reviewWorkspace !== undefined}
+    developerTask={developerTask} review={review} threads={privateThreadsChoice} refreshing={detailLoading} onRefresh={refresh} onDetailUpdate={updateSelectedDetail}
+    panes={reviewWorkspace === undefined ? undefined : {
+      task: { shown: talkShown, onToggle: () => { if (talkShown) { setTalkOpen(false); setPaneOpen(true); } else setTalkOpen(true); } },
+      pull: { shown: paneShown, onToggle: () => { if (paneShown) withCodeDrafts(() => { setPaneOpen(false); setTalkOpen(true); }); else setPaneOpen(true); } },
+    }}
+    choices={[...reviewWorkspace === undefined ? taskActions.choices : [],
+      ...reviewable && detailTab !== 'files' ? [{ id: 'submit', label: 'Submit review', icon: <MessageSquareCheck aria-hidden="true" />, hint: '', run: () => setReviewSheet(true) }] : []]}
+    taskChoices={reviewWorkspace?.choices}
+    actions={reviewWorkspace !== undefined ? reviewWorkspace.actions : zoomLayer ? !asPage && <ZoomActions {...zoom} label="pull request details" className="work-head__action" />
+      : <Button variant="ghost" size="icon-sm" type="button" title="Open larger · Esc returns" aria-label="Zoom pull request details" onClick={() => setDetailZoomed(true)}><Maximize2 aria-hidden="true" /></Button>} />;
   const askAgent = detail === null ? undefined : codeTask !== null ? async (comment: DiffAgentComment) => {
     const current = await bridge.getAgentTask(codeTask.id, codeTask.workspaceId);
     await localReview.create(comment, { taskId: current.id, workspaceId: current.workspaceId,
@@ -1037,14 +1062,8 @@ function PullsContent({
     updateReview(await bridge.getAgentReview(review.id));
   };
 
-  return (
-    <PendingReviewComments value={{ target: selectedPr, comments: pendingReviewComments, onChange: setPendingReviewComments }}>
-    <div className={`pulls-page${overlay ? ' pulls-page--overlay' : ''}${reviewWorkspace === undefined ? '' : ' pulls-page--review-workspace'}`}
-      ref={overlayRef}
-      role={overlay ? 'dialog' : undefined}
-      data-navigation-layer={overlay ? true : undefined}
-      aria-label={overlay ? `Pull request ${initialPr?.repo} #${initialPr?.number}` : undefined}
-      tabIndex={overlay ? -1 : undefined}>
+  // A review's page puts one header over both of its sides.
+  const sides = <>
       {!singlePullRequest && <section className="pulls-list" inert={detailZoomed}>
         <header className="pulls-toolbar" ref={toolbar}>
           <PullFilterTabs
@@ -1120,12 +1139,11 @@ function PullsContent({
         </div>
       </section>}
 
-      {reviewWorkspace !== undefined && <section className="agr-workspace-conversation" aria-label="Review agent conversation">
-        <TaskHeader topbar title={<TaskTitleMenu title={selectedPr?.title ?? 'WorkBench'} />} onBack={() => withCodeDrafts(reviewWorkspace.onBack)} actions={reviewWorkspace.headerAction} />
+      {reviewWorkspace !== undefined && <section className="agr-workspace-conversation" aria-label="Review agent conversation" hidden={!talkShown}>
+        {review !== null && developerTask !== null && <TaskRoles shown="review" reviewer={reviewerOf(review)}
+          onOpenDevelopment={() => withCodeDrafts(() => openInPlace({ kind: 'task', workspaceId: developerTask.workspaceId, taskId: developerTask.taskId }, asPage))} />}
         {detail !== null && review !== null ? <AgentReviewTab detail={detail} workspaceId={workspaceId} viewer={viewer}
           review={review} onReviewChange={updateReview} mode="conversation" localReview={localReview}
-          composerContext={selectedPr === null ? undefined : <PullRequestChip pullRequest={selectedPr} pressed={paneShown && detailTab === 'overview'}
-            onClick={() => { setDetailTab('overview'); setPaneOpen(true); }} />}
           conversationPanel={{ tabTarget: agentTabTarget, bodyTarget: agentBodyTarget, active: agentView ? detailTab : null,
             onSelect: tab => { setDetailTab(tab); setPaneOpen(true); },
             onClose: tab => { if (detailTab === tab) setDetailTab(coveredAgentTab.current); } }}
@@ -1143,7 +1161,7 @@ function PullsContent({
           </div>}
       </section>}
 
-      {reviewWorkspace !== undefined && <TaskPaneDivider pane={reviewPane} />}
+      {reviewWorkspace !== undefined && talkShown && paneShown && <TaskPaneDivider pane={reviewPane} />}
 
       {zoomLayer && !zoom.full && <ZoomScrim onClose={zoom.close} />}
 
@@ -1152,18 +1170,10 @@ function PullsContent({
           style={singlePullRequest
             ? reviewWorkspace === undefined ? undefined : { width: reviewPane.width }
             : { width: detailPane.width ?? DETAIL_DEFAULT }}>
-          <header className="pull-detail__header pull-detail__header--tabs">
-            <div className="pull-detail__toolbar">
-              <span>{initialPr?.repo} #{initialPr?.number}</span>
-              {singlePullRequest && (
-                <div className="pull-detail__header-actions">
-                  <Button variant="ghost" size="icon-sm" className="pull-detail__icon-action" type="button" aria-label="Close pull request details" title="Close (Esc)" onClick={zoom.close}>
-                    <X size={16} aria-hidden="true" />
-                  </Button>
-                </div>
-              )}
-            </div>
-          </header>
+          {initialPr !== undefined && <header className="work-head"><div className="work-head__row">
+            <h1 className="work-head__title"><span>{initialPr.repo}</span><span className="work-head__number">{` #${initialPr.number}`}</span></h1>
+            <div className="work-head__tools">{reviewWorkspace !== undefined ? reviewWorkspace.actions : singlePullRequest && !asPage && <ZoomActions {...zoom} label="pull request details" className="work-head__action" />}</div>
+          </div></header>}
           {error
             ? <ErrorDetails className="pull-detail__error" message={error} />
             : <div className="pull-detail__body"><DetailSkeleton label="Loading details…" /></div>}
@@ -1171,31 +1181,24 @@ function PullsContent({
       )}
 
       {paneShown && selectedPr !== null && (
-        <section className={`pull-detail${zoomLayer ? zoomClass : reviewWorkspace === undefined ? '' : ' agt-panel'}`}
-          style={zoomLayer ? undefined : { width: reviewWorkspace === undefined ? detailPane.width ?? DETAIL_DEFAULT : reviewPane.width }}>
+        <section className={`pull-detail${zoomLayer ? zoomClass : reviewWorkspace === undefined ? '' : ` agt-panel${talkShown ? '' : ' is-alone'}`}`}
+          onScrollCapture={onScrollCapture}
+          style={zoomLayer || !talkShown ? undefined : { width: reviewWorkspace === undefined ? detailPane.width ?? DETAIL_DEFAULT : reviewPane.width }}>
           {reviewWorkspace === undefined && <div className="pull-detail__resize" role="separator" aria-orientation="vertical"
             aria-label="Resize pull request panes" onMouseDown={event => detailPane.startResize(event, event.currentTarget.parentElement?.getBoundingClientRect().width)} title="Drag to resize" />}
-          <PullDetailHeader
+          {reviewWorkspace === undefined && header}
+          <PullDetailViews
             pr={selectedPr}
-            detail={detail}
             tab={agentView ? null : detailTab}
             agentTab={reviewWorkspace === undefined ? undefined : <span className="tb-slot" ref={setAgentTabTarget} />}
-            review={review}
-            developerTask={currentReviewContext?.developerTask}
-            onReviewChange={updateReview}
             codeAvailable={codeTabShown || codeTaskLoading}
             onChangesToolbar={setChangesToolbar}
             onTab={next => {
               if (next === 'files' && detailTab !== 'files') recordDiffOpened();
               setDetailTab(next);
             }}
-            onRefresh={refresh}
-            onReviewSubmitted={applySubmittedReview}
-            refreshing={detailLoading}
-            pendingComments={pendingReviewComments}
-            zoom={zoomLayer ? zoom : undefined}
-            onZoom={zoomLayer ? undefined : () => setDetailZoomed(true)}
-            agent={reviewWorkspace === undefined ? undefined : 'reviewer'}
+            next={reviewWorkspace !== undefined ? reviewReady && submitReview : <>{taskActions.notes}{reviewReady ? submitReview : taskActions.button}</>}
+            submit={!reviewReady && submitReview}
           />
           {reviewWorkspace !== undefined && <div className="agt-panel__scroll" ref={setAgentBodyTarget} hidden={!agentView} />}
           {displayedDetailError && <ErrorDetails className="pull-detail__error" message={displayedDetailError} />}
@@ -1282,14 +1285,7 @@ function PullsContent({
               tab={detailTab}
               toolbarTarget={changesToolbar}
               defaultTreeOpen={zoomLayer}
-              taskActions={reviewWorkspace === undefined ? more => <PullRequestTaskActions
-                key={`${workspaceId ?? ''}:${detail.repo.toLowerCase()}#${detail.number}`} more={more}
-                repo={detail.repo} number={detail.number}
-                authored={viewerLogin ? detail.author?.toLowerCase() === viewerLogin.toLowerCase() : selectedPr.origin === 'AUTHORED'}
-                workspaceId={workspaceId} loading={reviewLoading} contextError={reviewError} review={review}
-                existingTask={currentReviewContext?.developerTask != null}
-                onRetryContext={retryReviewContext}
-                onNavigate={navigate} /> : undefined}
+              onPrivateThreads={setPrivateThreadsChoice}
               conflictFix={reviewWorkspace === undefined && workspaceId !== undefined
                 ? { workspaceId, developerTask: currentReviewContext?.developerTask ?? null } : undefined}
               pr={selectedPr}
@@ -1319,8 +1315,20 @@ function PullsContent({
           )}
         </section>
       )}
+  </>;
+
+  return (
+    <PendingReviewComments value={{ target: selectedPr, comments: pendingReviewComments, onChange: setPendingReviewComments }}>
+    <div className={`pulls-page${overlay ? ' pulls-page--overlay' : ''}${reviewWorkspace === undefined ? '' : ' pulls-page--review-workspace'}`}
+      ref={overlayRef}
+      role={overlay ? 'dialog' : undefined}
+      data-navigation-layer={overlay ? true : undefined}
+      aria-label={overlay ? `Pull request ${initialPr?.repo} #${initialPr?.number}` : undefined}
+      tabIndex={overlay ? -1 : undefined}>
+      {reviewWorkspace === undefined ? sides : <>{header}<div className="pulls-page__sides">{sides}</div></>}
 
       {toast && <Toast key={toast.id} text={toast.text} onDismiss={() => setToast(null)} />}
+      {reviewSheet && reviewable && <ReviewDialog {...reviewProps} pr={selectedPr} detail={detail} onClose={() => setReviewSheet(false)} />}
       {discardDrafts !== null && (
         <ConfirmDialog
           title="Discard unsaved changes?"
@@ -1336,181 +1344,66 @@ function PullsContent({
   );
 }
 
-export function PullDetailHeader({
-  pr,
-  detail,
-  tab,
-  review = null,
-  onReviewChange,
-  agentTab,
-  codeAvailable = true,
-  onChangesToolbar,
-  onTab,
-  onRefresh,
-  onReviewSubmitted,
-  refreshing,
-  pendingComments,
-  onZoom,
-  zoom,
-  onClose,
-  agent,
-  developerTask: suppliedDeveloperTask,
-}: {
+/** The pull request's views, under its header: what each shows, the next thing to do at the end, and the Changes view's own tools below. */
+export function PullDetailViews({ pr, tab, agentTab, codeAvailable = true, onChangesToolbar, onTab, next, submit }: {
   pr: PullRequestDto | null;
-  detail: PullRequestDetailDto | null;
   /** Null while one of the host's own `agentTab` destinations is showing. */
   tab: HeaderTab | null;
-  /** The open Agent review, when the pull request has one; its status rides on Reviewer. */
-  review?: AgentReviewDto | null;
-  onReviewChange?: (review: AgentReviewDto) => void;
   /** Host destinations drawn after the views and agents. */
   agentTab?: ReactNode;
   codeAvailable?: boolean;
   onChangesToolbar?: (target: HTMLDivElement | null) => void;
   onTab: (tab: HeaderTab) => void;
-  onRefresh: () => Promise<void>;
-  onReviewSubmitted: (
-    detail: PullRequestDetailDto,
-    event: 'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES',
-  ) => void;
-  refreshing: boolean;
-  pendingComments: InlineReviewCommentDto[];
-  /** Opens the zoom layer; inside the layer its own controls take over. */
-  onZoom?: () => void;
-  zoom?: ZoomControls;
-  onClose?: () => void;
-  /** The agent whose own screen this bar is on; it is where you are, so it has no link. */
-  agent?: 'reviewer';
-  /** Conversation identity survives independently of a reviewer or a retained worktree. */
-  developerTask?: PullRequestTaskLink | null;
+  next?: ReactNode;
+  /** Submits a review that has no comments waiting, such as an approval; with some waiting it is `next`. */
+  submit?: ReactNode;
 }) {
-  const workspaceId = usePullRequestWorkspace();
-  useAttentionVisit(pr === null || detail === null ? null : pullRequestItem(pr, 'updated', workspaceId ?? null));
-  const reviewChip = review === null ? null : reviewStatus(review);
-  const developerTask = review?.sourceTaskId == null ? suppliedDeveloperTask
-    : { workspaceId: review.workspaceId, taskId: review.sourceTaskId };
-  const developer = useTaskCardState(developerTask?.workspaceId ?? null, developerTask?.taskId ?? null);
-  // The developer task's pull requests: this one, the ones it started or mentions, and the ones linked to it by hand.
-  const related = useRelatedPullRequests(developerTask?.workspaceId, developerTask?.taskId);
-  const developerTone = developer?.label === 'Needs you' ? 'warn' : developer?.label === 'Running' ? 'running' : developer?.label === 'Failed' ? 'danger' : null;
-  const changesSelected = tab === 'files' || tab === 'changes';
-  const canReview = pr !== null && detail?.state?.toLowerCase() === 'open';
-  // A draft staged in Overview must also be sendable from the regular pane.
-  const reviewInBar = zoom !== undefined || tab === 'code'
-    || (tab === 'overview' && (pendingComments.length > 0 || pendingDraftCount(review?.draft ?? null) > 0 || !!review?.draft?.body.trim()));
-  const findings = review === null || reviewChip?.busy ? 0 : openFindings(review).filter(finding => finding.state === 'OPEN').length;
-  const head = useRef<HTMLElement>(null);
-  usePointTarget(head, pr === null ? null : { kind: 'pull', ref: pullRef(pr.repo, pr.number), label: `#${pr.number} ${detail?.title ?? pr.title}` });
-  // When this bar is the window's top right the Assistant's bar rests over its end (assistant.css), and a crowded bar asks it to rest as its
-  // mark. The title takes the bar's free width, so it narrows as the pane does and as links, chips or Submit review join the bar; what it
-  // would have beside the whole Assistant bar decides, whichever way that bar rests now.
-  const [narrow, setNarrow] = useState(false);
-  useLayoutEffect(() => {
-    const bar = head.current?.firstElementChild;
-    const title = bar?.querySelector('.tb-title-host');
-    if (bar == null || title == null) return;
-    const sized = new ResizeObserver(() => {
-      const style = getComputedStyle(bar);
-      const given = ASK_BAR_ROOM + (parseFloat(style.getPropertyValue('--ask-pills-width')) || 0) - (parseFloat(style.paddingRight) || 0);
-      const bounds = title.getBoundingClientRect();
-      // A wrapped action returns space to the title, making a crowded bar look wide again.
-      const wrapped = bar.lastElementChild !== null && bar.lastElementChild.getBoundingClientRect().top >= bounds.bottom;
-      setNarrow(wrapped || bounds.right - bar.getBoundingClientRect().left - given < TITLE_FITS);
-    });
-    sized.observe(bar);
-    sized.observe(title);
-    return () => sized.disconnect();
-  }, []);
-  return (
-    <header ref={head} className={`pull-detail__header pull-detail__header--bar${narrow ? ' is-narrow' : ''}`}>
-      <div className="tb-panel pull-detail__bar">
-        {pr !== null && <>
-          <RepoCrumb repo={pr.repo} label={pr.repo.split('/')[1]} size={16} radius={4} className="tb-repo" />
-          <span className="tb-slash" aria-hidden="true">/</span>
-          <TaskTitleMenu title={detail?.title ?? pr.title} suffix={`#${pr.number}`}
-            pin={{ key: pullRequestAttentionKey(pr), title: detail?.title ?? pr.title, reference: `${pr.repo} #${pr.number}`,
-              target: { kind: 'pull', repo: pr.repo, number: pr.number, workspaceId } }}
-            extra={[{ label: 'Open on GitHub', onSelect: () => { void window.bridge.openInAppBrowser(detail?.htmlUrl ?? pr.htmlUrl, undefined, true); } }]} />
-          {/* The kit's buttons set their display as !important, so a narrow bar hides the star through its box. */}
-          <span className="tb-star"><StarButton card={pullCard(pr, detail?.title ?? pr.title, workspaceId)} /></span>
-          {/* The title names this PR, so the switcher shows only where there is a task to switch within and link to. */}
-          {tab === 'overview' && developerTask != null && <RelatedPrSwitcher items={related.items} current={{ repo: pr.repo, number: pr.number }} ownRepo={pr.repo}
-            onLink={related.link} onUnlink={related.unlink} onPick={item => {
-              if (item.pullRequest !== null) {
-                if (!sameRelated(item, { repo: pr.repo, number: pr.number })) zoomReference({ kind: 'pull', repo: item.repo, number: item.pullRequest.number });
-              }
-              else if (item.task !== null) zoomReference({ kind: 'task', workspaceId: item.task.workspaceId, taskId: item.task.taskId });
-            }} />}
-          {/* Refresh and Open larger stay on every view, so the diff can be zoomed without going back to the overview. */}
-          <Button variant="ghost" size="icon-sm" className="tb-icon" type="button" title={refreshing ? 'Refreshing pull request…' : 'Refresh'} aria-label="Refresh pull request"
-            aria-busy={refreshing} disabled={refreshing} onClick={() => { void onRefresh(); }}>
-            <span className={`sh-spinner${refreshing ? ' is-spinning' : ''}`}><RefreshIcon /></span>
-          </Button>
-          {onZoom !== undefined && zoom === undefined && <Button variant="ghost" size="icon-sm" className="tb-icon" type="button" title="Open larger · Esc returns"
-            aria-label="Zoom pull request details" onClick={onZoom}><Maximize2 aria-hidden="true" /></Button>}
-        </>}
-        {(developerTask != null || (review !== null && agent !== 'reviewer')) && <span className="tb-sep" aria-hidden="true" />}
-        {developerTask != null && <button type="button" className="tb-link"
-          title={`Developer task${developer === null ? '' : ` · ${developer.reason ?? developer.label}`} · opens over this page`}
-          onClick={() => zoomReference({ kind: 'task', workspaceId: developerTask.workspaceId, taskId: developerTask.taskId })}>
-          <Bot aria-hidden="true" />Developer
-          {developer !== null && developerTone !== null && <span className={`pull-detail__review-chip is-${developerTone}`}>
-            {developer.spinning && <span className="agr-spinner" aria-hidden="true" />}{developer.label}
-          </span>}
-        </button>}
-        {review !== null && agent !== 'reviewer' && <button type="button" className="tb-link"
-          title={`Reviewer · ${reviewChip?.chip ?? reviewChip?.label ?? 'review'} · opens the review task`}
-          onClick={() => zoomReference({ kind: 'review', workspaceId: review.workspaceId, reviewId: review.id })}>
-          <SearchCheck aria-hidden="true" />Reviewer
-          {findings > 0 && <span className="tb-reviewer__count">{findings}</span>}
-          {reviewChip?.busy === true && <WorkStatus className="tb-status" status="running" label="Reviewing" />}
-        </button>}
-        <span className="tb-gap" />
-        {reviewInBar && canReview && detail !== null && <SubmitReviewButton className="sh-btn is-primary" pr={pr}
-          detail={detail} review={review} onReviewChange={onReviewChange} pendingComments={pendingComments} onReviewSubmitted={onReviewSubmitted} />}
-        {zoom
-          ? <ZoomActions {...zoom} label="pull request details" className="tb-icon" />
-          : onClose && <Button variant="ghost" size="icon-sm" className="tb-icon" type="button" title="Close (Esc)" aria-label="Close pull request details" onClick={onClose}>
-            <X aria-hidden="true" />
-          </Button>}
-      </div>
-      <PullRequestViews tab={tab} number={pr?.number} changes={pr === null ? 'changes' : 'files'} onTab={onTab}
-        codeDisabled={codeAvailable ? undefined : 'Watch this repository to explore its code'}>
-        {agentTab}
-      </PullRequestViews>
-      {changesSelected && <div className="tb-subrow pull-detail__changes-tools">
-        <div className="pull-detail__changes-toolbar" ref={onChangesToolbar} />
-        {!reviewInBar && canReview && detail !== null && <SubmitReviewButton className="sh-btn is-primary" pr={pr} detail={detail}
-          review={review} onReviewChange={onReviewChange} pendingComments={pendingComments} onReviewSubmitted={onReviewSubmitted} />}
-      </div>}
-    </header>
-  );
+  return <>
+    <PullRequestViews tab={tab} number={pr?.number} changes={pr === null ? 'changes' : 'files'} onTab={onTab} action={next}
+      codeDisabled={codeAvailable ? undefined : 'Watch this repository to explore its code'}>
+      {agentTab}
+    </PullRequestViews>
+    {(tab === 'files' || tab === 'changes') && <div className="tb-subrow pull-detail__changes-tools">
+      <div className="pull-detail__changes-toolbar" ref={onChangesToolbar} />
+      {submit}
+    </div>}
+  </>;
 }
 
-/** Submit review with the count of comments it would send, opening the review sheet over the page. */
-export function SubmitReviewButton({ pr, detail, review, onReviewChange, pendingComments, onReviewSubmitted, className }: {
+type ReviewSheetProps = {
   pr: PullRequestDto;
   detail: PullRequestDetailDto;
   review?: AgentReviewDto | null;
   onReviewChange?: (review: AgentReviewDto) => void;
   pendingComments: InlineReviewCommentDto[];
   onReviewSubmitted: (detail: PullRequestDetailDto, event: 'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES') => void;
-  className: string;
-}) {
-  const [open, setOpen] = useState(false);
-  useEffect(() => { setOpen(false); }, [detail.repo, detail.number]);
-  // Promoted findings are outgoing comments too, so the count the button shows covers both.
+};
+
+/** How many comments a review would send. Promoted findings are outgoing comments too, so the count covers both. */
+export function waitingComments(pendingComments: InlineReviewCommentDto[], review: AgentReviewDto | null | undefined): number {
   const savedIds = new Set(pendingComments.map(comment => comment.draftItemId));
   const saved = review?.draft;
-  const count = pendingComments.length + pendingDraftCount(saved == null ? null : { ...saved, items: saved.items.filter(item => !savedIds.has(item.id)) });
+  return pendingComments.length + pendingDraftCount(saved == null ? null : { ...saved, items: saved.items.filter(item => !savedIds.has(item.id)) });
+}
+
+/** Whether a review is ready to send: comments, or words already written for it. */
+export function reviewWaits(pendingComments: InlineReviewCommentDto[], review: AgentReviewDto | null | undefined): boolean {
+  return waitingComments(pendingComments, review) > 0 || !!review?.draft?.body.trim();
+}
+
+/** Submit review with the count of comments it would send, opening the review sheet over the page. Filled only while something waits. */
+export function SubmitReviewButton({ className, ...sheet }: ReviewSheetProps & { className?: string }) {
+  const { detail } = sheet;
+  const [open, setOpen] = useState(false);
+  useEffect(() => { setOpen(false); }, [detail.repo, detail.number]);
+  const count = waitingComments(sheet.pendingComments, sheet.review);
   return <>
-    <Button size="sm" className={className} type="button" onClick={() => setOpen(true)}
+    <Button size="sm" variant={reviewWaits(sheet.pendingComments, sheet.review) ? 'default' : 'outline'} className={className} type="button" onClick={() => setOpen(true)}
       aria-label={count === 0 ? 'Submit review' : `Submit review, ${count} pending review comment${count === 1 ? '' : 's'}`}>
       Submit review
       {count > 0 && <span className="pull-detail__review-count" aria-hidden="true">{count}</span>}
     </Button>
-    {open && <ReviewDialog pr={pr} detail={detail} review={review} onReviewChange={onReviewChange}
-      onClose={() => setOpen(false)} onReviewSubmitted={onReviewSubmitted} />}
+    {open && <ReviewDialog {...sheet} onClose={() => setOpen(false)} />}
   </>;
 }
 
@@ -1986,7 +1879,7 @@ function ReviewChoice({ checked, title, description, disabled = false, onChange 
 }
 
 function DetailBody({
-  tab, localReview, privateThreads, taskActions, conflictFix, toolbarTarget, defaultTreeOpen,
+  tab, localReview, privateThreads, onPrivateThreads, conflictFix, toolbarTarget, defaultTreeOpen,
   pr,
   detail,
   viewer,
@@ -2016,7 +1909,7 @@ function DetailBody({
   localReview?: LocalReviewThreads;
   /** The private threads of the conversation's host; absent when the pull request has none. */
   privateThreads?: PrivateThreadSource;
-  taskActions?: (more: MoreChoice[]) => ReactNode;
+  onPrivateThreads?: (choice: PrivateThreadsChoice | null) => void;
   conflictFix?: ComponentProps<typeof PullOverview>['conflictFix'];
   pr: PullRequestDto;
   detail: PullRequestDetailDto;
@@ -2076,7 +1969,7 @@ function DetailBody({
   return <div className="pull-detail__body pull-detail__body--overview"><PullConversation
     source={privateThreads}
     mergeVerdict={review?.mergeVerdict}
-    taskActions={taskActions}
+    onPrivateThreads={onPrivateThreads}
     conflictFix={conflictFix}
     localReview={localReview}
     key={pr.id}
@@ -2093,7 +1986,7 @@ function DetailBody({
 /** The conversation and its private threads, whose view state the key resets for each pull request. */
 function PullConversation({ source, ...overview }: { source?: PrivateThreadSource } & Omit<ComponentProps<typeof PullOverview>, 'privateThreads'>) {
   const privateThreads = usePrivateThreads(source, String(overview.pr.id));
-  return <PullOverview {...overview} numberInHeader privateThreads={privateThreads} />;
+  return <PullOverview {...overview} privateThreads={privateThreads} />;
 }
 
 export function RefreshIcon() {

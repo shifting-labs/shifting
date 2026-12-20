@@ -1,0 +1,92 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+/* The one header over a pull request, its task, or both: a title, a line of facts, and the controls that stay put while a side folds. They
+   sit on the window's own row, level with the Assistant and the window's buttons. */
+.work-head { position: relative; z-index: 6; flex: none; min-width: 0; box-sizing: border-box; padding: var(--space-1) var(--space-4) var(--space-2) var(--space-6); background: var(--background); color: var(--foreground); }
+.work-head__row { display: flex; min-width: 0; align-items: flex-start; gap: var(--space-4); }
+.work-head__title { flex: 1; min-width: 0; margin: var(--space-0-5) 0; font-size: var(--font-size-h4); font-weight: var(--font-weight-semibold); line-height: 28px; letter-spacing: -0.02em; overflow-wrap: anywhere; text-wrap: pretty; user-select: text; }
+.work-head__title.is-provisional { color: var(--muted-foreground); }
+.work-head__number { color: var(--muted-foreground); font-weight: var(--font-weight-regular); white-space: nowrap; }
+.work-head__rename { flex: 1; min-width: 80px; height: 32px; box-sizing: border-box; padding: 0 var(--space-2); border: 1px solid var(--input); border-radius: var(--control-radius); background: var(--background); color: var(--foreground); font: var(--control-font); }
+.work-head .pr-title-editor { flex: 1; }
+.work-head__tools { display: flex; flex: none; height: 32px; align-items: center; gap: var(--space-1); }
+:root .work-head__tools [data-slot="button"] { width: 32px; height: 32px; color: var(--muted-foreground); }
+:root .work-head__tools [data-slot="button"]:is(:hover, [aria-pressed="true"], [aria-expanded="true"]) { color: var(--foreground); }
+:root .work-head__tools .star-button.is-starred { color: var(--warning); }
+.work-head__panes { display: flex; gap: var(--space-0-5); margin-right: var(--space-1); }
+.work-head__pane { position: relative; display: flex; }
+:root .work-head__panes [data-slot="button"][aria-pressed="true"] { background: var(--selection-fill); }
+.work-head__panes [data-slot="button"][aria-disabled="true"] { cursor: default; }
+:root .work-head__status { position: absolute; pointer-events: none; top: var(--space-0-5); right: var(--space-0-5); width: auto; height: auto; border-radius: var(--radius-full); background: var(--background); }
+.work-head__status svg { width: 10px; height: 10px; }
+.work-head__facts { display: flex; min-width: 0; min-height: 24px; align-items: center; gap: var(--space-3); margin-top: var(--space-1); color: var(--muted-foreground); font-size: var(--ui-font-size); line-height: 20px; white-space: nowrap; }
+.work-head__facts > * { flex: none; }
+/* Scrolled, or with two sides to share the window: one line of title. */
+.work-head.is-compact { padding-bottom: var(--space-1-5); border-bottom: var(--divider-width) solid var(--border); }
+.work-head.is-compact .work-head__title { display: flex; margin: var(--space-1) 0 0; font-size: 15px; line-height: 24px; letter-spacing: -0.01em; white-space: nowrap; }
+/* The number outlives a cut title. */
+.work-head.is-compact .work-head__title > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.work-head.is-compact .work-head__number { flex: none; white-space: pre; }
+.work-head.is-compact .work-head__facts { margin-top: 0; font-size: var(--font-size-sm); }
+/* The tabs under a pull request's own page draw the rule. */
+.pull-detail > .work-head.is-compact { border-bottom: 0; }
+/* A related pull request's header takes the place of the task's own. */
+.work-head-slot { display: contents; }
+.work-head-slot:not(:empty) + .work-head { display: none; }
+
+.work-fact { display: inline-flex; min-width: 0; align-items: center; gap: var(--space-1-5); color: inherit; font: inherit; }
+.work-fact > svg { flex: none; width: 14px; height: 14px; }
+.work-fact strong { font-weight: var(--font-weight-regular); }
+button.work-fact { padding: 0; border: 0; background: none; cursor: pointer; }
+:is(button.work-fact, .work-fact__copy):hover { color: var(--foreground); }
+/* The branches, then the repository, then the author give way; a branch is cut at its start, so its distinctive end stays. */
+.work-head__facts > .work-fact--author { flex-shrink: 0.1; }
+.work-fact--author .user-avatar-trigger { flex-shrink: 1; min-width: 0; }
+.work-fact--author .user-avatar-trigger > :last-child { overflow: hidden; text-overflow: ellipsis; }
+.work-head__facts > .work-fact--repo { flex: 0 2 auto; max-width: 240px; }
+.work-fact--repo > span { overflow: hidden; text-overflow: ellipsis; }
+.work-head__facts > .work-fact--branches { flex: 0 20 auto; max-width: 420px; }
+.work-fact--branches code { display: block; overflow: hidden; color: var(--foreground); font-family: var(--font-mono); font-size: var(--font-size-sm); text-overflow: ellipsis; }
+.work-fact__copy { display: inline-flex; min-width: 0; align-items: center; gap: var(--space-1); padding: 0; border: 0; background: none; color: inherit; cursor: copy; }
+.work-fact__copy code { direction: rtl; }
+.work-fact__copy:hover code { text-decoration: underline; }
+.work-fact__copy > svg { flex: none; width: 14px; height: 14px; color: var(--success-text); }
+.work-head :is(.work-fact, .work-fact__copy, .work-live, .rel-chip):focus-visible { border-radius: var(--radius-sm); outline: 2px solid var(--ring); outline-offset: 1px; }
+
+/* What a run is using, at the line's end, and only while it runs. */
+.work-live-host { position: relative; display: flex; }
+.work-head__facts > :is(.work-live-host, .work-live) { margin-left: auto; }
+.work-live { display: inline-flex; height: 24px; align-items: center; gap: var(--space-3); margin-right: calc(-1 * var(--space-2)); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-sm); background: none; color: var(--foreground); font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
+.work-live:disabled { cursor: default; }
+.work-live:is(:hover:not(:disabled), [aria-expanded="true"]) { background: var(--accent); }
+.work-live > span { display: inline-flex; align-items: center; gap: var(--space-1); }
+.work-live svg { flex: none; width: 14px; height: 14px; color: var(--muted-foreground); }
+.work-live__spin { animation: sh-spin 1.4s linear infinite; }
+.work-live.is-waiting { gap: var(--space-1); color: var(--warning-text); }
+.work-live.is-waiting svg { color: inherit; }
+.work-live-pop { position: absolute; top: calc(100% + var(--space-1)); right: calc(-1 * var(--space-2)); z-index: 20; width: 248px; box-sizing: border-box; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--popover); box-shadow: var(--shadow-md); color: var(--foreground); font-size: var(--ui-font-size); }
+.work-live-pop dl { display: grid; gap: var(--space-1); margin: 0; }
+.work-live-pop dl > div { display: flex; justify-content: space-between; gap: var(--space-4); }
+.work-live-pop dt { color: var(--muted-foreground); }
+.work-live-pop dd { margin: 0; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .work-live__spin { animation: none; } }
+
+/* A narrow header keeps its state, author, relation and run; the branches go first, then the repository's name. */
+.work-head__facts { container-type: inline-size; }
+@container (max-width: 680px) { .work-fact--branches > :is(code, svg) { display: none; } }
+@container (max-width: 560px) { .work-head__facts > .work-fact--branches { display: none; } }
+@container (max-width: 460px) { .work-fact--repo > span { display: none; } }
+/* A run's numbers take the room of the input's name, then of the checks, which the page below still shows. */
+@container (max-width: 640px) { .work-head__facts:has(.work-live) .rel-chip__name { display: none; } }
+@container (max-width: 520px) { .work-head__facts:has(.work-live) > .pr-counts { display: none; } }

@@ -130,7 +130,7 @@ export async function run(): Promise<string[]> {
   };
   try {
     flushSync(() => root.render(<PullsScreen initialPr={{ repo: review.repo, number: review.number }} initialReviewId={review.id}
-      repositoryScope={{ workspaceId: review.workspaceId, repository: review.repo }} reviewWorkspace={{ onBack: () => {} }} />));
+      repositoryScope={{ workspaceId: review.workspaceId, repository: review.repo }} reviewWorkspace={{}} />));
     for (let attempt = 0; attempt < 20 && host.querySelectorAll('.agt-instruction').length < 8; attempt++) await settle();
     const conversation = host.querySelector<HTMLElement>('.agr-workspace-conversation');
     const pane = host.querySelector<HTMLElement>('.pull-detail');
@@ -235,13 +235,12 @@ export async function run(): Promise<string[]> {
     assert(toggle.getAttribute('aria-expanded') === 'true' && replyCard.querySelector('.agt-instruction__prompt > pre')?.textContent === internal,
       'The separate disclosure must expose the exact sent prompt');
     results.push('Repeated clicks, older-run identity and sent-prompt disclosure work');
-    const chip = conversation.querySelector<HTMLButtonElement>('.agt-pr-chip');
-    assert(chip !== null && chip.textContent?.includes(`#${review.number}`) === true && chip.getAttribute('aria-pressed') === 'false',
-      'The reviewer conversation must name its pull request above the composer, unpressed while another view shows');
-    chip.click(); await settle();
-    assert(chip.getAttribute('aria-pressed') === 'true' && pane.querySelector('[role="tab"][aria-label^="Pull request"]')?.getAttribute('aria-selected') === 'true',
-      'The pull request chip must show the pull request in the panel');
-    results.push('The pull request chip above the composer opens the pull request');
+    const head = fixtureElement<HTMLElement>('.work-head', host, 'One header must name the pull request over both sides');
+    assert(head.querySelector('.work-head__number')?.textContent === ` #${review.number}` && head.getBoundingClientRect().bottom <= conversation.getBoundingClientRect().top,
+      'The header names the pull request above the conversation and the pull request');
+    fixtureElement<HTMLButtonElement>('[aria-label="Hide the pull request"]', head, 'The header folds the pull request').click(); await settle();
+    assert(pane.isConnected === false && conversation.offsetWidth === head.offsetWidth, 'Folding the pull request gives the conversation the page');
+    results.push('One header names the pull request and folds it away');
     return results;
   }
   finally { dispose(); Object.assign(window, { bridge: previous }); }

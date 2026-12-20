@@ -55,3 +55,9 @@ export function openFromWorkList(target: ZoomedReference): void {
   else if (readWorkListOpening() === 'page' && target.kind !== 'jira') window.dispatchEvent(new CustomEvent<PageTarget>(OPEN_AS_PAGE, { detail: target }));
   else zoomReference(target);
 }
+
+/** A pull request's page and its task's stand in for each other, so folding one side open reads as the same page. A card opens a card over it. */
+export function openInPlace(target: PageTarget, asPage: boolean): void {
+  if (asPage) window.dispatchEvent(new CustomEvent<PageTarget>(OPEN_AS_PAGE, { detail: target }));
+  else zoomReference(target);
+}

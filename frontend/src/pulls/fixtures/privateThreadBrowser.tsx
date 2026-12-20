@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import { timelineActivity, timelineComment, prDetail } from './pullRequest';
@@ -25,7 +26,8 @@ import { useTaskDiscussions, type DiscussionBridgePort } from '../../agents/disc
 import { SUMMARY_REQUEST, type AskCommentDiscussionRequest, type CommentTalkQuery, type TaskDiscussionDto } from '../../agents/discussions/contracts';
 import type { Bridge } from '../../types';
 import type { FixableComment } from '../../agents/taskFix';
-import { element as fixtureElement, assert, changeInput, settle, until } from '../../fixtures/harness';
+import { assert, changeInput, closeMenu, element as fixtureElement, headerChoice, settle, until } from '../../fixtures/harness';
+import PullRequestHeader, { type PrivateThreadsChoice } from '../PullRequestHeader';
 import { reviewFixture } from '../agent-review/fixtures/review';
 import { remotePullRequest } from '../model';
 import { errorMessage } from '../../errorMessage';
@@ -54,13 +56,16 @@ const fixes: FixableComment[] = [];
 function Harness({ bridge, both = false }: { bridge: DiscussionBridgePort; both?: boolean }) {
   const discussions = useTaskDiscussions({ taskId: 'task-1', workspaceId: 'workspace-1' }, { bridge });
   refresh = discussions.refresh;
-  return (
+  const [threads, setThreads] = useState<PrivateThreadsChoice | null>(null);
+  return (<>
+    <PullRequestHeader pr={pr} detail={detail} compact={false} task={null} related={{ items: [] }} onPickRelated={() => {}} threads={threads} refreshing={false}
+      onRefresh={async () => {}} onDetailUpdate={() => {}} />
     <div className="pull-detail__body" style={{ height: 880 }}>
       <TaskPullRequestView pr={pr} workspaceId="workspace-1" detail={detail} loading={false} error={null}
-        onRefresh={async () => {}} onDetailUpdate={() => {}} onDetailChange={() => {}}
+        onRefresh={async () => {}} onDetailUpdate={() => {}} onDetailChange={() => {}} onPrivateThreads={setThreads}
         privateThreads={{ ...privateThreadSource(discussions, pr), ...both ? { agent: 'DEVELOPER' as const, taskId: 'task-1' } : {}, fix: async comment => { fixes.push(comment); return 'sent'; } }} />
     </div>
-  );
+  </>);
 }
 
 function button(host: ParentNode, text: string): HTMLButtonElement {
@@ -188,51 +193,42 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       assert(chip()?.textContent === 'Local · 1 reply', `The chip reads "${chip()?.textContent ?? ''}"`);
     });
 
-    await step('The branch-row icon hides and shows private threads, closing the forward card', async () => {
-      const toggle = host.querySelector<HTMLButtonElement>('.pr-overview__actions > .pr-private-toggle');
-      assert(toggle !== null, 'The private threads toggle must sit with the title\'s actions');
-      assert(toggle.parentElement?.firstElementChild === toggle, 'The toggle must start the title\'s actions');
-      host.style.width = '640px';
+    await step('The header keeps a long branch inside its line', async () => {
+      const facts = fixtureElement<HTMLElement>('.work-head__facts', host, 'The header\'s facts are missing');
+      const branch = fixtureElement<HTMLElement>('.work-fact__copy code', host, 'The head branch is missing');
       try {
-        await settle();
-        const title = fixtureElement<HTMLElement>('.pr-overview__title h1', host, 'The title is missing');
-        const branch = fixtureElement<HTMLElement>('.pr-overview__head code', host, 'The head branch is missing');
-        // In a narrow pane the actions take their own line under the title, still above the state line.
-        const toggleTop = toggle.getBoundingClientRect().top;
-        const stateTop = fixtureElement<HTMLElement>('.pr-overview__state', host, 'The state line is missing').getBoundingClientRect().top;
-        assert(toggleTop >= title.getBoundingClientRect().top && toggleTop < stateTop,
-          `The toggle must stay with the title's actions, above the state line (${toggleTop} vs ${title.getBoundingClientRect().top}–${stateTop})`);
-        assert(branch.scrollWidth > branch.clientWidth, `The long head branch must overflow its available width (${branch.scrollWidth} vs ${branch.clientWidth})`);
-        for (const width of [560, 760, 860, 1100]) {
+        for (const width of [640, 760, 860, 1100]) {
           host.style.width = `${width}px`;
           await settle();
-          const row = fixtureElement<HTMLElement>('.pr-overview__state', host, 'The state line is missing').getBoundingClientRect();
-          const copy = fixtureElement<HTMLElement>('.pr-overview__head button', host, 'The head branch copy button is missing').getBoundingClientRect();
-          assert(copy.right <= row.right + 1 && copy.left >= branch.getBoundingClientRect().right - 1,
-            `A long head branch must stay inside its row at ${width}px (${branch.getBoundingClientRect().right}, ${copy.right} vs ${row.right})`);
+          assert(branch.getBoundingClientRect().right <= facts.getBoundingClientRect().right + 1 && facts.scrollWidth <= facts.clientWidth + 1,
+            `A long head branch must stay inside its line at ${width}px (${branch.getBoundingClientRect().right} vs ${facts.getBoundingClientRect().right})`);
         }
+        host.style.width = '640px';
+        await settle();
+        assert(branch.scrollWidth > branch.clientWidth, `The long head branch must be cut to its available width (${branch.scrollWidth} vs ${branch.clientWidth})`);
       }
       finally { host.style.width = ''; }
-      assert(host.querySelector('.pr-private-strip') === null && toggle.textContent === '', 'The old text toolbar must be absent');
-      assert(toggle.getAttribute('aria-label') === 'Private threads' && toggle.getAttribute('aria-pressed') === 'true' && toggle.getAttribute('title') === 'Hide private threads', 'The toggle must start on');
+    });
+
+    await step('The header\'s menu hides and shows private threads, closing the forward card', async () => {
+      const toggle = async (label: string) => { (await headerChoice(label, host)).click(); await settle(); };
       chip()?.click();
       await settle();
       assert(host.querySelector('.pr-private-forward') !== null, 'The thread must open before hiding');
-      toggle.click();
+      await toggle('Hide private threads');
+      const show = await headerChoice('Show private threads', host);
+      assert(chip()?.textContent === 'Private thread hidden' && show.querySelector('.atn-menu__hint')?.textContent === '1 hidden'
+        && host.querySelector('.pr-private-tab') === null && host.querySelector('.pr-private-forward') === null, 'Hiding must close the thread and leave its hidden marker');
+      show.click();
       await settle();
-      assert(chip()?.textContent === 'Private thread hidden' && toggle.getAttribute('title') === 'Show private threads (1 hidden)'
-        && toggle.getAttribute('aria-pressed') === 'false' && host.querySelector('.pr-private-tab') === null
-        && host.querySelector('.pr-private-forward') === null, 'Hiding must close the thread and leave its hidden marker');
-      toggle.click();
-      await settle();
-      assert(host.querySelector('.pr-private-tab') !== null && toggle.getAttribute('aria-pressed') === 'true',
-        'The toggle must show the threads again');
-      toggle.click();
-      await settle();
+      assert(host.querySelector('.pr-private-tab') !== null, 'The menu must show the threads again');
+      await toggle('Hide private threads');
       chip()?.click();
       await settle();
-      assert(host.querySelector('.pr-private-tab') !== null && toggle.getAttribute('aria-pressed') === 'true',
-        'The hidden marker must also show the threads again');
+      assert(host.querySelector('.pr-private-tab') !== null, 'The hidden marker must also show the threads again');
+      await headerChoice('Hide private threads', host);
+      closeMenu();
+      await settle();
     });
 
     await step('Draft with agent fills the reply editor with a mention and posts nothing', async () => {

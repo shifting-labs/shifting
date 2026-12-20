@@ -117,7 +117,7 @@ async function exercise(surface: 'task' | 'review') {
   try {
     const mounted = performance.now();
     flushSync(() => root.render(surface === 'task'
-      ? <AgentTaskScreen workspaceId="workspace-1" taskId={TASK_ID} bridge={bridge} onBack={() => {}} /> : <Review />));
+      ? <AgentTaskScreen workspaceId="workspace-1" taskId={TASK_ID} bridge={bridge} /> : <Review />));
     await until(() => host.textContent?.includes('History result history-99') === true, 'The large history must load');
     const coldMountMs = round(performance.now() - mounted);
     assert(reads === 3 && readEvents === 3000, 'Mount must read only the bounded recent window');

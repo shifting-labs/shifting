@@ -181,7 +181,7 @@ export async function run() {
     draft.querySelector<HTMLButtonElement>('.linked-card__pr')?.click();
     [...draft.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Open task')?.click();
     assert(JSON.stringify(zooms) === JSON.stringify([{ kind: 'pull', repo: 'query-engine/query-engine', number: 48210, workspaceId: 'upstream' },
-      { kind: 'task', workspaceId: 'upstream', taskId: 'upstream', from: 'Investigate Iceberg upgrade' }]), 'PR and task open over the current task');
+      { kind: 'task', workspaceId: 'upstream', taskId: 'upstream' }]), 'PR and task open over the current task');
 
     const merged = card(view.host, '#48001');
     assert(merged.classList.contains('is-merged') && merged.textContent?.includes('Merged') === true && merged.querySelector('.fold-text') === null, 'Merged work is one line');
@@ -224,7 +224,7 @@ export async function run() {
     const links = [...row.querySelectorAll<HTMLButtonElement>('.agt-instruction__link')];
     assert(links.map(link => link.textContent).join('|') === 'Investigate Iceberg upgrade|#912', 'Links back to the starting task and its PR');
     links.forEach(link => link.click());
-    assert(JSON.stringify(zooms) === JSON.stringify([{ kind: 'task', workspaceId: 'repository', taskId: 'source', from: 'Check API behavior' },
+    assert(JSON.stringify(zooms) === JSON.stringify([{ kind: 'task', workspaceId: 'repository', taskId: 'source' },
       { kind: 'pull', repo: 'owner/repository', number: 912, workspaceId: 'repository' }]), 'Links open over the task instead of leaving it');
     assert(row.querySelector<HTMLElement>('.agt-instruction__content')?.hidden === true, 'A link does not unfold the prompt');
     row.querySelector<HTMLButtonElement>('.agt-instruction__toggle')?.click(); await settle();

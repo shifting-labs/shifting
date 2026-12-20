@@ -50,7 +50,7 @@ it.each([
   ['looks up exact PR numbers and shows newly discovered PRs without repeating list reads',
     'runListSearch()', 'newly discovered PRs', {}],
   ['has the Assistant bar rest as its mark over a narrow details pane and leaves a wide one room for it',
-    'runAskBarRoom()', 'makes room for the Assistant bar', { width: 1450, height: 800 }],
+    'runAskBarRoom()', 'makes room for the Assistant', { width: 1450, height: 800 }],
   ['keeps the list CI badge in sync with full detail refreshes',
     'runCheckStatusSync()', 'List and detail check status stay in sync across full refreshes', {}],
 ] as const)('%s', async (_name, scenario, expected, viewport) => {

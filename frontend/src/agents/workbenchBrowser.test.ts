@@ -62,9 +62,8 @@ it('opens Discussions from the conversation as a tab that closes in Chromium', a
 }, deadline(30_000));
 
 it.each([
-  ["opens a pull request's developer and reviewer over each other", ''],
-  ['keeps a PR-only reviewer reachable from its developer conversation', 'true'],
-  ['opens the developer over the review from a utility view', 'false, true'],
+  ["opens a task's review over it and folds either side", ''],
+  ['keeps a PR-only review reachable from its development task', 'true'],
 ])('%s in Chromium', async (_name, args) => {
   const result = await fixture.run<string>({
     body: `const results = await window.webContents.executeJavaScript('WorkbenchTests.agentSwitch(${args})');` });

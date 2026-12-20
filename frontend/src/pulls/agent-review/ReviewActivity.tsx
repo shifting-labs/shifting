@@ -46,7 +46,7 @@ export type ReviewConversationPanel = {
 /** Review owns its scoped actions; Tasks owns the shared conversation presentation. */
 export default function ReviewActivity({
   review, events, turns, models, providers, onSelectModel, pendingApprovals, now, composer, busy,
-  localReview, findingCard, onOpenReview, conversationPanel, composerContext, pendingMessage = null,
+  localReview, findingCard, onOpenReview, conversationPanel, pendingMessage = null,
   connection = 'open', history = EMPTY_HISTORY, lastSequence = events.at(-1)?.sequence ?? 0,
   reviewSequence = lastSequence,
   onCompose, onSend, onSteer, onQueue, onStop, onDecide, onRemoveQueued, onSteerQueued, onResumeQueue,
@@ -58,7 +58,6 @@ export default function ReviewActivity({
   onOpenReview?: (target: ReviewRequestTarget) => void;
   conversationPanel?: ReviewConversationPanel;
   /** What the conversation is about, shown above the composer the way a development task shows its pull request. */
-  composerContext?: ReactNode;
   events: AgentEventEnvelope[];
   pendingMessage?: PendingMessage | null;
   turns: Record<string, AgentTurnDto>;
@@ -192,10 +191,9 @@ export default function ReviewActivity({
       {recovery && <div className="agt-notice" role="status">
         Recovery required. The last turn ended, but runtime cleanup is unverified. New messages wait until cleanup is verified.
       </div>}
-      {(plan.length > 0 || composerContext !== undefined) && <div className="agt-auto-row">
-        {plan.length > 0 && <PlanButton key={planTurnId} steps={plan} repository={review.repo}
-          state={running ? waiting ? 'waiting' : 'running' : recovery || latestTurn?.state === 'FAILED' ? 'failed' : 'still'} />}
-        {composerContext}
+      {plan.length > 0 && <div className="agt-auto-row">
+        <PlanButton key={planTurnId} steps={plan} repository={review.repo}
+          state={running ? waiting ? 'waiting' : 'running' : recovery || latestTurn?.state === 'FAILED' ? 'failed' : 'still'} />
       </div>}
       {review.state !== 'CLOSED' && !recovery && (
         <ConversationComposer

@@ -456,6 +456,8 @@
   animation: atn-pop 100ms ease-out;
 }
 
+.atn-menu__section { padding: var(--space-1-5) var(--space-2) var(--space-1); color: var(--muted-foreground); font-size: var(--font-size-sm); }
+.atn-menu__section:not(:first-child) { margin-top: var(--space-1); border-top: 1px solid var(--border); }
 .atn-menu__item {
   display: flex;
   width: 100%;

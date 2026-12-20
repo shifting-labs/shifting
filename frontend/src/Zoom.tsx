@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Maximize2, Minimize2, X } from 'lucide-react';
 import './css/zoom.css';
 
@@ -28,6 +28,25 @@ export const LayerCovered = createContext(false);
  * full-screen toggle, and Escape leaves it alone, as it leaves any page.
  */
 export const ZoomAsPage = createContext(false);
+
+/** The window's Back is about to leave the page a work-list row opened. A listener that prevents it runs the event's `detail` itself. */
+export const LEAVE_PAGE = 'shifting:leave-page';
+
+/** Asks before Back drops unsaved work; `leave` runs what it is given at once when there is none. */
+export function useLeavePage(leave: (act: () => void) => void): void {
+  const page = useContext(ZoomAsPage);
+  const latest = useRef(leave);
+  latest.current = leave;
+  useEffect(() => {
+    if (!page) return;
+    const listen = (event: Event) => {
+      event.preventDefault();
+      latest.current((event as CustomEvent<() => void>).detail);
+    };
+    window.addEventListener(LEAVE_PAGE, listen);
+    return () => window.removeEventListener(LEAVE_PAGE, listen);
+  }, [page]);
+}
 
 export type ZoomControls = {
   full: boolean;

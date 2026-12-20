@@ -91,7 +91,7 @@ export const NO_PULL_REQUEST_CHANGES: TaskPullRequestChanges = {
  * reads and leaves navigation alone, so opening a task's pull request never leaves the task.
  */
 export function TaskPullRequestView({
-  pr, workspaceId, detail, loading, error, onRefresh, onDetailUpdate, onDetailChange, localReview, privateThreads: source, conflictFix,
+  pr, workspaceId, detail, loading, error, onRefresh, onDetailUpdate, onDetailChange, localReview, privateThreads: source, onPrivateThreads, conflictFix,
 }: {
   pr: PullRequestDto;
   /** The development task this panel belongs to, which a request to fix conflicts goes to. */
@@ -99,6 +99,7 @@ export function TaskPullRequestView({
   localReview?: LocalReviewThreads;
   /** The task's private threads on this pull request's comments. */
   privateThreads?: PrivateThreadSource;
+  onPrivateThreads?: ComponentProps<typeof PullOverview>['onPrivateThreads'];
   workspaceId?: string;
   detail: PullRequestDetailDto | null;
   loading: boolean;
@@ -121,6 +122,7 @@ export function TaskPullRequestView({
       <PullOverview
         localReview={localReview}
         privateThreads={privateThreads}
+        onPrivateThreads={onPrivateThreads}
         pr={pr}
         detail={detail}
         contributorsWorkspaceId={workspaceId}

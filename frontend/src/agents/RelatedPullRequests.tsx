@@ -11,32 +11,33 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Button } from '@shifting/ui/slate';
-import { ChevronDown, GitPullRequest, Plus, X } from 'lucide-react';
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Button, WORK_INPUT_ICONS, type WorkLineageNode } from '@shifting/ui/slate';
+import { ArrowRight, AtSign, ChevronDown, CircleDot, CornerDownRight, GitPullRequest, Link2, ListChecks, Plus, X, type LucideIcon } from 'lucide-react';
+import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { LayerCovered } from '../Zoom';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
-import type { PullRequestDto, RelatedPullRequestDto } from '../types';
-import { CheckCounts, PrStateChip } from '../pulls/PrChips';
+import type { PullRequestDetailDto, PullRequestDto, RelatedPullRequestDto } from '../types';
+import { CheckCounts } from '../pulls/PrChips';
 import PullOverview from '../pulls/PullOverview';
+import { PullRequestStateIcon } from '../pulls/PullRequestStateIcon';
 import { usePullRequestWorkspace } from '../pulls/PullRequestWorkspace';
-import { usePullRequestDetail } from '../pulls/usePullRequestDetail';
+import { usePullRequestDetail, type PullRequestDetailSource } from '../pulls/usePullRequestDetail';
 import PullSearchBar from '../pulls/PullSearchBar';
 import { parsePullSearch, pullRequestMatchesSearch, remotePullRequest } from '../pulls/model';
 import { errorMessage } from '../errorMessage';
 import { DirectionChip } from './LinkedWorkspaceWork';
-import RepoAvatar from '../RepoAvatar';
 import '../css/related-prs.css';
 
 export type RelatedKey = { repo: string; number: number };
 
-const GROUPS: { relation: RelatedPullRequestDto['relation']; label: string; collapsible?: boolean }[] = [
-  { relation: 'THIS', label: 'This task' },
-  { relation: 'STARTED_FROM_HERE', label: 'Started from here' },
-  { relation: 'STARTED_THIS', label: 'Started this task' },
-  { relation: 'MENTIONED', label: 'Mentioned', collapsible: true },
-  { relation: 'LINKED', label: 'Linked by you' },
+const GROUPS: { relation: RelatedPullRequestDto['relation']; label: string; icon: LucideIcon; collapsible?: boolean }[] = [
+  { relation: 'THIS', label: 'Pull requests', icon: GitPullRequest },
+  { relation: 'STARTED_FROM_HERE', label: 'Started from here', icon: CornerDownRight },
+  { relation: 'STARTED_THIS', label: 'Started this task', icon: ListChecks },
+  { relation: 'MENTIONED', label: 'Mentioned', icon: AtSign, collapsible: true },
+  { relation: 'LINKED', label: 'Linked by you', icon: Link2 },
 ];
+const inputIcon = (kind: WorkLineageNode['kind']): LucideIcon => WORK_INPUT_ICONS[kind] ?? CircleDot;
 const RELATION_LINES: Record<RelatedPullRequestDto['relation'], string> = {
   THIS: '', STARTED_FROM_HERE: 'Started from here', STARTED_THIS: 'Started this task', MENTIONED: 'Mentioned in this task', LINKED: 'Linked by you',
 };
@@ -80,12 +81,22 @@ export function useRelatedPullRequests(workspaceId?: string, taskId?: string): {
   };
 }
 
-/** The grouped list: each row names its repository, number, state and checks; empty groups hide. */
-export function RelatedPrList({ items, current, ownRepo, onPick, onLink, onUnlink }: {
+/** One step of where the work came from or what it made, each hanging under the one before it. */
+function RelGroup({ label, icon: Icon, children }: { label: string; icon: LucideIcon; children: ReactNode }) {
+  return <div className="rel-group" role="group" aria-label={label}>
+    <span className="rel-group__node"><Icon aria-hidden="true" /></span>
+    <div className="rel-group__body"><div className="rel-group__head">{label}</div>{children}</div>
+  </div>;
+}
+
+/** The grouped list, a line for each pull request: its state, number, title and checks. Empty groups hide. */
+export function RelatedPrList({ items, current, ownRepo, lead, onPick, onLink, onUnlink }: {
   items: RelatedPullRequestDto[];
   /** This task's repository, which a direction is seen from. */
   ownRepo: string;
   current: RelatedKey | null;
+  /** What comes before the pull requests: what started the work, and its task. */
+  lead?: ReactNode;
   onPick: (item: RelatedPullRequestDto) => void;
   /** Links a pull request by URL or owner/repo#123; without it the list offers no linking. */
   onLink?: (repo: string, number: number) => Promise<void>;
@@ -93,7 +104,7 @@ export function RelatedPrList({ items, current, ownRepo, onPick, onLink, onUnlin
 }): React.JSX.Element {
   const [more, setMore] = useState(false);
   const move = (event: KeyboardEvent<HTMLElement>, item: RelatedPullRequestDto) => {
-    const options = [...(event.currentTarget.closest('[role="listbox"]')?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
+    const options = [...(event.currentTarget.closest('.rel-list')?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
     const index = options.indexOf(event.currentTarget);
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
@@ -101,90 +112,95 @@ export function RelatedPrList({ items, current, ownRepo, onPick, onLink, onUnlin
     }
     if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onPick(item); }
   };
-  return <div className="rel-list" role="listbox" aria-label="Pull requests around this task">
+  return <div className="rel-list">
+    {lead}
     {GROUPS.map(group => {
       const rows = items.filter(item => item.relation === group.relation);
       const extra = group.relation === 'LINKED' && onLink !== undefined ? <LinkPrInput items={items} onLink={onLink} /> : undefined;
       if (rows.length === 0 && extra === undefined) return null;
       const folded = group.collapsible === true && !more && rows.length > 3;
-      return <div key={group.relation} className="rel-group">
-        <div className="rel-group__head"><span>{group.label}</span>{rows.length > 0 && <span>{rows.length}</span>}</div>
-        {(folded ? rows.slice(0, 2) : rows).map(item => {
-          const [owner, repo] = item.repo.split('/');
-          const name = repo ?? item.repo;
+      return <RelGroup key={group.relation} label={group.label} icon={group.icon}>
+        {rows.length > 0 && <div role="listbox" aria-label={group.label}>{(folded ? rows.slice(0, 2) : rows).map(item => {
           const selected = sameRelated(item, current);
           const live = item.pullRequest === null && item.task !== null && LIVE.has(item.task.state);
+          const title = item.pullRequest?.title ?? item.task?.title ?? 'No pull request yet';
           return <div key={`${item.relation}:${item.repo}:${item.pullRequest?.number ?? item.task?.taskId}`} role="option" aria-selected={selected} tabIndex={0}
             className={`rel-row${selected ? ' is-current' : ''}`} onClick={() => onPick(item)} onKeyDown={event => move(event, item)}>
-            <div className="rel-row__line">
-              <RepoAvatar owner={owner} repo={name} size={14} radius={3} />
-              <span className="rel-row__repo" title={item.repo}>{name}</span>
-              {item.pullRequest !== null && <span className="rel-row__num">#{item.pullRequest.number}</span>}
-              {item.direction !== null && <DirectionChip direction={item.direction} repository={item.repo} from={ownRepo} />}
-              <span className="rel-row__gap" />
-              {item.pullRequest !== null ? <PrStateChip state={item.pullRequest.state} draft={item.pullRequest.draft} />
-                : live && <span className="rel-row__live"><i aria-hidden="true" />{item.task?.state === 'NEEDS_YOU' ? 'Needs you' : 'Running'}</span>}
-              {item.relation === 'LINKED' && onUnlink !== undefined && <button type="button" className="rel-unlink" title="Unlink from this task (Shifting only)"
-                aria-label={`Unlink #${item.pullRequest?.number ?? ''}`} onClick={event => { event.stopPropagation(); onUnlink(item); }}><X aria-hidden="true" /></button>}
-            </div>
-            <div className="rel-row__line">
-              <span className={`rel-row__title${item.pullRequest === null ? ' is-task' : ''}`} title={item.pullRequest?.title ?? item.task?.title}>
-                {item.pullRequest?.title ?? item.task?.title ?? 'No pull request yet'}
-              </span>
-              {item.pullRequest !== null && <CheckCounts checks={item.pullRequest.checks} />}
-            </div>
+            {item.pullRequest === null ? <ListChecks className="rel-row__icon" aria-hidden="true" />
+              : <PullRequestStateIcon pullRequest={{ state: item.pullRequest.state.toLowerCase(), draft: item.pullRequest.draft }} size={16} className="rel-row__icon" />}
+            <span className="rel-row__num" title={item.repo}>{item.repo.toLowerCase() !== ownRepo.toLowerCase() && `${item.repo.split('/')[1] ?? item.repo} `}
+              {item.pullRequest !== null && `#${item.pullRequest.number}`}</span>
+            <span className={`rel-row__title${item.pullRequest === null ? ' is-task' : ''}`} title={title}>{title}</span>
+            {item.direction !== null && <DirectionChip direction={item.direction} repository={item.repo} from={ownRepo} />}
+            {live && <span className="rel-row__live"><i aria-hidden="true" />{item.task?.state === 'NEEDS_YOU' ? 'Needs you' : 'Running'}</span>}
+            {item.pullRequest !== null && <CheckCounts checks={item.pullRequest.checks} />}
+            {item.relation === 'LINKED' && onUnlink !== undefined && <button type="button" className="rel-unlink" title="Unlink from this task (Shifting only)"
+              aria-label={`Unlink #${item.pullRequest?.number ?? ''}`} onClick={event => { event.stopPropagation(); onUnlink(item); }}><X aria-hidden="true" /></button>}
           </div>;
-        })}
+        })}</div>}
         {folded && <button type="button" className="sh-quiet rel-more" onClick={() => setMore(true)}>Show {rows.length - 2} more</button>}
         {extra}
-      </div>;
+      </RelGroup>;
     })}
   </div>;
 }
 
-/** The PR view row's switcher: which pull request shows, and the list of the rest. */
-export function RelatedPrSwitcher({ items, current, ownRepo, onPick, onLink, onUnlink }: {
+/**
+ * Where the work came from and what it made, as a chip with an icon for each step: what started it, its task, its pull requests. A step
+ * there is nothing to say about is left out. Pressed, it names them all, and a pull request picked there shows in the page.
+ */
+export function WorkRelation({ inputs, task, items, current, ownRepo, onPick, onLink, onUnlink }: {
+  inputs: WorkLineageNode[];
+  task: { title: string; onOpen?: () => void } | null;
   items: RelatedPullRequestDto[];
-  current: RelatedKey;
+  current: RelatedKey | null;
   ownRepo: string;
   onPick: (item: RelatedPullRequestDto) => void;
   onLink?: (repo: string, number: number) => Promise<void>;
   onUnlink?: (item: RelatedPullRequestDto) => void;
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   const popover = usePopoverDismiss<HTMLDivElement>(close, true, open);
-  const shown = items.find(item => sameRelated(item, current));
-  const others = items.filter(item => item.pullRequest !== null).length - 1;
-  const state = shown?.pullRequest === null || shown === undefined ? 'open' : shown.pullRequest.state.toLowerCase() === 'merged' ? 'merged'
-    : shown.pullRequest.state.toLowerCase() === 'closed' ? 'closed' : shown.pullRequest.draft ? 'draft' : 'open';
-  return <span className="rel-switcher-host">
-    <button type="button" className="rel-switcher" aria-haspopup="listbox" aria-expanded={open}
-      aria-label={`Switch pull request, ${current.repo}#${current.number}`}
-      title={`${current.repo}#${current.number} · ${Math.max(0, others)} related`} onClick={() => setOpen(value => !value)}>
-      <GitPullRequest className={`rel-switcher__icon is-${state}`} aria-hidden="true" />
-      {current.repo.toLowerCase() !== ownRepo.toLowerCase() && <span className="rel-switcher__repo" title={current.repo}>{current.repo.split('/')[1] ?? current.repo}</span>}
-      <span className="rel-switcher__num">#{current.number}</span>
-      {others > 0 && <span className="rel-switcher__more">+{others}</span>}
-      <ChevronDown aria-hidden="true" />
+  if (inputs.length === 0 && task === null && items.length === 0) return null;
+  const pulls = items.filter(item => item.pullRequest !== null).length;
+  const InputIcon = inputs.length === 0 ? null : inputIcon(inputs[0].kind);
+  const steps = [
+    ...InputIcon === null ? [] : [{ key: 'input', node: <><InputIcon aria-hidden="true" /><span className="rel-chip__name">{inputs[0].label}</span>{inputs.length > 1 && <span>+{inputs.length - 1}</span>}</> }],
+    ...task === null ? [] : [{ key: 'task', node: <ListChecks aria-hidden="true" /> }],
+    ...current === null && pulls === 0 ? [] : [{ key: 'pulls', node: <><GitPullRequest aria-hidden="true" />{pulls > 1 && <span>{pulls}</span>}</> }],
+  ];
+  const says = [...inputs.map(input => input.label), ...task === null ? [] : [`task ${task.title}`], ...pulls > 1 ? [`${pulls} pull requests`] : []].join(', ');
+  const pick = (act: (() => void) | undefined) => () => { setOpen(false); act?.(); };
+  return <span className="rel-chip-host">
+    <button type="button" className="rel-chip" aria-haspopup="dialog" aria-expanded={open} aria-label={`Related work${says === '' ? '' : `: ${says}`}`} title="Where this came from, and its pull requests"
+      onClick={() => setOpen(value => !value)}>
+      {steps.map((step, index) => <Fragment key={step.key}>{index > 0 && <ArrowRight className="rel-chip__to" aria-hidden="true" />}{step.node}</Fragment>)}
+      <ChevronDown className="rel-chip__to" aria-hidden="true" />
     </button>
-    {open && <div ref={popover} className="rel-popover">
-      <RelatedPrList items={items} current={current} ownRepo={ownRepo} onPick={item => { setOpen(false); onPick(item); }} onLink={onLink} onUnlink={onUnlink} />
+    {open && <div ref={popover} className="rel-popover" role="dialog" aria-label="Related work">
+      <RelatedPrList items={items} current={current} ownRepo={ownRepo} onPick={item => { setOpen(false); onPick(item); }} onLink={onLink} onUnlink={onUnlink}
+        lead={<>
+          {inputs.length > 0 && <RelGroup label="Started from" icon={inputIcon(inputs[0].kind)}>{inputs.map(input => <button key={`${input.kind}:${input.label}`} type="button" className="rel-row"
+            onClick={pick(input.onOpen)}><span className="rel-row__num">{input.label}</span><span className="rel-row__title">{input.title}</span></button>)}</RelGroup>}
+          {task !== null && <RelGroup label="Task" icon={ListChecks}><button type="button" className="rel-row" onClick={pick(task.onOpen)}><span className="rel-row__title">{task.title}</span></button></RelGroup>}
+        </>} />
     </div>}
   </span>;
 }
 
 /** Another pull request in the PR view only; Changes, Summary and Code stay on the task. */
-export function RelatedPrView({ shown, renderRefresh }: {
+export function RelatedPrView({ shown, renderHeader }: {
   shown: RelatedPullRequestDto;
-  renderRefresh?: (source: { loading: boolean; refresh: () => Promise<void> }) => ReactNode;
+  /** Names it in the page's header, which is outside this pull request's own workspace. */
+  renderHeader: (source: { pr: PullRequestDto; detail: PullRequestDetailDto; workspaceId: string | undefined } & Pick<PullRequestDetailSource, 'loading' | 'refresh' | 'update'>) => ReactNode;
 }): React.JSX.Element {
   const workspaceId = usePullRequestWorkspace();
   const number = shown.pullRequest?.number;
   const { detail, error, loading, refresh, update, replace } = usePullRequestDetail(number === undefined ? null : { repo: shown.repo, number });
   const relation = RELATION_LINES[shown.relation];
   return <div className="rel-view">
-    {renderRefresh?.({ loading, refresh })}
+    {detail !== null && renderHeader({ pr: remotePullRequest(detail), detail, workspaceId, loading, refresh, update })}
     {relation !== '' && <div className="rel-view__relation">{relation}{shown.direction !== null && ` · ${shown.direction.charAt(0)}${shown.direction.slice(1).toLowerCase()}`}</div>}
     {error !== null && <div className="agt-panel__empty" role="alert">{error}
       <Button variant="outline" size="sm" type="button" className="agt-action" disabled={loading} onClick={() => { void refresh(); }}>Retry</Button></div>}
@@ -255,7 +271,7 @@ function LinkPrInput({ items, onLink }: { items: RelatedPullRequestDto[]; onLink
     {matches.length > 0 && <div className="rel-link-results" role="listbox" aria-label="Matching pull requests">
       {matches.map(pr => <button key={`${pr.repo}#${pr.number}`} type="button" role="option" aria-selected={false} className="rel-row" disabled={busy}
         onClick={() => { void link(pr.repo, pr.number); }}>
-        <span className="rel-row__line"><span className="rel-row__repo">{pr.repo}</span><span className="rel-row__num">#{pr.number}</span></span>
+        <span className="rel-row__num">{pr.repo} #{pr.number}</span>
         <span className="rel-row__title">{pr.title}</span>
       </button>)}
     </div>}

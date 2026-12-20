@@ -45,7 +45,7 @@ async function testSteering(): Promise<string> {
   const { host, root, dispose } = createFixtureRoot();
   host.style.cssText = 'height:600px;width:600px';
   try {
-    flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={event.taskId} bridge={bridge} onBack={() => {}} />));
+    flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={event.taskId} bridge={bridge} />));
     for (let frame = 0; frame < 30 && !host.querySelector('.agt-queue__link:not(:disabled)'); frame++) await settle();
     const input = host.querySelector<HTMLTextAreaElement>('.agt-compose__input');
     const firstSteer = (): HTMLButtonElement => {
@@ -121,7 +121,7 @@ async function testEditing(): Promise<string> {
   const { host, root, dispose } = createFixtureRoot();
   host.style.cssText = 'height:600px;width:600px';
   try {
-    flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={event.taskId} bridge={bridge} onBack={() => {}} />));
+    flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={event.taskId} bridge={bridge} />));
     for (let frame = 0; frame < 30 && !host.querySelector('[aria-label="Edit queued message"]'); frame++) await settle();
     const input = element<HTMLTextAreaElement>('.agt-compose__input', host, 'The composer must render');
     const up = (options: KeyboardEventInit = {}): void => {

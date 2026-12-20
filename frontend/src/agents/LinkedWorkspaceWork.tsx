@@ -172,7 +172,7 @@ export function LinkedWorkCard({ work, source = false }: { work: LinkedWorkspace
   const reason = ENDED.has(work.state) ? work.limitation ?? labels[work.state] : null;
   // Text selected inside the card is being read, not a request to leave for the task.
   const openTask = () => {
-    if (taskId !== null && window.getSelection()?.isCollapsed !== false) zoomReference({ kind: 'task', workspaceId: work.targetWorkspaceId, taskId, from: work.sourceTitle });
+    if (taskId !== null && window.getSelection()?.isCollapsed !== false) zoomReference({ kind: 'task', workspaceId: work.targetWorkspaceId, taskId });
   };
   const openPr = (number: number) => zoomReference({ kind: 'pull', repo: work.repository, number, workspaceId: work.targetWorkspaceId });
   const stop = async () => {
@@ -355,7 +355,7 @@ export function SplitChips({ taskId, links, incoming, onShowSplits }: {
       title="Tasks split from this one" onClick={onShowSplits}><GitBranchPlus aria-hidden="true" />{splits.length}</button>}
     {incoming !== null && incoming.kind === 'SAME' && <button type="button" className="tb-split is-from"
       title={`Open the task this was split from · Esc returns${incoming.waits ? ` · it continues when this task’s pull request merges` : ''}`}
-      onClick={() => zoomReference({ kind: 'task', workspaceId: incoming.sourceWorkspaceId, taskId: incoming.sourceTaskId, from: incoming.targetTitle })}>
+      onClick={() => zoomReference({ kind: 'task', workspaceId: incoming.sourceWorkspaceId, taskId: incoming.sourceTaskId })}>
       <CornerUpLeft aria-hidden="true" /><span>From {incoming.sourceTitle}</span>
     </button>}
   </>;
@@ -366,7 +366,7 @@ export function LinkedWorkRequest({ work, prompt }: { work: LinkedWorkspaceWorkD
   const investigation = work.purpose === 'INVESTIGATE';
   const source = work.sourcePullRequest;
   const links: InstructionLink[] = [{ label: work.sourceTitle, title: `Open the starting task: ${work.sourceTitle}`,
-    onActivate: () => zoomReference({ kind: 'task', workspaceId: work.sourceWorkspaceId, taskId: work.sourceTaskId, from: work.targetTitle }) }];
+    onActivate: () => zoomReference({ kind: 'task', workspaceId: work.sourceWorkspaceId, taskId: work.sourceTaskId }) }];
   if (source !== null) links.push({ label: `#${source.number}`, icon: GitPullRequest, title: `Open #${source.number} · ${source.title}`,
     onActivate: () => zoomReference({ kind: 'pull', repo: work.sourceRepository, number: source.number, workspaceId: work.sourceWorkspaceId }) });
   return <InstructionCard icon={CornerDownRight} action={work.kind === 'SAME' ? 'Split from' : investigation ? 'Investigation request from' : 'Fix request from'}

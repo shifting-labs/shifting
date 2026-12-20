@@ -14,7 +14,7 @@
 import { Button } from '@shifting/ui/slate';
 import { useRef, useState, type ReactNode } from 'react';
 import { getCached, setCached } from '../dataCache';
-import { ArrowUp, Check, ChevronRight, LoaderCircle, MessagesSquare } from 'lucide-react';
+import { ArrowUp, Check, ChevronRight, LoaderCircle } from 'lucide-react';
 import Avatar from '../Avatar';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { ANSWERING_ELSEWHERE, isSummaryRequest, parseCommentSummary, type CommentSummaryDto, type TalkAgent, type TalkOfferDto, type TaskDiscussionDto } from '../agents/discussions/contracts';
@@ -225,17 +225,6 @@ function unanswered(talk: readonly TaskDiscussionDto[]) {
     const message = thread.pending ? null : retryTarget(thread);
     return message === null ? [] : [{ thread, message }];
   }).at(-1) ?? null;
-}
-
-export function PrivateThreadsToggle({ threads }: { threads: PrivateThreads }) {
-  const hidden = hiddenThreadCount(threads);
-  const title = threads.show ? 'Hide private threads' : `Show private threads${hidden > 0 ? ` (${hidden} hidden)` : ''}`;
-  return (
-    <button type="button" className="pr-private-toggle" aria-label="Private threads" aria-pressed={threads.show}
-      title={title} onClick={() => threads.setShow(!threads.show)}>
-      <MessagesSquare size={16} aria-hidden="true" />
-    </button>
-  );
 }
 
 export function FixWithAgent({ fix, comment, workspaceId, disabledReason }: {
