@@ -530,8 +530,8 @@
 .browser-rail__error { display: flex; align-items: center; gap: var(--space-1-5); color: var(--destructive); padding: var(--space-1-5); font-size: var(--font-size-sm); overflow-wrap: anywhere; }
 .browser-rail__error svg { flex-shrink: 0; }
 
-/* These popovers portal outside the inert app surface. */
-body:has(.inapp-browser) :is(.atn-menu-catcher, .ref-card) { visibility: hidden; }
+/* These popovers portal outside the inert app surface. Beside a web page the app is in use, and so are they. */
+body:has(.inapp-browser-overlay:not(.is-beside)) :is(.atn-menu-catcher, .ref-card) { visibility: hidden; }
 /* Picking part of a page for a task: the page held still and dimmed, a box dragged over it, and what to do with the box. */
 .picture-area { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--background); font-size: var(--ui-font-size); }
 .picture-area__scroll { flex: 1; min-height: 0; overflow: hidden auto; }
