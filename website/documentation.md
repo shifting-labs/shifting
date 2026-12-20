@@ -186,12 +186,15 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   their questions and answers, and private reviews sit between them, with a lock
   on what only you see. A thread with a later reply moves to that reply and
   leaves a line at its old place; click the line to go to it. The activity ends
-  in the request itself, in amber with how long it has waited: a review's words
-  and its threads, with **Reply**; what changed since your review; the
-  checks that failed, with **Show the log**; what a merge has; or a draft's
-  checks and checklist. A line under it says when the Assistant read it, and
-  with which rule. A Jira ticket shows when it is due and what it blocks, with
-  **Description** and **Linked** rows from the copy Shifting keeps. A card
+  in the request itself, in amber with how long it has waited. Its first line
+  asks what to do, such as **Should an agent review riley's pull request?** or
+  **Merge this pull request now?**, and the buttons answer it. Under it are who
+  asked and the details: a review's words and its threads, with **Reply**; what
+  changed since your review; the checks that failed, with **Show the log**;
+  what a merge has; or a draft's checks and checklist. **⋯ → Why you see
+  this** says when the Assistant read it, and with which rule. A Jira ticket
+  shows when it is due and what it blocks, with **Description** and **Linked**
+  rows from the copy Shifting keeps. A card
   keeps which of its parts you left open. While its answer is below the window,
   **Jump to your answer** takes you there. A long comment is cut until you
   choose **Show the whole comment**. Everything shown is what Shifting stored;
@@ -1967,12 +1970,11 @@ why. **That's wrong** on that area's note lets it act there again.
 **View** shows a built-in rule's text and what it says. Its text can't be
 edited and the rule can't be removed; to change what one does, write your own.
 
-A card a rule shaped names it and its level in small text, such as **Read what
-people ask · Suggest** on a question it read for you or **Today's picks ·
-Suggest** on a pick. Click the name to see
-what happened, why, what the rule did and your answer so far, with a link to
-**Rules**. A card no rule touched, such as your own pull request in **Decide**,
-names none.
+A card a rule shaped names it and its level in small text, such as **Today's
+picks · Suggest** on a pick. Click the name to see what happened, why, what the
+rule did and your answer so far, with a link to **Rules**. On a request in
+**Decide**, choose **⋯ → Why you see this** to see the same. A card no rule
+touched, such as your own pull request there, names none.
 
 **Finished**, a fold in Home's **Updates**, lists what the Assistant did on its own in the
 last day under **The Assistant**: the cards Decide for me answered, and the work

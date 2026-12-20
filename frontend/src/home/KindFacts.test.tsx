@@ -43,9 +43,9 @@ describe('A card’s kind facts', () => {
     const solved = thread(12, 'F.java', [comment(12, 'you', 'Typo.')], { resolved: true });
     const pushed = [commit('a1b2c3d4e5', 'Keep resets inside sequence groups\n\nbody'), commit('e5f6a7b8c9', 'Read first_value from the newest run')];
     expect(text(renderToStaticMarkup(<SinceReview commits={pushed} threads={[answered, solved, spill]} viewer="you" />)))
-      .toBe('a1b2c3dKeep resets inside sequence groupse5f6a7bRead first_value from the newest run1 of your 2 comments resolved1 of your 2 comments answered, still open');
-    expect(text(renderToStaticMarkup(<SinceReview commits={[]} threads={[waiting]} viewer="you" />))).toBe('Your comment still waiting for an answer');
-    expect(text(renderToStaticMarkup(<SinceReview commits={[]} threads={[solved]} viewer="you" />))).toBe('Your comment resolved');
+      .toBe('a1b2c3dKeep resets inside sequence groupse5f6a7bRead first_value from the newest run1 of your 2 comments is marked resolved1 of your 2 comments is answered but still open');
+    expect(text(renderToStaticMarkup(<SinceReview commits={[]} threads={[waiting]} viewer="you" />))).toBe('Your comment is still waiting for an answer');
+    expect(text(renderToStaticMarkup(<SinceReview commits={[]} threads={[solved]} viewer="you" />))).toBe('Your comment is marked resolved');
     expect(renderToStaticMarkup(<SinceReview commits={[]} threads={[spill]} viewer="you" />)).toBe('');
   });
 });

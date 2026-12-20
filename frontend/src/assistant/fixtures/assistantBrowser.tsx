@@ -2050,6 +2050,8 @@ async function preparesTheStepOfEachQueueItem(): Promise<void> {
     const card = element<HTMLElement>('.upfront-pick[aria-label="Route reads by client tags"]', own.host, 'Decide shows the user’s change with changes asked for');
     assert(card.querySelector('.decision-card__question')?.textContent === 'sam requested changes' && buttonIn(card, 'Fix it')?.classList.contains('is-primary') === true,
       `Changes asked for make the fix the step: ${card.textContent}`);
+    assert(card.querySelector('.slate-tl-current .slate-tl-text')?.textContent === 'Should an agent fix what the review asks for?',
+      `The request leads with what it asks: ${card.querySelector('.slate-tl-current')?.textContent}`);
     const mark = card.querySelector('.decision-card__mark');
     assert(mark?.getAttribute('aria-label') === 'Your pull request' && mark.querySelector('.decision-card__yours') !== null && card.textContent?.includes('Your pull request') === false,
       'The user’s own pull request has the you-mark on its icon, and no kind word');
@@ -2072,6 +2074,16 @@ async function preparesTheStepOfEachQueueItem(): Promise<void> {
   finally { ready.dispose(); }
 }
 
+/** Opens what the rule behind a request card did, from the card's menu. */
+async function opensItsRule(card: HTMLElement): Promise<void> {
+  element<HTMLButtonElement>('[aria-label="More"]', card, 'The card has its menu').click();
+  await settle();
+  const choice = [...document.querySelectorAll<HTMLButtonElement>('.atn-menu__item')].find(each => each.textContent?.includes('Why you see this'));
+  assert(choice !== undefined, 'The menu says why the card is here');
+  choice?.click();
+  await settle();
+}
+
 /**
  * A card a rule shaped names it, and its history says what happened, why, what the rule did and what the user did; an item no rule read
  * names none, and a pick names Today's picks.
@@ -2082,11 +2094,8 @@ async function namesTheRuleBehindEachCard(): Promise<void> {
     await settle();
     await settle();
     const card = element<HTMLElement>('.upfront-pick[aria-label="Cache tag lookups per connection"]', read.host, 'Decide shows sam’s question');
-    const source = element<HTMLButtonElement>('.request-read .rule-source', card, 'The card names the rule that read it');
-    assert(source.closest('.request-read')?.textContent?.startsWith('The Assistant read it') === true && source.textContent === 'Read what people ask'
-      && card.querySelector('.decision-card__head .rule-source') === null, `The rule is named in a muted line under the request, not in the head: ${source.closest('p')?.textContent}`);
-    source.click();
-    await settle();
+    assert(card.querySelector('.rule-source') === null && card.textContent?.includes('Read what people ask') === false, `The rule waits behind the menu, not on the card: ${card.textContent}`);
+    await opensItsRule(card);
     const history = element<HTMLElement>('.rule-history[aria-label="What Read what people ask did"]', document.body, 'Its history opens');
     const text = history.textContent ?? '';
     assert(text.includes('What happenedsam asks whether the cache should be per connection.') && text.includes('Whysam asks you which way the cache should go.')
@@ -2095,7 +2104,7 @@ async function namesTheRuleBehindEachCard(): Promise<void> {
       'It opens Settings → Rules, where the rule is switched off');
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await settle();
-    assert(document.querySelector('.rule-history') === null && source.getAttribute('aria-expanded') === 'false', 'Escape closes it');
+    assert(document.querySelector('.rule-history') === null, 'Escape closes it');
   }
   finally { read.dispose(); }
 
@@ -2104,7 +2113,10 @@ async function namesTheRuleBehindEachCard(): Promise<void> {
     await settle();
     await settle();
     const card = element<HTMLElement>('.upfront-pick[aria-label="Retry the commit on conflict"]', own.host, 'Decide shows the approved change');
-    assert(card.querySelector('.rule-source') === null, `The user’s own pull request came to the queue by itself: ${card.textContent}`);
+    element<HTMLButtonElement>('[aria-label="More"]', card, 'The card has its menu').click();
+    await settle();
+    assert(document.querySelector('.atn-menu')?.textContent?.includes('Why you see this') === false, 'The user’s own pull request came to the queue by itself');
+    element<HTMLElement>('.atn-menu-catcher', document.body, 'The menu closes on a click elsewhere').click();
   }
   finally { own.dispose(); }
 
@@ -4985,7 +4997,7 @@ export async function showViewPreview(name: 'landing' | 'medal' | 'running' | 'u
     await new Promise(resolve => setTimeout(resolve, 400));
     // The history of the rule that read sam's question, opened from its card.
     if (name === 'upfront-history') {
-      element<HTMLButtonElement>('.upfront-pick .rule-source', view.host, 'The card names its rule').click();
+      await opensItsRule(element<HTMLElement>('.upfront-pick', view.host, 'The card shows'));
       await new Promise(resolve => setTimeout(resolve, 300));
     }
     return;

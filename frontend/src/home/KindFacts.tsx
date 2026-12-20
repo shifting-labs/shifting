@@ -57,8 +57,8 @@ export function CodeComment({ path, line, login, avatarUrl, text, repo, onAsk }:
   );
 }
 
-/** "Your comment", "All 3 of your comments" or "2 of your 3 comments". */
-const ofMine = (count: number, of: number) => count < of ? `${count} of your ${of} comments` : of === 1 ? 'Your comment' : `All ${of} of your comments`;
+/** "Your comment is", "All 3 of your comments are" or "2 of your 3 comments are". */
+const ofMine = (count: number, of: number) => `${count < of ? `${count} of your ${of} comments` : of === 1 ? 'Your comment' : `All ${of} of your comments`} ${count === 1 ? 'is' : 'are'}`;
 
 /**
  * What happened since the user's review: the commits pushed, then what became of their own comments, a line each. Zeros are left out.
@@ -72,8 +72,8 @@ export function SinceReview({ commits, threads, viewer }: { commits: readonly { 
   return <>
     {commits.length > 0 && <TimelineCommits commits={commits.map(commit => ({ sha: commit.sha, message: commit.message.split('\n')[0] }))} />}
     {mine.length > 0 && <ul className="home-checklist">
-      {resolved > 0 && <li><CircleCheck size={14} className="is-good" aria-hidden="true" />{ofMine(resolved, mine.length)} resolved</li>}
-      {answered > 0 && <li><MessageSquare size={14} aria-hidden="true" />{ofMine(answered, mine.length)} answered, still open</li>}
+      {resolved > 0 && <li><CircleCheck size={14} className="is-good" aria-hidden="true" />{ofMine(resolved, mine.length)} marked resolved</li>}
+      {answered > 0 && <li><MessageSquare size={14} aria-hidden="true" />{ofMine(answered, mine.length)} answered but still open</li>}
       {waiting > 0 && <li><MessageSquare size={14} aria-hidden="true" />{ofMine(waiting, mine.length)} still waiting for an answer</li>}
     </ul>}
   </>;

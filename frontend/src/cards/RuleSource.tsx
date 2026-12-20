@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight, Workflow } from 'lucide-react';
 import { anchorPanel } from '../ReferenceCard';
@@ -30,37 +30,39 @@ const HEAD = 40;
 // A step's heading over about two lines of its text, so the panel opens where it fits.
 const STEP = 52;
 
-/**
- * The rule behind a card, named small; a click opens what the rule did, and where to switch it off. `children` name it within a sentence
- * instead, in the sentence's own words.
- */
-export function RuleSource({ history, children }: { history: RuleHistory; children?: ReactNode }) {
-  const [anchor, setAnchor] = useState<DOMRect | null>(null);
-  const name = `${history.rule} · ${history.level}`;
+const nameOf = (history: RuleHistory) => `${history.rule} · ${history.level}`;
+
+/** What the rule did, step by step, and where to switch it off, beside what opened it; Escape or a click elsewhere closes it. */
+export function RuleHistoryPanel({ history, anchor, onClose }: { history: RuleHistory; anchor: DOMRect; onClose: () => void }) {
   useEffect(() => {
-    if (anchor === null) return undefined;
-    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setAnchor(null); };
+    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
     window.addEventListener('keydown', close);
     return () => window.removeEventListener('keydown', close);
-  }, [anchor]);
+  }, [onClose]);
+  return createPortal(
+    // A portal's clicks still reach the label's React parents, such as a row that opens on click.
+    <div className="atn-menu-catcher" onClick={event => { event.stopPropagation(); onClose(); }}>
+      <div className="rule-history" role="dialog" aria-label={`What ${history.rule} did`} onClick={event => event.stopPropagation()}
+        style={anchorPanel(anchor, WIDTH, HEAD + STEP * history.steps.length, anchor.left)}>
+        <div className="rule-history__head"><Workflow size={12} aria-hidden="true" />{nameOf(history)}</div>
+        <dl className="rule-history__steps">
+          {history.steps.map(step => <div key={step.label} className="rule-history__step"><dt>{step.label}</dt><dd>{step.text}</dd></div>)}
+        </dl>
+        <a className="rule-history__rules" href={settingsRoute('rules')} onClick={onClose}>Rules<ArrowUpRight size={12} aria-hidden="true" /></a>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** The rule behind a card, named small; a click opens what the rule did, and where to switch it off. */
+export function RuleSource({ history }: { history: RuleHistory }) {
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
   return <>
-    <button type="button" className={`rule-source${children === undefined ? '' : ' is-inline'}`} aria-haspopup="dialog" aria-expanded={anchor !== null}
+    <button type="button" className="rule-source" aria-haspopup="dialog" aria-expanded={anchor !== null}
       title={`What ${history.rule} did here`} onClick={event => { event.stopPropagation(); setAnchor(anchor === null ? event.currentTarget.getBoundingClientRect() : null); }}>
-      {children ?? <><Workflow size={12} aria-hidden="true" /><span className="rule-source__name">{name}</span></>}
+      <Workflow size={12} aria-hidden="true" /><span className="rule-source__name">{nameOf(history)}</span>
     </button>
-    {anchor !== null && createPortal(
-      // A portal's clicks still reach the label's React parents, such as a row that opens on click.
-      <div className="atn-menu-catcher" onClick={event => { event.stopPropagation(); setAnchor(null); }}>
-        <div className="rule-history" role="dialog" aria-label={`What ${history.rule} did`} onClick={event => event.stopPropagation()}
-          style={anchorPanel(anchor, WIDTH, HEAD + STEP * history.steps.length, anchor.left)}>
-          <div className="rule-history__head"><Workflow size={12} aria-hidden="true" />{name}</div>
-          <dl className="rule-history__steps">
-            {history.steps.map(step => <div key={step.label} className="rule-history__step"><dt>{step.label}</dt><dd>{step.text}</dd></div>)}
-          </dl>
-          <a className="rule-history__rules" href={settingsRoute('rules')} onClick={() => setAnchor(null)}>Rules<ArrowUpRight size={12} aria-hidden="true" /></a>
-        </div>
-      </div>,
-      document.body,
-    )}
+    {anchor !== null && <RuleHistoryPanel history={history} anchor={anchor} onClose={() => setAnchor(null)} />}
   </>;
 }

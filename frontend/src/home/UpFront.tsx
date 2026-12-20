@@ -28,7 +28,7 @@ import { ResultCard, type CardHost } from '../assistant/ResultCards';
 import { decisionOrder, waitingCards, type WaitingCard } from '../assistant/model';
 import { headMoved } from '../assistant/results';
 import { IconButton } from '../cards/Card';
-import { RuleSource, type RuleHistory } from '../cards/RuleSource';
+import { RuleHistoryPanel, RuleSource, type RuleHistory } from '../cards/RuleSource';
 import { AssistantRows } from '../assistant/AssistantRows';
 import { useDigests } from '../assistant/useDigests';
 import { GrowthPage } from '../assistant/Growth';
@@ -59,6 +59,7 @@ import WeekCard from './WeekCard';
 import DayLine from './DayLine';
 import UpdatesCard from './Updates';
 import { fixStep, preparedStep } from './ownSteps';
+import { requestAsk } from './requestAsk';
 import { CoversLine, OpenQuestion } from './PullCovers';
 import { usePullDecisions } from './usePullDecisions';
 import { PickNote, REASONS, pickHistory } from './PickParts';
@@ -69,7 +70,7 @@ import { ItemFacts, PullFacts, RefChips, StoredMergeFacts, noticeRefs, openRef, 
 import { Fold } from './Folds';
 import { PullFolds } from './PullFolds';
 import { DeskSlot } from './CommentDesk';
-import { EventBody, PullParts, RequestEvent, RequestThreads, type ThreadDesks } from './PullActivity';
+import { EventBody, PullParts, RequestLine, RequestThreads, type ThreadDesks } from './PullActivity';
 import type { PullEvent } from './pullTimeline';
 import { ItemKey, ItemLine, ItemState } from './ItemKey';
 import { dayText, pickKey } from './today';
@@ -1612,6 +1613,8 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   const mark = markOf(item.target, item.action);
   const happening = read?.happening || item.why;
   const history = queueHistory(read, item.why, draft !== null);
+  // Where the menu that opened the rule's history is.
+  const [why, setWhy] = useState<DOMRect | null>(null);
   const about = aboutOf(read);
   const asked = changesAsked(threads, viewer?.login);
   // The request itself, by its kind: what was asked, on the code where it was, or what the step needs, as stored.
@@ -1712,19 +1715,29 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
           <Check size={14} aria-hidden="true" />Done
         </Button>
       )}
-      <MoreMenu options={[{ id: 'less', label: 'Not interested', icon: <CircleMinus size={14} aria-hidden="true" />, hint: 'out for a year',
-        run: () => held(NOT_INTERESTED, async () => today.mark(item.ref, 'LESS')) }]} />
+      <MoreMenu options={[
+        ...read === undefined ? [] : [{ id: 'why', label: 'Why you see this', icon: <Sparkle size={14} aria-hidden="true" />, hint: `read ${eventTime(read.at)}`,
+          run: (anchor?: DOMRect) => setWhy(anchor ?? null) }],
+        { id: 'less', label: 'Not interested', icon: <CircleMinus size={14} aria-hidden="true" />, hint: 'out for a year', run: () => held(NOT_INTERESTED, async () => today.mark(item.ref, 'LESS')) },
+      ]} />
+      {why !== null && history !== null && <RuleHistoryPanel history={history} anchor={why} onClose={() => setWhy(null)} />}
     </AnswerButtons>
   );
+  const asks = requestAsk(card.entry, { fyi: card.fyi, drafted: draft !== null, inThread: answering !== null && replyTo !== null, from: saidThere?.login,
+    commits: row?.commitsSinceReview?.length, step });
   const pinned: PinnedRequest['item'] = own => {
     const wait = card.fyi || item.at === null ? undefined : waited(item.at, now);
     const aside = wait !== undefined && <span className="decision-waiting">{wait}</span>;
     const Icon = kind.icon;
-    const body = (
+    const at = item.at ?? card.event?.at;
+    return (
+      <TimelineItem current={!card.fyi} tone={card.fyi ? 'neutral' : 'needs'} icon={<Icon />} aside={aside} action={named(asks)}>
         <div className="request-body">
+          {own === undefined
+            ? <p className="slate-tl-text">{named(item.why || kind.label)}{at != null && <>{' '}<time className="slate-tl-time" dateTime={at}>{eventTime(at)}</time></>}</p>
+            : <RequestLine {...own.drawing} event={own.event}
+              action={isReview(own.event, 'CHANGES_REQUESTED') ? 'requested changes' : isReview(own.event, 'APPROVED') ? 'approved' : undefined} />}
           {content(own)}
-          {read !== undefined && history !== null && <p className="request-read"><Sparkle size={14} aria-hidden="true" />
-            <span>The Assistant read it {eventTime(read.at)} with <RuleSource history={history}>{history.rule}</RuleSource>.</span></p>}
           <div ref={answer.ref} className="decision-answer">
             {ask.thread}
             <CoversLine decision={card.merged} />
@@ -1741,13 +1754,8 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
             {buttons}
           </div>
         </div>
+      </TimelineItem>
     );
-    const at = item.at ?? card.event?.at;
-    const place = { current: !card.fyi, tone: card.fyi ? 'neutral' as const : 'needs' as const, icon: <Icon />, aside };
-    return own === undefined
-      ? <TimelineItem {...place} action={named(item.why || kind.label)} time={at == null ? undefined : eventTime(at)} dateTime={at ?? undefined}>{body}</TimelineItem>
-      : <RequestEvent {...place} {...own.drawing} event={own.event}
-        action={isReview(own.event, 'CHANGES_REQUESTED') ? 'requested changes' : isReview(own.event, 'APPROVED') ? 'approved' : undefined}>{body}</RequestEvent>;
   };
   const sheetCard = (
     <div ref={sheet} className={`upfront-pick is-sheet is-request${step.working ? ' is-working' : ''}${ask.active ? ' is-asking' : ''}`} role="group" aria-label={item.title}>

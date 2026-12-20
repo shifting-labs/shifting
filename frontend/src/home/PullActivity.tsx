@@ -223,19 +223,13 @@ export function RequestThreads({ target, threads, limit = threads.length }: { ta
   </>;
 }
 
-/** The event a request stands for, as the item its card ends in: who did it and when, then what the card shows and asks. */
-export function RequestEvent({ event, action, icon, tone, current, aside, children, ...drawing }: {
+/** The event a request stands for, as the line under what its card asks: who did it and when. */
+export function RequestLine({ event, action, ...drawing }: {
   event: PullEvent;
   /** What was done, where the request says it better than the event. */
   action?: ReactNode;
-  icon: ReactNode;
-  tone: TimelineTone;
-  current: boolean;
-  aside?: ReactNode;
-  children: ReactNode;
 } & PullDrawing) {
   const line = lineOf(event, drawing);
-  return <TimelineItem current={current} tone={tone} icon={icon} actor={line.actor} action={action ?? line.action} time={eventTime(event.at)} dateTime={event.at} aside={aside}>
-    {children}
-  </TimelineItem>;
+  return <p className="slate-tl-text"><span className="slate-tl-actor">{line.actor}</span>{' '}<span className="slate-tl-action">{action ?? line.action}</span>{' '}
+    <time className="slate-tl-time" dateTime={event.at}>{eventTime(event.at)}</time></p>;
 }
