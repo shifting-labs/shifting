@@ -30,7 +30,8 @@ export function diagramLayers(scene: GuideScene): Node[][] | null {
     for (const edge of edges) {
       const next = (ranks.get(edge.to) ?? 0) + 1;
       if (next > (ranks.get(edge.from) ?? 0)) {
-        if (next > 3) return null;
+        // A page is tall enough for five rows.
+        if (next > 4) return null;
         ranks.set(edge.from, next);
         moved = true;
       }
@@ -65,10 +66,8 @@ export function diagramPath(from: Node[], to: Node[], edge: Edge, motion: number
   };
 }
 
-/** Two independent examples can each branch to two outcomes. Keep each example together. */
-export function diagramGroups(scene: GuideScene): Node[][][] | null {
-  const layers = diagramLayers(scene);
-  if (layers) return [layers];
+/** A comparison's two independent examples, each with every node it reaches. */
+export function comparedExamples(scene: GuideScene): Node[][][] | null {
   if (scene.layout !== 'comparison') return null;
   const edges = scene.cues.flatMap(cue => cue.edges);
   const groups = new Map(scene.nodes.map(node => [node.id, node.id]));
@@ -86,4 +85,10 @@ export function diagramGroups(scene: GuideScene): Node[][][] | null {
     cues: scene.cues.map(cue => ({ ...cue, edges: cue.edges.filter(edge => groups.get(edge.from) === id) })),
   }));
   return first && second ? [first, second] : null;
+}
+
+/** Two independent examples can each branch to two outcomes. Keep each example together. */
+export function diagramGroups(scene: GuideScene): Node[][][] | null {
+  const layers = diagramLayers(scene);
+  return layers ? [layers] : comparedExamples(scene);
 }

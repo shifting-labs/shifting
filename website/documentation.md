@@ -1141,33 +1141,42 @@ stays on this Mac.
 
 ## Learn how a pull request works
 
-Watch the repository and choose a ready Development model. The guide uses
-the proposal and a sample of the patch. **Evidence** lists the sources and
-what the sample leaves out. A test excerpt shows what the test checks.
-It doesn't tell you whether the test passed.
+Watch the repository and choose a ready Development model. The guide is a short
+book about one pull request, written from its description and a sample of its
+patch. It runs no code: a test it shows tells you what the test checks, not
+whether it passed.
 
-1. Choose **Summary → Guide me**, then **Play**. Follow one example from the
-   design to the changed code. Make a prediction when prompted. Use **Map**
-   to jump to a chapter or prepare it on demand.
-2. Select a box, arrow or source line to pause and ask a question. The guide
-   can replay a step or walk through a smaller example. **Back to frame**
-   returns to the same point. Use **Questions** to revisit an answer.
-3. Save private thoughts in **Notes**. To turn a source observation into a
-   review comment, use **Save private draft** in the evidence panel.
-   Review and submit comments separately.
-4. Choose **Recall** to edit what the agent should remember. Only saved
-   Recall carries over as a summary. A follow-up also uses the current
-   scene and the latest exchange in its thread. Private notes and unsent
-   drafts stay out. When the revision changes, recheck the previous
-   conclusions against the new patch.
+1. Choose **Summary → Guide me**. The cover draws the changed files by size,
+   and the stronger bars are the files the guide quotes. Writing the first
+   chapter can take a few minutes, and you can leave the page.
+2. Open the contents and pick a chapter. Its text is on the left and its figure
+   on the right. Pick an idea, and the text, the figure and the code under it
+   move together. Some ideas ask you a question before you read on. Choose
+   **Write this chapter** on a page that isn't written yet.
+3. Turn pages with their outer edge, the marks under the book, or ← and →. Use
+   ↑ and ↓ for the ideas of a chapter. In a narrow window, or beside the review,
+   one page shows at a time.
+4. To ask, pick a box or arrow in a figure, or a line number, or choose **Ask**.
+   Use **+** to add files or photos to the question. For a smaller example, the
+   guide folds an extra page out beside the figure. Every answer stays under
+   **Questions** at the back.
+5. **Sources** holds what the guide quotes and what else it read. To turn a line
+   into a review comment, choose **Draft comment** there. Review and submit your
+   comments separately.
+6. Write private thoughts in **Your notes**; the guide never reads them. What you
+   save in **What to keep** shows on the Summary and goes with your next questions.
 
-To hear the guide in English, Chinese, Japanese or Korean, open **Narration
-language and voice** beside the speaker. Pick a language and use **Preview
-voice** to compare voices without losing your place. On macOS 26 or later,
-the guide can translate captions on this Mac. Choose **Download** if the
-language pair is missing. The original stays below the translation so you
-can check code terms. For more voices, open **System Settings → Accessibility
-→ Read & Speak**.
+When new commits arrive, the guide you are reading stays open and shows **New
+commits**. You can finish reading it, but not ask in it. **Write a new guide**
+starts one for the new revision, and offers what you kept and your notes from
+the last one.
+
+**Listen** reads the chapters aloud and turns the pages. Beside it, choose the
+speed, the language and the voice, or have pages change without turning. The
+guide can be read in English, Chinese, Japanese or Korean. On macOS 26 or later
+it is translated on this Mac; choose **Download** if the language pair is
+missing. The original stays below the idea being read, so you can check code
+terms. For more voices, open **System Settings → Accessibility → Read & Speak**.
 
 <a id="private-review"></a>
 

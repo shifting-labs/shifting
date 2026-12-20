@@ -21,7 +21,7 @@ import { useGuidePlayback } from '../guide/useGuidePlayback';
 const scene: GuideScene = {
   key: 'limits', title: 'Compare inputs', layout: 'comparison', nodes: [{ id: 'limit', role: 'input', label: 'Limit' }],
   cues: ['Check the override.', 'Read the result.'].map((caption, index) => ({
-    id: 'step-' + index, caption, basis: 'example', focus: ['limit'], edges: [], travel: [], sources: ['source'], values: [],
+    id: 'step-' + index, title: null, caption, basis: 'example', focus: ['limit'], edges: [], travel: [], sources: ['source'], values: [],
   })),
 };
 
@@ -53,9 +53,8 @@ export async function run() {
   let player = startScene(scene);
   let status: ReturnType<typeof useGuidePlayback>;
   let active = true;
-  let muted = false;
   function Test() {
-    status = useGuidePlayback(player, dispatch, active, 1, muted);
+    status = useGuidePlayback(player, dispatch, active, 1);
     return null;
   }
   function dispatch(event: GuideEvent) { player = guidePlayer(player, event); root.render(<Test />); }
@@ -95,16 +94,14 @@ export async function run() {
         flushSync(() => window.dispatchEvent(new Event('blur')));
         assert(!frame && player.paused === 'hidden', 'Window blur should pause playback');
       }],
-      ['runs muted replays but never advances the original position', () => {
+      ['runs replays in silence and never advances the original position', () => {
         const count = spoken.length;
-        muted = true;
         player = { ...startScene(scene), paused: 'answer', progress: 0.72, replay: { progress: 0, focus: ['limit'] } };
         flushSync(() => root.render(<Test />));
         flushSync(() => frame?.(performance.now() + 2700));
         assert(!player.replay && !frame && player.progress === 0.72 && spoken.length === count, 'A replay moved or spoke the parent cue');
       }],
       ['detects Chinese and resumes at a word in the spoken version of a code name', () => {
-        muted = false;
         player = startScene({ ...scene, cues: [{ ...scene.cues[0], caption: '检查 TypeOperators 的结果。然后继续。' }] });
         render({ type: 'play' });
         const last = spoken.at(-1);
@@ -122,7 +119,6 @@ export async function run() {
         assert(spoken.at(-1)?.text === 'Operators 的结果。然后继续。', 'Resumed from a position in the preview or printed caption');
       }],
       ['falls back to captions and stops the clock on reduced motion', () => {
-        muted = false;
         player = startScene(scene);
         render({ type: 'play' });
         const last = spoken.at(-1);

@@ -13,7 +13,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import type { CaptionTranslation } from '../../dictation/contracts';
-import type { GuideScene } from './contracts';
+import type { GuideCue, GuideScene } from './contracts';
 import { captionLanguage, guideLanguages, matchingVoices, spokenText, voiceId, type GuideLanguage } from './narration';
 
 type Preference = { language: GuideLanguage | 'auto'; voice: string };
@@ -95,11 +95,12 @@ export function useGuideNarration(scene: GuideScene, index: number) {
     catch { /* The choice still applies to this reader. */ }
   };
   const { request, translation, ...actions } = useTranslation(scene, original, language);
-  const translated = request && translation?.state === 'ready' ? translation.captions[request.cues.indexOf(cue)] : undefined;
+  const translate = (each: GuideCue) => request && translation?.state === 'ready' ? translation.captions[request.cues.indexOf(each)] : undefined;
+  const translated = translate(cue);
   const waiting = !!request && !translation;
   const speaker = selected !== failed && (!request || translated) ? selected : undefined;
   return {
-    choice, choose, language, options, selected, speaker, waiting, translated, ...actions,
+    choice, choose, language, options, selected, speaker, waiting, translated, translate, ...actions,
     state: translation?.state, failed: !!selected && selected === failed, onFailure: setFailed,
     text: useMemo(() => spokenText(translated ?? cue.caption), [translated, cue]),
   };

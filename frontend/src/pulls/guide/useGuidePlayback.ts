@@ -71,7 +71,7 @@ function narrate(text: string, voice: SpeechSynthesisVoice, speed: Speed, { star
 }
 
 /** Only the mounted, visible player owns the clock. Speech is optional and never uses a remote voice. */
-export function useGuidePlayback(player: GuidePlayer, dispatch: Dispatch<GuideEvent>, active: boolean, speed: Speed, muted: boolean) {
+export function useGuidePlayback(player: GuidePlayer, dispatch: Dispatch<GuideEvent>, active: boolean, speed: Speed) {
   const narration = useGuideNarration(player.scene, player.index);
   const { text, waiting, onFailure, language } = narration;
   const [previewing, setPreviewing] = useState(false);
@@ -84,7 +84,7 @@ export function useGuidePlayback(player: GuidePlayer, dispatch: Dispatch<GuideEv
   const playing = player.paused === null;
   const replay = player.replay !== undefined;
   const moving = !player.reducedMotion && ((playing && !waiting) || replay);
-  const speaker = muted || player.reducedMotion ? undefined : narration.speaker;
+  const speaker = player.reducedMotion ? undefined : narration.speaker;
   const voice = speaker !== undefined;
   const preview = () => {
     if (playing || replay) dispatch({ type: 'pause', reason: 'user' });

@@ -13,10 +13,10 @@
  */
 import { describe, expect, it } from 'vitest';
 import { parseGuideView, type GuideCue, type GuideExchange, type GuideLesson, type GuideScene } from './contracts';
-import { guideFrame, guideMoment, guidePlayer, resumeGuide, startScene, type GuidePlayer } from './player';
+import { guideFrame, guideMoment, guidePlayer, lastOpenIdea, resumeGuide, startScene, type GuidePlayer } from './player';
 
 const cue: GuideCue = {
-  id: 'lookup', caption: 'Follow both settings.', basis: 'example', sources: ['file'],
+  id: 'lookup', title: 'Which setting wins', caption: 'Follow both settings.', basis: 'example', sources: ['file'],
   values: [{ node: 'limit', text: '20' }], focus: ['limit'], travel: ['read', 'override'],
   edges: [{ id: 'read', from: 'default', to: 'limit' }, { id: 'override', from: 'custom', to: 'limit' }],
   predict: {
@@ -32,7 +32,7 @@ const scene: GuideScene = {
 const lesson: GuideLesson = {
   head: 'abc', base: null, question: scene.title, chapters: [{ key: scene.key, title: scene.title }], scenes: [scene],
   evidence: [{ id: 'file', kind: 'code', path: 'config', startLine: 2, endLine: 2, excerpt: 'limit = 20' }],
-  gaps: [], exchanges: [], notes: [], recall: '', moment: null,
+  gaps: [], exchanges: [], notes: [], recall: '', moment: null, earlier: null,
 };
 
 function tick(player: GuidePlayer, elapsedMs: number): GuidePlayer {
@@ -111,6 +111,19 @@ describe('PR Guide playback', () => {
     expect(guideFrame(end, false).end).toBe(true);
     expect(end.paused).toBe('end');
     expect(guideMoment(guidePlayer(end, { type: 'step', direction: -1 })).choice).toBe('twenty');
+  });
+
+  it('goes to any idea but none behind an unanswered prediction', () => {
+    const player = startScene(scene);
+    expect(lastOpenIdea(player)).toBe(0);
+    expect(guidePlayer(player, { type: 'idea', index: 1 })).toMatchObject({ index: 0, progress: 1, paused: 'step' });
+    const answered = guidePlayer(guidePlayer(player, { type: 'idea', index: 0 }), { type: 'predict', choice: 'eight' });
+    expect(lastOpenIdea(answered)).toBe(1);
+    expect(guidePlayer(answered, { type: 'idea', index: 9 }).index).toBe(1);
+    expect(guidePlayer(answered, { type: 'idea', index: -1 }).index).toBe(0);
+    // A guide resumed after its prediction has no record of the answer, and still shows what came after it.
+    const resumed = resumeGuide({ ...lesson, moment: { scene: 'setting', cue: 'apply', progress: 1 } });
+    expect(lastOpenIdea(resumed)).toBe(1);
   });
 
   it('steps through complete frames with reduced motion and no timer', () => {

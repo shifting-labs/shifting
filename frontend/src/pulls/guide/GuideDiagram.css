@@ -37,6 +37,7 @@
 }
 .gd-graph[data-depth='2'] { max-width: 680px; }
 .gd-graph[data-depth='3'] { max-width: 920px; }
+.gd-graph[data-depth='5'] { --gd-axis: column; }
 .gd-layer {
   display: grid;
   flex: 1 1 0;

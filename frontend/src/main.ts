@@ -2814,8 +2814,8 @@ function registerIpc(): void {
   ipcMain.handle('guides:get', sharedRead((subject: GuideSubject) => backendJson(guideUrl(subject)).then(parseGuideView)));
   ipcMain.handle('guides:translate', (_event, from: string, to: string, captions: string[]) => dictation.translateCaptions(from, to, captions));
   ipcMain.handle('guides:download-translation', (_event, from: string, to: string) => dictation.downloadPair(from, to));
-  ipcMain.handle('guides:start', (_event, subject: GuideSubject, request: GuideRequest) =>
-    backendJson(guideUrl(subject), jsonInit('POST', guideRequest(request))).then(parseGuideView));
+  ipcMain.handle('guides:start', (_event, subject: GuideSubject, request: GuideRequest, files: { id: string; title: string }[] = []) =>
+    backendJson(guideUrl(subject), withFiles(guideRequest(request), files)).then(parseGuideView));
   ipcMain.handle('guides:stop', (_event, subject: GuideSubject, requestId: string) =>
     backendJson(guideUrl(subject, requestId), { method: 'DELETE' }).then(parseGuideView));
   ipcMain.handle('guides:recall', (_event, subject: GuideSubject, memory: GuideRecall) =>

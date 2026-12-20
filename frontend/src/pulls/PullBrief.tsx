@@ -49,7 +49,10 @@ export function ruleCount(rules: BriefRulesDto | null): number {
  * click writes a brief; until then the review has the area and carries the offer. `children` draws the review and is told how the
  * brief sits beside it.
  */
-export default function PullBrief({ workspaceId, repo, number, taskId, headSha, active, accountId, onGuideDraft, children }: {
+export default function PullBrief({ workspaceId, repo, number, title = null, author = null, taskId, headSha, active, accountId, onGuideDraft, children }: {
+  /** The pull request's title and author, for the guide's cover. */
+  title?: string | null;
+  author?: string | null;
   accountId?: number;
   onGuideDraft?: PendingReviewCommentChange;
   /** The watched repository's workspace, where the brief is kept; without one there is no brief. */
@@ -78,7 +81,8 @@ export default function PullBrief({ workspaceId, repo, number, taskId, headSha, 
   const [stacked, setStacked] = useState(false);
   const [guide, setGuide] = useState<{ key: string; beside: boolean } | null>(null);
   const guideSubject = useMemo(() => workspaceId && number && headSha ? { workspaceId, repo, number, head: headSha } : null, [workspaceId, repo, number, headSha]);
-  const guideKey = JSON.stringify([accountId, guideSubject]);
+  // Not its head: an open guide stays open when commits arrive, and says so.
+  const guideKey = JSON.stringify([accountId, workspaceId, repo, number]);
   const live = useRef(true);
   useEffect(() => {
     live.current = true;
@@ -187,7 +191,7 @@ export default function PullBrief({ workspaceId, repo, number, taskId, headSha, 
     const beside = guide.beside && !stacked;
     return <div ref={area} className={beside ? 'sm-area' : 'sm-area is-guide-only'}>
       {children({ row: () => null, beside, folded: false, onUnfold: () => {} })}
-      <PullGuide key={guideKey} subject={guideSubject} scope={guideKey} active={active} beside={beside} onGuideDraft={onGuideDraft}
+      <PullGuide key={guideKey} subject={guideSubject} scope={guideKey} title={title} author={author} active={active} beside={beside} onGuideDraft={onGuideDraft}
         onToggleReview={stacked ? undefined : () => setGuide({ key: guideKey, beside: !beside })} onClose={() => setGuide(null)} />
     </div>;
   }

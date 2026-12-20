@@ -39,8 +39,8 @@ export type GuideBridge = {
   translateGuideCaptions: (from: string, to: string, captions: string[]) => Promise<CaptionTranslation>;
   downloadGuideTranslation: (from: string, to: string) => Promise<void>;
   getGuide: (subject: GuideSubject) => Promise<GuideView>;
-  /** Starts a job. Read again while running holds the request ID. */
-  startGuide: (subject: GuideSubject, request: GuideRequest) => Promise<GuideView>;
+  /** Starts a job, a question with the files added to it. Read again while running holds the request ID. */
+  startGuide: (subject: GuideSubject, request: GuideRequest, files?: { id: string; title: string }[]) => Promise<GuideView>;
   stopGuide: (subject: GuideSubject, requestId: string) => Promise<GuideView>;
   saveGuideRecall: (subject: GuideSubject, memory: GuideRecall) => Promise<GuideView>;
 };
@@ -64,6 +64,8 @@ export type GuideLesson = {
   notes: GuideNote[];
   recall: string;
   moment: GuideMoment | null;
+  /** What the user kept in the guide of an earlier revision, until they take it up here. */
+  earlier: { head: string; recall: string; notes: string[] } | null;
 };
 
 export type GuideScene = {
@@ -76,6 +78,8 @@ export type GuideScene = {
 
 export type GuideCue = {
   id: string;
+  /** A few words that name the idea; null in a guide written before ideas had one. */
+  title: string | null;
   caption: string;
   basis: 'author' | 'code' | 'test-source' | 'example' | 'counterfactual' | 'opinion';
   sources: string[];
@@ -138,7 +142,7 @@ function parseCue(value: unknown): GuideCue {
   const cue = object(value, 'guide cue');
   const gate = cue.predict == null ? null : object(cue.predict, 'prediction');
   return {
-    id: text(cue.id, 'cue id'), caption: text(cue.caption, 'cue caption'),
+    id: text(cue.id, 'cue id'), title: optionalText(cue.title, 'cue title'), caption: text(cue.caption, 'cue caption'),
     basis: oneOf(cue.basis, ['author', 'code', 'test-source', 'example', 'counterfactual', 'opinion'] as const, 'cue basis'),
     sources: strings(cue.sources, 'cue sources'), focus: strings(cue.focus, 'cue focus'), travel: strings(cue.travel, 'cue motion'),
     values: list(cue.values, 'cue values', entry => {
@@ -186,6 +190,7 @@ function parseExchange(value: unknown): GuideExchange {
 
 function parseLesson(value: unknown): GuideLesson {
   const lesson = object(value, 'guide lesson');
+  const earlier = lesson.earlier == null ? null : object(lesson.earlier, 'earlier guide');
   const scenes = list(lesson.scenes, 'guide scenes', parseScene);
   if (scenes.length === 0) throw new Error('Empty guide lesson');
   return {
@@ -205,6 +210,9 @@ function parseLesson(value: unknown): GuideLesson {
     gaps: strings(lesson.gaps, 'guide gaps'), exchanges: list(lesson.exchanges, 'guide exchanges', parseExchange),
     notes: list(lesson.notes, 'guide notes', parseNote),
     recall: text(lesson.recall, 'guide recall'), moment: lesson.moment == null ? null : parseMoment(lesson.moment),
+    earlier: earlier === null ? null : {
+      head: text(earlier.head, 'earlier head'), recall: text(earlier.recall, 'earlier recall'), notes: strings(earlier.notes, 'earlier notes'),
+    },
   };
 }
 

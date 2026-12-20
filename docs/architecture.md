@@ -1176,17 +1176,21 @@ in disposable scratch with tools only for reading those excerpts and submitting
 structured scenes or replies. The service checks source identity, evidence
 kind, diagram references and playback anchors. These checks establish where
 claims point. The reviewer still judges the reasoning. Test source supplies
-assertions, never a recorded run. The desktop player owns time, selection,
-predictions and return from a detour. It executes no generated code.
-Narration uses a local speech voice when available. Captions work on
-their own. Leaving Summary or losing window focus pauses playback.
+assertions, never a recorded run. The desktop draws the lesson as a book:
+each chapter's ideas are printed as text beside one figure, which the player
+moves. The player owns time, selection, predictions and return from a detour.
+It executes no generated code. Narration uses a local speech voice when
+available. Leaving Summary or losing window focus pauses playback.
 
 Accepted scenes, anchored questions, private notes, the saved moment and user-edited Recall
 stay in SQLite under the workspace, hosting scope, request, base and head.
-On a revision change the previous lesson can be read as stale. A new turn
-checks the live revision before and after generation. A follow-up uses the
+On a revision change the previous lesson can still be read, and nothing can be
+asked or saved in it. The next revision's lesson carries the Recall and note
+texts of the one before it, which the desktop offers and the prompt leaves out.
+A new turn checks the live revision before and after generation. A follow-up uses the
 selected scene, its sources, Recall and the last exchange in that thread.
-Unsent drafts and private notes stay outside the prompt. Learning has no
+Files added to a question go with that one turn as content, not evidence, and
+are not kept. Unsent drafts and private notes stay outside the prompt. Learning has no
 publication capability. Stopping a turn discards any uncommitted answer.
 
 The Assistant reads this context through its context tool: areas, gains,

@@ -21,7 +21,7 @@ function graph(...steps: [string, string][][]): GuideScene {
     key: 'comparison', title: 'Compare two paths', layout: 'comparison',
     nodes: ids.map(id => ({ id, label: id, role: 'step' })),
     cues: steps.map((paths, index) => ({
-      id: String(index), caption: 'Compare the paths.', basis: 'example', sources: [], values: [], focus: [], travel: [],
+      id: String(index), title: null, caption: 'Compare the paths.', basis: 'example', sources: [], values: [], focus: [], travel: [],
       edges: paths.map(([from, to], i) => ({ id: String(i), from, to })),
     })),
   };
@@ -37,6 +37,12 @@ describe('Guide diagram layout', () => {
     const scene = graph([['first', 'a'], ['second', 'b']], [['first', 'c'], ['second', 'd']]);
     expect(diagramGroups(scene)?.map(group => group.map(layer => layer.map(node => node.id))))
       .toEqual([[['first'], ['a', 'c']], [['second'], ['b', 'd']]]);
+  });
+
+  it('draws a chain of up to five steps and lists the routes of a longer one', () => {
+    const chain = graph([['a', 'b'], ['b', 'c']], [['c', 'd'], ['d', 'e']]);
+    expect(diagramLayers(chain)).toHaveLength(5);
+    expect(diagramLayers(graph([['a', 'b'], ['b', 'c']], [['c', 'd'], ['d', 'e'], ['e', 'f']]))).toBeNull();
   });
 
   it('uses explicit routes when a layer would hide a relationship', () => {

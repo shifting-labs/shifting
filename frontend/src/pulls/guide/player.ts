@@ -35,6 +35,7 @@ export type GuideEvent =
   | { type: 'motion'; reduced: boolean }
   | { type: 'tick'; elapsedMs: number; speed: 0.75 | 1 | 1.25 | 1.5; voice: boolean; waitingOnVoice?: boolean }
   | { type: 'step'; direction: -1 | 1 }
+  | { type: 'idea'; index: number }
   | { type: 'predict'; choice: string }
   | { type: 'select'; anchor: Anchor }
   | { type: 'ask'; requestId: string }
@@ -82,6 +83,12 @@ export function resumeGuide(lesson: GuideLesson, reducedMotion = false): GuidePl
 export function guideMoment({ scene, index, progress, anchor, choices }: GuidePlayer): GuideMoment {
   const cue = scene.cues[index].id;
   return { scene: scene.key, cue, progress, ...anchor, choice: choices.get(cue) };
+}
+
+/** How far a chapter can be read: up to its first unanswered prediction, or to the idea already reached if that is further. */
+export function lastOpenIdea({ scene, index, choices }: GuidePlayer): number {
+  const question = scene.cues.findIndex(cue => cue.predict && !choices.has(cue.id));
+  return Math.max(index, question < 0 ? scene.cues.length - 1 : question);
 }
 
 /** The renderer can interpolate paths and values directly, including after a seek. The replay never advances the lesson clock. */
@@ -146,6 +153,8 @@ export function guidePlayer(player: GuidePlayer, event: GuideEvent): GuidePlayer
     }
     case 'step':
       return advance(player, event.direction, false);
+    case 'idea':
+      return { ...paused(player, 'step'), index: Math.max(0, Math.min(event.index, lastOpenIdea(player))), progress: 1, anchor: {} };
     case 'predict':
       if ((!reducedMotion && player.progress !== 1) || !cue.predict?.choices.some(option => option.id === event.choice) || choices.has(cue.id)) return player;
       return { ...paused(player, 'feedback'), choices: new Map(choices).set(cue.id, event.choice) };

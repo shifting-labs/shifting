@@ -30,7 +30,8 @@ type Props = {
   head: string;
   selectedLine?: number;
   draftKey: string;
-  onAsk: (source: string, line: number) => void;
+  /** Without it the lines only read. */
+  onAsk?: (source: string, line: number) => void;
   onGuideDraft?: PendingReviewCommentChange;
 };
 
@@ -88,7 +89,7 @@ function EvidenceRange({ source, head, selectedLine, draftKey, onAsk, onGuideDra
     else forgetCached(draftKey);
   };
   const select = (line: number, extend: boolean) => {
-    if (!reviewing) return onAsk(source.id, line);
+    if (!reviewing) return onAsk?.(source.id, line);
     change({ ...draft, selection: nextLineSelection(selection, side, line, multiLine && extend, line - startLine) });
   };
   const startDraft = () => {
@@ -137,7 +138,7 @@ function EvidenceRange({ source, head, selectedLine, draftKey, onAsk, onGuideDra
     </div>
     <div ref={box} className="comment-excerpt guide-evidence__code">
       <CodeExcerpt path={side === null ? null : source.path} lines={lines} renderLineNumber={line =>
-        <button type="button" disabled={saving} onClick={event => select(line, event.shiftKey)}
+        <button type="button" disabled={saving || (!reviewing && !onAsk)} onClick={event => select(line, event.shiftKey)}
           aria-label={reviewing ? `Select line ${line}` : `Ask about line ${line}`}
           aria-pressed={reviewing ? selection !== null && line >= selection.start && line <= selection.end : undefined}>
           {line}
@@ -156,7 +157,7 @@ function EvidenceRange({ source, head, selectedLine, draftKey, onAsk, onGuideDra
       </div>
     </> : <>
       <div className="guide-evidence__actions">
-        <span>Pick a line number to ask.</span>
+        <span>{onAsk && 'Pick a line number to ask about it.'}</span>
         {side !== null && onGuideDraft && <Button type="button" variant="outline" size="xs" onClick={startDraft}>
           <MessageSquarePlus aria-hidden="true" />{draft.body ? 'Resume draft' : 'Draft comment'}
         </Button>}

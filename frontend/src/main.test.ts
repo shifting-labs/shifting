@@ -140,6 +140,15 @@ it('keeps Guide requests on the selected revision and sends only the submitted q
   expect(fetch).toHaveBeenLastCalledWith(url, expect.objectContaining({ method: 'POST', body: JSON.stringify(ask) }));
   await desktop.handlers.get('guides:stop')?.({}, subject, requestId);
   expect(fetch).toHaveBeenLastCalledWith(`${url}&requestId=${requestId}`, expect.objectContaining({ method: 'DELETE' }));
+  const { BrowserTabs } = await import('./browserTabs');
+  vi.spyOn(BrowserTabs.prototype, 'takePageAttachment').mockReturnValueOnce({ kind: 'text', name: 'slow.txt', title: 'Slow', url: 'https://ci.example.com/runs/1', text: 'y'.repeat(9000) });
+  const file = await desktop.handlers.get('agent:attachments:page-text-draft')?.({}) as { pageId: string };
+  await desktop.handlers.get('guides:start')?.({}, subject, { ...ask, draft: 'unsent' }, [{ id: file.pageId, title: 'Slow run.txt' }]);
+  const [asked, init] = fetch.mock.calls.at(-1) as unknown as [string, RequestInit];
+  const form = init.body as FormData;
+  expect([asked, JSON.parse(await (form.get('request') as File).text()), JSON.parse(await (form.get('added') as File).text())])
+    .toEqual([url, ask, [{ title: 'Slow run.txt', picture: null }]]);
+  expect((form.getAll('files') as File[]).map(each => [each.name, each.size])).toEqual([['slow.txt', 9000]]);
   const saved = { version: 2, recall: 'Check both values.', moment };
   await desktop.handlers.get('guides:recall')?.({}, subject, { ...saved, privateDraft: 'private' });
   expect(fetch).toHaveBeenLastCalledWith(url, expect.objectContaining({ method: 'PUT', body: JSON.stringify(saved) }));

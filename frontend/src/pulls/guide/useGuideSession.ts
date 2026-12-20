@@ -50,11 +50,11 @@ export function useGuideSession(subject: GuideSubject, active: boolean) {
   }, []);
 
   const read = useCallback(() => run(() => window.bridge.getGuide(subject)), [run, subject]);
-  const start = useCallback((request: GuideRequest) => {
+  const start = useCallback((request: GuideRequest, files: { id: string; title: string }[] = []) => {
     if (writing.current) return;
     setPending(request);
     setProblem(null);
-    void run(() => window.bridge.startGuide(subject, request), true);
+    void run(() => files.length > 0 ? window.bridge.startGuide(subject, request, files) : window.bridge.startGuide(subject, request), true);
   }, [run, subject]);
 
   useEffect(() => {

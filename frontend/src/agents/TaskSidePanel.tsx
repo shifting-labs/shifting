@@ -475,8 +475,8 @@ export default function TaskSidePanel({
   const summaryBody = summaryVisited ? <div className="pull-detail__body pull-detail__review" ref={reviewContainer} hidden={tab !== 'review'}>
     {task !== null && taskReview !== undefined
       ? <TaskSummary key={task.id} task={task} options={taskReview} repo={summaryRepo}
-        pull={pullRequest === null ? null : { number: pullRequest.number, headSha: detail?.headSha ?? null }} pending={pendingReview} localReview={summaryThreads} />
-      : <PullBrief workspaceId={briefWorkspace} repo={summaryRepo} number={pullRequest?.number} taskId={briefWorkspace === undefined ? undefined : task?.id}
+        pull={pullRequest === null ? null : { number: pullRequest.number, headSha: detail?.headSha ?? null, title: detail?.title ?? null, author: detail?.author ?? null }} pending={pendingReview} localReview={summaryThreads} />
+      : <PullBrief workspaceId={briefWorkspace} repo={summaryRepo} number={pullRequest?.number} title={detail?.title} author={detail?.author} taskId={briefWorkspace === undefined ? undefined : task?.id}
         headSha={detail?.headSha ?? null} active={tab === 'review'}>
         {brief => review !== null
           ? <AgentReviewTab detail={detail ?? undefined} workspaceId={workspaceId} viewer={null} review={review} onReviewChange={updateReview} brief={brief}

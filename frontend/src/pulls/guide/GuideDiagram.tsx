@@ -14,7 +14,7 @@
 import { ArrowRight, Circle, CircleCheck, Columns2, Diamond, Layers, Square } from 'lucide-react';
 import { Fragment, useId, useMemo, type CSSProperties } from 'react';
 import type { GuideCue, GuideScene } from './contracts';
-import { diagramGroups, diagramPath } from './diagramLayout';
+import { comparedExamples, diagramGroups, diagramPath } from './diagramLayout';
 import { guideFrame, type GuidePlayer } from './player';
 import './GuideDiagram.css';
 
@@ -22,7 +22,10 @@ type DiagramProps = {
   player: GuidePlayer;
   voice: boolean;
   counts: ReadonlyMap<string, number>;
-  onSelect: (id: string) => void;
+  /** Without it the figure can be looked at and not asked about. */
+  onSelect?: (id: string) => void;
+  /** One of a comparison's two examples, when each has a place of its own. */
+  part?: number;
 };
 
 const icons = { input: Circle, step: Layers, decision: Diamond, check: CircleCheck, output: Columns2 };
@@ -33,11 +36,16 @@ function breakable(text: string) {
     <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>);
 }
 
-export default function GuideDiagram({ player, voice, counts, onSelect }: DiagramProps) {
+const between = (edge: GuideCue['edges'][number]) => edge.from + ':' + edge.to;
+
+export default function GuideDiagram({ player, voice, counts, onSelect, part }: DiagramProps) {
   const { scene, replay } = player;
   const { cue, focus, travel, previous, motion } = guideFrame(player, voice);
-  const groups = useMemo(() => diagramGroups(scene), [scene]);
-  const paths = useMemo(() => [...new Set(scene.cues.flatMap(step => step.edges.map(edge => edge.id)))], [scene]);
+  const groups = useMemo(() => part === undefined ? diagramGroups(scene) : comparedExamples(scene)?.slice(part, part + 1) ?? null, [scene, part]);
+  const drawn = new Set(groups?.flat(2).map(node => node.id));
+  const edges = groups ? cue.edges.filter(edge => drawn.has(edge.from)) : cue.edges;
+  // By what it connects: an idea may give an arrow of the one before it another id.
+  const paths = useMemo(() => [...new Set(scene.cues.flatMap(step => step.edges.map(between)))], [scene]);
   const group = useId();
   const active = (id: string) => focus.includes(id) || travel.includes(id);
   const controls = (id: string, label: string) => ({
@@ -46,7 +54,8 @@ export default function GuideDiagram({ player, voice, counts, onSelect }: Diagra
     'data-dim': replay && !active(id) || undefined,
     'aria-label': label + (counts.has(id) ? `, ${counts.get(id)} questions` : ''),
     'aria-pressed': player.anchor.selected === id,
-    onClick: () => onSelect(id),
+    disabled: !onSelect,
+    onClick: () => onSelect?.(id),
   });
   const badge = (id: string) => counts.has(id) && <span className="gd-questions">{counts.get(id)}</span>;
   const nodeButton = (node: GuideScene['nodes'][number]) => {
@@ -58,7 +67,7 @@ export default function GuideDiagram({ player, voice, counts, onSelect }: Diagra
     const dimmed = value === undefined && !active(id) && !cue.edges.some(edge => edge.from === id || edge.to === id);
     const text = arriving && old && motion < 0.75 ? old : value;
     return <button type="button" className="gd-node" key={id} {...controls(id, `${label} (${id})${text ? ' · ' + text : ''}`)}
-      data-pending={dimmed || undefined} title={`Ask about ${label}`}>
+      data-pending={dimmed || undefined} title={onSelect && `Ask about ${label}`}>
       <span className="gd-id"><Icon size={14} aria-hidden="true" />{id}</span>
       <span className="gd-name">{breakable(label)}</span>
       {text && <span className="gd-value" style={arriving && text === value ? { opacity: 0.5 + 0.5 * motion } : undefined}>{breakable(text)}</span>}
@@ -87,7 +96,7 @@ export default function GuideDiagram({ player, voice, counts, onSelect }: Diagra
               <path className="gd-hit" d={path.d} vectorEffect="non-scaling-stroke" />
             </svg>
             <span className="gd-tip" />
-            <span className="gd-handle">{paths.indexOf(edge.id) + 1}{badge(edge.id)}</span>
+            <span className="gd-handle">{paths.indexOf(between(edge)) + 1}{badge(edge.id)}</span>
             {moving && <span className="gd-marker" />}
           </button>;
         })}
@@ -99,11 +108,11 @@ export default function GuideDiagram({ player, voice, counts, onSelect }: Diagra
     {groups ? <div className={groups.length === 2 ? 'gd-pair' : undefined}>
       {groups.map(layers => <div key={layers[0][0].id} className="gd-graph" data-depth={layers.length}>{graph(layers)}</div>)}
     </div> : <div className="gd-grid">{scene.nodes.map(nodeButton)}</div>}
-    {cue.edges.length > 0 && <div className="gd-key">{cue.edges.map(edge => {
+    {edges.length > 0 && <div className="gd-key">{edges.map(edge => {
       const route = <><span>{edge.from}</span><ArrowRight size={12} aria-hidden="true" /><span>{edge.to}</span></>;
       return groups
         ? <label key={edge.id} htmlFor={group + edge.id} className="gd-label" data-active={active(edge.id) || undefined}>
-          <span className="gd-number">{paths.indexOf(edge.id) + 1}</span>{edge.label ?? route}
+          <span className="gd-number">{paths.indexOf(between(edge)) + 1}</span>{edge.label ?? route}
         </label>
         : <button type="button" key={edge.id} className="gd-label gd-route" {...controls(edge.id, arrowName(edge))}>
           {route}{edge.label && <span>{edge.label}</span>}{badge(edge.id)}

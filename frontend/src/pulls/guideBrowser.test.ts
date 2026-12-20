@@ -14,8 +14,8 @@
 import { testBrowserScenarios } from '../fixtures/browserScenarios';
 
 testBrowserScenarios([{
-  name: 'learns from the Summary guide, asks about a diagram or source and recalls a frame in Chromium',
-  expected: 9, timeout: 30_000,
+  name: 'reads the Summary guide as a book, asks about a figure or source and recalls a frame in Chromium',
+  expected: 13, timeout: 40_000,
   fixture: {
     prefix: 'shifting-guide-', entry: 'src/pulls/fixtures/guideBrowser.tsx', global: 'GuideTests',
     styles: true, blockNetwork: true, width: 1100, height: 740,
