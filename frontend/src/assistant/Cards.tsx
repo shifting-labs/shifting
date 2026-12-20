@@ -201,7 +201,9 @@ export function useAnswer(key: string): { ref: (element: HTMLDivElement | null) 
     // Home's composer covers the window's bottom, and is measured only after the card first shows.
     const covered = () => parseFloat(getComputedStyle(answer).getPropertyValue('--home-composer')) || 0;
     const watch = (bottom: number) => {
-      observer = new IntersectionObserver(([entry]) => {
+      observer = new IntersectionObserver(entries => {
+        // A busy page gets several changes in one call, oldest first; only the last still holds.
+        const entry = entries[entries.length - 1];
         window.clearTimeout(arrival);
         if (covered() !== bottom) { observer.disconnect(); watch(covered()); return; }
         setBelow(!entry.isIntersecting && entry.boundingClientRect.top >= (entry.rootBounds?.bottom ?? window.innerHeight));

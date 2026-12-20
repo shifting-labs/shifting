@@ -3816,6 +3816,17 @@ async function growsForAnOpenFold(): Promise<void> {
   window.bridge = { ...base, ...reads, findStoredPullRequestDescription: async () => ({ body, changedFiles: 14, commits: 2 }),
     fetchPrDiffFiles: async () => { files.read += 1; return [{ filename: 'core/src/main/java/org/example/cache/TagCache.java', status: 'modified', additions: 40, deletions: 2, patch: null }]; },
     fetchPullRequestDetailByRef: never('fetchPullRequestDetailByRef'), refreshPullRequestDetailByRef: never('refreshPullRequestDetailByRef') } as unknown as Bridge;
+  // As on a busy page, a change that no longer holds comes first in the same call.
+  const Observer = window.IntersectionObserver;
+  window.IntersectionObserver = class extends Observer {
+    constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+      super((entries, observer) => {
+        const { target, boundingClientRect, rootBounds, isIntersecting } = entries[entries.length - 1];
+        const old = { target, boundingClientRect, rootBounds, isIntersecting: !isIntersecting } as IntersectionObserverEntry;
+        callback(target.matches('.decision-answer') ? [old, ...entries] : entries, observer);
+      }, options);
+    }
+  };
   const view = upFrontFixture({ question: false, waiting: [{ ...QUEUE_REVIEW, item: { ...QUEUE_REVIEW.item, author: 'riley' } }, QUEUE_MENTION] });
   const frame = () => element<HTMLElement>('.upfront__body', view.host, 'The window has its frame').getBoundingClientRect();
   const frameNode = () => element<HTMLElement>('.upfront__body', view.host, 'The window has its frame');
@@ -3932,7 +3943,7 @@ async function growsForAnOpenFold(): Promise<void> {
     await until(() => view.host.querySelector('.decision-card__name')?.textContent === QUEUE_REVIEW.item.title, 'The first card is back');
     assert(seen() && left() === 0, `It does not draw its edge again: ${left()}`);
   }
-  finally { view.dispose(); window.bridge = base; }
+  finally { view.dispose(); window.bridge = base; window.IntersectionObserver = Observer; }
 }
 
 /**
