@@ -53,6 +53,7 @@ import java.util.function.Supplier;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
+import static io.github.shiftinglabs.shifting.app.repository.github.GitHubRateLimitException.describe;
 import static io.github.shiftinglabs.shifting.app.repository.github.GitHubRateLimitException.isRateLimit;
 import static io.github.shiftinglabs.shifting.app.utils.Locks.withLock;
 import static io.github.shiftinglabs.shifting.app.workspace.WorkspaceException.requireWorkspace;
@@ -281,7 +282,7 @@ public class WorkspaceIssueService
                 if (isRateLimit(failure) || failure instanceof ResponseStatusException response && response.getStatusCode().value() == 401) {
                     throw failure;
                 }
-                log.warn("Recent issue refresh failed for {}: {}", workspace.monitoredRepository(), failure.getMessage(), failure);
+                log.warn("Recent issue refresh failed for {}: {}", workspace.monitoredRepository(), describe(failure));
             }
         }
     }
