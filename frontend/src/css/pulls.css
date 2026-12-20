@@ -993,7 +993,8 @@
 .pr-local-review__retry button { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-1) var(--space-2); color: var(--foreground); background: var(--background); }
 
 /* Private threads: a task's own notes with the agent on a GitHub comment, never posted. */
-.pr-ask-agent { flex: none; height: 24px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--fill); color: var(--foreground); padding: 0 var(--space-2); font: var(--control-font); cursor: pointer; white-space: nowrap; }
+.pr-ask-agent { display: inline-flex; height: 32px; flex: none; align-items: center; gap: var(--space-1-5); border: 0; border-radius: var(--radius-sm); background: none; color: var(--foreground); padding: 0 var(--space-2); font: var(--control-font); cursor: pointer; white-space: nowrap; }
+.pr-ask-agent:hover:not(:disabled) { background: var(--accent); }
 .pr-ask-agent:disabled { opacity: 0.5; cursor: default; }
 .pr-private-chip { display: inline-flex; height: 28px; flex: none; align-items: center; gap: var(--space-1-5); border: 1px solid color-mix(in oklab, var(--success) 40%, transparent); border-radius: var(--radius-full); background: var(--success-subtle); color: var(--success-text); padding: 0 var(--space-2-5); font: var(--action-font); cursor: pointer; white-space: nowrap; }
 .pr-private-chip.is-resolved { border-color: color-mix(in oklab, var(--success) 40%, transparent); background: var(--success-subtle); color: var(--success-text); }

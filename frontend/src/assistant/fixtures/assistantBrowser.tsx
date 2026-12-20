@@ -3103,7 +3103,7 @@ async function talksAThreadOver(): Promise<void> {
     await until(() => starter(view.host)?.disabled === false, 'Its reviewer can be asked');
     await until(() => document.activeElement === deskInput(view.host), 'The caret is in the question');
     assert(deskInput(view.host).placeholder === 'Ask the reviewer about this thread' && desk()?.querySelector('.home-ask__private') !== null && view.host.querySelectorAll('.home-ask__people').length === 1
-      && buttonIn(view.host, 'Fix with agent') === undefined, 'Someone else’s pull request has only its reviewer, and no fix');
+      && buttonIn(view.host, 'Fix') === undefined, 'Someone else’s pull request has only its reviewer, and no fix');
     assert(askWho(view.host) === 'Assistant' && askInput(view.host).placeholder.startsWith('Ask the Assistant about'), `Home's composer stays the Assistant's: ${askWho(view.host)}`);
 
     changeInput(deskInput(view.host), 'Send this reply now: put that in my words');

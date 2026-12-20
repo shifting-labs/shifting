@@ -133,27 +133,27 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     flushSync(() => root.render(<Harness bridge={bridge} />));
     await settle();
 
-    await step('Only other people’s comments offer Ask agent', async () => {
-      const asks = [...host.querySelectorAll('.pr-ask-agent')].filter(ask => ask.textContent === 'Ask agent').length;
+    await step('Only other people’s comments offer Ask', async () => {
+      const asks = [...host.querySelectorAll('.pr-ask-agent')].filter(ask => ask.textContent === 'Ask').length;
       assert(asks === 1 && host.textContent?.includes('Thanks, renaming it now.') === true,
-        `Only bob's review comment may offer Ask agent, not alice's own comment; found ${asks}`);
+        `Only bob's review comment may offer Ask, not alice's own comment; found ${asks}`);
     });
 
-    await step('Fix with agent hands bob’s review comment to the task once, with its lines and link', async () => {
-      assert([...host.querySelectorAll('button')].filter(fix => fix.textContent === 'Fix with agent').length === 1,
-        'Only bob’s review comment may offer Fix with agent');
-      button(host, 'Fix with agent').click();
+    await step('Fix hands bob’s review comment to the task once, with its lines and link', async () => {
+      assert([...host.querySelectorAll('button')].filter(fix => fix.textContent === 'Fix').length === 1,
+        'Only bob’s review comment may offer Fix');
+      button(host, 'Fix').click();
       await settle();
       assert(JSON.stringify(fixes) === JSON.stringify([{ author: 'bob', body: 'Rename `helper` to `resolveOwner`.',
         url: 'https://github.com/owner/repo/pull/7', location: 'src/Owner.java:R3' }]), `Fix sent ${JSON.stringify(fixes)}`);
       assert(button(host, 'Sent to agent').disabled, 'A sent fix cannot be sent again from the same button');
     });
 
-    await step('Ask agent brings the thread forward and Cmd+Enter asks for the summary', async () => {
-      button(host, 'Ask agent').click();
+    await step('Ask brings the thread forward and Cmd+Enter asks for the summary', async () => {
+      button(host, 'Ask').click();
       await settle();
       assert(host.querySelector('.pr-private-forward') !== null && host.textContent?.includes('on bob’s comment · only the agent sees this') === true,
-        'Ask agent must bring the private thread forward in place');
+        'Ask must bring the private thread forward in place');
       const field = fixtureElement<HTMLTextAreaElement>('[aria-label="Private question to the agent"]', host, 'The private composer did not open');
       field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }));
       await settle();

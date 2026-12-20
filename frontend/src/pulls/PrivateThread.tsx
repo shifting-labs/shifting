@@ -14,7 +14,7 @@
 import { Button } from '@shifting/ui/slate';
 import { useRef, useState, type ReactNode } from 'react';
 import { getCached, setCached } from '../dataCache';
-import { ArrowUp, Check, ChevronRight, LoaderCircle } from 'lucide-react';
+import { ArrowUp, Check, ChevronRight, CodeXml, LoaderCircle, MessageCircleQuestion } from 'lucide-react';
 import Avatar from '../Avatar';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { ANSWERING_ELSEWHERE, isSummaryRequest, parseCommentSummary, type CommentSummaryDto, type TalkAgent, type TalkOfferDto, type TaskDiscussionDto } from '../agents/discussions/contracts';
@@ -35,7 +35,7 @@ import { ConfirmDialog } from '../ConfirmDialog';
 import { zoomReference } from '../githubReference';
 
 /**
- * What came of Fix with agent. A pull request's own page names the task the comment went to, which the card then opens. A pull request
+ * What came of Fix. A pull request's own page names the task the comment went to, which the card then opens. A pull request
  * without a task sends nothing yet: the card asks which agent starts one, then sends again with that choice.
  */
 export type CommentFixResult = 'sent' | 'choose-agent' | PullRequestTaskLink;
@@ -227,8 +227,7 @@ function unanswered(talk: readonly TaskDiscussionDto[]) {
   }).at(-1) ?? null;
 }
 
-export function FixWithAgent({ icon, fix, comment, workspaceId, disabledReason }: {
-  icon?: ReactNode;
+export function FixWithAgent({ fix, comment, workspaceId, disabledReason }: {
   fix: NonNullable<PrivateThreadSource['fix']>;
   comment: FixableComment;
   workspaceId?: string;
@@ -252,14 +251,14 @@ export function FixWithAgent({ icon, fix, comment, workspaceId, disabledReason }
   };
   if (task !== null) {
     return <button type="button" className="pr-ask-agent" title="Sent to the development task’s agent. Open the task."
-      onClick={() => zoomReference({ kind: 'task', ...task })}>Open task</button>;
+      onClick={() => zoomReference({ kind: 'task', ...task })}><CodeXml size={16} aria-hidden="true" />Open task</button>;
   }
   return <>
     {error !== null && <span className="pr-thread-reply__error" role="alert">{error}</span>}
     <button type="button" className="pr-ask-agent" disabled={state !== 'idle' || disabledReason !== null}
       title={disabledReason ?? (state === 'sent' ? 'Sent to this task’s agent' : 'The development task’s agent checks the comment and fixes it in a new turn.')}
       onClick={() => { void send(); }}>
-      {icon}{state === 'sending' ? 'Sending…' : state === 'starting' ? 'Starting task…' : state === 'sent' ? 'Sent to agent' : 'Fix with agent'}
+      <CodeXml size={16} aria-hidden="true" />{state === 'sending' ? 'Sending…' : state === 'starting' ? 'Starting task…' : state === 'sent' ? 'Sent to agent' : 'Fix'}
     </button>
     {state === 'choosing' && workspaceId !== undefined && <StartFixDialog workspaceId={workspaceId} author={comment.author}
       onConfirm={launch => { void send(launch); }} onCancel={() => setState('idle')} />}
@@ -282,7 +281,7 @@ function StartFixDialog({ workspaceId, author, onConfirm, onCancel }: {
 }
 
 /**
- * The header chip of a thread behind its comment, then Ask agent and, where the host can fix it, Fix with agent, which sit right before
+ * The header chip of a thread behind its comment, then Ask and, where the host can fix it, Fix, which sit right before
  * the comment's menu. Only other people's comments offer them; a thread already behind the user's own comment keeps its chip.
  */
 export function PrivateThreadControls({ threads, threadKey, own, comment }: {
@@ -315,7 +314,7 @@ export function PrivateThreadControls({ threads, threadKey, own, comment }: {
     )}
     {!own && available.any && <button type="button" className="pr-ask-agent" disabled={threads.disabledReason !== null}
       title={threads.disabledReason ?? 'Ask the agent about this comment. Private.'} onClick={() => threads.setForward(threadKey)}>
-      Ask agent
+      <MessageCircleQuestion size={16} aria-hidden="true" />Ask
     </button>}
     {!own && threads.fix !== undefined
       && <FixWithAgent fix={threads.fix} comment={comment} workspaceId={threads.workspaceId} disabledReason={threads.fixDisabledReason ?? null} />}

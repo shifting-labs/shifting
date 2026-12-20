@@ -248,18 +248,18 @@ describe('PullOverview', () => {
 
     it('renders none of it without the task screen', () => {
       const html = render();
-      expect(html).not.toContain('Ask agent');
+      expect(html).not.toContain('>Ask<');
       expect(html).not.toContain('pr-private-');
     });
 
-    it('offers Ask agent on every keyed comment, right before its menu', () => {
+    it('offers Ask on every keyed comment, right before its menu', () => {
       const html = render(threads());
-      expect(html.match(/>Ask agent</g)).toHaveLength(4);
-      expect(html.match(/>Ask agent<\/button><div class="pr-card-actions/g)).toHaveLength(4);
+      expect(html.match(/>Ask</g)).toHaveLength(4);
+      expect(html.match(/>Ask<\/button><div class="pr-card-actions/g)).toHaveLength(4);
       // Timeline comments and inline replies share the message header; the description stays separate.
-      expect(html.match(/class="lrc-message__menu"(?:(?!class="lrc-message__body").)*?>Ask agent</gs)).toHaveLength(4);
+      expect(html.match(/class="lrc-message__menu"(?:(?!class="lrc-message__body").)*?>Ask</gs)).toHaveLength(4);
       const description = html.slice(html.indexOf('pr-card pr-description'), html.indexOf('</article>', html.indexOf('pr-card pr-description')));
-      expect(description).not.toContain('Ask agent');
+      expect(description).not.toContain('>Ask<');
     });
 
     it('brings one comment forward in its own place', () => {
@@ -268,7 +268,8 @@ describe('PullOverview', () => {
       expect(html.indexOf('Root comment')).toBeLessThan(html.indexOf('Back to comment'));
       expect(html.indexOf('Back to comment')).toBeLessThan(html.indexOf('Unkeyed reply'));
       expect(html).toContain('on dave’s comment · only the agent sees this');
-      expect(html.match(/>Ask agent</g)).toHaveLength(4);
+      expect(html.match(/>Ask</g)).toHaveLength(3);
+      expect(html.match(/>Ask agent</g)).toHaveLength(1);
     });
   });
 

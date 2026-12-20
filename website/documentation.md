@@ -647,7 +647,7 @@ words.
 
 - **Reply** opens the same comment box as on the pull request's page. **Better
   words** offers other ways to say it, and the arrows beside it bring back
-  earlier versions. On your own pull request, **Fix with agent** asks for the
+  earlier versions. On your own pull request, **Fix** asks an agent for the
   change.
 - **Ask privately** asks an agent about the thread. This talk is never posted.
   On someone else's pull request only its reviewer answers. On your own, choose
@@ -1217,17 +1217,16 @@ If a review could not finish, use **Try again**.
 
 ## Ask from a review card
 
-1. On someone else’s review comment, choose **Ask agent** and ask about it.
+1. On someone else’s review comment, choose **Ask** and ask about it.
    Where the pull request has both agents, choose who to ask. They can
    [share the talk](#share-a-talk).
 2. **Draft with agent** writes a reply that stays private until you choose
    **Comment**.
 
 **Resolve locally** closes only the private discussion. On your own open PR,
-**Fix with agent** sends the comment to the PR’s development task. Without an
-open task, pick the provider, model and effort that start one. **Open task**
-then shows its work. Inside a development task, **Fix with agent** sends the
-comment to that task’s agent.
+**Fix** sends the comment to the PR’s development task. Without an open task,
+pick the provider, model and effort that start one. **Open task** then shows its
+work. Inside a development task, **Fix** sends the comment to that task’s agent.
 
 <a id="link-previews"></a>
 

@@ -174,10 +174,10 @@ describe('private thread surfaces', () => {
     expect(saved).toContain('Use draft');
   });
 
-  it('shows a thread behind its comment as a chip and a tab, before Ask agent', () => {
+  it('shows a thread behind its comment as a chip and a tab, before Ask', () => {
     const html = controls(threads());
     expect(html).toContain('Local · 2 replies');
-    expect(html.indexOf('Local · 2 replies')).toBeLessThan(html.indexOf('Ask agent'));
+    expect(html.indexOf('Local · 2 replies')).toBeLessThan(html.indexOf('>Ask<'));
     expect(html).toContain('title="Ask the agent about this comment. Private."');
     expect(renderToStaticMarkup(<PrivateThreadTab threads={threads()} threadKey={KEY} />)).toContain('pr-private-tab');
     expect(controls(threads({}, thread({ resolved: true })))).toContain('Resolved · 2 replies');
@@ -186,35 +186,35 @@ describe('private thread surfaces', () => {
       .toContain('Local · couldn’t answer');
   });
 
-  it('offers only Ask agent for a comment with no thread, and none of it for a thread brought forward', () => {
+  it('offers only Ask for a comment with no thread, and none of it for a thread brought forward', () => {
     const html = controls(threads({}, null));
     expect(html).not.toContain('pr-private-chip');
-    expect(html).toContain('Ask agent');
+    expect(html).toContain('>Ask<');
     expect(renderToStaticMarkup(<PrivateThreadTab threads={threads({}, null)} threadKey={KEY} />)).toBe('');
     expect(controls(threads({ forward: KEY }))).not.toContain('pr-private-chip');
   });
 
-  it('offers Ask agent only on other people’s comments, and keeps the chip of a thread behind the user’s own', () => {
+  it('offers Ask only on other people’s comments, and keeps the chip of a thread behind the user’s own', () => {
     expect(controls(threads({}, null), true)).toBe('');
     const own = controls(threads(), true);
     expect(own).toContain('Local · 2 replies');
-    expect(own).not.toContain('Ask agent');
+    expect(own).not.toContain('>Ask<');
   });
 
-  it('offers Fix with agent only where a development task supplies it, and only on other people’s comments', () => {
+  it('offers Fix only where a development task supplies it, and only on other people’s comments', () => {
     const fix = async () => 'sent' as const;
-    expect(controls(threads())).not.toContain('Fix with agent');
-    expect(controls(threads({ fix }))).toMatch(/Ask agent<\/button><button[^>]*>Fix with agent<\/button>/);
-    expect(controls(threads({ fix }), true)).not.toContain('Fix with agent');
+    expect(controls(threads())).not.toContain('>Fix<');
+    expect(controls(threads({ fix }))).toMatch(/>Ask<\/button><button[^>]*><svg.*?<\/svg>Fix<\/button>/);
+    expect(controls(threads({ fix }), true)).not.toContain('>Fix<');
     expect(controls(threads({ fix, fixDisabledReason: 'Wait for the current follow-up to finish.' })))
-      .toMatch(/<button[^>]*disabled=""[^>]*title="Wait for the current follow-up to finish."[^>]*>Fix with agent/);
+      .toMatch(/<button[^>]*disabled=""[^>]*title="Wait for the current follow-up to finish."[^>]*><svg.*?<\/svg>Fix</);
   });
 
-  it('disables Ask agent once the task released its files', () => {
-    expect(controls(threads({ disabledReason: 'Files released' }))).toMatch(/<button[^>]*disabled=""[^>]*title="Files released"[^>]*>Ask agent/);
+  it('disables Ask once the task released its files', () => {
+    expect(controls(threads({ disabledReason: 'Files released' }))).toMatch(/<button[^>]*disabled=""[^>]*title="Files released"[^>]*><svg.*?<\/svg>Ask</);
   });
 
-  it('keeps Ask agent and an editable draft available while setup blocks sending', () => {
+  it('keeps Ask and an editable draft available while setup blocks sending', () => {
     const source = threads({ forward: KEY, sendDisabledReason: 'Watch o/r to ask about its code.',
       setup: <button type="button">Watch repository</button>, drafts: new Map([[KEY, 'Does this address my concern?']]) }, null);
     expect(controls(source)).not.toContain('disabled=""');

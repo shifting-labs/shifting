@@ -13,7 +13,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { LoaderCircle, Lock, MessageCircleReply, Undo2, Wrench } from 'lucide-react';
+import { LoaderCircle, Lock, MessageCircleReply, Undo2 } from 'lucide-react';
 import { Button } from '@shifting/ui/slate';
 import Composer from '../Composer';
 import { SharePanel, ShareButton, sharedIds, useTalkOffer } from '../agents/SharedTalk';
@@ -249,7 +249,7 @@ export function ThreadDesk({ id, target, tip, thread, head, answered, mine, how,
             <span className="comment-box__start">
               <button type="button" title="Ask an agent about this thread. Nothing is posted." onClick={() => onHow('ask')}><Lock size={16} aria-hidden="true" />Ask privately</button>
               {talk.fix !== undefined && answered?.actor != null && (
-                <FixWithAgent icon={<Wrench size={16} aria-hidden="true" />} fix={talk.fix} workspaceId={talk.workspaceId} disabledReason={talk.fixDisabledReason}
+                <FixWithAgent fix={talk.fix} workspaceId={talk.workspaceId} disabledReason={talk.fixDisabledReason}
                   comment={{ author: answered.actor, body: answered.body ?? '', url: answered.htmlUrl ?? tip,
                     location: payload.path === null ? null : range === null ? payload.path : `${payload.path}, ${range.toLowerCase()}` }} />
               )}

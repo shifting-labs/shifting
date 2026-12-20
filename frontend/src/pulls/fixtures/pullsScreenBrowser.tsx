@@ -2305,7 +2305,7 @@ export async function runPrivateThreads(answeredBy: 'task' | 'review' | 'history
   let offered = false;
   // The page's own header is above its view; the task's panel tells the header it sits under.
   const threads = () => taskPanel ? offered : host.querySelector('.work-head') !== null;
-  const askButtons = () => [...host.querySelectorAll<HTMLButtonElement>('.pr-ask-agent')].filter(button => button.textContent === 'Ask agent');
+  const askButtons = () => [...host.querySelectorAll<HTMLButtonElement>('.pr-ask-agent')].filter(button => button.textContent === 'Ask');
   try {
     // The Assistant's Comment opens a pull request this way, to write in its comment box.
     if (!taskPanel) requestPullComment('Owner/Repo', 8);
@@ -2322,7 +2322,7 @@ export async function runPrivateThreads(answeredBy: 'task' | 'review' | 'history
     assert(threads() && host.textContent?.includes('Should this cache be keyed by id?') === true,
       `A pull request with a ${answeredBy} to answer must let the header show and hide its private threads`);
     const asks = askButtons();
-    assert(asks.length === 1, `Only carol's comment may offer Ask agent, not the viewer's own; found ${asks.length}`);
+    assert(asks.length === 1, `Only carol's comment may offer Ask, not the viewer's own; found ${asks.length}`);
     if (retained) {
       await until(() => host.querySelector('.pr-private-chip') !== null, 'The original review discussion must load alongside the development task');
       const chip = host.querySelector<HTMLButtonElement>('.pr-private-chip');
@@ -2351,7 +2351,7 @@ export async function runPrivateThreads(answeredBy: 'task' | 'review' | 'history
     const both = host.querySelector('.pr-private-people') !== null;
     assert(field !== null && both === !taskPanel
       && host.textContent?.includes(`on carol’s comment · only the ${both ? 'agents see' : 'agent sees'} this`) === true,
-      `Ask agent must bring carol’s private thread forward, with both agents on the user’s own pull request: ${both}`);
+      `Ask must bring carol’s private thread forward, with both agents on the user’s own pull request: ${both}`);
     if (retained) { changeInput(field, 'Which lookup does it avoid?'); await settle(); }
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }));
     await settle();
@@ -2361,7 +2361,7 @@ export async function runPrivateThreads(answeredBy: 'task' | 'review' | 'history
     assert(JSON.stringify(asked) === JSON.stringify([expected]), `The ${answeredBy} must answer the page's question: ${JSON.stringify(asked)}`);
     if (retained) {
       assert(host.textContent?.includes('The original cache avoids duplicate owner lookups.'), 'A follow-up must retain the original conversation');
-      return 'The pull-request page restores earlier Ask agent history and follows up through its original review';
+      return 'The pull-request page restores earlier Ask history and follows up through its original review';
     }
     return answeredBy === 'task'
       ? 'The pull-request page hosts its development task’s private threads on other people’s comments'
@@ -2373,7 +2373,7 @@ export async function runPrivateThreads(answeredBy: 'task' | 'review' | 'history
   }
 }
 
-/** Fix with agent on the pull request's own page, which has no task of its own to send the comment to. */
+/** Fix on the pull request's own page, which has no task of its own to send the comment to. */
 export async function runFixComments(): Promise<string> {
   const repo = 'fix-tests/comments';
   const comment = (remoteId: number, actor: string, body: string) =>
@@ -2434,33 +2434,33 @@ export async function runFixComments(): Promise<string> {
   const show = async (number: number) => {
     flushSync(() => root.render(<PullsScreen key={number} initialPr={{ repo, number }}
       repositoryScope={{ workspaceId: 'workspace-1', repository: repo }} onClose={() => {}} />));
-    await until(() => buttons('Ask agent').length === 2, `Both reviewers' comments must load on #${number}`);
+    await until(() => buttons('Ask').length === 2, `Both reviewers' comments must load on #${number}`);
   };
   const buttons = (label: string) => [...host.querySelectorAll<HTMLButtonElement>('button')].filter(button => button.textContent?.trim() === label);
   const dialog = () => host.querySelector<HTMLDialogElement>('dialog.sh-confirm-dialog');
   try {
     await show(1);
-    await until(() => buttons('Fix with agent').length === 2 && buttons('Fix with agent').every(button => !button.disabled),
+    await until(() => buttons('Fix').length === 2 && buttons('Fix').every(button => !button.disabled),
       'Other people’s comments on your own open pull request offer a fix, and your own do not');
 
     // The last task is completed, so a fix starts another, on an agent chosen first.
-    buttons('Fix with agent')[0].click();
+    buttons('Fix')[0].click();
     await until(() => dialog()?.querySelector('select') != null, 'Without an open task, choose the agent that starts one');
     assert(dialog()?.textContent?.includes('carol’s comment') === true && Number(assigned.length) === 0, 'Nothing starts before the choice');
     const confirm = fixtureElement<HTMLButtonElement>('dialog .sh-button--primary', host);
     assert(confirm.getBoundingClientRect().width > 60 && confirm.textContent === 'Start task', 'The comment header must not restyle the dialog');
     buttons('Cancel').at(-1)?.click();
-    await until(() => dialog() === null && buttons('Fix with agent').length === 2, 'Cancel starts nothing and offers the fix again');
+    await until(() => dialog() === null && buttons('Fix').length === 2, 'Cancel starts nothing and offers the fix again');
     assert(Number(assigned.length) === 0 && turns.length === 0, 'Cancel neither creates a task nor sends the comment');
 
-    buttons('Fix with agent')[0].click();
+    buttons('Fix')[0].click();
     await until(() => dialog()?.querySelector('select') != null, 'The choice opens again');
     buttons('Start task')[0].click();
     await until(() => host.textContent?.includes('could not fetch the pull request') === true, 'A task that could not start says why on its comment');
-    assert(dialog() === null && Number(turns.length) === 0 && buttons('Fix with agent').length === 2, 'A failed start sends nothing and can be tried again');
+    assert(dialog() === null && Number(turns.length) === 0 && buttons('Fix').length === 2, 'A failed start sends nothing and can be tried again');
 
     assignFails = false;
-    buttons('Fix with agent')[0].click();
+    buttons('Fix')[0].click();
     await until(() => dialog()?.querySelector('select') != null, 'A retry asks again');
     buttons('Start task')[0].click();
     await until(() => buttons('Open task').length === 1, 'A sent comment offers its task');
@@ -2474,8 +2474,8 @@ export async function runFixComments(): Promise<string> {
     assert(JSON.stringify(opened) === JSON.stringify([{ kind: 'task', workspaceId: 'workspace-1', taskId: 'fix-task' }]), 'Open task opens the task it started');
 
     // The task is open now, so the next comment goes straight to it.
-    await until(() => buttons('Fix with agent').some(button => !button.disabled), 'The other comment still offers its fix');
-    buttons('Fix with agent')[0].click();
+    await until(() => buttons('Fix').some(button => !button.disabled), 'The other comment still offers its fix');
+    buttons('Fix')[0].click();
     await until(() => buttons('Open task').length === 2, 'The next comment is sent in one click');
     assert(dialog() === null && Number(assigned.length) === 2 && Number(turns.length) === 2 && turns[1].taskId === 'fix-task'
       && turns[1].message.endsWith('> Rename this helper.'), 'The open task is reused without asking');
@@ -2483,9 +2483,9 @@ export async function runFixComments(): Promise<string> {
     for (const [hidden, why] of [[2, 'A merged pull request'], [3, 'Someone else’s pull request']] as const) {
       await show(hidden);
       await settle();
-      assert(buttons('Fix with agent').length === 0, `${why} offers no fix`);
+      assert(buttons('Fix').length === 0, `${why} offers no fix`);
     }
-    return 'Fix with agent starts or reuses the development task of your own pull request';
+    return 'Fix starts or reuses the development task of your own pull request';
   }
   finally {
     window.removeEventListener(ZOOM_REFERENCE, onZoom);
@@ -2599,7 +2599,7 @@ export async function runPreparePrivateThreads(mode: 'ready' | 'failure' | 'mode
   };
   try {
     mount();
-    await until(() => host.querySelector('.pr-ask-agent') !== null, `Ask agent must be visible without a task or review (${mode})`);
+    await until(() => host.querySelector('.pr-ask-agent') !== null, `Ask must be visible without a task or review (${mode})`);
     host.querySelector<HTMLButtonElement>('.pr-ask-agent')?.click();
     await until(() => host.querySelector('textarea') !== null && !host.textContent?.includes('Loading PR context…'), 'The inline composer must open');
     type('Does their explanation address my concern?');
