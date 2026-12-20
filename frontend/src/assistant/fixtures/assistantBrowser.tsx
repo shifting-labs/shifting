@@ -4849,12 +4849,24 @@ async function addsFilesInTheBar(): Promise<void> {
     press(element<HTMLTextAreaElement>('textarea', panel, 'The follow-up has the caret'), 'Escape');
     await until(() => host.querySelector('.ask-bar__field textarea') !== null, 'Esc asks anew');
     assert(fileChips(bar()).length === 0, 'A new question starts without files');
-    for (const count of [2, 4, 6, 8]) {
+    for (const count of [2, 4, 6]) {
       addKey(element<HTMLTextAreaElement>('textarea', bar(), 'It takes words'));
       await until(() => fileChips(bar()).length === count, `${count} files fit`);
     }
+    // Two reads are on their way when the first fills the message; the second is counted with what that one added.
     const before = gone.length;
+    const pick = window.bridge.pickAgentDraftAttachments;
+    const arrive: (() => void)[] = [];
+    window.bridge.pickAgentDraftAttachments = async pictures => {
+      await new Promise<void>(resolve => { arrive.push(resolve); });
+      return pick(pictures);
+    };
     addKey(element<HTMLTextAreaElement>('textarea', bar(), 'It takes words'));
+    addKey(element<HTMLTextAreaElement>('textarea', bar(), 'It takes words'));
+    assert(arrive.length === 2, `Both are read: ${arrive.length}`);
+    arrive[0]();
+    await until(() => fileChips(bar()).length === 8, '8 files fit');
+    arrive[1]();
     await until(() => host.querySelector('.assistant-error')?.textContent === 'Add up to 8 files', 'It says how many it takes');
     assert(fileChips(bar()).length === 8 && gone.length === before + 2, 'The two over are let go of');
     press(element<HTMLTextAreaElement>('textarea', bar(), 'It takes words'), 'Backspace');

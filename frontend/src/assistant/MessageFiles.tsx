@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useState, type ClipboardEvent, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type ClipboardEvent, type RefObject } from 'react';
 import { FileText, Image } from 'lucide-react';
 import { pasteImage } from '../agents/clipboard';
 import { fileSize, pageDetail, splitPages } from '../agents/pageBlocks';
@@ -46,11 +46,14 @@ export function useMessageFiles({ files, kept = 0, change, inputRef }: {
   inputRef: RefObject<HTMLTextAreaElement | null>;
 }) {
   const [error, setError] = useState<string | null>(null);
+  // Others may be added between a press and its files arriving, so they are counted when they arrive.
+  const count = useRef(0);
+  useLayoutEffect(() => { count.current = kept + files.length; });
   const add = async (read: () => Promise<MessageFile[]>) => {
     setError(null);
     try {
       const added = await read();
-      if (kept + files.length + added.length > MAX_FILES) {
+      if (count.current + added.length > MAX_FILES) {
         dropFiles(added);
         setError(`Add up to ${MAX_FILES} files`);
       }
