@@ -173,7 +173,7 @@ function AppContent() {
     try { return localStorage.getItem('shifting.work-list-hidden') === 'true'; }
     catch { return false; }
   });
-  const workListPane = useResizablePane(320, 200, 420);
+  const workListPane = useResizablePane(360, 240, 520);
   // Settings shows its own nav whether or not the work list is hidden; hiding it there lasts until settings closes.
   const [settingsNavHidden, setSettingsNavHidden] = useState(false);
   const toggleWorkList = useCallback(() => setWorkListHidden(value => {

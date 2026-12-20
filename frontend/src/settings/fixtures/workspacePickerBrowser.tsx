@@ -71,7 +71,7 @@ function stubBridge(reads: string[]) {
  */
 function Harness({ exits }: { exits: () => void }) {
   const [workspaceId, setWorkspaceId] = useState('ws-1');
-  const pane = useResizablePane(320, 200, 420);
+  const pane = useResizablePane(360, 240, 520);
   const picked = (WORKSPACES.find(candidate => candidate.id === workspaceId) ?? WORKSPACES[0]) as WorkspaceDto;
   return (
     <>
