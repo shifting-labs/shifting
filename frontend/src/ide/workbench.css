@@ -181,3 +181,12 @@ html, body, #root { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 .ide-search-popup > footer { display: flex; justify-content: space-between; gap: var(--space-5); padding: var(--space-2) var(--space-3); border-top: 1px solid var(--ide-edge); font-size: var(--font-size-sm); color: var(--vscode-descriptionForeground); }
 .ide-search-popup > footer span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ide-search-popup :is(button, select):focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+
+/* This window leaves Tailwind out, so the shared buttons of a comment box take their look from here. */
+.pull-diff-review [data-slot="button"] { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: var(--space-1-5); height: var(--control-height); box-sizing: border-box; border: 1px solid transparent; border-radius: var(--control-radius); background: none; color: var(--foreground); padding: 0 var(--space-3); font: var(--action-font); white-space: nowrap; cursor: pointer; }
+.pull-diff-review [data-slot="button"]:enabled:hover { background: var(--accent); }
+.pull-diff-review [data-slot="button"][data-variant="outline"] { border-color: var(--input); }
+.pull-diff-review [data-slot="button"][data-variant="default"] { background: var(--primary); color: var(--primary-foreground); }
+.pull-diff-review [data-slot="button"][data-variant="default"]:hover { background: color-mix(in oklab, var(--primary) 90%, transparent); }
+.pull-diff-review [data-slot="button"]:disabled { opacity: 0.5; cursor: default; }
+.pull-diff-review [data-slot="button"] > svg { width: 16px; height: 16px; }

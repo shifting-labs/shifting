@@ -103,9 +103,10 @@ export async function verifyReviewComments() {
     changeInput(draft, 'Please explain these lines'); await settle();
     await click(4, { shiftKey: true });
     assert(heading() === 'Add a comment on lines R2 to R4' && input()?.value === 'Please explain these lines', 'Shift-click extends the range and preserves the draft');
-    assert(![...host.querySelectorAll('button')].some(button => button.textContent === 'Post now'), 'A private task must not offer GitHub publication');
+    assert(![...host.querySelectorAll('button')].some(button => button.textContent === 'Comment now'), 'A private task must not offer GitHub publication');
     const send = [...host.querySelectorAll('button')].find(button => button.textContent === 'Send to agent');
     assert(send !== undefined && !send.disabled, 'The private send action must be available');
+    assert(getComputedStyle(send).borderTopStyle === 'solid', 'The shared buttons have a look here too, where Tailwind is left out');
     flushSync(() => send.click()); await settle();
     assert(sent.length === 1 && sent[0].comment.startLine === 2 && sent[0].comment.line === 4
       && sent[0].comment.path === '/comments.txt' && sent[0].code === 'line 2\nline 3\nline 4', 'Sending retains the selected file, lines and code');
