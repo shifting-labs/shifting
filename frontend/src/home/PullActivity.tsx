@@ -21,7 +21,7 @@ import type { PullDetailUpdater } from '../pulls/pullDetail';
 import MarkdownBody from '../pulls/MarkdownBody';
 import { useStoredPullRequest } from '../pulls/PullRequestStateIcon';
 import { useHostingPresentation } from '../pulls/PullRequestWorkspace';
-import { threadLocation } from '../pulls/ReviewThreadCard';
+import { ReviewThreadCodeTitle } from '../pulls/ReviewThreadCard';
 import type { AgendaTargetDto, PullRequestDetailDto, PullRequestDto } from '../types';
 import UserAvatar, { PersonLogin, ReadsAsYou } from '../UserAvatar';
 import { useAsk } from './askInCard';
@@ -88,11 +88,10 @@ function showThread(from: HTMLElement, thread: number | null): void {
 
 /** The line a thread leaves where its review is, which leads to it. */
 function MovedLine({ thread, reply }: MovedThread) {
-  const { path, line, originalLine, side, startLine, originalStartLine } = thread.payload;
-  const where = threadLocation(path, line ?? originalLine, side, line === null ? originalStartLine : startLine);
+  const { path, line, originalLine, startLine, originalStartLine } = thread.payload;
   return (
     <button type="button" className="moved-thread" title="Show this thread" onClick={event => showThread(event.currentTarget, thread.remoteId)}>
-      <code>{where}</code>
+      <ReviewThreadCodeTitle path={path} line={line ?? originalLine} startLine={line === null ? originalStartLine : startLine} />
       <span>{reply === null ? 'Shown below' : <><PersonLogin login={reply.actor} /> replied {eventTime(reply.at)}</>}<ArrowDown size={14} aria-hidden="true" /></span>
     </button>
   );
@@ -108,12 +107,12 @@ type EventLine = { icon: ReactNode; tone: TimelineTone; actor: ReactNode; action
 /** Who did what, as an event's line says it. */
 function lineOf(event: PullEvent, { pull, webBaseUrl }: PullDrawing): EventLine {
   switch (event.kind) {
-    case 'opened': return { icon: <GitPullRequest />, tone: 'success', actor: <UserAvatar login={event.actor} avatarUrl={pull.authorAvatarUrl} size={20} showLogin />,
+    case 'opened': return { icon: <GitPullRequest />, tone: 'success', actor: <UserAvatar login={event.actor} avatarUrl={pull.authorAvatarUrl} inline leads />,
       action: 'opened the pull request' };
     case 'group': return activityLine(event.activities, pull, pull.headRef, webBaseUrl);
     case 'replies': {
       const avatarUrl = event.threads[0].payload.comments.at(-1)?.actorAvatarUrl;
-      return { icon: <MessageSquareReply />, tone: 'neutral', actor: <UserAvatar login={event.actor} avatarUrl={avatarUrl} size={20} showLogin />,
+      return { icon: <MessageSquareReply />, tone: 'neutral', actor: <UserAvatar login={event.actor} avatarUrl={avatarUrl} inline leads />,
         action: event.threads.length > 1 ? `replied in ${plural(event.threads.length, 'thread')}`
           : event.to === null ? 'added to a comment' : <>replied to <PersonLogin login={event.to} within /></> };
     }
@@ -225,12 +224,8 @@ export function RequestThreads({ target, threads, limit = threads.length }: { ta
 }
 
 /** The event a request stands for, as the line under what its card asks: who did it and when. */
-export function RequestLine({ event, action, ...drawing }: {
-  event: PullEvent;
-  /** What was done, where the request says it better than the event. */
-  action?: ReactNode;
-} & PullDrawing) {
+export function RequestLine({ event, ...drawing }: { event: PullEvent } & PullDrawing) {
   const line = lineOf(event, drawing);
-  return <p className="slate-tl-text"><span className="slate-tl-actor">{line.actor}</span>{' '}<span className="slate-tl-action">{action ?? line.action}</span>{' '}
+  return <p className="slate-tl-text"><span className="slate-tl-actor">{line.actor}</span>{' '}<span className="slate-tl-action">{line.action}</span>{' '}
     <time className="slate-tl-time" dateTime={event.at}>{eventTime(event.at)}</time></p>;
 }

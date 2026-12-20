@@ -1937,9 +1937,9 @@ export async function runReactionSpacing(): Promise<string> {
   try {
     flushSync(() => root.render(<PullOverview pr={remotePullRequest(detail, 'viewer')} detail={detail} onRefresh={async () => {}} onDetailUpdate={() => {}} />));
     await settle();
-    const measured = [...host.querySelectorAll<HTMLElement>('.lrc-message > .pr-reactions')].map(row => {
+    const measured = [...host.querySelectorAll<HTMLElement>(':is(.lrc-message, .pr-comment-card) > .pr-reactions')].map(row => {
       const message = row.parentElement as HTMLElement;
-      const text = fixtureElement('.lrc-message__body', message, 'A comment has its text').getBoundingClientRect();
+      const text = fixtureElement(':is(.lrc-message__body, .pr-comment-card__body) .markdown-body', message, 'A comment has its text').getBoundingClientRect();
       const chips = [...row.children].map(chip => chip.getBoundingClientRect());
       assert(new Set(chips.map(chip => Math.round(chip.height))).size === 1 && chips.length === 2,
         `The reaction and the add button must be one height: ${chips.map(chip => chip.height)}`);

@@ -31,6 +31,8 @@ type Props = {
   showLogin?: boolean;
   /** Only the name, inside a sentence. */
   inline?: boolean;
+  /** With `inline`, the sentence starts with the name. */
+  leads?: boolean;
 };
 
 /** On Home's cards, the signed-in user's login, who reads as You there; empty when it is not known. Null on every other page. */
@@ -55,7 +57,7 @@ export function userCardPosition(rect: Pick<DOMRect, 'left' | 'top' | 'bottom'>)
     : { left, bottom: window.innerHeight - rect.top + 8 };
 }
 
-export default function UserAvatar({ login, avatarUrl, size = 20, showLogin = false, inline = false }: Props) {
+export default function UserAvatar({ login, avatarUrl, size = 20, showLogin = false, inline = false, leads = false }: Props) {
   const { server } = useHostingPresentation();
   const github = server?.provider !== 'GITLAB';
   const profileUrl = `${server?.webBaseUrl ?? 'https://github.com'}/${encodeURIComponent(login)}`;
@@ -119,7 +121,7 @@ export default function UserAvatar({ login, avatarUrl, size = 20, showLogin = fa
       }}
     >
       {!inline && <Avatar login={login} avatarUrl={avatarUrl} size={size} />}
-      {(showLogin || inline) && <PersonLogin login={login} within={inline} />}
+      {(showLogin || inline) && <PersonLogin login={login} within={inline && !leads} />}
     </button>
     {open && createPortal(
       <aside

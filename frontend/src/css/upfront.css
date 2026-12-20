@@ -757,12 +757,10 @@ button.decision-card__repo:hover { text-decoration: underline; text-underline-of
  * What waits on the user ends the activity in a box of its own, as a comment has: its icon and its ask, then all it holds at the box's full
  * width. The box's edge draws itself once in amber when the answer has come into view (useAnswer), then stays.
  */
-.decision-timeline > .slate-tl-item.decision-box { display: block; padding: var(--card-pad-y) var(--space-4) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); }
-/* Centred on the ask's first line. */
-.decision-timeline > .decision-box > .slate-tl-node { position: absolute; top: calc(var(--card-pad-y) + var(--space-1-5)); left: var(--space-4); width: 16px; height: 16px; background: none;
-  color: var(--warning-text); box-shadow: none; }
-.decision-box > .slate-tl-node svg { width: 16px; height: 16px; }
-.decision-box > .slate-tl-body > .slate-tl-line { padding-left: calc(16px + var(--space-2-5)); }
+.decision-timeline > .slate-tl-item.decision-box { display: block; margin-left: -19px; padding: var(--card-pad-y) var(--space-4) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); }
+/* On the rail, beside the ask's first line, whose words start where the events' do. */
+.decision-box > .slate-tl-node { position: absolute; left: 18px; }
+.decision-box > .slate-tl-body > .slate-tl-line { padding-left: 28px; }
 .decision-box__edge { position: absolute; inset: -1px; width: calc(100% + 2px); height: calc(100% + 2px); overflow: visible; pointer-events: none; }
 /* The line is a little over the whole edge away until it draws, so none of it shows at its start. */
 .decision-box__edge > rect { width: calc(100% - 1.5px); height: calc(100% - 1.5px); fill: none; stroke: var(--warning); stroke-width: 1.5; stroke-dasharray: 100 102; stroke-dashoffset: 101;

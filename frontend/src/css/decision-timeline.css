@@ -12,22 +12,16 @@
  * limitations under the License.
  */
 .decision-history__list .home-fold__label { display: block; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Slate's Timeline draws the rail; long words and links still wrap inside it. What happened is read in full, so all of it is in the text color. */
+/* Slate's Timeline draws the rail; long words and links still wrap inside it. */
 .decision-timeline { overflow-wrap: anywhere; }
-.decision-timeline :is(.slate-tl-text, .slate-tl-time, .slate-tl-sha, .lrc-message__head, .lrc__title code, .slate-qctx-what, .slate-qctx-time) { color: var(--foreground); }
-/* Who did it leads the sentence with their picture, or an agent's robot. */
-.decision-timeline .slate-tl-actor > .avatar, .decision-timeline__bot { margin-right: var(--space-2); }
-.decision-timeline .slate-tl-actor > :is(.avatar, .user-avatar-trigger), .decision-timeline__bot { vertical-align: top; }
-.decision-timeline__bot { display: inline-flex; width: 20px; height: 20px; align-items: center; justify-content: center; border-radius: var(--radius-full); background: var(--muted);
-  color: var(--foreground); }
-.decision-timeline__bot > svg { width: 14px; height: 14px; }
 .decision-timeline__steps { display: grid; justify-items: start; gap: var(--space-1); }
 
-/* The pull request's events look as on its page, beside the rail: a comment or a thread starts where the words do. */
+/* The pull request's comments look as on its page: a card as wide as the list whose picture stands on the rail, its threads where the words start. */
 .activity-cards::before { top: 0; }
-.activity-cards > .slate-tl-body { grid-column: 2; }
+.activity-cards > .slate-tl-body { position: relative; grid-column: 1 / -1; margin-left: -19px; }
 .activity-cards > .slate-tl-body, .activity-cards__list { display: flex; min-width: 0; flex-direction: column; gap: var(--space-2-5); }
 .decision-timeline .lrc { margin-left: 0; }
+.activity-cards > .slate-tl-body > :is(.lrc, .activity-thread, .moved-thread), .activity-cards .pr-review-group > .lrc { margin-left: var(--space-11); }
 .activity-review { margin-top: var(--space-2-5); }
 .activity-cards__list .slate-tl-quote-text > .markdown-body { padding: 0; }
 /* A description's headings are its sections here, not a page's. */
@@ -39,6 +33,7 @@
 .person-login:not(.is-you) { color: var(--brand-text); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 :is(.user-name-trigger, .user-avatar-trigger):hover > .person-login { text-decoration-thickness: 2px; }
 /* What the pull request holds, after who opened it; the count of files lists them. */
+.opened-size { font-size: var(--font-size-sm); }
 .opened-size > button { padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; cursor: pointer; }
 .opened-size > button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .opened-size > button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
@@ -46,9 +41,8 @@
 .only-you { display: inline-flex; height: 20px; align-items: center; color: var(--muted-foreground); }
 
 /* A thread that shows at a later reply, or in the request, leaves this line at its place. */
-.moved-thread { display: flex; width: 100%; min-height: 32px; align-items: center; gap: var(--space-2-5); padding: var(--space-1) var(--space-3-5); border: 1px dashed var(--border);
-  border-radius: var(--radius-xl); background: transparent; color: var(--foreground); font: inherit; font-size: var(--font-size-sm); text-align: left; cursor: pointer; }
+.moved-thread { display: flex; min-height: 32px; align-items: center; gap: var(--space-2-5); padding: var(--space-1) var(--space-3); border: 1px dashed var(--border);
+  border-radius: var(--radius-lg); background: transparent; color: var(--foreground); font: inherit; font-size: var(--font-size-sm); text-align: left; cursor: pointer; }
 .moved-thread:hover { background: var(--accent); }
 .moved-thread:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.moved-thread > code { min-width: 0; flex: 1; overflow: hidden; font-family: var(--font-mono); font-size: var(--code-font-size); text-overflow: ellipsis; white-space: nowrap; }
-.moved-thread > span { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); }
+.moved-thread > :last-child { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); }

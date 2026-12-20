@@ -24,6 +24,7 @@ import MarkdownBody from '../pulls/MarkdownBody';
 import { CommentHeading } from '../pulls/MarkdownEditor';
 import { FixWithAgent, privateThreadKey } from '../pulls/PrivateThread';
 import { findCodeTask, loadAgentReviewContext } from '../pulls/PullsScreen';
+import { ResolveButton } from '../pulls/ReviewThreadCard';
 import type { AgentReviewDto } from '../pulls/agent-review/contracts';
 import { threadRange } from '../pulls/commentDiff';
 import { usePullCommentThreads } from '../pulls/usePullCommentThreads';
@@ -293,8 +294,8 @@ export function ResolveThread({ resolved, held, onResolve }: { resolved: boolean
         <button className="lrc__action" type="button" onClick={held.undo}>Undo</button>
       </> : <>
         {held.phase === 'failed' && <span className="thread-desk__error" role="alert">It did not work: {held.failed ?? 'try again'}</span>}
-        <button className="lrc__action" type="button" disabled={held.phase === 'running'} title={`${name}s the thread for everyone, after 5 seconds with Undo`}
-          onClick={() => held.hold(words, {}, onResolve)}>{name}</button>
+        <ResolveButton resolved={resolved} disabled={held.phase === 'running'} title={`${name}s the thread for everyone, after 5 seconds with Undo`}
+          onClick={() => held.hold(words, {}, onResolve)} />
       </>}
     </span>
   );

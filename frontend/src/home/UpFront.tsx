@@ -1747,8 +1747,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
       <div className="request-body">
         {own === undefined
           ? <p className="slate-tl-text">{named(item.why || kind.label)}{at != null && <>{' '}<time className="slate-tl-time" dateTime={at}>{eventTime(at)}</time></>}</p>
-          : <RequestLine {...own.drawing} event={own.event}
-            action={isReview(own.event, 'CHANGES_REQUESTED') ? 'requested changes' : isReview(own.event, 'APPROVED') ? 'approved' : undefined} />}
+          : <RequestLine {...own.drawing} event={own.event} />}
         {content(own)}
         <div ref={answer.ref} className="decision-answer">
           {ask.thread}

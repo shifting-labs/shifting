@@ -571,8 +571,8 @@ async function sharedCardLayout(): Promise<void> {
       assert(frame(cards[0]) === frame(cards[2]), 'GitHub and pending comments must share one frame');
       assert(frame(cards[1]) !== frame(cards[0]), 'Private threads on code must keep their compact frame');
       const resolved = fixtureElement<HTMLDetailsElement>('.resolved-card > details', host, 'A resolved GitHub thread must render');
-      assert(!resolved.open && frame(resolved) === frame(cards[1]) && getComputedStyle(resolved.querySelector('.lrc__head') ?? resolved).minHeight === '32px',
-        'Resolved threads must fold to the compact header');
+      assert(!resolved.open && frame(resolved) === frame(cards[0]) && getComputedStyle(resolved.querySelector('.lrc__head') ?? resolved).minHeight === '32px',
+        'Resolved threads must fold to the one slim header an open one has');
       for (const card of cards) {
         assert(card.scrollWidth <= card.clientWidth + 1, 'Review cards must fit narrow panes');
         card.querySelector('summary')?.click(); await settle();

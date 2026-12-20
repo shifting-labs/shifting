@@ -58,8 +58,8 @@ export async function run() {
   const pending = element<HTMLDetailsElement>('[data-comment-id="pending:other"]', host, 'Pending card is present');
   assert(pending.classList.contains('pr-inline-thread'), 'A pending code comment uses the timeline review thread style');
   const title = element<HTMLElement>('summary .lrc__title.is-path', pending, 'Pending card has the standard path heading');
-  assert(title.title === pendingPath && title.querySelector('bdi[dir="ltr"] code')?.textContent === pendingPath,
-    'A pending comment uses the timeline heading with the full path');
+  assert(title.title === pendingPath && title.querySelector('code')?.textContent === `${pendingPath.split('/').at(-1)}:4–5`,
+    `A pending comment uses the timeline heading, with the full path in its tooltip: ${title.textContent}`);
   const excerpt = [...pending.querySelectorAll('table.is-excerpt tr')].map(row =>
     [row.className, row.querySelector('.is-line')?.textContent, row.querySelector('.is-source code')?.textContent]);
   assert(selectedPath !== pendingPath && JSON.stringify(excerpt) === JSON.stringify([['is-context', '4', 'if (empty) {'], ['is-add', '5', '    fallback();']]),

@@ -14,7 +14,7 @@
 import { usePullRequestBridge, useHostingPresentation } from './PullRequestWorkspace';
 import { Button, Prose, Timeline as EventRail, TimelineCode, TimelineCommits, TimelineItem as EventItem, TimelineQuote, type TimelineTone } from '@shifting/ui/slate';
 import { Bot, MessageSquare, Check, CircleCheck, CircleDot, Copy, Ellipsis, Eye, FileDiff, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed,
-  Link, LoaderCircle, Milestone, Pencil, Quote, Sparkle, Tag, UserRound } from 'lucide-react';
+  Link, LoaderCircle, Milestone, Pencil, Quote, Sparkle, Tag, UserRound, type LucideIcon } from 'lucide-react';
 import { errorMessage } from '../errorMessage';
 import { useAsyncAction } from '../useAsyncAction';
 import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react';
@@ -25,7 +25,6 @@ import { openWebLink } from '../githubReference';
 import { pullRequestAttentionKey } from '../home/attention';
 import { recordAttentionAction } from '../home/useAttentionVisit';
 import { ago, relativeTime } from '@shifting/ui/relativeTime';
-import Avatar from '../Avatar';
 import type {
   Bridge,
   PullCommentTarget,
@@ -58,7 +57,7 @@ import { PullRequestEpicCard, PullRequestEpicLink, usePullRequestEpic } from './
 import ReviewCommentIndex, { commentIndexTarget } from './ReviewCommentIndex';
 import { changeSavedComment } from './pendingReviewComment';
 import { PendingReviewComments, useReviewDraft } from './ReviewDrafts';
-import { ReviewThreadCard, ReviewThreadCodeTitle, ReviewThreadMessage, threadLocation } from './ReviewThreadCard';
+import { ResolveButton, ReviewThreadCard, ReviewThreadCodeTitle, ReviewThreadMessage, threadLocation } from './ReviewThreadCard';
 import { mentionCandidates, useMentions, type MentionCandidate } from './useMentions';
 import { usePrCommentCommand } from './usePrCommentCommand';
 import { useViewer } from './useViewer';
@@ -83,7 +82,7 @@ function Words({ children }: { children: ReactNode }) {
     : <TimelineQuote boxed={false} lines={CARD_LINES} more="Show the whole comment"><Prose>{children}</Prose></TimelineQuote>;
 }
 const LABEL_EVENT_TYPES = new Set(['labeled', 'unlabeled']);
-const TIMELINE_EVENT_GROUP_WINDOW_MS = 5 * 60 * 1000;
+const TIMELINE_EVENT_GROUP_WINDOW_MS = 60 * 60 * 1000;
 const HIDDEN_TIMELINE_EVENTS = new Set([
   'convert_to_draft',
   'description_reactions',
@@ -329,7 +328,7 @@ function DescriptionCard({ pr, detail, onDetailUpdate, onQuote }: {
 
   return (
     <article className="pr-card pr-description">
-      <CardHeader actor={actor} avatarUrl={detail.authorAvatarUrl} avatarSize={32} timestamp={detail.createdAt}
+      <CardHeader actor={actor} avatarUrl={detail.authorAvatarUrl} timestamp={detail.createdAt}
         reaction={reaction}
         actions={{
           link: detail.htmlUrl ?? pr.htmlUrl,
@@ -399,10 +398,10 @@ export function TimelineItem({ activities, viewerLogin, privateThreads, pr, work
 
 const hasThreads = (activities: Activity[]) => activities[0].eventType === 'reviewed' && activities.some(item => item.eventType === 'review_thread');
 
-/** Words stay cards. A review without words is its verdict, a line on the rail like every other event; one with inline threads heads them with its line. */
+/** Words stay cards, whose head says a review's verdict. A review without words is its verdict, a line on the rail like every other event. */
 export function hasLine(activities: Activity[]) {
   const [first] = activities;
-  return first.eventType === 'reviewed' ? hasThreads(activities) || !first.body?.trim() : first.eventType !== 'commented' && first.eventType !== 'review_thread';
+  return first.eventType === 'reviewed' ? !first.body?.trim() : first.eventType !== 'commented' && first.eventType !== 'review_thread';
 }
 
 export function hasCards(activities: Activity[]) {
@@ -470,13 +469,12 @@ function reviewIdForThread(activity: Activity) {
 }
 
 function canGroupTimelineEvents(previous: Activity, activity: Activity) {
-  if (activity.eventType !== previous.eventType
-      || activity.actor !== previous.actor) {
-    return false;
-  }
+  // Labels added and removed together read as one change.
+  const labels = LABEL_EVENT_TYPES.has(activity.eventType) && LABEL_EVENT_TYPES.has(previous.eventType);
+  if (activity.actor !== previous.actor || activity.eventType !== previous.eventType && !labels) return false;
   // A run of one author's commits is one line with its commit list.
   if (activity.eventType === 'head_ref_force_pushed' || activity.eventType === 'committed') return true;
-  if (activity.eventType !== 'review_requested' && !LABEL_EVENT_TYPES.has(activity.eventType)) return false;
+  if (activity.eventType !== 'review_requested' && !labels) return false;
   const previousTime = Date.parse(previous.timestamp ?? '');
   const activityTime = Date.parse(activity.timestamp ?? '');
   return Number.isFinite(previousTime)
@@ -492,7 +490,7 @@ function isVisibleTimelineActivity(activity: Activity, threadsByReview: Map<numb
     && (activity.remoteId === null || !threadsByReview.has(activity.remoteId)));
 }
 
-/** What an event's line says: its icon on the rail, who did what to which with the person's avatar before their name, and at most one attachment. */
+/** What an event's line says: its icon on the rail, who did what to which, and at most one attachment. */
 export function activityLine(activities: Activity[], pr: Pick<PullRequestDto, 'repo' | 'number'>, headRef: string | null, webBaseUrl = 'https://github.com'):
   { icon: ReactNode; tone: TimelineTone; actor: ReactNode; action: ReactNode; attachment: ReactNode } {
   const activity = activities[0];
@@ -501,8 +499,8 @@ export function activityLine(activities: Activity[], pr: Pick<PullRequestDto, 'r
   const login = commits ? activity.actor : displayActor(activity.actor || 'github');
   const actor = login ? <>
     {/* Without a GitHub user a commit's actor is the git author's name, which has no profile to open. */}
-    {!commits || payload.actorAvatarUrl ? <UserAvatar login={login} avatarUrl={payload.actorAvatarUrl} size={20} showLogin /> : <><Avatar login={login} size={20} />{login}</>}
-    {payload.actorBot && <> <span className="pr-bot">Bot</span></>}
+    {!commits || payload.actorAvatarUrl ? <UserAvatar login={login} avatarUrl={payload.actorAvatarUrl} inline leads /> : login}
+    {payload.actorBot && <> <span className="pr-bot">bot</span></>}
   </> : undefined;
   let action: ReactNode;
   let attachment: ReactNode = null;
@@ -512,7 +510,10 @@ export function activityLine(activities: Activity[], pr: Pick<PullRequestDto, 'r
     attachment = <TimelineCommits commits={activities.map(commit => ({ sha: commit.payload.commitSha ?? '',
       message: commit.payload.commitMessage?.split('\n')[0] ?? 'Committed' }))} />;
   }
-  else if (activity.eventType === 'reviewed') action = <>reviewed {reviewBadge(payload)}</>;
+  else if (activity.eventType === 'reviewed') {
+    const verdict = reviewVerdict(payload);
+    action = verdict === null ? 'reviewed' : <span title={verdict.title}>{verdict.words}</span>;
+  }
   else {
     action = eventText(activity, activities, headRef, webBaseUrl);
     if (activity.eventType === 'removed_from_merge_queue') attachment = <MergeQueueRemoval activity={activity} repo={pr.repo} number={pr.number} />;
@@ -538,11 +539,9 @@ function ActivityLine({ id, activities, headRef, pr }: { id?: string; activities
 function eventIcon({ eventType, payload }: Activity): [ReactNode, TimelineTone] {
   switch (eventType) {
     case 'committed': return [<GitCommitHorizontal />, 'neutral'];
-    case 'reviewed': switch (payload.state?.toUpperCase()) {
-      // Like its badge, an approval from someone who cannot push stays grey.
-      case 'APPROVED': return [<CircleCheck />, payload.authorCanPush === false ? 'neutral' : 'success'];
-      case 'CHANGES_REQUESTED': return [<FileDiff />, 'destructive'];
-      default: return [<Eye />, 'neutral'];
+    case 'reviewed': {
+      const verdict = reviewVerdict(payload);
+      return verdict === null ? [<Eye />, 'neutral'] : [<verdict.Icon />, verdict.tone];
     }
     case 'review_requested':
     case 'review_request_removed': return [<Eye />, 'neutral'];
@@ -598,14 +597,14 @@ function CommentCard({ activity, viewerLogin, privateThreads, pr, onDetailUpdate
   // The backend resolves review: keys from the same reviewed event this card renders.
   const threadKey = privateThreads === undefined || body === null || commentId === null ? null
     : privateThreadKey(activity.eventType === 'reviewed' ? 'review' : 'issue_comment', commentId);
-  const badge = reviewBadge(activity.payload);
+  const verdict = reviewVerdict(activity.payload);
   // The bar can point at a comment; the Assistant reads its words from the pull request's discussion, never from the bar.
   const card = useRef<HTMLElement>(null);
   usePointTarget(card, body === null ? null : { kind: 'comment', ref: pullRef(pr.repo, pr.number), label: `${actor}’s comment` });
   if (!body) {
     return <article className="pr-card pr-review-event">
       <CardHeader actor={actor} avatarUrl={activity.payload.actorAvatarUrl} bot={activity.payload.actorBot}
-        timestamp={activity.timestamp} badge={badge} reaction={reaction} />
+        timestamp={activity.timestamp} verdict={verdict} reaction={reaction} />
     </article>;
   }
   const indexTarget = commentIndexTarget(activity.payload.actorBot ? 'agent' : 'human', actor, body);
@@ -618,26 +617,22 @@ function CommentCard({ activity, viewerLogin, privateThreads, pr, onDetailUpdate
     );
   }
   return (
-    <ReviewThreadCard ref={card} className="pr-comment-card" resolved={false} controls={null}
-      attributes={indexTarget}>
-      <ReviewThreadMessage timestamp={activity.timestamp}
-        author={<UserAvatar login={actor} avatarUrl={activity.payload.actorAvatarUrl} size={22} showLogin />}
-        tag={<>{activity.payload.actorBot && <span className="pr-bot">Bot</span>}
-          {badge}</>}
-        menu={<>{reaction && <ReactionPicker action={reaction} />}
-          {privateThreads !== undefined && threadKey !== null && <PrivateThreadControls threads={privateThreads} threadKey={threadKey}
-            own={isViewerComment(activity.actor, viewerLogin)} comment={{ author: actor, body, url: activity.payload.htmlUrl ?? pr.htmlUrl, location: null }} />}
-          <CardActionsMenu actions={{ link: activity.payload.htmlUrl ?? pr.htmlUrl, markdown: body,
-            onQuote: onQuote && (() => onQuote(body)), onEdit: canEdit ? () => setEditDraft(body) : undefined }} />
-        </>}
-        reactions={<Reactions reactions={reaction?.reactions ?? activity.payload.reactions} reaction={reaction} />}>
+    <article ref={card} className="pr-card pr-comment-card" {...indexTarget}>
+      <CardHeader actor={actor} avatarUrl={activity.payload.actorAvatarUrl} bot={activity.payload.actorBot} timestamp={activity.timestamp} verdict={verdict}
+        reaction={reaction}
+        tools={privateThreads !== undefined && threadKey !== null && <PrivateThreadControls threads={privateThreads} threadKey={threadKey}
+          own={isViewerComment(activity.actor, viewerLogin)} comment={{ author: actor, body, url: activity.payload.htmlUrl ?? pr.htmlUrl, location: null }} />}
+        actions={{ link: activity.payload.htmlUrl ?? pr.htmlUrl, markdown: body,
+          onQuote: onQuote && (() => onQuote(body)), onEdit: canEdit ? () => setEditDraft(body) : undefined }} />
+      <div className="pr-comment-card__body">
         {editDraft !== null && commentId !== null
           ? <CommentEditor pr={pr} target={activity.eventType === 'reviewed' ? 'review' : 'issue_comment'} commentId={commentId}
             body={body} draft={editDraft} onDraftChange={setEditDraft} onDetailUpdate={onDetailUpdate} onClose={() => setEditDraft(null)} />
           : <Words><MarkdownBody body={body} repository={pr.repo} /></Words>}
         {privateThreads !== undefined && threadKey !== null && <PrivateThreadTab threads={privateThreads} threadKey={threadKey} />}
-      </ReviewThreadMessage>
-    </ReviewThreadCard>
+      </div>
+      <Reactions reactions={reaction?.reactions ?? activity.payload.reactions} reaction={reaction} />
+    </article>
   );
 }
 
@@ -734,7 +729,7 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
   const sidePrefix = payload.side === 'LEFT' ? 'L' : payload.side === 'RIGHT' ? 'R' : '';
   const isRange = startLine !== null && startLine !== targetLine;
   const location = showCode
-    ? <ReviewThreadCodeTitle path={payload.path} line={resolved || commentedLines.length === 0 ? targetLine : null} side={payload.side} startLine={startLine} />
+    ? <ReviewThreadCodeTitle path={payload.path} line={targetLine} startLine={startLine} />
     : <span className="lrc__title">{targetLine === null
       ? <span>Comment on file</span>
       : <span>Comment on {isRange ? 'lines' : 'line'} <strong>{isRange ? `${sidePrefix}${startLine}–` : ''}{sidePrefix}{targetLine}</strong></span>}</span>;
@@ -869,10 +864,7 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
         disabled={busy} onClick={() => { void staging.run(async () => { await pending?.onChange(changeSavedComment(comment, null)); }); }}>
         {pendingReplies.length > 1 ? `Remove reply ${index + 1}` : 'Remove'}
       </button>)}
-      <button className="lrc__action" type="button" disabled={!rootCommentId || changingResolution}
-        onClick={() => { void changeResolution(); }}>
-        {resolved ? 'Unresolve' : 'Resolve'}
-      </button>
+      <ResolveButton resolved={resolved} disabled={!rootCommentId || changingResolution} onClick={() => { void changeResolution(); }} />
     </footer>
   );
   const commentLocation = threadLocation(payload.path, targetLine, payload.side, startLine);
@@ -891,7 +883,7 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
         key={comment.remoteId ?? comment.timestamp} />)}
       {pendingReplies.map((comment, index) => (
         <ReviewThreadMessage key={index} timestamp={null}
-          author={viewerLogin ? <UserAvatar login={viewerLogin} size={22} showLogin /> : <strong>You</strong>}>
+          author={viewerLogin ? <UserAvatar login={viewerLogin} size={20} showLogin /> : <strong>You</strong>}>
           <Prose><MarkdownBody body={comment.body} repository={pr.repo} /></Prose>
         </ReviewThreadMessage>
       ))}
@@ -938,8 +930,8 @@ function ThreadComment({ comment, fallbackUrl, suggestion, viewerLogin, pr, onDe
   return (
     <ReviewThreadMessage timestamp={comment.timestamp}
       attributes={indexTarget} author={<>
-        <UserAvatar login={comment.actor ?? 'github'} avatarUrl={comment.actorAvatarUrl} size={22} showLogin />
-        {comment.actorBot && <span className="pr-bot">Bot</span>}
+        <UserAvatar login={comment.actor ?? 'github'} avatarUrl={comment.actorAvatarUrl} size={20} showLogin />
+        {comment.actorBot && <span className="pr-bot">bot</span>}
       </>}
       menu={<>{reaction && <ReactionPicker action={reaction} />}
         {privateThreads !== undefined && threadKey !== null && <PrivateThreadControls threads={privateThreads} threadKey={threadKey}
@@ -1073,9 +1065,12 @@ function eventText(activity: Activity, activities: Activity[], headRef: string |
   const p = activity.payload;
   switch (activity.eventType) {
     case 'labeled':
-    case 'unlabeled': return <>{activity.eventType === 'labeled' ? 'added' : 'removed'}{activities.map(label =>
-      <Fragment key={label.remoteId ?? label.payload.label}>{' '}<LabelBadge name={label.payload.label ?? 'label'} color={label.payload.labelColor} /></Fragment>)}
-      {activities.length > 1 && ' labels'}</>;
+    case 'unlabeled': {
+      const changes = ([['added', 'labeled'], ['removed', 'unlabeled']] as const)
+        .map(([verb, type]) => ({ verb, labels: activities.filter(each => each.eventType === type) })).filter(({ labels }) => labels.length > 0);
+      return changes.map(({ verb, labels }, index) => <Fragment key={verb}>{index > 0 && ' and '}{verb}{labels.map(label =>
+        <Fragment key={label.remoteId ?? label.payload.label}>{' '}<LabelBadge name={label.payload.label ?? 'label'} color={label.payload.labelColor} /></Fragment>)}</Fragment>);
+    }
     case 'renamed': return <>changed the title from <del>{p.renameFrom}</del> to <strong>{p.renameTo}</strong></>;
     case 'cross-referenced': return <>mentioned this in <GitHubReferenceLink href={p.sourceUrl}>{p.sourceTitle ?? `#${p.sourceNumber ?? ''}`}</GitHubReferenceLink></>;
     case 'review_requested': {
@@ -1104,7 +1099,7 @@ function eventText(activity: Activity, activities: Activity[], headRef: string |
     case 'auto_rebase_enabled':
     case 'auto_squash_enabled': return <>enabled merge when ready</>;
     case 'auto_merge_disabled': return <>cancelled merge when ready</>;
-    case 'head_ref_force_pushed': return <>force-pushed the head branch{activities.length > 1 ? ` ${activities.length} times` : ''}</>;
+    case 'head_ref_force_pushed': return <>force-pushed the branch{activities.length > 1 ? ` ${activities.length} times` : ''}</>;
     case 'head_ref_deleted': return <>deleted the {headRef ? <TimelineCode>{headRef}</TimelineCode> : 'head'} branch</>;
     case 'convert_to_draft': return <>converted this pull request to draft</>;
     case 'ready_for_review': return <>marked this pull request ready for review</>;
@@ -1126,24 +1121,26 @@ type CardActions = {
   onEdit?: () => void;
 };
 
-export function CardHeader({ actor, avatarUrl, avatarSize = 22, bot = false, timestamp, badge, reaction, actions }: {
+export function CardHeader({ actor, avatarUrl, bot = false, timestamp, verdict = null, reaction, tools, actions }: {
   actor: string;
   avatarUrl?: string | null;
-  avatarSize?: number;
   bot?: boolean;
   timestamp: string | null;
-  badge?: ReactNode;
+  verdict?: ReviewVerdict | null;
   reaction?: ReactionAction;
+  /** Between the reactions and the menu. */
+  tools?: ReactNode;
   actions?: CardActions;
 }) {
   return (
     <header className="pr-card__header">
-      <UserAvatar login={actor} avatarUrl={avatarUrl} size={avatarSize} showLogin />
-      {bot && <span className="pr-bot">Bot</span>}
-      {timestamp && <><span>·</span><time>{relativeTime(timestamp)}</time></>}
-      {badge}
-      {(reaction || actions) && <div className="pr-card__menu">
+      <UserAvatar login={actor} avatarUrl={avatarUrl} size={20} showLogin />
+      {bot && <span className="pr-bot">bot</span>}
+      {verdict !== null && <span className="pr-verdict" data-tone={verdict.tone} title={verdict.title}><verdict.Icon size={14} aria-hidden="true" />{verdict.words}</span>}
+      {timestamp && <time>{relativeTime(timestamp)}</time>}
+      {(reaction || tools || actions) && <div className="pr-card__menu">
         {reaction && <ReactionPicker action={reaction} />}
+        {tools}
         {actions && <CardActionsMenu actions={actions} />}
       </div>}
     </header>
@@ -1347,14 +1344,16 @@ export async function submitPullRequestComment(
   recordAttentionAction(pullRequestAttentionKey(detail), 'comment');
 }
 
-function reviewBadge({ state, authorCanPush }: PullTimelinePayloadDto) {
+type ReviewVerdict = { words: string; Icon: LucideIcon; tone: TimelineTone; title?: string };
+
+/** What a review decided, after its author's name; null for one that only comments. */
+function reviewVerdict({ state, authorCanPush }: PullTimelinePayloadDto): ReviewVerdict | null {
   switch (state?.toUpperCase()) {
     // Like GitHub, an approval from someone who cannot push stays grey: it does not count toward merging.
-    case 'APPROVED': return authorCanPush === false
-      ? <span className="pr-review-badge is-approved-no-write" title="Approved without write access"><Check size={12} aria-hidden="true" />Approved</span>
-      : <span className="pr-review-badge is-approved"><Check size={12} aria-hidden="true" />Approved</span>;
-    case 'CHANGES_REQUESTED': return <span className="pr-review-badge is-changes">Changes requested</span>;
-    case 'DISMISSED': return <span className="pr-review-badge is-dismissed">Dismissed</span>;
+    case 'APPROVED': return authorCanPush === false ? { words: 'approved these changes', Icon: Check, tone: 'neutral', title: 'Approved without write access' }
+      : { words: 'approved these changes', Icon: Check, tone: 'success' };
+    case 'CHANGES_REQUESTED': return { words: 'requested changes', Icon: FileDiff, tone: 'destructive' };
+    case 'DISMISSED': return { words: 'left a review, now dismissed', Icon: Eye, tone: 'neutral' };
     default: return null;
   }
 }

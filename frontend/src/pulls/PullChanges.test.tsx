@@ -584,7 +584,7 @@ describe('pending review comments', () => {
     const html = renderToStaticMarkup(<PendingReviewCards
       items={[{ ...comment, id: 'draft', source: 'MANUAL', codeLines, findingId: null, findingRevision: null, included: true, published: false, publication: null }]}
       repository="owner/repo" diff={{ files: [other], headSha: 'head' }} onChange={() => {}} />);
-    expect(html).toContain('<bdi dir="ltr"><code>src/Example.java</code></bdi>');
+    expect(html).toContain('<code>Example.java:95–96</code><code class="lrc__folder">src</code>');
     expect(html).toContain('class="is-del"><td class="is-line">96</td>');
     expect(html).toContain('old value');
     expect(html).not.toContain('different value');

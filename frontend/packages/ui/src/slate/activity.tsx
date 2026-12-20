@@ -65,7 +65,7 @@ export function TimelineItem({ icon, tone = 'neutral', actor, action, time, date
   </li>;
 }
 
-/** The fold in the middle of a timeline: an empty dashed node, and a button that shows what it holds. */
+/** The fold in the middle of a timeline: a button that shows what it holds. */
 export function TimelineMore({ count: hidden, onClick, children, className }: { count?: number; onClick?: () => void; children?: ReactNode; className?: string }) {
   return <li data-slot="timeline-more" className={cn('slate-tl-item', 'slate-tl-more', className)}>
     <span className="slate-tl-node" data-tone="more" aria-hidden="true" />

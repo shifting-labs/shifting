@@ -43,7 +43,6 @@ button.slate-coderef { cursor: pointer; }
 .slate-qctx-entry[data-status='ok'] > svg { color: var(--success-text); }
 .slate-qctx-entry code { min-width: 0; overflow: hidden; color: var(--foreground); font-family: var(--font-mono); font-size: var(--font-size-sm); text-overflow: ellipsis; white-space: nowrap; }
 .slate-qctx-time { color: var(--muted-foreground); font-size: 13px; font-variant-numeric: tabular-nums; line-height: 20px; white-space: nowrap; }
-.slate-qctx-actor { font-weight: var(--font-weight-medium); }
 .slate-qctx-logtext { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .slate-qctx-msg { min-width: 0; text-wrap: pretty; }
 .slate-qctx-result { flex-shrink: 0; padding-left: var(--space-2); font-size: var(--font-size-sm); white-space: nowrap; }

@@ -165,7 +165,7 @@ describe('The question’s context', () => {
     const drawing = { pull: pr({}), viewer: 'you', webBaseUrl: undefined, onUpdate: () => {} };
     const events = waitedEvents(pullEvents({ pull: null, activity }), question.occurredAt, drawing);
     const html = renderToStaticMarkup(<QuestionContext since={{ title: 'On #1663 while it waited', events }} />);
-    expect(words(html)).toMatch(/sam commented Could the retry wait for my test\? .*riley committed c9d0e1f Test a delete and reinsert.*sam replied to riley .*src\/key\.ts.*Which key\?.*The content hash\./);
+    expect(words(html)).toMatch(/sam commented Could the retry wait for my test\? .*riley committed c9d0e1f Test a delete and reinsert.*sam replied to riley .*key\.ts:4.*Which key\?.*The content hash\./);
     expect(words(html)).not.toContain('Before it asked.');
     expect(html).toContain('<strong>wait</strong>');
   });

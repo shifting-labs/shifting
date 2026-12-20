@@ -71,7 +71,7 @@ export default function ReviewComments({ cards, selectedPath, repository, unavai
         const hasExcerpt = anchor !== undefined && anchor.codeLines.length > 0;
         return <ReviewThreadCard key={card.id} tone={card.kind === 'Posted' || anchor !== undefined ? 'github' : 'local'}
           title={anchor === undefined ? <code className="lrc__title" title={card.location}>{shortPath(card.location)}</code>
-            : <ReviewThreadCodeTitle path={card.path} line={hasExcerpt ? null : anchor.line} side={anchor.side} startLine={anchor.startLine} />}
+            : <ReviewThreadCodeTitle path={card.path} line={anchor.line} startLine={anchor.startLine} />}
           code={hasExcerpt && <CodeExcerpt path={card.path} lines={anchor.codeLines} />}
           chip={<span className="lrc__chip">{card.kind}</span>}
           badges={card.status && <span className="lrc__badge">{card.status}</span>}

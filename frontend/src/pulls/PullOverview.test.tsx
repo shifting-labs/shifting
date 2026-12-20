@@ -256,8 +256,9 @@ describe('PullOverview', () => {
       const html = render(threads());
       expect(html.match(/>Ask</g)).toHaveLength(4);
       expect(html.match(/>Ask<\/button><div class="pr-card-actions/g)).toHaveLength(4);
-      // Timeline comments and inline replies share the message header; the description stays separate.
-      expect(html.match(/class="lrc-message__menu"(?:(?!class="lrc-message__body").)*?>Ask</gs)).toHaveLength(4);
+      // A comment's card has it in the head the description's has, an inline reply in its own line.
+      expect(html.match(/class="pr-card__menu"(?:(?!<\/header>).)*?>Ask</gs)).toHaveLength(2);
+      expect(html.match(/class="lrc-message__menu"(?:(?!class="lrc-message__body").)*?>Ask</gs)).toHaveLength(2);
       const description = html.slice(html.indexOf('pr-card pr-description'), html.indexOf('</article>', html.indexOf('pr-card pr-description')));
       expect(description).not.toContain('>Ask<');
     });
@@ -302,7 +303,7 @@ describe('PullOverview', () => {
     expect(html).toContain('role="menuitemcheckbox" class="is-active" aria-checked="true" aria-label="Add or remove thumbs up reaction"');
   });
 
-  it('shows the commit author avatar, linking only a GitHub user', () => {
+  it('names the commit author without a picture, linking only a GitHub user', () => {
     const value = detail();
     value.recentActivity = [
       timelineActivity({ actor: 'carol', eventType: 'committed', timestamp: '2026-08-20T09:20:00Z', remoteId: null },
@@ -316,9 +317,9 @@ describe('PullOverview', () => {
 
     expect(commits).toHaveLength(2);
     expect(commits[0]).toContain('aria-label="Open carol&#x27;s GitHub profile"');
-    expect(commits[0]).toContain('src="https://avatars.example.com/carol"');
-    expect(commits[1]).not.toContain('user-avatar-trigger');
-    expect(commits[1]).toContain('alt="Dave Example"');
+    expect(commits.join('')).not.toContain('<img');
+    expect(commits[1]).not.toContain('user-name-trigger');
+    expect(commits[1]).toContain('Dave Example');
   });
 
   it('greys approvals from reviewers who cannot push', () => {
@@ -330,8 +331,11 @@ describe('PullOverview', () => {
 
     const html = renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={value} onRefresh={async () => {}} />);
 
-    expect(html.match(/class="pr-review-badge is-approved"/g)).toHaveLength(1);
-    expect(html.match(/class="pr-review-badge is-approved-no-write" title="Approved without write access"/g)).toHaveLength(1);
+    const [carol, dave] = html.split('data-slot="timeline-item"').slice(1);
+    expect(carol).toContain('data-tone="success"');
+    expect(carol).not.toContain('Approved without write access');
+    expect(dave).toContain('data-tone="neutral"');
+    expect(dave).toContain('<span title="Approved without write access">approved these changes</span>');
   });
 
   it('renders review submission as an overlay without replacing the pull request', () => {
@@ -530,7 +534,7 @@ describe('PullOverview', () => {
     expect(html).not.toContain('work-head');
     expect(html).not.toContain('feature/overview');
     expect(html.indexOf('added <span')).toBeLessThan(html.indexOf('changed the title from'));
-    expect(html).toContain('src/Example.java:L12');
+    expect(html).toContain('<code>Example.java:12</code><code class="lrc__folder">src</code>');
     expect(html).toContain('Resolved');
     expect(html).toContain('title="1 failed, 1 passed"');
     expect(html).toContain('class="pr-reaction-picker"');
@@ -587,9 +591,9 @@ describe('PullOverview', () => {
     expect(html).toContain('Retry storage writes');
     expect(html).toContain('<code class="slate-tl-sha">4f81d31</code>');
     expect(html.replace(/<[^>]+>/g, '')).toContain('Yuri Ebbing committed');
-    expect(html).toContain('force-pushed the head branch 2 times');
-    expect(html.match(/force-pushed the head branch/g)).toHaveLength(1);
-    expect(html.indexOf('Retry storage writes')).toBeLessThan(html.indexOf('force-pushed the head branch'));
+    expect(html).toContain('force-pushed the branch 2 times');
+    expect(html.match(/force-pushed the branch/g)).toHaveLength(1);
+    expect(html.indexOf('Retry storage writes')).toBeLessThan(html.indexOf('force-pushed the branch'));
   });
 
   it('lists one author\'s run of commits on one line under its commit list', () => {
@@ -763,9 +767,21 @@ describe('PullOverview', () => {
     const lines = html.split('data-slot="timeline-item"').slice(1);
     expect(lines).toHaveLength(2);
     expect(lines[0]).toContain('lucide-tag');
-    expect(lines[0]).toContain('<span class="pr-bot">Bot</span>');
-    expect(lines[0].replace(/<[^>]+>/g, '')).toContain('github-actions Bot added snowflake clickhouse labels');
+    expect(lines[0]).toContain('<span class="pr-bot">bot</span>');
+    expect(lines[0].replace(/<[^>]+>/g, '')).toContain('github-actions bot added snowflake clickhouse');
     expect(lines[1]).toContain('changed the title from');
+  });
+
+  it('says labels added and removed together on one line', () => {
+    const value = detail();
+    const label = (eventType: 'labeled' | 'unlabeled', name: string, remoteId: number) =>
+      timelineActivity({ actor: 'alice', eventType, timestamp: `2026-08-20T09:1${remoteId}:00Z`, remoteId }, { label: name, labelColor: 'd4c5f9' });
+    value.recentActivity = [label('unlabeled', 'stale', 1), label('labeled', 'stale-ignore', 2), label('labeled', 'docs', 3)];
+
+    const html = renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={value} onRefresh={async () => {}} />);
+
+    expect(html.match(/data-slot="timeline-item"/g)).toHaveLength(1);
+    expect(html.replace(/<[^>]+>/g, '')).toContain('alice added stale-ignore docs and removed stale');
   });
 
   it('names the assignee in assignment events', () => {
@@ -795,8 +811,8 @@ describe('PullOverview', () => {
     expect(html).toContain('<details class="lrc is-github pr-inline-thread" open=""><summary class="lrc__head">');
     expect(html).toContain('class="lrc__ask"');
     expect(html).toContain('class="lrc-message__menu"');
-    expect(html).toContain('>Reply</button><button class="lrc__action"');
-    expect(html).toContain('>Resolve</button>');
+    expect(html).toContain('>Reply</button><button');
+    expect(html).toContain('</svg>Resolve</button>');
     expect(html).not.toContain('<strong>Reply</strong>');
   });
 
@@ -825,11 +841,12 @@ describe('PullOverview', () => {
       { lineNumber: 41, prefix: '-', text: 'gone' },
     ]);
     expect(commentedCodeLines(patch, 'RIGHT', null, 3)).toEqual([]);
-    expect(html).toContain('<code>src/PageSourceProvider.java</code></bdi></span><span class="lrc__badge is-warn">Outdated</span>');
-    // One line, marked, among the rows above it that its diff_hunk has.
-    expect(html).toContain('<tr class="is-context"><td class="is-line">41</td><td class="is-line">41</td>');
+    // The file and its line come before the folder, so a narrow card cuts only the folder.
+    expect(html).toContain('<code>PageSourceProvider.java:44</code><code class="lrc__folder">src</code></span><span class="lrc__note">Outdated</span>');
+    // One line among the rows above it that its diff_hunk has.
+    expect(html).toContain('<tr class="is-context"><td class="is-line">41</td>');
     expect(html).toContain('createTracker');
-    expect(html).toContain('<tr class="is-add is-covered"><td class="is-line"></td><td class="is-line">44</td>');
+    expect(html).toContain('<tr class="is-add is-covered"><td class="is-line">44</td>');
     expect(html).toContain('<span class="hljs-keyword">interface</span>');
   });
 
@@ -907,8 +924,8 @@ describe('PullOverview', () => {
           diffHunk: '@@ -10,2 +10,2 @@ class Example\n a\n+b' })} />);
 
     expect(html).toContain('<table class="pull-diff-code is-excerpt is-comment">');
-    expect(html).toContain('<tr class="is-context"><td class="is-line">10</td><td class="is-line">10</td>');
-    expect(html).toContain('<tr class="is-add is-covered"><td class="is-line"></td><td class="is-line">11</td>');
+    expect(html).toContain('<tr class="is-context"><td class="is-line">10</td>');
+    expect(html).toContain('<tr class="is-add is-covered"><td class="is-line">11</td>');
   });
 
   it('reads a new-side thread suggestion base from its original hunk lines', () => {
@@ -1100,7 +1117,7 @@ describe('PullOverview', () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain('data-tone="success"');
     expect(lines[0]).toContain('ezra-b');
-    expect(lines[0]).toContain('reviewed <span class="pr-review-badge is-approved">');
+    expect(lines[0]).toContain('approved these changes');
     expect(html).not.toContain('pr-review-event');
   });
 
@@ -1148,19 +1165,24 @@ describe('PullOverview', () => {
     expect(groups).toHaveLength(1);
     expect(groups[0].map(activity => activity.eventType)).toEqual(['reviewed', 'review_thread']);
     expect(html).toContain('class="pr-review-group"');
-    expect(html).toContain('contributor</strong></button></span> <span class="slate-tl-action">reviewed');
     expect(html.indexOf('id="pr-activity-4925022844"')).toBeLessThan(html.indexOf('class="pr-review-group"'));
     expect(html).toContain('src="https://example.com/contributor.png"');
-    expect(html).toContain('RewriteCast.java:R67');
+    expect(html).toContain('RewriteCast.java:67');
     expect(html).toContain('Can you add a test?');
     if (body.trim()) {
       const renderedBody = '<p>Please update the <strong>interruption wording</strong>.</p>';
       expect(html.split(renderedBody)).toHaveLength(2);
-      expect(html.indexOf(renderedBody)).toBeLessThan(html.indexOf('RewriteCast.java:R67'));
-      expect(html).toContain('class="lrc is-github pr-comment-card"');
+      expect(html.indexOf(renderedBody)).toBeLessThan(html.indexOf('RewriteCast.java:67'));
+      expect(html).toContain('class="pr-card pr-comment-card"');
+      // The card's head says the verdict, so the rail has no line that repeats it.
+      expect(html).not.toContain('data-slot="timeline-item"');
+      const verdict = { approved: 'approved these changes', changes_requested: 'requested changes' }[state];
+      if (verdict === undefined) expect(html).not.toContain('class="pr-verdict"');
+      else expect(html.split(`</svg>${verdict}</span>`)).toHaveLength(2);
     }
     else {
-      expect(html).not.toContain('class="lrc is-github pr-comment-card"');
+      expect(html).toContain('contributor</strong></button></span> <span class="slate-tl-action">reviewed');
+      expect(html).not.toContain('pr-comment-card');
     }
   });
 

@@ -31,7 +31,7 @@ import { ReviewComments } from './PrivateComments';
 import { PullEventItem, PullParts, usePatchedActivity, waitedEvents, type PullDrawing } from './PullActivity';
 import { pullEvents, readStoredPull, type PullEvent, type StoredPull } from './pullTimeline';
 import { contextLine, useTaskActivity } from './taskActivity';
-import { isPrivate, timelineEvent, type EventAttachment, type EventIcon, type TimelineEventView } from './timelineEvent';
+import { isPrivate, timelineEvent, type EventAttachment, type EventIcon } from './timelineEvent';
 import '../css/decision-timeline.css';
 
 const CHANGED = 'shifting:decision-history';
@@ -166,11 +166,6 @@ const WHOLE: Partial<Record<EventIcon, string>> = {
   review: 'Show the whole review', plan: 'Show the whole plan', agent: 'Show the whole message', assistant: 'Show the whole message', ask: 'Show the whole message',
 };
 
-/** Who did it, as the sentence starts: an agent has its robot before its name. */
-export function actorOf({ actor }: Pick<TimelineEventView, 'actor'>): ReactNode {
-  return actor === 'Dev agent' ? <><span className="decision-timeline__bot" aria-hidden="true"><Bot /></span>{actor}</> : actor;
-}
-
 function Attachment({ value, icon, repo }: { value: EventAttachment; icon: EventIcon; repo?: string }) {
   switch (value.kind) {
     case 'quote': return <TimelineQuote more={WHOLE[icon] ?? 'Show the whole comment'}>{renderMarkdown(value.text, repo)}</TimelineQuote>;
@@ -189,7 +184,7 @@ function EventRow({ row, repo, current, mixed }: { row: TimelineEntry; repo?: st
   const review = view.icon === 'review' ? row.reviewId ?? null : null;
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
-    <TimelineItem icon={ICONS[view.icon]} tone={view.tone} actor={actorOf(view)} action={view.action} time={eventTime(row.at)} dateTime={row.at} current={current}
+    <TimelineItem icon={ICONS[view.icon]} tone={view.tone} actor={view.actor} action={view.action} time={eventTime(row.at)} dateTime={row.at} current={current}
       aside={mixed && isPrivate(row) && <span className="only-you" title="Only you see this; it is not on the pull request"><Lock size={14} aria-label="Only you see this" /></span>}
       link={<>
         {steps !== null && <button type="button" className="slate-tl-link" aria-expanded={open} onClick={() => setOpen(!open)}>

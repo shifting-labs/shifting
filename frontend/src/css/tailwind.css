@@ -161,8 +161,8 @@
   /* Animating every property also delays visibility, so a button in a dialog that just opened could not take focus. */
   [data-slot='button'] { transition-property: color, background-color, border-color, box-shadow, opacity !important; }
 
-  /* Card metadata stays regular. Actions use the same medium label as buttons outside cards. */
-  :is(.card, .card-row, .item-row, .assistant-card, .upfront, .lrc, .merge-box, .jira-detail) [data-slot]:not([data-slot='button']),
+  /* Metadata on cards and in a timeline stays regular. Actions use the same medium label as buttons outside cards. */
+  :is(.card, .card-row, .item-row, .assistant-card, .upfront, .lrc, .merge-box, .jira-detail, .pr-events) [data-slot]:not([data-slot='button']),
   .assistant-items [data-slot] { font-weight: var(--font-weight-regular) !important; }
   /* A Decide card has no bold at all, so its buttons are regular too. */
   :is(.is-decision, .is-request) [data-slot='button'] { font-weight: var(--font-weight-regular) !important; }

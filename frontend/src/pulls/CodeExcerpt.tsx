@@ -18,7 +18,7 @@ export type ReviewCommentLine = {
   lineNumber: number | null;
   prefix: ' ' | '+' | '-';
   text: string;
-  /** Set for a comment in its diff, which shows both numbers: the number before the change, and whether the comment covers the line. */
+  /** Set for a comment in its diff: the number before the change, which a removed line shows, and whether the comment covers the line. */
   oldLine?: number | null;
   covered?: boolean;
 };
@@ -58,8 +58,8 @@ export function SourceCode({ text, language }: { text: string; language: string 
 }
 
 /**
- * Commented lines drawn as Changes draws them: its gutter, marker, tint and keyword colors. A comment in its diff has both numbers, and
- * those of the lines it covers are marked, so what was added or removed still shows.
+ * Commented lines drawn as Changes draws them: its gutter, marker, tint and keyword colors. A comment in its diff says aloud which lines it
+ * covers; to the eye every line keeps its diff color.
  */
 export default function CodeExcerpt({ path, lines, caption, renderLineNumber }: {
   path: string | null;
@@ -69,18 +69,16 @@ export default function CodeExcerpt({ path, lines, caption, renderLineNumber }: 
 }) {
   const language = codeLanguage(path);
   const diff = lines.some(line => line.oldLine !== undefined);
-  const columns = diff ? 3 : 2;
   return (
     <table className={`pull-diff-code is-excerpt${diff ? ' is-comment' : ''}`}>
-      <colgroup>{diff && <col className="pull-diff-code__line-column" />}<col className="pull-diff-code__line-column" /><col /></colgroup>
+      <colgroup><col className="pull-diff-code__line-column" /><col /></colgroup>
       <tbody>
-        {caption && <tr className="is-hunk"><td colSpan={columns}>{caption}</td></tr>}
+        {caption && <tr className="is-hunk"><td colSpan={2}>{caption}</td></tr>}
         {lines.map((line, index) => {
           const kind = line.prefix === '+' ? 'is-add' : line.prefix === '-' ? 'is-del' : 'is-context';
           return (
             <tr key={diff ? index : line.lineNumber ?? `index:${index}`} className={`${kind}${line.covered === true ? ' is-covered' : ''}`}>
-              {diff && <td className="is-line">{line.oldLine}</td>}
-              <td className="is-line">{line.lineNumber !== null && renderLineNumber ? renderLineNumber(line.lineNumber) : line.lineNumber}</td>
+              <td className="is-line">{line.lineNumber !== null && renderLineNumber ? renderLineNumber(line.lineNumber) : line.lineNumber ?? line.oldLine}</td>
               <td className="is-source">
                 <span>{line.prefix === '+' ? '+' : line.prefix === '-' ? '−' : ' '}</span>
                 {diff && <span className="sr-only">{SPOKEN[line.prefix]}{line.covered === true ? ', in this comment' : ''}: </span>}

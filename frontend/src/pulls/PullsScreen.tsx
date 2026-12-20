@@ -1818,7 +1818,7 @@ export function ReviewDialog({
               const locked = publication !== null;
               return <ReviewThreadCard key={key} resolved={false} controls={null}
                 title={comment.source === 'MANUAL' && comment.replyToCommentId == null
-                  ? <ReviewThreadCodeTitle path={comment.path} line={lines.length > 0 ? null : comment.line} side={comment.side} startLine={comment.startLine} />
+                  ? <ReviewThreadCodeTitle path={comment.path} line={comment.line} startLine={comment.startLine} />
                   : <span className="lrc__title"><code title={comment.path}>{comment.path}</code>
                   {comment.replyToCommentId != null && <span> · Reply to thread</span>}
                   {comment.replyToCommentId == null && comment.commitId !== null && <span> · commit {shortSha(comment.commitId)}</span>}</span>}

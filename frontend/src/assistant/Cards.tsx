@@ -20,7 +20,6 @@ import {
 } from 'lucide-react';
 import { ActivitySection, AnswerField, Answers, AskLine, DecisionHead, DecisionNowItem, type DecisionNow, FailTile, MoveUp, RepoName, WaitingItem, eventTime,
   type CardKind, type DecisionAsk } from '../home/HomeCard';
-import { actorOf } from '../home/DecisionTimeline';
 import { MoreMenu, type MoreChoice } from '../home/MoreMenu';
 import { CoversLine, withAlso } from '../home/PullCovers';
 import { HOLD_MS, useHoldScope, useKept, type Acting, type HoldSubject, type HoldWords, type Holding } from '../home/hold';
@@ -162,7 +161,6 @@ export type AgentRequest = {
   facts?: ReactNode;
   ask: DecisionAsk;
   needs?: string;
-  /** An agent's name as `actor` is drawn with the agent's mark. */
   event: { icon: LucideIcon; actor?: string; action: ReactNode; at: string; body?: ReactNode };
 };
 
@@ -170,8 +168,8 @@ export type AgentRequest = {
 function RequestEvent({ event, waits, children }: { event: AgentRequest['event']; waits: boolean; children: ReactNode }) {
   const now = useNow(waits);
   const Icon = event.icon;
-  const says = { icon: <Icon />, actor: event.actor === undefined ? undefined : actorOf({ actor: event.actor }), action: event.action,
-    time: eventTime(event.at), dateTime: event.at, children: <div className="request-body">{event.body}{children}</div> };
+  const says = { icon: <Icon />, actor: event.actor, action: event.action, time: eventTime(event.at),
+    dateTime: event.at, children: <div className="request-body">{event.body}{children}</div> };
   return waits ? <WaitingItem {...says} since={event.at} now={now} /> : <TimelineItem {...says} />;
 }
 

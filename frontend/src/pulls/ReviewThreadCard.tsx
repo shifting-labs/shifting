@@ -11,9 +11,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import type { ReactNode, Ref } from 'react';
+import type { ComponentProps, ReactNode, Ref } from 'react';
 import { ChevronRight, CircleCheck } from 'lucide-react';
 import { relativeTime } from '@shifting/ui/relativeTime';
+import { Button } from '@shifting/ui/slate';
 
 export function threadLocation(path: string | null, line: number | null, side: string | null, startLine: number | null) {
   const prefix = side === 'RIGHT' ? 'R' : 'L';
@@ -21,15 +22,19 @@ export function threadLocation(path: string | null, line: number | null, side: s
   return `${path ?? 'Changed file'}${line ? `:${range}${prefix}${line}` : ''}`;
 }
 
-export function ReviewThreadCodeTitle({ path, line, side, startLine }: {
-  path: string | null;
-  line: number | null;
-  side: string | null;
-  startLine: number | null;
-}) {
+/** The file and its lines first, then the folder, which a narrow card cuts. */
+export function ReviewThreadCodeTitle({ path, line, startLine }: { path: string | null; line: number | null; startLine: number | null }) {
+  const file = (path?.lastIndexOf('/') ?? -1) + 1;
+  const range = startLine !== null && startLine !== line ? `${startLine}–` : '';
   return <span className="lrc__title is-path" title={path ?? undefined}>
-    <bdi dir="ltr"><code>{threadLocation(path, line, side, startLine)}</code></bdi>
+    <code>{path?.slice(file) ?? 'Changed file'}{line !== null && `:${range}${line}`}</code>
+    {path !== null && file > 0 && <code className="lrc__folder">{path.slice(0, file - 1)}</code>}
   </span>;
+}
+
+/** Resolves a thread, or takes that back. */
+export function ResolveButton({ resolved, ...props }: Omit<ComponentProps<typeof Button>, 'children'> & { resolved: boolean }) {
+  return <Button variant="outline" size="sm" type="button" className="font-normal" {...props}><CircleCheck aria-hidden="true" />{resolved ? 'Unresolve' : 'Resolve'}</Button>;
 }
 
 /** Shared frame; callers supply destination badges, code, messages and their own actions. */
@@ -60,7 +65,7 @@ export function ReviewThreadCard({ title, tone = 'github', icon, badges, chip, r
     {title !== undefined && <summary className="lrc__head">
       <ChevronRight className="lrc__chevron" size={14} aria-hidden="true" />
       {icon}{title}
-      {outdated && <span className="lrc__badge is-warn">Outdated</span>}
+      {outdated && <span className="lrc__note">Outdated</span>}
       {badges}
       {resolved && <span className="lrc__resolved"><CircleCheck size={14} aria-hidden="true" />Resolved</span>}
       {chip}

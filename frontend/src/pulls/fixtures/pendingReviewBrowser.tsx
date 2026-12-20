@@ -207,7 +207,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       'A saved excerpt stays with the comment after the current diff moves on');
     showSavedCommit('older-commit'); await settle();
     assert(summaryDraft.querySelector('table.is-excerpt') === null && summaryDraft.textContent?.includes('Keep this pending review')
-      && summaryDraft.querySelector('summary .lrc__title.is-path code')?.textContent === 'src/Example.java:R1',
+      && summaryDraft.querySelector('summary .lrc__title.is-path code')?.textContent === 'Example.java:1',
     'Summary keeps the text and line anchor without borrowing code from a different revision');
     showSavedCommit('two', codeLines); await settle();
     textButton('Edit', summaryDraft).click(); await settle();

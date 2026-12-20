@@ -1427,7 +1427,7 @@ export function PendingReviewCard({ comment, viewer, repository, suggestion, sho
   const startLabel = `${startSide === 'RIGHT' ? 'R' : 'L'}${comment.startLine ?? comment.line}`;
   const hasCode = codeLines.length > 0;
   const title = showLocation && comment.replyToCommentId == null
-    ? <ReviewThreadCodeTitle path={comment.path} line={hasCode ? null : comment.line} side={comment.side} startLine={comment.startLine} />
+    ? <ReviewThreadCodeTitle path={comment.path} line={comment.line} startLine={comment.startLine} />
     : <span className="lrc__title">{showLocation ? <>{comment.path && <code>{comment.path} · </code>}Reply to thread</>
       : <>Comment on {isRange ? 'lines' : 'line'} <strong>{isRange ? `${startLabel}–${endLabel}` : endLabel}</strong></>}</span>;
   const startLine = comment.startLine ?? comment.line;

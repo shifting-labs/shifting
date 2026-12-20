@@ -709,7 +709,7 @@ function IssueEvent({ event, colors }: { event: WorkspaceIssueTimelineEventDto; 
     <div className="pr-event issue-event">
       <Avatar login={actor} avatarUrl={event.payload.actorAvatarUrl} size={24} />
       <div>
-        <strong>{actor}</strong>{event.payload.actorBot && <span className="pr-bot">Bot</span>}{' '}
+        <strong>{actor}</strong>{event.payload.actorBot && <>{' '}<span className="pr-bot">bot</span></>}{' '}
         {issueEventText(event, colors)}
         {event.timestamp && <time> · {relativeTime(event.timestamp)}</time>}
       </div>

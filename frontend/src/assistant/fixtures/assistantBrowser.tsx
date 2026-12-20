@@ -2698,7 +2698,7 @@ async function movesAThreadToItsLatestReply(): Promise<void> {
   try {
     await until(() => thread() !== null && rail().querySelector('.slate-tl-more') !== null, 'The latest reply shows, past a fold');
     const line = element<HTMLButtonElement>('.moved-thread', rail(), 'The review keeps a line for its thread');
-    assert(line.closest('li')?.textContent?.includes('sam reviewed Changes requested') === true && line.textContent?.endsWith('alex replied 2d ago') === true,
+    assert(line.closest('li')?.textContent?.includes('sam requested changes') === true && line.textContent?.endsWith('alex replied 2d ago') === true,
       `It says where, and who replied: ${line.closest('li')?.textContent}`);
     line.click();
     await until(() => document.activeElement === thread(), 'The line leads to the thread');
@@ -2718,7 +2718,7 @@ async function movesAThreadToItsLatestReply(): Promise<void> {
     assert(buttonIn(thread(), 'Reply') !== undefined && buttonIn(thread(), 'Ask privately') !== undefined && buttonIn(thread(), 'Resolve') !== undefined, 'The thread has its buttons again');
     const said = items().map(item => item.textContent ?? '');
     const reply = said.findIndex(text => text.includes('alex replied to sam'));
-    assert(said[0].includes('alex opened the pull request') && said[1].includes('sam reviewed') && said[2].includes('alex force-pushed the head branch') && reply === 3 + others.length,
+    assert(said[0].includes('alex opened the pull request') && said[1].includes('sam requested changes') && said[2].includes('alex force-pushed the branch') && reply === 3 + others.length,
       `The page's events are in order, with the reply at its own time: ${JSON.stringify(said.map(text => text.slice(0, 50)))}`);
     assert(rail().querySelectorAll('.lrc.pr-inline-thread').length === 1 && items()[reply].contains(thread()), 'The thread itself is drawn once, at the reply');
 
@@ -3098,7 +3098,7 @@ async function talksAThreadOver(): Promise<void> {
     const thread = desk()?.closest('.lrc');
     const code = () => thread?.querySelectorAll('.pull-diff-code tr').length;
     assert(posts[0] === 'Does this hold when the cache is empty?' && posts[2] === view.asked
-      && thread?.querySelector('.lrc__title')?.textContent?.endsWith('/ConcurrentPartitionedFooterCacheLoader.java') === true && code() === 5,
+      && thread?.querySelector('.lrc__title')?.textContent?.startsWith('ConcurrentPartitionedFooterCacheLoader.java:86–90') === true && code() === 5,
       `In the pull request page's card, over its code: ${JSON.stringify(posts)} ${thread?.querySelector('.lrc__title')?.textContent} ${code()}`);
     await until(() => starter(view.host)?.disabled === false, 'Its reviewer can be asked');
     await until(() => document.activeElement === deskInput(view.host), 'The caret is in the question');
@@ -3831,19 +3831,20 @@ async function growsForAnOpenFold(): Promise<void> {
     await settle();
     const text = element<HTMLElement>('.slate-tl-quote-text', opened(), 'The description has its text');
     const main = element<HTMLElement>('.upfront-pick__main', view.host, 'The card has its middle');
-    // All a decision card says of what happened is regular and in the text color, unlike the composer's suggestion.
+    // All a decision card says of what happened is regular; who did it and what they wrote are in the text color, the rest of the sentence is quieter.
     const style = (node: Element, part?: string) => getComputedStyle(node, part);
     const words = ['.slate-tl-action', '.slate-tl-time', '.opened-size', '.slate-tl-quote-text'].map(part => element(part, opened(), `The first event has its ${part}`));
     const { color } = style(frameNode());
     for (const each of [...words, ...view.host.querySelectorAll('.upfront-pick .decision-answer .upfront-button:not(.is-primary, .is-icon)')]) {
       assert(style(each).fontWeight === '400', `${each.textContent?.slice(0, 30)} is regular: ${style(each).fontWeight}`);
     }
-    assert(words.every(each => style(each).color === color) && style(askInput(view.host), '::placeholder').color !== color,
-      `The activity is as black as the card's other text: ${words.map(each => style(each).color).join()} / ${color}`);
-    // Who did it is bold and black, as GitHub writes a name in a timeline; in the card's head a name is green.
+    const [action, time, size, quote] = words.map(each => style(each).color);
+    assert(quote === color && action !== color && time === action && size === action && style(askInput(view.host), '::placeholder').color !== color,
+      `What they wrote is in the text color, the sentence around a name is quieter: ${words.map(each => style(each).color).join()} / ${color}`);
+    // In the card's head a name is green.
     const actor = style(element('.slate-tl-actor strong', opened(), 'The event names who did it'));
-    assert(actor.fontWeight === '600' && actor.color === color && actor.textDecorationLine === 'none',
-      `The event's name reads as on GitHub: ${actor.fontWeight} ${actor.color} ${actor.textDecorationLine}`);
+    assert(actor.fontWeight === '400' && actor.color === color && actor.textDecorationLine === 'none',
+      `The event's name is in the text color, not bold: ${actor.fontWeight} ${actor.color} ${actor.textDecorationLine}`);
     // A long line of code scrolls in its own box; the description never runs past the card.
     const box = element<HTMLElement>('.slate-tl-quote-box', opened(), 'The description has its box').getBoundingClientRect();
     assert(box.right <= main.getBoundingClientRect().right + 1, `The description stays inside the card: ${Math.round(box.right)} of ${Math.round(main.getBoundingClientRect().right)}`);
@@ -3919,7 +3920,7 @@ async function growsForAnOpenFold(): Promise<void> {
     const pages: string[] = [];
     window.bridge = { ...window.bridge, openInAppBrowser: async (url: string) => { pages.push(url); } } as unknown as Bridge;
     for (const name of [element<HTMLButtonElement>('.decision-card__ask .user-name-trigger', view.host, 'The ask names a person'),
-      element<HTMLButtonElement>('.slate-tl-actor .user-avatar-trigger', opened(), 'So does the event')]) name.click();
+      element<HTMLButtonElement>('.slate-tl-actor .user-name-trigger', opened(), 'So does the event')]) name.click();
     assert(pages.length === 2 && pages[0] === 'https://github.com/riley' && pages[1].startsWith('https://github.com/'), `Names open profiles: ${pages.join()}`);
     const opens = element<HTMLButtonElement>('.decision-card__name > button', view.host, 'The title can be clicked');
     const arrow = element<HTMLButtonElement>('.decision-card__title > button', view.host, 'So can its arrow');

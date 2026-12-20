@@ -739,13 +739,15 @@
 .pr-ai-summary time { margin-left: auto; color: var(--muted-foreground); font-size: var(--font-size-sm); font-weight: var(--font-weight-regular); }
 .pr-ai-summary p { margin: var(--space-1-5) 0 0; color: var(--foreground); font-size: var(--ui-font-size); line-height: 22px; text-wrap: pretty; }
 
-.pr-timeline { position: relative; display: flex; flex-direction: column; gap: var(--space-3); }
-.pr-timeline::before { position: absolute; z-index: 0; top: 26px; bottom: var(--space-5); left: 30px; width: 1px; background: var(--border); content: ''; }
+.pr-timeline { position: relative; display: flex; flex-direction: column; gap: var(--space-4); }
+/* The rail runs through the cards' pictures and the events' icons. */
+.pr-timeline::before { position: absolute; z-index: 0; top: var(--space-4); bottom: var(--space-4); left: 26.5px; width: 1px; background: var(--border); content: ''; }
 .pr-timeline > * { position: relative; z-index: 1; }
 .pr-card { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); }
 .pr-card__header { display: flex; min-height: 40px; align-items: center; gap: var(--space-2); border-bottom: 1px solid var(--border); border-radius: var(--radius-lg) var(--radius-lg) 0 0; background: var(--fill); padding: var(--card-pad-y) var(--space-4); color: var(--muted-foreground); font-size: var(--ui-font-size); }
 .pr-card__header strong { color: var(--foreground); font-size: var(--font-size-title); font-weight: 500; }
 .pr-card__header time { color: var(--muted-foreground); }
+:is(.pr-card__header, .lrc-message__head) time:not(:empty)::before { content: '· '; }
 .pr-card__menu { display: inline-flex; align-items: center; gap: var(--space-2); margin-left: auto; color: var(--muted-foreground); }
 .pr-timeline > :has(.pr-reaction-picker.is-open),
 .pr-timeline > :has(.pr-card-actions.is-open) { z-index: 5; }
@@ -766,7 +768,9 @@
 .pr-card-actions__menu button:focus-visible { background: var(--accent); outline: 0; }
 .pr-card-actions__menu svg { color: var(--muted-foreground); }
 .pr-review-event .pr-card__header { border-bottom: 0; }
-.pr-bot { border: 1px solid var(--border); border-radius: var(--radius-full); background: var(--card); color: var(--muted-foreground); padding: 1px var(--space-1-5); font-size: var(--font-size-sm); font-weight: 500; }
+.pr-bot { color: var(--muted-foreground); font-size: var(--font-size-sm); }
+.pr-comment-card__body { position: relative; padding: var(--card-pad-y) var(--space-4); overflow-wrap: anywhere; }
+.pr-comment-card__body .markdown-body { padding: 0; }
 
 .markdown-body { padding: var(--card-pad-y) var(--space-4); color: var(--foreground); font-size: var(--ui-font-size); line-height: 22px; overflow-wrap: anywhere; }
 .pr-description-editor { max-width: none; box-sizing: border-box; padding: var(--card-pad-y) var(--space-4); }
@@ -863,12 +867,11 @@
 .md-alert.is-caution { border-color: color-mix(in oklab, var(--destructive) 35%, transparent); background: var(--destructive-subtle); }
 .md-alert.is-caution > strong { color: var(--destructive); }
 
-.pr-review-badge { display: inline-flex; align-items: center; gap: var(--space-1); border: 1px solid; border-radius: var(--radius-full); padding: var(--space-0-5) var(--space-2); font-size: var(--font-size-sm); font-weight: 600; }
-.pr-review-badge.is-approved { border-color: color-mix(in oklab, var(--success) 40%, transparent); background: var(--success); color: var(--success-foreground); }
-.pr-review-badge.is-approved-no-write { border-color: var(--border); background: var(--muted); color: var(--foreground); }
-.pr-review-badge.is-changes { border-color: color-mix(in oklab, var(--destructive) 40%, transparent); background: var(--destructive-subtle); color: var(--destructive); }
-.pr-review-badge.is-dismissed { border-color: var(--border); background: var(--muted); color: var(--foreground); }
-.pr-reactions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5); padding: 0 var(--space-4) var(--card-pad-y); }
+/* A review's verdict, after its author's name. */
+.pr-verdict { display: inline-flex; flex: none; align-items: center; gap: var(--space-1-5); }
+.pr-verdict[data-tone='success'] { color: var(--success-text); }
+.pr-verdict[data-tone='destructive'] { color: var(--destructive-text); }
+.pr-reactions { display: flex; flex-wrap: wrap; align-items: center; line-height: 1.4; gap: var(--space-1-5); padding: 0 var(--space-4) var(--card-pad-y); }
 .pr-reactions > span:not(.pr-reaction-error), .pr-reaction { display: inline-flex; min-height: 26px; align-items: center; border: 1px solid var(--border); border-radius: var(--radius-full); background: var(--card); padding: var(--space-1) var(--space-2); color: var(--muted-foreground); font: inherit; font-size: var(--font-size-sm); }
 .pr-reaction { cursor: pointer; }
 .pr-reaction:not(:disabled):hover { border-color: var(--foreground); background: var(--fill); color: var(--foreground); }
@@ -894,20 +897,22 @@
 .md-reference.is-issue svg { color: var(--success-text); }
 .md-reference small { color: var(--muted-foreground); font-size: inherit; }
 
-.pr-event { display: grid; min-height: 35px; grid-template-columns: 24px minmax(0, 1fr); align-items: center; gap: var(--space-3); padding-left: var(--space-4); color: var(--muted-foreground); font-size: var(--ui-font-size); }
+.pr-event { display: grid; min-height: 35px; grid-template-columns: 24px minmax(0, 1fr); align-items: center; gap: var(--space-3); padding-left: 15px; color: var(--muted-foreground); font-size: var(--ui-font-size); }
 .pr-event > .user-avatar-trigger { background: var(--background); box-shadow: 0 0 0 4px var(--background); }
-.pr-event strong { color: var(--foreground); font-size: var(--ui-font-size); font-weight: 500; }
+.pr-event strong { color: var(--foreground); font-size: var(--ui-font-size); font-weight: var(--font-weight-regular); }
 .pr-event time { color: var(--muted-foreground); }
 .pr-review-group { display: flex; flex-direction: column; gap: var(--space-2-5); }
-/* Each run of small events is Slate's rail between the cards. Its nodes sit on the page's spine, which draws the line the rail would. */
-.pr-events { --tl-surface: var(--background); padding-left: 18.5px; }
+/* Resolved threads in a row share one box. */
+.pr-review-group > .lrc[data-review-closed]:has(+ .lrc[data-review-closed]) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.pr-review-group > .lrc[data-review-closed] + .lrc[data-review-closed] { margin-top: calc(-1px - var(--space-2-5)); border-top-left-radius: 0; border-top-right-radius: 0; }
+/* Each run of small events is Slate's rail between the cards. Its icons sit on the page's rail, which they cut. */
+:is(.pr-events, .decision-timeline) { padding-left: 19px; }
 .pr-events > .slate-tl-item::before { content: none; }
-/* Who did it, as GitHub writes a name in a timeline: bold and black, underlined under the pointer. */
-:is(.pr-events, .decision-timeline) :is(.slate-tl-actor, .slate-tl-actor strong, .slate-qctx-actor, .user-name-trigger > strong, .lrc-message__head strong) { color: var(--foreground);
-  font-weight: var(--font-weight-semibold); text-decoration: none; }
+.pr-events .slate-tl-node { height: 24px; margin-block: -2px; background: var(--background); }
+/* Who did it: black beside the grey of what they did, underlined under the pointer. */
+:is(.pr-events, .decision-timeline) :is(.slate-tl-actor, .slate-qctx-actor, .user-name-trigger > strong, :is(.slate-tl-actor, .slate-tl-action, .pr-card__header, .lrc-message__head, .moved-thread) strong) { color: var(--foreground);
+  font-weight: var(--font-weight-regular); text-decoration: none; }
 :is(.pr-events, .decision-timeline) :is(.user-name-trigger, .user-avatar-trigger):hover > strong { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-.pr-events .slate-tl-actor > :is(.avatar, .user-avatar-trigger) { vertical-align: top; }
-.pr-events .slate-tl-actor > .avatar { margin-right: var(--space-2); }
 
 /* Shared review-card layout. Destination and summary tones only change its accents. */
 .lrc {
@@ -925,48 +930,52 @@
   border-color: var(--border); background: var(--fill); box-shadow: var(--shadow-xs);
 }
 .lrc:has(.pr-card-actions.is-open), .lrc:has(.pr-reaction-picker.is-open) { overflow: visible; }
-.lrc__head { display: flex; min-height: 32px; align-items: center; flex-wrap: wrap; gap: var(--space-1-5) var(--space-2-5); background: var(--lrc-bar); color: var(--lrc-ink); padding: var(--space-1) var(--space-3-5); cursor: pointer; list-style: none; }
+.lrc__head { display: flex; min-height: 32px; align-items: center; flex-wrap: wrap; gap: var(--space-1-5) var(--space-2-5); background: var(--lrc-bar); color: var(--lrc-ink); padding: var(--space-1) var(--space-3); cursor: pointer; list-style: none; }
 .lrc__head::-webkit-details-marker { display: none; }
 .lrc__chevron { flex: none; color: var(--lrc-icon); transition: transform 120ms ease; }
 .lrc[open] > .lrc__head .lrc__chevron { transform: rotate(90deg); }
 .lrc__icon { flex: none; color: var(--lrc-icon); }
 .lrc__title { flex: 1 1 130px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lrc__title.is-path { direction: rtl; text-align: left; }
+/* The folder is cut before the file and its line. */
+.lrc__title.is-path { display: flex; gap: var(--space-2-5); }
+.lrc__title.is-path > code { max-width: 100%; flex: none; overflow: hidden; margin: 0; text-overflow: ellipsis; }
+.lrc__title.is-path > .lrc__folder { min-width: 0; flex: 0 1 auto; color: var(--muted-foreground); }
 .lrc__title strong { font-weight: inherit; }
 .lrc__title code, code.lrc__title { font-family: var(--font-mono); font-size: var(--code-font-size); font-weight: 400; }
 .lrc__title code { margin-left: var(--space-1); }
 /* A path reads in the header's ink; only a summary card's commit id stays quiet beside its title. */
 .lrc.is-commit .lrc__title code { color: var(--muted-foreground); }
 .lrc__range { color: var(--muted-foreground); }
-.lrc__chip, .lrc__badge, .lrc__resolved { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); font-size: var(--font-size-sm); white-space: nowrap; }
+.lrc__chip, .lrc__badge, .lrc__note, .lrc__resolved { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); font-size: var(--font-size-sm); white-space: nowrap; }
 .lrc__chip { border: 1px solid var(--lrc-chip-border); border-radius: var(--radius-xl); background: var(--background); color: var(--lrc-chip); padding: 1px var(--space-2); }
 /* Agent findings and your private threads on code share one compact frame: a quiet header row and small actions. */
 .lrc.is-compact { --lrc-bar: var(--muted); --lrc-icon: var(--muted-foreground); --lrc-rule: var(--border); --lrc-hover: var(--muted); --lrc-chip: var(--muted-foreground); --lrc-chip-border: var(--border); }
-/* Resolved threads, on every surface, keep their tone but take the compact header, so a folded one is a single slim row. */
-.lrc:is(.is-compact, [data-review-closed]) { border-radius: var(--radius-md); }
-.lrc:is(.is-compact, [data-review-closed]) > .lrc__head { min-height: 32px; gap: var(--space-2); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1-5); }
+.lrc.is-compact { border-radius: var(--radius-md); }
+.lrc.is-compact > .lrc__head { min-height: 32px; gap: var(--space-2); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1-5); }
 .lrc.is-compact > .lrc__foot { min-height: 0; gap: var(--space-0-5); padding: var(--space-1) var(--space-2); }
 .lrc.is-compact > .lrc__foot > :is(.lrc__ask, .lrc__action) { padding: var(--space-1) var(--space-2); }
-.lrc__resolved { color: var(--merged-text); }
+.lrc__note, .lrc__resolved { color: var(--muted-foreground); }
+.lrc__resolved > svg { color: var(--merged-text); }
 .lrc__badge { border: 1px solid var(--border); border-radius: var(--radius-xl); color: var(--muted-foreground); padding: 1px var(--space-2); }
 /* Tags shared with other surfaces stay regular inside a thread header. */
 .lrc__head .pull-diff-pending__badge { font-weight: 400; }
-.lrc__badge.is-warn { border-color: color-mix(in oklab, var(--warning) 40%, transparent); background: var(--warning-subtle); color: var(--warning-text); }
 .lrc__badge.is-ready { border-color: color-mix(in oklab, var(--success) 40%, transparent); color: var(--success-text); }
 .lrc__badge.is-danger { border-color: color-mix(in oklab, var(--destructive) 40%, transparent); color: var(--destructive); }
 /* Each section under the header draws the rule above it, so a folded card shows none. */
-.lrc > :not(summary):not(:first-child) { border-top: 1px solid var(--lrc-rule); }
+.lrc > :not(summary, .lrc-message + .lrc-message):not(:first-child) { border-top: 1px solid var(--lrc-rule); }
 .lrc-message { padding: var(--card-pad-y) var(--space-4); }
 .lrc-message__head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2); color: var(--muted-foreground); font-size: var(--font-size-sm); }
-.lrc-message__head strong { color: var(--foreground); font-size: var(--ui-font-size); font-weight: 600; }
+.lrc-message__head strong { color: var(--foreground); font-size: var(--ui-font-size); font-weight: var(--font-weight-regular); }
 .lrc-message__meta { border: 1px solid var(--border); border-radius: var(--radius-full); padding: 0 var(--space-2); font-size: var(--font-size-sm); }
 .lrc.is-local .lrc-message__meta { border-color: color-mix(in oklab, var(--label-teal) 40%, transparent); color: var(--info-text); font-weight: 600; }
 /* Its 32px buttons reach into the card's padding, so they never push the name down. */
-.lrc-message__menu { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin: calc(-1 * var(--space-1-5)) 0 calc(-1 * var(--space-1-5)) auto; }
+.lrc-message__menu { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin: calc(-1 * var(--space-1-5)) calc(-1 * var(--space-2-5)) calc(-1 * var(--space-1-5)) auto; }
 .lrc-message__body { margin-top: var(--space-2); overflow-wrap: anywhere; }
 .lrc-message__body > .markdown-body { padding: 0; }
 .lrc-message > .pr-reactions { padding: var(--card-pad-y) 0 0; }
 .lrc__foot { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1-5); padding: var(--space-1) var(--space-3) var(--space-1) var(--space-4); }
+/* Where it starts with a button, the button's words line up with the comments'. */
+.lrc__foot:has(> :is(.lrc__ask, .lrc__action):first-child) { padding-inline: var(--space-1-5); }
 .lrc__foot.is-composing { display: block; padding: var(--space-1-5) var(--space-4); }
 .lrc__ask { margin-right: auto; }
 .lrc__ask, .lrc__action { flex: none; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--foreground); padding: var(--space-1) var(--space-2-5); font: var(--control-font); white-space: nowrap; }
@@ -1200,8 +1209,8 @@
 .pull-diff-code tr.is-add .is-line { border-color: var(--diff-add-num); background: var(--diff-add-num); color: var(--foreground); }
 .pull-diff-code tr.is-del .is-source { background: var(--diff-del); }
 .pull-diff-code tr.is-del .is-line { border-color: var(--diff-del-num); background: var(--diff-del-num); color: var(--foreground); }
-.pull-diff-code tr:is(.is-selected, .is-covered) .is-line,
-.pull-diff-code tr:is(.is-selected, .is-covered) .is-source { border-color: color-mix(in oklab, var(--warning) 40%, transparent); background: var(--diff-selected); color: var(--foreground); }
+.pull-diff-code tr.is-selected .is-line,
+.pull-diff-code tr.is-selected .is-source { border-color: color-mix(in oklab, var(--warning) 40%, transparent); background: var(--diff-selected); color: var(--foreground); }
 .pull-diff-file.is-selecting .pull-diff-code { user-select: none; }
 .pull-diff-code tr.is-scope .is-source { background: var(--fill); }
 .pull-diff-code tr.is-hunk td { background: var(--fill); color: var(--muted-foreground); overflow-wrap: anywhere; padding: var(--space-1) var(--space-3-5); font-size: var(--pr-code-font-size); white-space: pre-wrap; word-break: break-word; }
@@ -1415,6 +1424,7 @@
   color: var(--foreground);
   box-shadow: none;
 }
+:root .lrc { border-radius: var(--radius-lg); }
 :root :is(.pr-card, .merge-box) { font-size: var(--ui-font-size); }
 :root .lrc.is-github { --lrc-bar: var(--card-band); --lrc-rule: var(--border); --lrc-hover: var(--accent); }
 :root .pr-card__header {
@@ -1425,7 +1435,7 @@
   font-size: var(--ui-font-size);
 }
 :root .pr-card__header .user-avatar-trigger { min-width: 0; gap: var(--space-2); }
-:root .pr-card__header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); }
+:root .pr-card__header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ui-font-size); font-weight: var(--font-weight-regular); }
 :root .pr-card__header time { flex: none; font-size: var(--font-size-sm); }
 :root .pr-card__menu { gap: var(--space-1); }
 :root :is(.pr-card-actions__trigger, .pr-reaction-picker__trigger) { border-radius: var(--control-radius); color: var(--action-foreground); }
@@ -1459,23 +1469,6 @@
 
 /* ── Timeline ─────────────────────────────────────────────────────────────── */
 
-:root .pr-event strong { font-size: var(--ui-font-size); font-weight: 500; }
-:root :is(.pr-bot, .pr-review-badge) {
-  display: inline-flex;
-  height: 20px;
-  align-items: center;
-  gap: var(--space-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-full);
-  background: none;
-  color: var(--foreground);
-  padding: 0 var(--space-2);
-  font-size: var(--font-size-sm);
-  font-weight: 500;
-}
-:root .pr-review-badge.is-approved > svg { color: var(--success-text); }
-:root .pr-review-badge.is-changes { color: var(--destructive); }
-:root :is(.pr-review-badge.is-dismissed, .pr-review-badge.is-approved-no-write) { color: var(--muted-foreground); }
 :root :is(.pr-reactions > span:not(.pr-reaction-error), .pr-reaction) { min-height: 28px; border-color: var(--border); background: var(--background); color: var(--foreground); font-size: var(--font-size-sm); }
 :root .pr-reaction:not(:disabled):hover { border-color: var(--border); background: var(--fill); color: var(--foreground); }
 :root .pr-reaction.is-active { border-color: var(--foreground); background: var(--fill); color: var(--foreground); }
