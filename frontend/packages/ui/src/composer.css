@@ -117,6 +117,7 @@
 .agt-send.is-label { width: auto; padding: 0 var(--space-2-5); }
 .agt-send:enabled:hover { background: color-mix(in oklab, var(--primary) 88%, var(--background)); }
 .agt-send:disabled { opacity: 0.5; cursor: default; }
+.agt-stop-square { display: inline-block; width: 10px; height: 10px; flex: none; border-radius: 2px; background: currentColor; }
 
 /* A thin composer's buttons are a step smaller, so a task's all fit one line of a narrow column. */
 :is(.is-thin > .agt-compose__row, .agt-compose__add) :is(.agt-compose__chip, .agt-send) {
