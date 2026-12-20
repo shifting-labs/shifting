@@ -29,10 +29,11 @@ import { eventTime } from './HomeCard';
 import { Files, Scoped } from './PullFolds';
 import type { MovedThread, PullEvent } from './pullTimeline';
 import { useStoredBrief, type StoredThread } from './storedThreads';
+import type { DeskHow } from './ThreadDesk';
 import { stepTime } from './today';
 
-/** What a card's threads open for a reply: the desk, which shows at the thread's end. */
-export type ThreadDesks = (thread: StoredThread) => { onOpen?: (how: 'reply' | 'ask') => void; slot: ReactNode };
+/** How a card's threads are answered: what opens the desk at a thread's end, the desk's place while it is open, and what resolves the thread. */
+export type ThreadDesks = (thread: StoredThread) => { onOpen?: (how: DeskHow) => void; slot: ReactNode; resolve: ReactNode };
 
 /**
  * A card about something on a host: its people and the pull request page's parts open there, with the user as You, long comments cut, and

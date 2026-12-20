@@ -91,8 +91,8 @@
 .person-name { color: var(--brand-text); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 
 /*
- * An answer's one-line field, which grows with its words up to six lines: words for the agent a step starts, the user's own answer to an
- * agent (typed, they are the answer), or a reply an agent drafted, marked at its top right.
+ * An answer's one-line field, which grows with its words up to six lines: words for the agent a step starts, or the user's own answer to an
+ * agent (typed, they are the answer).
  */
 .answer-field { position: relative; min-width: 0; }
 .answer-field > textarea {
@@ -116,10 +116,6 @@
 .answer-field > textarea::placeholder { color: var(--muted-foreground); }
 :root .answer-field > textarea:focus-visible { border-color: var(--ring); outline: none; box-shadow: 0 0 0 var(--field-focus-halo) color-mix(in oklab, var(--ring) 50%, transparent); }
 .answer-field > textarea:disabled { opacity: 0.5; }
-.answer-field.is-drafted > textarea { padding-right: 104px; }
-.answer-field__drafted { position: absolute; top: 9px; right: var(--space-3); display: inline-flex; align-items: center; gap: var(--space-1); color: var(--muted-foreground);
-  font-size: var(--font-size-sm); line-height: 20px; white-space: nowrap; pointer-events: none; }
-.answer-field__drafted > svg { color: var(--brand-text); }
 .answer-field > .own-answer.is-picked { border-color: var(--foreground); }
 
 /* Asks about one line of a card. */
@@ -209,83 +205,9 @@
 .private-reply__words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .private-reply__time { flex: none; font-variant-numeric: tabular-nums; }
 
-/* An open comment: the words that can be posted on the left, the private talk on the right. */
-.comment-desk { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: var(--space-4); }
-.comment-desk__sides { display: flex; min-height: 0; flex: 1 1 0; gap: var(--space-6); }
-.comment-desk__words, .comment-desk__talk { display: flex; min-width: 0; min-height: 0; flex-direction: column; gap: var(--space-2-5); }
-/* The 3px on each side keep a focus ring from being cut off. */
-.comment-desk__words { flex: 1.2 1 0; margin: calc(-1 * var(--space-0-5)); padding: var(--space-0-5); overflow-x: hidden; overflow-y: auto; }
-.comment-desk__words > * { flex: none; }
-.comment-desk__talk { flex: 1 1 0; padding-left: var(--space-6); border-left: 1px solid var(--border); }
-
-.comment-desk__private { display: flex; min-width: 0; min-height: 24px; flex: none; align-items: center; gap: var(--space-2); line-height: 20px; }
-.comment-desk__private > svg { flex: none; color: var(--muted-foreground); }
-.comment-desk__never { min-width: 0; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
-
-/*
- * The code gives way to the words, which always keep their room. They end at half a line, so long words show that there are more. The
- * :where() keeps these equally strong, so the last one that fits decides.
- */
-.comment-desk__words { --words-room: calc(var(--desk-height) - 283px); }
-.comment-desk__words:where(:has(> .comment-choices)) { --words-room: 88px; }
-
-.comment-words { display: flex; position: sticky; bottom: 0; box-sizing: border-box; flex-direction: column; gap: var(--space-1-5); padding: var(--space-1-5) var(--space-3); border: 1px solid var(--input); border-radius: var(--radius-lg); background: var(--card); }
-.comment-words:focus-within { border-color: var(--ring); box-shadow: 0 0 0 var(--field-focus-halo) color-mix(in oklab, var(--ring) 50%, transparent); }
-.comment-words:has(textarea:disabled) { background: color-mix(in oklab, var(--muted) 50%, var(--card)); }
-.comment-words > label { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: var(--space-3); color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; }
-.comment-words > label > span:last-child { display: inline-flex; flex: none; align-items: center; gap: var(--space-1-5); }
-.comment-words > label > .is-ai { color: var(--brand-text); }
-.comment-words__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-.comment-words > textarea {
-  display: block;
-  width: 100%;
-  min-height: 22px;
-  max-height: calc(round(down, var(--words-room), 22px) + 11px);
-  box-sizing: border-box;
-  padding: 0;
-  overflow-y: auto;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  color: inherit;
-  field-sizing: content;
-  font: inherit;
-  font-size: var(--ui-font-size);
-  line-height: 22px;
-  outline: none;
-  resize: none;
-}
-
-/* The box shows the focus, so its words draw no ring of their own; the app's field ring would otherwise win the tie. */
-.comment-words > textarea:not(.is-behind):focus-visible { outline: none; }
-/* Out of sight but still there to focus: a click on the words, Tab, or a pick puts the caret in it. */
-.comment-words > textarea.is-behind { position: absolute; width: 1px; height: 1px; min-height: 0; opacity: 0; pointer-events: none; }
-.comment-words__shown { max-height: calc(round(down, var(--words-room), 22px) + 11px); overflow-y: auto; cursor: text; }
-.comment-words__shown > .markdown-body { padding: 0; font-size: var(--ui-font-size); }
-/* A blank line between parts, as in the box, so long words still end at half a line. */
-.comment-words__shown > .markdown-body > * + * { margin-top: var(--space-5); }
-
-.comment-words__row { display: flex; align-items: center; gap: var(--space-0-5); margin: calc(-1 * var(--space-0-5)) calc(-1 * var(--space-1-5)) calc(-1 * var(--space-1)); }
-.comment-words__count { color: var(--muted-foreground); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
-
-.comment-desk__note.is-new { color: var(--foreground); }
-
-.comment-desk__foot > .pr-ask-agent {
-  height: 32px;
-  padding: 0 var(--space-3);
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: inherit;
-  font-size: var(--ui-font-size);
-}
-
-.comment-desk__foot > .pr-ask-agent:hover:not(:disabled) { background: var(--accent); }
-
-/* Other words to pick. The code makes room for them, and the comment stays in view above. */
-.comment-choices { display: flex; min-height: 96px; flex-direction: column; gap: var(--space-1-5); margin: calc(-1 * var(--space-0-5)); padding: var(--space-0-5); overflow-x: hidden; overflow-y: auto; }
-.comment-desk__words > .comment-choices { flex: 0 1 auto; }
+/* Other words to pick, under the button that asked for them. */
+.comment-choices { display: flex; min-width: 0; flex: 1 0 100%; flex-direction: column; gap: var(--space-1-5); }
+.comment-choices__error { flex: 1 0 100%; margin: 0; color: var(--destructive); overflow-wrap: anywhere; }
 
 .comment-choices > button {
   display: flex;
@@ -310,43 +232,8 @@
 .comment-choices__tag { flex: none; color: var(--muted-foreground); font-size: var(--font-size-sm); }
 
 /* Words an agent suggests in the talk. */
-.card-thread__words { display: flex; min-width: 0; align-items: flex-end; gap: var(--space-2); margin-top: var(--space-1-5); padding: var(--space-2) var(--space-1-5) var(--space-1-5) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-lg); }
-.card-thread__words > p { min-width: 0; flex: 1; margin: 0; padding-bottom: var(--space-1); line-height: 22px; overflow-wrap: anywhere; white-space: pre-line; }
-.card-thread__words > button { flex: none; }
-
-.comment-desk__note, .comment-desk__error { margin: 0; line-height: 20px; overflow-wrap: anywhere; }
-.comment-desk__note, .comment-desk__status { color: var(--muted-foreground); }
-.comment-desk__error { color: var(--destructive); }
-
-.comment-desk__starters { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; align-items: flex-start; gap: var(--space-2); margin: calc(-1 * var(--space-0-5)); padding: var(--space-0-5); overflow-y: auto; }
-.comment-desk__starters::before { flex: 1; content: ''; }
-
-.comment-desk__starters > button {
-  min-height: 32px;
-  flex: none;
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  line-height: 20px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.comment-desk__starters > button:hover:not(:disabled) { background: color-mix(in oklab, var(--muted) 50%, transparent); }
-.comment-desk__starters > button:disabled { opacity: 0.5; cursor: default; }
-.comment-desk__talk > .card-thread { min-height: 0; flex: 1 1 0; }
-.comment-desk__foot { display: flex; min-width: 0; flex: none; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
-@container upfront (max-width: 640px) {
-  .comment-desk > .home-head { flex-wrap: wrap; }
-  .comment-desk__sides { flex-direction: column; gap: var(--space-2-5); }
-  .comment-desk__words { flex: 0 1 auto; }
-  .comment-desk__words { --words-room: clamp(44px, var(--desk-height) - 512px, 88px); }
-  .comment-desk__words:where(:has(> .comment-thread)) { --words-room: 44px; }
-  .comment-desk__talk { min-height: 96px; padding: var(--card-pad-y) 0 0; border-top: 1px solid var(--border); border-left: 0; }
-}
+.card-thread__words { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: var(--space-2); margin-top: var(--space-1-5); padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.card-thread__words > p { margin: 0; line-height: 22px; overflow-wrap: anywhere; white-space: pre-line; }
 
 @container upfront (max-width: 460px) {
   .home-levels__steps { grid-template-columns: minmax(0, 1fr); }
@@ -602,26 +489,22 @@
 .item-state.is-closed { color: var(--closed); }
 
 /*
- * An open comment shows right under it in its card, which grows to hold it: the words to post beside the private talk, or above it where
- * the card is narrow. Nothing in it scrolls on its own.
+ * The end of an open thread, in place of its buttons: one box, the reply's or the private question's, under the talk about it.
  */
-.home-desk { display: flex; min-width: 0; flex-direction: column; padding: var(--card-pad-y) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-lg);
-  background: var(--background); container: home-desk / inline-size; }
-.home-desk:empty { display: none; }
-.lrc > .home-desk { margin: 0 var(--space-3) var(--card-pad-y); }
-.home-desk .comment-desk { flex: none; }
-.home-desk .comment-desk__sides { flex: none; flex-direction: row; flex-wrap: wrap; row-gap: var(--space-3); }
-.home-desk :is(.comment-desk__words, .comment-desk__talk) { flex: 1 1 280px; overflow: visible; }
-.home-desk .comment-desk__words { --words-room: 264px; }
-.home-desk .comment-desk__starters { flex: none; overflow: visible; }
-.home-desk .comment-desk__starters::before { content: none; }
-.home-desk .comment-desk__talk > .card-thread { flex: none; overflow: visible; }
-/* A finding's code needs the desk's whole width, so its talk goes under it. */
-.home-desk .comment-desk:not(.is-inline) .comment-desk__words { flex-basis: 100%; }
-@container home-desk (max-width: 600px) {
-  .home-desk .comment-desk__talk { padding: var(--card-pad-y) 0 0; border-top: 1px solid var(--border); border-left: 0; }
-}
-.home-desk .comment-desk:not(.is-inline) .comment-desk__talk { padding: var(--card-pad-y) 0 0; border-top: 1px solid var(--border); border-left: 0; }
+.thread-desk:empty { display: none; }
+.thread-desk__body { display: flex; min-width: 0; flex-direction: column; gap: var(--space-3); line-height: 20px; scroll-margin-bottom: calc(var(--home-composer, 0px) + var(--space-4)); }
+.thread-desk__body > :is(.agt-compose, .pull-diff-review), .decision-answer > .pull-diff-review { max-width: none; }
+.thread-desk__body > .private-comment__talk { padding: 0; background: none; }
+.thread-desk__body > .private-comment__fold { flex: none; margin: 0 calc(-1 * var(--space-2)); }
+.thread-desk__body > .markdown-body { padding: 0; }
+.thread-desk__starters { display: flex; flex-wrap: wrap; gap: var(--space-1-5); }
+.thread-desk__held { display: flex; align-items: center; gap: var(--space-2); }
+.thread-desk__held > button { margin-left: auto; }
+.thread-desk__note, .thread-desk__error { margin: 0; line-height: 20px; overflow-wrap: anywhere; }
+.thread-desk__note { color: var(--muted-foreground); }
+.thread-desk__note.is-new { color: var(--foreground); }
+.thread-desk__error { color: var(--destructive); }
+.thread-resolve { display: inline-flex; min-width: 0; align-items: center; gap: var(--space-1); margin-left: auto; color: var(--muted-foreground); }
 
 /* Why the card came back: a tinted tile, the reason, and what can be done next. */
 .home-fail { display: flex; min-width: 0; gap: var(--space-3); padding: var(--card-pad-y) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-lg); }

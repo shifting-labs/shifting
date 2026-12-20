@@ -13,28 +13,31 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MessageCircleReply, Send, Undo2 } from 'lucide-react';
+import { LoaderCircle, Lock, MessageCircleReply, Undo2, Wrench } from 'lucide-react';
 import { Button } from '@shifting/ui/slate';
-import { sharedIds, useTalkOffer } from '../agents/SharedTalk';
+import Composer from '../Composer';
+import { SharePanel, ShareButton, sharedIds, useTalkOffer } from '../agents/SharedTalk';
 import { commentSummaryText, isSummaryRequest, type TalkAgent } from '../agents/discussions/contracts';
 import { retryTarget } from '../agents/discussions/DiscussionFooter';
 import { errorMessage } from '../errorMessage';
+import MarkdownBody from '../pulls/MarkdownBody';
+import { CommentHeading } from '../pulls/MarkdownEditor';
 import { FixWithAgent, privateThreadKey } from '../pulls/PrivateThread';
 import { findCodeTask, loadAgentReviewContext } from '../pulls/PullsScreen';
 import type { AgentReviewDto } from '../pulls/agent-review/contracts';
 import { threadRange } from '../pulls/commentDiff';
 import { usePullCommentThreads } from '../pulls/usePullCommentThreads';
 import type { AgendaTargetDto, AgentTaskDto, PullTimelineCommentDto } from '../types';
-import { DEV, REVIEWER, TALK_AGENTS, namedFirst, useAsk, withoutName, type Answerer, type CardAgent, type ThreadMessage } from './askInCard';
-import { keepDraft, returnWords, useAskDraft, useAskTarget, useShownPlace } from './askTarget';
-import { CommentDesk, PrivateTalk, WordsBox, focusWords, useBetterWords } from './CommentDesk';
-import { AI_DRAFT, YOU, pickedWording, withWordsNow, withWording, type CommentWords } from './commentWords';
-import type { CardKind } from './HomeCard';
-import type { PartHold } from './hold';
+import { useAsyncAction } from '../useAsyncAction';
+import { AskPeople, DEV, REVIEWER, TALK_AGENTS, namedFirst, useAsk, withoutName, type Answerer, type CardAgent, type ThreadMessage } from './askInCard';
+import { keepDraft, returnWords, showThreadDesk, useAskDraft, useDeskPlace } from './askTarget';
+import { pickedWording, withWordsNow, type CommentWords } from './commentWords';
+import type { HoldWords, PartHold } from './hold';
+import { PrivateTalk } from './PrivateTalk';
+import { ReplyBox, caretAtEnd } from './ReplyBox';
 import type { StoredThread } from './storedThreads';
 
-const THREAD: CardKind = { label: 'Review thread', icon: MessageCircleReply };
-const STARTERS = ['Is this right?', 'How would you fix it?', 'Help me answer it', 'Make it sound like me'];
+const STARTERS = ['Is this right?', 'How would you fix it?', 'Help me answer it'];
 
 /** A question to either of them changes nothing in the code, and is never posted. */
 const COMMENT_AGENTS: CardAgent[] = [
@@ -138,18 +141,24 @@ export function changedSince(opened: { comments: readonly (number | null)[]; hea
   return [replied, pushed].filter(each => each !== null).join(' ') || null;
 }
 
+/** What an open thread shows at its end: the reply to write, or the question to ask an agent about it. */
+export type DeskHow = 'reply' | 'ask';
+
+/** The end of an open thread, where its desk shows in place of the thread's own buttons. */
+export function DeskSlot() {
+  return <footer className="lrc__foot is-composing thread-desk" ref={showThreadDesk} />;
+}
+
 /**
- * The desk at the end of a review thread in its card, where its code and what people wrote already show: the user's reply on the left and
- * the private talk about it on the right. Only Send reply and Resolve reach the host, each after five seconds with Undo. Mount it while
- * its card asks about it.
+ * One box at the end of a review thread in its card: the reply, in the pull request page's comment box, or a private question to an agent.
+ * Their talk stays over it, and folds to a line while the user replies. Only Reply posts, after five seconds with Undo. Mount it while its
+ * card has the thread open.
  */
-export function ThreadDesk({ id, target, source, tip, onOpen, thread, head, answered, mine, words, onWords, send, resolving, onResolve }: {
-  /** What the composer holds its words under. */
+export function ThreadDesk({ id, target, tip, thread, head, answered, mine, how, onHow, words, onWords, send }: {
+  /** What its question is kept under until it is sent. */
   id: string;
   target: AgendaTargetDto;
-  source: string;
   tip: string;
-  onOpen: () => void;
   thread: StoredThread;
   /** The pull request's newest commit, as stored. */
   head: string | null;
@@ -157,96 +166,136 @@ export function ThreadDesk({ id, target, source, tip, onOpen, thread, head, answ
   answered: PullTimelineCommentDto | null;
   /** The pull request is the user's own, so its task can fix what the thread asks for. */
   mine: boolean;
+  how: DeskHow;
+  onHow: (how: DeskHow) => void;
   words: CommentWords;
   onWords: (next: CommentWords) => void;
-  send: { title: string; run: () => void };
-  resolving: PartHold;
-  onResolve: () => Promise<void>;
+  send: { title: string; run: () => void; held: PartHold };
 }) {
   const ask = useAsk();
-  const place = useShownPlace('comment');
-  const { repo, number } = target;
+  const place = useDeskPlace();
   const { payload } = thread;
   const range = threadRange(payload);
   const talk = useThreadTalk(target, thread, answered ?? payload.comments.at(-1) ?? null, mine);
-  const [refused, setRefused] = useState<string | null>(null);
+  const { busy, error, run } = useAsyncAction();
+  const [unfolded, setUnfolded] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [opened] = useState(() => ({ comments: payload.comments.map(each => each.remoteId), head }));
   const changed = changedSince(opened, thread, head, ask.viewer?.login);
   const { text } = words.versions[words.at];
-  const label = { label: source, tip };
 
-  const question = (asked: string, to: TalkAgent, shared: string[]): Promise<boolean> => {
-    setRefused(null);
-    return talk.ask(withWordsNow(asked, text, talk.messages.map(message => message.text)), to, shared).then(() => true, (cause: unknown) => {
-      setRefused(errorMessage(cause));
-      return false;
-    });
-  };
   const draft = useAskDraft(id);
-  const picked = !talk.both || draft.to === null ? talk.first : MENTIONED[draft.to];
-  const agent = TALK_AGENTS[picked];
-  const blocked = talk.blocked(picked);
-  useAskTarget({ id, about: label, comment: { label: range ?? 'Whole file' }, answerer: TALK_AGENTS[talk.first], agents: talk.both ? COMMENT_AGENTS : [], busy: false,
-    error: refused, sharing: talk.both ? { offers: talk.offers, startsReview: false } : undefined,
-    onSend: (asked, shared) => {
-      // With one agent, a name typed first is the user's own words.
-      const named = talk.both ? namedFirst(asked) : null;
-      return question(named === null ? asked : withoutName(asked), named === null ? talk.first : MENTIONED[named], shared);
-    } }, 'comment');
-  const pick = (next: string, by: string) => {
-    onWords(pickedWording(words, { by, text: next }, null));
-    focusWords();
+  // With one agent, a name typed first is the user's own words.
+  const named = talk.both ? namedFirst(draft.text) : null;
+  const picked = named ?? draft.to;
+  const to = talk.both && picked !== null ? MENTIONED[picked] : talk.first;
+  const agent = TALK_AGENTS[to];
+  const name = agent.name.toLowerCase();
+  const offer = talk.offers.find(each => each.to === to) ?? null;
+  const blocked = talk.blocked(to);
+  const ready = blocked === null && talk.waiting === null && !busy;
+  const question = (asked: string) => {
+    const wanted = (talk.both ? withoutName(asked) : asked).trim();
+    if (wanted === '' || !ready) return;
+    const { alone } = draft;
+    setSharing(false);
+    keepDraft(id, { alone: false, ...asked === draft.text ? { text: '' } : {} });
+    void run(() => talk.ask(withWordsNow(wanted, text, talk.messages.map(message => message.text)), to, alone ? [] : sharedIds(offer)).catch((cause: unknown) => {
+      returnWords(id, asked, '', alone);
+      throw cause;
+    }));
   };
-  const better = useBetterWords({ text, locked: false, onPick: next => pick(next, AI_DRAFT),
-    load: current => repo === null || number === null ? Promise.resolve([]) : window.bridge.commentWords(current, repo, number, target.workspaceId ?? undefined) });
 
-  // An empty reply is there to be written.
-  const empty = text === '';
+  // Each box takes the caret as it opens, with its buttons in view over Home's composer; a thread that only moves in the card takes nothing.
+  const root = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const started = useRef<DeskHow | null>(null);
   const shown = place !== null;
-  const started = useRef(false);
   useEffect(() => {
-    if (!shown || started.current) return;
-    started.current = true;
-    if (empty) focusWords();
-  }, [shown, empty]);
+    if (!shown || started.current === how) return;
+    started.current = how;
+    root.current?.scrollIntoView({ block: 'nearest' });
+    caretAtEnd(box);
+  }, [shown, how]);
   if (place === null) return null;
-  const held = resolving.phase === 'held';
-  const resolveWord = payload.resolved ? 'Reopen' : 'Resolve';
+
+  const replying = how === 'reply';
+  const hint = `Ask the ${name} about this thread`;
+  const close = <Button variant="ghost" size={replying ? 'default' : 'sm'} type="button" title="Close (Esc)" onClick={ask.leave}>Close</Button>;
+  const talked = talk.messages.length > 0 || talk.waiting !== null;
+  const { held } = send;
   return createPortal(
-    <CommentDesk kind={THREAD} source={source} tip={tip} onOpen={onOpen} back={{ label: 'Close', onBack: ask.leave }} inline
-      words={<>
-        {changed !== null && <p className="comment-desk__note is-new" role="status">{changed} Your reply is as you left it.</p>}
-        <WordsBox label={answered?.actor == null ? 'Your reply' : `Your reply to ${answered.actor}`} words={words} locked={false} repository={repo ?? undefined}
-          onWrite={next => onWords(withWording(words, { by: YOU, text: next }, null))} onTurn={at => onWords({ ...words, at })}>
-          {better.button}
-        </WordsBox>
-        {better.choices}
-      </>}
-      talk={<PrivateTalk with={agent} messages={talk.messages} waiting={talk.waiting} starters={STARTERS} disabled={blocked !== null || talk.waiting !== null}
-        tip={talk.both ? 'Only you and the agents you ask see this. Nothing here is posted.' : `Only you and the ${agent.name.toLowerCase()} see this. Nothing here is posted.`}
-        use={{ text, locked: false, onUse: pick }}
-        note={talk.retry !== undefined ? <Button variant="outline" size="sm" type="button" onClick={() => {
-          setRefused(null);
-          void talk.retry?.().catch((cause: unknown) => setRefused(errorMessage(cause)));
-        }}>Ask again</Button> : blocked === null ? undefined : <>{blocked}{talk.setup}</>}
-        onAsk={asked => {
-          const { alone } = draft;
-          keepDraft(id, { alone: false });
-          void question(asked, picked, alone ? [] : sharedIds(talk.offers.find(offer => offer.to === picked) ?? null))
-            .then(sent => { if (!sent) returnWords(id, asked, '', alone); });
-        }} />}
-      footer={<>
-        <Button size="sm" type="button" disabled={text.trim() === ''} title={send.title} onClick={send.run}><Send size={14} aria-hidden="true" />Send reply</Button>
-        {talk.fix !== undefined && answered?.actor != null && (
-          <FixWithAgent fix={talk.fix} workspaceId={talk.workspaceId} disabledReason={talk.fixDisabledReason} comment={{ author: answered.actor, body: answered.body ?? '',
-            url: answered.htmlUrl ?? tip, location: payload.path === null ? null : range === null ? payload.path : `${payload.path}, ${range.toLowerCase()}` }} />
+    <div ref={root} className="thread-desk__body" role="group" aria-label={replying ? 'Your reply' : 'Ask privately'}>
+      {changed !== null && <p className="thread-desk__note is-new" role="status">{changed} Your reply is as you left it.</p>}
+      {held.phase === 'held' || held.phase === 'running' ? <>
+        <CommentHeading viewer={ask.viewer}>You</CommentHeading>
+        <MarkdownBody body={text} repository={target.repo ?? undefined} />
+        <div className="thread-desk__held" role="status">
+          <LoaderCircle size={16} className="card-thread__spin" aria-hidden="true" />{held.phase === 'held' ? 'Posts in 5 seconds' : 'Posting'}
+          {held.phase === 'held' && <Button variant="outline" size="sm" type="button" onClick={held.undo}><Undo2 aria-hidden="true" />Undo</Button>}
+        </div>
+      </> : <>
+        {talked && (
+          <PrivateTalk name="Private talk" messages={talk.messages} waiting={talk.waiting} only={agent}
+            tip={`Only you and the ${talk.both ? 'agents you ask' : name} see this. Nothing here is posted.`}
+            use={{ text, onUse: (next, by) => { onWords(pickedWording(words, { by, text: next }, null)); setUnfolded(false); onHow('reply'); } }}
+            open={!replying || unfolded} onOpen={replying ? setUnfolded : undefined}>
+            {talk.retry !== undefined && <Button variant="outline" size="sm" type="button" disabled={busy} onClick={() => { void run(() => talk.retry?.()); }}>Ask again</Button>}
+          </PrivateTalk>
         )}
-        {held ? <Button variant="outline" size="sm" type="button" onClick={resolving.undo}><Undo2 size={14} aria-hidden="true" />Undo</Button>
-          : <Button variant="ghost" size="sm" type="button" disabled={resolving.phase === 'running'} title={`${resolveWord}s the thread for everyone, after 5 seconds with Undo`}
-            onClick={() => resolving.hold({ pending: payload.resolved ? 'Reopening thread' : 'Resolving thread', done: payload.resolved ? 'Thread reopened' : 'Thread resolved',
-              icon: MessageCircleReply, tone: 'link' }, {}, onResolve)}>{resolveWord}</Button>}
-        {held && <span className="comment-desk__status" role="status">{payload.resolved ? 'Reopens' : 'Resolves'} in 5 seconds</span>}
-        {resolving.phase === 'failed' && <span className="comment-desk__error" role="alert">It did not work: {resolving.failed ?? 'try again'}</span>}
-        <span className="upfront__spacer" />
-      </>} />, place);
+        {replying ? (
+          <ReplyBox label="Your reply" placeholder={answered?.actor == null ? 'Write a reply…' : `Reply to ${answered.actor}…`} target={target} words={words} onWords={onWords}
+            inputRef={box} onSubmit={send.run}>
+            <span className="comment-box__start">
+              <button type="button" title="Ask an agent about this thread. Nothing is posted." onClick={() => onHow('ask')}><Lock size={16} aria-hidden="true" />Ask privately</button>
+              {talk.fix !== undefined && answered?.actor != null && (
+                <FixWithAgent icon={<Wrench size={16} aria-hidden="true" />} fix={talk.fix} workspaceId={talk.workspaceId} disabledReason={talk.fixDisabledReason}
+                  comment={{ author: answered.actor, body: answered.body ?? '', url: answered.htmlUrl ?? tip,
+                    location: payload.path === null ? null : range === null ? payload.path : `${payload.path}, ${range.toLowerCase()}` }} />
+              )}
+            </span>
+            {close}
+            <Button type="button" disabled={text.trim() === ''} title={send.title} onClick={send.run}>Reply</Button>
+          </ReplyBox>
+        ) : <>
+          {!talked && <div className="thread-desk__starters">
+            {STARTERS.map(starter => <Button key={starter} variant="outline" size="sm" type="button" disabled={!ready} onClick={() => question(starter)}>{starter}</Button>)}
+          </div>}
+          <Composer variant="thin" inputRef={box} aria-label={hint} placeholder={hint} value={draft.text} maxLength={16 * 1024} busy={busy}
+            onChange={event => keepDraft(id, { text: event.target.value })} onSubmit={() => question(draft.text)} submitEnabled={ready && draft.text.trim() !== ''}
+            submitLabel={`Ask ${name}`} submitTitle="Ask (Enter) · Shift+Enter for a new line" submitContent={<><agent.icon size={14} aria-hidden="true" />Ask {name}</>}
+            notice={<>
+              {offer !== null && sharing && <SharePanel offer={offer} off={draft.alone} onOff={alone => keepDraft(id, { alone })} onClose={() => setSharing(false)} />}
+              {blocked !== null && <div className="thread-desk__note" role="status">{blocked}{talk.setup}</div>}
+              {error !== null && <p className="thread-desk__error" role="alert">{error}</p>}
+            </>}
+            end={<>
+              {talk.both && <AskPeople people={COMMENT_AGENTS} who={agent}
+                onPick={({ mention }) => { keepDraft(id, { to: mention, text: named === null ? draft.text : withoutName(draft.text) }); box.current?.focus(); }} />}
+              {offer !== null && <ShareButton offer={offer} off={draft.alone} open={sharing} onToggle={() => setSharing(now => !now)} />}
+              <span className="home-ask__private" title="Only you and the agent you ask see this. Nothing here is posted."><Lock size={14} aria-hidden="true" />Private</span>
+            </>}>
+            {close}
+          </Composer>
+        </>}
+      </>}
+    </div>, place);
+}
+
+/** Resolves a thread for everyone, or takes that back, in its own row of buttons, after five seconds with Undo. */
+export function ResolveThread({ resolved, held, onResolve }: { resolved: boolean; held: PartHold; onResolve: () => Promise<void> }) {
+  const name = resolved ? 'Unresolve' : 'Resolve';
+  const words: HoldWords = { pending: resolved ? 'Unresolving thread' : 'Resolving thread', done: resolved ? 'Thread unresolved' : 'Thread resolved', icon: MessageCircleReply, tone: 'link' };
+  return (
+    <span className="thread-resolve">
+      {held.phase === 'held' ? <>
+        <span role="status">{name}s in 5 seconds</span>
+        <button className="lrc__action" type="button" onClick={held.undo}>Undo</button>
+      </> : <>
+        {held.phase === 'failed' && <span className="thread-desk__error" role="alert">It did not work: {held.failed ?? 'try again'}</span>}
+        <button className="lrc__action" type="button" disabled={held.phase === 'running'} title={`${name}s the thread for everyone, after 5 seconds with Undo`}
+          onClick={() => held.hold(words, {}, onResolve)}>{name}</button>
+      </>}
+    </span>
+  );
 }

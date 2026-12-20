@@ -12,13 +12,10 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { Check, ChevronDown, ChevronRight, FileSearch, Hourglass, Lightbulb, LoaderCircle, Lock, PenLine, SquareTerminal, type LucideIcon } from 'lucide-react';
+import { Check, ChevronDown, FileSearch, Hourglass, Lightbulb, LoaderCircle, Lock, PenLine, SquareTerminal, type LucideIcon } from 'lucide-react';
 import { plural } from '@shifting/ui/displayText';
-import { relativeTime } from '@shifting/ui/relativeTime';
 import { followAgentReview } from '../agents/agentConversations';
-import { plainLine } from '../agents/markdown';
 import { projectTranscript, type TranscriptTurn } from '../agents/transcript';
-import { IconButton } from '../cards/Card';
 import { zoomReference } from '../githubReference';
 import { pollVisible } from '../ide/pollVisible';
 import { useNow } from '../useNow';
@@ -27,8 +24,9 @@ import { findingLines, type AgentReviewDto, type ReviewFindingDto, type ReviewMe
 import { findingPublication, mergeReviewFindings, messagesFor, openFindings } from '../pulls/agent-review/model';
 import ReviewFindingCard from '../pulls/agent-review/ReviewFindingCard';
 import { useFindingActions } from '../pulls/agent-review/useFindingActions';
-import { CardThread, REVIEWER, useAsk, type ThreadMessage } from './askInCard';
+import { REVIEWER, useAsk, type ThreadMessage } from './askInCard';
 import { useFold } from './foldState';
+import { PrivateTalk } from './PrivateTalk';
 import { openQuestion, replyStep, stepWords, type ReplyStep } from './replyStep';
 
 /** Follow the review's saved finding and discussion changes while the card shows them. */
@@ -55,7 +53,6 @@ function openInChanges(review: AgentReviewDto, finding: ReviewFindingDto): void 
 }
 
 /** A message's words on one line, as a folded talk shows them. */
-const firstLine = (text: string): string => plainLine(text.split('\n').find(line => line.trim() !== '') ?? '');
 
 const NO_TURNS: readonly TranscriptTurn[] = [];
 
@@ -153,27 +150,10 @@ function ReviewTalk({ review }: { review: AgentReviewDto }) {
   const turns = useReviewTurns(review, live);
   const now = useNow(live);
   const step = replyStep(review, question, turns);
-  const last = messages.at(-1);
-  if (last === undefined) return null;
-  if (!open && step === null) {
-    return (
-      <button type="button" className="private-comment__fold is-review" aria-expanded="false" onClick={() => setOpen(true)}>
-        <ChevronRight size={16} aria-hidden="true" /><Lock size={16} aria-hidden="true" /><span className="private-comment__fold-name">Talk about this review</span>
-        <span className="private-comments__dim">{messages.length}</span>
-        <span className="private-comment__last">{last.author === 'USER' ? `You: ${firstLine(last.body)}` : `${REVIEWER.name}: ${firstLine(last.body)}`}</span>
-        <span className="private-comments__dim">{relativeTime(last.createdAt)}</span>
-      </button>
-    );
-  }
+  if (messages.length === 0) return null;
   return (
-    <section className="private-comment__talk is-review" aria-label="Talk about this review">
-      <div className="private-comment__talk-head">
-        <IconButton label="Fold the talk about this review" title="Fold the talk about this review" onClick={() => setOpen(false)}><ChevronDown size={16} aria-hidden="true" /></IconButton>
-        <Lock size={16} aria-hidden="true" /><span>Talk about this review</span>
-        <span className="private-comments__dim" title="Only you and the reviewer see this talk">Never posted</span>
-      </div>
-      <CardThread messages={talkOf(messages)} waiting={null} only={REVIEWER} label="Talk about this review" />
+    <PrivateTalk name="Talk about this review" tip="Only you and the reviewer see this talk" messages={talkOf(messages)} only={REVIEWER} open={open || step !== null} onOpen={setOpen}>
       {step !== null && <StepLine step={step} since={Date.parse(review.activeTurn?.startedAt ?? '') || null} now={now} />}
-    </section>
+    </PrivateTalk>
   );
 }

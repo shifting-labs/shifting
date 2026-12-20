@@ -280,15 +280,13 @@ export function DecisionHead({ mark: Mark, kind, yours = false, title, tip, open
 }
 
 /**
- * The one-line field of a card's answer, which grows with its words: optional words for an action that starts an agent, or a reply an
- * agent drafted, marked as such at its top right until the user changes it. Enter does what the card's main button does.
+ * The one-line field of a card's answer, which grows with its words, such as optional words for an action that starts an agent. Enter does
+ * what the card's main button does.
  */
-export function AnswerField({ value, label, placeholder, drafted, disabled = false, maxLength, className, onChange, onEnter }: {
+export function AnswerField({ value, label, placeholder, disabled = false, maxLength, className, onChange, onEnter }: {
   value: string;
   label: string;
   placeholder?: string;
-  /** Who drafted the words in it, such as Drafted for the Assistant; none once they are the user's own. */
-  drafted?: string;
   disabled?: boolean;
   maxLength?: number;
   className?: string;
@@ -296,7 +294,7 @@ export function AnswerField({ value, label, placeholder, drafted, disabled = fal
   onEnter?: () => void;
 }) {
   return (
-    <div className={`answer-field${drafted === undefined ? '' : ' is-drafted'}`}>
+    <div className="answer-field">
       <textarea className={className} rows={1} aria-label={label} placeholder={placeholder} value={value} disabled={disabled} maxLength={maxLength}
         onChange={event => onChange(event.target.value)}
         onKeyDown={event => {
@@ -304,7 +302,6 @@ export function AnswerField({ value, label, placeholder, drafted, disabled = fal
           event.preventDefault();
           onEnter();
         }} />
-      {drafted !== undefined && <span className="answer-field__drafted" title="Not posted until you send it"><Sparkle size={14} aria-hidden="true" />{drafted}</span>}
     </div>
   );
 }

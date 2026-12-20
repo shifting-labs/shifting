@@ -12,8 +12,11 @@
  * limitations under the License.
  */
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { SourceIcon } from '../cards/Card';
+import { errorMessage } from '../errorMessage';
+import BetterWordsButton from '../pulls/BetterWordsButton';
+import MarkdownEditor from '../pulls/MarkdownEditor';
 import { OfferForm } from './Cards';
 import type { AssistantItemDto } from '../types';
 import { useAsyncAction } from '../useAsyncAction';
@@ -22,8 +25,8 @@ import { useAsyncAction } from '../useAsyncAction';
 const MAXIMUM = 16 * 1024;
 
 /**
- * A comment the assistant offered on a pull request, in words the user did not write. The user may change them in place; Post sends them as
- * the user, and Not now posts nothing. Once answered, the receipt says what became of it and the card goes.
+ * A comment the assistant offered on a pull request, in words the user did not write. The user may change them in place; Comment posts them
+ * as the user, and Not now posts nothing. Once answered, the receipt says what became of it and the card goes.
  */
 export default function CommentOfferCard({ item, answered, onAnswered }: {
   item: AssistantItemDto;
@@ -31,16 +34,18 @@ export default function CommentOfferCard({ item, answered, onAnswered }: {
   onAnswered: () => void;
 }): React.JSX.Element | null {
   const [text, setText] = useState(item.text);
-  const { busy, error, run } = useAsyncAction();
+  const { busy, error, setError, run } = useAsyncAction();
+  const box = useRef<HTMLTextAreaElement>(null);
   const pr = Object.values(item.targets)[0];
   if (pr === undefined || answered) return null;
   const answer = (words: string | null) => run(async () => {
     await window.bridge.answerAssistantComment(item.conversationId, item.id, words);
     onAnswered();
   });
+  const post = () => { if (text.trim() !== '') void answer(text.trim()); };
   return (
-    <OfferForm label="Offered comment" busy={busy} error={error} ready={text.trim() !== ''} save="Post" saving="Posting…"
-      onSave={() => void answer(text.trim())} onNotNow={() => void answer(null)}
+    <OfferForm label="Offered comment" busy={busy} error={error} ready={text.trim() !== ''} save="Comment" saving="Commenting…"
+      onSave={post} onNotNow={() => void answer(null)}
       head={<div className="assistant-draft__head">
         <SourceIcon source="pr" />
         <span>Comment on #{pr.number}</span>
@@ -48,8 +53,11 @@ export default function CommentOfferCard({ item, answered, onAnswered }: {
         <span className="assistant-draft__repo">{pr.repo}</span>
       </div>}
       note={<span className="assistant-draft__note">Posts as you</span>}>
-      <textarea className="assistant-draft__body" aria-label="Comment" value={text} maxLength={MAXIMUM} disabled={busy}
-        onChange={event => setText(event.target.value)} />
+      <MarkdownEditor value={text} onChange={next => setText(next.slice(0, MAXIMUM))} repository={pr.repo ?? undefined} textareaRef={box} ariaLabel="Comment"
+        placeholder="Add your comment here…" busy={busy} onSubmit={post}
+        betterWords={<BetterWordsButton text={text} textareaRef={box} repository={pr.repo ?? undefined} disabled={busy} onError={failure => setError(failure === null ? null : errorMessage(failure))} />}>
+        {null}
+      </MarkdownEditor>
     </OfferForm>
   );
 }

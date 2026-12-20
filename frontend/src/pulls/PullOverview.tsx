@@ -67,11 +67,11 @@ import { pullRef, usePointTarget } from '../assistant/pointTargets';
 type Activity = PullRequestDetailDto['recentActivity'][number];
 
 /**
- * Home's cards: long comments are cut until asked for, and Reply and Ask privately on a thread open its desk, which posts and resolves with
- * Undo and shows at the thread's end. A thread the card's own answer is for needs no such buttons, so it has no `onOpen`.
+ * Home's cards: long comments are cut until asked for, and Reply and Ask privately on a thread open its desk, which takes the place of the
+ * thread's buttons and posts with Undo, as Resolve does. A thread the card's own answer is for needs no Reply, so it has no `onOpen`.
  */
 export const HomeCardActions = createContext<{
-  desk?: (thread: Activity) => { onOpen?: (how: 'reply' | 'ask') => void; slot: ReactNode };
+  desk?: (thread: Activity) => { onOpen?: (how: 'reply' | 'ask') => void; slot: ReactNode; resolve: ReactNode };
 } | null>(null);
 
 /** How many lines of a comment a card shows until the rest is asked for. */
@@ -826,13 +826,15 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
   };
   const discard = () => { setReplying(false); setBody(''); setPreview(false); setError(''); setDrafted(false); };
   const openDesk = desk?.onOpen;
-  const controls = desk !== undefined ? <>
-    {openDesk !== undefined && <footer className="lrc__foot">
-      <button className="lrc__action" type="button" disabled={!rootCommentId} onClick={() => openDesk('reply')}>Reply</button>
-      <button className="lrc__action" type="button" disabled={!rootCommentId} onClick={() => openDesk('ask')}>Ask privately</button>
-    </footer>}
-    {desk.slot}
-  </> : drafting ? (
+  const controls = desk !== undefined ? desk.slot ?? (
+    <footer className="lrc__foot">
+      {openDesk !== undefined && <>
+        <button className="lrc__action" type="button" disabled={!rootCommentId} onClick={() => openDesk('reply')}>Reply</button>
+        <button className="lrc__action" type="button" disabled={!rootCommentId} onClick={() => openDesk('ask')}>Ask privately</button>
+      </>}
+      {desk.resolve}
+    </footer>
+  ) : drafting ? (
     <footer className="lrc__foot pr-thread-draft" role="status">
       <span className="sh-spinner is-spinning"><LoaderCircle className="pr-task-spinner" size={14} aria-hidden="true" /></span> Agent is drafting a reply from your private thread…
     </footer>

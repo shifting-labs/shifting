@@ -264,8 +264,9 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   checks**, **Fix it**, which hands the work to the pull request's task,
   **Merge**, or **Mark ready**. A step that brings you no gain carries a **Chore** mark;
   hover it to see how it can leave your hands. A person's question can come
-  with a drafted reply in the field to edit, then **Send reply**. It is marked
-  **Drafted** until you change it, and nothing is posted until you send it. See
+  with a drafted reply to edit in a comment box, then **Send reply**. It is
+  marked **Drafted** until you change it, and nothing is posted until you send
+  it. See
   [Reply in a review thread](#reply-in-a-review-thread).
 - **Today** suggests what to work on. See
   [Plan the day with Today](#plan-the-day-with-today). **Updates → Finished**
@@ -623,25 +624,29 @@ it again** asks the reviewer to look at the current code.
 
 When someone asks you something in a review thread, its card shows the thread:
 its code, the first comment and every reply. If Shifting drafted a reply, edit
-it and click **Send reply**, or click **Talk it over** to talk about it first.
-Without a draft, **Reply** opens an empty reply.
+it and click **Send reply**, or click **Talk it over** to ask an agent about the
+thread first. Without a draft, **Reply** opens an empty reply.
 
-Your reply and the private talk open at the end of the thread. Every other
-thread in the card's activity has **Reply** and **Ask privately** too.
-**Close** or **Esc** closes it.
+Every other thread in the card's activity has its own buttons. One box at a
+time opens in their place, and **Close** or **Esc** closes it and keeps your
+words.
 
-- **The left side** is your reply. It is the same reply as on the small card,
-  with its earlier versions and **Better words**.
-- **The right side** is your private talk, which is never posted. On someone
-  else's pull request only its reviewer answers. On your own, choose the
-  **Reviewer** or the **Dev agent**, which can
-  [share the talk](#share-a-talk). **Fix with agent** asks for the change.
-  Your question takes along your reply as it is now, so the agent can reword it.
+- **Reply** opens the same comment box as on the pull request's page. **Better
+  words** offers other ways to say it, and the arrows beside it bring back
+  earlier versions. On your own pull request, **Fix with agent** asks for the
+  change.
+- **Ask privately** asks an agent about the thread. This talk is never posted.
+  On someone else's pull request only its reviewer answers. On your own, choose
+  the **Dev agent** or the **Reviewer**, which can
+  [share the talk](#share-a-talk). Your question takes along your reply as it
+  is now. When the answer suggests words, **Use these words** puts them in your
+  reply, and the talk folds to one line over it.
+- **Resolve** closes the thread for everyone, and **Unresolve** takes that back.
 
-**Send reply** and **Resolve** wait five seconds with **Undo**. Before a reply
-goes out, Shifting checks the thread again. If someone wrote there or pushed
-after you read it, nothing is sent: the card comes back, keeps your reply, and
-shows what changed.
+A reply and **Resolve** wait five seconds with **Undo**. Before a reply goes
+out, Shifting checks the thread again. If someone wrote there or pushed after
+you read it, nothing is sent: the card comes back, keeps your reply, and shows
+what changed.
 
 ### Ask about a card
 
@@ -808,7 +813,7 @@ rebases it when you say rebase; GitLab can only rebase.
 A comment you write in your message, such as "comment @bot check on #58",
 posts at once. Ask it to post words it wrote, such as a comment it suggested,
 and it shows them in a card instead: change them there if you like, then
-**Post** sends them as you, or **Not now** sends nothing.
+**Comment** posts them as you, or **Not now** sends nothing.
 
 Say merge to merge it, such as "merge #58". The Assistant merges only an open
 pull request that is approved with no changes requested, its checks passing, no

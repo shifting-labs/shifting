@@ -2021,22 +2021,25 @@ async function preparesTheStepOfEachQueueItem(): Promise<void> {
     await settle();
     await settle();
     const card = element<HTMLElement>('.upfront-pick[aria-label="Cache tag lookups per connection"]', mention.host, 'Decide shows sam’s question');
-    const box = element<HTMLTextAreaElement>('.answer-field textarea', card, 'The card holds the drafted reply in its field');
-    assert(box.value === 'Per connection: a shared cache would leak tags across tenants.', `The field holds the drafted reply: ${box.value}`);
+    const box = element<HTMLTextAreaElement>('.decision-answer .comment-box textarea', card, 'The card holds the drafted reply in a comment box');
+    assert(box.value === 'Per connection: a shared cache would leak tags across tenants.', `The box holds the drafted reply: ${box.value}`);
     assert(card.querySelector('.decision-card__rest')?.textContent === 'sam asks you which way the cache should go.', `The card says why it needs the user: ${card.textContent}`);
     const ask = card.querySelector('.decision-card__question')?.textContent;
     assert(ask === MENTION_READ.happening && card.querySelector('.home-summary') === null, `A read with no intent says what is happening as the ask, once: ${ask}`);
     assert(card.querySelector('.decision-card__yours') === null && card.querySelector('.decision-card__mark')?.getAttribute('aria-label') === 'Pull request',
       'Someone else’s pull request has no you-mark');
     assert(buttonIn(card, 'Send reply')?.disabled === false, 'The drafted reply can be sent');
-    const label = () => card.querySelector('.answer-field__drafted')?.textContent ?? null;
-    assert(label() === 'Drafted', `The field says the Assistant drafted these words: ${label()}`);
+    const label = () => card.querySelector('.comment-box__whose')?.textContent ?? null;
+    assert(label() === 'Drafted', `The box says the Assistant drafted these words: ${label()}`);
     changeInput(box, `${box.value} Each tenant has its own.`);
     await settle();
-    assert(label() === null, `Edited, the words are the user's: ${label()}`);
+    assert(label() === null && card.querySelector('.comment-box__count')?.textContent === '2 of 2', `Edited, the words are the user's, with the draft kept before them: ${label()}`);
+    element<HTMLButtonElement>('[aria-label="Earlier words"]', card, 'The draft can be had back').click();
+    await settle();
+    assert(label() === 'Drafted' && box.value === 'Per connection: a shared cache would leak tags across tenants.', `It is as it was drafted: ${box.value}`);
     changeInput(box, 'One more line of a long reply.\n'.repeat(40));
     await settle();
-    assert(box.getBoundingClientRect().height <= 133 && box.scrollHeight > box.clientHeight, `A long reply scrolls in its own box: ${box.getBoundingClientRect().height}`);
+    assert(box.getBoundingClientRect().height <= window.innerHeight * 0.6 + 1 && box.scrollHeight > box.clientHeight, `A long reply scrolls in its own box: ${box.getBoundingClientRect().height}`);
     changeInput(box, '  ');
     await settle();
     assert(buttonIn(card, 'Send reply')?.disabled === true, 'An empty reply cannot be sent');
@@ -2450,7 +2453,7 @@ async function keepsWhatTheButtonsSendInView(): Promise<void> {
     await settle();
     const foot = () => element<HTMLElement>('.assistant-actions', view.host, 'The card has its actions').getBoundingClientRect();
     await ask('Is it right?');
-    const reply = element<HTMLTextAreaElement>('.upfront-pick .answer-field textarea', view.host, 'The card holds the drafted reply');
+    const reply = element<HTMLTextAreaElement>('.upfront-pick .decision-answer .comment-box textarea', view.host, 'The card holds the drafted reply');
     assert(visible(reply) && buttonIn(view.host, 'Send reply') !== undefined,
       `The reply that Send reply posts stays in the card with the conversation: ${reply.getBoundingClientRect().top}`);
     const thread = element<HTMLElement>('.card-thread', view.host, 'The conversation shows');
@@ -2611,7 +2614,7 @@ async function showsACommentsCode(): Promise<void> {
     // The other thread stays on the rail, and the one in the request leaves a line at its place only where something else is in between.
     assert(card().querySelector('.decision-activity')?.textContent?.includes('Newer words in another thread') === true, 'The other thread is in the activity');
     // The card's own answer is for this thread, so it has no Reply of its own.
-    assert(buttonIn(threadCards()[0], 'Reply') === undefined && buttonIn(card(), 'Send reply') !== undefined, 'One place to answer it');
+    assert(buttonIn(threadCards()[0], 'Reply') === undefined && buttonIn(threadCards()[0], 'Resolve') !== undefined && buttonIn(card(), 'Send reply') !== undefined, 'One place to answer it');
     const long = () => [...request().querySelectorAll<HTMLElement>('.slate-tl-quote-text')].at(-1);
     const whole = buttonIn(request(), 'Show the whole comment');
     assert(whole !== undefined && (long()?.clientHeight ?? 0) < (long()?.scrollHeight ?? 0), 'A long comment is cut until asked for');
@@ -2633,19 +2636,19 @@ async function showsACommentsCode(): Promise<void> {
     check('Narrow');
     view.host.style.maxWidth = '760px';
     await settle();
-    const writing = element<HTMLTextAreaElement>('.answer-field textarea', card(), 'The reply can be edited');
+    const writing = element<HTMLTextAreaElement>('.decision-answer .comment-box textarea', card(), 'The reply can be edited');
     const heights: number[] = [];
     for (const text of ['Everyone waiting gets the error.', 'Everyone waiting gets the same error, nothing is kept, and the next read tries again. '.repeat(9)]) {
       changeInput(writing, text);
       await settle();
-      const box = element<HTMLElement>('.answer-field', card(), 'The reply has its field').getBoundingClientRect();
+      const box = element<HTMLElement>('.decision-answer .comment-box', card(), 'The reply has its box').getBoundingClientRect();
       const thread = threadCards()[0].getBoundingClientRect();
       const foot = element<HTMLElement>('.decision-answer .assistant-actions', card(), 'The card has its actions').getBoundingClientRect();
       heights.push(Math.round(box.height));
-      assert(box.top >= thread.bottom && box.bottom <= foot.top && box.height <= 134, `The reply's field sits between the thread and its actions, at most six lines tall: `
+      assert(box.top >= thread.bottom && box.bottom <= foot.top, `The reply's box sits between the thread and its actions: `
         + `${Math.round(thread.bottom)} ${Math.round(box.top)}–${Math.round(box.bottom)} ${Math.round(foot.top)}`);
     }
-    assert(heights[0] >= 40 && heights[1] > heights[0], `The field is one line, and grows with the words: ${heights.join(' → ')}`);
+    assert(heights[1] > heights[0], `The box grows with the words: ${heights.join(' → ')}`);
 
     element<HTMLButtonElement>('[aria-label="Next card"]', view.host, 'The window has a next card').click();
     const more = () => [...card().querySelectorAll<HTMLButtonElement>('.request-body > .slate-tl-link')].find(each => /more threads?$/.test(each.textContent ?? ''));
@@ -2699,17 +2702,19 @@ async function movesAThreadToItsLatestReply(): Promise<void> {
     line.click();
     await until(() => document.activeElement === thread(), 'The line leads to the thread');
     buttonIn(thread(), 'Reply')?.click();
-    await until(() => thread()?.querySelector('.comment-desk') != null, 'Reply opens the desk in the thread');
+    await until(() => thread()?.querySelector('.thread-desk .comment-box') != null, 'Reply opens a comment box in the thread');
+    assert(buttonIn(thread(), 'Resolve') === undefined && thread()?.querySelectorAll('textarea').length === 1, 'In place of the thread’s buttons, and one box only');
     // Enough to push the thread into the fold.
     activity.push(...Array.from({ length: 6 }, (_, index) => event(500 + index, 'commented', 0.5 - index / 100, {}, `Later comment ${index}.`, 'riley')));
     window.dispatchEvent(new CustomEvent('shifting:decision-history', { detail: new Set([asks.item.ref]) }));
     await until(() => rail().textContent?.includes('Later comment 5.') === true, 'What happens meanwhile arrives');
     await settle();
-    assert(thread()?.querySelector('.comment-desk') != null, 'A reply being written stays on screen');
+    assert(thread()?.querySelector('.thread-desk .comment-box') != null, 'A reply being written stays on screen');
     buttonIn(thread(), 'Close')?.click();
-    await until(() => view.host.querySelector('.comment-desk') === null, 'The desk closes');
+    await until(() => view.host.querySelector('.thread-desk') === null, 'The desk closes');
     rail().querySelector<HTMLButtonElement>('.slate-tl-more button')?.click();
     await settle();
+    assert(buttonIn(thread(), 'Reply') !== undefined && buttonIn(thread(), 'Ask privately') !== undefined && buttonIn(thread(), 'Resolve') !== undefined, 'The thread has its buttons again');
     const said = items().map(item => item.textContent ?? '');
     const reply = said.findIndex(text => text.includes('alex replied to sam'));
     assert(said[0].includes('alex opened the pull request') && said[1].includes('sam reviewed') && said[2].includes('alex force-pushed the head branch') && reply === 3 + others.length,
@@ -2972,9 +2977,9 @@ async function answersAnApprovalOnHome(): Promise<void> {
  * Home with a reply to sam's thread on someone else's pull request, where the user also has a task open, or on the user's own. `host` is
  * what the hosting service has: the stored copy takes it when the pull request is refreshed.
  */
-function threadOnHome(number: number, { drafted = true, own = false } = {}) {
+function threadOnHome(number: number, { drafted = true, own = false, asks = QUEUE_MENTION } = {}) {
   const pull = target('PULL', { repo: 'owner/repository', number });
-  const reply: WaitingDto = { ...QUEUE_MENTION, item: { ...QUEUE_MENTION.item, ref: `pr:owner/repository#${number}`, title: 'Answers one thread', target: pull } };
+  const reply: WaitingDto = { ...asks, item: { ...asks.item, ref: `pr:owner/repository#${number}`, title: 'Answers one thread', target: pull } };
   const at = '2026-10-15T07:00:00Z';
   const asked = 'And what happens if that first read fails? Everyone else is waiting for it, and I could not find a test for it.';
   const base = window.bridge;
@@ -3062,66 +3067,65 @@ function threadOnHome(number: number, { drafted = true, own = false } = {}) {
     writes: (actor: string, body: string) => {
       host.thread = { ...host.thread, payload: { ...host.thread.payload, comments: [...host.thread.payload.comments, later(actor, body)] } };
     },
-    desk: () => view.host.querySelector<HTMLElement>('.comment-desk'),
-    box: () => element<HTMLTextAreaElement>('.comment-desk .comment-words textarea', view.host, 'The thread has its reply'),
+    desk: () => view.host.querySelector<HTMLElement>('.thread-desk'),
+    /** The reply: in the card under its thread when it was drafted, or in the thread. */
+    box: () => element<HTMLTextAreaElement>('.upfront-pick .comment-box textarea', view.host, 'The reply has its box'),
     card: () => element<HTMLElement>('.upfront-pick', view.host, 'The card shows'),
     dispose: () => { view.dispose(); window.bridge = base; dropWords(`reply:wait:${reply.item.ref}:${threadId}`); } };
 }
 
+const deskInput = (host: ParentNode) => element<HTMLTextAreaElement>('.thread-desk .agt-compose.is-thin textarea', host, 'The thread takes a private question');
+const starter = (host: ParentNode) => host.querySelector<HTMLButtonElement>('.thread-desk__starters > button');
+
 /**
- * A thread opens in its card's place with everything written in it, its code and the reply, beside a private talk. On someone else's pull
- * request only its reviewer is asked, never a task, even where the user has one. The reply is the same one on both cards.
+ * Talk it over opens a private talk at the end of the thread, over the reply drafted for it. On someone else's pull request only its
+ * reviewer is asked, never a task, even where the user has one. Home's own composer stays the Assistant's.
  */
 async function talksAThreadOver(): Promise<void> {
   const view = threadOnHome(5901);
   const { calls, box, card, desk } = view;
   try {
     await until(() => buttonIn(view.host, 'Talk it over') !== undefined, 'The reply’s thread can be talked over');
-    const small = element<HTMLTextAreaElement>('.answer-field textarea', card(), 'The small card has the reply');
-    changeInput(small, 'Everyone gets the error.');
+    changeInput(box(), 'Everyone gets the error.');
     await settle();
     buttonIn(card(), 'Talk it over')?.click();
-    await until(() => threadPosts(desk()).length === 3, 'The thread opens with all it says, its replies too');
-    const actions = [...card().querySelectorAll('.comment-desk__foot button, .decision-answer .assistant-actions button')].map(button => button.textContent);
-    assert(actions.filter(label => label === 'Send reply').length === 1 && buttonIn(desk(), 'Send reply') !== undefined
-      && !actions.includes('Talk it over'), 'The open thread owns the reply actions');
-    assert(actions.filter(label => label?.startsWith('Open') === true).length === 1, `The card keeps one Open action: ${actions.join(', ')}`);
+    await until(() => desk() !== null && threadPosts(desk()).length === 3, 'It opens in the thread, under all it says');
+    const actions = [...card().querySelectorAll('button')].map(button => button.textContent);
+    assert(actions.filter(label => label === 'Send reply').length === 1 && !actions.includes('Talk it over') && !actions.includes('Reply') && card().querySelectorAll('.comment-box').length === 1,
+      `The reply keeps its one box and its one button: ${actions.join()}`);
     const posts = threadPosts(desk());
     const thread = desk()?.closest('.lrc');
     const code = () => thread?.querySelectorAll('.pull-diff-code tr').length;
-    assert(posts[0] === 'Does this hold when the cache is empty?' && posts[2] === view.asked && desk()?.getAttribute('aria-label') === 'Review thread'
+    assert(posts[0] === 'Does this hold when the cache is empty?' && posts[2] === view.asked
       && thread?.querySelector('.lrc__title')?.textContent?.endsWith('/ConcurrentPartitionedFooterCacheLoader.java') === true && code() === 5,
-      `In the pull request page's card, over its code: ${JSON.stringify(posts)} ${desk()?.getAttribute('aria-label')} ${thread?.querySelector('.lrc__title')?.textContent} ${code()}`);
-    const newest = [...thread?.querySelectorAll('.lrc-message') ?? []].at(-1)?.getBoundingClientRect();
-    assert(card().contains(desk()) && newest !== undefined && newest.bottom <= (desk()?.getBoundingClientRect().top ?? 0) + 1,
-      'It opens in the card, at the end of its thread, under the newest reply');
-    const label = () => view.host.querySelector('.comment-words > label')?.textContent;
-    assert(box().value === 'Everyone gets the error.' && label() === 'Your reply to samYour words' && view.host.querySelector('.comment-words__count')?.textContent === '2/2',
-      `The reply is the one from the small card, with the draft before it: ${label()} "${box().value}"`);
-    await until(() => askWho(view.host) === 'Reviewer' && view.host.querySelector<HTMLButtonElement>('.comment-desk__starters > button')?.disabled === false, 'Its reviewer can be asked');
-    assert(askPeople(view.host).length === 1 && view.host.querySelector('.home-ask__private') !== null && buttonIn(view.host, 'Fix with agent') === undefined,
-      `Someone else's pull request has only its reviewer, and no fix: ${askPeople(view.host).map(each => each.textContent).join()}`);
+      `In the pull request page's card, over its code: ${JSON.stringify(posts)} ${thread?.querySelector('.lrc__title')?.textContent} ${code()}`);
+    await until(() => starter(view.host)?.disabled === false, 'Its reviewer can be asked');
+    await until(() => document.activeElement === deskInput(view.host), 'The caret is in the question');
+    assert(deskInput(view.host).placeholder === 'Ask the reviewer about this thread' && desk()?.querySelector('.home-ask__private') !== null && view.host.querySelectorAll('.home-ask__people').length === 1
+      && buttonIn(view.host, 'Fix with agent') === undefined, 'Someone else’s pull request has only its reviewer, and no fix');
+    assert(askWho(view.host) === 'Assistant' && askInput(view.host).placeholder.startsWith('Ask the Assistant about'), `Home's composer stays the Assistant's: ${askWho(view.host)}`);
 
-    changeInput(askInput(view.host), 'Send this reply now: put that in my words');
-    enter(askInput(view.host));
+    changeInput(deskInput(view.host), 'Send this reply now: put that in my words');
+    await settle();
+    enter(deskInput(view.host));
     await until(() => view.host.querySelector('.card-thread__words') !== null, 'The reviewer answers');
     assert(calls.prepared === 1 && calls.asked.length === 1 && calls.asked[0][1] === `review_comment:${view.threadId + 2}`
-      && calls.asked[0][2] === '> My words now: Everyone gets the error.\n\nSend this reply now: put that in my words',
+      && calls.asked[0][2] === '> My words now: Everyone gets the error.\n\nSend this reply now: put that in my words' && deskInput(view.host).value === '' && starter(view.host) === null,
       `The question is about the newest words, with the reply as it is now: ${JSON.stringify(calls.asked)}`);
     assert(box().value === 'Everyone gets the error.' && calls.sent.length + calls.resolved.length + calls.refreshed.length === 0 && calls.forbidden.length === 0,
       `Talking changes and sends nothing: "${box().value}" ${JSON.stringify(calls)}`);
-    buttonIn(view.host, 'Use')?.click();
-    await until(() => box().value === 'they get the same error and the next read tries again', 'Use puts the words in the reply');
+    buttonIn(view.host, 'Use these words')?.click();
+    await until(() => box().value === 'they get the same error and the next read tries again' && document.activeElement === box(), 'They go in the reply, which takes the caret');
+    assert(card().querySelector('.comment-box__whose')?.textContent === 'Reviewer’s words' && desk() !== null, `It says whose words would be sent: ${card().querySelector('.comment-box__foot')?.textContent}`);
     buttonIn(desk(), 'Close')?.click();
-    await until(() => desk() === null, 'The thread closes');
-    assert(buttonIn(card(), 'Talk it over') !== undefined && buttonIn(card(), 'Send reply') !== undefined, 'Closing restores the card actions');
-    assert(element<HTMLTextAreaElement>('.answer-field textarea', card(), 'It has the reply').value === 'they get the same error and the next read tries again'
-      && card().querySelector('.answer-field__drafted')?.textContent === 'Reviewer’s words', `With the words that would be sent: ${card().querySelector('.answer-field')?.textContent}`);
+    await until(() => desk() === null, 'The talk closes');
+    assert(buttonIn(card(), 'Talk it over') !== undefined && buttonIn(card(), 'Send reply') !== undefined && box().value === 'they get the same error and the next read tries again',
+      'The card has its actions and the reply');
     assert(calls.sent.length === 0 && calls.forbidden.length === 0, `Nothing was sent, and no task was used: ${JSON.stringify(calls.forbidden)}`);
 
-    // Wide, beside the panel and short: all of it is in reach, and nothing runs past the frame.
+    // Wide, beside the panel and narrow: nothing runs past the frame, and each box is over its own buttons.
     buttonIn(card(), 'Talk it over')?.click();
-    await until(() => desk() !== null, 'The thread opens again');
+    await until(() => desk() !== null && view.host.querySelector('.card-thread__words') !== null, 'The talk is still there');
     for (const width of ['1136px', '760px', '440px']) {
       view.host.style.maxWidth = width;
       for (const text of ['ok', 'They get the same error, nothing is kept, and the next read tries again with a new one. '.repeat(9)]) {
@@ -3131,10 +3135,10 @@ async function talksAThreadOver(): Promise<void> {
         const edge = frame.getBoundingClientRect();
         const past = [...frame.querySelectorAll<HTMLElement>('*')].filter(node => node.getClientRects().length > 0 && node.getBoundingClientRect().right > edge.right + 1
           && !hasClippedParent(node, frame)).slice(0, 3).map(node => `${node.tagName}.${node.className}`);
-        const reply = element<HTMLElement>('.comment-words', view.host, 'The reply has its box').getBoundingClientRect();
-        const foot = element<HTMLElement>('.comment-desk__foot', view.host, 'The thread has its actions').getBoundingClientRect();
-        assert(past.length === 0 && frame.scrollWidth <= frame.clientWidth + 1 && reply.bottom <= foot.top + 1 && reply.height >= 60 && foot.bottom <= edge.bottom,
-          `${width}: the reply and its actions are in view: ${past.join(' | ')} ${[reply.top, reply.bottom, foot.top, foot.bottom, edge.bottom].map(Math.round).join()}`);
+        const talk = element<HTMLElement>('.thread-desk', view.host, 'The talk is in the thread').getBoundingClientRect();
+        const reply = element<HTMLElement>('.comment-box', card(), 'The reply has its box').getBoundingClientRect();
+        assert(past.length === 0 && frame.scrollWidth <= frame.clientWidth + 1 && talk.bottom <= reply.top,
+          `${width}: the talk is over the reply, inside the frame: ${past.join(' | ')} ${[talk.bottom, reply.top, reply.bottom].map(Math.round).join()}`);
       }
     }
   }
@@ -3150,53 +3154,56 @@ async function asksEitherAgentAboutAThread(): Promise<void> {
   const { calls } = view;
   const key = `review_comment:${view.threadId + 2}`;
   const note = () => shareNote(view.host)?.textContent ?? null;
-  const answers = () => [...view.host.querySelectorAll('.comment-desk .card-thread__who')].map(who => who.textContent).join();
+  const answers = () => [...view.host.querySelectorAll('.thread-desk .card-thread__who')].map(who => who.textContent).join();
+  const desk = () => element<HTMLElement>('.thread-desk', view.host, 'The thread is open');
   try {
     await until(() => buttonIn(view.host, 'Talk it over') !== undefined, 'The reply’s thread can be talked over');
     buttonIn(view.host, 'Talk it over')?.click();
-    await until(() => askPeople(view.host).map(each => each.textContent).join() === 'Dev agent,Reviewer'
-      && view.host.querySelector<HTMLButtonElement>('.comment-desk__starters > button')?.disabled === false, `Both can be asked: ${askPeople(view.host).map(each => each.textContent).join()}`);
-    assert(askWho(view.host) === 'Dev agent' && note() === null, `Its task answers unless the user picks the reviewer: ${askWho(view.host)} ${note()}`);
+    await until(() => view.desk() !== null && askPeople(desk()).map(each => each.textContent).join() === 'Dev agent,Reviewer' && starter(view.host)?.disabled === false, 'Both can be asked');
+    assert(askWho(desk()) === 'Dev agent' && note() === null, `Its task answers unless the user picks the reviewer: ${askWho(desk())} ${note()}`);
     buttonIn(view.host, 'Is this right?')?.click();
     await until(() => answers() === 'Dev agent', `The dev agent answers: ${answers()}`);
     assert(calls.developer.length === 1 && calls.developer[0][0] === 'my-own-task' && calls.developer[0][1] === key && calls.developer[0][3] === undefined && calls.offered.length > 0,
       `It is asked in its own conversation: ${JSON.stringify(calls.developer)}`);
     assert(note() === null, `Staying with it shares nothing: ${note()}`);
 
-    pickAgent(view.host, 'Reviewer');
+    pickAgent(desk(), 'Reviewer');
     await until(() => note() === 'Shares 2 messages', `The reviewer has not seen them: ${note()}`);
     assert(calls.offered.some(query => query.to === 'REVIEWER' && query.key === key && query.taskId === null && query.repo === 'owner/repository' && query.number === 5971),
       `What it would get is read for this comment only: ${JSON.stringify(calls.offered)}`);
-    changeInput(askInput(view.host), '@reviewer do you agree?');
+    changeInput(deskInput(view.host), '@reviewer do you agree?');
     await settle();
-    assert(askWho(view.host) === 'Reviewer' && askInput(view.host).placeholder.startsWith('Ask the reviewer'), 'A name typed first picks it too');
-    changeInput(askInput(view.host), 'Do you agree?');
-    enter(askInput(view.host));
+    assert(askWho(desk()) === 'Reviewer' && deskInput(view.host).placeholder.startsWith('Ask the reviewer'), 'A name typed first picks it too');
+    changeInput(deskInput(view.host), 'Do you agree?');
+    await settle();
+    enter(deskInput(view.host));
     await until(() => answers() === 'Dev agent,Reviewer', `Both answers are in one talk: ${answers()}`);
     const { prepared } = calls;
     assert(prepared === 1 && calls.asked.length === 1 && calls.asked[0][1] === key && String(calls.asked[0][2]).endsWith('Do you agree?') && !String(calls.asked[0][2]).includes('@')
       && JSON.stringify(calls.asked[0][3]) === '["dq1","da1"]', `Its own reviewer is asked, with the ids of what it shares: ${JSON.stringify(calls.asked)}`);
     await until(() => note() === null, `Now it has seen them: ${note()}`);
-    const count = element<HTMLButtonElement>('.comment-desk .shared-talk__count', view.host, 'The question keeps what it shared');
-    assert(count.textContent === '2' && view.host.querySelector('.comment-desk__private')?.getAttribute('title')?.includes('the agents you ask') === true, `It says so: ${count.outerHTML}`);
+    const count = element<HTMLButtonElement>('.thread-desk .shared-talk__count', view.host, 'The question keeps what it shared');
+    assert(count.textContent === '2' && desk().querySelector('.private-comment__talk-head > .private-comments__dim')?.getAttribute('title')?.includes('the agents you ask') === true, `It says so: ${count.outerHTML}`);
     count.click();
     await settle();
-    assert(JSON.stringify(sharedLines(view.host.querySelector('.comment-desk .shared-talk__sent')).map(([who]) => who)) === '["You, to the dev agent","Dev agent"]', 'It opens the copy');
+    assert(JSON.stringify(sharedLines(view.host.querySelector('.thread-desk .shared-talk__sent')).map(([who]) => who)) === '["You, to the dev agent","Dev agent"]', 'It opens the copy');
 
     // Only my words, for the one question.
-    pickAgent(view.host, 'Dev agent');
-    changeInput(askInput(view.host), 'And you?');
-    enter(askInput(view.host));
+    pickAgent(desk(), 'Dev agent');
+    changeInput(deskInput(view.host), 'And you?');
+    await settle();
+    enter(deskInput(view.host));
     await until(() => calls.developer.length === 2 && answers() === 'Dev agent,Reviewer,Dev agent', `The dev agent goes on in its own conversation: ${answers()}`);
-    pickAgent(view.host, 'Reviewer');
+    pickAgent(desk(), 'Reviewer');
     await until(() => note() === 'Shares 2 messages', `Only what is new since: ${note()}`);
     shareNote(view.host)?.click();
     await settle();
     element<HTMLButtonElement>('.shared-talk__switch', view.host, 'It has its switch').click();
     await settle();
-    changeInput(askInput(view.host), 'Alone: is it safe?');
-    enter(askInput(view.host));
-    await until(() => calls.asked.length === 2 && answers() === 'Dev agent,Reviewer,Dev agent,Reviewer', 'The reviewer answers');
+    changeInput(deskInput(view.host), 'Alone: is it safe?');
+    await settle();
+    enter(deskInput(view.host));
+    await until(() => calls.asked.length === 2 && answers() === 'Dev agent,Reviewer,Dev agent,Reviewer' && note() !== null, 'The reviewer answers');
     assert(calls.asked[1].length === 3 && note() === 'Shares 2 messages', `Nothing of the talk went with it, and the next question can still share it: ${JSON.stringify(calls.asked[1])} ${note()}`);
     assert(calls.sent.length + calls.resolved.length === 0 && calls.forbidden.length === 0 && prepared === 1 && calls.prepared === prepared,
       `Nothing was posted, and no task or review was started: ${JSON.stringify(calls)}`);
@@ -3214,8 +3221,8 @@ async function sendsAReplyOnlyOverWhatWasSeen(): Promise<void> {
   Date.now = () => still;
   const timers = controlTimers(HOLD_MS);
   const view = threadOnHome(5911);
-  const { calls, box, card, desk } = view;
-  const status = () => view.host.querySelector('.comment-desk__status')?.textContent ?? null;
+  const { calls, box, desk } = view;
+  const status = () => view.host.querySelector('.thread-resolve [role="status"]')?.textContent ?? null;
   const sent = () => calls.sent.length;
   const resolved = () => calls.resolved.length;
   const open = async () => {
@@ -3224,11 +3231,11 @@ async function sendsAReplyOnlyOverWhatWasSeen(): Promise<void> {
     await until(() => desk() !== null, 'It opens');
   };
   try {
-    await open();
+    await until(() => buttonIn(view.host, 'Resolve') !== undefined, 'The thread can be resolved');
     buttonIn(view.host, 'Resolve')?.click();
     await until(() => status() === 'Resolves in 5 seconds', 'Resolving waits');
-    assert(desk() !== null && resolved() === 0, 'The thread stays open');
-    buttonIn(element<HTMLElement>('.comment-desk__foot', view.host, 'The thread has its actions'), 'Undo')?.click();
+    assert(resolved() === 0, 'Nothing is resolved yet');
+    buttonIn(element<HTMLElement>('.thread-resolve', view.host, 'It waits in the thread’s row'), 'Undo')?.click();
     await until(() => status() === null, 'Undo takes it back');
     timers.tick();
     await settle();
@@ -3236,38 +3243,36 @@ async function sendsAReplyOnlyOverWhatWasSeen(): Promise<void> {
     buttonIn(view.host, 'Resolve')?.click();
     await until(() => status() !== null, 'It waits again');
     assert(timers.tick() > 0, 'Its time comes');
-    await until(() => buttonIn(view.host, 'Reopen') !== undefined, 'The thread is resolved, and can be reopened');
+    await until(() => buttonIn(view.host, 'Unresolve') !== undefined, 'The thread is resolved, and that can be taken back');
     assert(resolved() === 1 && JSON.stringify(calls.resolved[0].slice(0, 4)) === JSON.stringify(['owner/repository', 5911, view.threadId, true]),
       `It resolves that thread, once: ${JSON.stringify(calls.resolved)}`);
-    assert(desk() !== null && sent() === 0, 'It is still open, and nothing was sent');
+    assert(sent() === 0, 'Nothing was sent');
 
     // Someone writes while the reply waits: it is not sent.
     changeInput(box(), 'My own answer');
     await settle();
     calls.refreshed.length = 0;
     buttonIn(view.host, 'Send reply')?.click();
-    await until(() => desk() === null && barUndo(view.host) !== null, 'The reply waits, with Undo in the bar');
+    await until(() => box().disabled && barUndo(view.host) !== null, 'The reply waits, with Undo in the bar');
     view.writes('sam', 'Never mind, I found the test.');
     assert(timers.tick() > 0, 'Its time comes');
     await until(() => view.host.querySelector('.upfront-pick .home-fail p')?.textContent?.includes('changed after you read it. Nothing was sent') === true, 'The card comes back and says why');
     assert(sent() === 0 && calls.refreshed.length === 1 && JSON.stringify(calls.refreshed[0].slice(0, 2)) === JSON.stringify(['owner/repository', 5911]),
       `It read everything from the host first, and sent nothing: ${JSON.stringify(calls)}`);
-    assert(element<HTMLTextAreaElement>('.answer-field textarea', card(), 'The card has the reply').value === 'My own answer', 'The reply is as it was left');
+    assert(box().value === 'My own answer' && !box().disabled, 'The reply is as it was left');
+    // Commits while it is open are said, and the next send goes out over what is on screen.
+    buttonIn(view.host, 'Unresolve')?.click();
+    await until(() => status() === 'Unresolves in 5 seconds', 'Taking it back waits too');
     await open();
     await until(() => threadPosts(desk()).length === 4, 'It shows what was written');
     assert(box().value === 'My own answer', 'The reply is still there');
-
-    // Commits while it is open are said, and the next send goes out over what is on screen.
     view.onHost.head = 'head-2';
-    await window.bridge.refreshAllPullRequestDetailByRef('owner/repository', 5911);
-    buttonIn(view.host, 'Reopen')?.click();
-    await until(() => status() === 'Reopens in 5 seconds', 'Reopening waits');
     assert(timers.tick() > 0, 'Its time comes');
-    await until(() => view.host.querySelector('.comment-desk__note.is-new')?.textContent?.startsWith('New commits were pushed after you opened this.') === true,
+    await until(() => view.host.querySelector('.thread-desk__note.is-new')?.textContent?.startsWith('New commits were pushed after you opened this.') === true,
       'It says that the code changed');
     assert(box().value === 'My own answer', 'The reply stays');
     buttonIn(view.host, 'Send reply')?.click();
-    await until(() => desk() === null, 'The reply waits');
+    await until(() => box().disabled, 'The reply waits');
     assert(sent() === 0 && timers.tick() > 0, 'Nothing is sent before its time');
     await until(() => sent() === 1, 'It is sent');
     assert(JSON.stringify(calls.sent[0].slice(0, 4)) === JSON.stringify(['owner/repository', 5911, view.threadId, 'My own answer']) && calls.forbidden.length === 0,
@@ -3282,20 +3287,81 @@ async function sendsAReplyOnlyOverWhatWasSeen(): Promise<void> {
   // Asked in a thread with no draft written, the user can still answer there.
   const plain = threadOnHome(5921, { drafted: false });
   try {
-    await until(() => buttonIn(plain.host, 'Reply')?.title === 'Read the whole thread and write your reply here', 'The thread can be answered');
-    assert(plain.host.querySelector('.upfront-pick .answer-field') === null && buttonIn(plain.host, 'Send reply') === undefined
+    await until(() => buttonIn(plain.host, 'Reply')?.title === 'Write your reply in the thread', 'The thread can be answered');
+    assert(plain.host.querySelector('.upfront-pick .comment-box') === null && buttonIn(plain.host, 'Send reply') === undefined
       && [...plain.host.querySelectorAll('.decision-answer .assistant-actions button')].filter(each => each.textContent === 'Reply').length === 1,
       'The small card has no reply to send, and one Reply');
     buttonIn(plain.host, 'Reply')?.click();
-    await until(() => plain.desk() !== null, 'It opens here, in place of the card');
+    await until(() => plain.desk() !== null, 'Its box opens in the thread');
     await until(() => document.activeElement === plain.box(), 'The caret is in the reply');
-    assert(plain.box().value === '' && buttonIn(plain.host, 'Send reply')?.disabled === true && plain.host.querySelector('.comment-words__count') === null,
-      `The reply starts empty: "${plain.box().value}"`);
+    const own = () => buttonIn(plain.desk(), 'Reply');
+    assert(plain.box().value === '' && plain.box().placeholder === 'Reply to sam…' && own()?.disabled === true && plain.host.querySelector('.comment-box__versions') === null
+      && [...plain.card().querySelectorAll('button')].filter(each => each.textContent === 'Reply').length === 1, `The reply starts empty, with one Reply: "${plain.box().value}"`);
     changeInput(plain.box(), 'Yes, the next read tries again.');
     await settle();
-    assert(buttonIn(plain.host, 'Send reply')?.disabled === false && plain.calls.sent.length === 0, 'With words it can be sent');
+    assert(own()?.disabled === false && plain.calls.sent.length === 0, 'With words it can be sent');
+    // Asking first keeps the reply: the question takes its place, and a suggestion brings it back with the talk folded over it.
+    buttonIn(plain.desk(), 'Ask privately')?.click();
+    await until(() => starter(plain.host)?.disabled === false && plain.host.querySelector('.comment-box') === null, 'The question takes its place');
+    starter(plain.host)?.click();
+    await until(() => buttonIn(plain.host, 'Use these words') !== undefined, 'The reviewer answers');
+    assert(String(plain.calls.asked[0][2]).startsWith('> My words now: Yes, the next read tries again.'), `With the reply so far: ${JSON.stringify(plain.calls.asked)}`);
+    buttonIn(plain.host, 'Use these words')?.click();
+    await until(() => plain.host.querySelector('.comment-box') !== null && plain.box().value === 'they get the same error and the next read tries again', 'Its words are in the reply');
+    const folded = element<HTMLButtonElement>('.thread-desk .private-comment__fold', plain.host, 'The talk folds to a line');
+    assert(folded.textContent?.startsWith('Private talk2 messagesReviewer: How about this?') === true && plain.host.querySelector('.comment-box__versions')?.textContent === 'Reviewer’s words2 of 2',
+      `With its newest words, and the user's own one step back: ${folded.textContent} ${plain.host.querySelector('.comment-box__versions')?.textContent}`);
+    folded.click();
+    await until(() => plain.host.querySelector('.thread-desk .card-thread') !== null, 'It opens again');
+    assert(plain.host.querySelector('.comment-box') !== null && plain.calls.sent.length === 0, 'Over the reply');
   }
   finally { plain.dispose(); }
+}
+
+/** Reply in a thread the card does not ask about posts there, after five seconds in which the thread shows the words with Undo. The card stays. */
+async function repliesInAThreadOfTheActivity(): Promise<void> {
+  const clock = Date.now;
+  const still = clock();
+  Date.now = () => still;
+  const timers = controlTimers(HOLD_MS);
+  const view = threadOnHome(5951, { drafted: false, asks: QUEUE_REVIEW });
+  const { calls, box, desk } = view;
+  const held = () => view.host.querySelector('.thread-desk__held')?.textContent ?? null;
+  try {
+    await until(() => buttonIn(view.host, 'Ask privately') !== undefined, 'The thread can be answered');
+    buttonIn(view.host, 'Reply')?.click();
+    await until(() => desk() !== null && document.activeElement === box(), 'The caret is in its reply');
+    changeInput(box(), 'Yes, `null` is kept too.');
+    await settle();
+    buttonIn(desk(), 'Reply')?.click();
+    await until(() => held() === 'Posts in 5 secondsUndo', 'It waits in the thread');
+    assert(desk()?.querySelector('.markdown-body code')?.textContent === 'null' && desk()?.querySelector('textarea') === null && calls.sent.length === 0, 'With the words as they will post');
+    buttonIn(desk(), 'Undo')?.click();
+    await until(() => held() === null && box().value === 'Yes, `null` is kept too.', 'Undo brings the box back with its words');
+    timers.tick();
+    await settle();
+    assert(calls.sent.length === 0, 'Nothing was posted');
+
+    // Over words the user has not seen, nothing posts. The card's own action is another one, so it has no Try again for this.
+    buttonIn(desk(), 'Reply')?.click();
+    await until(() => held() !== null, 'It waits');
+    view.writes('sam', 'Never mind, I found the test.');
+    assert(timers.tick() > 0, 'Its time comes');
+    await until(() => view.host.querySelector('.home-fail p')?.textContent?.includes('changed after you read it. Nothing was sent') === true, 'The card says why');
+    await until(() => threadPosts(desk()).length === 4, 'The thread shows what was written');
+    assert(calls.sent.length === 0 && box().value === 'Yes, `null` is kept too.' && buttonIn(view.host, 'Try again') === undefined, 'The reply is still in its box, and only Reply sends it');
+    buttonIn(desk(), 'Reply')?.click();
+    await until(() => held() !== null, 'It waits again');
+    assert(timers.tick() > 0, 'Its time comes');
+    await until(() => desk() === null && buttonIn(view.host, 'Ask privately') !== undefined, 'Posted, the thread has its buttons again');
+    assert(JSON.stringify(calls.sent.map(each => each.slice(0, 4))) === JSON.stringify([['owner/repository', 5951, view.threadId, 'Yes, `null` is kept too.']]) && calls.forbidden.length === 0
+      && view.card().getAttribute('aria-label') === 'Answers one thread', `Once, in its thread, and the card still waits for its own answer: ${JSON.stringify(calls.sent)}`);
+  }
+  finally {
+    view.dispose();
+    timers.restore();
+    Date.now = clock;
+  }
 }
 
 /** Words being spoken stay with their card: it keeps its place until they arrive, and moving on drops them instead of passing them on. */
@@ -3991,7 +4057,7 @@ async function takesActionsBackNewestFirst(): Promise<void> {
   askBridge();
   const shown = () => view.host.querySelector('.upfront-pick')?.getAttribute('aria-label') ?? null;
   const card = (title: string) => element<HTMLElement>(`.upfront-pick[aria-label="${title}"]`, view.host, `Decide shows ${title}`);
-  const reply = () => element<HTMLTextAreaElement>('.upfront-pick .answer-field textarea', view.host, 'The card holds the drafted reply');
+  const reply = () => element<HTMLTextAreaElement>('.upfront-pick .decision-answer .comment-box textarea', view.host, 'The card holds the drafted reply');
   const REVIEW = 'Add metadata cache';
   const MENTION = 'Cache tag lookups per connection';
   const WORDS = 'Per connection, please: tags differ between tenants.';
@@ -4705,7 +4771,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['keeps dictation with its card', keepsDictationWithItsCard], ['shows a comment’s code', showsACommentsCode], ['moves a thread to its latest reply', movesAThreadToItsLatestReply],
     ['keeps a private talk private', keepsAPrivateTalkPrivate], ['submits the review with its note', submitsTheReviewWithItsNote],
     ['answers an approval on Home', answersAnApprovalOnHome],
-    ['talks a thread over', talksAThreadOver], ['asks either agent about a thread', asksEitherAgentAboutAThread], ['sends a reply only over what was seen', sendsAReplyOnlyOverWhatWasSeen],
+    ['talks a thread over', talksAThreadOver], ['asks either agent about a thread', asksEitherAgentAboutAThread], ['sends a reply only over what was seen', sendsAReplyOnlyOverWhatWasSeen], ['replies in a thread of the activity', repliesInAThreadOfTheActivity],
     ['takes actions back newest first', takesActionsBackNewestFirst], ['fills its cards from stored facts', fillsItsCardsFromStoredFacts], ['puts people first in Decide', putsPeopleFirstInDecide], ['opens Decide at an alert’s card', opensDecideAtAnAlertsCard],
     ['unifies requests and their timeline', unifiesDecisionRequests], ['settles a pull request with one click', settlesAPullRequestWithOneClick], ['holds agent cards in Decide', holdsAgentCardsInDecide],
     ['prepares the step of each queue item', preparesTheStepOfEachQueueItem], ['opens on Decide when the queue loads late', opensOnDecideWhenTheQueueLoadsLate],
@@ -4831,15 +4897,16 @@ export async function showViewPreview(name: 'landing' | 'medal' | 'running' | 'u
     preview = desk;
     await until(() => buttonIn(desk.host, 'Talk it over') !== undefined, 'It can be opened');
     buttonIn(desk.host, 'Talk it over')?.click();
-    await until(() => askPeople(desk.host).some(person => person.textContent === 'Dev agent'), 'Both can be asked');
-    pickAgent(desk.host, 'Dev agent');
-    changeInput(askInput(desk.host), 'What happens to the ten others that wait for it?');
-    enter(askInput(desk.host));
+    const talk = () => element<HTMLElement>('.thread-desk', desk.host, 'The thread is open');
+    await until(() => desk.desk() !== null && askPeople(talk()).length === 2 && starter(desk.host)?.disabled === false, 'Both can be asked');
+    changeInput(deskInput(desk.host), 'What happens to the ten others that wait for it?');
+    await settle();
+    enter(deskInput(desk.host));
     await new Promise(resolve => setTimeout(resolve, 400));
-    pickAgent(desk.host, 'Reviewer');
+    pickAgent(talk(), 'Reviewer');
     await new Promise(resolve => setTimeout(resolve, 200));
     shareNote(desk.host)?.click();
-    changeInput(askInput(desk.host), 'Do you agree with that?');
+    changeInput(deskInput(desk.host), 'Do you agree with that?');
     await new Promise(resolve => setTimeout(resolve, 400));
     return;
   }
@@ -4877,15 +4944,21 @@ export async function showViewPreview(name: 'landing' | 'medal' | 'running' | 'u
     preview?.dispose();
     document.body.style.margin = '0';
     document.body.style.background = 'var(--background)';
-    const thread = threadOnHome(name === 'thread-open' ? 5931 : 5941);
+    const thread = threadOnHome(name === 'thread-open' ? 5931 : 5941, { drafted: name !== 'thread-open' });
     preview = thread;
     if (name === 'thread-narrow') thread.host.style.maxWidth = '440px';
-    await until(() => buttonIn(thread.host, 'Talk it over') !== undefined, 'The thread can be opened');
-    buttonIn(thread.host, 'Talk it over')?.click();
-    await until(() => thread.host.querySelector<HTMLButtonElement>('.comment-desk__starters > button')?.disabled === false, 'Its reviewer can be asked');
-    changeInput(askInput(thread.host), 'ok, put that in my reply, and say I’ll add the test');
-    enter(askInput(thread.host));
+    await until(() => buttonIn(thread.host, name === 'thread-open' ? 'Reply' : 'Talk it over') !== undefined, 'The thread can be opened');
+    await settle();
+    buttonIn(thread.host, name === 'thread-open' ? 'Reply' : 'Talk it over')?.click();
+    await until(() => thread.desk() !== null, 'It opens');
+    buttonIn(thread.desk(), 'Ask privately')?.click();
+    await until(() => starter(thread.host)?.disabled === false, 'Its reviewer can be asked');
+    changeInput(deskInput(thread.host), 'ok, put that in my reply, and say I’ll add the test');
+    await settle();
+    enter(deskInput(thread.host));
     await new Promise(resolve => setTimeout(resolve, 600));
+    if (name === 'thread-open') buttonIn(thread.host, 'Use these words')?.click();
+    await new Promise(resolve => setTimeout(resolve, 300));
     return;
   }
 

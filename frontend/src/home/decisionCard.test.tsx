@@ -22,7 +22,7 @@ import { pr, timelineActivity, timelineComment } from '../pulls/fixtures/pullReq
 import { withoutEchoes, type TimelineRow } from './DecisionTimeline';
 import { waitedEvents } from './PullActivity';
 import { pullEvents } from './pullTimeline';
-import { AnswerField, DecisionHead, beyondAsk, firstWords, withPeople } from './HomeCard';
+import { DecisionHead, beyondAsk, firstWords, withPeople } from './HomeCard';
 import { HoldContext } from './hold';
 import { toolWords } from './taskActivity';
 import { stepTime } from './today';
@@ -128,13 +128,6 @@ describe('A decision card’s shared parts', () => {
     const html = renderToStaticMarkup(<p>{withPeople('sam asks whether riley’s key is right; ask Sam again', ['sam', 'riley'])}</p>);
     expect(html).toBe('<p><span class="person-name">sam</span> asks whether <span class="person-name">riley</span>’s key is right; ask <span class="person-name">Sam</span> again</p>');
     expect(renderToStaticMarkup(<p>{withPeople('samantha asked', ['sam'])}</p>)).toBe('<p>samantha asked</p>');
-  });
-
-  it('marks a drafted reply in its field until the words are the user’s own', () => {
-    const field = (drafted?: string) => renderToStaticMarkup(<AnswerField value="Keyed by content now." label="Your reply" drafted={drafted} onChange={() => {}} />);
-    expect(field('Drafted')).toContain('class="answer-field is-drafted"');
-    expect(words(field('Drafted'))).toBe('Keyed by content now. Drafted');
-    expect(field()).not.toContain('Drafted');
   });
 });
 

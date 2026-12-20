@@ -27,8 +27,8 @@ export const YOU = 'You';
 /** Whose the words are that Better words wrote. */
 export const AI_DRAFT = 'AI draft';
 
-/** Whose words are in the box, as it says it. */
-export const whoseWords = (by: string): string => by === YOU ? 'Your words' : by === AI_DRAFT ? by : `${by}’s words`;
+/** Whose words are in the box, as it says it; nothing once they are the user's own. */
+export const whoseWords = (by: string): string | null => by === YOU ? null : by === AI_DRAFT ? 'Drafted' : `${by}’s words`;
 
 /** The comments edited last keep their words on this Mac; older ones are let go. */
 const MAX_COMMENTS = 100;

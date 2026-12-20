@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Asterisk, Bot, ChevronRight, LoaderCircle, MessagesSquare, Sparkle, type LucideIcon } from 'lucide-react';
+import { Asterisk, Bot, ChevronRight, CornerDownRight, LoaderCircle, MessagesSquare, Sparkle, type LucideIcon } from 'lucide-react';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { Button } from '@shifting/ui/slate';
 import { SharedCount } from '../agents/SharedTalk';
@@ -30,7 +30,7 @@ import { suggestedWords, withCodeKept } from './commentWords';
  * shows in place of the cards.
  */
 export type Ask = {
-  /** The Assistant can be messaged. When it cannot, only a review's comments can be asked about: their reviewer takes those itself. */
+  /** The Assistant can be messaged. A thread's private question goes to its own agent, so it never needs this. */
   enabled: boolean;
   /** The card whose conversation shows, or `card:finding` for the comment of a review card being asked about. */
   id: string | null;
@@ -150,6 +150,20 @@ function quotedFirst(text: string): { line: string; words: string } {
 
 /** Words as a conversation shows them: who they went to, the line they are about, and what was said. */
 export const askedWords = (text: string): { to: Answerer; line: string; words: string } => ({ to: addressee(text, ASSISTANT), ...quotedFirst(withoutName(text)) });
+
+/** Who to ask, with the one who answers pressed. */
+export function AskPeople<T extends { who: Answerer; detail: string }>({ people, who, onPick }: { people: readonly T[]; who: Answerer; onPick: (person: T) => void }) {
+  return (
+    <div className="home-ask__people" role="group" aria-label="Who to ask">
+      {people.map(person => (
+        <button key={person.who.name} type="button" className={`agt-compose__chip is-${person.who.tone}`} aria-pressed={person.who === who} title={person.detail}
+          onClick={() => onPick(person)}>
+          <person.who.icon size={16} aria-hidden="true" />{person.who.name}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /** The agents that share a talk, as a conversation shows them. */
 export const TALK_AGENTS: Record<TalkAgent, Answerer> = { DEVELOPER: DEV, REVIEWER };
@@ -310,6 +324,9 @@ function Said({ who, children }: { who: Answerer; children: ReactNode }) {
   );
 }
 
+/** Takes the words an agent suggests for the reply in the box, which holds `text`. Nothing is posted. */
+export type UseWords = { text: string; onUse: (words: string, by: string) => void };
+
 /** A card's conversation: the user's words across from the answers, each answer under its agent's name. It shows the newest from its start. */
 export function CardThread({ messages, waiting, only, label = 'Conversation', use }: {
   messages: ThreadMessage[];
@@ -318,8 +335,7 @@ export function CardThread({ messages, waiting, only, label = 'Conversation', us
   /** Every word goes to an agent as it is, so a name in it is the user's own: this one, unless a message says which. */
   only?: Answerer;
   label?: string;
-  /** Offers the words an agent suggests for the comment in the box, which holds `text`. Nothing is posted. */
-  use?: { text: string; locked: boolean; label?: string; onUse: (words: string, by: string) => void };
+  use?: UseWords;
 }) {
   const log = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -345,8 +361,8 @@ export function CardThread({ messages, waiting, only, label = 'Conversation', us
               return (
                 <div key={index} className="card-thread__words">
                   <p>{each}</p>
-                  <Button variant="ghost" size="sm" type="button" disabled={use.locked || used} title={`Puts these words in the box${next === each ? '' : ' and keeps its code'}. Nothing is posted.`}
-                    onClick={() => use.onUse(next, who.name)}>{used ? 'Used' : use.label ?? 'Use'}</Button>
+                  <Button variant="outline" size="sm" type="button" disabled={used} title={`Puts these words in your reply${next === each ? '' : ' and keeps its code'}. Nothing is posted.`}
+                    onClick={() => use.onUse(next, who.name)}><CornerDownRight aria-hidden="true" />{used ? 'In your reply' : 'Use these words'}</Button>
                 </div>
               );
             })}

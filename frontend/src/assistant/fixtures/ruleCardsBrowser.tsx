@@ -329,18 +329,18 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         const text = fixture.host.textContent ?? '';
         assert(text.includes('Comment on #12') && text.includes('acme/warehouse') && text.includes('Posts as you'), `The card names where the comment goes: ${text}`);
         const box = element<HTMLTextAreaElement>('textarea', fixture.host);
-        assert(box.value === '@cla-bot check', 'The offered words show, to change in place');
+        assert(box.value === '@cla-bot check' && box.closest('.comment-box') !== null && button('Better words', fixture.host) !== null, 'The offered words show in a comment box, to change in place');
         changeInput(box, ' @cla-bot check please '); await settle();
-        button('Post', fixture.host).click(); await settle();
+        button('Comment', fixture.host).click(); await settle();
         const alert = fixture.host.querySelector('[role="alert"]')?.textContent ?? '';
         assert(alert.includes('GitHub didn\'t take the comment') && answeredCount() === 0, `A failed post says why and keeps the card: ${alert}`);
-        button('Post', fixture.host).click(); await settle();
+        button('Comment', fixture.host).click(); await settle();
         assert(JSON.stringify(answers[1]) === JSON.stringify(['c1', 'comment-1', '@cla-bot check please']) && answeredCount() === 1,
-          `Post sends the words as the user left them: ${JSON.stringify(answers)}`);
+          `Comment posts the words as the user left them: ${JSON.stringify(answers)}`);
         button('Not now', fixture.host).click(); await settle();
         assert(JSON.stringify(answers[2]) === JSON.stringify(['c1', 'comment-1', null]) && answeredCount() === 2, 'Not now posts nothing');
         changeInput(box, '  '); await settle();
-        assert(button('Post', fixture.host).disabled, 'An emptied comment cannot be posted');
+        assert(button('Comment', fixture.host).disabled, 'An emptied comment cannot be posted');
         show(COMMENT, true);
         assert(fixture.host.querySelector('form') === null, 'An answered offer leaves only its receipt');
       }

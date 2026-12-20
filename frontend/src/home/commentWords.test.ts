@@ -48,7 +48,7 @@ describe('A comment’s words', () => {
     expect(picked.versions.map(each => each.text)).toEqual(['Could we keep the group?', 'keep it?', 'can this stay?']);
     expect([picked.at, picked.base]).toEqual([2, 'In the review']);
     expect(pickedWording(picked, { by: AI_DRAFT, text: 'keep it?' }, null)).toEqual({ ...picked, at: 1, base: null });
-    expect([YOU, AI_DRAFT, 'Reviewer', 'Dev agent'].map(whoseWords)).toEqual(['Your words', 'AI draft', 'Reviewer’s words', 'Dev agent’s words']);
+    expect([YOU, AI_DRAFT, 'Reviewer', 'Dev agent'].map(whoseWords)).toEqual([null, 'Drafted', 'Reviewer’s words', 'Dev agent’s words']);
   });
 
   it('are taken from an answer only out of the blocks it marks for them', () => {

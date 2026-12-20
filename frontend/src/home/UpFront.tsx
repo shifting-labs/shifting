@@ -42,11 +42,11 @@ import { useNow } from '../useNow';
 import { isOwnWork, type WorkItem } from './work';
 import type { AttentionItem } from './attention';
 import { useAsk, useCardAsk } from './askInCard';
-import { focusComposer, useOpenComment } from './askTarget';
 import { plainLine, renderMarkdown } from '../agents/markdown';
 import { answeredIn, requireThreadSeen, saysSomething, threadOfComment, threadOfWords, threadSeen, threadStart, useStoredActivity, type StoredThread } from './storedThreads';
-import { AI_DRAFT, YOU, dropWords, keepWords, useCommentWords, whoseWords, withWording } from './commentWords';
-import { ThreadDesk } from './ThreadDesk';
+import { AI_DRAFT, YOU, dropWords, keepWords, useCommentWords } from './commentWords';
+import { ReplyBox, caretAtEnd } from './ReplyBox';
+import { DeskSlot, ResolveThread, ThreadDesk, type DeskHow } from './ThreadDesk';
 import { cardAgents } from './cardAgents';
 import { agendaEvent, linkedPulls, noticeEvent, pullTarget, workKey, type Trigger } from './decisionWork';
 import { DecisionTimeline, TimelineList, isReview, useSaveEvents, receiptEvent, type PinnedRequest } from './DecisionTimeline';
@@ -69,7 +69,6 @@ import { DayRecap } from './Recaps';
 import { ItemFacts, PullFacts, RefChips, StoredMergeFacts, noticeRefs, openRef, pickRefs, repoKey, type RefItem } from './RefChips';
 import { Fold } from './Folds';
 import { PullFolds } from './PullFolds';
-import { DeskSlot } from './CommentDesk';
 import { EventBody, PullParts, RequestLine, RequestThreads, type ThreadDesks } from './PullActivity';
 import type { PullEvent } from './pullTimeline';
 import { ItemKey, ItemLine, ItemState } from './ItemKey';
@@ -493,7 +492,6 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   // What the user asks about, or holds words for, stays on screen.
   const engaged = askId ?? writing;
   const asking = engaged?.startsWith('pick:') === true;
-  const openComment = useOpenComment();
   const [state, setState] = useState<WindowState>(INITIAL_WINDOW);
   const [sheet, setSheet] = useState(false);
   const [update, setUpdate] = useState<AttentionItem | null>(null);
@@ -555,9 +553,8 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const pinned = onScreen.current;
   const current = pinned !== null && ordered.some(card => contains(card, pinned)) ? pinned : onScreen.work;
   const queue = deadlineNext(tab === 'decide' ? pinnedHead(ordered, asked ?? current) : ordered, passed);
-  // An open comment of the card on screen takes its place, wider and taller.
-  // A comment open under its card keeps ⌘↵ for its own words.
-  const desk = tab === 'decide' && openComment !== null && openComment === askId;
+  // A thread open in the card keeps ⌘↵ for its own words.
+  const desk = tab === 'decide' && askId?.includes(OPEN_THREAD) === true;
   const stepNext = () => {
     const [first, second] = queue;
     if (first === undefined || second === undefined) return;
@@ -883,6 +880,9 @@ const cardBy = (notice: AppNotice): string => [notice.title, notice.repository].
 
 /** A part of a card, such as one of its comments, holds its own action. */
 type OnPart = (card: string, about: HoldSubject) => (name: string) => PartHold;
+
+/** Between a card and its thread that is open, in what Home is asked about. */
+const OPEN_THREAD = ':thread:';
 
 /** What an action on a card answered, as its row says it. */
 const holdSubject = (card: NoticeItem, refs: RefItem[]): HoldSubject => ({
@@ -1498,7 +1498,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   const refs = pickRefs(item, key);
   const subject = { event: card.event, verdict: item.title, itemKey: pickShort(item, key), by: [card.group === 'people' ? 'Waiting on you' : 'Your pull request', key].join(' · '), refs };
   const held: HoldScope['hold'] = (words, run, extra) => hold(card.key, words, { ...subject, ...extra }, run);
-  const { viewer, id: askId, enter } = useAsk();
+  const { viewer, id: askId, enter, move } = useAsk();
   const ask = useCardAsk({ id: card.key, itemRef: item.ref, visible: card.key, agents: cardAgents(item.ref, card.group === 'work'), about: aboutItem(item, key) });
   // The user's own words for the agent its step starts: the review, the fix or the task.
   const [typed, setTyped] = useKept(card.key, 'words', '');
@@ -1530,22 +1530,25 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   // The words are kept for what they answer, so they can never be sent anywhere else.
   const replyKey = `reply:${card.key}:${replyTo ?? 'pull'}`;
   const words = useCommentWords(replyKey, draft === null ? { by: YOU, text: '' } : { by: AI_DRAFT, text: draft }, null, true);
-  const { by, text: reply } = words.versions[words.at];
-  // The thread a reply answers opens in the card with its desk at its end: the words to post, and the private talk about them.
-  const deskPrefix = `${card.key}:thread:`;
+  const { text: reply } = words.versions[words.at];
+  // A thread opens in the card with its desk at its end: the reply to write, or the private talk about it.
+  const deskPrefix = `${card.key}${OPEN_THREAD}`;
   const deskStart = askId?.startsWith(deskPrefix) === true ? Number(askId.slice(deskPrefix.length)) : null;
   const deskThread = deskStart === null ? null : threads.find(each => threadStart(each) === deskStart) ?? null;
+  const [how, setHow] = useState<DeskHow>('reply');
   const ownWords = deskStart !== null && deskStart === replyTo;
-  const editingReply = deskThread !== null && ownWords;
+  // A drafted reply stays in the card's own box, right under its thread, so there the desk only asks about it.
+  const ownReply = useRef<HTMLTextAreaElement>(null);
+  const talkingOver = deskThread !== null && ownWords && draft !== null;
+  const editingReply = deskThread !== null && ownWords && draft === null;
   const deskKey = deskStart === null || ownWords ? replyKey : `reply:${card.key}:${deskStart}`;
   const deskWords = useCommentWords(deskKey, { by: YOU, text: '' }, null, true);
-  const openDesk = (to: StoredThread, how: 'reply' | 'ask') => {
+  const openDesk = (to: StoredThread, next: DeskHow) => {
     const start = threadStart(to);
     if (start === null) return;
+    setHow(next);
     enter(`${deskPrefix}${start}`);
-    if (how === 'ask') focusComposer();
   };
-  const openThread = () => { if (answering !== null) openDesk(answering, 'ask'); };
   // A thread that changed since it was read sends nothing; the card shows what changed, so the reply can be sent over it.
   const changed = (cause: unknown): never => {
     reread();
@@ -1574,6 +1577,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
     onPart(card.key, subject)(`reply:${start}`).hold({ pending: 'Sending reply', done: 'Reply sent', icon: Send, tone: 'link' }, { reply: body }, async () => {
       await requireThreadSeen(item.target, start, seen).catch(changed);
       await window.bridge.replyToReviewComment(repo, number, start, body, route);
+      move({ type: 'resolve', key: `${deskPrefix}${start}` });
       dropWords(deskKey);
       await window.bridge.refreshAllPullRequestDetailByRef(repo, number, route).catch((): null => null);
       reread();
@@ -1584,7 +1588,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   const prepared: { label: string; icon: LucideIcon; title: string; run: () => void } | null = repo === null || number === null ? null
     : draft !== null ? { label: 'Send reply', icon: Send, title: replyIn === null ? `Post your reply on ${key}` : `Post your reply in its review thread on ${key}`,
       run: sendReply }
-      : answering !== null && replyTo !== null ? { label: 'Reply', icon: MessageSquareReply, title: 'Read the whole thread and write your reply here', run: openThread }
+      : answering !== null && replyTo !== null ? { label: 'Reply', icon: MessageSquareReply, title: 'Write your reply in the thread', run: () => openDesk(answering, 'reply') }
       : own === null ? null : { label: own.label, icon: own.icon, title: own.title, run: () => held(own.words, own.run) };
   // The answer to the question its task had open, which the fix carries along.
   const [picked, setPicked] = useKept<string | null>(card.key, 'picked', null);
@@ -1656,14 +1660,25 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
       ? events.find(each => each.kind === 'group' && each.activities[0].eventType === 'commented' && each.actor.toLowerCase() === author) : undefined;
   };
   // The threads the request shows itself, on their code, which leave only a line on the rail.
-  const shown = new Set((item.reason === 'asked' && card.group === 'work' ? asked : thread === null ? [] : [thread]).map(each => each.remoteId));
+  // A review request shows none: its newest thread stays there, where it can be answered.
+  const asksReview = item.action === 'review' || item.action === 're_review';
+  const shown = new Set((item.reason === 'asked' && card.group === 'work' ? asked : thread === null || asksReview ? [] : [thread]).map(each => each.remoteId));
   // The commits since the user's review show in the request to review again.
   const since = new Set(item.action === 're_review' ? row?.commitsSinceReview?.map(commit => commit.sha) : []);
   const leaves = (event: PullEvent) => event.kind === 'group' && event.activities[0].eventType === 'committed'
     && event.activities.every(({ payload }) => payload.commitSha !== null && since.has(payload.commitSha));
-  // A thread's Reply opens its desk at its end. The one the card's own answer is for needs no buttons of its own.
-  const desk: ThreadDesks = to => ({ onOpen: to.remoteId === answering?.remoteId ? undefined : how => openDesk(to, how),
-    slot: deskStart !== null && threadStart(to) === deskStart ? <DeskSlot /> : null });
+  // Try again repeats the card's own action, never a thread's: that one still has its words and its button.
+  const threadFailed = threads.some(each => ['reply', 'resolve'].some(part => onPart(card.key, subject)(`${part}:${threadStart(each)}`).phase === 'failed'));
+  // A thread's Reply opens its desk at its end. The one the card's own answer is for needs no Reply of its own.
+  const desk: ThreadDesks = to => {
+    const start = threadStart(to);
+    return { onOpen: to.remoteId === answering?.remoteId ? undefined : next => openDesk(to, next), slot: start !== null && start === deskStart ? <DeskSlot /> : null,
+      resolve: start === null || repo === null || number === null ? null : <ResolveThread resolved={to.payload.resolved} held={onPart(card.key, subject)(`resolve:${start}`)} onResolve={async () => {
+        await window.bridge.setReviewThreadResolved(repo, number, start, !to.payload.resolved, route);
+        await window.bridge.refreshAllPullRequestDetailByRef(repo, number, route).catch((): null => null);
+        reread();
+      }} /> };
+  };
   const field = card.fyi || editingReply || prepared !== null ? null
     : fixFirst ? `Anything ${number === null ? 'its' : `#${number}’s`} task should know? (optional)`
       : step.reviews && !step.opensReview ? item.action === 're_review' ? 'Anything to check this time? (optional)' : 'What should the review look at? (optional)'
@@ -1691,9 +1706,9 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
           <Primary size={14} aria-hidden="true" />{step.label}
         </Button>
       )}
-      {!editingReply && draft !== null && answering !== null && replyTo !== null && (
-        <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Read the whole thread, change your reply, and talk about it privately"
-          onClick={openThread}>
+      {!talkingOver && draft !== null && answering !== null && replyTo !== null && (
+        <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Ask an agent about this thread. Nothing is posted."
+          onClick={() => openDesk(answering, 'ask')}>
           <MessagesSquare size={14} aria-hidden="true" />Talk it over
         </Button>
       )}
@@ -1743,11 +1758,10 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
             <CoversLine decision={card.merged} />
             {fixFirst && <OpenQuestion decision={card.merged} picked={picked} disabled={busy} onPick={setPicked} />}
             {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
-            {/* What Send reply posts sits in the field, over the buttons. An open desk on the same thread holds these words already. */}
-            {draft !== null && !editingReply && (
-              <AnswerField value={reply} label="Your reply; it posts only when you send it" disabled={busy}
-                drafted={by === YOU ? undefined : by === AI_DRAFT ? 'Drafted' : whoseWords(by)}
-                onChange={text => keepWords(replyKey, withWording(words, { by: YOU, text }, null))} />
+            {/* What Send reply posts sits over the buttons. */}
+            {draft !== null && (
+              <ReplyBox label="Your reply; it posts only when you send it" placeholder="Your reply…" target={item.target} words={words} onWords={next => keepWords(replyKey, next)}
+                busy={busy} inputRef={ownReply} onSubmit={sendReply} />
             )}
             {field !== null && <AnswerField value={typed} label={field} placeholder={field} maxLength={4000} disabled={busy} onChange={setTyped}
               onEnter={fixFirst ? fix : primary} />}
@@ -1761,23 +1775,19 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
     <div ref={sheet} className={`upfront-pick is-sheet is-request${step.working ? ' is-working' : ''}${ask.active ? ' is-asking' : ''}`} role="group" aria-label={item.title}>
       {step.dialog}
       {deskThread !== null && deskStart !== null && (
-        <ThreadDesk key={askId} id={askId ?? ''} target={item.target} source={aboutItem(item, key).label} tip={key} onOpen={open} thread={deskThread} head={head}
+        <ThreadDesk key={askId} id={askId ?? ''} target={item.target} tip={key} thread={deskThread} head={head}
           answered={ownWords ? answered : answeredIn(deskThread, viewer?.login)}
           mine={card.group === 'work' || row != null && viewer !== null && row.author?.toLowerCase() === viewer.login.toLowerCase()}
+          how={talkingOver ? 'ask' : how} onHow={next => { if (talkingOver) caretAtEnd(ownReply); else setHow(next); }}
           words={ownWords ? words : deskWords} onWords={next => keepWords(deskKey, next)}
-          send={{ title: `Post your reply in its review thread on ${key}, after 5 seconds with Undo`, run: ownWords ? sendReply : () => replyInThread(deskThread, deskStart) }}
-          resolving={onPart(card.key, subject)(`resolve:${deskStart}`)} onResolve={async () => {
-            if (repo === null || number === null) return;
-            await window.bridge.setReviewThreadResolved(repo, number, deskStart, !deskThread.payload.resolved, route);
-            await window.bridge.refreshAllPullRequestDetailByRef(repo, number, route).catch((): null => null);
-            reread();
-          }} />
+          send={{ title: `Post your reply in its review thread on ${key}, after 5 seconds with Undo`, run: ownWords ? sendReply : () => replyInThread(deskThread, deskStart),
+            held: onPart(card.key, subject)(`reply:${deskStart}`) }} />
       )}
       <DecisionHead mark={mark.icon} kind={mark.label} yours={card.group === 'work' && item.target.kind === 'PULL'} title={item.title} tip={key}
         open={{ label: number === null ? 'Open it here' : `Open #${number}`, run: open }} side={ask.back}
         facts={<><ItemFacts target={item.target} text={key} author={item.author} viewer={viewer?.login} />{card.entry.chore && <ChoreMark action={item.action} />}</>}
         ask={{ icon: kind.icon, tone: kind.tone, text: happening }} needs={card.fyi || !read?.why ? undefined : read.why} people={people} />
-      {failed !== undefined && <FailTile why={failed} onRetry={prepared?.run ?? (fixFirst ? fix : primary)} />}
+      {failed !== undefined && <FailTile why={failed} onRetry={threadFailed ? undefined : prepared?.run ?? (fixFirst ? fix : primary)} />}
       <div className="upfront-pick__main">
         {about !== '' && about !== happening && <AiSummary>{named(about)}</AiSummary>}
         {item.target.kind === 'JIRA' && <TicketFolds item={item.ref} target={item.target} />}

@@ -227,7 +227,8 @@ function unanswered(talk: readonly TaskDiscussionDto[]) {
   }).at(-1) ?? null;
 }
 
-export function FixWithAgent({ fix, comment, workspaceId, disabledReason }: {
+export function FixWithAgent({ icon, fix, comment, workspaceId, disabledReason }: {
+  icon?: ReactNode;
   fix: NonNullable<PrivateThreadSource['fix']>;
   comment: FixableComment;
   workspaceId?: string;
@@ -258,7 +259,7 @@ export function FixWithAgent({ fix, comment, workspaceId, disabledReason }: {
     <button type="button" className="pr-ask-agent" disabled={state !== 'idle' || disabledReason !== null}
       title={disabledReason ?? (state === 'sent' ? 'Sent to this task’s agent' : 'The development task’s agent checks the comment and fixes it in a new turn.')}
       onClick={() => { void send(); }}>
-      {state === 'sending' ? 'Sending…' : state === 'starting' ? 'Starting task…' : state === 'sent' ? 'Sent to agent' : 'Fix with agent'}
+      {icon}{state === 'sending' ? 'Sending…' : state === 'starting' ? 'Starting task…' : state === 'sent' ? 'Sent to agent' : 'Fix with agent'}
     </button>
     {state === 'choosing' && workspaceId !== undefined && <StartFixDialog workspaceId={workspaceId} author={comment.author}
       onConfirm={launch => { void send(launch); }} onCancel={() => setState('idle')} />}

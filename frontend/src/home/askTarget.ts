@@ -15,14 +15,12 @@ import { useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
 import type { TalkOfferDto } from '../agents/discussions/contracts';
 import type { Answerer, CardAgent } from './askInCard';
 
-/** What Home's composer asks about: the card on screen, or a comment of it. */
+/** What Home's composer asks about: the card on screen. */
 export type AskTarget = {
-  /** The card or the comment, which its unsent words are kept under. */
+  /** The card, which its unsent words are kept under. */
   id: string;
   /** What the About tag names, and in full. */
   about: { label: string; tip: string };
-  /** The comment of the card it asks about, which is open in the window. Its talk is private, and nothing else can be started from it. */
-  comment?: { label: string };
   /** Who answers unless one of the agents is picked or named first. */
   answerer: Answerer;
   agents: CardAgent[];
@@ -46,11 +44,9 @@ export type AskDraft = { text: string; line: string; to: CardAgent['mention'] | 
 
 const EMPTY: AskDraft = { text: '', line: '', to: null, alone: false };
 
-// A comment being asked about comes before its card, which is there again once the comment is not.
-const targets: { card: AskTarget | null; comment: AskTarget | null } = { card: null, comment: null };
-/** Where Home shows an open comment in place of its cards; whoever has the place draws it there. */
-export type ShownPart = 'comment';
-const places: Record<ShownPart, HTMLElement | null> = { comment: null };
+let target: AskTarget | null = null;
+/** The end of the open thread, where its desk draws. */
+let deskPlace: HTMLElement | null = null;
 const drafts = new Map<string, AskDraft>();
 const listeners = new Set<() => void>();
 
@@ -65,28 +61,23 @@ function subscribe(listener: () => void): () => void {
  * Makes this what the composer asks about for as long as it is on screen. Only the composer draws again, so a card may pass what it has
  * at every draw.
  */
-export function useAskTarget(next: AskTarget | null, kind: 'card' | 'comment' = 'card'): void {
+export function useAskTarget(next: AskTarget | null): void {
   const id = next?.id;
   useLayoutEffect(() => id === undefined ? undefined : () => {
-    if (targets[kind]?.id !== id) return;
-    targets[kind] = null;
+    if (target?.id !== id) return;
+    target = null;
     changed();
-  }, [id, kind]);
+  }, [id]);
   useLayoutEffect(() => {
     if (next === null) return;
-    targets[kind] = next;
+    target = next;
     changed();
   });
 }
 
-const shownTarget = (): AskTarget | null => targets.comment ?? targets.card;
+const shownTarget = (): AskTarget | null => target;
 
 export const useShownTarget = (): AskTarget | null => useSyncExternalStore(subscribe, shownTarget, shownTarget);
-
-const openComment = (): string | null => targets.comment?.id ?? null;
-
-/** The comment that is open, for as long as its card has it. */
-export const useOpenComment = (): string | null => useSyncExternalStore(subscribe, openComment, openComment);
 
 export const askDraft = (id: string): AskDraft => drafts.get(id) ?? EMPTY;
 
@@ -110,11 +101,9 @@ export function focusComposer(): void {
   window.setTimeout(() => document.querySelector<HTMLTextAreaElement>('.assistant-home textarea')?.focus());
 }
 
-const shower = (part: ShownPart) => (element: HTMLElement | null): void => {
-  places[part] = element;
+export const showThreadDesk = (element: HTMLElement | null): void => {
+  deskPlace = element;
   changed();
 };
 
-export const showCommentIn = shower('comment');
-
-export const useShownPlace = (part: ShownPart): HTMLElement | null => useSyncExternalStore(subscribe, () => places[part], () => null);
+export const useDeskPlace = (): HTMLElement | null => useSyncExternalStore(subscribe, () => deskPlace, () => null);
