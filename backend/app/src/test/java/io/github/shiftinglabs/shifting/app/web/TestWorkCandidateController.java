@@ -30,19 +30,29 @@ import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.hosting.HostingProvider;
+import io.github.shiftinglabs.shifting.support.JsonContracts;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockMakers;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup;
@@ -69,6 +79,36 @@ class TestWorkCandidateController
         mvc.perform(get("/api/work-items/link-candidates").param("q", "retry"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].key").value("owner/repository#30702"));
+    }
+
+    @Test
+    void draftsWithTheFilesOfItsMessagesAndStops()
+            throws Exception
+    {
+        WorkDrafts drafts = mock(WorkDrafts.class);
+        when(drafts.answerWork(any(WorkDrafts.Request.class))).thenReturn(new WorkDrafts.Reply("What happens now?", Optional.empty(), false,
+                Optional.of(WorkDrafts.Destination.ISSUE), ImmutableList.of("owner/repository")));
+        MockMvc mvc = standaloneSetup(new WorkCandidateController(mock(GoalReferenceReader.class), mock(WorkItemCloser.class), mock(WorkItemCatalog.class), drafts,
+                mock(IssueDevelopmentService.class))).setMessageConverters(new MappingJackson2HttpMessageConverter(JsonContracts.mapper())).build();
+        String request = "{\"key\": \"page\", \"destination\": \"LOCAL\", \"repository\": \"owner/console\", \"messages\": [{\"role\": \"USER\", \"text\": \"It crashes\"}]}";
+
+        mvc.perform(multipart("/api/work-items/draft").file(new MockMultipartFile("request", "", "application/json", request.getBytes(UTF_8)))
+                        .file(new MockMultipartFile("added", "", "application/json", "[{\"message\": 0, \"title\": \"crash log.txt\", \"picture\": null}]".getBytes(UTF_8)))
+                        .file(new MockMultipartFile("files", "crash-log.txt", null, "boom".getBytes(UTF_8))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.destination").value("ISSUE"))
+                .andExpect(jsonPath("$.repositories[0]").value("owner/repository"));
+        mvc.perform(post("/api/work-items/draft/stop").contentType("application/json").content("{\"key\": \"page\"}")).andExpect(status().isNoContent());
+
+        ArgumentCaptor<WorkDrafts.Request> asked = ArgumentCaptor.captor();
+        verify(drafts).answerWork(asked.capture());
+        assertThat(asked.getValue().workspaceId()).isEmpty();
+        assertThat(asked.getValue().repository()).contains("owner/console");
+        assertThat(asked.getValue().files()).singleElement().satisfies(file -> {
+            assertThat(file.title()).isEqualTo("crash log.txt");
+            assertThat(file.bytes()).isEqualTo("boom".getBytes(UTF_8));
+        });
+        verify(drafts).stop("page");
     }
 
     @Test

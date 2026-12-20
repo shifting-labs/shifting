@@ -24,7 +24,7 @@ beforeAll(async () => {
 }, deadline(30_000));
 afterAll(() => fixture?.dispose());
 
-it('lists every source under one row of tabs and creates local work, issues and drafts', async () => {
+it('lists every source under one row of tabs and creates local work and issues', async () => {
   expect(await fixture.run()).toEqual({ sources: 4, publications: 2, count: 5 });
 }, deadline(30_000));
 
@@ -34,6 +34,7 @@ it.each([
   ['marks local Epics, assigns work and preserves their identity through publication', 'localEpic'],
   ['scrolls expanded local Epic suggestions in the detail pane, modal and full screen', 'localEpicScrolling'],
   ['links local, GitHub and Jira context without changing ownership, Epic membership or blockers', 'contextLinks'],
+  ['talks an issue through with the agent, and creates it only once the user confirms the draft', 'agentIssue'],
   ['pages every watched repository\'s open issues on Home and shows no Jira without an account', 'homeIssues'],
 ])('%s', async (_name, scenario) => {
   expect(await fixture.run<boolean>({

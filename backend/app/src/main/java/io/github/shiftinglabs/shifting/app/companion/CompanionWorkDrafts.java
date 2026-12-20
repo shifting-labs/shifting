@@ -113,7 +113,7 @@ public class CompanionWorkDrafts
     private void answer(String id, Destination destination, List<Message> messages)
     {
         try {
-            Reply reply = drafts.answerWork(Optional.empty(), destination, messages);
+            Reply reply = drafts.answerWork(destination, messages);
             List<Message> answered = ImmutableList.<Message>builder().addAll(messages).add(new Message(Role.AGENT, reply.message(), reply.draft())).build();
             settle(id, current -> new Conversation(current.destination(), answered, State.READY, reply.draft().or(current::draft), Optional.empty(), Optional.empty(),
                     clock.instant()));

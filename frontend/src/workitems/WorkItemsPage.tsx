@@ -17,12 +17,11 @@ import { Button } from '@shifting/ui/slate';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, CircleDot, Layers, LockKeyhole, Plus, RefreshCw, Search, SlidersHorizontal, Sparkle, X } from 'lucide-react';
+import { ChevronDown, CircleDot, Layers, LockKeyhole, Plus, RefreshCw, Search, SlidersHorizontal, Sparkle, SquarePen, X } from 'lucide-react';
 import Avatar from '../Avatar';
 import { SourceIcon } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
 import { anyJiraConnected } from '../jira/contracts';
-import Composer from '../Composer';
 import { useAgentAvailability } from '../agents/availability';
 import { issueAttentionKey } from '../home/attention';
 import { recordAttentionAction } from '../home/useAttentionVisit';
@@ -34,12 +33,14 @@ import { cardsOf, ISSUE_PAGE, nearListEnd, useIssuePages, type IssueSource } fro
 import { KIND_LABELS } from './model';
 import { workspaceAgentTaskRoute, workspaceRoute } from '../workspaces/model';
 import WorkspaceIssuesScreen, { IssueStartDialog } from '../workspaces/WorkspaceIssuesScreen';
+import CreateEpicDialog from '../workspaces/CreateEpicDialog';
 import { IssueDevelopmentActions, IssueRow, ListCard } from '../workspaces/IssueRow';
 import { notifyIssueDevelopmentChanged } from '../workspaces/issueDevelopment';
 import { useUnmarkEpic } from '../workspaces/useUnmarkEpic';
 import { numberedKey, openGoalItem } from './open';
 import { LocalWorkItems } from './WorkItemsScreen';
-import NewWork, { type Destination } from './NewWork';
+import NewWork from './NewWork';
+import { draftName, isBlank, openDraft, placeIn, repositoryOf, useWorkDrafts, type Destination, type NewWorkDraft } from './workDrafts';
 import '../css/issues.css';
 import '../css/pulls.css';
 import './work-items-page.css';
@@ -48,7 +49,7 @@ type Tab = 'ALL' | 'LOCAL' | 'GITHUB' | 'GITLAB' | 'JIRA';
 type Group = 'open' | 'done' | 'closed';
 /** What the detail pane shows: work, an issue, a new item's form, or the agent drafting one from words. */
 type Pane = { kind: 'row'; id: string } | { kind: 'issue'; workspaceId: string; repository: string; number: number }
-  | { kind: 'new'; destination: Destination; words?: string } | null;
+  | { kind: 'new'; id: string } | { kind: 'epic' } | null;
 /** One row of the list: work, or an open issue no work tracks yet. */
 type Entry = { kind: 'work'; row: UnifiedWorkItem; updatedAt: string } | { kind: 'issue'; issue: IssueCard; updatedAt: string };
 
@@ -80,7 +81,6 @@ const where = (row: UnifiedWorkItem) => (row.repositories ?? []).length === 0 ? 
 const STATES: Record<WorkItemDto['state'], string> = { PLANNED: 'Planned', WORKING: 'In progress', DONE: 'Done', DROPPED: 'Closed' };
 const keyOf = (row: UnifiedWorkItem) => row.reference?.kind === 'ISSUE' ? `${row.reference.key.slice(0, row.reference.key.lastIndexOf('#'))}${row.reference.label}`
   : row.reference?.label ?? 'Local';
-const repoOf = (workspace: WorkspaceDto) => `${workspace.monitoredOwner}/${workspace.monitoredRepo}`;
 
 /** The same native choices sit inline or in the compact Filters popover. */
 function FilterChip({ name, value, options, onChange }: { name: string; value: string; options: [string, string][]; onChange: (value: string) => void }) {
@@ -134,8 +134,9 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
     setMenu(false);
     if (event.type === 'keydown') newButton.current?.focus();
   }, true, menu);
-  const [words, setWords] = useState('');
-  const [destination, setDestination] = useState<Destination>('LOCAL');
+  const allDrafts = useWorkDrafts();
+  const drafts = allDrafts.filter(draft => draft.scope === (workspace?.id ?? null));
+  const openedDraft = pane?.kind === 'new' ? drafts.find(draft => draft.id === pane.id) ?? null : null;
   const [error, setError] = useState<string | null>(null);
   const [jiraConnected, setJiraConnected] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -145,8 +146,6 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
   const [changingEpic, setChangingEpic] = useState(false);
   const [metadata, setMetadata] = useState<Record<string, { labels: Record<string, string>; people: string[] }>>({});
   const askedMetadata = useRef(new Set<string>());
-  const composer = useRef<HTMLTextAreaElement>(null);
-  const focusComposer = useRef(false);
   const availability = useAgentAvailability(workspace?.id);
   const unmarkEpic = useUnmarkEpic();
   // A repository's own open issues can run to thousands; they come in pages, so this list holds the work and what it tracks.
@@ -172,8 +171,9 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
       setTabState(routeTab(workspace));
       const search = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
       const work = search.get('work');
-      if (search.get('new') === 'issue') setPane({ kind: 'new', destination: workspace.hostingServer.provider });
-      else if (work === 'new') setPane({ kind: 'new', destination: 'LOCAL' });
+      const byHand = (destination: Destination) => setPane({ kind: 'new', id: openDraft({ scope: workspace.id, byHand: true, destination, owner: workspace.id }) });
+      if (search.get('new') === 'issue') byHand(workspace.hostingServer.provider);
+      else if (work === 'new') byHand('LOCAL');
       else if (work) setPane({ kind: 'row', id: work });
     };
     read();
@@ -181,7 +181,7 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
     return () => window.removeEventListener('hashchange', read);
   }, [workspace]);
   useEffect(() => {
-    if (workspace !== null && issueNumber !== null) setPane({ kind: 'issue', workspaceId: workspace.id, repository: repoOf(workspace), number: issueNumber });
+    if (workspace !== null && issueNumber !== null) setPane({ kind: 'issue', workspaceId: workspace.id, repository: repositoryOf(workspace), number: issueNumber });
   }, [workspace, issueNumber]);
   const setTab = (value: Tab) => {
     if (workspace === null) { setTabState(value); return; }
@@ -191,7 +191,7 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
 
   const providers = useMemo(() => [...new Set(workspaces.map(value => value.hostingServer.provider))].sort(), [workspaces]);
   // On Home one repository reads that workspace's own issues; otherwise each provider pages every watched repository it hosts.
-  const watching = workspace ?? workspaces.find(value => repoOf(value).toLowerCase() === repository) ?? null;
+  const watching = workspace ?? workspaces.find(value => repositoryOf(value).toLowerCase() === repository) ?? null;
   const sources = useMemo((): IssueSource[] => watching !== null
     ? [{ provider: watching.hostingServer.provider, read: (page, filter) => window.bridge.fetchWorkspaceIssues(watching.id, page, ISSUE_PAGE, filter).then(found => cardsOf(watching.id, found)) }]
     : providers.map(provider => ({ provider, read: (page, filter) => window.bridge.listEveryIssue(provider, page, ISSUE_PAGE, filter) })), [watching, providers]);
@@ -242,17 +242,15 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
     ...(jiraConnected || tab === 'JIRA' ? [['JIRA', 'Jira'] as [Tab, string]] : [])];
   // In a workspace the Jira tab is its own page, which counts and pages its tickets itself.
   const own = tab === 'JIRA' && jira !== undefined ? jira : null;
-  useEffect(() => {
-    if (!focusComposer.current || own !== null) return;
-    focusComposer.current = false;
-    composer.current?.focus();
-  }, [own, menu]);
   const text = query.trim().toLowerCase();
   const filterCount = [label, assignee, epic, kind, repository].filter(Boolean).length;
   const filtering = text !== '' || filterCount > 0;
   // Issues are open, carry no kind or Epic, and come filtered by the backend; work carries no label or assignee.
   const issuesShown = group === 'open' && kind === '' && epic === '';
   const workShown = label === '' && assignee === '';
+  const listedDrafts = drafts.filter(draft => !isBlank(draft));
+  // A failed post leaves its local record, which shows as the draft it belongs to until that is created or dropped.
+  const savedByDrafts = new Set(drafts.map(draft => draft.saved?.id));
   const tracked = new Set((rows ?? []).map(row => row.reference?.key.toLowerCase()));
   const isTracked = (issue: IssueCard) => tracked.has(`${issue.repository}#${issue.number}`.toLowerCase());
   const issuesOf = (value: Tab): IssueCard[] => !issuesShown ? [] : Object.entries(pages)
@@ -261,7 +259,7 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
   const workOf = (value: Tab) => !workShown ? [] : (rows ?? []).filter(row => `${row.title} ${keyOf(row)} ${(row.repositories ?? []).join(' ')}`.toLowerCase().includes(text)
     && (epic === '' || row.work?.epicId === epic) && (kind === '' || row.work?.kind === kind)
     && (repository === '' || (row.repositories ?? []).includes(repository))
-    && groupOf(row) === group && (value === 'ALL' || tabOf(row) === value));
+    && groupOf(row) === group && (value === 'ALL' || tabOf(row) === value) && !savedByDrafts.has(row.id));
   const entriesOf = (value: Tab): Entry[] => [...workOf(value).map(row => ({ kind: 'work' as const, row, updatedAt: row.updatedAt })),
     ...issuesOf(value).map(issue => ({ kind: 'issue' as const, issue, updatedAt: issue.updatedAt }))]
     .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
@@ -277,18 +275,23 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
   const syncedAt = Object.values(pages).map(page => page?.syncedAt).filter((at): at is string => typeof at === 'string')
     .sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null;
   const epics = (rows ?? []).filter(row => row.work?.isEpic || row.reference !== null && (rows ?? []).some(other => other.work?.epicId === row.id));
-  const repositories = [...new Set((rows ?? []).flatMap(row => row.repositories ?? []).concat(workspaces.map(value => repoOf(value).toLowerCase())))].sort();
+  const repositories = [...new Set((rows ?? []).flatMap(row => row.repositories ?? []).concat(workspaces.map(value => repositoryOf(value).toLowerCase())))].sort();
   const shownMetadata = shownWorkspaces.split(',').map(id => metadata[id]).filter(found => found !== undefined);
   const labels = [...new Set([...shownMetadata.flatMap(found => Object.keys(found.labels)), ...(label ? [label] : [])])].sort((a, b) => a.localeCompare(b));
   const people = [...new Set([...shownMetadata.flatMap(found => found.people), ...(assignee ? [assignee] : [])])].sort((a, b) => a.localeCompare(b));
+  const epicHome = workspace?.id ?? workspaces[0]?.id;
   const selectedRow = pane?.kind === 'row' ? (rows ?? []).find(row => row.id === pane.id) ?? null : null;
   const ownerOf = workspaces.find(value => value.id === selectedRow?.work?.workspaceId) ?? null;
-  const create = (value: Destination, from?: string) => {
-    // The workspace's dedicated Jira view has neither the shared composer nor the creation pane.
+  const create = (pane: Pane) => {
+    // The workspace's dedicated Jira view has no creation pane.
     if (own !== null) setTab('ALL');
-    setPane({ kind: 'new', destination: value, ...(from ? { words: from } : {}) });
+    setPane(pane);
     setMenu(false);
   };
+  const start = (destination: Destination, byHand: boolean) => create({ kind: 'new', id: openDraft({ scope: workspace?.id ?? null, byHand,
+    ...placeIn(destination, watching?.id ?? workspaces[0]?.id ?? '', workspaces) }) });
+  // The agent starts from the tab on screen, and moves the work where the user's words put it.
+  const askAgentToDraft = () => start(tab === 'ALL' ? watching?.hostingServer.provider ?? providers[0] ?? 'LOCAL' : tab, false);
   const clear = () => {
     setQuery(''); setLabel(''); setAssignee(''); setEpic(''); setKind(''); setRepository('');
     search.current?.focus();
@@ -350,18 +353,14 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
             const next = event.key === 'Home' ? 0 : event.key === 'End' ? choices.length - 1 : current + (event.key === 'ArrowDown' ? 1 : -1);
             choices[(next + choices.length) % choices.length].focus();
           }}>
-            <button type="button" role="menuitem" autoFocus onClick={() => {
-              focusComposer.current = true;
-              setMenu(false);
-              if (tab !== 'LOCAL' && tab !== 'ALL') setTab('ALL');
-            }}>
+            <button type="button" role="menuitem" autoFocus onClick={askAgentToDraft}>
               <Sparkle size={16} aria-hidden="true" className="wi-ai" />Draft with agent</button>
             <hr />
-            {providers.map(value => <button key={value} type="button" role="menuitem" onClick={() => create(value === 'GITLAB' ? 'GITLAB' : 'GITHUB')}>
-              <SourceIcon source="issue" size={16} />{PROVIDER[value]} issue{workspace && <small>{repoOf(workspace)}</small>}</button>)}
-            {jiraConnected && <button type="button" role="menuitem" onClick={() => create('JIRA')}><SourceIcon source="jira" size={16} />Jira ticket</button>}
-            <button type="button" role="menuitem" onClick={() => create('LOCAL')}><LockKeyhole size={16} aria-hidden="true" />Local work item</button>
-            <button type="button" role="menuitem" onClick={() => create('EPIC')}><Layers size={16} aria-hidden="true" />Epic<small>Local</small></button>
+            {providers.map(value => <button key={value} type="button" role="menuitem" onClick={() => start(value, true)}>
+              <SourceIcon source="issue" size={16} />{PROVIDER[value]} issue{workspace && <small>{repositoryOf(workspace)}</small>}</button>)}
+            {jiraConnected && <button type="button" role="menuitem" onClick={() => start('JIRA', true)}><SourceIcon source="jira" size={16} />Jira ticket</button>}
+            <button type="button" role="menuitem" onClick={() => start('LOCAL', true)}><LockKeyhole size={16} aria-hidden="true" />Local work item</button>
+            <button type="button" role="menuitem" onClick={() => create({ kind: 'epic' })}><Layers size={16} aria-hidden="true" />Epic<small>Local</small></button>
           </div>}
         </div>
       </div>
@@ -398,6 +397,8 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
                 : tab === 'GITHUB' || tab === 'GITLAB' ? 'No open issues.' : tab === 'JIRA' ? 'No open Jira tickets.' : 'No open work items.'}</span>
             {filtering && pane?.kind !== 'new' && <Button type="button" size="sm" variant="outline" onClick={clear}>Clear filters</Button>}
           </div>}
+          {listedDrafts.map(draft => <DraftRow key={draft.id} draft={draft} repository={workspaces.filter(value => value.id === draft.owner).map(repositoryOf)[0]}
+            selected={openedDraft?.id === draft.id} onPick={() => setPane({ kind: 'new', id: draft.id })} />)}
           {visible.map(entry => entry.kind === 'issue'
             ? <IssueRow key={`${entry.issue.workspaceId}:${entry.issue.id}`} issue={entry.issue} repository={entry.issue.repository}
               labelColors={metadata[entry.issue.workspaceId]?.labels ?? {}} labelFilter={label} onFilterLabel={value => setLabel(current => current === value ? '' : value)}
@@ -410,22 +411,15 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
               onPick={() => openRow(entry.row)} />)}
           {moreIn.length > 0 && <button type="button" className="issues-load-more" onClick={() => moreIn.forEach(loadMore)}>Load more issues</button>}
         </div>
-        <div className="wi-composer">
-          <Composer variant="fat" inputRef={composer} aria-label="Describe the work" placeholder="Describe the work…"
-            value={words} onChange={event => setWords(event.target.value)} submitEnabled={words.trim() !== ''} submitLabel="Draft work item" submitTitle="Draft work item (Enter)"
-            onSubmit={() => { create(destination, words.trim()); setWords(''); }}
-            under={<select className="agt-compose__chip" aria-label="Create in" value={destination} onChange={event => setDestination(event.target.value as Destination)}>
-              <option value="LOCAL">Local work item</option>
-              {providers.map(value => <option key={value} value={value}>{PROVIDER[value]} issue</option>)}
-              {jiraConnected && <option value="JIRA">Jira ticket</option>}
-            </select>} />
-        </div>
       </section>
-      {(pane !== null || visible.length > 0) && <section className="wi-detail" aria-label="Work item details">
-        {pane?.kind === 'new'
-          ? <NewWork key={`${pane.destination}:${pane.words ?? ''}`} destination={pane.destination} words={pane.words} workspace={workspace} workspaces={workspaces}
-            epics={epics} jiraConnected={jiraConnected} onClose={() => { setPane(null); newButton.current?.focus(); }}
-            onCreated={async id => { await reload(); setPane({ kind: 'row', id }); }} />
+      {(pane !== null && pane.kind !== 'epic' || visible.length > 0) && <section className="wi-detail" aria-label="Work item details">
+        {openedDraft !== null
+          ? <NewWork key={openedDraft.id} draft={openedDraft} workspaces={workspaces} epics={epics} jiraConnected={jiraConnected} onBack={() => setPane(null)}
+            onClose={kept => { setPane(kept === null ? null : { kind: 'row', id: kept }); newButton.current?.focus(); }}
+            onCreated={async id => {
+              await reload();
+              setPane(now => now?.kind === 'new' && now.id === openedDraft.id ? { kind: 'row', id } : now);
+            }} />
           : pane?.kind === 'issue'
             ? <WorkspaceIssuesScreen key={`${pane.workspaceId}#${pane.number}`} workspaceId={pane.workspaceId} repository={pane.repository} initialIssueNumber={pane.number}
               onChanged={() => { void reread(); }} synced={syncs}
@@ -435,9 +429,20 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
               : <p className="wi-empty">No work item selected.</p>}
       </section>}
     </div>}
+    {pane?.kind === 'epic' && epicHome !== undefined && <CreateEpicDialog workspaceId={epicHome} marked={new Set(epics.map(row => row.id))} jiraConnected={jiraConnected}
+      onClose={() => { setPane(null); newButton.current?.focus(); }}
+      onCreated={created => { void reload().then(() => setPane(created.kind === 'local' ? { kind: 'row', id: created.itemId } : null), () => {}); }} />}
     {starting && <IssueStartDialog workspaceId={starting.workspaceId} repository={starting.repository} number={starting.number} title={starting.title} onCancel={() => setStarting(null)} />}
     {unmarkEpic.dialog}
   </div>;
+}
+
+/** New work not created yet, over the list until it is. */
+function DraftRow({ draft, repository, selected, onPick }: { draft: NewWorkDraft; repository: string | undefined; selected: boolean; onPick: () => void }) {
+  const name = draftName(draft);
+  return <ListCard selected={selected} onPick={onPick} openLabel={`Open the draft ${name}`} tone="quiet" state={<SquarePen size={16} />} title={name}
+    meta={<>{repository !== undefined && <><Avatar login={repository.split('/')[0]} size={16} /><span className="pull-row__meta-name" title={repository}>{repository}</span><span>·</span></>}
+      <span>{draft.answering !== null ? 'Agent is writing' : 'Draft'}</span></>} />;
 }
 
 /** Work drawn with the issue card's frame: its icon, title and key, where it lives, its state and its linked progress. */

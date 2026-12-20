@@ -38,8 +38,10 @@ const picture = ({ id, name, mediaType, bytes }: AgentDraftAttachmentDto): Messa
   ({ id, title: name, detail: fileSize(bytes.length), picture: true, url: URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: mediaType })) });
 
 /** Adds files to the words of a composer that asks the Assistant, with its + or ⌘U, or a picture by pasting it; their chips go over the words. */
-export function useMessageFiles({ files, change, inputRef }: {
+export function useMessageFiles({ files, kept = 0, change, inputRef }: {
   files: readonly MessageFile[];
+  /** How many go along from earlier messages. */
+  kept?: number;
   change: (update: (now: readonly MessageFile[]) => readonly MessageFile[]) => void;
   inputRef: RefObject<HTMLTextAreaElement | null>;
 }) {
@@ -48,7 +50,7 @@ export function useMessageFiles({ files, change, inputRef }: {
     setError(null);
     try {
       const added = await read();
-      if (files.length + added.length > MAX_FILES) {
+      if (kept + files.length + added.length > MAX_FILES) {
         dropFiles(added);
         setError(`Add up to ${MAX_FILES} files`);
       }

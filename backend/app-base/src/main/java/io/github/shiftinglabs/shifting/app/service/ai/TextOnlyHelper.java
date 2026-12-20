@@ -13,19 +13,25 @@
  */
 package io.github.shiftinglabs.shifting.app.service.ai;
 
+import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.codej.Access;
 import io.github.shiftinglabs.codej.SessionOptions;
+import io.github.shiftinglabs.codej.Turn;
 import io.github.shiftinglabs.codej.TurnResult;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
+import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents.Picture;
+import io.github.shiftinglabs.shifting.app.agent.runtime.StoppableTurn;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelSetting;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 import static com.google.common.base.Preconditions.checkState;
 import static java.util.Objects.requireNonNull;
@@ -63,7 +69,7 @@ public class TextOnlyHelper
     /** Runs a text request using the task's selected provider, model and effort, with a caller-specific runtime limit. */
     public String answer(AgentLaneId laneId, Optional<String> model, Optional<String> effort, String prompt, String managedInstructions, String failure, Duration maximumRuntime)
     {
-        return ask(laneId, model, effort, prompt, managedInstructions, failure, maximumRuntime);
+        return ask(laneId, model, effort, prompt, ImmutableList.of(), managedInstructions, failure, maximumRuntime, _ -> {});
     }
 
     /**
@@ -77,19 +83,26 @@ public class TextOnlyHelper
         return answer(new AgentLaneId(model.configId()), Optional.of(model.model()), model.effort(), prompt, managedInstructions, failure, maximumRuntime, key);
     }
 
+    /** Returns the model's final answer to {@code prompt} and the pictures beside it; another thread may stop {@code turn}, which throws here. */
+    public String answer(AgentModelSetting model, String prompt, List<Picture> pictures, String failure, Duration maximumRuntime, StoppableTurn turn)
+    {
+        return ask(new AgentLaneId(model.configId()), Optional.of(model.model()), model.effort(), prompt, pictures, "", failure, maximumRuntime, turn::started);
+    }
+
     private String answer(AgentLaneId laneId, Optional<String> model, Optional<String> effort, String prompt, String managedInstructions,
             String failure, Duration maximumRuntime, String key)
     {
         checkState(running.add(key), "An answer is already running for %s", key);
         try {
-            return ask(laneId, model, effort, prompt, managedInstructions, failure, maximumRuntime);
+            return ask(laneId, model, effort, prompt, ImmutableList.of(), managedInstructions, failure, maximumRuntime, _ -> {});
         }
         finally {
             running.remove(key);
         }
     }
 
-    private String ask(AgentLaneId laneId, Optional<String> model, Optional<String> effort, String prompt, String managedInstructions, String failure, Duration maximumRuntime)
+    private String ask(AgentLaneId laneId, Optional<String> model, Optional<String> effort, String prompt, List<Picture> pictures, String managedInstructions,
+            String failure, Duration maximumRuntime, Consumer<Turn> started)
     {
         TurnResult result;
         try {
@@ -101,7 +114,7 @@ public class TextOnlyHelper
                     options.instructions(managedInstructions);
                 }
                 return options.build();
-            }, prompt, maximumRuntime, _ -> {}).result();
+            }, prompt, pictures, maximumRuntime, started, _ -> {}).result();
         }
         catch (AgentUnavailableException unavailable) {
             throw new AgentUnavailableException(failure + ": " + unavailable.getMessage(), unavailable);

@@ -85,7 +85,7 @@ or the code editor. Finish or dismiss an open dialog before navigating.
 | **⌘,** | Settings; repository settings from a workspace |
 | **⌘J** | The Assistant's bar; press it again there to point at something on the page |
 | **⇧⌘N** | Focus or open the current workspace's task composer |
-| **⌘U** | Add files or photos to the task or Assistant message box the cursor is in |
+| **⌘U** | Add files or photos to the task, Assistant or new work message box the cursor is in |
 | **⌘\\** or **⌃⌘T** | Open tasks in the current workspace, or in every workspace outside one |
 | **⌃⌘S** | Show or hide your work list |
 
@@ -2104,9 +2104,15 @@ label, assignee, kind or Epic, and by repository on the page for every
 repository. They search every stored open issue, not only the ones on screen.
 **Sync** reads the newest issues.
 
-1. Choose **New** for a local item, an issue, a Jira ticket or an Epic. Or
-   describe the work in the box under the list: the agent drafts it, and
-   nothing is created until you choose **Create**.
+1. Choose **New → Draft with agent** and say what should change. The agent asks
+   what is missing, then shows a draft. Ask for changes, or choose **Edit** to
+   write in it yourself. Nothing is created until you choose **Create issue**.
+   What it becomes and its repository are at the top: name them in your words,
+   as in “an issue for owner/name”, or pick them there. **+** adds files or
+   photos for the agent to read; they are not added to the issue. Open another
+   item and the draft waits at the top of the list until you create it, cancel
+   it or quit. To write it alone, choose an issue, a Jira ticket, a local item
+   or an Epic under **New**.
 2. Choose **Start development** on a local item, issue or Jira ticket to open
    the same **Start task** dialog as on Home. Confirm the workspace, agent,
    model, effort and automation. Choose when to finish local work or which

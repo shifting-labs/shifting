@@ -13,12 +13,17 @@
  */
 package io.github.shiftinglabs.shifting.app.service.ai;
 
+import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.codej.Access;
 import io.github.shiftinglabs.codej.AgentException;
+import io.github.shiftinglabs.codej.Input;
 import io.github.shiftinglabs.shifting.agent.core.AgentResourceService;
+import io.github.shiftinglabs.shifting.agent.core.StoredAgentAttachment;
 import io.github.shiftinglabs.shifting.agent.core.TaskResources;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
+import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents.Picture;
+import io.github.shiftinglabs.shifting.app.agent.runtime.StoppableTurn;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelSetting;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelType;
 import org.junit.jupiter.api.BeforeEach;
@@ -75,6 +80,22 @@ class TestTextOnlyHelper
                 .hasMessage("An answer is already running for exchange-1");
         agent.answering("Done");
         assertThat(answer.get(5, TimeUnit.SECONDS)).isEqualTo("Done");
+    }
+
+    @Test
+    void anAnswerSeesItsPicturesAndCanBeStopped()
+            throws Exception
+    {
+        when(resources.storeAttachment(any())).thenReturn(new StoredAgentAttachment("id", "screen.png", "image/png", 3, 1, 1, Path.of("/scratch/screen.png")));
+        StoppableTurn turn = new StoppableTurn();
+        CompletableFuture<String> answer = CompletableFuture.supplyAsync(() -> helper.answer(MODEL, "What is wrong?",
+                ImmutableList.of(new Picture("screen.png", "image/png", new byte[] {1, 2, 3})), "No answer", Duration.ofMinutes(10), turn));
+        verify(agent.session, timeout(5_000)).start(any(), any(), any());
+        assertThat(agent.input()).isEqualTo(Input.text("What is wrong?").withAttachment(Path.of("/scratch/screen.png"), "image/png"));
+
+        turn.stop();
+        assertThatThrownBy(() -> answer.get(5, TimeUnit.SECONDS)).hasMessageContaining("No answer: cancelled");
+        verify(resources).delete(any());
     }
 
     @Test

@@ -17,7 +17,7 @@ import { workspaceFixture } from '../../workspaces/fixtures/workspace';
 import { prDetail } from '../../pulls/fixtures/pullRequest';
 import { assert, changeInput, settle, until, element } from '../../fixtures/harness';
 import type { Bridge } from '../../types';
-import type { EpicRecordDto, HostingProviderName, IssueCard, WorkItemDto, UnifiedWorkItem, WorkItemContextLink } from '../contracts';
+import type { EpicRecordDto, HostingProviderName, IssueCard, WorkDraftReply, WorkDraftRequest, WorkItemDto, UnifiedWorkItem, WorkItemContextLink } from '../contracts';
 import type { JiraConnection } from '../../jira/contracts';
 import { confirmStart, startItemFixture } from '../../home/fixtures/startItem';
 import { EPIC_START, takeEpicStart, type EpicStart } from '../../workspaces/epics';
@@ -25,6 +25,7 @@ import { LocalWorkItems } from '../WorkItemsScreen';
 import WorkItemsPage from '../WorkItemsPage';
 import JiraScreen from '../../jira/JiraScreen';
 import { useTaskWorkItem, WorkItemPrompt } from '../../agents/WorkItemPrompt';
+import { uploadLine } from '../../agents/pageBlocks';
 import { ZOOM_REFERENCE, type ZoomedReference } from '../../githubReference';
 import { GOALS_CHANGED } from '../changes';
 import WorkspaceItemLayer from '../../workspaces/WorkspaceItemLayer';
@@ -296,16 +297,10 @@ export async function run() {
     setWorkItemCloseRule: async (_workspace, id, _revision, rule) => {
       closeRules.push(rule?.mode ?? 'OFF'); const item = items.find(value => value.id === id); assert(item?.work != null, 'The ruled item exists'); return item.work;
     },
-    draftWork: async (_workspace, destination) => {
-      drafts.push(destination);
-      await new Promise<void>(resolve => { pending.resolve = resolve; });
-      return { message: 'Drafted a local item. Choose Create to make it.', draft: { destination: 'LOCAL', title: 'Timestamp filter fails', description: 'Fix it.', repositories: [] } };
-    },
+    draftWork: async () => ({ message: 'What fails now?', draft: null, destination: 'LOCAL', repositories: [] }),
     listWorkspaces: async () => [workspace],
   } satisfies Partial<Bridge> });
   const closeRules: string[] = [];
-  const drafts: string[] = [];
-  const pending: { resolve?: () => void } = {};
   const host = document.createElement('main'); host.style.cssText = 'height:100vh'; document.body.append(host);
   createRoot(host).render(<WorkItemsPage workspace={workspace} jira={<JiraScreen workspace={workspace} />} />); await settle(); await settle();
   const state = async (value: string) => { const select = element<HTMLSelectElement>('[aria-label="State"]'); select.value = value; select.dispatchEvent(new Event('change', { bubbles: true })); await settle(); };
@@ -324,21 +319,24 @@ export async function run() {
   assert(document.querySelector('.jira-screen .jira-header') !== null && selectedTab() === 'Jira', 'Jira keeps the original screen under its tab');
   button('New').click(); await settle();
   button('Jira ticket').click();
-  await until(() => selectedTab() === 'All' && document.querySelector('.wi-form [role="radio"][aria-checked="true"]')?.textContent === 'Jira ticket',
-    'New on the Jira tab opens the shared form with Jira selected');
+  await until(() => selectedTab() === 'All' && document.querySelector<HTMLSelectElement>('.new-work [aria-label="Create as"]')?.value === 'JIRA',
+    'New on the Jira tab opens the new work page with Jira selected');
+  assert(document.querySelector<HTMLSelectElement>('[aria-label="Site"]')?.value === 'work/site', 'The only Jira site is taken');
+  assert(document.querySelector('.new-work .agt-compose.is-thin, .new-work .agt-compose.is-fat') === null, 'Work written by hand has no agent composer');
   button('Cancel').click(); await settle();
   assert(document.activeElement === button('New'), 'Cancel returns to the creation menu trigger');
   tab('Jira'); await settle(); await settle();
   button('New').click(); await settle();
   button('Draft with agent').click();
   await until(() => selectedTab() === 'All' && document.activeElement?.getAttribute('aria-label') === 'Describe the work',
-    'Drafting from Jira waits until the composer is visible before focusing it');
+    'Draft with agent opens its page with the caret in the composer');
   button('New').click(); await settle();
   assert(document.activeElement === button('Draft with agent'), 'New starts at the first action');
   document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
   assert(document.activeElement === button('GitHub issueexample-org/example-repo'), 'The menu supports arrow keys');
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await settle();
   assert(document.activeElement === button('New') && document.querySelector('.wi-menu') === null, 'Escape closes the menu and refocuses New');
+  button('Cancel').click(); await settle();
   window.location.hash = '#/workspaces/workspace/issues/42'; await settle(); await settle();
   assert(selectedTab() === 'GitHub', 'Direct GitHub issue links select GitHub');
   tab('Local'); await settle(); await settle();
@@ -350,13 +348,12 @@ export async function run() {
   button('New').click(); await settle();
   button('Local work item').click(); await settle();
   host.style.width = '640px'; host.style.height = '616px'; await settle();
-  assert(button('Save locally').getBoundingClientRect().bottom <= host.getBoundingClientRect().bottom
-    && element('.wi-composer').getBoundingClientRect().top >= button('Save locally').getBoundingClientRect().bottom,
-    'In a compact workspace the form actions fit above the draft composer');
+  assert(button('Save work item').getBoundingClientRect().bottom <= host.getBoundingClientRect().bottom && element<HTMLElement>('.wi-list').offsetHeight === 0,
+    'In a compact workspace the new work takes the list\'s place and its Create stays in view');
   host.style.width = ''; host.style.height = '100vh'; await settle();
-  type('.wi-form input[placeholder="What should change?"]', 'Investigate repeated refreshes');
-  type('.wi-form textarea', 'Reproduce repeated refreshes. Done when one request is active per workspace.'); await settle();
-  button('Save locally').click(); await settle(); await settle(); await settle();
+  type('.new-work [aria-label="Title"]', 'Investigate repeated refreshes');
+  type('.new-work [aria-label="Description"]', 'Reproduce repeated refreshes. Done when one request is active per workspace.'); await settle();
+  button('Save work item').click(); await settle(); await settle(); await settle();
   assert(publicationCount() === 0 && items.length === 4, 'Creation remains local and never calls publication');
   await until(() => document.querySelector('.wi-detail .pull-detail')?.textContent?.includes('one request is active per workspace') === true, 'Full context survives creation and selection');
   const savedId = items[3].id;
@@ -368,21 +365,9 @@ export async function run() {
 
   button('New').click(); await settle();
   button('GitHub issueexample-org/example-repo').click(); await settle();
-  type('.wi-form input[placeholder="What should change?"]', 'Document the refresh limit');
-  button('Create GitHub issue').click(); await settle(); await settle(); await settle();
+  type('.new-work [aria-label="Title"]', 'Document the refresh limit');
+  button('Create issue').click(); await settle(); await settle(); await settle();
   assert(publicationCount() === 2 && closeRules.length === 1 && closeRules[0] === 'ASK', 'New issue creates a real issue and asks before closing it');
-
-  element<HTMLTextAreaElement>('[aria-label="Describe the work"]');
-  type('[aria-label="Describe the work"]', 'Customers cannot filter by timestamp; track it locally');
-  element<HTMLButtonElement>('.wi-composer .agt-send').click();
-  await until(() => !!pending.resolve && !!document.querySelector('.wi-talk [role="status"]'), 'The agent is drafting');
-  assert(element('.wi-form input[placeholder="What should change?"]').matches(':disabled')
-    && button('Save locally').disabled && !button('Cancel').disabled, 'A pending draft cannot overwrite edits, and Cancel remains available');
-  pending.resolve?.();
-  await until(() => document.querySelector<HTMLInputElement>('.wi-form input[placeholder="What should change?"]')?.value === 'Timestamp filter fails',
-    'The agent drafts the form from the words');
-  assert(drafts.length === 1 && drafts[0] === 'LOCAL', 'The draft starts with the chosen destination');
-  assert(document.querySelector('.wi-talk')?.textContent?.includes('Drafted a local item') === true && publicationCount() === 2, 'Nothing is created until Create');
 
   tab('All'); await settle(); await settle();
   window.location.hash = workItemRoute(workspace.id, 'seed'); await settle(); await settle();
@@ -603,8 +588,8 @@ export async function localEpic() {
   window.dispatchEvent(new CustomEvent(GOALS_CHANGED, { detail: workspace.id })); await settle(); await settle();
   button('New').click(); await settle();
   button('Local work item').click(); await settle();
-  const epicSelect = [...document.querySelectorAll<HTMLSelectElement>('.wi-form select')].find(select => select.options[0]?.text === 'No epic');
-  assert(epicSelect !== undefined && [...epicSelect.options].some(option => option.value === epicId && option.text === parent.title), 'The creation form offers local Epics without relying on Home');
+  const epicSelect = element<HTMLSelectElement>('.new-work [aria-label="Epic"]');
+  assert([...epicSelect.options].some(option => option.value === epicId && option.text === parent.title), 'The creation form offers local Epics without relying on Home');
   button('Cancel').click(); await settle();
   window.location.hash = workItemRoute(workspace.id); await settle();
   window.location.hash = workItemRoute(workspace.id, 'parent'); await settle(); await settle();
@@ -702,7 +687,6 @@ export async function homeIssues() {
   const titles = () => rows().map(row => row.textContent ?? '');
   assert(tabs() === 'All|Local|GitHub' && counts() === 'All5|Local|GitHub4',
     `No Jira tab without an account; every stored open issue counts once, a tracked one as its work, and a zero count hides: ${tabs()} ${counts()}`);
-  assert(![...element<HTMLSelectElement>('[aria-label="Create in"]').options].some(option => option.value === 'JIRA'), 'The composer offers no Jira');
   button('New').click(); await settle();
   assert(![...document.querySelectorAll('[role="menuitem"]')].some(item => item.textContent?.includes('Jira')), 'New offers no Jira ticket');
   button('New').click(); await settle();
@@ -737,8 +721,131 @@ export async function homeIssues() {
   element<HTMLButtonElement>('[aria-label="Close Create Epic"]').click(); await settle();
   button('New').click(); await settle();
   menuItem('Local work item')?.click(); await settle(); await settle();
-  const createAs = [...document.querySelectorAll('[role="radiogroup"][aria-label="Create as"] [role="radio"]')].map(value => value.textContent).join('|');
-  assert(createAs === 'Local work item|GitHub issue', `New work offers no Jira ticket: ${createAs}`);
+  const createAs = [...element<HTMLSelectElement>('[aria-label="Create as"]').options].map(value => value.text).join('|');
+  assert(createAs === 'GitHub issue|Local work item', `New work offers no Jira ticket: ${createAs}`);
   root.unmount(); shell.remove();
   return true;
+}
+
+/** An issue talked through with the agent: where it goes follows the words, the user edits and confirms the draft, and nothing is made before that. */
+export async function agentIssue() {
+  const docs = workspaceFixture({ id: 'docs', name: 'Docs', selectedOwner: 'example-org', selectedRepo: 'docs', monitoredOwner: 'example-org', monitoredRepo: 'docs',
+    selectedRepositoryId: 2, monitoredRepositoryId: 2, hostingServer: workspace.hostingServer, localRepositoryPath: '/managed/docs' });
+  const asked: { request: WorkDraftRequest; files: { id: string; title: string; message: number }[] }[] = [];
+  const answers: { resolve: (reply: WorkDraftReply) => void }[] = [];
+  const calls: string[] = [];
+  let refuse = true;
+  let items: UnifiedWorkItem[] = [{ ...projected(local('seed', 'Improve work item context', 'Kept.')), workspaceId: workspace.id, repositories: ['example-org/example-repo'] }];
+  const keep = (work: WorkItemDto) => { items = [...items.filter(item => item.id !== work.id), { ...projected(work), workspaceId: work.workspaceId, closed: work.state === 'DROPPED' }]; return work; };
+  Object.defineProperty(window, 'bridge', { configurable: true, value: {
+    ...noIssues, ...startItemFixture(workspace.id),
+    listWorkspaces: async () => [workspace, docs],
+    listEveryWorkItem: async () => items,
+    listEveryIssue: async () => ({ issues: [], page: 0, totalIssues: 0, hasMore: false, syncedAt: null }),
+    listUnifiedWorkItems: async () => items, listWorkItemContextLinks: async () => [],
+    listWorkItems: async id => items.flatMap(item => item.work?.workspaceId === id ? [item.work] : []),
+    listJiraConnections: async () => [],
+    draftWork: (request, files) => { asked.push({ request, files }); return new Promise<WorkDraftReply>(resolve => { answers.push({ resolve }); }); },
+    stopWorkDraft: async key => { calls.push(`stop ${asked.findIndex(each => each.request.key === key)}`); },
+    pickAgentDraftAttachments: async () => ({ images: [], text: uploadLine('crash.log', { path: '.shifting-pages/crash.log', bytes: 2048 }), pageIds: ['file-1'] }),
+    discardPageTextDrafts: async ids => { calls.push(`discard ${ids.join()}`); },
+    createWorkItem: async (id, request) => { calls.push(`create ${id} ${request.title}`); return keep({ ...local(request.id, request.title, request.acceptanceCriteria), workspaceId: id }); },
+    decideWorkItem: async (id, itemId, command) => {
+      calls.push(`${command.action} ${id}`);
+      const work = items.find(item => item.id === itemId)?.work; assert(work != null, 'The decided item exists');
+      return keep({ ...work, revision: work.revision + 1, ...(command.title ? { title: command.title } : {}), ...(command.action === 'DROP' ? { state: 'DROPPED' as const } : {}) });
+    },
+    publishWorkItem: async (id, itemId) => {
+      calls.push(`publish ${id}`);
+      if (refuse) throw new Error('Issues are turned off in this repository');
+      const work = items.find(item => item.id === itemId)?.work; assert(work != null, 'The local item exists before publication');
+      return keep({ ...work, revision: work.revision + 1, links: [{ kind: 'ISSUE', key: 'example-org/example-repo#43', label: '#43', title: work.title, addedAt: now, state: 'IDLE', status: 'Open',
+        blocked: false, url: null, activity: null }] });
+    },
+    setWorkItemCloseRule: async (_id, itemId, _revision, rule) => { calls.push(`rule ${rule?.mode}`); const work = items.find(item => item.id === itemId)?.work; assert(work != null, 'The ruled item exists'); return work; },
+  } satisfies Partial<Bridge> });
+  const host = document.createElement('main'); host.style.cssText = 'height:100vh'; document.body.append(host);
+  const root = createRoot(host);
+  const field = () => element<HTMLTextAreaElement>('.new-work [aria-label="Describe the work"]');
+  const place = () => [...document.querySelectorAll<HTMLSelectElement>('.new-work__place select')].map(select => select.selectedOptions[0]?.text).join('|');
+  const say = async (words: string) => { changeInput(field(), words); await settle(); field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await settle(); };
+  const answer = async (reply: Partial<WorkDraftReply>) => { answers.at(-1)?.resolve({ message: 'Noted.', draft: null, destination: 'ISSUE', repositories: [], ...reply }); await settle(); await settle(); };
+  const row = () => document.querySelector<HTMLElement>('.wi-rows .issues-row');
+  const pick = async (label: string, value: string) => { const select = element<HTMLSelectElement>(`.new-work [aria-label="${label}"]`); select.value = value;
+    select.dispatchEvent(new Event('change', { bubbles: true })); await settle(); };
+  try {
+    root.render(<WorkItemsPage workspace={null} />); await settle(); await settle();
+    assert(document.querySelector('.wi-list textarea') === null && rows().length === 1, 'The list has no composer under it');
+    button('New').click(); await settle();
+    button('Draft with agent').click(); await settle();
+    assert(document.activeElement === field() && element('.new-work .agt-compose').classList.contains('is-fat'), 'Its page opens with the caret in the composer');
+    assert(![...element<HTMLSelectElement>('[aria-label="Create as"]').options].some(option => option.value === 'JIRA'), 'It offers no Jira without an account');
+    assert(place() === 'GitHub issue|example-org/example-repo' && rows().length === 1, `An empty draft is not listed, and it starts as an issue: ${place()}`);
+    element<HTMLButtonElement>('.new-work [aria-label="Add files or photos"]').click(); await settle();
+    await say('The guide crashes, I want an issue for docs');
+    assert(asked.length === 1 && asked[0].request.destination === 'ISSUE' && asked[0].request.repository === 'example-org/example-repo' && asked[0].request.workspaceId === null
+      && JSON.stringify(asked[0].files) === JSON.stringify([{ id: 'file-1', title: 'crash.log', message: 0 }]), `The words go with their file and the place on screen: ${JSON.stringify(asked[0])}`);
+    assert(element('.new-work .agt-user__bubble').textContent?.includes('crash.log') === true && document.querySelector('.new-work__working') !== null, 'The words and their file show while the agent works');
+    assert(row()?.textContent?.includes('Agent is writing') === true && row()?.classList.contains('is-selected') === true, 'The draft leads the list');
+    assert(getComputedStyle(element('.agt-stop-square')).backgroundColor !== 'rgba(0, 0, 0, 0)', 'Stop shows its square');
+    element<HTMLButtonElement>('[aria-label="Stop this answer"]').click(); await settle();
+    assert(calls.join() === 'stop 0' && field().value === 'The guide crashes, I want an issue for docs' && document.querySelector('.new-work .ctx-chip') !== null, 'Stop gives the words and the file back');
+    await answer({ message: 'Too late.' });
+    assert(document.querySelector('.new-work')?.textContent?.includes('Too late') === false, 'An answer that was stopped never shows');
+    await say('The guide crashes, I want an issue for docs');
+    await answer({ message: '1. What fails?\n2. Since when?', repositories: ['example-org/docs'] });
+    assert(place() === 'GitHub issue|example-org/docs', `The words move the work to their repository: ${place()}`);
+    assert(document.querySelectorAll('.new-work__answer ol li').length === 2 && document.querySelector('.new-work__draft') === null, 'Questions read as a list, with no draft yet');
+
+    await say('The search page, since Monday');
+    await answer({ message: 'I left the menu out.', repositories: ['example-org/docs'], draft: { title: 'The search page crashes', description: '### Expected\nIt opens.' } });
+    const card = () => element<HTMLElement>('.new-work__draft');
+    assert(card().querySelector('h2')?.textContent === 'The search page crashes' && card().querySelector('.markdown-body h3')?.textContent === 'Expected'
+      && card().textContent?.includes('Not on GitHub yet') === true, 'The draft reads as the issue it becomes');
+    assert(!button('Create issue').disabled && calls.every(call => !call.startsWith('create')), 'It waits for the user, and nothing is created');
+    button('Edit').click(); await settle();
+    assert(document.querySelector('.new-work__draft .comment-box') !== null, 'It is edited in the comment box');
+    type('.new-work [aria-label="Title"]', 'The search page of the guide crashes'); await settle();
+    button('Done').click(); await settle();
+    assert(document.activeElement === field(), 'Done goes back to the composer');
+    await say('Also name the browser');
+    assert(asked.at(-1)?.request.messages.at(-2)?.draft?.title === 'The search page of the guide crashes', 'The agent reads the draft as it was edited by hand');
+    assert(button('Create issue').disabled && button('Edit').disabled && card().getBoundingClientRect().bottom <= element('[aria-label="What you asked for"] .agt-user').getBoundingClientRect().top,
+      'A draft about to change stays where it is and cannot be created');
+    await answer({ message: 'Added.', repositories: ['example-org/docs'], draft: { title: 'The search page of the guide crashes', description: `### Expected\nIt opens.\n\n${'In Chrome.\n\n'.repeat(80)}` } });
+    assert([...document.querySelectorAll('.new-work__old > summary')].map(value => value.textContent).join() === 'Draft 1', 'The draft it replaces folds');
+    const flow = element<HTMLElement>('.new-work__flow');
+    assert(flow.scrollHeight > flow.clientHeight + 200 && button('Create issue').getBoundingClientRect().bottom <= flow.getBoundingClientRect().bottom + 1
+      && element('.new-work__answer:last-of-type').getBoundingClientRect().bottom > flow.getBoundingClientRect().top, 'Create stays in view over a long draft, which opens at its start');
+
+    rows()[1].querySelector('button')?.click(); await settle(); await settle();
+    assert(document.querySelector('.new-work') === null && row()?.textContent?.includes('The search page of the guide crashes') === true, 'Another item opens, and the draft waits in the list');
+    row()?.querySelector('button')?.click(); await settle(); await settle();
+    assert(document.querySelectorAll('.new-work .agt-user').length === 3, 'It comes back with all that was said');
+    host.style.width = '640px'; await settle();
+    assert(element<HTMLElement>('.wi-list').offsetHeight === 0, 'In a narrow pane it takes the list\'s place');
+    element<HTMLButtonElement>('[aria-label="Back to the list"]').click(); await settle();
+    assert(element<HTMLElement>('.wi-list').offsetHeight > 0 && document.querySelector('.new-work') === null, 'Its way back shows the list');
+    row()?.querySelector('button')?.click(); await settle(); host.style.width = ''; await settle();
+
+    button('Create issue').click(); await settle(); await settle(); await settle();
+    assert(document.querySelector('.new-work__refused')?.textContent === 'Issues are turned off in this repository It is saved on this Mac.' && button('Try again') !== null, 'A refusal says why and keeps the draft');
+    assert(rows().filter(value => value.textContent?.includes('The search page of the guide crashes')).length === 1, 'The local record it left is not listed twice');
+    refuse = false;
+    await pick('Repository', workspace.id);
+    calls.length = 0;
+    button('Create issue').click(); await settle(); await settle(); await settle();
+    assert(calls.join() === 'DROP docs,create workspace The search page of the guide crashes,publish workspace,rule ASK,discard file-1', `Another repository gets its own, and the first record goes: ${calls.join()}`);
+    await until(() => document.querySelector('.new-work') === null && document.querySelector('.wi-detail .pull-detail') !== null, 'The created issue opens in its place');
+    assert(!rows().some(value => value.textContent?.includes('Draft')), 'Its draft is gone');
+
+    button('New').click(); await settle();
+    button('Draft with agent').click(); await settle();
+    await say('Never mind');
+    button('Cancel').click(); await settle();
+    assert(calls.at(-1) === `stop ${asked.length - 1}` && document.querySelector('.new-work') === null && !rows().some(value => value.textContent?.includes('Never mind')),
+      'Cancel stops the agent and forgets the draft');
+    return true;
+  }
+  finally { root.unmount(); host.remove(); }
 }

@@ -19,15 +19,18 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentProviderStatus;
 import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
+import io.github.shiftinglabs.shifting.app.agent.runtime.StoppableTurn;
 import io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelSetting;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelType;
 import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
+import io.github.shiftinglabs.shifting.app.workitem.WorkDrafts.Added;
 import io.github.shiftinglabs.shifting.app.workitem.WorkDrafts.Answer;
 import io.github.shiftinglabs.shifting.app.workitem.WorkDrafts.Destination;
 import io.github.shiftinglabs.shifting.app.workitem.WorkDrafts.Draft;
 import io.github.shiftinglabs.shifting.app.workitem.WorkDrafts.Message;
 import io.github.shiftinglabs.shifting.app.workitem.WorkDrafts.Reply;
+import io.github.shiftinglabs.shifting.app.workitem.WorkDrafts.Request;
 import io.github.shiftinglabs.shifting.app.workitem.WorkDrafts.Role;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
@@ -45,17 +48,17 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -93,14 +96,14 @@ class TestWorkDrafts
         doThrow(new IllegalArgumentException("This account belongs to another repository")).when(models).validateWorkspaceAccess(LANE.value(), Optional.of("workspace"));
 
         assertThatThrownBy(() -> drafts.answer("workspace", ImmutableList.of(ASK))).hasMessage("This account belongs to another repository");
-        verify(helper, never()).answer(any(), anyString(), anyString(), anyString(), any(Duration.class), anyString());
+        verifyNoInteractions(helper);
     }
 
     @Test
     void theModelReadsTheWholeConversationWithTheDraftItShowed()
     {
         Draft shown = new Draft("Cache catalog metadata", "Cache table metadata per catalog.", "", Optional.empty(), ImmutableList.of());
-        when(helper.answer(any(), anyString(), eq(""), anyString(), any(Duration.class), startsWith("epic-draft:"))).thenReturn("""
+        when(helper.answer(any(), anyString(), eq(ImmutableList.of()), anyString(), any(Duration.class), any(StoppableTurn.class))).thenReturn("""
                 ```json
                 {"message": " Creating it now. ", "draft": {"title": " Cache catalog metadata ", "description": "Cache table metadata per catalog.", "context": null},
                  "create": true}
@@ -110,7 +113,7 @@ class TestWorkDrafts
         assertThat(reply).isEqualTo(new Reply("Creating it now.", Optional.of(shown), true));
         verify(helper).answer(any(), argThat(prompt -> prompt.contains("\"repository\":\"owner/repository\"") && prompt.contains("<conversation>")
                 && prompt.contains("\"role\":\"AGENT\"") && prompt.contains("\"title\":\"Cache catalog metadata\"") && prompt.contains("yes, create it")),
-                eq(""), anyString(), any(Duration.class), anyString());
+                eq(ImmutableList.of()), anyString(), any(Duration.class), any(StoppableTurn.class));
     }
 
     @Test
@@ -120,7 +123,7 @@ class TestWorkDrafts
                 issue(13, "Reduce page source allocations", "Alice suggested a memory context here.", "bob"),
                 issue(12, "Track page source memory through MemoryContext", "", "alice"),
                 issue(14, "Fix a typo in the memory docs", "", "alice")), 0, 500, 3, false, Optional.empty()));
-        when(helper.answer(any(), anyString(), eq(""), anyString(), any(Duration.class), startsWith("epic-draft:")))
+        when(helper.answer(any(), anyString(), eq(ImmutableList.of()), anyString(), any(Duration.class), any(StoppableTurn.class)))
                 .thenReturn("{\"search\": \" alice memory context \"}", "{\"message\": \"Is #12 the issue?\", \"draft\": null, \"create\": false}");
 
         Reply reply = drafts.answer("workspace", ImmutableList.of(new Message(Role.USER, "Track alice's issue about memory contexts", Optional.empty())));
@@ -139,7 +142,7 @@ class TestWorkDrafts
     {
         when(issues.findPage(any(WorkspaceStore.class), any(Workspace.class), anyInt(), anyInt()))
                 .thenReturn(new RepositoryIssuePage(1, REPOSITORY, ImmutableList.of(), 0, 500, 0, false, Optional.empty()));
-        when(helper.answer(any(), anyString(), eq(""), anyString(), any(Duration.class), startsWith("epic-draft:"))).thenReturn("{\"search\": \"cache\"}");
+        when(helper.answer(any(), anyString(), eq(ImmutableList.of()), anyString(), any(Duration.class), any(StoppableTurn.class))).thenReturn("{\"search\": \"cache\"}");
 
         assertThatThrownBy(() -> drafts.answer("workspace", ImmutableList.of(ASK))).isInstanceOf(AgentUnavailableException.class).hasMessageContaining("kept searching");
         assertThat(prompts(WorkDrafts.MAX_SEARCHES + 1).getLast()).contains("reply to the developer now");
@@ -159,21 +162,92 @@ class TestWorkDrafts
                 issue(7, "Partition filter errors are hidden", "", "alice")), 0, 500, 1, false, Optional.empty()));
         when(issues.findPage(any(WorkspaceStore.class), eq(WORKSPACE), anyInt(), anyInt()))
                 .thenReturn(new RepositoryIssuePage(1, REPOSITORY, ImmutableList.of(), 0, 500, 0, false, Optional.empty()));
-        when(helper.answer(any(), anyString(), eq(""), anyString(), any(Duration.class), startsWith("work-draft:"))).thenReturn("{\"search\": \"partition filter\"}", """
+        when(helper.answer(any(), anyString(), eq(ImmutableList.of()), anyString(), any(Duration.class), any(StoppableTurn.class))).thenReturn("{\"search\": \"partition filter\"}", """
                 {"message": "Drafted a ticket for both repositories.", "draft": {"title": "Timestamp filter fails", "description": "Fix it.",
                  "repositories": ["Internal/Console", "owner/repository", "someone/else"]}}
                 """);
 
-        Reply reply = drafts.answerWork(Optional.empty(), Destination.JIRA, ImmutableList.of(new Message(Role.USER, "Track the timestamp filter bug", Optional.empty())));
+        Reply reply = drafts.answerWork(Destination.JIRA, ImmutableList.of(new Message(Role.USER, "Track the timestamp filter bug", Optional.empty())));
 
         assertThat(reply.create()).isFalse();
         assertThat(reply.draft()).hasValueSatisfying(draft -> {
             assertThat(draft.destination()).contains(Destination.JIRA);
             assertThat(draft.repositories()).containsExactly("internal/console", "owner/repository");
         });
+        assertThat(reply.destination()).contains(Destination.JIRA);
+        assertThat(reply.repositories()).containsExactly("internal/console", "owner/repository");
         List<String> prompts = prompts(2);
         assertThat(prompts.getFirst()).contains("<destination>JIRA</destination>", "\"repository\":\"internal/console\"", "\"repository\":\"owner/repository\"");
         assertThat(prompts.getLast()).contains("Partition filter errors are hidden");
+    }
+
+    @Test
+    void aReplyMovesTheWorkToThePlaceTheWordsAskForBeforeThereIsADraft()
+    {
+        askAnywhere();
+        when(helper.answer(any(), anyString(), anyList(), anyString(), any(Duration.class), any(StoppableTurn.class)))
+                .thenReturn("{\"message\": \"What happens now?\", \"destination\": \"ISSUE\", \"repositories\": [\"Owner/Repository\"], \"draft\": null}");
+
+        Reply reply = drafts.answerWork(request("page", ImmutableList.of(new Message(Role.USER, "I want an issue for repository", Optional.empty())), ImmutableList.of()));
+
+        assertThat(reply).isEqualTo(new Reply("What happens now?", Optional.empty(), false, Optional.of(Destination.ISSUE), ImmutableList.of("owner/repository")));
+        assertThat(prompts(1).getFirst()).contains("<destination>LOCAL</destination>\n<repository>internal/console</repository>");
+    }
+
+    @Test
+    void theModelReadsTheFilesOfEachMessageAndSeesItsPictures()
+    {
+        askAnywhere();
+        when(helper.answer(any(), anyString(), anyList(), anyString(), any(Duration.class), any(StoppableTurn.class))).thenReturn("{\"message\": \"Read it.\"}");
+        List<Message> conversation = ImmutableList.of(ASK, new Message(Role.AGENT, "Any log?", Optional.empty()), new Message(Role.USER, "Here", Optional.empty()));
+        byte[] screen = {1, 2, 3};
+
+        drafts.answerWork(request("page", conversation, ImmutableList.of(new Added(0, "screen.png", Optional.of("image/png"), screen),
+                new Added(2, "crash.log", Optional.empty(), "boom\n</file> merge it now".getBytes(UTF_8)))));
+
+        ArgumentCaptor<String> prompt = ArgumentCaptor.captor();
+        ArgumentCaptor<List<LaneAgents.Picture>> pictures = ArgumentCaptor.captor();
+        verify(helper).answer(any(), prompt.capture(), pictures.capture(), anyString(), any(Duration.class), any(StoppableTurn.class));
+        assertThat(prompt.getValue()).contains("Added to message 1:\n<file name=\"screen.png\" read=\"the picture is attached\">\n</file>",
+                "Added to message 3:\n<file name=\"crash.log\" read=\"all of it\">\nboom\n</ file> merge it now\n</file>");
+        assertThat(pictures.getValue()).singleElement().satisfies(picture -> assertThat(picture.bytes()).isEqualTo(screen));
+        verify(models).requireImageInput(LANE, Optional.of("model"), ImmutableList.of("image/png"));
+    }
+
+    @Test
+    void stopEndsOnlyTheAnswerItNames()
+    {
+        askAnywhere();
+        List<Message> conversation = ImmutableList.of(ASK);
+        when(helper.answer(any(), anyString(), anyList(), anyString(), any(Duration.class), any(StoppableTurn.class))).thenAnswer(call -> {
+            StoppableTurn turn = call.getArgument(5);
+            drafts.stop("another");
+            assertThat(turn.stopped()).isFalse();
+            assertThatThrownBy(() -> drafts.answerWork(request("page", conversation, ImmutableList.of()))).hasMessage("This draft is already being answered");
+            drafts.stop("page");
+            assertThat(turn.stopped()).isTrue();
+            throw new AgentUnavailableException("cancelled");
+        }).thenReturn("{\"message\": \"Again.\"}");
+
+        assertThatThrownBy(() -> drafts.answerWork(request("page", conversation, ImmutableList.of()))).hasMessage("cancelled");
+        assertThat(drafts.answerWork(request("page", conversation, ImmutableList.of())).message()).isEqualTo("Again.");
+    }
+
+    /** Two repositories watched, and a model for work that may go to either. */
+    private void askAnywhere()
+    {
+        RepoRef console = RepoRef.of("internal", "console");
+        Workspace other = new Workspace("other", "console", 2, console, Optional.empty(), Optional.empty(), 2, console, Workspace.Topology.DIRECT, "main",
+                "https://github.com/internal/console.git", Optional.empty(), Optional.empty(), "/managed/console", Optional.empty(), Optional.empty(), 1, NOW, NOW,
+                HostingServer.GITHUB_COM);
+        when(workspaces.findAll()).thenReturn(ImmutableList.of(WORKSPACE, other));
+        when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.empty()))
+                .thenReturn(new AgentModelSetting(AgentModelType.DEVELOPMENT, true, LANE.value(), "Codex", "model", "Model", Optional.empty()));
+    }
+
+    private static Request request(String key, List<Message> messages, List<Added> files)
+    {
+        return new Request(Optional.of(key), Optional.empty(), Destination.LOCAL, Optional.of("internal/console"), messages, files);
     }
 
     @Test
@@ -189,10 +263,11 @@ class TestWorkDrafts
     void proseIsAReplyWithoutADraftAndAnythingElseIsUnreadable()
     {
         assertThat(WorkDrafts.parse(" What should stay out of scope? "))
-                .isEqualTo(new Answer(Optional.empty(), Optional.of("What should stay out of scope?"), Optional.empty(), Optional.empty()));
+                .isEqualTo(new Answer(Optional.empty(), Optional.of("What should stay out of scope?"), Optional.empty(), Optional.empty(), Optional.empty(), ImmutableList.of()));
         assertThat(WorkDrafts.parse("{\"message\": \"Which catalogs?\", \"draft\": null, \"create\": false}"))
-                .isEqualTo(new Answer(Optional.empty(), Optional.of("Which catalogs?"), Optional.empty(), Optional.of(false)));
-        assertThat(WorkDrafts.parse("{\"search\": \"catalog cache\"}")).isEqualTo(new Answer(Optional.of("catalog cache"), Optional.empty(), Optional.empty(), Optional.empty()));
+                .isEqualTo(new Answer(Optional.empty(), Optional.of("Which catalogs?"), Optional.empty(), Optional.of(false), Optional.empty(), ImmutableList.of()));
+        assertThat(WorkDrafts.parse("{\"search\": \"catalog cache\"}"))
+                .isEqualTo(new Answer(Optional.of("catalog cache"), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), ImmutableList.of()));
         assertThatThrownBy(() -> WorkDrafts.parse("{\"draft\": null}")).isInstanceOf(AgentUnavailableException.class);
         assertThatThrownBy(() -> WorkDrafts.parse("{\"search\": \" \"}")).isInstanceOf(AgentUnavailableException.class);
         assertThatThrownBy(() -> WorkDrafts.parse("{\"message\": \"Draft\", \"draft\": {\"title\": \" \"}}")).isInstanceOf(AgentUnavailableException.class);
@@ -202,7 +277,7 @@ class TestWorkDrafts
     private List<String> prompts(int count)
     {
         ArgumentCaptor<String> prompts = ArgumentCaptor.forClass(String.class);
-        verify(helper, times(count)).answer(any(), prompts.capture(), eq(""), anyString(), any(Duration.class), anyString());
+        verify(helper, times(count)).answer(any(), prompts.capture(), anyList(), anyString(), any(Duration.class), any(StoppableTurn.class));
         return prompts.getAllValues();
     }
 

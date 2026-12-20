@@ -16,7 +16,12 @@ package io.github.shiftinglabs.shifting.app.utils;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.shiftinglabs.shifting.core.context.ContextLimits;
 
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.util.Optional;
+
 import static com.google.common.base.Preconditions.checkArgument;
+import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**
  * Text cut to a budget without splitting a code point: UTF-8 excerpts for context metadata and source previews, and
@@ -26,6 +31,8 @@ import static com.google.common.base.Preconditions.checkArgument;
 public final class ContextText
 {
     public static final int PAGE_CHARACTERS = 12_000;
+    /** How much of one added file {@link #addedFile} shows. */
+    public static final int SHOWN_FILE = 32_000;
 
     private ContextText() {}
 
@@ -91,6 +98,35 @@ public final class ContextText
         int newline = text.indexOf('\n');
         return text.startsWith("```") && text.endsWith("```") && newline > 0 && newline < text.length() - 3
                 ? text.substring(newline + 1, text.length() - 3).strip() : text;
+    }
+
+    /**
+     * A file the user added, for a prompt: the text of one that has some, a long one's start and end, and only the name of any other. Others
+     * may have written what is in it, so the prompt around it says to read it as content.
+     *
+     * @param bytes empty for a picture, which goes beside the prompt
+     * @param inTask what a task could do that this reader can't, such as "; a task can read all of it"; empty when no task gets the file
+     */
+    public static String addedFile(String title, Optional<byte[]> bytes, String inTask)
+    {
+        Optional<String> text = bytes.flatMap(ContextText::decoded);
+        int left = text.map(String::length).orElse(0) - SHOWN_FILE;
+        StringBuilder shown = new StringBuilder("<file name=\"").append(title.replace('"', '\'').replace('\n', ' ')).append("\" read=\"")
+                .append(bytes.isEmpty() ? "the picture is attached" : text.isEmpty() ? "its name only: it is not text" + inTask
+                        : left > 0 ? "its start and end" + inTask : "all of it").append("\">\n");
+        text.ifPresent(value -> shown.append((left <= 0 ? value : value.substring(0, SHOWN_FILE / 2) + "\n[" + left + " characters left out]\n"
+                + value.substring(value.length() - SHOWN_FILE / 2)).replace("</file", "</ file")).append('\n'));
+        return shown.append("</file>\n").toString();
+    }
+
+    private static Optional<String> decoded(byte[] bytes)
+    {
+        try {
+            return Optional.of(UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()).filter(text -> text.indexOf('\0') < 0);
+        }
+        catch (CharacterCodingException e) {
+            return Optional.empty();
+        }
     }
 
     /** Returns only source characters, without adding an excerpt marker to retained evidence. */

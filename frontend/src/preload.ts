@@ -259,6 +259,7 @@ const bridge: Bridge = {
   dismissWorkItemClose: invoke('work-items:close-dismiss'),
   workItemsReadyToClose: invoke('work-items:ready-to-close'),
   draftWork: invoke('work-items:draft'),
+  stopWorkDraft: invoke('work-items:draft-stop'),
   listWorkItems: invoke('work-items:list'),
   setLocalWorkItemEpic: invoke('work-items:mark-epic'),
   createLocalEpic: invoke('epics:create-local'),

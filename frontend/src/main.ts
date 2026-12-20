@@ -22,7 +22,7 @@ import {
 } from './teams/contracts';
 import type { TeamDirectory } from './teams/types';
 import { parseUnifiedWorkItem, parseWorkItemContextLink, type Publication, parseConcludedEpics, parseEpicDraftReply, parseEpicJoin, parseEpicRecord, type EpicDraftMessage, parseWorkItem, type CreateWorkItem, type WorkItemDecision, parseGoalItem, parseList, type GoalItemKind, type CloseRule,
-  parseWorkDraftReply, type WorkDraftDto, type WorkDraftMessage } from './workitems/contracts';
+  parseWorkDraftReply, type WorkDraftRequest } from './workitems/contracts';
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, screen, session, shell, systemPreferences } from 'electron';
 import fs from 'node:fs';
 import { execFile, execFileSync } from 'node:child_process';
@@ -781,6 +781,21 @@ function jsonInit(method: string, body: unknown, headers: Record<string, string>
     headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify(body),
   };
+}
+
+/** A request with the files added to it, which wait here as drafts: what each is goes in `added`, and its bytes in `files`, in the same order. */
+function withFiles(request: unknown, files: { id: string; title: string; message?: number }[], headers: Record<string, string> = {}): RequestInit {
+  if (files.length === 0) return jsonInit('POST', request, headers);
+  const json = (value: unknown) => new Blob([JSON.stringify(value)], { type: 'application/json' });
+  const body = new FormData();
+  body.append('request', json(request));
+  body.append('added', json(files.map(({ id, title, message }) => ({ message, title, picture: draftAttachments.get(id)?.mediaType ?? null }))));
+  for (const { id, title } of files) {
+    const file = draftAttachments.get(id) ?? draftFiles.get(id);
+    if (file === undefined) throw new Error(`${title} is no longer available. Add it again.`);
+    body.append('files', new Blob([new Uint8Array(file.bytes)]), savedName(file.name));
+  }
+  return { method: 'POST', headers, body };
 }
 
 const reviewSubscriptions = new AgentSubscriptions(
@@ -2245,18 +2260,7 @@ function registerIpc(): void {
   ipcMain.handle('assistant:send', (_event, conversationId: unknown, text: unknown, visible: unknown, onScreen: unknown, key: unknown, shared: unknown, ask: unknown,
     intent: unknown, target: unknown, files: { id: string; title: string }[] = []) => {
     const message = { conversationId, text, visible, onScreen, key, shared, ask, intent, target };
-    const url = `${backendBase()}/api/assistant/messages`;
-    if (files.length === 0) return backendJson(url, jsonInit('POST', message, agentHeaders()));
-    const json = (value: unknown) => new Blob([JSON.stringify(value)], { type: 'application/json' });
-    const body = new FormData();
-    body.append('request', json(message));
-    body.append('added', json(files.map(({ id, title }) => ({ title, picture: draftAttachments.get(id)?.mediaType ?? null }))));
-    for (const { id, title } of files) {
-      const file = draftAttachments.get(id) ?? draftFiles.get(id);
-      if (file === undefined) throw new Error(`${title} is no longer available. Add it again.`);
-      body.append('files', new Blob([new Uint8Array(file.bytes)]), savedName(file.name));
-    }
-    return backendJson(url, { method: 'POST', headers: agentHeaders(), body });
+    return backendJson(`${backendBase()}/api/assistant/messages`, withFiles(message, files, agentHeaders()));
   });
   ipcMain.handle('assistant:stop', (_event, conversationId: unknown) =>
     backendJson(`${backendBase()}/api/assistant/stop`, jsonInit('POST', { conversationId }, agentHeaders())));
@@ -2731,8 +2735,9 @@ function registerIpc(): void {
     backendJson(workItemsUrl(workspaceId, `/${encodeURIComponent(itemId)}/close/dismiss`), { method: 'POST' }).then(parseWorkItem));
   ipcMain.handle('work-items:ready-to-close', () =>
     backendJson(`${backendBase()}/api/work-items/ready-to-close`).then(items => parseList(items, parseWorkItem, 'work items')));
-  ipcMain.handle('work-items:draft', (_event, workspaceId: string | null, destination: WorkDraftDto['destination'], messages: WorkDraftMessage[]) =>
-    backendJson(`${backendBase()}/api/work-items/draft`, jsonInit('POST', { workspaceId, destination, messages })).then(parseWorkDraftReply));
+  ipcMain.handle('work-items:draft', (_event, request: WorkDraftRequest, files: { id: string; title: string; message: number }[]) =>
+    backendJson(`${backendBase()}/api/work-items/draft`, withFiles(request, files)).then(parseWorkDraftReply));
+  ipcMain.handle('work-items:draft-stop', (_event, key: string) => backendJson(`${backendBase()}/api/work-items/draft/stop`, jsonInit('POST', { key })));
   ipcMain.handle('work-items:context-links', (_event, workspaceId: string, itemId: string) =>
     backendJson(workItemsUrl(workspaceId, `/${encodeURIComponent(itemId)}/context-links`)).then(links => parseList(links, parseWorkItemContextLink, 'context links')));
   ipcMain.handle('work-items:link-context', (_event, workspaceId: string, itemId: string, expectedRevision: number, targetId: string) =>

@@ -27,8 +27,6 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.ByteBuffer;
-import java.nio.charset.CharacterCodingException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -36,7 +34,7 @@ import java.util.Optional;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
-import static java.nio.charset.StandardCharsets.UTF_8;
+import static io.github.shiftinglabs.shifting.app.utils.ContextText.addedFile;
 import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.joining;
 
@@ -48,8 +46,7 @@ import static java.util.stream.Collectors.joining;
 public class AssistantFiles
 {
     public static final int MAXIMUM_FILES = 8;
-    /** How much of one text file the reply reads; a task can read all of it. */
-    static final int SHOWN = 32_000;
+    private static final String IN_TASK = "; a task can read all of it";
 
     private final Path folders;
 
@@ -142,31 +139,9 @@ public class AssistantFiles
                 you start or send the user's words to from this message gets them in its folder.
                 """);
         for (AssistantFile file : message.files()) {
-            Optional<String> text = file.picture().isPresent() ? Optional.empty() : text(bytes(path(message.conversationId(), file)));
-            int left = text.map(String::length).orElse(0) - SHOWN;
-            shown.append("<file name=\"").append(file.title().replace('"', '\'').replace('\n', ' ')).append("\" read=\"")
-                    .append(file.picture().isPresent() ? "the picture is attached" : text.isEmpty() ? "its name only: it is not text, so only a task can open it"
-                            : left > 0 ? "its start and end; a task can read all of it" : "all of it").append("\">\n");
-            text.ifPresent(value -> shown.append(fenced(left <= 0 ? value : value.substring(0, SHOWN / 2) + "\n[" + left + " characters left out]\n"
-                    + value.substring(value.length() - SHOWN / 2))).append('\n'));
-            shown.append("</file>\n");
+            shown.append(addedFile(file.title(), file.picture().isPresent() ? Optional.empty() : Optional.of(bytes(path(message.conversationId(), file))), IN_TASK));
         }
         return shown.toString();
-    }
-
-    private static String fenced(String text)
-    {
-        return text.replace("</file", "</ file");
-    }
-
-    private static Optional<String> text(byte[] bytes)
-    {
-        try {
-            return Optional.of(UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()).filter(text -> text.indexOf('\0') < 0);
-        }
-        catch (CharacterCodingException e) {
-            return Optional.empty();
-        }
     }
 
     private Path path(String conversationId, AssistantFile file)

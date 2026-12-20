@@ -547,13 +547,35 @@ public class LaneAgents
         return answerInScratch(lane, folder, options, _ -> Input.text(prompt), limit, started, listener);
     }
 
+    /** A picture that goes with a prompt; its bytes are checked against {@code mediaType} before the model sees it. */
+    public record Picture(String name, String mediaType, byte[] bytes)
+    {
+        public Picture
+        {
+            requireNonNull(name, "name is null");
+            requireNonNull(mediaType, "mediaType is null");
+            requireNonNull(bytes, "bytes is null");
+        }
+    }
+
     /** One validated image in the same disposable storage as the session that reads it. */
     public Answer inspectImage(AgentLaneId lane, Function<Path, SessionOptions> options, String prompt, String mediaType, byte[] bytes, Duration limit)
     {
-        return answerInScratch(lane, "image", options, id -> {
-            StoredAgentAttachment image = resources.storeAttachment(new StoreAgentAttachmentCommand(id, "screenshot", mediaType, bytes));
-            return Input.text(prompt).withAttachment(image.path(), image.mediaType());
-        }, limit, _ -> {}, _ -> {});
+        return answerInScratch(lane, "image", options, prompt, ImmutableList.of(new Picture("screenshot", mediaType, bytes)), limit, _ -> {}, _ -> {});
+    }
+
+    /** With pictures beside the words, kept in the same disposable storage as the session that reads them. */
+    public Answer answerInScratch(AgentLaneId lane, String folder, Function<Path, SessionOptions> options, String prompt, List<Picture> pictures, Duration limit,
+            Consumer<Turn> started, Consumer<AgentEvent> listener)
+    {
+        return answerInScratch(lane, folder, options, id -> {
+            Input input = Input.text(prompt);
+            for (Picture picture : pictures) {
+                StoredAgentAttachment stored = resources.storeAttachment(new StoreAgentAttachmentCommand(id, picture.name(), picture.mediaType(), picture.bytes()));
+                input = input.withAttachment(stored.path(), stored.mediaType());
+            }
+            return input;
+        }, limit, started, listener);
     }
 
     private Answer answerInScratch(AgentLaneId lane, String folder, Function<Path, SessionOptions> options, Function<TaskId, Input> input, Duration limit,

@@ -63,7 +63,7 @@ class TestCompanionWorkDrafts
     {
         WorkDrafts.Draft draft = new WorkDrafts.Draft("Spanish copy for refund emails", "Translate the refund email.", "", Optional.of(WorkDrafts.Destination.JIRA),
                 ImmutableList.of("sample/app"));
-        when(model.answerWork(eq(Optional.empty()), eq(WorkDrafts.Destination.JIRA), anyList())).thenReturn(new WorkDrafts.Reply("Here is a draft.", Optional.of(draft), false));
+        when(model.answerWork(eq(WorkDrafts.Destination.JIRA), anyList())).thenReturn(new WorkDrafts.Reply("Here is a draft.", Optional.of(draft), false));
         drafts.ask(ID, WorkDrafts.Destination.JIRA, "Spanish copy for the refund emails");
         var read = drafts.read(ID);
         assertThat(read.state()).isEqualTo("ready");
@@ -74,7 +74,7 @@ class TestCompanionWorkDrafts
             assertThat(value.repositories()).containsExactly("sample/app");
         });
 
-        when(model.answerWork(eq(Optional.empty()), eq(WorkDrafts.Destination.JIRA), anyList())).thenThrow(new IllegalStateException("The model isn't ready"));
+        when(model.answerWork(eq(WorkDrafts.Destination.JIRA), anyList())).thenThrow(new IllegalStateException("The model isn't ready"));
         drafts.ask(ID, WorkDrafts.Destination.JIRA, "Shorter, please");
         assertThat(drafts.read(ID).state()).isEqualTo("failed");
         assertThat(drafts.read(ID).error()).contains("The model isn't ready");
@@ -87,7 +87,7 @@ class TestCompanionWorkDrafts
     {
         WorkDrafts.Draft draft = new WorkDrafts.Draft("Show the delivery date", "Under the cart total.", "", Optional.of(WorkDrafts.Destination.ISSUE),
                 ImmutableList.of("sample/app"));
-        when(model.answerWork(any(), any(), anyList())).thenReturn(new WorkDrafts.Reply("Drafted.", Optional.of(draft), false));
+        when(model.answerWork(any(), anyList())).thenReturn(new WorkDrafts.Reply("Drafted.", Optional.of(draft), false));
         drafts.ask(ID, WorkDrafts.Destination.LOCAL, "Show the delivery date in the cart");
         when(work.create(eq("workspace"), anyString(), eq("Show the delivery date"), eq(WorkItem.Kind.DEVELOP), eq("Under the cart total."),
                 eq(WorkItem.CompletionRule.MERGED_DELIVERY))).thenReturn(view(ImmutableList.of()));
@@ -108,7 +108,7 @@ class TestCompanionWorkDrafts
     void aTicketNeedsItsSiteProjectAndWorkType()
     {
         WorkDrafts.Draft draft = new WorkDrafts.Draft("Spanish copy", "Translate it.", "", Optional.of(WorkDrafts.Destination.JIRA), ImmutableList.of());
-        when(model.answerWork(any(), any(), anyList())).thenReturn(new WorkDrafts.Reply("Drafted.", Optional.of(draft), false));
+        when(model.answerWork(any(), anyList())).thenReturn(new WorkDrafts.Reply("Drafted.", Optional.of(draft), false));
         drafts.ask(ID, WorkDrafts.Destination.JIRA, "Spanish copy");
         assertThatThrownBy(() -> drafts.create(ID, "workspace", Optional.empty())).hasMessageContaining("Jira site, project and work type");
         verify(work, never()).create(anyString(), anyString(), anyString(), any(), anyString(), any());

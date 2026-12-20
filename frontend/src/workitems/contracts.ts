@@ -33,21 +33,30 @@ export type UnifiedWorkItem = {
 export type CloseRule = { mode: 'ASK' | 'AUTO'; status: string | null; comment: boolean; includeUnmerged?: boolean };
 export type WorkItemClosing = ReturnType<typeof parseClosing>;
 /** Work the agent drafted from a conversation; only the user's Create makes it. */
-export type WorkDraftDto = { destination: 'LOCAL' | 'ISSUE' | 'JIRA'; title: string; description: string; repositories: string[] };
+export type WorkDraftDto = { title: string; description: string };
 export type WorkDraftMessage = { role: 'USER' | 'AGENT'; text: string; draft?: WorkDraftDto };
-export type WorkDraftReply = { message: string; draft: WorkDraftDto | null };
+/** Where drafted work goes; which provider an issue goes to is its repository's. */
+export type WorkDraftDestination = 'LOCAL' | 'ISSUE' | 'JIRA';
+export type WorkDraftRequest = {
+  /** Names the answer, so `stopWorkDraft` can stop it. */
+  key: string;
+  /** The one workspace the work is for; null for any of them. */
+  workspaceId: string | null;
+  destination: WorkDraftDestination;
+  repository: string | null;
+  messages: WorkDraftMessage[];
+};
+/** `destination` and `repositories`, the main one first, are where the user's words put the work, with or without a draft. */
+export type WorkDraftReply = { message: string; draft: WorkDraftDto | null; destination: WorkDraftDestination; repositories: string[] };
 
 export function parseWorkDraftReply(value: unknown): WorkDraftReply {
   const reply = object(value, 'work draft reply');
   const draft = reply.draft == null ? null : object(reply.draft, 'work draft');
   return {
     message: text(reply.message, 'work draft message'),
-    draft: draft === null ? null : {
-      destination: oneOf(draft.destination, ['LOCAL', 'ISSUE', 'JIRA'] as const, 'work draft destination'),
-      title: text(draft.title, 'work draft title'),
-      description: typeof draft.description === 'string' ? draft.description : '',
-      repositories: list(draft.repositories, 'work draft repositories', entry => text(entry, 'work draft repository')),
-    },
+    draft: draft === null ? null : { title: text(draft.title, 'work draft title'), description: typeof draft.description === 'string' ? draft.description : '' },
+    destination: oneOf(reply.destination, ['LOCAL', 'ISSUE', 'JIRA'] as const, 'work draft destination'),
+    repositories: list(reply.repositories, 'work draft repositories', entry => text(entry, 'work draft repository')),
   };
 }
 export type Publication = {
@@ -79,8 +88,9 @@ export type WorkItemBridge = {
   dismissWorkItemClose: (workspaceId: string, itemId: string) => Promise<WorkItemDto>;
   /** Work whose issue or ticket waits on the user: ready while its rule asks first, or a close that failed. */
   workItemsReadyToClose: () => Promise<WorkItemDto[]>;
-  /** The agent's next reply about new work; `workspaceId` null drafts across every repository. */
-  draftWork: (workspaceId: string | null, destination: WorkDraftDto['destination'], messages: WorkDraftMessage[]) => Promise<WorkDraftReply>;
+  /** The agent's next reply about new work. `files` are drafts that wait in main, each with the place of its message. */
+  draftWork: (request: WorkDraftRequest, files: { id: string; title: string; message: number }[]) => Promise<WorkDraftReply>;
+  stopWorkDraft: (key: string) => Promise<void>;
 };
 export function parseWorkItemContextLink(value: unknown): WorkItemContextLink {
   if (value === null || typeof value !== 'object') throw new Error('Malformed context link');
