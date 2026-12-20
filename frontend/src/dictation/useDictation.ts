@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { settingsRoute } from '../settings/routes';
 import type { DictationEvent, DictationRefusal, VoiceSettings } from './contracts';
 
@@ -251,8 +252,11 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, disab
         return;
       }
       const since = Date.now();
-      setNow(since);
-      setView({ kind: 'listening', id: result.id, hold: byHold, finished: '', originals: '', partial: '', since, heard: null, send: auto.on ? 'armed' : 'off' });
+      // At once, which also runs the effect that listens for events: on a busy page the next event can come before a scheduled render.
+      flushSync(() => {
+        setNow(since);
+        setView({ kind: 'listening', id: result.id, hold: byHold, finished: '', originals: '', partial: '', since, heard: null, send: auto.on ? 'armed' : 'off' });
+      });
       // Right ⌥ came up while the helper was starting.
       if (byHold && !hold.current.held) void window.bridge.stopDictation(result.id);
     }

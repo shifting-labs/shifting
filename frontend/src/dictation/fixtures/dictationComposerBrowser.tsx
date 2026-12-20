@@ -226,6 +226,14 @@ export function run() {
       const input = await listening('d6');
       await send({ id: 'd6', type: 'done', text: '' });
       assert(strip().includes('No speech heard') && input.value === DRAFT, 'Silence inserts nothing');
+      // A busy page gets the reply and the event that follows it back to back, before React's next scheduled render.
+      nextStart = { id: 'd22' };
+      await mount();
+      const { port1, port2 } = new MessageChannel();
+      port1.onmessage = () => { port1.close(); emit({ id: 'd22', type: 'failed', code: 'failed', seconds: 0 }); };
+      mic()?.click();
+      port2.postMessage(null);
+      await until(() => strip().includes('Dictation couldn’t start.'), 'A failure right after the start is not lost');
     }],
     ['Presses Send once the user stops talking, with the dictated words', async () => {
       const timers = controlTimers(3000);
