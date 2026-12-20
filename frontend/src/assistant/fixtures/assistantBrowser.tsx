@@ -28,6 +28,7 @@ import '../../index.css';
 import { changeInput, controlTimers, element, runScenarios, until } from '../../fixtures/harness';
 import type { WorkItemDto } from '../../workitems/contracts';
 import { previewTask } from '../../agents/fixtures/previewBridge';
+import { uploadLine } from '../../agents/pageBlocks';
 import type { AskCommentDiscussionRequest, CommentTalkQuery, SharedMessageDto, TalkAgent, TaskDiscussionDto } from '../../agents/discussions/contracts';
 import type { AgentReviewDto, ReviewDraftDto, ReviewFindingDto } from '../../pulls/agent-review/contracts';
 import { reviewDraftFixture, reviewFixture, runningReviewFixture } from '../../pulls/agent-review/fixtures/review';
@@ -4745,10 +4746,146 @@ async function foldsFinishedIntoUpdates(): Promise<void> {
   }
 }
 
+/** Main's side of adding files: each pick gives a picture and a log, and `gone` has the ids it was told to let go of. */
+function addedFiles() {
+  const gone: string[] = [];
+  let picks = 0;
+  const pick = async () => {
+    picks++;
+    const canvas = document.createElement('canvas');
+    canvas.width = 44;
+    canvas.height = 32;
+    const drawn = canvas.getContext('2d');
+    if (drawn !== null) {
+      drawn.fillStyle = '#c96442';
+      drawn.fillRect(0, 0, 44, 32);
+    }
+    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve));
+    const bytes = new Uint8Array(await (blob ?? new Blob()).arrayBuffer());
+    return { images: [{ id: `shot-${picks}`, name: 'Screen shot.png', mediaType: 'image/png', bytes }],
+      text: uploadLine('Q3 crash.log', { path: '.shifting-pages/Q3-crash.log', bytes: 12 * 1024 }), pageIds: [`log-${picks}`] };
+  };
+  const reads: Partial<Bridge> = {
+    pickAgentDraftAttachments: pick,
+    pasteAgentDraftAttachments: async () => (await pick()).images,
+    discardAgentDraftAttachments: async (ids: string[]) => { gone.push(...ids); },
+    discardPageTextDrafts: async (ids: string[]) => { gone.push(...ids); },
+  };
+  return { gone, reads };
+}
+
+/** The files over the words of a composer, or with words that were sent. */
+const fileChips = (host: ParentNode) => [...host.querySelectorAll('.ctx-chip')].map(chip => chip.textContent ?? '').filter(text => /\.(png|log)/.test(text));
+const addKey = (input: HTMLElement) => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'u', metaKey: true, bubbles: true, cancelable: true }));
+
+/** Files go with a question from the bar and with a follow-up: by the + menu or ⌘U, each with a chip that leaves it out, and kept when the send fails. */
+async function addsFilesInTheBar(): Promise<void> {
+  const { gone, reads } = addedFiles();
+  const asked: AssistantViewDto = { ...VIEW, items: [{ ...VIEW.items[0], files: [{ path: '.shifting-pages/shot.png', title: 'Screen shot.png', picture: 'image/png', bytes: 2048 }] }, VIEW.items[1]] };
+  const { host, calls, dispose } = mount(asked, 1, [], [], undefined, undefined, reads);
+  try {
+    await settle();
+    const bar = () => element<HTMLElement>('.ask-bar__field', host, 'The bar has its field');
+    element<HTMLButtonElement>('[aria-label="Add files or work"]', bar(), 'The bar has its +').click();
+    await settle();
+    const item = element<HTMLButtonElement>('[role="menuitem"]', bar(), 'The + opens its menu');
+    assert(item.textContent === 'Add files or photos⌘U', `Files come first: ${item.textContent}`);
+    item.click();
+    await until(() => fileChips(bar()).length === 2, 'What was picked shows over the words');
+    assert(fileChips(bar()).join() === 'Screen shot.png1 KB,Q3 crash.log12 KB' && bar().querySelector('.ctx-chip > img') !== null, `A picture by its look: ${fileChips(bar()).join()}`);
+    assert(document.activeElement === bar().querySelector('textarea'), 'The caret is back in the words');
+
+    element<HTMLButtonElement>('[aria-label="Leave out Screen shot.png"]', bar(), 'A chip leaves its file out').click();
+    await settle();
+    assert(fileChips(bar()).join() === 'Q3 crash.log12 KB' && gone.join() === 'shot-1', `Only that one goes: ${fileChips(bar()).join()} ${gone.join()}`);
+    addKey(element<HTMLTextAreaElement>('textarea', bar(), 'It takes words'));
+    await until(() => fileChips(bar()).length === 3, '⌘U adds files too');
+
+    enter(type(host, 'what went wrong?'));
+    await until(() => calls.sent.length === 1 && fileChips(bar()).length === 3 && host.querySelector('.assistant-error') !== null, 'A send that failed keeps the words and their files');
+    assert(gone.join() === 'shot-1', `Main still has them: ${gone.join()}`);
+    enter(element<HTMLTextAreaElement>('textarea', bar(), 'The words are back'));
+    await until(() => calls.sent.length === 2 && host.querySelector('.ask-bar__panel .agt-user__bubble') !== null, 'It goes again');
+    assert(JSON.stringify(calls.sent[1][9]) === JSON.stringify([{ id: 'log-1', title: 'Q3 crash.log' }, { id: 'shot-2', title: 'Screen shot.png' }, { id: 'log-2', title: 'Q3 crash.log' }]),
+      `Files go by id: ${JSON.stringify(calls.sent[1])}`);
+    await until(() => gone.length === 4, 'Main lets go of what was sent');
+    const bubble = element<HTMLElement>('.ask-bar__panel .agt-user__bubble', host, 'The question shows');
+    assert(fileChips(bubble).join() === 'Screen shot.png2 KB' && bubble.querySelector('.ctx-chip__x') === null, `The conversation says what went with it: ${fileChips(bubble).join()}`);
+
+    // The follow-up's own + only takes files, so it opens the picker at once.
+    const panel = element<HTMLElement>('.ask-bar__panel .agt-compose', host, 'The answer takes a follow-up');
+    element<HTMLButtonElement>('[aria-label="Add files or photos"]', panel, 'It has its +').click();
+    await until(() => fileChips(panel).length === 2, 'They show over the follow-up');
+    enter(type(host, 'and this one?'));
+    await until(() => calls.sent.length === 3 && fileChips(panel).length === 0, 'They go with it');
+    assert((calls.sent[2][9] as unknown[]).length === 2, `Both went: ${JSON.stringify(calls.sent[2])}`);
+
+    // Back in the bar, more than a message takes is refused whole.
+    press(element<HTMLTextAreaElement>('textarea', panel, 'The follow-up has the caret'), 'Escape');
+    await until(() => host.querySelector('.ask-bar__field textarea') !== null, 'Esc asks anew');
+    assert(fileChips(bar()).length === 0, 'A new question starts without files');
+    for (const count of [2, 4, 6, 8]) {
+      addKey(element<HTMLTextAreaElement>('textarea', bar(), 'It takes words'));
+      await until(() => fileChips(bar()).length === count, `${count} files fit`);
+    }
+    const before = gone.length;
+    addKey(element<HTMLTextAreaElement>('textarea', bar(), 'It takes words'));
+    await until(() => host.querySelector('.assistant-error')?.textContent === 'Add up to 8 files', 'It says how many it takes');
+    assert(fileChips(bar()).length === 8 && gone.length === before + 2, 'The two over are let go of');
+    press(element<HTMLTextAreaElement>('textarea', bar(), 'It takes words'), 'Backspace');
+    await settle();
+    assert(fileChips(bar()).length === 7, 'Backspace at the start takes the last file');
+  }
+  finally { dispose(); }
+}
+
+/** Files go with words about a Home card, to the Assistant or the dev agent; the reviewer takes none. */
+async function addsFilesOnACard(): Promise<void> {
+  const view = sharedCard(6201);
+  const { gone, reads } = addedFiles();
+  window.bridge = { ...window.bridge, ...reads };
+  const { sent, control } = view;
+  const box = () => element<HTMLElement>('.assistant-home', view.host, 'Home has its composer');
+  try {
+    await settle();
+    element<HTMLButtonElement>('[aria-label="Next card"]', view.host, 'The window has a next card').click();
+    await settle();
+    askInput(view.host).focus();
+    addKey(askInput(view.host));
+    await until(() => fileChips(box()).length === 2, 'The files show over the words');
+    element<HTMLButtonElement>('[aria-label="Previous card"]', view.host, 'The window has a previous card').click();
+    await settle();
+    assert(fileChips(box()).length === 0, 'They stay with their card');
+    element<HTMLButtonElement>('[aria-label="Next card"]', view.host, 'The window has a next card').click();
+    await until(() => fileChips(box()).length === 2, 'They come back with it');
+
+    pickAgent(view.host, 'Reviewer');
+    changeInput(askInput(view.host), 'Is this it?');
+    await settle();
+    enter(askInput(view.host));
+    await settle();
+    assert(sent.length === 0 && box().querySelector('.assistant-error')?.textContent === 'The reviewer can’t take files. Leave them out, or ask someone else.'
+      && box().querySelector('[aria-label="Add work"]') !== null, `The reviewer reads the pull request alone: ${box().querySelector('.assistant-error')?.textContent}`);
+
+    pickAgent(view.host, 'Dev agent');
+    await settle();
+    control.refuse = 'This task’s folder is gone, so the file can’t be saved';
+    enter(askInput(view.host));
+    await until(() => sent.length === 1 && box().querySelector('.assistant-error')?.textContent === control.refuse, 'Refused, it says why');
+    assert(fileChips(box()).length === 2 && askInput(view.host).value === 'Is this it?' && gone.length === 0, 'The words come back with their files');
+    control.refuse = null;
+    enter(askInput(view.host));
+    await until(() => sent.length === 2 && gone.length === 2, 'Sent, main lets go of them');
+    assert(sent[1][1] === '@dev Is this it?' && JSON.stringify(sent[1][9]) === JSON.stringify([{ id: 'shot-1', title: 'Screen shot.png' }, { id: 'log-1', title: 'Q3 crash.log' }])
+      && fileChips(box()).length === 0, `They went to the dev agent: ${JSON.stringify(sent[1])}`);
+  }
+  finally { view.dispose(); }
+}
+
 export async function run(): Promise<{ name: string; error?: string }[]> {
   return runScenarios([
     ['asks from the bar', asksFromTheBar], ['offers what Enter does', offersWhatEnterDoes], ['follows tasks from pills', followsTasksFromPills],
-    ['points at things on the page', pointsAtThingsOnThePage],
+    ['points at things on the page', pointsAtThingsOnThePage], ['adds files in the bar', addsFilesInTheBar], ['adds files on a card', addsFilesOnACard],
     ['offers set-up with chat off', offersSetUpWithChatOff],
     ['sends words to a repository', sendsWordsToARepository], ['picks stored items', picksStoredItems],
     ['waits in line while it answers', waitsInLineWhileItAnswers],
@@ -4872,7 +5009,7 @@ export async function showListPreview(style: AssistantListStyle | 'tasks' | 'dra
   await new Promise(resolve => setTimeout(resolve, 150));
 }
 
-export async function showViewPreview(name: 'landing' | 'medal' | 'running' | 'upfront' | 'upfront-today' | 'upfront-approval' | 'upfront-moveup' | 'upfront-delivered' | 'upfront-stuck' | 'upfront-checks' | 'upfront-request' | 'upfront-work' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-timeline' | 'upfront-merged' | 'upfront-chore' | 'upfront-finished' | 'ask-approval' | 'ask-reply' | 'ask-line' | 'code-reply' | 'code-changes' | 'comment-list' | 'comment-open' | 'comment-talk' | 'comment-evidence' | 'comment-narrow' | 'thread-open' | 'thread-narrow' | 'share-note' | 'share-off' | 'share-sent' | 'share-narrow' | 'share-fresh' | 'share-thread' | 'updates' | 'upfront-caught' | 'upfront-changes'): Promise<void> {
+export async function showViewPreview(name: 'files-bar' | 'files-sent' | 'files-card' | 'landing' | 'medal' | 'running' | 'upfront' | 'upfront-today' | 'upfront-approval' | 'upfront-moveup' | 'upfront-delivered' | 'upfront-stuck' | 'upfront-checks' | 'upfront-request' | 'upfront-work' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-timeline' | 'upfront-merged' | 'upfront-chore' | 'upfront-finished' | 'ask-approval' | 'ask-reply' | 'ask-line' | 'code-reply' | 'code-changes' | 'comment-list' | 'comment-open' | 'comment-talk' | 'comment-evidence' | 'comment-narrow' | 'thread-open' | 'thread-narrow' | 'share-note' | 'share-off' | 'share-sent' | 'share-narrow' | 'share-fresh' | 'share-thread' | 'updates' | 'upfront-caught' | 'upfront-changes'): Promise<void> {
   if (name === 'updates') {
     // Updates with the newest in full, on its own.
     preview?.dispose();
@@ -4886,6 +5023,45 @@ export async function showViewPreview(name: 'landing' | 'medal' | 'running' | 'u
     await new Promise(resolve => setTimeout(resolve, 400));
     element<HTMLButtonElement>('.upfront__tab.is-updates', view.host, 'The window has an Updates tab').click();
     await new Promise(resolve => setTimeout(resolve, 300));
+    return;
+  }
+  if (name === 'files-bar' || name === 'files-sent') {
+    preview?.dispose();
+    document.body.style.margin = '0';
+    document.body.style.background = 'var(--background)';
+    const files = [{ path: '.shifting-pages/shot.png', title: 'Screen shot.png', picture: 'image/png', bytes: 214_000 }, { path: '.shifting-pages/crash.log', title: 'Q3 crash.log', bytes: 12_288 }];
+    const view: AssistantViewDto = { ...VIEW, items: [{ ...VIEW.items[0], text: 'What went wrong here?', files }, VIEW.items[1],
+      { ...VIEW.items[1], id: 'draft-files', kind: 'TASK_DRAFT', text: 'fix the crash', targets: {}, files,
+        taskDraft: { workspaceId: 'ws1', repository: 'owner/repository', notes: 'The log ends in a second retry.', taskId: 't-draft' } }] };
+    const mounted = mount(view, 0, [], [], undefined, undefined, addedFiles().reads);
+    preview = mounted;
+    await settle();
+    addKey(element<HTMLTextAreaElement>('.ask-bar__field textarea', mounted.host, 'It takes words'));
+    await until(() => fileChips(mounted.host).length === 2, 'The files show');
+    const words = type(mounted.host, 'What went wrong here?');
+    if (name === 'files-sent') {
+      enter(words);
+      await until(() => mounted.host.querySelector('.ask-bar__panel .agt-user__bubble') !== null, 'The answer shows');
+      addKey(element<HTMLTextAreaElement>('.ask-bar__panel textarea', mounted.host, 'It takes a follow-up'));
+    }
+    await new Promise(resolve => setTimeout(resolve, 400));
+    return;
+  }
+  if (name === 'files-card') {
+    preview?.dispose();
+    document.body.style.margin = '0';
+    document.body.style.background = 'var(--background)';
+    const card = sharedCard(6301);
+    window.bridge = { ...window.bridge, ...addedFiles().reads };
+    preview = card;
+    await settle();
+    element<HTMLButtonElement>('[aria-label="Next card"]', card.host, 'The window has a next card').click();
+    await settle();
+    askInput(card.host).focus();
+    addKey(askInput(card.host));
+    await until(() => fileChips(card.host).length === 2, 'The files show');
+    changeInput(askInput(card.host), 'Does this log explain it?');
+    await new Promise(resolve => setTimeout(resolve, 400));
     return;
   }
   if (name === 'share-thread') {

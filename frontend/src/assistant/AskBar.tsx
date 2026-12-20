@@ -16,7 +16,7 @@ import { ArrowUpRight, ArrowUpToLine, Clock, CornerDownRight, Crosshair, FileTex
 import { IconButton } from '../cards/Card';
 import Composer, { StopButton } from '../Composer';
 import { AboutChip, ContextChip, withAbout, type About } from '../ContextChip';
-import AddWork from '../agents/AddWork';
+import AddWork, { AttachButton } from '../agents/AddWork';
 import RepositoryPicker from '../agents/RepositoryPicker';
 import RoleModel from '../agents/RoleModel';
 import { usePickedDraft } from '../agents/usePickedDraft';
@@ -28,6 +28,7 @@ import { settingsRoute } from '../settings/routes';
 import type { AgendaTargetDto, AssistantIntent, AssistantItemDto, AssistantReceiptDto, AssistantSummaryDto, AssistantTargetDto } from '../types';
 import { CONVERSATIONS_ROUTE, SUGGESTION, arrivedOpen, conversationRoute, conversationWhen, intentChoices, matchingConversations, onOpenAssistant, refLabel,
   takesSuggestion } from './model';
+import { dropFiles, useMessageFiles, type MessageFile } from './MessageFiles';
 import { openReceipt } from './openReceipt';
 import PointOverlay from './PointOverlay';
 import { MAXIMUM_EXCERPT, VERBS, pointable, pointableAt, verbText, type PointTarget, type Verb } from './pointTargets';
@@ -46,7 +47,7 @@ const NO_ITEMS: AssistantItemDto[] = [];
 /** ⌘J: the bar takes the caret, or gives it back when it has it with nothing typed. `only`, for ⌥Space from another app, only takes it. */
 export const focusAskBar = (only = false): void => { window.dispatchEvent(new CustomEvent<boolean>(FOCUS_EVENT, { detail: only })); };
 
-type Outgoing = { conversation: string; text: string; screen: string | null; from: 'bar' | 'reply'; intent?: AssistantIntent; target?: AssistantTargetDto };
+type Outgoing = { conversation: string; text: string; screen: string | null; from: 'bar' | 'reply'; intent?: AssistantIntent; target?: AssistantTargetDto; files: readonly MessageFile[] };
 
 /** A row under the bar: something to do with what it points at, or a conversation to go on with. */
 type Choice = { kind: 'verb'; verb: Verb } | { kind: 'conversation'; summary: AssistantSummaryDto };
@@ -109,6 +110,8 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
   const [conversation, setConversation] = useState<string>(() => crypto.randomUUID());
   const [draft, setDraft] = useState('');
   const [reply, setReply] = useState('');
+  const [files, setFiles] = useState<readonly MessageFile[]>([]);
+  const [replyFiles, setReplyFiles] = useState<readonly MessageFile[]>([]);
   const [about, setAbout] = useState<About | null>(null);
   const [hiddenScreen, setHiddenScreen] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -135,6 +138,8 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
   const { digests } = useDigests(reported);
   const waitingIds = chat?.waiting ?? [];
   const picks = usePickedDraft(draft, setDraft, input);
+  const added = useMessageFiles({ files, change: setFiles, inputRef: input });
+  const replyAdded = useMessageFiles({ files: replyFiles, change: setReplyFiles, inputRef: replyInput });
   const repository = screen === null ? null : /^(?:pr|issue):([^#]+)#/.exec(screen)?.[1] ?? (screen.startsWith('ws:') ? screen.slice(3) : null);
   const onScreenRepo = repository?.includes('/') === true ? repository : null;
   // A task command's repository list leads with the repository on screen.
@@ -246,7 +251,7 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
   useEffect(() => {
     if (outgoing === null || outgoing.conversation !== conversation) return;
     setOutgoing(null);
-    void send(outgoing.text, [], outgoing.screen, undefined, outgoing.intent, outgoing.target).then(sent => {
+    void send(outgoing.text, [], outgoing.screen, undefined, outgoing.intent, outgoing.target, outgoing.files).then(sent => {
       if (!sent) {
         // The field comes back with the words, over the reason they did not go.
         if (outgoing.from === 'bar') {
@@ -255,9 +260,14 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
         }
         return;
       }
-      if (outgoing.from === 'reply') setReply('');
+      dropFiles(outgoing.files);
+      if (outgoing.from === 'reply') {
+        setReply('');
+        setReplyFiles([]);
+      }
       else {
         setDraft('');
+        setFiles([]);
         setAbout(null);
         setHiddenScreen(null);
         setTarget(null);
@@ -278,13 +288,13 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
     setFailure(null);
     openedAt.current = Date.now();
     // The backend takes what the target is and shows, not the bar's own kind for it.
-    setOutgoing({ conversation: into, text: withAbout(about, text), screen, from: 'bar', intent,
+    setOutgoing({ conversation: into, text: withAbout(about, text), screen, from: 'bar', intent, files,
       target: target === null ? undefined : { ref: target.ref, label: target.label, excerpt: target.excerpt } });
   };
   const followUp = () => {
     const text = reply.trim();
     if (text === '' || sending) return;
-    setOutgoing({ conversation, text, screen, from: 'reply' });
+    setOutgoing({ conversation, text, screen, from: 'reply', files: replyFiles });
   };
 
   // An open the Assistant made while the user watched goes there once; read later, its receipt only offers Open.
@@ -429,8 +439,10 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
                     : screenChip}
                 </div>}
                 <AboutChip about={about} onRemove={() => setAbout(null)} />
+                {added.chips}
               </>}
-              notice={(error ?? failure) !== null && <p className="assistant-error" role="alert">{error ?? failure}</p>}
+              onPaste={added.paste}
+              notice={(added.error ?? error ?? failure) !== null && <p className="assistant-error" role="alert">{added.error ?? error ?? failure}</p>}
               under={<>
                 <button type="button" className="agt-compose__chip" title="Shows a letter over each thing on the page you can ask about" onClick={() => {
                   input.current?.focus();
@@ -449,9 +461,14 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
                 }
                 // Backspace at the start takes the chip next to the caret; held down to clear the words, it stops there.
                 else if (event.key === 'Backspace' && !event.repeat && event.currentTarget.selectionStart === 0 && event.currentTarget.selectionEnd === 0
-                  && (about ?? target ?? screen) !== null) {
+                  && (files.length > 0 || (about ?? target ?? screen) !== null)) {
                   event.preventDefault();
-                  if (about !== null) setAbout(null);
+                  const last = files.at(-1);
+                  if (last !== undefined) {
+                    dropFiles([last]);
+                    setFiles(files.slice(0, -1));
+                  }
+                  else if (about !== null) setAbout(null);
                   else if (target !== null) setTarget(null);
                   else setHiddenScreen(screen);
                 }
@@ -474,7 +491,7 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
                   choose(choices[chosen]);
                 }
               }}>
-              <AddWork draft={picks.text} inputRef={input} onDraftChange={picks.change} />
+              <AddWork draft={picks.text} inputRef={input} onDraftChange={picks.change} onAttach={added.attach} />
               {intents.map(intent => {
                 const { name, icon: Icon, title: what, key } = INTENTS[intent];
                 return <button key={intent} type="button" className="agt-compose__chip" aria-pressed={guess === intent} title={what} disabled={sending || commanded} onClick={() => {
@@ -528,8 +545,10 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
               </div>
             </div>
             {notes.map((note, index) => <div key={index} className="assistant-waiting-line">{note}</div>)}
-            {(error ?? failure) !== null && <p className="assistant-error" role="alert">{error ?? failure}</p>}
-            <Composer variant="thin" inputRef={replyInput} aria-label="Ask a follow-up" placeholder="Ask a follow-up" value={reply} maxLength={16 * 1024} busy={sending}
+            {(replyAdded.error ?? error ?? failure) !== null && <p className="assistant-error" role="alert">{replyAdded.error ?? error ?? failure}</p>}
+            <Composer variant="thin" inputRef={replyInput} header={replyAdded.chips} onPaste={replyAdded.paste}
+              add={<AttachButton title="Add files or photos (⌘U)" enabled={!sending} onAttach={replyAdded.attach} />}
+              aria-label="Ask a follow-up" placeholder="Ask a follow-up" value={reply} maxLength={16 * 1024} busy={sending}
               onChange={event => setReply(event.target.value)} onSubmit={followUp} submitEnabled={reply.trim() !== '' && !sending} showSubmit={!stopping}
               submitLabel={busy ? 'Send after the current reply' : 'Send the follow-up'} submitTitle={busy ? 'Answers after the current reply (Enter)' : 'Send (Enter)'}
               trailingActions={stopping && <StopButton variant="thin" label="Stop this reply" onStop={stop} />}

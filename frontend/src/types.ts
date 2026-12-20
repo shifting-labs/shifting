@@ -2425,6 +2425,8 @@ export type AssistantItemDto = {
   calendar?: AssistantCalendarOfferDto | null;
   /** A task the Assistant drafted, which only the user's Start button starts. */
   taskDraft?: AssistantTaskDraftDto | null;
+  /** What the user added to a message, or what a drafted task starts with. */
+  files?: AssistantFileDto[];
   /** What the user pointed at from the bar; a view leaves its code out. */
   target?: AssistantTargetDto | null;
   /** A message asked in the browser: the pages it was about. */
@@ -2510,6 +2512,9 @@ export type AssistantDraftDto = { workspaceId: string; repository: string; body:
  * of it that Shifting does not store, such as a pull request's code or a failing check's log, which the Assistant reads as data.
  */
 export type AssistantTargetDto = { ref: string; label: string; excerpt?: string | null };
+
+/** A file added to a message, kept with its conversation: `title` is its own name, and `picture` a picture's media type. */
+export type AssistantFileDto = { path: string; title: string; picture?: string | null; bytes: number };
 
 /** Where a drafted task runs, the notes it reads before the user's words, and the id its Start button starts it under. */
 export type AssistantTaskDraftDto = { workspaceId: string; repository: string; notes: string; taskId: string };
@@ -3496,9 +3501,12 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   listCalendarConversations: () => Promise<AssistantSummaryDto[]>;
   /** One conversation; one nobody wrote in yet is empty. */
   getAssistantConversation: (conversationId: string) => Promise<AssistantViewDto>;
-  /** The reply runs in the background; the same key twice adds the message once. A conversation id the bar made up begins a new one. */
+  /**
+   * The reply runs in the background; the same key twice adds the message once. A conversation id the bar made up begins a new one.
+   * `files` were picked or pasted as drafts and go by their ids.
+   */
   sendAssistantMessage: (conversationId: string, text: string, visible: string[], onScreen: string | null, key: string, shared?: string[], ask?: AssistantAskDto,
-    intent?: AssistantIntent, target?: AssistantTargetDto)
+    intent?: AssistantIntent, target?: AssistantTargetDto, files?: { id: string; title: string }[])
     => Promise<{ itemId: string }>;
   /** What became of a conversation's messages to the agents of the card `onScreen`, and what the next one to each would share. */
   cardTalk: (conversationId: string, onScreen: string | null) => Promise<CardTalkDto>;

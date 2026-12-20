@@ -27,6 +27,7 @@ import io.github.shiftinglabs.shifting.app.agent.InteractiveAgentTaskStarter;
 import io.github.shiftinglabs.shifting.app.agent.InteractiveTaskStart;
 import io.github.shiftinglabs.shifting.app.agent.IssueSourceInput;
 import io.github.shiftinglabs.shifting.app.agent.JiraSourceInput;
+import io.github.shiftinglabs.shifting.app.agent.TaskFile;
 import io.github.shiftinglabs.shifting.app.jira.JiraService;
 import io.github.shiftinglabs.shifting.app.service.epic.EpicSources;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelSetting;
@@ -48,6 +49,7 @@ import io.github.shiftinglabs.shifting.integration.jira.JiraIssue;
 import io.github.shiftinglabs.shifting.integration.jira.JiraIssueLocks;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -102,8 +104,9 @@ public class ItemTaskStarter
         this.work = requireNonNull(work, "work is null");
     }
 
-    /** Where a new task starts, with what first message and from which source. */
-    public record Start(String workspaceId, String message, Optional<IssueSourceInput> issue, Optional<JiraSourceInput> jira, Optional<String> workItemId)
+    /** Where a new task starts, with what first message, from which source and with which files, which the message names. */
+    public record Start(String workspaceId, String message, Optional<IssueSourceInput> issue, Optional<JiraSourceInput> jira, Optional<String> workItemId,
+            List<TaskFile> files)
     {
         public Start
         {
@@ -112,18 +115,30 @@ public class ItemTaskStarter
             requireNonNull(issue, "issue is null");
             requireNonNull(jira, "jira is null");
             requireNonNull(workItemId, "workItemId is null");
+            files = ImmutableList.copyOf(files);
+        }
+
+        public Start(String workspaceId, String message, Optional<IssueSourceInput> issue, Optional<JiraSourceInput> jira, Optional<String> workItemId)
+        {
+            this(workspaceId, message, issue, jira, workItemId, ImmutableList.of());
         }
 
         /** The same start, source and links with {@code text} as its first message. */
         public Start saying(String text)
         {
-            return new Start(workspaceId, text, issue, jira, workItemId);
+            return new Start(workspaceId, text, issue, jira, workItemId, files);
         }
 
         /** The same start with {@code text} after its first message. */
         public Start followedBy(String text)
         {
-            return new Start(workspaceId, message + text, issue, jira, workItemId);
+            return new Start(workspaceId, message + text, issue, jira, workItemId, files);
+        }
+
+        /** The same start with {@code files}, which go into the task's folder before its first turn. */
+        public Start with(List<TaskFile> files)
+        {
+            return new Start(workspaceId, message, issue, jira, workItemId, files);
         }
     }
 
@@ -414,7 +429,7 @@ public class ItemTaskStarter
                 : (usual ? development.effort() : Optional.ofNullable(provider.orElseThrow().selectedEffort())).filter(value -> !value.isBlank());
         AgentTask task = create.apply(new InteractiveTaskStart(taskId, start.workspaceId(), start.message(), new AgentLaneId(lane),
                 new AgentTaskDefaults(model, effort, AgentPermissionPolicy.AUTO, Optional.empty(), Optional.of(automation)),
-                key, Optional.of(automation), start.issue(), start.jira(), start.workItemId(), ImmutableList.of(), ImmutableList.of()));
+                key, Optional.of(automation), start.issue(), start.jira(), start.workItemId(), ImmutableList.of(), start.files()));
         String name = provider.orElseThrow().label() + " " + (usual ? development.modelLabel() : model.orElse(""));
         return Optional.of(new Started(task, task.id().equals(taskId), name.strip(), automation));
     }

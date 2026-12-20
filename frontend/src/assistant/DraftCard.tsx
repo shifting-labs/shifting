@@ -17,6 +17,7 @@ import { useState } from 'react';
 import { ArrowUpRight, Lock, Play } from 'lucide-react';
 import { SourceIcon } from '../cards/Card';
 import { OfferForm } from './Cards';
+import { FileChips, sentFiles } from './MessageFiles';
 import type { AgendaTargetDto, AssistantItemDto } from '../types';
 
 /**
@@ -111,6 +112,7 @@ export function TaskDraftCard({ item, started, onStarted }: { item: AssistantIte
         <textarea className="assistant-draft__body assistant-draft__words" aria-label="Your words" value={words} rows={1} disabled={busy}
           onChange={event => setWords(event.target.value)} />
       </label>
+      <FileChips files={sentFiles(item.files)} />
       <label className="assistant-draft__field">
         <span className="assistant-draft__caption">Notes for the task</span>
         <textarea className="assistant-draft__body" aria-label="Notes for the task" value={notes} rows={6} maxLength={NOTES} disabled={busy}

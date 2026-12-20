@@ -16,6 +16,7 @@ import { flushSync } from 'react-dom';
 import AssistantPage from '../AssistantPage';
 import type { RunningTask } from '../../agents/runningTaskModel';
 import type { AgendaTargetDto, AssistantItemDto, AssistantReceiptDto, AssistantSummaryDto, AssistantViewDto, Bridge } from '../../types';
+import { uploadLine } from '../../agents/pageBlocks';
 import { assert, changeInput, element, runScenarios, until } from '../../fixtures/harness';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import '../../index.css';
@@ -64,18 +65,20 @@ function mount(hash: string, { items = { c1: homeSlow() } as Record<string, Assi
   const fixture = createFixtureRoot();
   // As tall as the app gives a page, so the reply box sits at the bottom.
   fixture.host.style.height = '100vh';
-  const sent: { conversation: string; text: string }[] = [];
+  const sent: { conversation: string; text: string; files?: { id: string; title: string }[] }[] = [];
   const bridge = {
     getAssistantConversation: async id => ({ id, model: 'Opus', running: false, waiting: [], items: items[id] ?? [], rows: {}, assessing: 0 }) satisfies AssistantViewDto,
     listAssistantConversations: async () => SUMMARIES,
-    sendAssistantMessage: async (conversation, text) => {
-      sent.push({ conversation, text });
+    sendAssistantMessage: async (conversation, text, _visible, _onScreen, _key, _shared, _ask, _intent, _target, files) => {
+      sent.push({ conversation, text, files });
       items[conversation] = [...items[conversation] ?? [], item('USER', text, { conversationId: conversation })];
       return { itemId: 'u1' };
     },
     stopAssistant: async () => {},
     retryAssistant: async () => ({ itemId: 'u1' }),
     listRunningTasks: async () => tasks,
+    pickAgentDraftAttachments: async () => ({ images: [], text: uploadLine('Q3 crash.log', { path: '.shifting-pages/Q3-crash.log', bytes: 12 * 1024 }), pageIds: ['log-1'] }),
+    discardPageTextDrafts: async () => {},
     openAppNotice: async () => {},
     removeAppNotice: async () => {},
   } satisfies Partial<Bridge>;
@@ -114,6 +117,13 @@ async function repliesInThatConversation() {
     assert(view.sent[0].conversation === 'c1' && view.sent[0].text === 'Do the same for Week.', `The reply goes to this conversation: ${JSON.stringify(view.sent)}`);
     await until(() => box.value === '', 'The box empties once the reply is taken');
     await until(() => pageText().includes('Do the same for Week.'), 'The reply shows in the page');
+
+    element<HTMLButtonElement>('.agt-compose__add [aria-label="Add files or photos"]').click();
+    await until(() => document.querySelector('.agt-compose__box .ctx-chip')?.textContent === 'Q3 crash.log12 KB', 'A file added shows over the words');
+    changeInput(box, 'This is its log.');
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await until(() => view.sent.length === 2 && document.querySelector('.agt-compose__box .ctx-chip') === null, 'It goes with them');
+    assert(JSON.stringify(view.sent[1].files) === JSON.stringify([{ id: 'log-1', title: 'Q3 crash.log' }]), `By its id: ${JSON.stringify(view.sent[1])}`);
   }
   finally { view.dispose(); }
 }

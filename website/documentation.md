@@ -85,7 +85,7 @@ or the code editor. Finish or dismiss an open dialog before navigating.
 | **⌘,** | Settings; repository settings from a workspace |
 | **⌘J** | The Assistant's bar; press it again there to point at something on the page |
 | **⇧⌘N** | Focus or open the current workspace's task composer |
-| **⌘U** | Add files or photos to the task composer the cursor is in |
+| **⌘U** | Add files or photos to the task or Assistant message box the cursor is in |
 | **⌘\\** or **⌃⌘T** | Open tasks in the current workspace, or in every workspace outside one |
 | **⌃⌘S** | Show or hide your work list |
 
@@ -540,8 +540,9 @@ uses your model allowance.
    Click another button to do that instead, or press **⌘Enter** to just get an
    answer. **Draft first**, or **Tab**, shows the task before it starts: your
    words and the Assistant's notes, both yours to edit, then **Start task**.
-   **+** adds a pull request, issue, ticket or work item to your words. Under
-   the box, choose the repository a task starts in, and the model.
+   **+** adds [files or photos](#assistant-files), or a pull request, issue,
+   ticket or work item, to your words. Under the box, choose the repository a
+   task starts in, and the model.
 3. To be exact, point instead of describing: press **⌘J** again or click **Point
    at the page**, and a letter shows on each thing you can pick, such as the
    pull request, a file or lines you picked in its changes, a failing check, a
@@ -563,6 +564,18 @@ your three newest conversations and **All conversations**, and words you type
 also match past conversations, so **↓** and **Enter** go on in one. Keep typing
 while it answers: your messages wait in order, and **Stop this reply** stops the
 reply and the messages waiting behind it.
+
+<a id="assistant-files"></a>
+
+To show the Assistant a file, choose **+**, then **Add files or photos**, or
+press **⌘U** with the cursor in the box; you can also paste a picture. A
+message takes up to 8 files: pictures up to 10 MB, and others up to 20 MB. The
+Assistant sees a picture if your Development model reads pictures, and reads
+the text of any other file, or the start and end of a long one. It can't open
+a file that isn't text, such as a PDF, but a task can: a task that starts from
+your message, or gets its words, gets the files in its folder. Ask for a task
+later in the conversation, and the Assistant can still give it a file you added
+earlier. The files are kept with the conversation and go when it does.
 
 Tasks at work show as pills beside the bar: **Working**, **Waiting on you**, or
 **Done** with a report you haven't read. Click one for its report or question,
@@ -652,9 +665,10 @@ what changed.
 ### Ask about a card
 
 Home's message box asks about the card above it, as its **About** tag says.
-**+** adds a pull request, issue, ticket or work item to your words. Under the
-box are how far a new task goes on its own and the model that answers; both
-change the same choices in **Settings → Agents**.
+**+** adds [files or photos](#assistant-files), or a pull request, issue, ticket
+or work item, to your words; the **Reviewer** takes no files. Under the box are
+how far a new task goes on its own and the model that answers; both change the
+same choices in **Settings → Agents**.
 
 1. Choose who answers: the **Assistant**, or the card's **Reviewer** or
    **Dev agent** where it has one.

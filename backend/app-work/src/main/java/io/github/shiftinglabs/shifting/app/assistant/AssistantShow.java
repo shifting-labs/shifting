@@ -82,7 +82,7 @@ class AssistantShow
             "list", ImmutableSet.of("op", "style", "title", "refs"),
             "open", ImmutableSet.of("op", "ref", "page", "tab", "words"),
             "draft_epic", ImmutableSet.of("op", "workspace", "title", "body"),
-            "draft_task", ImmutableSet.of("op", "workspace", "words", "notes"),
+            "draft_task", ImmutableSet.of("op", "workspace", "words", "notes", "files"),
             "preference", ImmutableSet.of("op", "body"),
             "standards", ImmutableSet.of("op", "rules", "workspace"));
     // Twins of WORKSPACE_TABS in AppSidebar.tsx, by the names the app shows.
@@ -156,6 +156,8 @@ class AssistantShow
                 .put("workspace", ImmutableMap.of("type", "string", "description", "draft_epic: the ws: ref from start_options of the repository the issue goes to; "
                         + "draft_task: the repository the task runs in; standards: that ref only when the user named one repository, left out for every repository"))
                 .put("notes", ImmutableMap.of("type", "string", "description", "draft_task: your notes for the task, as start_task takes them, for the user to edit"))
+                .put("files", ImmutableMap.of("type", "array", "items", ImmutableMap.of("type", "string"), "description", "draft_task: names of files the user added "
+                        + "earlier in this conversation that the task needs, as start_task takes them"))
                 .put("body", ImmutableMap.of("type", "string", "description", "draft_epic: the issue's description for the user to edit; preference: the standing "
                         + "choice in one sentence, in the user's words"))
                 .put("rules", ImmutableMap.of("type", "array", "items", ImmutableMap.of("type", "string"), "maxItems", STANDARDS,
@@ -299,7 +301,7 @@ class AssistantShow
         }
         AssistantTaskDraft draft = new AssistantTaskDraft(watched.orElseThrow().id(), watched.orElseThrow().monitoredRepository().fullName(),
                 clip(body.path("notes").asText("").strip(), AssistantActions.NOTES), UUID.randomUUID().toString());
-        items.accept(AssistantItem.taskDraft(message.conversationId(), clock.instant(), words, draft));
+        items.accept(AssistantItem.taskDraft(message.conversationId(), clock.instant(), words, draft).withFiles(actions.filesFor(message, body)));
         return reply("done", "Showed the draft; the user looks it over and starts the task with a click", ImmutableList.of());
     }
 

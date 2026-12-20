@@ -17,8 +17,10 @@ import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.agent.core.TurnId;
 import io.github.shiftinglabs.shifting.app.activity.GrowthView;
 import io.github.shiftinglabs.shifting.app.activity.Lately;
+import io.github.shiftinglabs.shifting.app.agent.TaskFile;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantCalendar;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantDecisions;
+import io.github.shiftinglabs.shifting.app.assistant.AssistantFiles;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantPermissions;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantService;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantSettings;
@@ -32,6 +34,7 @@ import io.github.shiftinglabs.shifting.core.domain.AssistantPage;
 import io.github.shiftinglabs.shifting.core.domain.AssistantTarget;
 import io.github.shiftinglabs.shifting.core.domain.DelegatedPick;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -39,9 +42,12 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -154,6 +160,27 @@ public class AssistantController
     @ResponseStatus(HttpStatus.ACCEPTED)
     public Accepted send(@RequestBody MessageRequest request)
     {
+        return send(request, ImmutableList.of());
+    }
+
+    /** A message with files, each part named as its folder will have it; {@code added} says what the user calls each, in the same order. */
+    @PostMapping(value = "/assistant/messages", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public Accepted sendWithFiles(@RequestPart("request") MessageRequest request, @RequestPart("added") List<AddedFile> added, @RequestPart("files") List<MultipartFile> files)
+            throws IOException
+    {
+        checkArgument(files.size() == added.size() && files.size() <= AssistantFiles.MAXIMUM_FILES, "Add up to %s files", AssistantFiles.MAXIMUM_FILES);
+        ImmutableList.Builder<AssistantFiles.Added> read = ImmutableList.builder();
+        for (int index = 0; index < files.size(); index++) {
+            MultipartFile file = files.get(index);
+            read.add(new AssistantFiles.Added(new TaskFile(Optional.ofNullable(file.getOriginalFilename()).orElse(""), file.getBytes()), added.get(index).title(),
+                    added.get(index).picture()));
+        }
+        return send(request, read.build());
+    }
+
+    private Accepted send(MessageRequest request, List<AssistantFiles.Added> files)
+    {
         checkConversation(request.conversationId());
         checkText(request.text(), "text", AssistantService.MAXIMUM_TEXT);
         checkText(request.key(), "key", REF);
@@ -166,7 +193,7 @@ public class AssistantController
         shared.forEach(id -> checkText(id, "shared id", REF));
         request.target().ifPresent(target -> checkText(target.ref(), "target ref", REF));
         return new Accepted(assistant.send(request.conversationId(), request.text(), visible, request.onScreen(), request.key(), shared,
-                request.ask().map(this::question), request.intent(), request.target(), () -> {}));
+                request.ask().map(this::question), request.intent(), request.target(), files, () -> {}));
     }
 
     private AssistantAsk question(BrowserQuestion request)
@@ -363,6 +390,9 @@ public class AssistantController
      */
     public record MessageRequest(String conversationId, String text, Optional<List<String>> visible, Optional<String> onScreen, String key, Optional<List<String>> shared,
             Optional<BrowserQuestion> ask, Optional<AssistantItem.Intent> intent, Optional<AssistantTarget> target) {}
+
+    /** What the user calls a file, and a picture's media type. */
+    public record AddedFile(String title, Optional<String> picture) {}
 
     public record BrowserQuestion(List<AssistantPage> pages, Optional<String> quote, Optional<JiraSite> jira) {}
 

@@ -21,6 +21,7 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.Conve
 import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.Message;
 import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.Messages;
 import io.github.shiftinglabs.shifting.core.domain.AssistantConversation;
+import io.github.shiftinglabs.shifting.core.domain.AssistantFile;
 import io.github.shiftinglabs.shifting.core.domain.AssistantItem;
 import io.github.shiftinglabs.shifting.core.store.AssistantItems;
 import io.github.shiftinglabs.shifting.core.store.AssistantStore;
@@ -38,6 +39,7 @@ import static io.github.shiftinglabs.shifting.app.companion.CompanionReadBounds.
 import static io.github.shiftinglabs.shifting.app.companion.CompanionReadBounds.identity;
 import static io.github.shiftinglabs.shifting.app.companion.CompanionReadBounds.text;
 import static java.util.Objects.requireNonNull;
+import static java.util.stream.Collectors.joining;
 
 /** Recent bounded display data only: provider sessions, tools, and action authority stay on the Mac. */
 @Service
@@ -104,7 +106,8 @@ public class CompanionConversationReader
             }
             var destination = navigation.navigation(item);
             String display = CompanionNavigationReader.mobileOpen(item) ? destination.isPresent()
-                    ? item.text().replaceFirst("^Opened ", "Open ") : "This destination is available on the Mac." : item.text();
+                    ? item.text().replaceFirst("^Opened ", "Open ") : "This destination is available on the Mac."
+                    : item.files().isEmpty() ? item.text() : item.text() + "\n\nAdded " + item.files().stream().map(AssistantFile::title).collect(joining(", "));
             String text = text(display, 16 * 1024);
             var details = presentation.read(item);
             boolean shortened = !text.equals(display) || details.truncated();

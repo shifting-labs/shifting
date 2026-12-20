@@ -23,6 +23,7 @@ import io.github.shiftinglabs.shifting.core.domain.AssistantAsk;
 import io.github.shiftinglabs.shifting.core.domain.AssistantAssessment;
 import io.github.shiftinglabs.shifting.core.domain.AssistantConversation;
 import io.github.shiftinglabs.shifting.core.domain.AssistantDraft;
+import io.github.shiftinglabs.shifting.core.domain.AssistantFile;
 import io.github.shiftinglabs.shifting.core.domain.AssistantFollow;
 import io.github.shiftinglabs.shifting.core.domain.AssistantItem;
 import io.github.shiftinglabs.shifting.core.domain.AssistantList;
@@ -78,7 +79,9 @@ class TestSqliteAssistantStore
     void retainedReportsRemainReadableAfterTheCardContractChanges(String oldState)
             throws Exception
     {
-        AssistantItem before = AssistantItem.user(CONVERSATION, AT, "Keep this history", ImmutableList.of(), Optional.empty(), "earlier-message");
+        AssistantItem before = AssistantItem.user(CONVERSATION, AT, "Keep this history", ImmutableList.of(), Optional.empty(), "earlier-message")
+                .withFiles(ImmutableList.of(new AssistantFile(".shifting-pages/crash.log", "Q3 crash.log", Optional.empty(), 12_288),
+                        new AssistantFile(".shifting-pages/shot.png", "shot.png", Optional.of("image/png"), 2048)));
         AssistantItem report = new AssistantItem(UUID.randomUUID().toString(), CONVERSATION, AT, AssistantItem.Kind.REPORT, "The original recorded result", ImmutableList.of(),
                 Optional.empty(), Optional.empty(), ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.of(new AssistantReport(AssistantReport.State.RESULT_READY, "finished:turn-1", AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", "task-1"),
@@ -89,6 +92,7 @@ class TestSqliteAssistantStore
         store.add(report);
         entities.flush();
         ObjectNode value = (ObjectNode) JsonColumns.mapper().valueToTree(report);
+        value.remove("files");
         ObjectNode card = (ObjectNode) value.get("report");
         card.put("state", oldState);
         card.remove(ImmutableList.of("sourceTurnId", "assessment", "evidence", "ruleActions", "outcome", "checked", "notChecked"));
@@ -98,6 +102,7 @@ class TestSqliteAssistantStore
         assertThat(store.items(CONVERSATION)).hasSize(2).first().isEqualTo(before);
         AssistantItem restored = store.items(CONVERSATION).getLast();
         assertThat(restored.text()).isEqualTo(report.text());
+        assertThat(restored.files()).isEmpty();
         AssistantReport restoredCard = restored.report().orElseThrow();
         assertThat(restoredCard.state()).isEqualTo(oldState.equals("READY") ? AssistantReport.State.RESULT_READY : AssistantReport.State.ATTENTION);
         assertThat(restoredCard.evidence()).isEmpty();

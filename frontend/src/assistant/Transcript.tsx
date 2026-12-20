@@ -25,6 +25,7 @@ import type { AgendaTargetDto, AssistantItemDto, AssistantReceiptDto, AssistantR
 import AssistantList from './AssistantList';
 import { ApprovalCard, NoticeCard, StopButton } from './Cards';
 import DraftCard, { TaskDraftCard } from './DraftCard';
+import { FileChips, sentFiles } from './MessageFiles';
 import PreferenceOfferCard from './PreferenceOfferCard';
 import RuleOfferCard from './RuleOfferCard';
 import SlackSendCard from './SlackSendCard';
@@ -199,7 +200,8 @@ function Entry({ item, waiting, rows, drafts, offersAnswered, model, retryable, 
   if (item.kind === 'USER') {
     return <>
       <div className="assistant-time">{clockTime(item.at)}</div>
-      <div className={`agt-user${waiting ? ' is-waiting' : ''}`}><div className="agt-user__bubble" title={`Sent at ${clockTime(item.at)}`}><PickedText text={item.text} /></div></div>
+      <div className={`agt-user${waiting ? ' is-waiting' : ''}`}><div className="agt-user__bubble" title={`Sent at ${clockTime(item.at)}`}>
+        <FileChips files={sentFiles(item.files)} /><PickedText text={item.text} /></div></div>
       {item.target != null && <div className="assistant-waiting-note is-pointed" title="What the message was about"><Crosshair size={12} aria-hidden="true" />{item.target.label}</div>}
       {waiting && <div className="assistant-waiting-note"><Clock size={12} aria-hidden="true" />Answers after the current reply</div>}
     </>;

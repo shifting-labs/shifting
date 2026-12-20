@@ -127,7 +127,7 @@ import { PairingApprovalPrompt } from './companion/PairingApprovalPrompt';
 import { registerCompanionIpc } from './companion/ipc';
 import { StarredPages, registerStarredPagesIpc } from './starredPages';
 import { clipboardImagePng, MAX_ATTACHMENT_BYTES } from './agents/clipboardImage';
-import { readPicked, type PickedFile } from './agents/imageFiles';
+import { readPicked, savedName, type PickedFile } from './agents/imageFiles';
 import { uploadLine } from './agents/pageBlocks';
 import type {
   AppPreferencesDto,
@@ -2243,9 +2243,21 @@ function registerIpc(): void {
     backendJson(`${backendBase()}/api/assistant/conversations/${encodeURIComponent(String(conversationId))}/agents${typeof onScreen === 'string'
       ? `?${new URLSearchParams({ onScreen })}` : ''}`, { headers: agentHeaders() }));
   ipcMain.handle('assistant:send', (_event, conversationId: unknown, text: unknown, visible: unknown, onScreen: unknown, key: unknown, shared: unknown, ask: unknown,
-    intent: unknown, target: unknown) =>
-    backendJson(`${backendBase()}/api/assistant/messages`, jsonInit('POST', { conversationId, text, visible, onScreen, key, shared, ask, intent, target },
-      agentHeaders())));
+    intent: unknown, target: unknown, files: { id: string; title: string }[] = []) => {
+    const message = { conversationId, text, visible, onScreen, key, shared, ask, intent, target };
+    const url = `${backendBase()}/api/assistant/messages`;
+    if (files.length === 0) return backendJson(url, jsonInit('POST', message, agentHeaders()));
+    const json = (value: unknown) => new Blob([JSON.stringify(value)], { type: 'application/json' });
+    const body = new FormData();
+    body.append('request', json(message));
+    body.append('added', json(files.map(({ id, title }) => ({ title, picture: draftAttachments.get(id)?.mediaType ?? null }))));
+    for (const { id, title } of files) {
+      const file = draftAttachments.get(id) ?? draftFiles.get(id);
+      if (file === undefined) throw new Error(`${title} is no longer available. Add it again.`);
+      body.append('files', new Blob([new Uint8Array(file.bytes)]), savedName(file.name));
+    }
+    return backendJson(url, { method: 'POST', headers: agentHeaders(), body });
+  });
   ipcMain.handle('assistant:stop', (_event, conversationId: unknown) =>
     backendJson(`${backendBase()}/api/assistant/stop`, jsonInit('POST', { conversationId }, agentHeaders())));
   ipcMain.handle('assistant:retry', (_event, conversationId: unknown) =>

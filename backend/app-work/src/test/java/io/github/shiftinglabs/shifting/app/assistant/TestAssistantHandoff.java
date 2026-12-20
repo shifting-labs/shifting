@@ -24,6 +24,7 @@ import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
 import io.github.shiftinglabs.shifting.app.agenda.ItemTaskStarter;
+import io.github.shiftinglabs.shifting.app.agent.runtime.AgentProperties;
 import io.github.shiftinglabs.shifting.app.slack.SlackCards;
 import io.github.shiftinglabs.shifting.app.slack.SlackHandoffs;
 import io.github.shiftinglabs.shifting.core.domain.AssistantItem;
@@ -36,6 +37,7 @@ import org.mockito.ArgumentCaptor;
 
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -69,7 +71,9 @@ class TestAssistantHandoff
     private final SlackHandoffs handoffs = mock(SlackHandoffs.class);
     private final SlackCards cards = mock(SlackCards.class);
     private final AssistantActionGuard guard = mock(AssistantActionGuard.class);
-    private final AssistantHandoff handoff = new AssistantHandoff(starts, settings, handoffs, cards, guard, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
+    private final AssistantFiles files = new AssistantFiles(new AgentProperties(Path.of("/tmp/handoff-files"), Duration.ZERO, "", "codex", Path.of("/tmp/codex-home"), "claude",
+            Path.of("/tmp/claude-home")));
+    private final AssistantHandoff handoff = new AssistantHandoff(starts, settings, handoffs, cards, guard, files, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
     private final List<AssistantItem> items = new ArrayList<>();
 
     @BeforeEach

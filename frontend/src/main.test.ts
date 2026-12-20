@@ -529,6 +529,29 @@ it('gives a task a page\'s text: short in the message, long as a file in its fol
   await expect(handle('agent:attachments:page-text', 'task', 'workspace')).resolves.toBeNull();
 });
 
+it('sends a message to the Assistant with the files that wait for it, and without any as before', async () => {
+  await startMain();
+  const { BrowserTabs } = await import('./browserTabs');
+  const fetch = vi.fn(async () => new Response(JSON.stringify({ itemId: 'm1' }), { headers: { 'Content-Type': 'application/json' } }));
+  vi.stubGlobal('fetch', fetch);
+  const handle = (channel: string, ...args: unknown[]) => desktop.handlers.get(channel)?.({}, ...args);
+  const call = () => fetch.mock.calls.at(-1) as unknown as [string, RequestInit];
+  await handle('assistant:send', 'c1', 'What now?', [], null, 'k1', undefined, undefined, 'ANSWER', undefined);
+  expect([call()[0], JSON.parse(String(call()[1].body))]).toEqual(['http://127.0.0.1:9527/api/assistant/messages',
+    { conversationId: 'c1', text: 'What now?', visible: [], onScreen: null, key: 'k1', intent: 'ANSWER' }]);
+
+  vi.spyOn(BrowserTabs.prototype, 'takePageAttachment').mockReturnValueOnce({ kind: 'text', name: 'run-43.txt', title: 'Run 43', url: 'https://ci.example.com/runs/43', text: 'y'.repeat(9000) });
+  const file = await handle('agent:attachments:page-text-draft') as { pageId: string };
+  await expect(handle('assistant:send', 'c1', 'Why?', [], null, 'k2', undefined, undefined, undefined, undefined, [{ id: file.pageId, title: 'Run “43”.txt' }])).resolves.toEqual({ itemId: 'm1' });
+  const [url, init] = call();
+  const body = init.body as FormData;
+  const part = async (name: string) => JSON.parse(await (body.get(name) as File).text()) as unknown;
+  expect([url, new Headers(init.headers).has('X-Shifting-Session'), new Headers(init.headers).get('Content-Type')]).toEqual(['http://127.0.0.1:9527/api/assistant/messages', true, null]);
+  expect([await part('request'), await part('added')]).toEqual([{ conversationId: 'c1', text: 'Why?', visible: [], onScreen: null, key: 'k2' }, [{ title: 'Run “43”.txt', picture: null }]]);
+  expect((body.getAll('files') as File[]).map(each => [each.name, each.size])).toEqual([['run-43.txt', 9000]]);
+  expect(() => handle('assistant:send', 'c1', 'Why?', [], null, 'k3', undefined, undefined, undefined, undefined, [{ id: 'gone', title: 'old.log' }])).toThrow('old.log is no longer available');
+});
+
 it.each(['pat:save', 'pat:delete', 'github:cli-import'])('invalidates every window after successful %s, preserving caches after failure', async channel => {
   await startMain();
   const fetch = vi.fn(async () => new Response('{}', { headers: { 'Content-Type': 'application/json' } }));

@@ -1630,7 +1630,12 @@ Restart resumes messages that never started, while an abandoned running message
 gets an interruption receipt and is never blindly replayed. Stop cancels that chat’s
 waiting messages as well as its current reply; pending chats survive retention.
 The bar names a new conversation itself, so a message sent twice still begins
-it once. A session has no shell, file or web tools, only
+it once. Files added to a message are kept in its conversation's folder, which
+retention removes with it. Its prompt attaches each picture and fences the text
+of any other file as data, at most 32,000 characters from its start and end.
+When a task gets the message's words, the app copies the files into the task's
+worktree and names each one after them; a tool call can also name files from
+earlier in the conversation. A session has no shell, file or web tools, only
 `assistant_context`, which reads the agenda's stored data plus what runs now,
 what is on screen and what a search of stored items finds, `assistant_act`, and
 `assistant_show`, which changes no data. A conversation in which the user typed

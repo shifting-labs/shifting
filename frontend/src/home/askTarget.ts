@@ -13,6 +13,7 @@
  */
 import { useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
 import type { TalkOfferDto } from '../agents/discussions/contracts';
+import type { MessageFile } from '../assistant/MessageFiles';
 import type { Answerer, CardAgent } from './askInCard';
 
 /** What Home's composer asks about: the card on screen. */
@@ -36,17 +37,18 @@ export type AskTarget = {
    */
   sharing?: { offers: readonly TalkOfferDto[]; startsReview: boolean };
   /** Whether the words were taken. `shared` names the messages of the talk with the other agent that go with them. */
-  onSend: (text: string, shared: string[]) => Promise<boolean>;
+  onSend: (text: string, shared: string[], files: readonly MessageFile[]) => Promise<boolean>;
 };
 
-/** Words not sent yet: the text, the line of the card they are about, the agent picked for them, and whether they share nothing. */
-export type AskDraft = { text: string; line: string; to: CardAgent['mention'] | null; alone: boolean };
+/** Words not sent yet: the text, the line of the card they are about, the agent picked for them, whether they share nothing, and their files. */
+export type AskDraft = { text: string; line: string; to: CardAgent['mention'] | null; alone: boolean; files: readonly MessageFile[] };
 
-const EMPTY: AskDraft = { text: '', line: '', to: null, alone: false };
+const EMPTY: AskDraft = { text: '', line: '', to: null, alone: false, files: [] };
 
 let target: AskTarget | null = null;
 /** The end of the open thread, where its desk draws. */
 let deskPlace: HTMLElement | null = null;
+// ponytail: files left on a card that was settled wait in main until the app reloads; let go of them with the card if they pile up.
 const drafts = new Map<string, AskDraft>();
 const listeners = new Set<() => void>();
 
@@ -89,10 +91,10 @@ export function keepDraft(id: string, change: Partial<AskDraft>): void {
 }
 
 /** Puts back words that were not taken, where they were typed, unless something new was typed there meanwhile; whether it did. */
-export function returnWords(id: string, text: string, line = '', alone = false): boolean {
+export function returnWords(id: string, text: string, line = '', alone = false, files: readonly MessageFile[] = []): boolean {
   const now = askDraft(id);
-  if (now.text !== '' || now.line !== '') return false;
-  keepDraft(id, { text, line, alone });
+  if (now.text !== '' || now.line !== '' || now.files.length > 0) return false;
+  keepDraft(id, { text, line, alone, files });
   return true;
 }
 

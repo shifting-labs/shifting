@@ -14,6 +14,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { CircleCheck, Globe, History, LoaderCircle, MessageCircleQuestion, Search, Sparkle, SquarePen, TriangleAlert } from 'lucide-react';
 import { relativeTime } from '@shifting/ui/relativeTime';
+import { AttachButton } from '../agents/AddWork';
 import RoleModel from '../agents/RoleModel';
 import Composer, { StopButton } from '../Composer';
 import { useRunningTasks } from '../agents/RunningTasks';
@@ -25,6 +26,7 @@ import { settingsRoute } from '../settings/routes';
 import { useHash } from '../useHash';
 import type { AgendaTargetDto, AssistantItemDto, AssistantSummaryDto } from '../types';
 import { CONVERSATIONS_ROUTE, conversationFromRoute, conversationRoute, localDay, newShortcut } from './model';
+import { dropFiles, useMessageFiles, type MessageFile } from './MessageFiles';
 import { openReceipt } from './openReceipt';
 import Transcript from './Transcript';
 import { useAssistant } from './useAssistant';
@@ -57,6 +59,12 @@ function ConversationPage({ id, notices, chatEnabled }: { id: string; notices: A
   const [answered, setAnswered] = useState<ReadonlySet<string>>(() => new Set());
   const scroller = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const [files, setFiles] = useState<readonly MessageFile[]>([]);
+  const added = useMessageFiles({ files, change: setFiles, inputRef: input });
+  // Words not sent are gone once the page is left, and so are their files.
+  const unsent = useRef(files);
+  useEffect(() => { unsent.current = files; });
+  useEffect(() => () => dropFiles(unsent.current), []);
   const tasks = useRunningTasks();
   const items = chat?.items ?? [];
   const running = chat?.running ?? false;
@@ -82,11 +90,15 @@ function ConversationPage({ id, notices, chatEnabled }: { id: string; notices: A
     setFailure(null);
     void action.catch(() => setFailure(message));
   };
+  const attach = <AttachButton title="Add files or photos (⌘U)" enabled={!sending} onAttach={added.attach} />;
   const submit = () => {
     const text = draft.trim();
     if (!chatEnabled || text === '' || sending) return;
-    void send(text, [], null).then(sent => {
-      if (sent) setDraft(current => current.trim() === text ? '' : current);
+    void send(text, [], null, undefined, undefined, undefined, files).then(sent => {
+      if (!sent) return;
+      setDraft(current => current.trim() === text ? '' : current);
+      dropFiles(files);
+      setFiles(now => now.filter(file => !files.includes(file)));
     });
   };
 
@@ -120,9 +132,10 @@ function ConversationPage({ id, notices, chatEnabled }: { id: string; notices: A
                 value={draft} maxLength={16 * 1024} busy={sending}
                 onChange={event => setDraft(event.target.value)} onSubmit={submit} submitEnabled={draft.trim() !== '' && !sending} showSubmit={!running || draft.trim() !== ''}
                 submitLabel={busy ? 'Send after the current reply' : 'Send to the Assistant'} submitTitle={busy ? 'Answers after the current reply (Enter)' : 'Send (Enter)'}
-                notice={(error ?? failure) !== null && <p className="assistant-error" role="alert">{error ?? failure}</p>}
+                header={added.chips} onPaste={added.paste} add={shape === 'thin' && attach}
+                notice={(added.error ?? error ?? failure) !== null && <p className="assistant-error" role="alert">{added.error ?? error ?? failure}</p>}
                 trailingActions={running && draft.trim() === '' && <StopButton variant={shape} label="Stop this reply" onStop={stop} />}
-                end={<RoleModel type="DEVELOPMENT" />} />
+                end={<RoleModel type="DEVELOPMENT" />}>{shape === 'fat' && attach}</Composer>
             ) : <p className="assistant-page__off">Turn on the Assistant in <a href={settingsRoute('features')}>Settings</a> to reply here.</p>}
           </div>
         </section>

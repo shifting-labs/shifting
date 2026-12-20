@@ -13,6 +13,8 @@
  */
 package io.github.shiftinglabs.shifting.app.agent;
 
+import java.util.Locale;
+
 import static com.google.common.base.Preconditions.checkArgument;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 
@@ -23,5 +25,15 @@ public record SavedTaskFile(String path, long bytes)
     {
         checkText(path, "path");
         checkArgument(bytes >= 0, "bytes is negative");
+    }
+
+    /**
+     * The line that tells the agent where a file the user picked went. A twin of uploadLine in pageBlocks.ts, which shows it as a chip;
+     * change them together.
+     */
+    public String line(String title)
+    {
+        String size = bytes >= 1024 * 1024 ? String.format(Locale.ENGLISH, "%.1f MB", bytes / 1024.0 / 1024) : Math.max(1, Math.round(bytes / 1024.0)) + " KB";
+        return "File “" + title.replaceAll("[“”\\s]+", " ").strip() + "”, saved as " + path + " (" + size + "). Read the parts you need.";
     }
 }

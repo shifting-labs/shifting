@@ -24,6 +24,7 @@ import { askDraft, focusComposer, keepDraft, returnWords, useAskDraft, useShownT
 import { usePickedDraft } from '../agents/usePickedDraft';
 import { useTaskSuggestions } from '../agents/useTaskSuggestions';
 import { IconButton } from '../cards/Card';
+import { dropFiles, useMessageFiles } from './MessageFiles';
 import '../css/assistant.css';
 
 /**
@@ -68,7 +69,7 @@ function AskBox({ target, caret }: {
     if (caret.current && !document.activeElement?.matches('.home-top [role="tab"]')) box?.focus({ preventScroll: true });
     return () => { caret.current = document.activeElement === box && askDraft(id).text === ''; };
   }, [caret, id]);
-  const holds = draft.text.trim() !== '' || draft.line !== '' || dictating;
+  const holds = draft.text.trim() !== '' || draft.line !== '' || draft.files.length > 0 || dictating;
   const { write } = ask;
   useEffect(() => {
     if (!holds) return;
@@ -91,16 +92,22 @@ function AskBox({ target, caret }: {
   const asked = talkAgentOf(who);
   const offer = target.sharing?.offers.find(each => each.to === asked) ?? null;
   const startsReview = asked === 'REVIEWER' && target.sharing?.startsReview === true;
+  const files = useMessageFiles({ files: draft.files, change: update => keepDraft(id, { files: update(askDraft(id).files) }), inputRef: input });
+  // A review reads the pull request alone.
+  const refusesFiles = asked === 'REVIEWER' && draft.files.length > 0;
+  const error = refusesFiles ? 'The reviewer can’t take files. Leave them out, or ask someone else.' : files.error ?? target.error;
   const send = (text: string) => {
     const words = text.trim();
-    if (words === '' || target.busy) return;
+    if (words === '' || target.busy || refusesFiles) return;
     // The card, the words and who they go to are settled here: nothing that changes meanwhile sends them elsewhere.
-    const { line, alone } = draft;
+    const { line, alone, files: added } = draft;
     const shared = alone ? [] : sharedIds(offer);
     setSharing(false);
-    keepDraft(id, { text: '', line: '', alone: false });
+    keepDraft(id, { text: '', line: '', alone: false, files: [] });
     ask.enter(id);
-    void target.onSend(askText(words, picked?.mention ?? null, line), shared).then(sent => { if (!sent) returnWords(id, words, line, alone); });
+    void target.onSend(askText(words, picked?.mention ?? null, line), shared, added).then(sent => {
+      if (sent || !returnWords(id, words, line, alone, added)) dropFiles(added);
+    });
   };
   const placeholder = `Ask the ${who === ASSISTANT ? who.name : who.name.toLowerCase()} about ${about.label}`;
   const stop = draft.text.trim() === '' ? target.onStop : undefined;
@@ -114,16 +121,17 @@ function AskBox({ target, caret }: {
       <div className="assistant-home__box">
         <Composer {...suggestions.inputProps} variant="fat" inputRef={input} aria-label={placeholder} placeholder={placeholder}
           value={picks.text} inlineHighlights={picks.highlights} maxLength={16 * 1024} busy={target.busy} onDictating={setDictating}
-          onSubmit={() => send(draft.text)} submitEnabled={draft.text.trim() !== '' && !target.busy} showSubmit={stop === undefined}
+          onPaste={files.paste} onSubmit={() => send(draft.text)} submitEnabled={draft.text.trim() !== '' && !target.busy && !refusesFiles} showSubmit={stop === undefined}
           header={<>
             <div className="ctx-chips"><ContextChip icon={<MessageSquareText size={14} aria-hidden="true" />} name={`About ${about.label}`} title={`About ${about.tip}`} /></div>
             {draft.line !== '' && <AskedLine text={draft.line} label="Ask about the whole card" onRemove={() => { keepDraft(id, { line: '' }); focusComposer(); }} />}
+            {files.chips}
             {suggestions.list}
             {target.header}
           </>}
-          notice={(startsReview || target.error !== null) && <>
+          notice={(startsReview || error !== null) && <>
             {startsReview && <p className="home-ask__fresh" role="status">Starts a new review. The talk is not included.</p>}
-            {target.error !== null && <p className="assistant-error" role="alert">{target.error}</p>}
+            {error !== null && <p className="assistant-error" role="alert">{error}</p>}
           </>}
           onKeyDown={event => {
             if (picks.keyDown(event)) return;
@@ -133,7 +141,7 @@ function AskBox({ target, caret }: {
           trailingActions={stop !== undefined && <StopButton variant="fat" label="Stop this reply" onStop={stop} />}
           under={<DefaultAutomation />}
           end={<RoleModel key={asked} type={asked === 'REVIEWER' ? 'REVIEW' : 'DEVELOPMENT'} />}>
-          <AddWork draft={picks.text} inputRef={input} onDraftChange={picks.change} disabled={target.busy} />
+          <AddWork draft={picks.text} inputRef={input} onDraftChange={picks.change} onAttach={asked === 'REVIEWER' ? undefined : files.attach} disabled={target.busy} />
           <AskPeople people={people} who={who}
             onPick={({ mention }) => { keepDraft(id, { to: mention, text: named === null ? draft.text : withoutName(draft.text) }); focusComposer(); }} />
           {offer !== null && <ShareButton offer={offer} off={draft.alone} open={sharing} onToggle={() => setSharing(now => !now)} />}

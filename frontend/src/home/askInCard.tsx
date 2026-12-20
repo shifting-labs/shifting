@@ -18,6 +18,7 @@ import { Button } from '@shifting/ui/slate';
 import { SharedCount } from '../agents/SharedTalk';
 import type { TalkAgent, TalkShareDto } from '../agents/discussions/contracts';
 import { plainLine, renderMarkdown } from '../agents/markdown';
+import { FileChips, sentFiles, type MessageFile } from '../assistant/MessageFiles';
 import { errorMessage } from '../errorMessage';
 import { pollVisible } from '../ide/pollVisible';
 import type { AssistantItemDto, AssistantViewDto, CardTalkDto } from '../types';
@@ -172,7 +173,9 @@ export const talkAgentOf = (who: Answerer): TalkAgent | null => who === DEV ? 'D
 /** `from` is the agent that answered, where it was not the card's own answerer. */
 export type ThreadMessage = { id: string; mine: boolean; text: string; at: string; failed: boolean; from?: Answerer;
   /** What the user's words shared of the talk with the other agent. */
-  shared?: TalkShareDto };
+  shared?: TalkShareDto;
+  /** The files that went with the user's words. */
+  files?: readonly MessageFile[] };
 
 /** The agent that words went straight to, where its answer takes their receipt's place. A review that they started answers as a card of its own. */
 function sentTo(item: AssistantItemDto): TalkAgent | null {
@@ -205,6 +208,7 @@ export function threadMessages(items: AssistantItemDto[], running = false, { ans
       if (sentTo(item) !== null && !(answer?.ended ?? complete)) return [];
       const share = shares.find(each => each.itemId === item.id);
       return [{ id: item.id, mine: item.kind === 'USER', text: item.text, at: item.at, failed: item.kind === 'FAILURE',
+        ...item.files === undefined || item.files.length === 0 ? {} : { files: sentFiles(item.files) },
         ...share === undefined ? {} : { shared: { from: share.from, messages: share.messages } } }];
     });
 }
@@ -245,7 +249,7 @@ export function useCardThread(key: string, active: boolean) {
   }, [key]);
   const [view, setView] = useState<AssistantViewDto | null>(null);
   // The words on their way, shown in the thread until the conversation holds them.
-  const [sending, setSending] = useState<{ text: string; at: string } | null>(null);
+  const [sending, setSending] = useState<{ text: string; at: string; files: readonly MessageFile[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
     if (id === null) return;
@@ -258,14 +262,16 @@ export function useCardThread(key: string, active: boolean) {
   const { talk, complete, reread } = useCardTalk(id, key, view?.items ?? []);
   const rereadTalk = useRef(reread);
   useEffect(() => { rereadTalk.current = reread; });
-  const send = useCallback(async (text: string, visible: string[], onScreen: string | null, shared: string[]): Promise<boolean> => {
-    setSending({ text, at: new Date().toISOString() });
+  const send = useCallback(async (text: string, visible: string[], onScreen: string | null, shared: string[], files: readonly MessageFile[] = []): Promise<boolean> => {
+    setSending({ text, at: new Date().toISOString(), files });
     setError(null);
     try {
       const conversation = id ?? await window.bridge.cardThread(key, true);
       if (conversation === null) return false;
       if (id === null) setId(conversation);
-      await window.bridge.sendAssistantMessage(conversation, text, visible, onScreen, crypto.randomUUID(), ...shared.length === 0 ? [] : [shared]);
+      const message = [conversation, text, visible, onScreen, crypto.randomUUID()] as const;
+      await (files.length > 0 ? window.bridge.sendAssistantMessage(...message, shared, undefined, undefined, undefined, files.map(({ id, title }) => ({ id, title })))
+        : window.bridge.sendAssistantMessage(...message, ...shared.length === 0 ? [] : [shared]));
       setView(await window.bridge.getAssistantConversation(conversation));
       return true;
     }
@@ -280,7 +286,7 @@ export function useCardThread(key: string, active: boolean) {
   const messages = view === null ? [] : threadMessages(view.items, running, talk, complete);
   const working = talk.answers.find(answer => !answer.ended);
   return {
-    messages: sending === null ? messages : [...messages, { id: 'sending', mine: true, text: sending.text, at: sending.at, failed: false }],
+    messages: sending === null ? messages : [...messages, { id: 'sending', mine: true, text: sending.text, at: sending.at, failed: false, files: sending.files }],
     running: running || sending !== null,
     /** Who the thread waits on: whom the words on their way name, the Assistant while it answers, or the agent at work. */
     waiting: sending !== null ? addressee(sending.text, ASSISTANT) : running ? ASSISTANT : working !== undefined ? TALK_AGENTS[working.agent] : null,
@@ -373,6 +379,7 @@ export function CardThread({ messages, waiting, only, label = 'Conversation', us
           <div key={message.id} className="card-thread__asked">
             {line !== '' && <span className="card-thread__quoted" title={line}>{line}</span>}
             <span className="card-thread__bubble" title={`To the ${to.name} · ${when}`}><span className="sr-only">You, to the {to.name}: </span>{words}</span>
+            {message.files !== undefined && <FileChips files={message.files} />}
             {message.shared !== undefined && <SharedCount share={message.shared} />}
           </div>
         );
@@ -412,8 +419,8 @@ export function useCardAsk({ id, itemRef, about, agents, visible, reviewer }: {
   const thread = useCardThread(itemRef, active);
   useAskTarget({ id, about, answerer: ASSISTANT, agents, busy: thread.running,
     sharing: agents.length > 1 ? thread.sharing : undefined,
-    error: thread.error, onSend: (text, shared) => reviewer !== undefined && namedFirst(text) === 'reviewer' ? reviewer(withoutName(text).trim())
-      : thread.send(text, [visible], itemRef, shared) });
+    error: thread.error, onSend: (text, shared, files) => reviewer !== undefined && namedFirst(text) === 'reviewer' ? reviewer(withoutName(text).trim())
+      : thread.send(text, [visible], itemRef, shared, files) });
   return {
     messages: thread.messages,
     active,

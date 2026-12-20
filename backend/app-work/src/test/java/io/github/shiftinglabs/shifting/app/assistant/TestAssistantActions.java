@@ -65,6 +65,9 @@ import io.github.shiftinglabs.shifting.app.agent.InteractiveAgentTaskStarter;
 import io.github.shiftinglabs.shifting.app.agent.InteractiveTaskStart;
 import io.github.shiftinglabs.shifting.app.agent.IssueDevelopmentService;
 import io.github.shiftinglabs.shifting.app.agent.PullRequestTaskService;
+import io.github.shiftinglabs.shifting.app.agent.TaskFile;
+import io.github.shiftinglabs.shifting.app.agent.TaskFiles;
+import io.github.shiftinglabs.shifting.app.agent.runtime.AgentProperties;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.app.discussion.MemoryTalkShareStore;
 import io.github.shiftinglabs.shifting.app.discussion.TalkOffer;
@@ -116,6 +119,7 @@ import io.github.shiftinglabs.shifting.integration.jira.JiraDtos;
 import io.github.shiftinglabs.shifting.integration.jira.JiraIssue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.mockito.MockMakers;
@@ -123,6 +127,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
@@ -217,12 +223,16 @@ class TestAssistantActions
             RepoRef.of("owner", "repository"),
             Workspace.Topology.DIRECT, "master", "https://github.com/owner/repository.git", Optional.empty(), Optional.empty(), "/managed/repository", Optional.empty(),
             Optional.empty(), 0, NOW, NOW, HostingServer.GITHUB_COM);
+    @TempDir
+    private Path folder;
+    private AssistantFiles files;
     private AssistantActions actions;
     private AssistantWork work;
 
     @BeforeEach
     void setUp()
     {
+        files = new AssistantFiles(new AgentProperties(folder, Duration.ZERO, "", "codex", folder.resolve("codex-home"), "claude", folder.resolve("claude-home")));
         when(permissions.permissions()).thenAnswer(call -> allowed.get());
         when(tasks.find(task.id())).thenReturn(Optional.of(task));
         when(approvalService.resolve(any())).thenAnswer(call -> {
@@ -254,7 +264,7 @@ class TestAssistantActions
         work = new AssistantWork(issueDevelopment, jira, epics, workItemService, workItems, workspaces, rows, attentionMarks);
         actions = new AssistantActions(store, permissions, approvals, approvalService, tasks, turns, new ItemTaskStarter(starter, models, settings, workspaces, workItems,
                 issues, jira, workItemService), pullRequestTasks, pullRequests, workspaces, notices, reviews, work, pulls, findings, mapper, clock, guard, reviewer, reviewMessages,
-                hosting, new CardTalks(store, reviews, tasks, turnStore, queue, log, new TalkShares(copies, mock(LaneAgents.class), models, clock)), homeStarts);
+                hosting, new CardTalks(store, reviews, tasks, turnStore, queue, log, new TalkShares(copies, mock(LaneAgents.class), models, clock)), homeStarts, files);
     }
 
     @Test
@@ -748,7 +758,7 @@ class TestAssistantActions
     void sendsWordsFromTheBarToTheTaskOnScreen()
     {
         doReturn(Optional.empty()).when(turns).findTurnByIdempotencyKey(any(), any());
-        AssistantItem sent = actions.sendToTaskOnScreen("c1", Optional.of("task:" + task.id()), "and cover the empty case", "k1");
+        AssistantItem sent = actions.sendToTaskOnScreen("c1", Optional.of("task:" + task.id()), "and cover the empty case", "k1", ImmutableList.of());
 
         assertThat(sent.text()).isEqualTo("Sent your words to Retry Warehouse commit on conflict");
         // The user's message keeps the key; its receipt does not.
@@ -766,15 +776,17 @@ class TestAssistantActions
                 ImmutableList.of(), Optional.empty(), Optional.empty());
         when(turns.enqueue(any())).thenAnswer(call -> QueuedAgentInput.queued(QueuedInputId.random(), task.id(), 1, call.<QueueAgentInputCommand>getArgument(0).idempotencyKey(),
                 new BlobRef("reply.txt", "text/plain", 16), call.<QueueAgentInputCommand>getArgument(0).message(), settled, NOW));
-        AssistantItem queued = actions.sendToTaskOnScreen("c1", Optional.of("task:" + task.id()), "then the docs", "k2");
+        AssistantItem queued = actions.sendToTaskOnScreen("c1", Optional.of("task:" + task.id()), "then the docs", "k2", ImmutableList.of());
         assertThat(queued.text()).isEqualTo("Queued your words for Retry Warehouse commit on conflict");
         assertThat(queued.receipt().orElseThrow().detail()).contains("After its current turn");
 
-        assertThatThrownBy(() -> actions.sendToTaskOnScreen("c1", Optional.of("pr:owner/repository#7"), "fix it", "k3")).isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> actions.sendToTaskOnScreen("c1", Optional.of("pr:owner/repository#7"), "fix it", "k3", ImmutableList.of()))
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("This task goes to the task on screen, and none is");
-        assertThatThrownBy(() -> actions.sendToTaskOnScreen("c1", Optional.empty(), "fix it", "k4")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> actions.sendToTaskOnScreen("c1", Optional.empty(), "fix it", "k4", ImmutableList.of())).isInstanceOf(IllegalArgumentException.class);
         when(tasks.find(task.id())).thenReturn(Optional.of(task.fail("Boom", NOW, NOW.plusSeconds(60))));
-        assertThatThrownBy(() -> actions.sendToTaskOnScreen("c1", Optional.of("task:" + task.id()), "one more thing", "k5")).isInstanceOf(AgentConflictException.class)
+        assertThatThrownBy(() -> actions.sendToTaskOnScreen("c1", Optional.of("task:" + task.id()), "one more thing", "k5", ImmutableList.of()))
+                .isInstanceOf(AgentConflictException.class)
                 .hasMessage("That task has ended");
     }
 
@@ -822,6 +834,54 @@ class TestAssistantActions
 
         when(tasks.find(task.id())).thenReturn(Optional.of(task.fail("Boom", NOW, NOW.plusSeconds(60))));
         assertThatThrownBy(() -> actions.send(task.id(), "Try again.", "card-2")).isInstanceOf(AgentConflictException.class).hasMessage("That task has ended");
+    }
+
+    @Test
+    void givesATaskTheFilesOfTheMessageThatAsksForItAndTheEarlierOnesItNeeds()
+            throws Exception
+    {
+        doReturn(Optional.empty()).when(turns).findTurnByIdempotencyKey(any(), any());
+        AssistantItem earlier = message("what went wrong here?", ImmutableList.of()).withFiles(files.keep(CONVERSATION, ImmutableList.of(added("crash.log", "crash.log", "boom"))));
+        store.add(earlier);
+        AssistantItem message = message("start one in repository: fix the crash", ImmutableList.of())
+                .withFiles(files.keep(CONVERSATION, ImmutableList.of(added("Q3-plan.txt", "Q3 “plan”.txt", "the plan"))));
+        act(message, ImmutableMap.of("ws:ws1", SERVED),
+                "{\"op\":\"start_task\",\"workspace\":\"ws:ws1\",\"words\":\"fix the crash\",\"notes\":\"The log ends in boom\",\"files\":[\"crash.log\"]}");
+
+        // A twin of the lines pageBlocks.ts reads, after the user's words, so the task shows each file as a chip.
+        String lines = "\n\nFile “Q3 plan .txt”, saved as .shifting-pages/Q3-plan.txt (1 KB). Read the parts you need."
+                + "\n\nFile “crash.log”, saved as .shifting-pages/crash.log (1 KB). Read the parts you need.";
+        InteractiveTaskStart start = started();
+        assertThat(start.message()).startsWith("Notes from the Assistant " + CONVERSATION + ".").endsWith("User comment:\nfix the crash" + lines);
+        assertThat(start.files()).extracting(TaskFile::name).containsExactly("Q3-plan.txt", "crash.log");
+        assertThat(start.files().getLast().bytes()).isEqualTo("boom".getBytes(StandardCharsets.UTF_8));
+        // The work list names the task by the user's words, without the files.
+        verify(homeStarts).save(new HomeTaskStart(start.taskId().toString(), "fix the crash", NOW));
+
+        act(message, ImmutableMap.of("ws:ws1", SERVED), "{\"op\":\"start_task\",\"workspace\":\"ws:ws1\",\"words\":\"fix the\",\"files\":[\"other.log\"]}");
+        assertThat(receipts.getLast().text()).isEqualTo("No file named other.log was added to this conversation");
+
+        // A task at work has a folder already, where a name may be taken.
+        Path worktree = Files.createDirectory(folder.resolve("worktree"));
+        TaskFiles.write(worktree, new TaskFile("crash.log", new byte[1]));
+        AgentTask working = created(TaskId.random(), Optional.of("ws1"), true, "Fix the crash", new AgentLaneId("claude"), new RepositoryIdentity("owner", "repository"),
+                worktree, AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
+        when(tasks.find(working.id())).thenReturn(Optional.of(working));
+        AssistantItem sent = actions.sendToTaskOnScreen(CONVERSATION, Optional.of("task:" + working.id()), "it crashed again", "k1", earlier.files());
+        ArgumentCaptor<StartAgentTurnCommand> turn = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
+        verify(turns).start(turn.capture());
+        assertThat(turn.getValue().message())
+                .isEqualTo("it crashed again\n\nFile “crash.log”, saved as .shifting-pages/crash-2.log (1 KB). Read the parts you need.");
+        assertThat(worktree.resolve(".shifting-pages/crash-2.log")).hasContent("boom");
+        assertThat(sent.receipt().orElseThrow().words()).contains("it crashed again");
+
+        assertThatThrownBy(() -> actions.sendToAgent(CONVERSATION, "@reviewer is this it?", Optional.of("pr:owner/repository#31402"), "k2", ImmutableList.of(), earlier.files()))
+                .hasMessageContaining("it can't take files");
+    }
+
+    private static AssistantFiles.Added added(String name, String title, String text)
+    {
+        return new AssistantFiles.Added(new TaskFile(name, text.getBytes(StandardCharsets.UTF_8)), title, Optional.empty());
     }
 
     @Test
@@ -915,7 +975,7 @@ class TestAssistantActions
         assertThat(AssistantActions.isTaskCommand("please @repo-repository")).isFalse();
         assertThat(AssistantActions.isTaskCommand("@fix owner/repository #7")).isFalse();
 
-        AssistantItem receipt = actions.startCommand("c1", "@repo-Repository https://github.com/owner/repository/issues/7  keep it small", "k1");
+        AssistantItem receipt = actions.startCommand("c1", "@repo-Repository https://github.com/owner/repository/issues/7  keep it small", "k1", ImmutableList.of());
         InteractiveTaskStart start = started();
         assertThat(start.message()).isEqualTo("https://github.com/owner/repository/issues/7  keep it small");
         assertThat(start.workspaceId()).isEqualTo("ws1");
@@ -929,33 +989,33 @@ class TestAssistantActions
         verify(homeStarts).save(new HomeTaskStart(start.taskId().toString(), "https://github.com/owner/repository/issues/7 keep it small", NOW));
 
         // Sent again under its key, it is the same task.
-        actions.startCommand("c1", "@repo-Repository https://github.com/owner/repository/issues/7  keep it small", "k1");
+        actions.startCommand("c1", "@repo-Repository https://github.com/owner/repository/issues/7  keep it small", "k1", ImmutableList.of());
         ArgumentCaptor<InteractiveTaskStart> starts = ArgumentCaptor.forClass(InteractiveTaskStart.class);
         verify(starter, times(2)).start(starts.capture());
         assertThat(starts.getAllValues()).extracting(InteractiveTaskStart::taskId).containsOnly(start.taskId());
 
-        actions.startCommand("c2", "@repo-owner/repository fix #7", "k1");
+        actions.startCommand("c2", "@repo-owner/repository fix #7", "k1", ImmutableList.of());
         assertThat(started().taskId()).isNotEqualTo(start.taskId());
         assertThat(started().idempotencyKey()).isEqualTo("assistant-command:c2:k1");
         assertThat(started().message()).isEqualTo("fix #7");
 
         // /contribute goes before or after the repository.
-        assertThat(actions.startCommand("c1", "/contribute @repo-repository", "k2").text()).isEqualTo("Started /contribute");
+        assertThat(actions.startCommand("c1", "/contribute @repo-repository", "k2", ImmutableList.of()).text()).isEqualTo("Started /contribute");
         assertThat(started().message()).isEqualTo("/contribute");
-        actions.startCommand("c1", "/Contribute @repo-repository performance", "k3");
+        actions.startCommand("c1", "/Contribute @repo-repository performance", "k3", ImmutableList.of());
         assertThat(started().message()).isEqualTo("/contribute performance");
-        assertThat(actions.startCommand("c1", "@repo-repository /contribute docs", "k4").text()).isEqualTo("Started a task");
+        assertThat(actions.startCommand("c1", "@repo-repository /contribute docs", "k4", ImmutableList.of()).text()).isEqualTo("Started a task");
         assertThat(started().message()).isEqualTo("/contribute docs");
 
-        assertThatThrownBy(() -> actions.startCommand("c1", "@repo-else fix #3", "k5")).isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> actions.startCommand("c1", "@repo-else fix #3", "k5", ImmutableList.of())).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("No watched repository is named else");
-        assertThatThrownBy(() -> actions.startCommand("c1", "/contribute owner/repository", "k6")).isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> actions.startCommand("c1", "/contribute owner/repository", "k6", ImmutableList.of())).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Name a watched repository after /contribute, such as @repo-name");
-        assertThatThrownBy(() -> actions.startCommand("c1", "@repo-repository  ", "k7")).isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> actions.startCommand("c1", "@repo-repository  ", "k7", ImmutableList.of())).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Say what to do in repository after @repo-repository");
         when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.of("ws1")))
                 .thenReturn(new AgentModelSetting(AgentModelType.DEVELOPMENT, true, "gemini", "Gemini", "flash", "Flash", Optional.empty()));
-        assertThatThrownBy(() -> actions.startCommand("c1", "/contribute @repo-repository", "k8")).isInstanceOf(AgentConflictException.class)
+        assertThatThrownBy(() -> actions.startCommand("c1", "/contribute @repo-repository", "k8", ImmutableList.of())).isInstanceOf(AgentConflictException.class)
                 .hasMessage("The agent for owner/repository isn't ready");
     }
 
@@ -966,7 +1026,7 @@ class TestAssistantActions
                 Workspace.Topology.DIRECT, "main", "https://gitlab.example.com/owner/repository.git", Optional.empty(), Optional.empty(), "/managed/other", Optional.empty(),
                 Optional.empty(), 0, NOW, NOW, new HostingServer(GITLAB, URI.create("https://gitlab.example.com"), URI.create("https://gitlab.example.com/api/v4")));
         when(workspaces.findAll()).thenReturn(ImmutableList.of(repository, other));
-        assertThatThrownBy(() -> actions.startCommand("c1", "@repo-repository fix #7", "k1"))
+        assertThatThrownBy(() -> actions.startCommand("c1", "@repo-repository fix #7", "k1", ImmutableList.of()))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("More than one watched repository is named repository; start from its repository page");
         verify(starter, never()).start(any());
     }
@@ -1056,7 +1116,7 @@ class TestAssistantActions
         when(pullRequestTasks.assign("ws1", "owner/repository", 31402)).thenReturn(task);
         doReturn(Optional.empty()).when(turns).findTurnByIdempotencyKey(any(), any());
 
-        AssistantItem receipt = actions.sendToAgent("c1", "@dev rebase onto main", Optional.of(pr), "k1", ImmutableList.of());
+        AssistantItem receipt = actions.sendToAgent("c1", "@dev rebase onto main", Optional.of(pr), "k1", ImmutableList.of(), ImmutableList.of());
         ArgumentCaptor<StartAgentTurnCommand> turn = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
         verify(turns).start(turn.capture());
         assertThat(turn.getValue().taskId()).isEqualTo(task.id());
@@ -1070,10 +1130,11 @@ class TestAssistantActions
 
         // Someone else's pull request has no development task of the user's; nothing is said; no card names where it goes.
         when(pullRequests.findById(5)).thenReturn(Optional.of(pullRequest("riley")));
-        assertThatThrownBy(() -> actions.sendToAgent("c1", "@dev rebase it", Optional.of(pr), "k2", ImmutableList.of())).isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> actions.sendToAgent("c1", "@dev rebase it", Optional.of(pr), "k2", ImmutableList.of(), ImmutableList.of()))
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("@dev works on your own pull requests; on someone else's, use @reviewer");
-        assertThatThrownBy(() -> actions.sendToAgent("c1", "@dev  ", Optional.of(pr), "k3", ImmutableList.of())).hasMessage("Say what to send after @dev");
-        assertThatThrownBy(() -> actions.sendToAgent("c1", "@dev rebase it", Optional.empty(), "k4", ImmutableList.of()))
+        assertThatThrownBy(() -> actions.sendToAgent("c1", "@dev  ", Optional.of(pr), "k3", ImmutableList.of(), ImmutableList.of())).hasMessage("Say what to send after @dev");
+        assertThatThrownBy(() -> actions.sendToAgent("c1", "@dev rebase it", Optional.empty(), "k4", ImmutableList.of(), ImmutableList.of()))
                 .hasMessage("@dev and @reviewer work from a pull request's or a task's card or page");
         verify(pullRequestTasks, times(1)).assign("ws1", "owner/repository", 31402);
     }
@@ -1091,21 +1152,22 @@ class TestAssistantActions
         when(reviewer.task("review-1")).thenReturn(task);
         doReturn(Optional.empty()).when(turns).findTurnByIdempotencyKey(any(), any());
 
-        AssistantItem sent = actions.sendToAgent("c1", "@reviewer check the locking", Optional.of(pr), "k1", ImmutableList.of());
+        AssistantItem sent = actions.sendToAgent("c1", "@reviewer check the locking", Optional.of(pr), "k1", ImmutableList.of(), ImmutableList.of());
         verify(reviewMessages).sendMessage("review-1", task.version(), "check the locking", "assistant-agent:c1:k1", ReviewFindingService.Delivery.TURN);
         assertThat(sent.text()).isEqualTo("Sent to the reviewer");
         assertThat(sent.receipt().orElseThrow().target()).contains(AgendaTarget.of(AgendaTarget.Kind.REVIEW, "ws1", "review-1"));
 
         // A reviewer at work takes the words after its current turn.
         when(open.activeTurn()).thenReturn(Optional.of(new AgentReviewProjection.TurnView("turn-1", "RUNNING", Optional.of(NOW), Optional.empty())));
-        assertThat(actions.sendToAgent("c1", "@reviewer and the retries", Optional.of(pr), "k2", ImmutableList.of()).text()).isEqualTo("Queued for the reviewer");
+        assertThat(actions.sendToAgent("c1", "@reviewer and the retries", Optional.of(pr), "k2", ImmutableList.of(), ImmutableList.of()).text())
+                .isEqualTo("Queued for the reviewer");
         verify(reviewMessages).sendMessage("review-1", task.version(), "and the retries", "assistant-agent:c1:k2", ReviewFindingService.Delivery.QUEUE);
 
         // With no open review, one starts with the words as its focus; someone else's pull request has a reviewer too.
         when(pullRequests.findById(5)).thenReturn(Optional.of(pullRequest("riley")));
         when(reviewer.find("ws1", "owner/repository", 31402)).thenReturn(Optional.empty());
         when(reviewer.startIfAbsent(eq("ws1"), eq("owner/repository"), eq(31402), eq("check the locking"), any())).thenReturn(Optional.of(open));
-        AssistantItem started = actions.sendToAgent("c1", "@reviewer check the locking", Optional.of(pr), "k3", ImmutableList.of());
+        AssistantItem started = actions.sendToAgent("c1", "@reviewer check the locking", Optional.of(pr), "k3", ImmutableList.of(), ImmutableList.of());
         assertThat(started.text()).isEqualTo("Started a review of owner/repository#31402 with your words as its focus");
         assertThat(started.receipt().orElseThrow().operation()).isEqualTo(Operation.START_TASK);
         assertThat(started.receipt().orElseThrow().target()).contains(AgendaTarget.of(AgendaTarget.Kind.REVIEW, "ws1", "review-1"));
@@ -1134,7 +1196,7 @@ class TestAssistantActions
 
         // The reviewer answers first.
         AssistantItem asked = AssistantItem.user(CONVERSATION, NOW, "@reviewer is it safe?", ImmutableList.of(), Optional.of(pr), "k1");
-        AssistantItem receipt = actions.sendToAgent(CONVERSATION, "@reviewer is it safe?", Optional.of(pr), "k1", ImmutableList.of());
+        AssistantItem receipt = actions.sendToAgent(CONVERSATION, "@reviewer is it safe?", Optional.of(pr), "k1", ImmutableList.of(), ImmutableList.of());
         store.addCommand(asked, receipt);
         verify(reviewMessages).sendMessage(any(), anyLong(), eq("is it safe?"), any(), any());
         AgentTurn answered = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
@@ -1154,14 +1216,16 @@ class TestAssistantActions
         List<String> shared = ImmutableList.of(asked.id(), receipt.id());
 
         // What is not for the agent stops the send before any task is made.
-        assertThatThrownBy(() -> actions.sendToAgent(CONVERSATION, "@dev fix it", Optional.of(pr), "k2", ImmutableList.of(asked.id()))).isInstanceOf(AgentConflictException.class);
-        assertThatThrownBy(() -> actions.sendToAgent(CONVERSATION, "@reviewer again", Optional.of(pr), "k3", shared)).isInstanceOf(AgentConflictException.class);
+        assertThatThrownBy(() -> actions.sendToAgent(CONVERSATION, "@dev fix it", Optional.of(pr), "k2", ImmutableList.of(asked.id()), ImmutableList.of()))
+                .isInstanceOf(AgentConflictException.class);
+        assertThatThrownBy(() -> actions.sendToAgent(CONVERSATION, "@reviewer again", Optional.of(pr), "k3", shared, ImmutableList.of()))
+                .isInstanceOf(AgentConflictException.class);
         verify(pullRequestTasks, never()).assign(any(), any(), anyInt());
         verify(turns, never()).start(any());
 
         // A pull request without a task gets one, with the copy made for it.
         when(pullRequestTasks.assign("ws1", "owner/repository", 31402)).thenReturn(task);
-        actions.sendToAgent(CONVERSATION, "@dev fix it", Optional.of(pr), "k2", shared);
+        actions.sendToAgent(CONVERSATION, "@dev fix it", Optional.of(pr), "k2", shared, ImmutableList.of());
         ArgumentCaptor<StartAgentTurnCommand> turn = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
         verify(turns).start(turn.capture());
         assertThat(turn.getValue().message()).startsWith("Private shared talk ").contains("read_shared_talk", "the user and the reviewer said")
@@ -1177,7 +1241,7 @@ class TestAssistantActions
             assertThat(view.startsReview()).isTrue();
             assertThat(view.offers()).extracting(TalkOffer::to).containsExactly(TalkAgent.DEVELOPER);
         });
-        assertThatThrownBy(() -> actions.sendToAgent(CONVERSATION, "@reviewer again", Optional.of(pr), "k4", shared)).isInstanceOf(AgentConflictException.class)
+        assertThatThrownBy(() -> actions.sendToAgent(CONVERSATION, "@reviewer again", Optional.of(pr), "k4", shared, ImmutableList.of())).isInstanceOf(AgentConflictException.class)
                 .hasMessageContaining("would start a new one without the talk");
         verify(reviewer, never()).startIfAbsent(any(), any(), anyInt(), any(), any());
 
@@ -1186,9 +1250,10 @@ class TestAssistantActions
         when(pullRequestTasks.find("ws1", "owner/repository", 31402)).thenReturn(Optional.of(task));
         assertThat(actions.cardTalk(CONVERSATION, Optional.of(pr)).offers()).isEmpty();
         assertThat(actions.cardTalk(CONVERSATION, Optional.of(pr)).answers()).hasSize(1);
-        assertThatThrownBy(() -> actions.sendToAgent(CONVERSATION, "@dev fix it", Optional.of(pr), "k5", shared)).isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> actions.sendToAgent(CONVERSATION, "@dev fix it", Optional.of(pr), "k5", shared, ImmutableList.of())).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("@dev works on your own pull requests; on someone else's, use @reviewer");
-        assertThatThrownBy(() -> actions.sendToAgent(CONVERSATION, "@dev fix it", Optional.of("task:" + task.id()), "k6", shared)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> actions.sendToAgent(CONVERSATION, "@dev fix it", Optional.of("task:" + task.id()), "k6", shared, ImmutableList.of()))
+                .isInstanceOf(IllegalArgumentException.class);
         assertThat(actions.cardTalk(CONVERSATION, Optional.of("task:" + task.id())).offers()).isEmpty();
         assertThat(actions.cardTalk(CONVERSATION, Optional.empty()).offers()).isEmpty();
     }
@@ -1198,13 +1263,13 @@ class TestAssistantActions
     {
         doReturn(Optional.empty()).when(turns).findTurnByIdempotencyKey(any(), any());
         String ref = "task:" + task.id();
-        AssistantItem sent = actions.sendToAgent("c1", "@dev also cover the empty case", Optional.of(ref), "k1", ImmutableList.of());
+        AssistantItem sent = actions.sendToAgent("c1", "@dev also cover the empty case", Optional.of(ref), "k1", ImmutableList.of(), ImmutableList.of());
         ArgumentCaptor<StartAgentTurnCommand> turn = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
         verify(turns).start(turn.capture());
         assertThat(turn.getValue().taskId()).isEqualTo(task.id());
         assertThat(turn.getValue().message()).isEqualTo("also cover the empty case");
         assertThat(sent.text()).isEqualTo("Sent to the dev agent: “Retry Warehouse commit on conflict”");
-        assertThatThrownBy(() -> actions.sendToAgent("c1", "@reviewer look again", Optional.of(ref), "k2", ImmutableList.of()))
+        assertThatThrownBy(() -> actions.sendToAgent("c1", "@reviewer look again", Optional.of(ref), "k2", ImmutableList.of(), ImmutableList.of()))
                 .hasMessage("A task without a pull request has no reviewer; use @dev");
 
         // An ended task takes no new turn, so the words start the next one in its repository.
@@ -1215,7 +1280,7 @@ class TestAssistantActions
         when(ended.archivedAt()).thenReturn(Optional.empty());
         when(ended.workspaceId()).thenReturn(Optional.of("ws1"));
         when(tasks.find(endedId)).thenReturn(Optional.of(ended));
-        AssistantItem next = actions.sendToAgent("c1", "@dev also cover the empty case", Optional.of("task:" + endedId), "k3", ImmutableList.of());
+        AssistantItem next = actions.sendToAgent("c1", "@dev also cover the empty case", Optional.of("task:" + endedId), "k3", ImmutableList.of(), ImmutableList.of());
         assertThat(next.text()).startsWith("Started a new task");
         assertThat(started().message()).isEqualTo("also cover the empty case");
         assertThat(started().workspaceId()).isEqualTo("ws1");
@@ -1226,7 +1291,7 @@ class TestAssistantActions
     void wordsOnAHandedOffSlackCardGoToItsTaskAndNeverStartAnotherOnceItEnded()
     {
         doReturn(Optional.empty()).when(turns).findTurnByIdempotencyKey(any(), any());
-        AssistantItem sent = actions.sendToHandoff("c1", "@dev also try 4.11", task.id().toString(), "k1");
+        AssistantItem sent = actions.sendToHandoff("c1", "@dev also try 4.11", task.id().toString(), "k1", ImmutableList.of());
         ArgumentCaptor<StartAgentTurnCommand> turn = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
         verify(turns).start(turn.capture());
         assertThat(turn.getValue().message()).isEqualTo("also try 4.11");
@@ -1239,7 +1304,7 @@ class TestAssistantActions
         when(ended.state()).thenReturn(TaskState.COMPLETED);
         when(ended.archivedAt()).thenReturn(Optional.empty());
         when(tasks.find(endedId)).thenReturn(Optional.of(ended));
-        assertThatThrownBy(() -> actions.sendToHandoff("c1", "also try 4.11", endedId.toString(), "k2")).hasMessageContaining("hand the question off anew");
+        assertThatThrownBy(() -> actions.sendToHandoff("c1", "also try 4.11", endedId.toString(), "k2", ImmutableList.of())).hasMessageContaining("hand the question off anew");
         verify(turns, times(1)).start(any());
     }
 

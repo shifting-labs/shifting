@@ -50,6 +50,7 @@ import static java.util.Objects.requireNonNull;
  * @param calendar an event, a move or an email offered from the Calendar, which only the user's click sends
  * @param intent what the user picked a message to do: only answer, start a task, or go on with the task on screen; empty leaves it to
  *         the assistant
+ * @param files what the user added to a message, or what a drafted task starts with
  */
 public record AssistantItem(
         String id,
@@ -75,7 +76,8 @@ public record AssistantItem(
         Optional<Intent> intent,
         Optional<AssistantTaskDraft> taskDraft,
         Optional<AssistantTarget> target,
-        Optional<String> questionId)
+        Optional<String> questionId,
+        List<AssistantFile> files)
 {
     public enum Kind
     {
@@ -122,6 +124,26 @@ public record AssistantItem(
         checkArgument(requireNonNull(taskDraft, "taskDraft is null").isPresent() == (kind == Kind.TASK_DRAFT), "only a task draft carries where it runs");
         checkArgument(requireNonNull(target, "target is null").isEmpty() || kind == Kind.USER, "only a message points at something");
         checkArgument(kind != Kind.COMMENT || targets.size() == 1, "an offered comment names its one pull request");
+        // An item stored before messages took files has none.
+        files = files == null ? ImmutableList.of() : ImmutableList.copyOf(files);
+        checkArgument(files.isEmpty() || kind == Kind.USER || kind == Kind.TASK_DRAFT, "only a message or a task draft carries files");
+    }
+
+    /** An item without files. */
+    public AssistantItem(String id, String conversationId, Instant at, Kind kind, String text, List<String> visible, Optional<String> onScreen, Optional<String> key,
+            Map<String, AgendaTarget> targets, boolean notReady, Optional<AssistantReceipt> receipt, Optional<AssistantList> list, Optional<AssistantDraft> draft,
+            Optional<AssistantReport> report, Optional<String> rule, Optional<AssistantStandards> standards, Optional<AssistantAsk> ask, Optional<String> read,
+            Optional<AssistantSlackSend> slack, Optional<AssistantCalendarOffer> calendar, Optional<Intent> intent, Optional<AssistantTaskDraft> taskDraft,
+            Optional<AssistantTarget> target, Optional<String> questionId)
+    {
+        this(id, conversationId, at, kind, text, visible, onScreen, key, targets, notReady, receipt, list, draft, report, rule, standards, ask, read, slack, calendar, intent,
+                taskDraft, target, questionId, ImmutableList.of());
+    }
+
+    public AssistantItem withFiles(List<AssistantFile> files)
+    {
+        return new AssistantItem(id, conversationId, at, kind, text, visible, onScreen, key, targets, notReady, receipt, list, draft, report, rule, standards, ask, read, slack,
+                calendar, intent, taskDraft, target, questionId, files);
     }
 
     /** The item as a view shows it: a page's text and pointed-at code stay with the message, out of every poll. */
@@ -129,7 +151,7 @@ public record AssistantItem(
     {
         return ask.isEmpty() && target.flatMap(AssistantTarget::excerpt).isEmpty() ? this : new AssistantItem(id, conversationId, at, kind, text, visible, onScreen, key,
                 targets, notReady, receipt, list, draft, report, rule, standards, ask.map(AssistantAsk::withoutText), read, slack, calendar, intent, taskDraft,
-                target.map(AssistantTarget::withoutExcerpt), questionId);
+                target.map(AssistantTarget::withoutExcerpt), questionId, files);
     }
 
     public static AssistantItem user(String conversationId, Instant at, String text, List<String> visible, Optional<String> onScreen, String key)

@@ -84,17 +84,19 @@ class AssistantHandoff
     private final SlackHandoffs handoffs;
     private final SlackCards cards;
     private final AssistantActionGuard guard;
+    private final AssistantFiles files;
     private final ObjectMapper mapper;
     private final Clock clock;
 
-    AssistantHandoff(ItemTaskStarter starts, AssistantSettings permissions, SlackHandoffs handoffs, SlackCards cards, AssistantActionGuard guard, ObjectMapper mapper,
-            Clock clock)
+    AssistantHandoff(ItemTaskStarter starts, AssistantSettings permissions, SlackHandoffs handoffs, SlackCards cards, AssistantActionGuard guard, AssistantFiles files,
+            ObjectMapper mapper, Clock clock)
     {
         this.starts = requireNonNull(starts, "starts is null");
         this.permissions = requireNonNull(permissions, "permissions is null");
         this.handoffs = requireNonNull(handoffs, "handoffs is null");
         this.cards = requireNonNull(cards, "cards is null");
         this.guard = requireNonNull(guard, "guard is null");
+        this.files = requireNonNull(files, "files is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -175,8 +177,9 @@ class AssistantHandoff
             String input = "slack-handoff:" + message.conversationId() + ":" + key;
             guard.before(key, "handoff", Operation.START_TASK, workspace);
             // The task investigates only: whatever the user's automation does with other tasks, nothing it leaves is committed, pushed or proposed.
-            Optional<ItemTaskStarter.Started> start = starts.start(starts.freeText(workspace.substring("ws:".length()), brief(card, message.text(), questions, branch)),
-                    text(body, "agent"), new TaskId(UUID.nameUUIDFromBytes(input.getBytes(StandardCharsets.UTF_8))), input, DevelopmentAutomation.LOCAL_ONLY);
+            ItemTaskStarter.Start asked = starts.freeText(workspace.substring("ws:".length()), brief(card, message.text(), questions, branch));
+            Optional<ItemTaskStarter.Started> start = starts.start(files.with(asked, message.conversationId(), message.files()), text(body, "agent"),
+                    new TaskId(UUID.nameUUIDFromBytes(input.getBytes(StandardCharsets.UTF_8))), input, DevelopmentAutomation.LOCAL_ONLY);
             guard.after(key, "handoff", start.isPresent());
             if (start.isEmpty()) {
                 return reply("refused", "That agent isn't ready");

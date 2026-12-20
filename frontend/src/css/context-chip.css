@@ -21,4 +21,4 @@
 .page-chips__from { overflow: hidden; color: var(--muted-foreground); font-size: var(--font-size-sm); text-overflow: ellipsis; white-space: nowrap; }
 .page-chips__text > pre { max-height: 200px; margin: 0; overflow: hidden auto; padding: var(--space-2) var(--space-2-5); border-radius: var(--radius-md); background: var(--fill);
   color: var(--muted-foreground); font: var(--code-font-size)/18px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-.agt-user__bubble > .page-chips { margin-bottom: var(--space-2); }
+.agt-user__bubble > .ctx-chips { margin-bottom: var(--space-2); }

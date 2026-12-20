@@ -13,6 +13,8 @@
  */
 package io.github.shiftinglabs.shifting.app.agent;
 
+import io.github.shiftinglabs.shifting.agent.core.AgentTask;
+
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -31,6 +33,13 @@ public final class TaskFiles
     public static final String FOLDER = ".shifting-pages";
 
     private TaskFiles() {}
+
+    /** As {@link #write(Path, TaskFile)}, in the folder of a task that still has one. */
+    public static SavedTaskFile write(AgentTask task, TaskFile attached)
+    {
+        checkState(task.worktreeRemovedAt().isEmpty(), "This task's folder is gone, so the file can't be saved");
+        return write(task.worktree(), attached);
+    }
 
     /** Writes the file under its name, or the next free one ({@code log-2.txt}), and returns where it went. */
     public static SavedTaskFile write(Path worktree, TaskFile attached)

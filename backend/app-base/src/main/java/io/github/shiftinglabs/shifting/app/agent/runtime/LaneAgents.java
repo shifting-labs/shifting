@@ -488,7 +488,8 @@ public class LaneAgents
         return answer(lane, options, resume, Input.text(prompt), limit, started, listener);
     }
 
-    private Answer answer(AgentLaneId lane, SessionOptions options, Optional<SessionRef> resume, Input input, Duration limit, Consumer<Turn> started,
+    /** As {@link #answer(AgentLaneId, SessionOptions, Optional, String, Duration, Consumer, Consumer)}, with pictures beside the words. */
+    public Answer answer(AgentLaneId lane, SessionOptions options, Optional<SessionRef> resume, Input input, Duration limit, Consumer<Turn> started,
             Consumer<AgentEvent> listener)
     {
         try {

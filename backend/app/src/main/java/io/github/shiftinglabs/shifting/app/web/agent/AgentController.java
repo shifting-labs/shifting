@@ -121,7 +121,6 @@ import java.util.Set;
 import java.util.UUID;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
@@ -569,8 +568,7 @@ public class AgentController
             @RequestBody byte[] bytes)
     {
         AgentTask task = taskService.getInteractive(workspaceId, TaskId.valueOf(taskId));
-        checkState(task.worktreeRemovedAt().isEmpty(), "This task's folder is gone, so the file can't be saved");
-        return ResponseEntity.status(HttpStatus.CREATED).body(TaskFiles.write(task.worktree(), new TaskFile(name, bytes)));
+        return ResponseEntity.status(HttpStatus.CREATED).body(TaskFiles.write(task, new TaskFile(name, bytes)));
     }
 
     @GetMapping("/tasks/{taskId}/attachments/{attachmentId}")
