@@ -122,14 +122,18 @@ public class PullRequestTaskService
                         .findFirst());
     }
 
-    /** The provider, model and effort a new PR task starts on, in place of the development defaults. */
-    public record Launch(String laneId, String model, Optional<String> effort)
+    /**
+     * The provider, model and effort a new PR task starts on, in place of the development defaults, and how far it may go on its own
+     * when the pull request is the user's.
+     */
+    public record Launch(String laneId, String model, Optional<String> effort, Optional<AutomationLevel> automation)
     {
         public Launch
         {
             requireNonNull(laneId, "laneId is null");
             requireNonNull(model, "model is null");
             requireNonNull(effort, "effort is null");
+            requireNonNull(automation, "automation is null");
         }
     }
 
@@ -183,7 +187,8 @@ public class PullRequestTaskService
             // A crash between task insertion and association insertion must not provision a second worktree on retry.
             String continuation = existing.map(task -> ":after:" + task.id()).orElse("");
             TaskId id = TaskId.valueOf(UUID.nameUUIDFromBytes(("assigned-pr:" + workspaceId + ":" + repository + "#" + number + continuation).getBytes(UTF_8)).toString());
-            DevelopmentAutomation automation = settings.developmentAutomation();
+            DevelopmentAutomation saved = settings.developmentAutomation();
+            DevelopmentAutomation automation = new DevelopmentAutomation(saved.autoCommit(), launch.flatMap(Launch::automation).orElse(saved.level()), saved.ciLaneId());
             AgentTaskDefaults taskDefaults = new AgentTaskDefaults(Optional.of(model), effort, AgentPermissionPolicy.AUTO)
                     // Someone else's PR stays local until the user raises the task's own level; saved settings never push it.
                     .withDevelopmentAutomation(authored ? automation : new DevelopmentAutomation(automation.autoCommit(), AutomationLevel.COMMIT, automation.ciLaneId()));

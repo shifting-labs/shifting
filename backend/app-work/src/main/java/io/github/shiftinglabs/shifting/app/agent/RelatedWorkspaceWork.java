@@ -462,7 +462,7 @@ public class RelatedWorkspaceWork
         int number = link.request().pullRequest().orElseThrow();
         String model = link.defaults().model().orElseThrow(() -> new IllegalStateException("The split has no model"));
         AgentTask task = pullRequestTasks.assign(workspaceId, link.repository(), number, false,
-                Optional.of(new PullRequestTaskService.Launch(link.laneId().value(), model, link.defaults().effort())));
+                Optional.of(new PullRequestTaskService.Launch(link.laneId().value(), model, link.defaults().effort(), Optional.empty())));
         checkArgument(!task.id().toString().equals(link.sourceTaskId()), "This task already works on PR #%s", number);
         Link current = link;
         if (!task.id().toString().equals(link.targetTaskId())) {

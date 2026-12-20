@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.app.web.agent;
 
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
+import io.github.shiftinglabs.shifting.agent.core.AutomationLevel;
 import io.github.shiftinglabs.shifting.app.agent.PullRequestTaskService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -50,7 +51,7 @@ public class PullRequestTaskController
     {
         checkArgument(request.laneId().isPresent() == request.model().isPresent(), "A provider and a model are chosen together");
         Optional<PullRequestTaskService.Launch> launch = request.laneId()
-                .map(lane -> new PullRequestTaskService.Launch(lane, request.model().orElseThrow(), request.effort()));
+                .map(lane -> new PullRequestTaskService.Launch(lane, request.model().orElseThrow(), request.effort(), request.automation()));
         return link(tasks.assign(request.workspaceId(), request.repo(), request.number(), request.confirmedOtherAuthor(), launch));
     }
 
@@ -60,7 +61,8 @@ public class PullRequestTaskController
     }
 
     /** A provider, model and effort start a new task on that choice; without them it starts on the development defaults. */
-    record AssignmentRequest(String workspaceId, String repo, int number, boolean confirmedOtherAuthor, Optional<String> laneId, Optional<String> model, Optional<String> effort) {}
+    record AssignmentRequest(String workspaceId, String repo, int number, boolean confirmedOtherAuthor, Optional<String> laneId, Optional<String> model, Optional<String> effort,
+            Optional<AutomationLevel> automation) {}
 
     record TaskLink(String workspaceId, String taskId) {}
 }

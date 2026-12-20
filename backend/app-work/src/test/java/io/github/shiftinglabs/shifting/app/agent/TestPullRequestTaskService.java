@@ -332,10 +332,11 @@ class TestPullRequestTaskService
                 Optional.of("test"), "ready", AgentCapabilities.none()));
 
         AgentTask task = service.assign("workspace", "upstream/repo", 7, false,
-                Optional.of(new PullRequestTaskService.Launch(DEEPSEEK_LANE.value(), "deepseek-pro", Optional.of("high"))));
+                Optional.of(new PullRequestTaskService.Launch(DEEPSEEK_LANE.value(), "deepseek-pro", Optional.of("high"), Optional.of(AutomationLevel.CI_FIX))));
         assertThat(task.laneId()).isEqualTo(DEEPSEEK_LANE);
         assertThat(task.defaults().model()).contains("deepseek-pro");
         assertThat(task.defaults().effort()).contains("high");
+        assertThat(task.defaults().developmentAutomation().orElseThrow().level()).isEqualTo(AutomationLevel.CI_FIX);
         verify(models).validateSelection(DEEPSEEK_LANE.value(), "deepseek-pro", Optional.of("high"), Optional.empty());
     }
 
