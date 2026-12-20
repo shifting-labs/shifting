@@ -350,8 +350,9 @@ export async function mountIssueConversation(running = false): Promise<{ x: numb
   assert(source !== null && composer !== null, 'Source and shared composer must exist');
   const sourceBox = source.getBoundingClientRect();
   const composerBox = composer.getBoundingClientRect();
-  assert(sourceBox.height <= 44 && composerBox.top - sourceBox.bottom >= 0 && composerBox.top - sourceBox.bottom <= 12,
-    'Source must remain compact immediately above input');
+  // A running turn's plan is a row of its own between them.
+  const below = (conversationHost.querySelector('.agt-auto-row') ?? composer).getBoundingClientRect().top;
+  assert(sourceBox.height <= 44 && below >= sourceBox.bottom && below - sourceBox.bottom <= 12, 'Source must remain compact immediately above input');
   assert(sourceBox.right <= innerWidth && sourceBox.left >= 0 && composerBox.bottom <= innerHeight, 'Dock must fit the viewport');
   const request = conversationHost.querySelector<HTMLElement>('.agt-instruction');
   assert(request !== null && request.querySelector('.agt-instruction__row')?.textContent === 'Start developmentupstream/app#7'
@@ -365,14 +366,30 @@ export async function mountIssueConversation(running = false): Promise<{ x: numb
   assert(reference !== null && reference.clientWidth >= reference.scrollWidth,
     'The issue reference must remain readable at normal and narrow widths');
   if (running) {
-    const plan = conversationHost.querySelector<HTMLElement>('.agt-todos');
+    const plan = button(conversationHost, 'Plan: 1 of 3 done. Verify fix');
     const transcript = conversationHost.querySelector<HTMLElement>('.agt-transcript');
-    assert(plan !== null && transcript !== null && plan.querySelectorAll('.agt-plan__step').length === 3,
-      'Running turn snapshot must show the plan even without a plan event in loaded history');
-    assert(plan.textContent?.includes('1 completed · 1 in progress · 1 pending') === true,
-      'Plan summary must show the snapshot states');
-    assert(transcript.getBoundingClientRect().bottom <= plan.getBoundingClientRect().top && plan.getBoundingClientRect().bottom <= sourceBox.top,
-      'Plan dock must not overlap the transcript or attached issue');
+    const line = plan.querySelector<HTMLElement>('.agt-plan-line');
+    assert(transcript !== null && line !== null, 'Running turn snapshot must show the plan even without a plan event in loaded history');
+    const planBox = plan.getBoundingClientRect();
+    assert(planBox.height === 24 && planBox.width <= 100 && sourceBox.bottom <= planBox.top && planBox.bottom <= composerBox.top,
+      `The plan must be one small tag between the attached issue and the input (${planBox.width}x${planBox.height})`);
+    assert(line.offsetWidth === 55 && getComputedStyle(line).animationName === 'agt-plan-light',
+      `Three steps must share the line, with a light running along it (${line.offsetWidth}, ${getComputedStyle(line).animationName})`);
+    assert(conversationHost.querySelector('.agt-plan') === null, 'The steps must stay closed until asked for');
+    flushSync(() => plan.click());
+    const card = element<HTMLElement>('.agt-plan-pop', conversationHost, 'The plan button must open the steps');
+    const cardBox = card.getBoundingClientRect();
+    const step = element<HTMLElement>('.agt-plan__step.is-in-progress', card, 'The card must mark the running step');
+    assert(card.querySelectorAll('.agt-plan__step').length === 3 && card.textContent === 'Inspect plannerVerify fixCommit',
+      'The card must hold the steps and nothing else');
+    assert(getComputedStyle(step).fontSize === getComputedStyle(element<HTMLElement>('.agt-text', transcript, 'Commentary must render')).fontSize,
+      'Steps must be as large as the conversation’s text');
+    assert(cardBox.bottom <= planBox.top && cardBox.left === planBox.left && cardBox.left >= 0 && cardBox.right <= innerWidth && cardBox.top >= 0
+      && card.contains(document.elementFromPoint(cardBox.left + 20, cardBox.top + 20)), 'The card must open over the conversation, above its button');
+    flushSync(() => composer.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+    assert(card.isConnected, 'The card must stay open while the person writes');
+    flushSync(() => composer.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    assert(!card.isConnected && plan.getAttribute('aria-expanded') === 'false', 'Escape must close the card');
     const checks = [...transcript.querySelectorAll<HTMLInputElement>('.agt-md input[type="checkbox"]')];
     assert(checks.length === 2 && checks.every(check => check.disabled) && checks[0].checked && !checks[1].checked,
       'Commentary checkboxes must render checked state and remain read-only');

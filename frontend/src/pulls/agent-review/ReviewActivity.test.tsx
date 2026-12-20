@@ -47,17 +47,16 @@ describe('the unified review conversation', () => {
 
   it('keeps the running turn’s plan above the composer', () => {
     const html = render({ events: events.slice(0, 4) });
-    expect(html).toContain('class="agt-todos"');
-    expect(html).toContain('1 completed · 1 in progress · 1 pending');
-    expect(render({ events: events.slice(0, 4), review: reviewFixture() })).not.toContain('class="agt-todos"');
+    expect(html).toContain('aria-label="Plan: 1 of 3 done. ');
+    expect(html).toContain('class="agt-plan-line is-running"');
+    expect(html).not.toContain('class="agt-plan"');
   });
 
-  it('keeps the finished plan in the conversation after the composer plan disappears', () => {
+  it('keeps the finished plan on its button, out of the conversation', () => {
     const html = render({ events, review: reviewFixture() });
     expect(html).toMatch(/class="agt-turn__head" aria-expanded="false"/);
-    expect(html.match(/class="agt-plan"/g)).toHaveLength(1);
-    expect(html).toContain('Run focused tests');
-    expect(html).not.toContain('class="agt-todos"');
+    expect(html).toContain('class="agt-plan-line is-still"');
+    expect(html).not.toContain('class="agt-plan"');
     expect(html).not.toContain('lucide-loader-circle');
   });
 

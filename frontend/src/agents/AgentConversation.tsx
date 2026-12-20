@@ -55,7 +55,7 @@ import ComposerModelControls, { AttachButton } from './ComposerModelControls';
 import { WorkItemPrompt, type TaskWorkItem } from './WorkItemPrompt';
 import { WorkingLabel } from '../NavRow';
 import { InstructionCard, type Instruction, type ReviewRequest, type ReviewRequestTarget } from './InstructionCard';
-import { agentDisplayName,activitySummary,formatDuration,itemKey,planChip,planSummary,projectTranscript,rememberedMemory,turnElapsedMs,turnKey,turnLabel,turnStatus,type ActivityBlock,type ActivityMember,type ApprovalBlock,type CommandAction,type CommandMember,type PlanStep,type ToolMember,type TranscriptTurn,type TurnBlock } from './transcript';
+import { agentDisplayName,activitySummary,formatDuration,itemKey,projectTranscript,rememberedMemory,turnElapsedMs,turnKey,turnLabel,turnStatus,type ActivityBlock,type ActivityMember,type ApprovalBlock,type CommandAction,type CommandMember,type PlanStep,type ToolMember,type TranscriptTurn,type TurnBlock } from './transcript';
 
 /** Answers accompany a question tool's allow; every other approval sends the decision alone. */
 export type ApprovalDecider = (approvalId: string, decision: AgentApprovalDecision, answers?: Record<string, string>) => void;
@@ -474,33 +474,18 @@ export function memberLabel(member: ActivityMember): string {
   return `${CHANGE_VERBS[member.change] ?? member.change} ${member.path}`;
 }
 
-export function PlanSteps({ steps, compact = false, historical = false, repository }: { steps: PlanStep[]; compact?: boolean; historical?: boolean; repository?: string | null }): React.JSX.Element {
+export function PlanSteps({ steps, historical = false, repository }: { steps: PlanStep[]; historical?: boolean; repository?: string | null }): React.JSX.Element {
   return (
-    <div className={compact ? 'agt-plan__steps is-compact' : 'agt-plan__steps'}>
-      {steps.map((step, index) => (
-        <div className={`agt-plan__step is-${step.state.toLowerCase().replace('_', '-')}`} key={index}>
-          {step.state === 'IN_PROGRESS' && !historical
+    <div className="agt-plan__steps">
+      {steps.map((step, index) => {
+        const running = step.state === 'IN_PROGRESS' && !historical;
+        return <div className={`agt-plan__step is-${step.state.toLowerCase().replace('_', '-')}`} key={index}>
+          {running
             ? <span className="agt-icon is-running"><Spinner /></span>
             : <Glyph icon={step.state === 'COMPLETED' ? Check : step.state === 'IN_PROGRESS' ? CircleEllipsis : CircleDashed} className={step.state === 'COMPLETED' ? 'is-ok' : 'is-pending'} />}
-          <span className="agt-plan__text">{linkIssueNumbers(step.text, repository)}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** The plan the running turn is following, kept in view above the composer while it runs. */
-export function PlanCard({ steps, open, onToggle, repository }: { steps: PlanStep[]; open: boolean; onToggle: () => void; repository?: string | null }): React.JSX.Element {
-  return (
-    <div className="agt-todos">
-      <button type="button" className="agt-todos__head" aria-expanded={open} aria-label="Show or hide the plan" onClick={onToggle}>
-        <ListChecks className="agt-todos__icon" aria-hidden="true" />
-        <span className="agt-todos__title">Plan</span>
-        <span className="agt-todos__summary agt-ellipsis">{planSummary(steps)}</span>
-        <span className="agt-spacer" />
-        <Chevron open={open} />
-      </button>
-      {open && <PlanSteps steps={steps} compact repository={repository} />}
+          <span className={`agt-plan__text${running ? ' slate-shimmer' : ''}`}>{linkIssueNumbers(step.text, repository)}</span>
+        </div>;
+      })}
     </div>
   );
 }
@@ -798,11 +783,6 @@ export function BlockView({ block, repository, activityChoice, agentLabels, onTo
       if (block.steps.length === 0) return null;
       return (
         <div className="agt-plan">
-          <div className="agt-plan__head">
-            <Glyph icon={ListChecks} />
-            <span className="agt-label">Plan</span>
-            <span className="agt-chip">{planChip(block.steps)}</span>
-          </div>
           <PlanSteps steps={block.steps} historical={block.historical} repository={repository} />
         </div>
       );
@@ -897,7 +877,7 @@ function TurnFooter({ turn, durable, models }: {
 /** Mirrors SentWords: what the message is about on the first line, the person's words after what their agent reads first. */
 const localReviewPrompt = /^Private (?:local review comment|learning discussion|review finding|shared talk) (\S+)\.\n[\s\S]*?\n\nUser comment:\n([\s\S]*)$/;
 
-export function TurnView({ turn, repository, workItem, first, open, now, models, durableTurns, durableTurnsLoading = false, activityChoice, previews, agentLabels, onToggle, onToggleActivity, onDecide, onOpenAgent, generatedRequest = false, generatedBranch = null, turnRequest, localReview, discussions, reviewRequests, issueSource, jiraSource, onOpenReview, onOpenDiscussion, onSelectPassage, discussionBusy = false, focusedDiscussion, onHoverDiscussion, latest = false, children }: {
+export function TurnView({ turn, repository, workItem, first, open, now, models, durableTurns, durableTurnsLoading = false, activityChoice, previews, agentLabels, onToggle, onToggleActivity, onDecide, onOpenAgent, generatedRequest = false, generatedBranch = null, turnRequest, localReview, discussions, reviewRequests, issueSource, jiraSource, onOpenReview, onOpenDiscussion, onSelectPassage, discussionBusy = false, focusedDiscussion, onHoverDiscussion, latest = false, planInButton = false, children }: {
   localReview?: LocalReviewThreads;
   discussions?: TaskDiscussionDto[];
   onOpenDiscussion?: (discussionId: string) => void;
@@ -913,6 +893,8 @@ export function TurnView({ turn, repository, workItem, first, open, now, models,
   jiraSource?: JiraTaskSource | null;
   onOpenReview?: (target: ReviewRequestTarget) => void;
   latest?: boolean;
+  /** The button above the composer shows this turn's plan, so its log leaves it out. */
+  planInButton?: boolean;
   children?: React.ReactNode;
   generatedRequest?: boolean;
   generatedBranch?: string | null;
@@ -1066,8 +1048,8 @@ export function TurnView({ turn, repository, workItem, first, open, now, models,
               <Chevron open={sectionOpen} />
             </button>
           )}
-          {/* Plans summarize the folded turn; pending questions have no duplicate card above the transcript. */}
-          {turn.blocks.slice(section.from, next?.from).filter(block => sectionOpen || block.kind === 'plan' || asking(block)).map((block) => (
+          {/* Pending questions have no duplicate card above the transcript; the plan does when the button there holds it. */}
+          {turn.blocks.slice(section.from, next?.from).filter(block => asking(block) || (sectionOpen && !(planInButton && block.kind === 'plan'))).map((block) => (
             <div key={block.id} data-history-anchor={'anchorId' in block ? block.anchorId : block.id}><BlockView
               block={block}
               repository={repository}
@@ -1336,7 +1318,7 @@ export function AgentConversation({
   activityChoice, turnChoice, onToggleTurn, onToggleActivity, onDecide,
   previews = {}, agentLabels = {}, pendingApprovals = [], generatedTurnIds, generatedBranch,
   onOpenAgent, children, transcriptFooter, turnFooter, turnRequest, localReview, discussions, reviewRequests, issueSource, jiraSource, onOpenReview, onOpenDiscussion, onSelectPassage, discussionBusy, focusedDiscussion, onHoverDiscussion, label = 'Task transcript',
-  workspaceId, workItem, asking,
+  workspaceId, workItem, asking, planTurnId = null,
 }: {
   turns: TranscriptTurn[];
   /** `owner/repo` a bare `#1234` in the transcript refers to. */
@@ -1391,6 +1373,8 @@ export function AgentConversation({
   workItem?: TaskWorkItem | null;
   /** On a task's own page, an open question also says why it asks and what the task did just before. */
   asking?: QuestionAsking;
+  /** The turn whose plan the button above the composer shows. */
+  planTurnId?: string | null;
 }): React.JSX.Element {
   const pending = scroll.after === null || scroll.following ? pendingMessage : null;
   const liveTurn = turns.find(turn => turn.turnId === activeTurnId);
@@ -1456,6 +1440,7 @@ export function AgentConversation({
               discussionBusy={discussionBusy} focusedDiscussion={focusedDiscussion} onHoverDiscussion={onHoverDiscussion}
               turnRequest={turnRequestFor(turnRequest, turn.turnId)}
               reviewRequests={reviewRequests} issueSource={issueSource} jiraSource={jiraSource} onOpenReview={onOpenReview} latest={reserve}
+              planInButton={turn.turnId !== null && turn.turnId === planTurnId}
               generatedRequest={turn.turnId !== null && generatedTurnIds?.has(turn.turnId)} generatedBranch={generatedBranch}>
               {turn.turnId !== null && turnFooter?.(turn.turnId)}
               {latest && liveActivity}

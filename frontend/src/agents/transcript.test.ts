@@ -22,8 +22,6 @@ import {
   briefed,
   currentPlan,
   formatDuration,
-  planChip,
-  planSummary,
   projectAgents,
   projectTranscript,
   rememberedMemory,
@@ -293,9 +291,6 @@ describe('projecting the transcript', () => {
     const plan = currentPlan(turns);
     expect(plan?.id).toBe('event-1');
     expect(plan?.steps).toEqual([{ text: 'Reproduce', state: 'COMPLETED' }, { text: 'Fix', state: 'IN_PROGRESS' }]);
-    expect(planChip(must(plan).steps)).toBe('Step 2 of 2');
-    expect(planSummary(must(plan).steps)).toBe('1 completed · 1 in progress');
-    expect(planChip([{ text: 'a', state: 'COMPLETED' }])).toBe('Completed');
   });
 
   it('clears a plan and never presents a previous turn as the current plan', () => {

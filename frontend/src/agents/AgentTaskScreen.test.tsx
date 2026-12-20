@@ -44,6 +44,7 @@ import type {
   AgentProviderStatus,
   AgentProviderUnavailableDto,
   AgentTaskDto,
+  AgentTurnDto,
   CherryPickExecution,
   ModelOptionDto,
   ModelSettingsDto,
@@ -946,13 +947,26 @@ describe('agent task detail', () => {
       latestTurnId: 'turn-1', latestTurnSettled: false, events: [recent], connection: 'open',
       historyPages: [{ events: [recent], firstSequence: recent.sequence, lastSequence: recent.sequence, beforeCursor: '3000', afterCursor: null, latestSequence: 4000 }] };
     const markup = body(state);
-    expect(markup).toContain('class="agt-todos"');
-    expect(markup).toContain('Inspect planner');
-    expect(markup).toContain('Verify fix');
-    expect(markup).toContain('1 completed · 1 in progress');
-    expect(body({ ...state, turn: turn('RUNNING', { plan: [] }) })).not.toContain('class="agt-todos"');
-    expect(body({ ...state, latestTurnId: 'next-turn' })).not.toContain('class="agt-todos"');
-    expect(body({ ...state, capabilities: { ...CAPABILITIES, structuredPlans: false } })).not.toContain('class="agt-todos"');
+    expect(markup).toContain('aria-label="Plan: 1 of 2 done. Verify fix"');
+    expect(markup).toContain('class="agt-plan-line is-running"');
+    expect(body({ ...state, turn: turn('RUNNING', { plan: [] }) })).not.toContain('agt-plan-chip');
+    expect(body({ ...state, latestTurnId: 'next-turn' })).not.toContain('agt-plan-chip');
+    expect(body({ ...state, capabilities: { ...CAPABILITIES, structuredPlans: false } })).not.toContain('agt-plan-chip');
+  });
+
+  it('keeps the plan above the composer until the next message, and says how its turn ended', () => {
+    const plan = [{ text: 'Inspect planner', state: 'COMPLETED' as const }, { text: 'Verify fix', state: 'IN_PROGRESS' as const }];
+    const line = (last: AgentTurnDto, more: Partial<AgentTaskState> = {}) => body({ task: task('t-1', 'OPEN', 'Fix planner'), connection: 'open',
+      events: [], turn: last, latestTurnId: last.id, latestTurnSettled: true, ...more }).match(/class="agt-plan-line ([^"]*)"/)?.[1];
+    expect(line(turn('COMPLETED', { plan }))).toBe('is-still');
+    expect(line(turn('FAILED', { plan }))).toBe('is-failed');
+    expect(line(turn('COMPLETED', { plan, developmentResult: { readyForDelivery: false, message: 'Which branch?', asks: true } }))).toBe('is-waiting');
+    // An approval the running turn waits for, which the shared events hold open.
+    expect(line(turn('RUNNING', { plan }), { events, latestTurnSettled: false })).toBe('is-waiting');
+    // The turn that commits the work is automation's, not a message of the person's.
+    const commit = turn('RUNNING', { id: 'commit', developmentOrigin: { kind: 'AUTO_COMMIT', parentUserTurnId: 'turn-1' } });
+    expect(line(commit, { latestTurnSettled: false, turns: { 'turn-1': turn('COMPLETED', { plan }) } })).toBe('is-still');
+    expect(line(turn('RUNNING', { id: 'next' }), { latestTurnSettled: false, turns: { 'turn-1': turn('COMPLETED', { plan }) } })).toBeUndefined();
   });
 
   it('draws a not-started plan step unlike the running one', () => {
@@ -1381,18 +1395,15 @@ describe('agent task detail', () => {
     expect(finished).not.toContain('is-working');
   });
 
-  it('folds a finished turn to its plan and final answer and keeps the totals under the composer', () => {
+  it('folds a finished turn to its final answer, its plan on the button, and keeps the totals under the composer', () => {
     const markup = body({ task: task('t-1', 'OPEN', 'x'), events, connection: 'open' }, {}, {});
 
     expect(markup).not.toContain('agt-turn__sum');
     expect(markup).not.toContain('Ran 1 command, edited 1 file, and used 1 tool');
     expect(markup).toMatch(/class="agt-turn__head" aria-expanded="false"/);
     expect(markup).toContain('Turn 1 · Worked for 11s');
-    expect(markup.match(/class="agt-plan"/g)).toHaveLength(1);
-    expect(markup).toContain('Read the changed files');
-    expect(markup).toContain('Run focused tests');
-    expect(markup).toContain('Write the review');
-    expect(markup).not.toContain('class="agt-todos"');
+    expect(markup).not.toContain('class="agt-plan"');
+    expect(markup).toContain('aria-label="Plan: 1 of 3 done"');
     expect(markup).not.toContain('lucide-loader-circle');
     expect(markup).toContain('class="agt-answer"');
     expect(markup).toContain('I found one authentication regression.');
@@ -1407,7 +1418,7 @@ describe('agent task detail', () => {
     const finished = body(state, {}, {});
     expect(finished.match(/class="agt-turn__head" aria-expanded="false"/g)).toHaveLength(2);
     expect(finished.match(/I found one authentication regression\./g)).toHaveLength(2);
-    expect(finished.match(/class="agt-plan"/g)).toHaveLength(2);
+    expect(finished).not.toContain('class="agt-plan"');
 
     const running = body({ ...state, events: [...events, ...secondTurn.slice(0, -1)] }, {}, {});
     expect(running.match(/class="agt-turn__head" aria-expanded="false"/g)).toHaveLength(1);
@@ -1416,7 +1427,10 @@ describe('agent task detail', () => {
     const reopened = body(state, {}, { second: true });
     expect(reopened.match(/class="agt-turn__head" aria-expanded="true"/g)).toHaveLength(1);
     expect(reopened).toContain('Ran 1 command, edited 1 file, and used 1 tool');
-    expect(reopened.match(/class="agt-plan"/g)).toHaveLength(2);
+    expect(reopened).not.toContain('class="agt-plan"');
+    // An earlier turn's plan is history: it stays in that turn's log, where the newest one is on the button.
+    const [first] = projectTranscript(events);
+    expect(body(state, {}, { [first.turnId ?? '']: true }).match(/class="agt-plan"/g)).toHaveLength(1);
   });
 
   it('keeps commentary visible when a finished turn has no final answer and respects explicit folding', () => {

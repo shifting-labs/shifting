@@ -31,7 +31,6 @@ import {
   ConversationComposer,
   ConversationQueue,
   modelName,
-  PlanCard,
   serviceTierName,
   Spinner,
   useConversationHistory,
@@ -39,6 +38,7 @@ import {
   type AttachmentPreview
 } from './AgentConversation';
 import { AutomationControl, AutomationPill } from './AutomationControl';
+import { PlanButton, type PlanState } from './PlanButton';
 import { BackportChainCard, useBackportChains } from './BackportChains';
 import type { ReviewCardFocus, ReviewRequestTarget } from './InstructionCard';
 import { TaskSourceAttachment } from './TaskSourceAttachment';
@@ -75,7 +75,7 @@ import {
 } from './model';
 import type { FixableComment } from './taskFix';
 import { taskArchived } from './taskStatus';
-import { activeAgents, currentPlan, projectAgents, projectTranscript, settleFinalTurn, withApprovalAuthority, type TranscriptTurn } from './transcript';
+import { activeAgents, currentPlan, projectAgents, projectTranscript, settleFinalTurn, withApprovalAuthority, type PlanStep, type TranscriptTurn } from './transcript';
 import { usePointTarget } from '../assistant/pointTargets';
 import { contextLine, taskLog } from '../home/taskActivity';
 
@@ -166,7 +166,6 @@ export function AgentTaskBody({
   now = Date.now(),
   activityChoice = {},
   turnChoice = {},
-  planOpen = true,
   previews = {},
   panelOpen = false,
   openAgent = null,
@@ -193,7 +192,6 @@ export function AgentTaskBody({
   onToggleLog = () => {},
   onToggleActivity = () => {},
   onToggleTurn = () => {},
-  onTogglePlan = () => {},
   onAttach = () => {},
   onPasteImages,
   attaching = false,
@@ -286,7 +284,6 @@ export function AgentTaskBody({
   /** Whether the user opened or folded an activity group, by block id; live updates never change it. */
   activityChoice?: Record<string, boolean>;
   turnChoice?: Record<string, boolean>;
-  planOpen?: boolean;
   /** Object URLs for stored images, by attachment id; owned and revoked by the wrapper. */
   previews?: Record<string, AttachmentPreview>;
   panelOpen?: boolean;
@@ -294,7 +291,6 @@ export function AgentTaskBody({
   openAgent?: string | null;
   onToggleActivity?: (id: string, open: boolean) => void;
   onToggleTurn?: (id: string, open: boolean) => void;
-  onTogglePlan?: () => void;
   onAttach?: () => void;
   onPasteImages?: () => void;
   attaching?: boolean;
@@ -468,10 +464,18 @@ export function AgentTaskBody({
   const statusText = state.turn === null
     ? statusLabel
     : `${statusLabel} · turn ${state.turn.state.toLowerCase()}`;
-  const planTurnId = state.task?.mutationClaim?.kind === 'TURN' ? state.task.mutationClaim.ownerId : state.latestTurnId ?? state.turn?.id ?? null;
-  const plan = status === 'running' && after === null && state.capabilities?.structuredPlans === true
-    ? state.turn?.id === planTurnId && state.turn.plan != null ? { steps: state.turn.plan }
-      : currentPlan(planTurnId === null ? turns : turns.filter((turn) => turn.turnId === planTurnId)) : null;
+  const planOf = (id: string | null): PlanStep[] | null => (id === null ? null : state.turn?.id === id ? state.turn.plan : state.turns[id]?.plan)
+    ?? (after === null ? currentPlan(id === null ? turns : turns.filter(turn => turn.turnId === id))?.steps ?? null : null);
+  const latestTurnId = state.task?.mutationClaim?.kind === 'TURN' ? state.task.mutationClaim.ownerId
+    : state.latestTurnId ?? state.turn?.id ?? (after === null ? turns.at(-1)?.turnId ?? null : null);
+  // A turn automation starts, such as the one that commits, has no plan of its own and keeps the one it follows up.
+  const followsUp = state.turn?.id === latestTurnId ? state.turn?.developmentOrigin?.parentUserTurnId ?? null : null;
+  const planTurnId = planOf(latestTurnId) === null && followsUp !== null ? followsUp : latestTurnId;
+  const plan = !terminal && state.capabilities?.structuredPlans === true ? planOf(planTurnId) ?? [] : [];
+  const planState: PlanState = planTurnId !== latestTurnId ? 'still'
+    : question !== null || (status === 'running' && waiting) ? 'waiting'
+    : status === 'running' ? 'running'
+    : status === 'recovery' || state.turn?.state === 'FAILED' ? 'failed' : 'still';
   const nextImagesAccepted = !keyLane && acceptsImages(models, state.task?.defaults.model, state.capabilities);
   const activeImagesAccepted = !keyLane && acceptsImages(models, state.turn?.settings?.model, state.capabilities);
   const imagesAccepted = nextImagesAccepted || (status === 'running' && state.capabilities?.steering === true && activeImagesAccepted);
@@ -492,8 +496,9 @@ export function AgentTaskBody({
 
     {!terminal && <SplitWaitRows taskId={state.task?.id} links={linkedWork.links} />}
 
-    {/* What automation is doing now on the left, the task's pull request on the right. */}
-    {(automationPill !== null || taskPr !== null) && <div className="agt-auto-row">
+    {/* The agent's plan and what automation is doing now on the left, the task's pull request on the right. */}
+    {(plan.length > 0 || automationPill !== null || taskPr !== null) && <div className="agt-auto-row">
+      {plan.length > 0 && <PlanButton key={planTurnId} steps={plan} state={planState} repository={repository} />}
       {automationPill}
       {taskPr !== null && (
         <PullRequestChip
@@ -570,7 +575,7 @@ export function AgentTaskBody({
             .map(view => <BackportChainCard key={view.chain.id} view={view} />)}</>}
         turns={turns} repository={repository} durableTurns={state.turns} durableTurnsLoading={durableTurnsLoading} models={models} now={now} scroll={scroll} workspaceId={state.task?.workspaceId} asking={asking}
         localReview={localReview} onOpenReview={onOpenReview} issueSource={state.task?.issueSource} jiraSource={state.task?.jiraSource} workItem={workItem}
-        discussions={discussions?.discussions} discussionBusy={discussions?.busy} onSelectPassage={onSelectPassage} onOpenDiscussion={onOpenDiscussion}
+        planTurnId={plan.length > 0 ? planTurnId : null} discussions={discussions?.discussions} discussionBusy={discussions?.busy} onSelectPassage={onSelectPassage} onOpenDiscussion={onOpenDiscussion}
         generatedBranch={state.task?.generatedBranch}
         connection={state.connection} running={status === 'running'} activeTurn={state.turn} activeTurnId={state.turn?.id ?? state.latestTurnId}
         waiting={waiting} gap={state.gap} pendingMessage={state.pendingMessage} activityChoice={activityChoice} turnChoice={turnChoice}
@@ -603,8 +608,6 @@ export function AgentTaskBody({
 
       {!terminal && automationActive && currentCi == null && status !== 'recovery' && state.developmentProgress?.message
         && <div className="agt-barrier" role="status">{state.developmentProgress.message}</div>}
-
-      {!terminal && plan !== null && plan.steps.length > 0 && <PlanCard steps={plan.steps} open={planOpen} onToggle={onTogglePlan} repository={repository} />}
 
       {!terminal && state.queue.length > 0 && (
         <TaskQueue composer={composer}

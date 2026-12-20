@@ -764,29 +764,6 @@ export function turnLabel(turn: TranscriptTurn, now: number, waitingOnUser: bool
   return status === null ? label : `${label} · ${status}`;
 }
 
-function planCounts(steps: PlanStep[]): { completed: number; inProgress: number; pending: number } {
-  return {
-    completed: steps.filter((step) => step.state === 'COMPLETED').length,
-    inProgress: steps.filter((step) => step.state === 'IN_PROGRESS').length,
-    pending: steps.filter((step) => step.state === 'PENDING').length,
-  };
-}
-
-/** "Step 2 of 3" while a step runs, "Completed" once none is left. */
-export function planChip(steps: PlanStep[]): string {
-  const current = steps.findIndex((step) => step.state !== 'COMPLETED');
-  return current < 0 ? 'Completed' : `Step ${current + 1} of ${steps.length}`;
-}
-
-export function planSummary(steps: PlanStep[]): string {
-  const counts = planCounts(steps);
-  return [
-    counts.completed > 0 ? `${counts.completed} completed` : null,
-    counts.inProgress > 0 ? `${counts.inProgress} in progress` : null,
-    counts.pending > 0 ? `${counts.pending} pending` : null,
-  ].filter((part) => part !== null).join(' · ');
-}
-
 /** The current plan is the newest turn's; an older turn's plan is history. */
 export function currentPlan(turns: TranscriptTurn[]): PlanBlock | null {
   return turns.at(-1)?.blocks.find((block): block is PlanBlock => block.kind === 'plan') ?? null;

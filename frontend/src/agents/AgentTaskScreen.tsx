@@ -176,7 +176,6 @@ export default function AgentTaskScreen({
   // Fold choices are the user's, kept here so a live update can never override them.
   const [activityChoice, setActivityChoice] = useState<Record<string, boolean>>({});
   const [turnChoice, setTurnChoice] = useState<Record<string, boolean>>({});
-  const [planOpen, setPlanOpen] = useState(true);
   const [panelChoice, setPanelChoice] = useState<boolean | null>(null);
   // Unsaved Tears of time drafts in the side panel are dropped when the panel closes or the task screen is left.
   const codeUnsaved = useRef<IdeUnsavedChanges>({ files: [], drafts: 0 });
@@ -1405,11 +1404,9 @@ export default function AgentTaskScreen({
       now={now}
       activityChoice={activityChoice}
       turnChoice={turnChoice}
-      planOpen={planOpen}
       previews={previews}
       onToggleActivity={(id, open) => setActivityChoice((choices) => ({ ...choices, [id]: open }))}
       onToggleTurn={(id, open) => setTurnChoice((choices) => ({ ...choices, [id]: open }))}
-      onTogglePlan={() => setPlanOpen((open) => !open)}
       onAttach={() => { void attach(); }}
       onPasteImages={() => { void attach('clipboard'); }}
       attaching={attaching}

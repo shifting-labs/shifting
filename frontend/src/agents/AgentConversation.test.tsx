@@ -513,15 +513,25 @@ describe('generated development request presentation', () => {
     expect(ciHtml(false)).toContain('Verified current CI context');
   });
 
-  it('keeps the plan and open approval of a folded turn and hides its activity', () => {
+  it('keeps the open approval of a folded turn and hides its plan and activity', () => {
     const [turn] = projectTranscript(parseAgentEventSequence(fixture.events));
     const html = renderToStaticMarkup(<TurnView turn={turn} first={false} open={false} now={0} models={[]} durableTurns={{}}
       activityChoice={{}} previews={{}} agentLabels={{}} onToggle={() => {}} onToggleActivity={() => {}} />);
     expect(html).toContain('aria-label="Approval: Run a command in this workspace"');
     expect(html).not.toContain('Approval: Run the test suite');
-    expect(html.match(/class="agt-plan"/g)).toHaveLength(1);
-    expect(html).toContain('Run focused tests');
+    expect(html).not.toContain('class="agt-plan"');
     expect(html).not.toContain('class="agt-act');
+  });
+
+  it('draws an open turn’s plan in its log unless the button above the composer holds it', () => {
+    const [turn] = projectTranscript(parseAgentEventSequence(fixture.events));
+    const log = (planInButton: boolean) => renderToStaticMarkup(<TurnView turn={turn} first={false} open now={0} models={[]} durableTurns={{}} planInButton={planInButton}
+      activityChoice={{}} previews={{}} agentLabels={{}} onToggle={() => {}} onToggleActivity={() => {}} />);
+    expect(log(false).match(/class="agt-plan"/g)).toHaveLength(1);
+    expect(log(false)).toContain('Run focused tests');
+    expect(log(false)).not.toMatch(/Step \d of \d/);
+    expect(log(true)).not.toContain('class="agt-plan"');
+    expect(log(true)).toContain('class="agt-act');
   });
 
   it('shows a review-thread reply as its card before a thread read links it to the turn', () => {

@@ -1617,6 +1617,13 @@ While a task works, **Steer** adds guidance to the turn, **Run next** lines up
 your words for the one after, and **Stop** interrupts. Check **Changes** and the
 tests before **Mark complete** in the title menu.
 
+When the agent works to a plan, a small line above the composer shows how far it
+is: one piece for each step, green when done. A light runs along it while the
+agent works. The current piece turns amber when the agent waits for you and red
+when its turn failed. Click the line to see the steps, and click it again or
+press Escape to close them. It stays until your next message; an earlier plan is
+in its turn's log.
+
 Idle tasks with no local changes move to **Tasks → Archived** automatically.
 The wait is 7 idle days with no pull request, 14 idle days with an open pull
 request, or 1 day after both the task is idle and all its pull requests have

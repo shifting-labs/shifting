@@ -313,7 +313,8 @@
   white-space: nowrap;
 }
 
-/* The task's pull request as one small tag on the composer, opening the panel that reads it. */
+/* Small tags on the composer: the agent's plan, and the task's pull request, opening the panel that reads it. */
+.agt-plan-chip,
 .agt-pr-chip {
   display: inline-flex;
   align-self: flex-start;
@@ -334,14 +335,29 @@
   max-width: 100%;
 }
 
-/* Never filled; a green edge says its panel is open. */
-.agt-pr-chip:is(:hover, [aria-pressed="true"]) { border-color: var(--brand-border); }
-.agt-pr-chip > svg, .agt-pr-chip__number { flex-shrink: 0; }
+/* Never filled; a green edge says the panel or card it opens is showing. */
+:is(.agt-plan-chip, .agt-pr-chip):is(:hover, [aria-pressed="true"], [aria-expanded="true"]) { border-color: var(--brand-border); }
+:is(.agt-plan-chip, .agt-pr-chip) > svg, .agt-pr-chip__number { flex-shrink: 0; }
+.agt-plan-chip { gap: var(--space-1-5); margin: 0; }
+.agt-plan-chip > svg { color: var(--muted-foreground); }
 
+.agt-plan-chip:focus-visible,
 .agt-pr-chip:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
+
+/* The row above the composer: the agent's plan and what automation is doing on the left, the pull request on the right. */
+.agt-auto-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto var(--space-1-5);
+}
+.agt-auto-row .agt-pr-chip { margin: 0 0 0 auto; }
 
 .agt-state.is-recovery {
   color: var(--warning-text);
@@ -1425,7 +1441,7 @@
   margin-top: var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  padding: var(--space-2) var(--space-3);
+  padding: var(--card-pad-y) var(--space-3);
 }
 
 .agt-plan__head {
@@ -1435,32 +1451,38 @@
   margin-bottom: var(--space-1);
 }
 
+.agt-plan__steps {
+  display: grid;
+  gap: var(--space-1-5);
+}
+
+/* As large as the conversation's own text. */
 .agt-plan__step {
   display: flex;
-  align-items: center;
-  gap: var(--space-2-5);
-  padding: var(--space-1) 0;
-  font-size: var(--font-size-sm);
+  gap: var(--space-2);
+  font-size: var(--ui-font-size);
+  line-height: 22px;
   color: var(--muted-foreground);
 }
 
 .agt-plan__step.is-in-progress {
   color: var(--foreground);
-  font-weight: 600;
+  /* In a long plan the step after it stays in view too. */
+  scroll-margin: 36px;
+}
+
+/* Level with the first line of a step that wraps. */
+.agt-plan__step .agt-icon {
+  margin-top: 3px;
 }
 
 .agt-plan__step .sh-spinner.is-spinning {
   animation-duration: 2s;
 }
 
-.agt-plan__step.is-completed {
-  color: var(--muted-foreground);
-}
-
-.agt-plan__steps.is-compact .agt-plan__step {
-  padding: var(--space-1) 1px;
-  gap: var(--space-2);
-  font-weight: 400;
+.agt-plan__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .agt-act {
@@ -1847,46 +1869,51 @@
   overflow-wrap: anywhere;
 }
 
-/* The running turn's plan, kept in view above the composer. */
-.agt-todos {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 732px;
-  margin: 0 auto var(--space-2);
-  background: var(--fill);
-  border-radius: var(--radius-xl);
-  padding: var(--space-2) var(--space-3);
-}
-
-.agt-todos__head > svg:first-child {
+/*
+ * The plan as one line, a piece for each step: done, now, and left. One element draws it: --steps sets the width of a piece,
+ * --done how many are finished, and the mask cuts the gaps, so the light that runs along it stays inside the pieces.
+ */
+.agt-plan-line {
+  --piece: round(down, 58px / var(--steps), 1px);
+  --reached: calc(var(--piece) * var(--done));
+  --left: color-mix(in oklab, var(--foreground) 16%, var(--background));
+  --now: var(--left);
+  --pieces: linear-gradient(90deg, var(--success-text) 0 var(--reached), var(--now) 0 calc(var(--reached) + var(--piece)), var(--left) 0);
   flex: none;
-  width: 14px;
-  height: 14px;
-  color: var(--muted-foreground);
+  width: calc(var(--piece) * var(--steps) - 2px);
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--pieces);
+  mask: repeating-linear-gradient(90deg, #000 0 calc(var(--piece) - 2px), transparent 0 var(--piece));
 }
-
-.agt-todos__summary {
-  font-size: var(--font-size-sm);
-  color: var(--muted-foreground);
+.agt-plan-line.is-waiting { --now: var(--warning); }
+.agt-plan-line.is-failed { --now: var(--destructive); }
+.agt-plan-line.is-long {
+  --piece: calc(54px / var(--steps));
+  width: 54px;
+  mask: none;
 }
-
-.agt-todos__head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: 100%;
-  text-align: left;
-  border: 0;
-  background: none;
-  padding: 0;
-  cursor: pointer;
-  font-size: var(--font-size-sm);
+.agt-plan-line.is-running {
+  --now: color-mix(in oklab, var(--success-text) 42%, var(--background));
+  background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--success) 25%, var(--success-foreground)), transparent) -26px 0 / 26px 100% no-repeat, var(--pieces);
+  animation: agt-plan-light 1.8s linear infinite;
 }
+@keyframes agt-plan-light { to { background-position: 80px 0, 0 0; } }
 
-.agt-todos__title {
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  color: var(--foreground);
+/* Its steps, over the conversation and as wide as the longest one needs. */
+.agt-plan-pop {
+  position: absolute;
+  bottom: calc(100% + var(--space-1-5));
+  left: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 100%;
+  max-height: min(324px, 50vh);
+  margin: 0;
+  overflow-y: auto;
+  background: var(--popover);
+  box-shadow: var(--shadow-md);
 }
 
 /* Images share the same preview control in the composer and transcript. */
@@ -3504,6 +3531,11 @@ button.agt-item-source:focus-visible { outline: 2px solid var(--ring); outline-o
   .agt-icon.is-outcome > svg,
   .agt-overview,
   .agt-selbar {
+    animation: none;
+  }
+
+  .agt-plan-line.is-running {
+    background: var(--pieces);
     animation: none;
   }
 

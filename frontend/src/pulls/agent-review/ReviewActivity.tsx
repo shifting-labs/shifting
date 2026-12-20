@@ -22,7 +22,8 @@ import { useTaskDiscussions } from '../../agents/discussions/useTaskDiscussions'
 import { reviewThreadBridge } from '../PrivateThread';
 import SubagentsPanel from '../../agents/SubagentsPanel';
 import type { ReviewRequestTarget } from '../../agents/InstructionCard';
-import { AgentConversation, ConversationComposer, ConversationQueue, PlanCard, useConversationHistory, type ApprovalDecider, type ConversationHistory, type ConversationQueuedInput } from '../../agents/AgentConversation';
+import { AgentConversation, ConversationComposer, ConversationQueue, useConversationHistory, type ApprovalDecider, type ConversationHistory, type ConversationQueuedInput } from '../../agents/AgentConversation';
+import { PlanButton } from '../../agents/PlanButton';
 import { currentPlan, projectAgents, projectTranscript, withApprovalAuthority } from '../../agents/transcript';
 import type { AgentEventEnvelope } from '../../agents/events';
 import type { PendingMessage } from '../../agents/model';
@@ -129,10 +130,10 @@ export default function ReviewActivity({
   };
   const toggleActivity = (id: string, open: boolean): void => setActivityChoice(choices => ({ ...choices, [id]: open }));
   const running = reviewRunning(review);
-  const [planOpen, setPlanOpen] = useState(true);
-  const plan = running && history.after === null ? currentPlan(projected) : null;
   const recovery = reviewRecoveryRequired(review);
   const waiting = review.pendingApprovals > 0 || pendingApprovals.length > 0;
+  const plan = review.state !== 'CLOSED' && history.after === null ? currentPlan(projected)?.steps ?? [] : [];
+  const planTurnId = plan.length > 0 ? projected.at(-1)?.turnId ?? null : null;
   const ready = composer.trim() !== '' && !busy && !recovery && review.state !== 'CLOSED' && connection === 'open';
   const send = (): void => { scroll.followSend(); onSend(); };
   const steer = (): void => { scroll.changeFollowing(true); onSteer(); };
@@ -172,12 +173,11 @@ export default function ReviewActivity({
       })} onOpenReview={onOpenReview}
       connection={connection} running={running} activeTurn={review.activeTurn} waiting={waiting} pendingMessage={visiblePendingMessage}
       activityChoice={activityChoice} turnChoice={turnChoice} pendingApprovals={pendingApprovals}
-      generatedTurnIds={new Set(review.shiftingTurnIds)} label="Review agent conversation"
+      generatedTurnIds={new Set(review.shiftingTurnIds)} label="Review agent conversation" planTurnId={planTurnId}
       onToggleTurn={(id, open) => setTurnChoice(choices => ({ ...choices, [id]: open }))}
       agentLabels={agentLabels} onOpenAgent={conversationPanel !== undefined && review.task.nestedAgents ? openSubagent : undefined}
       onToggleActivity={toggleActivity}
       onDecide={onDecide}>
-      {plan !== null && plan.steps.length > 0 && <PlanCard steps={plan.steps} open={planOpen} onToggle={() => setPlanOpen(open => !open)} repository={review.repo} />}
       <ConversationQueue
         queue={review.queuedInputIds.map((id): ConversationQueuedInput => {
           const message = review.messages.find(message => message.queuedInputId === id);
@@ -192,7 +192,11 @@ export default function ReviewActivity({
       {recovery && <div className="agt-notice" role="status">
         Recovery required. The last turn ended, but runtime cleanup is unverified. New messages wait until cleanup is verified.
       </div>}
-      {composerContext}
+      {(plan.length > 0 || composerContext !== undefined) && <div className="agt-auto-row">
+        {plan.length > 0 && <PlanButton key={planTurnId} steps={plan} repository={review.repo}
+          state={running ? waiting ? 'waiting' : 'running' : recovery || latestTurn?.state === 'FAILED' ? 'failed' : 'still'} />}
+        {composerContext}
+      </div>}
       {review.state !== 'CLOSED' && !recovery && (
         <ConversationComposer
           value={composer} onChange={onCompose} onSend={send} onStop={onStop} onSteer={steer} onQueue={onQueue}

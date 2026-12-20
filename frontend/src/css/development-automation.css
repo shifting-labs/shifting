@@ -26,16 +26,6 @@
 }
 .agt-auto-chip.is-running svg { position: relative; z-index: 1; }
 
-/* The row above the composer: what automation is doing on the left, the pull request on the right. */
-.agt-auto-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: 100%;
-  max-width: 760px;
-  margin: 0 auto var(--space-1-5);
-}
-.agt-auto-row .agt-pr-chip { margin: 0 0 0 auto; }
 /* While this task waits for a split's merge: what it waits on, Continue now, and Stop waiting. */
 .agt-wait-row { display: flex; align-items: center; gap: var(--space-2); width: 100%; max-width: 760px; box-sizing: border-box; margin: 0 auto var(--space-2); padding: var(--space-1-5) var(--space-2) var(--space-1-5) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--muted-foreground); font-size: var(--font-size-sm); }
 .agt-wait-row > svg { flex: none; width: 14px; height: 14px; color: var(--warning-text); }
