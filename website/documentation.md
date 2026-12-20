@@ -34,7 +34,7 @@ release notes.
 2. Follow the setup guide to connect GitHub or GitLab and, if you like, an agent.
 3. For GitHub, choose **Workspaces → New workspace** and pick a repository.
    For GitLab, follow [Set up a GitLab workspace](#set-up-a-gitlab-workspace).
-4. Open **Pull requests**, select a PR, and choose **Changes** in its top bar.
+4. Open **Pull requests**, select a PR, and choose **Changes** under its title.
 
 ### Update Shifting
 
@@ -562,7 +562,7 @@ reply and the messages waiting behind it.
 Tasks at work show as pills beside the bar: **Working**, **Waiting on you**, or
 **Done** with a report you haven't read. Click one for its report or question,
 its newest steps, **Stop**, a reply box, and the notes the Assistant gave it. In
-a narrow window they fold into one count. A task the Assistant starts reads
+a narrow window they fold into one count, joined to the bar. A task the Assistant starts reads
 its notes first, but only your words can ask it to push or comment. What waits
 on you is in **Decide** on [Home](#workspaces), one card at a time, and each
 action there waits five seconds with **Undo**.
@@ -859,7 +859,7 @@ reopen it. Each action leaves its own receipt, and a refusal that a page can
 settle opens that page.
 
 Ask it to work on one of your own pull requests and it uses that PR's
-development task, as the PR's **Development** button does, and sends your
+development task, as the PR's **Start development** button does, and sends your
 words there. A task started some other way can't be linked to a PR later.
 
 Ask it to backport a pull request into a repository and it starts a
@@ -1038,12 +1038,25 @@ Unsaved edits, running tests, pending operations, and open terminal sessions
 keep the runtime alive. A silent terminal is still protected; use `exit` when
 you are finished with its shell.
 
-In the **Pull request** view, **Development** opens or creates the PR's agent
-task. On someone else’s PR, Shifting asks first; the agent works on its own
-local branch and pushes nothing unless you ask. **Review** opens or starts a
-review task. Both use a robot icon; an assigned Development task has a green
-background, and an assigned Review task has a blue background. Once a task
-exists, **Developer** or **Reviewer** in the PR's bar opens it over the page.
+A pull request and its task share one header: the title, then its state,
+author, repository, branches and checks, with the tabs under it. Click the
+branch to copy its name. The checklist icon shows or hides the task, and the
+pull request icon shows or hides the pull request, so you can read either one
+alone or both side by side. Once a PR has a development task and a review,
+**Dev** and **Review** above the conversation switch between them.
+
+The chip at the end of that line says where the work came from and how many pull
+requests it has. Click it to open the ticket, the task or another pull request,
+or to link one. While the agent runs, the line ends with how long it has taken
+and the tokens in and out. They go away when it finishes; if it needs you,
+**Needs your decision** takes their place.
+
+On your own PR, **Start development** at the end of the tabs starts its agent
+task. On someone else's, **Review** starts a review task. **…** holds the
+rest: opening it on GitHub, the title, draft state, private threads and
+**Refresh**, and beside a task, **Rename**, **Mark complete** and **Archive**.
+Starting development on someone else’s PR asks first; the agent works on its
+own local branch and pushes nothing unless you ask.
 
 A development task's **Summary** shows the [brief](#pull-request-brief) of its
 work beside the task's reviewer.
@@ -1615,7 +1628,7 @@ contribution is your work, not only the agent's.
 
 While a task works, **Steer** adds guidance to the turn, **Run next** lines up
 your words for the one after, and **Stop** interrupts. Check **Changes** and the
-tests before **Mark complete** in the title menu.
+tests before **Mark complete** in the header's **…** menu.
 
 When the agent works to a plan, a small line above the composer shows how far it
 is: one piece for each step, green when done. A light runs along it while the
@@ -1656,7 +1669,7 @@ card to one line, and **Start task** starts it. Nothing runs before you click.
 To finish a task only after the fix lands, say so, as in "start a task to fix
 it on main; when that merges, rebase and finish this PR". The task then waits.
 A row above the composer says what it waits on, with **Continue now** and
-**Stop waiting**, and the top bar shows **Waiting on a fix**. When the fix's
+**Stop waiting**, and the header shows **Waiting on a fix**. When the fix's
 pull request merges, the task runs again by itself: it rebases onto the default
 branch and continues. Shifting sees the merge when it next reads that pull
 request, within about half an hour, or at once when you open it. A fix that
@@ -1823,10 +1836,9 @@ guidance and lets a task start work there.
 
 When a task starts work in a related repository, its card leads with that
 task's pull request, checks and description; **Open task** opens the task over
-the current one, and Esc returns. The switcher in the **Pull request** view
-lists the pull requests around a task: its own, those of tasks it started or
-that started it, those its messages mention, and ones you add with **Link pull
-request**. Links stay in Shifting; nothing is written to GitHub.
+the current one, and Esc returns. The chip in the header lists the pull
+requests around a task: its own, those of tasks it started or that started it,
+those its messages mention, and ones you add with **Link pull request**. Links stay in Shifting; nothing is written to GitHub.
 
 1. In **Commits → History**, pick upstream commits or a merged PR.
 2. Choose **Cherry-pick**, check the **Dry run**, then **Start cherry-pick**.
