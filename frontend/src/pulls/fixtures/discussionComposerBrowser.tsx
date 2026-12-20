@@ -14,10 +14,13 @@
 import { flushSync } from 'react-dom';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import { element as fixtureElement, assert, changeInput, controlTimers, settle } from '../../fixtures/harness';
+import type { Bridge } from '../../types';
 import { DiscussionComposer } from '../PullOverview';
 
 export async function run(): Promise<string> {
   const { host, root, dispose } = createFixtureRoot('main');
+  const previous = window.bridge;
+  Object.assign(window, { bridge: { fetchRepoUsers: async () => [] } satisfies Pick<Bridge, 'fetchRepoUsers'> });
   const posted: string[] = [];
   let rejectPost = true;
   let rejectClose = true;
@@ -37,7 +40,7 @@ export async function run(): Promise<string> {
   };
   const alert = () => host.querySelector('[role="alert"]')?.textContent;
   try {
-    flushSync(() => root.render(<DiscussionComposer repository="owner/repo" pullRequestNumber={42} candidates={[]}
+    flushSync(() => root.render(<DiscussionComposer repository="owner/repo" pullRequestNumber={42} candidates={[{ login: 'alice', avatarUrl: null }]}
       onSubmit={async body => {
         if (rejectPost) throw new Error('GitHub refused this comment.');
         posted.push(body);
@@ -46,6 +49,16 @@ export async function run(): Promise<string> {
         closes++;
         if (rejectClose) throw new Error('GitHub refused to close this pull request.');
       }} />));
+    const tool = async (label: string) => { fixtureElement<HTMLButtonElement>(`[aria-label="${label}"]`, host).click(); await settle(); };
+    changeInput(editor(), 'Thanks'); await settle();
+    await tool('Mention someone');
+    assert(editor().value === 'Thanks @' && host.querySelector('.pr-mention-list')?.textContent?.includes('alice') === true, 'The @ tool types one and opens the people');
+    const write = fixtureElement<HTMLButtonElement>('[role="tab"]', host);
+    write.focus();
+    write.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })); await settle();
+    assert(document.activeElement?.textContent === 'Preview' && !editor().checkVisibility() && host.querySelector('[role="toolbar"]') === null, 'An arrow key moves to Preview, which needs no tools');
+    await click('Write');
+    assert([...host.querySelectorAll('[data-slot="button"]')].map(button => button.textContent).join() === 'Close with comment,Comment', 'Comment comes last, as on GitHub');
     changeInput(editor(), 'Please fix this'); await settle();
     await click('Comment');
     assert(alert() === 'GitHub refused this comment.' && editor().value === 'Please fix this', 'A failed post must explain the failure and keep the draft');
@@ -92,6 +105,7 @@ export async function run(): Promise<string> {
   }
   finally {
     window.removeEventListener('unhandledrejection', rejected);
+    window.bridge = previous;
     dispose();
   }
 }

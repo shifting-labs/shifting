@@ -227,7 +227,7 @@ export default function ReviewFindingCard({
       allowEmpty={(composer === 'resolve' && !remember) || (composer === 'draft' && reviewText !== null)}
       extra={composer === 'resolve' && lines !== null ? <label className="sm-check" title={`Saves your reason as a rule agents get for ${lines.path}`}>
         <input type="checkbox" checked={remember} disabled={busy} onChange={event => setRemember(event.target.checked)} />Remember this as a rule</label>
-        : composer === 'post' ? <Button variant="ghost" size="sm" type="button" disabled={actionsDisabled || text.trim() === ''}
+        : composer === 'post' ? <Button variant="outline" type="button" disabled={actionsDisabled || text.trim() === ''}
           title="Add to your draft review on GitHub. Nothing posts until you submit it." onClick={() => add(text.trim())}>Add to my review</Button>
           : composer === 'ask' && <span className="sm-local"><Lock size={12} aria-hidden="true" />Stays local</span>}
       placeholder={composer === 'fix' ? 'Tell the developer what to fix…' : composer === 'resolve' ? 'Why is it resolved? (optional)'

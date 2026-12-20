@@ -2194,7 +2194,7 @@ export async function runDescriptionEdit(mode: 'layout' | 'editing'): Promise<nu
       && !preview.textContent?.includes('Template note') && input().hidden,
     'Preview must render the unsaved Markdown and hide template comments');
     assert(writes.length === 0, 'Preview must not write the draft');
-    await click('Preview');
+    await click('Write');
     assert(input().value === draft && !input().hidden, 'Switching back to Write must preserve the exact Markdown draft');
     await click('Preview');
     await click('Save');

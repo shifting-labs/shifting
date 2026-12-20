@@ -100,6 +100,20 @@ describe('the Private label', () => {
     expect(reviewComposer('Posts to GitHub')).not.toContain('pull-diff-review__private');
   });
 
+  it('writes what posts in a comment box and what stays private in the thin composer', () => {
+    const order = (markup: string) => [...markup.matchAll(/data-slot="button"[^>]*>(?:<svg[^]*?<\/svg>)?([^<]+)</g)].map(match => match[1]);
+    const posts = lineComposer(true, true);
+    expect(posts).toContain('comment-box');
+    expect(posts).not.toContain('is-thin');
+    expect(posts).toMatch(/role="tab" aria-selected="true"[^>]*>Write<[^]*role="tab" aria-selected="false"[^>]*>Preview<[^]*role="toolbar"/);
+    expect(posts).toContain('aria-label="Mention someone"');
+    expect(order(posts)).toEqual(['Cancel', 'Send to agent', 'Add to review', 'Comment now']);
+    const asks = lineComposer(false, true);
+    expect(asks).toContain('is-thin');
+    expect(asks).not.toContain('comment-box');
+    expect(order(asks)).toEqual(['Send to agent', 'Cancel']);
+  });
+
   it('says where the words post over the field', () => {
     const markup = reviewComposer('Posts a review comment on Example.java');
     expect(markup).toMatch(/agt-compose__to">Posts a review comment on Example\.java<.*<textarea/);
@@ -113,7 +127,7 @@ describe('the Private label', () => {
     expect(statusId).toBeDefined();
     expect(markup.match(/role="status"/g)).toHaveLength(1);
     expect(markup).toMatch(/title="The agent is reconnecting\."[^>]*><svg[^]*?<\/svg>Send to agent<\/button>/);
-    expect(markup).toMatch(/title="Outside this diff"[^>]*><svg[^]*?<\/svg>Add to review<\/button>/);
+    expect(markup).toMatch(/title="Outside this diff"[^>]*>Add to review<\/button>/);
     expect(markup).toMatch(new RegExp(`<textarea[^>]* aria-label="Add a comment on line R1" aria-describedby="${statusId}"`));
     expect(reviewComposer(null)).toMatch(/<p id="[^"]+" class="sr-only" role="status"><\/p>/);
   });

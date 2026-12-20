@@ -987,12 +987,14 @@ When the branch conflicts with its base, **Fix conflicts** asks the developer
 agent to rebase it and resolve them. Without a developer task, pick the
 provider, model and effort that start one on your own pull request.
 
-**Post now** and **Reply** publish at once; **Add to review** keeps comments
+**Comment now** and **Reply** publish at once; **Add to review** keeps comments
 pending until you submit.
 
-A comment or reply starts as one line and grows as you type. Its right end has
-**Formatting**, for buttons such as bold and code, and **Preview**; click
-**Preview** again to go on writing.
+Every box that posts to a pull request or issue works like GitHub's: **Write** and
+**Preview** tabs, and buttons for bold, code, lists and mentions. **Better words**
+under your words rewrites them, and **Discard** brings yours back. A private
+question to an agent has a one-line box marked **Private** instead. Files can't be
+added from Shifting; add them on the PR's GitHub page.
 
 To update **Reviewers** or **Assignees**, search and select each person (or
 reviewer team), then choose **Save changes** to apply the selection together.

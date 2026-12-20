@@ -62,7 +62,7 @@ export async function runArchivedCodeScenarios(): Promise<{ name: string; error?
     assert(host.querySelector('.pull-diff-review__header strong')?.textContent === 'Add a comment on lines R3 to R6', 'Shift-click must extend the retained source range');
     assert(host.querySelector<HTMLTextAreaElement>('.pull-diff-review textarea')?.value === 'Keep this private draft', 'Range changes preserve the draft');
     host.querySelector('[aria-label="Comment on line 11"]')?.dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true })); await settle();
-    assert([...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Post now')?.disabled, 'A source range outside the actual PR hunk cannot be posted');
+    assert([...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Comment now')?.disabled, 'A source range outside the actual PR hunk cannot be posted');
     results.push({ name: 'Historical source preserves shared comment ranges and patch guards' });
   } catch (error) { results.push({ name: 'Historical source comments', error: String(error) }); }
   const originalBridge = window.bridge;
@@ -115,12 +115,12 @@ export async function runArchivedCodeScenarios(): Promise<{ name: string; error?
       const input = fixtureElement<HTMLTextAreaElement>('.pull-diff-review textarea', host, 'The current source must allow a comment');
       changeInput(input, body); await settle();
     };
-    const blocked = () => button('Add to review').disabled && button('Post now').disabled;
+    const blocked = () => button('Add to review').disabled && button('Comment now').disabled;
     render(); await settle(); button('notes.txt').click(); await settle();
     assert(host.querySelector('.ct-unplaced .fc') !== null && host.querySelector('.ct-inline-card .fc') === null,
       'The old agent finding must stay unplaced even when its excerpt matches the latest source');
     await compose(3, 'My pending comment');
-    assert(!button('Add to review').disabled && !button('Post now').disabled, 'Human comments on the latest PR do not wait for an agent review');
+    assert(!button('Add to review').disabled && !button('Comment now').disabled, 'Human comments on the latest PR do not wait for an agent review');
     button('Add to review').click(); await settle();
     assert(pending.length === 1 && pending[0].commitId === head && pending[0].line === 3 && pending[0].path === 'notes.txt'
       && pending[0].body === 'My pending comment' && posts.length === 0, 'Staging binds the comment to the displayed commit without publishing');
@@ -141,10 +141,10 @@ export async function runArchivedCodeScenarios(): Promise<{ name: string; error?
     assert(pending[1]?.body === 'Edited earlier draft' && pending[0] === placed[0], 'Editing the unplaced item must preserve the other saved comment');
     pending = placed; render(); await settle();
     await compose(4, 'My immediate comment');
-    button('Post now').click(); await settle();
-    button('Post now').click(); await settle();
+    button('Comment now').click(); await settle();
+    button('Comment now').click(); await settle();
     assert(Number(posts.length) === 1 && posts[0].commitId === head && posts[0].line === 4 && posts[0].body === 'My immediate comment',
-      'Post now sends exactly once against the displayed PR commit');
+      'Comment now sends exactly once against the displayed PR commit');
     assert(posts[0].codeLines === undefined, 'Staging captures excerpts while immediate posts retain their existing payload');
     assert(keys.length === 2 && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(keys[0]) && keys[1] === keys[0],
       'A retry from the same comment box sends its key again, so the backend cannot post it twice');

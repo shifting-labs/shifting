@@ -98,7 +98,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       'The summary editor must open in the card, in place of its actions');
     button('Preview').click(); await settle();
     assert(button('Better words').disabled, 'Rewriting is disabled in Preview');
-    button('Preview').click(); await settle();
+    button('Write').click(); await settle();
     button('Better words').click(); await settle();
     assert(input().value.includes('Thank you for the update.') && saved.draft?.body === originalBody && requests.length === 0,
       'Better words changes only the outgoing editor until Save');

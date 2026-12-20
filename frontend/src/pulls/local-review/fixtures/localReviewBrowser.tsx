@@ -504,10 +504,13 @@ async function sharedReviewEditor(): Promise<void> {
         && editor.querySelector<HTMLButtonElement>('[aria-label="Bold"]')?.disabled === true,
       'A busy request must disable editing and duplicate actions like the diff editor');
       render(false, true); await settle();
+      // What posts is written in a comment box, not in the private composer.
+      const outgoing = fixtureElement<HTMLElement>('.agr-composer.comment-box', host);
       const suggestion = '```suggestion\naLongReplacementValueThatMustWrapInsideThePreview\n```';
-      changeInput(input, suggestion); await settle();
-      textButton('Preview', editor).click(); await settle();
-      const preview = fixtureElement('.pull-diff-review__preview .md-suggestion', editor);
+      changeInput(fixtureElement<HTMLTextAreaElement>('textarea', outgoing), suggestion); await settle();
+      assert(outgoing.scrollWidth <= outgoing.clientWidth, `The tools must fit a comment box at ${width}px`);
+      textButton('Preview', outgoing).click(); await settle();
+      const preview = fixtureElement('.pull-diff-review__preview .md-suggestion', outgoing);
       const numbers = preview.querySelectorAll('.md-suggestion__row.is-del .md-suggestion__number');
       assert(numbers.length === 2 && numbers[0].textContent === '9999' && numbers[1].textContent === '10000',
         'Outgoing preview must preserve the exact two-line suggestion base');
@@ -516,12 +519,12 @@ async function sharedReviewEditor(): Promise<void> {
       assert(digits.getClientRects().length === 1 && digits.getBoundingClientRect().left >= numbers[1].getBoundingClientRect().left,
         `The full line number must fit on one line inside the gutter at ${width}px`);
       assert(preview.scrollWidth <= preview.clientWidth, `Suggested code must wrap inside the preview at ${width}px`);
-      assert(editor.textContent?.includes('Posts to GitHub on Example.java R9999–R10000') === true && submissions.length === 1,
+      assert(outgoing.textContent?.includes('Posts to GitHub on Example.java R9999–R10000') === true && submissions.length === 1,
         'Opening an outgoing preview must retain its target without publishing');
-      const target = editor.querySelector<HTMLElement>('.agt-compose__to');
-      assert(target !== null && target.getBoundingClientRect().bottom <= fixtureElement('.agt-compose__box', editor).getBoundingClientRect().top,
+      const target = outgoing.querySelector<HTMLElement>('.agt-compose__to');
+      assert(target !== null && target.getBoundingClientRect().bottom <= fixtureElement('.comment-box__frame', outgoing).getBoundingClientRect().top,
         'Where it posts is said over the field at every card width');
-      textButton('Post now', editor).click();
+      textButton('Post now', outgoing).click();
       assert(Number(submissions.length) === 2 && submissions[1].outgoing && submissions[1].body === suggestion,
         'Only an explicit outgoing action may pass the original suggestion fence to its callback');
     }

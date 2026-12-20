@@ -12,8 +12,11 @@
  * limitations under the License.
  */
 import { Fragment, type MouseEvent, type ReactNode, type RefObject, useId, useRef, useState } from 'react';
-import { Eye, FileDiff, Lock, Type } from 'lucide-react';
+import { AtSign, Bold, Code, Eye, FileDiff, Heading, Italic, Link, List, ListOrdered, ListTodo, Lock, TextQuote, Type, type LucideIcon } from 'lucide-react';
+import Avatar from '../Avatar';
 import { ThinComposer } from '../Composer';
+import { focusTab } from '../tabNavigation';
+import type { PullRequestViewer } from '../types';
 import MarkdownBody, { type SuggestionBase } from './MarkdownBody';
 import { useMentions } from './useMentions';
 
@@ -95,64 +98,53 @@ export function insertSuggestion(value: string, start: number, end: number, line
   };
 }
 
-function ToolbarIcon({ paths }: { paths: string[] }) {
-  return (
-    <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor"
-      strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {paths.map((path, index) => <path d={path} key={index} />)}
-    </svg>
-  );
-}
-
-const MARKDOWN_ICONS: Record<MarkdownCommand, string[]> = {
-  heading: ['M4 3v10', 'M12 3v10', 'M4 8h8'],
-  bold: ['M5.5 3h3.2a2.4 2.4 0 0 1 0 4.8H5.5z', 'M5.5 7.8h3.8a2.6 2.6 0 0 1 0 5.2H5.5z'],
-  italic: ['M6.5 3h4.5', 'M5 13h4.5', 'M9.5 3 7 13'],
-  quote: ['M3.2 3.5v9', 'M6.5 5h6.3', 'M6.5 8h6.3', 'M6.5 11h4'],
-  code: ['m5.8 4.8-3 3.2 3 3.2', 'm10.2 4.8 3 3.2-3 3.2'],
-  link: [
-    'M6.6 9.4 9.4 6.6',
-    'M8.6 5.4 10 4a2.6 2.6 0 0 1 3.7 3.7L12.3 9.1',
-    'M7.4 10.6 6 12a2.6 2.6 0 0 1-3.7-3.7L3.7 6.9',
-  ],
-  bullet: ['M3 4.4h.01', 'M3 8h.01', 'M3 11.6h.01', 'M6.2 4.4h7', 'M6.2 8h7', 'M6.2 11.6h7'],
-  number: ['M2.3 3.7 3.4 3v3.4', 'M2.2 10.2h1.9L2.2 12.6h2', 'M6.2 4.4h7', 'M6.2 8h7', 'M6.2 11.6h7'],
-  task: ['m2 4.3 1.2 1.3L5.6 3', 'm2 10.8 1.2 1.3L5.6 9.5', 'M8 4.4h5.4', 'M8 10.9h5.4'],
-};
-
-const MARKDOWN_GROUPS: Array<Array<{ command: MarkdownCommand; label: string }>> = [
+type Tool = { command: MarkdownCommand | 'mention'; label: string; icon: LucideIcon };
+const TOOLS: Tool[][] = [
   [
-    { command: 'heading', label: 'Heading' },
-    { command: 'bold', label: 'Bold' },
-    { command: 'italic', label: 'Italic' },
+    { command: 'heading', label: 'Heading', icon: Heading },
+    { command: 'bold', label: 'Bold', icon: Bold },
+    { command: 'italic', label: 'Italic', icon: Italic },
+    { command: 'quote', label: 'Quote', icon: TextQuote },
+    { command: 'code', label: 'Code', icon: Code },
+    { command: 'link', label: 'Link', icon: Link },
   ],
   [
-    { command: 'quote', label: 'Quote' },
-    { command: 'code', label: 'Code' },
-    { command: 'link', label: 'Link' },
-  ],
-  [
-    { command: 'bullet', label: 'Bulleted list' },
-    { command: 'number', label: 'Numbered list' },
-    { command: 'task', label: 'Task list' },
+    { command: 'number', label: 'Numbered list', icon: ListOrdered },
+    { command: 'bullet', label: 'Bulleted list', icon: List },
+    { command: 'task', label: 'Task list', icon: ListTodo },
   ],
 ];
+const MENTION: Tool[] = [{ command: 'mention', label: 'Mention someone', icon: AtSign }];
 
-function MarkdownToolbar({ onCommand, disabled = false }: { onCommand: (command: MarkdownCommand) => void; disabled?: boolean }) {
+function MarkdownToolbar({ textareaRef, onChange, onSuggest, mentions = false, disabled = false }: {
+  textareaRef: RefObject<HTMLTextAreaElement | null>;
+  onChange: (value: string) => void;
+  onSuggest?: () => void;
+  mentions?: boolean;
+  disabled?: boolean;
+}) {
+  const apply = (command: Tool['command']) => {
+    if (command !== 'mention') {
+      markdownEdit(textareaRef, onChange, (text, start, end) => applyMarkdownCommand(text, start, end, command));
+      return;
+    }
+    // Typed rather than set, so the host opens its list of people as it does for a key.
+    const textarea = textareaRef.current;
+    textarea?.focus();
+    textarea?.ownerDocument.execCommand('insertText', false, /\S$/.test(textarea.value.slice(0, textarea.selectionStart)) ? ' @' : '@');
+  };
+  const button = (label: string, Icon: LucideIcon, onClick: () => void) => (
+    // The textarea keeps its selection because the button never takes focus.
+    <button type="button" key={label} title={label} aria-label={label} disabled={disabled} onMouseDown={event => event.preventDefault()} onClick={onClick}>
+      <Icon size={16} aria-hidden="true" /></button>
+  );
   return (
     <div className="pull-diff-review__toolbar" role="toolbar" aria-label="Formatting">
-      {MARKDOWN_GROUPS.map((group, groupIndex) => (
-        <Fragment key={groupIndex}>
-          {groupIndex > 0 && <span className="pull-diff-review__divider" aria-hidden="true" />}
-          {group.map(({ command, label }) => (
-            <button type="button" key={command} title={label} aria-label={label}
-              disabled={disabled}
-              // The textarea keeps its selection because the button never takes focus.
-              onMouseDown={event => event.preventDefault()}
-              onClick={() => onCommand(command)}>
-              <ToolbarIcon paths={MARKDOWN_ICONS[command]} />
-            </button>
-          ))}
+      {onSuggest !== undefined && button('Add a suggestion', FileDiff, onSuggest)}
+      {[...TOOLS, ...(mentions ? [MENTION] : [])].map((group, index) => (
+        <Fragment key={index}>
+          {(index > 0 || onSuggest !== undefined) && <span className="pull-diff-review__divider" aria-hidden="true" />}
+          {group.map(({ command, label, icon }) => button(label, icon, () => apply(command)))}
         </Fragment>
       ))}
     </div>
@@ -172,12 +164,7 @@ export function markdownEdit(textareaRef: RefObject<HTMLTextAreaElement | null>,
   });
 }
 
-/**
- * The thin composer for Markdown: the line for the words, then the host's buttons, the one that posts first, with formatting and preview at
- * the right end. Hosts own the textarea, so each keeps its own keys and mentions.
- */
-export function MarkdownComposer({ className = '', value, repository, suggestion, preview, onPreviewChange, textareaRef, onChange, onSuggest, busy = false,
-  isPrivate = false, destination, field, notice, children }: {
+type MarkdownComposerProps = {
   className?: string;
   value: string;
   repository?: string;
@@ -189,27 +176,71 @@ export function MarkdownComposer({ className = '', value, repository, suggestion
   onChange: (value: string) => void;
   onSuggest?: () => void;
   busy?: boolean;
-  isPrivate?: boolean;
   destination?: ReactNode;
   field: ReactNode;
   notice?: ReactNode;
-  children: ReactNode;
-}) {
+  /** The button that rewords the draft. */
+  betterWords?: ReactNode;
+  /** The actions, in the order they are drawn: what posts comes last in a comment box, and first in a private one. */
+  children?: ReactNode;
+};
+
+/**
+ * Where Markdown is written. Words that go to a pull request or issue are written in a comment box laid out as GitHub's own, and private words
+ * to an agent in the thin composer, so the two are never mistaken. Hosts own the textarea, so each keeps its own keys and mentions.
+ */
+export function MarkdownComposer({ isPrivate = false, ...props }: MarkdownComposerProps & { isPrivate?: boolean }) {
+  return isPrivate ? <PrivateComposer {...props} /> : <CommentBox {...props} />;
+}
+
+function Preview({ value, repository, suggestion }: Pick<MarkdownComposerProps, 'value' | 'repository' | 'suggestion'>) {
+  return <div className="pull-diff-review__preview">
+    {value.trim()
+      ? <MarkdownBody body={value} repository={repository} suggestion={suggestion} />
+      : <p className="pull-diff-review__nothing">Nothing to preview</p>}
+  </div>;
+}
+
+function CommentBox({ className = '', value, repository, suggestion, preview, onPreviewChange, textareaRef, onChange, onSuggest, busy, destination, field, notice,
+  betterWords, children }: MarkdownComposerProps) {
+  const tab = (name: string, selected: boolean, onClick: () => void) => <button type="button" role="tab" aria-selected={selected} tabIndex={selected ? 0 : -1}
+    onClick={onClick}>{name}</button>;
+  return <div className={`pull-diff-review comment-box ${className}`.trim()}>
+    {destination && <div className="agt-compose__to">{destination}</div>}
+    <div className="comment-box__frame">
+      <div className="comment-box__bar">
+        <div className="comment-box__tabs" role="tablist" aria-label="Comment" onKeyDown={event => { if (focusTab(event)) onPreviewChange(!preview); }}>
+          {tab('Write', !preview, () => {
+            onPreviewChange(false);
+            requestAnimationFrame(() => textareaRef.current?.focus());
+          })}
+          {tab('Preview', preview, () => onPreviewChange(true))}
+        </div>
+        {!preview && <MarkdownToolbar textareaRef={textareaRef} onChange={onChange} onSuggest={onSuggest} mentions disabled={busy} />}
+      </div>
+      <div className="comment-box__words">
+        {preview && <Preview value={value} repository={repository} suggestion={suggestion} />}
+        {field}
+      </div>
+      {betterWords && <div className="comment-box__foot">{betterWords}</div>}
+    </div>
+    {notice}
+    {children && <div className="comment-box__actions">{children}</div>}
+  </div>;
+}
+
+function PrivateComposer({ className = '', value, repository, suggestion, preview, onPreviewChange, textareaRef, onChange, onSuggest, busy = false, destination, field,
+  notice, betterWords, children }: MarkdownComposerProps) {
   const [formatting, setFormatting] = useState(false);
   const keepCaret = (event: MouseEvent) => event.preventDefault();
   return <ThinComposer className={`pull-diff-review ${className}`.trim()} destination={destination} notice={notice}
     field={<>
-      {formatting && !preview && <MarkdownToolbar disabled={busy}
-        onCommand={command => markdownEdit(textareaRef, onChange, (text, start, end) => applyMarkdownCommand(text, start, end, command))} />}
-      {preview && <div className="pull-diff-review__preview">
-        {value.trim()
-          ? <MarkdownBody body={value} repository={repository} suggestion={suggestion} />
-          : <p className="pull-diff-review__nothing">Nothing to preview</p>}
-      </div>}
+      {formatting && !preview && <MarkdownToolbar textareaRef={textareaRef} onChange={onChange} disabled={busy} />}
+      {preview && <Preview value={value} repository={repository} suggestion={suggestion} />}
       {field}
     </>}
     end={<>
-      {isPrivate && <span className="pull-diff-review__private" title="Only you and the agent see this"><Lock size={12} aria-hidden="true" />Private</span>}
+      <span className="pull-diff-review__private" title="Only you and the agent see this"><Lock size={12} aria-hidden="true" />Private</span>
       {onSuggest !== undefined && !preview && <button type="button" className="agt-compose__chip is-icon" aria-label="Add a suggestion" title="Add a suggestion"
         disabled={busy} onMouseDown={keepCaret} onClick={onSuggest}><FileDiff size={16} aria-hidden="true" /></button>}
       {!preview && <button type="button" className="agt-compose__chip is-icon" aria-label="Formatting" title="Formatting" aria-expanded={formatting} disabled={busy}
@@ -219,13 +250,21 @@ export function MarkdownComposer({ className = '', value, repository, suggestion
         if (preview) requestAnimationFrame(() => textareaRef.current?.focus());
       }}><Eye size={16} aria-hidden="true" /><span className="agt-compose__word">Preview</span></button>
     </>}>
-    {children}
+    {children}{betterWords}
   </ThinComposer>;
 }
 
+/** Over a comment box: the user's own picture, and what the box is for. */
+export function CommentHeading({ viewer, children }: { viewer: PullRequestViewer | null | undefined; children: ReactNode }) {
+  return <header className="pull-diff-review__header">
+    <Avatar login={viewer?.login ?? ''} avatarUrl={viewer?.avatarUrl} size={24} allowGitHubFallback={false} />
+    <strong>{children}</strong>
+  </header>;
+}
+
 /**
- * The Markdown composer behind line comments and review questions. Hosts own the header, the actions and when a keyboard submit or cancel
- * may run; a disabled action carries its reason as a title and as `statusMessage`.
+ * The editor behind line comments and review questions. Hosts own the header, the actions and when a keyboard submit or cancel may run; a
+ * disabled action carries its reason as a title and as `statusMessage`.
  */
 export default function MarkdownEditor({
   className,
@@ -248,6 +287,7 @@ export default function MarkdownEditor({
   autoFocus = false,
   onSubmit,
   onCancel,
+  betterWords,
   children,
 }: {
   className?: string;
@@ -278,6 +318,7 @@ export default function MarkdownEditor({
   onSubmit?: () => void;
   /** Escape. */
   onCancel?: () => void;
+  betterWords?: ReactNode;
   children: ReactNode;
 }) {
   const [ownPreview, setOwnPreview] = useState(false);
@@ -294,7 +335,7 @@ export default function MarkdownEditor({
   const mentions = useMentions({ repository: isPrivate ? undefined : repository, value, onChange, textareaRef: bodyRef });
 
   const composer = <MarkdownComposer className={header === undefined ? className : undefined} value={value} repository={repository} suggestion={suggestion} preview={preview}
-    onPreviewChange={setPreview} textareaRef={bodyRef} onChange={onChange} busy={busy} isPrivate={isPrivate} destination={destination}
+    onPreviewChange={setPreview} textareaRef={bodyRef} onChange={onChange} busy={busy} isPrivate={isPrivate} destination={destination} betterWords={betterWords}
     onSuggest={suggestionLines === null ? undefined
       : () => markdownEdit(bodyRef, onChange, (text, start, end) => insertSuggestion(text, start, end, suggestionLines))}
     field={<>

@@ -1073,7 +1073,11 @@
   .pr-skeleton__button { animation: none; }
 }
 
-.pr-composer { margin-top: var(--space-3); }
+.pr-composer { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
+.pr-composer > .comment-box { max-width: none; }
+.pr-composer :is(.agt-compose__input, .pull-diff-review__preview) { min-height: 100px; }
+.pr-composer__close > svg { color: var(--closed); }
+.pr-composer__close.is-issue > svg { color: var(--merged-text); }
 .pr-composer__input { position: relative; }
 .pr-composer__error { color: var(--destructive); font-size: var(--ui-font-size); }
 .pr-mention-list { position: absolute; z-index: 3; top: 42px; left: var(--space-3-5); display: flex; width: min(300px, calc(100% - 28px)); max-height: 250px; flex-direction: column; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--popover); padding: var(--space-1); box-shadow: var(--shadow-lg); animation: pr-mention-in 120ms ease-out; }

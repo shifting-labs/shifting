@@ -77,12 +77,12 @@ export default function LocalReviewThreadCard({ thread, viewer, onReply, onResol
       statusMessage={working ? null : disabledReason}
       error={error} busy={busy || waitingReason !== null} autoFocus onSubmit={reply}
       // Escape must not throw away a half-written reply.
-      onCancel={() => { if (!body.trim()) close(); }}>
+      onCancel={() => { if (!body.trim()) close(); }}
+      betterWords={<BetterWordsButton text={body} textareaRef={textareaRef} repository={thread.repo} workspaceId={thread.workspaceId}
+        disabled={preview || busy || waitingReason !== null} onError={cause => setError(cause === null ? null : cause instanceof Error ? cause.message : 'Could not improve the reply.')} />}>
       <Button size="sm" type="button" disabled={busy || !body.trim() || Boolean(disabledReason)} title={disabledReason ?? undefined} onClick={reply}>
         <Reply aria-hidden="true" />{pending === 'reply' ? 'Replying…' : 'Reply to agent'}</Button>
       <Button variant="ghost" size="sm" type="button" disabled={busy} onClick={close}>Cancel</Button>
-      <BetterWordsButton text={body} textareaRef={textareaRef} repository={thread.repo} workspaceId={thread.workspaceId}
-        disabled={preview || busy || waitingReason !== null} onError={cause => setError(cause === null ? null : cause instanceof Error ? cause.message : 'Could not improve the reply.')} />
     </MarkdownEditor>
   </footer> : <footer className="lrc__foot">
     {progress}

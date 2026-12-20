@@ -301,7 +301,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     assert(card.querySelector<HTMLButtonElement>('[data-variant="default"]')?.disabled, 'Blank comment edits cannot be saved');
     const editedBody = 'Updated pending review\n\n```suggestion\ntry (writer) { finish(); }\n```';
     changeInput(editor, editedBody); await settle();
-    card.querySelector<HTMLButtonElement>('[aria-label="Preview"]')?.click(); await settle();
+    textButton('Preview', card).click(); await settle();
     assert(card.querySelector('.pull-diff-review__preview')?.textContent?.includes('try (writer) { finish(); }'),
       'Preview must preserve suggestion blocks');
     card.querySelector<HTMLButtonElement>('[data-variant="default"]')?.click(); await settle();
@@ -735,9 +735,9 @@ export async function runReviewBodyPreview(): Promise<string> {
     const preview = fixtureElement('.pr-review-sheet .pull-diff-review__preview', host);
     assert(editor.hidden && preview.querySelector('blockquote')?.textContent?.trim() === 'quoted'
       && preview.querySelector('strong')?.textContent === 'real', 'Preview must render the review text as Markdown');
-    textButton('Preview', host).click(); await settle();
+    textButton('Write', host).click(); await settle();
     assert(!editor.hidden && host.querySelector('.pr-review-sheet .pull-diff-review__preview') === null && editor.value.startsWith('> quoted'),
-      'Preview again must bring back the same text');
+      'Write must bring back the same text');
     return 'Review text previews as Markdown';
   }
   finally {

@@ -88,6 +88,10 @@ export default function ReviewComposer({
 
   if (submitting) return <p className="pr-local-review__note" role="status">{sendingLabel}</p>;
 
+  const size = outgoing === null ? 'sm' : 'default';
+  const primary = <Button size={size} type="button" disabled={!ready} title={disabledReason ?? waitingReason ?? undefined} onClick={() => { void submit(); }}>{primaryLabel}</Button>;
+  const cancel = secondary ?? <Button variant="ghost" size={size} type="button" disabled={busy} onClick={onCancel}>Cancel</Button>;
+
   return (
     <MarkdownEditor
       className="agr-composer"
@@ -107,15 +111,16 @@ export default function ReviewComposer({
       busy={busy}
       autoFocus={autoFocus}
       onSubmit={() => { void submit(); }}
-      onCancel={() => { if (!inFlight.current) onCancel(); }}>
-      <Button size="sm" type="button" disabled={!ready} title={disabledReason ?? waitingReason ?? undefined} onClick={() => { void submit(); }}>{primaryLabel}</Button>
-      {waitingReason !== null && <span className="agr-composer__waiting" role="status" aria-label={waitingReason} title={waitingReason}>
-        <span className="sh-spinner is-spinning"><LoaderCircle className="pr-task-spinner" size={14} aria-hidden="true" /></span>
-      </span>}
-      {secondary ?? <Button variant="ghost" size="sm" type="button" disabled={busy} onClick={onCancel}>Cancel</Button>}
-      {extra}
-      {outgoing !== null && <BetterWordsButton text={value} textareaRef={textareaRef} repository={repository} workspaceId={workspaceId}
-        disabled={busy || preview} onError={failure => setRewriteError(failure === null ? null : errorMessage(failure))} />}
+      onCancel={() => { if (!inFlight.current) onCancel(); }}
+      betterWords={outgoing !== null && <BetterWordsButton text={value} textareaRef={textareaRef} repository={repository} workspaceId={workspaceId}
+        disabled={busy || preview} onError={failure => setRewriteError(failure === null ? null : errorMessage(failure))} />}>
+      {outgoing === null ? <>
+        {primary}
+        {waitingReason !== null && <span className="agr-composer__waiting" role="status" aria-label={waitingReason} title={waitingReason}>
+          <span className="sh-spinner is-spinning"><LoaderCircle className="pr-task-spinner" size={14} aria-hidden="true" /></span>
+        </span>}
+        {cancel}{extra}
+      </> : <>{cancel}{extra}{primary}</>}
     </MarkdownEditor>
   );
 }

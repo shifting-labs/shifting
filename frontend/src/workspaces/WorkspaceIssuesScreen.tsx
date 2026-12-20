@@ -27,6 +27,7 @@ import { completeAttentionVisit, recordAttentionAction, useAttentionVisit } from
 import { SkeletonTimeline } from '../pulls/DetailSkeleton';
 import MarkdownBody, { GitHubReferenceLink, linkIssueNumbers } from '../pulls/MarkdownBody';
 import { CardHeader, DiscussionComposer, type QuoteRequest } from '../pulls/PullOverview';
+import { useViewer } from '../pulls/useViewer';
 import { MetadataPicker, toggleSelection } from '../pulls/PullMetadata';
 import { reactionEmoji } from '../pulls/PullReactions';
 import type { MentionCandidate } from '../pulls/useMentions';
@@ -512,6 +513,7 @@ export function IssueOverview({
   const [pickerError, setPickerError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [quotedReply, setQuotedReply] = useState<QuoteRequest>();
+  const viewer = useViewer(!readOnly, { workspaceId, repository });
   const colors = Object.fromEntries((metadata?.labels ?? []).map(label => [label.name, label.color]));
   const participants = issueParticipants(issue, timeline);
   const visibleTimeline = timeline.filter(event => !HIDDEN_EVENTS.has(event.event));
@@ -671,7 +673,7 @@ export function IssueOverview({
             ? <SkeletonTimeline label="Loading activity…" />
             : <div className="pr-event issues-activity-loading"><span className="issues-event-marker"><span className="sh-spinner is-spinning"><LoaderCircle size={14} aria-hidden="true" /></span></span><span>Loading activity…</span></div>)}
         </section>
-        {!readOnly && <DiscussionComposer betterWords workspaceId={workspaceId}
+        {!readOnly && <DiscussionComposer betterWords viewer={viewer} workspaceId={workspaceId}
           candidates={candidates} repository={repository} quotedReply={quotedReply} closeLabel="Close issue"
           onClose={closed ? undefined : onClose} onSubmit={onComment} />}
       </main>

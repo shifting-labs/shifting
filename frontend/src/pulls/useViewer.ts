@@ -16,9 +16,10 @@ import type { PullRequestViewer } from '../types';
 import { readPullRequestViewer, useHostingPresentation, usePullRequestBridge } from './PullRequestWorkspace';
 
 /** The signed-in account, for review composers, local pending comments, and editing your own comments. */
-export function useViewer(enabled: boolean): PullRequestViewer | null {
+export function useViewer(enabled: boolean, at?: { workspaceId: string; repository: string }): PullRequestViewer | null {
   const bridge = usePullRequestBridge();
-  const { workspaceId, accountId, repository } = useHostingPresentation();
+  const presented = useHostingPresentation();
+  const { workspaceId, accountId, repository } = { ...presented, ...at };
   const [viewer, setViewer] = useState<PullRequestViewer | null>(null);
   useEffect(() => {
     if (!enabled) return;

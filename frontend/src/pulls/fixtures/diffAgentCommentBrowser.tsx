@@ -95,7 +95,7 @@ async function privateComment(reviewMode: 'missing' | 'own PR' | 'reviewable PR'
     await settle();
     assert(host.querySelector('.pull-diff-review__preview')?.textContent?.includes('Why did you remove these lines?') === true,
       'Markdown preview must work without GitHub review capability');
-    const githubActions = [...host.querySelectorAll('button')].filter(item => item.textContent === 'Post now' || item.textContent === 'Add to review');
+    const githubActions = [...host.querySelectorAll('button')].filter(item => item.textContent === 'Comment now' || item.textContent === 'Add to review');
     assert(githubActions.length === (reviewMode === 'reviewable PR' ? 2 : 0), 'GitHub actions must follow canReview, independently of private agent feedback');
     textButton('Send to agent', host).click();
     await settle();

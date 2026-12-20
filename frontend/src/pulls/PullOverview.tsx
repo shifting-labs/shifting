@@ -13,7 +13,7 @@
  */
 import { usePullRequestBridge, useHostingPresentation } from './PullRequestWorkspace';
 import { Button, Prose, Timeline as EventRail, TimelineCode, TimelineCommits, TimelineItem as EventItem, TimelineQuote, type TimelineTone } from '@shifting/ui/slate';
-import { CircleX, MessageSquare, Reply, Bot, Check, CircleCheck, CircleDot, Copy, Ellipsis, Eye, FileDiff, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed,
+import { Bot, MessageSquare, Check, CircleCheck, CircleDot, Copy, Ellipsis, Eye, FileDiff, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed,
   Link, LoaderCircle, Milestone, Pencil, Quote, Sparkle, Tag, UserRound } from 'lucide-react';
 import { errorMessage } from '../errorMessage';
 import { useAsyncAction } from '../useAsyncAction';
@@ -31,6 +31,7 @@ import type {
   PullCommentTarget,
   PullRequestDetailDto,
   PullRequestDto,
+  PullRequestViewer,
   PullTimelineCommentDto,
   PullTimelinePayloadDto,
 } from '../types';
@@ -42,7 +43,7 @@ import LocalReviewThreadCard from './local-review/LocalReviewThreadCard';
 import type { LocalReviewThreadDto, LocalReviewThreads } from './local-review/types';
 import MergeQueueRemoval from './MergeQueueRemoval';
 import MarkdownBody, { GitHubReferenceLink, toggleMarkdownTask, type SuggestionBase } from './MarkdownBody';
-import MarkdownEditor, { MarkdownComposer } from './MarkdownEditor';
+import MarkdownEditor, { CommentHeading, MarkdownComposer } from './MarkdownEditor';
 import { displayActor } from './model';
 import type { ConflictFixTarget } from './ConflictFix';
 import MergeBox from './MergeBox';
@@ -119,7 +120,8 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
 }) {
   const bridge = usePullRequestBridge();
   const [quotedReply, setQuotedReply] = useState<QuoteRequest>();
-  const viewerLogin = useViewer(true)?.login;
+  const viewer = useViewer(true);
+  const viewerLogin = viewer?.login;
   // Only the user's own pull requests come from their development tasks, so only those can deliver an Epic's work.
   const authored = pr.origin === 'AUTHORED' || (viewerLogin !== undefined && detail.author?.toLowerCase() === viewerLogin.toLowerCase());
   const epic = usePullRequestEpic(authored ? workspaceId : undefined, detail.repo, detail.number);
@@ -184,6 +186,7 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
       </section>
       <DiscussionComposer
         betterWords
+        viewer={viewer}
         workspaceId={contributorsWorkspaceId}
         candidates={mentionCandidates(detail)}
         repository={pr.repo}
@@ -267,6 +270,8 @@ function DescriptionCard({ pr, detail, onDetailUpdate, onQuote }: {
     (reactions, onlyIf) => onDetailUpdate(detail.repo, detail.number, current =>
       updatePullReactionDetail(current, 'pull_request', null, reactions, onlyIf)),
   );
+  const [preview, setPreview] = useState(false);
+  const editorRef = useRef<HTMLTextAreaElement>(null);
   const canEdit = detail.viewerCanWrite || pr.origin === 'AUTHORED';
 
   useEffect(() => {
@@ -335,18 +340,21 @@ function DescriptionCard({ pr, detail, onDetailUpdate, onQuote }: {
             setDraft(body);
             setEditBase(body);
             setError(null);
+            setPreview(false);
             setEditing(true);
           } : undefined,
         }} />
       {editing ? (
         <MarkdownEditor className="pr-description-editor" ariaLabel="Pull request description"
           value={draft} onChange={setDraft} repository={detail.repo} busy={saving} autoFocus
-          onSubmit={() => { void saveEdit(); }}>
-          <Button size="sm" type="button" disabled={saving || draft === body} onClick={() => { void saveEdit(); }}>Save</Button>
-          <Button variant="ghost" size="sm" type="button" disabled={saving} onClick={() => {
+          textareaRef={editorRef} preview={preview} onPreviewChange={setPreview} onSubmit={() => { void saveEdit(); }}
+          betterWords={<BetterWordsButton text={draft} textareaRef={editorRef} repository={detail.repo} disabled={saving || preview}
+            onError={failure => setError(failure === null ? null : errorMessage(failure))} />}>
+          <Button variant="ghost" type="button" disabled={saving} onClick={() => {
             setEditing(false);
             setError(null);
           }}>Cancel</Button>
+          <Button type="button" disabled={saving || draft === body} onClick={() => { void saveEdit(); }}>Save</Button>
         </MarkdownEditor>
       ) : (
         <Prose className="px-4 py-(--card-pad-y)">
@@ -839,15 +847,14 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
           <span className="pr-thread-draft__badge">Draft · not posted</span>
           <span>Written by the agent from your private thread. Edit it before you post.</span>
         </div>}
-        destination={drafted ? 'Posts as you' : undefined}>
-        <Button size="sm" type="button" disabled={busy || !body.trim()} onClick={() => { void submit(); }}>
-          <Reply aria-hidden="true" />{drafted ? posting ? 'Commenting…' : 'Comment' : posting ? 'Replying…' : 'Reply'}</Button>
-        {pending && pr.state?.toLowerCase() === 'open' && <Button variant="ghost" size="sm" type="button" disabled={busy || !body.trim()}
-          onClick={() => { void staging.run(addToReview); }}><FileDiff aria-hidden="true" />Add to review</Button>}
-        <Button variant="ghost" size="sm" type="button" disabled={busy} onClick={discard}>{drafted ? 'Discard' : 'Cancel'}</Button>
-        <BetterWordsButton text={body} textareaRef={textareaRef} repository={pr.repo} workspaceId={workspaceId}
-          disabled={preview || busy}
-          onError={failure => setError(failure === null ? '' : errorMessage(failure))} />
+        destination={drafted ? 'Posts as you' : undefined}
+        betterWords={<BetterWordsButton text={body} textareaRef={textareaRef} repository={pr.repo} workspaceId={workspaceId} disabled={preview || busy}
+          onError={failure => setError(failure === null ? '' : errorMessage(failure))} />}>
+        <Button variant="ghost" type="button" disabled={busy} onClick={discard}>{drafted ? 'Discard' : 'Cancel'}</Button>
+        {pending && pr.state?.toLowerCase() === 'open' && <Button variant="outline" type="button" disabled={busy || !body.trim()}
+          onClick={() => { void staging.run(addToReview); }}>Add to review</Button>}
+        <Button type="button" disabled={busy || !body.trim()} onClick={() => { void submit(); }}>
+          {drafted ? posting ? 'Commenting…' : 'Comment' : posting ? 'Replying…' : 'Reply'}</Button>
       </MarkdownEditor>
     </footer>
   ) : (
@@ -997,9 +1004,11 @@ export function CommentEditor({ pr, target, commentId, body, draft, suggestion, 
   return (
     <MarkdownEditor value={draft} onChange={onDraftChange} repository={pr.repo} suggestion={suggestion}
       textareaRef={textareaRef} autoFocus ariaLabel="Edit comment" preview={preview} onPreviewChange={setPreview}
-      busy={saving} error={error} onSubmit={() => { void save(); }}>
-      <Button size="sm" type="button" disabled={!canSave} onClick={() => { void save(); }}>{saving ? 'Updating…' : 'Update comment'}</Button>
-      <Button variant="ghost" size="sm" type="button" disabled={saving} onClick={onClose}>Cancel</Button>
+      busy={saving} error={error} onSubmit={() => { void save(); }}
+      betterWords={<BetterWordsButton text={draft} textareaRef={textareaRef} repository={pr.repo} disabled={saving || preview}
+        onError={failure => setError(failure === null ? '' : errorMessage(failure))} />}>
+      <Button variant="ghost" type="button" disabled={saving} onClick={onClose}>Cancel</Button>
+      <Button type="button" disabled={!canSave} onClick={() => { void save(); }}>{saving ? 'Updating…' : 'Update comment'}</Button>
     </MarkdownEditor>
   );
 }
@@ -1178,6 +1187,7 @@ export type QuoteRequest = { id: number; body: string };
 
 export function DiscussionComposer({
   betterWords = false,
+  viewer,
   workspaceId,
   candidates,
   repository,
@@ -1189,6 +1199,7 @@ export function DiscussionComposer({
   onSubmit,
 }: {
   betterWords?: boolean;
+  viewer?: PullRequestViewer | null;
   workspaceId?: string;
   candidates: MentionCandidate[];
   repository: string;
@@ -1258,13 +1269,14 @@ export function DiscussionComposer({
   };
   return (
     <section className="pr-composer">
+      <CommentHeading viewer={viewer}>Add a comment</CommentHeading>
       <MarkdownComposer value={body} repository={repository} preview={preview} textareaRef={textareaRef} onChange={setBody} busy={posting || closing}
         onPreviewChange={next => {
           setPreview(next);
           if (next) { mentions.dismiss(); command.dismiss(); }
         }}
         field={<div className="pr-composer__input" hidden={preview}>
-          <textarea ref={textareaRef} className="agt-compose__input" value={body} aria-label="Add a comment" placeholder={pullRequestNumber === undefined ? 'Add a comment' : `Comment on #${pullRequestNumber}`} rows={1}
+          <textarea ref={textareaRef} className="agt-compose__input" value={body} aria-label="Add a comment" placeholder="Add your comment here…" rows={1}
             disabled={posting || closing}
             {...command.inputProps}
             {...(mentions.open ? mentions.inputProps : {})}
@@ -1287,15 +1299,17 @@ export function DiscussionComposer({
           {command.suggestion}
           {mentions.list}
         </div>}
-        notice={error && <span className="pr-composer__error" role="alert">{error}</span>}>
-        <Button size="sm" type="button" title="Comment (⌘Enter)" disabled={posting || closing || command.loading || !body.trim()} onClick={post}>
-          <MessageSquare aria-hidden="true" />{posting ? 'Posting…' : 'Comment'}</Button>
-        {onClose && <Button variant="ghost" size="sm" type="button" className="pr-composer__close" disabled={posting || closing || command.loading}
-          onClick={() => { void close(); }}><CircleX aria-hidden="true" />{closing ? 'Closing…' : body.trim() ? 'Close with comment' : closeLabel}</Button>}
-        {betterWords && <BetterWordsButton key={draftRevision} text={body} textareaRef={textareaRef}
+        notice={error && <span className="pr-composer__error" role="alert">{error}</span>}
+        betterWords={betterWords && <BetterWordsButton key={draftRevision} text={body} textareaRef={textareaRef}
           repository={repository} workspaceId={workspaceId}
           disabled={preview || posting || closing || command.loading}
-          onError={failure => setError(failure === null ? null : errorMessage(failure))} />}
+          onError={failure => setError(failure === null ? null : errorMessage(failure))} />}>
+        {onClose && <Button variant="outline" type="button" className={`pr-composer__close${pullRequestNumber === undefined ? ' is-issue' : ''}`}
+          disabled={posting || closing || command.loading} onClick={() => { void close(); }}>
+          {pullRequestNumber === undefined ? <CircleCheck aria-hidden="true" /> : <GitPullRequestClosed aria-hidden="true" />}
+          {closing ? 'Closing…' : body.trim() ? 'Close with comment' : closeLabel}</Button>}
+        <Button type="button" title="Comment (⌘Enter)" disabled={posting || closing || command.loading || !body.trim()} onClick={post}>
+          {posting ? 'Posting…' : 'Comment'}</Button>
       </MarkdownComposer>
     </section>
   );

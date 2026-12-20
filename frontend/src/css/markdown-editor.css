@@ -6,18 +6,20 @@
  *     http://www.apache.org/licenses/LICENSE-2.0
  */
 
-/* The thin composer for Markdown, shared by review comments, private questions and outgoing drafts. */
+/* Where Markdown is written: the comment box for words that go to a pull request or issue, and the thin composer for private ones. */
 .pull-diff-review { max-width: 780px; margin: 0; font-family: var(--font-sans); }
 /* With a header, such as the lines it comments on, it stands on a card of its own over the diff's rows. */
 .markdown-framed { display: grid; width: 100%; max-width: 780px; min-width: 0; box-sizing: border-box; gap: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--background); padding: var(--card-pad-y) var(--space-3); font-family: var(--font-sans); }
-.pull-diff-review strong { font-weight: 600; }
 .pull-diff-review__header { display: flex; align-items: center; gap: var(--space-2); }
-.pull-diff-review__toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 1px; padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border); cursor: default; }
-.pull-diff-review__toolbar button { display: grid; width: 26px; height: 26px; place-items: center; cursor: pointer; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); padding: 0; }
-.pull-diff-review__toolbar button:hover { background: var(--accent); color: var(--foreground); }
+.pull-diff-review__header strong { font-weight: var(--font-weight-medium); }
+.pull-diff-review__toolbar { display: flex; flex-wrap: wrap; align-items: center; padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border); cursor: default; }
+.pull-diff-review__toolbar button { display: grid; width: 28px; height: 28px; place-items: center; cursor: pointer; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); padding: 0; }
+.pull-diff-review__toolbar button:enabled:hover { background: var(--accent); color: var(--foreground); }
+.pull-diff-review__toolbar button:disabled { opacity: 0.5; cursor: default; }
 .pull-diff-review__divider { width: 1px; height: 16px; margin: 0 var(--space-1); background: var(--border); }
 .pull-diff-review__private { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--muted-foreground); padding: 0 var(--space-1); font-size: var(--font-size-sm); }
 .pull-diff-review__preview { padding: var(--field-pad-y) var(--field-pad-x); cursor: default; }
+.pull-diff-review__preview > .markdown-body { padding: 0; }
 .pull-diff-review__nothing { margin: 0; color: var(--muted-foreground); font-size: var(--ui-font-size); }
 /* In flow: a diff file and an IDE comment zone clip anything that floats past their edge. */
 .pull-diff-review .pr-mention-list { position: static; width: min(300px, 100%); margin: 0 var(--space-2) var(--space-2); }
@@ -26,6 +28,34 @@
 .pull-diff-review__status { margin: 0; color: var(--muted-foreground); font-size: var(--ui-font-size); }
 .pr-better-words > svg { color: var(--brand-text); }
 .pr-better-words.is-discard > svg { color: currentColor; }
+/* A comment box, laid out as GitHub's: tabs and tools over the words, Better words under them, and the actions below, the one that posts last. */
+.comment-box { display: grid; width: 100%; min-width: 0; gap: var(--space-2); font-size: var(--ui-font-size); line-height: 20px; container: comment-box / inline-size; }
+.comment-box__frame { min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); }
+.comment-box__bar { display: flex; flex-wrap: wrap; background: var(--sidebar); box-shadow: inset 0 -1px var(--border); }
+.comment-box__tabs { position: relative; z-index: 1; display: flex; }
+.comment-box__tabs button { height: 40px; border: solid transparent; border-width: 0 1px; background: none; color: var(--muted-foreground); padding: 0 var(--space-4); font: var(--control-font); cursor: pointer; }
+.comment-box__tabs button:first-child { border-left: 0; }
+.comment-box__tabs button:hover { color: var(--foreground); }
+.comment-box__tabs button[aria-selected="true"] { border-color: var(--border); background: var(--card); color: var(--foreground); }
+.comment-box .comment-box__tabs button:focus-visible { outline-offset: -3px; }
+.comment-box .pull-diff-review__toolbar { flex-wrap: nowrap; height: 40px; box-sizing: border-box; margin-left: auto; border: 0; padding: 0 var(--space-1-5); }
+.comment-box__words { padding: var(--space-2); }
+.comment-box .agt-compose__input { --field-pad-y: 8px; --field-pad-x: 12px; min-height: 76px; max-height: 60vh; border: 1px solid var(--input); border-radius: var(--radius-sm); resize: vertical; }
+.comment-box .agt-compose__input.agt-compose__input:focus { border-color: var(--ring); outline: var(--field-focus-halo) solid color-mix(in oklab, var(--ring) 50%, transparent); }
+.comment-box .pull-diff-review__preview { --field-pad-y: 9px; --field-pad-x: 13px; min-height: 76px; box-sizing: border-box; }
+.comment-box .pr-mention-list { margin: var(--space-1) 0 0; }
+.comment-box__foot { display: flex; padding: 0 var(--space-2) var(--space-2); }
+.comment-box__foot .agt-compose__chip { height: 24px; border-radius: var(--radius-sm); font-size: var(--font-size-sm); line-height: 16px; }
+.comment-box__foot .agt-compose__chip > svg { width: 14px; height: 14px; }
+.comment-box__actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
+/* In a narrow column the tools take a line of their own. */
+@container comment-box (max-width: 540px) {
+  .comment-box__bar:has(> .pull-diff-review__toolbar) { box-shadow: none; }
+  .comment-box .pull-diff-review__toolbar { width: 100%; height: 37px; margin: -1px 0 0; border-block: 1px solid var(--border); background: var(--card); }
+}
+.markdown-framed:has(> .comment-box) { border: 0; background: none; padding: 0; }
+.is-review-composer .markdown-framed:has(> .comment-box) { padding-left: var(--space-3); }
+
 /* The app rings focus per component, not globally. */
 .pull-diff-review button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 

@@ -117,7 +117,7 @@ export function useCodeComments(options: CodeCommentsOptions | undefined, contex
   const [posting, setPosting] = useState(false);
   const [sending, setSending] = useState(false);
   const pendingEditor = usePendingCommentEditor('codeComment:pendingEdit');
-  // Made on the first Post now and kept as long as the box's text, so a retry is never a second comment.
+  // Made on the first Comment now and kept as long as the box's text, so a retry is never a second comment.
   const [commentKey, setCommentKey] = useReviewDraft<string | null>('codeComment:key', null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   // One action state for every finding card, as on Changes, so two cards cannot race the same review draft version.

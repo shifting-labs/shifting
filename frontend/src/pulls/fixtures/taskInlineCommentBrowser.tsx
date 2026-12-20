@@ -229,17 +229,17 @@ async function scenario(mode: 'idle' | 'queued' | 'unsent' | 'published'): Promi
       add.click(); await settle();
       const inline = fixtureElement<HTMLTextAreaElement>('.pull-diff-review textarea', host, 'Clicking a published line must open its review composer');
       changeInput(inline, 'Please cover this implementation with a test'); await settle();
-      const post = button(host, 'Post now');
+      const post = button(host, 'Comment now');
       assert(!post.disabled && githubWrites === 0, 'A published line must allow posting without writing before the explicit action');
       post.click(); await settle();
       assert(host.querySelector('.pull-diff-review [role="alert"]')?.textContent?.includes('may have been posted') === true,
         'A send with an unknown outcome must keep its composer and say so');
-      button(host, 'Post now').click(); await settle();
+      button(host, 'Comment now').click(); await settle();
       const [request, retry] = posted;
       assert(posted.length === 2 && request[0] === detail.repo && request[1] === detail.number
         && request[2].path === file.filename && request[2].side === 'RIGHT' && request[2].line === 1 && request[2].startLine === null
         && request[2].commitId === '2222222' && request[2].body === 'Please cover this implementation with a test',
-      'Post now must publish to the displayed PR revision and selected line');
+      'Comment now must publish to the displayed PR revision and selected line');
       assert(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(request[3]) && retry[3] === request[3],
         'A retry from the same comment box must send its key again, so the backend cannot post it twice');
       assert(host.querySelector('.pull-diff-review') === null && composer.value === 'Keep my unrelated draft'

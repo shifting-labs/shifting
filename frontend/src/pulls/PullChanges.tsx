@@ -14,7 +14,7 @@
 import { Button } from '@shifting/ui/slate';
 import { useHostingPresentation, usePullRequestBridge } from './PullRequestWorkspace';
 import { shortSha } from '@shifting/ui/displayText';
-import { Bot, MessageSquare, Check, ChevronDown, ChevronRight, FileDiff, Folder, GitCommitHorizontal, PanelLeft } from 'lucide-react';
+import { Bot, Check, ChevronDown, ChevronRight, FileDiff, Folder, GitCommitHorizontal, PanelLeft } from 'lucide-react';
 import { Fragment, useEffect, useId, useMemo, useReducer, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import Avatar from '../Avatar';
@@ -49,7 +49,7 @@ import { inlineReviewComment, NO_RANGE_SELECTION, rangeHeading, rangeSelectionRe
 import LocalReviewThreadCard, { localReviewMatchesRevision } from './local-review/LocalReviewThreadCard';
 import type { LocalReviewThreadDto, LocalReviewThreads } from './local-review/types';
 import MarkdownBody, { type SuggestionBase } from './MarkdownBody';
-import MarkdownEditor from './MarkdownEditor';
+import MarkdownEditor, { CommentHeading } from './MarkdownEditor';
 import { ReviewThread, threadCommentedLines } from './PullOverview';
 import { useViewer } from './useViewer';
 import type { PullDetailUpdater } from './pullDetail';
@@ -709,7 +709,7 @@ export type ReviewLineComposerProps = {
   viewer?: PullRequestViewer | null;
   review?: { repo: string; workspaceId?: string };
   canReview: boolean;
-  /** Why Add to review and Post now are unavailable on this range, given instead of letting the provider refuse it. */
+  /** Why Add to review and Comment now are unavailable on this range, given instead of letting the provider refuse it. */
   reviewDisabledReason?: string | null;
   body: string;
   onBodyChange: (body: string) => void;
@@ -766,11 +766,7 @@ export function ReviewLineComposer({
       preview={preview}
       onPreviewChange={onPreviewChange}
       textareaRef={bodyRef}
-      header={<header className="pull-diff-review__header">
-        <Avatar login={viewer?.login ?? ''} avatarUrl={viewer?.avatarUrl} size={22}
-          allowGitHubFallback={false} />
-        <strong>{heading}</strong>
-      </header>}
+      header={<CommentHeading viewer={viewer}>{heading}</CommentHeading>}
       isPrivate={askAgent !== undefined && !canReview}
       statusMessage={[askAgent?.disabledReason, canReview ? reviewDisabledReason : null].filter(Boolean).join(' ')}
       error={error}
@@ -784,21 +780,24 @@ export function ReviewLineComposer({
         else if (askAgent && !askAgent.disabledReason) askAgent.onSend();
       }}
       // Escape must not throw away a half-written comment.
-      onCancel={() => { if (!body.trim()) onCancel(); }}>
-      {canReview
-        ? <Button size="sm" type="button" disabled={!body.trim() || submitting || reviewDisabledReason !== null} aria-keyshortcuts="Meta+Enter Control+Enter"
-          title={reviewDisabledReason ?? 'Publish this comment immediately (⌘Enter)'} onClick={onPostNow}><MessageSquare aria-hidden="true" />{posting ? 'Posting…' : 'Post now'}</Button>
-        : askAgent && <Button size="sm" type="button" disabled={!body.trim() || submitting || Boolean(askAgent.disabledReason)} aria-keyshortcuts="Meta+Enter Control+Enter"
-          title={askAgent.disabledReason ?? 'Ask the agent privately (⌘Enter)'} onClick={askAgent.onSend}><Bot aria-hidden="true" />Send to agent</Button>}
-      {canReview && <Button variant="ghost" size="sm" type="button" disabled={!body.trim() || submitting || reviewDisabledReason !== null} title={reviewDisabledReason ?? undefined}
-        onClick={() => { void staging.run(async () => { await onAddPending(); }); }}><FileDiff aria-hidden="true" />Add to review</Button>}
-      {canReview && askAgent && <Button variant="ghost" size="sm" type="button" disabled={!body.trim() || submitting || Boolean(askAgent.disabledReason)}
-        title={askAgent.disabledReason ?? 'Ask the agent privately'} onClick={askAgent.onSend}><Bot aria-hidden="true" />Send to agent</Button>}
-      <Button variant="ghost" size="sm" type="button" disabled={submitting} onClick={onCancel}>Cancel</Button>
-      {review && <BetterWordsButton text={body} textareaRef={bodyRef} repository={review.repo}
+      onCancel={() => { if (!body.trim()) onCancel(); }}
+      betterWords={review && <BetterWordsButton text={body} textareaRef={bodyRef} repository={review.repo}
         workspaceId={review.workspaceId}
         disabled={preview || submitting}
-        onError={failure => onError(failure === null ? null : errorMessage(failure))} />}
+        onError={failure => onError(failure === null ? null : errorMessage(failure))} />}>
+      {canReview ? <>
+        <Button variant="ghost" type="button" disabled={submitting} onClick={onCancel}>Cancel</Button>
+        {askAgent && <Button variant="ghost" type="button" disabled={!body.trim() || submitting || Boolean(askAgent.disabledReason)}
+          title={askAgent.disabledReason ?? 'Ask the agent privately'} onClick={askAgent.onSend}><Bot aria-hidden="true" />Send to agent</Button>}
+        <Button variant="outline" type="button" disabled={!body.trim() || submitting || reviewDisabledReason !== null} title={reviewDisabledReason ?? undefined}
+          onClick={() => { void staging.run(async () => { await onAddPending(); }); }}>Add to review</Button>
+        <Button type="button" disabled={!body.trim() || submitting || reviewDisabledReason !== null} aria-keyshortcuts="Meta+Enter Control+Enter"
+          title={reviewDisabledReason ?? 'Publish this comment immediately (⌘Enter)'} onClick={onPostNow}>{posting ? 'Posting…' : 'Comment now'}</Button>
+      </> : <>
+        {askAgent && <Button size="sm" type="button" disabled={!body.trim() || submitting || Boolean(askAgent.disabledReason)} aria-keyshortcuts="Meta+Enter Control+Enter"
+          title={askAgent.disabledReason ?? 'Ask the agent privately (⌘Enter)'} onClick={askAgent.onSend}><Bot aria-hidden="true" />Send to agent</Button>}
+        <Button variant="ghost" size="sm" type="button" disabled={submitting} onClick={onCancel}>Cancel</Button>
+      </>}
     </MarkdownEditor>
   );
 }
@@ -866,7 +865,7 @@ function DiffFileCard({
   const [posting, setPosting] = useState(false);
   const [sendingToAgent, setSendingToAgent] = useState(false);
   const submissionInFlight = useRef(false);
-  // Made on the first Post now and kept until the box closes, so a retry is never a second comment.
+  // Made on the first Comment now and kept until the box closes, so a retry is never a second comment.
   const commentKey = useRef<string | null>(null);
   const submitting = posting || sendingToAgent;
   const pendingEditor = usePendingCommentEditor('diff:pendingEdit');
@@ -1450,8 +1449,8 @@ export function PendingReviewCard({ comment, viewer, repository, suggestion, sho
           : <MarkdownEditor value={editBody} onChange={onEdit} repository={repository} suggestion={suggestionBase}
             autoFocus ariaLabel="Edit pending review comment" busy={busy} error={error}
             onSubmit={() => { if (editBody.trim()) save(); }}>
-            <Button size="sm" type="button" disabled={busy || !editBody.trim()} onClick={save}>Save</Button>
-            <Button variant="ghost" size="sm" type="button" disabled={busy} onClick={() => onEdit(null)}>Cancel</Button>
+            <Button variant="ghost" type="button" disabled={busy} onClick={() => onEdit(null)}>Cancel</Button>
+            <Button type="button" disabled={busy || !editBody.trim()} onClick={save}>Save</Button>
           </MarkdownEditor>}
       </ReviewThreadMessage>
     </ReviewThreadCard>
