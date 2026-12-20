@@ -224,6 +224,8 @@ export async function run(): Promise<{ name: string }[]> {
     openPin(7);
     await until(() => floating().length === 1 && pages().length === 0 && document.querySelector('.zoom-scrim') !== null, 'With Card, the row opens a card');
 
+    // The loaded pull request is another element than the card that said it was loading.
+    await until(() => floating()[0]?.querySelector('.work-heading .work-fact--branches') != null, 'The pull request loads');
     const card = floating()[0];
     const toggle = element<HTMLButtonElement>('.work-toggle');
     const reachable = (control: Element) => {
@@ -254,7 +256,6 @@ export async function run(): Promise<{ name: string }[]> {
         assert(reachable(control) && control.querySelector('svg')?.checkVisibility(), label + ' is in reach');
       }
     };
-    await until(() => card.querySelector('.work-heading .work-fact--branches') !== null, 'The pull request loads');
     checkCard(false, window.innerWidth);
     browserChanged(browserState(web.id));
     await until(() => document.querySelector('.inapp-browser') !== null, 'The web page opens');
