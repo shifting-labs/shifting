@@ -109,6 +109,8 @@ export function QuestionContext({ log = [], askedAt, lines = 5, windowMinutes = 
       {event.body !== undefined && event.body !== null && <div className="slate-qctx-wbody">{event.body}</div>}
     </li>;
   }) ?? [];
+  // Nothing led to it, such as a task whose steps aren't read: no empty box.
+  if (rows.length === 0 && (empty === undefined || empty === null) && last === undefined && events.length === 0) return null;
   const Chevron = all ? ChevronUp : ChevronDown;
   return <section aria-label={label ?? 'What led to this question'} data-slot="question-context" className={cn('slate-qctx', className)}>
     {rows.length > 0

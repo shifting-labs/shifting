@@ -40,6 +40,11 @@ it('ends in the agent’s last message, then what others did while it waited, wi
     + 'On #12 while it waited others, not Dev agent 11:05 sam commented Wait for my test fix.');
 });
 
+it('draws no box when nothing led to the question', () => {
+  expect(renderToStaticMarkup(<QuestionContext askedAt="2026-12-18T10:20:00Z" since={{ title: 'While it waited', events: [] }} />)).toBe('');
+  expect(words(renderToStaticMarkup(<QuestionContext empty="No steps yet" />))).toBe('No steps yet');
+});
+
 it('groups work by what needs attention, counting a sub-task’s status', () => {
   const items: WorkItemData[] = [
     { id: '1', kind: 'pr', title: 'Quiet', number: 1 },
